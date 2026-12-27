@@ -3484,7 +3484,7 @@ Flagged, NOT fixed here (dispositions):
   **Kind: answer.** Whether the point is on a face is the answer, logged
   once; a pass that refuses hands on its escalations.
 
-- **F79** (added by BYPIECE's per-solid unit) the solids of a body asked
+- **F101** (added by BYPIECE's per-solid unit) the solids of a body asked
   for a point, in `topo/src/solid_contain.rs`
   `BodyMaterial::place_reached`, over a body of several solids that holds
   its face boxes. Every row keeps its own dimension.
@@ -3498,7 +3498,7 @@ Flagged, NOT fixed here (dispositions):
     forwarded. What a solid that the answer rests on left undecided stands
     after the answer, as it does after one solid's.
 
-  **Carried as `k_stats::unlogged_but_escalations("F79", ..)`**. Not a
+  **Carried as `k_stats::unlogged_but_escalations("F101", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
   `topo` `solid_contain::near_rows`:
   `a_body_of_several_solids_asks_those_a_ray_reaches` and
