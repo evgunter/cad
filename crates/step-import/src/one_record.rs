@@ -357,7 +357,7 @@ fn joinable(surface: &Surface<f64>) -> bool {
         surface,
         Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Torus { .. }
     )
@@ -374,7 +374,12 @@ fn joinable(surface: &Surface<f64>) -> bool {
 /// or two cones whose axes point opposite ways (two nappes, never one
 /// locus).
 fn round_gap(a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) -> Option<f64> {
-    let (la, lb) = (a.axis_line()?, b.axis_line()?);
+    // A cone's datum is its apex.
+    let line = |s: &Surface<f64>| match s.cone() {
+        Some(cone) => Some(cone.apex_frame().axis_line()),
+        None => s.axis_line(),
+    };
+    let (la, lb) = (line(a)?, line(b)?);
     let Datums {
         radii,
         on_axis,
@@ -426,11 +431,11 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
             turns: true,
             half_angles: None,
         },
-        (&Surface::Cone { slope: h1, .. }, &Surface::Cone { slope: h2, .. }) => Datums {
+        (Surface::Cone(a), Surface::Cone(b)) => Datums {
             radii: 0.0,
             on_axis: false,
             turns: true,
-            half_angles: Some(h1.sine_from(h2).abs()),
+            half_angles: Some(a.slope().sine_from(b.slope()).abs()),
         },
         (&Surface::Sphere { radius: r1, .. }, &Surface::Sphere { radius: r2, .. }) => {
             point((r1.get() - r2.get()).abs(), false)

@@ -15274,7 +15274,6 @@ pub(crate) fn carrier_frame<T: Real>(surface: &geom::Surface<T>) -> Option<[Vec3
             (u_ref, normal)
         }
         geom::Surface::Cylinder { frame, .. }
-        | geom::Surface::Cone { frame, .. }
         | geom::Surface::Sphere { frame, .. }
         | geom::Surface::EllipticCylinder { frame, .. }
         | geom::Surface::Spheroid { frame, .. }
@@ -15283,6 +15282,7 @@ pub(crate) fn carrier_frame<T: Real>(surface: &geom::Surface<T>) -> Option<[Vec3
             let (u_ref, axis) = (frame.u_ref(), frame.axis());
             (u_ref, axis)
         }
+        geom::Surface::Cone(cone) => (cone.u_ref(), cone.axis()),
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => return None,
     };
     Some([u, a.cross(u), a])
@@ -20630,7 +20630,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
                 .map(|&f| match self.body.face(f)?.surface().ok()? {
                     geom::Surface::Plane { .. } => Some((false, false)),
                     geom::Surface::Cylinder { .. } => Some((true, false)),
-                    geom::Surface::Cone { .. } => Some((true, true)),
+                    geom::Surface::Cone(_) => Some((true, true)),
                     _ => None,
                 })
                 .try_fold((false, false), |(curved, cone), kind| {
