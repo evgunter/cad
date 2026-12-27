@@ -1,0 +1,168 @@
+diff --git a/crates/geom-brep/src/props/taylor.rs b/crates/geom-brep/src/props/taylor.rs
+index 5050b4b7b17..17473ca10b9 100644
+--- a/crates/geom-brep/src/props/taylor.rs
++++ b/crates/geom-brep/src/props/taylor.rs
+@@ -154,7 +154,7 @@ pub(super) fn pieces_between(
+     (0..pieces)
+         .map(move |i| (node(a, b, pieces, i), node(a, b, pieces, i + 1)))
+         // An end that is no number keeps its pieces, which refuse.
+-        .filter(|(p, q)| p != q)
++        .filter(|(p, q)| p != q || std::env::var("MUT").is_ok_and(|m| m == "i"))
+ }
+ 
+ /// `∫ (t − x)ᵏ dt` over `[x + le, x + ri]`, `k = 0..K`.
+diff --git a/crates/geom-brep/src/screw_stand.rs b/crates/geom-brep/src/screw_stand.rs
+index 56dba0442e2..a77a8efbd84 100644
+--- a/crates/geom-brep/src/screw_stand.rs
++++ b/crates/geom-brep/src/screw_stand.rs
+@@ -580,7 +580,8 @@ impl<T: Decide> Standing<'_, T> {
+                 // question-mark: which — the side names whether the wall has this column.
+                 match decide(ScrewStandRead::SectionEnd, past, self.band).map_err(|e| e.erased())? {
+                     // The wall stops short of the radius.
+-                    Sign::Negative => continue,
++                    Sign::Negative if !(std::env::var("MUT").is_ok_and(|m| m == "q")) => continue,
++                    Sign::Negative => {}
+                     Sign::Zero if high => (u, end) = (1.0, Some(ChartEnd::High)),
+                     Sign::Zero => (u, end) = (0.0, Some(ChartEnd::Low)),
+                     Sign::Positive => {}
+diff --git a/crates/geom-brep/src/ssi/known_line.rs b/crates/geom-brep/src/ssi/known_line.rs
+index 45c66a1d51d..8330de208ba 100644
+--- a/crates/geom-brep/src/ssi/known_line.rs
++++ b/crates/geom-brep/src/ssi/known_line.rs
+@@ -207,7 +207,7 @@ impl Bounds {
+         band: Band,
+         (far, level): (&'static str, &'static str),
+     ) -> Result<(SsiCertificate, f64), SsiError> {
+-        let sup = max_bound(self.off_partner, self.off_wall);
++        let sup = if std::env::var("MUT").is_ok_and(|m| m == "o") { 0.0 } else { max_bound(self.off_partner, self.off_wall) };
+         let across = Margin::levered(self.sine, extent);
+         let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
+         match decide(KnownLineRead::OnBoth, Margin::<f64>::at_most(sup), band) {
+@@ -222,7 +222,7 @@ impl Bounds {
+         }
+         let point = Interval::point;
+         let apart = point(self.off_partner) + point(self.off_wall);
+-        let pad = certified_hi(point(self.off_wall) + apart / self.sine);
++        let pad = if std::env::var("MUT").is_ok_and(|m| m == "n") { 0.0 } else { 1.0 } * certified_hi(point(self.off_wall) + apart / self.sine);
+         let certificate = SsiCertificate {
+             samples: 0,
+             on_locus_max: sup,
+@@ -307,7 +307,7 @@ pub(crate) fn column_limbs(
+             point(net.off_radius(column.at, about.radius).1) + point(about.apart) + point(off_wall),
+         ),
+         off_wall,
+-        sine: point(about.across),
++        sine: point(if std::env::var("MUT").is_ok_and(|m| m == "p") { 1.0 } else { about.across }),
+     };
+     let words = (
+         "a known column is off its cylinder or its wall by more than the tolerance",
+diff --git a/crates/geom/src/surfaces/screw_fit/stand.rs b/crates/geom/src/surfaces/screw_fit/stand.rs
+index 95e1c42dae6..f5595040eeb 100644
+--- a/crates/geom/src/surfaces/screw_fit/stand.rs
++++ b/crates/geom/src/surfaces/screw_fit/stand.rs
+@@ -76,7 +76,7 @@ impl ScrewNet {
+     /// frame's numbers, in which the section's coordinates are, are off square.
+     fn stored(&self, r: Interval) -> Interval {
+         let turned = r * self.turn().square_range.sqrt();
+-        let off = certified_hi(point(self.net_sup) + turned * point(self.skew) * point(2.0));
++        let off = if std::env::var("MUT").is_ok_and(|m| m == "m") { 0.0 } else { 1.0 } * certified_hi(point(self.net_sup) + turned * point(self.skew) * point(2.0));
+         turned + Interval::from_bounds(-off, off)
+     }
+ 
+@@ -302,7 +302,7 @@ impl ScrewNet {
+         // radius.
+         let ends_at = |read: &Against| {
+             if certified_lo(read.off) >= -room && certified_hi(read.off) <= room {
+-                ColumnsUnshown::Along
++                if std::env::var("MUT").is_ok_and(|m| m == "k") { ColumnsUnshown::Unread } else { ColumnsUnshown::Along }
+             } else {
+                 ColumnsUnshown::Unread
+             }
+@@ -319,12 +319,12 @@ impl ScrewNet {
+                 if sign(read.off, room).is_some() {
+                     continue;
+                 }
+-                let rising = sign(read.rate, 0.0).filter(|_| depth >= PARTS_OF_A_CROSSING);
++                let rising = sign(read.rate, 0.0).filter(|_| depth >= PARTS_OF_A_CROSSING || std::env::var("MUT").is_ok_and(|m| m == "l"));
+                 if let Some(rising) = rising {
+                     // It goes no farther than its ends do.
+                     let [from, to] =
+                         [over.0, over.1].map(|x| sign(against(span, (x, x)).off, room));
+-                    if from.is_none() || from != to {
++                    if from.is_none() || from != to || std::env::var("MUT").is_ok_and(|m| m == "j") {
+                         parts.push((Part { span, over }, rising, read));
+                     }
+                 } else if depth < HALVINGS {
+diff --git a/crates/topo/src/boolean/carrier_cross.rs b/crates/topo/src/boolean/carrier_cross.rs
+index e09de58e916..0ff66c1c5a3 100644
+--- a/crates/topo/src/boolean/carrier_cross.rs
++++ b/crates/topo/src/boolean/carrier_cross.rs
+@@ -248,7 +248,7 @@ fn known_meeting<T: geom::StoresFoot>(
+     told: &[(EdgeKey, Vec<Point3<T>>)],
+     band: Band,
+ ) -> Result<Option<Result<HeldBoundary<T>, BoundaryRefusal>>, BooleanError> {
+-    for (edge, points) in told {
++    for (edge, points) in told.iter().filter(|_| !std::env::var("MUT").is_ok_and(|m| m == "f")) {
+         let of = edge_span(y, *edge)?;
+         for &point in points {
+             let mut hits = [None, None];
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 157921a048a..88059dbfaa6 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -902,7 +902,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
+                     match screw_stand(wall, other.proven_face(other_face).expect_described(), band)
+                     {
+                         Some(Ok(ScrewStand::Clear | ScrewStand::Row { .. })) => continue,
+-                        Some(Ok(stand @ ScrewStand::Columns(_))) if !stand.at_a_corner() => {
++                        Some(Ok(stand @ ScrewStand::Columns(_))) if !stand.at_a_corner() || std::env::var("MUT").is_ok_and(|m| m == "d") => {
+                             continue;
+                         }
+                         Some(Ok(stand)) => {
+@@ -5475,6 +5475,7 @@ fn row_meetings<T: Decide>(
+     band: Band,
+ ) -> Option<Vec<Point3<T>>> {
+     use geom_brep::screw_stand::{ScrewStand, column_on, screw_stand};
++    if std::env::var("MUT").is_ok_and(|m| m == "a") { return None; }
+     let of = x.proven_edge(edge);
+     [of.record().he_plus, of.record().he_minus]
+         .into_iter()
+@@ -5488,7 +5489,7 @@ fn row_meetings<T: Decide>(
+                 return None;
+             };
+             let chart = wall.spline_chart()?;
+-            (columns.iter())
++            (columns.iter().skip(usize::from(std::env::var("MUT").is_ok_and(|m| m == "c"))))
+                 .map(|c| {
+                     let on = column_on(wall, c.u, cylinder, band) == Some(true);
+                     on.then(|| chart.eval(c.u, row.value))
+@@ -5506,6 +5507,7 @@ fn rim_meetings<T: Decide>(
+     other: (&Body<T>, EdgeKey),
+     band: Band,
+ ) -> Option<Vec<Point3<T>>> {
++    if std::env::var("MUT").is_ok_and(|m| m == "b") { return None; }
+     let against = |row: (&Body<T>, EdgeKey), (b, edge): (&Body<T>, EdgeKey)| {
+         let of = b.proven_edge(edge);
+         [of.record().he_plus, of.record().he_minus]
+@@ -7669,6 +7671,7 @@ fn on_known_points<T: crate::props::AtRestPolicy>(
+             continue;
+         };
+         inside += 1;
++        if std::env::var("MUT").is_ok_and(|m| m == "e") { continue; }
+         let p = carrier.eval(t);
+         // question-mark: which — each known point is placed, and one that is not decided may be the
+         // first that the face holds
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index ce1835ce0b0..9017414a1b7 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -5257,7 +5257,9 @@ impl<T: Decide> Leg<T> {
+         } else if let (geom::Curve3::Nurbs(one), geom::Curve3::Nurbs(two)) = (one, two) {
+             // A copy of an edge that runs against it is its curve reversed.
+             let as_stated = one.poles_apart(two).map(|gap| (gap, (t0, t1)));
++            if std::env::var("MUT").is_ok_and(|m| m == "g") { return None; }
+             as_stated.or_else(|| {
++                if std::env::var("MUT").is_ok_and(|m| m == "h") { return None; }
+                 let gap = one.poles_apart(&two.reversed())?;
+                 Some((gap, (T::zero() - t0, T::zero() - t1)))
+             })?

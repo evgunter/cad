@@ -177,7 +177,7 @@ pub fn ok_body(body: &topo::BooleanBody<f64>, want: f64, bulk: f64) -> Result<St
     if (v - want).abs() > 1e-7 * bulk + 3.0 * tol().eps() * m.enclosure.surface_area {
         return Err(format!("WRONG volume {v:.9e} want {want:.9e} ({:.2e})", v - want));
     }
-    match mesh::tessellate(b, 5.0e-5, tol()) {
+    match mesh::tessellate(b, 0.015 * bulk.cbrt(), tol()) {
         Err(e) => notes += &format!(" MESH-REFUSED {e:.160}"),
         Ok(mesh) => {
             let mut open: std::collections::HashMap<(u32, u32), i64> = Default::default();
@@ -229,7 +229,7 @@ pub fn judged(op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>, wan
 pub fn pair(what: &str, pose: &Pose, tool_pose: &Pose, sec: &Sec, climb: f64, (t0, t1): (f64, f64), rho: f64, (c0, c1): (f64, f64), few: bool) {
     let made = catch_unwind(AssertUnwindSafe(|| (sec.sweep(pose, climb, (t0, t1)), tool_pose.bar(rho, (c0, c1)))));
     let Ok((t, c)) = made else { println!("ROW {what}: scene unbuilt"); return };
-    let (a, ar) = (sec.area_within(climb, 1.0), sec.area_within(climb, rho));
+    let (a, ar) = (sec.area_within(climb, 1e9), sec.area_within(climb, rho));
     let (vt, vc) = (a * (t1 - t0), PI * rho * rho * (c1 - c0));
     let ov = (t1.min(c1) - t0.max(c0)).max(0.0);
     let both = ar * ov;
@@ -372,7 +372,7 @@ fn touching_heads() {
         let mut rng = Rng(5);
         let pose = pose(&mut rng, pk);
         let t = sec.sweep(&pose, climb, (0.0, len));
-        let v = sec.area_within(climb, 1.0) * len;
+        let v = sec.area_within(climb, 1e9) * len;
         let name = match sec { Sec::Around(_) => "around", Sec::Box(..) => "beside", _ => "across" };
         for off in [0.0, 0.4e-3, 2.0e-3] {
             let p = Pose { o: pose.o + pose.u * off, u: pose.u, v: pose.v, w: pose.w };
@@ -420,7 +420,7 @@ fn grooves() {
         if which.as_ref().is_some_and(|w| w != name) { continue }
         let pose = Pose::leaning();
         let t = sec.sweep(&pose, climb, (0.0, len));
-        let (a, ar) = (sec.area_within(climb, 1.0), sec.area_within(climb, rho));
+        let (a, ar) = (sec.area_within(climb, 1e9), sec.area_within(climb, rho));
         let v = a * len;
         for (h0, h1) in [(0.3 * len, 0.6 * len), (0.45 * len, 0.5 * len), (0.0, 0.5 * len), (0.4 * len, len)] {
             let bar = pose.bar(rho, (h0, h1));
@@ -484,7 +484,7 @@ fn radii_beside_the_corners() {
     ] {
         let climb = if name == "box out" { 1.7 * P } else { P };
         let t = sec.sweep(&pose, climb, (0.0, len));
-        let a = sec.area_within(climb, 1.0);
+        let a = sec.area_within(climb, 1e9);
         for k in [-1e4, -1e3, -100.0, -30.0, -12.0, -5.0, -1.0, -0.2, 0.0, 0.2, 1.0, 5.0, 12.0, 30.0, 100.0, 1e3, 1e4] {
             let rho = at + k * eps;
             let ar = sec.area_within(climb, rho);
@@ -578,6 +578,7 @@ fn staged() {
         "m6" => (Sec::Around(m6_starts(slide, 1)), P),
         "wire" => (Sec::Wire(4.0e-3, 0.45 * P), 1.6 * P),
         "bent" => (Sec::Around(bent(slide)), P),
+        "iso" => { let (d, p) = (mm("D", 8.0), mm("PITCH", 1.0)); let k = env("STARTS", 1.0); (Sec::Around(iso(d, p, slide / P, k as usize)), k * p) }
         "box" => (Sec::Box(2.5e-3, 3.5e-3, -0.3 * P, 0.4 * P), 1.7 * P),
         "rect" => (Sec::Across(vec![(-2.0e-3, -1.5e-3), (2.2e-3, -1.5e-3), (2.2e-3, 2.0e-3), (-2.0e-3, 2.0e-3)]), 10e-3),
         "square" => (Sec::Across(vec![(-2.0e-3, -2.0e-3), (2.0e-3, -2.0e-3), (2.0e-3, 2.0e-3), (-2.0e-3, 2.0e-3)]), 20e-3),
@@ -600,7 +601,7 @@ fn staged() {
     let b = match r { Err(e) => { println!("ROW refused {e:?}\nROW says {e}"); return } Ok(BooleanResult::Empty) => { println!("ROW empty"); return } Ok(BooleanResult::Body(b)) => b };
     println!("ROW tier3 {:.300} {:.2}s", format!("{:?}", topo::validate_geometric(&b.body, tol())), t0.elapsed().as_secs_f64());
     let ov = (len.min(h1) - h0.max(0.0)).max(0.0);
-    let (a, ar, d) = (sec.area_within(climb, 1.0), sec.area_within(climb, rho), PI * rho * rho);
+    let (a, ar, d) = (sec.area_within(climb, 1e9), sec.area_within(climb, rho), PI * rho * rho);
     let want = match op.as_str() { "T-C" => a * len - ar * ov, "C-T" => d * (h1 - h0) - ar * ov, "T&C" | "C&T" => ar * ov, _ => a * len + d * (h1 - h0) - ar * ov };
     match topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol())) {
         Ok(m) => println!("ROW volume {:.9e} want {want:.9e} {:.2}s", m.enclosure.volume, t0.elapsed().as_secs_f64()),
@@ -610,4 +611,118 @@ fn staged() {
     println!("ROW mesh {r:?} {g:?} {:.2}s", t0.elapsed().as_secs_f64());
     let s = step_export::step_string(&b.body, &step_export::StepOptions::default(), tol()).map(|s| s.len());
     println!("ROW step {s:?} {:.2}s", t0.elapsed().as_secs_f64());
+}
+
+impl Sec {
+    fn scaled(&self, s: f64) -> Self {
+        let f = |v: &Vec<(f64, f64)>| v.iter().map(|&(a, b)| (a * s, b * s)).collect::<Vec<_>>();
+        match self {
+            Sec::Around(v) => Sec::Around(f(v)),
+            Sec::Across(v) => Sec::Across(f(v)),
+            Sec::Box(a, b, c, d) => Sec::Box(a * s, b * s, c * s, d * s),
+            Sec::Wire(a, b) => Sec::Wire(a * s, b * s),
+        }
+    }
+}
+/// An ISO outline of diameter `d`, pitch `p` (metres), `n` starts.
+fn iso(d: f64, p: f64, slide: f64, n: usize) -> Vec<(f64, f64)> {
+    let (c, r) = (0.5 * d, 0.5 * d - DEPTH / P * p);
+    let mut at = vec![];
+    for k in 0..n { for (x, h) in [(c, 0.0), (c, 0.125), (r, 0.4375), (r, 0.6875)] { at.push((x, (slide + h + k as f64) * p)); } }
+    at.push((c, (slide + n as f64) * p));
+    at
+}
+
+/// Second reading: ends at knots of the wall (parts of a turn), ISO sizes, scales, every pose, any
+/// start, sections with a narrow dip, radii near tangent.
+#[test]
+fn second() {
+    let (seed, n) = (env("SEED", 1.0) as u64, env("N", 1.0) as usize);
+    let only = std::env::var("KIND").ok().map(|s| s.parse::<usize>().unwrap());
+    for i in 0..n {
+        let mut rng = Rng(7_000_000 + seed * 1000 + i as u64);
+        let hand = if rng.next() < 0.5 { 1.0 } else { -1.0 };
+        let kind = only.unwrap_or(rng.pick(8));
+        let slide = if rng.next() < 0.2 { [0.0, 0.25, 0.5, 0.75][rng.pick(4)] } else { rng.next() };
+        let mut scale = 1.0;
+        let mut note = String::new();
+        let (sec, climb) = match kind {
+            0 | 1 => {
+                let s = [(3.0, 0.5), (4.0, 0.7), (5.0, 0.8), (6.0, 1.0), (8.0, 1.25), (8.0, 1.0), (10.0, 1.5), (12.0, 1.75), (10.0, 1.0), (16.0, 1.5), (20.0, 2.5)][rng.pick(11)];
+                let k = 1 + if rng.next() < 0.3 { 1 + rng.pick(2) } else { 0 };
+                note = format!("M{}x{} starts {k}", s.0, s.1);
+                (Sec::Around(iso(s.0 * 1e-3, s.1 * 1e-3, slide, k)), k as f64 * s.1 * 1e-3)
+            }
+            2 => { scale = [0.1, 0.3, 10.0, 100.0, 1000.0][rng.pick(5)]; (Sec::Around(iso(6e-3, 1e-3, slide, 1)), P) }
+            // a dip of the crest, a hair wide
+            3 => {
+                let w = [0.05, 0.01, 1e-3, 3e-4][rng.pick(4)]; let deep = rng.of(0.1, 0.4) * 1e-3; let up = rng.of(0.1, 0.8);
+                note = format!("dip {w} P deep {deep:.3e}");
+                (Sec::Around([(3.0e-3, 0.0), (3.0e-3, up), (3.0e-3 - deep, up + 0.5 * w), (3.0e-3, up + w), (3.0e-3, 1.0)].map(|(r, h)| (r, (slide + h) * P)).to_vec()), P)
+            }
+            // sides that turn back at their middles, radius near the turning
+            4 | 5 => {
+                let (a, b, x) = (rng.of(1.5, 2.5) * 1e-3, rng.of(1.5, 2.5) * 1e-3, rng.of(-0.6, 0.6) * 1e-3);
+                (Sec::Across(vec![(-a + x, -b), (a + x, -b), (a + x, b), (-a + x, b)]), rng.of(6.0, 20.0) * 1e-3)
+            }
+            // a slot a hair wide in a square bar's side
+            6 => {
+                let w = [0.1, 0.02, 2e-3][rng.pick(3)] * 1e-3; let y = rng.of(-1.0, 1.0) * 1e-3; let d = rng.of(0.2, 0.9) * 1e-3;
+                note = format!("slot {w:.1e} at {y:.3e} deep {d:.3e}");
+                (Sec::Across(vec![(-2e-3, -2e-3), (2e-3, -2e-3), (2e-3, y - w / 2.0), (2e-3 - d, y - w / 2.0), (2e-3 - d, y + w / 2.0), (2e-3, y + w / 2.0), (2e-3, 2e-3), (-2e-3, 2e-3)]), rng.of(8.0, 20.0) * 1e-3)
+            }
+            _ => (Sec::Wire(rng.of(3.0, 5.0) * 1e-3, 0.45 * P), rng.of(1.1, 2.5) * P),
+        };
+        let sec = sec.scaled(scale);
+        let climb = climb * hand * scale;
+        let c = climb.abs();
+        let turns = match kind { 4..=6 => [0.25, 0.5, 0.4, 1.0][rng.pick(4)], _ => [1.0, 1.5, 2.0, 2.25, 3.0, 4.0, rng.of(0.6, 3.0)][rng.pick(7)] };
+        let len = turns * c;
+        let (near, far) = sec.radii();
+        let share = match kind {
+            3 | 6 => rng.of(0.5, 0.999),
+            4 | 5 => [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1, rng.next()][rng.pick(7)],
+            _ => [0.01, 0.99, 1.0 / 3.0, 0.5, rng.next(), rng.next()][rng.pick(6)],
+        };
+        let rho = near + share * (far - near);
+        let part = [0.25, 0.5, 1.0, 0.125, 1.0 / 3.0, 1.0][rng.pick(6)] * c;
+        let whole = |r: &mut Rng| (1 + r.pick(((len / part).ceil() as usize).max(2) - 1)) as f64 * part;
+        let (c0, c1) = match rng.pick(5) {
+            0 => (-0.7 * c, whole(&mut rng)),
+            1 => (whole(&mut rng), len + 0.7 * c),
+            2 => (0.0, whole(&mut rng)),
+            3 => { let a = whole(&mut rng); (a, a + part) }
+            _ => { let a = rng.of(1e-8, 2e-6) * [1.0, -1.0][rng.pick(2)]; (-0.7 * c, whole(&mut rng) + a) }
+        };
+        let pk = rng.pick(4);
+        let ps = pose(&mut rng, pk);
+        let a = if rng.next() < 0.4 { 0.25 * PI * rng.pick(8) as f64 } else { rng.of(0.0, TAU) };
+        let turned = Pose { o: ps.o, u: ps.u * a.cos() + ps.v * a.sin(), v: ps.v * a.cos() - ps.u * a.sin(), w: ps.w };
+        let what = format!("x{seed}.{i} kind {kind} {note} scale {scale} hand {hand} pose {pk} turns {turns:.3} slide {slide:.3} rho {rho:.6e} share {share:.1e} tool [{:.5},{:.5}] of {turns:.3} turns", c0 / c, c1 / c);
+        pair(&what, &ps, &turned, &sec, climb, (0.0, len), rho, (c0, c1), true);
+    }
+}
+
+/// Second reading, item 5: a crest that all but keeps one radius, and a cylinder in its reach.
+#[test]
+fn near_one_radius() {
+    for tilt in [0.0, 1e-9, 5e-9, 2e-8, 1e-7, 1e-6, 1e-5] {
+        for (name, pose) in [("up", Pose::upright()), ("lean", Pose::leaning())] {
+            // rises by tilt, falls back, so a middle radius is met twice
+            let sec = Sec::Around([(3.0e-3, 0.3), (3.0e-3 + tilt, 0.5), (3.0e-3, 0.7), (2.5e-3, 0.8), (2.5e-3, 1.1), (3.0e-3, 1.3)].map(|(r, h)| (r, h * P)).to_vec());
+            let Ok(t) = catch_unwind(AssertUnwindSafe(|| sec.sweep(&pose, P, (0.0, 1.5 * P)))) else { println!("ROW near {tilt:e} {name}: unbuilt"); continue };
+            let v = sec.area_within(P, 1e9) * 1.5 * P;
+            for at in [-1e-6, 0.0, 0.5 * tilt, tilt, tilt + 1e-6] {
+                let rho = 3.0e-3 + at;
+                let ar = sec.area_within(P, rho) * 1.5 * P;
+                let shank = pose.bar(rho, (1.5 * P, 2.5 * P));
+                let bore = pose.bar(rho, (-P, 2.5 * P));
+                let k = Instant::now();
+                show(&format!("near {tilt:e} {name} at {at:e} shank"), v + PI * rho * rho * P, v, || topo::union(&t, &shank, tol()));
+                show(&format!("near {tilt:e} {name} at {at:e} within"), ar, v, || topo::intersect(&t, &bore, tol()));
+                show(&format!("near {tilt:e} {name} at {at:e} bored"), v - ar, v, || topo::subtract(&t, &bore, tol()));
+                println!("ROW took {:.1}", k.elapsed().as_secs_f64());
+            }
+        }
+    }
 }
