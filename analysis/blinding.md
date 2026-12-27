@@ -5,7 +5,7 @@
 - Brief: `probe/briefs/design/what-a-point-holds.md` on `boxfinish/briefs`.
 - First reports are added here before any reconciliation.
 
-## First reports (delivered 04:49Z and about 04:55Z, before any reconciliation)
+## First reports (delivered about 04:51Z and 04:53Z, before any reconciliation)
 
 | | A | B |
 |---|---|---|
@@ -14,3 +14,10 @@
 | Confidence | likely (sure of the table for plane faces) | likely (sure for sides and crossings; unsure of the minting step) |
 | Framing rejected | in part: "which rule places the cut" is the wrong thing to want | in part: the false corner is made by the reduction, and gathering by point is not enough |
 | Ratified text challenged | y (`topo::star`'s row in DESIGN) | y (the same row; one rule added to ERROR-DESIGN E6) |
+
+First reports' tokens as the harness gives them: A 143,882; B 348,778.
+
+## Round 2
+
+Dispatched 04:55Z to both, each shown the other's first report: `probe/briefs/design/what-a-point-holds-round-2.md` on
+`boxfinish/briefs` at b528aa13ed3 (the seven points that the reports leave open or say differently).
