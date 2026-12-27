@@ -2626,7 +2626,7 @@ failure-output = "immediate-final"
 #    4.2 s  editor-core::all a_gather_records_its_gate_at_its_door::a_census_verdict_read_of_a_gather_logs_none_of_its_gate
 #    5.1 s  editor-core::all a_gather_records_its_gate_at_its_door::a_gathers_record_is_its_doors_at_every_lane_and_no_reader_repeats_it
 #   20.6 s  editor-core::all a_gather_records_its_gate_at_its_door::the_gather_under_a_union_driven_certifies_its_leaves
-#    6.8 s  editor-core::all a_gather_records_its_gate_at_its_door::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted
+#    6.8 s  editor-core::all a_gather_records_its_gate_at_its_door::a_pin_slid_out_of_a_notch_turns_nothing
 #    6.7 s  editor-core::all a_gather_records_its_gate_at_its_door::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach
 #    1.1 s  topo rim_wedge::cut_fuzz::a_touch_rests_on_no_first_cut
 #    0.6 s  topo rim_wedge::cut_fuzz::a_touch_over_an_enclosure_has_its_members_record (the hosted runner)
@@ -2647,6 +2647,12 @@ failure-output = "immediate-final"
 # Four takers of one gather, serially and side by side, at two scalars
 # (this box, opt 1, alone):
 #    0.26 s  editor-core::all a_gather_records_its_gate_at_its_door::four_takers_of_one_gather_hold_one_log_whoever_asks_first (at the line)
+# Rows that a sweep's finish over the box puts past the bar (run 52146719316, alone, a runner at 0.855x the median):
+#    6.6 s  editor-core::all a_gather_records_its_gate_at_its_door::a_block_slid_off_what_it_rests_on_turns_a_reading_and_is_not_parted
+#    4.2 s  editor-core::all a_placements_pole_is_read_at_its_shortest_arm_interval::a_box_on_a_slide_places_only_where_its_shortest_member_does
+#    2.8 s  editor-core::all flag_and_pivot_mates::a_flags_slide_along_an_axis_reads_no_box_of_its_target
+#    1.4 s  editor-core::all docm9_range::a_proof_runs_past_where_two_lines_draw_level
+#    1.2 s  editor-core::all m10_3_driver_interval::driving_writes_nothing
 # A gather taken by four verbs, nested and moved, each taker at every lane
 # (this box, the test profile, alone):
 #   14.7 s  editor-core::all review_gather_taker_census::a_gather_and_every_node_over_it_hold_the_witness_record_in_every_shape
@@ -5936,7 +5942,11 @@ not (
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_at_its_door::the_gather_under_a_union_driven_certifies_its_leaves)) |
   (binary_id(editor-core::all) & test(=review_gather_taker_census::a_gather_and_every_node_over_it_hold_the_witness_record_in_every_shape)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_at_its_door::four_takers_of_one_gather_hold_one_log_whoever_asks_first)) |
-  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_at_its_door::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted)) |
+  (binary_id(editor-core::all) & test(=a_placements_pole_is_read_at_its_shortest_arm_interval::a_box_on_a_slide_places_only_where_its_shortest_member_does)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_mates::a_flags_slide_along_an_axis_reads_no_box_of_its_target)) |
+  (binary_id(editor-core::all) & test(=docm9_range::a_proof_runs_past_where_two_lines_draw_level)) |
+  (binary_id(editor-core::all) & test(=m10_3_driver_interval::driving_writes_nothing)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_at_its_door::a_pin_slid_out_of_a_notch_turns_nothing)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_at_its_door::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
   (binary_id(editor-core::all) & test(=a_leaf_is_refused_where_its_parts_come_apart::a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certifies)) |
   (binary_id(editor-core::all) & test(=a_leaf_is_refused_where_its_parts_come_apart::a_press_fits_bore_certifies_over_its_radius)) |
@@ -6328,8 +6338,6 @@ not (
   (binary_id(geom-core) & (test(=sym::ring_stop_rows::a_form_the_bound_did_not_stop_is_the_same_at_a_wider_ring) | test(=sym::ring_stop_rows::an_ask_comes_to_the_same_work_in_any_order) | test(=sym::tests::an_ask_past_the_rings_work_is_open_in_either_order) | test(=sym::tests::the_early_walk_and_the_doors_are_one_ask_to_the_ring) | test(=sym::tests::a_node_that_an_ask_gave_up_in_is_built_again) | test(=sym::tests::a_registered_identity_opens_an_ask_past_the_rings_work_again) | test(=sym::ring_stop_rows::a_part_that_stops_at_its_fold_costs_a_later_ask_nothing))) |
   (binary_id(editor-core::all) & test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_turned_by_a_typed_sine_certifies_over_its_far_side)) |
   (binary_id(editor-core::all) & test(=a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on::a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on)) |
-  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_nothing)) |
-  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
   (binary_id(geom) & test(=curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples)) |
   (binary_id(geom) & test(=curves::on_carrier::rows::a_closed_splines_point_reads_on_from_any_seed)) |
   (binary_id(geom-brep) & test(=curve_pair::order_rows::conics_tangent_at_a_shared_end_read_one_answer_in_either_order)) |
@@ -6903,7 +6911,7 @@ not (
   (binary_id(topo) & (test(=boolean::shell_witness::complex_side_rows::a_brick_beside_a_brick_records_what_every_member_records) | test(=boolean::shell_witness::complex_side_rows::a_section_read_inside_records_what_every_member_records))) |
   (binary_id(editor-core::all) & (test(=a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut::a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut) | test(=a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut::a_moved_pocket_in_the_corner_a_round_leaves_certifies_whole))) |
   (binary_id(editor-core::all) & (test(=a_hole_beside_a_rounding_leaves_no_pair_unread::a_hole_that_touches_the_roundings_whole_torus_certifies) | test(=a_block_clear_of_a_cube_certifies_whole::a_block_clear_of_a_cube_certifies_whole) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_reaches_the_gap_is_divided_and_its_clear_half_certifies) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there) | test(=a_block_clear_of_a_cube_certifies_whole::two_faces_that_stand_clear_certify_whatever_their_planes_do) | test(=a_block_clear_of_a_cube_certifies_whole::a_block_in_a_notch_certifies_outside_the_gap_alone) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_the_faces_clear) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_no_part_shows_clear_is_not_divided) | test(=a_block_clear_of_a_cube_certifies_whole::an_end_that_slides_out_of_the_gap_certifies_whole))) |
-  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_block_slid_off_what_it_rests_on_turns_a_reading_and_is_not_parted)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_at_its_door::a_block_slid_off_what_it_rests_on_turns_a_reading_and_is_not_parted)) |
   (binary_id(topo) & (test(=census::solids_apart_rows::a_box_that_leaves_the_pair_open_is_unread) | test(=census::solids_apart_rows::a_part_that_slides_through_flush_leaves_the_pair_nothing) | test(=census::solids_apart_rows::a_solid_of_several_shells_is_apart_where_each_of_them_is))) |
   (binary_id(editor-core::all) & (test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_a_post_apart) | test(=a_block_clear_of_a_cube_certifies_whole::a_part_whose_top_slides_through_flush_certifies_on_both_sides) | test(=a_block_clear_of_a_cube_certifies_whole::a_post_beside_a_cut_cube_certifies_as_the_top_slides_through_its_foot) | test(=a_block_clear_of_a_cube_certifies_whole::a_ridge_that_crosses_a_tooth_is_not_shown_apart))) |
   (binary_id(topo) & (test(=census::stand_clear_rows::two_faces_that_stand_clear_leave_nothing) | test(=census::stand_clear_rows::a_face_beside_the_end_of_a_side_is_clear) | test(=census::stand_clear_rows::a_face_along_the_rim_in_the_gap_is_left_undecided) | test(=census::stand_clear_rows::a_proof_that_a_smaller_box_may_close_speaks_first) | test(=census::stand_clear_rows::a_disc_beside_a_face_is_clear_over_the_box) | test(=census::undecided_pair_rows::a_block_clear_of_a_cube_leaves_nothing_undecided))) |
