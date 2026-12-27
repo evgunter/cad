@@ -265,3 +265,84 @@ fn a_flank_closes_against_a_rounded_root() {
         }
     }
 }
+
+/// A bar about the thread's axis from `from` to `to` along it, of a circle's
+/// section or of a square's, `radius` from the axis to its side.
+fn bar(round: bool, radius: f64, (from, to): (f64, f64)) -> topo::AtRestBody<f64> {
+    let plane = sweep::test_support::sketch_from_axes(
+        Point3::new(from, 0.0, 0.0),
+        geom_core::Vec3::new(0.0, 1.0, 0.0),
+        geom_core::Vec3::new(0.0, 0.0, 1.0),
+        tol(),
+    );
+    let outline = if round {
+        profile::circle(p2(0.0, 0.0), radius, tol()).unwrap().loop_
+    } else {
+        let a = radius;
+        let square = start(p2(-a, -a))
+            .line_to(p2(a, -a), tol())
+            .and_then(|o| o.line_to(p2(a, a), tol()))
+            .and_then(|o| o.line_to(p2(-a, a), tol()))
+            .and_then(|o| o.line_to(profile::Start, tol()));
+        square.unwrap().into()
+    };
+    let section = profile::ConstructedProfile::new(plane, vec![outline]);
+    let along = sweep::Extrusion::straight(to - from, sweep::ExtrudeSide::Along);
+    sweep::extrude(&section.validate(tol()).unwrap(), along, tol())
+        .unwrap()
+        .body
+}
+
+/// **A cut thread closes against what it was cut with**, laid on its leaning
+/// chart as a whole one is: a tapped plate and a die, whose walls end square
+/// on the planes that cut them, and a bar joined on a thread's end. Every
+/// corner of a thread's wall is on the thread. Each ceiling is half as much
+/// again as what the body takes. *Red where* a cut wall is laid on its fit's
+/// own chart, or its rim is chorded for one of its two faces alone.
+#[test]
+fn a_cut_thread_closes_against_what_cuts_it() {
+    let (over, up) = (0.6 * P, 1.6 * P);
+    for climb in [P, -P] {
+        let (tap, stud) = (rod(climb, 2.2).body, rod(climb, 1.37).body);
+        let made = [
+            (
+                "a tapped plate",
+                topo::subtract(&bar(false, 5.0e-3, (over, up)), &tap, tol()),
+            ),
+            (
+                "a die",
+                topo::subtract(&bar(true, 4.0e-3, (over, up)), &tap, tol()),
+            ),
+            (
+                "a stud",
+                topo::union(&bar(true, 3.5e-3, (-2.0e-3, 0.0)), &stud, tol()),
+            ),
+        ];
+        for ((what, made), ceilings) in made.into_iter().zip(CUT_CEILINGS) {
+            let made = made.unwrap_or_else(|e| panic!("{what}: {e}"));
+            let body = &made.body().unwrap().body;
+            for (delta, ceiling) in [DELTA, 0.1 * DELTA].into_iter().zip(ceilings) {
+                let mesh = mesh::tessellate(body, delta, tol()).unwrap();
+                closed(what, &mesh);
+                let n = count(&mesh);
+                assert!(n <= ceiling, "{what} at {delta:e}: {n} triangles");
+                let mut screws = 0;
+                for patch in &mesh.patches {
+                    if body.face_surface(patch.face).unwrap().screw().is_none() {
+                        continue;
+                    }
+                    screws += 1;
+                    for &i in patch.triangles.iter().flatten() {
+                        let off = off(mesh.positions[i as usize], climb);
+                        assert!(off <= tol().eps() / 2.0, "{what} at {delta:e}: {off:e}");
+                    }
+                }
+                assert_eq!(screws, 4, "{what}");
+            }
+        }
+    }
+}
+
+/// The most triangles that each body of
+/// [`a_cut_thread_closes_against_what_cuts_it`] may take at each tolerance.
+const CUT_CEILINGS: [[usize; 2]; 3] = [[2_700, 15_200], [2_800, 15_400], [3_550, 20_400]];
