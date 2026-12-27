@@ -15,16 +15,18 @@
 //!
 //! The turns about a crossing are its stretch, and their sides the way the
 //! ray passes the tube there, which is what its order against another
-//! crossing is read by ([`super::along`]). Where the root itself stands
-//! along the ray is the ladder's word, good to the quartic's rounding over
-//! the slope.
+//! crossing is read by ([`super::along`]).
+//!
+//! *Not yet:* where the root itself stands along the ray is the ladder's
+//! word, which can be off the crossing by more than the band
+//! (`work/oneround/a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing.md`).
 
 use geom_brep::curve_face::line_quadric::{line_torus_roots, line_torus_turns};
 use geom_brep::roots::{RootRefusal, Roots, Unsettled};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 
-use super::along::Ends;
+use super::along::{Crossing, Stretch};
 use super::{SolidPointRead, torus_elevation};
 
 /// A ray's line against a ring torus.
@@ -34,15 +36,6 @@ pub(super) struct TorusRay<T: geom_core::Real> {
     pub(super) torus: geom::Line<T>,
     pub(super) major_radius: T,
     pub(super) minor_radius: T,
-}
-
-/// A crossing of the torus: its advance, the way the elevation climbs
-/// there, and the turns about it.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Crossing<T> {
-    pub(super) t: T,
-    pub(super) chart: Sign,
-    pub(super) ends: Ends<T>,
 }
 
 impl<T: Decide> TorusRay<T> {
@@ -80,9 +73,13 @@ impl<T: Decide> TorusRay<T> {
             }
         }
         sides.push((None, Sign::Positive));
-        let changes: Vec<(Sign, Ends<T>)> = sides
+        let changes: Vec<(Sign, Stretch<T>)> = sides
             .windows(2)
-            .filter_map(|w| (w[0].1 != w[1].1).then_some((w[1].1, (w[0].0, w[1].0))))
+            .filter(|w| w[0].1 != w[1].1)
+            .map(|w| {
+                let (from, to) = (w[0].0, w[1].0);
+                (w[1].1, Stretch { from, to })
+            })
             .collect();
         if changes.len() != roots.len() {
             return Err(Unsettled::CountDisagrees {
@@ -96,7 +93,7 @@ impl<T: Decide> TorusRay<T> {
         Ok(roots
             .into_iter()
             .zip(changes)
-            .map(|(t, (chart, ends))| Crossing { t, chart, ends })
+            .map(|(t, (climbs, stretch))| Crossing { t, climbs, stretch })
             .collect())
     }
 }
@@ -174,17 +171,16 @@ mod rows {
         ray(p - dir.get() * back, dir, size)
     }
 
-    /// **Every crossing lies alone between the turns about it, and the ray
-    /// passes the tube there the way it is said to**, by the exact side of
-    /// the tube, on rays down to a thousandth of a radian off the surface,
-    /// from up to a kilometre away, at tubes from a centimetre to a hundred
-    /// metres. A root is not where it is stated on every one of them: some
-    /// stand past the surface's own crossing by more than the advance's
-    /// rounding.
+    /// **The crossings are every one there is, each alone between the turns
+    /// about it, and the ray passes the tube there the way it is said to**,
+    /// by the exact side of the tube, on rays down to a thousandth of a
+    /// radian off the surface, from up to a kilometre away, at tubes from a
+    /// centimetre to a hundred metres. *Breaks if* a pair of the four that a
+    /// ray through both sides of the tube makes is left out.
     #[test]
     fn a_crossing_lies_between_the_turns_about_it() {
         let mut rng = test_utils::fuzz::Rng::from_seed(0x7035);
-        let (mut found, mut refused, mut past) = (0, 0, 0);
+        let (mut found, mut refused, mut fours) = (0, 0, 0);
         for _ in 0..4_000 {
             let minor = rng.log_uniform(1e-2, 1e2);
             let size = (minor * rng.log_uniform(1.05, 10.0), minor);
@@ -195,7 +191,13 @@ mod rows {
                 refused += 1;
                 continue;
             };
-            assert!(crossings.len() % 2 == 0, "{ray:?}: {crossings:?}");
+            // Beyond every turn the ray is off the tube.
+            let mut sides = vec![Ordering::Greater];
+            let turns = line_torus_turns(ray.line, ray.torus, size.0, size.1);
+            sides.extend(turns.iter().map(|&t| side(&ray, t)));
+            sides.push(Ordering::Greater);
+            let changes = sides.windows(2).filter(|w| w[0] != w[1]).count();
+            assert_eq!(crossings.len(), changes, "{ray:?}: {crossings:?}");
             for (i, c) in crossings.iter().enumerate() {
                 let (from, to) = if i % 2 == 0 {
                     (Ordering::Greater, Ordering::Less)
@@ -203,24 +205,23 @@ mod rows {
                     (Ordering::Less, Ordering::Greater)
                 };
                 let end = |t: Option<f64>| t.map_or(Ordering::Greater, |t| side(&ray, t));
-                let chart = if i % 2 == 0 {
+                let climbs = if i % 2 == 0 {
                     Sign::Negative
                 } else {
                     Sign::Positive
                 };
                 assert_eq!(
-                    (end(c.ends.0), end(c.ends.1), c.chart),
-                    (from, to, chart),
+                    (end(c.stretch.from), end(c.stretch.to), c.climbs),
+                    (from, to, climbs),
                     "crossing {i} of {crossings:?} on {ray:?}"
                 );
-                let hand = geom_core::rounding_charge(c.t.abs());
-                past += usize::from(side(&ray, c.t - hand) == side(&ray, c.t + hand));
                 found += 1;
             }
+            fours += usize::from(crossings.len() == 4);
         }
-        println!("{found} crossings, {refused} rays refused, {past} past their advance's rounding");
+        println!("{found} crossings, {fours} rays with four, {refused} refused");
         assert!(found > 4_000, "{found} found, {refused} refused");
-        assert!(past > 0, "every root is within its advance's rounding");
+        assert!(fours > 100, "{fours} rays with four");
     }
 
     /// **A ray that passes the tube within the band is no answer, on

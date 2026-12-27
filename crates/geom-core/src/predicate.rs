@@ -633,8 +633,7 @@ impl Against {
 
 /// **A width the run's tolerance fixes**: a band's zero or its
 /// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the box
-/// it scales ([`Band::stored_extent_width`]), the reach
-/// ([`Band::rounding_reach_width`]), the
+/// it scales ([`Band::stored_extent_width`]), the
 /// run's ε ([`BandWidth::of_eps`]), or a combination of those with
 /// numbers the source wrote. The door a band enters a scalar by
 /// (the crate README, DL5.2). By type it is made only of a [`Band`]
@@ -1018,14 +1017,6 @@ impl Band {
     #[must_use]
     pub fn stored_extent_width(self) -> BandWidth {
         BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
-    }
-
-    /// **The rounding reach at the band's own `(ε, K)`**
-    /// ([`crate::tolerance::rounding_reach`]), as a width ([`BandWidth`]):
-    /// the longest lever a quotient decided at the band may carry.
-    #[must_use]
-    pub fn rounding_reach_width(self) -> BandWidth {
-        BandWidth(crate::tolerance::rounding_reach(self.zero, self.k()))
     }
 
     /// **The band read about a point known only within `pad` metres** of

@@ -689,8 +689,8 @@ fn a_ray_that_a_straddling_start_ends_is_no_answer_over_the_box() {
 }
 
 /// The prism over the triangle `(0, 0) (1, −w) (1, w)`, `h` tall, turned and
-/// then moved by `to`: each plane through a corner of its face, its normal
-/// the turned prism's own.
+/// then moved by `to`: each plane through the corner of its face nearest the
+/// world's origin, its normal the turned prism's own.
 fn wedge((w, h): (f64, f64), turn: Turn, to: [f64; 3], tol: Tol) -> Body<f64> {
     let profile = [(0.0, 0.0), (1.0, -1.0), (1.0, 1.0)];
     let twin = prism_z::<f64>(&[(0.0, 0.0), (1.0, -w), (1.0, w)], 0.0, 1.0, tol).body;
@@ -715,11 +715,17 @@ fn wedge((w, h): (f64, f64), turn: Turn, to: [f64; 3], tol: Tol) -> Body<f64> {
         let Surface::Plane { frame, .. } = *twin.proven_face(face).expect_described() else {
             panic!("a prism's face is planar");
         };
-        let corner = body.proven_face(face).edges()[0].ends[0];
-        let origin = *body
-            .get_vertex(corner)
-            .and_then(|v| body.get_point(v.point))
-            .expect("the turned prism shares the twin's keys");
+        let corners = body.proven_face(face).edges();
+        let corners = corners.iter().map(|edge| {
+            *body
+                .get_vertex(edge.ends[0])
+                .and_then(|v| body.get_point(v.point))
+                .expect("the turned prism shares the twin's keys")
+        });
+        let out = |p: &Point3<f64>| (*p - Point3::origin()).norm();
+        let origin = corners
+            .min_by(|a, b| out(a).total_cmp(&out(b)))
+            .expect("a face has corners");
         let frame = geom::Frame::new(origin, vector(frame.axis()), vector(frame.u_ref()));
         let surface = Surface::Plane { frame };
         let sense = geom_brep::FaceSense::ALONG;
@@ -727,6 +733,54 @@ fn wedge((w, h): (f64, f64), turn: Turn, to: [f64; 3], tol: Tol) -> Body<f64> {
             .expect("the face takes its plane");
     }
     body
+}
+
+/// A [`wedge`], a point and the ray of the schedule from it that passes the
+/// wedge's sharp edge.
+pub(crate) struct Passed {
+    /// The wedge's width and height.
+    size: (f64, f64),
+    /// The ray's direction leans off the edge by this sine, toward this
+    /// azimuth.
+    lean: (f64, f64),
+    /// How far up the edge it is passed, how far off, and how far along the
+    /// ray.
+    at: (f64, f64, f64),
+    /// Which ray of the schedule.
+    ray: usize,
+}
+
+impl Passed {
+    /// The body moved by `to`, the point, and how far outside the body it
+    /// is, negative inside.
+    fn placed(&self, to: [f64; 3], tol: Tol) -> (Body<f64>, [f64; 3], f64) {
+        let ((w, h), (lean, azimuth), (up, off, t)) = (self.size, self.lean, self.at);
+        let axis = Vec3::<f64>::unit_z();
+        let round = Vec3::new(azimuth.cos(), azimuth.sin(), 0.0);
+        let d = round * lean + axis * (1.0 - lean * lean).sqrt();
+        let q = axis * up + d.cross(axis).normalize() * off - d * t;
+        // `d` turned onto the schedule's ray, about it anyhow.
+        let along = SCHEDULE[self.ray].normalize();
+        let (from, onto) = (d.orthonormal_basis(), along.orthonormal_basis());
+        let (from, onto) = ([from.0, from.1, d], [onto.0, onto.1, along]);
+        let of = |v: Vec3<f64>| [v.x, v.y, v.z];
+        let turn: Turn = core::array::from_fn(|i| {
+            core::array::from_fn(|j| (0..3).map(|k| of(onto[k])[i] * of(from[k])[j]).sum())
+        });
+        let steep = (1.0 + w * w).sqrt();
+        let outside = [
+            -q.z,
+            q.z - h,
+            q.x - 1.0,
+            (q.y - w * q.x) / steep,
+            (-q.y - w * q.x) / steep,
+        ]
+        .into_iter()
+        .fold(f64::NEG_INFINITY, f64::max);
+        let q = turned(turn, of(q));
+        let q = core::array::from_fn(|k| q[k] + to[k]);
+        (wedge(self.size, turn, to, tol), q, outside)
+    }
 }
 
 /// **A thin wedge and a point whose first ray runs nearly along its sharp
@@ -740,38 +794,70 @@ pub(crate) fn past_a_wedges_edge(
     tol: Tol,
 ) -> (Body<f64>, [f64; 3], f64) {
     let eps = tol.eps();
-    let (w, h) = (rng.log_uniform(40.0 * eps, 1e-1), rng.range(0.5, 2.0));
-    let lean = rng.log_uniform(12.0 * eps, 3e-2);
-    let azimuth = rng.range(0.0, core::f64::consts::TAU);
-    let up = Vec3::<f64>::unit_z();
-    let round = Vec3::new(azimuth.cos(), azimuth.sin(), 0.0);
-    let d = round * lean + up * (1.0 - lean * lean).sqrt();
-    let across = d.cross(up).normalize();
-    let off = across * (rng.log_uniform(11.0, 100.0) * eps);
-    let at = Vec3::new(0.0, 0.0, rng.range(0.1, 0.9) * h);
-    let q = at + off - d * rng.range(0.2, 2.0);
-    // `d` turned onto the schedule's first ray, about it anyhow.
-    let along = SCHEDULE[0].normalize();
-    let (from, onto) = (d.orthonormal_basis(), along.orthonormal_basis());
-    let (from, onto) = ([from.0, from.1, d], [onto.0, onto.1, along]);
-    let of = |v: Vec3<f64>| [v.x, v.y, v.z];
-    let turn: Turn = core::array::from_fn(|i| {
-        core::array::from_fn(|j| (0..3).map(|k| of(onto[k])[i] * of(from[k])[j]).sum())
-    });
-    let to: [f64; 3] = core::array::from_fn(|_| far * rng.range(-1.0, 1.0));
-    let steep = (1.0 + w * w).sqrt();
-    let outside = [
-        -q.z,
-        q.z - h,
-        q.x - 1.0,
-        (q.y - w * q.x) / steep,
-        (-q.y - w * q.x) / steep,
-    ]
-    .into_iter()
-    .fold(f64::NEG_INFINITY, f64::max);
-    let q = turned(turn, of(q));
-    let q = core::array::from_fn(|k| q[k] + to[k]);
-    (wedge((w, h), turn, to, tol), q, outside)
+    let h = rng.range(0.5, 2.0);
+    let passed = Passed {
+        size: (rng.log_uniform(40.0 * eps, 1e-1), h),
+        lean: (
+            rng.log_uniform(12.0 * eps, 3e-2),
+            rng.range(0.0, core::f64::consts::TAU),
+        ),
+        at: (
+            rng.range(0.1, 0.9) * h,
+            rng.log_uniform(11.0, 100.0) * eps,
+            rng.range(0.2, 2.0),
+        ),
+        ray: 0,
+    };
+    passed.placed(core::array::from_fn(|_| far * rng.range(-1.0, 1.0)), tol)
+}
+
+/// **A blade 800 m long whose far end a ray meets from beside its near
+/// one**, which is by the world's origin with each plane's stored point: the
+/// ray passes the sharp edge 300 m to 750 m along. It is the schedule's
+/// fourth, since a plane's rate along a world axis is one stored number and
+/// is not rounded.
+fn down_a_blade(rng: &mut test_utils::fuzz::Rng, tol: Tol) -> (Body<f64>, [f64; 3], f64) {
+    let t = rng.range(300.0, 750.0);
+    let thin = (40.0 * tol.eps()).max(1e-7);
+    let passed = Passed {
+        size: (rng.log_uniform(thin, 100.0 * thin), 800.0),
+        lean: (
+            rng.log_uniform(1e-4, 1e-2),
+            rng.range(0.0, core::f64::consts::TAU),
+        ),
+        at: (t, rng.log_uniform(11.0, 1e4) * tol.eps(), t),
+        ray: 3,
+    };
+    passed.placed(core::array::from_fn(|_| rng.range(-0.1, 0.1)), tol)
+}
+
+/// **A point by a long blade's near end is not read by its far one**: its
+/// ray crosses the blade's two faces hundreds of metres on, closer together
+/// than either is placed, and reads its side or nothing. *Breaks if* the
+/// order goes by the two advances: a point most of a metre outside then reads
+/// as inside (at the least ε).
+#[test]
+fn a_point_by_a_long_blades_near_end_is_not_read_by_its_far_one() {
+    let tol = Tol::witness();
+    let mut rng = test_utils::fuzz::Rng::from_seed(5);
+    let (mut read, mut wrong) = (0, 0);
+    for _ in 0..400 {
+        let (body, [x, y, z], outside) = down_a_blade(&mut rng, tol);
+        if outside.abs() < 11.0 * tol.eps() {
+            continue;
+        }
+        read += 1;
+        let (side, _) = one_ray(&body, Point3::new(x, y, z), 3);
+        let truth = if outside > 0.0 {
+            Strict::Out
+        } else {
+            Strict::In
+        };
+        wrong += usize::from(matches!(side, Ok(Some(got)) if got != truth));
+    }
+    println!("{read} read, {wrong} wrong");
+    assert!(read > 300, "{read}");
+    assert_eq!(wrong, 0, "of {read}");
 }
 
 /// How `draws` such points read, those clear of the boundary: `[right,

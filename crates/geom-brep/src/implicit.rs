@@ -498,8 +498,10 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
 /// `v` off the axis), `v = p − root`. A cone and a torus bend by the
 /// point's distance from the axis, `ρ − w·ŵ₀` for `ŵ₀` the radial
 /// direction at `root`; a cone also by its other nappe, where `p` is
-/// past the apex plane. The slope is read nowhere, so an error in `root`
-/// enters as a length and is not multiplied by the way from it.
+/// past the apex plane. No slope is read, so an error in `root` enters as a
+/// length and is not multiplied by the way from it. `ŵ₀` alone turns with
+/// it, by the error over `root`'s distance from the axis, and that is
+/// multiplied by how far `p` lies across `ŵ₀`.
 ///
 /// A stretched quadric's residual (a spheroid's, an elliptic cylinder's) is
 /// a greatest of three, and what it leaves out holds its curve and no more:

@@ -969,7 +969,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         Err(RayFault::Graze | RayFault::Unread) => return Ok(Aimed::SetAside(SetAsideWhy::Graze)),
         Err(RayFault::Unsettled) => return Ok(Aimed::SetAside(SetAsideWhy::Unplaced)),
     };
-    let along = crate::solid_contain::OnSurfaces::new(body, geom::Line { origin: aim, dir }, band);
+    let along = crate::solid_contain::OnSurfaces::new(body, geom::Line { origin: aim, dir });
     Ok(
         match crossings.first_count_as(
             (AIMED_ROWS.order(), &along),

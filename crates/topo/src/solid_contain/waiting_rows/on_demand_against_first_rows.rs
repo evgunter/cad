@@ -134,7 +134,7 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
             .read_every_place(|at, place| place.read(at, rows, band))
             .map_err(text)?;
     }
-    let along = OnSurfaces::new(body, geom::Line { origin: q, dir: d }, band);
+    let along = OnSurfaces::new(body, geom::Line { origin: q, dir: d });
     crossings
         .first_count_as(
             (rows.order(), &along),
@@ -580,12 +580,11 @@ fn a_side_read_over_a_box_is_every_members() {
     }
 }
 
-/// **One side, said by two counts**: a ray that enters a drum a hair inside its
-/// wall and leaves by its top. A member's count orders the two and turns, and
-/// the box's, whose lever has no end, sums them to nothing. The point's reader
-/// takes both for the side at infinity, over the drum and over its complement.
+/// **A box orders what its member orders**: a ray that enters a drum a hair
+/// inside its wall and leaves by its top, 20 mm either way. Each count turns
+/// at the first of the two, over the drum and over its complement.
 #[test]
-fn a_box_that_sums_what_its_member_orders_reads_its_side() {
+fn a_box_orders_a_shallow_entry_and_a_wide_exit_as_its_member_does() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let q = [
@@ -607,7 +606,8 @@ fn a_box_that_sums_what_its_member_orders_reads_its_side() {
         boxes([1.0, 0.9], [0.0, 0.02], |[r, h]| {
             let over = posed(cylinder(r, h, tol), without);
             let frame = Bracket::open();
-            assert_eq!(came(&over, ray, SCHEDULE_ROWS, false, band), Ok(None));
+            let counted = came(&over, ray, SCHEDULE_ROWS, false, band);
+            assert_eq!(counted, Ok(Some(side)));
             assert_eq!(one_way(&over, ray, true, false, band), Ok(side));
             assert!(frame.finish().escalations.is_empty());
         });
@@ -732,15 +732,16 @@ fn a_box_is_not_read_past_a_corner_by_its_edges_other_face() {
     assert!(read.is_err() || open, "{read:?}");
 }
 
-/// **A narrower box about the same corner answers**, with nothing open: it is
-/// the member that the box above holds, and no caution of the walk's own,
-/// that keeps that box from answering.
+/// **A box as wide, clear of the same corner, reads as its member does**, with
+/// nothing open: it is the member that the box above holds, and no caution of
+/// the walk's own, that keeps that box from answering.
 #[test]
-fn a_narrower_box_by_the_same_corner_answers() {
+fn a_box_clear_of_the_same_corner_leaves_nothing_open() {
     let eps = Tol::witness().eps();
-    let (middle, ray) = by_the_outer_corner(eps);
-    let read = over_one(middle, (0, 0.01 * eps), ray);
-    assert_eq!(read, (Ok(Strict::Out), false));
+    let (mut middle, ray) = by_the_outer_corner(eps);
+    middle[0] = 1.0 + 8.0 * eps;
+    let read = over_one(middle, (0, 2.0 * eps), ray);
+    assert_eq!(read, (at_one(middle, ray), false));
 }
 
 /// **One ray by a corner of a thin plate, read over a box, is every

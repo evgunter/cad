@@ -14,7 +14,7 @@ ray makes first off their carriers, and divides by no incidence. Two
 crossings that neither say anything of the other are left to their spans:
 each is its advance, widened by the charge it was offered with, and the
 two are ordered where the spans are past the band apart
-(`OnSurfaces::past`, its last line). These have no carrier to ask:
+(`OnSurfaces::before`, its last arm). These have no carrier to ask:
 
 - **a spline's root.** The carrier has no residual, so nothing says how far
   a place stands off it. Its span is the bracket the root was closed in;

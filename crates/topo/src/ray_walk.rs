@@ -2,7 +2,7 @@
 //! cast rays from a query point `q`: the driver that tries a fixed
 //! schedule's rays in order ([`walk`]), the vocabulary of what one ray
 //! says ([`RayFault`]), the one sentence for a schedule no ray settled
-//! ([`NoRaySettled`]), and the two readings a ray takes.
+//! ([`NoRaySettled`]), and the three readings a ray takes.
 //!
 //! # The driver
 //!
@@ -29,7 +29,7 @@
 //! carrier within the band may or may not meet the face on it, and is
 //! set aside too, never skipped past the face.
 //!
-//! # The two readings
+//! # The three readings
 //!
 //! - **Parity** ([`on_boundary`], [`ray_crossings`], [`ray_verdict`]):
 //!   count proper crossings of a closed planar boundary; odd ⇒ inside.
@@ -37,10 +37,13 @@
 //!   validation's ring nesting rely on. Served to a planar loop in
 //!   3-space (`containment`) and a chart-space polygon
 //!   (`chart_region`).
-//! - **The closest crossing** ([`Crossings`], [`crossing_side`]): keep the
-//!   crossing nearest `q` and read the material side from the ray's
-//!   heading there — the 3-D sweep (`solid_contain`) and a
-//!   trimmed sphere face's great circles (`sphere_region`).
+//! - **The closest crossing** ([`Crossings::closest`], [`crossing_side`]):
+//!   keep the crossing nearest `q` and read the material side from the
+//!   ray's heading there. Served to a curved face's region, read on a path
+//!   of its surface (`region`).
+//! - **The running count** ([`Crossings::first_count_as`]): add the signed
+//!   crossings from `q` outward to the first place where they do not cancel.
+//!   Served to a ray through a body (`solid_contain`, `side_reader`).
 //!
 //! Each reader keeps what genuinely differs: its schedule and the frame
 //! it builds from each member, its crossing arithmetic, what a ray that

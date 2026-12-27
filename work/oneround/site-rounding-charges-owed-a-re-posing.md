@@ -49,9 +49,8 @@ re-posing that empties a file lowers or drops its row in the same change.
   beside them are re-posed and charge nothing. These two are not
   re-posable by reading them plainly
   (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
-- `topo::solid_contain`: the ray–plane crossing's `slack`, over
-  `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
-  torus roots' slack.
+- `topo::solid_contain`: the slack of a cone's roots
+  (`line_quadric::ConeCharge`). A plane's, a wall's and a torus's are gone.
 - `geom_brep::curve_face::conic_quadric`, `ellipse_torus`, `circle_torus`,
   `reduce` (harmonic rungs): the form's noise (`geom::ConicPoly::noise`)
   over its per-metre rate.
