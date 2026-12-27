@@ -773,3 +773,12 @@ sums), mended before the merge. The rest was main's: a chord site at 1e-6, and
 two seam rows of geom-brep over the second's bar, which another PR's gate also
 shows; they run in the slow set now. The 1.37e-12 rows of sweep did not finish
 on the last heads.
+
+**2026-12-27, a drafted wall beside a curved face, read again** (PR 11527, at
+b2e7e53df). Mergeable: both majors closed, no wrong body in about 8,000 drafts.
+Before the merge: a corner's root kept on another turn of a closed curve
+refuses sound drafts beside a shallow round, two fixes have no row that can
+fail, and a cone that also meets a face in a hyperbola needs a row. The branch
+moved by one commit during the reading (20e97279827); I read that diff myself
+with the fixes. PR 11600 (a cylinder drafts into a cone) is with a reviewer of
+its own, at ec0b4df93.
