@@ -314,8 +314,8 @@ fn a_pair_that_may_be_coaxial_is_not_ruled_out_by_its_radius() {
 
 /// **A ball that touches the ring at one point touches it along no curve**,
 /// which their gap, being closed, does not say: a hole's edge on the outer
-/// circle of a fillet's whole torus is such a pair. Red where the radius is not
-/// asked.
+/// circle of a fillet's whole torus is such a pair. Red where the pair is asked
+/// by its gap alone.
 #[test]
 fn a_touch_at_a_point_is_told_by_the_radius() {
     let ball = ball_of([1.55, 0.0], 0.3);
