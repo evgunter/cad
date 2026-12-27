@@ -563,3 +563,8 @@ impl<R: PartialEq> PartialEq<R> for Cited<R> {
         self.record == *other
     }
 }
+
+/// A list index as a citation's.
+pub(crate) fn index(k: usize) -> u32 {
+    u32::try_from(k).unwrap_or_else(|_| unreachable!("more than u32::MAX decisions in one op"))
+}
