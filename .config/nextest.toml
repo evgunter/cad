@@ -3237,6 +3237,10 @@ failure-output = "immediate-final"
 #    2.74 s  editor-core::all a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval::a_body_too_wide_to_finish_refuses_at_its_door
 #   19.0 s  editor-core::all a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal (run 51028666880)
 #   12.0 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them (run 51098971175)
+# A found meeting's stretch, and corners over a box (alone, a local run, 4 vCPUs):
+#    3.3 s  geom-brep curve_pair::answered_rows::a_found_meeting_answers_for_its_own_stretch_alone
+#    2.8 s  geom-brep curve_pair::answered_rows::abutting_spans_of_a_bent_rail_meet_once_over_a_box
+#    2.1 s  geom-brep curve_pair::answered_rows::a_corner_is_one_meeting_whichever_way_its_edges_run
 #    0.8 s  geom-brep curve_pair::parted_fuzz::each_conics_arc_ends_where_it_has_parted (a development box, opt 0, and the next)
 #    0.8 s  geom-brep curve_pair::parted_fuzz::each_conics_arc_ends_where_it_has_parted_over_enclosures
 #    0.31 s  geom-brep::all spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart (run 51028666880, alone)
@@ -6315,6 +6319,8 @@ not (
   (binary_id(geom-brep::all) & test(=spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them)) |
+  (binary_id(geom-brep) & (test(=curve_pair::answered_rows::a_found_meeting_answers_for_its_own_stretch_alone) | test(=curve_pair::answered_rows::abutting_spans_of_a_bent_rail_meet_once_over_a_box) | test(=curve_pair::answered_rows::a_corner_is_one_meeting_whichever_way_its_edges_run))) |
+  (binary_id(geom-brep) & (test(=curve_pair::two_arc_rows::a_run_named_over_a_box_is_inside_both_arcs_at_every_member) | test(=curve_pair::two_arc_rows::two_arcs_in_a_symmetric_pose_leave_nothing_open_over_a_box) | test(=curve_pair::two_arc_rows::what_a_wide_box_says_is_every_members_answer))) |
   (binary_id(geom-brep) & test(=curve_pair::parted_fuzz::each_conics_arc_ends_where_it_has_parted)) |
   (binary_id(geom-brep) & test(=curve_pair::parted_fuzz::each_conics_arc_ends_where_it_has_parted_over_enclosures)) |
   (binary_id(geom-brep) & (test(=curve_pair::two_arc_rows::a_run_named_over_a_box_is_inside_both_arcs_at_every_member) | test(=curve_pair::two_arc_rows::two_arcs_in_a_symmetric_pose_leave_nothing_open_over_a_box) | test(=curve_pair::two_arc_rows::what_a_wide_box_says_is_every_members_answer) | test(=curve_pair::two_line_rows::what_a_box_says_of_two_lines_is_every_members_answer))) |
