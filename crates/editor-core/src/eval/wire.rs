@@ -673,6 +673,7 @@ where
             let results = &seat_view(O::Profile)?;
             constructed(wire_extrude(
                 id,
+                slots::runs_along_its_normal(doc, node),
                 at(O::Profile, *profile)?,
                 results,
                 vals,
@@ -732,10 +733,10 @@ where
                     let views = (view, &seat_view(O::Path)?);
                     wire_path_sweep(id, (read, along), views, vals, tol)
                 }
-                crate::node::SweepMotion::Screw { stance, .. } => {
+                crate::node::SweepMotion::Screw { stance, extent, .. } => {
                     let axis =
                         |var: crate::VarId| turned_axis(doc, var, &seat_view(O::AxisLine)?, vals);
-                    wire_screw(id, (read, view), stance, axis, vals, tol)
+                    wire_screw(id, (read, view), (stance, extent), axis, vals, tol)
                 }
             })
         }
@@ -2971,11 +2972,15 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
 /// negative, the extrude is the sweep back up from its far end: by the
 /// translation reversed, from a start cap standing the whole translation
 /// from the profile. Its zero and its band are the sweep's to refuse.
+///
+/// `straight` is [`slots::runs_along_its_normal`]'s answer: the sweep is
+/// then given no slide, and a slide that only comes to zero is given.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
 fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
+    straight: bool,
     profile: RecipeNodeId,
     results: &View<'_, T>,
     vals: &SlotValues<T>,
@@ -2983,10 +2988,10 @@ fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
 ) -> OpResult<T> {
     let by = declared(slots::translation(vals), SlotId::Distance);
     let verb = crate::verbs::sweep::extrude();
-    match wire_swept(&verb, by, id, profile, results, tol, None) {
+    match wire_swept(&verb, (by, straight), id, profile, results, tol, None) {
         Err(NodeErrorKind::Extrude(sweep::ExtrudeError::NegativeDepth { .. })) => {
             let back = Vec3::zero() - by;
-            wire_swept(&verb, back, id, profile, results, tol, Some(by))
+            wire_swept(&verb, (back, straight), id, profile, results, tol, Some(by))
         }
         swept => swept,
     }
@@ -7638,7 +7643,7 @@ fn wire_path_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 fn wire_screw<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     id: RecipeNodeId,
     (section, view): (RecipeNodeId, &View<'_, T>),
-    stance: &crate::node::ScrewStance,
+    (stance, extent): (&crate::node::ScrewStance, &crate::node::ScrewExtent),
     axis: impl Fn(crate::VarId) -> Result<RevolveAxis<T>, NodeErrorKind>,
     vals: &SlotValues<T>,
     tol: Tol,
@@ -7646,9 +7651,16 @@ fn wire_screw<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     use crate::node::ScrewStance as At;
     use sweep::ScrewSection;
     let climb = slot_scalar(vals, SlotId::Climb);
-    let turns = slot_scalar(vals, SlotId::Turns);
+    let extent = match extent {
+        crate::node::ScrewExtent::Turns(_) => {
+            sweep::ScrewExtent::Turns(slot_scalar(vals, SlotId::Turns))
+        }
+        crate::node::ScrewExtent::Length(_) => {
+            sweep::ScrewExtent::Length(slot_scalar(vals, SlotId::ScrewLength))
+        }
+    };
     let build = |drawn: ScrewSection<'_, T>, pieces: &super::ProfilePieces| {
-        let built = sweep::screw_sweep(drawn, climb, turns, tol)
+        let built = sweep::screw_sweep(drawn, climb, extent, tol)
             .map_err(|e| NodeErrorKind::ScrewSweep(Box::new(screw_refusal(e, section, pieces))))?;
         let table = names::name_screw_sweep(id, &built, pieces).map_err(NodeErrorKind::Naming)?;
         Ok::<_, NodeErrorKind>((Arc::new(built.body), table))

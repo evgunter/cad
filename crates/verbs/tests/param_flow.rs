@@ -34,7 +34,7 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::{Affine3, Vec2, Vec3};
+use geom_core::{Affine3, Vec3};
 use sweep::Revolution;
 use sweep::blend::naming::BlendNaming;
 use topo::{Body, BooleanOp, SweepStrategy};
@@ -423,7 +423,7 @@ fn only_profile_operand_verbs_declare_a_profile_edge_source() {
 fn the_sweeps_flow_names_the_wall_family_their_records_mint() {
     let built = Extrude {
         distance: 1.0,
-        slide: Vec2::new(0.0, 0.0),
+        slide: None,
     }
     .run_profile(&disc(0.5), tol())
     .expect("the disc extrudes");

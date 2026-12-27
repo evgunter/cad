@@ -3,6 +3,7 @@
 //! form, and one body with the vector that the depth and the slide come to.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::an_arc_extrudes_along_any_lean::{Bulges, OBROUND, ROUNDED, profile};
 use geom_core::{Dual64, Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeError, ExtrudeSide, Extruded, Extrusion, extrude};
@@ -67,7 +68,7 @@ fn a_slid_prism_stands_where_its_slide_says() {
                 Extrusion::Distance {
                     depth,
                     side,
-                    slide: Vec2::new(slide.0, slide.1),
+                    slide: Some(Vec2::new(slide.0, slide.1)),
                 },
                 Tol::witness(),
             )
@@ -108,7 +109,7 @@ fn a_slide_is_no_depth() {
             Extrusion::Distance {
                 depth,
                 side: ExtrudeSide::Along,
-                slide: Vec2::new(1.0, 0.0),
+                slide: Some(Vec2::new(1.0, 0.0)),
             },
             Tol::witness(),
         )
@@ -150,7 +151,11 @@ fn a_slide_is_the_vector_it_comes_to() {
                 for side in ExtrudeSide::ALL {
                     let rise = if side == ExtrudeSide::Along { n } else { -n };
                     let slide = Vec2::new(x, y);
-                    let slid = Extrusion::Distance { depth, side, slide };
+                    let slid = Extrusion::Distance {
+                        depth,
+                        side,
+                        slide: Some(slide),
+                    };
                     let vector = Extrusion::Vector(rise * depth + u * x + v * y);
                     let what = format!("{depth:e} {side:?} ({x}, {y})");
                     match [slid, vector].map(|by| extrude(&vp, by, tol)) {
@@ -184,7 +189,7 @@ fn a_slides_tangent_moves_the_far_end_alone() {
             let by = Extrusion::Distance {
                 depth: c(1.5),
                 side: ExtrudeSide::Along,
-                slide: Vec2::new(Dual64::variable(at), c(0.0)),
+                slide: Some(Vec2::new(Dual64::variable(at), c(0.0))),
             };
             let built = extrude(&the_l(plane), by, Tol::witness()).unwrap();
             let moved = points(&built).into_iter().filter(|p| {
@@ -199,22 +204,131 @@ fn a_slides_tangent_moves_the_far_end_alone() {
     }
 }
 
-/// **An arc's wall stands upright alone**: a definite slide refuses, a
-/// zero one builds.
+/// **A profile that holds an arc takes a slide as it takes the vector that the
+/// depth and the slide come to**: one body, wall for wall, by volume, kinds and
+/// names, the faces and edges that each segment and corner swept. The arcs'
+/// walls lean into elliptic cylinders, and a slide of nothing leaves them
+/// circular.
+///
+/// Mutants: the slide against the sketch normal taken with its sign turned; the
+/// walls listed from another corner under a slide.
 #[test]
-fn a_slid_disc_refuses() {
-    let at = |x| {
-        extrude(
-            &a_disc::<f64>(),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-                slide: Vec2::new(x, 0.0),
-            },
-            Tol::witness(),
-        )
-        .map(|_| ())
-    };
-    assert_eq!(at(0.5), Err(ExtrudeError::ObliqueExtrusion));
-    assert_eq!(at(0.0), Ok(()));
+fn a_slid_arc_profile_is_its_leaned_twin() {
+    let tol = Tol::witness();
+    let pi = core::f64::consts::PI;
+    let plane = SketchPlane::<f64>::xy;
+    // Two arcs of the unit circle through (0, ±0.6): each segment's half
+    // angle is `asin 0.6`, whose bulge is 1/3.
+    let lens: Bulges = &[(0.0, -0.6, 1.0 / 3.0), (0.0, 0.6, 1.0 / 3.0)];
+    let of_a_lens = 2.0 * (0.6_f64.asin() - 0.6 * 0.8);
+    for (what, vp, area) in [
+        ("a disc", a_disc::<f64>(), pi / 4.0),
+        ("a lens", profile(plane(), &[lens]), of_a_lens),
+        ("an obround", profile(plane(), &[OBROUND]), 2.0 + pi / 4.0),
+    ] {
+        let read = |by| {
+            let built = extrude(&vp, by, tol).unwrap();
+            let walls: Vec<_> = built
+                .walls
+                .iter()
+                .flatten()
+                .map(|w| built.body.face_surface(w.face).unwrap().clone())
+                .collect();
+            let kinds: Vec<_> = built
+                .body
+                .faces()
+                .map(|(f, _)| (f, built.body.face_surface(f).unwrap().kind()))
+                .collect();
+            let names = (
+                built.regions[0].top,
+                built.regions[0].bottom,
+                built.walls.clone(),
+                built.reversed,
+            );
+            let volume = topo::test_support::pinned_volume(what, &built.body, tol).volume;
+            ((names, kinds), walls, volume)
+        };
+        for (depth, side, slide) in [
+            (1.0, ExtrudeSide::Along, (0.5, 0.0)),
+            (0.4, ExtrudeSide::Against, (-0.3, 1.2)),
+            (2.0, ExtrudeSide::Along, (0.0, 0.0)),
+        ] {
+            let what = format!("{what} by {depth} {side:?}, slid {slide:?}");
+            let rise = match side {
+                ExtrudeSide::Along => depth,
+                ExtrudeSide::Against => -depth,
+            };
+            let (slid, walls, volume) = read(Extrusion::Distance {
+                depth,
+                side,
+                slide: Some(Vec2::new(slide.0, slide.1)),
+            });
+            let (leaned, twins, twin) = read(Extrusion::Vector(Vec3::new(slide.0, slide.1, rise)));
+            assert_eq!(slid, leaned, "{what}: the faces, their kinds and names");
+            assert_eq!(format!("{walls:?}"), format!("{twins:?}"), "{what}");
+            let level = slide == (0.0, 0.0);
+            let oval = walls
+                .iter()
+                .any(|wall| wall.kind() == geom::SurfaceKind::EllipticCylinder);
+            assert_eq!(oval, !level, "{what}");
+            near(&what, volume, area * depth);
+            near(&what, twin, volume);
+        }
+    }
+}
+
+/// **An extrude that states no slide builds what a slide of zero does**, bit
+/// for bit: its arcs' walls are their own cylinders, read for no lean.
+#[test]
+fn a_slide_left_out_is_a_slide_of_zero() {
+    let vp = profile(SketchPlane::<f64>::xy(), &[OBROUND]);
+    for side in ExtrudeSide::ALL {
+        let read = |slide| {
+            let depth = 0.7;
+            let by = Extrusion::Distance { depth, side, slide };
+            let built = extrude(&vp, by, Tol::witness()).unwrap();
+            let walls: Vec<_> = built
+                .walls
+                .iter()
+                .flatten()
+                .map(|w| built.body.face_surface(w.face).unwrap().clone())
+                .collect();
+            format!("{:?} {walls:?} {:?}", built.walls, points(&built))
+        };
+        assert_eq!(read(None), read(Some(Vec2::new(0.0, 0.0))), "{side:?}");
+    }
+}
+
+/// **A slide so long for its depth that an arc's wall or its rim flattens
+/// refuses in the slide's words**, and never the vector's: at the wall, and at
+/// the rim where the wall is thicker and its fold over the cap is not.
+///
+/// Mutant: the vector's advice under a slide.
+#[test]
+fn a_slide_that_flattens_an_arcs_wall_says_to_slide_less() {
+    let tol = Tol::witness();
+    let vp = profile(SketchPlane::<f64>::xy(), &[ROUNDED]);
+    let oval = profile(SketchPlane::<f64>::xy(), &[OBROUND]);
+    let width = tol.k() * tol.eps();
+    for (vp, depth, wall) in [(&vp, 4.0 * width, true), (&oval, 40.0 * width, false)] {
+        let slid = |depth| {
+            let slide = Some(Vec2::new(0.6, 0.8));
+            let side = ExtrudeSide::Along;
+            extrude(vp, Extrusion::Distance { depth, side, slide }, tol)
+        };
+        let refused = slid(depth).expect_err("flattened");
+        let kind = match refused {
+            ExtrudeError::WallFlattened { .. } => wall,
+            ExtrudeError::SliverRim { .. } => !wall,
+            _ => false,
+        };
+        assert!(kind, "{refused:?}");
+        let text = refused.to_string();
+        assert!(
+            text.contains("slide the far end less or extrude deeper"),
+            "{text}"
+        );
+        assert!(!text.contains("steeply"), "{text}");
+        assert!(slid(0.5).is_ok(), "a deeper one builds");
+    }
 }

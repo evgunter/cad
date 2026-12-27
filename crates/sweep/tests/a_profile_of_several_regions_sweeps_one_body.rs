@@ -167,7 +167,7 @@ fn a_slid_extrusion_leans_every_region() {
     let slid = sweep::Extrusion::Distance {
         depth: 2.0,
         side: sweep::ExtrudeSide::Along,
-        slide: Vec2::new(0.5, -0.25),
+        slide: Some(Vec2::new(0.5, -0.25)),
     };
     let t = extrude(&vp, slid, Tol::witness()).unwrap();
     assert_all_tiers(&t.body);
@@ -470,7 +470,7 @@ fn the_sweeps_build_several_regions_at_interval() {
         sweep::Extrusion::Distance {
             depth: lit(2.0),
             side: sweep::ExtrudeSide::Along,
-            slide: Vec2::new(lit(0.0), lit(0.0)),
+            slide: None,
         },
         tol,
     )
@@ -695,7 +695,12 @@ fn a_screw_sweep_refuses_a_profile_of_several_regions() {
             axis: axis_y(),
         },
     ] {
-        match screw_sweep(section, 20.0, 0.25, Tol::witness()) {
+        match screw_sweep(
+            section,
+            20.0,
+            sweep::ScrewExtent::Turns(0.25),
+            Tol::witness(),
+        ) {
             Err(e @ ScrewSweepError::SeveralRegions { regions: 3 }) => {
                 assert!(e.to_string().contains("3 separate regions"), "{e}");
             }

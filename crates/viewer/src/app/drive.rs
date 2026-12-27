@@ -3339,7 +3339,7 @@ mod axis_pick_review {
     /// tool re-points a revolve, and Flip negates a revolve's angle.
     #[test]
     fn a_screws_axis_is_said_and_not_picked() {
-        use pncad::document::{ScrewStance, SketchAxis, SweepMotion};
+        use pncad::document::{ScrewExtent, ScrewStance, SketchAxis, SweepMotion};
         let square = [
             [0.0045, 0.0],
             [0.0055, 0.0],
@@ -3360,7 +3360,7 @@ mod axis_pick_review {
             motion: SweepMotion::Screw {
                 stance: ScrewStance::Beside { axis: axis.into() },
                 climb: len(0.002),
-                turns: turns.expect("a number"),
+                extent: ScrewExtent::Turns(turns.expect("a number")),
             },
         };
         let edit = DocEdit::InsertNode {

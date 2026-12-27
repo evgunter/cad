@@ -152,8 +152,8 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
     LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
-    RecipeNodeId, ScrewStance, SeatRead, SlotDimension, SlotId, SlotKind, Spell, StationMove,
-    SweepMotion, TubeWindow, extrude_translation, key_covers, straight,
+    RecipeNodeId, ScrewExtent, ScrewStance, SeatRead, SlotDimension, SlotId, SlotKind, Spell,
+    StationMove, SweepMotion, TubeWindow, extrude_translation, key_covers, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
