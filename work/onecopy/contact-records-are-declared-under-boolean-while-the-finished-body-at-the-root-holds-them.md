@@ -59,5 +59,5 @@ From CIW's privacy plan. `Contact`, `ContactKind`, `ContactRecords`,
 `CarryRefusal` and the carry (`landings`) are in `contact_records.rs`; `Cell` is
 in `cell.rs`. The cut fell at one function: `ContactRecords::carried`, which
 makes an operand's records of a body's, stays beside `OperandRecords` in the
-Boolean. Left of this row: `Operand` and `OperandRecords`, public types of the
-Boolean's that `coincidence.rs` and the replay switch name.
+Boolean. `Operand` is in `operand.rs`. Left of this row: `OperandRecords`, a public type
+of the Boolean's that the replay switch names.
