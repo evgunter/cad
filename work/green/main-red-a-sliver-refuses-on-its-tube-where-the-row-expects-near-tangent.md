@@ -4,6 +4,7 @@ kind: issue
 title: main red (slow set): a sliver at a band of 1e-6 escalates on its tube where the row expects a near-tangent refusal
 status: open
 opened: 2026-12-26
+priority: P1
 ---
 
 `geom-brep::all` `m5_pr7_ssi::a_sliver_the_march_could_step_through_refuses_as_near_tangent`

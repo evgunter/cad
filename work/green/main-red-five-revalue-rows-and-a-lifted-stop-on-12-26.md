@@ -4,6 +4,7 @@ kind: issue
 title: main red (slow set): five more readings of revalue_corpus are off their pins, and the dual corpus' pinned stop on loft_prism passes
 status: open
 opened: 2026-12-26
+priority: P1
 ---
 
 Seven slow rows of `editor-core::all` fail on main `77675aecf54` (2026-12-26) at the default ε. PR 11731's branch fails the same seven,
