@@ -39,9 +39,20 @@ fn unit((azimuth, latitude): (f64, f64)) -> Vec3<f64> {
 /// The brick on the far side of a plane, wide past the spheroid: the plane
 /// that the unit ball's at `level` along `toward` goes to, moved `off`
 /// along its own normal, in metres. And the brick's volume.
-fn past((a, c): (f64, f64), toward: Vec3<f64>, level: f64, off: f64) -> (AtRestBody<f64>, f64) {
+fn past(radii: (f64, f64), toward: Vec3<f64>, level: f64, off: f64) -> (AtRestBody<f64>, f64) {
+    let far = 3.0 * radii.0.max(radii.1);
+    (over(radii, toward, (level, off), far), 4.0 * far.powi(3))
+}
+
+/// The brick `high` from that plane on.
+fn over(
+    (a, c): (f64, f64),
+    toward: Vec3<f64>,
+    (level, off): (f64, f64),
+    high: f64,
+) -> AtRestBody<f64> {
     let far = 3.0 * a.max(c);
-    let normal = Vec3::new(toward.x / a, toward.y / c, toward.z / a).normalize();
+    let normal = normal_of((a, c), toward);
     let at = Vec3::new(a * toward.x, c * toward.y, a * toward.z) * level + normal * off;
     // The turn of the third axis onto the normal, about what is square to
     // both; no direction here is along it.
@@ -53,12 +64,18 @@ fn past((a, c): (f64, f64), toward: Vec3<f64>, level: f64, off: f64) -> (AtRestB
     );
     let rigid = geom_core::test_support::rigid(&(Affine3::translation(at) * turn), tol());
     let half = finished(
-        "past",
-        brick::<f64>((-far, far), (-far, far), (0.0, far), tol()),
+        "over",
+        brick::<f64>((-far, far), (-far, far), (0.0, high), tol()),
         tol(),
     );
     let half = topo::transform_rigid(&half, &rigid).unwrap();
-    (finished("past", half, tol()), 4.0 * far.powi(3))
+    finished("over", half, tol())
+}
+
+/// The unit normal of the planes that the unit ball's square to `toward` go
+/// to.
+fn normal_of((a, c): (f64, f64), toward: Vec3<f64>) -> Vec3<f64> {
+    Vec3::new(toward.x / a, toward.y / c, toward.z / a).normalize()
 }
 
 /// The unit ball's cap past `level`.
@@ -74,8 +91,7 @@ fn solid((a, c): (f64, f64)) -> f64 {
 /// direction**, under every op at every ratio: the wall's face is cut along
 /// a meridian of its own that the section crosses, and closed again.
 ///
-/// Mutants: the section's two crossings left on the image and not carried
-/// back; the cut's arc run on a circle of either radius.
+/// Mutant: the cut's arc run on a circle.
 #[test]
 fn a_plane_inside_the_wall_builds_in_every_direction() {
     for radii in radii() {
@@ -117,9 +133,6 @@ fn a_plane_inside_the_wall_builds_where_it_is_moved() {
 /// lie inside the wall; a cube whose six do or go round a pole; and a corner
 /// of three faces, where one lies inside beside two that edges cross. A
 /// later cut runs on the piece of the wall that holds its section.
-///
-/// Mutant: the pole beyond a section read a sphere's radius up the axis and
-/// not the spheroid's own.
 #[test]
 fn a_brick_with_several_sections_on_one_face_builds() {
     let far = (-3.0, 3.0);
@@ -147,6 +160,33 @@ fn a_brick_with_several_sections_on_one_face_builds() {
         for (name, sides, shared) in bricks {
             let v = volumes(radii, sides, shared);
             every_op(&format!("{radii:?}, {name}"), (&e, &block(radii, sides)), v);
+        }
+    }
+}
+
+/// **A slab that leans across the wall's side away from the seam builds**.
+/// Both sections lie inside the wall, and the ring of it between them holds
+/// neither pole and no part of the seam.
+///
+/// Mutant: the pole beyond a section read the equator's radius up the axis,
+/// which on a flat spheroid is past the nearer plane.
+#[test]
+fn a_leaning_slab_away_from_the_seam_builds() {
+    for radii @ (a, c) in radii() {
+        let e = egg(radii);
+        for lean in [0.4_f64, -0.4] {
+            let toward = unit((PI, lean));
+            let support =
+                normal_of(radii, toward).dot(Vec3::new(a * toward.x, c * toward.y, a * toward.z));
+            let (near, away) = (0.5, 0.8);
+            let high = (away - near) * support;
+            let v = Volumes {
+                egg: solid(radii),
+                other: 36.0 * a.max(c).powi(2) * high,
+                shared: (cap(near) - cap(away)) * a * a * c,
+            };
+            let slab = over(radii, toward, (near, 0.0), high);
+            every_op(&format!("{radii:?}, a slab at {lean}"), (&e, &slab), v);
         }
     }
 }
@@ -234,8 +274,9 @@ fn nicked(x: f64, y: f64) -> f64 {
 /// wall twice, and no vertex of either is inside the other. The edge runs
 /// square to the axis or along it, deep and shallow.
 ///
-/// Mutant: an edge's departure from a spheroid not read, which leaves its
-/// direction charged the bend across a needle where it runs along one.
+/// Mutants: an edge's departure from a spheroid not read, which leaves its
+/// direction charged the bend across a needle where it runs along one; the
+/// bend charged at a radius that holds for a ray at any slope.
 #[test]
 fn a_brick_whose_edge_nicks_the_wall_builds() {
     let far = (-3.0, 3.0);
@@ -259,13 +300,11 @@ fn a_brick_whose_edge_nicks_the_wall_builds() {
     }
 }
 
-/// **A nick a micrometre deep in a wide wall builds**: a wall a hundred times
+/// **A nick a thousand ε deep in a wide wall builds**: a wall a hundred times
 /// as wide as it is high, whose radius of curvature is thousands of metres
 /// where the edge runs a few hundred-thousandths of a radian off it, and a
-/// centimetre at its rim.
-///
-/// Mutants: the bend charged at the least radius anywhere, or at one that
-/// holds for a ray at any slope.
+/// centimetre at its rim. It is refused only where the edge's departure is not
+/// read and the bend is charged at a radius for any slope, both.
 #[test]
 fn a_shallow_nick_in_a_wide_wall_builds() {
     let radii = (100.0, 1.0);
