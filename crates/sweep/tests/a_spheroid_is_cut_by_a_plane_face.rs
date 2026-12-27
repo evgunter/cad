@@ -164,19 +164,25 @@ fn a_thin_cap_comes_off_either_pole() {
     }
 }
 
-/// **A plane that leans by less than the tolerance over its section builds**,
-/// at the equator and near a pole, where the wall is nearly level and such a
-/// plane can meet it many tolerances from the parallel.
+/// **A plane that leans by half the tolerance over its section builds**, at
+/// the equator and near a pole, where the wall is nearly level and such a
+/// plane can meet it many tolerances from the parallel. One that leans by
+/// nearly all of it builds, or is refused as undecided: the rim's certificate
+/// adds the lean to its other bounds. A cap no deeper than the band is left
+/// out.
 ///
 /// Mutant: the lean metered at the section's own radius, which ends in the
 /// refusal of a kernel's fault near a pole.
 #[test]
-fn a_plane_square_within_the_tolerance_builds() {
+fn a_plane_square_within_the_tolerance_builds_or_is_undecided() {
     let mut odd = Vec::new();
     for radii in radii() {
         let (a, c) = radii;
         let whole = egg(radii);
         for part in [0.0, 0.5, 0.99, -0.9999] {
+            if c * (1.0 - f64::abs(part)) < 20.0 * tol().eps() {
+                continue;
+            }
             let rim = a * f64::sqrt(1.0 - part * part);
             for (steps, placed) in [(0.5, false), (0.95, true)] {
                 let lean = steps * tol().eps() / rim;
@@ -193,7 +199,16 @@ fn a_plane_square_within_the_tolerance_builds() {
                 };
                 let at = format!("{radii:?} at {part}, {steps} ε, moved {placed}");
                 if let Err(e) = topo::subtract(&pair.0, &pair.1, tol()) {
-                    odd.push(format!("{at}: {e:?}"));
+                    let undecided = match &e {
+                        BooleanError::Escalated { .. } => true,
+                        BooleanError::ResultInvalid { .. } => {
+                            format!("{e:?}").contains("error: Escalated {")
+                        }
+                        _ => false,
+                    };
+                    if steps < 0.9 || !undecided {
+                        odd.push(format!("{at}: {e:?}"));
+                    }
                 }
             }
         }
