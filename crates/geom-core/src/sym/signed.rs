@@ -20,7 +20,8 @@
 //! punned, no feature is gated, no bound is added. The enclosure goes
 //! through the session's atoms (`enclose_deep`): a `sqrt`, `abs`, `min`
 //! or `max` atom is entered and its argument enclosed in turn, to
-//! `ENCLOSE_DEPTH` levels. An opaque real, a place, a frozen node, any
+//! `ENCLOSE_DEPTH` levels, and so is a trigonometric atom of a constant
+//! (`enclose_indet`). An opaque real, a place, a frozen node, any
 //! other atom, or an atom past that depth is not enclosable, and the
 //! read declines: a place is an unknown to the identity test, which
 //! asks this read. The read door's form enclosure (`enclose_form`,
@@ -60,6 +61,7 @@ use super::rational::Rat;
 use super::{AtomInfo, INDET_PI, IndetMap, Session, SymBudget, SymOp, manifest};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
+use crate::real;
 
 /// The most terms a candidate root may grow to before `poly_sqrt` gives
 /// up: a real residual's root is a handful of terms, and the bound keeps
@@ -244,12 +246,22 @@ fn ring_max(a: Interval, b: Interval) -> Interval {
     Interval::from_bounds(a.lo().max(b.lo()), a.hi().max(b.hi()))
 }
 
-/// The enclosure of one indeterminate: a parameter's bracket, `π`, or
-/// a `sqrt`/`abs`/`min`/`max` ATOM over arguments this function can
-/// enclose in turn. `None` for anything else — an opaque real, a
-/// frozen node, a `select` or a trig atom — because an indeterminate
-/// with no bracket has no enclosure, and a guess would be a value the
-/// tier is not entitled to.
+/// The enclosure of one indeterminate: a parameter's bracket, `π`, a
+/// `sqrt`/`abs`/`min`/`max` ATOM over arguments this function can enclose
+/// in turn, or a trigonometric atom that is a CONSTANT. `None` for
+/// anything else — an opaque real, a frozen node, a `select` — because an
+/// indeterminate with no bracket has no enclosure, and a guess would be a
+/// value the tier is not entitled to.
+///
+/// **No sign of a function comes off the box.** A trigonometric atom's
+/// argument is enclosed over an EMPTY parameter table, with places
+/// unknown, so an argument that reaches a parameter, a place or an opaque
+/// value declines, and what is enclosed is one real, the same at every
+/// member: `atan 1` answers a decision, `atan p` never does. An argument
+/// whose enclosure leaves the function's domain or holds a point where it
+/// has no value (`acos` past one, `tan` at a pole, `atan2` at the origin)
+/// is not certified and declines. One across `atan2`'s cut reads the whole
+/// turn, which holds the value whichever side it is on.
 fn enclose_indet(
     id: u128,
     params: &IndetMap<(f64, f64)>,
@@ -278,13 +290,15 @@ fn enclose_indet(
     let Some(atom) = atoms.get(&id) else {
         #[cfg(feature = "sym-profile-testing")]
         super::profile::read_note(|| {
-            format!("unbracketed@{depth} no atom (an opaque value or a place)")
+            format!(
+                "unbracketed@{depth} no atom (an opaque value, a place, or a parameter under a function)"
+            )
         });
         return None;
     };
     #[cfg(feature = "sym-profile-testing")]
     super::profile::read_entered(depth + 1);
-    let arg = |k: usize| {
+    let over = |k: usize, params: &IndetMap<(f64, f64)>, places: Places<'_>| {
         let Some(f) = atom.args[k].as_deref() else {
             #[cfg(feature = "sym-profile-testing")]
             super::profile::read_note(|| format!("unbracketed@{depth} {:?} arity", atom.op));
@@ -292,6 +306,9 @@ fn enclose_indet(
         };
         enclose_form_deep(f, params, atoms, places, depth + 1)
     };
+    let arg = |k: usize| over(k, params, places);
+    let no_params = IndetMap::default();
+    let constant = |k: usize| over(k, &no_params, Places::Unknown);
     let out = match atom.op {
         // A domain restriction, not an outside fact: the tier's `sqrt` is
         // `Real::sqrt` of the lane value, which has no real value below zero
@@ -302,6 +319,14 @@ fn enclose_indet(
         SymOp::Abs => ring_abs(arg(0)?),
         SymOp::Min => ring_min(arg(0)?, arg(1)?),
         SymOp::Max => ring_max(arg(0)?, arg(1)?),
+        // A function atom is entered where it is a CONSTANT (this function's doc).
+        SymOp::Sin => real::Real::sin(constant(0)?),
+        SymOp::Cos => real::Real::cos(constant(0)?),
+        SymOp::Tan => real::Real::tan(constant(0)?),
+        SymOp::Asin => real::Real::asin(constant(0)?),
+        SymOp::Acos => real::Real::acos(constant(0)?),
+        SymOp::Atan => real::Real::atan(constant(0)?),
+        SymOp::Atan2 => real::Real::atan2(constant(0)?, constant(1)?),
         _ => {
             #[cfg(feature = "sym-profile-testing")]
             super::profile::read_note(|| format!("unbracketed@{depth} {:?}", atom.op));
@@ -660,13 +685,17 @@ mod instrument {
                 (
                     0,
                     OPAQUE,
-                    Err("unbracketed@0 no atom (an opaque value or a place)"),
+                    Err(
+                        "unbracketed@0 no atom (an opaque value, a place, or a parameter under a function)",
+                    ),
                 ),
                 (2, PARAM, Ok(2)),
                 (
                     2,
                     OPAQUE,
-                    Err("unbracketed@2 no atom (an opaque value or a place)"),
+                    Err(
+                        "unbracketed@2 no atom (an opaque value, a place, or a parameter under a function)",
+                    ),
                 ),
                 (ENCLOSE_DEPTH, PARAM, Ok(ENCLOSE_DEPTH)),
                 (ENCLOSE_DEPTH, OPAQUE, Err("depth exhausted")),
@@ -701,7 +730,7 @@ mod instrument {
                 )
                 .unwrap(),
             ));
-            let atoms_at: [AtTop<'_>; 9] = [
+            let atoms_at: [AtTop<'_>; 10] = [
                 (
                     "abs of the parameter",
                     SymOp::Abs,
@@ -713,13 +742,17 @@ mod instrument {
                     "max, opaque second",
                     SymOp::Max,
                     [x.clone(), o.clone(), None],
-                    Some("unbracketed@1 no atom (an opaque value or a place)"),
+                    Some(
+                        "unbracketed@1 no atom (an opaque value, a place, or a parameter under a function)",
+                    ),
                 ),
                 (
                     "min, opaque second",
                     SymOp::Min,
                     [x.clone(), o, None],
-                    Some("unbracketed@1 no atom (an opaque value or a place)"),
+                    Some(
+                        "unbracketed@1 no atom (an opaque value, a place, or a parameter under a function)",
+                    ),
                 ),
                 (
                     "min, second missing",
@@ -728,10 +761,20 @@ mod instrument {
                     Some("unbracketed@0 Min arity"),
                 ),
                 (
+                    "atan of the parameter",
+                    SymOp::Atan,
+                    [x.clone(), None, None],
+                    Some(
+                        "unbracketed@1 no atom (an opaque value, a place, or a parameter under a function)",
+                    ),
+                ),
+                (
                     "sqrt over x / opaque",
                     SymOp::Sqrt,
                     [over, None, None],
-                    Some("unbracketed@1 no atom (an opaque value or a place)"),
+                    Some(
+                        "unbracketed@1 no atom (an opaque value, a place, or a parameter under a function)",
+                    ),
                 ),
                 (
                     "sqrt over poison",
@@ -825,3 +868,7 @@ mod tests {
         assert!(!rat_enclosure(&Rat::new(1, 1, 2000).unwrap()).is_certified());
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod constant_rows;
