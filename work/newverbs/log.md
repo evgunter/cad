@@ -880,3 +880,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: the regions session (PR 10225) lost its machine at 01:35Z, with nothing unpushed. It takes main in and runs a short list, not the whole battery again.
 
 - 2026-12-27: three small PRs before the thread by size are out: 11897 (a screw defines its axis), 11899 (a screw by its length), 11900 (a measured diameter), with one reviewer. The words that they change on ratified pages ([sweep.screw], E3) are description: the forms of a motion and the kinds of a measure stand as ruled. They land with the code, and Ev is told in chat.
+
+- 2026-12-27: PR 11786 is on main, every job of its gate green. A screw sweep of any number of turns comes back from STEP. The mesh unit follows on the same branch.
