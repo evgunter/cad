@@ -170,15 +170,19 @@ const MUTANT: Option<&str> = option_env!("SSI_MARCH_MUTANT");
 /// `ssi::pose` and `ssi`'s endings, and the far-pose rows of
 /// geom-brep's `tests/m5_pr7_ssi.rs`, `tests/nurbs_nurbs_section.rs` and
 /// `tests/implicit_chart_section.rs` and topo's `tests/the_offset_door_reads_a_far_spline_pair_about_its_own_point.rs`.
-pub const MUTANT_SITES: [&str; 9] = [
+pub const MUTANT_SITES: [&str; 11] = [
     // The settle reaches its target on its residual alone.
     "settle-targets-its-residual",
     // The settle hands back its last state, not its lowest.
     "settle-keeps-last",
     // The settle ends at a correction that finds no new lowest.
     "settle-ends-at-a-rise",
+    // The settle spends 64 corrections and no more.
+    "settle-spends-64",
     // The settle's correction is the shortest in its chart's own units.
     "settle-steps-in-chart-units",
+    // A failed settle inside the domain reads its point as outside it.
+    "slab-miss-is-outside",
     // A state is kept on a residual within K·ε, not ε.
     "settle-keeps-in-band",
     // A state not kept is read sign-certain below K·ε.
@@ -2124,7 +2128,8 @@ pub(crate) fn settle_with<const M: usize, const N: usize>(
         if near && mutant("settle-targets-its-residual") {
             break SettleStop::Target;
         }
-        let spent = corrections == SSI_NEWTON_ITERS;
+        let spent =
+            corrections == SSI_NEWTON_ITERS || corrections == 64 && mutant("settle-spends-64");
         if spent && !near {
             break SettleStop::Cap;
         }
@@ -2350,7 +2355,11 @@ where
                 best = Some(r);
             }
             Ok(_) => hi = m,
-            Err(unsettled) if unsettled.certain() && !holds(&t) => hi = m,
+            Err(unsettled)
+                if unsettled.certain() && (!holds(&t) || mutant("slab-miss-is-outside")) =>
+            {
+                hi = m;
+            }
             Err(unsettled) => {
                 return Err(SsiError::StepRefinementFailed {
                     mode: StepperMode::Realized.name(),
@@ -3329,7 +3338,8 @@ pub(crate) mod tests {
 
     /// **A settle that zigzags beside a touch reaches it.** One relative
     /// curvature is forty times the other, and the residual rises for some
-    /// corrections on the way. Red under `settle-ends-at-a-rise`.
+    /// corrections on the way. Red under `settle-ends-at-a-rise` and
+    /// `settle-spends-64`.
     #[test]
     fn a_settle_that_zigzags_beside_a_touch_reaches_it() {
         for k in 0..90 {
@@ -3543,7 +3553,7 @@ pub(crate) mod tests {
     /// the cliff the 2K·ε is no fact about where the domain ends, and refuses
     /// too. At the run's band. Red under the reviews' `slab-any-outside`,
     /// `r-slab-undecided-outside`, `r-slab-certain-refuses` and
-    /// `r-slab-certain-inside`, and with the domain not asked.
+    /// `r-slab-certain-inside`, and under `slab-miss-is-outside`.
     #[test]
     fn the_slab_bisection_reads_a_failed_settle_as_outside_only_past_the_domain() {
         const CLIFF: f64 = 0.3;
