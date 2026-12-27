@@ -346,7 +346,7 @@ fn round_part<T: Lane>(outline: &Bulged, by: Option<f64>) -> Option<Part<T>> {
             };
             let by = sweep::Revolution::Partial(T::from_f64(angle));
             let made = sweep::revolve(&section.validate(tol()).ok()?, axis, by, tol());
-            made.ok()?.body.into_body()
+            topo::FinishedBody::into_body(made.ok()?.body)
         }
     };
     let outline = outline.clone();
