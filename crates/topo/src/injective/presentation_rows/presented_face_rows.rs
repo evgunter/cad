@@ -317,9 +317,10 @@ fn a_joint_gives_up_no_strip_longer_than_itself() {
 /// rounding or by as much as two readings may part. The cell is left of the notch
 /// and under the line of its bottom, and is full of the face. For that gap alone it
 /// is past the edge; and the edge that faces it, up from `(1, ½)`, reaches none of
-/// it. On a torus the gap is four times as long in the chart as in metres. Red if
-/// a stretch of an edge of any length reads a cell as empty, or one longer in the
-/// chart alone.
+/// it. That one may be read above `½` as far, and the cell be as much higher. On a
+/// torus the gap is four times as long in the chart as in metres. Red if
+/// a stretch of an edge of any length reads a cell as empty, or one longer than one
+/// joint, or longer in the chart alone.
 #[test]
 fn a_cell_beside_a_closing_joints_gap_is_not_empty() {
     let eps = band().zero();
@@ -327,46 +328,60 @@ fn a_cell_beside_a_closing_joints_gap_is_not_empty() {
         frame: geom::Frame::new(origin(), ez(), ex()),
         ring: geom::RingTorus::fixture(iv0(2.0), iv0(TUBE), geom_core::Tol::witness()),
     };
+    let gaps = [
+        (0.0, 0.0),
+        (1.2e-16, 0.0),
+        (1e-12, 0.0),
+        (3.999 * eps, 0.0),
+        (2.05 * eps, 2.05 * eps),
+        (3.999 * eps, 3.999 * eps),
+    ];
     for (s, metres) in [(cylinder(), 1.0), (torus, TUBE)] {
-        for g in [0.05, 1e-3] {
-            for by in [0.0, 1.2e-16, 1e-12, eps, 3.999 * eps] {
-                let (a, b) = (1.0, 1.0 + g);
-                let p = |u: f64, v: f64| (iv0(u), iv0(v));
-                let low = 0.5 - by / metres;
-                let line = |held, at| (held, iv0(at));
-                let top = [
-                    line(Axis::V, 1.0),
-                    line(Axis::U, b),
-                    line(Axis::V, 0.5),
-                    line(Axis::U, a),
-                ];
-                let round = a + TURN;
-                let ends = [
-                    [p(round, 1.0), p(b, 1.0)],
-                    [p(b, 1.0), p(b, low)],
-                    [p(b, 0.5), p(a, 0.5)],
-                    [p(a, 0.5), p(a, 1.0)],
-                ];
-                let mut edges = ring(&s, 1, &top, &ends).expect("the top's loop");
-                let under = [line(Axis::V, 0.0), line(Axis::V, 0.0)];
-                let ends = [[p(0.0, 0.0), p(3.0, 0.0)], [p(3.0, 0.0), p(TURN, 0.0)]];
-                edges.extend(ring(&s, 5, &under, &ends).expect("the bottom's"));
-                let corners = [
-                    (round, 1.0),
-                    (b, 1.0),
-                    (b, 0.5),
-                    (a, 0.5),
-                    (0.0, 0.0),
-                    (3.0, 0.0),
-                ];
-                let bound = bounded(&s, edges, &corners.map(|(u, v)| p(u, v)));
-                for (w, h) in [(0.5, 0.01), (0.2, 0.05), (0.1, 0.1), (0.05, 0.002)] {
-                    let cell = ((a - w, a), (0.5 - h, 0.5));
-                    let ball = chart_ball(&s, cell.0, cell.1);
-                    let local = Local::of(&bound, ball, band()).edges;
-                    let got = presented_near(&s, &bound, &local, (&[], &[]), cell, read);
-                    assert_ne!(got, Read::Vacuous, "{g:e}, {by:e}, {w} by {h}, {metres}");
+        for (g, (down, up)) in [0.05, 1e-3].iter().flat_map(|g| gaps.map(|by| (g, by))) {
+            let (a, b) = (1.0, 1.0 + g);
+            let (low, high) = (0.5 - down / metres, 0.5 + up / metres);
+            let p = |u: f64, v: f64| (iv0(u), iv0(v));
+            let line = |held, at| (held, iv0(at));
+            let top = [
+                line(Axis::V, 1.0),
+                line(Axis::U, b),
+                line(Axis::V, 0.5),
+                line(Axis::U, a),
+            ];
+            let round = a + TURN;
+            let ends = [
+                [p(round, 1.0), p(b, 1.0)],
+                [p(b, 1.0), p(b, low)],
+                [p(b, 0.5), p(a, 0.5)],
+                [p(a, high), p(a, 1.0)],
+            ];
+            let mut edges = ring(&s, 1, &top, &ends).expect("the top's loop");
+            let under = [line(Axis::V, 0.0), line(Axis::V, 0.0)];
+            let ends = [[p(0.0, 0.0), p(3.0, 0.0)], [p(3.0, 0.0), p(TURN, 0.0)]];
+            edges.extend(ring(&s, 5, &under, &ends).expect("the bottom's"));
+            let corners = [
+                (round, 1.0),
+                (b, 1.0),
+                (b, 0.5),
+                (a, 0.5),
+                (0.0, 0.0),
+                (3.0, 0.0),
+            ];
+            let bound = bounded(&s, edges, &corners.map(|(u, v)| p(u, v)));
+            for (w, h) in [(0.5, 0.01), (0.1, 0.1), (0.05, 0.002), (0.02, 0.01)] {
+                let cell = ((a - w, a), (0.5 - h, high));
+                let ball = chart_ball(&s, cell.0, cell.1);
+                let mut local = Local::of(&bound, ball, band()).edges;
+                // The notch's far edge, whether or not the ball reaches it.
+                if !local.contains(&1) {
+                    local.push(1);
                 }
+                let got = presented_near(&s, &bound, &local, (&[], &[]), cell, read);
+                assert_ne!(
+                    got,
+                    Read::Vacuous,
+                    "{g:e}, {down:e} and {up:e}, {w} by {h}, {metres}"
+                );
             }
         }
     }
@@ -629,18 +644,21 @@ fn left_out(t: &Truth, cell: ChartRect, kept: Option<ChartRect>) -> Option<(f64,
     } else {
         [0.0; 3]
     };
-    let joints: Vec<ChartRect> = t
+    let read: Vec<ChartRect> = t
         .boundary
         .edges
         .iter()
         .flat_map(|e| e.ends.into_iter().zip(e.uses[0].image.unwrap()))
         .map(|(v, p)| (v, (span_of(p.x), span_of(p.y))))
         .filter(|&(v, end)| JointEnd::of(&s, v, end, band()).is_some())
-        .flat_map(|(_, end)| round.map(|n| ((end.0.0 + n, end.0.1 + n), end.1)))
+        .map(|(_, end)| end)
+        // A point is read where a copy of it is.
+        .chain(kept)
+        .flat_map(|end| round.map(|n| ((end.0.0 + n, end.0.1 + n), end.1)))
         .collect();
     let cuts = |axis: Axis| {
         let (lo, hi) = axis.of(cell);
-        let bounds = joints.iter().copied().chain(kept);
+        let bounds = read.iter().copied();
         let turns = if axis == Axis::U { round } else { [0.0; 3] };
         let mut v: Vec<f64> = t.at[axis.index()]
             .iter()
@@ -676,7 +694,7 @@ fn left_out(t: &Truth, cell: ChartRect, kept: Option<ChartRect>) -> Option<(f64,
                 .zip(place(Axis::V, y))
                 .is_some_and(|(i, j)| t.on[i][j]);
             let held = |(p, q): ChartRect| p.0 < x && x < p.1 && q.0 < y && y < q.1;
-            face && !kept.into_iter().chain(joints.iter().copied()).any(held)
+            face && !read.iter().copied().any(held)
         })
         .map(|(w, h)| (w[1] - w[0], h[1] - h[0]))
         .max_by(|a, b| a.0.max(a.1).total_cmp(&b.0.max(b.1)))
@@ -737,7 +755,7 @@ fn every_point_of_a_face_is_in_what_presents_its_cell() {
     let mut r = fuzz::pinned("presented_face", 0x5eed_0000_0000_0002);
     let (empty, presented, wrong) = search(&mut r, fuzz::scaled(100));
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
-    assert!(empty > 40 && presented > 40, "{empty} and {presented}");
+    assert!(empty > 20 && presented > 40, "{empty} and {presented}");
 }
 
 /// [`every_point_of_a_face_is_in_what_presents_its_cell`] over more faces.

@@ -174,12 +174,13 @@ impl Behind {
 }
 
 /// **A stretch of a line that an edge runs over by its own ends**, every value
-/// of them ([`super::Reach::Certain`]). It says that the edge is there only
-/// where it is longer than a joint ([`Self::holds_the_edge`]): the edge's
-/// own reading of its vertex may lie up to `4ε` from what the edges that it meets
-/// there read, where each reads its own image (the joint that closes a loop
-/// round a period, and a pose). A shorter stretch may then lie between the two
-/// readings, where by the others the edge has not begun and the face goes on.
+/// of them ([`super::Reach::Certain`]). It says that the edge bounds the face
+/// there only where it is longer than two joints ([`Self::holds_the_edge`]). An
+/// edge's own reading of its vertex may lie up to `4ε` from what the edge that it
+/// meets there reads, where each reads its own image (the joint that closes a loop
+/// round a period, and a pose), and so may the end of an edge that faces it, which
+/// is read as short of the cell. A stretch no longer than the two together may lie
+/// where the one edge has not begun and the other is not looked for.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Stretch {
     along: Axis,
@@ -194,9 +195,9 @@ impl Stretch {
         (over.0 < over.1).then_some(Self { along, over })
     }
 
-    /// Whether some of the edge itself is in the stretch, whichever reading of
-    /// its vertices is taken: two places in it lie more than `4ε` apart in
-    /// metres, on every line of the chart over `across`. Those are the cell's, the
+    /// Whether some of the edge itself is in the stretch, and past what an edge
+    /// facing it may run on, whichever reading of their vertices is taken: two places
+    /// in it lie farther apart than [`BOTH_JOINTS`] in metres, on every line of the chart over `across`. Those are the cell's, the
     /// line's and any between, where another edge's end may be read twice too.
     ///
     /// The least the two may lie apart is their distance in the chart by the
@@ -221,7 +222,7 @@ impl Stretch {
                 Axis::V => dv,
             };
             let apart = rate.norm() * (value(hi) - value(lo));
-            if apart.is_certified() && certified_lo(apart) > 4.0 * band.zero() {
+            if apart.is_certified() && certified_lo(apart) > BOTH_JOINTS * band.zero() {
                 return Some(EdgeThere(()));
             }
             let (middle, half) = (geom::mid_param(lo, hi), 0.125 * (hi - lo));
@@ -231,9 +232,15 @@ impl Stretch {
     }
 }
 
-/// How often [`Stretch::holds_the_edge`] takes a quarter of a stretch: from a
-/// whole turn to a sixth of a degree.
+/// How many stretches [`Stretch::holds_the_edge`] asks, each a quarter of the one
+/// before: from a whole turn down to a third of a degree.
 const NARROWINGS: usize = 6;
+
+/// How far apart in metres, in `ε`, two readings of one vertex may lie.
+const JOINT: f64 = 4.0;
+
+/// The joints of two edges together, the one a cell is past and one facing it.
+const BOTH_JOINTS: f64 = 2.0 * JOINT;
 
 /// **Some of an edge is beside a cell**, wherever each of its vertices is read
 /// ([`Stretch::holds_the_edge`]).

@@ -43,7 +43,7 @@ each within `2ε` of it, a clip may drop a strip under `4ε` high and as long as
 the cell, on faces made by hand (a review of PR 9588, probe `rv_holds` with
 `RVPART`; `presented_face_rows` draws the same). That is inside what the joint
 concedes, and no more is lost: an empty cell is claimed only from a stretch of
-an edge longer than the two may lie apart (`injective::joint::Stretch`). With
+an edge longer than two such joints (`injective::joint::Stretch`). With
 each joint read as one enclosure the strip would go too. The joint that closes
 a loop round a period reads two ends the same way
 (`crate::pcurves::Lift::joint_reading`).

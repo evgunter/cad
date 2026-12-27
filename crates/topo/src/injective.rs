@@ -8989,9 +8989,10 @@ fn placed(
 /// however far off it is: an edge of the line certainly runs beside some of the
 /// cell ([`Reach::Certain`]), and no line facing it may stand between the two
 /// ([`beyond`]). One stretch answers for the whole cell, so an end's enclosure
-/// is asked for nothing. The stretch is to be longer than two readings of one
-/// vertex may lie apart ([`Stretch::holds_the_edge`]): a shorter one may lie
-/// between them, beside a cell full of the face.
+/// is asked for nothing. The stretch is to be longer than two readings of a
+/// vertex may lie apart, of the edge's and of a facing one's together
+/// ([`Stretch::holds_the_edge`]): a shorter one may lie between them, beside a cell
+/// full of the face.
 ///
 /// What is read is `rect`, the cell clipped to the face's sheet
 /// ([`sheets`]): the face's part of the cell lies in it, so a cell
@@ -32147,12 +32148,12 @@ mod presentation_rows {
     /// empty, whatever the width. The lower line is never in the cell's own
     /// list. The same of a line whose enclosure starts inside the cell, which
     /// is then a clip: it drops the face under the lower line, or it cuts.
-    /// From `2ε` to `3.9ε` in a cell `6ε` wide, and a twentieth in one a tenth
+    /// From `2ε` to `3.9ε` in a cell `9ε` wide, and a twentieth in one a tenth
     /// wide. Red if the gap is not asked of the edges outside the cell's list.
     #[test]
     fn a_cell_off_a_line_is_empty_only_with_nothing_facing_it_between() {
         let (s, eps) = (cylinder(), band().zero());
-        for (low, up, wide) in [(2.0 * eps, 3.9 * eps, 6.0 * eps), (0.02, 0.05, 0.1)] {
+        for (low, up, wide) in [(2.0 * eps, 3.9 * eps, 9.0 * eps), (0.02, 0.05, 0.1)] {
             let read = |low: f64, from: f64| {
                 let b = side_slot(low, (from, up));
                 chart(&s, &b, &[4], (0.6, 0.6 + wide), (0.5 - wide, 0.5))
@@ -33922,6 +33923,47 @@ mod presentation_rows {
         let on = (TURN + 0.2 * e, TURN + 0.8 * e);
         assert!(gives(on, within, true) && !gives(on, within, false));
         assert!(!gives(within, on, true), "`v` has no turn");
+    }
+
+    /// **An edge covers to a joint's far bound only where the joint gives up what
+    /// is cut off there** ([`Cover::edge`]): its high end read in a box `ε` a
+    /// side, a cut across it inside the box, and one a tenth long. Red if the
+    /// cut is not asked, or no joint covers past its near bound.
+    #[test]
+    fn a_cover_runs_past_an_ends_near_bound_only_with_a_cut_in_its_box() {
+        let e = band().zero();
+        let end = (0.5, 0.5 + e);
+        let joint = JointEnd::of(&cylinder(), vertex(1), (end, end), band());
+        assert!(joint.is_some(), "no larger than a joint");
+        let high = (Interval::from_bounds(end.0, end.1), joint);
+        let cover = |cut| Cover::edge(Axis::V, (iv0(0.0), None), high, cut, [true, false]).span();
+        assert_eq!(cover((0.5, 0.5 + 0.5 * e)), (0.0, end.1));
+        assert_eq!(cover((0.4, 0.5)), (0.0, end.0));
+    }
+
+    /// **A stretch holds some of its edge where it is longer than `8ε` in metres
+    /// on every line it is asked over** ([`Stretch::holds_the_edge`]), a whole turn
+    /// too. A cone's parallel is as long as it is far from the apex, so what is
+    /// enough at `v = 1` is not at `v = 0.1`; nor is a torus's tube as long as its
+    /// chart. Red if the length is the chart's, or the edge's line's alone.
+    #[test]
+    fn a_stretch_holds_its_edge_only_where_longer_than_a_joint_in_metres() {
+        let e = band().zero();
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), ez(), ex()),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
+        let holds = |s: &Surface<Interval>, along, long: f64, across| {
+            let over = Stretch::within(along, (1.0, 1.0 + long), (0.0, 7.0)).expect("some width");
+            over.holds_the_edge(s, across, band()).is_some()
+        };
+        assert!(holds(&cone, Axis::U, 16.0 * e, (1.0, 1.0)));
+        assert!(!holds(&cone, Axis::U, 16.0 * e, (0.1, 1.0)));
+        assert!(!holds(&cone, Axis::U, 9.0 * e, (1.0, 1.0)));
+        assert!(holds(&ring(2.0), Axis::V, 17.0 * e, (0.0, 0.3)));
+        assert!(!holds(&ring(2.0), Axis::V, 9.0 * e, (0.0, 0.3)));
+        assert!(holds(&cylinder(), Axis::U, 6.0, (0.0, 0.3)), "round it");
+        assert!(!holds(&cylinder(), Axis::V, 7.0 * e, (0.0, 0.3)));
     }
 
     /// **A vertex where two edges of the line begin joins none**

@@ -25,7 +25,7 @@ meeting at the vertex.
 |---|---|---|
 | `JointEnd` | the two faces meet, if at all, at one vertex in here | `of`: the enclosure's own box lies in a ball of `2ε` |
 | `GivenUp` | this rectangle may go unread, or be named by the vertex | `JointEnd::gives_up`: the rectangle lies in the box on both axes |
-| `Stretch`, `EdgeThere` | an edge certainly runs here; some of the edge itself is here, wherever its vertices are read | `within`; `Stretch::holds_the_edge`: the stretch is longer than `4ε` in metres, on every line between the cell and the edge's |
+| `Stretch`, `EdgeThere` | an edge certainly runs here; some of the edge itself is here, wherever its vertices are read | `within`; `Stretch::holds_the_edge`: the stretch is longer than `8ε` in metres, the `4ε` of its own joint and of a facing edge's, on every line between the cell and the edge's |
 | `EmptyCell` | the cell holds none of the face | `of`: takes a `Behind` and an `EdgeThere` |
 | `Behind` | none of the face is behind this line, up to it | `of`: every line facing it that may reach the cell, or between it and the line, lies past it whatever the two values are; or the line cuts nothing off |
 | `Cover` | this stretch of a line is boundary | `edge`: each end at its near bound, at its far one only where a joint gives up what the side cuts off there; `across_vertex`, true at every value; `past_corner`, the same, and only the way the edge came; `WHOLE` |
@@ -76,9 +76,10 @@ is conceded there.
 - **An empty cell** (`vacuous`) has no edge running through it at any value,
   so it is all face or none, and one certain stretch of one line answers for
   all of it. The line's edges need not cover the cell's side. The stretch is
-  longer than `4ε` in metres: where two edges read their vertex at two places,
-  as at the joint that closes a loop round a period, a shorter one may lie
-  between the two readings, beside a cell full of the face.
+  longer than `8ε` in metres. Where two edges read their vertex at two places,
+  as at the joint that closes a loop round a period, those may lie `4ε` apart,
+  and so may the readings at the end of an edge that faces the line. A shorter
+  stretch may lie between them, beside a cell full of the face.
 - **A shared edge near its end** is named past its certain run only where
   the cell's run along the edge, and whatever its line cuts off the cell, lie
   inside a `JointEnd`'s box, and the edge is itself the whole line or circle.
