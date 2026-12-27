@@ -1,7 +1,7 @@
 ---
 id: a-long-spans-image-envelope-is-left-near-eps-so-a-volumes-pad-stands-there
 kind: issue
-title: At 1e-9 a donut's volume pad is 5.1e-8 where main's was 4.4e-9, since at a long span a pcurve's envelope is left near eps
+title: At 1e-9 a donut's volume pad is 9.0e-8 where main's was 4.4e-9, since at a long span a pcurve's envelope is left near eps
 status: open
 opened: 2026-12-27
 priority: P2
@@ -22,16 +22,20 @@ are right read a wider pad for it:
 
 | Body | ε | main's pad (21a0932144) | PR 11224's |
 |---|---|---|---|
-| donut ∪ prism | 1e-9 | 4.4e-9 | 5.1e-8 |
+| donut ∪ prism | 1e-9 | 4.4e-9 | 9.04e-8 |
 | donut ∪ prism | 1e-6 | 4.2e-6 | 1.1e-5 |
-| donut ∪ prism | 1.37e-12 | 9.1e-11 | 2.1e-10 |
+| donut ∪ prism | 1.37e-12 | 9.1e-11 | 2.211e-10 |
 | wavy loft ∩ cone frustum | 1e-6 | 4.3e-9 (13ba55f33c) | 1.08e-6 |
 
 - The donut's volume is within the pad of a figure read by slices, in both
   orders at all three, and the reading meets its resolution as main's does.
-  `a_donut_and_a_prism_unite_in_either_order` holds each.
+- `a_donut_and_a_prism_unite_in_either_order` limits the pad, and is red at
+  1e-9 (limit 6e-8) and at 1.37e-12 (2.2e-10). The pads were 5.13e-8 and
+  2.08e-10, inside both, until the gaps between samples were measured before
+  the fit (`sampled_between`) and a net's rate was read over its span
+  (`stretch_rates`). Which of the two moved it was not isolated.
 - A fit held to a 256th of ε and not a 64th (`FIT_MISS`,
-  `crates/geom-brep/src/ssi/fit.rs`) brings the donut's pad to 8.6e-9 at 1e-9,
+  `crates/geom-brep/src/ssi/fit.rs`), tried before those two changes, brought the donut's pad to 8.6e-9 at 1e-9,
   4.5e-6 at 1e-6 and 6.6e-11 at 1.37e-12. It takes about a quarter more spans
   at 1e-6 and two fifths more at 1e-9. It leaves the loft's pad near where it is.
 - The loft's stops at its floor short of the resolution, so
