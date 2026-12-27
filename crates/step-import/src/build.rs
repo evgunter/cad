@@ -2207,9 +2207,7 @@ fn deferred_carrier(
 /// hang on how far a short arc bows. Where the ends are one point, or the
 /// file's band does not tell them apart, the chord has no direction to give,
 /// and the plane is the printed one through the first; the certificate then
-/// reads whether the second lies on it. The printed normal is taken as it
-/// stands where its plane holds both ends to their rounding, so that no trip
-/// through a file turns it.
+/// reads whether the second lies on it.
 fn plane_section(
     solid: &SolidSpec,
     (id, spec): (u64, &EdgeSpec),
@@ -2225,14 +2223,10 @@ fn plane_section(
         unbuilt(file, id, what, ONE_SURFACE_LANE)
     };
     let chord = p_end - p_start;
-    let across = printed.get().dot(chord);
-    // How far the product strays where the printed plane holds both ends:
-    // by their own rounding.
-    let from_origin = |p: Point3<f64>| (p - Point3::origin()).norm();
-    let strays = 8.0 * f64::EPSILON * (from_origin(p_start) + from_origin(p_end));
     let ends_apart = file.read(Reading::RecognizedClosure, chord.norm()) == Read::Apart;
-    let normal = if ends_apart && across.abs() > strays {
-        let within_plane = printed.get() - chord * (across / chord.dot(chord));
+    let normal = if ends_apart {
+        let along = printed.get().dot(chord) / chord.dot(chord);
+        let within_plane = printed.get() - chord * along;
         if within_plane.checked_direction().is_err() {
             return Err(within("whose ends stand across its printed plane"));
         }
@@ -3757,6 +3751,7 @@ fn build_vertices(
             let made = match deferred {
                 Deferred::Section(normal) => {
                     let (edge, faces) = ((id, spec), sides[&id]);
+                    // question-mark: not-a-search — every edge of the shell needs its carrier.
                     let section =
                         plane_section(solid, edge, faces, normal, (a, b), eps_band, file)?;
                     Deferral::Built(section)
