@@ -251,6 +251,16 @@ fn main() {
                 go(&format!("step {x} deep"), around(&[(r, 0.0), (r, 0.5), (r * (1.0 - x), 0.5), (r * (1.0 - x), 1.0), (r, 1.0)], mm, 1.2).map(B::A), &[1e-3, 1e-4, 1e-5, 1e-6], false);
             }
         }
+        // A wide coil whose fit spends its share of ε, at δ about twice the stray.
+        "charge" => {
+            for (x, w, climb, t) in [(0.5, 2e-3, 0.02, 0.03), (0.5, 2e-3, 0.02, 0.12), (2.0, 5e-3, 1.0, 0.004), (0.05, 2e-3, 0.02, 0.1)] {
+                let b = match beside(&[(x - w, -w), (x + w, -w * 0.5), (x + w, w), (x - w, w)], climb, t) { Ok(b) => b, Err(e) => { println!("coil at {x} | NOT BUILT {}", &e[..150.min(e.len())]); continue; } };
+                let mut stray = 0.0f64;
+                for (fk, _) in b.faces() { let s = b.face_surface(fk).unwrap(); if s.screw().is_some() { let a = s.approx().unwrap(); if let Ok(c) = geom_brep::certify_screw(a.description(), a.fit(), a.window(), tol()) { stray = stray.max(c.hull_sup); } } }
+                println!("coil at {x}: stray {stray:.3e} = {:.3} eps", stray / tol().eps());
+                for k in [100.0, 20.0, 8.0, 4.0, 3.0, 2.5, 2.2, 2.05, 1.9, 1.5, 1.0, 0.5] { report(&format!("coil at {x} turns {t}, {k} strays"), &b, k * stray, false); }
+            }
+        }
         "moved" => {
             let point = Point3::new(0.1, -0.2, 0.4);
             let across = topo::Reflection::across(point, Vec3::new(1.0, 2.0, 3.0), tol()).unwrap();
