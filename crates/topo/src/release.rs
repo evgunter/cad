@@ -327,7 +327,7 @@ const PIECES: u32 = 4;
 
 /// How many pieces an arc is cut into where it is a side of a shadow: a
 /// quarter turn or less each.
-// work-bound: exact — a whole turn in five is under a quarter each, and the bound counts an arc once
+// work-bound: unspendable — it always runs in full: a whole turn in five is under a quarter each, and the bound counts an arc once
 const BENDS: u32 = 5;
 
 /// The search for the shadows that may overlap a face's.
