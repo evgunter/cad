@@ -1130,7 +1130,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             _ => None,
         };
         // A plane's shadow is in the hull of its edges' shadows.
-        let spans: Vec<(&Cover<T>, Option<[Point3<T>; 2]>)> = edges.map_or_else(
+        let spans: Vec<_> = edges.map_or_else(
             || vec![(hull, None)],
             |edges| {
                 let pieces = edges.iter().flat_map(|edge| {
