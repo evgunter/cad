@@ -3936,6 +3936,10 @@ pub(crate) fn ends_as<N: geom_core::decision::Names, T: Decide>(
 ///
 /// A circle's level is stated in metres, `|w|² − r²` at the offset `w` from its centre: no
 /// term of it is over the radius, so over a box of radii a tangent's is zero as a form.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre, which the circle stores: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
 fn roots_at<T: Decide>(
     (k, kind): (&dyn Conic<T>, CurveKind),
     line: &geom::Line<T>,

@@ -96,9 +96,10 @@ fn moves_with<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> Option<Point3<T>> 
     } else {
         from[0]
     };
+    let less = |x: T, y: T| x - y;
     let (own, left) = (
         wide([p.x, p.y, p.z])?,
-        wide([p.x - p.x, p.y - p.y, p.z - p.z])?,
+        wide([p.x, p.y, p.z].map(|x| less(x, x)))?,
     );
     (left < own).then_some(p)
 }
