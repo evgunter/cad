@@ -402,7 +402,7 @@ pub(super) fn plane_spheroid<T: Decide>(pose: PlaneSpheroidPose<T>) -> PairSecti
         PlaneSpheroidSection::Empty => (Vec::new(), None),
     };
     PairSection {
-        lever: crate::curvature_arm::least_spheroid_arm(pose.radii),
+        lever: if geom::h7(22) { geom_core::Lever::curvature_radius(pose.radii.greatest().powi(2) / pose.radii.least()) } else { crate::curvature_arm::least_spheroid_arm(pose.radii) },
         pose: PairPose::PlaneSpheroid(pose),
         decided: decided.into_iter().collect(),
         components: Components::Counted(components),

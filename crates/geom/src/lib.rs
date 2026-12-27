@@ -217,3 +217,9 @@ pub use surfaces::{
     SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionRun,
     SurfaceSpec, SurfaceWindow, SweptByScrew, ToSphere, meridian_side, sheet_apex, sheet_distance,
 };
+
+/// Review mutants (h7): whether mutant `n` is on (`H7_MUT`).
+pub fn h7(n: u32) -> bool {
+    static ON: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("H7_MUT").ok().and_then(|x| x.parse().ok())) == Some(n)
+}

@@ -382,6 +382,7 @@ impl<T: Real> ToSphere<T> {
     #[must_use]
     pub fn line(&self, line: crate::Line<T>) -> (Vec3<T>, Vec3<T>) {
         let way = line.dir.get();
+        if crate::h7(24) { return (self.offset(line.origin), self.vector(way)); }
         let frame = self.frame;
         let (x, y, h) = frame.local(line.origin);
         let turned = [frame.u_ref(), frame.v_ref(), frame.axis()].map(|e| way.dot(e));

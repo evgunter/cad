@@ -224,8 +224,8 @@ fn h7b_runs_against_the_true_distance() {
             if low >= 0.0 {
                 continue;
             }
-            for (to, name) in [(far, "over"), (-far, "beside")] {
-                let Some(root) = at_height(&q, 0.0, (mid, -far)) else { continue };
+            for (from, to, name) in [(-far, far, "over"), (-far, -far, "beside"), (far, -far, "over back"), (far, far, "beside back")] {
+                let Some(root) = at_height(&q, 0.0, (mid, from)) else { continue };
                 let h = [0.0, 0.3, 0.9, -0.3, -0.9][(g.u() * 5.0) as usize] * eps;
                 let Some(end) = (if h == 0.0 || low < h { at_height(&q, h, (mid, to)) } else { None }) else { continue };
                 let (m, _) = least(&q, (root, end));
@@ -295,4 +295,47 @@ fn h7b_height_is_no_more_than_the_distance() {
         }
         println!("{shape:?}: height over the distance by at most {worst:e} at {at:?}; distance off by {wd:.4} of itself near the wall");
     }
+}
+
+/// Whole chords through points anywhere inside: where one is read as a run.
+#[test]
+fn h7b_deep_chords() {
+    let mut g = Rng(5150);
+    let mut t: BTreeMap<String, usize> = BTreeMap::new();
+    let mut far_on: BTreeMap<String, f64> = BTreeMap::new();
+    for shape in SHAPES.into_iter().chain([(1.0, 1.0)]) {
+        let name = if shape == (1.0, 1.0) { "SPHERE".to_string() } else { format!("{shape:?}") };
+        for i in 0..20_000 {
+            let f = if i % 2 == 0 { home() } else { placed() };
+            let s = if shape == (1.0, 1.0) {
+                Surface::Sphere { frame: f, radius: 1.0 }
+            } else {
+                surface(f, shape)
+            };
+            let small = |g: &mut Rng| if g.u() < 0.5 { 10f64.powf(g.r(-19.0, 0.0)) } else { g.r(0.0, 0.9) };
+            let (r, h, u) = (0.7 * shape.0 * small(&mut g), 0.7 * shape.1 * small(&mut g), g.r(0.0, 6.28));
+            let p = f.origin() + (f.u_ref() * u.cos() + f.v_ref() * u.sin()) * r + f.axis() * h;
+            let way = Vec3::new(g.r(-1.0, 1.0), g.r(-1.0, 1.0), g.r(-1.0, 1.0)).normalize();
+            let c = Curve3::line(p, UnitVec3::along(way));
+            let q = |t: f64| signed(shape, &f, c.eval(t));
+            let far = 2.2 * shape.0.max(shape.1);
+            let (Some(t2), Some(t1)) = (at_height(&q, 0.0, (0.0, far)), at_height(&q, 0.0, (0.0, -far))) else { continue };
+            let (low, at) = least(&q, (t1, t2));
+            if low > -100.0 * band().zero() {
+                continue;
+            }
+            let read = run_reading(&s, &c, Run { root: t1, end: t2 }, band());
+            *t.entry(format!("{name:14} {}", word(&read))).or_default() += 1;
+            if word(&read) != "off" {
+                let (x, y, z) = f.local(c.eval(at));
+                let k = (x.hypot(y) / shape.0).hypot(z / shape.1);
+                let e = far_on.entry(format!("{name} {}", word(&read))).or_default();
+                *e = e.max(k);
+            }
+        }
+    }
+    for (k, n) in t {
+        println!("{n:6} {k}");
+    }
+    println!("furthest from the centre, in the image's radii: {far_on:?}");
 }

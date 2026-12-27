@@ -2102,10 +2102,10 @@ pub fn plane_spheroid_section_read<T: Decide>(
             // Both factors are positive under the gap's verdict.
             let k = ((h - d.abs()) * (h + d.abs())).sqrt() / h;
             let level = a * k;
-            let bend = (level.powi(2) + (d * (a / c).powi(2)).powi(2)).sqrt();
+            let bend = if geom::h7(40) { level } else if geom::h7(41) { (level.powi(2) + (d * (a / c)).powi(2)).sqrt() } else if geom::h7(42) { a.powi(2) / c } else if geom::h7(43) { d.abs() * (a / c).powi(2) } else { (level.powi(2) + (d * (a / c).powi(2)).powi(2)).sqrt() };
             let rim = closed_form_shown(
                 SectionPoseRead::PlaneSpheroidRim,
-                Margin::of(across.norm() * bend),
+                Margin::of(across.norm() * bend * T::from_f64(if geom::h7(26) { 0.11 } else if geom::h7(27) { 1.1 } else { 1.0 })),
                 band,
             )
             .map_err(SectionError::undecided)?;

@@ -566,7 +566,7 @@ fn b_corners_on_the_wall() {
     if !on() {
         return;
     }
-    let n: usize = std::env::var("RH7_N").ok().and_then(|x| x.parse().ok()).unwrap_or(60);
+    let n: usize = std::env::var("RH7_N").ok().and_then(|x| x.parse().ok()).unwrap_or(200);
     for (a, c) in [
         (1.0, 1.0), (1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0), (1.0, 30.0), (30.0, 1.0),
         (1.0, 100.0), (100.0, 1.0), (10.0, 1000.0), (0.01, 1.0), (1.0, 0.01), (0.1, 1.0),
@@ -590,11 +590,11 @@ fn b_corners_on_the_wall() {
                 _ => [12.0, -12.0, 40.0, -40.0, 1e3, -1e3][i / 4 % 6],
             };
             let p = Point3::new(a * d.x, c * d.y, a * d.z) + nn * (k * eps());
-            let side = |x: f64, r: f64| {
-                let from = -x.signum() * 0.1 * r;
+            let side = |x: f64| {
+                let from = -0.4 * x;
                 if from < x { (from, x) } else { (x, from) }
             };
-            let (sx, sy, sz) = (side(p.x, a), side(p.y, c), side(p.z, a));
+            let (sx, sy, sz) = (side(p.x), side(p.y), side(p.z));
             let Some(b) = set_up(|| block(sx, sy, sz)) else { t.add("passed over".into()); continue };
             let bite = (sx.1 - sx.0) * (sy.1 - sy.0) * (sz.1 - sz.0);
             let m = places((i / 4) % 2);

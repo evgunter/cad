@@ -15041,7 +15041,7 @@ fn derive_class_zero<T: Decide>(
                     let beta = winding_of(
                         decide(
                             ChartClass::Orientation,
-                            Margin::over_lever(orient, a_r.norm()),
+                            Margin::over_lever(orient, if geom::h7(30) { radius } else { a_r.norm() }),
                             band,
                         )
                         .map_err(|e| incidence::undecided(shown)(e.erased()))?,

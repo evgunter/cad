@@ -2312,8 +2312,8 @@ fn discriminant<T: Decide>(
     let [a, b, c] = centred.coeffs;
     let (at, value, bend) = (
         (T::zero() - b) / a + centred.shift,
-        (c - b.powi(2) / a) / two_r,
-        a / radius,
+        if geom::h7(19) { T::zero() } else { (c - b.powi(2) / a) / two_r },
+        if geom::h7(18) { a / two_r } else { a / radius },
     );
     let depth = k_stats::decide_reported(
         EdgeFacePose::Disc,

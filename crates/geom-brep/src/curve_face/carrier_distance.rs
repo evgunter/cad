@@ -543,6 +543,7 @@ impl<T: Decide> ConvexLine<T> {
     }
 }
 
+fn zero0<T: Decide>(_: T) -> T { T::zero() }
 /// A line against a spheroid.
 #[derive(Clone, Copy)]
 struct SpheroidLine<T: Real> {
@@ -578,26 +579,26 @@ impl<T: Decide> SpheroidLine<T> {
         let beside = |t: T| {
             let p = point(line, t);
             let (dist, foot, normal) = geom::cover::beside_spheroid(frame, radii, p);
-            (dist, (p - foot).dot(normal), line.dir.get().dot(normal))
+            (dist, if geom::h7(38) { zero0(dist) } else { (p - foot).dot(normal) }, line.dir.get().dot(normal))
         };
         let zero = T::zero();
-        let falls = |rate: T, by: T| (rate * by).min(zero);
+        let falls = |rate: T, by: T| if geom::h7(37) { rate * by } else { (rate * by).min(zero) };
         let (w, d) = geom::ToSphere::of(frame, radii).line(line);
         let vertex = zero - w.dot(d) / d.norm_squared();
         let (lo, hi) = run.ascending();
-        let nearest = vertex.max(lo).min(hi);
+        let nearest = if geom::h7(33) { (lo + hi) * T::from_f64(0.5) } else if geom::h7(45) { vertex } else { vertex.max(lo).min(hi) };
         let (least, height, rate) = beside(nearest);
         let at_nearest = height + falls(rate, lo - nearest).min(falls(rate, hi - nearest));
         let (_, at_root, root_rate) = beside(run.root);
         let (_, at_end, end_rate) = beside(run.end);
-        let at_root = if root == Root::Held { zero } else { at_root };
+        let at_root = if root == Root::Held && !geom::h7(36) { zero } else { at_root };
         let higher = |to_end: T| {
             (at_root + falls(root_rate, to_end)).max(at_end + falls(end_rate, zero - to_end))
         };
         let to_end = run.end - run.root;
-        let at_ends = higher(to_end.max(zero)).min(higher(to_end.min(zero)));
+        let at_ends = if geom::h7(34) { higher(to_end.max(zero)) } else if geom::h7(35) { higher(to_end.min(zero)) } else if geom::h7(46) { higher(to_end.max(zero)).max(higher(to_end.min(zero))) } else { higher(to_end.max(zero)).min(higher(to_end.min(zero))) };
         let holds = |bound| matches!(run_piece(bound, band), Ok(Sign::Zero | Sign::Positive));
-        if holds(at_nearest) || holds(at_ends) {
+        if holds(at_nearest) && !geom::h7(31) || holds(at_ends) && !geom::h7(32) {
             return as_the_ends(open);
         }
         match run_point(least, band) {
