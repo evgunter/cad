@@ -694,7 +694,7 @@ fn covers<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<bool, Uncovered> {
     use OverlapUnread as U;
-    let its = CarrierRegion::new(other, RegionCell::Face(its), !verdict.aligned());
+    let its = CarrierRegion::new(other, RegionCell::Face(its), false);
     let met = region_meeting(CarrierRegion::face(body, face), its, band)
         .and_then(|met| met.at_least(RegionMeets::Area));
     met.or_else(|why| match why {
