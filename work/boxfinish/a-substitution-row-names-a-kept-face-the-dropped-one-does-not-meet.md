@@ -8,6 +8,7 @@ closed: 2026-12-27
 priority: P1
 cost: M
 branch: boxfinish/a-substitution-names-a-face-it-meets
+pr: 11877
 ---
 
 **Found** by the lane on `which-operand-faces-a-booleans-face-holds-follows-how-the-operand-was-written`, in the drawn family `chain` (boxes and wedges on a quarter grid, united and cut in turn), seed 5223, step 10, a union, on main at f870f95e46.
