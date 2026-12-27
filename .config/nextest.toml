@@ -223,6 +223,12 @@ failure-output = "immediate-final"
 #    0.76 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::rods_within_the_band_of_each_other_refuse_and_rods_past_it_are_cut
 #    0.42 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_cut_whose_tool_joins_two_rods_that_touch_along_a_line_refuses
 #    0.37 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::halves_with_one_of_their_two_touches_on_record_refuse
+# What lies between a file's solids, read back (a cloud box, dev, a few at a
+# time):
+#     3.7 s  step-import::all a_files_solids_are_the_operands_of_an_assemble::an_op_that_joins_two_solids_a_file_left_touching_refuses
+#     1.9 s  step-import::all a_files_solids_are_the_operands_of_an_assemble::round_solids_that_touch_come_back_with_the_touch_reported
+#    0.58 s  step-import::all a_files_solids_are_the_operands_of_an_assemble::solids_that_overlap_come_back_with_the_overlap_reported
+#    0.27 s  step-import::all a_files_solids_are_the_operands_of_an_assemble::a_touch_that_is_decided_comes_back_as_a_record
 # A spline face's rings: the loops shown to bound one region, and bodies with
 # such a face measured, meshed and cut again (this box, dev, a few at a time):
 #    0.45 to 1.2 s  topo spline_trim::loops::rows::{a_chart_with_a_stalled_side_is_read_on_windows, a_side_by_side_gap_is_read_in_metres,
@@ -6269,7 +6275,7 @@ not (
   (binary_id(sweep::all) & (test(=a_sweep_keeps_the_frame_it_is_handed::a_revolved_circles_latitude_over_a_centre_box_is_exact) | test(=a_sweep_keeps_the_frame_it_is_handed::a_revolves_latitude_identity_is_symbolic_without_a_registration) | test(=a_sweep_keeps_the_frame_it_is_handed::a_holed_slab_along_a_boxed_vector_holds_every_members_walls_and_struts))) |
   (binary_id(sweep::all) & (test(=a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_interval) | test(=a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_sym_at_a_sixteenth_of_eps) | test(=a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_sym_at_a_micron) | test(=a_tube_over_a_box_leaves_no_reading_undecided::a_bend_whose_torus_faces_are_turned_is_counted_over_a_box) | test(=a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_sym_at_ten_microns) | test(=a_tube_over_a_box_leaves_no_reading_undecided::a_hollow_bend_decides_at_sym) | test(=a_tube_over_a_box_leaves_no_reading_undecided::a_turned_pins_rim_runs_decide_over_its_radius))) |
   (binary_id(geom-brep) & test(=plane_eq::tests::a_sign_factor_in_either_normal_or_both_costs_no_proof)) |
-  (binary_id(step-import::all) & (test(=parser::truncations_refuse_without_panicking) | test(=r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit) | test(=recognize_pins::a_displaced_seam_carrier_refuses_with_the_measured_residual) | test(=review_probes::g7_full_truncation_sweep) | test(=review_probes_m7_3::probe_arc_loft_weights_snapped_to_one_refuses))) |
+  (binary_id(step-import::all) & (test(=a_files_solids_are_the_operands_of_an_assemble::an_op_that_joins_two_solids_a_file_left_touching_refuses) | test(=a_files_solids_are_the_operands_of_an_assemble::round_solids_that_touch_come_back_with_the_touch_reported) | test(=a_files_solids_are_the_operands_of_an_assemble::solids_that_overlap_come_back_with_the_overlap_reported) | test(=a_files_solids_are_the_operands_of_an_assemble::a_touch_that_is_decided_comes_back_as_a_record) | test(=parser::truncations_refuse_without_panicking) | test(=r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit) | test(=recognize_pins::a_displaced_seam_carrier_refuses_with_the_measured_residual) | test(=review_probes::g7_full_truncation_sweep) | test(=review_probes_m7_3::probe_arc_loft_weights_snapped_to_one_refuses))) |
   (binary_id(stl::all) & (test(=export::the_acceptance_exports_agree_are_honest_and_are_byte_identical))) |
   (binary_id(sweep) & (test(=offer_rows::every_sphere_offer_passes_just_below_it))) |
   (binary_id(sweep) & test(=revolve::spheroid_rows::a_spheroid_rests_on_the_zeros_it_was_read_on)) |
