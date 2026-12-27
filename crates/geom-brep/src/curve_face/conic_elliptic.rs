@@ -21,7 +21,7 @@
 use geom::{Conic, ConicPoly, Frame, SectionAxes, Surface};
 use geom_core::k_stats::{OneSided, Wanting, one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Sign, SizedPass};
 
 use super::pose::{EdgeFacePose, Pose, PoseRefusal, PoseRung, Refused};
 use crate::ScalarLanes;
@@ -46,7 +46,7 @@ const CLEAR_BUDGET: Cap = Cap::new(
 /// and a turn halved so often is `6e-12` of its radius long: `2e-17` m for a
 /// rim of a metre beside a sharp end of a micrometre, far inside any band.
 /// So a piece that is not clear there is not going to be.
-// work-bound: cap — the piece is not shown clear of the wall, and the walk reads the span
+// work-bound: floor — a piece not clear at this length is not going to be
 const HALVINGS: Cap = Cap::new(
     &Counted {
         name: "clear_of_an_elliptic_wall_halvings",
@@ -129,7 +129,7 @@ pub fn rides<T: ScalarLanes>(
     let off = (1..4_u8).any(|i| {
         let dist = form.at(T::station(t0, t1, i, 4_u8));
         let read = one_sided(EdgeFacePose::Clearance, Margin::of(dist), band, WHY);
-        matches!(read.shows(), Some(Sign::Positive | Sign::Negative))
+        read.prunes(SizedPass::NonZero).is_some()
     });
     if off {
         return Ok(None);
@@ -200,13 +200,13 @@ fn clear<T: Decide>(
         let mut next = Vec::new();
         for (a, b) in level {
             let shown = test(form.floor((a, b)));
-            if shown.shows_positive() {
+            if shown.prunes(SizedPass::Positive).is_some() {
                 continue;
             }
             wanting.note(&shown);
             let mid = geom::mid_param(a, b);
             let point = test(form.at(mid));
-            match point.shows() {
+            match point.prunes(SizedPass::AnySign) {
                 Some(Sign::Positive) => outside = true,
                 Some(Sign::Negative) => inside = true,
                 Some(Sign::Zero) => on = true,

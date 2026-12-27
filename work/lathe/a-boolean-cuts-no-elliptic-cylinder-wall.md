@@ -179,3 +179,10 @@ sections at `Interval` near a round one
 and a face that touches a bore along its seam ruling with slanted ends, round
 or elliptic
 (`a-face-touching-a-bore-along-its-seam-ruling-refuses-an-invariant-where-its-ends-slant`).
+
+**From IMPORTGATE, 2026-12-27**: an oval hole is now a body of
+ours, and has to come back from our own STEP file. In a
+flat wall, check it. In a spline wall it will refuse at import until
+`crates/geom-brep/src/ssi/enclose.rs` has an enclosure for an elliptic
+cylinder. Tried at 1e-9 and 1e-6: an imported oval post cut from a loft or
+from a block refuses `CurvedPairUnsupported`, so nothing is lost today.

@@ -20,15 +20,15 @@ It refuses in these poses, where the faces share nothing:
   refuses in band (`OverlapRefusal::Meeting`).
 - **A vertex past the arc's end and not yet clear**, where the two stand 1 to
   10 ε apart: in band, as any vertex there is.
-- **One vertex within the arc, beside the end of an unread window**: the
-  meeting is `MeetingKind::AtEnd`, which gives no arc, so `piece_witness`
-  takes no corner's "yes" there (`touch_arc::reads`,
-  `OverlapUnread::TouchUndecided`).
 
-Each is a refusal and none a wrong answer. The third would answer if a meeting
-at an end carried the arc of the touch that its end lies in, the fix that
-`an-edge-that-stops-inside-a-kisss-arc-reads-shared-material` recommends.
-The distrust in `touch_arc::reads` goes with it.
+Each is a refusal and none a wrong answer. A third pose, one vertex within the
+arc beside the end of an unread window, was unread too. It answers since
+`touch_arc::reads` asks the two carriers whole about the point.
 
-**Done when** the first and the third answer `Ok(false)`, or the third does and
-the first is shown to be a limit of the band.
+Both refusals are the boundary pass's own, before `touch_arc::reads` is asked,
+so its reading of a shared run
+(`a-line-that-two-turned-faces-share-is-left-open-between-its-two-copies`)
+leaves them as they are.
+
+**Done when** the first answers `Ok(false)`, or is shown to be a limit of the
+band.

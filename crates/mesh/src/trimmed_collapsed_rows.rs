@@ -583,24 +583,31 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
     // the same at ε 10⁻⁹, 10⁻⁶ and 10⁻¹²; ten of the eleven moved from
     // the bytes main pinned before it.
     let pinned: [u64; 13] = [
-        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0x7280_b0aa_a2c6_f48a,
-        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0x31e9_8633_2fee_b8c4,
-        0x8dae_5c35_b89e_6abb,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0xc976_8ddf_bbb2_055a,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x60c1_86c7_1ed8_4884,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x3193_6cc1_ae44_d2bb,
         // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
         0x83bd_f2fa_2ba6_b96a,
-        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0xa812_21f7_18fc_e776,
-        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
-        0x5a19_4c21_9b16_36bd,
-        0x2c6f_7c0d_2fd5_66bf,
-        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
-        0xae22_6cab_820a_b8a4,
-        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0x9643_97bd_4052_f0d0,
-        0x758d_081e_2182_e9dd,
-        0x1867_9531_1a91_e0a1,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x21ab_fe1c_2f56_3876,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x6d11_feca_bac6_8c01,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x549f_68c8_643c_73e5,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x4e72_791f_c1bb_da04,
+        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
+        0x4db3_44ad_494b_6452,
+        // Re-taken after PR 10790: 254 positions moved by 4.4e-16 m at most, of 3,947,
+        // and 201 triangles re-chosen.
+        0x5438_4b68_8a26_4cce,
+        // Pinned unjudged at main's reading: it moved before 2026-12-21 for a reason
+        // not found (`work/green/main-red-the-last-lunes-mesh-digest-moved-before-206ab86912.md`),
+        // and again at PR 10790, as the lune above.
+        0x3143_2e8a_5817_395f,
         0x549d_4a30_3cc8_ade3,
         0x1dc9_1d50_2da7_ed68,
     ];

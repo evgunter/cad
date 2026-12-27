@@ -131,7 +131,7 @@ pub(crate) fn turned(loop_: &[(f64, f64, f64)]) -> AtRestBody<f64> {
         .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))
         .collect();
     let body = revolved_about_y(verts, sweep::Revolution::Full, tol());
-    let x = UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0));
+    let x = UnitVec3::along(Vec3::new(1.0, 0.0, 0.0));
     let up = RigidMotion::rotation(x, FRAC_PI_2).unwrap();
     finished("turned", topo::transform_rigid(&body, &up).unwrap(), tol())
 }
@@ -406,18 +406,18 @@ fn a_rod_let_into_a_leaned_post_is_never_clear() {
     let normal = (u + w).normalize();
     let h = (1.0 + short * short).sqrt();
     let contact = u * (1.0 / h) + w * (short * short / h) + Vec3::new(0.35, 0.0, 1.0);
-    let level = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0).cross(normal));
+    let level = UnitVec3::along(Vec3::new(0.0, 0.0, 1.0).cross(normal));
     for depth in [0.0, 0.03] {
         let middle = Vec3::new(0.0, 0.0, 0.0) + contact + normal * (r - depth);
         let turn = level.get().y.atan2(level.get().x);
-        let z = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0));
-        let y = UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0));
+        let z = UnitVec3::along(Vec3::new(0.0, 0.0, 1.0));
+        let y = UnitVec3::along(Vec3::new(0.0, 1.0, 0.0));
         let laid = turned(&rod, &RigidMotion::rotation(y, FRAC_PI_2).unwrap());
         let laid = turned(&laid, &RigidMotion::rotation(z, turn).unwrap());
         let laid = turned(&laid, &RigidMotion::translation(middle).unwrap());
         let mut lost = Vec::new();
         for i in 1..=60 {
-            let about = UnitVec3::squared(Vec3::new(0.3, -0.5, 0.8));
+            let about = UnitVec3::along(Vec3::new(0.3, -0.5, 0.8));
             let by = RigidMotion::rotation(about, 0.05 * f64::from(i)).unwrap();
             if let Ok(met) = combine(1, &turned(&post, &by), &turned(&laid, &by)) {
                 lost.push((i, held("the meet", met).volume));

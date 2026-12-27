@@ -123,6 +123,12 @@ const CLUSTER_BUDGET: usize = 8;
 /// the face's boundary, which is the end's. `false` keeps the caller's
 /// door.
 ///
+/// **A window shown off the face leaves nothing.** A piece not shown clear goes
+/// into a cluster, so the clusters hold every meeting at every member of a box,
+/// however its own pieces read, and each is decided off the face for them all.
+/// How the pieces came out is the route there, and differs from member to
+/// member. A window with one cluster not shown off keeps all of it.
+///
 /// # Errors
 ///
 /// The placement's escalation, a stale face, and an edge of the face
@@ -162,10 +168,17 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         }
     };
     let walk = Walk::over(span, surface, rho, band);
-    let Some(clusters) = walk.clusters((t0, t1), off)? else {
-        return Ok(false);
+    let read = || {
+        let Some(clusters) = walk.clusters((t0, t1), off)? else {
+            return Ok(false);
+        };
+        every_cluster_off(y, (face, surface), span, (clusters, rho), band)
     };
-    every_cluster_off(y, (face, surface), span, (clusters, rho), band)
+    geom_core::k_stats::step(
+        "each cluster is decided off the face, and they hold every meeting",
+        read,
+        |off| matches!(off, Ok(true)),
+    )
 }
 
 /// **Whether every one of `clusters`, runs of `span` about its meetings
@@ -340,18 +353,29 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             };
             let curl = piece_curl(self.rho, self.bend, near.most, ell, |axis_gap| {
                 matches!(
-                    decide(CarrierTouchRead::PieceOffAxis, Margin::of(axis_gap), band),
+                    decide(
+                        CarrierTouchRead::PieceOffAxis,
+                        Margin::of(axis_gap).zero_as_read(),
+                        band
+                    ),
                     Ok(Sign::Positive)
                 )
             });
             let range = piece_range(
                 &near,
-                slope_along(near.normal, carrier.deriv(mid)),
+                slope_along(
+                    geom_core::UnitVec3::along(near.normal),
+                    geom_core::UnitVec3::along(carrier.deriv(mid)),
+                ),
                 ell,
                 curl,
             );
             let clear = matches!(
-                decide(CarrierTouchRead::PieceClear, Margin::of(range.0), band),
+                decide(
+                    CarrierTouchRead::PieceClear,
+                    Margin::of(range.0).zero_as_read(),
+                    band
+                ),
                 Ok(Sign::Positive)
             );
             // A piece whose reach does not certify is not halved either.

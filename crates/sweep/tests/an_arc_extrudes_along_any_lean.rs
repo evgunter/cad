@@ -202,7 +202,10 @@ fn walls_area(loops: &[Bulges], v: [f64; 3]) -> f64 {
         .sum()
 }
 
-pub(crate) fn profile<T: Decide>(plane: SketchPlane<T>, loops: &[Bulges]) -> ValidatedProfile<T> {
+pub(crate) fn profile<T: geom::StoresFoot>(
+    plane: SketchPlane<T>,
+    loops: &[Bulges],
+) -> ValidatedProfile<T> {
     let loops: Vec<ProfileLoop<T>> = loops
         .iter()
         .map(|lp| {

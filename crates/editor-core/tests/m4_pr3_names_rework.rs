@@ -48,7 +48,7 @@ fn block(
 }
 
 // ---- R1 (was BLOCKER): a B edge pierced through TWO A walls has
-// its middle fragment die pre-graft; `chase_b` must fall through to
+// its middle fragment die pre-graft; naming must fall through to
 // the chord_kind rescue (A-lane parity), never hard-refuse a union
 // the kernel completed. Both orientations pinned. ----
 
@@ -361,7 +361,11 @@ fn graze_split_edge_names(
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, 1.0).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle(0.0, 0.0, 1.0)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

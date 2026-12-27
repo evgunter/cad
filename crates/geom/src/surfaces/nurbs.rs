@@ -1071,22 +1071,18 @@ impl<T: Real> NurbsSurface<T> {
     }
 
     /// Extracts v-column `iv` — a curve in the u direction — as its
-    /// points, weights and the weights as numbers.
-    ///
-    /// # Errors
-    ///
-    /// [`SplineError::CarrierWeightNotAPoint`] where a weight stands for
-    /// more than one number: the plans of this algebra are decided on
-    /// numbers.
-    fn u_column(&self, iv: usize) -> Result<Column<T>, KnotAlgebraError>
+    /// points, weights and the weights as numbers. The surface's knot
+    /// algebra runs at the projective scalars alone, where every weight is
+    /// a number.
+    fn u_column(&self, iv: usize) -> Column<T>
     where
-        T: SpanLocate,
+        T: ProjectiveScalar,
     {
         let (nu, nv) = self.control_counts();
-        let points = self.weights.as_points().ok_or_else(|| {
-            let index = self.weights.first_wide().unwrap_or(0);
-            KnotAlgebraError::Structure(SplineError::CarrierWeightNotAPoint { index })
-        })?;
+        let points = self
+            .weights
+            .as_points()
+            .unwrap_or_else(|| unreachable!("a projective scalar's weights are numbers"));
         let mut col = Column {
             points: Vec::with_capacity(nu),
             weights: Vec::with_capacity(nu),
@@ -1097,7 +1093,7 @@ impl<T: Real> NurbsSurface<T> {
             col.weights.push(self.weights.values()[iu * nv + iv]);
             col.channel.push(points[iu * nv + iv]);
         }
-        Ok(col)
+        col
     }
 
     /// Rebuilds a surface from per-column nets with a new u knot vector
@@ -1233,7 +1229,7 @@ impl<T: ProjectiveScalar> NurbsSurface<T> {
         let mut new_knots_u = self.knots_u.clone();
         let kv = spline::plan_inputs::point_knots(&self.knots_u)?;
         for iv in 0..nv {
-            let col = self.u_column(iv)?;
+            let col = self.u_column(iv);
             let plans = build(kv, &col.channel)?;
             // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a knot
             //   at a caller's f64 parameter: the placeholder's unit knots, and a knot a column's
@@ -1341,7 +1337,7 @@ impl<T: ProjectiveScalar> NurbsSurface<T> {
             let mut reinserted_cols = Vec::with_capacity(nv);
             let mut new_knots_u = cur.knots_u.clone();
             for iv in 0..nv {
-                let col = cur.u_column(iv)?;
+                let col = cur.u_column(iv);
                 let steps = spline::algebra::remove_knot_plan(
                     spline::plan_inputs::point_knots(&cur.knots_u)?,
                     &col.channel,
@@ -1831,6 +1827,68 @@ impl NurbsSurface<Interval> {
             }
         }
         acc
+    }
+}
+
+impl<T: SpanLocate> NurbsSurface<T> {
+    /// **Upper bounds on `‖S_u‖` and `‖S_v‖` over the rectangle `u × v`
+    /// alone**, for every member of the net: [`NurbsSurface::rect_jet`] on
+    /// the net's own ends ([`SpanLocate::structure_ends`]), so one reader at
+    /// every scalar, and outward at each. The partials are formed on the
+    /// knot cells and then restricted, so a rectangle a few ulps wide reads
+    /// as well as a wide one; a side with no width is read a few ulps wide,
+    /// inside the domain.
+    ///
+    /// `None` for a rectangle past the knot domain or one that holds no
+    /// number, a net with a value that has no ends, and whatever `rect_jet`
+    /// refuses.
+    #[must_use]
+    pub fn stretch_sup_over(
+        &self,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<(geom_core::SupSpeedEnds, geom_core::SupSpeedEnds)> {
+        let held = |x: T| {
+            x.structure_ends()
+                .map(|e| Interval::from_bounds(e.lo(), e.hi()))
+        };
+        let knots = |of: &Knots<T>| {
+            of.values()
+                .iter()
+                .all(|&k| held(k).is_some())
+                .then_some(())?;
+            of.map(|k| held(k).unwrap_or(Interval::from_bounds(f64::NAN, f64::NAN)))
+                .ok()
+        };
+        let control = self.control.iter().map(|p| {
+            let (x, y, z) = (held(p.x)?, held(p.y)?, held(p.z)?);
+            Some(Point3::new(x, y, z))
+        });
+        let weights = self.weights.values().iter().map(|&w| held(w));
+        let net = NurbsSurface::new(
+            knots(&self.knots_u)?,
+            knots(&self.knots_v)?,
+            control.collect::<Option<_>>()?,
+            weights.collect::<Option<_>>()?,
+        )
+        .ok()?;
+        let wide = |(a, b): (f64, f64), of: &Knots<Interval>| {
+            if a < b {
+                return Some((a, b));
+            }
+            let top = of.domain().1.ends()?.lo();
+            Some(if a < top {
+                (a, a.next_up())
+            } else {
+                (a.next_down(), a)
+            })
+        };
+        let (du, dv, _) = net.rect_jet(wide(u, &net.knots_u)?, wide(v, &net.knots_v)?)?;
+        let most = |d: Vec3<Interval>| {
+            let greatest = d.norm().ends()?.hi();
+            Some(geom_core::SupSpeed::new(greatest).into())
+        };
+        Some((most(du)?, most(dv)?))
     }
 }
 

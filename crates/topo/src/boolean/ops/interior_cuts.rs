@@ -32,12 +32,14 @@
 use std::collections::BTreeSet;
 
 use geom_core::decision::Escalation;
+use geom_core::k_stats::asked_bare;
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
+use super::super::refusal_routes::AskedReading;
 use super::super::section_cert::Refusal as SectionRefusal;
 use super::super::section_table::SectionTable;
 use super::super::{BooleanDecision, SphereQuestion};
-use super::{CutSection, PairVerdict, SphereCutIn};
+use super::{CutSection, PairOutcome, SphereCutIn};
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::props::AtRestPolicy;
@@ -65,6 +67,8 @@ geom_core::decisions! {
         LoopSide,
         /// A loop stands off the tube in height.
         LoopHeight,
+        /// A loop crosses the meridian, asked of both sides together.
+        LoopCrosses,
     }
 }
 
@@ -79,7 +83,8 @@ impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
             | Self::Half
             | Self::LoopHalf
             | Self::LoopSide
-            | Self::LoopHeight => BooleanDecision::Sphere(SphereQuestion::CutIn),
+            | Self::LoopHeight
+            | Self::LoopCrosses => BooleanDecision::Sphere(SphereQuestion::CutIn),
         }
     }
 }
@@ -99,7 +104,7 @@ type Undecided = Escalation<InteriorCutRead>;
 pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
-    pairs: &[PairVerdict],
+    pairs: &[PairOutcome],
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<Vec<SphereCutIn<T>>>, BooleanError> {
@@ -158,16 +163,16 @@ fn cut_in<T: Decide + AtRestPolicy>(
         // its topology does not matter: a cone partner takes the cut-in as a
         // torus or a cylinder does, its loop read off its march
         // (`a_cone_with_a_ball_or_a_cone_in_every_order`).
-        geom::Surface::Torus { .. }
-        | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => loop_cut_in(
-            (operand, face),
-            (center, radius.size()),
-            x,
-            (y_face, y),
-            sections,
-            band,
-        )?,
+        geom::Surface::Torus { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
+            loop_cut_in(
+                (operand, face),
+                (center, radius.size()),
+                x,
+                (y_face, y),
+                sections,
+                band,
+            )?
+        }
         _ => None,
     })
 }
@@ -194,10 +199,6 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
-    let esc = |diag| BooleanError::Escalated {
-        decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-        diag,
-    };
     // The certificate read the loop off a section of this pair, over its
     // own region and in the operands' order, so a cap this read runs out
     // of is not one the pair's refusal tells.
@@ -216,7 +217,9 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
         band,
     ) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
-        Err(geom_brep::SectionError::Escalated(margin)) => return Err(esc(margin.reading())),
+        Err(geom_brep::SectionError::Escalated(margin)) => {
+            return Err(AskedReading::of_cut_in_section(&margin).raise());
+        }
         // The cut-in asks the pair it was handed, over the operation's
         // region: a lane or region it was not handed is its own defect.
         Err(geom_brep::SectionError::WrongLane { .. }) => {
@@ -248,7 +251,9 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     };
     let carried = match section.carry(T::ssi_lane(), band) {
         Ok(carried) => carried,
-        Err(geom_brep::CarryError::Escalated(margin)) => return Err(esc(margin.reading())),
+        Err(geom_brep::CarryError::Escalated(margin)) => {
+            return Err(AskedReading::of_cut_in_carry(&margin).raise());
+        }
         Err(geom_brep::CarryError::Desync(what)) => {
             return Err(BooleanError::ClassificationInvariant { what });
         }
@@ -656,6 +661,11 @@ pub(super) enum LoopTubeRefusal {
 /// by their extents from the sphere's centre
 /// ([`geom_brep::SsiLaneOf::extents_along`]), `along_h` and `along_k`.
 ///
+/// Whether the loop crosses is one question
+/// ([`InteriorCutRead::LoopCrosses`]): which pieces show it, and which
+/// were read in band ahead of them, are on no record, and nothing here
+/// goes on from them.
+///
 /// # Errors
 ///
 /// A piece whose extent takes no one side of the half-plane's edge; the
@@ -676,15 +686,15 @@ pub(super) fn read_loop_tube<T: Decide>(
         }
     }
     let side = extent(InteriorCutRead::LoopSide);
-    Ok(
-        if some_piece_wholly(along_k, Sign::Positive, side)?
-            && some_piece_wholly(along_k, Sign::Negative, side)?
-        {
-            Ok(())
-        } else {
-            Err(LoopTubeRefusal::NoCrossing)
-        },
-    )
+    let crosses = asked_bare(InteriorCutRead::LoopCrosses, || {
+        Ok(some_piece_wholly(along_k, Sign::Positive, side)?
+            && some_piece_wholly(along_k, Sign::Negative, side)?)
+    })?;
+    Ok(if crosses {
+        Ok(())
+    } else {
+        Err(LoopTubeRefusal::NoCrossing)
+    })
 }
 
 /// **A height on the half-meridian against a loop's tube**, by the
@@ -704,8 +714,7 @@ pub(super) fn height_against_tube<T: Decide>(
     common_side(heights, |end| {
         decide(
             InteriorCutRead::LoopHeight,
-            // A position, which a smaller box may move either way.
-            Margin::of(height).less_unsettled(end),
+            Margin::of(height).less(end),
             band,
         )
     })
@@ -900,3 +909,7 @@ mod loop_tube_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "loop_crosses_question_rows.rs"]
+mod loop_crosses_question_rows;

@@ -16,7 +16,7 @@
 use std::path::PathBuf;
 
 use pncad::document::{
-    Coord, Doc, DocEdit, DocumentId, Formula, Frame, FreeVar, Label, LoopProgram, Maintenance,
+    Coord, Doc, DocEdit, DocumentId, Formula, FreeVar, Label, LoopEntry, LoopProgram, Maintenance,
     Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarKind, VarName,
 };
 use pncad::prelude::StableName;
@@ -606,7 +606,7 @@ pub enum SessionOp {
         node: RecipeNodeId,
         /// The display frame composed over what is drawn in its
         /// picture.
-        frame: Frame,
+        frame: ProbeFrame,
     },
     /// Land the probe: the last previewed frame becomes its picture's
     /// committed display value. NO history holds it — the plan's undo
@@ -762,8 +762,8 @@ pub enum SessionOp {
     /// display frame of its own, the identity until it is free-moved
     /// (IDENTITY DI5).
     AddProfile {
-        /// The loop programs, in description order.
-        loops: Vec<LoopProgram<Formula>>,
+        /// The loops and blocks, in description order.
+        loops: Vec<LoopEntry<Formula>>,
     },
     /// **Insert one path** — New path's committed edit: a `Node::Path`
     /// whose one chain is `chain`, written in the steps a profile's loops
@@ -872,8 +872,8 @@ pub enum SessionOp {
         /// The committed program the editor's program was loaded
         /// from, as written ([`crate::sketch::written_program`]).
         base: ProfileProgram<Formula>,
-        /// The loop programs the editor holds, in description order.
-        loops: Vec<LoopProgram<Formula>>,
+        /// The loops and blocks the editor holds, in description order.
+        loops: Vec<LoopEntry<Formula>>,
         /// Per loop, per step: the committed step it keeps, or `None`
         /// for a new one (`DocEdit::SetProgram`'s `ids`).
         ids: Vec<Vec<Option<StepId>>>,
@@ -1013,7 +1013,7 @@ pub enum SessionOp {
     ///
     /// **The result takes the operands' place where they were seen**
     /// (A10; Ev, PR 6353): the `⊔` operands and the product slot reading
-    /// the first operand something reads so, in the spec's order, read
+    /// one of its operands, which one [`crate::lists::Plan`] says, read
     /// the boolean instead, and every other operand's `⊔` seats are
     /// dropped, in the same action. That takeover writes no placement: a
     /// combine of copies picked in the viewport reads the copies, which it hides
@@ -1024,8 +1024,8 @@ pub enum SessionOp {
     ///
     /// **Operands in two spaces are related by a placement** (D10), and
     /// the op carries each one it writes ([`super::Relation`]), in the
-    /// one action: an operand nothing places is placed into the first's
-    /// space by the identity bundle, and a copy or a family is moved
+    /// one action, into the space where the boolean stands: an operand
+    /// nothing places is placed there by the identity bundle, and a copy or a family is moved
     /// there, its values as written. `relates` is what the pressing
     /// control names, so the door writes no other: an operand standing in
     /// another space that no relation carried brings in refuses
@@ -1194,7 +1194,8 @@ pub enum SessionOp {
     /// division of labour a degenerate profile takes, one rule for
     /// authored and hand-written documents.
     ///
-    /// A pattern of a pattern is a grid, a family of its own keyed by the
+    /// A pattern of a family, a pattern or one whose copies were each cut,
+    /// split or mirrored, is a grid, a family of its own keyed by the
     /// repeated one's keys and its own index; the repeated one keeps its
     /// keys, and both read one variable for its count
     /// ([`crate::combine::KeyBinder`]).
@@ -1316,6 +1317,27 @@ pub enum SessionOp {
         /// The faces opened, by stable name, in designation order.
         open: Vec<StableName>,
     },
+    /// Insert one draft of an existing body's walls
+    /// (`docs/DRAFT-DESIGN.md`): each wall of `walls` turned about the line
+    /// it meets `neutral` in, to `angle` with the pull. The draft tool's
+    /// one committed edit.
+    ///
+    /// As with [`SessionOp::AddShell`], the target's KIND refuses here
+    /// ([`Refusal::WrongNodeKind`]), the names freeze at the insert (#217),
+    /// and whether the walls take the draft is the node's own refusal at
+    /// evaluation. The draft takes over what read the body (A10).
+    AddDraft {
+        /// The body whose walls are drafted.
+        target: RecipeNodeId,
+        /// The walls, by stable name.
+        walls: Vec<StableName>,
+        /// The neutral plane, which stays fixed.
+        neutral: ToolPlane,
+        /// Which way along its normal the pull runs.
+        pull: PullSense,
+        /// The angle each wall makes with the pull afterwards (`Angle`).
+        angle: Formula,
+    },
     /// Insert one MEMBER of a family as a body of its own: a placement
     /// standing in the family's space whose read is the family indexed
     /// at `select` (`BodyRead::indexed`), drawn as a creation is.
@@ -1432,8 +1454,7 @@ pub enum SessionOp {
     /// as at the insert; the door refuses the rest in its own words: a
     /// read of the wrong kind (`EditError::SlotVarKind`), in another
     /// space (`EditError::SpaceMismatch`), or that would cycle
-    /// (`EditError::WouldCycle`). A plane read through a frame's role
-    /// is a frame where the slot door writes it, so it refuses by kind.
+    /// (`EditError::WouldCycle`).
     Repick {
         /// The node whose read is re-picked.
         node: RecipeNodeId,
@@ -1589,6 +1610,55 @@ impl ValueGestureName {
     }
 }
 
+/// **The display frame a probe was written at**: a rigid motion, or
+/// why the numbers written state none. A typed field reads `inf` as a
+/// number, and the operation carries what was written so that the door
+/// answers it ([`crate::display::DisplayFault::FrameNotFinite`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ProbeFrame(
+    Result<pncad::geom_core::RigidMotion<f64>, pncad::geom_core::RigidMotionError>,
+);
+
+impl ProbeFrame {
+    /// The motion written.
+    ///
+    /// # Errors
+    ///
+    /// What the motion's construction refused of the numbers.
+    pub fn motion(
+        self,
+    ) -> Result<pncad::geom_core::RigidMotion<f64>, pncad::geom_core::RigidMotionError> {
+        self.0
+    }
+}
+
+/// Two probes written at one frame are one, bit for bit.
+impl PartialEq for ProbeFrame {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Ok(a), Ok(b)) => a.bit_eq(b),
+            (Err(a), Err(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl From<pncad::geom_core::RigidMotion<f64>> for ProbeFrame {
+    fn from(motion: pncad::geom_core::RigidMotion<f64>) -> Self {
+        Self(Ok(motion))
+    }
+}
+
+impl From<Result<pncad::geom_core::RigidMotion<f64>, pncad::geom_core::RigidMotionError>>
+    for ProbeFrame
+{
+    fn from(
+        written: Result<pncad::geom_core::RigidMotion<f64>, pncad::geom_core::RigidMotionError>,
+    ) -> Self {
+        Self(written)
+    }
+}
+
 /// **Which free-move probe an operation names**: the node it was
 /// opened on, which is the whole identity because the panel draws one
 /// probe per node
@@ -1613,10 +1683,10 @@ impl FreeMoveName {
     /// The operation that moves it, carrying the whole composed frame
     /// rather than a delta.
     #[must_use]
-    pub const fn preview(&self, frame: Frame) -> SessionOp {
+    pub fn preview(&self, frame: impl Into<ProbeFrame>) -> SessionOp {
         SessionOp::PreviewFreeMove {
             node: self.node,
-            frame,
+            frame: frame.into(),
         }
     }
 
@@ -1820,6 +1890,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. } => true,
@@ -1988,6 +2059,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2246,6 +2318,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2407,6 +2480,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2528,6 +2602,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2548,7 +2623,8 @@ impl SessionOp {
 }
 
 /// **The plane a split cuts along or a mirror reflects across**
-/// ([`SessionOp::AddSplit`], [`SessionOp::AddMirror`]).
+/// ([`SessionOp::AddSplit`], [`SessionOp::AddMirror`]), or a draft keeps
+/// fixed ([`SessionOp::AddDraft`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolPlane {
     /// A face, read as its plane on the body it was picked on
@@ -2557,6 +2633,32 @@ pub enum ToolPlane {
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
     Read(pncad::document::pose::RoleRead<Operand>),
+}
+
+/// **Which way a pull square to a plane runs**, against the plane's own
+/// normal: a face's points out of its body, a frame's along its `z`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PullSense {
+    /// Along the normal.
+    AlongTheNormal,
+    /// Against it: from a face, into the body it is on.
+    AgainstTheNormal,
+}
+
+impl PullSense {
+    /// **The way a draft's pull runs off the plane picked for it**: into
+    /// the body `drafted` off a face `on` it, so that the part narrows
+    /// going away from the face, and along the normal of any other plane.
+    pub(crate) fn off(
+        on: Option<crate::nodes::DrawnBody>,
+        drafted: Option<crate::nodes::DrawnBody>,
+    ) -> Self {
+        if on.is_some() && on == drafted {
+            Self::AgainstTheNormal
+        } else {
+            Self::AlongTheNormal
+        }
+    }
 }
 
 /// **Where a [`ToolPlane`] lies**
@@ -2579,8 +2681,15 @@ pub enum Repicked {
     /// A body or a profile, as a seat reads it: a family's member at
     /// its indices (`xs[i]`), which the commit writes with the read.
     Read(pncad::document::BodyRead<Formula>),
-    /// A plane, read as a split's or a mirror's is ([`ToolPlane`]).
+    /// A plane, read as a split's is ([`ToolPlane`]).
     Plane(ToolPlane),
+    /// A draft's pull: the direction square to `plane` that runs `sense`.
+    Pull {
+        /// The plane it is square to.
+        plane: ToolPlane,
+        /// Which way along its normal.
+        sense: PullSense,
+    },
     /// A face, or a body read whole, read as an assertion's seat is
     /// ([`AssertedSeat`]); the face a profile is drawn on is read as its
     /// chart, a face it traces on the body it was picked on.
@@ -2592,7 +2701,7 @@ pub enum Repicked {
     /// profile, or one of the profile's axes moved.
     Line(pncad::document::Pose2Def<Formula>),
     /// Entities picked on one body, by name: a blend's edges, a shell's
-    /// open faces, read as their insert reads them.
+    /// open faces, a draft's walls, read as their insert reads them.
     Entities {
         /// The node the entities were picked on.
         target: RecipeNodeId,

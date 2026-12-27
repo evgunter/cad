@@ -49,7 +49,10 @@ fn area(corners: &[(f64, f64)]) -> f64 {
         / 2.0
 }
 
-fn validated<T: Decide>(plane: SketchPlane<T>, loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(
+    plane: SketchPlane<T>,
+    loops: Vec<ProfileLoop<T>>,
+) -> ValidatedProfile<T> {
     Profile::new(plane, loops).validate(tol()).unwrap()
 }
 

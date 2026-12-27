@@ -4,9 +4,10 @@
 use crate::splitting::parallel_face::SplitFaceRead;
 use geom_core::{Band, Point3, Tol, Vec3};
 
+use super::SplitPlane;
 use super::parallel_face::{FaceAlignment, FaceUnreached, SectorReach, face_alignment};
 use super::rules::{Graze, WallReading, apply_rule_a};
-use super::{PlaneSide, SplitPlane};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
@@ -152,7 +153,7 @@ fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
     );
     let between = read(0.2 * eps);
     assert!(
-        matches!(&between, Err(diag) if diag.predicate == Some(SplitFaceRead::CoplanarStraddle.erased())),
+        matches!(&between, Err(diag) if diag.predicate == SplitFaceRead::CoplanarStraddle.erased()),
         "0.4ε at the reach from below and 20ε at the reach from above straddle the band: \
          {between:?}"
     );
@@ -270,10 +271,10 @@ fn stepped_cone_sector(tol: Tol) -> (Body<f64>, VertexKey) {
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: geom::Surface::Cone {
-                frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-            },
+            surface: geom::Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+            )),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
@@ -298,12 +299,18 @@ fn stepped_cone_sector(tol: Tol) -> (Body<f64>, VertexKey) {
     for (to, curve) in [
         (
             a1,
-            EdgeCurveSpec::arc_of_circle(rim(1.0), 0.0, FRAC_PI_6).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim(1.0)), 0.0, FRAC_PI_6)
+                .unwrap(),
         ),
         (b1, EdgeCurveSpec::line_between(a1, b1)),
         (
             b,
-            EdgeCurveSpec::arc_of_circle(rim(100.0), FRAC_PI_6, FRAC_PI_3).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim(100.0)),
+                FRAC_PI_6,
+                FRAC_PI_3,
+            )
+            .unwrap(),
         ),
     ] {
         let site = MevSite::Fan {

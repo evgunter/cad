@@ -277,7 +277,7 @@ fn certified(
                     selector: geom_brep::CurveSelector::Witness(witness),
                 }
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -573,6 +573,17 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
 ) {
     use geom_brep::{TangentLocus, TangentLocusError, tangent_locus};
     let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
+    // At the least ε an enclosure at `Interval` of a place on a flat oval can
+    // be as wide as the band's zero, so a touch or a crossing of the 12 : 1
+    // section may be left undecided there, on few poses and never misread.
+    // At every other ε, scalar and section each is decided
+    // (`work/lathe/a-foot-on-a-flat-ellipse-is-bounded-wide-at-interval.md`).
+    let wide = |(a, b): (f64, f64)| {
+        T::NAME == <geom_core::Interval as geom_core::Real>::NAME
+            && eps() < 1e-11
+            && a.max(b) > 10.0 * a.min(b)
+    };
+    let mut undecided = Vec::new();
     let o = frame::<T>().origin();
     let reach = || geom_brep::ExtentBall::fixture(o, T::from_f64(4.0));
     let locus = |x: &Surface<f64>, y: &Surface<f64>| {
@@ -601,6 +612,9 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
                             }
                         }
                     }
+                    Err(TangentLocusError::Escalated(_)) if wide((a, b)) => {
+                        undecided.push(what(name));
+                    }
                     Err(e) => panic!("{}: {e:?}", what(name)),
                 }
             }
@@ -615,6 +629,10 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
             for off in [0.02, -0.02] {
                 for (name, other) in standing_against(at, (a, b), off) {
                     let got = locus(&w, &other);
+                    if wide((a, b)) && matches!(got, Err(TangentLocusError::Escalated(_))) {
+                        undecided.push(format!("{} by {off}", what(name)));
+                        continue;
+                    }
                     assert!(
                         matches!(
                             got,
@@ -637,6 +655,7 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
             );
         }
     }
+    assert!(undecided.len() <= 3, "{undecided:?}");
 }
 
 #[test]
@@ -845,7 +864,15 @@ fn a_piece_across_the_wall_has_no_floor_over_it() {
             // The line along the shorter axis leaves the wall both ways.
             let ell = 1.5 * b;
             let curl = piece_curl(rho, 0.0, most, ell, |gap| gap > band().escalate());
-            let (lo, hi) = piece_range(&at, slope_along(at.normal, f.v_ref()), ell, curl);
+            let (lo, hi) = piece_range(
+                &at,
+                slope_along(
+                    geom_core::UnitVec3::along(at.normal),
+                    geom_core::UnitVec3::along(f.v_ref()),
+                ),
+                ell,
+                curl,
+            );
             assert!(lo <= 0.0 && hi >= near, "{what}: {lo} to {hi}");
             over += usize::from(most > ell);
         }
@@ -1076,6 +1103,59 @@ fn an_edge_within_the_tolerance_is_on_the_wall_at_any_aspect() {
             else {
                 panic!("({a}, {b}) at {u}: 3 ε off reads on or unnamed")
             };
+        }
+    }
+}
+
+/// **And it certifies as an edge there**: a rim, a ruling two planes and
+/// the wall share, and the joint a flat wall makes with it, each `0.9 ε`
+/// off; `3 ε` off none does.
+///
+/// Mutant: the ray's step from the axis taken for the distance
+/// (`Wall::distances` alone), longer by up to the ratio of the semi-axes.
+#[test]
+fn an_edge_within_the_tolerance_certifies_at_any_aspect() {
+    for (a, b) in [
+        (1.5, 1.25),
+        (3.0, 1.0),
+        (1.0, 30.0),
+        (1.0, 0.03),
+        (1.0, 0.001),
+    ] {
+        let w = wall::<f64>(a, b);
+        let cap = plane(0.0, 0.0, 0.0);
+        let rim = |d: f64| {
+            let grown = SectionAxes::fixture(a + d, b + d, Tol::witness());
+            certified(
+                (&cap, &w),
+                Curve3::Ellipse(grown.ellipse(&frame())),
+                (0.2, 3.0),
+                false,
+            )
+        };
+        for d in [0.9 * eps(), -0.9 * eps()] {
+            rim(d).unwrap_or_else(|e| panic!("({a}, {b}) a rim {d:e} off: {e}"));
+        }
+        assert!(rim(3.0 * eps()).is_err(), "({a}, {b}) a rim 3 ε off");
+        for i in 0..9 {
+            let u = f64::from(i) * TAU / 9.0;
+            let (at, n) = (w.eval(u, 0.0), w.normal(u, 0.0));
+            let line = |d: f64| Curve3::line(at + n * d, frame().axis_unit());
+            // Square to the wall, holding every line off it along `n`.
+            let across = Surface::Plane {
+                frame: geom::Frame::new(at, frame().axis().cross(n), frame().axis()),
+            };
+            let ruled = |d| certified((&across, &w), line(d), (0.0, 1.0), false);
+            for d in [0.9 * eps(), -0.9 * eps()] {
+                ruled(d).unwrap_or_else(|e| panic!("({a}, {b}) at {u}, {d:e} off: {e}"));
+                // The wall that touches it along the line.
+                let flat = Surface::Plane {
+                    frame: geom::Frame::new(at + n * d, n, frame().axis()),
+                };
+                certified((&flat, &w), line(d), (0.0, 1.0), true)
+                    .unwrap_or_else(|e| panic!("({a}, {b}) at {u}, a joint {d:e} off: {e}"));
+            }
+            assert!(ruled(3.0 * eps()).is_err(), "({a}, {b}) at {u}: 3 ε off");
         }
     }
 }

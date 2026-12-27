@@ -115,7 +115,7 @@ fn certify_as<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let keys = surfaces.map(|s| arena.insert(s));
     let spec = EdgeCurveSpec {
         description: describe(keys),
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -355,7 +355,7 @@ fn a_schedule_defect_refuses_as_itself() {
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5)),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -406,7 +406,7 @@ fn rest_re_derives_an_analytic_rung3_edges_certificate() {
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5)),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -536,7 +536,7 @@ fn certify_over(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5 * (t0 + t1))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -788,10 +788,10 @@ fn a_cones_section_retires_the_tube_and_a_torus_operand_certifies() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         ring: geom::RingTorus::fixture(1.25, 0.25, geom_core::Tol::witness()),
     };
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let got = certify(&carrier, plane(), cone).map(|_| ());
     assert_eq!(got, Ok(()), "the plane×cone section retires the tube");
     let got = certify(&carrier, plane(), torus).map(|_| ());
@@ -849,7 +849,7 @@ fn certify_kept(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5 * (t0 + t1))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -966,8 +966,7 @@ fn a_mapped_edges_locus_is_derived_again_where_the_map_moved_it() {
     let moved_carrier = Curve3::Nurbs(Arc::new(moved_net.clone()));
     let (d0, d1) = moved_net.domain();
     let moved = edge.carried(
-        moved_carrier.clone(),
-        1.0,
+        geom_brep::StatedCurve::new(moved_carrier.clone()),
         geom_brep::EdgeDescription::Intersection {
             pair: edge.description().pair().expect("an intersection's pair"),
             selector: geom_brep::CurveSelector::Witness(moved_carrier.eval(0.5 * (d0 + d1))),
@@ -1076,7 +1075,7 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -1286,7 +1285,7 @@ fn door_then_rest<T: geom_core::Decide>(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(T::from_f64(0.5 * (d0 + d1)))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };

@@ -37,7 +37,7 @@
 //! # An edit during a run: the next begins at once
 //!
 //! A submit gives up the run in flight and begins the new document's
-//! beside it. An operation cannot be stopped part-way and may take minutes,
+//! beside it, save that a drag's oldest goes on ([`ThreadEvaluator`]). An operation cannot be stopped part-way and may take minutes,
 //! so the run given up finishes those it is in, and the new one waits for
 //! none of them but what it needs itself. **What an operation makes belongs
 //! to what it read, and not to the run that began it**: both runs are over
@@ -133,8 +133,8 @@ use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
 use pncad::topo::AtRestBody;
 
-use crate::generation::{Generation, Moment};
-use crate::pickindex::{PickIndex, PickIndexError, PictureKey};
+use crate::generation::{Generation, Landed, Moment};
+use crate::pickindex::{LastDrawn, PickIndex, PickIndexError, PictureKey};
 use crate::recourse::{Answered, Question};
 use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product_of_evaluation};
 
@@ -143,8 +143,8 @@ use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product
 pub struct EvalRequest {
     /// The document version this request is for.
     pub generation: Generation,
-    /// The document itself, shared: nothing edits a requested copy, and
-    /// the interaction layer keeps editing its own.
+    /// The document itself, shared with the session that shows it: nothing
+    /// edits it in place, and an edit makes another.
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The ε the run decides at.
     pub tol: Tol,
@@ -174,6 +174,11 @@ pub struct EvalSeen {
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The run.
     pub word: Word,
+    /// **What earlier runs finished, beside a state of the newest**: the last
+    /// words of runs that a submit replaced, each of its own document. The
+    /// newest is read first, since it says which nodes it still owes, and
+    /// these fill those in.
+    pub older: Vec<EvalSeen>,
 }
 
 /// **A state of a run, or its last word.** The seam says which, since it
@@ -201,6 +206,7 @@ impl EvalSeen {
             generation,
             doc,
             word: Word::Last(ran),
+            older: Vec::new(),
         }
     }
 
@@ -220,10 +226,11 @@ impl EvalSeen {
 
 /// **Where a session's documents are evaluated.**
 pub trait EvalService {
-    /// Ask for `request`, in place of what was asked before it. A run in
-    /// flight begins nothing more: it finishes the operations it is in, and
-    /// places each body that they make, where `request` is of the same
-    /// document.
+    /// Ask for `request`, in place of what was asked before it. A run given
+    /// up for it begins nothing more: it finishes the operations it is in,
+    /// and places each body that they make, where `request` is of the same
+    /// document. Which are given up is the service's to say
+    /// ([`ThreadEvaluator`]).
     fn submit(&mut self, request: EvalRequest);
 
     /// Cancel whatever is in flight. A cancelation is not a failure:
@@ -239,9 +246,9 @@ pub trait EvalService {
     /// ([`EvalSeen::is_last`]) is always handed out, and nothing of the run
     /// or of an earlier one comes after it.
     ///
-    /// Before it, the last word of an earlier run may come, which a submit
-    /// stopped: what it had running when it was given up, finished, of its
-    /// own document.
+    /// Before it, what an earlier run finished comes beside such a state
+    /// ([`EvalSeen::older`]), or by itself where the newest has none to hand
+    /// out.
     fn poll(&mut self) -> Option<EvalSeen>;
 
     /// Whether the last word of the run submitted last is still to be
@@ -264,7 +271,11 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
 /// is looked at while it goes on: the seam's one call into the evaluator.
 /// What the results are good for is the evaluator's to say
 /// ([`evaluate_kept`]), and one of another document serves nothing.
-fn run_once(request: &EvalRequest, cancel: &CancelToken, watch: &RunWatch<'_, f64>) -> Ran {
+pub(crate) fn run_once(
+    request: &EvalRequest,
+    cancel: &CancelToken,
+    watch: &RunWatch<'_, f64>,
+) -> Ran {
     let (kept, of) = &request.kept;
     evaluate_kept(
         &request.doc,
@@ -339,13 +350,30 @@ pub struct IndexRequest {
     /// tessellated at, as one value ([`PictureKey`]). The δ half is
     /// the half the evaluation knows nothing about.
     pub key: PictureKey,
-    /// The document whose world placements are walked.
-    pub doc: Doc<ProfileProgram>,
+    /// The document whose world placements are walked, shared: nothing edits
+    /// a landed copy.
+    pub doc: Arc<Doc<ProfileProgram>>,
     /// The run those placements' payloads are read from. Shared rather than
     /// copied: the panels, the scene and this build read one value.
     pub evaluation: Arc<Evaluation<f64>>,
     /// The ε the tessellation decides at.
     pub tol: Tol,
+    /// What is drawn of a node that `evaluation` has no result for yet;
+    /// nothing, of a whole run.
+    pub last: LastDrawn,
+    /// Where such a node may be drawn as the newest index built drew it,
+    /// that index not of `last` yet: the first run whose picture may be. A
+    /// drag asks for the picture of its next step before the one of this is
+    /// drawn.
+    pub since: Option<Generation>,
+}
+
+/// **What an index worker keeps from one picture to the next.**
+#[derive(Debug, Default)]
+struct IndexState {
+    memo: PickMemo,
+    /// What the last index built draws, and the run it is of.
+    built: Option<(Generation, LastDrawn)>,
 }
 
 /// A finished index build, carrying **the whole key it was built for**.
@@ -440,6 +468,16 @@ pub trait IndexService {
     fn builds(&self, run: Generation) -> bool;
 }
 
+/// **What takes an index before the build it is on the way to is done**
+/// ([`PickIndex::build_in_steps`]).
+pub trait IndexSteps {
+    /// Take `index`, of what there is of the picture so far.
+    fn hand_out(&self, index: PickIndex);
+
+    /// Whether the picture being built is not wanted any more.
+    fn given_up(&self) -> bool;
+}
+
 /// Run one index build over the seam's memo, stamping the answer with
 /// the request's own key.
 ///
@@ -458,14 +496,31 @@ pub trait IndexService {
 /// placement's pick without touching it and a recomputed placement's unchanged
 /// faces without meshing them; the answer is byte-identical to a build
 /// with no memo, and the rows in `tests/index_memo.rs` are the proof.
-fn build_index(request: &IndexRequest, memo: &mut PickMemo) -> IndexDone {
-    let index = PickIndex::build_with(
-        &request.doc,
-        &request.evaluation,
+///
+/// `steps` is handed each index on the way to the one asked for, and says
+/// whether that one is wanted still; `None` where nobody can take one
+/// before the build is done.
+fn build_index(
+    request: &IndexRequest,
+    state: &mut IndexState,
+    steps: Option<&dyn IndexSteps>,
+) -> IndexDone {
+    let IndexState { memo, built } = state;
+    let last = match (request.since, &*built) {
+        (Some(since), Some((run, built))) if since <= *run => request.last.under(built),
+        _ => request.last.clone(),
+    };
+    let index = PickIndex::build_in_steps(
+        (&request.doc, &request.evaluation),
         request.key.clone(),
         request.tol,
         memo,
+        &last,
+        steps,
     );
+    if let Ok(index) = &index {
+        *built = Some((index.generation(), LastDrawn::by(index)));
+    }
     IndexDone {
         key: request.key.clone(),
         memo: MemoReport::of(memo),
@@ -485,7 +540,7 @@ fn build_index(request: &IndexRequest, memo: &mut PickMemo) -> IndexDone {
 pub struct InlineIndexer {
     pending: Option<IndexRequest>,
     /// What the previous picture left behind ([`build_index`]).
-    memo: PickMemo,
+    state: IndexState,
 }
 
 impl InlineIndexer {
@@ -497,7 +552,7 @@ impl InlineIndexer {
     /// The memo the next build primes from — what the previous
     /// picture left behind, and the counts of the build that left it.
     pub fn memo(&self) -> &PickMemo {
-        &self.memo
+        &self.state.memo
     }
 }
 
@@ -508,7 +563,7 @@ impl IndexService for InlineIndexer {
 
     fn poll(&mut self) -> Option<IndexDone> {
         let request = self.pending.take()?;
-        Some(build_index(&request, &mut self.memo))
+        Some(build_index(&request, &mut self.state, None))
     }
 
     fn busy(&self) -> bool {
@@ -522,22 +577,26 @@ impl IndexService for InlineIndexer {
 
 // --- the display budget's fit -----------------------------------------
 
-/// What the display budget was asked to price: a landed body, and the
-/// δ someone wants to see it at.
+/// **What a fit is of**: a landing, and the δ someone wants to see it at.
 ///
-/// **Keyed by generation alone**, where [`IndexRequest`]'s key is a
-/// pair. δ is this request's ANSWER and not an input to it, so two
-/// outstanding fits of one landing could not be two different wants.
-/// The requested δ rides along so an answer can be recognised as being
-/// about a number the View pane has since moved off — see
-/// [`FitDone::requested`].
+/// It is said once, in the request, and the answer carries it back, so
+/// that whoever matches an answer to a question compares all of it. A run
+/// lands part by part, and the price of one part is no answer for the next;
+/// and a user who typed a δ while a fit ran has asked for that number
+/// verbatim.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FitKey {
+    /// The landing that is priced.
+    pub landing: Landed,
+    /// The δ that was asked for: what the ladder prices, and may coarsen.
+    pub requested: DisplayTolerance,
+}
+
+/// What the display budget was asked to price.
 #[derive(Clone, Debug)]
 pub struct FitRequest {
-    /// The landing this fit prices.
-    pub generation: Generation,
-    /// The δ that was asked for — what the ladder prices, and may
-    /// coarsen.
-    pub requested: DisplayTolerance,
+    /// What it is of.
+    pub of: FitKey,
     /// What to probe.
     pub subject: FitSubject,
     /// The ε the probe tessellations run at.
@@ -565,6 +624,18 @@ pub enum FitSubject {
         /// The run it gathers, shared.
         evaluation: Arc<Evaluation<f64>>,
     },
+    /// A run as far as it has got, which has no product yet: the bodies its
+    /// picture draws are priced together.
+    PartWay {
+        /// The document, shared.
+        doc: Arc<Doc<ProfileProgram>>,
+        /// What the run has got to, shared.
+        evaluation: Arc<Evaluation<f64>>,
+        /// The bodies the author's toggles show.
+        shown: crate::world::Shown,
+        /// What is drawn of a node that the run has no result for yet.
+        last: LastDrawn,
+    },
 }
 
 /// A finished fit.
@@ -574,14 +645,8 @@ pub enum FitSubject {
 /// a built index — and one answer has exactly one reader.
 #[derive(Debug)]
 pub struct FitDone {
-    /// The generation the request carried.
-    pub generation: Generation,
-    /// The δ the request asked for. The submitter compares it against
-    /// the δ in force now: a user who typed a δ while this ran has
-    /// asked for that number verbatim, and the budget's authority is
-    /// over the δ a document OPENS at and nothing else
-    /// (`crate::pickcache::PickCache::sync`).
-    pub requested: DisplayTolerance,
+    /// What it is of, the request's own.
+    pub of: FitKey,
     /// The budget's answer, or why it had none.
     pub fit: Result<FittedDelta, SceneError>,
 }
@@ -610,15 +675,23 @@ pub trait FitService {
 /// in one place, so the two cannot disagree.
 fn run_fit(request: &FitRequest) -> FitDone {
     let fit = match &request.subject {
-        FitSubject::Landed(body) => fit_delta(body, request.requested, request.tol),
+        FitSubject::Landed(body) => fit_delta(body, request.of.requested, request.tol),
         FitSubject::Ungathered { doc, evaluation } => {
             product_of_evaluation(doc, evaluation, request.tol)
-                .and_then(|body| fit_delta(&body, request.requested, request.tol))
+                .and_then(|body| fit_delta(&body, request.of.requested, request.tol))
+        }
+        FitSubject::PartWay {
+            doc,
+            evaluation,
+            shown,
+            last,
+        } => {
+            let bodies = crate::pickindex::bodies_to_draw(doc, evaluation, shown, last);
+            crate::scene::fit_bodies(&bodies, request.of.requested, request.tol)
         }
     };
     FitDone {
-        generation: request.generation,
-        requested: request.requested,
+        of: request.of,
         fit,
     }
 }
@@ -1386,6 +1459,59 @@ pub use threaded::{
     ThreadProver, ThreadRanger, ThreadTrier, Wake, Worker,
 };
 
+/// The thread that frees what is retired, and the way to it.
+#[cfg(not(target_family = "wasm"))]
+type Frees = (
+    std::sync::mpsc::Sender<Box<dyn Send>>,
+    Option<std::thread::JoinHandle<()>>,
+);
+
+/// **Lets go of what the window is done with on a thread of its own**: an
+/// index or a run of a document of many bodies takes milliseconds to free,
+/// and a drag replaces one of each at every landing.
+///
+/// In the browser, which has no threads, it is freed where it stands.
+/// Dropping it waits for the thread, as [`ThreadEvaluator`] does for its.
+#[derive(Debug, Default)]
+pub struct Retired {
+    /// The thread that frees, from the first that there is something for,
+    /// and what it is told by.
+    #[cfg(not(target_family = "wasm"))]
+    frees: Option<Frees>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Drop for Retired {
+    fn drop(&mut self) {
+        if let Some((frees, Some(thread))) = self.frees.take() {
+            drop(frees);
+            drop(thread.join());
+        }
+    }
+}
+
+impl Retired {
+    /// Lets go of `done`.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn let_go(&mut self, done: impl Send + 'static) {
+        let (frees, _) = self.frees.get_or_insert_with(|| {
+            let (frees, retired) = std::sync::mpsc::channel::<Box<dyn Send>>();
+            // With no thread to be had, a send fails and frees here.
+            let thread = std::thread::Builder::new()
+                .name("viewer-frees".to_owned())
+                .spawn(move || retired.into_iter().for_each(drop));
+            (frees, thread.ok())
+        });
+        drop(frees.send(Box::new(done)));
+    }
+
+    /// Lets go of `done`.
+    #[cfg(target_family = "wasm")]
+    pub fn let_go(&mut self, done: impl Send + 'static) {
+        drop(done);
+    }
+}
+
 /// The native seam: one worker thread, a request channel, a result
 /// channel.
 ///
@@ -1401,11 +1527,12 @@ mod threaded {
     use pncad::document::CancelToken;
 
     use crate::generation::Generation;
+    use crate::pickindex::{PickIndex, PictureKey};
 
     use super::{
         CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
         ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService,
-        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo, Ran,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, IndexSteps, Ran,
         RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService, Word,
         build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
     };
@@ -1640,12 +1767,11 @@ mod threaded {
         /// Spawn the worker and return the handle on it.
         ///
         /// `answer` is the seam's own work, run on the worker thread
-        /// over `state` — the previous run, completed or not, an evaluation
-        /// worker primes its memo from, the [`PickMemo`] an index
-        /// worker keeps between builds, `()` for a seam with nothing to
-        /// carry. **That state lives on the worker thread for the
-        /// thread's life, which is the seam's**, so nothing above the
-        /// seam holds it in order to hand it back.
+        /// over `state`: the [`PickMemo`](super::PickMemo) an index worker
+        /// keeps between builds, `()` for a seam with nothing to carry.
+        /// **That state lives on the worker thread for the thread's life,
+        /// which is the seam's**, so nothing above the seam holds it in
+        /// order to hand it back.
         ///
         /// # Errors
         ///
@@ -1827,27 +1953,31 @@ mod threaded {
         /// the answer already in hand would cost a second ladder for a
         /// number nobody's view of the world has moved off.
         ///
-        /// **The pair is not a [`crate::pickindex::PictureKey`] and
-        /// must not become one.** It is spelled identically and sits
+        /// **The key is not a [`crate::pickindex::PictureKey`] and
+        /// must not become one.** It is spelled much alike and sits
         /// one impl from one that is, but `requested` is the δ somebody
         /// ASKED for — this seam's question, not its answer — where a
         /// picture's δ is what an index was built at. A fit for a δ the
         /// ladder will coarsen and a picture at that δ are different
         /// things.
         fn supersedes(&self, done: &FitDone) -> bool {
-            (self.generation, self.requested) != (done.generation, done.requested)
+            self.of != done.of
         }
     }
 
     /// **A background-thread evaluation seam: each run on a thread of its
     /// own**, begun the moment it is asked for.
     ///
-    /// A submit gives up the run before it, which finishes the operations it
+    /// A submit gives up the runs before it, each of which finishes the operations it
     /// is in and begins no other ([`pncad::document::evaluate_kept`]). An operation cannot be
     /// stopped part-way and may take minutes, so the next run does not wait
     /// for that: it settles everything else beside it, and takes what it
     /// makes. So one thread for all of them would not do, and few runs are
     /// there at once, since one that only waits ends at its cancel.
+    ///
+    /// **Of a drag's runs, two go on**: the oldest that nobody stopped, and
+    /// the newest beside it (`crates/viewer/README.md`, "A drag's runs come to
+    /// their end while it goes on").
     ///
     /// Each run is watched at a place of its own ([`RunWatch`]), and the
     /// handle looks at the newest one's, so a run is copied once for each poll
@@ -1860,11 +1990,14 @@ mod threaded {
     pub struct ThreadEvaluator {
         /// The run submitted last, until its last word is taken.
         newest: Option<Going>,
-        /// The runs given up, oldest first, until their threads end.
-        given_up: Vec<Going>,
+        /// The runs replaced, oldest first, until their threads end: all given
+        /// up but the one that a drag lets go on.
+        replaced: Vec<Going>,
         /// A run that the system started no thread for, tried again at each
         /// poll.
         unstarted: Option<EvalRequest>,
+        /// Where what nobody takes goes.
+        retired: super::Retired,
     }
 
     /// A run on its thread.
@@ -1872,6 +2005,8 @@ mod threaded {
     struct Going {
         generation: Generation,
         doc: std::sync::Arc<Doc<ProfileProgram>>,
+        /// Whether it is of a drag's move.
+        previews: bool,
         cancel: CancelToken,
         /// Where it is watched, by its thread and the handle.
         watch: std::sync::Arc<RunWatch<'static, f64>>,
@@ -1882,13 +2017,23 @@ mod threaded {
         fn begin(request: EvalRequest) -> std::io::Result<Self> {
             let (cancel, watch) = (CancelToken::new(), std::sync::Arc::default());
             let (generation, doc) = (request.generation, std::sync::Arc::clone(&request.doc));
+            let previews = matches!(request.kept.1, super::RunOf::Preview);
             let (stop, at) = (cancel.clone(), std::sync::Arc::clone(&watch));
             let thread = std::thread::Builder::new()
                 .name("viewer-eval".to_owned())
-                .spawn(move || run_once(&request, &stop, &at))?;
+                .spawn(move || {
+                    // The panes read it of the document shown and of the one
+                    // that lands, which are this one: worked out here, it is
+                    // there for both.
+                    if !stop.is_canceled() {
+                        let _ = request.doc.copy_index();
+                    }
+                    run_once(&request, &stop, &at)
+                })?;
             Ok(Self {
                 generation,
                 doc,
+                previews,
                 cancel,
                 watch,
                 thread,
@@ -1914,6 +2059,7 @@ mod threaded {
                 generation: self.generation,
                 doc: std::sync::Arc::clone(&self.doc),
                 word: Word::OnTheWay(self.watch.look()?),
+                older: Vec::new(),
             })
         }
     }
@@ -1932,11 +2078,11 @@ mod threaded {
             }
         }
 
-        /// The last word of a run given up that ended with something to
+        /// The last word of a run replaced that ended with something to
         /// show for it.
-        fn given_up(&mut self) -> Option<EvalSeen> {
-            while let Some(at) = self.given_up.iter().position(Going::ended) {
-                let seen = self.given_up.remove(at).last();
+        fn replaced(&mut self) -> Option<EvalSeen> {
+            while let Some(at) = self.replaced.iter().position(Going::ended) {
+                let seen = self.replaced.remove(at).last();
                 let worked = match &seen.word {
                     Word::Last(Err(run)) | Word::OnTheWay(run) => run.recomputed() > 0,
                     Word::Last(Ok(_)) => true,
@@ -1944,6 +2090,7 @@ mod threaded {
                 if worked {
                     return Some(seen);
                 }
+                self.retired.let_go(seen);
             }
             None
         }
@@ -1951,12 +2098,17 @@ mod threaded {
 
     impl EvalService for ThreadEvaluator {
         fn submit(&mut self, request: EvalRequest) {
-            self.given_up.extend(self.newest.take());
-            for run in &self.given_up {
-                if run.doc.id() == request.doc.id() {
-                    run.cancel.give_up();
-                } else {
+            self.replaced.extend(self.newest.take());
+            let previews = matches!(request.kept.1, super::RunOf::Preview);
+            let mut one_goes_on = false;
+            for run in &self.replaced {
+                let goes_on = !run.cancel.is_canceled() && !run.ended();
+                if run.doc.id() != request.doc.id() {
                     run.cancel.cancel();
+                } else if previews && run.previews && goes_on && !one_goes_on {
+                    one_goes_on = true;
+                } else {
+                    run.cancel.give_up();
                 }
             }
             self.unstarted = None;
@@ -1964,7 +2116,7 @@ mod threaded {
         }
 
         fn cancel(&mut self) {
-            for run in self.newest.iter().chain(&self.given_up) {
+            for run in self.newest.iter().chain(&self.replaced) {
                 run.cancel.cancel();
             }
         }
@@ -1974,14 +2126,20 @@ mod threaded {
                 self.begin(request);
             }
             if let Some(newest) = self.newest.take_if(|run| run.ended()) {
+                self.replaced.iter().for_each(|run| run.cancel.give_up());
                 return Some(newest.last());
             }
             if self.newest.is_none() {
-                while self.given_up().is_some() {}
+                while let Some(seen) = self.replaced() {
+                    self.retired.let_go(seen);
+                }
                 return None;
             }
-            self.given_up()
-                .or_else(|| self.newest.as_ref().and_then(Going::on_the_way))
+            let Some(mut seen) = self.newest.as_ref().and_then(Going::on_the_way) else {
+                return self.replaced();
+            };
+            seen.older.extend(std::iter::from_fn(|| self.replaced()));
+            Some(seen)
         }
 
         fn busy(&self) -> bool {
@@ -1991,7 +2149,7 @@ mod threaded {
 
     impl Drop for ThreadEvaluator {
         fn drop(&mut self) {
-            let runs: Vec<Going> = (self.given_up.drain(..))
+            let runs: Vec<Going> = (self.replaced.drain(..))
                 .chain(self.newest.take())
                 .collect();
             runs.iter().for_each(|run| run.cancel.cancel());
@@ -2021,6 +2179,36 @@ mod threaded {
         /// The run of each job asked and not replaced, by its number. An
         /// answer answers every job up to its own number.
         asked: Vec<(u64, Generation)>,
+        /// The newest index on the way to one asked for.
+        on_the_way: Latest<IndexDone>,
+        /// The picture asked for last.
+        wanted: Latest<PictureKey>,
+    }
+
+    /// What the worker hands out of one build, and when it gives it up.
+    struct Steps {
+        building: PictureKey,
+        on_the_way: Latest<IndexDone>,
+        wanted: Latest<PictureKey>,
+    }
+
+    impl IndexSteps for Steps {
+        fn hand_out(&self, index: PickIndex) {
+            self.on_the_way.write(IndexDone {
+                key: index.key(),
+                memo: super::MemoReport::default(),
+                index: Ok(index),
+            });
+        }
+
+        /// **Only a later state of the same run gives a build up**: a run
+        /// has so many states and no more, so the last is built. A drag has
+        /// a new run at every step, and would never be drawn.
+        fn given_up(&self) -> bool {
+            self.wanted
+                .read(|wanted| *wanted != self.building && wanted.same_run(&self.building))
+                .unwrap_or(false)
+        }
     }
 
     impl ThreadIndexer {
@@ -2037,16 +2225,31 @@ mod threaded {
         /// picture would otherwise sit behind an indexing indicator
         /// forever with no failure anywhere to read.
         pub fn spawn() -> Result<Self, SpawnError> {
+            let on_the_way = Latest::<IndexDone>::default();
+            let wanted = Latest::<PictureKey>::default();
+            let (out, newest) = (on_the_way.clone(), wanted.clone());
             let inner = Coalescing::spawn(
                 Worker::Index,
                 "viewer-index",
-                PickMemo::new(),
+                super::IndexState::default(),
                 nobody(),
-                |memo, request| build_index(&request, memo),
+                move |state, request: IndexRequest| {
+                    let steps = Steps {
+                        building: request.key.clone(),
+                        on_the_way: out.clone(),
+                        wanted: newest.clone(),
+                    };
+                    let done = build_index(&request, state, Some(&steps));
+                    // The index asked for is newer than any on the way to it.
+                    out.take();
+                    done
+                },
             )?;
             Ok(Self {
                 inner,
                 asked: Vec::new(),
+                on_the_way,
+                wanted,
             })
         }
     }
@@ -2058,6 +2261,7 @@ mod threaded {
             // hands its answer up. Latest wins for the one that has
             // not started — that one costs nothing to drop.
             let run = request.key.generation();
+            self.wanted.write(request.key.clone());
             if self.inner.submit(request).is_some() {
                 // The one replaced is the one asked last.
                 self.asked.pop();
@@ -2069,7 +2273,7 @@ mod threaded {
             let done = self.inner.poll();
             let answered = self.inner.answered;
             self.asked.retain(|&(number, _)| number > answered);
-            done
+            done.or_else(|| self.on_the_way.take())
         }
 
         fn busy(&self) -> bool {
@@ -2188,7 +2392,11 @@ mod threaded {
         done: core::marker::PhantomData<fn() -> D>,
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Job for Tokened<R, D> {
+    impl<R, D> Job for Tokened<R, D>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         type Done = D;
 
         /// **Always**, where the two seams with no token compare keys:
@@ -2221,14 +2429,22 @@ mod threaded {
     /// cancel and shutdown are written once, and what differs is
     /// [`OnDrop`].
     #[derive(Debug)]
-    struct Cancelling<R: core::fmt::Debug + Send + 'static, D: Send + 'static> {
+    struct Cancelling<R, D>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         inner: Coalescing<Tokened<R, D>>,
         /// The token of the most recently submitted job.
         cancel: CancelToken,
         on_drop: OnDrop,
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Cancelling<R, D> {
+    impl<R, D> Cancelling<R, D>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         /// Spawn the worker, whose `run` answers one request over the
         /// state it keeps between them, and calls `wake` after each.
         ///
@@ -2282,7 +2498,11 @@ mod threaded {
         }
     }
 
-    impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Drop for Cancelling<R, D> {
+    impl<R, D> Drop for Cancelling<R, D>
+    where
+        R: core::fmt::Debug + Send + 'static,
+        D: Send + 'static,
+    {
         fn drop(&mut self) {
             self.cancel.cancel();
             match self.on_drop {
@@ -2548,6 +2768,10 @@ mod threaded {
         fn take(&self) -> Option<T> {
             self.held().take()
         }
+
+        fn read<R>(&self, read: impl FnOnce(&T) -> R) -> Option<R> {
+            self.held().as_ref().map(read)
+        }
     }
 
     /// A range job: the request, and its run's cell.
@@ -2689,6 +2913,30 @@ mod threaded {
         use crate::generation::Generation;
         use crate::pickindex::PictureKey;
         use pncad::document::CancelToken;
+
+        /// **What is retired is freed on another thread**, all of it by the
+        /// time that [`super::super::Retired`] is dropped.
+        ///
+        /// *Red if* the window's thread frees it, or nobody does.
+        #[test]
+        fn what_is_retired_is_freed_away_from_the_thread_that_lets_it_go() {
+            struct Tells(std::sync::mpsc::Sender<std::thread::ThreadId>);
+            impl Drop for Tells {
+                fn drop(&mut self) {
+                    let _ = self.0.send(std::thread::current().id());
+                }
+            }
+            let (tells, told) = std::sync::mpsc::channel();
+            let mut retired = super::super::Retired::default();
+            for _ in 0..3 {
+                retired.let_go(Tells(tells.clone()));
+            }
+            drop(retired);
+            drop(tells);
+            let by: Vec<_> = told.try_iter().collect();
+            assert_eq!(by.len(), 3);
+            assert!(by.iter().all(|&at| at != std::thread::current().id()));
+        }
 
         /// A job with nothing in it: these rows are about the machine's
         /// bookkeeping, and a payload would be scenery.
@@ -2871,18 +3119,20 @@ mod threaded {
             let inner = Coalescing::<IndexRequest>::spawn(
                 Worker::Index,
                 "viewer-test-index",
-                super::PickMemo::new(),
+                super::super::IndexState::default(),
                 nobody(),
-                move |memo, request| {
+                move |state, request| {
                     let _ = began.send(request.key.clone());
                     let _ = goes.recv();
-                    super::build_index(&request, memo)
+                    super::build_index(&request, state, None)
                 },
             )
             .expect("the worker starts");
             let mut seam = ThreadIndexer {
                 inner,
                 asked: Vec::new(),
+                on_the_way: crate::evalseam::threaded::Latest::default(),
+                wanted: crate::evalseam::threaded::Latest::default(),
             };
             let answers = |seam: &mut ThreadIndexer| {
                 let mut keys = Vec::new();

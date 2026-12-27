@@ -2,7 +2,7 @@
 //! members** ([`super::ringed_by`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::ringed_by;
+use super::{Ringed, ringed_by};
 use geom_core::test_support::members::{Draw, Tally, trial};
 use geom_core::{Band, Decide, Point3, Tol};
 
@@ -13,7 +13,7 @@ fn read<T: Decide>(p: T, found: &[(f64, f64)]) -> Option<bool> {
         .map(|&(c, k)| at(T::from_f64(c) + T::from_f64(k) * p))
         .collect();
     let band = Band::linear(Tol::witness()).unwrap();
-    Some(ringed_by(met, at(T::zero()), band))
+    Some(ringed_by(met, at(T::zero()), band) != Ringed::Out)
 }
 
 #[test]

@@ -4,7 +4,7 @@
 //! source solid — a multi-solid source is an assembly's instantiated
 //! part, not a caller mistake).
 //!
-//! The boolean pipeline's [`combine`](crate::boolean) door transplants
+//! The boolean pipeline's [`graft`](crate::graft) door transplants
 //! a source body's solid into an EXISTING destination solid, so the two
 //! operands' shells end up bounding one volume: that is fusion, and it
 //! is the only cross-body operation the Euler layer's `CrossSolid`
@@ -15,13 +15,13 @@
 //! strictly less: the source's shells arrive under a **fresh solid of
 //! their own**, so nothing is fused, no seam is implied, and the result
 //! is the disjoint union of two bodies' contents in one arena. The
-//! transplant itself is `combine`'s, called verbatim — same fresh keys
+//! transplant itself is `graft`'s, called verbatim — same fresh keys
 //! in deterministic slot order (D9), same forwarded provenance, same
 //! pcurve-cache carry, same description surface-key remap. Two differences, both forced by what a DISJOINT graft is:
 //! the destination is an empty solid the graft mints instead of one
 //! already holding shells, and the description bridge carries the
 //! source's certificate with the handles rewritten rather than
-//! re-running the schedule (`combine::Bridge::RemapKeys`). Nothing was
+//! re-running the schedule (`graft::Bridge::RemapKeys`). Nothing was
 //! operated on between the two bodies, so there is nothing new to
 //! certify — and re-running would REFUSE descriptions the lanes cannot
 //! express at all, such as a rational NURBS wall's, which a body that
@@ -31,14 +31,14 @@
 //! component representations. Each instance's frame is its own rigid
 //! map, and [`transform_rigid`](crate::transform_rigid) — the kernel's
 //! placement door, which moves a body by a rigid motion the reader
-//! admitted at `RigidMotion::check_rigid` and carries every
+//! built from the file's axes and carries every
 //! certificate — maps a WHOLE body. So an instance is
 //! materialized by building its component alone, mapping that lone body
 //! through the kernel door, and grafting the placed result in. The body
 //! that ships is then, entity for entity, the union of the bodies that
 //! were individually certified and gated — not a re-derivation of them.
 //!
-//! Validity is the caller's to establish, exactly as with `combine`:
+//! Validity is the caller's to establish, exactly as with `graft`:
 //! this is a raw transplant, and the at-rest validator
 //! ([`validate_geometric`](crate::validate_geometric)) is what says
 //! whether the result is a body. Know what that gate proves: the
@@ -98,7 +98,7 @@ use crate::entity::SolidKey;
 /// # Panics
 ///
 /// As [`graft_disjoint_all`].
-// pcurve-posture: Transfers — the graft, through `boolean::combine` — see
+// pcurve-posture: Transfers — the graft, through `graft` — see
 // `graft_disjoint_all_keyed`
 // tier1: survives — sugar over an asserting operator: checks the source holds one solid, then calls
 // `graft_disjoint_all` — same body, same assertion
@@ -132,7 +132,7 @@ pub fn graft_disjoint<T: geom_brep::ScalarLanes>(
 /// would have built. Entity for entity, not key for key: the keys
 /// differ in slot version, because each graft mints its own
 /// dead-on-arrival keys for the dead ancestors its records name
-/// (`combine`'s module docs), and N calls mint where this one call
+/// (`graft`'s module docs), and N calls mint where this one call
 /// shares. Which source solid a grafted face came
 /// from stays derivable exactly as it was before the graft: from the
 /// solid it now sits under, and from the provenance records the
@@ -149,7 +149,7 @@ pub fn graft_disjoint<T: geom_brep::ScalarLanes>(
 ///
 /// [`BooleanError::JoinDesync`] when `src` holds no solid. **That is
 /// the only refusal at this door**: it bridges with
-/// `combine::Bridge::RemapKeys`, whose arm carries each certificate
+/// `graft::Bridge::RemapKeys`, whose arm carries each certificate
 /// verbatim and never reaches the re-certification that is the only
 /// site raising `GraftRecertify`. Only the in-crate `Bridge::Recertify`
 /// path (the booleans') can.
@@ -228,7 +228,7 @@ pub const fn per_part_gate_owed(aggregate_solids: usize) -> bool {
 #[derive(Debug)]
 pub struct GraftKeys {
     solids: Vec<SolidKey>,
-    map: crate::boolean::combine::GraftMap,
+    map: crate::graft::GraftMap,
 }
 
 impl GraftKeys {
@@ -275,7 +275,7 @@ pub fn graft_disjoint_all_keyed<T: geom_brep::ScalarLanes>(
     }
     #[cfg(debug_assertions)]
     let before = dst.arena_counts();
-    let (map, targets) = crate::boolean::combine::graft_solids_minted(dst, src)?;
+    let (map, targets) = crate::graft::graft_solids_minted(dst, src)?;
     #[cfg(debug_assertions)]
     dst.assert_euler_postcondition(before, graft_delta(src), "graft_disjoint_all_keyed");
     Ok(GraftKeys {
@@ -618,8 +618,8 @@ mod tests {
         split_thrice_and_kill_the_parent(&mut dst, d0);
         let mut unstaged = dst.clone();
         let staged = graft_disjoint_all_keyed(&mut dst, &src).expect("the staged graft");
-        let (map, solids) = crate::boolean::combine::graft_unstaged(&mut unstaged, &[], &src)
-            .expect("the unstaged graft");
+        let (map, solids) =
+            crate::graft::graft_unstaged(&mut unstaged, &[], &src).expect("the unstaged graft");
         assert!(!map.dead_edges.is_empty(), "the source names a dead edge");
         assert_eq!(deep_snapshot(&dst), deep_snapshot(&unstaged), "minted");
         assert_eq!(staged.solids, solids);
@@ -628,9 +628,9 @@ mod tests {
         // Onto an existing solid (the void door's and the booleans' shape).
         let target = dst.solids().next().unwrap().0;
         let mut unstaged = dst.clone();
-        let staged = crate::boolean::combine::graft_solids_disjoint(&mut dst, &[target], &src)
+        let staged = crate::graft::graft_solids_disjoint(&mut dst, &[target], &src)
             .expect("the staged graft");
-        let (map, _) = crate::boolean::combine::graft_unstaged(&mut unstaged, &[target], &src)
+        let (map, _) = crate::graft::graft_unstaged(&mut unstaged, &[target], &src)
             .expect("the unstaged graft");
         assert_eq!(deep_snapshot(&dst), deep_snapshot(&unstaged), "existing");
         assert_eq!(format!("{staged:?}"), format!("{map:?}"));

@@ -23,8 +23,8 @@ use super::kept::{Answer, Inputs, KeptProofs, Kind, Limits, Run};
 use super::replay::{self, FromCells, Left, Session};
 use super::whole::{Asking, Rows, Whole};
 use super::{
-    Canceled, Decided, NamedCell, Proof, Rung, Traced, Unreplayed, axes_one, constructions, drawn,
-    edit, edits_settle, first_rung, left_of, recourse_of, traced, unproven,
+    Canceled, Decided, NamedCell, Proof, Reading, Rung, Unreplayed, constructions, drawn, edit,
+    edits_settle, first_rung, left_of, recourse_of, traced, unproven,
 };
 use crate::ident::DocRef;
 use crate::{ProfileDoc, VarId};
@@ -87,7 +87,7 @@ impl<'a> Door<'a> {
             kept
         } else {
             // Every part a replay reads: `already` asked each row's first
-            // question, and only that one replays a part.
+            // question, and only that one replays a part or reads one.
             let parts = self.parts.borrow().clone();
             let parts = parts
                 .iter()
@@ -290,8 +290,11 @@ impl<'a> Door<'a> {
     fn by_cells(&self, at: At) -> Question {
         let mut question = self.question(at, Kind::Cells, false);
         // An at-rest row is read off its two copies alone, never at the
-        // node it stands under, and is the one row replayed on a part.
-        if replay::reads_copies(&self.rows[at.0].1[at.1]) {
+        // node it stands under, and is the one row replayed on a part. A
+        // tangency asks what swept the face it is traced on, which a part's
+        // document says.
+        let row = &self.rows[at.0].1[at.1];
+        if replay::reads_copies(row) || row.relation == topo::Relation::SurfaceTangent {
             question.inputs.parts = self.parts(&question.cut);
         }
         question
@@ -330,12 +333,13 @@ impl<'a> Door<'a> {
         let (cut, node) = (&question.cut, question.inputs.node);
         let doc = cut.doc();
         let walked = constructions(doc, row, asker.tol);
-        let traced = traced(doc, whole, row, &walked, asker.tol);
+        let parts = question.inputs.parts.as_ref().map(|p| p as _);
+        let traced = traced((doc, parts), whole, row, &walked, asker.tol);
         if first_rung(doc, whole, row, &walked, traced, asker.tol) {
             return Ok(Answer::Proven(Rung::SameConstruction));
         }
         let left = |why| Ok(Answer::Left(replay::unread(row, why)));
-        let read = (axes_one(doc, whole, &walked), heading(traced));
+        let read = Reading::of(doc, whole, row, &walked, traced, asker.tol);
         if row.site == topo::DecisionSite::CensusAtRest {
             // The census is not re-run: its row is read off the copies.
             if !replay::reads_copies(row) {
@@ -343,7 +347,7 @@ impl<'a> Door<'a> {
             }
             let resolver = handed(&question.inputs);
             return Ok(said(
-                asker.session.by_its_copies(cut, row, read.0, resolver)?,
+                asker.session.by_its_copies(cut, row, &read, resolver)?,
             ));
         }
         if whole.on_a_part(node) {
@@ -351,7 +355,7 @@ impl<'a> Door<'a> {
         }
         Ok(asker
             .session
-            .by_its_cells(cut, row, read)?
+            .by_its_cells(cut, row, &read)?
             .map_or_else(Answer::AskNode, Answer::Proven))
     }
 
@@ -383,13 +387,23 @@ impl<'a> Door<'a> {
             node,
             ordinal,
             left,
+            parts,
             ..
         } = &question.inputs;
         let Some(left) = left.clone() else {
             unreachable!("an edit is looked for on what a row was left with")
         };
         let walked = constructions(doc, row, asker.tol);
-        let drawn = drawn(doc, traced(doc, whole, row, &walked, asker.tol));
+        let drawn = drawn(
+            doc,
+            traced(
+                (doc, parts.as_ref().map(|p| p as _)),
+                whole,
+                row,
+                &walked,
+                asker.tol,
+            ),
+        );
         let (component, axes) = left_of(doc, whole, (row, &walked), &left);
         let (settling, untried) = if edits_settle(drawn, component) {
             edits.settling(
@@ -423,14 +437,6 @@ pub(super) struct Asker<'s> {
     session: &'s Session<'s>,
     stop: &'s crate::Stop,
     tol: geom_core::Tol,
-}
-
-/// The heading of a traced sweep the replay reads.
-fn heading(traced: Traced) -> Option<super::Heading> {
-    match traced {
-        Traced::HeadingUnread(heading) => Some(heading),
-        Traced::No | Traced::Stated => None,
-    }
 }
 
 /// The parts `inputs` hands a replay, as the resolver it reads them

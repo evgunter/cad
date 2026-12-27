@@ -210,6 +210,34 @@ where
     })
 }
 
+/// **A dual's gate of what its door made**
+/// ([`AtRestPolicy::finish_made_completed`]): the base's over the
+/// completed body's copy, which keeps every key.
+///
+/// # Errors
+///
+/// The copy's refusal ([`copied`]), or the base's gate's.
+pub(crate) fn finish_made_completed<S>(
+    body: crate::Completed<S>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    records: ContactRecords,
+    made: &crate::Made,
+    tol: Tol,
+) -> Result<crate::FinishedMade<S>, NotFinished>
+where
+    S: AtRestPolicy<Finished = FinishedOver<S>>,
+    S::Value: AtRestPolicy,
+{
+    let mut read = crate::MadeRead::default();
+    let body = OverBase::over_copy(body.into_body(), tol, |copy| {
+        let built = crate::Built::of(copy).recording(records);
+        let base = <S::Value as AtRestPolicy>::finish_made(built, made, tol)?;
+        read = base.read;
+        Ok(base.body)
+    })?;
+    Ok(crate::FinishedMade { body, read })
+}
+
 /// **A dual's leaf** ([`AtRestPolicy::leaf_completed`]): the base's leaf
 /// of the completed body's copy, handed the records.
 ///
@@ -407,9 +435,6 @@ fn moved_dual<S: AtRestPolicy>(
     let (mut body, owed) = crate::finish::moved_body(dual, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         crate::finish::Owed::Nothing => Vec::new(),
-        crate::finish::Owed::Faces(faces) => {
-            crate::finish::refusals(crate::pcurves::complete_faces(&mut body, &faces, tol))
-        }
         crate::finish::Owed::Whole => {
             crate::finish::complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?
         }
@@ -502,6 +527,10 @@ where
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<S>> {
         None
+    }
+
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass> {
+        self.base.edge_class(edge)
     }
 
     fn held_boxes(&self, _: KernelOnly) -> &HeldBoxes<S> {
@@ -803,7 +832,7 @@ mod rows {
         let mut gather = crate::Assembled::<T>::new();
         let grafted = match gather.graft_finished(&finished, Some(far), tol()) {
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            Err(crate::AssembleError::Graft(crate::boolean::PlacedGraftError::Move(
+            Err(crate::AssembleError::Graft(crate::graft::PlacedGraftError::Move(
                 crate::MoveError::NotFinished(found),
             ))) => found.into_findings(),
             other => panic!("the graft refuses in the box: {:?}", other.map(drop)),

@@ -190,7 +190,7 @@ pub(super) fn rim_arc(
             pair: geom_brep::SurfacePair::new(cyl, plane),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     }
@@ -201,14 +201,14 @@ pub(super) fn rim_arc(
 /// `[0.2, 1.4] × [0, 1]` holding the island `[0.5, 1] × [0.3, 0.7]`,
 /// walled off by its closing ruling at 0.5; the first vertex at height
 /// 0.5 a hair past azimuth 0.5, beside the island's ruling, then two at
-/// azimuths 0.75 and 0.85 (inside) or 1.2 and 1.3 (outside), each
-/// decided.
+/// azimuths 0.75 and 0.85 (inside) or 0.3 and 0.4 (outside), each
+/// decided. No edge of the chain crosses the island's run.
 #[test]
 fn a_wall_ring_vertex_escalating_hands_re_homing_to_the_next() {
     let at = |u: f64, v: f64| Point3::new(u.cos(), u.sin(), v);
     let mut escalated = [0; 2];
     for delta in offsets() {
-        for second in [0.75, 1.2] {
+        for second in [0.75, 0.3] {
             let mut body = Body::<f64>::new();
             let face = cyl_wall_sheet(
                 &mut body,
@@ -271,7 +271,7 @@ fn a_wall_ring_vertex_escalating_hands_re_homing_to_the_next() {
             ) {
                 continue;
             }
-            let inside = second < 1.0;
+            let inside = second > 0.5;
             for q in [p1, p2] {
                 let alone = ring_at(&mut body, face, q, &[]);
                 assert_eq!(

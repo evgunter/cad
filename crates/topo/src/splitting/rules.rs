@@ -161,9 +161,9 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
 use super::parallel_face::{FaceAlignment, ParallelFace, SectorReach, face_alignment};
 use super::{
-    KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
-    TangencyReadings,
+    KnifeEdge, KnifeEdgeSite, SectorReading, SplitPlane, SplitReduceError, TangencyReadings,
 };
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::face_reach::UncoveredFace;
@@ -306,10 +306,6 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                                 surface, p_base, n_face, extent, band,
                             )
                             .map_err(|e| match e {
-                                // Not read yet, whichever door admits it.
-                                geom_brep::WallBendError::Unread(kind) => {
-                                    SplitReduceError::CurvedBooleanUnsupported { face, kind }
-                                }
                                 geom_brep::WallBendError::Indefinite(kind) => unreachable!(
                                     "a {kind:?} wall reached rule (a)'s bend, which only a \
                                      cylinder, round or elliptic, or a cone reaches"
@@ -1204,7 +1200,7 @@ mod tests {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::Enters.erased()),
+            geom_brep::EntersRead::Enters.erased(),
             "{label}"
         );
         assert_eq!(

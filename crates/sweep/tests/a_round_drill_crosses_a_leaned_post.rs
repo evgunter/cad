@@ -19,7 +19,7 @@ use topo::{AtRestBody, BooleanError};
 fn bar(x: f64, z: f64, r: f64) -> AtRestBody<f64> {
     let loop_: &'static [_] = vec![(r, 0.0, 1.0), (-r, 0.0, 1.0)].leak();
     let [bar, _] = both::<f64>(&[loop_], [0.0, 0.0, 6.0]);
-    let about_x = UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0));
+    let about_x = UnitVec3::along(Vec3::new(1.0, 0.0, 0.0));
     let down = RigidMotion::rotation(about_x, FRAC_PI_2).unwrap();
     let down = finished(
         "the bar",

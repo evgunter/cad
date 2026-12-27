@@ -177,12 +177,12 @@ impl Fnv {
                 self.s(radius.get());
                 self.v3(&u_ref);
             }
-            Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            Surface::Cone(cone) => {
+                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
                 self.u64(62);
                 self.p3(&apex);
                 self.v3(&axis);
-                self.s(slope.get());
+                self.s(cone.slope().get());
                 self.v3(&u_ref);
             }
             Surface::Sphere { frame, radius } => {
@@ -362,9 +362,9 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Path(chain) => {
+                    ValuePayload::Path(path) => {
                         d.u64(23);
-                        for leg in chain.legs() {
+                        for leg in path.chain.legs() {
                             d.s(leg.from.x);
                             d.s(leg.from.y);
                             d.s(leg.to.x);
@@ -556,7 +556,7 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
     let mut r = fixture::Recorder::new();
     let disc = LoopProgram::circle(0.0, 0.0, 0.75).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![disc],
+        loops: vec![disc.into()],
         ids: Vec::new(),
         on: None,
     }));

@@ -17,10 +17,11 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 
 | Concern | Module |
 |---|---|
-| Extrude: translational sweep along the sketch normal, or along any direction out of the sketch plane, by a slide of its far end (`Extrusion::Distance`) or along a vector (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
+| Extrude: translational sweep along the sketch normal, or leaning off it, by a slide of its far end (`Extrusion::Distance`) or along any vector out of the sketch plane (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| The screw sweep: a section moved along a screw, its three stances, whether two turns meet, the walls' assembly (the fit, its certificate and what is read off the section are `crates/geom/src/surfaces/screw_fit.rs`) | `crates/sweep/src/screw.rs` |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
@@ -29,11 +30,12 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
 | The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
 | The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnMeet`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
+| The seam of two bands at a turn, a round rim among them: the rims' offsets and where they cross, the conic, the fit | `crates/sweep/src/blend/seam.rs` |
 | Analytic arms: sheet derivation, `BlendArm`, chamfer strip and frustum, corner ball | `crates/sweep/src/blend/arms.rs` |
 | Admission tokens (holding the value is the fact) | `crates/sweep/src/blend/admit.rs` |
 | Assembly front doors, `Blended` result type, octant charts | `crates/sweep/src/blend/build.rs` |
 | In-place composition surgery: the door, the plans, the ring check, the description pass, the one `kef` door; the closed-rim walks (ladder rims, annulus rims across seams, mixed rims) | `crates/sweep/src/blend/surgery.rs` |
-| Predicate 2's reach: every band against every face of the body that is not a support of its chain, in any shell, before any mutation | `crates/sweep/src/blend/reach.rs` |
+| Predicate 2's reach: every band against every face of its solid that is not a support of its chain, in any shell, and a band that adds material against the body's other solids, before any mutation; the exact reading of a flat face there | `crates/sweep/src/blend/reach.rs`, `crates/sweep/src/blend/reach/beside.rs` |
 | The carve that takes a feature wholly inside a straight band's material, removed or filled: the grouping into features, and the walk that removes one | `crates/sweep/src/blend/consume.rs` |
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
 | A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
@@ -203,6 +205,61 @@ that stops many crossed four-sided walls never fires.
 *Not yet:* a Boolean that cuts the apex off such a wall refuses
 (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
 
+### A seam that turns
+
+**An edge of a loft ends where the corner along it turns from convex to
+concave and its two faces lie flat** (DESIGN `[topology.conventions]`).
+So a strut can be two edges or more, with a vertex between each two, and
+so can a wall's rim on a cap or on an interior section. The loft states
+each edge whole and hands it to the one operation that cuts
+(`topo::construction::Construct::part_at_changes`), whose answer, an
+`EdgeRun`, is what `Lofted` holds for every strut, joint and rim. Each
+piece is then stated as the whole edge was.
+
+**Where the faces do not lie flat there the loft refuses**
+(`MatchError::WallsFold`). At v-degree 1 a wall leaves its strut in a
+blend of the ways its two rims run there, so between two walls the cause
+is the match, a side joined to one that runs opposite to it: the walls
+fold through each other, or at the boundary of that a wall pinches to
+nothing. The refusal names the two sections and those two sides. Through a
+cap the cause is how the section is tilted, and the refusal says so.
+
+**A match that the refusal offers is one that builds.** For a match in
+order it offers the same order counted from another vertex. Each that
+could stand is built over all the sections, and finished, and the first
+that does is named; where none does, none is.
+
+**Beside a vertex, an edge is left whole with its class open only where
+nothing there is larger than the band.** Two lengths say so, and either is
+enough. One is how far the stretch lasts: what lies within ε of the
+vertex, measured along the edge, is the vertex's and not the edge's
+(`crates/geom-brep/README.md`, C7), so a turn there is no turn of the
+edge, however the walls stand. The other is how far apart the walls are:
+a wall that comes to a point is as narrow as one likes beside it, so the
+reading goes on toward the vertex until the corner's sign is told or the
+walls are within the band of each other. Past both, a fold that is told is
+refused, and a turn whose kind is not told refuses as undecided
+(`LoftError::TurnUndecided`), but where the wall is decided to lie within
+the band of the edge all the way to its point. A flat turn is cut where the
+last piece is then a crease by itself. Today, with the lean the sine
+between the two walls at the point: a fold is told from a lean of about
+ten times ε, under which the walls pass each other by half the lean
+squared, and a flat turn is cut from a lean of about a thousand.
+
+**Which edges can turn follows from the match.** A seam turns where the
+two ways its walls leave it, read level, change sides going up.
+- Under `in_order` and `struts` a strut may join points where the two
+  sections run different ways, a slanted strut that ends part way along a
+  side among them, so its seam can turn.
+- Under `wrap` no seam does. The sections face one way wherever a strut
+  meets them, so each wall leaves the strut the same way all the way up,
+  and the corner between two walls keeps the side it has. A joint within a
+  wall is smooth for the same reason.
+- An interior section's side can turn under every match: the slab below
+  and the slab above lean by amounts of their own, which vary along it. So
+  three circles wrapped, the middle one aside, have a vertex on two sides
+  of it.
+
 ### What a loft's wall is
 
 **A wall interpolates the points that correspond, and nothing else about
@@ -237,7 +294,7 @@ within the certified bound of the sections' curves.
   budget.
 
 *Not yet*: the kernel interpolates weighted control points, so a wide arc
-creases between its sections and the loft refuses
+creases between its sections
 (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
 And there is no fit, nor the set of lofts that holds the limit to its rule
 (`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`).
@@ -321,7 +378,48 @@ direction would read the world's axes.
 
 ## The screw, and threads `[sweep.screw]`
 
-*Not yet* (`work/newverbs/a-thread-cannot-be-authored.md`).
+The door is `screw_sweep`, and its steps, stances and refusals are
+`src/screw.rs`'s docs. *Not yet*, each a unit of
+`work/newverbs/a-thread-cannot-be-authored.md`:
+
+- cutting a screw's wall by anything but a plane square to its axis or a
+  cylinder about it, so a hole with a chamfered or countersunk mouth cannot
+  yet be threaded
+  (`work/newverbs/a-screw-wall-meets-a-cone-on-its-axis.md`);
+- a bar exactly as wide as the thread's crest, its root or any other corner of
+  its section, joined on its end or cut by its die
+  (`work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`);
+- a cylinder's cut of a thread too fine for the tolerance: at 1e-9 one of
+  0.5 mm pitch on 14 mm, and at 1e-7 every ISO size
+  (`work/newverbs/a-thread-is-seldom-cut-at-a-loose-tolerance.md`), or of a flank
+  within a hair of square to the cylinder, a round wire bored at its own middle
+  among them (`work/newverbs/a-rim-that-meets-a-cylinder-nearly-square-refuses.md`);
+- a cut that takes a window out of a wall, as a groove in a twisted bar does
+  (`work/newverbs/a-cut-that-leaves-a-hole-in-a-wall-is-not-measured.md`);
+- a cylinder within some micrometres of a corner of the section, or that
+  grazes a round wire
+  (`work/newverbs/a-cylinder-that-grazes-a-section-is-undecided.md`);
+- a cylinder's cut of a long thread in a time that does not grow with its turns
+  (`work/newverbs/a-long-threads-column-is-certified-chord-by-chord.md`), above
+  all at a tight tolerance
+  (`work/newverbs/a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader.md`);
+- a thread by its standard size
+  (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
+- a screw at a dual scalar
+  (`work/newverbs/a-screw-sweep-refuses-a-dual.md`);
+- the self-crossing check reading the section, and with it the census of a
+  thread of about ten turns or more, cut or not, which gives up
+  (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`);
+- the census of a threaded part that a cut leaves in two pieces
+  (`work/newverbs/a-tapped-plate-cut-in-two-is-not-checked-whole.md`);
+- two threads near enough for their boxes to overlap, in one cut
+  (`work/newverbs/two-threads-in-one-cut-refuse-each-other.md`);
+- a flat face that stands clear of a thread but in a corner of its box
+  (`work/newverbs/a-face-beside-a-thread-refuses-by-the-threads-box.md`), or
+  near the height where a cut took a wall's end off
+  (`work/newverbs/a-plane-where-a-cut-wall-used-to-end-refuses.md`);
+- a split of a thread, which has a gate of its own
+  (`work/newverbs/a-split-reads-a-screws-wall-by-its-box.md`).
 
 **A sweep carries a section by a motion, and the motion can be stated in
 more than one form.** One form is a path. Another is a screw: an axis,
@@ -443,7 +541,7 @@ meets another edge. From the ball that defines a fillet:
 ## The band's reach (predicate 2)
 
 Predicate 2 reads the region `R` or `F`, the band's **reach**, against
-every face of the body that is not a support of its chain, in any shell,
+every face of its solid that is not a support of its chain, in any shell,
 before any mutation.
 
 | The face is | Then |
@@ -458,6 +556,37 @@ One verdict covers the whole request, whatever order it is read in: any
 crossing refuses as a crossing, then any bound as a bound, and work that
 ran out last. An in-band clearance refuses before that, at the face it is
 read on.
+
+**Another solid of the body refuses nothing** (`docs/DESIGN.md`
+`[operations.operators]`). A blend acts on an assembly piece by piece. The
+region `R` takes material off its own solid, so another solid changes
+nothing about it, and none is read. The region `F` adds material, which can
+reach another solid. The blend builds, and says what it reached
+(`Blended::made`, the reading that every door makes of what it made):
+
+| The other solid is | Then |
+|---|---|
+| clear of `F` | nothing |
+| touching it and no more | nothing here: the touch is recorded, or said unread, with the other cells the blend made |
+| certainly in it, crossing it or wholly inside either | an added overlap, naming the band's face and a face of that solid |
+| neither certified | the pair is said undecided, naming both faces |
+
+What the request's other bands take off the other solid is off it before it
+is read. Along a crease of two planes, a flat face with straight edges is
+read exactly (`blend/reach/beside.rs`), so such a pair is clear or an
+overlap, but for a depth in the band.
+
+*Not yet:*
+
+- Over a curved support `F` is not certified to be all material, so there an
+  overlap is certain only where a corner of the other solid, or the middle of
+  an edge, lies in it, or where that solid holds the middle of `F`. A round
+  face of the other solid that dips a little way into `F` can go uncertified
+  over plane supports too. Both are said undecided, and never clear
+  (`work/bypiece/a-fillet-round-a-curved-support-leaves-the-overlap-it-makes-undecided.md`).
+- Another solid that rests on the blended one within `F` refuses the blend,
+  though the rule builds it
+  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`).
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the
@@ -477,6 +606,21 @@ difference and union with union. Otherwise it is another request. Either
 way the Boolean has to serve that band against that feature, and may
 refuse. A feature born with the edge has no reorder, and the sentence
 says so.
+
+**At a corner each band's own reach ends square to its edge, at the edge's
+end**, and, where two straight bands mitre at a corner that points out, in
+the mitre's plane too, so between two mitres the bands across a short side
+meet only where the face closes. *Not yet* at an overrun, where the walls
+lean unequally: a band's window runs on there past the corner, and a drafted
+plate with a clipped corner refuses far under that size
+(`work/band/a-drafted-plate-with-a-clipped-corner-refuses-at-a-third-of-the-size-that-fits.md`).
+At a corner that points in, solid stands past both ends. What
+the two bands take there is one region: past both ends, under the shared
+face, short of both trims, outside both bands, and no farther from the
+vertex than their seam goes (`reach::turn_reach`, which says why nothing
+else goes). Beside a round rim the other wall bounds a band only near the
+vertex of a corner that points out (`reach::walls_near`), since its carrier
+runs on past the wall, with material on either side.
 
 *Not yet:* a mixed corner's reach holds some air that its patch leaves,
 so a feature there refuses as a bound
@@ -539,14 +683,60 @@ decides which face that is. At a vertex of three edges between planes:
   A face that misses the axis by a hair holds it where the section
   stands within the tolerance of the face, however far off the axis is.
   Any other plane cuts it in a curve with no stored carrier, and refuses
-  `ObliqueEndFace`. Such a band meets no neighbour in a mitre or a patch
-  (`work/band/a-round-rim-ends-at-no-mitre-and-no-patch.md`).
+  `ObliqueEndFace`
+  (`work/band/a-round-rim-ends-at-no-oblique-or-curved-face.md`).
+
+**Two bands meet where their trims' offsets agree, whatever the two rims
+are.** Each band leaves the face the two edges share at its trim, and at
+one depth below it both have moved back out by one offset. So, seen square
+to that face, the seam is the curve equally far from the two rims: the
+mitre plane's trace between two lines, a parabola between a line and an
+arc, and between two arcs an ellipse or a hyperbola, or a line where they
+have one radius and curve the same way. It runs from the trims'
+crossing to where the bands end, which is one point of the third edge
+where the two walls lean alike off the shared face.
+
+- Between two chamfers the seam is a conic, held exactly. Between two
+  fillets with an arc among them it has a closed form and no curve kind of
+  its own, so it is fitted through its own points and certified against
+  both bands, up to the point on the shared face where the two bands touch.
+- **The seam is the one that the corner grows into.** As the size grows the
+  trims' crossing leaves the vertex, and where the two trims come apart
+  there is no corner of that size. The size at which they do is known, and
+  the refusal, `BandsApart`, names it. For the segment of a disc it is half
+  the segment's height.
+- **The trims of the whole request have to go round what is left of a
+  face.** Past the size at which the face between the bands closes, each
+  corner and each band can still be read: a triangle's three bands meet in
+  pairs at any size. So on each flat face where two requested edges meet at
+  a corner the trims are read together, straight and round: each has to run
+  the way that its edge does, and no two may cross but at the corner they
+  share. The refusal, `FaceCloses`, names the size at which they stop doing
+  so, which for a triangle is its incircle's radius, and the least where
+  more faces than one close. `BandsApart` names it too where it is the less.
+  Left out are a face whose requested edges are all tangent to one another
+  or a whole circle, a side that is cut off at an end face or ends at a
+  corner of mixed convexity, and a band that has gone right over a hole,
+  whose trims cross nothing: other checks read those.
+- *Not yet*, beside a round rim: a fillet whose two bands cross at too
+  small an angle for the certificate. It refuses at every size tried within
+  a degree of tangent and close under the largest size, and at scattered
+  sizes at wider angles, the more of them the coarser the tolerance
+  (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`);
+  walls that lean off the shared face, alike
+  or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); the
+  patch of three requested edges
+  (`work/band/a-corner-of-three-requested-edges-with-a-round-rim-builds-no-patch.md`);
+  and a turn on a curved shared face
+  (`work/band/a-round-rim-and-the-upright-edge-at-its-end-meet-in-no-mitre.md`).
 
 **A chain runs on where its links are tangent** (predicate 4), and at a
-definite turn between plane–plane links it is two chain ends. Tangency
-is what lets one band run through, and between plane–plane links it is
-no condition on the request. A definite turn at a curved link refuses
-`ChainNotG1`.
+definite turn it is two chain ends. Tangency is what lets one band run
+through, and is no condition on the request. *Not yet*: a definite turn at
+a round link builds only where the two edges round alike and share a flat
+face, and at a ruled link not at all. Each refuses `ChainNotG1`, but a
+chamfer's ruled link, which has no strip and refuses
+`ChamferArmUnsupported` first.
 
 - **A junction of links on different supports**, a line into an arc, is
   one more station: each link keeps its own band face, and the two share
@@ -570,6 +760,11 @@ site:
 | `RunOut` | the edge runs on smoothly into one that was not requested, which it names |
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
 | `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
+| `BandsApart` | at a corner with a round rim, the two bands' trims no longer cross on the face they share |
+| `FaceCloses` | the trims on a face no longer go round what is left of it: an edge's runs backwards, or crosses another's |
+| `NearlyTangent` | at a corner with a round rim, the two edges cross by no more than the tolerance, so they are as good as tangent, at any size |
+| `SeamUnread` | at a corner with a round rim, two fillets cross too close to tangent for the seam to be certified at this tolerance: the edges are nearly tangent there, or the bands are about to come apart, or the tolerance is coarse |
+| `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |
 | `Valence`, `DependentNormals`, `Seam`, `Indeterminate` | the vertex is not a trihedron that can be read |

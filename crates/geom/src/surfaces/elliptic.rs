@@ -19,7 +19,7 @@
 //! elliptic is a choice of form for one wall (`[verdicts.consumers]`), so
 //! it never refuses for being near.
 
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{AttemptEnd, Ended, decide, read_in_turn};
 use geom_core::lift::{Lift, TryLift};
 use geom_core::{Band, Decide, Margin, Real, RigidMotion, Sign, SizeRole, UnitVec3, Vec2, Vec3};
 
@@ -35,6 +35,8 @@ geom_core::decisions! {
         /// is twice the greater of the difference of the semi-axes and how
         /// far a conic that sweeps the wall runs along it, meters.
         Round,
+        /// The form taken: Zero the circular one, Positive the elliptic.
+        Shown,
     }
 }
 
@@ -197,15 +199,39 @@ impl<T: Real> SectionAxes<T> {
 /// `cylinder_rim_axial` takes a rim for level where twice its rise reads
 /// Zero. So a rim that this lets onto a circular wall is level there, and
 /// the two move together.
+///
+/// Two readings in turn, since the elliptic form is exact at any semi-axes:
+/// where the margin does not decide, that form is the answer and no
+/// question is left open on the node.
 fn reads_round<T: Decide>(apart: T, rise: T, band: Band) -> bool {
-    matches!(
-        decide(
-            CylinderForm::Round,
-            Margin::of(apart.max(rise) * T::from_f64(2.0)),
-            band
-        ),
-        Ok(Sign::Zero)
-    )
+    let read = read_in_turn(
+        CylinderForm::Shown,
+        [Form::Round, Form::Elliptic],
+        |form| -> Result<Result<Sign, Ended<()>>, core::convert::Infallible> {
+            Ok(match form {
+                Form::Round => {
+                    let margin = Margin::of(apart.max(rise) * T::from_f64(2.0));
+                    match decide(CylinderForm::Round, margin, band) {
+                        Ok(Sign::Zero) => Ok(Sign::Zero),
+                        Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Positive),
+                        Err(e) => Err(Ended {
+                            ending: AttemptEnd::Undecided(e.erased()),
+                            report: (),
+                        }),
+                    }
+                }
+                Form::Elliptic => Ok(Sign::Positive),
+            })
+        },
+    );
+    matches!(read, Ok(Ok(Sign::Zero)))
+}
+
+/// The two forms, in the order they are asked ([`reads_round`]).
+#[derive(Clone, Copy)]
+enum Form {
+    Round,
+    Elliptic,
 }
 
 impl<T: Decide> Surface<T> {
@@ -595,7 +621,7 @@ mod tests {
     #[test]
     fn a_sweep_leaned_from_zero_keeps_its_derivative() {
         let lean = Dual::variable(0.0_f64);
-        let along = geom_core::UnitVec3::checked(Vec3::new(lean.sin(), Dual::zero(), lean.cos()));
+        let along = geom_core::UnitVec3::along(Vec3::new(lean.sin(), Dual::zero(), lean.cos()));
         let circle = Curve3::Circle(crate::Circle::new(
             frame::<Dual<f64>>(),
             geom_core::Size::fixture(Dual::constant(2.0)),
@@ -701,10 +727,7 @@ mod tests {
                 frame,
                 section: SectionAxes::fixture(3.0, 0.3, tol),
             },
-            Surface::Cone {
-                frame,
-                slope: ConeSlope::fixture(0.4),
-            },
+            Surface::Cone(crate::Cone::at_apex(frame, ConeSlope::fixture(0.4))),
         ];
         for s in &ruled {
             for u in [0.0, 0.4, 2.0] {

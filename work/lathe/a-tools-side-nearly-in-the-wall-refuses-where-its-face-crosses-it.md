@@ -19,8 +19,9 @@ read against the wall as an edge's is, by its slope `s` off the tangent plane,
 and charged for the wall's bend (`crates/topo/src/bound_side.rs`, `read`): it
 has to stand `s²L/4` off, `L` the lever, past the band. A direction that
 happens to lie nearly in the tangent plane does not, and the operation refuses
-(`CurvedSectorSideUnsupported`, or `PierceCurvature` in the band), though the
-edge itself crosses the wall steeply and the face with it.
+(`CurvedSectorSideUnsupported`, or `PierceCurvature` in the band and wherever
+`L` is a bound, as an elliptic wall's is), though the edge itself crosses the
+wall steeply and the face with it.
 
 The direction is no line of the tool: any other direction inside the face
 between the edge's two halves splits it as well. The charge is the same on a

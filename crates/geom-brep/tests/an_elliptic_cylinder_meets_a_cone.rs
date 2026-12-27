@@ -34,14 +34,15 @@ fn cone(wall: &Surface<f64>, [x, y, z]: [f64; 3], axis: [f64; 3], half: f64) -> 
     };
     let of = |[x, y, z]: [f64; 3]| frame.u_ref() * x + frame.v_ref() * y + frame.axis() * z;
     let axis = of(axis).normalize();
-    Surface::Cone {
-        frame: geom::Frame::new(
-            frame.origin() + of([x, y, z]),
-            axis,
-            axis.orthonormal_basis().0,
-        ),
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    }
+    let at = geom::Frame::new(
+        frame.origin() + of([x, y, z]),
+        axis,
+        axis.orthonormal_basis().0,
+    );
+    Surface::Cone(geom::Cone::at_apex(
+        at,
+        geom::ConeSlope::fixture_half_angle(half),
+    ))
 }
 
 fn region() -> ExtentBall<f64> {
@@ -65,11 +66,10 @@ fn carried(a: &Surface<f64>, b: &Surface<f64>, what: &str) -> CarriedSection<f64
 /// own equation: `n` rulings of the turn, each solved in the section's unit
 /// coordinates.
 fn meetings(wall: &Surface<f64>, cone: &Surface<f64>, n: u32) -> Vec<Point3<f64>> {
-    let (&Surface::EllipticCylinder { frame, section }, &Surface::Cone { frame: at, slope }) =
-        (wall, cone)
-    else {
+    let (&Surface::EllipticCylinder { frame, section }, &Surface::Cone(cone)) = (wall, cone) else {
         panic!("a wall and a cone")
     };
+    let (at, slope) = (cone.apex_frame(), cone.slope());
     let unit = |w: Vec3<f64>| {
         (
             w.dot(frame.u_ref()) / section.semi_u(),
@@ -238,10 +238,10 @@ fn an_apex_on_an_elliptic_wall_is_a_touch_or_a_node() {
     );
     for (what, cone, got) in [("standing", &standing, &touch), ("lying", &lying, &node)] {
         assert!(got.tangency().is_none(), "{what}: the apex is no tangency");
-        let Surface::Cone { frame, .. } = cone else {
+        let Surface::Cone(cone) = cone else {
             panic!("a cone")
         };
-        let off = geom_brep::implicit_residual(&wall, frame.origin()).abs();
+        let off = geom_brep::implicit_residual(&wall, cone.apex()).abs();
         assert!(off < 1e-15, "{what}: its apex is {off:e} off the wall");
     }
     let arcs = carried(&lying, &wall, "lying");
@@ -264,11 +264,10 @@ fn an_apex_on_an_elliptic_wall_is_a_touch_or_a_node() {
 /// coordinates: one less a ruling's distance from the axis there, at the ruling
 /// where it is most (`deepest`) or least.
 fn depth(wall: &Surface<f64>, cone: &Surface<f64>, deepest: bool) -> f64 {
-    let (&Surface::EllipticCylinder { frame, section }, &Surface::Cone { frame: at, slope }) =
-        (wall, cone)
-    else {
+    let (&Surface::EllipticCylinder { frame, section }, &Surface::Cone(cone)) = (wall, cone) else {
         panic!("a wall and a cone")
     };
+    let (at, slope) = (cone.apex_frame(), cone.slope());
     let unit = |w: Vec3<f64>| {
         (
             w.dot(frame.u_ref()) / section.semi_u(),

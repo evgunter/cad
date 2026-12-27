@@ -210,7 +210,7 @@ impl<T: Real> CurveSelector<T> {
     /// **The one walk for a selector whose surfaces' charts or whose
     /// carrier's parameter changed**: an image is a function of both, so
     /// a door that changes either restates each image by its rule for the
-    /// change ([`Pcurve::run_back`], [`Pcurve::stretched`]).
+    /// change ([`Pcurve::run_back`]).
     ///
     /// # Errors
     ///
@@ -240,9 +240,11 @@ impl<T: geom_core::SpanLocate> CurveSelector<T> {
     /// split child, a join, a re-anchored end, a mapped carrier). A witness is re-pinned at the
     /// carrier's mid-parameter point, the point its certificate's
     /// mid-parameter pin reads. A structural selector is kept: its images
-    /// are functions of the carrier's own parameter, and its certificate
-    /// decides that the new interval still lies in each wall's row. Where
-    /// the parameter itself changed, [`CurveSelector::try_map_images`].
+    /// are functions of the carrier's own parameter, up to whole turns of
+    /// their charts, which a door that moved the interval settles with
+    /// [`crate::EdgeCurveSpec::placed`]; its certificate decides that the
+    /// interval still lies in each wall's row. Where the parameter itself
+    /// changed, [`CurveSelector::try_map_images`].
     #[must_use]
     pub fn repinned(&self, carrier: &geom::Curve3<T>, t0: T, t1: T) -> Self {
         match self {
@@ -308,6 +310,39 @@ impl<T: Real> SharedRow<T> {
     /// Both images, in the pair's key order.
     pub fn images(&self) -> &[Pcurve<T>; 2] {
         &self.images
+    }
+
+    /// **The iso family this row runs along on `surface`**, a member of
+    /// `pair`, over the edge's interval `span`: the coordinate its image
+    /// there holds, read as the row's certificate reads it. `None` for a key
+    /// not in the pair, and for an image that is no row over `span`.
+    ///
+    /// Two rows of one family through a regular point of the chart lie on
+    /// one iso curve, whatever the other wall is and however the two meet.
+    ///
+    /// # Errors
+    ///
+    /// The [`Indeterminate`](geom_core::Indeterminate) of an analytic
+    /// image's coefficient in the band.
+    pub fn family_on(
+        &self,
+        pair: SurfacePair,
+        surface: SurfaceKey,
+        span: (T, T),
+        band: geom_core::Band,
+    ) -> Result<Option<crate::pcurve_cache::IsoFamily>, geom_core::Indeterminate>
+    where
+        T: geom_core::Decide,
+    {
+        use crate::pcurve_cache::IsoFamily;
+        let Some(image) = self.image_on(pair, surface) else {
+            return Ok(None);
+        };
+        let along_u = match row_of(image) {
+            Some((along_u, _)) => Some(along_u),
+            None => harmonic_row(image, span, band)?.map(|row| row.along_u),
+        };
+        Ok(along_u.map(|along_u| if along_u { IsoFamily::V } else { IsoFamily::U }))
     }
 }
 
@@ -498,7 +533,7 @@ pub(crate) fn wall_row<T: Real>(
                 Surface::Plane { .. }
                 | Surface::Cylinder { .. }
                 | Surface::EllipticCylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::Cone(_)
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. },
                 Pcurve::Harmonic { .. },

@@ -29,7 +29,7 @@
 
 use geom::{Conic, Surface};
 use geom_core::k_stats::{decide_across_reported, decide_reported, one_sided};
-use geom_core::{Band, Decide, Margin, Point3, Sign};
+use geom_core::{Band, Decide, Margin, Point3, Sign, SizedPass};
 
 use super::cylinders::CcDecision;
 use crate::intersect::SectionError;
@@ -82,7 +82,9 @@ pub(super) fn rulings<T: Decide>(
     let shown = |theta: T| {
         const WHY: &str = "a point that is not shown off the wall leaves the next to be asked";
         let off = Margin::of(residual(theta).abs() - swing);
-        one_sided(CcDecision::ParallelTurn, off, band, WHY).shows_positive()
+        one_sided(CcDecision::ParallelTurn, off, band, WHY)
+            .prunes(SizedPass::Positive)
+            .is_some()
     };
     let Some(start) = (0..STATIONS).map(station).find(|&theta| shown(theta)) else {
         return Err(touch());

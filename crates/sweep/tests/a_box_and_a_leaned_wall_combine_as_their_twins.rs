@@ -460,13 +460,18 @@ fn a_leaned_lens_combines_as_its_twin() {
     for (name, planes) in near {
         for op in 0..OPS.len() {
             let got = combine(op, &bodies[0], &tool(&planes, LEAN));
-            assert!(
-                matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
-                "{name}: {got:?}"
-            );
+            assert!(undecided_by_its_bend(&got), "{name}: {got:?}");
         }
     }
     compared(every_tool("the lune", &[LUNE], LEAN), 0);
+}
+
+/// Whether a combine refused on a side whose charge for the wall's bend did
+/// not clear. The bend is charged at a bound on the wall's radius, so a charge
+/// that does not clear is undecided, and never a tie.
+fn undecided_by_its_bend<T>(got: &Result<T, BooleanError>) -> bool {
+    matches!(got, Err(BooleanError::Escalated(asked))
+        if asked.decision() == BooleanDecision::PierceCurvature)
 }
 
 /// **A tool's side is told from the wall only where it stands off it past the
@@ -496,10 +501,7 @@ fn a_side_nearly_in_the_wall_is_undecided_within_its_bend() {
             if builds {
                 assert!(got.is_ok(), "{what}");
             } else {
-                assert!(
-                    matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
-                    "{what}"
-                );
+                assert!(undecided_by_its_bend(&got), "{what}");
             }
         }
     }
@@ -1058,11 +1060,9 @@ fn an_edge_grazing_the_wall_is_undecided_as_a_walls_roots() {
             let got = combine(op, &bodies[0], &edge);
             assert!(
                 matches!(
-                    got,
-                    Err(BooleanError::CurvedPierceEscalated {
-                        decision: BooleanDecision::WallRoots(_),
-                        ..
-                    })
+                    &got,
+                    Err(BooleanError::CurvedPierceEscalated { asked, .. })
+                        if matches!(asked.decision(), BooleanDecision::WallRoots(_))
                 ),
                 "{d:e} off, {what}: {got:?}"
             );

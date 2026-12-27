@@ -155,6 +155,7 @@ use crate::body::Body;
 use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
+use crate::read_as::{AsStored, ReadAs};
 use crate::region::{
     self, End, Fault, LegFamily, Legs, Line, Paths, QueryFoot, Region, RegionEdge, RegionRefusal,
     Round, circle_edge_hit, in_band, spline_edge_hit, targets,
@@ -285,8 +286,10 @@ impl<T: Decide> Ruled<T> {
                     frame,
                 }
             }
-            geom::Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            geom::Surface::Cone(cone) => {
+                let frame = cone.held_frame();
+                let slope = cone.slope();
+                let (apex, axis, u_ref) = (cone.apex(), frame.axis(), frame.u_ref());
                 Self::Cone {
                     apex,
                     axis,
@@ -323,6 +326,7 @@ impl<T: Decide> Stretched<T> {
         for e in edges {
             let image = wall.curve(&e.carrier, band)?;
             own.insert(e.edge, core::mem::replace(&mut e.carrier, image));
+            e.covered = Default::default();
         }
         Some(Self { wall, own })
     }
@@ -522,11 +526,29 @@ pub(crate) fn ruled_face_region<T: Decide>(
     face: FaceKey,
     band: Band,
 ) -> Result<Option<RuledFaceRegion<T>>, PointInSolidError> {
+    ruled_face_region_as::<AsStored, T>(body, face, band)
+}
+
+/// [`ruled_face_region`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`ruled_face_region`].
+///
+/// # Panics
+///
+/// As [`ruled_face_region`].
+pub(crate) fn ruled_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<Option<RuledFaceRegion<A::At>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.proven_face(face);
     let stored = f
         .surface()
         .map_err(|_| PointInSolidError::PendingFace { face })?;
+    let stored = &*A::surface(stored);
     let stretch = match stored {
         geom::Surface::EllipticCylinder { .. } => geom_brep::RoundWall::of(stored),
         _ => None,
@@ -534,12 +556,14 @@ pub(crate) fn ruled_face_region<T: Decide>(
     let round = stretch.as_ref().map(geom_brep::RoundWall::cylinder);
     let read_on = round.as_ref().unwrap_or(stored);
     let surface = Ruled::of(read_on).ok_or_else(corrupt)?;
-    let Some(mut edges) = region::boundary(body, face, &ADMITS)? else {
+    let Some(mut edges) = region::boundary::<A, T>(body, face, &ADMITS)? else {
         return Ok(None);
     };
     // Read for a cone alone: a wall's reach is its radius.
     // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
-    let covers = edges.iter().map(|e| crate::cover::edge_cover(body, e.edge));
+    let covers = edges
+        .iter()
+        .map(|e| crate::cover::edge_cover_as::<A, T>(body, e.edge));
     let reach = reach_bound(&surface, covers);
     let stretched = match stretch {
         None => None,
@@ -614,7 +638,17 @@ impl<T: Decide> RuledFaceRegion<T> {
         T: geom_brep::ScalarLanes,
     {
         let esc = RegionRefusal::Escalated;
-        let p = self.stretched.as_ref().map_or(p, |s| s.wall.point(p));
+        // Every path is walked on the image, from the query and from the
+        // points placed before it alike.
+        let image = |p| self.stretched.as_ref().map_or(p, |s| s.wall.point(p));
+        let p = image(p);
+        let placed: Vec<_> = placed
+            .iter()
+            .map(|&region::Placed { at, side }| region::Placed {
+                at: image(at),
+                side,
+            })
+            .collect();
         // A point on a cylinder's axis has no foot of its own: every
         // azimuth names one, so it is refused before any foot is read.
         if let Ruled::Cylinder { .. } = self.surface {
@@ -662,22 +696,7 @@ impl<T: Decide> RuledFaceRegion<T> {
         {
             return Ok(Some(false));
         }
-        // A point placed is one of the wall's: the paths run on its image.
-        let imaged: Vec<region::Placed<T>>;
-        let placed = match &self.stretched {
-            None => placed,
-            Some(s) => {
-                imaged = placed
-                    .iter()
-                    .map(|p| region::Placed {
-                        at: s.wall.point(p.at),
-                        ..*p
-                    })
-                    .collect();
-                &imaged
-            }
-        };
-        region::walk(self, foot, placed, band).map(Some)
+        region::walk(self, foot, &placed, band).map(Some)
     }
 
     /// A cone face's ball about the apex, which holds the face; `None`
@@ -869,6 +888,7 @@ impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
             let carrier = s.own.get(&edge.edge)?.clone();
             Some(Edge {
                 carrier,
+                covered: Default::default(),
                 ..edge.clone()
             })
         });

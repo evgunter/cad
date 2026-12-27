@@ -109,10 +109,10 @@ fn carriers() -> Vec<Carried> {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: frame(),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                frame(),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             [p(slope, 0.0, 1.0), p(0.0, 2.0 * slope, 2.0)],
         ),
         (
@@ -178,7 +178,7 @@ fn refused_by_every_area_reader(
     assert_eq!(view.area_loops().err(), Some(no), "{what}: the facet");
     let refusal = crate::solid_contain::no_outline(no);
     assert_eq!(
-        crate::region::boundary(body, face, &[]).err(),
+        crate::region::boundary::<crate::read_as::AsStored, _>(body, face, &[]).err(),
         Some(refusal.clone()),
         "{what}: the region gather"
     );
@@ -262,7 +262,7 @@ fn refused_by_every_area_reader(
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. } => assert!(
+        | Surface::Cone(_) => assert!(
             matches!(&cover, Err(why) if why
                 .carrier()
                 .unwrap()
@@ -558,7 +558,7 @@ fn an_undescribed_ring_is_refused_by_every_area_reader() {
             );
         }
         assert!(
-            crate::region::boundary(&body, face, &[]).is_err(),
+            crate::region::boundary::<crate::read_as::AsStored, _>(&body, face, &[]).is_err(),
             "{kind}: the region gather"
         );
     }
@@ -592,7 +592,10 @@ fn a_ring_of_a_parted_null_edge_is_a_gap_and_no_point_ring() {
                 "{what}: the lift refuses the gap"
             );
             assert!(
-                !matches!(crate::region::boundary(&body, face, &[]), Ok(Some(_))),
+                !matches!(
+                    crate::region::boundary::<crate::read_as::AsStored, _>(&body, face, &[]),
+                    Ok(Some(_))
+                ),
                 "{what}: the region gather reads no boundary past the gap"
             );
         }

@@ -9,6 +9,15 @@ cost: M
 ---
 
 
+## What is left (ONEROUND's corner readings, 2026-12-24)
+
+`sheets`' overlap reads the extent's outward bounds with no slack, and the
+reach reads an end's own enclosure, conceding what lies inside it only where
+that is no wider than `4ε` in metres (`JointEnd`). Both rows of the table
+below are gone for those two. The touch (`vacuous`) and the cover (`inward`)
+keep `few_ulps`, and `on_canonical_sheet` keeps `chart_slack`; this row stays
+for them. `within_touch` and `meets`, named below, no longer exist.
+
 ## Finding
 
 Filed by EMBEDGATE `sphere-concession` (2026-12-23), which holds the
@@ -123,5 +132,17 @@ known body refuses on it now; it stands for an end that is at no corner. A
 blanket slack at the turn's scale is not sound
 (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`,
 "Mechanism"). The form that is: per copy, the larger of `few_ulps` at the
-stored end and at the cell, carried by `turned_copies`, with rows in both
+stored end and at the cell, carried by `copies_near`, with rows in both
 directions.
+
+## Read 2026-12-26 (nothing run)
+
+Is the touch's rounded add (merged above from `the-touch-rounds-its-own-slack-…`)
+still there? In one of its two places. The clip loop and `line_on_side` in
+`crates/topo/src/injective.rs` now go through `within_touch`, which takes the gap
+as `line - at` and compares it with `few_ulps(at)`, the form that section asks
+for. `vacuous` still compares `x <= hi + few_ulps(hi)` and
+`x >= lo - few_ulps(lo)`, so its slack is still rounded by the add. What is left
+of that item is those two lines, which could ask `within_touch` too, keeping
+their choice of the line's near or far end by `posed`.
+The metres question, and `chart_slack` in `sheets`, read as described above.

@@ -250,6 +250,7 @@ impl Pieces {
         weights: &[Interval],
         form: &ImplicitForm,
     ) -> Option<Self> {
+        let weights = matched_weights(kv, control, weights)?;
         let framed: Vec<Vec3<Interval>> = control
             .iter()
             .map(|&[x, y, z]| form.framed(super::enclose::Box3 { x, y, z }))
@@ -265,9 +266,6 @@ impl Pieces {
             framed.iter().map(|g| g.y).collect(),
             framed.iter().map(|g| g.z).collect(),
         ];
-        // The weights at unit scale where that is exact, as on the plane:
-        // numerator and denominator carry one power of the factor.
-        let weights = unit_scaled(weights);
         let data = CurveCertData::enclosed(kv, &weights, &coords).ok()?;
         let composite = canonical_composite(&data, &form.form()).ok()?;
         let pieces: Vec<Piece> = composite
@@ -343,10 +341,7 @@ impl Pieces {
         (o, n): ([Interval; 3], [Interval; 3]),
     ) -> Option<Self> {
         let p = kv.degree();
-        // The weights at unit scale where that is exact, which moves
-        // neither the curve, `φ = h/W` nor `h`'s sign, so a net of tiny
-        // weights does not underflow `h`.
-        let weights = unit_scaled(weights);
+        let weights = matched_weights(kv, control, weights)?;
         let h: Vec<Interval> = control
             .iter()
             .zip(&weights)
@@ -436,6 +431,22 @@ impl Pieces {
             })
             .collect()
     }
+}
+
+/// **The weights a net is read by**, `None` unless `control` and
+/// `weights` each hold one entry for each control of `kv`: a reading
+/// pairs the three by position, and a short one would drop the rest.
+///
+/// At unit scale where that is exact, which moves neither the curve,
+/// `φ = h/W` nor `h`'s sign, so a net of tiny weights does not underflow
+/// `h`.
+fn matched_weights(
+    kv: &geom_core::spline::KnotVector,
+    control: &[[Interval; 3]],
+    weights: &[Interval],
+) -> Option<Vec<Interval>> {
+    let count = kv.control_count();
+    (control.len() == count && weights.len() == count).then(|| unit_scaled(weights))
 }
 
 /// The refinement that cuts a curve on `kv` into its Bézier pieces: every
@@ -931,7 +942,9 @@ pub(crate) struct RootSettle {
 /// an `f64`'s resolution ([`ChartPhi::at_point`]), inside `bracket`, while
 /// each step leaves a smaller `|φ|`. It decides nothing: the point is held
 /// to the settling tolerance after, and the arc that ends there to its
-/// certificate. `t` itself where the wall's numbers are not read so.
+/// certificate. `t` itself where the wall's numbers are not read so. The
+/// march's Newton asks for its place in its own target
+/// ([`super::march::settle`]).
 pub(crate) fn place_implicit_root(
     (wall, curve): (&geom::NurbsSurface<f64>, &NurbsCurve3<f64>),
     form: &ImplicitForm,
@@ -1323,8 +1336,14 @@ mod tests {
         let tiny = f64::from_bits(1);
         let origin = [0.0, -1.0, 0.0].map(Interval::point);
         let normal = [0.0, 1.0, 0.0].map(Interval::point);
-        let weights = [tiny, 4.0, tiny].map(Interval::point);
-        let pieces = super::Pieces::enclosed(&kv, &control, &weights, (origin, normal)).unwrap();
+        let read = |weights: &[f64], control: &[[Interval; 3]]| {
+            let weights: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
+            super::Pieces::enclosed(&kv, control, &weights, (origin, normal))
+        };
+        assert!(read(&[tiny, 4.0], &control).is_none(), "a weight short");
+        let short = &control[..2];
+        assert!(read(&[tiny, 4.0, tiny], short).is_none(), "a control short");
+        let pieces = read(&[tiny, 4.0, tiny], &control).unwrap();
         let w = &pieces.pieces[0].2;
         for end in [w[0], w[2]] {
             assert!(

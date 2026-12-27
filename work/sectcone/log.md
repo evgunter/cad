@@ -450,3 +450,42 @@ Single tier, FULL (Fable), letter M.
 - Filed: `the-cone-ruled-ssi-tangency-gate-reads-the-region-and-marches-the-domain` (P3, E). The generic door's test vehicle gates on the verdict list over the caller's region, then marches the whole domain, so a touch in the domain's corner, past the region, no longer refuses at its gate.
 - Probes on `3347d4d6c3`: 51615025302 (1e-6), 51615029021 (default) and 51615033017 (least, 1.37e-12), 1361/1361 each.
 (SECTCONE implementer, tangent-ruling-clear)
+
+## 2026-12-24 — ninth batch (orchestrator)
+- Closed `a-tangent-ruling-clear-of-the-region-keeps-its-tangency` (PR 10545, merged 2026-12-24 after a single STYLE review, APPROVE-WITH-FIXES with no MAJOR, and its fix pass).
+- The virtual-apex reach's designers (A, B) agreed on one reading per surface pair over a domain from that pair's own faces, which rewrites C3's second bullet; that answer is Ev's (PR 6127 decided the bullet), so it is `[ev]` PR 10628, opened 2026-12-24 with the fork row's recommendation half. The item waits on Ev's answer there.
+- `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` (P2, E, PR 10545's remainder) dispatched (branch `sectcone/tangent-circle-clear`). Tier single STYLE (Fable), letter S. The torus arms are SECTTORUS ground and the door is the program's own (PR 10139): seam notes go on SECTTORUS's log.
+- `a-torus-less-a-coaxial-cone-refuses-edge-in-face` waits: its gap is a parting not built in the floors' ground (HELDRECORDS), not this program's.
+
+## 2026-12-24 — PR 10843: a tangent circle the region is clear of is not listed (implementer)
+- `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` to `review`, PR 10843. Each arm read over a bounded side's ball now lists its tangent circle or loop only where the operation's region is not decided clear of the ball that holds it. That covers the coaxial door's circles, plane × torus's cap, the coaxial sphere × torus and cylinder × torus parallels, cone × torus's tangent component, and cylinder × sphere's equator and figure-eight. The test is `pair_section::locus_listed`, the closed forms' own placement test; the tangency goes with the listing through `where_reached`. The door's rows stay read at its side's ball.
+- Rows: `geom-brep` `a_tangent_circle_the_region_is_clear_of_is_not_listed.rs` (the value: eight poses, both frames, both orders, clear, near-critical, on the ball, about and around the locus, and no region) and `topo` `section_cert_tangent_circle_clear_rows.rs` (the guard, held and unheld). Ten mutants, one or more per arm; each turned both rows red.
+- Probes on `d9ac0a213b`: 51654613175 (1e-6), 51654649393 (default) and 51654685687 (least), 2970/2970 each. Gate CI 51663306503 is red only on main's contact rows, filed as `work/green/main-red-two-copies-read-their-class-by-order-at-a-fuzz-seed-and-five-contact-rows-pass-the-fast-bar`.
+- Filed: `a-torus-pairs-tangent-loop-with-no-carrier-is-listed-whatever-the-region` (P3, E), `a-tangent-circle-is-placed-against-the-region-by-its-covering-ball` (P3, E), `the-certificates-own-classifiers-read-a-tangent-circle-past-the-region-r-tan` (P3, E).
+- Seam: the torus arms are SECTTORUS's; a note is on `work/secttorus/log.md`.
+(SECTCONE implementer, tangent-circle-clear)
+
+## 2026-12-25 — PR 10843's fix pass (implementer)
+- The single STYLE review (APPROVE-WITH-FIXES, no MAJOR), finding by finding:
+  - The door's per-circle pairing had no row: `the_door_pairs_each_tangent_circle_with_its_own_row` (a torus about the cone's apex tangent along two circles, `r = R·cos α`, and one tangent to the upper nappe and crossing the lower). The review's mutant (keep every tangent circle where the region reaches any) is red on it, and so is dropping a crossing circle with the tangent ones.
+  - The band-scale clearance is stated in `pair_section.rs`'s module docs and filed for a ruling: `a-region-a-few-bands-clear-of-a-tangent-locus-reads-apart-where-the-surfaces-stay-within-eps` (P3, E).
+  - The carry, the step-import corner and the boolean's door (where cone × torus's and the figure-eight's drop cannot fire) are named in the PR body.
+  - `pair_section::listed_locus` gives an arm its tangent locus and the listing flag together, in place of five `let mut listed = true`; the closed forms' hand-spelt placement test goes through `locus_listed`; stale docs mended; the suites share their placed builders; the guard row asserts each arm's tangency name.
+  - The filed items' line cites refreshed against main `ab90ee59d2`.
+- Main red met in a probe at 1e-6 and filed: `work/green/main-red-the-w345-edge-witness-pin-at-1e-6-now-passes` (the pinned witness builds again on main alone, probe 51833117134).
+- Probes on `888266ae5a`: 51830692162 (1e-6: 3721/3722, the main red above), 51830695261 (default) and 51830698227 (least), green. Gate CI 51830319902 green; closure 51830319780 green.
+(SECTCONE implementer, tangent-circle-clear)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11236 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+## 2026-12-26 — PR 10843: main merged twice, the coaxial torus pair's parallel (implementer)
+- The fix pass's head `5b912007a7` was red at the gate only on main's filed `square_search::the_square_wall_arm_agrees_with_the_traced_section` seed (CI 51846876065).
+- Main moved the coaxial readings to `pair_section/coaxial.rs` and gave a coaxial torus pair whose tube row reads `Zero` its tangent parallel. `torus_torus` now takes the region and lists that parallel, with its tangency, through `tangent_parallel_component` and `where_reached`, as sphere × torus does. Both region rows take the pose (nine poses); mutants tt-lists and tt-keeps each turn both rows red. The review's door-any mutant is red again on the merged code. `a-torus-pairs-tangent-loop-with-no-carrier-is-listed-whatever-the-region` no longer names the coaxial pair.
+- PR 10772's `AskedReading` maps needed nothing here: the diff neither writes nor matches `BooleanError::Escalated`.
+- Probes on `1aea46cbe9` (main `e0cfd50b5d`): 51991321866 (1e-6: 3823/3824, red only on main's spheroid row `a_spheroids_body_is_crossed_and_compared_by_no_door_yet`, which main filed as `work/ovoid/main-red-a-spheroids-measure-asks-for-a-finer-resolution-than-epsilon-at-1e-6` and has since mended), 51991325118 (default) and 51991328303 (least), 3824/3824. Gate CI 51991328880 red only on the slow set's three `spline_implicit` rows, main's (below).
+(SECTCONE implementer, tangent-circle-clear)
+
+## 2026-12-27 — PR 10843: main merged again, gate red only on filed main reds (implementer)
+- Main `5e4db1abc3` merged (`6cf2cf2a12`): its `Surface::Cone(Cone)` reaches the shared placed builders, and plane × cylinder's loop, now in main's `WallCut`, reads `locus_listed`. The two region rows' module docs reflowed (`aed26cea01`).
+- Probes on `aed26cea01`: 52122924827 (1e-6), 52122927604 (default) and 52122930054 (least), 3923/3923 each.
+- Gate CI 52122920551: every job green but the slow set, red only on `spline_implicit::rest_rows::the_stand_off_is_decided_on_the_runs_band`, `…::a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it` and `spline_implicit::rim_rows::a_rim_within_eps_of_its_partner_certifies_on_either_side`, with main's words. Filed on main: `work/green/main-red-five-slow-rows-fail-before-the-escalation-pr` and `work/curve/main-red-a-rim-off-by-one-and-a-half-epsilon-refuses-by-its-incidence-now`, both open, no fix on main `3662f32573`. Closure 52122920483 green.
+(SECTCONE implementer, tangent-circle-clear)

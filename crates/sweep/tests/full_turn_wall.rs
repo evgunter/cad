@@ -53,7 +53,10 @@ impl Pose {
     /// The point at radius `rho` from the axis, height `y`, azimuth `a`.
     fn at(&self, rho: f64, y: f64, a: f64) -> Point3<f64> {
         let f = self.0;
-        f.origin() + f.u().get() * (rho * a.cos()) + f.v().get() * y + f.w().get() * (rho * a.sin())
+        f.origin()
+            + f.linear().c0 * (rho * a.cos())
+            + f.linear().c1 * y
+            + f.linear().c2 * (rho * a.sin())
     }
 
     fn plane(&self) -> SketchPlane<f64> {
@@ -386,9 +389,13 @@ fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
             he1: pole,
             he2: split,
         },
-        geom_brep::EdgeCurveSpec::arc_of_circle(meridian, 0.0, s30.acos())
-            .unwrap()
-            .at_rest_in_chart(sphere, false),
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(meridian),
+            0.0,
+            s30.acos(),
+        )
+        .unwrap()
+        .at_rest_in_chart(sphere, false),
         topo::construction::FaceSurface::Inherit,
         Tol::witness(),
     )
@@ -565,7 +572,7 @@ fn a_point_on_a_full_turn_walls_seam_is_on_its_edge() {
     ]);
     let cones: Vec<FaceKey> = frustum
         .faces()
-        .filter(|(fk, _)| matches!(frustum.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(frustum.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect();
     assert_eq!(cones.len(), 1, "one full-turn cone wall");

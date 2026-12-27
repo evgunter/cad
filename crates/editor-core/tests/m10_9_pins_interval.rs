@@ -15,7 +15,7 @@
 //! `geom_brep::CertifyRead::MappedSource` — the carrier against the scaffold
 //! pushforward, an identity between two independently built objects —
 //! door open and door SHUT alike
-//! (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`). The pad
+//! (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`). The pad
 //! is bounded by `profile::Gate::ArcSpan`, in the profile's validation.
 //!
 //! **Which tier these rows pin.** M10-9's — the shipped set with the
@@ -121,16 +121,12 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
         },
         Study {
             name: "r2_link",
-            // The tangent arc stores Δθ = 4·atan(X), X the select
-            // between `across / (|d| + along)` and `(|d| − along) /
-            // across` (`profile`'s `sugar::split_half_tan`); at a
-            // half-turn whose chord is the parameter `half_w`, `along` is
-            // zero and X reads `2w / |2w|`, a sign the tier does not
-            // hold. The rim identity the arc registers sits inside a
-            // frozen compound, the mapped-source residual is read
-            // numerically (`geom_brep::CertifyRead::MappedSource`), and it leaves
-            // the band first at 4.395e2·ε, door open or shut; the bracket's
-            // certifying end measures 4.393e2.
+            // The tangent arc stores Δθ = 4·atan(X), X read on the side its
+            // end was decided on (`profile`'s
+            // `sugar::split_half_tan_on_side`), so at a half turn, where
+            // `along` is zero, X is that side's literal sign. The drive
+            // certifies the study at 1e6·ε, so `refuses_at` is no bound of
+            // its (`plate-ceiling-is-now-the-scaffold-pushforward`).
             certifies_at: 3.029e2,
             refuses_at: Some(4.395e2),
             refused_by: None,

@@ -135,7 +135,9 @@ use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
-pub use crate::blend::reach::band_reach_for_tests as band_reach;
+pub use crate::blend::reach::{
+    band_neighbours_for_tests as band_neighbours, band_reach_for_tests as band_reach,
+};
 pub use crate::blend::surgery::ring_clearance_for_tests as ring_clearance;
 use crate::skin::{Section, segment_curve};
 use crate::{Extrusion, Lofted, SketchSegment, extrude, sweep_body};
@@ -326,8 +328,8 @@ pub fn at_rest<T: topo::AtRestPolicy>(body: &Body<T>, tol: Tol) -> T::Finished {
 /// If the profile door refuses the construction, a fixture bug.
 #[must_use]
 pub fn lune(tol: Tol) -> ProfileLoop<f64> {
-    use profile::{Open, Start};
-    Open.at(Point2::new(0.0, 4.0))
+    use profile::{Start, start};
+    start(Point2::new(0.0, 4.0))
         .angle(-core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)
@@ -610,6 +612,67 @@ pub fn try_revolved_about_y_at<T: Decide + topo::AtRestPolicy>(
     keyed::try_revolved_about_y_at(verts, rev, tol).map(|r| r.body)
 }
 
+/// **A solid of a spheroid between two planes across its axis**: the
+/// spheroid about the origin of radius `a` across y and `c` along it, from
+/// the latitude `lo` to `hi`, turned about y. A latitude at a pole is the
+/// pole, and has no plane. A sphere's where `a` is `c`.
+pub fn spheroid_zone<T: Decide + topo::AtRestPolicy>(
+    (a, c): (f64, f64),
+    (lo, hi): (f64, f64),
+    turn: crate::Revolution<f64>,
+    tol: Tol,
+) -> Body<T> {
+    use core::f64::consts::FRAC_PI_2;
+    let f = geom_core::test_support::fixture::<T>;
+    let p = |x: f64, y: f64| Point2::new(f(x), f(y));
+    let (centre, sweep) = (p(0.0, 0.0), f(hi - lo));
+    let wall = if a == c {
+        profile::Segment::Arc(geom_core::Arc2 {
+            centre,
+            radius: f(a),
+            sweep,
+        })
+    } else {
+        profile::Segment::Ellipse(geom_core::Ellipse2 {
+            centre,
+            principal: geom_core::UnitVec2::exact_x(),
+            semi_u: f(a),
+            semi_v: f(c),
+            sweep,
+        })
+    };
+    let pole = |v: f64| v.abs() == FRAC_PI_2;
+    let line = profile::Segment::Line;
+    let mut chain = Vec::new();
+    if pole(lo) {
+        chain.push((p(0.0, -c), wall));
+    } else {
+        chain.push((p(0.0, c * Real::sin(lo)), line));
+        chain.push((p(a * Real::cos(lo), c * Real::sin(lo)), wall));
+    }
+    if !pole(hi) {
+        chain.push((p(a * Real::cos(hi), c * Real::sin(hi)), line));
+    }
+    let top = if pole(hi) { c } else { c * Real::sin(hi) };
+    chain.push((p(0.0, top), line));
+    let profile = Profile::new(SketchPlane::xy(), vec![RawLoop::new(chain)])
+        .validate(tol)
+        .unwrap();
+    let axis = crate::RevolveAxis {
+        origin: centre,
+        dir: Vec2::new(T::zero(), T::one()),
+    };
+    let turn = match turn {
+        crate::Revolution::Full => crate::Revolution::Full,
+        crate::Revolution::Partial(by) => crate::Revolution::Partial(f(by)),
+    };
+    use topo::LeafBody as _;
+    crate::revolve(&profile, axis, turn, tol)
+        .unwrap()
+        .body
+        .into_body()
+}
+
 /// **A full revolve's one-face ball cut into its two lunes**, in place:
 /// a meridian from pole to pole along the azimuth opposite the face's
 /// wrap edge (`mef`), and the wrap edge, now between the two lunes,
@@ -670,9 +733,13 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
     );
     body.mef(
         MefSite::Chords { he1, he2 },
-        geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
-            .unwrap()
-            .at_rest_in_chart(surface, false),
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap()
+        .at_rest_in_chart(surface, false),
         FaceSurface::Inherit,
         tol,
     )
@@ -1873,6 +1940,9 @@ pub mod lens;
 /// The upright twin of a leaned extrusion and of the planes that cut it:
 /// the oracle of a cut's volume, for the suites that cut a leaned body.
 pub mod shear;
+/// A rod drilled at a slant and its insets' volume, for the shell's rows
+/// here and on a body read back from STEP.
+pub mod slanted_hole;
 
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,
@@ -3124,6 +3194,47 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
     crate::loft::loft_body_construction(sections, places, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// [`loft_body_construction`] matched in order, with no edge read for a
+/// turn: the door to a loft whose walls fold through each other, which
+/// the loft refuses.
+///
+/// # Errors
+///
+/// The door's own, short of reading the turns.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_unparted<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_unparted(sections, places, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **A 40 × 30 rectangle at `z = 0` under a centred circle of radius 8
+/// at `z = 10`**, the circle drawn as four arcs, its first joint `phase`
+/// degrees round from `+x`, and matched in order from the rectangle's
+/// lower left corner. How far that corner's joint is turned past it
+/// decides the walls' seams: at -135 no seam turns, at -30 each turns from
+/// convex to concave where its walls lie flat, at 0 a wall pinches there
+/// and at 45 the walls fold.
+#[must_use]
+pub fn rectangle_to_split_circle(phase: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
+    let rectangle = [(-20.0, -15.0), (20.0, -15.0), (20.0, 15.0), (-20.0, 15.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let circle = [0.0, 1.0, 2.0, 3.0].map(|k| {
+        let (sin, cos) = Real::sin_cos(phase.to_radians() + quarter * k);
+        (Point2::new(8.0 * cos, 8.0 * sin), Real::tan(quarter / 4.0))
+    });
+    let sections = [rectangle, circle].map(|chain| vec![bulge_loop(chain.to_vec())]);
+    (sections.to_vec(), stacked_at(&[0.0, 10.0]))
 }
 
 /// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius

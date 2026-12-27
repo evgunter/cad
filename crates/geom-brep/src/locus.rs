@@ -17,6 +17,7 @@ use crate::intersect::{
     parallel_axes_at, parallel_cylinder_gap_reported, parallel_swing, ruled_gap, ruled_parallel,
     ruled_section,
 };
+use crate::shared_curves::{CurveKind, curve_kinds};
 use geom_core::k_stats::decide_across_reported;
 
 geom_core::decisions! {
@@ -36,6 +37,9 @@ geom_core::decisions! {
         /// Two walls on parallel axes, one of them elliptic, cross where
         /// their sections meet.
         WallsCross,
+        /// The line that two walls are read to touch along is the one placed
+        /// beside a print, and not another that they touch along.
+        WallsTouchBeside,
     }
 }
 
@@ -50,10 +54,13 @@ geom_core::decisions! {
 /// tangency finding without a locus is one the verifier cannot check)
 /// and every at-rest verification that mints the witness a `Tangent`
 /// declaration is verified along.
+///
+/// Such a line is [`crate::SharedCurveTag::Sided`], and built here alone.
 #[derive(Clone, Copy, Debug)]
 pub enum TangentLocus<T: Real> {
     /// The tangent line: `origin + t·dir`, `dir` unit (both certified
     /// carriers are ruled along it).
+    #[non_exhaustive]
     Line {
         /// The locus: a point on it and its direction (the shared
         /// ruling / axis direction).
@@ -106,6 +113,10 @@ pub enum TangentLocusError {
     Unsupported {
         /// Why the configuration has no closed-form locus.
         what: &'static str,
+        /// The definite reading that says so, where one does; `None` where
+        /// no reading of the pair is built, and for two walls on axes that
+        /// are not parallel, one of them elliptic.
+        crossed: Option<Crossed>,
     },
     /// The pair is the lane's and its reading did not finish: whether the
     /// two are tangent is not decided, and a caller refuses.
@@ -165,14 +176,27 @@ pub enum TangentLocusError {
 /// crosses the partner surface. A new arm may NOT land here without
 /// restating its own residual-sign story.
 ///
+/// **Two walls on parallel axes, one of them elliptic, do not keep it.**
+/// Their sections may touch at one point and cross at two others, and the
+/// arm answers the touch: beside the line each carrier is on one side of
+/// the other, and away from it neither need be. So a locus of this arm is
+/// no evidence for the declared-cover rung, which must read the crossings
+/// itself before it takes the pair. No Boolean reaches it: the roster
+/// admits no cut of an elliptic wall
+/// (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`). A plane
+/// that touches an elliptic cylinder does keep it, the section being
+/// convex.
+///
 /// **A coaxial pair's circle is read elsewhere**
-/// ([`crate::coaxial_tangent`]: a cylinder and a sphere, a sphere, a
-/// cylinder or a plane and a torus, from the pose rows the section
-/// classifier decides with), and satisfies this contract too. Coaxial
-/// surfaces of revolution meet where their meridian profiles meet, and
-/// two tangent circles, or a circle and a tangent line, meet in the
-/// meridian half-plane once, so each carrier lies in one closed residual
-/// half-space of the other: at the coaxial cylinder × sphere tangency,
+/// ([`crate::coaxial_tangent`]: a cylinder or a cone and a sphere, and a
+/// sphere, a cylinder, a cone, a plane or a torus and a torus, from the
+/// pose rows the section classifier decides with), and satisfies this
+/// contract too. Coaxial surfaces of revolution meet where their meridian
+/// profiles meet, and two tangent circles, or a circle and a tangent
+/// line, meet in the meridian half-plane once, so each carrier lies in
+/// one closed residual half-space of the other (a cone's profile is two
+/// rays, and the pair is given only where the partner is clear of the
+/// second): at the coaxial cylinder × sphere tangency,
 /// `R = r`, the sphere in the cylinder's non-positive half-space and the
 /// cylinder in the sphere's non-negative one, opposite orientations per
 /// direction, which the contract allows (the internally tangent parallel
@@ -239,6 +263,10 @@ pub fn tangent_locus_kinds(a: geom::SurfaceKind, b: geom::SurfaceKind) -> LocusK
         NoLine,
         Unread(LocusGap),
     }
+    let ruling = |kind: &CurveKind| matches!(kind, CurveKind::Ruling | CurveKind::EllipticRuling);
+    if curve_kinds(a, b).iter().any(ruling) {
+        return LocusKinds::ClosedForm;
+    }
     let holds = |kind| match kind {
         K::Plane => Holds::Plane,
         K::Cylinder | K::EllipticCylinder => Holds::Wall,
@@ -256,8 +284,55 @@ pub fn tangent_locus_kinds(a: geom::SurfaceKind, b: geom::SurfaceKind) -> LocusK
         (Holds::Unread(LocusGap::Cone), _) | (_, Holds::Unread(LocusGap::Cone)) => {
             LocusKinds::Unread(LocusGap::Cone)
         }
-        (Holds::Plane | Holds::Wall, Holds::Plane | Holds::Wall) => LocusKinds::ClosedForm,
+        (Holds::Plane | Holds::Wall, Holds::Plane | Holds::Wall) => {
+            unreachable!("`curve_kinds` lists a ruling for a wall and a plane, and for two walls")
+        }
     }
+}
+
+/// **The line that [`tangent_locus`] gives if the pair is tangent**, placed
+/// and not read; `None` for kinds outside the lane. Two cylinders may touch
+/// from outside or one within the other: the line is the one of the two
+/// that they stand nearer to. Two walls of which one is elliptic may touch
+/// along several, and the line is the one beside `at`
+/// ([`placed_touch_of_walls`]).
+pub(crate) fn placed_tangent_line<T: Decide>(
+    a: &geom::Surface<T>,
+    b: &geom::Surface<T>,
+    at: Point3<T>,
+    reach: ExtentBall<T>,
+) -> Option<geom::Line<T>> {
+    let reach = &Reach::Ball(reach);
+    let Some(pending) = Pending::of(a, b, reach) else {
+        return placed_touch_of_walls((a, b), at, reach);
+    };
+    Some(match pending {
+        Pending::PlaneCylinder { pc, frame, .. } => geom::Line {
+            origin: frame.o - pc.n * frame.gap_signed,
+            dir: pc.a,
+        },
+        Pending::PlaneElliptic { touch, .. } => geom::Line {
+            origin: touch.on_the_wall(),
+            dir: touch.pc.a,
+        },
+        Pending::Cylinders {
+            radii: (r1, r2),
+            lines: (line1, _),
+            axes: ParallelAxes { foot1, d_vec, d },
+            ..
+        } => {
+            let one = T::one();
+            let outside = (r1 + r2 - d).abs();
+            let within = ((r1 - r2).abs() - d).abs();
+            // Within, it is on the far side of the narrower one's axis.
+            let far = (r1 - r2).select_le_zero(-one, one);
+            let side = (outside - within).select_le_zero(one, far);
+            geom::Line {
+                origin: foot1 + d_vec.normalize() * (side * r1),
+                dir: line1.dir,
+            }
+        }
+    })
 }
 
 /// [`tangent_locus`] of two faces on `a` and `b`, whose extents settle
@@ -350,112 +425,36 @@ fn closed_form_locus<T: geom::StoresFoot>(
     Option<Pending<T>>,
     Result<TangentLocus<T>, TangentLocusError>,
 ) {
-    match (a, b) {
-        (
-            &Surface::Plane {
-                frame: plane_frame, ..
-            },
-            &Surface::Cylinder {
-                frame: cylinder_frame,
-                radius,
-                ..
-            },
-        )
-        | (
-            &Surface::Cylinder {
-                frame: cylinder_frame,
-                radius,
-                ..
-            },
-            &Surface::Plane {
-                frame: plane_frame, ..
-            },
-        ) => {
-            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis_unit());
-            let (q, n) = (plane_frame.origin(), plane_frame.axis());
-            let pc = PlaneCylinder {
-                q,
-                n,
-                o: origin,
-                a: axis,
-                r: radius.size(),
-            };
-            let frame = reach.ruled_pivot_lever(&pc);
-            let plane_first = matches!(a, Surface::Plane { .. });
-            let read = plane_cylinder_locus(&pc, &frame, band);
-            let pending = Pending::PlaneCylinder {
-                pc,
-                frame,
-                plane_first,
-            };
-            (Some(pending), read)
+    let pending = Pending::of(a, b, reach);
+    let read = match &pending {
+        Some(Pending::PlaneCylinder { pc, frame, .. }) => plane_cylinder_locus(pc, frame, band),
+        Some(Pending::Cylinders {
+            radii, lines, axes, ..
+        }) => {
+            let swing = parallel_swing(reach, lines.0, lines.1, axes.d);
+            cylinders_locus(*lines, *radii, axes, swing, reach, band)
         }
-        (
-            &Surface::Cylinder {
-                frame: cylinder_frame_2,
-                radius: r1,
-                ..
-            },
-            &Surface::Cylinder {
-                frame: cylinder_frame,
-                radius: r2,
-                ..
-            },
-        ) => {
-            let (r1, r2) = (r1.get(), r2.get());
-            let (o1, a1) = (cylinder_frame_2.origin(), cylinder_frame_2.axis());
-            let (o2, a2) = (cylinder_frame.origin(), cylinder_frame.axis());
-            let line1 = geom::Line {
-                origin: o1,
-                dir: cylinder_frame_2.axis_unit(),
-            };
-            let line2 = geom::Line {
-                origin: o2,
-                dir: cylinder_frame.axis_unit(),
-            };
-            let axes = parallel_axes_at(reach, line1, line2);
-            let swing = parallel_swing(reach, line1, line2, axes.d);
-            let read = cylinders_locus((line1, line2), (r1, r2), &axes, swing, reach, band);
-            let pending = Pending::Cylinders {
-                radii: (r1, r2),
-                dirs: (a1, a2),
-                lines: (line1, line2),
-                axes,
-            };
-            (Some(pending), read)
-        }
-        (&Surface::Plane { frame: plane }, &Surface::EllipticCylinder { frame, section })
-        | (&Surface::EllipticCylinder { frame, section }, &Surface::Plane { frame: plane }) => {
-            let site = (plane.origin(), plane.axis());
-            let touch = EllipticTouch::of(site, (&frame, section), reach);
-            let read = plane_cylinder_locus(&touch.pc, &touch.frame, band).map(|locus| {
+        Some(Pending::PlaneElliptic { touch, .. }) => {
+            plane_cylinder_locus(&touch.pc, &touch.frame, band).map(|locus| {
                 let TangentLocus::Line { line, gap } = locus;
-                let line = geom::Line {
-                    origin: touch.on_the_wall(),
-                    ..line
-                };
-                TangentLocus::Line { line, gap }
-            });
-            let pending = Pending::PlaneElliptic {
-                touch,
-                plane_first: matches!(a, Surface::Plane { .. }),
-            };
-            (Some(pending), read)
+                let origin = touch.on_the_wall();
+                TangentLocus::Line {
+                    line: geom::Line { origin, ..line },
+                    gap,
+                }
+            })
         }
-        (Surface::EllipticCylinder { .. }, Surface::Cylinder { .. })
-        | (
-            Surface::Cylinder { .. } | Surface::EllipticCylinder { .. },
-            Surface::EllipticCylinder { .. },
-        ) => (None, elliptic_walls_locus(a, b, reach, band)),
-        // Every pair [`tangent_locus_kinds`] places off the lane.
-        _ => (
-            None,
-            Err(TangentLocusError::Unsupported {
-                what: "the closed-form tangent-locus lane holds a plane and a cylinder, round or \
-                       elliptic, and two cylinders on parallel axes only",
-            }),
-        ),
-    }
+        // Two walls, one of them elliptic: two round ones are pending.
+        None if a.section_radii().is_some() && b.section_radii().is_some() => {
+            elliptic_walls_locus(a, b, reach, band).and_then(WallsTouch::separating)
+        }
+        None => Err(TangentLocusError::Unsupported {
+            what: "the closed-form tangent-locus lane holds a plane and a cylinder, round or \
+                   elliptic, and two cylinders on parallel axes only",
+            crossed: None,
+        }),
+    };
+    (pending, read)
 }
 
 /// **A plane against an elliptic cylinder, read as against a circular one**:
@@ -505,18 +504,117 @@ impl<T: Decide> EllipticTouch<T> {
     }
 }
 
+/// **The line beside `at` that two walls, one of them elliptic, are tangent
+/// along if they are tangent there**, placed and not read; `None` where one
+/// is no wall.
+///
+/// A wall has one ruling whose outward normal is a given direction. Where
+/// two touch, those of one direction, or of it and its opposite, are one
+/// line. So the line is of the direction in which the two rulings stand
+/// apart along that direction alone, found by Newton's step from the wall's
+/// normal at `at`. Each step squares the miss, and an edge that the walls do
+/// touch along starts within its own tolerance of it: where the steps have
+/// not settled there is no touch near `at`, and the line is read as any
+/// other placed one is.
+fn placed_touch_of_walls<T: Decide>(
+    (a, b): (&Surface<T>, &Surface<T>),
+    at: Point3<T>,
+    reach: &Reach<T>,
+) -> Option<geom::Line<T>> {
+    // work-bound: unspendable — always run in full: the steps only place a line, which is read after
+    const STEPS: usize = 6;
+    let wall = |s: &Surface<T>| crate::elliptic_wall::Wall::of_surface(s, |x| x);
+    let (one, two) = (wall(a)?, wall(b)?);
+    let line = |s: &Surface<T>| s.frame().map(|frame| frame.axis_line());
+    let (line1, line2) = (line(a)?, line(b)?);
+    let axes = parallel_axes_at(reach, line1, line2);
+    let along = line1.dir.get();
+    let square = |v: Vec3<T>| (v - along * v.dot(along)).normalize();
+    let mut n = square(crate::implicit::implicit_gradient(a, at));
+    let facing = n.dot(crate::implicit::implicit_gradient(b, at));
+    let sense = facing.select_le_zero(-T::one(), T::one());
+    for _ in 0..STEPS {
+        let ((off1, bend1), (off2, bend2)) = (one.ruling_facing(n), two.ruling_facing(n));
+        let apart = axes.d_vec + off2 * sense - off1;
+        let across = along.cross(n);
+        let turn = apart.dot(across) / (bend1 - bend2 * sense + apart.dot(n));
+        n = square(n + across * turn);
+    }
+    Some(geom::Line {
+        origin: axes.foot1 + one.ruling_facing(n).0,
+        dir: line1.dir,
+    })
+}
+
+/// **Whether `touch`, a line that `wall` and another are tangent along, is
+/// the one `placed` for them** ([`placed_touch_of_walls`]): how far it stands
+/// from that along the wall, square to the ruling. A section is convex, so
+/// that is nothing only at the ruling itself while the wall's normals at the
+/// two face one way, and where they do not it is the whole distance.
+pub(crate) fn touches_as_placed<T: Decide>(
+    wall: &Surface<T>,
+    (placed, touch): (&geom::Line<T>, &geom::Line<T>),
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let normal = |at| crate::implicit::implicit_gradient(wall, at).normalize();
+    let (here, there) = (normal(placed.origin), normal(touch.origin));
+    let off = touch.origin - placed.origin;
+    let aside = off.dot(placed.dir.get().cross(here)).abs();
+    let whole = off.cross(placed.dir.get()).norm();
+    let off = here.dot(there).select_le_zero(whole, aside);
+    decide(LocusRead::WallsTouchBeside, Margin::of(off), band)
+        .map(|sign| sign == Sign::Zero)
+        .map_err(geom_core::Escalation::erased)
+}
+
+/// The line that two walls touch along, one of them elliptic, and whether they
+/// cross along others.
+pub(crate) struct WallsTouch<T: Real> {
+    pub(crate) locus: TangentLocus<T>,
+    pub(crate) crosses: bool,
+}
+
+impl<T: Real> WallsTouch<T> {
+    /// [`tangent_locus`]'s answer: where the walls cross too, neither lies on
+    /// one side of the other, which that lane's contract promises of every
+    /// line that it states.
+    fn separating(self) -> Result<TangentLocus<T>, TangentLocusError> {
+        if self.crosses {
+            return Err(TangentLocusError::Unread {
+                what: "two walls that touch along one line and cross along others",
+            });
+        }
+        Ok(self.locus)
+    }
+}
+
+/// **The touch of two walls of which one is elliptic**, also where they cross
+/// along other rulings: what an edge printed on the touch asks, and no
+/// separation of the two ([`tangent_locus`]).
+pub(crate) fn walls_touch<T: geom::StoresFoot>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    reach: ExtentBall<T>,
+    band: Band,
+) -> Result<WallsTouch<T>, TangentLocusError> {
+    elliptic_walls_locus(a, b, &Reach::Ball(reach), band)
+}
+
 /// **Two walls on parallel axes, one of them elliptic**: tangent along the
 /// ruling through the point where their sections touch. The axes row is the
 /// cylinder pair's; the sections are two coplanar conics, whose meetings the
 /// curve-pair reader finds ([`crate::curve_pair::meet`]), and each is told a
 /// touch from a crossing by the angle of the two walls there, levered at the
 /// tighter bend.
+///
+/// A touch is answered though the two cross elsewhere, so this arm gives no
+/// separation of the carriers (the contract on [`tangent_locus`]).
 fn elliptic_walls_locus<T: geom::StoresFoot>(
     a: &geom::Surface<T>,
     b: &geom::Surface<T>,
     reach: &Reach<T>,
     band: Band,
-) -> Result<TangentLocus<T>, TangentLocusError> {
+) -> Result<WallsTouch<T>, TangentLocusError> {
     use crate::curve_pair::{MeetFault, Span, meet};
     let unread = |what| Err(TangentLocusError::Unread { what });
     let axis = |s: &geom::Surface<T>| s.frame().map(|f| f.axis_line());
@@ -529,11 +627,15 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
         Decided {
             sign: Sign::Zero,
             margin,
+            ..
         } => margin,
         Decided { .. } => {
             return Err(TangentLocusError::Unsupported {
                 what: "two walls are tangent along a line only on parallel axes; on skew or \
                        crossing ones they touch, if anywhere, at points",
+                // `Crossed::Skew` sends its pair to the point-touch reader,
+                // which reads two circular cylinders alone.
+                crossed: None,
             });
         }
     };
@@ -564,19 +666,19 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
         return Err(TangentLocusError::Unsupported {
             what: "two walls of one section on one axis are one surface, and touch along no one \
                    line",
+            crossed: None,
         });
     }
     let mut touch = None;
     let mut crossed = None;
     for at in &met.points {
         let normal = |s| crate::implicit::implicit_gradient(s, at.point).normalize();
-        let arm = |s| crate::implicit::min_radius_of_curvature(s, at.point);
         let sine = normal(a).cross(normal(b)).norm();
         // question-mark: not-a-search — every meeting of the two sections has to read: one in
         // band may be the touch, whatever the others are.
         let read = decide_reported(
             LocusRead::WallsCross,
-            Margin::levered(sine, geom_core::Lever::curvature_radius(arm(a).min(arm(b)))),
+            Margin::levered(sine, crate::curvature_arm::tighter_bend(a, b, at.point)),
             band,
         )
         .map_err(|e| TangentLocusError::undecided(e.erased()))?;
@@ -587,15 +689,15 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
         }
     }
     match (touch, crossed) {
-        // Neither wall lies on one side of the other, which the lane's
-        // contract promises of every line that it states.
-        (Some(_), Some(_)) => unread("two walls that touch along one line and cross along others"),
-        (Some((origin, gap)), None) => Ok(TangentLocus::Line {
-            line: geom::Line {
-                origin,
-                dir: line1.dir,
+        (Some((origin, gap)), crossed) => Ok(WallsTouch {
+            locus: TangentLocus::Line {
+                line: geom::Line {
+                    origin,
+                    dir: line1.dir,
+                },
+                gap: gap.jointly(parallel),
             },
-            gap: gap.jointly(parallel),
+            crosses: crossed.is_some(),
         }),
         (None, Some(decided)) => Err(TangentLocusError::NotTangent {
             apart: false,
@@ -607,7 +709,9 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
 }
 
 /// **Why the closed-form lane holds no line for two carriers it reads**,
-/// where the reason is a definite reading ([`carriers_crossed`]).
+/// where the reason is a definite reading
+/// ([`TangentLocusError::Unsupported`]). It holds at every member of a box
+/// that decides it, so the two touch along no curve at any.
 #[derive(Clone, Copy, Debug)]
 pub enum Crossed {
     /// A plane and a cylinder, round or elliptic, whose axis definitely
@@ -616,7 +720,7 @@ pub enum Crossed {
     /// not, so the two are tangent nowhere, and the plane meets every
     /// ruling: the carriers cross.
     Tilted(Decided),
-    /// Two cylinders whose axes are definitely not parallel
+    /// Two circular cylinders whose axes are definitely not parallel
     /// (`CcDecision::Parallel` decided nonzero). Their normals are parallel
     /// only along the axes' common perpendicular, so they touch, if
     /// anywhere, at one point of it, the axes `r1 + r2` apart there;
@@ -624,46 +728,10 @@ pub enum Crossed {
     Skew,
 }
 
-/// **The reading behind [`TangentLocusError::Unsupported`] for a plane
-/// and a cylinder or two cylinders**, at `reach`: the lane's own tilt
-/// or axes row, decided nonzero. `None` for any other kinds, and where
-/// the row reads Zero or in the band: only a definite reading says the
-/// pair is crossed.
-#[must_use]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the closed form is read here only for whether its carriers cross; its decisions are the locus reader's, recorded where it reads"
-)]
-pub fn carriers_crossed<T: geom::StoresFoot>(
-    a: &geom::Surface<T>,
-    b: &geom::Surface<T>,
-    reach: ExtentBall<T>,
-    band: Band,
-) -> Option<Crossed> {
-    let reach = &Reach::Ball(reach);
-    // The lane's own readings, re-read here for what they decided: their
-    // log stands with the reading that consumed it.
-    let (pending, _) =
-        geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band)).dropped_under("F82");
-    let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
-    match pending? {
-        Pending::PlaneCylinder { frame, .. }
-        | Pending::PlaneElliptic {
-            touch: EllipticTouch { frame, .. },
-            ..
-        } => nonzero(ruled_parallel(&frame, band)).map(Crossed::Tilted),
-        Pending::Cylinders {
-            lines: (line1, line2),
-            ..
-        } => nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band))
-            .map(|_| Crossed::Skew),
-    }
-}
-
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: the axis reading's recording is spliced whole"
+    reason = "reader door, whole: the axis reading is spliced whole, or handed on with what the gap says of it"
 )]
 fn plane_cylinder_locus<T: Decide>(
     pc: &PlaneCylinder<T>,
@@ -671,18 +739,24 @@ fn plane_cylinder_locus<T: Decide>(
     band: Band,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
     let gap = SectionPoseRead::PlaneCylinderGap.erased();
-    let (parallel, axis_log) = geom_core::k_stats::detached(|| ruled_parallel(frame, band));
-    let parallel = match parallel {
+    let axis = geom_core::k_stats::sealed(|| ruled_parallel(frame, band));
+    let parallel = match *axis.look() {
         Ok(parallel) => {
-            geom_core::k_stats::splice(axis_log);
+            let _ = axis.splice();
             parallel
         }
         Err(diag) => {
-            return Err(definite_over_in_band(diag, axis_log, || {
+            return Err(definite_over_in_band(diag, axis, || {
                 match ruled_gap(pc, frame, band) {
-                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => {
-                        Some((sign == Sign::Negative, gap, Decided { sign, margin }))
-                    }
+                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => Some((
+                        sign == Sign::Negative,
+                        gap,
+                        Decided {
+                            sign,
+                            margin,
+                            predicate: gap,
+                        },
+                    )),
                     Ok((Sign::Zero, _)) | Err(_) => None,
                 }
             }));
@@ -705,6 +779,7 @@ fn plane_cylinder_locus<T: Decide>(
         None => Err(TangentLocusError::Unsupported {
             what: "plane×cylinder tangency is closed-form only along a ruling — \
                    the axis must lie in the plane's direction space",
+            crossed: Some(Crossed::Tilted(parallel)),
         }),
     }
 }
@@ -713,7 +788,7 @@ fn plane_cylinder_locus<T: Decide>(
 /// their `swing` across the reach): the axes row, then the gap rows.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: the axis reading's recording is spliced whole"
+    reason = "reader door, whole: the axis reading is spliced whole, or handed on with what the gap says of it"
 )]
 fn cylinders_locus<T: Decide>(
     lines: (geom::Line<T>, geom::Line<T>),
@@ -728,28 +803,30 @@ fn cylinders_locus<T: Decide>(
     let a1 = line1.dir;
     // Each tangency below is one only with the axes parallel, so its
     // margin stands for both.
-    let (parallel, axis_log) =
-        geom_core::k_stats::detached(|| cylinder_axes_parallel_reported(reach, line1, line2, band));
-    let parallel = match parallel {
+    let axis =
+        geom_core::k_stats::sealed(|| cylinder_axes_parallel_reported(reach, line1, line2, band));
+    let parallel = match *axis.look() {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => {
-            geom_core::k_stats::splice(axis_log);
+            let _ = axis.splice();
             margin
         }
         Ok(Decided { .. }) => {
-            geom_core::k_stats::splice(axis_log);
+            let _ = axis.splice();
             return Err(TangentLocusError::Unsupported {
                 what: "cylinder×cylinder tangency is closed-form only for PARALLEL \
                        axes (the generator line); skew/crossing axes are outside \
                        the lane",
+                crossed: Some(Crossed::Skew),
             });
         }
         Err(diag) => {
             return Err(definite_over_in_band(
                 diag,
-                axis_log,
+                axis,
                 || match parallel_cylinder_gaps((r1, r2), axes.d, swing, band) {
                     Ok(CylinderGap::NotTangent {
                         apart,
@@ -797,6 +874,7 @@ fn cylinders_locus<T: Decide>(
                     return Err(TangentLocusError::Unsupported {
                         what: "coaxial equal-radius cylinders have no isolated tangent \
                                generator (conformal contact is Rest, not Tangent)",
+                        crossed: None,
                     });
                 }
             }
@@ -813,6 +891,7 @@ fn cylinders_locus<T: Decide>(
                 return Err(TangentLocusError::Unsupported {
                     what: "equal-radius internal tangency contradicts the definite axis offset \
                            — no closed-form generator",
+                    crossed: None,
                 });
             };
             let sign: T = side.unit();
@@ -851,6 +930,65 @@ enum Pending<T: Real> {
 }
 
 impl<T: Decide> Pending<T> {
+    /// The pair's arm at `reach`, either order; `None` for kinds outside
+    /// the lane.
+    fn of(a: &Surface<T>, b: &Surface<T>, reach: &Reach<T>) -> Option<Self> {
+        let plane_cylinder = |plane: &geom::Frame<T>, cylinder: &geom::Frame<T>, r, plane_first| {
+            let pc = PlaneCylinder {
+                q: plane.origin(),
+                n: plane.axis(),
+                o: cylinder.origin(),
+                a: cylinder.axis_unit(),
+                r,
+            };
+            Self::PlaneCylinder {
+                frame: reach.ruled_pivot_lever(&pc),
+                pc,
+                plane_first,
+            }
+        };
+        let plane_elliptic = |plane: &Surface<T>, wall: &Surface<T>, plane_first| {
+            let frame = plane
+                .frame()
+                .filter(|_| plane.kind() == geom::SurfaceKind::Plane)?;
+            let (at, section) = crate::elliptic_wall::elliptic_section(wall)?;
+            Some(Self::PlaneElliptic {
+                touch: EllipticTouch::of((frame.origin(), frame.axis()), (&at, section), reach),
+                plane_first,
+            })
+        };
+        if let Some(pending) = plane_elliptic(a, b, true).or_else(|| plane_elliptic(b, a, false)) {
+            return Some(pending);
+        }
+        match (a, b) {
+            (Surface::Plane { frame: plane }, Surface::Cylinder { frame, radius }) => {
+                Some(plane_cylinder(plane, frame, radius.size(), true))
+            }
+            (Surface::Cylinder { frame, radius }, Surface::Plane { frame: plane }) => {
+                Some(plane_cylinder(plane, frame, radius.size(), false))
+            }
+            (
+                Surface::Cylinder {
+                    frame: one,
+                    radius: r1,
+                },
+                Surface::Cylinder {
+                    frame: two,
+                    radius: r2,
+                },
+            ) => {
+                let lines = (one.axis_line(), two.axis_line());
+                Some(Self::Cylinders {
+                    radii: (r1.get(), r2.get()),
+                    dirs: (one.axis(), two.axis()),
+                    lines,
+                    axes: parallel_axes_at(reach, lines.0, lines.1),
+                })
+            }
+            _ => None,
+        }
+    }
+
     /// The cross-section ([`Section`]), `None` where its direction does
     /// not decide.
     fn section(&self, reach: &Reach<T>, band: Band) -> Option<Section<T>> {
@@ -1057,7 +1195,7 @@ impl<T: Decide> Section<T> {
 
 /// **Definite counter-evidence answers before an in-band parallelism.**
 /// Each closed-form tangency needs its axis row Zero AND its gap row
-/// Zero, so where the axis row is in band (`diag`, its run `axis_log`)
+/// Zero, so where the axis row is in band (`diag`, its run `axis`)
 /// and the gap row, read across the reach with the tilt beside it,
 /// still decides a crossing or a clearance (`refute`'s `(apart,
 /// predicate, decided)`), the pair is definitely not tangent and the axis row's
@@ -1065,19 +1203,19 @@ impl<T: Decide> Section<T> {
 /// gap reading it rests on nothing is dropped.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: the gap reading's recording is spliced whole"
+    reason = "reader door, whole: a gap that refutes is spliced whole, and one that refutes nothing is dropped (ledger row F84)"
 )]
-fn definite_over_in_band(
+fn definite_over_in_band<R>(
     diag: Indeterminate,
-    axis_log: geom_core::k_stats::Detached,
+    axis: geom_core::k_stats::Sealed<R>,
     refute: impl FnOnce() -> Option<(bool, geom_core::Predicate, Decided)>,
 ) -> TangentLocusError {
     let refuted = geom_core::k_stats::sealed(refute);
     let refuted = if refuted.look().is_some() {
-        geom_core::k_stats::splice_superseded(axis_log);
+        let _ = axis.superseded();
         refuted.splice()
     } else {
-        geom_core::k_stats::splice(axis_log);
+        let _ = axis.splice();
         refuted.dropped_under("F84")
     };
     match refuted {
@@ -1125,6 +1263,7 @@ fn parallel_cylinder_gaps<T: Decide>(
                 decided: Decided {
                     sign: Sign::Negative,
                     margin,
+                    predicate: CcDecision::ParallelGap.erased(),
                 },
             });
         }
@@ -1146,13 +1285,21 @@ fn parallel_cylinder_gaps<T: Decide>(
             (sign @ Sign::Positive, margin) => CylinderGap::NotTangent {
                 apart: true,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
             // |r1 − r2| < d < r1 + r2: the surfaces cross.
             (sign @ Sign::Negative, margin) => CylinderGap::NotTangent {
                 apart: false,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
         },
     )
@@ -1176,7 +1323,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let gaps = |band: Band| parallel_cylinder_gaps((1.0, 0.5), 1.5 + 6e-9, 2e-9, band);
         let refused = gaps(band).err().expect("the far row in band");
-        assert_eq!(refused.predicate, Some(CcDecision::ParallelGap.erased()));
+        assert_eq!(refused.predicate, CcDecision::ParallelGap.erased());
         let offered = refused.offered_band().expect("a floor with a size");
         assert!(
             matches!(
@@ -1188,7 +1335,7 @@ mod tests {
         );
         let far_offer = Band::new(8e-10, 8e-9).unwrap();
         assert_eq!(
-            gaps(far_offer).err().and_then(|e| e.predicate),
+            gaps(far_offer).err().map(|e| e.predicate),
             Some(CcDecision::ParallelGapFloor.erased()),
             "at the far reading's own offer"
         );
@@ -1279,7 +1426,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, ten, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
+                SectionPoseRead::PlaneCylinderParallel.erased(),
                 "the axis row escalates"
             ),
             other => panic!("over 10 m the tilt reads in band and escalates: {other:?}"),
@@ -1411,7 +1558,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, off_axis, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
+                SectionPoseRead::PlaneCylinderParallel.erased(),
                 "the axis row escalates"
             ),
             other => panic!("the tilt levered across the extent reads in band: {other:?}"),
@@ -1465,10 +1612,7 @@ mod tests {
         }
         match tangent_locus(&plane, &cyl(1.0), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(
-                    d.predicate,
-                    Some(SectionPoseRead::PlaneCylinderParallel.erased())
-                );
+                assert_eq!(d.predicate, SectionPoseRead::PlaneCylinderParallel.erased());
             }
             other => panic!("at the tangent height the tilt escalates: {other:?}"),
         }
@@ -1510,7 +1654,7 @@ mod tests {
         }
         match tangent_locus(&along(0.0, 0.0), &along(2.0, theta), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(d.predicate, Some(CcDecision::Parallel.erased()));
+                assert_eq!(d.predicate, CcDecision::Parallel.erased());
             }
             other => panic!("at the tangent distance the tilt escalates: {other:?}"),
         }
@@ -1588,7 +1732,7 @@ mod tests {
                 Err(TangentLocusError::Escalated(d)) => {
                     assert_eq!(
                         d.predicate,
-                        Some(SectionPoseRead::PlaneCylinderGap.erased()),
+                        SectionPoseRead::PlaneCylinderGap.erased(),
                         "{why}"
                     );
                 }
@@ -1650,7 +1794,7 @@ mod tests {
             }
             match tangent_locus_of_faces(&first, &other, reach, band, across((-0.1, 0.1))) {
                 Err(TangentLocusError::Escalated(d)) => {
-                    assert_eq!(d.predicate, Some(gap_row), "{why}");
+                    assert_eq!(d.predicate, gap_row, "{why}");
                 }
                 other => panic!("{why}: over the ruling the gap row escalates: {other:?}"),
             }

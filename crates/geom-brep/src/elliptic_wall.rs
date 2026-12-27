@@ -13,6 +13,14 @@
 //! least `(s − 1)·min(a, b)`, since the factor turns no faster than
 //! `1/min(a, b)` per metre.
 //!
+//! Those two agree only near round. On a flat section the ray leaves the
+//! wall almost along it, and `(s − 1)·max(a, b)` overshoots a miss across
+//! the flat side by up to the ratio of the semi-axes. So each range is cut
+//! to the carrier's distance from one curve of the wall, a ruling or a
+//! section wound with it, taken on the image ([`RoundWall`]) and mapped
+//! back: the miss a chart image is certified by, and the miss itself to
+//! first order. That curve is on the wall, so both bounds hold.
+//!
 //! A plane cuts the wall in an ellipse, a circle where the two semi-axes
 //! of that ellipse read equal, or its rulings ([`plane_elliptic_section`]).
 //! No reading here divides by the difference of a section's semi-axes.
@@ -22,7 +30,7 @@
 
 use geom::{Curve3, Frame, SectionAxes, Surface};
 use geom_core::k_stats::decide_reported;
-use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Size, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Size, Vec3};
 
 use crate::curve_face::carrier_distance::Nearest;
 use crate::extent::Reach;
@@ -39,7 +47,32 @@ pub(crate) struct Wall<S: Real> {
     semi_axes: [S; 2],
 }
 
+/// An elliptic cylinder's frame and section, `None` off the kind: the one
+/// place this crate's readers of the wall take it apart.
+pub(crate) fn elliptic_section<T: Real>(
+    surface: &Surface<T>,
+) -> Option<(Frame<T>, SectionAxes<T>)> {
+    match *surface {
+        Surface::EllipticCylinder { frame, section } => Some((frame, section)),
+        _ => None,
+    }
+}
+
 impl<S: Real> Wall<S> {
+    /// [`Self::of`] a cylinder of either kind, `None` off one.
+    pub(crate) fn of_surface<T: Real>(
+        surface: &Surface<T>,
+        cross: impl Fn(T) -> S,
+    ) -> Option<Self> {
+        match surface {
+            Surface::Cylinder { frame, radius } => Some(Self::of(frame, [radius.get(); 2], cross)),
+            Surface::EllipticCylinder { frame, section } => {
+                Some(Self::of(frame, [section.semi_u(), section.semi_v()], cross))
+            }
+            _ => None,
+        }
+    }
+
     /// The wall of `frame` and the semi-axes `semi_axes`, every scalar
     /// through `cross`.
     pub(crate) fn of<T: Real>(frame: &Frame<T>, semi_axes: [T; 2], cross: impl Fn(T) -> S) -> Self {
@@ -50,6 +83,16 @@ impl<S: Real> Wall<S> {
                 .map(|v| Vec3::new(cross(v.x), cross(v.y), cross(v.z))),
             semi_axes: semi_axes.map(&cross),
         }
+    }
+
+    /// The ruling whose outward normal is `n`, square to the axis: how it
+    /// stands off the axis, and the section's radius of curvature there.
+    pub(crate) fn ruling_facing(&self, n: Vec3<S>) -> (Vec3<S>, S) {
+        let ([u, v], [a, b]) = (self.axes, self.semi_axes);
+        let (p, r) = (a * u.dot(n), b * v.dot(n));
+        let support = (p.powi(2) + r.powi(2)).sqrt();
+        let off = (u * (a * p) + v * (b * r)) / support;
+        (off, (a * b).powi(2) / support.powi(3))
     }
 
     /// The range of `Q` on the line `origin + dir·t` over `(t0, t1)`,
@@ -96,7 +139,58 @@ impl<S: Real> Wall<S> {
     /// **A range holding the signed distance of every point of a line over
     /// a span from the wall**.
     pub(crate) fn line_range(&self, line: (Point3<S>, Vec3<S>), span: (S, S)) -> (S, S) {
-        self.distances(self.line_form(line, span))
+        let range = self.distances(self.line_form(line, span));
+        cut_to(range, self.line_miss(line, span))
+    }
+
+    /// At least the distance of every point of a line over a span from the
+    /// ruling nearest its middle: the middle's own, and what the line drifts
+    /// off the rulings' direction either way.
+    fn line_miss(&self, (origin, dir): (Point3<S>, Vec3<S>), (t0, t1): (S, S)) -> S {
+        let half = (t1 - t0).abs() / S::from_f64(2.0);
+        let q = origin + dir * geom::mid_param(t0, t1) - self.origin;
+        let [a, b] = self.semi_axes;
+        let radius = a.max(b);
+        let image = Image {
+            along: (radius / a, radius / b),
+            radius,
+        };
+        let w = (
+            q.dot(self.axes[0]) * image.along.0,
+            q.dot(self.axes[1]) * image.along.1,
+        );
+        let drift = (dir.dot(self.axes[0]).powi(2) + dir.dot(self.axes[1]).powi(2)).sqrt();
+        image.ruling_miss(w) + drift * half
+    }
+}
+
+/// A range of signed distances, none of them longer than `miss`.
+fn cut_to<S: Real>((lo, hi): (S, S), miss: S) -> (S, S) {
+    (lo.max(-miss), hi.min(miss))
+}
+
+/// The section's image: the factors it grows by along its two axes, and the
+/// radius of the circle it grows to.
+struct Image<S> {
+    along: (S, S),
+    radius: S,
+}
+
+impl<S: Real> Image<S> {
+    /// [`RoundWall::toward_foot`], in the image's two coordinates.
+    fn toward_foot(&self, (x, y): (S, S)) -> (S, S) {
+        let (p, q) = (self.along.0.powi(2), self.along.1.powi(2));
+        let form = x.powi(2) + y.powi(2) - self.radius.powi(2);
+        let slope = x.powi(2) * p + y.powi(2) * q;
+        let step = form / (slope + slope);
+        (x - x * (p * step), y - y * (q * step))
+    }
+
+    /// [`RoundWall::ruling_miss`], in the image's two coordinates.
+    fn ruling_miss(&self, (x, y): (S, S)) -> S {
+        let foot = self.toward_foot((x, y));
+        let foot = geom_core::Vec2::new(foot.0, foot.1).normalize() * self.radius;
+        geom_core::Vec2::new((x - foot.x) / self.along.0, (y - foot.y) / self.along.1).norm()
     }
 }
 
@@ -160,7 +254,7 @@ pub fn found_within<T: Real>(section: SectionAxes<T>) -> T {
 /// [`found_within`] each move takes the miss to about its cube, and three
 /// leave rounding; a move more or fewer costs no enclosure its truth, only its
 /// width.
-// work-bound: unspendable — every move is made that is defined, and how near the wall point is turns on how many
+// work-bound: unspendable — always run in full: a move more or fewer costs an enclosure width alone
 const NEAREST_MOVES: usize = 4;
 
 /// **What the wall has nearest a point** ([`Nearest`]), its signed distance
@@ -260,10 +354,15 @@ pub(crate) fn distance_range<T: Real>(
     section: SectionAxes<T>,
 ) -> Option<(T, T)> {
     let wall = Wall::of(frame, [section.semi_u(), section.semi_v()], |x| x);
-    if let Curve3::Line(line) = carrier {
+    if let Some(line) = carrier.as_line() {
         return Some(wall.line_range((line.origin, line.dir.get()), span));
     }
-    Some(wall.distances(conic_form(carrier.conic()?, frame, section)))
+    let range = wall.distances(conic_form(carrier.conic()?, frame, section));
+    let round = RoundWall::elliptic(*frame, section);
+    Some(cut_to(
+        range,
+        crate::pcurve_cache::conic_miss(carrier, &round)?,
+    ))
 }
 
 /// The range of `Q` (module docs) along a conic over its whole turn.
@@ -389,9 +488,7 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
         expected: "plane×elliptic cylinder",
     };
     let site = plane.site().ok_or_else(wrong)?;
-    let &Surface::EllipticCylinder { frame, section } = wall else {
-        return Err(wrong());
-    };
+    let (frame, section) = elliptic_section(wall).ok_or_else(wrong)?;
     let (q, n) = (site.origin(), site.normal());
     let (e_u, e_v, axis) = (frame.u_ref(), frame.v_ref(), frame.axis_unit());
     let (a, b) = (section.semi_u(), section.semi_v());
@@ -532,7 +629,7 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
 fn section_frame<T: Real>(centre: Point3<T>, n: Vec3<T>, along: Vec3<T>) -> Frame<T> {
     Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         centre,
-        geom_core::UnitVec3::held(n),
+        geom_core::UnitVec3::along(n),
         along.normalize(),
     ))
 }
@@ -540,7 +637,9 @@ fn section_frame<T: Real>(centre: Point3<T>, n: Vec3<T>, along: Vec3<T>) -> Fram
 /// **The within-band reader's stages on an elliptic cylinder**
 /// ([`crate::within_band`]): the carrier's whole distance range
 /// ([`distance_range`]) read within the band, and the greatest of
-/// `points`' distance floors read past it. `None` where neither answers.
+/// `points`' distance floors read past it. `None` where neither answers,
+/// and that floor's own reading where it does not decide: a distance
+/// measured in the band's gap.
 pub(crate) enum WallReading {
     /// Every point is within the band, at this margin.
     Within(MarginDiag),
@@ -555,30 +654,24 @@ pub(crate) fn wall_reading<T: Decide>(
     points: impl IntoIterator<Item = Point3<T>>,
     (frame, section): (&Frame<T>, SectionAxes<T>),
     band: Band,
-) -> Option<WallReading> {
+) -> Result<Option<WallReading>, Indeterminate> {
     use crate::within_band::WithinBandRead;
-    if let Some((lo, hi)) = distance_range(carrier, span, frame, section)
-        && let Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) = decide_reported(
-            WithinBandRead::EllipticRange,
-            Margin::of(hi.abs().max(lo.abs())),
-            band,
-        )
-    {
-        return Some(WallReading::Within(margin));
+    let within = distance_range(carrier, span, frame, section).and_then(|(lo, hi)| {
+        let farthest = Margin::of(hi.abs().max(lo.abs()));
+        closed_form_shown(WithinBandRead::EllipticRange, farthest, band)
+            .ok()
+            .flatten()
+    });
+    if let Some(margin) = within {
+        return Ok(Some(WallReading::Within(margin)));
     }
-    points.into_iter().find_map(|p| {
-        let floor = crate::implicit::elliptic_distance_floor(*frame, section, p);
-        match decide_reported(WithinBandRead::Miss, Margin::of(floor), band) {
-            Ok(Decided {
-                sign: Sign::Positive,
-                margin,
-            }) => Some(WallReading::Off(margin)),
-            _ => None,
-        }
-    })
+    let off = points
+        .into_iter()
+        .map(|p| crate::implicit::elliptic_distance_floor(*frame, section, p))
+        .fold(T::zero(), T::max);
+    let read = decide_reported(WithinBandRead::Miss, Margin::of(off), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
+    Ok((read.sign == Sign::Positive).then_some(WallReading::Off(read.margin)))
 }
 
 /// **A cylinder's wall as the circular cylinder it is the stretch of**,
@@ -644,19 +737,28 @@ impl<T: Real> RoundWall<T> {
                 size: radius,
             }),
             Surface::EllipticCylinder { frame, section } => {
-                let size = size(section);
-                let radius = size.get();
-                Some(Self {
-                    frame: Frame::of_motion(&geom_core::RigidMotion::world()),
-                    radius,
-                    stretch: Some(Stretch {
-                        own: frame,
-                        along: (radius / section.semi_u(), radius / section.semi_v()),
-                    }),
-                    size,
-                })
+                Some(Self::elliptic_at(frame, section, size(section)))
             }
             _ => None,
+        }
+    }
+
+    /// An elliptic cylinder's.
+    fn elliptic(own: Frame<T>, section: SectionAxes<T>) -> Self {
+        Self::elliptic_at(own, section, section.greatest_radius())
+    }
+
+    /// An elliptic cylinder's at the semi-axis `size`.
+    fn elliptic_at(own: Frame<T>, section: SectionAxes<T>, size: geom::Radius<T>) -> Self {
+        let radius = size.get();
+        Self {
+            frame: Frame::of_motion(&geom_core::RigidMotion::world()),
+            radius,
+            stretch: Some(Stretch {
+                own,
+                along: (radius / section.semi_u(), radius / section.semi_v()),
+            }),
+            size,
         }
     }
 
@@ -729,21 +831,29 @@ impl<T: Real> RoundWall<T> {
     /// y²/b² − 1` the foot is `p − ∇Q·Q/|∇Q|²`, read here in the image's
     /// coordinates.
     pub(crate) fn toward_foot(&self, w: Vec3<T>) -> Vec3<T> {
-        let Some(Stretch { along, .. }) = self.stretch else {
+        let Some(image) = self.image() else {
             return w;
         };
-        let (p, q) = (along.0.powi(2), along.1.powi(2));
-        let form = w.x.powi(2) + w.y.powi(2) - self.radius.powi(2);
-        let slope = w.x.powi(2) * p + w.y.powi(2) * q;
-        let step = form / (slope + slope);
-        w - Vec3::new(w.x * (p * step), w.y * (q * step), T::zero())
+        let (x, y) = image.toward_foot((w.x, w.y));
+        Vec3::new(x, y, w.z)
     }
 
     /// How far a ruling's image at `w` off the axis stands from the wall's
     /// ruling at [`Self::toward_foot`], on the wall.
     pub(crate) fn ruling_miss(&self, w: Vec3<T>) -> T {
-        let foot = self.toward_foot(w).normalize() * self.radius;
-        self.own_radial(w - foot).norm()
+        match self.image() {
+            Some(image) => image.ruling_miss((w.x, w.y)),
+            None => (w - w.normalize() * self.radius).norm(),
+        }
+    }
+
+    /// The section's image, `None` on a circular cylinder.
+    fn image(&self) -> Option<Image<T>> {
+        let along = self.stretch?.along;
+        Some(Image {
+            along,
+            radius: self.radius,
+        })
     }
 
     /// The origin and the three vectors whose dot products with a point's
@@ -815,7 +925,7 @@ impl<T: Decide> RoundWall<T> {
         let axis = self.frame.axis();
         if let Curve3::Line(line) = curve {
             // A ruling keeps its own speed.
-            let dir = geom_core::UnitVec3::held(self.vector(line.dir.get()));
+            let dir = geom_core::UnitVec3::along(self.vector(line.dir.get()));
             return Some(Curve3::line(self.point(line.origin), dir));
         }
         if let Curve3::Nurbs(net) = curve {
@@ -826,7 +936,7 @@ impl<T: Decide> RoundWall<T> {
         let (a, b) = curve.conic()?.semi_diameters();
         let (a, b) = (self.vector(a), self.vector(b));
         let start = self.point(curve.eval(T::zero()));
-        let normal = geom_core::UnitVec3::squared(a.cross(b));
+        let normal = geom_core::UnitVec3::along(a.cross(b));
         let n = normal.get();
         let c = axis.dot(n);
         let sin_vec = axis.cross(n);

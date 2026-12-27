@@ -49,14 +49,14 @@ fn cone_rim_row() -> Body<f64> {
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: Surface::Cone {
-                frame: geom::Frame::new(
+            surface: Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
@@ -67,7 +67,12 @@ fn cone_rim_row() -> Body<f64> {
                 r#loop: seed.r#loop,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(rim.clone(), 0.0, core::f64::consts::PI).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim.clone()),
+                0.0,
+                core::f64::consts::PI,
+            )
+            .unwrap(),
             tol,
         )
         .unwrap();
@@ -76,7 +81,12 @@ fn cone_rim_row() -> Body<f64> {
             he1: e1.he_minus,
             he2: e1.he_plus,
         },
-        EdgeCurveSpec::arc_of_circle(rim, core::f64::consts::PI, core::f64::consts::TAU).unwrap(),
+        EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(rim),
+            core::f64::consts::PI,
+            core::f64::consts::TAU,
+        )
+        .unwrap(),
         FaceSurface::Inherit,
         tol,
     )

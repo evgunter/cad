@@ -232,7 +232,7 @@ fn elliptic_edge(b_in_major: bool) -> (Body<f64>, EdgeKey) {
             pair: SurfacePair::new(plane, cyl),
             selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -446,7 +446,7 @@ fn edge_on(
             pair: SurfacePair::new(a, b),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -937,7 +937,12 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
-            carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(frame.radius), seam),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                centre,
+                axis,
+                geom_core::Size::fixture(frame.radius),
+                seam,
+            )),
             param_start: t0,
             param_end: t1,
         }
@@ -1233,9 +1238,9 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
                     .map(|u| u.why)
                 {
                     Some(BoundaryRefusal::Met(MeetKind::Escalated(diag))) => {
-                        if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
+                        if diag.predicate == geom_brep::MeetRead::Stretch.erased() {
                             geom_brep::MeetRead::Stretch.key()
-                        } else if diag.predicate == Some(geom_brep::MeetRead::PairGap.erased()) {
+                        } else if diag.predicate == geom_brep::MeetRead::PairGap.erased() {
                             geom_brep::MeetRead::PairGap.key()
                         } else {
                             "another predicate"
@@ -1549,7 +1554,7 @@ fn a_run_shared_with_a_boundary_edge_takes_no_side() {
         for off in [0.0, 0.9] {
             let from = Point3::new(x, off * eps, 0.0);
             let to = Point3::new(x + along * 0.9, (off - 40.0) * eps, 0.0);
-            let line = Curve3::line(from, geom_core::UnitVec3::squared(to - from));
+            let line = Curve3::line(from, geom_core::UnitVec3::along(to - from));
             let params = (0.0, (to - from).norm());
             let span = geom_brep::curve_pair::Span::new(&line, params);
             let Ok(RunOutcome::Read(run)) =

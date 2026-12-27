@@ -21,7 +21,7 @@
 //!   round it at another, two faces on cylinders are cut into slabs along the
 //!   rims of one, each slab parted on its own.
 //!
-//! **A face that is part of a turn** lies on one side of its chord ([`Chord`]),
+//! **A face that is part of a turn** lies on one side of its chord ([`ChordSide`]),
 //! and only what the partner has on that side can meet it. A pin in a slot
 //! stands across the chord of the slot's round end: past the chord it is
 //! inside the wall, and short of it there is no wall. So "inside" is asked of
@@ -40,13 +40,13 @@
 //! has a cover is read, as closely as its cover holds it. Each says "apart"
 //! or nothing: a pair that touches has no gap.
 
-use geom::cover::{Around, Cover};
+use geom::cover::{Around, Cover, Site};
 use geom::{Frame, Surface};
 use geom_core::k_stats::{OneSided, Wanting, one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3, is_finite_length};
+use geom_core::{Band, Decide, Margin, Point3, SizedPass, Vec3, is_finite_length};
 
-use super::depth_gap::{Read, pads};
+use super::depth_gap::{Read, swept};
 
 geom_core::decisions! {
     /// How a face stands off an elliptic wall.
@@ -67,7 +67,7 @@ geom_core::decisions! {
 /// The most pieces of one turn read for one pair. A gap `g` beside a wall
 /// that bends to the radius `ρ` is seen from pieces of about `√(g/ρ)`, and
 /// only the pieces beside it are cut so fine.
-// work-bound: cap — the pair is not shown apart, and the census reads it as it does any other left open
+// work-bound: cap — the pair is not shown apart, and is read as one that may meet
 const TURN: Cap = Cap::new(
     &Counted {
         name: "turn_about_an_elliptic_wall",
@@ -79,7 +79,7 @@ const TURN: Cap = Cap::new(
 /// The most times a slab is halved. A pair that meets has a slab that no
 /// halving parts, and is left at the first one this deep, so what it costs is
 /// this many slabs and their neighbours, and not all of them.
-// work-bound: cap — the slab parts nothing, and the pair is not shown apart
+// work-bound: cap — the pair is not shown apart, and is read as one that may meet
 const HALVINGS: Cap = Cap::new(
     &Counted {
         name: "halvings_across_an_elliptic_wall",
@@ -89,7 +89,7 @@ const HALVINGS: Cap = Cap::new(
 );
 
 /// The most slabs one pair is cut into along one axis.
-// work-bound: cap — the pair is not shown apart
+// work-bound: cap — the pair is not shown apart, and is read as one that may meet
 const SLABS: Cap = Cap::new(
     &Counted {
         name: "slabs_across_an_elliptic_wall",
@@ -115,7 +115,7 @@ impl<T: Decide> Reader<T> {
     fn new(band: Band) -> Self {
         Self {
             band,
-            pads: pads(band),
+            pads: swept(band).at::<T>(),
             wanting: Wanting::default(),
         }
     }
@@ -129,7 +129,7 @@ impl<T: Decide> Reader<T> {
     /// Whether `gap`, a length, is shown past both pads.
     fn clears(&mut self, gap: T) -> bool {
         let shown = self.read(EllipticGapRead::Gap, gap - self.pads);
-        if shown.shows_positive() {
+        if shown.prunes(SizedPass::Positive).is_some() {
             return true;
         }
         self.wanting.note(&shown);
@@ -142,7 +142,7 @@ impl<T: Decide> Reader<T> {
 struct Wall<T: geom_core::Real> {
     frame: Frame<T>,
     semi: (T, T),
-    chord: Option<Chord<T>>,
+    chord: Option<ChordSide<T>>,
 }
 
 /// What a search round the turn makes of one piece.
@@ -191,8 +191,7 @@ fn round_the_turn<P>(mut level: Vec<P>, mut read: impl FnMut(P) -> Piece<P>) -> 
 
 /// How far from `from` anything that `cover` holds is, at most.
 fn size_from<T: Decide>(cover: &Cover<T>, from: Point3<T>) -> T {
-    let (centre, radius) = cover.ball();
-    (centre - from).norm() + radius
+    cover.farthest_from(&Site::Point(from))
 }
 
 /// **The side of its chord that a face lies on**: every point `x` of the face
@@ -207,12 +206,12 @@ fn size_from<T: Decide>(cover: &Cover<T>, from: Point3<T>) -> T {
 /// `λ` times in the bound, so a partner that ends within the pads short of the
 /// plane would read as many times farther off than it is.
 #[derive(Clone, Copy)]
-struct Chord<T> {
+struct ChordSide<T> {
     m: Turned<T>,
     at: T,
 }
 
-impl<T: Decide> Chord<T> {
+impl<T: Decide> ChordSide<T> {
     /// The bound along `n` of a region whose support is `support`.
     fn past(self, n: Turned<T>, support: impl Fn(Turned<T>) -> T) -> T {
         // The first turns a direction that points back over the chord along
@@ -286,9 +285,9 @@ impl<T: Decide> Wall<T> {
             let size = (c.powi(2) + s.powi(2)).sqrt();
             // A rim that closes has no chord, and one whose ends are not shown
             // apart is read as if it did.
-            if !reader.read(EllipticGapRead::Chord, size).shows_positive() {
-                return None;
-            }
+            reader
+                .read(EllipticGapRead::Chord, size)
+                .prunes(SizedPass::Positive)?;
             let m = Turned(c / size, s / size);
             let run = face.cover.range_along(frame.origin(), m.dir(&frame));
             // The side that the face runs farther to from the chord. Either
@@ -297,7 +296,7 @@ impl<T: Decide> Wall<T> {
             let far = (run.1 - on) - (on - run.0);
             let sign = far.select_le_zero(-T::one(), T::one());
             let at = far.select_le_zero(-run.1, run.0) - reader.pads;
-            is_finite_length(at.abs()).then_some(Chord {
+            is_finite_length(at.abs()).then_some(ChordSide {
                 m: Turned(m.0 * sign, m.1 * sign),
                 at,
             })
@@ -312,7 +311,7 @@ impl<T: Decide> Wall<T> {
     /// direction meets the arc, and else the nearer of the chord's two ends.
     fn arc(&self, (e, f): (T, T)) -> T {
         let size = (e.powi(2) + f.powi(2)).sqrt();
-        let Some(Chord { m, at }) = self.chord else {
+        let Some(ChordSide { m, at }) = self.chord else {
             return size;
         };
         let (c, s) = (m.0 * self.semi.0, m.1 * self.semi.1);
@@ -364,7 +363,7 @@ impl<T: Decide> Wall<T> {
             // Along this one direction the wall falls short: no piece that
             // holds it is ever shown.
             let short = reader.read(EllipticGapRead::Gap, h - mid.1 - reader.pads);
-            if matches!(short.shows(), Some(Sign::Negative | Sign::Zero)) {
+            if short.prunes(SizedPass::NonPositive).is_some() {
                 return Piece::Ends;
             }
             let p = (a.powi(2) * mid.0.0 / h, b.powi(2) * mid.0.1 / h);
@@ -402,7 +401,8 @@ impl<T: Decide> Wall<T> {
             let none = reader.pads - gap - most * moved;
             if reader
                 .read(EllipticGapRead::NoneHere, none)
-                .shows_positive()
+                .prunes(SizedPass::Positive)
+                .is_some()
             {
                 Piece::Settled
             } else {
@@ -439,9 +439,7 @@ impl<T: Decide> Wall<T> {
         let rise = (rise_u.powi(2) + rise_v.powi(2)).sqrt();
         let most = (hi - lo) * T::from_f64(FACES_LONG / 2.0) * m.dot(axis).abs();
         let shown = reader.read(EllipticGapRead::Shorter, most - rise);
-        if !shown.shows_positive() {
-            return None;
-        }
+        shown.prunes(SizedPass::Positive)?;
         let gap = m.dot(origin - o) - height;
         let (centre, half) = geom_brep::oblique_section(&self.frame, self.semi, m, (origin, gap));
         Some(Rim { centre, half })
@@ -574,7 +572,7 @@ pub(super) fn apart_from_a_wall<T: Decide>(
         let sine = lines[0].1.cross(lines[1].1).norm();
         let size = size_from(&ra.cover, lines[0].0) + size_from(&rb.cover, lines[0].0);
         let parallel = reader.read(EllipticGapRead::SameLine, sine * size);
-        if !matches!(parallel.shows(), Some(Sign::Zero)) && in_slabs(slabs, lines[1], &mut reader) {
+        if parallel.prunes(SizedPass::Zero).is_none() && in_slabs(slabs, lines[1], &mut reader) {
             return true;
         }
     }

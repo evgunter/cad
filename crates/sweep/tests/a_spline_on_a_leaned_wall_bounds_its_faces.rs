@@ -122,7 +122,7 @@ fn split(v: Vec3<f64>) -> (Body<f64>, [FaceKey; 2]) {
             wrap: false,
             declared: None,
         },
-        carrier: Curve3::Nurbs(Arc::new(curve)),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(curve))),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -338,7 +338,7 @@ fn pin_with_a_spline_seam(v: Vec3<f64>, swing: f64, tol: Tol) -> AtRestBody<f64>
     let carrier = NurbsCurve3::new(knots, controls, w.to_vec()).unwrap();
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(surface),
-        carrier: Curve3::Nurbs(Arc::new(carrier)),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
         param_start: 0.0,
         param_end: 1.0,
     };

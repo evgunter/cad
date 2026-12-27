@@ -22,9 +22,7 @@ pub fn grafted_reverted_unrefused<T: geom_brep::ScalarLanes>(
     cavity: &Body<T>,
 ) -> Body<T> {
     let mut out = host.clone();
-    if let Err(e) =
-        crate::boolean::combine::graft_solids_disjoint(&mut out, &[solid], &cavity.reverted())
-    {
+    if let Err(e) = crate::graft::graft_solids_disjoint(&mut out, &[solid], &cavity.reverted()) {
         panic!("the graft refused: {e:?}");
     }
     out
@@ -42,11 +40,11 @@ pub enum GraftBridge {
 /// The bridge of every graft this thread ran since the last call,
 /// in call order, draining the record.
 pub fn take_graft_bridges() -> Vec<GraftBridge> {
-    crate::boolean::combine::take_bridges()
+    crate::graft::take_bridges()
         .into_iter()
         .map(|b| match b {
-            crate::boolean::combine::BridgeKind::Recertify => GraftBridge::Recertify,
-            crate::boolean::combine::BridgeKind::RemapKeys => GraftBridge::RemapKeys,
+            crate::graft::BridgeKind::Recertify => GraftBridge::Recertify,
+            crate::graft::BridgeKind::RemapKeys => GraftBridge::RemapKeys,
         })
         .collect()
 }
@@ -167,6 +165,20 @@ pub fn section_report(
         .into_iter()
         .map(|p| (p.a_face, p.b_face, format!("{:?}", p.verdict)))
         .collect())
+}
+
+/// The face pairs that a boolean of `a` and `b` reads for glue, for
+/// sections, for point touches and for nodes, in that order, each
+/// through its door's own search.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+// reads no bracket of its own
+pub fn doors_pairs<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+    a: &Body<T>,
+    b: &Body<T>,
+    band: geom_core::Band,
+) -> [Vec<(crate::FaceKey, crate::FaceKey)>; 4] {
+    let [a, b] = [a, b].map(|body| crate::face_boxes::Indexed::fresh(body, band));
+    super::glue::doors_pairs(&a, &b)
 }
 
 /// The no-crossings path's certificates on `a` × `b` — the sphere

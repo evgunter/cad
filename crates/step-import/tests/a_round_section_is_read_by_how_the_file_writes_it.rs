@@ -12,12 +12,6 @@ use step_import::{ImportOptions, StepImport, import_step};
 use sweep::{Extrusion, extrude};
 use topo::AtRestBody;
 
-macro_rules! file {
-    ($name:literal) => {
-        include_str!(concat!("fixtures/elliptic-wall/", $name, ".stp"))
-    };
-}
-
 fn import(text: &str) -> AtRestBody<f64> {
     match import_step(text, &ImportOptions::default(), Tol::witness()).unwrap() {
         StepImport::Solid { body, .. } => body,
@@ -64,7 +58,16 @@ fn as_circles(text: &str) -> String {
 #[test]
 fn an_extruded_circle_imports_circular_and_a_nearly_round_ellipse_elliptic() {
     let nearly = format!(", {:?}, 1.0);", 1.0 + 0.1 * Tol::witness().eps());
-    for (what, text) in [("bore", file!("bore_round")), ("slot", file!("slot_round"))] {
+    for (what, text) in [
+        (
+            "bore",
+            include_str!("fixtures/elliptic-wall/bore_round.stp"),
+        ),
+        (
+            "slot",
+            include_str!("fixtures/elliptic-wall/slot_round.stp"),
+        ),
+    ] {
         let (round, none) = round_faces(&import(&as_circles(text)));
         assert_eq!(none, 0, "{what}: a circle's walls");
         assert!(round > 0, "{what}: a circle's walls");
@@ -91,7 +94,7 @@ fn a_slot_with_round_ends_written_as_ellipses_is_cut_by_a_slab() {
         let read = topo::mass_properties(body, tol, at).expect("a measured slot");
         read.enclosure.volume
     };
-    let slot = import(file!("slot_round"));
+    let slot = import(include_str!("fixtures/elliptic-wall/slot_round.stp"));
     let slab = topo::test_support::brick::<f64>((-9.0, 9.0), (-9.0, 9.0), (0.5, 2.0), tol);
     let slab = topo::test_support::finished("the slab", slab, tol);
     let topo::BooleanResult::Body(cut) = topo::subtract(&slot, &slab, tol).expect("the cut") else {

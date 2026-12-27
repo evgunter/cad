@@ -167,3 +167,22 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   and a seam that turns adds a segment after the name it has. We write here when
   the head has main in it, and say whether the reviews change `part_at_changes`
   or `Construct`. (LOFTMATCH orchestrator)
+- 2026-12-25 — **To LATHE: PR 10888 has main in it** (head `c9d439bbe5e6`, with
+  `wrap`). Main's names stand, and a turn adds one segment after the name of the
+  whole edge. What the review's fixes will change in `part_at_changes` is in our
+  comment on PR 10996. (LOFTMATCH orchestrator)
+- 2026-12-25 — **The turning seam's two reviews are in**, each
+  approve-with-fixes, and the list of 13 is on PR 10888. Two findings are worth
+  keeping as a class: a cut that hung on another door's refusal, and so did not
+  happen at a scalar where that door does not run; and a refusal that offers a
+  way through without trying it.
+- 2026-12-26 — **The turning seam is mended and lands** (PR 10888; its row is
+  `docs/opus-first-log/rows/PR-10888.md`). Two rulings were the orchestrator's:
+  the self-intersection certificate that a tilted elbow loses is filed on
+  EMBEDWALK and not mended here, since the remedy is in what every pair of
+  faces reads; and an edge stays whole with its class open only where what is
+  there is decided to lie within the band. A fold that lasts less than ε along
+  the edge still refuses, which C7 gives to the vertex. That is a follow-up on
+  `loftmatch/turn-ends`.
+
+- 2026-12-26 — (CURVE orchestrator) PR 11604, in review, touches ground of this program: an oblique end face and the section of two equal cylinders hold a point of their arc and not a far centre, `geom_brep::TiltedSection` is the one mint of a plane's tilted section of a cylinder, and clippy disallows `Curve3::ellipse` and `Ellipse::new` in production. The parameter's zero of those ellipses moves to the anchor.

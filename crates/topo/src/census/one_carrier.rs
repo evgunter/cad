@@ -12,23 +12,36 @@
 //!   its projection to the other's carrier, so this is loose by how far the
 //!   two carriers lie apart, which is within the band's zero.
 //! - *They are apart* where a direction parts them
-//!   ([`crate::separating::apart`], [`super::faces_apart`]), or where no edge
-//!   of one meets an edge of the other and each loop of either has a vertex
-//!   placed outside the other. Then no point is common to the two. Each loop
-//!   is connected and misses the other face's boundary, so it lies wholly
-//!   outside the other face. Were the common part not empty, it would be
-//!   closed, and it would have a boundary point on the carrier, since each
-//!   face has a boundary; that point is on one face's boundary and in the
-//!   other face, which no loop is. (`super::in_plane` parts two faces on one
-//!   plane by this argument too. It reads each edge pair by directions, and
-//!   all of them in one reading; here each pair is an attempt of its own,
-//!   which can also answer that the two meet.)
+//!   ([`crate::separating::apart`], [`super::faces_apart`]), or, on a carrier
+//!   that does not cross itself, where no edge of one meets an edge of the
+//!   other and each loop of either has a vertex placed outside the other.
+//!   Then no point is common to the two. Each loop is connected and misses
+//!   the other face's boundary, so it lies wholly outside the other face.
+//!   Were the common part not empty, it would be closed, and it would have a
+//!   boundary point on the carrier, since each face has a boundary; that
+//!   point is on one face's boundary and in the other face, which no loop
+//!   is. (`super::in_plane` parts two faces on one plane by this argument
+//!   too. It reads each edge pair by directions, and all of them in one
+//!   reading; here each pair is an attempt of its own, which can also answer
+//!   that the two meet.)
+//!
+//! **A spline carrier may cross itself**, and there a loop of one face can
+//! run through the inside of the other and meet no edge of it, so the
+//! boundaries part no two spline faces ([`may_cross_itself`]). *Not yet*: two
+//! of them that no direction parts are left undecided.
+//!
+//! **Two faces on two carriers that touch along a curve** are asked by
+//! another reading ([`stand_along`]), since the argument by the boundaries
+//! needs one surface: a point of the curve that both faces hold shows that
+//! they meet, and a direction that parts them that they do not.
 //!
 //! Each reading is the band's: a gap within its zero is a touch, and a gap
 //! that no reading decides leaves the question undecided, and on the record
 //! as undecided, whether it stopped on a margin or on a limit.
 
-use geom_core::k_stats::{AttemptEnd, Earlier, Ended, read_in_turn_after, step};
+use core::iter::once;
+
+use geom_core::k_stats::{AttemptEnd, Earlier, Ended, read_in_turn_after, rests_undecided, step};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Sign};
 
 use crate::body::Body;
@@ -41,15 +54,19 @@ use crate::separating::{Item, apart};
 use super::curved::{EdgeSpan, MeetingAsked, edge_span, meet_unlogged};
 
 geom_core::decisions! {
-    /// How two faces on one carrier stand to each other.
+    /// How two faces on one carrier, or on two that touch along a curve,
+    /// stand to each other.
     pub enum OneCarrierRead {
         /// The two faces are apart: Positive where they are, Zero where they
         /// meet.
         Apart,
+        /// The same of two faces whose carriers touch along a curve.
+        ApartAlong,
     }
 }
 
-/// How two faces on one carrier stand to each other.
+/// How two faces on one carrier, or on two that touch along a curve, stand to
+/// each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stand {
     /// They share a point.
@@ -97,7 +114,8 @@ enum Probe {
     Vertex { of: usize, r#loop: usize, at: usize },
     /// An edge of each, by their places in each side's spans.
     Edges(usize, usize),
-    /// No edge pair meets, and every loop has a vertex outside.
+    /// No edge pair meets, and every loop has a vertex outside, on a carrier
+    /// that does not cross itself.
     Boundaries,
     /// Every reading the census parts a face pair by. It reads the loops
     /// again, with each edge pair parted by the two edges' covers, so it can
@@ -164,7 +182,11 @@ fn parted_by_boundaries(loops: [usize; 2], earlier: &Earlier<'_, Report>) -> boo
 /// one is for a question whose caller then refuses. Here the pair is glued
 /// all the same, so a witness and a leaf that both said "unanswered" would
 /// hold one record, and the leaf would certify over a member whose boxes miss.
-fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report> {
+fn stopped_on_a_limit(
+    asked: OneCarrierRead,
+    earlier: &Earlier<'_, Report>,
+    band: Band,
+) -> Ended<Report> {
     let stopped = earlier.any(|end, _| *end == AttemptEnd::Unsettled);
     if !stopped || earlier.any(|end, _| matches!(end, AttemptEnd::Undecided(_))) {
         return clear(Report::Nothing);
@@ -173,10 +195,53 @@ fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report
         ending: AttemptEnd::Undecided(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
+            predicate: asked.erased(),
             terminal_sliver: false,
         }),
         report: Report::Nothing,
+    }
+}
+
+/// **Whether a carrier of this kind may pass through one point of space at
+/// two of its chart's.** A spline may. Each other kind is stored so that it
+/// does not: a torus is a ring ([`geom::Surface::Torus`]), and a spindle one
+/// sheet, cut where the torus would cross itself
+/// ([`geom::Surface::Spindle`]). A cone's two nappes, and a horn's two ends,
+/// meet at the apex alone. A face that holds it has it as a vertex
+/// ([`crate::ValidationError::ChartSingularityNotAVertex`]), so the readings
+/// of vertices and edges reach it.
+fn may_cross_itself(kind: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
+    match kind {
+        Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle => false,
+        Nurbs | Approx => true,
+    }
+}
+
+/// Whether a direction parts the two faces ([`super::faces_parted`]). A reading
+/// that was refused on the way leaves the question undecided: it says nothing of
+/// them, where directions that part nothing were all read.
+fn parted_by_a_direction<T: geom_brep::ScalarLanes>(
+    x: (&Body<T>, FaceKey),
+    y: (&Body<T>, FaceKey),
+    band: Band,
+) -> Result<Sign, Ended<Report>> {
+    match super::faces_parted(x, y, &[], sweep_pad(band), band) {
+        Some(true) => Ok(Sign::Positive),
+        Some(false) => Err(clear(Report::Nothing)),
+        None => Err(open(Report::Nothing)),
+    }
+}
+
+/// How the two faces stand, by what the door read of their being apart.
+fn stood<E>(read: Result<Result<Sign, E>, core::convert::Infallible>) -> Stand {
+    match read {
+        Ok(Ok(Sign::Positive)) => Stand::Parted,
+        Ok(Ok(Sign::Zero | Sign::Negative)) => Stand::Meet,
+        Ok(Err(_)) => Stand::Unread,
+        Err(never) => match never {},
     }
 }
 
@@ -215,10 +280,15 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
     let count = |side: usize| bounds[side].iter().map(|l| l.edges.len()).sum::<usize>();
     let (of_a, of_b) = (count(0), count(1));
     let edges = (0..of_a).flat_map(|i| (0..of_b).map(move |j| Probe::Edges(i, j)));
+    // A face whose carrier does not read is taken for one that may.
+    let embedded = (sides.iter()).all(|&(body, face)| {
+        crate::readback::face_carrier_kind(body, face).is_ok_and(|kind| !may_cross_itself(kind))
+    });
     let readings = core::iter::once(Probe::Axis)
         .chain(vertices)
         .chain(edges)
-        .chain([Probe::Boundaries, Probe::Directions, Probe::Limit]);
+        .chain(embedded.then_some(Probe::Boundaries))
+        .chain([Probe::Directions, Probe::Limit]);
     let pad = sweep_pad(band);
     let read = read_in_turn_after(OneCarrierRead::Apart, readings, |reading, earlier| {
         Ok::<_, core::convert::Infallible>(match reading {
@@ -268,22 +338,90 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                     Err(clear(Report::Nothing))
                 }
             }
-            Probe::Directions => {
-                if super::faces_apart((a, fa), (b, fb), &[], pad, band) {
-                    Ok(Sign::Positive)
-                } else {
-                    Err(clear(Report::Nothing))
-                }
-            }
-            Probe::Limit => Err(stopped_on_a_limit(&earlier, band)),
+            Probe::Directions => parted_by_a_direction((a, fa), (b, fb), band),
+            Probe::Limit => Err(stopped_on_a_limit(OneCarrierRead::Apart, &earlier, band)),
         })
     });
-    match read {
-        Ok(Ok(Sign::Positive)) => Stand::Parted,
-        Ok(Ok(Sign::Zero | Sign::Negative)) => Stand::Meet,
-        Ok(Err(_)) => Stand::Unread,
-        Err(never) => match never {},
+    stood(read)
+}
+
+/// The points of a curve's stretch that [`stand_along`] places in both faces,
+/// in quarters of it: its middle, and then halfway to each end and the ends.
+/// A circle's stretch is its whole turn, whose two ends are one point.
+// work-bound: unspendable — one point of a stretch, by its place
+const MIDDLE: u32 = 2;
+// work-bound: cap — no point asked is in both and no direction parts the faces, so the pair is unread and stays glued
+const OTHER_POINTS: [u32; 4] = [1, 3, 0, 4];
+
+/// **Whether the faces `fa` and `fb` meet, whose carriers touch along
+/// `curve`**, over the stretch `(t0, t1)` of it: of a line, where both faces'
+/// extents along it meet, and of a circle its whole turn, round which no extent
+/// is read. One question, read in turn and recorded once.
+///
+/// - *They meet* where one point of the stretch is placed in both, or on the
+///   boundary ([`placement_unheld`]).
+/// - *They are apart* where a direction parts them ([`super::faces_parted`]).
+///
+/// Each is a proof by itself, and the door drops an attempt that a later one
+/// answers past, so the order is a price and nothing else. The middle comes
+/// first, which most faces that meet both hold. The directions come next: they
+/// cost less than a point does, and where the two extents meet at one point
+/// every point asked is that one.
+///
+/// *Not yet*: two faces that no direction parts, and that hold none of the
+/// points asked, are left unread, though the whole stretch may lie off one of
+/// them, or on both between two of the points
+/// (`work/boxfinish/two-tangent-faces-that-no-direction-parts-are-glued-though-the-touch-lies-on-neither.md`).
+pub(crate) fn stand_along<T: geom_brep::ScalarLanes>(
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    curve: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> Stand {
+    enum Along {
+        Station(u32),
+        Directions,
+        Limit,
     }
+    let asked = OneCarrierRead::ApartAlong;
+    let points = match curve.kind() {
+        geom::CurveKind::Circle => OTHER_POINTS.len() - 1,
+        _ => OTHER_POINTS.len(),
+    };
+    let readings = once(Along::Station(MIDDLE))
+        .chain(once(Along::Directions))
+        .chain((OTHER_POINTS.into_iter().take(points)).map(Along::Station))
+        .chain(once(Along::Limit));
+    let read = read_in_turn_after(asked, readings, |reading, earlier| {
+        Ok::<_, core::convert::Infallible>(match reading {
+            Along::Station(quarter) => {
+                let p = curve.eval(T::station(t0, t1, quarter, 4_u32));
+                let placed = || {
+                    [(a, fa), (b, fb)].map(|(body, face)| {
+                        match placement_unheld(body, face, p, band) {
+                            Ok((CurvedPlacement::Trim(held), ..)) => held,
+                            Ok((CurvedPlacement::OffCarrier, ..)) | Err(_) => None,
+                        }
+                    })
+                };
+                // A placement may answer and leave a reading of its own open,
+                // and a member may then read it otherwise: such a point answers
+                // nothing, and the next is asked. In the drawn rows below no
+                // point that both faces place leaves one.
+                match rests_undecided(placed) {
+                    (at, false) if at.contains(&Some(FaceContainment::Out)) => {
+                        Err(clear(Report::Nothing))
+                    }
+                    ([Some(_), Some(_)], false) => Ok(Sign::Zero),
+                    _ => Err(open(Report::Nothing)),
+                }
+            }
+            Along::Directions => parted_by_a_direction((a, fa), (b, fb), band),
+            Along::Limit => Err(stopped_on_a_limit(asked, &earlier, band)),
+        })
+    });
+    stood(read)
 }
 
 #[cfg(test)]
@@ -376,7 +514,9 @@ mod rows {
     /// and one whose readings all decided says nothing.
     #[test]
     fn a_question_that_stops_on_a_limit_is_undecided_on_the_record() {
-        let limit = |earlier: &super::Earlier<'_, Report>| Err(stopped_on_a_limit(earlier, band()));
+        let limit = |earlier: &super::Earlier<'_, Report>| {
+            Err(stopped_on_a_limit(OneCarrierRead::Apart, earlier, band()))
+        };
         let (read, escalations) = asked([(open(Report::Edges), false)], limit);
         let Err(Unanswered::Escalated { escalation, .. }) = read else {
             panic!("a limit is undecided: {escalations} escalations");
@@ -392,5 +532,214 @@ mod rows {
         let (read, escalations) = asked([(clear(Report::Nothing), false)], limit);
         assert!(matches!(read, Err(Unanswered::Unrecorded { .. })));
         assert_eq!(escalations, 0);
+    }
+
+    /// The sheet over the polyline (−1, −1), (1, 1), (1, −1), (−1, 1), the
+    /// unit of height along `v`: its first and last sides cross each other
+    /// along the line over the origin.
+    fn crossing_itself() -> geom::NurbsSurface<f64> {
+        use geom_core::{Point3, spline::KnotVector};
+        let control = [(-1.0, -1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, y)| [Point3::new(x, y, 0.0), Point3::new(x, y, 1.0)])
+            .collect();
+        geom::NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            vec![1.0; 8],
+        )
+        .unwrap()
+    }
+
+    /// The face of `chart` over the rectangle `u` by `v`.
+    fn over(
+        chart: &geom::NurbsSurface<f64>,
+        (u0, u1): (f64, f64),
+        (v0, v1): (f64, f64),
+    ) -> (crate::Body<f64>, crate::FaceKey) {
+        let corners = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)];
+        crate::spline_region::rows::sheet(chart, &corners)
+    }
+
+    /// **Two faces far apart in the chart of a carrier that crosses itself
+    /// are not shown apart by their boundaries.** They cross in the open
+    /// inside of each: no edge of one meets an edge of the other, and every
+    /// vertex of either is placed outside the other.
+    #[test]
+    fn a_carrier_that_crosses_itself_parts_no_two_faces_that_cross() {
+        let chart = crossing_itself();
+        let (a, fa) = over(&chart, (0.25, 0.75), (0.25, 0.6));
+        let (b, fb) = over(&chart, (2.25, 2.75), (0.4, 0.75));
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
+            assert_eq!(super::stand(x, y, band), super::Stand::Unread);
+        }
+    }
+
+    /// A wall of the unit cylinder over azimuth `us` and height `vs`, and a
+    /// block standing off x = 1 whose face there is `outline`, in (y, z).
+    fn wall_and_flat<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        (us, vs): ((f64, f64), (f64, f64)),
+        outline: &[(f64, f64)],
+        by: (T, T),
+    ) -> [(crate::Body<T>, crate::FaceKey); 2] {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z, set_sheet_sense};
+        let tol = geom_core::Tol::witness();
+        let mut wall = crate::Body::<T>::new();
+        let face = cyl_wall_sheet(&mut wall, CylFrame::canonical(1.0), us, vs, tol);
+        set_sheet_sense(&mut wall, face, geom_brep::FaceSense::ALONG, tol);
+        let flat = prism_z::<T>(outline, 1.0, 2.0, tol);
+        let at = geom_core::Point3::new(T::zero(), by.0, by.1);
+        let laid = geom_core::RigidMotion::axes_yz(at);
+        let block = crate::transform_rigid(&flat.body, &laid).unwrap();
+        [(wall, face), (block, flat.bottom_face)]
+    }
+
+    /// **Whether a wall and a flat that touch along x = 1, y = 0 meet, a box
+    /// against its members**, the flat's end moved about the band's edges across
+    /// the line and along it. Each answer at a member is held to the shape's own.
+    #[test]
+    fn a_wall_and_a_flat_stand_alike_over_a_box_and_at_its_members() {
+        use geom_core::test_support::members::{Draw, Tally, band as of, off, trial};
+        use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let mut draw = Draw(11907);
+        let mut tally = Tally::default();
+        let bad = core::cell::RefCell::new(Vec::new());
+        for _ in 0..80 {
+            let us = draw.pick(&[
+                (0.0, 1.5),
+                (-1.5, 0.0),
+                (-0.8, 0.9),
+                (0.4, 1.5),
+                (0.01, 1.0),
+            ]);
+            let vs = draw.pick(&[(0.0, 1.0), (0.0, 1.0), (0.4, 0.45)]);
+            // Each ends at y = 0 or at z = 1 or runs past it.
+            let outline: &[(f64, f64)] = match draw.pick(&[0, 1, 2, 3, 4, 5, 6]) {
+                0 => &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+                1 => &[(-1.0, 1.0), (1.0, 1.0), (1.0, 2.0), (-1.0, 2.0)],
+                2 => &[(0.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)],
+                // A wedge with a corner on the line, between two stations.
+                3 => &[(0.0, 0.35), (1.0, 0.0), (1.0, 1.0)],
+                // A tab over the line between two stations.
+                4 => &[
+                    (0.5, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.5, 1.0),
+                    (0.5, 0.4),
+                    (-0.5, 0.4),
+                    (-0.5, 0.3),
+                    (0.5, 0.3),
+                ],
+                // The line runs in a slot, off both arms.
+                5 => &[
+                    (-1.0, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.3, 1.0),
+                    (0.3, 0.01),
+                    (-0.3, 0.01),
+                    (-0.3, 1.0),
+                    (-1.0, 1.0),
+                ],
+                _ => &[(-0.5, 0.0), (0.0, 0.5), (-0.5, 1.0)],
+            };
+            let by = [draw.moved(0.0, tol), draw.moved(0.0, tol)];
+            let half = draw.half(tol).min(1e-3);
+            macro_rules! read {
+                ($p:expr, $t:ty) => {{
+                    let k = <$t>::from_f64;
+                    let (dy, dz) = (off($p, by[0]), off($p, by[1]));
+                    let [a, b] = wall_and_flat::<$t>((us, vs), outline, (dy, dz));
+                    let lo = outline.iter().map(|q| q.1).fold(f64::MAX, f64::min);
+                    let hi = outline.iter().map(|q| q.1).fold(f64::MIN, f64::max);
+                    let stretch = ((k(lo) + dz).max(k(vs.0)), (k(hi) + dz).min(k(vs.1)));
+                    let curve = geom::Curve3::line(
+                        Point3::new(k(1.0), k(0.0), k(0.0)),
+                        geom_core::UnitVec3::along(Vec3::unit_z()),
+                    );
+                    Some(super::stand_along(
+                        (&a.0, a.1),
+                        (&b.0, b.1),
+                        &curve,
+                        stretch,
+                        of(tol),
+                    ))
+                }};
+            }
+            // How near the line's part in the wall comes to the outline, sampled.
+            let truth = |p: f64| {
+                let (dy, dz) = (off(p, by[0]), off(p, by[1]));
+                let out = (us.0.max(0.0)).max(-us.1.min(0.0)) > 0.0;
+                let holds = |y: f64, z: f64| {
+                    let mut n = false;
+                    for (k, a) in outline.iter().enumerate() {
+                        let b = outline[(k + 1) % outline.len()];
+                        if (a.1 > z) != (b.1 > z) && y < a.0 + (z - a.1) / (b.1 - a.1) * (b.0 - a.0)
+                        {
+                            n = !n;
+                        }
+                    }
+                    n
+                };
+                let (mut deep, mut near) = (false, false);
+                for i in 0..=2000 {
+                    let z = vs.0 + (vs.1 - vs.0) * f64::from(i) / 2000.0 - dz;
+                    let g = 40.0 * eps;
+                    let at = [(0.0, 0.0), (g, 0.0), (-g, 0.0), (0.0, g), (0.0, -g)]
+                        .map(|(a, b)| holds(a - dy, z + b));
+                    deep |= !out && at.iter().all(|&x| x) && i > 0 && i < 2000;
+                    near |= !out && at.iter().any(|&x| x);
+                }
+                (deep, near)
+            };
+            let seen = |p: f64| {
+                let got = read!(p, f64);
+                let (deep, near) = truth(p);
+                let wrong = match got {
+                    Some(super::Stand::Parted) => deep,
+                    // A meeting beside the line, within the band of it, is none here.
+                    Some(super::Stand::Meet) => !near,
+                    _ => false,
+                };
+                if wrong {
+                    bad.borrow_mut()
+                        .push(format!("{us:?} {vs:?} {outline:?} {by:?} {p:e} {got:?}"));
+                }
+                got
+            };
+            let what = || format!("{us:?} {vs:?} {outline:?} {by:?} ±{half:e}");
+            trial(&mut tally, (half, tol), |p| read!(p, Interval), seen, what);
+        }
+        let bad = bad.into_inner();
+        assert!(bad.is_empty(), "against the shape: {bad:#?}");
+        tally.holds("stand_along", 60);
+    }
+
+    /// **A pair that no point asked shows to meet, and no direction parts, is
+    /// unread**: a tab of the flat holds the line between two of the points.
+    #[test]
+    fn a_flat_that_holds_the_line_between_two_points_is_unread() {
+        let tab = [
+            (0.5, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.5, 1.0),
+            (0.5, 0.4),
+            (-0.5, 0.4),
+            (-0.5, 0.3),
+            (0.5, 0.3),
+        ];
+        let [a, b] = wall_and_flat::<f64>(((-0.8, 0.9), (0.0, 1.0)), &tab, (0.0, 0.0));
+        let line = geom::Curve3::line(
+            geom_core::Point3::new(1.0, 0.0, 0.0),
+            geom_core::UnitVec3::along(geom_core::Vec3::unit_z()),
+        );
+        let stand = super::stand_along((&a.0, a.1), (&b.0, b.1), &line, (0.0, 1.0), band());
+        assert_eq!(stand, super::Stand::Unread);
     }
 }

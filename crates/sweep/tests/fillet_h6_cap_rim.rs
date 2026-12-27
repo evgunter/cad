@@ -358,7 +358,7 @@ fn the_height_gate_refuses_before_the_arm() {
             matches!(
                 &err,
                 ExtrudeError::ExtrusionEscalated { source }
-                    if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.erased())
+                    if source.predicate == sweep::ExtrusionRead::NormalComponent.erased()
             ),
             "expected the normal-component escalation, got {err:?}",
         );

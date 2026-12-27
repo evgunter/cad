@@ -5,15 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Point3, Tol};
+use geom_core::{Band, Point3, Tol, Vec3};
 use step_import::{ImportOptions, StepImport, StepImportError, import_step};
-use topo::{AtRestBody, Body, Built, Cell, FaceKey, ValidationError};
-
-macro_rules! file {
-    ($name:literal) => {
-        include_str!(concat!("fixtures/elliptic-wall/", $name, ".stp"))
-    };
-}
+use sweep::test_support::brick;
+use topo::test_support::stands_as_recorded;
+use topo::{AtRestBody, Body, Built, Cell, EdgeKey, FaceKey, ValidationError};
 
 fn import(text: &str) -> Result<AtRestBody<f64>, StepImportError> {
     match import_step(text, &ImportOptions::default(), Tol::witness())? {
@@ -51,8 +47,14 @@ fn assert_walls(what: &str, body: &Body<f64>, round: bool) {
 #[test]
 fn a_void_pinched_on_its_blocks_side_is_refused() {
     for (what, text) in [
-        ("round", file!("void_tangent_round")),
-        ("oval", file!("void_tangent_oval")),
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/void_tangent_round.stp"),
+        ),
+        (
+            "oval",
+            include_str!("fixtures/elliptic-wall/void_tangent_oval.stp"),
+        ),
     ] {
         match import(text) {
             Ok(_) => panic!("{what}: a pinched body imports as valid"),
@@ -78,8 +80,14 @@ fn void_at(text: &str, y: f64) -> String {
 fn a_void_a_hair_short_of_its_blocks_side_is_undecided() {
     let eps = Tol::witness().eps();
     for (what, text) in [
-        ("round", file!("void_tangent_round")),
-        ("oval", file!("void_tangent_oval")),
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/void_tangent_round.stp"),
+        ),
+        (
+            "oval",
+            include_str!("fixtures/elliptic-wall/void_tangent_oval.stp"),
+        ),
     ] {
         assert!(
             import(&void_at(text, 2.0 - 3.0 * eps)).is_err(),
@@ -101,29 +109,29 @@ fn a_plug_through_the_far_side_of_its_bore_is_an_overlap() {
     for (what, bore, plug, x, overlaps) in [
         (
             "round, flush",
-            file!("bore_round"),
-            file!("plug_flush_round"),
+            include_str!("fixtures/elliptic-wall/bore_round.stp"),
+            include_str!("fixtures/elliptic-wall/plug_flush_round.stp"),
             0.6,
             false,
         ),
         (
             "round, past",
-            file!("bore_round"),
-            file!("plug_past_round"),
+            include_str!("fixtures/elliptic-wall/bore_round.stp"),
+            include_str!("fixtures/elliptic-wall/plug_past_round.stp"),
             0.6,
             true,
         ),
         (
             "oval, flush",
-            file!("bore_oval"),
-            file!("plug_flush_oval"),
+            include_str!("fixtures/elliptic-wall/bore_oval.stp"),
+            include_str!("fixtures/elliptic-wall/plug_flush_oval.stp"),
             0.75,
             false,
         ),
         (
             "oval, past",
-            file!("bore_oval"),
-            file!("plug_past_oval"),
+            include_str!("fixtures/elliptic-wall/bore_oval.stp"),
+            include_str!("fixtures/elliptic-wall/plug_past_oval.stp"),
             0.75,
             true,
         ),
@@ -190,26 +198,70 @@ fn plugged(bore: &str, plug: &str, x: f64) -> Vec<ValidationError> {
 /// imports as the same body.
 #[test]
 fn a_slot_with_oval_ends_imports_and_round_trips() {
+    round_trips([
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/slot_round.stp"),
+        ),
+        ("oval", include_str!("fixtures/elliptic-wall/slot_oval.stp")),
+    ]);
+}
+
+/// **Two arcs that bend opposite ways join smoothly at import**, each a
+/// half ellipse as each a half circle: a bar bent to an S, its edges along
+/// the joint the line the two walls touch along.
+#[test]
+fn a_bar_bent_to_an_s_of_oval_arcs_imports_and_round_trips() {
+    round_trips([
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/s_curve_round.stp"),
+        ),
+        (
+            "oval",
+            include_str!("fixtures/elliptic-wall/s_curve_oval.stp"),
+        ),
+    ]);
+}
+
+/// **And two that bend the same way**: an oval of four arcs, each touching
+/// the next from inside.
+#[test]
+fn an_oval_of_four_arcs_imports_and_round_trips() {
+    round_trips([
+        (
+            "round",
+            include_str!("fixtures/elliptic-wall/four_arcs_round.stp"),
+        ),
+        (
+            "oval",
+            include_str!("fixtures/elliptic-wall/four_arcs_oval.stp"),
+        ),
+    ]);
+}
+
+/// Each body imports, and its own export imports as the same body.
+fn round_trips(bodies: [(&str, &str); 2]) {
     let tol = Tol::witness();
-    let volume = |body: &AtRestBody<f64>| {
+    let volume = |of: &AtRestBody<f64>| {
         let at = topo::test_support::pinned_resolution(tol);
-        let read = topo::mass_properties(body, tol, at).expect("a measured slot");
+        let read = topo::mass_properties(of, tol, at).expect("a measured body");
         read.enclosure.volume
     };
-    for (what, text) in [("round", file!("slot_round")), ("oval", file!("slot_oval"))] {
-        let slot = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
-        assert_walls(what, &slot, what == "round");
-        let written = step_export::step_string(&slot, &step_export::StepOptions::default(), tol)
+    for (what, text) in bodies {
+        let body = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_walls(what, &body, what == "round");
+        let written = step_export::step_string(&body, &step_export::StepOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{what}: exports: {e}"));
         let back = import(&written).unwrap_or_else(|e| panic!("{what}: comes back: {e}"));
-        let kinds = |body: &AtRestBody<f64>| {
-            let kind = |(_, f): (_, &topo::Face)| body.get_surface(f.surface).unwrap().kind();
-            let mut kinds: Vec<_> = body.faces().map(kind).collect();
+        let kinds = |of: &AtRestBody<f64>| {
+            let kind = |(_, f): (_, &topo::Face)| of.get_surface(f.surface).unwrap().kind();
+            let mut kinds: Vec<_> = of.faces().map(kind).collect();
             kinds.sort_by_key(|k| k.name());
             kinds
         };
-        assert_eq!(kinds(&back), kinds(&slot), "{what}");
-        let (one, two) = (volume(&slot), volume(&back));
+        assert_eq!(kinds(&back), kinds(&body), "{what}");
+        let (one, two) = (volume(&body), volume(&back));
         assert!(
             (one / two - 1.0).abs() < 1e-12,
             "{what}: {one} against {two}"
@@ -232,7 +284,7 @@ fn leaned_post(over: f64, eps: f64) -> String {
     let short = [0, 1, 2].map(|i| c * q[i] - s * p[i]);
     let (major, minor) = (dot(long, long).sqrt(), dot(short, short).sqrt());
     let [x, y, z] = long.map(|v| v / major);
-    let mut text = file!("leaned_cap_round").to_owned();
+    let mut text = include_str!("fixtures/elliptic-wall/leaned_cap_round.stp").to_owned();
     for (from, to) in [
         (
             "(1.0, 0.0, 0.0));\n#2 ",
@@ -293,6 +345,249 @@ fn a_post_imports_under_a_leaned_cap_from_round_to_far_from_it() {
     ]);
 }
 
+/// **An oval post stands on a plate as its round twin does**: on its seat
+/// where the seat is on record, and beside a plate only clear of it. Where
+/// the plate touches it along a ruling between its two rims, the rims on
+/// record do not answer for the ruling.
+///
+/// Mutants: the oval wall not read, its ruling between two touches not asked
+/// for.
+#[test]
+fn an_oval_post_stands_on_a_plate_as_a_round_one_does() {
+    let tol = Tol::witness();
+    let far = (-9.0, 9.0);
+    // Both posts reach `y = -1`, off their seams.
+    for over in [0.0, 1.0] {
+        let post = import(&leaned_post(over, tol.eps())).expect("a post");
+        let walls: Vec<FaceKey> = post
+            .faces()
+            .filter(|(_, f)| {
+                post.get_surface(f.surface).unwrap().kind() != geom::SurfaceKind::Plane
+            })
+            .map(|(f, _)| f)
+            .collect();
+        assert!(!walls.is_empty(), "the premise");
+        let rims = |wall: FaceKey, low: &dyn Fn(Point3<f64>) -> bool| -> Vec<EdgeKey> {
+            let of = |&(e, _): &(EdgeKey, _)| {
+                let (a, b) = topo::readback::edge_sides(&post, e).unwrap().faces();
+                let curve = post.edge(e).unwrap().certified().unwrap();
+                let (t0, t1) = curve.params();
+                let touches = (0..=64)
+                    .any(|k| low(curve.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0)));
+                (a == wall || b == wall) && curve.carrier().conic().is_some() && touches
+            };
+            post.edges().filter(of).map(|(e, _)| e).collect()
+        };
+        let stands = |wall, plate: &Body<f64>, up: Vec3<f64>, seats: &[_], edges: &[_]| {
+            let top = plate
+                .faces()
+                .map(|(f, _)| f)
+                .find(|&f| topo::readback::face_pose(plate, f).unwrap().axis.dot(up) > 0.9)
+                .expect("a top");
+            stands_as_recorded((&post, wall), (plate, top), (&[], seats, edges), tol)
+        };
+        let under = brick(far, far, (-1.0, 0.0), tol);
+        let beside = |y: f64| brick(far, (-9.0, y), far, tol);
+        let mut touched = 0;
+        for &wall in &walls {
+            let seat = rims(wall, &|p| p.z.abs() < 1e-9);
+            assert!(
+                stands(wall, &under, Vec3::unit_z(), &seat, &[]),
+                "{over}: its seat"
+            );
+            assert!(
+                !stands(wall, &under, Vec3::unit_z(), &[], &[]),
+                "{over}: no seat"
+            );
+            assert!(
+                stands(wall, &beside(-1.1), Vec3::unit_y(), &[], &[]),
+                "{over}: clear"
+            );
+            let reaches = rims(wall, &|p| p.y < -0.99);
+            if reaches.is_empty() {
+                continue;
+            }
+            touched += 1;
+            for y in [-1.0, -0.9] {
+                assert!(
+                    !stands(wall, &beside(y), Vec3::unit_y(), &[], &reaches),
+                    "{over}: a plate at {y}"
+                );
+            }
+        }
+        assert_eq!(touched, 1, "{over}: one wall reaches the plate");
+    }
+}
+
+/// A shaft along `z` with semi-axes 10 and `b` mm, its wall in two bands
+/// that meet at `z = 20`, the upper one's seam at anomaly `seam` from the
+/// lower's. The wall is swept from its section drawn at `z = drawn`.
+fn banded(b: f64, seam: f64, drawn: f64) -> String {
+    let mut t = crate::common::step_text::Text::default();
+    let (up, x) = ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let at = |u: f64, z: f64| [10.0 * u.cos(), b * u.sin(), z];
+    let mut section = |z: f64| {
+        let frame = t.frame([0.0, 0.0, z], up, x);
+        t.add(format!("ELLIPSE('',#{frame},10.,{b:?})"))
+    };
+    let [low, middle, high, swept] = [0.0, 20.0, 40.0, drawn].map(&mut section);
+    let along = t.dir(up);
+    let along = t.add(format!("VECTOR('',#{along},1.)"));
+    let wall = t.add(format!("SURFACE_OF_LINEAR_EXTRUSION('',#{swept},#{along})"));
+    let [v0, v1, v2, v3] =
+        [(0.0, 0.0), (0.0, 20.0), (seam, 20.0), (seam, 40.0)].map(|(u, z)| t.vertex(at(u, z)));
+    let (foot, top) = (t.edge(v0, v0, low), t.edge(v3, v3, high));
+    let (first, second) = (t.edge(v1, v2, middle), t.edge(v2, v1, middle));
+    let mut ruling = |a, b, u: f64, z: f64| {
+        let line = t.line(at(u, z), up);
+        t.edge(a, b, line)
+    };
+    let (lower, upper) = (ruling(v0, v1, 0.0, 0.0), ruling(v2, v3, seam, 20.0));
+    let mut plane = |z: f64| {
+        let frame = t.frame([0.0, 0.0, z], up, x);
+        t.add(format!("PLANE('',#{frame})"))
+    };
+    let [base, lid] = [0.0, 40.0].map(&mut plane);
+    let (on, off) = (true, false);
+    let faces = [
+        t.face(
+            wall,
+            &[
+                (foot, on),
+                (lower, on),
+                (second, off),
+                (first, off),
+                (lower, off),
+            ],
+        ),
+        t.face(
+            wall,
+            &[
+                (second, on),
+                (first, on),
+                (upper, on),
+                (top, off),
+                (upper, off),
+            ],
+        ),
+        t.face_sensed(base, &[(foot, off)], off),
+        t.face(lid, &[(top, on)]),
+    ];
+    t.solid(&faces, "1.E-6")
+}
+
+/// **An oval wall in two bands imports with the section between them**, as
+/// its round twin does with the circle, and comes back as it was.
+#[test]
+fn an_oval_wall_in_two_bands_imports_and_round_trips() {
+    let (round, oval) = (banded(10.0, 0.7, 0.0), banded(4.0, 0.7, 0.0));
+    for (what, text) in [("round", &round), ("oval", &oval)] {
+        let body = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let between = body.edges().filter(|&(e, _)| {
+            let curve = body.edge(e).unwrap().certified().unwrap();
+            let [a, b] = topo::edge_faces(&body, e);
+            let of = |f| body.get_face(f).unwrap().surface;
+            a != b && of(a) == of(b) && !matches!(curve.carrier(), geom::Curve3::Line(_))
+        });
+        assert_eq!(between.count(), 2, "{what}: the two arcs of the joint");
+    }
+    round_trips([("round", &round), ("oval", &oval)]);
+}
+
+/// **A wall swept from a section drawn 1,000 km down its axis is held
+/// beside the part**, round or oval, at its axis' point nearest the origin,
+/// as a stated cylinder is (`crates/geom-core/README.md`, "Where a carrier
+/// is held"). *Breaks if* it is held at the section's own centre, which the
+/// finished-body gate refuses.
+#[test]
+fn a_wall_swept_from_a_far_section_is_held_beside_the_part() {
+    for (what, b, kind) in [
+        ("round", 10.0, geom::SurfaceKind::Cylinder),
+        ("oval", 4.0, geom::SurfaceKind::EllipticCylinder),
+    ] {
+        let body = import(&banded(b, 0.7, -1e9)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let walls: Vec<_> = body
+            .faces()
+            .map(|(_, f)| body.get_surface(f.surface).unwrap())
+            .filter(|s| s.kind() == kind)
+            .collect();
+        assert_eq!(walls.len(), 2, "{what}: the wall's two bands");
+        for wall in walls {
+            let at = wall.frame().unwrap().origin();
+            assert_eq!([at.x, at.y, at.z], [0.0; 3], "{what}");
+        }
+    }
+}
+
+/// An egg along `z`: half an ellipse of semi-axes 10 and `b` mm above the
+/// `x` axis and half a circle under it, which touch at `x = 10` and stand
+/// `apart` mm from each other at the far end, in a file read to 1e-3 mm.
+fn egg(b: f64, apart: f64) -> String {
+    let mut t = crate::common::step_text::Text::default();
+    let (up, x) = ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let half = 0.5 * apart;
+    let mut frame = |at| t.frame(at, up, x);
+    let [low, high] = [0.0, 20.0].map(|z| [frame([0.0, 0.0, z]), frame([-half, 0.0, z])]);
+    let mut sections = |[oval, round]: [usize; 2]| {
+        let round = format!("CIRCLE('',#{round},{:?})", 10.0 + half);
+        [
+            t.add(format!("ELLIPSE('',#{oval},10.,{b:?})")),
+            t.add(round),
+        ]
+    };
+    let ([over, under], [over_top, under_top]) = (sections(low), sections(high));
+    let along = t.dir(up);
+    let along = t.add(format!("VECTOR('',#{along},1.)"));
+    let mut wall = |of| t.add(format!("SURFACE_OF_LINEAR_EXTRUSION('',#{of},#{along})"));
+    let (oval, round) = (wall(over), wall(under));
+    let mut ends = |z: f64| [t.vertex([10.0, 0.0, z]), t.vertex([-10.0 - half, 0.0, z])];
+    let ([near, far], [near_top, far_top]) = (ends(0.0), ends(20.0));
+    let (over, under) = (t.edge(near, far, over), t.edge(far, near, under));
+    let over_top = t.edge(near_top, far_top, over_top);
+    let under_top = t.edge(far_top, near_top, under_top);
+    let mut ruling = |a, b, x: f64| {
+        let line = t.line([x, 0.0, 0.0], up);
+        t.edge(a, b, line)
+    };
+    let touch = ruling(near, near_top, 10.0);
+    let gap = ruling(far, far_top, -10.0 - half);
+    let mut plane = |z: f64| {
+        let frame = t.frame([0.0, 0.0, z], up, x);
+        t.add(format!("PLANE('',#{frame})"))
+    };
+    let [base, lid] = [0.0, 20.0].map(&mut plane);
+    let (on, off) = (true, false);
+    let faces = [
+        t.face(
+            oval,
+            &[(over, on), (gap, on), (over_top, off), (touch, off)],
+        ),
+        t.face(
+            round,
+            &[(under, on), (touch, on), (under_top, off), (gap, off)],
+        ),
+        t.face_sensed(base, &[(under, off), (over, off)], off),
+        t.face(lid, &[(over_top, on), (under_top, on)]),
+    ];
+    t.solid(&faces, "1.E-3")
+}
+
+/// **An edge of two walls that touch along another line is refused for the
+/// section that is not built, and is no miss of the file's.** *Breaks if* the
+/// one line that the walls are read to touch along answers for the far edge.
+#[test]
+fn an_egg_is_refused_for_the_section_that_is_not_built() {
+    for (b, apart) in [(16.0, 2e-4), (6.0, 2e-5), (16.0, 0.0)] {
+        match import(&egg(b, apart)) {
+            Err(e @ StepImportError::NotYetSupported { .. }) => {
+                assert!(e.to_string().contains("section"), "{b}, {apart}: {e}");
+            }
+            Err(e) => panic!("{b}, {apart}: {e}"),
+            Ok(_) => panic!("{b}, {apart}: imports"),
+        }
+    }
+}
+
 /// **A post whose wall holds a pocket's mouth is cut across the mouth and
 /// beside it**, where the mouth stays whole in one piece of the wall. Which
 /// piece holds it is read by the ring lane on the wall's round image. No
@@ -318,8 +613,14 @@ fn a_cut_across_or_beside_a_hole_in_an_oval_wall_holds_its_volumes() {
             topo::test_support::pinned_volume("a half", side.body().unwrap(), tol).volume
         })
     };
-    let round = import(file!("pocketed_post_round")).unwrap();
-    let oval = import(file!("pocketed_post_oval")).unwrap();
+    let round = import(include_str!(
+        "fixtures/elliptic-wall/pocketed_post_round.stp"
+    ))
+    .unwrap();
+    let oval = import(include_str!(
+        "fixtures/elliptic-wall/pocketed_post_oval.stp"
+    ))
+    .unwrap();
     assert_walls("round", &round, true);
     assert_walls("oval", &oval, false);
 
@@ -348,7 +649,10 @@ fn a_cut_across_or_beside_a_hole_in_an_oval_wall_holds_its_volumes() {
 #[test]
 fn a_box_across_a_leaned_post_and_the_round_base_under_it_holds_its_volumes() {
     let tol = Tol::witness();
-    let both = import(file!("leaned_post_on_a_round_base")).unwrap();
+    let both = import(include_str!(
+        "fixtures/elliptic-wall/leaned_post_on_a_round_base.stp"
+    ))
+    .unwrap();
     let kinds: Vec<_> = both
         .faces()
         .map(|(f, _)| both.face_surface(f).unwrap().kind())

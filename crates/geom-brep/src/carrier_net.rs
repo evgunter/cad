@@ -232,6 +232,16 @@ impl Frame {
         }
     }
 
+    /// Its enclosures, the origin's then each axis's: all of the frame a
+    /// net written in it reads, for a memo's key.
+    pub(crate) fn numbers(&self) -> [Interval; 12] {
+        let [a, b, c] = self.axes;
+        let [o, a, b, c] = [self.origin, a, b, c].map(Vec3::to_array);
+        [
+            o[0], o[1], o[2], a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2],
+        ]
+    }
+
     fn vector(&self, v: Vec3<Interval>) -> Vec3<Interval> {
         Vec3::new(
             v.dot(self.axes[0]),
@@ -322,6 +332,28 @@ fn channel(p0: Interval, u: Interval, v: Interval, a: &Series, b: &Series) -> Se
     }
     out[0] = out[0] + p0;
     out
+}
+
+/// **A spiric's Taylor coefficient over a window**: an enclosure of
+/// `C⁽ᵏ⁾(v)/k!` for every `v` in `window`, uncertified where the window
+/// leaves the regime. The bound on an interpolant's distance reads it
+/// (STEP export's certificate). `None` for a carrier of another kind.
+pub fn spiric_taylor_over<T: CertifiedBounds>(
+    carrier: &Curve3<T>,
+    window: Interval,
+    k: usize,
+) -> Option<Vec3<Interval>> {
+    let Some(Harmonic::Spiric(placed)) = harmonic(carrier, None) else {
+        return None;
+    };
+    let Placed { p0, u, v, alpha } = *placed;
+    let (a, b) = alpha_beta(&alpha, window, k + 1);
+    let at = |p0, u, v| channel(p0, u, v, &a, &b)[k];
+    Some(Vec3::new(
+        at(p0.x, u.x, v.x),
+        at(p0.y, u.y, v.y),
+        at(p0.z, u.z, v.z),
+    ))
 }
 
 /// **The frame-free half of a span's expansion**: `α` and `β`'s Taylor
@@ -1280,7 +1312,7 @@ mod tests {
                 "line",
                 Curve3::line(
                     center,
-                    geom_core::UnitVec3::squared(Vec3::new(0.2, 0.7, -0.1)),
+                    geom_core::UnitVec3::along(Vec3::new(0.2, 0.7, -0.1)),
                 ),
             ),
             (
@@ -1318,6 +1350,58 @@ mod tests {
                 Ok(()),
                 "the {name} carrier's net encloses it on coarse spans"
             );
+        }
+    }
+
+    /// **A spiric's coefficient over a window holds the derivative's at
+    /// the window's points**, and at a point is that derivative: its second
+    /// derivative's fourth difference, over a turn of an oval well clear of
+    /// its pinch and one near it, on a frame off the axes.
+    #[test]
+    fn a_spirics_sixth_coefficient_is_its_seconds_fourth_difference() {
+        use geom_core::Bounds as _;
+        let frame = geom::Frame::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new(0.6, 0.0, 0.8),
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        for offset in [0.5, -1.5] {
+            let carrier = Curve3::Spiric {
+                frame,
+                ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
+                offset,
+            };
+            for step in 0..24 {
+                let t = f64::from(step) * core::f64::consts::TAU / 24.0;
+                let h = 0.01;
+                let ends = |lo: f64, hi: f64| {
+                    let c = super::spiric_taylor_over(&carrier, Interval::from_bounds(lo, hi), 6)
+                        .unwrap();
+                    [c.x, c.y, c.z].map(|c| {
+                        let c = c.ends().unwrap();
+                        (c.lo() * 720.0, c.hi() * 720.0)
+                    })
+                };
+                let at = |k: f64| carrier.deriv2(t + k * h);
+                let differenced = (at(2.0) - at(1.0) * 4.0 + at(0.0) * 6.0 - at(-1.0) * 4.0
+                    + at(-2.0))
+                    * h.powi(-4);
+                let point = ends(t, t);
+                let closed = Vec3::new(point[0].0, point[1].0, point[2].0);
+                let gap = (closed - differenced).norm();
+                assert!(
+                    gap <= 0.02 * (1.0 + closed.norm()),
+                    "d = {offset}, v = {t}: {closed:?} against {differenced:?}"
+                );
+                for inside in [-h, 0.0, h] {
+                    for (over, at) in ends(t - h, t + h)
+                        .into_iter()
+                        .zip(ends(t + inside, t + inside))
+                    {
+                        assert!(over.0 <= at.0 && at.1 <= over.1, "d = {offset}, v = {t}");
+                    }
+                }
+            }
         }
     }
 

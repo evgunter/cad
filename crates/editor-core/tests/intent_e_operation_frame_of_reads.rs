@@ -61,19 +61,9 @@ fn framed(ev: &Evaluation<f64>, node: RecipeNodeId) -> Framed<f64> {
 fn in_world(
     doc: ProfileDoc,
     body: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     editor_core::test_support::in_world(doc, body, at, Tol::witness())
-}
-
-fn run(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
 }
 
 /// **A copy shares its source, and a third builds nothing** (test 27).
@@ -91,15 +81,15 @@ fn two_copies_share_one_arc_and_a_third_builds_nothing() {
     let (doc, first) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2.0, 0.0, 0.0]),
     );
     let (doc, second) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 3.0, 0.0]),
+        &editor_core::test_support::shift([0.0, 3.0, 0.0]),
     );
     let before = EvalCounters::on_this_thread();
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     let built = EvalCounters::on_this_thread().since(before);
     let own = framed(&ev, source);
     for (copy, which) in [(first, "first"), (second, "second")] {
@@ -113,10 +103,10 @@ fn two_copies_share_one_arc_and_a_third_builds_nothing() {
     let (doc, third) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 0.0, 4.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 4.0]),
     );
     let before = EvalCounters::on_this_thread();
-    let again = run(&doc, Some(&ev));
+    let again = fixture::run_after(&doc, Some(&ev), &EvalOptions::default());
     let built = EvalCounters::on_this_thread().since(before);
     assert_eq!(again.recomputed, 1, "the third placement alone runs");
     assert_eq!(built.rigid_maps, 0, "and it maps no body: {built:?}");
@@ -158,16 +148,16 @@ fn a_union_over_a_moved_copy_counts_its_rigid_map() {
     let (doc, first) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let (doc, copy) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.5, 0.25, 0.0]),
+        &editor_core::test_support::shift([0.5, 0.25, 0.0]),
     );
     let (doc, union) = fixture::union_over(doc, &[first, copy]);
     let before = EvalCounters::on_this_thread();
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     let counted = EvalCounters::on_this_thread().since(before);
     assert!(
         ev.value(union).is_some(),
@@ -530,7 +520,7 @@ fn every_corpus_document_reads_alike_in_a_second_computing_frame() {
     let mut apart: Vec<String> = Vec::new();
     let mut unmoved: Vec<&str> = Vec::new();
     for d in crate::corpus::documents() {
-        let plain = run(&d.doc, None);
+        let plain = fixture::run_after(&d.doc, None, &EvalOptions::default());
         let turned = evaluate::<f64>(&d.doc, None, &CancelToken::new(), &twisted, Tol::witness());
         let mut bodies = 0usize;
         let mut moved = 0usize;
@@ -609,10 +599,10 @@ fn a_value_edit_moves_a_copys_frame_and_not_its_mesh() {
     let (doc, copy) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2.0, 0.0, 0.0]),
     );
     let tol = Tol::witness();
-    let first = run(&doc, None);
+    let first = fixture::run_after(&doc, None, &EvalOptions::default());
     let mut memo = editor_core::PickMemo::new();
     let before = editor_core::NodePick::build_with(&first, copy, 0, 0.1, tol, &mut memo)
         .expect("the copy tessellates");
@@ -622,7 +612,7 @@ fn a_value_edit_moves_a_copys_frame_and_not_its_mesh() {
     let moved = editor_core::apply(&doc, &edit, tol)
         .expect("the value moves")
         .doc;
-    let second = run(&moved, Some(&first));
+    let second = fixture::run_after(&moved, Some(&first), &EvalOptions::default());
     let after = editor_core::NodePick::build_with(&second, copy, 0, 0.1, tol, &mut memo)
         .expect("the moved copy tessellates");
     memo.end_picture();
@@ -660,7 +650,7 @@ fn the_pick_memo_serves_no_mesh_across_computing_frames() {
     let doc = ProfileDoc::empty(DocumentId::derive("e-pick-frames"), Tol::witness());
     let (doc, source) = block(doc);
     let tol = Tol::witness();
-    let built = run(&doc, None);
+    let built = fixture::run_after(&doc, None, &EvalOptions::default());
     let twisted = evaluate::<f64>(
         &doc,
         None,
@@ -717,9 +707,9 @@ fn a_measure_between_two_copies_maps_no_body() {
     let (doc, up) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
     );
-    let turned = editor_core::Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::PI,
         [3.0, 0.0, 0.0],
@@ -734,7 +724,7 @@ fn a_measure_between_two_copies_maps_no_body() {
         vec![SitedRef::new(up, wall.clone()), SitedRef::new(over, wall)],
     );
     let before = EvalCounters::on_this_thread();
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     let counted = EvalCounters::on_this_thread().since(before);
     let value = match ev.value(measure).map(|v| &v.payload) {
         Some(ValuePayload::Measure { value, .. }) => *value,
@@ -775,9 +765,9 @@ fn an_angle_to_a_turned_copys_edge_reads_the_turn() {
     let (doc, up) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
     );
-    let turned = editor_core::Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::FRAC_PI_2,
         [3.0, 0.0, 0.0],
@@ -791,7 +781,7 @@ fn an_angle_to_a_turned_copys_edge_reads_the_turn() {
         MeasurePrimitive::Angle { a: 0, b: 1 },
         vec![SitedRef::new(up, rim.clone()), SitedRef::new(over, rim)],
     );
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     let value = match ev.value(measure).map(|v| &v.payload) {
         Some(ValuePayload::Measure { value, .. }) => *value,
         other => panic!("the angle reads: {other:?}, {:?}", ev.node_error(measure)),
@@ -859,11 +849,11 @@ fn a_copy_placed_past_the_box_refuses_at_its_placement() {
     let tol = Tol::witness();
     let doc = ProfileDoc::empty(DocumentId::derive("e-past-the-box"), tol);
     let (doc, source) = block(doc);
-    let (doc, near) = in_world(doc, source, &editor_core::Frame::translation([0.0; 3]));
+    let (doc, near) = in_world(doc, source, &editor_core::test_support::shift([0.0; 3]));
     let (doc, far) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2000.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2000.0, 0.0, 0.0]),
     );
     let wall = fixture::fname(source, fixture::wall(&doc, source, 1));
     let (doc, measure) = fixture::measure_node(
@@ -872,7 +862,7 @@ fn a_copy_placed_past_the_box_refuses_at_its_placement() {
         vec![SitedRef::new(near, wall.clone()), SitedRef::new(far, wall)],
     );
     for doc in [doc.clone(), fixture::assemble_world_copies(doc)] {
-        let ev = run(&doc, None);
+        let ev = fixture::run_after(&doc, None, &EvalOptions::default());
         assert_eq!(
             the_one_box_refusal(&doc, &ev, its_placement),
             far,
@@ -933,9 +923,9 @@ fn a_copy_whose_cover_alone_is_past_the_box_refuses_at_its_placement_as_a_limit(
     let (doc, copy) = in_world(
         doc,
         loft,
-        &editor_core::Frame::translation([998.5, 0.0, 0.0]),
+        &editor_core::test_support::shift([998.5, 0.0, 0.0]),
     );
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(ev.value(loft).is_some(), "the loft stands inside the box");
     let refused = ev.node_error(copy).expect("the copy refuses");
     let editor_core::NodeErrorKind::PastSessionBox {
@@ -985,11 +975,11 @@ fn a_mirror_past_the_box_refuses_at_the_mirror() {
     let tol = Tol::witness();
     let doc = ProfileDoc::empty(DocumentId::derive("e-mirror-past-the-box"), tol);
     let (doc, source) = block(doc);
-    let (doc, near) = in_world(doc, source, &editor_core::Frame::translation([0.0; 3]));
+    let (doc, near) = in_world(doc, source, &editor_core::test_support::shift([0.0; 3]));
     let (doc, copy) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([998.5, 0.0, 0.0]),
+        &editor_core::test_support::shift([998.5, 0.0, 0.0]),
     );
     let plane = fixture::plane_on(&doc, copy, [1.0, 0.5, 0.5], [1.0, 0.0, 0.0]);
     let (doc, mirror) = fixture::insert(
@@ -1008,7 +998,7 @@ fn a_mirror_past_the_box_refuses_at_the_mirror() {
             SitedRef::new(mirror, wall),
         ],
     );
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(ev.value(copy).is_some(), "the copy stands inside the box");
     assert_eq!(
         the_one_box_refusal(&doc, &ev, |_| editor_core::StoodBy::Reflection),
@@ -1043,15 +1033,15 @@ fn two_far_copies_refuse_each_at_its_placement() {
     let (doc, a) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([1999.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([1999.0, 0.0, 0.0]),
     );
     let (doc, b) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2002.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2002.0, 0.0, 0.0]),
     );
     let doc = fixture::assemble_world_copies(doc);
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     for copy in [a, b] {
         assert!(
             matches!(
@@ -1084,7 +1074,11 @@ fn a_copy_whose_rim_reaches_past_the_box_refuses_at_its_placement() {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 10.0).expect("a circle")],
+            loops: vec![
+                editor_core::LoopProgram::circle(0.0, 0.0, 10.0)
+                    .expect("a circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -1097,12 +1091,14 @@ fn a_copy_whose_rim_reaches_past_the_box_refuses_at_its_placement() {
             slide: editor_core::straight(),
         },
     );
-    let at = |x: f64| editor_core::Frame {
-        columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        translation: [x, 0.0, 0.0],
+    let at = |x: f64| {
+        editor_core::test_support::pose(
+            [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            [x, 0.0, 0.0],
+        )
     };
     let (inside, copy) = in_world(doc.clone(), disc, &at(900.0));
-    let ev = run(&inside, None);
+    let ev = fixture::run_after(&inside, None, &EvalOptions::default());
     let Some(ValuePayload::Body(framed)) = ev.value(copy).map(|v| &v.payload) else {
         panic!("the copy at 900 m evaluates: {:?}", ev.node_error(copy))
     };
@@ -1116,7 +1112,7 @@ fn a_copy_whose_rim_reaches_past_the_box_refuses_at_its_placement() {
         "the premise: the rims' vertices stand on the copy's own +y, at 900 m along x: {vertex_reach}"
     );
     let (past, far) = in_world(doc, disc, &at(995.0));
-    let ev = run(&past, None);
+    let ev = fixture::run_after(&past, None, &EvalOptions::default());
     assert_eq!(
         the_one_box_refusal(&past, &ev, its_placement),
         far,
@@ -1149,14 +1145,17 @@ fn a_copy_whose_bulge_alone_is_past_the_box_refuses_at_its_placement() {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, -r])),
-                ProgramStep::ArcTo(ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.0, r])),
-                    b: scl(1.0),
-                }),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start(len2([0.0, -r])),
+                    ProgramStep::ArcTo(ProgramArcData::Bulge {
+                        target: ProgramTarget::Point(len2([0.0, r])),
+                        b: scl(1.0),
+                    }),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -1174,10 +1173,10 @@ fn a_copy_whose_bulge_alone_is_past_the_box_refuses_at_its_placement() {
         let (doc, copy) = editor_core::test_support::in_world(
             doc.clone(),
             editor_core::Operand::output(ball, 0),
-            &editor_core::Frame::translation([0.0, 0.0, z]),
+            &editor_core::test_support::shift([0.0, 0.0, z]),
             tol,
         );
-        let ev = run(&doc, None);
+        let ev = fixture::run_after(&doc, None, &EvalOptions::default());
         if past {
             assert_eq!(
                 the_one_box_refusal(&doc, &ev, its_placement),

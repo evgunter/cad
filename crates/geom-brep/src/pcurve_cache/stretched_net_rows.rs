@@ -211,7 +211,7 @@ fn a_line_beside_a_ruling_is_held_by_its_image() {
         let (n, along) = (on.normal(u, 0.0), on.deriv_u(u, 0.0).normalize());
         let stray = |g: &mut fuzz::Rng| n * g.range(-off, off) + along * g.range(-off, off);
         let (from, to) = (from + stray(&mut g), to + stray(&mut g));
-        let line = Curve3::line(from, geom_core::UnitVec3::squared(to - from));
+        let line = Curve3::line(from, geom_core::UnitVec3::along(to - from));
         let span = (0.0, (to - from).norm());
         let image = project(&line, Some(span), &on, band).unwrap();
         let pcurve = Pcurve::Projected(Box::new(image.clone()));

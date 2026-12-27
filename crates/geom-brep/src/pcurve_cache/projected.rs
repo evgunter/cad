@@ -112,7 +112,9 @@
 //! net itself is never refined through an `f64` plan, which would
 //! re-round it): first the parts its own turn needs
 //! (`pcurve_cache::Parts::ByTurn`), and `INCIDENCE_CUTS` parts where
-//! that envelope does not pass (`run_projected_checks`). The edge
+//! that envelope does not pass (`run_projected_checks`), halved further
+//! on a cone where one passes the axis closer than its own ends stand off
+//! it (`axis_cuts`). The edge
 //! certificate's limb 2 (`limb2_offset_sup`) reads the same parts and
 //! halves them further, and takes each part's metres in certification
 //! arithmetic (`SpanHull::meters`), a lever dividing where it is
@@ -371,6 +373,8 @@ impl<T: Real> ProjectedChart<T> {
             Self::Plane => ChartChannels::Plane,
             Self::Cylinder => ChartChannels::Cylinder,
             Self::Cone { sin, cos, nappe } => ChartChannels::Cone {
+                // The image is written in the chart's frame at its apex.
+                radius: T::zero(),
                 sin,
                 cos,
                 mirror: matches!(nappe, Nappe::Mirror),
@@ -557,14 +561,17 @@ impl<T: Real> PoleEnd<T> {
     /// How far `[t0, t1]` reaches past the turn on which the sine keeps
     /// [`Self::sign`]: `[t_p, t_p + 2π]` leaving, `[t_p − 2π, t_p]`
     /// arriving.
-    fn reach_past(self, (t0, t1): (T, T)) -> T {
+    fn reach_past(self, (t0, t1): (T, T)) -> T
+    where
+        T: Decide,
+    {
         let turn = super::Period::<T>::angle().length();
         let (lo, hi) = if self.leaves {
             (self.at, self.at + turn)
         } else {
             (self.at - turn, self.at)
         };
-        (lo - t0).max(T::zero()) + (t1 - hi).max(T::zero())
+        super::escape(lo - t0) + super::escape(t1 - hi)
     }
 
     /// The pole's parameter.
@@ -663,7 +670,7 @@ pub(super) fn in_frame<T: Real>(v: Vec2<T>) -> Vec3<T> {
 pub fn reads_singular_ends<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> bool {
     match surface {
         Surface::Sphere { .. } => matches!(carrier, Curve3::Circle(..) | Curve3::Ellipse(..)),
-        Surface::Cone { .. } => matches!(carrier, Curve3::Nurbs(_)),
+        Surface::Cone(_) => matches!(carrier, Curve3::Nurbs(_)),
         _ => false,
     }
 }
@@ -2163,8 +2170,11 @@ const SWEEP_GRADE: u8 = 40;
 // ---------------------------------------------------------------------
 
 /// The deepest halving of a top-level piece the derivation tries before
-/// refusing: a piece `2⁻²⁰` of its span long, which a carrier the band
-/// clears of the singular set does not need.
+/// refusing: a piece `2⁻²⁰` of its span long. A carrier that clears the
+/// singular set by less than about that length can reach it, however many
+/// ε it clears it by: its last piece's hull meets the set where the carrier
+/// does not
+/// (`work/scalar/a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md`).
 // work-bound: cap — the image's certificate refuses, and a face's rows that ask it are left unminted
 const MAX_REFINE: u32 = 20;
 
@@ -2194,15 +2204,8 @@ pub(crate) fn chart_frame<T: Real>(surface: &Surface<T>) -> Option<(Point3<T>, [
             );
             frame(origin, axis, u_ref)
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            ..
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
+        Surface::Cone(cone) => {
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             frame(apex, axis, u_ref)
         }
         Surface::Sphere {
@@ -2459,8 +2462,8 @@ pub(crate) fn chart_at<T: Decide>(
                 major: major_radius,
             }
         }
-        Surface::Cone { slope, .. } => {
-            let (sin, cos) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let (sin, cos) = cone.slope().sin_cos();
             let nappe = nappe_of(mid(), band)?;
             ProjectedChart::Cone { sin, cos, nappe }
         }
@@ -2519,25 +2522,24 @@ impl Locus {
 /// # Errors
 ///
 /// [`chart_at`]'s on a cone; [`PcurveCertifyError::UnsupportedChart`]
-/// off an analytic chart, and on a spheroid, which no lane reads.
+/// off an analytic chart.
 pub(crate) fn face_locus<T: Decide>(
     surface: &Surface<T>,
     mid: impl FnOnce() -> T,
     band: Band,
 ) -> Result<Locus, PcurveCertifyError> {
     match surface {
-        Surface::Cone { .. } => Ok(Locus::Nappe(nappe_of(mid(), band)?)),
+        Surface::Cone(_) => Ok(Locus::Nappe(nappe_of(mid(), band)?)),
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(Locus::Carrier),
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Err(PcurveCertifyError::UnsupportedChart {
-                chart: surface.kind(),
-            })
-        }
+        Surface::Nurbs(_) | Surface::Approx(_) => Err(PcurveCertifyError::UnsupportedChart {
+            chart: surface.kind(),
+        }),
     }
 }
 
@@ -2555,13 +2557,13 @@ pub(crate) fn face_locus<T: Decide>(
 /// ([`stretched_image`]), by both.
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
-        _ if crate::edge_nurbs::unbuilt_kind(surface).is_some() => None,
+        _ if crate::edge_nurbs::unprojected(surface.kind()) => None,
         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
         (
             Curve3::Circle(..) | Curve3::Ellipse(..),
             Surface::Sphere { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Torus { .. },
         ) => Some(Lane::Conic),
         (Curve3::Line(_), &Surface::Cylinder { radius, .. }) => {
@@ -2569,8 +2571,8 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
                 radius: radius.get(),
             }))
         }
-        (Curve3::Line(_), &Surface::Cone { slope, .. }) => {
-            let (sin, cos) = slope.sin_cos();
+        (Curve3::Line(_), &Surface::Cone(cone)) => {
+            let (sin, cos) = cone.slope().sin_cos();
             Some(Lane::Line(LineChart::Cone { sin, cos }))
         }
         _ => None,
@@ -3255,12 +3257,17 @@ impl Meters<geom_core::Interval> {
     /// `m·r/(r − m)`, read at the radius's low end, where it is greatest.
     ///
     /// A sheet's residual is of its whole meridian circle, both sheets', so
-    /// `m` there is only a bound its reader already holds as metres, as it
-    /// is on an elliptic cylinder, whose reader takes distances.
+    /// `m` there is only a bound its reader already holds as metres. So it
+    /// is on a spheroid, whose residual no reader decides alone, and on an
+    /// elliptic cylinder, whose reader takes distances.
     pub(crate) fn of_residual(self, m: geom_core::Interval) -> geom_core::Interval {
         use geom_core::{CertifiedEnclosure, Interval};
         let r = match self {
-            Self::Plane | Self::Cone { .. } | Self::Spindle { .. } | Self::Elliptic { .. } => {
+            Self::Plane
+            | Self::Cone { .. }
+            | Self::Spheroid { .. }
+            | Self::Spindle { .. }
+            | Self::Elliptic { .. } => {
                 return m;
             }
             Self::Cylinder { radius } | Self::Sphere { radius } => radius,
@@ -3309,6 +3316,14 @@ impl Meters<geom_core::Interval> {
                 semi: [a, b],
             } => (rho + round) * Interval::one().enclosure_hull(round / a.min(b)),
             Self::Sphere { radius } => (rho.powi(2) + z.powi(2)).sqrt() + radius,
+            // `f = (s − a)(s + a)` (`divisor`'s), and scaling heights by
+            // `c/a` takes `|s − a|` to the distance times a factor between
+            // the least and the greatest stretch, `1` and `c/a`.
+            Self::Spheroid { equatorial, polar } => {
+                let one = Interval::from_f64(1.0);
+                let s = (rho.powi(2) + (z * (equatorial / polar)).powi(2)).sqrt();
+                (s + equatorial) / one.enclosure_hull(polar / equatorial)
+            }
             Self::Torus { major, minor } => {
                 let core = ((rho - major).powi(2) + z.powi(2)).sqrt();
                 (core + minor) * ((rho + major).powi(2) + z.powi(2) - minor.powi(2))
@@ -3630,6 +3645,7 @@ pub(crate) enum Meters<S, Sheet = S> {
     Plane,
     Cylinder { radius: S },
     Sphere { radius: S },
+    Spheroid { equatorial: S, polar: S },
     Cone { sin: S, cos: S, locus: Locus },
     Torus { major: S, minor: S },
     Spindle { major: Sheet, minor: Sheet },
@@ -3637,7 +3653,8 @@ pub(crate) enum Meters<S, Sheet = S> {
 }
 
 /// [`Meters`] of a surface whose form is its own: a plane, cylinder, sphere,
-/// cone or torus, and never a spindle's sheet or an elliptic cylinder.
+/// spheroid, cone or torus, and never a spindle's sheet or an elliptic
+/// cylinder.
 pub(crate) type WholeMeters<S> = Meters<S, core::convert::Infallible>;
 
 impl<S, Sheet> Meters<S, Sheet> {
@@ -3651,6 +3668,7 @@ impl<S, Sheet> Meters<S, Sheet> {
             Self::Plane => Meters::Plane,
             Self::Cylinder { radius } => Meters::Cylinder { radius },
             Self::Sphere { radius } => Meters::Sphere { radius },
+            Self::Spheroid { equatorial, polar } => Meters::Spheroid { equatorial, polar },
             Self::Cone { sin, cos, locus } => Meters::Cone { sin, cos, locus },
             Self::Torus { major, minor } => Meters::Torus { major, minor },
             Self::Spindle { major, minor } => Meters::Spindle {
@@ -3698,6 +3716,14 @@ impl<S: geom_core::Arithmetic> Meters<S> {
             Self::Cylinder { radius }
             | Self::Sphere { radius }
             | Self::Elliptic { round: radius, .. } => f / (radius + rho.max(radius - f / radius)),
+            // `|f|` is the sphere's of radius `a` at the point with its
+            // height scaled by `a/c`, whose `|ξ|` is no less than `ρ`
+            // either. Scaling heights back by `c/a` takes that sphere to
+            // the spheroid, and no length to more than `max(1, c/a)` of it.
+            Self::Spheroid { equatorial, polar } => {
+                f / (equatorial + rho.max(equatorial - f / equatorial))
+                    * (equatorial.max(polar) / equatorial)
+            }
             Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin)?,
             // The divisor is the area `(ρ + R)² − r²`; its sign is the
             // length `ρ + R − r`'s (`ρ + R + r > 0`), which is what is
@@ -3723,6 +3749,10 @@ impl<S: Copy> Meters<S> {
             },
             Self::Sphere { radius } => Meters::Sphere {
                 radius: read(radius),
+            },
+            Self::Spheroid { equatorial, polar } => Meters::Spheroid {
+                equatorial: read(equatorial),
+                polar: read(polar),
             },
             Self::Cone { sin, cos, locus } => Meters::Cone {
                 sin: read(sin),
@@ -3753,11 +3783,10 @@ impl<S: Real> Meters<S> {
     }
 
     /// The conversion for `twin`, its scalars crossed into `S` by
-    /// `cross`, on a cone against `locus`; `None` off an analytic chart, and
-    /// on a spheroid, whose form has no conversion yet. The cone's slope is
-    /// crossed before its sine and cosine are taken, so at an enclosure `S`
-    /// they enclose the stored slope's, never a lane scalar's rounding of
-    /// them.
+    /// `cross`, on a cone against `locus`; `None` off an analytic chart. The
+    /// cone's slope is crossed before its sine and cosine are taken, so at an
+    /// enclosure `S` they enclose the stored slope's, never a lane scalar's
+    /// rounding of them.
     pub(crate) fn of<U: Real>(
         twin: &Surface<U>,
         locus: Locus,
@@ -3771,7 +3800,8 @@ impl<S: Real> Meters<S> {
             Surface::Sphere { radius, .. } => Self::Sphere {
                 radius: cross(radius.get()),
             },
-            Surface::Cone { slope, .. } => {
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
                 let (sin, cos) = crate::implicit::cone_sin_cos(slope, cross);
                 Self::Cone { sin, cos, locus }
             }
@@ -3790,6 +3820,10 @@ impl<S: Real> Meters<S> {
                     minor: cross(minor_radius),
                 }
             }
+            Surface::Spheroid { radii, .. } => Self::Spheroid {
+                equatorial: cross(radii.equatorial_radius()),
+                polar: cross(radii.polar_radius()),
+            },
             Surface::EllipticCylinder { section, .. } => {
                 let semi = [cross(section.semi_u()), cross(section.semi_v())];
                 Self::Elliptic {
@@ -3797,7 +3831,7 @@ impl<S: Real> Meters<S> {
                     semi,
                 }
             }
-            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+            Surface::Nurbs(_) | Surface::Approx(_) => return None,
         })
     }
 
@@ -3813,6 +3847,9 @@ impl<S: Real> Meters<S> {
                 CanonicalSurface::Cylinder { radius }
             }
             Self::Sphere { radius } => CanonicalSurface::Sphere { radius },
+            Self::Spheroid { equatorial, polar } => {
+                CanonicalSurface::Spheroid { equatorial, polar }
+            }
             Self::Cone { sin, cos, .. } => CanonicalSurface::Cone {
                 cos2: cos.powi(2),
                 sin2: sin.powi(2),
@@ -3844,6 +3881,11 @@ impl<S: Real> Meters<S> {
     /// most that its section is stretched, which a distance on the image is
     /// at most of the wall's. Each surface lies in its form's zero set, so
     /// it is no nearer than that set.
+    ///
+    /// On the spheroid `|f| = |s − a|·(s + a)`, `s` the distance from the
+    /// centre once heights are scaled by `a/c`, and `|s − a|` is the
+    /// distance from the sphere that scaling takes the spheroid to, at most
+    /// `max(1, a/c)` times the distance from the spheroid.
     pub(crate) fn divisor(self, p: Vec3<S>) -> S {
         let rho = (p.x.powi(2) + p.y.powi(2)).sqrt();
         match self {
@@ -3854,6 +3896,11 @@ impl<S: Real> Meters<S> {
                 semi: [a, b],
             } => (rho + round) * (round / a.min(b)),
             Self::Sphere { radius } => (p.x.powi(2) + p.y.powi(2) + p.z.powi(2)).sqrt() + radius,
+            Self::Spheroid { equatorial, polar } => {
+                let squash = equatorial / polar;
+                let s = (p.x.powi(2) + p.y.powi(2) + (p.z * squash).powi(2)).sqrt();
+                (s + equatorial) * S::one().max(squash)
+            }
             Self::Cone { sin, cos, .. } => rho * cos + p.z.abs() * sin,
             Self::Torus { major, minor } | Self::Spindle { major, minor, .. } => {
                 let (near, far) = (
@@ -4079,6 +4126,67 @@ fn apex_cuts<T: Decide>(
             }
         }
     }
+    cuts
+}
+
+/// The halvings [`axis_cuts`] spends at most on a part: it stops there
+/// and the envelope refuses, as it does with no cuts.
+// work-bound: cap — the part is left uncut and the envelope refuses over it, as it does with no cuts
+const AXIS_GRADE: u32 = 12;
+
+/// **The cuts that keep a cone net's parts off the axis**, for check 4 of
+/// an image with no apex end: each knot span is read in the `each` parts
+/// the envelope reads it in, and one whose floor on `ρ`
+/// ([`part_floors`]) is under half of what its nearer end stands off the
+/// axis is cut in half, and so on, at most [`AXIS_GRADE`] times. A
+/// section that passes the apex close by is as narrow there as it stands
+/// off, while its parts are as long as its far end asks: a box on one
+/// then holds the axis though the curve does not, and neither the lever
+/// nor the Lipschitz bound can be read on it. A schedule, as
+/// [`apex_cuts`] is: it changes no bound.
+fn axis_cuts<T: Decide>(twin_net: &NurbsCurve3<T>, each: usize) -> Vec<f64> {
+    let mut cuts = Vec::new();
+    let Some(breaks) = (twin_net.knot_values().breakpoints())
+        .map(held_point)
+        .collect::<Option<Vec<f64>>>()
+    else {
+        return cuts;
+    };
+    let near_axis = |(a, b): (f64, f64)| {
+        ParamRange::new(a, b).is_some_and(|part| {
+            let q = piece_controls(twin_net, part);
+            let (boxed, support, ..) = part_floors(&q);
+            let off = |c: Vec3<T>| (c.x.powi(2) + c.y.powi(2)).sqrt();
+            let ends = off(q[0].0).min(off(q[q.len() - 1].0));
+            let short = |x: T| ((x + x - ends).structure_ends()).is_none_or(|e| e.pair().0 < 0.0);
+            short(boxed) && short(support)
+        })
+    };
+    let share = |(a, b): (f64, f64), i: usize| {
+        #[allow(clippy::cast_precision_loss)]
+        let f = i as f64 / each as f64;
+        a + (b - a) * f
+    };
+    for w in breaks.windows(2) {
+        let span = (w[0], w[1]);
+        for i in 0..each {
+            let mut held = vec![((share(span, i), share(span, i + 1)), 0)];
+            while let Some((part, depth)) = held.pop() {
+                let mid = geom::bracket_mid(part);
+                if depth == AXIS_GRADE || !(part.0 < mid && mid < part.1) || !near_axis(part) {
+                    continue;
+                }
+                cuts.extend(
+                    [part.0, mid, part.1]
+                        .into_iter()
+                        .filter(|&t| w[0] < t && t < w[1]),
+                );
+                held.extend([((part.0, mid), depth + 1), ((mid, part.1), depth + 1)]);
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup();
     cuts
 }
 
@@ -5029,7 +5137,12 @@ pub(super) fn projected_envelope<T: Decide>(
             let twin_net = framed_net(c, o, &e);
             let d = net_fidelity(net, &twin_net);
             let lane = lane.ok_or(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME })?;
-            let cuts = apex_cuts(image, &twin_net, band);
+            let cuts = match (surface, parts) {
+                (Surface::Cone(_), super::Parts::Each(each)) if !image.has_apex_end() => {
+                    axis_cuts(&twin_net, each)
+                }
+                _ => apex_cuts(image, &twin_net, band),
+            };
             let hull = lane.projected_hull(image, &twin_net, own, parts, &cuts)?;
             for &k in &met {
                 hull_sector::<T>(&hull.pieces[k], k, &image.chart, image.positivity(), band)?;
@@ -5082,7 +5195,7 @@ pub(super) fn projected_envelope<T: Decide>(
                         // `e[2]`, the chart's frame axis, as the witness it is.
                         dir: surface
                             .frame()
-                            .map_or_else(|| UnitVec3::squared(e[2]), |f| f.axis_unit()),
+                            .map_or_else(|| UnitVec3::along(e[2]), |f| f.axis_unit()),
                     },
                 ),
             });
@@ -5181,7 +5294,7 @@ pub(super) fn projected_envelope<T: Decide>(
             )
         }
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => super::chart_sup_arms_at(surface, boxed),
     };
@@ -5213,9 +5326,9 @@ pub(super) fn projected_envelope<T: Decide>(
         }
         // An image with an apex end reads its fidelity part by part
         // ([`apex_reading`]).
-        Surface::Cone { .. } if apex_ratio.is_some() => zero,
-        Surface::Cone { slope, .. } => {
-            one + (Held::read(boxed.v_reach()) + d) * Held::read(slope.sin().abs())
+        Surface::Cone(_) if apex_ratio.is_some() => zero,
+        Surface::Cone(cone) => {
+            one + (Held::read(boxed.v_reach()) + d) * Held::read(cone.slope().sin().abs())
                 / reach(rho_floor)?
         }
         Surface::Torus { ring, .. } => {
@@ -5279,7 +5392,7 @@ pub(super) fn projected_envelope<T: Decide>(
     } else {
         (T::zero(), T::one())
     };
-    terms.add(
+    terms.add_bound(
         EnvelopeTerm::FidelityU,
         u_arm.to_meters(off_period(image.u_off, shift, period_u)),
     );
@@ -5288,13 +5401,13 @@ pub(super) fn projected_envelope<T: Decide>(
         Some(period) => off_period(image.v_off, shift, period),
         None => image.v_off.abs(),
     };
-    terms.add(
+    terms.add_bound(
         EnvelopeTerm::FidelityV,
         v_arm.to_meters(v_off + (image.v_sign - sign).abs() * v_reach),
     );
     match (image.chart, surface) {
-        (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { slope, .. }) => {
-            let (s, c) = slope.sin_cos();
+        (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone(cone)) => {
+            let (s, c) = cone.slope().sin_cos();
             // The slant direction's radial and axial components moved.
             let drift = harmonic_sup_scalar(sin - s, cos - c);
             #[cfg(test)]
@@ -5378,8 +5491,8 @@ pub(super) fn check_4_terms<T: Decide>(
     let (mut terms, name) =
         projected_envelope(image, t0, t1, boxed, carrier, surface, band, lane, parts)?;
     let (fu, fv) = super::placement_terms(pcurve, name, (t0, t1), carrier, surface, band)?;
-    terms.add(EnvelopeTerm::FidelityU, fu);
-    terms.add(EnvelopeTerm::FidelityV, fv);
+    terms.add_bound(EnvelopeTerm::FidelityU, fu);
+    terms.add_bound(EnvelopeTerm::FidelityV, fv);
     terms.2 = (fu, fv);
     Ok(terms)
 }
@@ -5414,9 +5527,7 @@ pub(super) fn run_projected_checks<T: Decide>(
         why,
     };
     // ---- Check 1: the lane and the stored structure. ----
-    if !crate::edge_nurbs::is_analytic(surface)
-        || crate::edge_nurbs::unbuilt_kind(surface).is_some()
-    {
+    if !crate::edge_nurbs::is_analytic(surface) || crate::edge_nurbs::unprojected(surface.kind()) {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });

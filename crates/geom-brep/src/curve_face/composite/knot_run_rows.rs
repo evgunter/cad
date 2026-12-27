@@ -201,10 +201,10 @@ fn a_crossing_far_along_the_run_is_read_as_with_no_knot() {
 #[test]
 fn two_knots_within_the_band_are_one_run() {
     let half = 0.6_f64;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half),
+    ));
     // Each surface, a point of it, and the way the edge runs through it.
     let surfaces = [
         (ground(0.0), 0.0, (0.0, 1.0)),
