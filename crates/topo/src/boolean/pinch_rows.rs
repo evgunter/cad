@@ -8,12 +8,13 @@
 
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{Holds, Overlap, Pinches, Unplaced};
+use super::{Holds, Overlap, Pinches, ReadPair, Unplaced};
 use crate::Body;
-use crate::boolean::Operand;
-use crate::boolean::sectors::BoolSector;
+use crate::boolean::sectors::{BoolSector, PairRecord};
+use crate::boolean::{BooleanError, Operand, SideCode};
 use crate::bound_side::BoundSupport;
 use crate::entity::VertexKey;
+use crate::link::TouchUnread;
 use crate::sector_shape::SlitTips;
 use crate::star::Star;
 use crate::test_support_fixtures as fx;
@@ -42,12 +43,16 @@ struct At {
     vertex: VertexKey,
     run: Run,
     sectors: Vec<BoolSector<f64>>,
+    /// The vertex's sectors on every face.
+    all: Vec<BoolSector<f64>>,
 }
 
 /// The cap's corners there, and what was read of them.
 struct Cap {
     corners: Vec<At>,
     pinches: Pinches<f64>,
+    /// A corner of the outline, away from the point.
+    aside: Vec<BoolSector<f64>>,
 }
 
 /// The cap that passes the point by `runs`, as operand `A` of outward `+z`, or
@@ -103,15 +108,21 @@ fn cap(operand: Operand, runs: &[Run]) -> Cap {
         .zip(stars)
         .map(|(&(vertex, run), (_, star))| {
             let all = BoolSector::of_star(&star.unwrap(), &body, operand, None, band());
-            let sectors: Vec<_> = all.into_iter().filter(|s| s.face == face).collect();
+            let sectors = all.iter().filter(|s| s.face == face).cloned().collect();
             At {
                 vertex,
                 run,
                 sectors,
+                all,
             }
         })
         .collect();
-    Cap { corners, pinches }
+    let star = Star::walk(&body, built.struts[0].vertex, &slits, band()).unwrap();
+    Cap {
+        corners,
+        pinches,
+        aside: BoolSector::of_star(&star, &body, operand, None, band()),
+    }
 }
 
 impl Cap {
@@ -312,6 +323,104 @@ fn an_overlap_is_where_both_faces_are() {
         }
     }
     assert!(read.iter().all(|&n| n > 9), "{read:?}");
+}
+
+/// **Arcs that did not read refuse whatever a pair asks of the face**: two
+/// edges of two corners lie in band of each other, so nothing says which comes
+/// first. The vertex's other faces are read as they are. Red where the corners
+/// are left to stand for such a face.
+#[test]
+fn a_face_whose_arcs_did_not_read_refuses_where_it_is_asked() {
+    let off = (3.0 * band().zero()).to_degrees();
+    let whole = cap(Operand::B, &[(40.0, 80.0)]);
+    let cap = cap(Operand::A, &[(100.0, 10.0), (200.0, 100.0 + off)]);
+    let vertices = [cap.corners[0].vertex, cap.corners[1].vertex];
+    for corner in &cap.corners {
+        let site = (Operand::A, corner.vertex);
+        let s = &corner.sectors[0];
+        let n = Vec3::new(0.6, 0.8, 0.0);
+        let along = ray(250.0);
+        let chord = BoundSupport::Chord {
+            base: Point3::origin(),
+            far: Point3::origin() + along,
+        };
+        let one = &whole.corners[0];
+        let asked = [
+            cap.pinches.crossing(site, s, n, true, band()).err(),
+            cap.pinches
+                .runs_inside(site, s, (along, chord), band())
+                .err(),
+            cap.pinches
+                .overlap(
+                    [corner.vertex, one.vertex],
+                    [s, &one.sectors[0]],
+                    true,
+                    band(),
+                )
+                .err(),
+        ];
+        for why in asked {
+            assert!(
+                matches!(
+                    why,
+                    Some(BooleanError::SelfTouchUnread { operand: Operand::A, vertices: at, why, .. })
+                        if at == vertices && why == TouchUnread::PieceInBand
+                ),
+                "{why:?}"
+            );
+        }
+        for s in corner.all.iter().filter(|other| other.face != s.face) {
+            let got = cap.pinches.crossing(site, s, n, true, band());
+            assert_eq!(got.unwrap(), Holds::Here);
+        }
+    }
+}
+
+/// **Two odd counts are a run's where an arc joins their vertices and one of
+/// the crossings left is beside an edge that the arc ends at.** Red where two
+/// odd counts at an arc's ends are enough, and where one is.
+#[test]
+fn a_run_is_read_at_both_ends_of_an_arc_and_beside_one_of_its_edges() {
+    let cap = cap(Operand::A, &[(50.0, 10.0), (140.0, 90.0)]);
+    let left = |k: usize| PairRecord {
+        a: k,
+        b: 0,
+        sa: (SideCode::In, SideCode::Out),
+        sb: (SideCode::Out, SideCode::In),
+        intersect: true,
+        coincident: None,
+        ray: None,
+        unplaced: None,
+    };
+    let [one, other] = [&cap.corners[0], &cap.corners[1]];
+    let partner = VertexKey::default();
+    let read = |[first, second]: [&[BoolSector<f64>]; 2], odd: [&[PairRecord]; 2]| {
+        let pair = |vertex, sectors, records| ReadPair {
+            vertices: [vertex, partner],
+            sectors: [sectors, &cap.aside[..]],
+            records,
+        };
+        let pairs = [
+            pair(one.vertex, first, odd[0]),
+            pair(other.vertex, second, odd[1]),
+        ];
+        cap.pinches.run(&pairs).map(|run| (run.vertices, run.tied))
+    };
+    let record = [left(0)];
+    let odd = [&record[..], &record[..]];
+    let beside = [&one.all[..], &other.all[..]];
+    let aside = &cap.aside[..];
+    let found = |got: Option<([VertexKey; 2], bool)>| {
+        got.is_some_and(|(at, tied)| {
+            !tied && at.contains(&one.vertex) && at.contains(&other.vertex)
+        })
+    };
+    assert!(found(read(beside, odd)));
+    assert!(found(read([beside[0], aside], odd)));
+    assert!(found(read([aside, beside[1]], odd)));
+    assert_eq!(read([aside, aside], odd), None);
+    assert_eq!(read(beside, [&record, &[]]), None);
+    assert_eq!(read(beside, [&[], &record]), None);
 }
 
 /// The sector over the same directions of a face that looks the other way.
