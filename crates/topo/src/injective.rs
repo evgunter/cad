@@ -78607,6 +78607,8 @@ mod lens_reading_rows {
     use core::f64::consts::FRAC_PI_2;
     use geom_core::test_support::RawEnds as _;
 
+    // Marked test-only here too, so the gates read this file as a test file.
+    #[cfg(test)]
     mod two_arc_horn_rows;
 
     fn circle(r: f64) -> Curve3<Interval> {
