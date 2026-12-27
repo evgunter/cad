@@ -1498,8 +1498,8 @@ mod tests {
             .find(|&f| in_top(&block, f))
             .unwrap();
         let of_top = |i: usize| {
-            let row = &met.naming.discards[i];
-            row.operand == topo::Operand::B && met.naming.face_fragments_b.root(row.face) == top
+            let lost = met.holdings.lost(i).unwrap().faces().unwrap();
+            lost.contains(&(1, top))
         };
         let mut obstacles = Obstacles::<FaceKey, f64>::new();
         let parents = |i| {
