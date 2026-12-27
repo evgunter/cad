@@ -493,6 +493,33 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// `conical_surface`: S(u, v) = location + (radius + v·tan
+    /// α)·(cos u·x + sin u·y) + v·z, with the placement's location free
+    /// to sit anywhere on the axis. The kernel holds the cone at such a
+    /// point beside its radius there, so both go in verbatim: location =
+    /// the held point, and the radius, `0.0` for a cone held at its apex
+    /// (ISO 10303-42's WHERE rule on `conical_surface` is
+    /// `radius >= 0.0`, which the kernel's radius keeps).
+    ///
+    /// The one field that is NOT an identity: STEP's v runs along the
+    /// AXIS while the kernel's runs along the SLANT (|∂S/∂v| = 1,
+    /// `Surface::Cone`'s docs). The two parameterizations of the same
+    /// locus differ by the fixed factor cos α. That is invisible here:
+    /// this writer emits no pcurves and no trim parameters, so only the
+    /// surface LOCUS crosses the wire, and the locus is identical. (When
+    /// pcurves land, the cos α factor is the thing to carry.)
+    /// `semi_angle` is the angle of the kernel's slope, in radians: a
+    /// file's own angle comes back to within a rounding or two of itself.
+    fn conical_surface(&mut self, cone: &geom::Cone<f64>) -> Result<u64, StepExportError> {
+        let placement = self.axis2_placement(
+            &cone.held_frame(),
+            ["cone point", "cone axis", "cone u_ref"],
+        )?;
+        let angle = fmt_real(cone.slope().half_angle(), "cone half-angle")?;
+        let r = fmt_real(cone.radius(), "cone radius")?;
+        Ok(self.emit(&format!("CONICAL_SURFACE('', #{placement}, {r}, {angle})")))
+    }
+
     /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: its half meridian at
     /// `u = 0`, turned about its polar axis.
     ///
@@ -696,32 +723,7 @@ impl<'a> Writer<'a> {
                 let r = fmt_real(radius.get(), "cylinder radius")?;
                 self.emit(&format!("CYLINDRICAL_SURFACE('', #{placement}, {r})"))
             }
-            // `conical_surface`: S(u, v) = location + (radius + v·tan
-            // α)·(cos u·x + sin u·y) + v·z, with the placement's
-            // location free to sit anywhere on the axis. The kernel
-            // stores the APEX, so the exact encoding is location =
-            // apex with `radius = 0.0` (ISO 10303-42's WHERE rule on
-            // conical_surface is `radius >= 0.0` — the apex placement
-            // is inside the schema, and it is the encoding that needs
-            // no invented offset constant, D9).
-            //
-            // The one field that is NOT an identity: STEP's v runs
-            // along the AXIS while the kernel's runs along the SLANT
-            // (|∂S/∂v| = 1, `Surface::Cone`'s docs). The two
-            // parameterizations of the same locus differ by the fixed
-            // factor cos α. That is invisible here — this writer emits
-            // no pcurves and no trim parameters, so only the surface
-            // LOCUS crosses the wire, and the locus is identical.
-            // (When pcurves land, the cos α factor is the thing to
-            // carry.) `semi_angle` is the angle of the kernel's slope, in
-            // radians: a file's own angle comes back to within a rounding
-            // or two of itself.
-            Surface::Cone { slope, .. } => {
-                let placement =
-                    self.axis2_placement(&frame(), ["cone apex", "cone axis", "cone u_ref"])?;
-                let angle = fmt_real(slope.half_angle(), "cone half-angle")?;
-                self.emit(&format!("CONICAL_SURFACE('', #{placement}, 0.0, {angle})"))
-            }
+            Surface::Cone(cone) => self.conical_surface(&cone)?,
             // `spherical_surface`: S(u, v) = centre + radius·(cos v·
             // (cos u·x + sin u·y) + sin v·z) — the kernel's `Sphere`
             // formula field for field (longitude u about the pole
@@ -758,6 +760,29 @@ impl<'a> Writer<'a> {
             // entity when every weight is exactly 1.0, otherwise the
             // `RATIONAL_B_SPLINE_SURFACE` complex instance.
             Surface::Nurbs(ref payload) => self.b_spline_surface(payload)?,
+            // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V, here the
+            // section ellipse at the frame's origin and the unit axis —
+            // the kernel's formula field for field, its normal `C′ × V`
+            // the chart's own, away from the axis.
+            Surface::EllipticCylinder { section, .. } => {
+                let stated = frame();
+                let placement = self.axis2_placement(
+                    &stated,
+                    [
+                        "elliptic cylinder origin",
+                        "elliptic cylinder axis",
+                        "elliptic cylinder u_ref",
+                    ],
+                )?;
+                let a = fmt_real(section.semi_u(), "elliptic cylinder semi-axis along u_ref")?;
+                let b = fmt_real(section.semi_v(), "elliptic cylinder semi-axis across u_ref")?;
+                let swept = self.emit(&format!("ELLIPSE('', #{placement}, {a}, {b})"));
+                let along = self.direction(stated.axis_unit(), "elliptic cylinder axis")?;
+                let vector = self.emit(&format!("VECTOR('', #{along}, 1.0)"));
+                self.emit(&format!(
+                    "SURFACE_OF_LINEAR_EXTRUSION('', #{swept}, #{vector})"
+                ))
+            }
             // A screw's wall has no STEP entity, as a spiric has none:
             // AP214 sweeps along a line and about an axis and by no
             // screw. So its fit is written, at the bound that its
@@ -1165,6 +1190,32 @@ mod tests {
             })
             .collect();
         assert_eq!(rebuilt, flat);
+    }
+
+    /// **A cone is written where it is held**: its radius beside the
+    /// placement's point, and `0.0` at the apex.
+    #[test]
+    fn a_cone_is_written_with_its_radius_at_the_point_it_is_held_at() {
+        use geom_core::Vec3;
+        let tol = geom_core::Tol::witness();
+        let frame = geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x());
+        let slope = geom::ConeSlope::fixture(0.5);
+        let radius = geom::Radius::fixture(0.25, tol);
+        let body = empty();
+        for (cone, r) in [
+            (geom::Cone::at_circle(frame, radius, slope), "0.25"),
+            (geom::Cone::at_apex(frame, slope), "0.0"),
+        ] {
+            let mut w = Writer::new(&body, tol.eps(), tol);
+            w.conical_surface(&cone).expect("a cone prints");
+            assert!(w.data.contains("CARTESIAN_POINT('', (1.0, 2.0, 3.0))"));
+            let record = w.data.lines().next_back().expect("a record");
+            assert!(
+                record.contains(&format!("CONICAL_SURFACE('', #4, {r}, ")),
+                "{}",
+                w.data
+            );
+        }
     }
 
     /// **The `Surface::Nurbs` arms emit.** This row pins the surface

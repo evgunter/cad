@@ -147,8 +147,8 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
 ///
 /// - **must-verify-DEFINITE**: the two surfaces touch, their
 ///   separation along the shared normal within ε (`touching` at each
-///   sample, and between samples one signed reading of the separation on
-///   a partition both surfaces share); the witness lies within ε of each surface (`on_surface_at`
+///   sample, and between samples a bound of the separation over the
+///   whole span, [`geom_brep::TouchMargin`]); the witness lies within ε of each surface (`on_surface_at`
 ///   at each sample, C2's limb 2 between them); and the two outward normals are parallel
 ///   within the derived angle at lever arm `1/κ_rel`, the C7 threshold
 ///   verbatim, and definitely OPPOSED;
@@ -232,7 +232,7 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
 /// both materials in the crescent between the walls). A definite
 /// overlap rules it out ([`TangentRow::Overlap`]).
 /// [`TangentVerdict::Touch`] carries the margin the touch was decided
-/// on: the signed separation's enclosure between samples
+/// on: a bound of the signed separation between samples
 /// (`ContactVerifyRead::Touch`), the margin a verified pair's row records.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
@@ -684,10 +684,10 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
 
 /// **The witness and the touch between samples** (C7): C2's limb 2 of
 /// `carrier` against each surface over `params`, through the scalar's
-/// certification lane, then the touch, one signed reading of the pair's
-/// separation `ε₁d₁ + ε₂d₂` (each `dᵢ` the carrier's signed distance from
-/// its surface, `εᵢ` its face's side as `sides` gives it) on a partition
-/// both share, decided at ε (`ContactVerifyRead::Touch`, the edge
+/// certification lane, then the touch, the pair's separation `ε₁d₁ + ε₂d₂`
+/// (each `dᵢ` the carrier's signed distance from its surface, `εᵢ` its
+/// face's side as `sides` gives it) bounded over the span
+/// ([`geom_brep::TouchMargin`]) and decided at ε (`ContactVerifyRead::Touch`, the edge
 /// certifier's `geom_brep::CertifyRead::TangentGapHullSup`). Returns the touch's margin.
 ///
 /// A measured miss of the witness at a break of the composite rules the
@@ -1243,14 +1243,14 @@ mod tests {
     /// tangency refuses typed rather than being sampled.
     #[test]
     fn outside_the_lane_refuses_typed_rather_than_sampling() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 2.0),
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let flat = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let along = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         assert!(matches!(

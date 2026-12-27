@@ -94,10 +94,10 @@ fn rims() -> [Rim; 4] {
         },
         Rim {
             what: "the cone",
-            partner: Surface::Cone {
-                frame: upright(R * cos / sin),
-                slope: geom::ConeSlope::fixture_half_angle(rise),
-            },
+            partner: Surface::Cone(geom::Cone::at_apex(
+                upright(R * cos / sin),
+                geom::ConeSlope::fixture_half_angle(rise),
+            )),
             rise,
         },
     ]
@@ -110,8 +110,8 @@ fn moved(partner: &Surface<f64>, by: &RigidMotion<f64>) -> Surface<f64> {
         Surface::Plane { frame, .. }
         | Surface::Cylinder { frame, .. }
         | Surface::Sphere { frame, .. }
-        | Surface::Cone { frame, .. }
         | Surface::Torus { frame, .. } => *frame = frame.moved(by),
+        Surface::Cone(cone) => *cone = cone.placed(cone.held_frame().moved(by)),
         _ => unreachable!("no other partner here"),
     }
     partner

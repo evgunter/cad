@@ -1575,7 +1575,7 @@ mod tests {
             .expect("the lower rim is a ring")
             .0;
         let band = Band::linear(tol).unwrap();
-        let mut door = crate::contain::CycleSides::of(&body, zone)
+        let mut door = crate::contain::CycleSides::of(&body, zone, band)
             .unwrap()
             .expect("the zone's region");
         for (pole, z) in [("north", 1.0), ("south", -1.0)] {

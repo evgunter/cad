@@ -111,12 +111,12 @@ impl Form {
             Interval::point(2.0),
         );
         match *surface {
-            Surface::Cone { frame, slope, .. } => {
-                let (sin, cos) = cone_sin_cos(slope);
-                let a = constv(frame.axis());
+            Surface::Cone(cone) => {
+                let (sin, cos) = cone_sin_cos(cone.slope());
+                let a = constv(cone.axis());
                 let c = cos.sqr();
                 Some(Self {
-                    o: at(frame.origin()),
+                    o: at(cone.apex()),
                     a,
                     s: c * (two - norm_sq(&a)) + sin.sqr(),
                     kind: Kind::Quadric { c, k: zero },
@@ -547,10 +547,10 @@ mod tests {
 
     /// The 45° cone about `z` at the origin.
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ))
     }
 
     fn rod(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
@@ -749,10 +749,10 @@ mod tests {
         let axis = Vec3::new(1.0, -2.0, 0.5).normalize();
         let origin = Point3::new(0.3, -0.2, 0.7);
         let surfaces = [
-            Surface::Cone {
-                frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-                slope: geom::ConeSlope::fixture_half_angle(0.4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
+                geom::ConeSlope::fixture_half_angle(0.4),
+            )),
             rod(origin, axis, 0.6),
             Surface::Sphere {
                 frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
@@ -814,10 +814,7 @@ mod tests {
         let origin = Point3::new(0.3, -0.2, 0.7);
         let frame = geom::Frame::new(origin, axis, axis.orthonormal_basis().0);
         let surfaces = [
-            Surface::Cone {
-                frame,
-                slope: geom::ConeSlope::fixture(0.4),
-            },
+            Surface::Cone(geom::Cone::at_apex(frame, geom::ConeSlope::fixture(0.4))),
             rod(origin, axis, 0.6),
             Surface::Sphere {
                 frame,

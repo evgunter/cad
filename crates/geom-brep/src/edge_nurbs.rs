@@ -88,7 +88,8 @@
 //! one class of margin decides and nothing about the certificate, and
 //! a bound says that without an impl to write.
 
-use crate::carrier_image::WallFoot;
+use crate::carrier_image::{Proposed, WallFoot};
+use crate::chart_cover::laps::NetClosure;
 use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
 use crate::ssi::certify::SectionLimbRead;
@@ -1118,9 +1119,10 @@ impl<'a, T: Real> Partner<'a, T> {
             }
             Surface::Sphere { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Torus { .. } => Some(Self::Curved(s)),
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -1391,20 +1393,23 @@ pub(crate) fn spline_door<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // An image that misses past its cap reads the partner's limbs
         // first, by the one rule.
         SplinePair::Residual { partner, wall } => {
-            vec![chart_image(carrier, params, (wall, Some(partner)), band)?]
+            chart_image(carrier, params, (wall, Some(partner)), band)?.map(|image| vec![image])
         }
         // On one list of spans, which the two-chart tube pairs.
         SplinePair::Charts { a, b } => {
-            let (a, b) = crate::carrier_image::carrier_images(carrier, params, (a, b), band)
-                .map_err(crate::carrier_image::ImageRefusal::into_lane)?;
-            vec![a, b]
+            crate::carrier_image::carrier_images(carrier, params, (a, b), band)
+                .map_err(crate::carrier_image::ImageRefusal::into_lane)?
+                .map(|(a, b)| vec![a, b])
         }
     };
-    through(&images)?;
-    let (limbs, recorded) = geom_core::k_stats::run_replayable(|| {
-        limbs_on(&sides, carrier, params, pair, &images, extent, band)
-    });
-    Ok(((images, recorded), limbs?))
+    let (images, (recorded, limbs)) = images.settle(|images| {
+        through(images)?;
+        let (limbs, recorded) = geom_core::k_stats::run_replayable(|| {
+            limbs_on(&sides, carrier, params, pair, images, extent, band)
+        });
+        Ok((recorded, limbs?))
+    })?;
+    Ok(((images, recorded), limbs))
 }
 
 /// **C2's three limbs of `carrier` on a spline pair, read through
@@ -2230,8 +2235,8 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     }
     // The carrier's fitted chart image alone: the wall's grid and chart
     // speeds are the tube's, which incidence does not ask.
-    let fitted = chart_image(carrier, params, (chart, Some(plane)), band).and_then(|pcurve| {
-        geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
+    let limbs = |pcurve: &NurbsCurve2<f64>| {
+        geom_core::solved::admit_net(pcurve, enter::<T, _>, |held| {
             let pcurve = T::admitted(held);
             #[cfg(test)]
             if crate::pcurve_cache::mutants::net_entry_unchecked() {
@@ -2245,7 +2250,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
                 params,
                 &[
                     IncidenceOperand::Analytic(plane),
-                    IncidenceOperand::Chart(chart, pcurve),
+                    IncidenceOperand::Chart(chart, NetClosure::of(chart, band), pcurve),
                 ],
                 band,
                 &mut crate::ssi::certify::Refused::default(),
@@ -2257,7 +2262,10 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
             .map_err(refusal)
         })
         .map(|admitted| *admitted.bound())
-    });
+    };
+    let fitted = chart_image(carrier, params, (chart, Some(plane)), band)
+        .and_then(|proposed| proposed.settle(limbs))
+        .map(|(_, incidence)| incidence);
     fitted.map_err(|e| after_exact(e, exact.as_ref().and_then(ExactRim::refused)))
 }
 
@@ -2419,7 +2427,11 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
                 _ => crate::ssi::certify::incidence_limbs(
                     carrier,
                     params,
-                    &[crate::ssi::certify::IncidenceOperand::Chart(chart, fitted)],
+                    &[crate::ssi::certify::IncidenceOperand::Chart(
+                        chart,
+                        NetClosure::of(chart, band),
+                        fitted,
+                    )],
                     band,
                     &mut crate::ssi::certify::Refused::default(),
                 )
@@ -2716,6 +2728,7 @@ pub const fn kind_unbuilt(kind: geom::SurfaceKind) -> bool {
         geom::SurfaceKind::Spheroid => true,
         geom::SurfaceKind::Plane
         | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
         | geom::SurfaceKind::Cone
         | geom::SurfaceKind::Sphere
         | geom::SurfaceKind::Torus
@@ -2990,7 +3003,9 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
 /// [`geom_core::Margin::between_with_identity`]): at `Sym` a carrier that lies on both surfaces
 /// for every member of the box decides `Zero` there, as limb 2 decides
 /// each distance, where the enclosure reads each operand's data through
-/// its bracket alone. At a point scalar the enclosure is the margin.
+/// its bracket alone. Beside it stands a second bound of `|s|`, the sum of
+/// the two distances in closed form where the carrier has them
+/// ([`TouchMargin::Scalar`]). At a point scalar the enclosure is the margin.
 ///
 /// # Errors
 ///
@@ -3010,18 +3025,64 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
             what: "the tangent touch reads two analytic operands",
         });
     }
-    let touch = crate::pcurve_cache::touch_enclosure(carrier, params, operands, band)
-        .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))?;
+    let touch = match elliptic_touch(carrier, params, operands) {
+        Some(touch) => Ok(touch),
+        None => crate::pcurve_cache::touch_enclosure(carrier, params, operands, band),
+    };
+    let touch =
+        touch.map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))?;
     Ok(match T::WITNESS {
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
             let (lo, hi) = touch.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
-            TouchMargin::Scalar(geom_core::Margin::between_with_identity(lo, hi, |free| {
-                free_residual(carrier, params, &surfaces, free)
-            }))
+            TouchMargin::Scalar {
+                enclosure: geom_core::Margin::between_with_identity(lo, hi, |free| {
+                    free_residual(carrier, params, &surfaces, free)
+                }),
+                sum: NoFartherThan::of(carrier, surfaces),
+            }
         }
         geom_core::Witness::Inexact => TouchMargin::Enclosure(touch),
     })
+}
+
+/// **The touch along a line where an operand is an elliptic cylinder**:
+/// each operand's range of signed distances over the whole span
+/// (`crate::elliptic_wall`), signed and summed. The
+/// partner is a plane, or a cylinder of either kind; `None` for any other
+/// pair or carrier.
+fn elliptic_touch<T: geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operands: [(&Surface<T>, bool); 2],
+) -> Option<geom_core::Interval> {
+    use geom_core::Interval;
+    if !operands
+        .iter()
+        .any(|(s, _)| crate::elliptic_wall::elliptic_section(s).is_some())
+    {
+        return None;
+    }
+    let line = carrier.as_line()?;
+    let cross = Interval::from_certified;
+    let vector = |v: Vec3<T>| Vec3::new(cross(v.x), cross(v.y), cross(v.z));
+    let point = |p: Point3<T>| Point3::new(cross(p.x), cross(p.y), cross(p.z));
+    let span = (cross(params.0), cross(params.1));
+    let along = (point(line.origin), vector(line.dir.get()));
+    let mut sum = Interval::zero();
+    for (surface, side) in operands {
+        let (lo, hi) = if surface.kind() == geom::SurfaceKind::Plane {
+            let frame = surface.frame()?;
+            let (o, n) = (point(frame.origin()), vector(frame.axis()));
+            let [a, b] = [span.0, span.1].map(|t| (along.0 + along.1 * t - o).dot(n));
+            (a, b)
+        } else {
+            crate::elliptic_wall::Wall::of_surface(surface, cross)?.line_range(along, span)
+        };
+        let range = lo.enclosure_hull(hi);
+        sum = if side { sum + range } else { sum - range };
+    }
+    sum.is_certified().then_some(sum)
 }
 
 /// **The touch's margin** ([`tangent_touch_limb`]), in the scalar that
@@ -3031,32 +3092,116 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
 pub enum TouchMargin<T> {
     /// A point scalar's: the certified enclosure, decided as itself.
     Enclosure(geom_core::Interval),
-    /// An enclosure scalar's: the enclosure's two ends, carrying at `Sym`
-    /// an identity about the operands (the carrier on both of them, its
-    /// parameter free, [`free_residual`]), which the tier may decide
-    /// `Zero` where the ends do not.
-    Scalar(geom_core::Margin<T, geom_core::TwoEnds>),
+    /// An enclosure scalar's: two bounds of the one separation.
+    Scalar {
+        /// The enclosure's two ends, carrying at `Sym` an identity about the
+        /// operands (the carrier on both of them, its parameter free,
+        /// [`free_residual`]), which the tier may decide `Zero` where the
+        /// ends do not.
+        enclosure: geom_core::Margin<T, geom_core::TwoEnds>,
+        /// The two distances' closed sum, `None` where one of them has none.
+        sum: Option<NoFartherThan<T>>,
+    },
+}
+
+/// **`|d₁| + |d₂|`, each a bound on how far any point of the carrier stands
+/// from its operand**, at every member of a box (`circle_distance::upper`).
+/// `|c₁d₁ + c₂d₂|` is no more, so within the band it proves the touch. It
+/// refutes nothing: a carrier off both surfaces to one side has a sum and no
+/// separation. So it hands out no number, and is read here alone.
+#[derive(Debug, Clone, Copy)]
+pub struct NoFartherThan<T>(T);
+
+impl<T: Decide> NoFartherThan<T> {
+    /// The sum for `carrier` between two `surfaces`.
+    fn of(carrier: &Curve3<T>, surfaces: [&Surface<T>; 2]) -> Option<Self> {
+        let [first, second] = surfaces.map(|s| crate::circle_distance::upper(carrier, s));
+        Some(Self(first? + second?))
+    }
+
+    /// The touch, where the sum shows it.
+    fn proves<D: geom_core::decision::Decision>(
+        self,
+        name: D,
+        band: Band,
+    ) -> geom_core::ladder::Rung<Decided, Escalation<D>> {
+        use geom_core::ladder::Rung;
+        let touches = |read: Decided| (read.sign == Sign::Zero).then_some(read);
+        // In band whatever left it open: a sum that is no number must not
+        // speak for the enclosure.
+        let read = geom_core::k_stats::decide_reported(name, geom_core::Margin::of(self.0), band);
+        Rung::of_option(read.map(touches), Rung::InBand)
+    }
+}
+
+/// The touch's answer to the reader door: the sign of the separation, with
+/// the margin it was read on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Separation(Sign);
+
+impl geom_core::k_stats::Answer for Separation {
+    fn says(self) -> geom_core::k_stats::Says {
+        self.0.says()
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
 }
 
 impl<T: Decide> TouchMargin<T> {
     /// The touch decided at `band` under `name`, through the recorder
-    /// funnel ([`geom_core::k_stats::decide_reported`]), whichever arm
-    /// holds it.
+    /// funnel, whichever arm holds it.
+    ///
+    /// At an enclosure scalar it is **one question that either bound may
+    /// answer**, and the record holds its answer alone: which bound gave it
+    /// can differ between a box and its members. The enclosure answers with
+    /// what it decides, and the sum that the two touch
+    /// ([`NoFartherThan`]). **A pair that truly parts past `ε` still
+    /// refuses**: its sum is no less than its separation, at every member.
     ///
     /// # Errors
     ///
-    /// The funnel's [`geom_core::Indeterminate`].
-    pub fn decide<N: geom_core::decision::Names>(
+    /// The enclosure's [`geom_core::Indeterminate`], where neither answers,
+    /// and final only where the sum's is too.
+    pub fn decide<D: geom_core::decision::Decision>(
         self,
-        name: N,
+        name: D,
         band: Band,
-    ) -> Result<geom_core::Decided, N::Escalation> {
-        match self {
-            Self::Enclosure(i) => {
-                geom_core::k_stats::decide_reported(name, geom_core::Margin::of(i), band)
-            }
-            Self::Scalar(t) => geom_core::k_stats::decide_reported(name, t, band),
-        }
+    ) -> Result<Decided, Escalation<D>> {
+        use geom_core::k_stats::{Answered, AttemptEnd, ask_of_several, decide_reported};
+        use geom_core::ladder::{Answering, Climb, Rung, climb};
+        let (enclosure, sum) = match self {
+            Self::Enclosure(i) => return decide_reported(name, geom_core::Margin::of(i), band),
+            Self::Scalar { enclosure, sum } => (enclosure, sum),
+        };
+        let by_enclosure = || {
+            let read = decide_reported(name, enclosure, band);
+            Rung::of_option(read.map(Some), Rung::InBand)
+        };
+        let by_sum = || sum.map_or(Rung::Passes, |sum| sum.proves(name, band));
+        let bounds: [&dyn Fn() -> Rung<Decided, Escalation<D>>; 2] = [&by_enclosure, &by_sum];
+        let answered = ask_of_several(
+            name,
+            // any-climb: pin — a_rim_of_a_boxed_radius_touches_by_its_two_distances
+            || match climb(Answering::Any, bounds, |bound| bound()) {
+                Climb::Answered { answer, .. } => {
+                    Ok(Answered::with(Separation(answer.sign), answer.margin))
+                }
+                Climb::Undecided(open) => Err(open),
+                Climb::Passed => unreachable!("the enclosure answers or is left open"),
+            },
+            |open| AttemptEnd::Undecided(open.erased()),
+            Escalation::a_split_may_decide,
+        )?;
+        let (Separation(sign), Some(margin)) = (answered.answer, answered.value) else {
+            unreachable!("a separation carries its margin")
+        };
+        Ok(Decided {
+            sign,
+            margin,
+            predicate: name.erased(),
+        })
     }
 }
 
@@ -3878,7 +4023,7 @@ pub(crate) fn chart_image<T>(
     params: (T, T),
     (wall, partner): (&NurbsSurface<T>, Option<&Surface<T>>),
     band: Band,
-) -> Result<NurbsCurve2<f64>, PlaneNurbsRefusal>
+) -> Result<Proposed<NurbsCurve2<f64>>, PlaneNurbsRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
@@ -4414,7 +4559,9 @@ mod tests {
                 );
                 tangent_touch_limb(&line, (k(0.0), k(1.0)), [(&y0, true), (&z0, true)], band).map(
                     |touch| match touch {
-                        TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
+                        TouchMargin::Scalar {
+                            enclosure: margin, ..
+                        } => crate::dihedral::decide_reported(
                             geom_core::test_support::StandIn::Reading,
                             margin,
                             band,
@@ -4431,6 +4578,54 @@ mod tests {
                 "roots in the {}: the touch decided Zero over roots of no real value",
                 if roots_in_the_line { "line" } else { "planes" }
             );
+        }
+    }
+
+    /// **What a refused touch tells its caller is what its record says**
+    /// ([`TouchMargin::decide`]): an enclosure wholly inside the band is final
+    /// alone, and beside a sum that a narrower box may decide it is not. A
+    /// sum inside the band is final too, and one that is no number is not,
+    /// since a narrower box may be free of the poison. The margin quoted is
+    /// the enclosure's. Red where the caller is handed the enclosure's own
+    /// bit, or the sum is asked first.
+    #[test]
+    fn a_refused_touch_is_as_final_to_its_caller_as_on_its_record() {
+        use geom_core::{Interval, Margin};
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        for (lo, hi, sum, is_final) in [
+            (2e-9, 3e-9, None, true),
+            (2e-9, 3e-9, Some((4e-9, 5e-9)), true),
+            (2e-9, 3e-9, Some((0.0, 1.0)), false),
+            (2e-9, 3e-9, Some((f64::NAN, f64::NAN)), false),
+            (0.0, 1.0, Some((2e-9, 3e-9)), false),
+        ] {
+            let at = format!("[{lo:e}, {hi:e}] beside {sum:?}");
+            let name = geom_core::test_support::StandIn::Reading;
+            let enclosure =
+                Margin::between_with_identity(lo, hi, |_| Interval::from_bounds(1.0, 1.0));
+            let alone = crate::dihedral::decide_reported(name, enclosure, band);
+            let alone = alone.expect_err(&at).erased();
+            let touch = TouchMargin::<Interval>::Scalar {
+                enclosure,
+                sum: sum.map(|(lo, hi)| NoFartherThan(Interval::from_bounds(lo, hi))),
+            };
+            let frame = geom_core::k_stats::Bracket::open();
+            let told = touch.decide(name, band);
+            let recorded = frame.finish();
+            let told = told.expect_err(&at).erased();
+            let [on_record] = recorded.escalations.as_slice() else {
+                panic!("{at}: {recorded:?}")
+            };
+            let want = if is_final {
+                alone
+            } else {
+                alone.a_split_may_decide()
+            };
+            assert_eq!(told, want, "{at}");
+            // The record says besides whether every bound left open was in band.
+            let (told, held) = (told.beside_unsettled(), on_record.source);
+            assert_eq!(held.beside_unsettled(), told, "{at}");
+            assert_eq!(held.terminal_sliver, is_final, "{at}");
         }
     }
 
@@ -4456,7 +4651,7 @@ mod tests {
                     band,
                 )
                 .ok()
-                .map(|d| (d.sign, d.margin.proven()))
+                .map(|d| (d.sign, d.margin.marked_proven()))
             };
             [
                 decide((-1.0, 1.0), x - x),
@@ -5311,14 +5506,31 @@ mod tests {
         Result<(), AnalyticRung3Refusal>,
         Vec<geom_core::sym::revalue::Decision>,
     ) {
+        let asked = [
+            SectionLimbRead::HullSup.erased(),
+            SectionLimbRead::HullValue.erased(),
+            crate::WithinBandRead::LineEnd.erased(),
+        ];
+        decided_over_the_box(geom_core::sym::SymRules::shipped(), &asked, edge)
+    }
+
+    /// [`over_the_box`] under `rules`, with the decisions on `asked`.
+    fn decided_over_the_box(
+        rules: geom_core::sym::SymRules,
+        asked: &[geom_core::decision::Predicate],
+        edge: impl FnOnce(SymI) -> Result<(), AnalyticRung3Refusal>,
+    ) -> (
+        Result<(), AnalyticRung3Refusal>,
+        Vec<geom_core::sym::revalue::Decision>,
+    ) {
         use geom_core::sym::revalue::record;
-        use geom_core::sym::with_session;
+        use geom_core::sym::with_session_rules;
         use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
         let budget = SymBudget {
             max_terms: 4096,
             max_degree: 128,
         };
-        let ((result, decisions), _) = with_session(budget, || {
+        let ((result, decisions), _) = with_session_rules(budget, rules, || {
             let a = Sym::param_over(
                 ParamSymbol::new(1),
                 Interval::from_bounds(0.5, 1.5),
@@ -5327,18 +5539,11 @@ mod tests {
             );
             record(|| edge(a))
         });
-        let limb2 = decisions
+        let decided = decisions
             .into_iter()
-            .filter(|d| {
-                [
-                    SectionLimbRead::HullSup.erased(),
-                    SectionLimbRead::HullValue.erased(),
-                    crate::WithinBandRead::LineEnd.erased(),
-                ]
-                .contains(&d.predicate)
-            })
+            .filter(|d| asked.contains(&d.predicate))
             .collect();
-        (result, limb2)
+        (result, decided)
     }
 
     type SymI = geom_core::Sym<geom_core::Interval>;
@@ -5414,12 +5619,18 @@ mod tests {
 
     /// The same over a curved carrier, where no end rule applies: a
     /// circle of radius `a` about the axis of a cylinder of radius `a`
-    /// certifies the box on the residual `(ρ² − a²)/2a`, which is
-    /// `a²(cos² t + sin² t) − a²` over `2a` — the zero form.
+    /// certifies the box, by one of two readings. The closed form ahead
+    /// of limb 2 asks for the residual's constant, `a` in two spellings
+    /// one less the other, under a bound on the frame's rounding, so no
+    /// identity is asked of it. The read door finds it zero over the whole
+    /// box ([`crate::WithinBandRead::Constant`], a measured zero). With the door
+    /// shut it is left undecided, and limb 2 answers on the residual
+    /// `(ρ² − a²)/2a`, which is `a²(cos² t + sin² t) − a²` over `2a` — the
+    /// zero form, a theorem.
     #[test]
     fn a_parameter_derived_circle_on_its_cylinder_certifies_the_box_in_one_leaf() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let (result, limb2) = over_the_box(|a| {
+        let edge = |a: SymI| {
             let wall = geom::Surface::Cylinder {
                 frame: geom::Frame::new(
                     point(0.0, 0.0, lit(0.0)),
@@ -5442,14 +5653,26 @@ mod tests {
                 direction(1.0, 0.0, 0.0),
             );
             analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &wall, &floor, band)
-        });
-        assert_eq!(result, Ok(()));
-        assert!(
-            limb2
+        };
+        let limb2 = SectionLimbRead::HullSup.erased();
+        let constant = crate::WithinBandRead::Constant.erased();
+        for read_door in [false, true] {
+            let rules = geom_core::sym::SymRules {
+                read_door,
+                ..geom_core::sym::SymRules::shipped()
+            };
+            let (result, decided) = decided_over_the_box(rules, &[limb2, constant], edge);
+            assert_eq!(result, Ok(()), "the door open: {read_door}");
+            let theorem = decided.iter().any(|d| d.predicate == limb2 && d.proven);
+            let measured = decided
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
-            "the cylinder's decision is a theorem: {limb2:?}"
-        );
+                .any(|d| d.predicate == constant && d.sign == Some(Sign::Zero) && !d.proven);
+            assert_eq!(
+                (theorem, measured),
+                (!read_door, read_door),
+                "the door open: {read_door}: {decided:?}"
+            );
+        }
     }
 
     /// **The control: a coincidence at the nominal is not an identity.**

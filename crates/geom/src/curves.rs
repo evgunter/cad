@@ -254,9 +254,11 @@ impl<T: SpanLocate> Curve3<T> {
     /// **Whether `other` is this carrier by content**: one kind, and
     /// every value that states it one plain constant
     /// ([`SpanLocate::plain_constant`]) equal to its counterpart. Exact,
-    /// not margined: it answers whether two carriers are one stated
-    /// value, as a restatement verbatim makes them (a split's two
-    /// children), never whether two statements describe one locus. A
+    /// not margined: it answers whether two carriers store one
+    /// value, never whether two statements describe one locus. The rows
+    /// that compare two carriers read it, and no operation does: whether two
+    /// edges are pieces of one curve is asked of their statement
+    /// (`geom_brep::StatedCurve`). A
     /// value carrying anything beyond its constant (an interval wider
     /// than a point, a derivative, a symbol) answers no.
     #[must_use]

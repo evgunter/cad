@@ -310,14 +310,17 @@ pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, P
 /// spheroid's two poles, north first ([`sphere_poles`]), a cone's apex,
 /// and a spindle sheet's two apexes ([`sheet_apexes`]), from the chart's
 /// own frame; a spline net's collapsed sides ([`collapsed_sides`]), an
-/// `Approx` read through its fitted net; none for a plane, a cylinder or
-/// a ring torus.
+/// `Approx` read through its fitted net; none for a plane, a cylinder of
+/// either kind or a ring torus.
 pub fn singular_points<T: Real>(surface: &Surface<T>) -> Vec<(Singularity, Point3<T>)> {
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => Vec::new(),
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Torus { .. } => Vec::new(),
         Surface::Sphere { .. }
         | Surface::Spheroid { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Spindle { .. } => ChartInverse::of(surface)
             .map(|chart| analytic_points(&chart))
             .unwrap_or_default(),
@@ -339,9 +342,12 @@ fn analytic_points<T: Real>(chart: &ChartInverse<T>) -> Vec<(Singularity, Point3
     match chart.arm() {
         ChartArm::Sphere { radius } => sphere_poles(axis, radius).to_vec(),
         ChartArm::Spheroid { polar, .. } => sphere_poles(axis, polar).to_vec(),
-        ChartArm::Cone { .. } => vec![(Singularity::Apex, axis.origin)],
+        ChartArm::Cone(cone) => vec![(Singularity::Apex, cone.apex())],
         ChartArm::Spindle { major, minor } => sheet_apexes(axis, major, minor).to_vec(),
-        ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => Vec::new(),
+        ChartArm::Plane
+        | ChartArm::Cylinder { .. }
+        | ChartArm::EllipticCylinder { .. }
+        | ChartArm::Torus { .. } => Vec::new(),
     }
 }
 
@@ -1572,12 +1578,13 @@ impl<T: Decide> Shape<T> {
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone { slope } => ShapeKind::Cone(slope.sin(), slope.cos()),
+            ChartArm::Cone(cone) => ShapeKind::Cone(cone.slope().sin(), cone.slope().cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
             ChartArm::Spheroid { .. } => return None,
-            ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
-                ShapeKind::Other
-            }
+            ChartArm::Plane
+            | ChartArm::Cylinder { .. }
+            | ChartArm::EllipticCylinder { .. }
+            | ChartArm::Torus { .. } => ShapeKind::Other,
         };
         Some(Self {
             axis: chart.frame().axis_line(),
@@ -2006,7 +2013,7 @@ pub fn spline_collapsed_row<T: Real>(
 /// [`Unread::refusal`], the one ranking of what [`place_on_boundary`]
 /// and [`Sides::holds`] keep, stated on the type.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod refusal_rows {
     use geom_core::{Band, Indeterminate, MarginDiag};
 

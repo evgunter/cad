@@ -163,16 +163,16 @@ fn cut_in<T: Decide + AtRestPolicy>(
         // its topology does not matter: a cone partner takes the cut-in as a
         // torus or a cylinder does, its loop read off its march
         // (`a_cone_with_a_ball_or_a_cone_in_every_order`).
-        geom::Surface::Torus { .. }
-        | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => loop_cut_in(
-            (operand, face),
-            (center, radius.size()),
-            x,
-            (y_face, y),
-            sections,
-            band,
-        )?,
+        geom::Surface::Torus { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
+            loop_cut_in(
+                (operand, face),
+                (center, radius.size()),
+                x,
+                (y_face, y),
+                sections,
+                band,
+            )?
+        }
         _ => None,
     })
 }

@@ -268,13 +268,14 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: frame_of(frame),
-                slope: slope.lifted(w),
-            },
+            Surface::Cone(cone) => Surface::Cone(cone.lifted(w, frame_of)),
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
+            },
+            Surface::EllipticCylinder { frame, section } => Surface::EllipticCylinder {
+                frame: frame_of(frame),
+                section: section.lifted(w),
             },
             Surface::Spheroid { frame, radii } => Surface::Spheroid {
                 frame: frame_of(frame),
