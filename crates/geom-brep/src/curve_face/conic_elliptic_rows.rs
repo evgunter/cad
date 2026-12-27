@@ -185,9 +185,8 @@ fn said<T: crate::ScalarLanes>(
 /// Mutants, each red: `|G|` over the shorter semi-axis for the floor; the
 /// longer semi-axis for the shorter in it; a piece's range read at its middle
 /// alone; an undecided piece taken as clear; the turn read for the span; the
-/// span named whole where a stretch of it is refused. And of the walk's step:
-/// its second harmonic left out of the fourth derivative's bound; its ceiling
-/// per metre read at the piece's middle.
+/// span named whole where a stretch of it is refused; and the walk's second
+/// harmonic left out of its step's fourth derivative.
 #[test]
 fn a_round_span_is_apart_where_it_is_past_the_escalation() {
     let kappa = band().escalate();
@@ -492,15 +491,46 @@ fn a_conic_on_the_wall_lies_on_it() {
     }
 }
 
+/// **A point's floor is under its distance from the wall**: random points about walls from round to forty times as
+/// long as wide.
+///
+/// Mutant, red: the longer semi-axis for the shorter in the floor.
+#[test]
+fn a_points_floor_is_under_its_distance_from_the_wall() {
+    let mut rng = test_utils::fuzz::start("elliptic-wall-point-floor");
+    for case in 0..test_utils::fuzz::scaled(2000) {
+        let axis = unit(|lo, hi| rng.range(lo, hi));
+        let semi = [rng.log_uniform(0.05, 2.0), rng.log_uniform(0.05, 2.0)];
+        let post = Post::new(Point3::new(0.3, -0.2, 0.5), axis, semi);
+        let p = post.at([
+            rng.range(-2.0, 2.0) * semi[0],
+            rng.range(-2.0, 2.0) * semi[1],
+            0.3,
+        ]);
+        let floor = crate::elliptic_wall::Wall::of(&post.frame, semi, |x| x).point_floor(p);
+        let off = post.distance(p).abs();
+        assert!(
+            floor <= off * (1.0 + 1e-9) + 1e-14 && floor >= 0.0,
+            "case {case}, {semi:?}: a floor of {floor}, {off} off ({})",
+            test_utils::fuzz::replay()
+        );
+    }
+}
+
 /// **What the walk steps along a conic is the wall's form, and its bounds
 /// hold**: the value and three derivatives against the form written out and
 /// its harmonics, the fourth derivative nowhere past its bound and near it
 /// somewhere, and over a cell no point's form past its ceiling times the
 /// point's distance from the wall.
 ///
+/// Each conic's cells are one about any parameter, up to half a radian
+/// either way, and one about its point nearest the wall's axis, up to a
+/// radian and a half: the form and its slope are least there, and over the
+/// cell they grow past what they read at its middle.
+///
 /// Mutants, each red: the second harmonic taken once for sixteen times in
-/// the bound; the ceiling's slope read at the middle alone; the greater
-/// semi-axis for the shorter in the ceiling.
+/// the bound; the ceiling read at the middle alone, its slope's growth and
+/// its form's both left out; the greater semi-axis for the shorter in it.
 #[test]
 fn the_walks_step_and_its_bounds_hold_along_a_conic() {
     use crate::conic_distance::{ConicDistance, Surface as On};
@@ -566,15 +596,23 @@ fn the_walks_step_and_its_bounds_hold_along_a_conic() {
             .fold(0.0, f64::max);
         assert!(most <= bound * (1.0 + 1e-9), "{what}: {most} over {bound}");
         tightest = tightest.max(most / bound);
-        let w = rng.log_uniform(1e-3, 0.5);
-        let ceiling = walked.step_per_metre(wall.step().unwrap(), t, w);
-        for k in 0..=16 {
-            let at = t - w + w * f64::from(k) / 8.0;
-            let (f, d) = (form(at).abs(), post.distance(carrier.eval(at)).abs());
-            assert!(
-                f <= ceiling * d * (1.0 + 1e-9) + 1e-12 * size,
-                "{what}: {f} past {ceiling} by {d}"
-            );
+        let nearest = (0..64)
+            .map(|k| TAU * f64::from(k) / 64.0)
+            .min_by(|&a, &b| form(a).total_cmp(&form(b)))
+            .unwrap();
+        for (t, w) in [
+            (t, rng.log_uniform(1e-3, 0.5)),
+            (nearest, rng.range(0.3, 1.5)),
+        ] {
+            let ceiling = walked.step_per_metre(wall.step().unwrap(), t, w);
+            for k in 0..=16 {
+                let at = t - w + w * f64::from(k) / 8.0;
+                let (f, d) = (form(at).abs(), post.distance(carrier.eval(at)).abs());
+                assert!(
+                    f <= ceiling * d * (1.0 + 1e-9) + 1e-12 * size,
+                    "{what}: {f} past {ceiling} by {d} at {at} of {t} ± {w}"
+                );
+            }
         }
     }
     assert!(tightest > 0.9, "the bound is nowhere near: {tightest}");

@@ -4,7 +4,7 @@ kind: issue
 title: Two walls as wide as each other across their meeting axes, one of them elliptic, have no section
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: M
 ---
 

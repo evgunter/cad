@@ -3783,8 +3783,11 @@ pub(crate) fn march_cylinder_sphere(
             &tubes,
         );
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings with the sphere in no found \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting with the sphere in no found \
              branch's tube: the count missed a loop, or a tube is not its branch's"
         );
     }
@@ -4212,7 +4215,8 @@ pub fn cone_ruled_ssi(
 /// here is the caller's defect.
 ///
 /// In a debug build the count is re-derived by the ruling angle's
-/// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
+/// coverage
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)).
 ///
 /// # Errors
 ///
@@ -4293,10 +4297,13 @@ pub(crate) fn march_cone_ruled(
     // ball the march ends at lie in a found branch's tube.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage(ruled.0, ruled.1, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either(ruled, ball, &tubes);
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings inside the ball the march ends \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
         );
@@ -4360,7 +4367,8 @@ fn crossing_cube(
 /// defect.
 ///
 /// In a debug build the count is re-derived by the ruling angle's
-/// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
+/// coverage
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)).
 ///
 /// # Errors
 ///
@@ -4391,22 +4399,30 @@ pub(crate) fn march_cylinder_cylinder(
     // (`Cargo.toml`, `[profile.release]`) until the pre-publish revert,
     // so until then it runs in release builds too.
     //
-    // **Calibration** (2026-11-02): over the 17 carries of a crossing
-    // cylinder pair in `tests/cylinder_pair_section.rs`, the carry's
-    // `pair_section::wiring` rows and the cylinder rows of
-    // `topo::boolean::section_cert_rows`, every coverage closed by its
-    // 7th halving of the first cut's 64 cells and within 1324 cells,
-    // against `COVERAGE_DEPTH`'s 30 halvings and `COVERAGE_CELLS`'s 2¹⁸.
-    // Coverage converges once a cell's meetings fit a tube box, so the
-    // depth grows with the log of the section's length over its tube
-    // radius; a firing one is a component the count did not list, or a
-    // branch whose tube box the march's certificate did not hold.
+    // **Calibration** (2026-12-27): over drills of 0.15 of an elliptic
+    // wall's half thickness along its width, the walls 2, 3, 5 and 8 times
+    // as wide as thick, crossing at 0.7 and 1.5 rad, through the axis and
+    // breaking out 0.02 of the half thickness from the flat, and through a
+    // round wall as wide, every coverage closed by its 14th halving of the
+    // first cut's 64 cells and within 1992 cells, against `COVERAGE_DEPTH`'s
+    // 30 halvings and `COVERAGE_CELLS`'s 2¹⁸. That is on the narrower wall's
+    // rulings, which `coverage_of_either` reads first; the wide wall's take
+    // 42 112 cells at 3 to 1 and run out of `COVERAGE_CELLS_PER_BOX`'s
+    // 683 008 at 8 to 1. Coverage converges once a cell's meetings fit a
+    // tube box, so the depth grows with the log of the section's length over
+    // its tube radius. A walk that stops short on both walls asserts
+    // nothing; a firing one is a meeting proved in no tube: a component the
+    // count did not list, or a branch whose tube box the march's certificate
+    // did not hold.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage(a, b, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either((a, b), ball, &tubes);
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings inside the ball the march ends \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
         );

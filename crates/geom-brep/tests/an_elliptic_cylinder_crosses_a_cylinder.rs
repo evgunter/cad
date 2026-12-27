@@ -146,6 +146,43 @@ fn crossings_are_counted() {
     }
 }
 
+/// **A region is placed against the pair's own ball, which holds a flat
+/// wall's ends**: a wall eight times as wide as thick with a rod along its
+/// width, whose two loops stand a width off the axis. A region about the axis
+/// that reaches neither lists nothing, one about an end lists that end's loop,
+/// and one round both lists the two.
+///
+/// Mutant, red: the ball sized by the lesser semi-axis, which the first
+/// region holds whole and the second is clear of.
+#[test]
+fn a_region_is_placed_against_a_flat_walls_whole_width() {
+    let flat = oval(
+        Point3::origin(),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+        [1.0, 0.125],
+    );
+    let rod = rod(Point3::origin(), Vec3::new(1.0, 0.0, 0.1), 0.05);
+    for (what, centre, radius, loops) in [
+        ("about the axis", 0.0, 0.5, 0),
+        ("about an end", 1.0, 0.5, 1),
+        ("round both", 0.0, 4.0, 2),
+    ] {
+        let region = ExtentBall::fixture(Point3::new(centre, 0.0, 0.0), radius);
+        for (x, y) in [(&flat, &rod), (&rod, &flat)] {
+            let section = read(x, y, region).unwrap();
+            let listed = section.counted().expect("counted");
+            assert_eq!(listed.len(), loops, "{what}");
+            for c in listed {
+                assert_eq!(c.shape, ComponentShape::Loop, "{what}");
+                let at = c.witness.expect("a witness");
+                assert!((at - region.center()).norm() < radius, "{what}: {at:?}");
+                near_both(at, 1e-12, [x, y], what);
+            }
+        }
+    }
+}
+
 /// **They are carried through the march**: a closed branch a loop, its
 /// limbs and its tube proved against the elliptic wall as against the round
 /// one, every carried point on both walls to its pad; and the ruling angle's

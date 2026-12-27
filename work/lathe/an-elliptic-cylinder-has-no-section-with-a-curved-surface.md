@@ -66,8 +66,8 @@ enclosures, its one-point Hessian and its path series are there for the march
 **An extruded body states such a pair** (`lathe/oblique-arcs`): two arcs
 that meet, leaned, meet along a ruling of both walls. The body builds,
 measures and meshes, since its strut is held in the walls' own charts, and
-exports; STEP import builds an edge from its two faces' section, so a leaned
-leaf of two arcs refuses there as not built yet.
+exports; STEP import builds an edge from its two faces' section, which is
+their rulings, so a leaned leaf of two arcs comes back.
 
 ## Done when
 

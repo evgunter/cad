@@ -7288,41 +7288,44 @@ mod wiring {
         }
     }
 
+    /// The boxes of `branches`' tubes, as the march counted them.
+    fn tubes(
+        branches: &[super::FittedCarrier<f64>],
+        pair: (&geom::Surface<f64>, &geom::Surface<f64>),
+    ) -> Vec<crate::ssi::enclose::Box3> {
+        branches
+            .iter()
+            .flat_map(|b| {
+                let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) = (
+                    b.carrier().clamped_net(b.span()),
+                    b.certificate().limbs().unwrap().tube,
+                ) else {
+                    panic!("a fitted ℝ³ branch");
+                };
+                crate::ssi::certify::counted_chain(
+                    &net,
+                    pair,
+                    (radius, b.certificate().limbs().unwrap().tube_boxes),
+                    [None, None],
+                )
+                .expect("the chain the certificate counted")
+                .into_iter()
+                .map(|(bx, _, _)| bx)
+            })
+            .collect()
+    }
+
     /// **The coverage keeps its calibrated headroom** (the row-5
     /// `debug_assert` in `ssi::march_cylinder_cylinder`): over the two
     /// cut arcs and the march's own branches it covers the ruling angle
     /// within a third of its halvings and a sixty-fourth of its cells,
-    /// and with one branch's tubes dropped it does not.
+    /// and with one branch's tubes dropped a meeting is missed.
     #[test]
     fn the_ruling_coverage_keeps_its_headroom() {
         use super::ruling::{COVERAGE_CELLS, COVERAGE_DEPTH, coverage};
         let (section, fitted) = two_cut_arcs();
         let super::PairPose::CylinderCylinder(pose) = section.pose() else {
             panic!("a cylinder pair");
-        };
-        let tubes = |branches: &[super::FittedCarrier<f64>],
-                     pair: (&geom::Surface<f64>, &geom::Surface<f64>)|
-         -> Vec<_> {
-            branches
-                .iter()
-                .flat_map(|b| {
-                    let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) = (
-                        b.carrier().clamped_net(b.span()),
-                        b.certificate().limbs().unwrap().tube,
-                    ) else {
-                        panic!("a fitted ℝ³ branch");
-                    };
-                    crate::ssi::certify::counted_chain(
-                        &net,
-                        pair,
-                        (radius, b.certificate().limbs().unwrap().tube_boxes),
-                        [None, None],
-                    )
-                    .expect("the chain the certificate counted")
-                    .into_iter()
-                    .map(|(bx, _, _)| bx)
-                })
-                .collect()
         };
         let (a, b) = pose.operands();
         let read = coverage(a, b, pose.region(), &tubes(&fitted, (a, b))).expect("covered");
@@ -7331,9 +7334,77 @@ mod wiring {
             "headroom: {read:?}"
         );
         assert!(
-            coverage(a, b, pose.region(), &tubes(&fitted[..1], (a, b))).is_err(),
-            "a branch's tubes dropped: a cell uncovered"
+            matches!(
+                coverage(a, b, pose.region(), &tubes(&fitted[..1], (a, b))),
+                Err(super::ruling::Uncovered::Missed(_))
+            ),
+            "a branch's tubes dropped: its meetings missed"
         );
+    }
+
+    /// **A thin drill along a wide wall's flat is covered on the drill**
+    /// ([`super::ruling::coverage_of_either`]): a wall eight times as wide as
+    /// thick, elliptic, and a round one as wide, each with a drill of 0.15 of
+    /// the half thickness, 0.87 of it off the axis. The coverage closes within
+    /// the headroom, in either order, and with one loop's tubes dropped a
+    /// meeting is missed.
+    ///
+    /// Mutant, red: the wide wall ruled first, whose cells have to be cut to
+    /// the drill's breadth over the wall's.
+    #[test]
+    fn a_thin_drill_through_a_wide_wall_is_covered_on_the_drill() {
+        use super::ruling::{COVERAGE_CELLS, Uncovered, coverage_of_either};
+        use geom_core::{Point3, Vec3};
+        let tol = geom_core::Tol::witness();
+        let (half, r) = (0.125, 0.15 / 8.0);
+        let (up, along) = (Vec3::unit_z(), Vec3::unit_x());
+        let across = Vec3::new(0.7f64.cos(), 0.7f64.sin(), 0.0);
+        let frame = geom::Frame::new(Point3::origin() - along * 5.0, along, up);
+        let flat = geom::Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::fixture(half, 1.0, tol),
+        };
+        let round = geom::Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        for (what, wall, reach) in [("elliptic", flat, half), ("round", round, 1.0)] {
+            let drill = geom::Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::origin() + up * (reach - r + 0.02 * half) - across * 5.0,
+                    across,
+                    up,
+                ),
+                radius: geom::Radius::fixture(r, tol),
+            };
+            let region = crate::ExtentBall::fixture(Point3::origin(), 8.0);
+            let section = match super::pair_section(
+                &wall,
+                &drill,
+                Some(region),
+                None::<geom_core::NoLane>,
+                band(),
+            ) {
+                Ok(super::SectionRead::Built(s)) => s,
+                other => panic!("{what}: {other:?}"),
+            };
+            let super::PairPose::CylinderCylinder(pose) = section.pose() else {
+                panic!("{what}: a cylinder pair");
+            };
+            let fitted = march_over_the_ball(&section, band())
+                .unwrap_or_else(|e| panic!("{what}: the march: {e:?}"));
+            let (a, b) = pose.operands();
+            for pair in [(a, b), (b, a)] {
+                let read = coverage_of_either(pair, pose.region(), &tubes(&fitted, (a, b)))
+                    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                assert!(read.cells <= COVERAGE_CELLS / 64, "{what}: {read:?}");
+                let missed = coverage_of_either(pair, pose.region(), &tubes(&fitted[1..], (a, b)));
+                assert!(
+                    matches!(missed, Err(Uncovered::Missed(_))),
+                    "{what}: {missed:?}"
+                );
+            }
+        }
     }
 
     /// **The cylinder × sphere coverage keeps its headroom** (the row-5
@@ -7342,36 +7413,12 @@ mod wiring {
     /// turned wall, read in both orders, each march's coverage closes
     /// within a third of `COVERAGE_DEPTH`'s halvings and a sixty-fourth of
     /// `COVERAGE_CELLS`'s cells, and with any one branch's tubes dropped
-    /// a cell is uncovered: no meeting lies outside the sphere's ball, so
+    /// a meeting is missed: no meeting lies outside the sphere's ball, so
     /// every one needs a tube. The calibration it measures is printed.
     #[test]
     fn the_cylinder_sphere_coverage_keeps_its_headroom() {
         use super::ruling::{COVERAGE_CELLS, COVERAGE_DEPTH, coverage};
         use geom_core::{Point3, Vec3};
-        let tubes = |branches: &[super::FittedCarrier<f64>],
-                     pair: (&geom::Surface<f64>, &geom::Surface<f64>)|
-         -> Vec<_> {
-            branches
-                .iter()
-                .flat_map(|b| {
-                    let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) = (
-                        b.carrier().clamped_net(b.span()),
-                        b.certificate().limbs().unwrap().tube,
-                    ) else {
-                        panic!("a fitted ℝ³ branch");
-                    };
-                    crate::ssi::certify::counted_chain(
-                        &net,
-                        pair,
-                        (radius, b.certificate().limbs().unwrap().tube_boxes),
-                        [None, None],
-                    )
-                    .expect("the chain the certificate counted")
-                    .into_iter()
-                    .map(|(bx, _, _)| bx)
-                })
-                .collect()
-        };
         let turned = Vec3::new(0.3, -0.2, 1.0).normalize();
         let turned_wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(
@@ -7434,15 +7481,15 @@ mod wiring {
                 for k in 0..fitted.len() {
                     let mut kept = fitted.clone();
                     kept.remove(k);
+                    let missed = coverage(
+                        pose.cylinder(),
+                        pose.sphere(),
+                        pose.ball(),
+                        &tubes(&kept, (pose.cylinder(), pose.sphere())),
+                    );
                     assert!(
-                        coverage(
-                            pose.cylinder(),
-                            pose.sphere(),
-                            pose.ball(),
-                            &tubes(&kept, (pose.cylinder(), pose.sphere()))
-                        )
-                        .is_err(),
-                        "{label}: branch {k}'s tubes dropped: a cell uncovered"
+                        matches!(missed, Err(super::ruling::Uncovered::Missed(_))),
+                        "{label}: branch {k}'s tubes dropped: {missed:?}"
                     );
                 }
             }

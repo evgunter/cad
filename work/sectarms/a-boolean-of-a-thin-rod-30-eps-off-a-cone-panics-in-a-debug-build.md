@@ -56,9 +56,25 @@ This is the shape of
 which raised the budget to 1024 cells a box. A larger budget does not
 reach the depth stop.
 
+## Where it stands
+
+The false alarm is gone. A walk that stops short says so
+(`ruling::Uncovered::Short`, `crates/geom-brep/src/pair_section/ruling.rs`) and
+the assertion fires only on a meeting that is proved to lie in no tube
+(`Uncovered::Missed`). A pair that can be read on either wall's rulings is read
+on the narrower one first and on the other where that stops short
+(`coverage_of_either`); beside a cone the narrower is the rod. **On this pose
+both stop short**, each with its cells spent (1024 for each of 1253 tube
+boxes), about 40 s a walk at `opt-level` 1.
+
+What is left is that **a check that stops short on both walls is silent**:
+nothing tells a debug run that its section went unchecked, or how often that
+happens. And it is slow: the pose spends both walks' cells at every march.
+
 ## Done when
 
-- A walk that stops short says so, and does not assert that a meeting was
-  missed. What a debug build does then is part of the work: a check that
-  can't be finished is not a pass either.
-- The pose above builds in a debug build, as a row.
+- A coverage that stops short on both walls is counted or reported somewhere
+  that a run of the suites reads, or this pose's closes.
+- The pose above builds in a debug build, as a row (met:
+  `a_thin_rod_beside_the_tangency_builds`,
+  `crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`).

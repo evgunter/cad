@@ -239,6 +239,18 @@ impl Box3 {
         sep(self.x, o.x) || sep(self.y, o.y) || sep(self.z, o.z)
     }
 
+    /// Whether `self` and `o` may share a point: not where a side of the one
+    /// ends before the other's begins. A refusal may share one with anything.
+    #[cfg(debug_assertions)]
+    pub(crate) fn touches(self, o: Self) -> bool {
+        let apart = |a: Interval, b: Interval| {
+            a.ends()
+                .zip(b.ends())
+                .is_some_and(|(a, b)| a.hi() < b.lo() || b.hi() < a.lo())
+        };
+        !(apart(self.x, o.x) || apart(self.y, o.y) || apart(self.z, o.z))
+    }
+
     /// Whether `self` is contained in `o` — the "accounted" test.
     /// A refusal contains nothing and is contained in nothing.
     pub(crate) fn contained_in(self, o: Self) -> bool {
@@ -3581,10 +3593,11 @@ pub(super) mod tests {
     /// both hold the form written out; at a point a hundredth of a
     /// millimetre off the wall along its normal, all round, the form is at
     /// most that distance and at least the semi-axes' ratio of it, to
-    /// first order.
+    /// first order. [`implicit_reach`] is at least the distance there.
     ///
-    /// Mutant: the greater semi-axis for the lesser in the scale, which
-    /// reads past the distance at the ends of the shorter axis.
+    /// Mutants, each red: the greater semi-axis for the lesser in the scale,
+    /// which reads past the distance at the ends of the shorter axis; the
+    /// reach without the ratio.
     #[test]
     fn an_elliptic_walls_enclosures_hold_its_form_and_floor_its_distance() {
         let wall = oval();
@@ -3615,6 +3628,11 @@ pub(super) mod tests {
             assert!(
                 f.hi() <= off * (1.0 + 1e-4) && f.lo() >= off * (0.4 / 0.7) * (1.0 - 1e-4),
                 "at {u}: {f:?} for {off}"
+            );
+            let reach = implicit_reach(&wall, Box3::between(p, p)).unwrap();
+            assert!(
+                reach >= off * (1.0 - 1e-4),
+                "at {u}: a reach of {reach} for {off}"
             );
         }
     }

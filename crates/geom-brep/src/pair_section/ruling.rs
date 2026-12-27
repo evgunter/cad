@@ -3507,15 +3507,36 @@ pub(crate) struct Coverage {
     pub(crate) depth: u32,
 }
 
+/// **Why a coverage did not close**, with the cell it stopped in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Uncovered {
+    /// **A meeting in no tube, proved**: the ruling at the cell's middle meets
+    /// the partner inside the ball, and that meeting's box touches no tube's.
+    Missed([f64; 2]),
+    /// The walk stopped short, its cells or its halvings spent, and found no
+    /// such meeting: it says nothing of the count.
+    Short([f64; 2]),
+}
+
+/// Where a cell's rulings meet the partner on one of the two roots.
+enum Met {
+    /// Nowhere, or past the ball.
+    Nowhere,
+    /// In this box, where they do.
+    In(crate::ssi::enclose::Box3),
+    /// Neither form of the root encloses it.
+    Unplaced,
+}
+
 /// The first cut's cells of the turn, for [`coverage`].
 // work-bound: unspendable — every cell is read, and where the halving starts from turns on how many
 const COVERAGE_START: i32 = 64;
 /// The halvings of the first cut's cells [`coverage`] takes before it
 /// gives up on a cell.
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
+// work-bound: cap — the coverage is told as stopped short, to a debug assertion that asserts nothing then
 pub(crate) const COVERAGE_DEPTH: u32 = 30;
 /// The cells [`coverage`] reads before it gives up, at the least.
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
+// work-bound: cap — the coverage is told as stopped short, to a debug assertion that asserts nothing then
 pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// The cells [`coverage`] reads per tube box before it gives up, where
 /// that is more than [`COVERAGE_CELLS`]: a cell is covered where its
@@ -3529,8 +3550,38 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// past 128 a box beside the crossing and close within 1 024 (hosted
 /// probe, run 50225216657: the first row `728` s in debug, a row that
 /// never ran past 128 no slower than at 128).
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
+// work-bound: cap — the coverage is told as stopped short, to a debug assertion that asserts nothing then
 pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
+
+/// **[`coverage`] over whichever of two walls closes it**: the narrower
+/// cylinder's rulings first, a cone's last, and the other wall's where those
+/// stop short. The section of a thin wall and a wide one goes round the thin
+/// one, and folds beside its own two edges alone; on the wide one it lies
+/// along a few rulings, near a flat of an elliptic one along almost one, whose
+/// cells have to be cut to its breadth over the wall's.
+pub(crate) fn coverage_of_either(
+    (a, b): (&geom::Surface<f64>, &geom::Surface<f64>),
+    ball: ExtentBall<f64>,
+    tubes: &[crate::ssi::enclose::Box3],
+) -> Result<Coverage, Uncovered> {
+    let breadth = |s: &geom::Surface<f64>| match s {
+        geom::Surface::Cylinder { radius, .. } => radius.get(),
+        geom::Surface::EllipticCylinder { section, .. } => section.semi_u().max(section.semi_v()),
+        _ => f64::INFINITY,
+    };
+    let (first, other) = if breadth(b) < breadth(a) {
+        (b, a)
+    } else {
+        (a, b)
+    };
+    match coverage(first, other, ball, tubes) {
+        Err(Uncovered::Short(at)) => match coverage(other, first, ball, tubes) {
+            Err(Uncovered::Short(_)) => Err(Uncovered::Short(at)),
+            read => read,
+        },
+        read => read,
+    }
+}
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):
@@ -3562,19 +3613,20 @@ pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 ///
 /// The first cell it could not cover within [`COVERAGE_DEPTH`] halvings
 /// and [`COVERAGE_CELLS`] cells, or [`COVERAGE_CELLS_PER_BOX`] a tube box
-/// where that is more, `[lo, hi]`; the whole turn for a pair it does not
-/// read.
+/// where that is more ([`Uncovered`]): [`Uncovered::Missed`] only where a
+/// meeting in no tube is proved, on the middle ruling of a cell the walk
+/// halves. The whole turn, short, for a pair it does not read.
 pub(crate) fn coverage(
     ruled: &geom::Surface<f64>,
     partner: &geom::Surface<f64>,
     ball: ExtentBall<f64>,
     tubes: &[crate::ssi::enclose::Box3],
-) -> Result<Coverage, [f64; 2]> {
+) -> Result<Coverage, Uncovered> {
     use crate::ssi::enclose::Box3;
     use geom_core::{Bounds as _, Interval, SpanLocate as _};
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
-    let unread = [0.0, core::f64::consts::TAU];
+    let unread = Uncovered::Short([0.0, core::f64::consts::TAU]);
     // from_f64: concrete — a radius or a half-angle the f64 surfaces store, exact as it is stored
     let lift = Interval::from_f64;
     // A frame at `Interval` is the enclosure of the rotation it holds
@@ -3724,93 +3776,142 @@ pub(crate) fn coverage(
     // that implies never bind first.
     let most = COVERAGE_CELLS.max(COVERAGE_CELLS_PER_BOX.saturating_mul(tubes.len()));
     let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
-    let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
-        read.cells += 1;
-        read.depth = read.depth.max(depth);
-        let cell = Cell::<Interval>::new(lo, hi);
-        let (p, a) = rulings(&cell);
+    // Where a cell's rulings meet the partner, on each root.
+    let met = |cell: &Cell<Interval>| -> [Met; 2] {
+        let (p, a) = rulings(cell);
         let [big_a, qb, qc] = quadratic(p, a);
         let disc = qb.square().plus(qc.times(big_a).neg());
         // Off zero: the enclosure is certified and excludes it.
         let apart = |i: Iv<Interval>| hull(i).ends().is_some_and(|h| h.mig() > 0.0);
-        let covered = certified_hi(hull(disc)) < 0.0
-            || [Interval::one(), Interval::zero() - Interval::one()]
-                .into_iter()
-                .all(|sign| {
-                    // Each root by the form whose divisor stands off zero:
-                    // `(−B + σ√D)/A`, or `C/(−B − σ√D)` where `A` reaches
-                    // zero (a ruling along an asymptotic direction), and
-                    // by both where both do, the root in each, so in
-                    // their meet: the first form cancels where the root
-                    // nears the ruling's base, a cone's apex on its
-                    // partner, which the second reads without. Where
-                    // neither does, the root stands at least
-                    // `|−B + σ√D|/|A|` along the ruling, and is clear where
-                    // that puts it past the ball.
-                    let root = disc.sqrt().scale(sign);
-                    let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
-                    let t = if apart(big_a) && apart(narrow) {
-                        // Each form's hull, its ends as points: the
-                        // meet of two enclosures of one root, which
-                        // `Iv::meet` reads exactly where its ends are.
-                        let flat = |i: Iv<Interval>| {
-                            let h = hull(i);
-                            let (lo, hi) = (certified_lo(h), certified_hi(h));
-                            Iv {
-                                lo: Interval::from_bounds(lo, lo),
-                                hi: Interval::from_bounds(hi, hi),
-                            }
-                        };
-                        let (one, other) = (flat(wide.quotient(big_a)), flat(qc.quotient(narrow)));
-                        // Both enclose the same root, so they share a
-                        // value: an empty meet is a wrong enclosure, not
-                        // a cell to read (`Iv::meet` would read their
-                        // hull).
-                        debug_assert!(
-                            hull(one)
-                                .ends()
-                                .zip(hull(other).ends())
-                                .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
-                            "the ruling's two forms of one root enclose no common value \
-                             over the cell [{lo}, {hi}]: {one:?} and {other:?}"
-                        );
-                        one.meet(other)
-                    } else if apart(big_a) {
-                        wide.quotient(big_a)
-                    } else if apart(narrow) {
-                        qc.quotient(narrow)
-                    } else {
-                        let (n, d) = (
-                            certified_lo(hull(wide.abs())),
-                            certified_hi(hull(big_a.abs())),
-                        );
-                        let reach = certified_hi(hull(p.less(ball.center().map(lift)).norm()));
-                        let speed = certified_lo(hull(a.norm()));
-                        return past(n / d * speed, reach + radius);
-                    };
-                    let x = p.plus(a.times(t));
-                    let bx = Box3 {
-                        x: hull(x.x),
-                        y: hull(x.y),
-                        z: hull(x.z),
-                    };
-                    clear(bx)
-                        || tubes.get(hint).is_some_and(|t| bx.contained_in(*t))
-                        || tubes
-                            .iter()
-                            .position(|t| bx.contained_in(*t))
-                            .is_some_and(|k| {
-                                hint = k;
-                                true
-                            })
-                });
+        if certified_hi(hull(disc)) < 0.0 {
+            return [Met::Nowhere, Met::Nowhere];
+        }
+        [Interval::one(), Interval::zero() - Interval::one()].map(|sign| {
+            // Each root by the form whose divisor stands off zero:
+            // `(−B + σ√D)/A`, or `C/(−B − σ√D)` where `A` reaches
+            // zero (a ruling along an asymptotic direction), and
+            // by both where both do, the root in each, so in
+            // their meet: the first form cancels where the root
+            // nears the ruling's base, a cone's apex on its
+            // partner, which the second reads without. Where
+            // neither does, the root stands at least
+            // `|−B + σ√D|/|A|` along the ruling, and is clear where
+            // that puts it past the ball.
+            let root = disc.sqrt().scale(sign);
+            let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
+            let t = if apart(big_a) && apart(narrow) {
+                // Each form's hull, its ends as points: the
+                // meet of two enclosures of one root, which
+                // `Iv::meet` reads exactly where its ends are.
+                let flat = |i: Iv<Interval>| {
+                    let h = hull(i);
+                    let (lo, hi) = (certified_lo(h), certified_hi(h));
+                    Iv {
+                        lo: Interval::from_bounds(lo, lo),
+                        hi: Interval::from_bounds(hi, hi),
+                    }
+                };
+                let (one, other) = (flat(wide.quotient(big_a)), flat(qc.quotient(narrow)));
+                // Both enclose the same root, so they share a
+                // value: an empty meet is a wrong enclosure, not
+                // a cell to read (`Iv::meet` would read their
+                // hull).
+                debug_assert!(
+                    hull(one)
+                        .ends()
+                        .zip(hull(other).ends())
+                        .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
+                    "the ruling's two forms of one root enclose no common value \
+                             over one cell: {one:?} and {other:?}"
+                );
+                one.meet(other)
+            } else if apart(big_a) {
+                wide.quotient(big_a)
+            } else if apart(narrow) {
+                qc.quotient(narrow)
+            } else {
+                let (n, d) = (
+                    certified_lo(hull(wide.abs())),
+                    certified_hi(hull(big_a.abs())),
+                );
+                let reach = certified_hi(hull(p.less(ball.center().map(lift)).norm()));
+                let speed = certified_lo(hull(a.norm()));
+                return if past(n / d * speed, reach + radius) {
+                    Met::Nowhere
+                } else {
+                    Met::Unplaced
+                };
+            };
+            let x = p.plus(a.times(t));
+            let bx = Box3 {
+                x: hull(x.x),
+                y: hull(x.y),
+                z: hull(x.z),
+            };
+            if clear(bx) { Met::Nowhere } else { Met::In(bx) }
+        })
+    };
+    // A sphere that is the ball's own holds every meeting on the ball, which
+    // no enclosure of one shows.
+    let on_the_ball = matches!(
+        partner,
+        geom::Surface::Sphere { frame, radius: r }
+            if (frame.origin() - centre).norm() == 0.0 && r.get() <= radius
+    );
+    // A meeting that is there, inside the ball and in no tube, on the one
+    // ruling at `phi`.
+    let missed = |phi: f64| {
+        let cell = Cell::<Interval>::new(phi, phi);
+        let (p, a) = rulings(&cell);
+        let [big_a, qb, qc] = quadratic(p, a);
+        let disc = qb.square().plus(qc.times(big_a).neg());
+        let inside = |bx: Box3| {
+            let far = |i: Interval, c: f64| {
+                i.ends()
+                    .map_or(f64::NAN, |i| (i.hi() - c).max(c - i.lo()))
+                    .powi(2)
+            };
+            let off = far(bx.x, centre.x) + far(bx.y, centre.y) + far(bx.z, centre.z);
+            past(radius, off.sqrt())
+        };
+        certified_lo(hull(disc)) > 0.0
+            && met(&cell).iter().any(|m| match m {
+                Met::In(bx) => {
+                    (on_the_ball || inside(*bx)) && !tubes.iter().any(|t| bx.touches(*t))
+                }
+                Met::Nowhere | Met::Unplaced => false,
+            })
+    };
+    let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
+        read.cells += 1;
+        read.depth = read.depth.max(depth);
+        let covered = met(&Cell::<Interval>::new(lo, hi)).iter().all(|m| match m {
+            Met::Nowhere => true,
+            Met::Unplaced => false,
+            Met::In(bx) => {
+                tubes.get(hint).is_some_and(|t| bx.contained_in(*t))
+                    || tubes
+                        .iter()
+                        .position(|t| bx.contained_in(*t))
+                        .is_some_and(|k| {
+                            hint = k;
+                            true
+                        })
+            }
+        });
         if covered {
             return Step::Settled;
         }
-        if depth >= COVERAGE_DEPTH || read.cells >= most {
-            return Step::Stop([lo, hi]);
-        }
         let mid = geom::mid_param(lo, hi);
+        // Read at every halving and not where the walk stops alone: the
+        // halvings of a missed loop's first cell close on the loop's fold,
+        // where a ruling's own two meetings are not told apart.
+        if missed(mid) {
+            return Step::Stop(Uncovered::Missed([lo, hi]));
+        }
+        if depth >= COVERAGE_DEPTH || read.cells >= most {
+            return Step::Stop(Uncovered::Short([lo, hi]));
+        }
         Step::Halve([(lo, mid, depth + 1), (mid, hi, depth + 1)])
     });
     match walked {
@@ -4065,7 +4166,7 @@ mod tests {
     /// `r = 1/2` about `z` against a sphere at `(0.1, 0, 0.2)` of radius
     /// `0.7`, each enclosed by boxes about points of its closed form
     /// (`h² = R² − r² − d² + 2rd·cos θ` over the centre's height), are
-    /// covered, and with either ring's boxes dropped a cell is not. The
+    /// covered, and with either ring's boxes dropped its meetings are missed. The
     /// sweep's march is not read, so the default set holds the coverage's
     /// sphere arm to its quadratic without the slow set's carries.
     #[test]
@@ -4096,9 +4197,95 @@ mod tests {
         );
         for (which, kept) in [("upper", &lower), ("lower", &upper)] {
             assert!(
-                super::coverage(&c, &s, ball, kept).is_err(),
-                "the {which} ring's boxes dropped: a cell uncovered"
+                matches!(
+                    super::coverage(&c, &s, ball, kept),
+                    Err(super::Uncovered::Missed(_))
+                ),
+                "the {which} ring's boxes dropped: its meetings missed"
             );
+        }
+    }
+
+    /// **A coverage that stops short does not say that a meeting was
+    /// missed**: a ring round a coaxial wall whose boxes only just hold it, so
+    /// that no cell's meetings fit in one at any halving, and every meeting is
+    /// in one.
+    ///
+    /// Mutant, red: the cell the walk stops short in told as a missed meeting.
+    #[test]
+    fn a_coverage_that_stops_short_is_no_missed_meeting() {
+        use crate::ssi::enclose::Box3;
+        let ruled = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        };
+        let partner = wall((0.0, 0.0, 0.0), Vec3::unit_z(), 0.5);
+        let ring: Vec<Box3> = (0..2048)
+            .flat_map(|k| {
+                let theta = core::f64::consts::TAU * f64::from(k) / 2048.0;
+                let (sn, cs) = theta.sin_cos();
+                [1.0, -1.0].map(|side| {
+                    Box3::around(Point3::new(0.5 * cs, 0.5 * sn, side * (0.51 - 1e-13)), 0.01)
+                })
+            })
+            .collect();
+        let ball = ExtentBall::fixture(Point3::origin(), 2.0);
+        let got = super::coverage(&ruled, &partner, ball, &ring);
+        assert!(matches!(got, Err(super::Uncovered::Short(_))), "{got:?}");
+    }
+
+    /// **A meeting's velocity is its slope along the angle** on a pair with an
+    /// elliptic wall, ruled or not, on both sheets: against the central
+    /// difference of the meetings, all round.
+    ///
+    /// Mutants, each red: the slope of the ruled wall's offset turned over, or
+    /// without its lean; the partner's lean left out of the root's slope.
+    #[test]
+    fn a_leaned_pairs_velocity_is_its_meetings_slope() {
+        let oval = |origin: Point3<f64>, axis: Vec3<f64>, long: Vec3<f64>, [a, b]: [f64; 2]| {
+            Surface::EllipticCylinder {
+                frame: geom::Frame::new(origin, axis, long),
+                section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+            }
+        };
+        let post = oval(
+            Point3::new(0.05, -0.02, 0.1),
+            Vec3::new(0.3, 0.1, 1.0),
+            Vec3::new(1.0, 0.4, 0.0),
+            [0.5, 0.3],
+        );
+        let across = Vec3::new(0.2, 1.0, 0.1);
+        for (what, partner) in [
+            ("a round drill", wall((0.0, 0.0, 0.1), across, 0.1)),
+            ("a round pipe", wall((0.0, 0.1, 0.0), across, 0.9)),
+            (
+                "an elliptic drill",
+                oval(
+                    Point3::new(0.0, 0.0, 0.1),
+                    across,
+                    Vec3::new(0.3, 0.0, 1.0),
+                    [0.2, 0.08],
+                ),
+            ),
+        ] {
+            let (pair, _) = ruled(&post, &partner);
+            for sheet in [super::Sheet::Plus, super::Sheet::Minus] {
+                for k in 0..48 {
+                    let phi = core::f64::consts::TAU * (f64::from(k) + 0.3) / 48.0;
+                    let h = 1e-5;
+                    let mid = |v: V3<f64>| {
+                        let at = |i: Iv<f64>| 0.5 * (i.lo + i.hi);
+                        Vec3::new(at(v.x), at(v.y), at(v.z))
+                    };
+                    let at = |phi: f64| mid(pair.meeting(&Cell::at(phi), sheet));
+                    let want = (at(phi + h) - at(phi - h)) * (0.5 / h);
+                    let got = mid(pair.velocity(&Cell::at(phi), sheet));
+                    assert!(
+                        (got - want).norm() <= 1e-6 * (1.0 + want.norm()),
+                        "{what} at {phi}: {got:?} against {want:?}"
+                    );
+                }
+            }
         }
     }
 
@@ -4154,8 +4341,11 @@ mod tests {
             );
             for (which, kept) in [("first", &two), ("second", &one)] {
                 assert!(
-                    super::coverage(&ruled, &partner, ball, kept).is_err(),
-                    "{what}: the {which} ring's boxes dropped, a cell uncovered"
+                    matches!(
+                        super::coverage(&ruled, &partner, ball, kept),
+                        Err(super::Uncovered::Missed(_))
+                    ),
+                    "{what}: the {which} ring's boxes dropped, its meetings missed"
                 );
             }
         }
