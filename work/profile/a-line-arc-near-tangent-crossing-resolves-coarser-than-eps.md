@@ -4,7 +4,7 @@ kind: issue
 title: A line×arc crossing near tangency resolves coarser than ε at large radius
 status: open
 opened: 2026-11-09
-priority: P1
+priority: P3
 cost: H
 ---
 
@@ -66,50 +66,8 @@ overlap. 2,348 were refused undecided, each a corner within 0.25° of smooth at 
 radius near 1 mm, and nearer yet at larger ones (0.01° at 10 m). The two curves
 part there by a lobe about `r·θ²/2` deep, which is inside the band. The plainest
 such pair is a line and a 1 mm arc whose corner is 0.23° off tangent. So the
-wrong refusals are of long radii and of the least ε. What a person types
-is another matter:
+wrong refusals are of long radii and of the least ε.
 
-## A tangent joint typed in rounded decimals is refused (2026-12-27)
-
-**Half of the rounded rectangles that a person types to 0.01 mm are refused at
-ε = 1e-9**, on main and on the branch of the profile's far arcs alike. Counted on
-20,000 of each shape: radii 0.5 mm to 100 mm (log-uniform, to 0.1 µm), sides up
-to 300 mm longer than the corners need, turned by a random angle, and every
-point rounded. Each is drawn as a path and validated. Refused:
-
-| the arcs are given by | rounded rectangle, 0.01 mm | 0.001 mm | slot, 0.01 mm | 0.001 mm |
-|---|---|---|---|---|
-| a bulge | 51% | 9% | 26% | 7% |
-| a bulge to 4 decimals | 54% | 8% | | |
-| three points | 86% | 19% | 55% | 5% |
-| centre and ends | 94% | 93% | 90% | 89% |
-| the tangent arc (`tangent`, `arc_to(End)`) | 65% | 5% | 40% | 3% |
-| `fillet` on the rounded corners | 0 | 0 | | |
-
-A shape along the axes was not drawn. It rounds to exact tangents far more often.
-
-**The rule is the lobe's depth, `r·θ²/2` at a joint `θ` off smooth.** Of the
-profiles that the path door built, one with a lobe between ε and 10ε at some
-joint was refused every time, and one with none was accepted, but for 3 of
-about 318,000. So a corner whose lobe is under ε is accepted. Coordinates good
-to 5 µm put the lobe in that range at radii of about 1 mm to 12 mm.
-
-**What it says**, for nearly every one at 0.01 mm:
-
-> between loop 0 segment 0 and loop 0 segment 1, whether a line and a circle
-> cross, touch or miss is undecided: margin 1.0325052982734784e-9 lies inside the
-> ambiguity band (1e-9, 1e-8). Recourse: move the geometry, or, if this size is
-> intended, tighten the tolerance below 1.032e-10 m — near-tangency: a path's
-> "fillet corner" (`fillet`) computes and constructs an exact tangency (a
-> constructed tangency is verified)
-
-Other refusals are of two other kinds, and are not this row's:
-
-- **At 0.001 mm most are the path door's**, "whether the path turns at this
-  junction is undecided": the turn itself, levered by the shorter leg's arm, is
-  in the band.
-- **Centre and ends are refused as a contradiction**, "the authored centre is not
-  equidistant from the arc's endpoints": rounded points disagree by microns.
-
-The tangent verb does not help much: it is smooth where the arc starts, and the
-next line, drawn to a rounded point, is not smooth where the arc ends.
+The corners at ordinary sizes that a person's rounded decimals leave undecided are
+[`an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`](an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root.md)'s.
+This row keeps the long radii and the least ε.
