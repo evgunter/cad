@@ -2347,32 +2347,99 @@ pub(crate) fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
     geom_core::scalar_map::Included::included(&p)
 }
 
-/// **The stretch of the printed curve between the built edge's ends**: a file
-/// may print a spline that runs on past its vertices, and its trim is the
-/// whole of it. An end of the trim within `past` of its vertex is kept, so a
-/// curve that passes a vertex and comes back to it is read whole; any other
-/// is cut at the vertex's foot. The trim as printed where the feet do not
-/// stand on it in order.
+/// A stretch of the printed curve, and the stretch of the built edge that it
+/// is read against.
+type Paired = ((f64, f64), (f64, f64));
+
+/// **The printed curve between the built edge's ends, against the built
+/// edge**: a file may print a spline that runs on past its vertices, and its
+/// trim is the whole of it. An end of the trim within `past` of its vertex is
+/// kept, so a curve that passes a vertex and comes back to it is read whole;
+/// any other is cut at the vertex's foot.
+///
+/// **A closed print is read across its own start.** The edge runs from its
+/// start to its end as the printed parameter grows, so where the end's foot
+/// comes first the edge passes the print's start: two stretches, each against
+/// the built edge on its side of the point there. The order says which of the
+/// two arcs is meant: the other one runs from the end to the start.
+///
+/// The trim as printed, against the whole edge, where the feet do not
+/// resolve, or stand out of order on a print that is not closed, or where
+/// what is left of the print runs the edge a second time
+/// ([`runs_again`]).
 fn between_vertices(
     spec: &EdgeSpec,
     (built, (b0, b1)): crate::stand_off::Trim<'_>,
     past: f64,
-) -> (f64, f64) {
-    let trim = (spec.t0, spec.t1);
+) -> Vec<Paired> {
+    let (t0, t1) = (spec.t0, spec.t1);
+    let whole = vec![((t0, t1), (b0, b1))];
     let Ok(band) = geom_core::Band::new(past, 2.0 * past) else {
-        return trim;
+        return whole;
     };
     let at = |end: f64, vertex: Point3<f64>| {
         if spec.carrier.eval(end).distance(vertex) <= past {
             return Some(end);
         }
         let foot = param_at(&spec.carrier, vertex, band).ok().flatten();
-        foot.filter(|foot| (spec.t0..=spec.t1).contains(foot))
+        foot.filter(|foot| (t0..=t1).contains(foot))
     };
-    match (at(spec.t0, built.eval(b0)), at(spec.t1, built.eval(b1))) {
-        (Some(from), Some(to)) if from < to => (from, to),
-        _ => trim,
+    let (Some(from), Some(to)) = (at(t0, built.eval(b0)), at(t1, built.eval(b1))) else {
+        return whole;
+    };
+    let (read, left) = if from < to {
+        (vec![((from, to), (b0, b1))], vec![(t0, from), (to, t1)])
+    } else {
+        let seam = spec.carrier.eval(t0);
+        let closed = spec.carrier.eval(t1).distance(seam) <= past;
+        let foot = param_at(built, seam, band).ok().flatten();
+        let foot = foot.map(|foot| match built.period() {
+            Some(turn) => b0 + (foot - b0).rem_euclid(turn.length()),
+            None => foot,
+        });
+        match foot.filter(|&foot| closed && b0 < foot && foot < b1) {
+            Some(foot) => (
+                vec![((from, t1), (b0, foot)), ((t0, to), (foot, b1))],
+                vec![(to, from)],
+            ),
+            None => return whole,
+        }
+    };
+    if runs_again(spec, &left, (built, (b0, b1)), past) {
+        return whole;
     }
+    read
+}
+
+/// **Whether what is `left` of the printed curve runs the built edge once
+/// more**, as a print that goes round its circle twice does: the points a
+/// third and two thirds along the edge both stand within `past` of it. One
+/// point alone may be where a curve crosses itself. An edge too short for
+/// the two to stand clear of its vertices is not asked.
+fn runs_again(
+    spec: &EdgeSpec,
+    left: &[(f64, f64)],
+    (built, (b0, b1)): crate::stand_off::Trim<'_>,
+    past: f64,
+) -> bool {
+    let ends = [b0, b1].map(|t| built.eval(t));
+    let inner = [1.0, 2.0].map(|third| built.eval(b0 + (b1 - b0) * third / 3.0));
+    let clear = |p: &Point3<f64>| ends.iter().all(|end| end.distance(*p) > 2.0 * past);
+    if !inner.iter().all(clear) {
+        return false;
+    }
+    let mut left: Vec<geom::NearestOn> = left
+        .iter()
+        .filter(|(lo, hi)| lo < hi)
+        .map(|&stretch| geom::NearestOn::over(&spec.carrier, stretch))
+        .collect();
+    inner.into_iter().all(|p| {
+        left.iter_mut().any(|on| {
+            let mut tubes = crate::stand_off::tubes();
+            let found = on.nearest(included(p), None, past / 64.0, &mut tubes);
+            found.lower <= past
+        })
+    })
 }
 
 /// **The printed edge and the built one cover each other**: the printed
@@ -2390,6 +2457,10 @@ fn between_vertices(
 /// loop, a circle or an ellipse, where the printed curve steps back at the
 /// middle its sense is read at. It says nothing of the walls, nor of other
 /// pieces of their section.
+///
+/// **It leaves open which way a closed edge runs**: the two ways round it are
+/// one set of points. One built backwards is refused by the finished body's
+/// own check.
 ///
 /// **It reads a built carrier of every kind**, so no answer of it stands for
 /// a reading not made.
@@ -2422,7 +2493,7 @@ fn cover_each_other(
     // already certified, so only what it runs on past the built ends is left
     // to read.
     let copied = crate::on_built::repeats(spec, built, file.band().zero());
-    let printed = (&spec.carrier, between_vertices(spec, built, past));
+    let pairs = between_vertices(spec, built, past);
     let apart = |from: crate::stand_off::Trim<'_>,
                  to: crate::stand_off::Trim<'_>,
                  (what, miss): (&str, AgreesAt)| {
@@ -2448,8 +2519,8 @@ fn cover_each_other(
         "the printed curve from the built edge",
         AgreesAt::LeavesItsEnds,
     );
-    if copied {
-        for (from, to) in [(printed.1.0, built.1.0), (built.1.1, printed.1.1)] {
+    if copied && let [((start, end), _)] = pairs[..] {
+        for (from, to) in [(start, built.1.0), (built.1.1, end)] {
             if from < to {
                 let end = (&spec.carrier, (from, to));
                 apart(end, built, ran_out)?;
@@ -2457,12 +2528,17 @@ fn cover_each_other(
         }
         return Ok(0.0);
     }
-    let out = apart(printed, built, ran_out)?;
-    let back = apart(built, printed, ran_back)?;
-    Ok(match own {
-        Some(_) => max_bound(back.sup, out.sup),
-        None => back.proved,
-    })
+    let mut stands: f64 = 0.0;
+    for (on, over) in pairs {
+        let (printed, built) = ((&spec.carrier, on), (built.0, over));
+        let out = apart(printed, built, ran_out)?;
+        let back = apart(built, printed, ran_back)?;
+        stands = stands.max(match own {
+            Some(_) => max_bound(back.sup, out.sup),
+            None => back.proved,
+        });
+    }
+    Ok(stands)
 }
 
 /// What decides a distance between two curves that its bounds leave open

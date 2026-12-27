@@ -358,3 +358,227 @@ fn a_printed_edge_that_folds_back_is_built_the_way_it_runs() {
         "folded: {home} is {out}"
     );
 }
+
+/// The numbers of a record's last bracketed list.
+fn numbers(l: &str) -> Vec<f64> {
+    let (from, to) = (l.rfind('(').unwrap() + 1, l.find(')').unwrap());
+    let list = l[from..to].split(',').map(|x| x.trim().parse().unwrap());
+    list.collect()
+}
+
+/// `text` with each circle and ellipse printed as a closed spline through it,
+/// `laps` times round from the angle `start` of its own, run back and used
+/// against its sense where `back`. How many there were.
+fn printed_whole(text: &str, start: f64, laps: u32, back: bool) -> (String, usize) {
+    let record = |id: &str| {
+        let found = text.lines().find(|l| l.starts_with(&format!("{id} = ")));
+        found.unwrap()
+    };
+    // A record's arguments past its empty name.
+    let arguments = |l: &str| -> Vec<String> {
+        let (_, args) = l.split_once("'', ").unwrap();
+        let args = args.trim_end_matches([')', ';']).split(", ");
+        args.map(str::to_owned).collect()
+    };
+    let (mut out, mut conics, mut first) = (Vec::new(), Vec::new(), 0);
+    for l in text.lines() {
+        let radii = match l.split_once(" = ") {
+            Some((_, r)) if r.starts_with("CIRCLE") => {
+                let args = arguments(l);
+                let r: f64 = args[1].parse().unwrap();
+                Some((args, (r, r)))
+            }
+            Some((_, r)) if r.starts_with("ELLIPSE") => {
+                let args = arguments(l);
+                let radii = (args[1].parse().unwrap(), args[2].parse().unwrap());
+                Some((args, radii))
+            }
+            _ => None,
+        };
+        let Some((args, (a, b))) = radii else {
+            out.push(l.to_owned());
+            continue;
+        };
+        let id = l.split_once(" = ").unwrap().0;
+        let frame: Vec<Vec3<f64>> = arguments(record(&args[0]))
+            .iter()
+            .map(|id| numbers(record(id)))
+            .map(|v| Vec3::new(v[0], v[1], v[2]))
+            .collect();
+        let (o, z, x) = (frame[0], frame[1], frame[2]);
+        let y = z.cross(x);
+        let steps = 1000 * laps;
+        let points: Vec<_> = (0..=steps)
+            .map(|k| if back { steps - k } else { k })
+            .map(|k| {
+                let k = f64::from(k % 1000) / 1000.0;
+                let (s, c) = (start + core::f64::consts::TAU * k).sin_cos();
+                Point3::origin() + o + x * (a * c) + y * (b * s)
+            })
+            .collect();
+        let c = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
+        let mut spline = spline_record(id, &c);
+        for (j, p) in c.control().iter().enumerate().rev() {
+            let at = format!("#{}", FIRST + first + j);
+            out.push(format!(
+                "{at} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));",
+                p.x, p.y, p.z
+            ));
+            spline = spline.replace(&format!("#{}", FIRST + j), &at);
+        }
+        out.push(spline);
+        first += 10_000;
+        conics.push(id.to_owned());
+    }
+    if back {
+        for l in &mut out {
+            let conic = |id: &String| l.contains(&format!(", {id}, ."));
+            if l.contains(" = EDGE_CURVE") && conics.iter().any(conic) {
+                *l = match l.contains(".T.") {
+                    true => l.replace(".T.", ".F."),
+                    false => l.replace(".F.", ".T."),
+                };
+            }
+        }
+    }
+    (out.join("\n") + "\n", conics.len())
+}
+
+/// **A rim that is an arc, printed as its whole closed curve, reads back
+/// wherever that curve starts**, inside the arc or out of it, and whichever
+/// way it runs: a round bar with a flat, its top cut on a slant, so one rim is
+/// of a circle and one of an ellipse. Red where the print is read only from
+/// its start to its end. One that runs its curve twice names no arc, and
+/// refuses.
+#[test]
+fn an_arc_printed_as_its_whole_closed_curve_reads_back_from_any_start() {
+    if tol().get().eps < 1e-10 {
+        test_utils::vacuity::stood_down("a whole print", "an interpolant nearer its circle");
+        return;
+    }
+    let turn = 5.0 * core::f64::consts::FRAC_PI_3;
+    let corners = vec![
+        (Point2::new(1.0, 0.0), f64::tan(turn / 4.0)),
+        (Point2::new(turn.cos(), turn.sin()), 0.0),
+    ];
+    let bar = at_rest(&ts::prism(corners, 3.0, tol()));
+    let half = [(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)];
+    let half = half.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let over = at_rest(&ts::prism(half, 8.0, tol()));
+    let over = moved(&shifted(&over, 1.5), Vec3::new(1.0, 0.0, 0.0), 20.0);
+    let BooleanResult::Body(cut) = topo::subtract(&bar, &over, tol()).unwrap() else {
+        panic!("one body")
+    };
+    let native = (*cut.body).clone();
+    let options = step_export::StepOptions::default();
+    let text = step_export::step_string(&at_rest(&native), &options, tol()).unwrap();
+    let read = |text: &str| match import_step(text, &ImportOptions::default(), tol()) {
+        Ok(StepImport::Solid { body, .. }) => Ok(vol(&body.into_body())),
+        Ok(other) => panic!("one solid: {other:?}"),
+        Err(e) => Err(e.render()),
+    };
+    let (out, pad) = vol(&native);
+    // Three starts inside the arc and, the last, one on the turn's lost sixth.
+    for back in [false, true] {
+        for start in [0.1, 2.5, 4.8, 5.7] {
+            let (printed, conics) = printed_whole(&text, start, 1, back);
+            assert_eq!(conics, 2);
+            let (home, home_pad) =
+                read(&printed).unwrap_or_else(|e| panic!("from {start}, run back {back}: {e}"));
+            assert!((home - out).abs() <= pad + home_pad, "{home} is {out}");
+        }
+        // Each vertex has a foot on either lap, and from these two the feet
+        // that are found name an arc: red where the second lap is not looked for.
+        for start in [2.5, 5.7] {
+            let (twice, _) = printed_whole(&text, start, 2, back);
+            let refused = read(&twice).unwrap_err();
+            assert!(refused.contains("EdgeOnDescription"), "{refused}");
+        }
+    }
+}
+
+/// **An edge may cross the place where its closed printed curve starts.** A
+/// round bar with a flat, 300 degrees of its turn left: each rim is an arc,
+/// printed as the whole turn of its circle, a closed spline that starts at
+/// `from` of the arc. Red where the print is read whole because its vertices'
+/// feet come end first.
+#[test]
+fn an_arc_may_cross_the_start_of_its_closed_printed_curve() {
+    if tol().get().eps < 1e-10 {
+        test_utils::vacuity::stood_down("a whole print", "an interpolant nearer its circle");
+        return;
+    }
+    let turn = 5.0 * core::f64::consts::FRAC_PI_3;
+    let at = |angle: f64| {
+        let (y, x) = angle.sin_cos();
+        Point2::new(x, y)
+    };
+    let corners = vec![(at(0.0), f64::tan(turn / 4.0)), (at(turn), 0.0)];
+    let native = ts::prism(corners, 1.0, tol());
+    let options = step_export::StepOptions::default();
+    let text = step_export::step_string(&at_rest(&native), &options, tol()).unwrap();
+    let list = |of: Vec<String>| of.join(", ");
+    let printed = |from: f64| {
+        let mut out: Vec<String> = Vec::new();
+        let (mut next, mut rims) = (900_000, 0);
+        let arguments = |id: &str| {
+            let found = text.lines().find(|l| l.starts_with(&format!("{id} = ")));
+            found.unwrap().split_once("'', ").unwrap().1.to_owned()
+        };
+        for l in text.lines() {
+            let Some((id, _)) = l.split_once(" = CIRCLE") else {
+                out.push(l.to_owned());
+                continue;
+            };
+            let placement = arguments(id);
+            let centre = arguments(placement.split_once(',').unwrap().0);
+            let centre = arguments(centre.split_once(',').unwrap().0);
+            let z = centre.rsplit_once(", ").unwrap().1;
+            let z: f64 = z.trim_end_matches([')', ';']).parse().unwrap();
+            let points: Vec<_> = (0..=480)
+                .map(|k| at(turn * from + core::f64::consts::TAU * f64::from(k % 480) / 480.0))
+                .map(|p| Point3::new(p.x, p.y, z))
+                .collect();
+            let c = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
+            let first = next;
+            for p in c.control() {
+                out.push(format!(
+                    "#{next} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));",
+                    p.x, p.y, p.z
+                ));
+                next += 1;
+            }
+            let (values, counts): (Vec<_>, Vec<_>) = c
+                .knot_values()
+                .runs()
+                .map(|(value, count)| (format!("{value:?}"), count.to_string()))
+                .unzip();
+            out.push(format!(
+                "{id} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .T., .U., ({}), \
+                 ({}), .UNSPECIFIED.);",
+                list((first..next).map(|j| format!("#{j}")).collect()),
+                list(counts),
+                list(values),
+            ));
+            rims += 1;
+        }
+        assert_eq!(rims, 2, "two rims");
+        out.join("\n") + "\n"
+    };
+    let (out, pad) = vol(&native);
+    // From the lost part of the circle, and from two places inside the arc.
+    for from in [1.1, 0.4, 0.75] {
+        let text = printed(from);
+        match import_step(&text, &ImportOptions::default(), tol()) {
+            Ok(StepImport::Solid { body, .. }) => {
+                let (home, home_pad) = vol(&body.into_body());
+                assert!(
+                    (home - out).abs() <= pad + home_pad,
+                    "{from}: {home} is {out}"
+                );
+            }
+            Ok(other) => panic!("one solid: {other:?}"),
+            Err(e) => panic!("started at {from} of the arc: {}", e.render()),
+        }
+    }
+}
