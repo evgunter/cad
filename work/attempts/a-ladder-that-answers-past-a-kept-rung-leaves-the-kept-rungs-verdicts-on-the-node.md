@@ -335,3 +335,9 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   (`at_both_ends`): where the two ends answer and record alike the near one is dropped (F99). Where
   they answer alike and record apart, as two refusals in band can, it is still
   spliced superseded, so the site keeps its citation of this row. (BOXFINISH)
+- 2026-12-27 — **a run's walk within the band is one question** (`EndRunRead::Throughout`,
+  `curve_face::carrier_distance::recorded_run`), for its three readers: the end rule, `between` and
+  `run_on_curve`. A definite answer leaves one verdict and none of the bounds that were halved on the way.
+  An undecided run is no answer, so its readings are still spliced, superseded where the reader refuses on
+  what it is handed, and the site keeps its citation of this row. (BOXFINISH,
+  `boxfinish/an-ends-run-is-one-question`)
