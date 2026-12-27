@@ -536,6 +536,11 @@ mod tests {
             assert!(t0 > 0.0 || a.to_bits() == t0.to_bits(), "the start itself");
             assert!(t1 < 1.0 || b.to_bits() == t1.to_bits(), "the end itself");
         }
+        // A vertex at the end at the file's band is the end, though a point
+        // further in is nearer to it.
+        let ends = (n.eval(3e-7), n.eval(1.0 - 3e-7), false);
+        let near = spline_trim(1, &n, ends, file()).unwrap().trim;
+        assert_eq!(near, n.domain(), "each vertex half the band off its end");
     }
 
     /// **Vertices that place no part of the spline refuse**, each for what

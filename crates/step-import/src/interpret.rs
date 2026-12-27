@@ -119,9 +119,7 @@ geom_core::decisions! {
         RecognizedPeriod,
         /// Whether an edge's printed points fix a plane: the farthest that any
         /// stands off the line from its start to the farthest,
-        /// read at the file's band. Only apart fixes one. A whole spline states
-        /// it for an edge on a part of it where no point stands off the plane
-        /// they fix: only Zero does.
+        /// read at the file's band. Only apart fixes one.
         PrintedPlane,
         /// Whether an edge's printed plane, put through its built start, holds
         /// its built end: the end's distance off it, read at the run's band.

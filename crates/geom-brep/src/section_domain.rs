@@ -157,11 +157,9 @@ pub fn reads_the_domain(source: &Indeterminate) -> bool {
 pub enum Width {
     /// The first.
     First,
-    /// A wider one, read because no narrower one answered.
-    Wider,
-    /// A wider one, read because a narrower one's answer is cut beside what
-    /// is asked for ([`Standing::Cut`]).
-    PastACut,
+    /// A later one, read because none before it answered or its answer is cut
+    /// beside what is asked for ([`Standing::Cut`]).
+    Later,
     /// The edge's own, read last ([`read_past_an_edge`]).
     Own,
 }
@@ -195,13 +193,10 @@ pub fn read_widening<T: Real, R>(
     let climbed = climb(Answering::First, widths.iter().copied(), |wide| {
         let got = read(wide);
         let stands = standing(width, &got);
-        if width == Width::First {
-            width = Width::Wider;
-        }
+        width = Width::Later;
         match stands {
             Standing::Answers => Rung::Answers(got),
             Standing::Cut => {
-                width = Width::PastACut;
                 cut = Some(got);
                 Rung::Passes
             }
@@ -429,14 +424,9 @@ mod tests {
                 wide
             },
             |width, wide| {
-                let cut = section_widths()
-                    .into_iter()
-                    .take_while(|w| w < wide)
-                    .any(|w| stands(w) == Standing::Cut);
-                let expected = match cut {
-                    true => Width::PastACut,
-                    false if *wide == 1.0 => Width::First,
-                    false => Width::Wider,
+                let expected = match *wide == 1.0 {
+                    true => Width::First,
+                    false => Width::Later,
                 };
                 assert_eq!(width, expected);
                 stands(*wide)
