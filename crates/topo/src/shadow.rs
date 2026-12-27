@@ -41,6 +41,11 @@ pub(crate) enum Side<T: Real> {
     },
 }
 
+/// Review: which mutant is on.
+fn mutant(k: u32) -> bool {
+    crate::review_mutant() == k
+}
+
 /// `v` turned a quarter turn against the clock.
 fn left<T: Real>(v: Vec2<T>) -> Vec2<T> {
     Vec2::new(-v.y, v.x)
@@ -264,7 +269,7 @@ impl<T: ScalarLanes> Boxed<T> {
         let two = T::from_f64(2.0);
         match self.side {
             Side::Straight(_) => two / T::pi(),
-            Side::Round { .. } => two,
+            Side::Round { .. } => if mutant(6) { two / T::pi() } else { two },
         }
     }
 
@@ -275,7 +280,7 @@ impl<T: ScalarLanes> Boxed<T> {
             Side::Straight([a, b]) => {
                 let way = unit(*b - *a)?;
                 let (from, to) = x.along(*a, way);
-                (x.along(*a, left(way)), [-from, to - (*b - *a).norm()])
+                (if mutant(1) { x.along(*a, -left(way)) } else { x.along(*a, left(way)) }, [-from, to - (*b - *a).norm()])
             }
             Side::Round {
                 centre, radii, out, ..
@@ -295,7 +300,7 @@ impl<T: ScalarLanes> Boxed<T> {
     /// How deep a box can be made, short of the arc's own centre.
     fn room(&self, cap: T) -> T {
         match self.side {
-            Side::Round { radii, .. } if !self.hollow => cap.min(radii.0 * T::from_f64(0.75)),
+            Side::Round { radii, .. } if !self.hollow && !mutant(16) => cap.min(radii.0 * T::from_f64(0.75)),
             _ => cap,
         }
     }
@@ -305,12 +310,12 @@ impl<T: ScalarLanes> Boxed<T> {
         self.place(x).is_some_and(|((lo, hi), past)| {
             let room = [
                 lo + out,
-                self.deep - hi,
+                if mutant(2) { self.deep.max(T::one()) } else { self.deep - hi },
                 self.past[0] - past[0],
                 self.past[1] - past[1],
             ];
             room.into_iter()
-                .all(|room| (room - clear).structure_positive())
+                .all(|room| (room - if mutant(4) { T::zero() } else if mutant(5) { -clear } else { clear }).structure_positive())
         })
     }
 
@@ -429,7 +434,7 @@ impl<T: ScalarLanes> Outline<T> {
             // An arc is kept against the clock, and a hollow one is gone along
             // with it.
             let turn = at.side.turn(x, HALVINGS)?;
-            turned = if at.hollow {
+            turned = if at.hollow && !mutant(13) {
                 turned - turn
             } else {
                 turned + turn
@@ -504,13 +509,16 @@ pub(crate) fn covered<T: ScalarLanes>(
         clear: out * T::from_f64(0.125),
         left: READ * (a.sides.len() + b.sides.len()),
     };
-    if !(a.closes(read.clear) && b.closes(read.clear)) {
+    if !mutant(11) && !(a.closes(read.clear) && b.closes(read.clear)) {
         return None;
     }
-    for at in &a.sides {
+    for at in a.sides.iter().take(if mutant(10) { a.sides.len() - 1 } else { usize::MAX }) {
         read.box_in(&at.side, &b.all(), HALVINGS)?;
     }
     for k in b.all() {
+        if mutant(3) && k >= b.sides.len() / 2 {
+            continue;
+        }
         for side in read.b.sides[k].sides(out)? {
             read.keep_out((k, &side), (&a.all(), &b.all()), HALVINGS)?;
         }
@@ -550,7 +558,7 @@ impl<T: ScalarLanes> Reading<'_, T> {
             match self.b.holds(x.middle()?) {
                 Some(false) => return Some(()),
                 // In `b`, and deeper than any box.
-                Some(true) if near.is_empty() => return None,
+                Some(true) if near.is_empty() => return if mutant(18) { Some(()) } else { None },
                 _ => {}
             }
         }
@@ -579,12 +587,12 @@ impl<T: ScalarLanes> Reading<'_, T> {
         }
         if let Some((k, deep, past, _)) = best {
             let whole = self.b.sides[k].whole;
-            for at in self.b.sides.iter_mut().filter(|at| at.whole == whole) {
+            for at in self.b.sides.iter_mut().enumerate().filter(|(j, at)| if mutant(17) { *j == k } else { at.whole == whole }).map(|(_, at)| at) {
                 at.deep = at.deep.max(deep);
             }
             let runs = &mut self.b.sides[k].past;
             for (run, past) in runs.iter_mut().zip(past) {
-                *run = run.max(past + self.out);
+                if !mutant(12) { *run = run.max(past + self.out); }
             }
             return Some(());
         }
@@ -616,7 +624,7 @@ impl<T: ScalarLanes> Reading<'_, T> {
         let middle = x.middle()?;
         let [in_a, in_b] = [(&near[0], self.a), (&near[1], &self.b)]
             .map(|(near, all)| near.is_empty().then(|| all.holds(middle)).flatten());
-        if in_a == Some(false) || in_b == Some(false) {
+        if in_a == Some(false) || in_b == Some(false) || (mutant(9) && in_a.is_some()) || (mutant(20) && in_b.is_some()) {
             return Some(());
         }
         let halvings = halvings.checked_sub(1)?;
@@ -636,10 +644,13 @@ impl<T: ScalarLanes> Reading<'_, T> {
                     Side::Straight(_) => T::zero(),
                     Side::Round { radii, .. } => radii.1 - radii.0,
                 };
-                all + (at.deep + self.out + slack) * at.weight()
+                all + (if mutant(14) { at.deep } else { at.deep + self.out + slack }) * at.weight()
             })
     }
 }
+#[cfg(test)]
+#[path = "review/shadow_review.rs"]
+mod review;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

@@ -812,7 +812,7 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
             });
             let small = |k: usize| within(runs[k].above, band);
             match both {
-                Some(both) if within(reach + both, band) => reach = reach + both,
+                Some(both) if within(reach + both, band) => reach = if crate::review_mutant() == 8 { reach.max(both) } else { reach + both },
                 // It is not these two that take the most of it.
                 Some(both) if within(both, band) => return Err(Unproven::Together),
                 _ if small(i) || small(j) => return Err(Unproven::Together),
@@ -1192,11 +1192,17 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     fn sides(&self, i: usize) -> Option<&shadow::Outline<T>> {
         let read = || {
             let at = &self.faces[i];
-            let Some(Shape::Flat { normal, .. }) = &at.shape else {
-                return None;
-            };
+            let m = crate::review_mutant();
             // The loops go against the clock as the outward normal sees them.
-            let up = (*normal * at.outward).dot(self.pull.get());
+            let up = match &at.shape {
+                Some(Shape::Flat { normal, .. }) => (*normal * at.outward).dot(self.pull.get()),
+                _ if m == 7 => {
+                    let lean = at.lean.as_ref().ok()?;
+                    lean.with.above - lean.against.above
+                }
+                _ => return None,
+            };
+            let up = if m == 19 { -up } else { up };
             let up = up.structure_positive() || (-up).structure_positive().then_some(false)?;
             let mut loops = Vec::new();
             for all in at.body.proven_face(at.face).cycle_loops() {
@@ -1274,6 +1280,10 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
 
     /// [`shadow::covered`] of the two, by the sides of either.
     fn reach_by_sides(&self, i: usize, j: usize, enough: T) -> Option<T> {
+        let m = crate::review_mutant();
+        if m == 1000 {
+            return None;
+        }
         let (a, b) = (self.sides(i)?, self.sides(j)?);
         let cap = self.band.zero_width().at::<T>();
         let mut best = None::<T>;
