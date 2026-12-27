@@ -25,6 +25,8 @@ mod intent_s2_a_outputs;
 mod intent_s6_c_trace;
 #[path = "m10_2_measure.rs"]
 mod m10_2_measure;
+#[path = "probe_diameter.rs"]
+mod probe_diameter;
 #[path = "probe_three.rs"]
 mod probe_three;
 #[path = "switch_slots.rs"]
