@@ -2,8 +2,9 @@
 id: main-red-two-arc-held-rows-answer-poses-listed-as-refusing-at-1e-6-and-the-least-eps
 kind: issue
 title: Main red at 1e-6 and 1.37e-12: two fast rows of arc_held_rows answer six poses that their refusing list still holds
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P2
 cost: E
 ---
@@ -27,3 +28,10 @@ that answered at 1e-9 off the list, and says nothing of the other two ε.
 the better reading and the rows judge it. The list being kept by hand is
 `work/oneround/the-arc-held-rows-refusals-are-a-census-kept-by-hand-in-the-test.md`.
 Found on PR 11711's final checks, whose head fails with the same text.
+
+## Closed 2026-12-27 (`oneround/arc-held-refusals`)
+
+The six are off the list, and both rows are green at the three ε. Each pose
+is answered rightly: one meeting, whose enclosure holds the point that the
+row computes itself and is at most 1e-15 m wide at 1e-6 and 7.6e-13 m at
+1.37e-12, and none for the twin `30ε` apart.
