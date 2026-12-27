@@ -238,8 +238,8 @@ fn tube<T: Decide<Value = T>>(by: T, gap: T) -> (NurbsSurface<T>, Rulings<T>) {
 }
 
 /// A tube from [`RING`] at height 0 to `width` of it, turned by 0.3, at height
-/// 1. Its top is moved by `by` but at the seam, and its sides are apart by
-/// `gap` there: the wall, and its rulings.
+/// one: the wall, and its rulings. The top is moved by `by` but at the seam,
+/// and its sides are apart by `gap` there.
 fn tube_to<T: Decide<Value = T>>(width: T, by: T, gap: T) -> (NurbsSurface<T>, Rulings<T>) {
     let (zero, one, at) = (T::zero(), T::one(), T::from_f64);
     let (sin, cos) = at(0.3).sin_cos();
