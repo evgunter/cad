@@ -169,6 +169,9 @@ mod plane_differential;
 // for the same reason.
 #[cfg(test)]
 mod pair_question_fuzz;
+// The pairs at the longest radius that a profile admits, likewise.
+#[cfg(test)]
+mod bound_radius_fuzz;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]

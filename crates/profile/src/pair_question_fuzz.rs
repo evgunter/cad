@@ -22,7 +22,6 @@ test_utils::gated_to![
 ];
 
 use geom_core::k_stats::{Bracket, Recorded};
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Band, Decide, Interval, Point2, Tol};
 use test_utils::fuzz;
 

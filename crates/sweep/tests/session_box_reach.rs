@@ -1217,12 +1217,12 @@ fn arc_slab(r: f64, c: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
 /// 731 km, the slab of radius 365 km (reaching 730 km) builds and passes
 /// the finished-body gate, and the slab of radius 366 km (reaching
 /// 732 km) is refused, a limit of the kernel naming its arc edge's
-/// centre, minted before the wall; so is one of radius 2,400 km, whose every length the reach
-/// would hold alone. At 1e-6 each builds. At the least ε the sketch
+/// centre, minted before the wall; so is one of radius 700 km, whose
+/// every length the bound would hold alone, so that the sketch admits it. At 1e-6 each builds. At the least ε the sketch
 /// refuses an arc of these radii before the door is asked, and the row
 /// stands down. *Breaks if* the door's bound moves by a part in 400 at
 /// the default ε, or asks each stored length alone (the 366 km and
-/// 2,400 km slabs build), or reads the radius along the diagonal.
+/// 700 km slabs build), or reads the radius along the diagonal.
 #[test]
 fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
     let tol = Tol::witness();
@@ -1234,7 +1234,7 @@ fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
         return;
     }
     let b = bound(tol);
-    for r in [365e3, 366e3, 2.4e6] {
+    for r in [365e3, 366e3, 7e5] {
         let builds = extent_verdict(arc_slab(r, 300.0, tol), Centre, tol).is_ok();
         assert_eq!(
             builds,

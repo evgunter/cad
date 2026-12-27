@@ -5314,8 +5314,12 @@ failure-output = "immediate-final"
 #    0.25 s  topo boolean::sectors::one_run_rows::ends_apart_records_what_every_member_records (hosted gate, alone)
 #    0.25 s  topo boolean::section_cert::section_cert_rows::a_small_notch_in_a_torus_face_reads_out_at_every_size (hosted gate, alone)
 #    0.25 s  topo boolean::vtxfac::vtxfac_tied_solids_rows::a_long_edge_at_a_tied_reflex_corner_is_classed_as_at_a_flush_one (hosted gate, alone)
+# Pairs of segments at the longest radius a profile admits, each in eight
+# orders (this box, opt 0, alone):
+#    BOUNDTIME  profile bound_radius_fuzz::no_crossing_at_the_longest_radius_is_read_clear
 default-filter = """
 not (
+  (binary_id(profile) & test(=bound_radius_fuzz::no_crossing_at_the_longest_radius_is_read_clear)) |
   (binary_id(topo) & test(=census::two_edges_fuzz::two_drawn_edges_are_read_over_a_box_as_at_its_members)) |
   (binary_id(topo) & test(=boolean::sectors::one_run_rows::ends_apart_records_what_every_member_records)) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_small_notch_in_a_torus_face_reads_out_at_every_size)) |
