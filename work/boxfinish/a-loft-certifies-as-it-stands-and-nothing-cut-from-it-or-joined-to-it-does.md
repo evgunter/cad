@@ -44,7 +44,7 @@ where it says so. "11433" is SECTARMS' PR 11433, a loft's flat wall stored as a 
 |---|---|---|---|---|
 | 2 | top width in line with the section below (1) | certifies | certifies | |
 | 7 | the L (2) | certifies (PR 11024) | certifies | |
-| 2 | a corner square at the nominal alone (2), a spin about zero (1) | `CensusRead::EdgesParallel` open | the same | **that alone: closed by a trial, the three certify in one leaf on main.** With 11433 they then part: see below |
+| 2 | a corner square at the nominal alone (2), a spin about zero (1) | `CensusRead::EdgesParallel` open | the same | **that alone: closed by a trial, the three certify in one leaf on main.** Since then PR 11208 has landed, which should close it: to be run again. With 11433 they then part: see below |
 | 3, 9 | an arc in a section (7), five sections (1) | a weight or a knot wider than a point | not run | INLANE's |
 | 1, 6 | the frustum: a block flush under, through the side, cut out (3) | `NoMarch`; `SplineFaceRead::RootOn` | certify, one leaf | 11433 |
 | 8 | the frustum on a slant (1) | `CompositeRead::RootOn` | certifies, one leaf | 11433 |

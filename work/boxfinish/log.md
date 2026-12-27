@@ -7869,7 +7869,8 @@ answers at `f64` at the least tolerance, against main.
   a divided corner is always cut anew. The reviewer's four boxes then record as their
   nominals do. The suites decide.
 - **The lofts' survey is in**: 28 cut or joined lofts, and what each needs. Three stop at
-  `two-edges-parallel-at-the-nominal-alone-…` and nothing else (now P1, dispatched). Six need
+  the census's question of two parallel edges and nothing else, on a main without PR 11208,
+  which should cure them: run again. Six need
   SECTARMS' PR 11433, which loses one that main certifies: `a-wall-images-feet-are-counted-…`
   (P1, dispatched).
 - **A sliver asked ahead of a reading that a split settles** is not given its split now: 103

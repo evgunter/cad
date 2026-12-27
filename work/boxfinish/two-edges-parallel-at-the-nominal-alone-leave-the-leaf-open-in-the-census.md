@@ -2,13 +2,12 @@
 id: two-edges-parallel-at-the-nominal-alone-leave-the-leaf-open-in-the-census
 kind: issue
 title: Two edges parallel at the nominal alone leave every leaf that holds it open: the census asks whether they are parallel, or which ends first
-status: dispatched
+status: closed
 opened: 2026-12-24
-priority: P1
+priority: P2
 pr: 11208
 closed: 2026-12-25
 refs: [faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open, a-line-clear-of-a-plane-is-asked-whether-it-is-parallel-to-it, 10267]
-cost: M
 ---
 
 
@@ -68,4 +67,5 @@ certify in one leaf at ±1e-3 and ±1e-7. Dropping the escalation alone parts th
 undecided, and a member may be tilted enough to cross. "Nowhere" is a proof at any tilt where the two projections stand clear, or where
 the gap over the run is definite. Where the projections share only a point it is none: two edges that cross square read so too.
 
-**P1** since three lofts stop at this and at nothing else.
+That main is from before PR 11208, whose question gives this answer: a definite gap says "nowhere" and leaves nothing of the screen.
+The three are run again with it by the lofts' lane.
