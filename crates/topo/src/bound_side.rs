@@ -385,9 +385,27 @@ impl<T: geom_core::Real> FaceBend<T> {
         }
     }
 
+    /// The matrix `M` in space and the factor `k` for which `k·(d·M·d)` is
+    /// [`Self::section`] along every tangent `d`; `None` on a spline face.
+    pub(crate) fn form(self, n: Vec3<T>) -> Option<(Mat3<T>, T)> {
+        match self {
+            Self::Plane => {
+                let none = Vec3::zero();
+                Some((Mat3::from_cols(none, none, none), T::one()))
+            }
+            Self::Implicit {
+                gradient, hessian, ..
+            } => Some((
+                hessian,
+                geom_brep::graph_acceleration(T::one(), gradient, n),
+            )),
+            Self::Fitted => None,
+        }
+    }
+
     /// The length the face's bend is read over: its smallest radius of
     /// curvature, `None` on a plane or a spline face.
-    fn radius(self) -> Option<T> {
+    pub(crate) fn radius(self) -> Option<T> {
         match self {
             Self::Implicit { radius, .. } => Some(radius),
             Self::Plane | Self::Fitted => None,

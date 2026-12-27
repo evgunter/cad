@@ -1293,6 +1293,8 @@ pub(crate) struct Bound<T: Real> {
 )]
 pub(crate) mod arc;
 mod dir;
+#[cfg_attr(not(test), expect(dead_code))] // `vertex_section` takes it next
+pub(crate) mod forms;
 pub(crate) use dir::Dir;
 
 impl<T: Real> Bound<T> {
@@ -6347,6 +6349,8 @@ mod arc_rows;
 mod cone_oracle;
 #[cfg(test)]
 mod dir_fuzz;
+#[cfg(test)]
+mod forms_rows;
 #[cfg(test)]
 mod oracle_rows;
 #[cfg(test)]
