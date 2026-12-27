@@ -8749,10 +8749,10 @@ mod touch_reread_rows {
     /// result vertices, and each copy's walls tell it apart. They are
     /// `x`'s apex, where `y`'s void meets it, in `x − y` over a void in
     /// the arch, the bare arch, the quad arch and the bare quad arch and
-    /// over the void with the island in it. In `y − x` over the quad void in
-    /// the quad arch and in the bare quad arch, one vertex holds `y`'s apex
-    /// and its void's, and is named as the set of the two, and another holds
-    /// the apex alone. Which operand's corner names a result vertex at a pinch
+    /// over the void with the island in it. In `y − x` of each of the five, one
+    /// vertex holds `y`'s apex and its void's and is named as the set of the
+    /// two, and so does one of `y ∪ x` over the flattest quad void with an
+    /// island in it. Which operand's corner names a result vertex at a pinch
     /// follows the vertex the cone split moves, so it follows the pairing (`topo`'s
     /// `boolean::insert`); the count holds with the vertex pairs reversed
     /// ([`a_vertex_read_twice_names_alike_with_its_vertex_pairs_reversed`]).
@@ -8761,7 +8761,7 @@ mod touch_reread_rows {
         let named = every_scene(&poses()[..1]);
         assert!(named.built > 0, "cells built");
         assert_eq!(named.fragmented, 5, "corners held as several vertices");
-        assert_eq!(named.sets, 2, "vertices that hold two corners");
+        assert_eq!(named.sets, 6, "vertices that hold two corners");
         assert_eq!(named.tied_corners, 0, "corner names that tie");
     }
 
@@ -8779,7 +8779,7 @@ mod touch_reread_rows {
             topo::test_support::with_vertex_pairs_reversed(|| every_scene(&poses()[..1]));
         assert!(named.built > 0, "cells built");
         assert_eq!(named.fragmented, 5, "corners held as several vertices");
-        assert_eq!(named.sets, 2, "vertices that hold two corners");
+        assert_eq!(named.sets, 6, "vertices that hold two corners");
         assert_eq!(named.tied_corners, 0, "corner names that tie");
     }
 
@@ -8792,7 +8792,7 @@ mod touch_reread_rows {
         assert!(named.built > 0, "cells built");
         assert_eq!(
             [named.fragmented, named.sets],
-            [5, 2].map(|n| n * rest.len()),
+            [5, 6].map(|n| n * rest.len()),
             "corners held as several vertices, and vertices that hold two"
         );
         assert_eq!(named.tied_corners, 0, "corner names that tie");
