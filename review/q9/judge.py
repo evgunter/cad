@@ -55,8 +55,18 @@ for line in open(prefix + suffix):
 print('== tally (tag, eps, lane, answer)')
 for k in sorted(tally, key=str): print(k, tally[k])
 print('== answers of the carriers that the reader does not give:', len(loud)); [print(x) for x in loud[:10]]
-print('== wrong clears:', len(wrongs))
-for w in wrongs[:80]: print(w)
+new = [w for w in wrongs if w[2] == 'new']
+print('== wrong clears among what the spans newly answer:', len(new), 'in', len({w[0] for w in new}), 'cases')
+def off(cid):
+    m = meta[cid]; out = []
+    for k in 'ab':
+        sg = Seg(*m[k])
+        out += [round(float(np.hypot(*(sg.end('S') - sg.a)) / m['eps']), 2), round(float(np.hypot(*(sg.end('E') - sg.b)) / m['eps']), 2)]
+    return out
+for w in new[:80]: print(str(w)[:300], 'own ends off their vertices, eps:', off(w[0]))
+old = collections.Counter((w[1], w[4], w[6][0][0]) for w in wrongs if w[2] == 'old')
+print('== clears that the carriers gave already and the oracle faults (lane, eps, how):')
+for k in sorted(old, key=str): print(k, old[k])
 print('== order flips (f vs fs):', len(flips))
 for w in flips[:30]: print(w)
 print('== refused at f64 though apart past 11 eps:', len(lost))

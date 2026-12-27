@@ -1,0 +1,468 @@
+== tally (tag, eps, lane, answer)
+('apart-beside', 1.37e-12, 'f', 'clear') 137
+('apart-beside', 1.37e-12, 'f', 'meets') 61
+('apart-beside', 1.37e-12, 'f', 'refused') 106
+('apart-beside', 1.37e-12, 'f', 'refused:in-band-past-corner') 106
+('apart-beside', 1.37e-12, 'fs', 'clear') 137
+('apart-beside', 1.37e-12, 'fs', 'meets') 61
+('apart-beside', 1.37e-12, 'fs', 'refused') 106
+('apart-beside', 1.37e-12, 'i0', 'clear') 137
+('apart-beside', 1.37e-12, 'i0', 'meets') 55
+('apart-beside', 1.37e-12, 'i0', 'refused') 112
+('apart-beside', 1.37e-12, 'iW', 'clear') 72
+('apart-beside', 1.37e-12, 'iW', 'clear+new') 3
+('apart-beside', 1.37e-12, 'iW', 'refused') 229
+('apart-beside', 1.37e-12, 'iw', 'clear') 133
+('apart-beside', 1.37e-12, 'iw', 'clear+new') 3
+('apart-beside', 1.37e-12, 'iw', 'meets') 42
+('apart-beside', 1.37e-12, 'iw', 'refused') 126
+('apart-beside', 1e-06, 'f', 'clear') 134
+('apart-beside', 1e-06, 'f', 'meets') 36
+('apart-beside', 1e-06, 'f', 'refused') 106
+('apart-beside', 1e-06, 'f', 'refused:in-band-past-corner') 106
+('apart-beside', 1e-06, 'fs', 'clear') 134
+('apart-beside', 1e-06, 'fs', 'meets') 36
+('apart-beside', 1e-06, 'fs', 'refused') 106
+('apart-beside', 1e-06, 'i0', 'clear') 134
+('apart-beside', 1e-06, 'i0', 'meets') 36
+('apart-beside', 1e-06, 'i0', 'refused') 106
+('apart-beside', 1e-06, 'iW', 'clear') 64
+('apart-beside', 1e-06, 'iW', 'clear+new') 2
+('apart-beside', 1e-06, 'iW', 'refused') 210
+('apart-beside', 1e-06, 'iw', 'clear') 130
+('apart-beside', 1e-06, 'iw', 'clear+new') 2
+('apart-beside', 1e-06, 'iw', 'meets') 29
+('apart-beside', 1e-06, 'iw', 'refused') 115
+('apart-beside', 1e-09, 'f', 'clear') 137
+('apart-beside', 1e-09, 'f', 'meets') 69
+('apart-beside', 1e-09, 'f', 'refused') 109
+('apart-beside', 1e-09, 'f', 'refused:in-band-past-corner') 109
+('apart-beside', 1e-09, 'fs', 'clear') 137
+('apart-beside', 1e-09, 'fs', 'meets') 69
+('apart-beside', 1e-09, 'fs', 'refused') 109
+('apart-beside', 1e-09, 'i0', 'clear') 137
+('apart-beside', 1e-09, 'i0', 'meets') 71
+('apart-beside', 1e-09, 'i0', 'refused') 107
+('apart-beside', 1e-09, 'iW', 'clear') 63
+('apart-beside', 1e-09, 'iW', 'clear+new') 2
+('apart-beside', 1e-09, 'iW', 'refused') 250
+('apart-beside', 1e-09, 'iw', 'clear') 127
+('apart-beside', 1e-09, 'iw', 'clear+new') 6
+('apart-beside', 1e-09, 'iw', 'meets') 48
+('apart-beside', 1e-09, 'iw', 'refused') 134
+('apart-end', 1.37e-12, 'f', 'clear') 86
+('apart-end', 1.37e-12, 'f', 'clear+new') 15
+('apart-end', 1.37e-12, 'f', 'meets') 108
+('apart-end', 1.37e-12, 'f', 'refused') 222
+('apart-end', 1.37e-12, 'f', 'refused-though-it-parts-past-11') 4
+('apart-end', 1.37e-12, 'f', 'refused:in-band-past-corner') 218
+('apart-end', 1.37e-12, 'fs', 'clear') 86
+('apart-end', 1.37e-12, 'fs', 'clear+new') 15
+('apart-end', 1.37e-12, 'fs', 'meets') 108
+('apart-end', 1.37e-12, 'fs', 'refused') 222
+('apart-end', 1.37e-12, 'i0', 'clear') 84
+('apart-end', 1.37e-12, 'i0', 'clear+new') 15
+('apart-end', 1.37e-12, 'i0', 'meets') 102
+('apart-end', 1.37e-12, 'i0', 'refused') 230
+('apart-end', 1.37e-12, 'iW', 'clear') 59
+('apart-end', 1.37e-12, 'iW', 'clear+new') 21
+('apart-end', 1.37e-12, 'iW', 'meets') 9
+('apart-end', 1.37e-12, 'iW', 'refused') 342
+('apart-end', 1.37e-12, 'iw', 'clear') 81
+('apart-end', 1.37e-12, 'iw', 'clear+new') 18
+('apart-end', 1.37e-12, 'iw', 'meets') 88
+('apart-end', 1.37e-12, 'iw', 'refused') 244
+('apart-end', 1e-06, 'f', 'clear') 91
+('apart-end', 1e-06, 'f', 'clear+new') 10
+('apart-end', 1e-06, 'f', 'meets') 108
+('apart-end', 1e-06, 'f', 'refused') 222
+('apart-end', 1e-06, 'f', 'refused:in-band-past-corner') 222
+('apart-end', 1e-06, 'fs', 'clear') 90
+('apart-end', 1e-06, 'fs', 'clear+new') 11
+('apart-end', 1e-06, 'fs', 'meets') 110
+('apart-end', 1e-06, 'fs', 'refused') 220
+('apart-end', 1e-06, 'i0', 'clear') 91
+('apart-end', 1e-06, 'i0', 'clear+new') 10
+('apart-end', 1e-06, 'i0', 'meets') 110
+('apart-end', 1e-06, 'i0', 'refused') 220
+('apart-end', 1e-06, 'iW', 'clear') 62
+('apart-end', 1e-06, 'iW', 'clear+new') 9
+('apart-end', 1e-06, 'iW', 'meets') 7
+('apart-end', 1e-06, 'iW', 'refused') 353
+('apart-end', 1e-06, 'iw', 'clear') 88
+('apart-end', 1e-06, 'iw', 'clear+new') 11
+('apart-end', 1e-06, 'iw', 'meets') 95
+('apart-end', 1e-06, 'iw', 'refused') 237
+('apart-end', 1e-09, 'f', 'clear') 85
+('apart-end', 1e-09, 'f', 'clear+new') 14
+('apart-end', 1e-09, 'f', 'meets') 124
+('apart-end', 1e-09, 'f', 'refused') 228
+('apart-end', 1e-09, 'f', 'refused-though-it-parts-past-11') 2
+('apart-end', 1e-09, 'f', 'refused:in-band-past-corner') 226
+('apart-end', 1e-09, 'fs', 'clear') 85
+('apart-end', 1e-09, 'fs', 'clear+new') 14
+('apart-end', 1e-09, 'fs', 'meets') 124
+('apart-end', 1e-09, 'fs', 'refused') 228
+('apart-end', 1e-09, 'i0', 'clear') 85
+('apart-end', 1e-09, 'i0', 'clear+new') 14
+('apart-end', 1e-09, 'i0', 'meets') 124
+('apart-end', 1e-09, 'i0', 'refused') 228
+('apart-end', 1e-09, 'iW', 'clear') 55
+('apart-end', 1e-09, 'iW', 'clear+new') 15
+('apart-end', 1e-09, 'iW', 'meets') 10
+('apart-end', 1e-09, 'iW', 'refused') 371
+('apart-end', 1e-09, 'iw', 'clear') 78
+('apart-end', 1e-09, 'iw', 'clear+new') 20
+('apart-end', 1e-09, 'iw', 'meets') 96
+('apart-end', 1e-09, 'iw', 'refused') 257
+('apart-twin', 1.37e-12, 'f', 'clear') 101
+('apart-twin', 1.37e-12, 'f', 'clear+new') 3
+('apart-twin', 1.37e-12, 'f', 'meets') 34
+('apart-twin', 1.37e-12, 'f', 'refused') 153
+('apart-twin', 1.37e-12, 'f', 'refused-though-it-parts-past-11') 3
+('apart-twin', 1.37e-12, 'f', 'refused:in-band-past-corner') 150
+('apart-twin', 1.37e-12, 'fs', 'clear') 100
+('apart-twin', 1.37e-12, 'fs', 'clear+new') 4
+('apart-twin', 1.37e-12, 'fs', 'meets') 34
+('apart-twin', 1.37e-12, 'fs', 'refused') 153
+('apart-twin', 1.37e-12, 'i0', 'clear') 99
+('apart-twin', 1.37e-12, 'i0', 'clear+new') 5
+('apart-twin', 1.37e-12, 'i0', 'meets') 23
+('apart-twin', 1.37e-12, 'i0', 'refused') 164
+('apart-twin', 1.37e-12, 'iW', 'clear') 85
+('apart-twin', 1.37e-12, 'iW', 'clear+new') 13
+('apart-twin', 1.37e-12, 'iW', 'refused') 193
+('apart-twin', 1.37e-12, 'iw', 'clear') 98
+('apart-twin', 1.37e-12, 'iw', 'clear+new') 6
+('apart-twin', 1.37e-12, 'iw', 'meets') 22
+('apart-twin', 1.37e-12, 'iw', 'refused') 165
+('apart-twin', 1e-06, 'f', 'clear') 123
+('apart-twin', 1e-06, 'f', 'clear+new') 4
+('apart-twin', 1e-06, 'f', 'meets') 46
+('apart-twin', 1e-06, 'f', 'nospan') 2
+('apart-twin', 1e-06, 'f', 'refused') 159
+('apart-twin', 1e-06, 'f', 'refused:in-band-past-corner') 159
+('apart-twin', 1e-06, 'fs', 'clear') 118
+('apart-twin', 1e-06, 'fs', 'clear+new') 9
+('apart-twin', 1e-06, 'fs', 'meets') 46
+('apart-twin', 1e-06, 'fs', 'nospan') 2
+('apart-twin', 1e-06, 'fs', 'refused') 159
+('apart-twin', 1e-06, 'i0', 'clear') 123
+('apart-twin', 1e-06, 'i0', 'clear+new') 4
+('apart-twin', 1e-06, 'i0', 'meets') 47
+('apart-twin', 1e-06, 'i0', 'nospan') 2
+('apart-twin', 1e-06, 'i0', 'refused') 158
+('apart-twin', 1e-06, 'iW', 'clear') 89
+('apart-twin', 1e-06, 'iW', 'clear+new') 11
+('apart-twin', 1e-06, 'iW', 'nospan') 2
+('apart-twin', 1e-06, 'iW', 'refused') 232
+('apart-twin', 1e-06, 'iw', 'clear') 121
+('apart-twin', 1e-06, 'iw', 'clear+new') 6
+('apart-twin', 1e-06, 'iw', 'meets') 28
+('apart-twin', 1e-06, 'iw', 'nospan') 2
+('apart-twin', 1e-06, 'iw', 'refused') 177
+('apart-twin', 1e-09, 'f', 'clear') 117
+('apart-twin', 1e-09, 'f', 'clear+new') 2
+('apart-twin', 1e-09, 'f', 'meets') 38
+('apart-twin', 1e-09, 'f', 'refused') 134
+('apart-twin', 1e-09, 'f', 'refused-though-it-parts-past-11') 1
+('apart-twin', 1e-09, 'f', 'refused:in-band-past-corner') 133
+('apart-twin', 1e-09, 'fs', 'clear') 111
+('apart-twin', 1e-09, 'fs', 'clear+new') 5
+('apart-twin', 1e-09, 'fs', 'meets') 38
+('apart-twin', 1e-09, 'fs', 'refused') 137
+('apart-twin', 1e-09, 'i0', 'clear') 114
+('apart-twin', 1e-09, 'i0', 'clear+new') 5
+('apart-twin', 1e-09, 'i0', 'meets') 27
+('apart-twin', 1e-09, 'i0', 'refused') 145
+('apart-twin', 1e-09, 'iW', 'clear') 87
+('apart-twin', 1e-09, 'iW', 'clear+new') 15
+('apart-twin', 1e-09, 'iW', 'refused') 189
+('apart-twin', 1e-09, 'iw', 'clear') 112
+('apart-twin', 1e-09, 'iw', 'clear+new') 4
+('apart-twin', 1e-09, 'iw', 'meets') 12
+('apart-twin', 1e-09, 'iw', 'refused') 163
+('corner-aimed', 1.37e-12, 'f', 'clear') 305
+('corner-aimed', 1.37e-12, 'f', 'clear+new') 2
+('corner-aimed', 1.37e-12, 'f', 'meets') 249
+('corner-aimed', 1.37e-12, 'f', 'refused') 276
+('corner-aimed', 1.37e-12, 'f', 'refused-though-it-parts-past-11') 1
+('corner-aimed', 1.37e-12, 'f', 'refused:in-band-past-corner') 230
+('corner-aimed', 1.37e-12, 'f', 'refused:never-leaves') 45
+('corner-aimed', 1.37e-12, 'fs', 'clear') 305
+('corner-aimed', 1.37e-12, 'fs', 'clear+new') 2
+('corner-aimed', 1.37e-12, 'fs', 'meets') 249
+('corner-aimed', 1.37e-12, 'fs', 'refused') 276
+('corner-aimed', 1.37e-12, 'i0', 'clear') 295
+('corner-aimed', 1.37e-12, 'i0', 'clear+new') 9
+('corner-aimed', 1.37e-12, 'i0', 'meets') 216
+('corner-aimed', 1.37e-12, 'i0', 'refused') 312
+('corner-aimed', 1.37e-12, 'iW', 'clear') 79
+('corner-aimed', 1.37e-12, 'iW', 'clear+new') 104
+('corner-aimed', 1.37e-12, 'iW', 'meets') 4
+('corner-aimed', 1.37e-12, 'iW', 'refused') 645
+('corner-aimed', 1.37e-12, 'iw', 'clear') 282
+('corner-aimed', 1.37e-12, 'iw', 'clear+new') 13
+('corner-aimed', 1.37e-12, 'iw', 'meets') 179
+('corner-aimed', 1.37e-12, 'iw', 'refused') 358
+('corner-aimed', 1e-06, 'f', 'clear') 239
+('corner-aimed', 1e-06, 'f', 'clear+new') 9
+('corner-aimed', 1e-06, 'f', 'meets') 192
+('corner-aimed', 1e-06, 'f', 'refused') 272
+('corner-aimed', 1e-06, 'f', 'refused:in-band-past-corner') 207
+('corner-aimed', 1e-06, 'f', 'refused:never-leaves') 65
+('corner-aimed', 1e-06, 'fs', 'clear') 239
+('corner-aimed', 1e-06, 'fs', 'clear+new') 9
+('corner-aimed', 1e-06, 'fs', 'meets') 192
+('corner-aimed', 1e-06, 'fs', 'refused') 272
+('corner-aimed', 1e-06, 'i0', 'clear') 239
+('corner-aimed', 1e-06, 'i0', 'clear+new') 9
+('corner-aimed', 1e-06, 'i0', 'meets') 192
+('corner-aimed', 1e-06, 'i0', 'refused') 272
+('corner-aimed', 1e-06, 'iW', 'clear') 81
+('corner-aimed', 1e-06, 'iW', 'clear+new') 59
+('corner-aimed', 1e-06, 'iW', 'refused') 572
+('corner-aimed', 1e-06, 'iw', 'clear') 229
+('corner-aimed', 1e-06, 'iw', 'clear+new') 13
+('corner-aimed', 1e-06, 'iw', 'meets') 164
+('corner-aimed', 1e-06, 'iw', 'refused') 306
+('corner-aimed', 1e-09, 'f', 'clear') 311
+('corner-aimed', 1e-09, 'f', 'clear+new') 3
+('corner-aimed', 1e-09, 'f', 'meets') 205
+('corner-aimed', 1e-09, 'f', 'refused') 277
+('corner-aimed', 1e-09, 'f', 'refused:in-band-past-corner') 231
+('corner-aimed', 1e-09, 'f', 'refused:never-leaves') 46
+('corner-aimed', 1e-09, 'fs', 'clear') 311
+('corner-aimed', 1e-09, 'fs', 'clear+new') 3
+('corner-aimed', 1e-09, 'fs', 'meets') 205
+('corner-aimed', 1e-09, 'fs', 'refused') 277
+('corner-aimed', 1e-09, 'i0', 'clear') 309
+('corner-aimed', 1e-09, 'i0', 'clear+new') 5
+('corner-aimed', 1e-09, 'i0', 'meets') 205
+('corner-aimed', 1e-09, 'i0', 'refused') 277
+('corner-aimed', 1e-09, 'iW', 'clear') 98
+('corner-aimed', 1e-09, 'iW', 'clear+new') 96
+('corner-aimed', 1e-09, 'iW', 'meets') 3
+('corner-aimed', 1e-09, 'iW', 'refused') 599
+('corner-aimed', 1e-09, 'iw', 'clear') 291
+('corner-aimed', 1e-09, 'iw', 'clear+new') 12
+('corner-aimed', 1e-09, 'iw', 'meets') 161
+('corner-aimed', 1e-09, 'iw', 'refused') 332
+('corner-angle', 1.37e-12, 'f', 'clear') 509
+('corner-angle', 1.37e-12, 'f', 'clear+new') 2
+('corner-angle', 1.37e-12, 'f', 'meets') 131
+('corner-angle', 1.37e-12, 'f', 'refused') 36
+('corner-angle', 1.37e-12, 'f', 'refused-though-it-parts-past-11') 3
+('corner-angle', 1.37e-12, 'f', 'refused:in-band-past-corner') 25
+('corner-angle', 1.37e-12, 'f', 'refused:never-leaves') 8
+('corner-angle', 1.37e-12, 'fs', 'clear') 508
+('corner-angle', 1.37e-12, 'fs', 'clear+new') 1
+('corner-angle', 1.37e-12, 'fs', 'meets') 131
+('corner-angle', 1.37e-12, 'fs', 'refused') 38
+('corner-angle', 1.37e-12, 'i0', 'clear') 465
+('corner-angle', 1.37e-12, 'i0', 'clear+new') 37
+('corner-angle', 1.37e-12, 'i0', 'meets') 106
+('corner-angle', 1.37e-12, 'i0', 'refused') 70
+('corner-angle', 1.37e-12, 'iW', 'clear') 92
+('corner-angle', 1.37e-12, 'iW', 'clear+new') 222
+('corner-angle', 1.37e-12, 'iW', 'refused') 364
+('corner-angle', 1.37e-12, 'iw', 'clear') 420
+('corner-angle', 1.37e-12, 'iw', 'clear+new') 59
+('corner-angle', 1.37e-12, 'iw', 'meets') 79
+('corner-angle', 1.37e-12, 'iw', 'refused') 120
+('corner-angle', 1e-06, 'f', 'clear') 489
+('corner-angle', 1e-06, 'f', 'clear+new') 4
+('corner-angle', 1e-06, 'f', 'meets') 111
+('corner-angle', 1e-06, 'f', 'refused') 67
+('corner-angle', 1e-06, 'f', 'refused:crosses-in-stretch') 1
+('corner-angle', 1e-06, 'f', 'refused:in-band-past-corner') 36
+('corner-angle', 1e-06, 'f', 'refused:never-leaves') 30
+('corner-angle', 1e-06, 'fs', 'clear') 488
+('corner-angle', 1e-06, 'fs', 'clear+new') 6
+('corner-angle', 1e-06, 'fs', 'meets') 111
+('corner-angle', 1e-06, 'fs', 'refused') 66
+('corner-angle', 1e-06, 'i0', 'clear') 489
+('corner-angle', 1e-06, 'i0', 'clear+new') 4
+('corner-angle', 1e-06, 'i0', 'meets') 112
+('corner-angle', 1e-06, 'i0', 'refused') 66
+('corner-angle', 1e-06, 'iW', 'clear') 98
+('corner-angle', 1e-06, 'iW', 'clear+new') 157
+('corner-angle', 1e-06, 'iW', 'refused') 416
+('corner-angle', 1e-06, 'iw', 'clear') 434
+('corner-angle', 1e-06, 'iw', 'clear+new') 28
+('corner-angle', 1e-06, 'iw', 'meets') 72
+('corner-angle', 1e-06, 'iw', 'refused') 137
+('corner-angle', 1e-09, 'f', 'clear') 483
+('corner-angle', 1e-09, 'f', 'clear+new') 3
+('corner-angle', 1e-09, 'f', 'meets') 125
+('corner-angle', 1e-09, 'f', 'refused') 47
+('corner-angle', 1e-09, 'f', 'refused:crosses-in-stretch') 1
+('corner-angle', 1e-09, 'f', 'refused:in-band-past-corner') 28
+('corner-angle', 1e-09, 'f', 'refused:never-leaves') 18
+('corner-angle', 1e-09, 'fs', 'clear') 483
+('corner-angle', 1e-09, 'fs', 'clear+new') 3
+('corner-angle', 1e-09, 'fs', 'meets') 124
+('corner-angle', 1e-09, 'fs', 'refused') 48
+('corner-angle', 1e-09, 'i0', 'clear') 482
+('corner-angle', 1e-09, 'i0', 'clear+new') 4
+('corner-angle', 1e-09, 'i0', 'meets') 128
+('corner-angle', 1e-09, 'i0', 'refused') 44
+('corner-angle', 1e-09, 'iW', 'clear') 107
+('corner-angle', 1e-09, 'iW', 'clear+new') 179
+('corner-angle', 1e-09, 'iW', 'refused') 372
+('corner-angle', 1e-09, 'iw', 'clear') 410
+('corner-angle', 1e-09, 'iw', 'clear+new') 44
+('corner-angle', 1e-09, 'iw', 'meets') 82
+('corner-angle', 1e-09, 'iw', 'refused') 122
+('lens', 1.37e-12, 'f', 'clear') 207
+('lens', 1.37e-12, 'f', 'clear+new') 2
+('lens', 1.37e-12, 'f', 'meets') 69
+('lens', 1.37e-12, 'f', 'refused') 235
+('lens', 1.37e-12, 'f', 'refused-though-it-parts-past-11') 9
+('lens', 1.37e-12, 'f', 'refused:in-band-past-corner') 155
+('lens', 1.37e-12, 'f', 'refused:never-leaves') 71
+('lens', 1.37e-12, 'fs', 'clear') 207
+('lens', 1.37e-12, 'fs', 'clear+new') 1
+('lens', 1.37e-12, 'fs', 'meets') 69
+('lens', 1.37e-12, 'fs', 'refused') 236
+('lens', 1.37e-12, 'i0', 'clear') 157
+('lens', 1.37e-12, 'i0', 'meets') 23
+('lens', 1.37e-12, 'i0', 'refused') 333
+('lens', 1.37e-12, 'iW', 'clear') 19
+('lens', 1.37e-12, 'iW', 'clear+new') 7
+('lens', 1.37e-12, 'iW', 'refused') 487
+('lens', 1.37e-12, 'iw', 'clear') 122
+('lens', 1.37e-12, 'iw', 'meets') 7
+('lens', 1.37e-12, 'iw', 'refused') 384
+('lens', 1e-06, 'f', 'clear') 321
+('lens', 1e-06, 'f', 'meets') 40
+('lens', 1e-06, 'f', 'refused') 138
+('lens', 1e-06, 'f', 'refused:never-leaves') 138
+('lens', 1e-06, 'fs', 'clear') 321
+('lens', 1e-06, 'fs', 'meets') 40
+('lens', 1e-06, 'fs', 'refused') 138
+('lens', 1e-06, 'i0', 'clear') 321
+('lens', 1e-06, 'i0', 'meets') 40
+('lens', 1e-06, 'i0', 'refused') 138
+('lens', 1e-06, 'iW', 'clear') 23
+('lens', 1e-06, 'iW', 'clear+new') 9
+('lens', 1e-06, 'iW', 'refused') 467
+('lens', 1e-06, 'iw', 'clear') 238
+('lens', 1e-06, 'iw', 'meets') 6
+('lens', 1e-06, 'iw', 'refused') 255
+('lens', 1e-09, 'f', 'clear') 315
+('lens', 1e-09, 'f', 'clear+new') 1
+('lens', 1e-09, 'f', 'meets') 60
+('lens', 1e-09, 'f', 'refused') 141
+('lens', 1e-09, 'f', 'refused:in-band-past-corner') 27
+('lens', 1e-09, 'f', 'refused:never-leaves') 114
+('lens', 1e-09, 'fs', 'clear') 315
+('lens', 1e-09, 'fs', 'clear+new') 1
+('lens', 1e-09, 'fs', 'meets') 59
+('lens', 1e-09, 'fs', 'refused') 142
+('lens', 1e-09, 'i0', 'clear') 243
+('lens', 1e-09, 'i0', 'meets') 26
+('lens', 1e-09, 'i0', 'refused') 248
+('lens', 1e-09, 'iW', 'clear') 22
+('lens', 1e-09, 'iW', 'clear+new') 7
+('lens', 1e-09, 'iW', 'refused') 488
+('lens', 1e-09, 'iw', 'clear') 164
+('lens', 1e-09, 'iw', 'meets') 4
+('lens', 1e-09, 'iw', 'refused') 349
+== answers of the carriers that the reader does not give: 0
+== wrong clears among what the spans newly answer: 10 in 5 cases
+('c574', 'f', 'new', 'apart-end', 1.37e-12, 'EE', [('in-band-past-corner', 9.104345902278803, (0.11735581588994057, 5575161700.198216)), ('in-band-past-corner', 9.104345902278803, (0.0, 4801057494.252213))]) own ends off their vertices, eps: [4.34, 0.0, 0.12, 0.0]
+('c574', 'fs', 'new', 'apart-end', 1.37e-12, 'EE', [('in-band-past-corner', 9.104345902278803, (0.11735581588994057, 5575161700.198216)), ('in-band-past-corner', 9.104345902278803, (0.0, 4801057494.252213))]) own ends off their vertices, eps: [4.34, 0.0, 0.12, 0.0]
+('c574', 'i0', 'new', 'apart-end', 1.37e-12, 'EE', [('in-band-past-corner', 9.104345902278803, (0.11735581588994057, 5575161700.198216)), ('in-band-past-corner', 9.104345902278803, (0.0, 4801057494.252213))]) own ends off their vertices, eps: [4.34, 0.0, 0.12, 0.0]
+('c574', 'iw', 'new', 'apart-end', 1.37e-12, 'EE', [('in-band-past-corner', 9.104345902278803, (0.11735581588994057, 5575161700.198216)), ('in-band-past-corner', 9.104345902278803, (0.0, 4801057494.252213))]) own ends off their vertices, eps: [4.34, 0.0, 0.12, 0.0]
+('c592', 'f', 'new', 'lens', 1.37e-12, 'AA', [('crosses-in-stretch', 10.014446785986879, 5.310917966557245)]) own ends off their vertices, eps: [0.0, 4.66, 0.0, 0.0]
+('c4402', 'iw', 'new', 'corner-angle', 1.37e-12, 'EA', [('in-band-past-corner', 2.556364191533627, (24.215285614282013, 102805821961.07774))]) own ends off their vertices, eps: [23.05, 24.18, 0.0, 0.0]
+('c6017', 'f', 'new', 'lens', 1e-09, 'AA', [('crosses-in-stretch', 11.215213084711078, 9.851646609604359), ('crosses-in-stretch', 52.328913775636636, 9.647919796407223), ('in-band-past-corner', 9.313225746154785, (741200728.5004853, 2466961.150498211)), ('crosses-in-stretch', 120383.25367000743, 9.3 own ends off their vertices, eps: [0.05, 0.92, 0.0, 0.0]
+('c6017', 'fs', 'new', 'lens', 1e-09, 'AA', [('crosses-in-stretch', 11.215213084711078, 9.851646609604359), ('crosses-in-stretch', 52.328913775636636, 9.647919796407223), ('in-band-past-corner', 9.313225746154785, (741200728.5004853, 2466961.150498211)), ('crosses-in-stretch', 120383.25367000743, 9. own ends off their vertices, eps: [0.05, 0.92, 0.0, 0.0]
+('c7603', 'f', 'new', 'lens', 1.37e-12, 'AA', [('in-band-past-corner', 0.003241527079197537, (2604584556.7821894, 5636.463001046093)), ('crosses-in-stretch', 15.021544433912393, 7.650976365029948), ('crosses-in-stretch', 10.62183593311449, 9.519068420771488), ('in-band-past-corner', 0.0, (8.72275887 own ends off their vertices, eps: [0.0, 5.98, 0.0, 0.0]
+('c7603', 'fs', 'new', 'lens', 1.37e-12, 'AA', [('in-band-past-corner', 0.003241527079197537, (2604584556.7821894, 5636.463001046093)), ('crosses-in-stretch', 15.021544433912393, 7.650976365029948), ('crosses-in-stretch', 10.62183593311449, 9.519068420771488), ('in-band-past-corner', 0.0, (8.7227588 own ends off their vertices, eps: [0.0, 5.98, 0.0, 0.0]
+== clears that the carriers gave already and the oracle faults (lane, eps, how):
+('f', 1.37e-12, 'crosses-in-stretch') 1
+('f', 1.37e-12, 'in-band-past-corner') 22
+('f', 1e-06, 'in-band-past-corner') 100
+('f', 1e-06, 'never-leaves') 9
+('f', 1e-09, 'crosses-in-stretch') 4
+('f', 1e-09, 'in-band-past-corner') 54
+('fs', 1.37e-12, 'crosses-in-stretch') 2
+('fs', 1.37e-12, 'in-band-past-corner') 20
+('fs', 1e-06, 'in-band-past-corner') 100
+('fs', 1e-06, 'never-leaves') 9
+('fs', 1e-09, 'crosses-in-stretch') 5
+('fs', 1e-09, 'in-band-past-corner') 52
+('i0', 1.37e-12, 'in-band-past-corner') 11
+('i0', 1e-06, 'in-band-past-corner') 100
+('i0', 1e-06, 'never-leaves') 9
+('i0', 1e-09, 'in-band-past-corner') 41
+('iW', 1.37e-12, 'in-band-past-corner') 2
+('iW', 1e-06, 'in-band-past-corner') 19
+('iW', 1e-06, 'never-leaves') 2
+('iW', 1e-09, 'in-band-past-corner') 14
+('iw', 1.37e-12, 'in-band-past-corner') 8
+('iw', 1e-06, 'in-band-past-corner') 89
+('iw', 1e-06, 'never-leaves') 8
+('iw', 1e-09, 'in-band-past-corner') 36
+== order flips (f vs fs): 24
+('c441', 'apart-end', 1e-06, 'EE', {'f': 'refused:0:0:Unsettled(Tangency)', 'fs': 'meets:1:0:0'}, [0.02571265698526754, 0.5235187216833208])
+('c1231', 'apart-twin', 1e-09, 'EE', {'f': 'clear:0', 'fs': 'refused:0:0:Touch(Indeterminate{margin:MarginDiag(Value(1.44761844477653'}, [139.6132389329206, 139.61829513969255])
+('c1352', 'lens', 1e-09, 'AA', {'f': 'clear:2', 'fs': 'meets:0:2:0'}, [10.015753559855511, 10.011717677116394])
+('c1743', 'lens', 1.37e-12, 'AA', {'f': 'refused:0:0:Escalated(Indeterminate{margin:MarginDiag(Value(2.0113254791', 'fs': 'meets:0:2:0'}, [10.067615840748692, 10.62183593311449])
+('c2022', 'lens', 1e-09, 'AA', {'f': 'meets:0:2:0', 'fs': 'clear:2'}, [10.050996479549212, 10.062649380415678])
+('c2088', 'corner-angle', 1e-06, 'EE', {'f': 'meets:2:0:0', 'fs': 'refused:0:0:Unsettled(Tangency)'}, [0.025324454001507856, 0.6980283830367144])
+('c2631', 'lens', 1e-09, 'AA', {'f': 'clear:2', 'fs': 'refused:0:0:Escalated(Indeterminate{margin:MarginDiag(Value(2.7025555101'}, [3.5070115700364113, 7.450580596923827])
+('c3028', 'corner-angle', 1e-06, 'EE', {'f': 'meets:1:0:0', 'fs': 'refused:1:0:Touch(Indeterminate{margin:MarginDiag(Value(2.11096191775470'}, [1.2148902025805743e-05, 1.2055786683991674e-05])
+('c3538', 'lens', 1e-09, 'AA', {'f': 'meets:0:2:0', 'fs': 'refused:0:0:Escalated(Indeterminate{margin:MarginDiag(Value(2.1268039177'}, [10.244548320770264, 9.713403414934874])
+('c3760', 'corner-angle', 1e-09, 'EE', {'f': 'meets:1:0:0', 'fs': 'refused:0:0:Unsettled(Tangency)'}, [7.0021190060144685, 10.17416631942066])
+('c4702', 'apart-twin', 1e-09, 'EE', {'f': 'clear:0', 'fs': 'refused:0:0:Touch(Indeterminate{margin:MarginDiag(Value(4.50954549029171'}, [277.21547170825414, 279.1990521663524])
+('c4995', 'lens', 1e-09, 'AA', {'f': 'meets:0:2:0', 'fs': 'clear:2'}, [10.032408681581728, 10.011717677116394])
+('c5082', 'corner-angle', 1e-06, 'EE', {'f': 'refused:0:0:Unsettled(Tangency)', 'fs': 'meets:1:0:0'}, [1.7279017221920423, 6.929313015462626e-05])
+('c5310', 'corner-angle', 1e-06, 'EE', {'f': 'refused:0:0:Unsettled(Tangency)', 'fs': 'meets:1:0:0'}, [0.006048295679237863, 5.079784858010326e-06])
+('c5457', 'lens', 1e-09, 'AA', {'f': 'meets:0:2:0', 'fs': 'clear:2'}, [10.273993211740162, 10.011717677116394])
+('c6044', 'corner-angle', 1.37e-12, 'EE', {'f': 'clear:1', 'fs': 'refused:0:0:Touch(Indeterminate{margin:MarginDiag(Value(2.63278483375391'}, [10.206289347200812, 10.335561026695201])
+('c6214', 'apart-twin', 1e-09, 'EE', {'f': 'clear:0', 'fs': 'refused:0:0:Touch(Indeterminate{margin:MarginDiag(Value(3.64330754795647'}, [85.20208091568216, 85.20208755015665])
+('c7060', 'lens', 1.37e-12, 'AA', {'f': 'meets:0:2:0', 'fs': 'refused:0:0:Escalated(Indeterminate{margin:MarginDiag(Value(2.0870129163'}, [10.62183593311449, 9.812750774146785])
+('c7201', 'lens', 1e-09, 'AA', {'f': 'clear:2', 'fs': 'meets:0:2:0'}, [9.778887033462524, 9.313225746154785])
+('c8498', 'corner-angle', 1.37e-12, 'EE', {'f': 'clear:1', 'fs': 'refused:0:0:Touch(Indeterminate{margin:MarginDiag(Value(-2.0079104411368'}, [10.062876291810465, 0.0])
+('c8535', 'lens', 1e-09, 'AA', {'f': 'refused:0:0:Escalated(Indeterminate{margin:MarginDiag(Value(1.2028898670', 'fs': 'meets:0:2:0'}, [9.837094694375992, 9.778887033462524])
+('c8633', 'lens', 1.37e-12, 'AA', {'f': 'clear:2', 'fs': 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::PairGap"})'}, [5.310917966557245, 3.9416969283042054])
+('c8862', 'apart-end', 1e-06, 'EE', {'f': 'refused:1:0:Unsettled(Tangency)', 'fs': 'meets:3:0:0'}, [0.0619725929750264, 0.061972574611868295])
+('c8892', 'corner-angle', 1e-06, 'EE', {'f': 'refused:0:0:Unsettled(Tangency)', 'fs': 'clear:1'}, [10.033345798669206, 10.007673434831679])
+== refused at f64 though apart past 11 eps: 23
+('c663', 'apart-end', 1e-09, 'EA', [12.4, 12.4], 'refused:1:0:Escalated(Indeterminate{margin:MarginDiag(Value(8.5631508878')
+('c1284', 'lens', 1.37e-12, 'AL', [92.66, 575.66], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c1395', 'lens', 1.37e-12, 'AA', [118273.11, 348056.32], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c1426', 'apart-twin', 1.37e-12, 'EE', [12.78, 12.79], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c1876', 'apart-end', 1.37e-12, 'AA', [11.19, 11.19], 'refused:1:0:Escalated(Indeterminate{margin:MarginDiag(Value(8.3577176755')
+('c2093', 'corner-angle', 1.37e-12, 'EE', [193.8, 193.83], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c2187', 'apart-end', 1.37e-12, 'EA', [11.87, 11.87], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c2231', 'corner-angle', 1.37e-12, 'EA', [11.15, 11.19], 'refused:0:0:Touch(Indeterminate{margin:MarginDiag(Value(-6.4935032080162')
+('c2532', 'apart-end', 1e-09, 'AL', [11.16, 11.16], 'refused:1:0:Escalated(Indeterminate{margin:MarginDiag(Value(7.2463687737')
+('c3015', 'lens', 1.37e-12, 'AA', [377.92, 409.34], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c4060', 'lens', 1.37e-12, 'AA', [87014.08, 87014.08], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c4164', 'apart-twin', 1.37e-12, 'EE', [5913.78, 5913.78], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c4372', 'apart-twin', 1e-09, 'AA', [11.19, 11.2], 'refused:0:0:Escalated(Indeterminate{margin:MarginDiag(Value(8.9520376119')
+('c4521', 'corner-aimed', 1.37e-12, 'LE', [57872804.94, 4233849.69], 'refused:0:0:Escalated(Indeterminate{margin:MarginDiag(Enclosure{lo:5.516')
+('c4549', 'lens', 1.37e-12, 'AL', [16895.22, 299424.34], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c5413', 'lens', 1.37e-12, 'AL', [63777.14, 87014.08], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c5629', 'lens', 1.37e-12, 'AA', [21753.52, 21753.52], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c5751', 'corner-angle', 1.37e-12, 'EE', [18.08, 18.08], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c5924', 'lens', 1.37e-12, 'AA', [2917.85, 5438.38], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c6687', 'apart-end', 1.37e-12, 'EA', [326.92, 326.9], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c7011', 'apart-twin', 1.37e-12, 'EE', [12.9, 12.9], 'refused:0:0:Touch(Indeterminate{margin:MarginDiag(Value(2.58938384240051')
+('c7140', 'lens', 1.37e-12, 'AL', [12.43, 42.49], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+('c8353', 'apart-end', 1.37e-12, 'EE', [102.63, 102.59], 'refused:0:0:Unsettled(Meter{row:"geom_brep::MeetRead::EndOff"})')
+== slow (>0.3 s): 148
+(1404740, 'c2425', 'i0', 'refused:0:0:Unsettled(Exhausted)')
+(1374522, 'c7207', 'iw', 'refused:0:0:Unsettled(Exhausted)')
+(1262839, 'c7394', 'iw', 'refused:0:0:Unsettled(Exhausted)')
+(1154029, 'c8557', 'i0', 'clear:0')
+(1145172, 'c1648', 'iW', 'clear:0')
+(1140327, 'c7906', 'iw', 'refused:0:0:Unsettled(Exhausted)')
+(1136473, 'c7911', 'iw', 'refused:0:0:Unsettled(Exhausted)')
+(1121161, 'c8557', 'iw', 'clear:0')
+(1098483, 'c7207', 'i0', 'refused:0:0:Unsettled(Exhausted)')
+(1090203, 'c7394', 'i0', 'refused:0:0:Unsettled(Exhausted)')

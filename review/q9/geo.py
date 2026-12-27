@@ -139,17 +139,21 @@ def judge(a, b, shared, eps, n=3000, edge=9.9):
         # a crossing inside the stretch that the corner is excused: a change of side
         # of the other's carrier where the foot is on the other span.
         F = other.implicit(P)
-        dcar = None
+        scale = float(np.abs(P).max())
+        thr = max(0.05 * eps, 256 * 2.2e-16 * scale)
+        sd = np.sign(F) * g
         for (i0, i1, endname) in [(0, lo, 'S'), (hi + 1, len(s), 'E')]:
             if i1 - i0 < 2: continue
-            f = F[i0:i1]
-            flips = np.nonzero(np.sign(f[:-1]) * np.sign(f[1:]) < 0)[0]
-            for j in flips:
-                t = f[j] / (f[j] - f[j + 1])
-                p = P[i0 + j] + t * (P[i0 + j + 1] - P[i0 + j])
-                if other.dist(p[None, :])[0] < 0.05 * eps:
-                    v = one.end(endname)
-                    far = float(np.hypot(*(p - v)) / eps)
-                    if far > 10.0:
-                        wrong.append(('crosses-in-stretch', far))
+            seg = sd[i0:i1]
+            if endname == 'E': seg = seg[::-1]
+            big = np.nonzero(np.abs(seg) > thr)[0]
+            if len(big) < 2: continue
+            sg = np.sign(seg[big])
+            ch = np.nonzero(sg[1:] != sg[:-1])[0]
+            if len(ch):
+                k = big[ch[0] + 1]
+                idx = (i1 - 1 - k) if endname == 'E' else (i0 + k)
+                far = float(np.hypot(*(P[idx] - one.end(endname))) / eps)
+                if far > 10.0:
+                    wrong.append(('crosses-in-stretch', far, float(abs(seg[big]).max() / eps)))
     return wrong, info
