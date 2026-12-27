@@ -62,3 +62,40 @@ fn rev2_body() {
         read::<f64>("the member at len/2", len / 2.0, len);
     }
 }
+
+fn rss() -> String {
+    let s = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    s.lines().filter(|l| l.starts_with("VmHWM")).collect::<String>()
+}
+
+/// One reading of the two arcs at the drive's scalar and budget, by stages:
+/// what each takes. `P_LEN`, `P_W`, `P_STAGE` (0 the meeting, 1 whether they
+/// stand apart, 2 the census's door).
+#[test]
+#[ignore = "review probe"]
+fn rev2_cost() {
+    use geom_core::sym::{ParamSymbol, with_session_retry};
+    use geom_core::{Sym, SymBudget, SymRetry, SymRules};
+    let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (len, w, stage) = (env("P_LEN", 0.01), env("P_W", 0.02), env("P_STAGE", 0.0) as u32);
+    let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+    let t = std::time::Instant::now();
+    let said = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+        type S = Sym<Interval>;
+        let d: S = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(-w, w), -w, w);
+        let k = <S as Real>::from_f64;
+        let mut body = Body::<S>::new();
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let fa = piece(&mut body, Point3::new(k(0.0), d, k(0.0)), z, x, (-len, len));
+        let fb = piece(&mut body, Point3::new(k(2.0), k(0.0), k(0.0)), y, x, (PI - 1.0, PI + 1.0));
+        let (ea, eb) = (arc_in(&body, fa), arc_in(&body, fb));
+        println!("built {:?} {}", t.elapsed(), rss());
+        let [a, b] = [ea, eb].map(|e| { let c = body.proven_edge(e).certified().unwrap(); geom_brep::curve_pair::Span::new(c.carrier(), c.params()) });
+        match stage {
+            0 => format!("{:?}", geom_brep::curve_pair::meet(&a, &b, band()).map(|m| m.points.len()).map_err(|r| r.fault)),
+            1 => format!("{:?}", geom_brep::curve_pair::apart_past_ends(&a, &b, &[], None, band())),
+            _ => format!("{:?}", curved::meet_off_joints(&body, ea, eb, None, band())),
+        }
+    });
+    println!("stage {stage} len {len} w {w}: {:?} {} {}", t.elapsed(), rss(), format!("{:?}", said.0).chars().take(160).collect::<String>());
+}
