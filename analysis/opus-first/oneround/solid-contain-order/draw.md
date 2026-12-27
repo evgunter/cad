@@ -20,3 +20,6 @@
 ## The blind coding
 
 - Labels drawn 2026-12-27 18:15Z: byte **198**, so **A = R1, B = R2**. The two reports are copied whole: neither names a model, an agent or a slot.
+- Coded 2026-12-27 18:18Z by a fresh subagent that read the two reports and the instrument alone (101,890 tokens, 95 s): **8 bilateral, 3 unilateral to A (R1), 4 unilateral to B (R2), tally 1** (R1's MAJOR 1, the box row red by seed). In `coding.md`. It confirms the correspondence above on every MAJOR.
+- Its open question, ruled here (unblinded): the torus's root is **one** defect and not two. Both reviews say that a root stands off its crossing and that nothing counts it; they name two sources of the error. Split, the tally would be 3.
+- On the tallied finding: the author had found the same defect at 12:41Z, before either report, so it would not have reached main.
