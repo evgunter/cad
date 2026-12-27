@@ -204,8 +204,8 @@ fn two_distances_within_eps_whose_sum_is_past_it_show_no_touch() {
 /// is itself left open at the band's edge. What the enclosure decides alone
 /// is the answer, over a box and at a point.
 ///
-/// `ROUNDING` is the slack, that of lengths near 1 at `f64`: a bound short
-/// by more is red.
+/// `ROUNDING` is the slack, that of lengths near 1 at `f64`. Red where the
+/// sum is short by half a hundredth, at the default `ε`.
 #[test]
 fn a_drawn_rim_reads_no_touch_that_its_members_do_not_have() {
     const ROUNDING: f64 = 1e-14;
@@ -218,13 +218,25 @@ fn a_drawn_rim_reads_no_touch_that_its_members_do_not_have() {
         };
         let radii = [0.0, eps, 2.0 * eps, 5.0 * kay];
         let placed = [0.0, 0.0, 0.3 * eps, 2.0 * eps];
-        let off = Off {
+        let mut off = Off {
             ball: case % 2 == 1,
             a: draw(radii),
             b: draw(radii),
             lean: draw(placed),
             centre: [draw(placed), draw(placed), draw(placed)],
         };
+        // A third of them upright and at the band's edge, a thousandth of it
+        // either way.
+        if case % 3 == 0 {
+            let gap = eps * [1.0 - 1e-3, 1.0 + 1e-3][rng.below(2)];
+            let share = rng.range(0.0, 1.0);
+            off = Off {
+                ball: off.ball,
+                a: -share * gap,
+                b: (1.0 - share) * gap,
+                ..Off::default()
+            };
+        }
         let half = [0.0, eps, 1e2 * eps, 1e3 * eps][rng.below(4)];
         let at = format!("{off:?} over ±{half:e} ({})", test_utils::fuzz::replay());
         let read = over_a_box(half, off);
