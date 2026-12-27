@@ -1,0 +1,150 @@
+diff --git a/crates/geom-brep/src/pcurve_cache.rs b/crates/geom-brep/src/pcurve_cache.rs
+index 52e9ec23a22..1f03134aecd 100644
+--- a/crates/geom-brep/src/pcurve_cache.rs
++++ b/crates/geom-brep/src/pcurve_cache.rs
+@@ -14571,7 +14571,7 @@ fn derive_class_zero<T: Decide>(
+                         Pcurve::Harmonic {
+                             u: Channel::fixed_angle(alpha),
+                             v: Channel::Free {
+-                                c: w.dot(g),
++                                c: w.dot(g) + cone.apex_v(),
+                                 a: T::zero(),
+                                 b: T::zero(),
+                                 l: dir.get().dot(g),
+@@ -14695,7 +14695,7 @@ fn derive_class_zero<T: Decide>(
+                                 phase: alpha,
+                                 winding: beta,
+                             },
+-                            v: Channel::constant(v0),
++                            v: Channel::constant(v0 + cone.apex_v()),
+                         },
+                         Derivation::ConeRim { nappe, beta },
+                     ))
+diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
+index b039545e12e..8c54698f951 100644
+--- a/crates/geom-core/src/k_stats.rs
++++ b/crates/geom-core/src/k_stats.rs
+@@ -956,6 +956,12 @@ pub mod margin_watch {
+         hits: Vec<Hit>,
+     }
+ 
++    static ALL: Mutex<std::collections::BTreeMap<String, (u64, u64)>> = Mutex::new(std::collections::BTreeMap::new());
++    /// All.
++    pub fn all_margins() -> String {
++        ALL.lock().map(|m| m.iter().map(|(k, v)| format!("{k} {} {:016x}\n", v.0, v.1)).collect()).unwrap_or_default()
++    }
++
+     pub(super) type Shared = Arc<Mutex<Inner>>;
+ 
+     super::watch_slot!();
+@@ -998,6 +1004,13 @@ pub mod margin_watch {
+ 
+     /// The funnel's note of one classified margin.
+     pub(super) fn note(name: Predicate, margin: MarginDiag) {
++        if let Ok(mut m) = ALL.lock() {
++            let mut x = 0xcbf29ce484222325u64;
++            for b in format!("{margin:?}").bytes() { x = (x ^ u64::from(b)).wrapping_mul(0x100000001b3); }
++            let e = m.entry(format!("{name:?}")).or_insert((0u64, 0u64));
++            e.0 += 1;
++            e.1 = e.1.wrapping_add(x);
++        }
+         let Some((lo, hi)) = margin.bounds() else {
+             return;
+         };
+diff --git a/crates/step-import/src/entities.rs b/crates/step-import/src/entities.rs
+index 5e10bbca2e7..57730dec88e 100644
+--- a/crates/step-import/src/entities.rs
++++ b/crates/step-import/src/entities.rs
+@@ -976,6 +976,13 @@ impl Within<'_, '_> {
+                 } else {
+                     location - axis * (radius / slope.get())
+                 };
++                if std::env::var("HOLDI").is_ok()
++                    && let Ok(r) = geom_core::Band::linear(geom_core::Tol::witness())
++                        .map_err(|_| ())
++                        .and_then(|b| geom::Radius::new(radius, b).map_err(|_| ()))
++                {
++                    return Ok(Surface::Cone(geom::Cone::at_circle(carrier_frame, r, slope)));
++                }
+                 // The placement's own frame, moved to the apex.
+                 Ok(Surface::Cone(geom::Cone::at_apex(
+                     carrier_frame.with_origin(apex),
+diff --git a/crates/step-import/src/normalize.rs b/crates/step-import/src/normalize.rs
+index 6147a68f5a9..401c5b090c4 100644
+--- a/crates/step-import/src/normalize.rs
++++ b/crates/step-import/src/normalize.rs
+@@ -355,6 +355,7 @@ fn mint_band(
+     let ls = usize::from(rim[0].0 != sense);
+     let le = 1 - ls;
+     let (v_s, v_e) = (rim[ls].1, rim[le].1);
++    let (v_s, v_e) = { let at = surface.cone().map_or(0.0, geom::Cone::apex_v); (v_s - at, v_e - at) };
+     if matches!(surface, Surface::Cone(_)) && v_s * v_e <= 0.0 {
+         return Err(StepImportError::Topology {
+             id: face_id,
+diff --git a/crates/sweep/src/revolve/surfaces.rs b/crates/sweep/src/revolve/surfaces.rs
+index 61d4d8cc6ff..27825ce83d1 100644
+--- a/crates/sweep/src/revolve/surfaces.rs
++++ b/crates/sweep/src/revolve/surfaces.rs
+@@ -34,10 +34,15 @@ pub(super) fn wall_surface<T: Decide, E>(
+             frame: frame.chart().with_origin(frame.foot3(seg.a)),
+             radius,
+         },
+-        WallKind::Cone { apex_axial, slope } => Surface::Cone(geom::Cone::at_apex(
+-            frame.chart().with_origin(frame.foot3_at(apex_axial)),
+-            slope,
+-        )),
++        WallKind::Cone { apex_axial, slope } => {
++            if let Some(cone) = held_at_a_circle(apex_axial, slope, seg, frame) {
++                return Surface::Cone(cone);
++            }
++            Surface::Cone(geom::Cone::at_apex(
++                frame.chart().with_origin(frame.foot3_at(apex_axial)),
++                slope,
++            ))
++        }
+         WallKind::Sphere { center_sk, radius } => Surface::Sphere {
+             frame: frame.chart().with_origin(frame.foot3(center_sk)),
+             radius,
+@@ -57,6 +62,29 @@ pub(super) fn wall_surface<T: Decide, E>(
+     }
+ }
+ 
++/// REVIEW MUTANT: the wall's cone held at a circle of it, `HOLD=near|mid|far|off`.
++#[allow(clippy::all, clippy::pedantic, clippy::restriction)]
++fn held_at_a_circle<T: Decide, E>(
++    apex_axial: T,
++    slope: geom::ConeSlope<T>,
++    seg: &SweptSeg<T, E>,
++    frame: &AxisFrame<T>,
++) -> Option<geom::Cone<T>> {
++    use geom_core::Sign;
++    let how = std::env::var("HOLD").ok()?;
++    let band = geom_core::Band::linear(geom_core::Tol::witness()).ok()?;
++    let (a, b) = (frame.axial(seg.a), frame.axial(seg.b));
++    let mid = (a + b) * T::from_f64(0.5);
++    let sign = |x: T| geom_core::k_stats::decide(super::ClearanceDecision::LineAxial, geom_core::Margin::of(x), band).ok();
++    let up = sign(mid - apex_axial)?;
++    let rising = (sign(b - a)? == Sign::Positive) == (up == Sign::Positive);
++    let (near, far) = if rising { (a, b) } else { (b, a) };
++    let at = match how.as_str() { "near" => near, "mid" => mid, "far" => far, "off" => mid + (far - near) * T::from_f64(3.0), _ => panic!("HOLD") };
++    let radius = geom::Radius::new((at - apex_axial).abs() * slope.get(), band).ok()?;
++    let chart = if up == Sign::Positive { frame.chart() } else { frame.chart().reversed() };
++    Some(geom::Cone::at_circle(chart.with_origin(frame.foot3_at(at)), radius, slope))
++}
++
+ /// A latitude strut/rim spec: the sketch point's trajectory under the
+ /// rotation family (`MappedSource::RevolvedPoint`), carrier the
+ /// latitude circle. `axis_c` is the θ sense of the carrier axis (forward
+diff --git a/crates/topo/src/chart.rs b/crates/topo/src/chart.rs
+index bc5430cab37..1dce8f009b5 100644
+--- a/crates/topo/src/chart.rs
++++ b/crates/topo/src/chart.rs
+@@ -225,7 +225,7 @@ impl Chart<f64> {
+                 let v = match which {
+                     Singularity::North => core::f64::consts::FRAC_PI_2,
+                     Singularity::South => -core::f64::consts::FRAC_PI_2,
+-                    Singularity::Apex => 0.0,
++                    Singularity::Apex => self.surface.cone().map_or(0.0, geom::Cone::apex_v),
+                     Singularity::SheetApexUp => v_star(),
+                     Singularity::SheetApexDown => -v_star(),
+                     // `Chart::of` admits the analytic kinds alone.

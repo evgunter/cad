@@ -1,0 +1,37 @@
+diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
+index b039545e12e..b7fcd1fe0f5 100644
+--- a/crates/geom-core/src/k_stats.rs
++++ b/crates/geom-core/src/k_stats.rs
+@@ -956,6 +956,12 @@ pub mod margin_watch {
+         hits: Vec<Hit>,
+     }
+ 
++    static ALL: Mutex<std::collections::BTreeMap<String, (u64, u64)>> = Mutex::new(std::collections::BTreeMap::new());
++    /// All.
++    pub fn all_margins() -> String {
++        ALL.lock().map(|m| m.iter().map(|(k, v)| format!("{k} {} {:016x}\n", v.0, v.1)).collect()).unwrap_or_default()
++    }
++
+     pub(super) type Shared = Arc<Mutex<Inner>>;
+ 
+     super::watch_slot!();
+@@ -998,6 +1004,19 @@ pub mod margin_watch {
+ 
+     /// The funnel's note of one classified margin.
+     pub(super) fn note(name: Predicate, margin: MarginDiag) {
++        if let Ok(mut m) = ALL.lock() {
++            let mut x = 0xcbf29ce484222325u64;
++            for b in format!("{margin:?}").bytes() { x = (x ^ u64::from(b)).wrapping_mul(0x100000001b3); }
++            let e = m.entry(format!("{name:?}")).or_insert((0u64, 0u64));
++            e.0 += 1;
++            e.1 = e.1.wrapping_add(x);
++            let text = format!("{margin:?}").replace("-0.0,", "0.0,").replace("-0.0 ", "0.0 ");
++            let mut x = 0xcbf29ce484222325u64;
++            for b in text.bytes() { x = (x ^ u64::from(b)).wrapping_mul(0x100000001b3); }
++            let e = m.entry(format!("{name:?} zero-signless")).or_insert((0u64, 0u64));
++            e.0 += 1;
++            e.1 = e.1.wrapping_add(x);
++        }
+         let Some((lo, hi)) = margin.bounds() else {
+             return;
+         };

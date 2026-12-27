@@ -1,0 +1,9 @@
+bool/cone/full/tprism/1/s
+bool/needle/full/box/3/s
+bool/needle/full/tprism/0/i
+bool/needle/full/tprism/1/i
+bool/needle/part/cone2/2/i
+bool/needle/part/cone2/3/i
+bool/flat/wide/cyl/3/i
+bool/flat/wide/cone2/3/i
+bool/diamond/full/cyl/3/i

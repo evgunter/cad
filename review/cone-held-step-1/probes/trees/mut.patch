@@ -1,0 +1,175 @@
+diff --git a/crates/geom-brep/src/curve_pair/on_surface.rs b/crates/geom-brep/src/curve_pair/on_surface.rs
+index fcc8de3d8e0..464baa4ef22 100644
+--- a/crates/geom-brep/src/curve_pair/on_surface.rs
++++ b/crates/geom-brep/src/curve_pair/on_surface.rs
+@@ -715,7 +715,7 @@ impl<T: Decide> SurfaceCurve<T> {
+                 let (sin, cos) = cone.slope().sin_cos();
+                 // Outward from the axis and back toward the apex, on
+                 // either nappe.
+-                let rho = cone.radius_along(uv.y);
++                let rho = if geom::surfaces::cone::mutant("on_surface") { uv.y * sin } else { cone.radius_along(uv.y) };
+                 let back = rho.select_le_zero(sin, -sin);
+                 let radius = rho.abs();
+                 (
+@@ -1339,7 +1339,7 @@ impl<T: Decide> SurfaceCurve<T> {
+             ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
+             ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
+             ChartArm::Cone(cone) => {
+-                let mirror = match decide(cone.above_apex(h))? {
++                let mirror = match decide(if geom::surfaces::cone::mutant("on_surface_nappe") { h } else { cone.above_apex(h) })? {
+                     Sign::Zero => return Ok(Sign::Positive),
+                     Sign::Positive => false,
+                     Sign::Negative => true,
+diff --git a/crates/geom-brep/src/implicit.rs b/crates/geom-brep/src/implicit.rs
+index 89bbe232e3b..25de63417ed 100644
+--- a/crates/geom-brep/src/implicit.rs
++++ b/crates/geom-brep/src/implicit.rs
+@@ -219,7 +219,7 @@ pub fn cone_gradient<T: Real>(
+     let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
+     let rise = match nappe {
+         // copysign-mint: asked — the nearer nappe's gradient, the sign of the cone's signed radius at the axial offset h
+-        None => s_a.copysign(cone.radius_at(h)),
++        None => s_a.copysign(if geom::surfaces::cone::mutant("gradient") { h } else { cone.radius_at(h) }),
+         Some(nappe) => nappe.turn(s_a),
+     };
+     w.normalize() * c_a - cone.axis() * rise
+diff --git a/crates/geom-brep/src/section_circle.rs b/crates/geom-brep/src/section_circle.rs
+index 1ddd3e48246..e0eb69adc5f 100644
+--- a/crates/geom-brep/src/section_circle.rs
++++ b/crates/geom-brep/src/section_circle.rs
+@@ -95,7 +95,7 @@ impl<T: Real> Section<T> {
+         match wall {
+             Surface::Cylinder { frame, radius } => Some(about(frame, &|_| radius.get())),
+             Surface::Cone(cone) => {
+-                let radius = |station| cone.radius_at(station).abs();
++                let radius = |station: T| if geom::surfaces::cone::mutant("section_circle") { (station * cone.slope().get()).abs() } else { cone.radius_at(station).abs() };
+                 Some(about(&cone.held_frame(), &radius))
+             }
+             Surface::Sphere { frame, radius } => Some(Self {
+diff --git a/crates/geom/src/chart_point.rs b/crates/geom/src/chart_point.rs
+index 50392210ecb..b0dd91cf185 100644
+--- a/crates/geom/src/chart_point.rs
++++ b/crates/geom/src/chart_point.rs
+@@ -466,7 +466,7 @@ impl<T: Decide> ChartInverse<T> {
+                 );
+                 nappe_decided = matches!(nappe, Ok(Sign::Positive | Sign::Negative));
+                 ChartChannels::Cone {
+-                    radius: cone.radius(),
++                    radius: if crate::surfaces::cone::mutant("inverse_chart") { T::zero() } else { cone.radius() },
+                     sin,
+                     cos,
+                     mirror: matches!(nappe, Ok(Sign::Negative)),
+@@ -582,7 +582,7 @@ impl<T: Decide> Surface<T> {
+                     let g = axis * cos.copysign(rho) + r * sin;
+                     // Where `p`'s generator passes the held point's plane.
+                     // copysign-mint: asked — as above, the same nappe's sign on the held radius
+-                    let base = held + r * cone.radius().copysign(rho);
++                    let base = if crate::surfaces::cone::mutant("foot_base") { held } else { held + r * cone.radius().copysign(rho) };
+                     base + g * (p - base).dot(g)
+                 })
+             }
+diff --git a/crates/geom/src/cover/carrier.rs b/crates/geom/src/cover/carrier.rs
+index dccf7d064d0..e7c55d1b3aa 100644
+--- a/crates/geom/src/cover/carrier.rs
++++ b/crates/geom/src/cover/carrier.rs
+@@ -128,7 +128,7 @@ impl<T: Real> Meridian<T> {
+             }),
+             Surface::Cone(cone) => {
+                 let (sin, cos) = cone.slope().sin_cos();
+-                let radius = cone.radius();
++                let radius = if crate::surfaces::cone::mutant("meridian") { T::zero() } else { cone.radius() };
+                 Some(Self::Lines { radius, sin, cos })
+             }
+             Surface::Sphere { .. }
+diff --git a/crates/geom/src/cover/readings.rs b/crates/geom/src/cover/readings.rs
+index 6a7e2501b22..19d242890fb 100644
+--- a/crates/geom/src/cover/readings.rs
++++ b/crates/geom/src/cover/readings.rs
+@@ -278,7 +278,7 @@ impl Apex {
+     /// it: what the face's rulings run between. `None` for an
+     /// apex that is not a finite point.
+     pub fn with<T: Real>(self, cone: &crate::Cone<T>, boundary: Cover<T>) -> Option<Cover<T>> {
+-        let tip = Cover::points(vec![cone.apex()])?;
++        let tip = Cover::points(vec![if crate::surfaces::cone::mutant("tip") { cone.held_point() } else { cone.apex() }])?;
+         Some(match self {
+             Self::MayHold => boundary.hull(tip),
+             Self::Off => boundary,
+diff --git a/crates/geom/src/surfaces.rs b/crates/geom/src/surfaces.rs
+index 78c35ddb0c4..4cbadff40b3 100644
+--- a/crates/geom/src/surfaces.rs
++++ b/crates/geom/src/surfaces.rs
+@@ -428,7 +428,7 @@ impl<T: Real> Surface<T> {
+             ) => frame(f, g) && same(radius.get(), r.get()),
+             (Self::Cone(a), Self::Cone(b)) => {
+                 frame(&a.held_frame(), &b.held_frame())
+-                    && same(a.radius(), b.radius())
++                    && (cone::mutant("content_radius") || same(a.radius(), b.radius()))
+                     && same(a.slope().get(), b.slope().get())
+             }
+             (
+@@ -1141,6 +1141,7 @@ impl<T: Real> Surface<T> {
+                     ConeHold::Apex => {
+                         AnalyticData::new([(D::Apex, Point(cone.apex())), axis, slope, u_ref])
+                     }
++                    ConeHold::Circle(_) if cone::mutant("data_circle") => AnalyticData::new([(D::Apex, Point(cone.held_point())), axis, slope, u_ref]),
+                     ConeHold::Circle(radius) => AnalyticData::new([
+                         (D::Origin, Point(cone.held_point())),
+                         axis,
+diff --git a/crates/geom/src/surfaces/cone.rs b/crates/geom/src/surfaces/cone.rs
+index e4953811ae6..d2e56481777 100644
+--- a/crates/geom/src/surfaces/cone.rs
++++ b/crates/geom/src/surfaces/cone.rs
+@@ -34,6 +34,12 @@ use super::{ConeSlope, Radius, SurfaceJet};
+ use crate::{Frame, Line, azimuth};
+ 
+ /// **Where on its axis a cone is held** (the module docs).
++/// Review.
++#[must_use]
++pub fn mutant(n: &str) -> bool {
++    std::env::var("MUT").is_ok_and(|m| m == n)
++}
++
+ #[derive(Clone, Copy, Debug)]
+ pub enum ConeHold<T: Real> {
+     /// At its apex, where its radius is zero exactly.
+@@ -167,7 +173,7 @@ impl<T: Real> Cone<T> {
+         match self.hold {
+             ConeHold::Apex => self.held_point(),
+             ConeHold::Circle(radius) => {
+-                self.held_point() - self.axis() * (radius.get() / self.slope.get())
++                if mutant("apex_sign") { self.held_point() + self.axis() * (radius.get() / self.slope.get()) } else { self.held_point() - self.axis() * (radius.get() / self.slope.get()) }
+             }
+         }
+     }
+@@ -192,6 +198,7 @@ impl<T: Real> Cone<T> {
+     /// `axis·cos α + radial·sin α`.
+     #[must_use]
+     pub fn ruling_base(&self, radial: Vec3<T>) -> Point3<T> {
++        if mutant("ruling_base") { return self.held_point(); }
+         self.held_point() + radial * self.radius()
+     }
+ 
+@@ -206,6 +213,7 @@ impl<T: Real> Cone<T> {
+     /// The signed radius at the slant `v`, `r + v·sin α`.
+     #[must_use]
+     pub fn radius_along(&self, v: T) -> T {
++        if mutant("radius_along") { return v * self.slope.sin(); }
+         self.radius() + v * self.slope.sin()
+     }
+ 
+@@ -254,6 +262,7 @@ impl<T: Real> Cone<T> {
+             frame: frame_of(&self.frame),
+             hold: match self.hold {
+                 ConeHold::Apex => ConeHold::Apex,
++                ConeHold::Circle(_) if mutant("lifted_apex") => ConeHold::Apex,
+                 ConeHold::Circle(radius) => ConeHold::Circle(radius.lifted(lift)),
+             },
+             slope: self.slope.lifted(lift),
+@@ -271,6 +280,7 @@ impl<T: Real> Cone<T> {
+     ) -> Option<Cone<U>> {
+         let hold = match self.hold {
+             ConeHold::Apex => ConeHold::Apex,
++            ConeHold::Circle(_) if mutant("try_lifted_apex") => ConeHold::Apex,
+             ConeHold::Circle(radius) => ConeHold::Circle(radius.try_lifted(lift)?),
+         };
+         let slope = self.slope.try_lifted(lift)?;
