@@ -1236,7 +1236,7 @@ use geom_core::{
 use super::parted::RunsBeside;
 use super::runs_along::Length;
 use super::span::{Span, SpanEnd};
-use super::{Arm, BandEdge, Flank, MeetFault, Method, OpenDistance, Parting};
+use super::{Arm, BandEdge, Flank, MeetFault, Method, Parting};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
     clear_of_a_touch,
@@ -2454,6 +2454,12 @@ fn one_line<T: Decide>(
         .map_err(geom_core::Escalation::erased)
 }
 
+/// `record` left off the log, for `why`: its verdicts and escalations go, and its
+/// samples reach the sink.
+fn left_out(record: geom_core::k_stats::Detached, why: &'static str) {
+    step(why, || geom_core::k_stats::splice(record), |()| true);
+}
+
 /// `reading`, on the log only where it is left open. One that answers can be a
 /// refusal of the band's all the same, and a final one ([`BandEdge::parts`]):
 /// left beside what the refusal rests on, it would say that no split answers.
@@ -2547,7 +2553,13 @@ fn either(
         (Ok(_), Err(_)) => false,
         (Err(_), Err(_)) => last(&first.1) && !last(&second.1),
     };
-    if speaks { second } else { first }
+    let (speaks, other) = if speaks {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    left_out(other.1, "the other line speaks for the pair");
+    speaks
 }
 
 /// **Whether two lines stay past the band of each other over their
@@ -2683,6 +2695,10 @@ impl<T: Decide> Laid<T> {
     /// # Errors
     ///
     /// What leaves it open along this line.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the overlap and its ends' offsets, spliced whole where they answer or are what the pair is refused by, and left out where the tilt or the whole spans answer"
+    )]
     fn stand(
         &self,
         end_to_end: bool,
@@ -2699,47 +2715,63 @@ impl<T: Decide> Laid<T> {
         };
         let rate = self.units[0].get().cross(self.units[1].get()).norm();
         let (lever, over) = reaches(self.middle());
-        let mut open = geom_core::k_stats::OpenRuns::default();
-        let held = match open.hold(|| self.beside(rate, band)) {
-            Some(Err(first)) => Some(OpenDistance { first, open }),
+        // Whether the two are one line at some place past where they meet is the
+        // pose's to say, and not which end showed that they are not.
+        let not_one = "that the two are not one line is what the pose says of them";
+        let whole_once = || step(not_one, whole, |one| *one == Ok(false));
+        let (beside, record) = geom_core::k_stats::detached(|| self.beside(rate, band));
+        // What does not answer leaves nothing: which way an overlap is short, or
+        // how far off its ends stand, is not what the tilt's answer rests on, and
+        // a member can read it otherwise.
+        let held = match beside {
             Some(Ok(Some(stand))) => {
-                open.passed("the overlap and the offsets at its ends answer");
+                geom_core::k_stats::splice(record);
                 return Ok(stand);
             }
+            Some(Err(first)) => Some((first, record)),
             short => {
-                open.passed("the overlap is short, or its ends leave it to the tilt");
-                if short.is_none() && end_to_end {
-                    if is_whole() {
-                        return Ok(Stand::One);
-                    }
+                left_out(
+                    record,
+                    "the overlap is short, or its ends leave it to the tilt",
+                );
+                if short.is_some() || !end_to_end {
+                    None
+                } else if is_whole() {
+                    return Ok(Stand::One);
+                } else {
                     let crosses = first_road(Sign::Positive, || {
                         decide(EdgePairPose::Tilt, Margin::levered(rate, lever), band)
                             .map_err(geom_core::Escalation::erased)
                     });
                     return Ok(if crosses { Stand::Crosses } else { Stand::Ends });
                 }
-                None
             }
         };
         let offset = (self.read().offset, Offset::Distance);
-        match (route(rate, offset, (lever, over), band), held) {
-            (Ok(Route::Crossing), held) => {
-                if let Some(held) = held {
-                    held.passed("the tilt crosses, whatever the offset");
-                }
-                Ok(Stand::Crosses)
-            }
+        let routed = route(rate, offset, (lever, over), band);
+        let Some((first, record)) = held else {
+            return Ok(match routed? {
+                Route::Crossing => Stand::Crosses,
+                Route::Level if whole_once()? => Stand::One,
+                Route::Level => Stand::Leaves,
+            });
+        };
+        let answer = match routed {
+            Ok(Route::Crossing) => Stand::Crosses,
             // One line over both whole spans has no offset past the zero anywhere
             // on the overlap, whatever the reading at an end of it left open: that
             // is measured from the other span's start, and is as wide as that moves.
-            (Ok(Route::Level), Some(held)) if is_whole() => {
-                held.passed("the two are one line over both whole spans");
-                Ok(Stand::One)
+            Ok(Route::Level) if is_whole() => Stand::One,
+            Ok(Route::Level) | Err(_) => {
+                geom_core::k_stats::splice(record);
+                return Err(MeetFault::Escalated(first));
             }
-            (_, Some(held)) => Err(MeetFault::Escalated(held.stands())),
-            (Err(why), None) => Err(why),
-            (Ok(Route::Level), None) => Ok(if whole()? { Stand::One } else { Stand::Leaves }),
-        }
+        };
+        left_out(
+            record,
+            "the tilt crosses, or the two are one line, whatever the offset",
+        );
+        Ok(answer)
     }
 
     /// What the overlap and the offsets at its two ends say along the first
@@ -3014,7 +3046,7 @@ fn line_line<T: Decide>(
     if !matches!(stand, Ok(Stand::Run(_) | Stand::One | Stand::Apart))
         && let Some(run) = laid.run_left_open(band)
     {
-        geom_core::k_stats::supersede(record, "the pair is refused by what leaves its run open");
+        left_out(record, "the pair is refused by what leaves its run open");
         return Err(MeetFault::Escalated(run));
     }
     geom_core::k_stats::splice(record);
