@@ -323,7 +323,36 @@ impl<T: Decide> Turns<T> {
     }
 }
 
+impl<T: Decide> Turns<T> {
+    /// These, read from a tangent that stands `off` more from those about the pair.
+    pub(super) fn from_a_tangent_off(self, off: T) -> Self {
+        let jump = self.jump + off;
+        Self { jump, ..self }
+    }
+}
+
 impl<T: Decide> Along<T> {
+    /// **Whichever of the two leaves the window more sine** ([`bound`]), each with
+    /// how the tangents turn from it.
+    pub(super) fn or(one: (Self, Turns<T>), other: (Self, Turns<T>)) -> (Self, Turns<T>) {
+        let left = |(along, turns): (Self, Turns<T>)| along.g - T::from_f64(2.0) * turns.jump;
+        let less = left(other) - left(one);
+        let pick = |x: T, y: T| less.select_le_zero(x, y);
+        let ((a, s), (b, t)) = (one, other);
+        (
+            Self {
+                g: pick(a.g, b.g),
+                slack: pick(a.slack, b.slack),
+                across: a.across.zip(b.across).map(|(x, y)| pick(x, y)),
+            },
+            Turns {
+                curvature: pick(s.curvature, t.curvature),
+                jump: pick(s.jump, t.jump),
+                apart: pick(s.apart, t.apart),
+            },
+        )
+    }
+
     /// The sine the along term reads.
     pub(super) fn sine(&self) -> T {
         self.g
