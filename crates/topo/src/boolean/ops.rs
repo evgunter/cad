@@ -3500,25 +3500,27 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                     evented(fa.face, fb.face),
                     charts,
                 );
-                let (holds, read) = match &verdict {
-                    Ok(Ok(_)) => (PairHolds::Clear, CandidateRead::Clear),
+                let holds = match &verdict {
+                    Ok(Ok(_)) => PairHolds::Clear,
                     // A loop that the two faces share.
-                    Ok(Err(SectionRefusal::Loop)) => {
-                        (PairHolds::SharesAPoint, CandidateRead::Stands)
-                    }
-                    // The two carriers are decided one surface, on no margin
-                    // left in band: a definite answer, at every member of a
-                    // box that decides it. Its reader is the walk's caller,
-                    // which holds the pair for the `On` verdict where the
-                    // reduction settled the two as one carrier
-                    // ([`OnDeferred::hold`]) and refuses on it where it did
-                    // not. The faces may lie apart on that surface, so what
-                    // the test left open stays.
-                    Ok(Err(SectionRefusal::Tangent(by))) if *by == one_surface => {
-                        (PairHolds::Unanswered, CandidateRead::Stands)
-                    }
-                    // The certificate stopped short of an answer.
-                    Ok(Err(_)) | Err(_) => (PairHolds::Unanswered, CandidateRead::Unread),
+                    Ok(Err(SectionRefusal::Loop)) => PairHolds::SharesAPoint,
+                    // The certificate stopped short of an answer, or gives
+                    // one of the carriers alone, below.
+                    Ok(Err(_)) | Err(_) => PairHolds::Unanswered,
+                };
+                // The two carriers are decided one surface, on no margin left
+                // in band: a definite answer, at every member of a box that
+                // decides it. Its reader is the walk's caller, which holds the
+                // pair for the `On` verdict where the reduction settled the two
+                // as one carrier ([`OnDeferred::hold`]) and refuses on it where
+                // it did not. The faces may lie apart on that surface, so what
+                // the test left open stays.
+                let one = matches!(&verdict,
+                    Ok(Err(SectionRefusal::Tangent(by))) if *by == one_surface);
+                let read = if one {
+                    CandidateRead::Stands
+                } else {
+                    holds.read()
                 };
                 (holds, read, verdict.map(Some))
             };
