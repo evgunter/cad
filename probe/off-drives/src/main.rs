@@ -31,23 +31,24 @@ fn at((b, k): C) -> Formula {
     }
 }
 
-/// Run radius 1 about z, 8 long; a hole of radius `hole` slanted `deg` through it, `off` to the side; shelled by `t`.
+/// A block `[-0.5, 0]² × [-0.5, long]` less a rod of radius `r` whose axis runs at 45° to the edge `x = y = 0`,
+/// `depth` into the face `y = 0`, shelled by `t`. The variable moves the depth or the thickness.
 #[derive(Clone, Copy)]
-struct Case { name: &'static str, hole: C, off: C, deg: f64, t: C, outer: C }
+struct Case { name: &'static str, r: f64, depth: C, long: f64, t: C }
 fn cases() -> Vec<Case> {
+    let eps = Tol::witness().eps();
     let mut v = Vec::new();
-    for (name, m) in [("place", 0), ("hole", 1), ("wall", 2), ("run", 3)] {
-        for (hole, off, deg, t) in [
-            (0.15, 0.0, 45., 0.25), (0.15, 0.1, 45., 0.25), (0.15, 0.14, 45., 0.25), (0.15, 0.149, 45., 0.25), (0.15, 0.1499, 45., 0.25), (0.15, 0.149999, 45., 0.25),
-            (0.15, 0.149, 45., 0.01), (0.15, 0.149999, 45., 0.01), (0.3, 0.29, 45., 0.05), (0.3, 0.29999, 45., 0.05), (0.3, 0.2999999, 45., 0.001),
-        ] {
+    for (name, m) in [("depth", 0), ("wall", 1)] {
+        for (r, k, long, by) in [(1.0, 20.0, 0.03, 1.2), (1.0, 20.0, 0.1, 2.0), (1.0, 200.0, 0.1, 2.0), (1.0, 5000.0, 0.5, 2.0), (0.1, 50.0, 0.1, 2.0), (1.0, 1e6, 0.5, 1.2), (1.0, 1e6, 0.5, 0.3)] {
+            let depth: f64 = k * eps;
+            let half = 2.0 * (r * depth).sqrt();
             let k = |n| i8::from(m == n);
-            v.push(Case { name, hole: (hole, k(1)), off: (off, k(0)), deg, t: (t, k(2)), outer: (1.0, k(3)) });
+            v.push(Case { name, r, depth: (depth, k(0)), long, t: (by * half, k(1)) });
         }
     }
     v
 }
-impl Case { fn say(&self) -> String { format!("{} hole {} off {} t {}", self.name, self.hole.0, self.off.0, self.t.0) } }
+impl Case { fn say(&self) -> String { format!("{} r {} depth {:.1e} long {} t {:.2e}", self.name, self.r, self.depth.0, self.long, self.t.0) } }
 
 fn build(c: &Case, half: f64, value: f64) -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
@@ -59,20 +60,34 @@ fn build(c: &Case, half: f64, value: f64) -> (ProfileDoc, RecipeNodeId) {
             distribution: Some(Distribution::Uniform { lo: -half, hi: half }),
         }),
     });
-    let rod = |r: &mut Recorder, radius: C, long: f64| {
-        let q = r.insert(Node::Profile(ProfileProgram { loops: vec![LoopEntry::Drawn(LoopProgram::Circle { centre: [len(0.0), len(0.0)], radius: at(radius) })], ids: Vec::new(), on: None }));
+    let solid = |r: &mut Recorder, l: LoopProgram<Formula>, long: f64| {
+        let q = r.insert(Node::Profile(ProfileProgram { loops: vec![LoopEntry::Drawn(l)], ids: Vec::new(), on: None }));
         r.insert(Node::Extrude { profile: q.into(), distance: len(long), slide: straight() })
     };
-    let run = rod(&mut r, c.outer, 16.0);
-    let thin = rod(&mut r, c.hole, 8.0);
-    let a = c.deg.to_radians();
-    let mut v = fixture::turned_to([-4.0 * a.sin(), 0.0, 8.0 - 4.0 * a.cos()], &[(TargetAxis::Y, fixture::ang(a))]);
-    for (k, by) in &mut v { if *k == Coord::slide(TargetAxis::Y) { *by = at(c.off); } }
-    let tool = r.in_world_by(thin, v);
-    let from = r.in_world_by(run, fixture::turned_to([0.; 3], &[]));
+    let block = solid(&mut r, LoopProgram::polygon([(-0.5, -0.5), (0., -0.5), (0., 0.), (-0.5, 0.)]).unwrap(), 0.5 + c.long);
+    let rod = solid(&mut r, LoopProgram::Circle { centre: [len(0.0), len(0.0)], radius: len(c.r) }, 6.0);
+    let a = core::f64::consts::FRAC_PI_4;
+    let mut v = fixture::turned_to([-3.0 * a.sin(), 0.0, -3.0 * a.cos()], &[(TargetAxis::Y, fixture::ang(a))]);
+    for (k, by) in &mut v { if *k == Coord::slide(TargetAxis::Y) { *by = at((c.r - c.depth.0, -c.depth.1)); } }
+    let tool = r.in_world_by(rod, v);
+    let from = r.in_world_by(block, fixture::turned_to([0., 0., -0.5], &[]));
     let cut = r.insert(Node::Subtract { from: from.into(), tool: Bodies::spelled(vec![tool.into()]) });
     let id = r.insert(Node::Shell { thickness: at(c.t), open: Operand::select(cut, vec![]) });
     (r.doc, id)
+}
+/// Where the shell's inner corners stand along the edge, member by member.
+fn members(c: &Case, half: f64) {
+    for k in -2..=2 {
+        let v = half * f64::from(k) / 2.0;
+        let (doc, id) = build(c, half, v);
+            let ev = editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), Tol::witness());
+        if let Some(e) = ev.node_error(id) { println!("  member {v:e} REFUSES {}", cut(format!("{:?}", e.kind), 300)); continue; }
+        let body = corpus::body_of(&ev, id);
+        let t = c.t.0 + f64::from(c.t.1) * v;
+        let mut z: Vec<f64> = body.vertex_points().map(|(_, p)| p).filter(|p| (p.x + t).abs() < 1e-7 && (p.y + t).abs() < 1e-7).map(|p| p.z).collect();
+        z.sort_by(f64::total_cmp);
+        println!("  member {v:e} inner edge corners at z {z:?}");
+    }
 }
 
 fn kind(doc: &ProfileDoc, id: RecipeNodeId) -> String {
@@ -105,6 +120,7 @@ fn main() {
     if a.len() < 3 { for (i, c) in cs.iter().enumerate() { println!("{i}\t{}", c.say()); } return; }
     let c = &cs[a[1].parse::<usize>().unwrap()];
     let half: f64 = a[2].parse().unwrap();
+    if a.len() > 3 && a[3] == "members" { members(c, half); return; }
     let (doc, id) = build(c, half, 0.0);
     let ev = editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), Tol::witness());
     if a.len() > 3 {

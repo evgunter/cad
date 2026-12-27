@@ -4949,7 +4949,9 @@ mod zz_probe {
         let mut draw = Draw(7);
         let mut tally: BTreeMap<String, (usize, String)> = BTreeMap::new();
         let mut far = [(0.0f64, String::new()), (0.0, String::new())];
+        let clock = std::time::Instant::now();
         for n in 0..240_000usize {
+            if clock.elapsed().as_secs() > 400 { println!("ZZ      0 stopped at {n}"); break; }
             let r = draw.pick(&[1.0, 0.01]);
             let theta = draw.pick(&[0.0, 1e-9, 6e-5, 1.5e-4, 3e-4, 1e-3, 1e-2, 0.1, 0.3, 0.8]) * draw.pick(&[-1.0, 1.0]);
             let grow = draw.pick(&[0.0, 1e-7, 1e-5, 1e-3, 0.1, -1e-5, -1e-3]) * r;
@@ -4975,12 +4977,12 @@ mod zz_probe {
                     if apart > far[k].0 { far[k] = (apart, format!("{q:?}")); }
                 }
             }
-            let half = draw.pick(&[1e-11, 1e-10, 1e-9, 1e-8, 1e-6, 1e-4]);
+            let half = draw.pick(&[1e-11, 1e-10, 1e-9, 1e-8, 1e-6, 1e-4, 0.3 * theta.abs() + 1e-12, 1.2 * theta.abs() + 1e-12]);
             let over = Interval::from_bounds(-half, half);
             let mut check = |name: &str, (boxed, seen, open, root): (Option<i8>, (u8, u8), Vec<String>, (f64, f64))| {
                 let kind = |k: Option<i8>| match k { None => "refuses", Some(1 | -1) => "root", Some(0) => "graze", Some(9) => "none", _ => "else" };
                 if boxed.is_none() || !open.is_empty() {
-                    put(format!("{name} {half:e} open | {} | first {:?}", kind(boxed), open.first()), format!("{q:?}"));
+                    put(format!("{name} {:.0} open | {} | first {:?}", half.log10(), kind(boxed), open.first()), format!("{q:?}"));
                     return;
                 }
                 let (mut other, mut refuse, mut out) = (None, None, None);
@@ -4995,7 +4997,7 @@ mod zz_probe {
                 put(format!("{what} | {name} | {} | {was} | touch,sense {seen:?}", kind(boxed)), format!("{q:?} ±{half:e} at {other:?} {refuse:?} {out:?}"));
             };
             check("interval", read(over, q));
-            if n % 6 == 0 {
+            if n % 40 == 0 {
                 let budget = geom_core::SymBudget { max_terms: 4096, max_degree: 128 };
                 let got = geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), || {
                     read(Sym::param_over(ParamSymbol::new(1), over, -half, half), q)
