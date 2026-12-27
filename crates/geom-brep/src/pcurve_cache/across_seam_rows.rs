@@ -19,7 +19,7 @@ use super::closed_seam_rows::{
 };
 use super::{Pcurve, PcurveCache, PcurveCertifyError};
 use crate::FittedLane;
-use crate::carrier_image::{ImageRefusal, carrier_image};
+use crate::carrier_image::{ImageRefusal, alone::carrier_image};
 use crate::chart_cover::laps::between_seams;
 use crate::edge_nurbs::{
     PlaneNurbsLimbs, PlaneNurbsRefusal, chart_image, nurbs_pair_limbs, plane_nurbs_limbs,
@@ -162,7 +162,9 @@ fn an_image_breaks_on_the_seam_and_is_placed_by_its_middle() {
                     "{name}, {tilt:?}: the break at {t}, u = {u}, is where the carrier crosses"
                 );
             }
-            let rest = chart_image(&carrier, span, (&wall, None), band()).unwrap();
+            let rest = chart_image(&carrier, span, (&wall, None), band())
+                .map(crate::carrier_image::alone::image)
+                .unwrap();
             assert!(
                 rest.control().len() == image.control().len()
                     && (rest.control().iter().zip(image.control())).all(|(a, b)| a.same_bits(*b)),

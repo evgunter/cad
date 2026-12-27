@@ -1740,7 +1740,7 @@ mod tests {
         let wall = sheet([at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)]);
         let ruling = segment(at(0.25, 0.25), at(0.75, 0.75));
         let chart = wall.spline_chart().unwrap();
-        let image = crate::carrier_image::carrier_image(&ruling, (0.0, 1.0), chart, band());
+        let image = crate::carrier_image::alone::carrier_image(&ruling, (0.0, 1.0), chart, band());
         let image = image.map_err(|_| "no image").unwrap();
         let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(chart).unwrap() else {
             panic!("a chart operand");

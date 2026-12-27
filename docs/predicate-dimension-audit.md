@@ -4031,3 +4031,22 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F99")`**; the dropped run's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
+
+- **F100** (added by BOXFINISH's reading of a wall image's feet)
+  `geom-brep/src/carrier_image.rs` `Proposed::settle`: the feet that a
+  curve's image on a spline wall is placed at (`WallFoot::Image`), where the
+  image's certificate holds. How many are read is the search's route, and a
+  box takes another than its members. Logged, a leaf would part from its
+  nominal with every answer the same.
+
+  **Kind: search.** The certificate reads the image against the curve and the
+  wall, and says what it says however the image was placed; it stands on the
+  record whole. No reader takes a foot's reading for anything else: the
+  image's lap, its joints and its reach in the chart are read off the image,
+  each under a decision of its own. A foot left in band beside a certificate
+  that holds goes too. Where the certificate or the search refuses, or a
+  caller asks for no certificate, every foot stands.
+
+  **Carried as `k_stats::Sealed::dropped_under("F100")`**; the feet's K
+  samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move.

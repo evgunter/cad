@@ -88,7 +88,7 @@
 //! one class of margin decides and nothing about the certificate, and
 //! a bound says that without an impl to write.
 
-use crate::carrier_image::WallFoot;
+use crate::carrier_image::{Proposed, WallFoot};
 use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
 use crate::ssi::certify::SectionLimbRead;
@@ -1391,20 +1391,23 @@ pub(crate) fn spline_door<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // An image that misses past its cap reads the partner's limbs
         // first, by the one rule.
         SplinePair::Residual { partner, wall } => {
-            vec![chart_image(carrier, params, (wall, Some(partner)), band)?]
+            chart_image(carrier, params, (wall, Some(partner)), band)?.map(|image| vec![image])
         }
         // On one list of spans, which the two-chart tube pairs.
         SplinePair::Charts { a, b } => {
-            let (a, b) = crate::carrier_image::carrier_images(carrier, params, (a, b), band)
-                .map_err(crate::carrier_image::ImageRefusal::into_lane)?;
-            vec![a, b]
+            crate::carrier_image::carrier_images(carrier, params, (a, b), band)
+                .map_err(crate::carrier_image::ImageRefusal::into_lane)?
+                .map(|(a, b)| vec![a, b])
         }
     };
-    through(&images)?;
-    let (limbs, recorded) = geom_core::k_stats::run_replayable(|| {
-        limbs_on(&sides, carrier, params, pair, &images, extent, band)
-    });
-    Ok(((images, recorded), limbs?))
+    let (images, (recorded, limbs)) = images.settle(|images| {
+        through(images)?;
+        let (limbs, recorded) = geom_core::k_stats::run_replayable(|| {
+            limbs_on(&sides, carrier, params, pair, images, extent, band)
+        });
+        Ok((recorded, limbs?))
+    })?;
+    Ok(((images, recorded), limbs))
 }
 
 /// **C2's three limbs of `carrier` on a spline pair, read through
@@ -2230,8 +2233,8 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     }
     // The carrier's fitted chart image alone: the wall's grid and chart
     // speeds are the tube's, which incidence does not ask.
-    let fitted = chart_image(carrier, params, (chart, Some(plane)), band).and_then(|pcurve| {
-        geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
+    let limbs = |pcurve: &NurbsCurve2<f64>| {
+        geom_core::solved::admit_net(pcurve, enter::<T, _>, |held| {
             let pcurve = T::admitted(held);
             #[cfg(test)]
             if crate::pcurve_cache::mutants::net_entry_unchecked() {
@@ -2257,7 +2260,10 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
             .map_err(refusal)
         })
         .map(|admitted| *admitted.bound())
-    });
+    };
+    let fitted = chart_image(carrier, params, (chart, Some(plane)), band)
+        .and_then(|proposed| proposed.settle(limbs))
+        .map(|(_, incidence)| incidence);
     fitted.map_err(|e| after_exact(e, exact.as_ref().and_then(ExactRim::refused)))
 }
 
@@ -3878,7 +3884,7 @@ pub(crate) fn chart_image<T>(
     params: (T, T),
     (wall, partner): (&NurbsSurface<T>, Option<&Surface<T>>),
     band: Band,
-) -> Result<NurbsCurve2<f64>, PlaneNurbsRefusal>
+) -> Result<Proposed<NurbsCurve2<f64>>, PlaneNurbsRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
