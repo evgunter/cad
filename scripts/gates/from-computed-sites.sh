@@ -346,7 +346,7 @@ FOUND_CALLERS=(
   crates/geom-brep/src/curve_pair/tangent.rs:placed
   crates/geom-brep/src/curve_pair/tangent.rs:at_an_angle
   crates/geom-brep/src/pair_section.rs:polished
-  crates/topo/src/link.rs:lowest_on
+  crates/topo/src/link.rs:least_along
 )
 
 # The self-test's fixture tree holds none of the files above: it reads
