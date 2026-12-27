@@ -1186,7 +1186,7 @@ fn rise_of_a_threads_edge<T: Decide + crate::props::AtRestPolicy>(
         return None;
     }
     let edge = x.get_half_edge(*x.vertex_orbit_of(w)?.first()?)?.edge;
-    let along = super::edge_join::tangent_at(x, x.edge(edge)?, w)?;
+    let along = crate::edge_join::tangent_at(x, x.edge(edge)?, w)?;
     Some((along.dot(n) / along.norm()).abs())
 }
 

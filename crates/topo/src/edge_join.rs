@@ -1489,7 +1489,7 @@ fn runs_on<T: geom::StoresFoot>(
 }
 
 /// `e`'s carrier tangent at its end `w`.
-pub(super) fn tangent_at<T: Decide>(
+pub(crate) fn tangent_at<T: Decide>(
     body: &Body<T>,
     d: crate::live::EdgeView<'_, T>,
     w: VertexKey,
