@@ -46,4 +46,6 @@ refuses today.
 
 A spline wall's section is asked from four places on its edge in turn
 (`geom_brep::section_domain::seed_shares`), the next where a step of the march
-lands in the band. The three files named above come back.
+lands in the band. The three files named above come back. Held by
+`crates/step-import/tests/a_marched_edge_reads_back.rs`
+`a_square_hole_into_a_lofted_wall_reads_back` at ε 1e-6.

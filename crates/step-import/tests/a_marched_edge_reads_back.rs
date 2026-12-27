@@ -7,13 +7,15 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use step_import::{ImportOptions, StepImport, import_step};
 use sweep::Revolution;
 use sweep::test_support as ts;
 use topo::{AtRestBody, BooleanResult};
 
 use crate::common::{arena_census, at_rest};
+
+type Frame = RigidMotion<f64>;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -251,6 +253,47 @@ fn an_upright_hole_and_a_leaned_one_across_it_read_back() {
     reads_back(
         "the two holes",
         topo::subtract(&less(&slab, &upright), &leaned, tol()).unwrap(),
+    );
+}
+
+/// **A square hole into the wall of a lofted round post.** Red at 1e-6 if the
+/// section with the wall is asked from the middle of the edge alone
+/// (`geom_brep::section_domain::seed_shares`): that march meets a step that the
+/// band does not decide.
+#[test]
+fn a_square_hole_into_a_lofted_wall_reads_back() {
+    if stands_down() {
+        return;
+    }
+    let up = |z: f64| Frame::world_at(Point3::new(0.0, 0.0, z)).unwrap();
+    let round = |(r, z): (f64, f64)| {
+        let ends = [(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)];
+        let ring = profile::test_support::bulge_loop(ends.to_vec());
+        profile::Profile::new(profile::SketchPlane::from_frame(up(z)), vec![ring])
+            .validate(tol())
+            .unwrap()
+    };
+    let rings = [(0.4, 0.0), (0.5, 0.5), (0.35, 1.0)].map(round);
+    let post = sweep::loft_profiles(&rings, &sweep::LoftMatch::InOrder, 2, tol()).unwrap();
+    let frame = [(UnitVec3::exact_y(), 1.876), (UnitVec3::exact_z(), 5.2)]
+        .into_iter()
+        .fold(up(0.664), |frame, (about, angle)| {
+            frame
+                .compose(Frame::rotation(about, angle).unwrap())
+                .unwrap()
+        });
+    let square = [
+        (-0.05, -0.085),
+        (0.05, -0.085),
+        (0.05, 0.085),
+        (-0.05, 0.085),
+    ];
+    let square = square.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let plane = profile::SketchPlane::from_frame(frame);
+    let hole = at_rest(&ts::prism_on(plane, square, 1.0, tol()));
+    reads_back(
+        "the hole",
+        topo::subtract(&post.body, &hole, tol()).unwrap(),
     );
 }
 
