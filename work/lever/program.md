@@ -7,7 +7,7 @@ opened: 2026-12-22
 group: kernel/boolean/one-home
 prefix: lever/
 tag: (LEVER orchestrator)
-paths: [crates/geom-brep/src/reach.rs, crates/geom-brep/src/extent.rs, crates/geom-brep/src/sector_shape.rs, crates/topo/src/face_reach.rs, crates/topo/src/wedge_reach.rs, crates/topo/src/link/*, crates/topo/src/star/*, crates/topo/src/splitting/parallel_face.rs, crates/topo/src/carrier_pair/*]
+paths: [crates/geom-brep/src/reach.rs, crates/geom-brep/src/extent.rs, crates/geom-brep/src/sector_shape.rs, crates/topo/src/face_reach.rs, crates/topo/src/wedge_reach.rs, crates/topo/src/link/*, crates/topo/src/star/*, crates/topo/src/splitting/parallel_face.rs, crates/topo/src/boolean/carrier_pair/*]
 keep_out: [opened 2026-12-22 by splitting ONEROUND per work/README.md Track size (Ev in chat 2026-12-22) - ONEROUND measured 106 budget points against 30 and split along its question - ONEROUND keeps f64 rounding (the admission floor PR 9580 and every site charge owed a re-posing) and this track took levers and the claims over an extent - every row moved by git mv with its id unchanged and a dated note on the row, branches cut before the split keep their oneround/ names - the ratified contract is crates/geom-core/README.md Float rounding as rewritten on PR 7948's branch oneround/ev-definite-sign, which both tracks read and ONEROUND's PRs 9580 and 9588 also edit - extent.rs is shared with ONEROUND, sector and wedge readers with HELDRECORDS and EMBEDSMOOTH, splitting/* and boolean/* with SPLITDOOR and the HONE family by design, run scripts/work.py territory on your branch and announce the seam in the PR where the changes are coupled]
 ---
 

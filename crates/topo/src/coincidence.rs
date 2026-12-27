@@ -33,8 +33,7 @@
 
 use geom_core::MarginDiag;
 
-use crate::Cell;
-use crate::boolean::Operand;
+use crate::boolean::{Cell, Operand};
 
 /// One cell of an operation's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

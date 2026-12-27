@@ -49,7 +49,7 @@ Each module's header has its own rules and what it does not do yet.
 | Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Which cells of a result its door made | `made.rs` |
-| Whether two faces are one surface or tangent | `carrier_pair.rs`, `contact_verify.rs`, `touch_at_rest.rs` (the line or circle that they touch along), reading `geom_brep::{carrier_eq,plane_eq}` |
+| Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface meet at all | `census/one_carrier.rs` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |

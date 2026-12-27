@@ -161,9 +161,9 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
 use super::parallel_face::{FaceAlignment, ParallelFace, SectorReach, face_alignment};
 use super::{
-    KnifeEdge, KnifeEdgeSite, SectorReading, SplitPlane, SplitReduceError, TangencyReadings,
+    KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
+    TangencyReadings,
 };
-use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::face_reach::UncoveredFace;

@@ -22,7 +22,7 @@
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Real};
 
-use super::cylinders::region_span;
+use super::cylinders::{RegionPlacement, placement, region_span};
 use super::{
     ClassCarrier, ComponentEnds, ComponentShape, Components, NoCarrier, PairPose, PairSection,
     SectionComponent, SectionDecision, ZeroVerdict,
@@ -448,12 +448,14 @@ impl<T: Decide> WallCut<'_, T> {
             })
         };
         match *self {
-            Self::Loop(c) => {
-                super::locus_listed(Some(region), super::cylinders::closed_form_ball(c), band)
-                    .then(|| ring(c.clone(), ordered(plane_first, [false, true]), false))
-                    .into_iter()
-                    .collect()
-            }
+            Self::Loop(c) => (placement(
+                super::cylinders::Occupant::ball(super::cylinders::closed_form_ball(c)),
+                region,
+                band,
+            ) != RegionPlacement::Outside)
+                .then(|| ring(c.clone(), ordered(plane_first, [false, true]), false))
+                .into_iter()
+                .collect(),
             Self::Rulings(lines) => lines
                 .into_iter()
                 .filter_map(|l| ruling(l, &|curve, span| ClassCarrier::Span { curve, span }))

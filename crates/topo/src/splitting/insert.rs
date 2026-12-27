@@ -57,8 +57,9 @@
 use geom_core::{Band, Decide, Real, Sign, Vec3};
 use slotmap::SecondaryMap;
 
-use super::{NullEdgeRecord, SectionGermFault, SectionGermReading, SplitPlane, SplitReduceError};
-use crate::PlaneSide;
+use super::{
+    NullEdgeRecord, PlaneSide, SectionGermFault, SectionGermReading, SplitPlane, SplitReduceError,
+};
 use crate::body::Body;
 use crate::chord_join::ApexRulingFault;
 use crate::entity::{HalfEdgeKey, VertexKey};

@@ -71,12 +71,10 @@
 //! is refused ([`PlanePairRefusal::NoArm`]) and is not handed to the 3-D
 //! walk.
 
-use bvh::Aabb;
-use geom::cover::{BoxAxes, ParamWindow};
 use geom::{Curve3, CurveKind, EllipseInvalid, Frame, StoresFoot, Surface};
 use geom_core::{
-    Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Ends, Margin, Point2, Point3, Real,
-    RigidMotion, Sign, Size, SizeRefusal, UnitVec2, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Point3, Real, RigidMotion,
+    Sign, Size, SizeRefusal, UnitVec2, Vec2, Vec3,
 };
 
 use super::on_surface::Charted;
@@ -257,36 +255,6 @@ impl<T: Decide> SketchSpan<T> {
         Some(one_curve_gap(&a.ok()?, &b.ok()?))
     }
 
-    /// **Where the span can lie**: a box of its plane that holds it and its two
-    /// stored ends, at every member of a box, and at a point scalar to the rounding of
-    /// its own coordinates, far below the escalation. It is the cover's own
-    /// ([`Curve3::cover_over`]), so an arc's reaches its extremes and not its ends.
-    /// Where a bound is not certain it overlaps everything ([`Aabb::poison`]).
-    #[must_use]
-    pub fn region(&self) -> SpanRegion {
-        let span = &self.0;
-        let (lo, hi) = span.params;
-        let Ok(cover) = span.carrier.cover_over(ParamWindow::new(lo, hi)) else {
-            return SpanRegion(Aabb::poison());
-        };
-        let boxed = |(lo, hi): (Point3<T>, Point3<T>)| {
-            let low = |x: T| x.structure_ends().map_or(f64::NAN, Ends::lo);
-            let high = |x: T| x.structure_ends().map_or(f64::NAN, Ends::hi);
-            Aabb {
-                min_x: low(lo.x),
-                min_y: low(lo.y),
-                min_z: 0.0,
-                max_x: high(hi.x),
-                max_y: high(hi.y),
-                max_z: 0.0,
-            }
-            .whole_poison()
-        };
-        let ends = span.ends.map(|p| boxed((p, p)));
-        let whole = boxed(cover.box_in(&BoxAxes::World));
-        SpanRegion(ends.iter().fold(whole, |held, end| held.hull(end)))
-    }
-
     /// The same span with no ends ([`Span::endless`]): a full turn whose
     /// start is no vertex. One that does not close on itself refuses where
     /// it is read (`MeetRead::EndOff`).
@@ -296,23 +264,6 @@ impl<T: Decide> SketchSpan<T> {
             endless: true,
             ..self.0
         })
-    }
-}
-
-/// **Where a sketch's span can lie** ([`SketchSpan::region`]).
-#[derive(Clone, Copy, Debug)]
-pub struct SpanRegion(Aabb);
-
-impl SpanRegion {
-    /// **Whether the two stand apart by more than the escalation** along a
-    /// coordinate, at every member of a box: the prune of C10
-    /// (`crates/geom-brep/README.md`). `|p − q|` is no less than the difference of a
-    /// coordinate, so no point of one span or end of it is then in the band of the
-    /// other, and the two have no meeting and nothing left undecided between them.
-    /// `false` says nothing. Two that share a vertex both hold it, and are never apart.
-    #[must_use]
-    pub fn parts_from(&self, other: &Self, band: Band) -> bool {
-        !self.0.padded(band.escalate()).overlaps(&other.0)
     }
 }
 

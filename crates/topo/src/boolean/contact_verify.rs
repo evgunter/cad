@@ -68,12 +68,12 @@ use crate::contact::{
 };
 use crate::entity::FaceKey;
 
-use crate::carrier_pair::PairVerdict;
+use super::PairVerdict;
 use geom_brep::CarrierEqError;
 
 /// **The `Rest` contact door**: do these two faces rest on one
 /// carrier, opposed? The table (C4): one carrier through the face-pair
-/// door's reading ([`crate::carrier_pair::carrier_pair_decided`]), plus opposed
+/// door's reading ([`super::carrier_pair_decided`]), plus opposed
 /// senses. [`RestVerdict::Rest`] carries the margin the carrier was
 /// decided one on.
 ///
@@ -98,18 +98,18 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RestVerdict, ContactRefusal> {
     let outcome =
-        crate::carrier_pair::carrier_pair_decided(a, fa, b, fb, band).map_err(|unread| {
+        super::carrier_pair::carrier_pair_decided(a, fa, b, fb, band).map_err(|unread| {
             // A kind outside the inventory has no description to
             // compare: nothing is read. An extent that cannot be read is
             // a reading that failed.
             match unread {
-                crate::carrier_pair::PairUnread::OutsideInventory => {
+                super::carrier_pair::PairUnread::OutsideInventory => {
                     ContactRefusal::NotCertifiable {
                         what: geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY,
                         reach: crate::contact::ContactReach::NoLane,
                     }
                 }
-                crate::carrier_pair::PairUnread::Extent(_) => ContactRefusal::NotCertifiable {
+                super::carrier_pair::PairUnread::Extent(_) => ContactRefusal::NotCertifiable {
                     what: crate::merge_faces::extent_unread!("a recorded face's"),
                     reach: crate::contact::ContactReach::Unread,
                 },
@@ -199,10 +199,10 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     );
     // The arms reach over the two faces' meet, as the glue door's and the
     // census's do; a face whose cover does not read refuses.
-    let faces = crate::faces_meet::faces_meet((a, fa), (b, fb), band)
-        .map_err(|_| crate::touch_at_rest::MEET_UNREAD)?;
-    let reach = crate::touch_at_rest::touch_reach_of(&faces, (carrier, (t0, t1)), band)
-        .map_err(|_| crate::touch_at_rest::MEET_UNREAD)?;
+    let faces =
+        crate::faces_meet::faces_meet((a, fa), (b, fb), band).map_err(|_| super::MEET_UNREAD)?;
+    let reach =
+        super::touch_reach_of(&faces, (carrier, (t0, t1)), band).map_err(|_| super::MEET_UNREAD)?;
     Ok(tangent_locus_relation_within(
         face_a.expect_described(),
         face_a.sense().same_sense(),
@@ -254,7 +254,7 @@ pub fn tangent_locus_relation<T: Decide + crate::props::AtRestPolicy>(
 /// one: its diameter for every arm but the second order's, and its reach
 /// across the locus for that ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
@@ -271,7 +271,7 @@ pub(crate) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPoli
         sense2,
         carrier,
         (t0, t1, reach),
-        Claim::MaterialsOpposed,
+        Claim::Contact,
         band,
     )
 }
@@ -309,14 +309,14 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
         sense2,
         carrier,
         (t0, t1, reach),
-        Claim::TangencyAlone,
+        Claim::Tangency,
         band,
     )
 }
 
 /// **The extent a face pair's touch along its locus is read over**
 /// (`crates/topo/README.md`, tier 3′): the two faces' meet, read two ways
-/// ([`crate::touch_at_rest::touch_reach_of`], the one constructor). The readings that
+/// ([`super::touch_reach_of`], the one constructor). The readings that
 /// move in every direction are levered at the meet's diameter. Along a
 /// line, and round a coaxial circle, the two carriers do not part, so the
 /// second order, a sagitta across the locus, is levered at how far both
@@ -324,11 +324,11 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
 #[derive(Clone, Copy, Debug)]
 pub struct TouchReach<T: geom_core::Real> {
     /// The meet's diameter.
-    pub(crate) whole: geom_core::Lever<T>,
+    pub(in crate::boolean) whole: geom_core::Lever<T>,
     /// How far both faces run off the locus, decided.
-    pub(crate) across: geom_brep::SharedRun<T>,
+    pub(in crate::boolean) across: geom_brep::SharedRun<T>,
     /// How far both run on each side of it, where the faces' runs read.
-    pub(crate) sides: Option<crate::touch_at_rest::RunSides<T>>,
+    pub(in crate::boolean) sides: Option<super::RunSides<T>>,
 }
 
 /// **The arm the table's second order reads at** ([`table_extent`]).
@@ -421,7 +421,7 @@ fn table_extent<T: Decide>(
 /// A rim's table names no reach, so its arm is the rim's own extent
 /// ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bend_changes_sign<T: Decide>(
+pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     in_band: &TangentInBand,
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
@@ -472,9 +472,9 @@ fn signs_both_ways(readings: impl IntoIterator<Item = Result<Sign, Indeterminate
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Claim {
     /// A contact: senses opposed and the crescent void (C4's `Tangent`).
-    MaterialsOpposed,
+    Contact,
     /// A tangency alone, claiming nothing of the materials.
-    TangencyAlone,
+    Tangency,
 }
 
 /// The C4 `Tangent` table along `carrier` over `[t0, t1]` under `claim`,
@@ -952,7 +952,7 @@ fn tangent_pass<T: Decide>(
         // along the whole locus: two tangent samples whose normals agree
         // at one and oppose at the other are a definite crossing between
         // them.
-        if agree && claim == Claim::MaterialsOpposed {
+        if agree && claim == Claim::Contact {
             return Err(ruled(TangentRow::SensesAligned, senses));
         }
         match sides {
@@ -985,7 +985,7 @@ fn tangent_pass<T: Decide>(
             Ok(Decided {
                 sign: Sign::Positive,
                 ..
-            }) if claim == Claim::MaterialsOpposed => {
+            }) if claim == Claim::Contact => {
                 let Some(sag_arm) = sag_arm else {
                     unreachable!("a definite second order was levered at a run")
                 };
@@ -1915,7 +1915,7 @@ mod tests {
             (s2, true),
             (carrier, *t0, *t1),
             (geom_brep::edge_extent_sup(carrier, *t0, *t1), arm),
-            Claim::TangencyAlone,
+            Claim::Tangency,
             band(),
         )
     }

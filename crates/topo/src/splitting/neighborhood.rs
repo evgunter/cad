@@ -24,18 +24,17 @@
 //! `dir(he_i)`** — the corner between the loop's incoming direction
 //! reversed and its outgoing direction.
 
-use geom_core::{Band, Decide};
+use geom_core::{Band, Decide, Indeterminate};
 use slotmap::SecondaryMap;
 
 use super::rules;
-use super::{SectorReading, SplitPlane, SplitReduceError};
-use crate::PlaneSide;
+use super::{PlaneSide, SectorReading, SplitPlane, SplitReduceError};
 use crate::body::Body;
+use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
 use crate::entity::{HalfEdgeKey, VertexKey};
-use crate::plane_side::{EntryFault, bound_reading};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
-use crate::star::{Around, Datum, Star, StarFault};
+use crate::star::{Around, Bound, Datum, Star, StarFault};
 use geom_brep::sector_shape::SectorFault;
 
 impl SectorFaceError {
@@ -133,6 +132,71 @@ pub(super) fn split_star<T: Decide>(
     Ok(star)
 }
 
+/// Why [`bound_side`] read no side: the far vertex's (`far`'s), or an
+/// escalated reading, which the caller names its sector for.
+#[derive(Debug)]
+pub(crate) enum EntryFault<E> {
+    /// The far vertex's side did not read.
+    Far(E),
+    /// A curved edge's or a divider's reading lies in the band.
+    Undecided(Indeterminate),
+}
+
+/// **Which side of the plane a bound of `vertex`'s star leaves into**:
+/// its class before rules (a) and (b), the one reading the split's
+/// neighbourhood and [`crate::vertex_section`] both take.
+///
+/// - A LINE edge: its far vertex's side (`far`); a straight edge's
+///   interior is the chord.
+/// - Every other bound, a curved edge or a divider: through the one
+///   reading of a bound's side ([`crate::bound_side::read_plane_side`]),
+///   at first order levered at its reach, and one order down where that
+///   ties: a curved edge by which side it bends to, a divider by its
+///   face's normal section along it. The far vertex misleads on conics:
+///   a belly arc between ON vertices departs into its own side while
+///   both endpoints read On. Post-root-insertion the interior is
+///   sign-constant (every interior crossing was split out), so the
+///   departure IS the interior side. A bound that rides the plane, or
+///   whose descent reads nothing past its tie, reads On.
+pub(crate) fn bound_side<T: Decide, E>(
+    body: &Body<T>,
+    bound: &Bound<T>,
+    reference: geom_brep::ReferenceNormal<T>,
+    far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
+    band: Band,
+) -> Result<PlaneSide, EntryFault<E>> {
+    bound_reading(body, bound, reference, far, band).map(|(side, _)| side)
+}
+
+/// [`bound_side`], and whether an `On` is a descent that read nothing
+/// past its tie ([`Descent::Unresolved`]) rather than one that rides the
+/// plane: rule (b) reads such a divider as main's first order left it,
+/// by its wall.
+fn bound_reading<T: Decide, E>(
+    body: &Body<T>,
+    bound: &Bound<T>,
+    reference: geom_brep::ReferenceNormal<T>,
+    far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
+    band: Band,
+) -> Result<(PlaneSide, bool), EntryFault<E>> {
+    if let BoundSupport::Chord { .. } = bound.support() {
+        return far(body.proven_half_edge_end(bound.he))
+            .map(|side| (side, false))
+            .map_err(EntryFault::Far);
+    }
+    match crate::bound_side::read_plane_side(bound.dir.get(), bound.support(), reference, band) {
+        Ok(BoundSide::Off(Side::Below) | BoundSide::Tied(Descent::Leaves(Side::Below))) => {
+            Ok((PlaneSide::Below, false))
+        }
+        Ok(BoundSide::Off(Side::Above) | BoundSide::Tied(Descent::Leaves(Side::Above))) => {
+            Ok((PlaneSide::Above, false))
+        }
+        Ok(BoundSide::Tied(Descent::Rides)) => Ok((PlaneSide::On, false)),
+        Ok(BoundSide::Tied(Descent::Unresolved(_))) => Ok((PlaneSide::On, true)),
+        Err(fault) => Err(EntryFault::Undecided(fault.diag())),
+    }
+}
+
 /// One ON vertex's classified neighbourhood: its star, each bound's side
 /// (after rules (a) and (b)), and whether the plane held it before the
 /// rules sent it to one.
@@ -157,7 +221,7 @@ pub struct BoundClass {
 }
 
 /// Builds and fully classifies ON vertex `vertex`'s neighbourhood: its
-/// star against the plane, each bound's side ([`crate::plane_side::bound_side`]), then rule
+/// star against the plane, each bound's side ([`bound_side`]), then rule
 /// (a) and rule (b) ([`rules`]). Public so tests and the joining step
 /// can inspect classification independently of insertion.
 ///
@@ -265,7 +329,7 @@ mod tests {
             (normal.vec(), PlaneSide::Below),
             (-normal.vec(), PlaneSide::Above),
         ] {
-            let side = crate::plane_side::bound_side(
+            let side = bound_side(
                 &body,
                 &star.bounds[k],
                 geom_brep::ReferenceNormal::of_split_plane(n),
@@ -400,31 +464,6 @@ mod spline_departure_rows {
         assert!(
             matches!(departure.behind(), crate::star::Behind::CurvedEdge { .. }),
             "a curved edge carries its bend"
-        );
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod star_refusal_rows {
-    use super::*;
-    use crate::entity::FaceKey;
-
-    /// **A corner refusal keeps its kind through the split**: a star fault
-    /// the section reading raises reaches the split as its own walk names
-    /// it (the Boolean's half is
-    /// `boolean::reduce::vertex_refusal_tests::a_star_fault_in_the_section_reading_is_the_booleans_own`).
-    #[test]
-    fn a_star_fault_in_the_section_reading_is_the_splits_own() {
-        let (vertex, face) = (VertexKey::default(), FaceKey::default());
-        let band = Band::new(1e-6, 1e-5).unwrap();
-        let split = StarFault::NearAxis(face).split_refusal(vertex, band);
-        assert!(
-            matches!(
-                split,
-                SplitReduceError::VertexNearConeAxis { vertex: v, face: f, .. } if v == vertex && f == face
-            ),
-            "the split's: {split:?}"
         );
     }
 }

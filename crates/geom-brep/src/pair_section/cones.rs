@@ -989,7 +989,9 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
             for circle in circles {
                 let ball = super::cylinders::closed_form_ball(circle);
-                if !super::locus_listed(Some(region), ball, band) {
+                if super::cylinders::placement(super::cylinders::Occupant::ball(ball), region, band)
+                    == RegionPlacement::Outside
+                {
                     continue;
                 }
                 listed.push(SectionComponent::closed_form(

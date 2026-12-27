@@ -18,8 +18,7 @@ use core::f64::consts::PI;
 
 use pncad::authoring::{p3, v3};
 use pncad::geom_core::{RigidMotion, Vec3};
-use pncad::topo::PlaneSide;
-use pncad::topo::splitting::{SplitPart, SplitPlane, plane_section, split};
+use pncad::topo::splitting::{PlaneSide, SplitPart, SplitPlane, plane_section, split};
 
 use crate::SceneBody;
 use crate::projectbox::{BORE_R, BOSS_AXES, BOSS_R, BOSS_Z, FLOOR_TOP};

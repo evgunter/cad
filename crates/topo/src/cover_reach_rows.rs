@@ -1,7 +1,7 @@
 //! **The face reaches read the face's cover**: rows a reading of the
 //! boundary alone fails ([`super::face_reach_from`],
 //! [`super::face_range_along`], [`super::axial_range`],
-//! [`super::cone_face_reach`]), and a ruled face with no bounding loop.
+//! [`super::cone_region_reach`]), and a ruled face with no bounding loop.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -109,8 +109,10 @@ fn a_cone_cap_holding_its_apex_reaches_it_along_the_axis() {
         "the cap's window from its apex is [{lo}, {hi}], not [0, 1]"
     );
     let rim = Point3::new(0.5_f64.tan(), 0.0, 1.0);
+    let cover = super::face_cover(&body, face, band()).unwrap();
+    let lever = geom_brep::ExtentBall::of_cover_from(Some(&cover), rim).lever();
     let geom_brep::Reach::Face { below, .. } =
-        super::cone_face_reach(&body, face, rim, (&cone, None), band()).unwrap()
+        super::cone_region_reach(&cover, rim, (&cone, None), lever)
     else {
         panic!("a cone face's reach is a face's")
     };

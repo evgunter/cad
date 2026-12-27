@@ -22,7 +22,9 @@ pub fn grafted_reverted_unrefused<T: geom_brep::ScalarLanes>(
     cavity: &Body<T>,
 ) -> Body<T> {
     let mut out = host.clone();
-    if let Err(e) = crate::graft::graft_solids_disjoint(&mut out, &[solid], &cavity.reverted()) {
+    if let Err(e) =
+        crate::boolean::combine::graft_solids_disjoint(&mut out, &[solid], &cavity.reverted())
+    {
         panic!("the graft refused: {e:?}");
     }
     out
@@ -40,11 +42,11 @@ pub enum GraftBridge {
 /// The bridge of every graft this thread ran since the last call,
 /// in call order, draining the record.
 pub fn take_graft_bridges() -> Vec<GraftBridge> {
-    crate::graft::take_bridges()
+    crate::boolean::combine::take_bridges()
         .into_iter()
         .map(|b| match b {
-            crate::graft::BridgeKind::Recertify => GraftBridge::Recertify,
-            crate::graft::BridgeKind::RemapKeys => GraftBridge::RemapKeys,
+            crate::boolean::combine::BridgeKind::Recertify => GraftBridge::Recertify,
+            crate::boolean::combine::BridgeKind::RemapKeys => GraftBridge::RemapKeys,
         })
         .collect()
 }

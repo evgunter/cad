@@ -23,7 +23,7 @@
 //! doors, one evidence discipline. It reverses the cavity body (outward
 //! normals flip inward — [`crate::Body::revert`]) and transplants its
 //! shells into the destination solid as interior shells (the
-//! [`crate::graft`] graft: fresh keys, provenance forwarded,
+//! [`super::combine`] graft: fresh keys, provenance forwarded,
 //! certificates carried with their surface handles rewritten).
 //!
 //! **The certificates are carried, not re-derived.** The graft copies
@@ -81,11 +81,11 @@
 
 use geom_core::Sign;
 
+use super::combine::{GraftMap, graft_solids_disjoint};
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::entity::{ShellKey, SolidKey};
 use crate::geometry::SurfaceKey;
-use crate::graft::{GraftMap, graft_solids_disjoint};
 use crate::revert::RevertError;
 
 /// One cavity shell's strict-containment certificate, supplied by the
@@ -97,9 +97,9 @@ pub enum VoidContainment {
     /// ([`super::point_in_solid`]), sound under the caller's
     /// boundary-disjointness certificate (the boolean containment
     /// fallback's evidence, passed verbatim). Strict containment is
-    /// exactly [`crate::SolidContainment::In`]; any other verdict
+    /// exactly [`super::SolidContainment::In`]; any other verdict
     /// refuses.
-    Probed(crate::SolidContainment),
+    Probed(super::SolidContainment),
     /// The decided sign of a lower-dimensional strict-containment
     /// margin that a shared containment-preserving construction
     /// carries to 3-D verbatim: a validated profile's hole loop —
@@ -129,7 +129,7 @@ impl VoidContainment {
     /// Is this certificate a strict-inside claim?
     fn strict(self) -> bool {
         match self {
-            Self::Probed(v) => v == crate::SolidContainment::In,
+            Self::Probed(v) => v == super::SolidContainment::In,
             Self::Carried { sign } => sign == Sign::Positive,
         }
     }
@@ -321,7 +321,7 @@ pub fn insert_void<T: geom_brep::ScalarLanes>(
 
 /// [`insert_void`] for a cavity body holding N solids: `dst_solids`
 /// names one destination solid per cavity solid, **positionally in the
-/// cavity's solid order** ([`crate::graft::graft_solids_disjoint`]'s own
+/// cavity's solid order** ([`super::combine::graft_solids_disjoint`]'s own
 /// contract), and the arity must match exactly.
 ///
 /// The evidence discipline is [`insert_void`]'s, unchanged and

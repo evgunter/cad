@@ -2185,17 +2185,13 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         }
 
         // 3: simplicity — every unordered segment pair, adjacency
-        // discounted only at the shared vertex. Two that stand apart, an
-        // ellipse arc among them, are not read (`meeting::Regions`).
-        let regions = crate::meeting::Regions::of(&loop_segs);
+        // discounted only at the shared vertex.
         for li in 0..loops_in.len() {
             for si in 0..loop_segs[li].len() {
                 // Same-loop partners after si, then every segment of
                 // later loops (deterministic order, first error wins).
                 for sj in (si + 1)..loop_segs[li].len() {
-                    let pair = [(li, si), (li, sj)];
-                    let judge = || judge_pair(&loop_segs, pair[0], pair[1], band);
-                    regions.ask(pair, band, judge).map_err(|mut refused| {
+                    judge_pair(&loop_segs, (li, si), (li, sj), band).map_err(|mut refused| {
                         if let ProfileError::MeetingUndecided { smooth, .. } = &mut refused {
                             let n = loop_segs[li].len();
                             *smooth = input_joints[li]
@@ -2207,9 +2203,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 }
                 for lj in (li + 1)..loops_in.len() {
                     for sj in 0..loop_segs[lj].len() {
-                        let pair = [(li, si), (lj, sj)];
-                        let judge = || judge_pair(&loop_segs, pair[0], pair[1], band);
-                        regions.ask(pair, band, judge)?;
+                        judge_pair(&loop_segs, (li, si), (lj, sj), band)?;
                     }
                 }
             }
@@ -2709,11 +2703,6 @@ impl Answer for Meeting {
 /// where its spans and carriers lie: it turns over a box as two walls draw
 /// level, with nothing meeting, and `f64` stops at a screen that a box
 /// reads past.
-///
-/// **The pass does not ask it of every pair, and does not keep every answer**
-/// (`crate::meeting::Regions::ask`): with an ellipse arc among the two, one that their
-/// boxes part is clear unasked, and one found clear leaves nothing on the record, so
-/// that the two are recorded alike.
 ///
 /// **A box that answers [`Meeting::Clear`] of two lines or circular arcs,
 /// with nothing left undecided, answers so at every member.** It is clear by a screen, which holds of the
