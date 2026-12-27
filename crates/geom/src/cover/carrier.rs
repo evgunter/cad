@@ -286,14 +286,15 @@ pub fn to_spheroid<T: Real>(
 }
 
 /// **A point beside a spheroid of `radii`**: [`to_spheroid`] signed, out
-/// along the normal, and the point that it reads to with the unit normal
-/// there. The spheroid lies behind the plane through that point square to
-/// that normal, so the point's height over the plane is no more than its
-/// signed distance.
+/// along the normal, and a point of the spheroid with the unit normal there.
+/// The spheroid lies behind the plane through that point square to that
+/// normal, so `p`'s height over the plane is no more than its signed
+/// distance, wherever `p` is.
 ///
-/// The point read to is on the spheroid from a quarter of the way out from
-/// the centre; deeper it is a point inside, and only the sign and the
-/// distance stand.
+/// The point is the one that the distance reads to, and where the step lands
+/// less than a quarter of the way out it is the pole that the axis points
+/// to: a point drawn from so deep would not be on the spheroid, and its
+/// plane would bound nothing.
 pub fn beside_spheroid<T: Real>(
     frame: crate::Frame<T>,
     radii: crate::SpheroidRadii<T>,
@@ -316,7 +317,9 @@ pub fn beside_spheroid<T: Real>(
     let (by_across, by_along) = (one - step / a2, one - step / c2);
     let landed = (rho_sq * by_across.powi(2) / a2 + (h * by_along).powi(2) / c2).sqrt();
     let drawn = landed.max(least_out);
-    let (level, up) = (across * (by_across / drawn), h * by_along / drawn);
+    let deep = least_out - landed;
+    let level = across * deep.select_le_zero(by_across / drawn, T::zero());
+    let up = deep.select_le_zero(h * by_along / drawn, radii.polar_radius());
     let off = to_spheroid(frame, radii, p);
     let normal = (level / a2 + axis * (up / c2)).normalize();
     (

@@ -559,7 +559,8 @@ impl<T: Decide> SpheroidLine<T> {
     /// the zero under (`EndRunRead::Run`):
     ///
     /// - the plane beside its point nearest the line's vertex, whose image is
-    ///   nearest the centre ([`geom::ToSphere`]), the deepest to first order;
+    ///   nearest the centre ([`geom::ToSphere`]), the deepest to first order,
+    ///   or the pole's plane where that point is deep inside;
     /// - the planes beside its root and its end, the higher of the two, each
     ///   followed to the other. Which of them is the farther out is not asked,
     ///   so each order is bounded apart: a root enclosed over a long stretch

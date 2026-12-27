@@ -46,8 +46,14 @@ and no decision was recorded for it.
 `ConvexLine` has the spheroid's arm (`SpheroidLine`). It bounds the run from
 below by the planes that touch the spheroid beside the run's ends and its
 nearest point. At 200 poses each, at 1:1.5, 1:30, 1:100, 100:1 and
-10:1000, no pose ends in the invariant and 91 to 94 % build. What is left
-there is one door, a ring's run on a spheroid face (`join.rs`,
-`RingClosure::Chord`), which the aslant cut opens. At 0.01:1, a needle a
-centimetre wide, most still refuse, typed: a side's curvature is read at the
-needle's tip wherever it stands.
+10:1000, no pose ends in the invariant and 91 to 94 % build. The PR's second
+review asked 150 at each ratio: all build from 1:10 to 30:1, 82 % at 1:100,
+79 % at 100:1, 21 % at 1:0.01 and 13 % at 0.01:1. What refuses is mostly the
+side that an edge leaves on (`PierceCurvature`,
+`CurvedSectorSideUnsupported`), whose curvature is read at the body's
+sharpest place wherever the corner stands, and some are a ring's run on a
+spheroid face (`join.rs`, `RingClosure::Chord`). All are typed.
+
+A chord through the middle of the body was read as a run on its wall, since
+the plane drawn from so deep touched nothing. There the pole's plane is
+read.
