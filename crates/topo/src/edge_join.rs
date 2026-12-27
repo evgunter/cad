@@ -24,7 +24,7 @@
 //! (`boolean::ops::carry`) places every contact record naming those cells
 //! by them: on the joined edge where the touch is inside it, and on the
 //! cells that own the touch where the joined edge's end does
-//! (`boolean::records::landings`). The output stages also hand back the
+//! (`contact_records::landings`). The output stages also hand back the
 //! class Zero of each join made on an iso family whose class gates decided
 //! one ([`ClassZero`]), which the op records as a coincidence
 //! (`[coincidence.door]`).

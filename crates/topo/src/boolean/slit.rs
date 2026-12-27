@@ -1064,11 +1064,11 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
             .unwrap_or_else(|e| unreachable!("each face is stated once: {e:?}"));
     }
     let cells: Vec<[Cell; 2]> = rows.iter().map(|(record, _)| record.cells()).collect();
-    let landed = super::records::landings(
+    let landed = crate::contact_records::landings(
         &cells,
         &lineage,
         (&[body], None),
-        &mut super::records::Confirms::new(1),
+        &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),
     )
@@ -1076,7 +1076,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
         let index = rows[refusal.record() as usize].1;
         BooleanError::CarryRefused {
             row: super::RefusedRow::PartingReread,
-            refusal: refusal.renumbered(super::reduce::index(index)),
+            refusal: refusal.renumbered(crate::coincidence::index(index)),
         }
     })?;
     landed
@@ -1087,7 +1087,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
                 return Err(BooleanError::CarryRefused {
                     row: super::RefusedRow::PartingReread,
                     refusal: super::CarryRefusal::MintedMeeting {
-                        record: super::reduce::index(index),
+                        record: crate::coincidence::index(index),
                         cells: l.pair.cells(),
                     },
                 });
@@ -3273,7 +3273,7 @@ fn edge_on_face(
         margin: lies,
         discharge: crate::Discharge::of(lies),
     });
-    super::reduce::index(rows.len() - 1)
+    crate::coincidence::index(rows.len() - 1)
 }
 
 /// **What backs a parting's two coincident edges** ([`part_riders`]): a
@@ -4822,9 +4822,10 @@ mod spline_rider {
         rest_on_boundary, riders,
     };
     use crate::Body;
-    use crate::boolean::{BooleanError, Cell, Contact, ContactRecords};
+    use crate::boolean::{BooleanError, Cell};
     use crate::coincidence::{Cited, Cites};
     use crate::entity::{EdgeKey, FaceKey};
+    use crate::{Contact, ContactRecords};
     use geom_core::{Band, Point3, Tol, Vec3};
     use std::collections::BTreeSet;
 

@@ -258,7 +258,6 @@ mod plane_torus_carried_rows;
 #[cfg(test)]
 mod r2_probes;
 pub(crate) mod recl;
-pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
 use refusal_routes::loop_turn_refused;
@@ -294,6 +293,7 @@ use crate::carrier_pair;
 use crate::chord_join::JoinError;
 use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
+use crate::contact_records::{Contact, ContactPairError, ContactRecords};
 use crate::contact_verify;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
@@ -353,7 +353,6 @@ pub use overlap::{
     CarrierRegion, HeldPart, HeldStretch, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting,
     RegionMeets, region_meeting,
 };
-pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 #[cfg(feature = "sweep-testing")]
 pub use reduce::PlantedDegradation;
 pub use reduce::SweepStrategy;
@@ -2226,6 +2225,22 @@ pub struct CarriedRecord {
     pub contact: Contact,
     /// Its index in the operand's records ([`ContactRecords::rows`]).
     pub record: u32,
+}
+
+impl crate::ContactRecords {
+    /// These records carried back into an op as one operand's own, each
+    /// with its index here.
+    #[must_use]
+    pub fn carried(&self) -> OperandRecords {
+        self.rows
+            .iter()
+            .enumerate()
+            .map(|(k, c)| CarriedRecord {
+                contact: c.record,
+                record: crate::coincidence::index(k),
+            })
+            .collect()
+    }
 }
 
 impl OperandRecords {
@@ -5992,7 +6007,7 @@ pub enum BooleanError {
     },
     /// **A record the op carries, or found, could not be placed on the
     /// result** (D1): the one carry refused it
-    /// (`ops::carried`, `records::landings`): a pair of its cells'
+    /// (`ops::carried`, `contact_records::landings`): a pair of its cells'
     /// images the census cannot read, or a record that lands on no pair
     /// with nothing removed to consume it.
     ///

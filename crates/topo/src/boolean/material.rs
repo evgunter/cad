@@ -994,7 +994,7 @@ impl<T: geom_core::Real> Through<T> {
                 places.push(vec![c.record]);
                 super::CarriedRecord {
                     contact: c.contact,
-                    record: super::reduce::index(places.len() - 1),
+                    record: crate::coincidence::index(places.len() - 1),
                 }
             })
             .collect();
@@ -1112,7 +1112,7 @@ impl<T: geom_core::Real> Through<T> {
         }));
         let base = self.records.len();
         self.records.extend(tool_records);
-        let at = |r: u32| super::reduce::index(base + r as usize);
+        let at = |r: u32| crate::coincidence::index(base + r as usize);
         let face = |f| keys.face(f).ok_or_else(unread);
         let edge = |e| keys.edge(e).ok_or_else(unread);
         let vertex = |v| keys.vertex(v).ok_or_else(unread);
@@ -1209,7 +1209,7 @@ impl<T: geom_core::Real> Through<T> {
         self.records.push(tool);
         super::CarriedRecord {
             contact,
-            record: super::reduce::index(self.records.len() - 1),
+            record: crate::coincidence::index(self.records.len() - 1),
         }
     }
 
