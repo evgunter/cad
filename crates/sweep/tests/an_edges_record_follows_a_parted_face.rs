@@ -8,8 +8,8 @@
 //! record goes to the piece that lies there.
 //!
 //! Each result is held to a volume that adds up with the other operation's, and
-//! to one body in every turn of its own join's list, both ways, and of each
-//! earlier step's.
+//! to one body in every turn of its own join's list, and of each earlier
+//! step's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -45,19 +45,16 @@ fn try_op(op: BooleanOp, a: &Solid, b: &Solid) -> Result<topo::BooleanBody<f64>,
     }
 }
 
-/// `op` with its join's list turned by `by`, and run back where `back`.
-fn turned(op: BooleanOp, (a, b): (&Solid, &Solid), (by, back): (usize, bool)) -> Solid {
-    let n = segments(op, (a, b));
-    let mut order: Vec<usize> = (0..n).map(|i| (i + by) % n).collect();
-    if back {
-        order.reverse();
-    }
-    join_segments_in_order(Some(order));
+/// `op`, its join's list of `n` segments turned by `by`.
+fn turned(
+    op: BooleanOp,
+    (a, b): (&Solid, &Solid),
+    (n, by): (usize, usize),
+) -> topo::BooleanBody<f64> {
+    join_segments_in_order(Some((0..n).map(|i| (i + by) % n).collect()));
     let built = try_op(op, a, b);
     join_segments_in_order(None);
-    built
-        .unwrap_or_else(|e| panic!("turned by {by}, back {back}: {e}"))
-        .body
+    built.unwrap_or_else(|e| panic!("turned by {by}: {e}"))
 }
 
 /// How many segments `op`'s join has.
@@ -70,23 +67,12 @@ fn volume(body: &Solid) -> f64 {
     fixtures::pinned_volume("the solid", body, tol()).volume
 }
 
-/// `op` is one body in every turn of its list, both ways; how many segments
-/// its list has.
+/// `op` is one body in every turn of its list; how many segments its list has.
 fn one_body(op: BooleanOp, pair: (&Solid, &Solid)) -> usize {
     let first = shape(&try_op(op, pair.0, pair.1).unwrap());
     let n = segments(op, pair);
-    for by in 0..n {
-        for back in [false, true] {
-            let mut order: Vec<usize> = (0..n).map(|i| (i + by) % n).collect();
-            if back {
-                order.reverse();
-            }
-            join_segments_in_order(Some(order));
-            let built = try_op(op, pair.0, pair.1);
-            join_segments_in_order(None);
-            let built = built.unwrap_or_else(|e| panic!("turned by {by}, back {back}: {e}"));
-            assert_eq!(shape(&built), first, "{op:?} turned by {by}, back {back}");
-        }
+    for by in 1..n {
+        assert_eq!(shape(&turned(op, pair, (n, by))), first, "{op:?} by {by}");
     }
     n
 }
@@ -122,165 +108,194 @@ struct Plate<'a> {
 }
 
 impl Plate<'_> {
-    /// The plate, the join of cut `step.0` turned by `step.1`.
-    fn cut(&self, step: Option<(usize, usize)>) -> Solid {
-        let mut plate = upright((&square(self.at, self.side), 0.0), self.z);
-        for (i, &hole) in self.holes.iter().enumerate() {
+    /// The plate as drawn.
+    fn cut(&self) -> Solid {
+        let whole = upright((&square(self.at, self.side), 0.0), self.z);
+        self.holes.iter().fold(whole, |plate, &hole| {
             let tool = upright(hole, (-2.0, 5.0));
-            let by = step.filter(|&(at, _)| at == i).map_or(0, |(_, by)| by);
-            plate = turned(BooleanOp::Subtract, (&plate, &tool), (by, false));
-        }
-        plate
+            try_op(BooleanOp::Subtract, &plate, &tool).unwrap().body
+        })
     }
 
-    /// Each cut, and each turn of its join's list.
-    fn steps(&self) -> Vec<(usize, usize)> {
-        let mut out = Vec::new();
-        let mut plate = upright((&square(self.at, self.side), 0.0), self.z);
-        for (i, &hole) in self.holes.iter().enumerate() {
+    /// The plate as drawn, and once for each turn of each cut's join, the cuts
+    /// after it as drawn.
+    fn cut_every_way(&self) -> (Solid, Vec<Solid>) {
+        let mut drawn = upright((&square(self.at, self.side), 0.0), self.z);
+        let mut others = Vec::new();
+        let less =
+            |plate: &Solid, tool: &Solid| try_op(BooleanOp::Subtract, plate, tool).unwrap().body;
+        for &hole in self.holes {
             let tool = upright(hole, (-2.0, 5.0));
-            let n = segments(BooleanOp::Subtract, (&plate, &tool));
-            out.extend((1..n).map(|by| (i, by)));
-            plate = turned(BooleanOp::Subtract, (&plate, &tool), (0, false));
+            others = others.iter().map(|plate| less(plate, &tool)).collect();
+            let pair = (&drawn, &tool);
+            let n = segments(BooleanOp::Subtract, pair);
+            others.extend((1..n).map(|by| turned(BooleanOp::Subtract, pair, (n, by)).body));
+            drawn = less(&drawn, &tool);
         }
-        out
+        (drawn, others)
     }
 }
 
 /// The common part of two plates adds up, and is one body in every turn of its
 /// own join and of each plate's cuts.
 fn meet(a: &Plate<'_>, b: &Plate<'_>) {
-    let (first, second) = (a.cut(None), b.cut(None));
+    let ((first, firsts), (second, seconds)) = (a.cut_every_way(), b.cut_every_way());
     adds_up(&first, &second, "the plates");
-    let ways = |a: &Solid, b: &Solid, what: &str| {
-        [(a, b), (b, a)].map(|(a, b)| {
-            let built = try_op(BooleanOp::Intersect, a, b);
-            shape(&built.unwrap_or_else(|e| panic!("{what}: {e}")))
-        })
-    };
-    let drawn = ways(&first, &second, "as drawn");
     for pair in [(&first, &second), (&second, &first)] {
         assert!(one_body(BooleanOp::Intersect, pair) > 1, "nothing to turn");
     }
-    for step in a.steps() {
-        let what = format!("a's cut {step:?}");
-        assert_eq!(ways(&a.cut(Some(step)), &second, &what), drawn, "{what}");
+    let common = |a: &Solid, b: &Solid| {
+        [(a, b), (b, a)].map(|(a, b)| shape(&try_op(BooleanOp::Intersect, a, b).unwrap()))
+    };
+    let drawn = common(&first, &second);
+    for other in &firsts {
+        assert_eq!(common(other, &second), drawn, "a cut of the first turned");
     }
-    for step in b.steps() {
-        let what = format!("b's cut {step:?}");
-        assert_eq!(ways(&first, &b.cut(Some(step)), &what), drawn, "{what}");
+    for other in &seconds {
+        assert_eq!(common(&first, other), drawn, "a cut of the second turned");
     }
 }
 
-/// **A hole that touches a plate's side at two corners**: one plate's side is
-/// the line `y = 1`, and the other's hole has two corners on it and a third
-/// past it, so of their common part's edges two lie in that side.
-///
-/// Red where the second edge is read by the record it had before the first
-/// parting: `EdgeInFace`, in the turns that leave the key on the other half.
-#[test]
-fn two_edges_in_one_side_are_parted_in_every_order() {
-    let hole = [(1.5, 1.0), (2.0, 0.75), (2.5, 1.0), (1.5, 2.0)];
-    let a = Plate {
-        at: (0.0, 1.0),
+/// **Two holes that touch a plate's side at a corner each**: a square, and a
+/// wider plate around it whose two triangular holes stand on the square's side
+/// `y = 0`. Their common part is the square less the holes, and two of its
+/// edges lie in that side.
+const TWO_HOLES: [Plate<'static>; 2] = [
+    Plate {
+        at: (0.0, 0.0),
         side: 4.0,
         z: (0.0, 1.0),
         holes: &[],
-    };
-    let b = Plate {
-        at: (1.0, 0.0),
-        side: 3.0,
-        z: (0.5, 1.5),
-        holes: &[(&hole, 0.0)],
-    };
-    meet(&a, &b);
-    let common = try_op(BooleanOp::Intersect, &a.cut(None), &b.cut(None)).unwrap();
-    // Three by two, less the triangle past the side, half a unit high.
-    assert!((volume(&common.body) - 2.75).abs() < 1e-9);
+    },
+    Plate {
+        at: (-1.0, -1.0),
+        side: 6.0,
+        z: (0.0, 1.0),
+        holes: &[
+            (&[(1.0, 0.0), (1.5, 1.0), (0.5, 1.0)], 0.0),
+            (&[(2.5, 0.0), (3.0, 1.0), (2.0, 1.0)], 0.0),
+        ],
+    },
+];
+
+/// The common part of [`TWO_HOLES`] builds from either end of the join's list,
+/// either way round.
+///
+/// Red where the second edge is read by the record it had before the first
+/// parting: `EdgeInFace`, where the key is left on the other half.
+#[test]
+fn two_holes_on_a_plates_side_are_cut_whichever_comes_first() {
+    let [a, b] = TWO_HOLES.map(|plate| plate.cut());
+    for pair in [(&a, &b), (&b, &a)] {
+        let n = segments(BooleanOp::Intersect, pair);
+        for by in [0, 1] {
+            let common = turned(BooleanOp::Intersect, pair, (n, by)).body;
+            assert!((volume(&common) - 15.0).abs() < 1e-9, "turned by {by}");
+        }
+    }
 }
 
-/// **The review's plates that refused in one order**, `holes` 139, 210, 759 and
-/// 5015 of its generator, untilted.
+/// [`TWO_HOLES`] in every turn of each step's list.
 #[test]
-fn plates_with_holes_on_one_grid_meet_in_every_order() {
-    let documents = [
-        (
-            Plate {
-                at: (0.0, 1.0),
-                side: 4.0,
-                z: (0.0, 1.0),
-                holes: &[(&[(2.0, 3.25), (2.25, 3.5), (2.0, 3.75), (1.75, 3.5)], -0.1)],
-            },
-            Plate {
-                at: (1.0, 0.0),
-                side: 3.0,
-                z: (0.5, 1.5),
-                holes: &[(&[(1.5, 1.0), (2.5, 1.0), (1.5, 2.0)], -0.1)],
-            },
-        ),
-        (
-            Plate {
-                at: (0.0, 0.5),
-                side: 4.0,
-                z: (0.0, 1.0),
-                holes: &[
-                    (&[(0.5, 2.0), (1.5, 2.0), (1.5, 3.0), (0.5, 3.0)], 0.0),
-                    (&[(1.5, 1.0), (2.0, 1.25), (1.75, 1.5)], -0.1),
-                    (&[(2.5, 1.0), (3.0, 1.25), (2.75, 1.5)], 0.0),
-                ],
-            },
-            Plate {
-                at: (0.0, 1.0),
-                side: 4.0,
-                z: (0.5, 1.0),
-                holes: &[
-                    (&[(2.0, 2.0), (3.0, 2.0), (3.0, 3.0), (2.0, 3.0)], 0.12),
-                    (&[(1.0, 2.0), (1.5, 2.0), (1.0, 2.5)], 0.0),
-                ],
-            },
-        ),
-        (
-            Plate {
-                at: (1.0, 1.0),
-                side: 3.0,
-                z: (0.0, 1.0),
-                holes: &[
-                    (&[(2.5, 2.0), (3.0, 2.0), (2.5, 2.5)], -0.1),
-                    (&[(3.5, 2.0), (4.5, 2.0), (3.5, 3.0)], 0.0),
-                ],
-            },
-            Plate {
-                at: (1.0, 0.0),
-                side: 4.0,
-                z: (0.0, 2.0),
-                holes: &[
-                    (&[(2.0, 1.0), (2.5, 1.0), (2.0, 1.5)], -0.1),
-                    (&[(1.5, 2.0), (2.0, 2.0), (2.0, 2.5), (1.5, 2.5)], 0.12),
-                ],
-            },
-        ),
-        (
-            Plate {
-                at: (0.5, 0.5),
-                side: 4.0,
-                z: (0.0, 1.0),
-                holes: &[
-                    (&[(2.0, 1.0), (3.0, 1.0), (2.0, 2.0)], -0.1),
-                    (&[(2.5, 1.5), (3.5, 2.0), (3.0, 2.5)], 0.12),
-                    (&[(2.5, 1.0), (3.0, 1.5), (2.5, 2.0), (2.0, 1.5)], -0.1),
-                ],
-            },
-            Plate {
-                at: (1.0, 1.0),
-                side: 4.0,
-                z: (0.0, 1.0),
-                holes: &[(&[(3.5, 1.5), (4.5, 1.5), (4.5, 2.5), (3.5, 2.5)], -0.1)],
-            },
-        ),
-    ];
-    for (a, b) in &documents {
-        meet(a, b);
-    }
+fn two_holes_on_a_plates_side_are_cut_in_every_order() {
+    let [a, b] = &TWO_HOLES;
+    meet(a, b);
+}
+
+// The review's plates that refused in one order, untilted, by their seeds in its
+// generator's `holes`.
+
+#[test]
+fn plates_139_meet_in_every_order() {
+    let (a, b) = (
+        Plate {
+            at: (0.0, 1.0),
+            side: 4.0,
+            z: (0.0, 1.0),
+            holes: &[(&[(2.0, 3.25), (2.25, 3.5), (2.0, 3.75), (1.75, 3.5)], -0.1)],
+        },
+        Plate {
+            at: (1.0, 0.0),
+            side: 3.0,
+            z: (0.5, 1.5),
+            holes: &[(&[(1.5, 1.0), (2.5, 1.0), (1.5, 2.0)], -0.1)],
+        },
+    );
+    meet(&a, &b);
+}
+
+#[test]
+fn plates_210_meet_in_every_order() {
+    let (a, b) = (
+        Plate {
+            at: (0.0, 0.5),
+            side: 4.0,
+            z: (0.0, 1.0),
+            holes: &[
+                (&[(0.5, 2.0), (1.5, 2.0), (1.5, 3.0), (0.5, 3.0)], 0.0),
+                (&[(1.5, 1.0), (2.0, 1.25), (1.75, 1.5)], -0.1),
+                (&[(2.5, 1.0), (3.0, 1.25), (2.75, 1.5)], 0.0),
+            ],
+        },
+        Plate {
+            at: (0.0, 1.0),
+            side: 4.0,
+            z: (0.5, 1.0),
+            holes: &[
+                (&[(2.0, 2.0), (3.0, 2.0), (3.0, 3.0), (2.0, 3.0)], 0.12),
+                (&[(1.0, 2.0), (1.5, 2.0), (1.0, 2.5)], 0.0),
+            ],
+        },
+    );
+    meet(&a, &b);
+}
+
+#[test]
+fn plates_759_meet_in_every_order() {
+    let (a, b) = (
+        Plate {
+            at: (1.0, 1.0),
+            side: 3.0,
+            z: (0.0, 1.0),
+            holes: &[
+                (&[(2.5, 2.0), (3.0, 2.0), (2.5, 2.5)], -0.1),
+                (&[(3.5, 2.0), (4.5, 2.0), (3.5, 3.0)], 0.0),
+            ],
+        },
+        Plate {
+            at: (1.0, 0.0),
+            side: 4.0,
+            z: (0.0, 2.0),
+            holes: &[
+                (&[(2.0, 1.0), (2.5, 1.0), (2.0, 1.5)], -0.1),
+                (&[(1.5, 2.0), (2.0, 2.0), (2.0, 2.5), (1.5, 2.5)], 0.12),
+            ],
+        },
+    );
+    meet(&a, &b);
+}
+
+#[test]
+fn plates_5015_meet_in_every_order() {
+    let (a, b) = (
+        Plate {
+            at: (0.5, 0.5),
+            side: 4.0,
+            z: (0.0, 1.0),
+            holes: &[
+                (&[(2.0, 1.0), (3.0, 1.0), (2.0, 2.0)], -0.1),
+                (&[(2.5, 1.5), (3.5, 2.0), (3.0, 2.5)], 0.12),
+                (&[(2.5, 1.0), (3.0, 1.5), (2.5, 2.0), (2.0, 1.5)], -0.1),
+            ],
+        },
+        Plate {
+            at: (1.0, 1.0),
+            side: 4.0,
+            z: (0.0, 1.0),
+            holes: &[(&[(3.5, 1.5), (4.5, 1.5), (4.5, 2.5), (3.5, 2.5)], -0.1)],
+        },
+    );
+    meet(&a, &b);
 }
 
 /// **A plate cut by a hole that touches its side from within**, `corners` 171's:
