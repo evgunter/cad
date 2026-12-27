@@ -46,7 +46,7 @@ face (`census/face_pair.rs`, `face_own_error`).
 | the census's cross-solid backstop, `backstop_face_proximity`, both of its readings | whether two solids of a body with a curved face near each other are read apart | 11797 |
 | the split's gate and its finish's half-space check, `reach_clears`, `reach_clears_on` | whether the plane misses a face | 11798 |
 | the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | whether two faces that Door 1 leaves undecided, or whose shared area no door reads, stand clear | 11805 |
-| `census::unparted`, asked by `boolean/ops.rs` | whether two faces of two pieces that a Boolean joined are parted, or it must ask further and may refuse | PRNO |
+| `census::unparted`, asked by `boolean/ops.rs` | whether two faces of two pieces that a Boolean joined are parted, or it must ask further and may refuse | 11878 |
 
 A pair with a face of any other kind keeps the sweep's pad there
 (`the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds`).
