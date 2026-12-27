@@ -35,4 +35,9 @@ half outside, inside the circle. PR 11874 carries the records over each parting:
 head merged with this cure all 36 build two solids, at main's volume. This closes
 with it.
 
+**With more holes the same record refuses `EdgeInFace { Unrecorded }`** (the review of PR 11920):
+31 turns of its drawn plates, a ring with a groove inside it and three holes among them, 29 of
+which main built one solid short. On PR 11874's head merged with this cure all 31 build,
+as do its 93 `RingInsideRing` turns.
+
 **Done when** the least document builds two solids in every turn, with a row.

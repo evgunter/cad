@@ -261,8 +261,7 @@ fn a_rim_on_a_sphere_divides_its_face() {
 }
 
 /// **A closed rim on a sphere divides a face that has a hole**: the ball bored
-/// through its centre, along the rim's own axis, inside the rim, and along one
-/// turned from it, beside the rim, less the keel. Each builds at the ball less
+/// through its centre, inside the rim and beside it, less the keel. Each builds at the ball less
 /// what the bore and the keel take of it, clear of each other.
 ///
 /// *Breaks if* a face with a ring is left whole by the rim: `CurvedFace`.
@@ -280,8 +279,9 @@ fn a_rim_on_a_sphere_divides_a_face_with_a_hole() {
         &[(0.0, -2.0), (0.1, -2.0), (0.1, 2.0), (0.0, 2.0)],
         Revolution::Full,
     );
-    for (what, angle) in [("inside the rim", 0.0), ("beside it", 1.1)] {
-        let bore = turned("the bore", &bore, Vec3::unit_x(), angle);
+    for (what, tilt, about) in [("inside the rim", 0.05, 0.3), ("beside it", 1.1, 0.7)] {
+        let bore = turned("the bore", &bore, Vec3::unit_z(), -tilt);
+        let bore = turned("the bore", &bore, Vec3::unit_y(), about);
         let bored = match subtract(&ball, &bore, tol()) {
             Ok(BooleanResult::Body(cut)) => cut.body,
             other => panic!("bored {what}: {:?}", other.map(drop)),
@@ -601,6 +601,13 @@ fn both(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
 /// divides the face all the same: the pieces the rings cut the block into are
 /// solids of their own, each with its own top.
 ///
+/// *Not yet* in every turn of the join's list. Where the edge parted first divides
+/// the face, the second one's record still names the half that kept the key, and
+/// those turns are held to their refusal: `RingInsideRing` for the groove inside
+/// (`work/boxfinish/a-groove-inside-a-ring-parted-after-it-refuses-ring-inside-ring.md`),
+/// `Recorded` for the others
+/// (`work/heldrecords/a-face-the-parting-divides-refuses-a-record-the-carry-could-place.md`).
+///
 /// *Breaks if* a closed rim leaves a face with rings whole: the block and the
 /// disc inside the rim are then one solid that touches itself along the rim.
 #[test]
@@ -626,24 +633,27 @@ fn a_closed_rim_parted_second_divides_its_face() {
             both(&v_ring(1.2), &groove((-0.5, 0.5), 0.0, 0.1)),
             16.0 - less_ring(1.2) - 1.0 / 15.0,
             (2, 14),
-            &[0, 3, 5][..],
+            &[1, 2, 4][..],
+            "RingInsideRing",
         ),
         (
             "a ring and a groove beside it",
             both(&v_ring(0.5), &groove((-3.0, 3.0), -1.5, 0.2)),
             16.0 - less_ring(0.5) - 8.0 / 15.0,
             (3, 16),
-            &[1, 2, 5, 6],
+            &[],
+            "gap: Recorded",
         ),
         (
             "two rings",
             both(&v_ring(0.5), &v_ring(1.2)),
             16.0 - less_ring(0.5) - less_ring(1.2),
             (3, 14),
-            &[2],
+            &[0, 1, 3],
+            "gap: Recorded",
         ),
     ];
-    for (what, tool, volume, cells, turns) in cases {
+    for (what, tool, volume, cells, left_out, named) in cases {
         let sites = topo::test_support::boolean_segment_sites(
             topo::BooleanOp::Subtract,
             &block(),
@@ -652,28 +662,19 @@ fn a_closed_rim_parted_second_divides_its_face() {
         );
         let count = sites.unwrap().unwrap().1.len();
         assert!(count > 1, "{what}: nothing to turn");
+        let mut refused = Vec::new();
         for by in 0..count {
             topo::join_segments_in_order(Some((0..count).map(|i| (i + by) % count).collect()));
             let cut = subtract(&block(), &tool, tol());
             topo::join_segments_in_order(None);
-            // *Not yet* in the other turns: a record names the wrong half
-            // (`work/boxfinish/an-edge-in-a-face-is-parted-or-refused-by-the-order-of-the-joins-segments.md`).
-            if !turns.contains(&by) {
-                assert!(
-                    matches!(
-                        cut,
-                        Err(BooleanError::EdgeInFace {
-                            gap: EdgeInFaceGap::Shared,
-                            ..
-                        })
-                    ),
-                    "{what} turned by {by}: {:?}",
-                    cut.map(drop)
-                );
-                continue;
-            }
-            let Ok(BooleanResult::Body(cut)) = cut else {
-                panic!("{what} turned by {by}: {:?}", cut.map(drop));
+            let cut = match cut {
+                Ok(BooleanResult::Body(cut)) => cut,
+                other => {
+                    let why = format!("{:?}", other.map(drop));
+                    assert!(why.contains(named), "{what} turned by {by}: {why}");
+                    refused.push(by);
+                    continue;
+                }
             };
             let body = &cut.body;
             assert_eq!(
@@ -697,6 +698,7 @@ fn a_closed_rim_parted_second_divides_its_face() {
                 "{what} by {by}: {got}"
             );
         }
+        assert_eq!(refused, left_out, "{what}: the turns that refuse");
     }
 }
 
