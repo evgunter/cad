@@ -1,7 +1,8 @@
 //! **Every point of the face in a cell is in the rectangle that presents it,
 //! and a cell read empty holds none.** Random rectilinear faces on a cylinder,
-//! slots and holes among them, their lines and their corners enclosed at random
-//! about the values the face really has. Each cell's reading is held against
+//! slots and holes among them, some all the way round it, their lines and their
+//! corners enclosed at random about the values the face really has, or each corner
+//! read by its two edges at two places a joint may part them by. Each cell's reading is held against
 //! that face, rectangle by rectangle.
 //!
 //! Before them, the faces that such a search found, each built by hand.
@@ -18,73 +19,101 @@ struct Truth {
     at: [Vec<f64>; 2],
     /// Whether the face holds the rectangle from place `i`, `j` to the next.
     on: [[bool; GRID]; GRID],
+    /// The face goes round the turn: its last place on `u` is its first.
+    winds: bool,
+    /// Each edge has its own reading of a corner, within `2ε` of it.
+    parted: bool,
     boundary: Boundary,
 }
 
-/// The ring of `corners`, the face on its left, as edges from the key `first`
-/// up. `lines[i]` encloses the line of the edge from corner `i`, and
-/// `ends[i]` the corner, one enclosure for both edges there. `None` where an
-/// edge's ends do not certify which way it runs.
+/// Where an edge's end is read in the chart.
+type End = (Interval, Interval);
+
+/// The ring of edges on `lines`, each with the axis it holds, from the key
+/// `first` up, on `s`. `ends[i]` is what edge `i` reads its own two corners at,
+/// the first one its first. `None` where an edge's ends do not certify which
+/// way it runs.
 fn ring(
+    s: &Surface<Interval>,
     first: u64,
-    corners: &[(f64, f64)],
-    lines: &[Interval],
-    ends: &[(Interval, Interval)],
+    lines: &[(Axis, Interval)],
+    ends: &[[End; 2]],
 ) -> Option<Vec<Rim>> {
-    let (s, n) = (cylinder(), corners.len());
+    let n = lines.len();
     (0..n)
         .map(|i| {
-            let j = (i + 1) % n;
-            let held = if corners[i].0 == corners[j].0 {
-                Axis::U
-            } else {
-                Axis::V
-            };
-            let along = |p: (Interval, Interval)| if held == Axis::U { p.1 } else { p.0 };
-            let place = |p: (f64, f64)| if held == Axis::U { p.1 } else { p.0 };
-            let forward = place(corners[i]) < place(corners[j]);
-            let (a, z) = if forward { (i, j) } else { (j, i) };
-            let (lo, hi) = (along(ends[a]), along(ends[z]));
+            let (held, line) = lines[i];
+            let along = |p: End| if held == Axis::U { p.1 } else { p.0 };
+            let forward = mid(along(ends[i][0])) < mid(along(ends[i][1]));
+            let (a, z) = if forward { (0, 1) } else { (1, 0) };
+            let (lo, hi) = (along(ends[i][a]), along(ends[i][z]));
             if certified_hi(lo) >= certified_lo(hi) {
                 return None;
             }
-            let key = |k: usize| first + k as u64;
-            let mut e = rim(key(i), [key(a), key(z)], held, 0.0, (0.0, 0.0), (0.0, 0.0));
+            let key = |k: usize| first + ((i + k) % n) as u64;
+            let own = first + i as u64;
+            let mut e = rim(own, [key(a), key(z)], held, 0.0, (0.0, 0.0), (0.0, 0.0));
             let u = &mut e.uses[0];
-            u.iso.as_mut().unwrap().at = lines[i];
-            u.image = Some([a, z].map(|k| Point2::new(ends[k].0, ends[k].1)));
+            u.iso.as_mut().unwrap().at = line;
+            u.image = Some([a, z].map(|k| Point2::new(ends[i][k].0, ends[i][k].1)));
             u.plus = forward;
-            e.arc = Some(RunEdge::new(
-                match held {
-                    Axis::U => {
-                        Curve3::line(s.eval(lines[i], iv0(0.0)), geom_core::UnitVec3::exact_z())
-                    }
-                    Axis::V => Curve3::circle(
-                        Point3::new(iv0(0.0), iv0(0.0), lines[i]),
-                        Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                        geom_core::Size::fixture(iv0(1.0)),
-                        Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                    ),
-                },
-                (lo, hi),
-            ));
+            e.arc = Some(RunEdge::new(line_of(s, held, line), (lo, hi)));
             Some(e)
         })
         .collect()
 }
 
-/// The boundary of `edges`, their corners' places in `ends`, keys from 1 up,
-/// and the extent they reach.
-fn bounded(edges: Vec<Rim>, ends: &[(Interval, Interval)]) -> Boundary {
-    let s = cylinder();
-    let mut b = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
-    b.edges = edges;
-    let wide = |x: &dyn Fn(&(Interval, Interval)) -> Interval| {
-        ends.iter().map(x).fold((f64::MAX, f64::MIN), |(a, z), x| {
-            (a.min(certified_lo(x)), z.max(certified_hi(x)))
-        })
+/// The curve of the line `at` of `s`, held on `held`, its parameter the chart's.
+fn line_of(s: &Surface<Interval>, held: Axis, at: Interval) -> Curve3<Interval> {
+    let circle = |centre, axis, radius, from| {
+        Curve3::circle(centre, axis, geom_core::Size::fixture(radius), from)
     };
-    b.extent = Some([wide(&|p| p.0), wide(&|p| p.1)]);
+    let (sin, cos) = (at.sin(), at.cos());
+    match (s, held) {
+        (Surface::Cylinder { .. }, Axis::U) => {
+            Curve3::line(s.eval(at, iv0(0.0)), geom_core::UnitVec3::exact_z())
+        }
+        (Surface::Cylinder { .. }, Axis::V) => circle(origin() + ez() * at, ez(), iv0(1.0), ex()),
+        (Surface::Torus { .. }, Axis::U) => {
+            let out = Vec3::new(cos, sin, iv0(0.0));
+            let across = Vec3::new(sin, -cos, iv0(0.0));
+            circle(origin() + out * iv0(2.0), across, iv0(TUBE), out)
+        }
+        (Surface::Torus { .. }, Axis::V) => circle(
+            origin() + ez() * (iv0(TUBE) * sin),
+            ez(),
+            iv0(2.0) + iv0(TUBE) * cos,
+            ex(),
+        ),
+        _ => unreachable!("a cylinder or a torus"),
+    }
+}
+
+/// The torus's tube's radius: `v` is a quarter as many metres.
+const TUBE: f64 = 0.25;
+
+/// The boundary of `edges`, their corners' places in `ends`, keys from 1 up,
+/// and the extent the edges reach.
+fn bounded(s: &Surface<Interval>, edges: Vec<Rim>, ends: &[End]) -> Boundary {
+    let mut b = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+    let wide = |x: fn(&Point2<Interval>) -> Interval| {
+        edges
+            .iter()
+            .flat_map(|e| e.uses[0].image.unwrap())
+            .map(|p| x(&p))
+            .fold((f64::MAX, f64::MIN), |(a, z), x| {
+                (a.min(certified_lo(x)), z.max(certified_hi(x)))
+            })
+    };
+    let (u, v) = (wide(|p| p.x), wide(|p| p.y));
+    // Round the turn, the canonical one from its first place.
+    let u = if u.1 - u.0 < TURN - 1e-3 {
+        u
+    } else {
+        (u.0, u.0 + 6.3)
+    };
+    b.extent = Some([u, v]);
+    b.edges = edges;
     for (i, p) in ends.iter().enumerate() {
         b.vertices.insert(vertex(1 + i as u64), s.eval(p.0, p.1));
     }
@@ -101,17 +130,21 @@ fn listed(b: &Boundary, cell: ChartRect) -> Vec<usize> {
 
 /// The face inside the ring of `corners`, its lines exact and its corner
 /// `wide.0` read in the box `wide.1` by both its edges.
-fn by_hand(corners: &[(f64, f64)], wide: (usize, (Interval, Interval))) -> Truth {
+fn by_hand(corners: &[(f64, f64)], wide: (usize, End)) -> Truth {
     let n = corners.len();
-    let mut ends: Vec<(Interval, Interval)> =
-        corners.iter().map(|p| (iv0(p.0), iv0(p.1))).collect();
+    let mut ends: Vec<End> = corners.iter().map(|p| (iv0(p.0), iv0(p.1))).collect();
     ends[wide.0] = wide.1;
-    let lines: Vec<Interval> = (0..n)
+    let lines: Vec<(Axis, Interval)> = (0..n)
         .map(|i| {
             let (p, q) = (corners[i], corners[(i + 1) % n]);
-            iv0(if p.0 == q.0 { p.0 } else { p.1 })
+            if p.0 == q.0 {
+                (Axis::U, iv0(p.0))
+            } else {
+                (Axis::V, iv0(p.1))
+            }
         })
         .collect();
+    let own: Vec<[End; 2]> = (0..n).map(|i| [ends[i], ends[(i + 1) % n]]).collect();
     let places = |x: fn(&(f64, f64)) -> f64| {
         let mut v: Vec<f64> = corners.iter().map(x).collect();
         v.sort_by(f64::total_cmp);
@@ -130,11 +163,14 @@ fn by_hand(corners: &[(f64, f64)], wide: (usize, (Interval, Interval))) -> Truth
             on[i][j] = above.count() % 2 == 1;
         }
     }
-    let edges = ring(1, corners, &lines, &ends).expect("each edge's way is certain");
+    let s = cylinder();
+    let edges = ring(&s, 1, &lines, &own).expect("each edge's way is certain");
     Truth {
         at,
         on,
-        boundary: bounded(edges, &ends),
+        winds: false,
+        parted: false,
+        boundary: bounded(&s, edges, &ends),
     }
 }
 
@@ -274,11 +310,74 @@ fn a_joint_gives_up_no_strip_longer_than_itself() {
     }
 }
 
+/// **A cell full of the face is not empty by the gap between two readings of a
+/// vertex.** A wall goes all the way round, with a notch in its top from `u = 1`
+/// to `u = 1 + g`, its bottom at `v = ½`. The top's loop closes at the notch's
+/// corner `(1 + g, ½)`, which the edge up from there reads below `½`, by a
+/// rounding or by as much as two readings may part. The cell is left of the notch
+/// and under the line of its bottom, and is full of the face. For that gap alone it
+/// is past the edge; and the edge that faces it, up from `(1, ½)`, reaches none of
+/// it. On a torus the gap is four times as long in the chart as in metres. Red if
+/// a stretch of an edge of any length reads a cell as empty, or one longer in the
+/// chart alone.
+#[test]
+fn a_cell_beside_a_closing_joints_gap_is_not_empty() {
+    let eps = band().zero();
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(origin(), ez(), ex()),
+        ring: geom::RingTorus::fixture(iv0(2.0), iv0(TUBE), geom_core::Tol::witness()),
+    };
+    for (s, metres) in [(cylinder(), 1.0), (torus, TUBE)] {
+        for g in [0.05, 1e-3] {
+            for by in [0.0, 1.2e-16, 1e-12, eps, 3.999 * eps] {
+                let (a, b) = (1.0, 1.0 + g);
+                let p = |u: f64, v: f64| (iv0(u), iv0(v));
+                let low = 0.5 - by / metres;
+                let line = |held, at| (held, iv0(at));
+                let top = [
+                    line(Axis::V, 1.0),
+                    line(Axis::U, b),
+                    line(Axis::V, 0.5),
+                    line(Axis::U, a),
+                ];
+                let round = a + TURN;
+                let ends = [
+                    [p(round, 1.0), p(b, 1.0)],
+                    [p(b, 1.0), p(b, low)],
+                    [p(b, 0.5), p(a, 0.5)],
+                    [p(a, 0.5), p(a, 1.0)],
+                ];
+                let mut edges = ring(&s, 1, &top, &ends).expect("the top's loop");
+                let under = [line(Axis::V, 0.0), line(Axis::V, 0.0)];
+                let ends = [[p(0.0, 0.0), p(3.0, 0.0)], [p(3.0, 0.0), p(TURN, 0.0)]];
+                edges.extend(ring(&s, 5, &under, &ends).expect("the bottom's"));
+                let corners = [
+                    (round, 1.0),
+                    (b, 1.0),
+                    (b, 0.5),
+                    (a, 0.5),
+                    (0.0, 0.0),
+                    (3.0, 0.0),
+                ];
+                let bound = bounded(&s, edges, &corners.map(|(u, v)| p(u, v)));
+                for (w, h) in [(0.5, 0.01), (0.2, 0.05), (0.1, 0.1), (0.05, 0.002)] {
+                    let cell = ((a - w, a), (0.5 - h, 0.5));
+                    let ball = chart_ball(&s, cell.0, cell.1);
+                    let local = Local::of(&bound, ball, band()).edges;
+                    let got = presented_near(&s, &bound, &local, (&[], &[]), cell, read);
+                    assert_ne!(got, Read::Vacuous, "{g:e}, {by:e}, {w} by {h}, {metres}");
+                }
+            }
+        }
+    }
+}
+
 /// A random face: a connected part of a grid of up to five places a side, with
-/// no corner of two parts meeting at a point.
+/// no corner of two parts meeting at a point. A third of them wind the turn.
 fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
     let g = 2 + r.below(GRID - 1);
     let fill = r.range(0.5, 0.95);
+    let winds = r.below(3) == 0;
     let mut drawn = [[false; GRID]; GRID];
     for row in drawn.iter_mut().take(g) {
         for c in row.iter_mut().take(g) {
@@ -287,6 +386,7 @@ fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
     }
     let on = |m: &[[bool; GRID]; GRID], i: isize, j: isize| {
         let at = |k: isize| usize::try_from(k).ok().filter(|&k| k < g);
+        let i = if winds { i.rem_euclid(g as isize) } else { i };
         at(i).zip(at(j)).is_some_and(|(i, j)| m[i][j])
     };
     let first = (0..g * g).find(|&k| drawn[k / g][k % g])?;
@@ -294,11 +394,16 @@ fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
     let mut todo = vec![((first / g) as isize, (first % g) as isize)];
     while let Some((i, j)) = todo.pop() {
         if on(&drawn, i, j) && !on(&face, i, j) {
+            let i = if winds { i.rem_euclid(g as isize) } else { i };
             face[i as usize][j as usize] = true;
             todo.extend([(i, j + 1), (i + 1, j), (i, j - 1), (i - 1, j)]);
         }
     }
     let n = g as isize;
+    // Round the turn, or it is one of the others, its loops on one sheet.
+    if winds && !(0..n).any(|j| (0..n).all(|i| on(&face, i, j))) {
+        return None;
+    }
     for (i, j) in (0..=n).flat_map(|i| (0..=n).map(move |j| (i, j))) {
         let around = [(i - 1, j - 1), (i, j - 1), (i, j), (i - 1, j)].map(|(i, j)| on(&face, i, j));
         if around[0] == around[2] && around[1] == around[3] && around[0] != around[1] {
@@ -315,9 +420,18 @@ fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
         }
         v
     };
-    let at = [places(start), places(0.0)];
+    let mut at = [places(start), places(0.0)];
+    if winds {
+        // What is left of the turn, at one of the steps.
+        let k = 1 + r.below(g);
+        let left = TURN - (at[0][g] - start);
+        at[0][k..].iter_mut().for_each(|x| *x += left);
+        at[0][g] = start + TURN;
+        at[0].truncate(g + 1);
+    }
     // Unit steps with the face on the left, then the rings they make.
     let mut next: BTreeMap<(isize, isize), (isize, isize)> = BTreeMap::new();
+    let node = |(i, j): (isize, isize)| (if winds { i.rem_euclid(n) } else { i }, j);
     for (i, j) in (0..n).flat_map(|i| (0..n).map(move |j| (i, j))) {
         if on(&face, i, j) {
             for (beside, from, to) in [
@@ -327,7 +441,7 @@ fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
                 ((i - 1, j), (i, j + 1), (i, j)),
             ] {
                 if !on(&face, beside.0, beside.1) {
-                    next.insert(from, to);
+                    next.insert(node(from), (to.0 - from.0, to.1 - from.1));
                 }
             }
         }
@@ -346,9 +460,11 @@ fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
     ];
     // A third of the faces hold no enclosure wider than a joint, and a third
     // no corner wider than the lines it is on.
+    // And a quarter have each corner at two places instead.
+    let parted = r.below(4) == 0;
     let kind = r.below(3);
     let widths = if kind == 0 { &widths[..5] } else { &widths[..] };
-    let mut about = |x: f64, p: f64| {
+    let about = |r: &mut fuzz::Rng, x: f64, p: f64| {
         if r.unit() > p {
             return iv0(x);
         }
@@ -362,58 +478,115 @@ fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
             certified_hi(a).max(certified_hi(c)),
         )
     };
+    let s = cylinder();
     let (mut edges, mut ends) = (Vec::new(), Vec::new());
     while let Some((&from, _)) = next.iter().next() {
+        // The steps' ends, on past the turn where the loop goes on.
         let mut steps = vec![from];
-        let mut to = next.remove(&from)?;
-        while to != from {
+        let wound = loop {
+            let last = steps[steps.len() - 1];
+            let by = next.remove(&node(last))?;
+            let to = (last.0 + by.0, last.1 + by.1);
+            if node(to) == from {
+                break to.0 - from.0;
+            }
             steps.push(to);
-            to = next.remove(&to)?;
-        }
+        };
         let k = steps.len();
+        let round = |i: usize| steps[i % k].0 + if i < k { 0 } else { wound };
         let turns = |i: usize| {
             let (a, c, d) = (steps[(i + k - 1) % k], steps[i], steps[(i + 1) % k]);
-            (c.0 - a.0, c.1 - a.1) != (d.0 - c.0, d.1 - c.1)
+            (a.1 == c.1) != (c.1 == d.1)
         };
-        let ring_at: Vec<(f64, f64)> = (0..k)
-            .filter(|&i| turns(i))
-            .map(|i| (at[0][steps[i].0 as usize], at[1][steps[i].1 as usize]))
-            .collect();
-        let k = ring_at.len();
-        let holds_u = |i: usize| ring_at[i].0 == ring_at[(i + 1) % k].0;
-        let lines: Vec<Interval> = (0..k)
-            .map(|i| {
-                let p = ring_at[i];
-                about(if holds_u(i) { p.0 } else { p.1 }, 0.35)
+        let mut corners: Vec<usize> = (0..k).filter(|&i| turns(i)).collect();
+        if corners.is_empty() {
+            // A whole parallel, in two edges.
+            corners = vec![0, k / 2];
+        }
+        let m = corners.len();
+        let place = |i: isize| {
+            let (turn, i) = if winds {
+                (i.div_euclid(n), i.rem_euclid(n))
+            } else {
+                (0, i)
+            };
+            at[0][i as usize] + turn as f64 * TURN
+        };
+        // Corner `c`, or the first one again, where the loop has gone on to.
+        let corner = |c: usize| {
+            let i = corners[c % m] + if c < m { 0 } else { k };
+            (round(i), steps[i % k].1)
+        };
+        let lines: Vec<(Axis, Interval)> = (0..m)
+            .map(|c| {
+                let (p, q) = (corner(c), corner(c + 1));
+                let mut line = |x: f64| if parted { iv0(x) } else { about(r, x, 0.35) };
+                if p.0 == q.0 {
+                    (Axis::U, line(place(p.0)))
+                } else {
+                    (Axis::V, line(at[1][p.1 as usize]))
+                }
             })
             .collect();
-        let here: Vec<(Interval, Interval)> = (0..k)
-            .map(|i| {
-                let (before, after) = (lines[(i + k - 1) % k], lines[i]);
-                let (u, v) = if holds_u(i) {
-                    (after, before)
-                } else {
-                    (before, after)
+        let boxes: Vec<End> = (0..m)
+            .map(|c| {
+                let (before, after) = (lines[(c + m - 1) % m], lines[c]);
+                let (i, j) = corner(c);
+                let p = (place(i), at[1][j as usize]);
+                // The line's copy the corner is on.
+                let on = |(held, line): (Axis, Interval), axis: Axis, x: f64| {
+                    (held == axis).then(|| if axis == Axis::U { wrap(line, x) } else { line })
                 };
-                if kind == 1 {
+                let of = |axis: Axis, x: f64| on(before, axis, x).or(on(after, axis, x));
+                let (u, v) = (
+                    of(Axis::U, p.0).unwrap_or(iv0(p.0)),
+                    of(Axis::V, p.1).unwrap_or(iv0(p.1)),
+                );
+                if parted || kind == 1 {
                     return (u, v);
                 }
-                let p = ring_at[i];
-                (hull(u, about(p.0, 0.3)), hull(v, about(p.1, 0.3)))
+                (hull(u, about(r, p.0, 0.3)), hull(v, about(r, p.1, 0.3)))
             })
             .collect();
-        edges.extend(ring(1 + ends.len() as u64, &ring_at, &lines, &here)?);
-        ends.extend(here);
+        let own: Vec<[End; 2]> = (0..m)
+            .map(|c| {
+                let far = c + 1 == m;
+                let mut two = [boxes[c], boxes[(c + 1) % m]];
+                if far {
+                    let on = place(corner(m).0) - place(corner(0).0);
+                    if on != 0.0 {
+                        two[1].0 = wrap_by(two[1].0, (on / TURN).round());
+                    }
+                }
+                if parted {
+                    // An exact end, moved along its edge.
+                    for end in &mut two {
+                        let by = 2.0 * eps * r.range(-1.0, 1.0);
+                        let x = if lines[c].0 == Axis::U {
+                            &mut end.1
+                        } else {
+                            &mut end.0
+                        };
+                        *x = iv0(mid(*x) + by);
+                    }
+                }
+                two
+            })
+            .collect();
+        edges.extend(ring(&s, 1 + ends.len() as u64, &lines, &own)?);
+        ends.extend(boxes);
     }
     Some(Truth {
         at,
         on: face,
-        boundary: bounded(edges, &ends),
+        winds,
+        parted,
+        boundary: bounded(&s, edges, &ends),
     })
 }
 
 /// A random cell, its sides mostly at a place or a bound of `t`'s. `None` for
-/// one with no width.
+/// one with no width, or wider than a turn.
 fn random_cell(t: &Truth, r: &mut fuzz::Rng) -> Option<ChartRect> {
     let eps = band().zero();
     let mut span = |axis: Axis| {
@@ -440,15 +613,22 @@ fn random_cell(t: &Truth, r: &mut fuzz::Rng) -> Option<ChartRect> {
         (a.min(c), a.max(c))
     };
     let (u, v) = (span(Axis::U), span(Axis::V));
-    (u.1 - u.0 >= 1e-12 && v.1 - v.0 >= 1e-12).then_some((u, v))
+    (u.1 - u.0 >= 1e-12 && u.1 - u.0 <= TURN && v.1 - v.0 >= 1e-12).then_some((u, v))
 }
 
 /// The part of `t`'s face in `cell` and in neither `kept` nor a joint: the
 /// widest one's two widths. A joint is a box that an edge's end is read in, no
 /// larger than [`JointEnd`] concedes, and what it gives up lies in it along both
-/// axes.
+/// axes. Where two edges read their corner at two places, nor is a strip no wider
+/// than those may lie apart, `4ε`.
 fn left_out(t: &Truth, cell: ChartRect, kept: Option<ChartRect>) -> Option<(f64, f64)> {
     let s = cylinder();
+    // The copies to look on: one, or a turn either way too.
+    let round = if t.winds {
+        [-TURN, 0.0, TURN]
+    } else {
+        [0.0; 3]
+    };
     let joints: Vec<ChartRect> = t
         .boundary
         .edges
@@ -456,14 +636,15 @@ fn left_out(t: &Truth, cell: ChartRect, kept: Option<ChartRect>) -> Option<(f64,
         .flat_map(|e| e.ends.into_iter().zip(e.uses[0].image.unwrap()))
         .map(|(v, p)| (v, (span_of(p.x), span_of(p.y))))
         .filter(|&(v, end)| JointEnd::of(&s, v, end, band()).is_some())
-        .map(|(_, end)| end)
+        .flat_map(|(_, end)| round.map(|n| ((end.0.0 + n, end.0.1 + n), end.1)))
         .collect();
     let cuts = |axis: Axis| {
         let (lo, hi) = axis.of(cell);
         let bounds = joints.iter().copied().chain(kept);
+        let turns = if axis == Axis::U { round } else { [0.0; 3] };
         let mut v: Vec<f64> = t.at[axis.index()]
             .iter()
-            .copied()
+            .flat_map(|x| turns.map(|n| x + n))
             .chain(bounds.map(|k| axis.of(k)).flat_map(|(a, z)| [a, z]))
             .filter(|&x| lo < x && x < hi)
             .chain([lo, hi])
@@ -472,15 +653,23 @@ fn left_out(t: &Truth, cell: ChartRect, kept: Option<ChartRect>) -> Option<(f64,
         v
     };
     let place = |axis: Axis, x: f64| {
-        t.at[axis.index()]
-            .windows(2)
-            .position(|w| w[0] < x && x < w[1])
+        let turns = if axis == Axis::U { round } else { [0.0; 3] };
+        turns.iter().find_map(|n| {
+            t.at[axis.index()]
+                .windows(2)
+                .position(|w| w[0] + n < x && x < w[1] + n)
+        })
     };
     let (us, vs) = (cuts(Axis::U), cuts(Axis::V));
+    let least = if t.parted {
+        4.001 * band().zero()
+    } else {
+        1e-13
+    };
     us.windows(2)
         .flat_map(|w| vs.windows(2).map(move |h| (w, h)))
         // A rounding of the chart's own.
-        .filter(|(w, h)| w[1] - w[0] > 1e-13 && h[1] - h[0] > 1e-13)
+        .filter(|(w, h)| w[1] - w[0] > least && h[1] - h[0] > least)
         .filter(|(w, h)| {
             let (x, y) = (0.5 * (w[0] + w[1]), 0.5 * (h[0] + h[1]));
             let face = place(Axis::U, x)
