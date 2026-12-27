@@ -4,8 +4,8 @@ kind: issue
 title: Three wedges that touch on a line in a slab's top leave GermOrderRead::Side open over any box
 status: open
 opened: 2026-12-26
-priority: P2
-cost: M
+priority: P1
+cost: E
 ---
 
 **Found** driving PR 11747's documents. The slab is a prism over `x` in [-1, 5], `y` in [-0.5, 1],
@@ -18,6 +18,21 @@ Over `s = 0 ± 1e-6` and `± 1e-3` no leaf of sixteen certifies. The intersectio
 PR 11747 added, leaves it open six times. It is the same where the line moves with `s`.
 
 `work/onehome/a-leaned-zero-reads-germs-far-apart-in-direction-as-one-line.md` is about the same
-reading. **Not traced** which two germs these are.
+reading. **Not traced** which two germs these are of the wedges.
 
-**Done when** the document certifies over `± 1e-3`.
+## The least pose, and one cause (2026-12-27)
+
+An L, corners (0, 0) (4, 0) (4, 3) (2, 3) (2, 1) (0, 1) and 2 high, cut by the plane through its inner edge
+at (2, 1) with normal (-0.15, 1, 0). It builds, and leaves `GermOrderRead::Side` open twice, at `f64` and over a
+box of no width alike, on main and with the split's corners undivided. So no box of a plane that passes an
+inner edge into the solid on both sides certifies.
+
+The plane's trace on the floor runs straight on through the corner, so its two germs there are opposite. `place`
+(`crates/topo/src/star/order.rs`) reads the sine of the two by `decide_nonzero`, whose zero is an escalation,
+then finds by their sense that they are opposite and drops it (`Place::Opposite`). The zero was the answer,
+and stands on the record as a refusal.
+
+**A cure to try**: decide the sine, and take its zero as read where the sense says `Opposite`; it refuses only
+where the germs lie along each other. Whether it cures the wedges is to be driven.
+
+**Done when** the L's split closes over a box and the document certifies over `± 1e-3`.

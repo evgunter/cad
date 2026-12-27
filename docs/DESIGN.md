@@ -338,7 +338,7 @@ one vertex
 (`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
 and refuses a crossing that runs between two vertices
 (`work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md`).
-Both the Boolean and the split cut a corner of half a turn or more
+The Boolean cuts a corner of half a turn or more
 (`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 **A body is finished once.** A door takes finished bodies and returns
