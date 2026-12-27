@@ -2503,8 +2503,9 @@ struct InFace {
 /// A vertex parts a piece where it is recorded inside the face, is
 /// shown to stand on the piece's line and past the band short of both its ends, and
 /// is an end of a piece whose other end is shown on that line too
-/// ([`parts_at`]). The new vertex holds its bits on a point key of its own, so that
-/// the join takes it out again where the result has no corner there.
+/// ([`parts_at`]). The new vertex stands beside it on the piece's own line, which
+/// stays straight, and on a point key of its own, so that the join takes it out again
+/// where the result has no corner there.
 ///
 /// Only a planar face's lines are parted. On a curved one the result's gate
 /// refuses what two such edges leave ([`BooleanError::LineWedges`]).
@@ -2550,7 +2551,7 @@ fn part_in_face<T: crate::props::AtRestPolicy>(
                 let curve = certified(x.proven_edge(e))?.clone();
                 let t = point_param(x, x_is, e, &curve, p)?;
                 let by = super::Cell::Face(face);
-                let w = split_logged(x, x_is, e, t, Some(p), by, tol, contacts)?;
+                let w = split_logged(x, x_is, e, t, None, by, tol, contacts)?;
                 // It is in the face as `v` is, by the decision that put `v` there.
                 contacts.rests_as(x_is, (w, v), face);
             }
