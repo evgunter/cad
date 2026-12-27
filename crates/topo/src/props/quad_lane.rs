@@ -267,13 +267,9 @@ pub(super) fn translated_surface<T: Decide>(
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
             radius,
         },
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => Surface::Cone {
-            frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            slope,
-        },
+        Surface::Cone(cone) => {
+            Surface::Cone(cone.placed(cone.held_frame().with_origin(shift(cone.held_point()))))
+        }
         Surface::Sphere {
             frame: carrier_frame,
             radius,
@@ -565,7 +561,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     // spiric or a rational spline rim is on its boundary, a cone when a
     // trim its closed form does not read is ([`super::takes_quadrature`]).
     // A torus wall a spiric bounds is the rotational lane's, below.
-    if matches!(surface, Surface::Plane { .. } | Surface::Cone { .. }) {
+    if matches!(surface, Surface::Plane { .. } | Surface::Cone(_)) {
         return rim_face(surface, loops, band, window, centre, accept);
     }
     if let Surface::Spheroid { .. } = surface {
@@ -964,14 +960,15 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
                 centre,
             )?
         }
-        Surface::Cone { frame, slope, .. } => {
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
             let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
             geom_brep::props::require_cone_cap(
-                (frame.origin(), frame.axis_unit(), *slope),
+                (cone.apex(), cone.axis_unit(), slope),
                 &edges,
                 band,
             )?;
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let (apex, axis) = (cone.apex(), cone.axis());
             let loops: Vec<Vec<LoopEdge<Interval>>> = loops
                 .iter()
                 .map(|(edges, _)| edges.iter().map(lift).collect())
@@ -979,7 +976,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let apex = Point3::new(iv(apex.x), iv(apex.y), iv(apex.z));
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
-            let (sin_a, _) = geom_brep::implicit::cone_sin_cos(*slope, Interval::from_certified);
+            let (sin_a, _) = geom_brep::implicit::cone_sin_cos(slope, Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }

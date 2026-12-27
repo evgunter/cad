@@ -247,10 +247,9 @@ pub use edge_nurbs::{
     CarrierDomainRefusal, MeasuredLine, NoFartherThan, PlaneNurbsIncidence, PlaneNurbsLimbs,
     PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
     analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
-    is_analytic, kind_unbuilt, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
-    plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
-    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
-    unbuilt_kind,
+    is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
+    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
 };
 pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,

@@ -96,10 +96,12 @@ mod a_sphere_face_reads_no_datum_at_a_lever;
 mod a_spheroid_face_measures_its_closed_form;
 #[path = "a_spheroid_face_with_an_edge_aslant.rs"]
 mod a_spheroid_face_with_an_edge_aslant;
-#[path = "a_spheroid_refuses_at_every_unbuilt_door.rs"]
-mod a_spheroid_refuses_at_every_unbuilt_door;
+#[path = "a_spheroid_is_read_or_refused_as_unbuilt.rs"]
+mod a_spheroid_is_read_or_refused_as_unbuilt;
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
 mod a_tangency_the_region_does_not_reach_is_no_verdict;
+#[path = "a_tangent_circle_the_region_is_clear_of_is_not_listed.rs"]
+mod a_tangent_circle_the_region_is_clear_of_is_not_listed;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
 #[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
