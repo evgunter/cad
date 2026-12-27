@@ -622,7 +622,8 @@ which is what actually moves the number.
 | boolean/join.rs (`along_sign`) | bool_join_line_travel | a DIFFERENCE of two partners' foot parameters on a straight germ's line, each the germ's unit direction · the chord to the partner: which partner the germ reaches first | m | OK |
 | boolean/join.rs (`ring_run_turn`, through `Body::planar_run_winding`) | LoopTurnRead::Clearance / Winding / Area / Gap, recorded as `LoopTurnRead::Turn` | a clearance less ε, an angle less a half turn, an area less what a movement by ε changes; the gap between two edges | m / rad / m² (sign alone), m | OK (F4) |
 | boolean/fate.rs (`chord`, through `Body::planar_run_winding`; `circular`, through `Body::closed_curve_winding`) | LoopTurnRead, as above | the same reading of the ring a kept edge closes, its own curve the closing one | as above | OK (F4) |
-| boolean/join.rs (`corners_on_chord`) | GermJoinUnraisedRead::RunCornerOnChord | a run's corner's distance from the segment between the run's two ends, asked only where the run's turn is not read | m | OK |
+| boolean/join.rs (`flat_run_turn`) | GermJoinUnraisedRead::RunExtent | the answer's second part, no comparand: which ends of a run that folds back its segment ends at | sign alone | OK |
+| boolean/join.rs (`on_one_segment`) | GermJoinUnraisedRead::RunCornerOnChord | a run's point's distance from the segment between two others of its points, its chord's ends first, asked only where the run's turn is not read | m | OK |
 | boolean/ops.rs:1194–1480 | bool_sphere_* | radius/gap differences; sin × radius | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_parallel | sin(n̂1,n̂2) × arm | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_orient | cos(n̂1,n̂2) × arm | m | FIXED (was bare cosine) |
@@ -790,7 +791,8 @@ which is what actually moves the number.
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_section_aligned | where `chord_arc_leave_section` reads Zero: the split datum's unit direction against the unit tangent (the cosine between them), levered by the semi-major axis, as `chord_arc_leave_germ` is; Zero names the broken invariant, a sign the graze | m | OK (REACH) |
 | chord_join.rs:1411 | split_conic_inplane_mid | plane residual at midpoint | m | OK |
 | boolean/join.rs (`ring_run_turn` on a cylinder's wall, through `chord_join::chart_island_region` and `Region::turn`) | LoopTurnRead, as above | the same reading on the wall unrolled in metres, laid out at `√(1 − 4ε/R)` of its size round the axis, where a movement in space by less than ε is one by less than ε | as above | OK (F4) |
-| ring_path.rs (`CarrierPath::lean`, read by `chord_join`'s `path_island_winding`) | split_ring_path_lean | `−a·(N × t)/‖N × t‖` (the cosine between a path's arrival and the closing chord's left normal), levered at `Quadric::lever` (the sphere's radius, the radius of the cone's parallel through the chord's midpoint, or the smaller of the torus's tube radius and its parallel's there), or on a spline wall the arm the path states (`IsoPiece::reach`: the chord of the iso piece it arrives along, no longer than that curve's radius of curvature where it stops) | m | OK (TANG; SECTARMS) |
+| chord_join.rs (`path_island_winding_closed_by`) | RingPathRead::Winds | the question's answer, no comparand: which way a ring's run and its chord wind, read by paths to the chord's middle and then to each run edge's | sign alone | OK |
+| ring_path.rs (`CarrierPath::lean`, read by `chord_join`'s `path_island_winding`) | split_ring_path_lean | `−a·(N × t)/‖N × t‖` (the cosine between a path's arrival and the left normal of the curve it arrives on, at the middle of the closing chord or of a run edge), levered at `Quadric::lever` (the sphere's radius, the radius of the cone's parallel through that middle, or the smaller of the torus's tube radius and its parallel's there), or on a spline wall the arm the path states (`IsoPiece::reach`: the chord of the iso piece it arrives along, no longer than that curve's radius of curvature where it stops) | m | OK (TANG; SECTARMS) |
 | ring_path.rs (`Quadric::off_apex`) | split_ring_path_off_apex | a point's distance from a cone's or a torus's axis, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
 | ring_path.rs (`Quadric::paths`) | split_ring_path_span | `‖â × b̂‖` (the sine between a sphere path's ends), levered at the sphere's radius, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
 | ring_path.rs (`Quadric::paths`) | split_ring_path_nappe | a cone path end's height along the axis from the apex, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
@@ -2017,6 +2019,9 @@ Flagged, NOT fixed here (dispositions):
     pins the tie: a ratio of exactly 4 at `f64` and an enclosure astride
     it each take two spans, the float below it one, and none of it
     reaches the verdict log.
+
+  **Kind: spelling.** Every count states the one branch between the same
+  ends, and at every member of a box.
 
   **Carried as `k_stats::respell(.., "F36")`**, its tie (a decided zero
   or an undecided ratio) taking one span more, never at a cost in
@@ -3485,7 +3490,7 @@ Flagged, NOT fixed here (dispositions):
   **Kind: answer.** Whether the point is on a face is the answer, logged
   once; a pass that refuses hands on its escalations.
 
-- **F79** (added by BYPIECE's per-solid unit) the solids of a body asked
+- **F101** (added by BYPIECE's per-solid unit) the solids of a body asked
   for a point, in `topo/src/solid_contain.rs`
   `BodyMaterial::place_reached`, over a body of several solids that holds
   its face boxes. Every row keeps its own dimension.
@@ -3499,7 +3504,7 @@ Flagged, NOT fixed here (dispositions):
     forwarded. What a solid that the answer rests on left undecided stands
     after the answer, as it does after one solid's.
 
-  **Carried as `k_stats::unlogged_but_escalations("F79", ..)`**. Not a
+  **Carried as `k_stats::unlogged_but_escalations("F101", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
   `topo` `solid_contain::near_rows`:
   `a_body_of_several_solids_asks_those_a_ray_reaches` and

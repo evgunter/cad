@@ -67,6 +67,8 @@ mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 mod a_drilled_rod_read_back_shells;
 #[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
 mod a_far_plane_or_axis_is_held_in_the_box;
+#[path = "a_folded_printed_edge_reads_back.rs"]
+mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
@@ -237,6 +239,8 @@ mod review_probes;
 mod review_probes_m7_3;
 #[path = "review_r1_tier_gate_probes.rs"]
 mod review_r1_tier_gate_probes;
+#[path = "rods_of_nearly_one_radius_read_back.rs"]
+mod rods_of_nearly_one_radius_read_back;
 #[path = "roundtrip.rs"]
 mod roundtrip;
 #[path = "rw2_probes.rs"]
