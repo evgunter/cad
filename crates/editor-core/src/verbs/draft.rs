@@ -77,13 +77,13 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
             wall,
             neighbour,
             kind,
-            round,
+            leave_out,
             why,
         } => E::NeighbourUnserved {
             wall,
             neighbour,
             kind,
-            round,
+            leave_out,
             why,
         },
         // Either sign refuses: the end farther from zero.

@@ -323,9 +323,46 @@ impl DraftQuestion {
 /// wall is drafted while it meets only flat ones.
 const WALL_FIRST: &str = "draft the wall first, and make the curved face afterwards";
 
-/// The way through where a cone meets a face in a curve no edge is made
-/// of: a cylinder that holds meets a turned plane in an ellipse.
-const ROUND_OUT: &str = "leave the round wall out";
+/// The way through where a pair's clearance was not settled. A smaller angle
+/// settles it no sooner. How the part is turned in space can, since the
+/// clearance is read in boxes along the coordinate axes.
+const SETTLED_ELSEWHERE: &str = "use another angle, or draft the part with the pull along a \
+     coordinate axis and turn it into place afterwards";
+
+/// **What of the selection goes for a wall to be drafted another way**
+/// ([`DraftError::NeighbourUnserved`]), so that the refusal offers what
+/// works.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaveOut {
+    /// Nothing: a flat wall drafts while it meets only flat faces, and the
+    /// curved one is made afterwards.
+    Nothing,
+    /// The round wall, which holds as a cylinder: a turned plane cuts that in
+    /// an ellipse.
+    Wall,
+    /// The round wall and more of the selected walls: those that run smoothly
+    /// on from it, which cannot turn without it, and the round ones that
+    /// cross one of these along the pull, which would meet it in no closed
+    /// curve.
+    WithOthers,
+    /// Every selected wall: those are all that was selected.
+    All,
+}
+
+impl LeaveOut {
+    /// The refusal's ending.
+    const fn ending(self) -> &'static str {
+        match self {
+            Self::Nothing => "Recourse: draft the wall first, and make the curved face afterwards",
+            Self::Wall => "Recourse: leave the round wall out",
+            Self::WithOthers => {
+                "Recourse: leave out the round wall, every wall that runs smoothly on from it, and \
+                 every other round wall that crosses one of those along the pull"
+            }
+            Self::All => NOT_YET_ENDING,
+        }
+    }
+}
 
 /// Why the edge or a corner between a drafted wall and a curved face is
 /// one the draft does not build ([`DraftError::NeighbourUnserved`]).
@@ -440,8 +477,8 @@ pub enum DraftError<T: Real> {
         neighbour: FaceKey,
         /// That face's kind.
         kind: geom::SurfaceKind,
-        /// Whether the wall is a round one, turned into a cone.
-        round: bool,
+        /// What of the selection has to go for the rest to draft.
+        leave_out: LeaveOut,
         /// What stops it.
         why: NeighbourLimit,
     },
@@ -727,7 +764,7 @@ impl<T: Real> DraftError<T> {
                 wall,
                 neighbour,
                 kind,
-                round,
+                leave_out,
                 why,
             } => {
                 f.write_str("at the draft angle ")?;
@@ -754,12 +791,11 @@ impl<T: Real> DraftError<T> {
                     }
                     NeighbourLimit::Method(what) => f.write_str(what)?,
                 }
-                let recourse = match why {
-                    NeighbourLimit::Scalar(_) => "draft the body at f64",
-                    _ if *round => ROUND_OUT,
-                    _ => WALL_FIRST,
+                let ending = match why {
+                    NeighbourLimit::Scalar(_) => "Recourse: draft the body at f64",
+                    _ => leave_out.ending(),
                 };
-                write!(f, ". Recourse: {recourse}")
+                write!(f, ". {ending}")
             }
             Self::Angle { angle } => write!(
                 f,
@@ -923,7 +959,7 @@ impl<T: Real> DraftError<T> {
                     f,
                     " at the draft angle could not be certified: {}. {}",
                     crate::shell::embedding_refusal_said(refusal),
-                    crate::shell::embedding_refusal_ending(refusal, Q::Interference.lever())
+                    crate::shell::embedding_refusal_ending(refusal, SETTLED_ELSEWHERE)
                 )
             }
             Self::BoundaryUnread { face, why } => {
@@ -1179,6 +1215,14 @@ impl<T: Real> Taper<T> {
         }
     }
 
+    /// The cone's apex, on the axis where the radius comes to nothing, and how
+    /// far that is from the neutral plane. No number at an angle of zero.
+    fn apex(&self) -> (Point3<T>, T) {
+        let (sin, cos) = self.sin_cos;
+        let run = self.radius * cos / sin;
+        (self.foot + self.pull * (self.side * run), run.abs())
+    }
+
     /// How far `x` stands outside the cylinder, and outside the cone.
     fn stands_off(&self, x: Point3<T>) -> [T; 2] {
         let from = x - self.foot;
@@ -1217,7 +1261,7 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
 
     // ---- Decide: the walls, their neighbours and their new planes. ----
     let groups = selection(body, selected)?;
-    neighbours_crossed(body, selected, draft.pull, band)?;
+    neighbours_crossed(body, selected, &draft, band)?;
     let walls = groups
         .into_iter()
         .map(|faces| {
@@ -1296,8 +1340,8 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
 /// drafted clone, which have the same cells. What the gate alone asks of a
 /// curved face is named with the wall that moved there: a loop of it that
 /// the wall passed, a pole or an apex that it uncovered, or a corner that it
-/// moved past a pole or a seam, so that the loop's chart images part. Anything else is
-/// as the gate made it.
+/// moved past a pole or a seam, so that the loop's chart images part. Anything
+/// else is as the gate made it.
 fn not_finished<T: Decide>(
     body: &Body<T>,
     plan: &Plan<T>,
@@ -1312,13 +1356,8 @@ fn not_finished<T: Decide>(
             V::ChartSingularityNotAVertex { face, point, .. } => {
                 let surface = body.proven_face(face).expect_described();
                 let wall = plan.uncovering(body, face, surface, point, band)?;
-                Some(DraftError::NeighbourUnserved {
-                    wall,
-                    neighbour: face,
-                    kind: surface.kind(),
-                    round: plan.wall_of(wall).is_some_and(Wall::is_round),
-                    why: NeighbourLimit::Uncovered,
-                })
+                let why = NeighbourLimit::Uncovered;
+                Some(unserved_beside(body, &plan.walls, [wall, face], why))
             }
             V::CycleOffFaceSide { face, at, .. } if !is_flat(body, face) => {
                 let mut across = body.faces_of_vertex_linked(at).into_iter();
@@ -1341,13 +1380,8 @@ fn not_finished<T: Decide>(
                     (crate::edge_faces(body, edge).into_iter()).find(|&f| !is_flat(body, f))?;
                 let wall = wall_moving(body, &plan.walls, Cell::Edge(edge))
                     .or_else(|| wall_moving(body, &plan.walls, Cell::Face(neighbour)))?;
-                Some(DraftError::NeighbourUnserved {
-                    wall,
-                    neighbour,
-                    kind: body.proven_face(neighbour).expect_described().kind(),
-                    round: plan.wall_of(wall).is_some_and(Wall::is_round),
-                    why: NeighbourLimit::AcrossSeam,
-                })
+                let why = NeighbourLimit::AcrossSeam;
+                Some(unserved_beside(body, &plan.walls, [wall, neighbour], why))
             }
             _ => None,
         });
@@ -1384,9 +1418,74 @@ fn walls_moving<T: Real>(body: &Body<T>, walls: &[Wall<T>], cell: Cell) -> Vec<F
     moving
 }
 
+/// The refusal of `wall` beside `neighbour`, with what of the selection has
+/// to go for the rest to draft.
+fn unserved_beside<T: Real>(
+    body: &Body<T>,
+    walls: &[Wall<T>],
+    [wall, neighbour]: [FaceKey; 2],
+    why: NeighbourLimit,
+) -> DraftError<T> {
+    let at = walls.iter().position(|w| w.faces.contains(&wall));
+    let leave_out = match at {
+        Some(at) if walls[at].is_round() => {
+            let going = going_with(body, walls, at);
+            match going.len() {
+                all if all == walls.len() => LeaveOut::All,
+                1 => LeaveOut::Wall,
+                _ => LeaveOut::WithOthers,
+            }
+        }
+        _ => LeaveOut::Nothing,
+    };
+    DraftError::NeighbourUnserved {
+        wall,
+        neighbour,
+        kind: body.proven_face(neighbour).expect_described().kind(),
+        leave_out,
+        why,
+    }
+}
+
+/// The walls that go with `first` where it is left out, itself among them, by
+/// their places in `walls`: along a smooth edge any wall, and along a straight
+/// one that is no smooth edge a round wall, whose cone would meet the wall that
+/// holds in no closed curve.
+fn going_with<T: Real>(body: &Body<T>, walls: &[Wall<T>], first: usize) -> Vec<usize> {
+    let place = |face: FaceKey| walls.iter().position(|w| w.faces.contains(&face));
+    let joined: Vec<([usize; 2], bool)> = body
+        .edge_views()
+        .filter_map(|edge| {
+            let curve = curve_of(edge);
+            let crosses = matches!(
+                curve.description(),
+                geom_brep::EdgeDescription::Intersection { .. }
+            );
+            if crosses && curve.carrier().kind() != geom::CurveKind::Line {
+                return None;
+            }
+            let [a, b] = crate::edge_faces(body, edge.key());
+            Some(([place(a)?, place(b)?], !crosses))
+        })
+        .collect();
+    let mut going = vec![first];
+    let mut next = 0;
+    while let Some(&at) = going.get(next) {
+        next += 1;
+        for &([a, b], smooth) in &joined {
+            for (from, to) in [(a, b), (b, a)] {
+                if from == at && (smooth || walls[to].is_round()) && !going.contains(&to) {
+                    going.push(to);
+                }
+            }
+        }
+    }
+    going
+}
+
 /// The selected faces grouped into walls: one surface, one outward side.
-/// Every face named is live, named once and a plane or a cylinder, and none on the same
-/// surface that touches one was left out.
+/// Every face named is live, named once and a plane or a cylinder, and none on
+/// the same surface that touches one was left out.
 fn selection<T: Decide>(
     body: &Body<T>,
     selected: &[FaceKey],
@@ -1444,7 +1543,7 @@ fn selection<T: Decide>(
 fn neighbours_crossed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     selected: &[FaceKey],
-    pull: UnitVec3<T>,
+    draft: &Draft<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
     use geom_brep::EdgeDescription as D;
@@ -1497,14 +1596,7 @@ fn neighbours_crossed<T: geom_brep::ScalarLanes>(
             // Whether drafting that face too is a way through.
             let can_turn = if let Some((frame, _)) = barrel(curved) {
                 let arm = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
-                let lean = frame.axis().cross(pull.get()).norm();
-                let leans = decide(DraftRead::RoundAlongPull, Margin::levered(lean, arm), band);
-                let leans = leans.map_err(|source| DraftError::Undecided {
-                    wall: Some(neighbour),
-                    question: DraftQuestion::Upright,
-                    source: source.erased(),
-                })?;
-                leans == Sign::Zero
+                leaning(neighbour, frame.axis(), draft, arm, band)?.is_none()
             } else {
                 curved.kind() == geom::SurfaceKind::Plane
             };
@@ -1596,31 +1688,14 @@ fn turned<T: geom_brep::ScalarLanes>(
     };
 
     // ---- The pivot line crosses the wall. ----
-    let covered = |&face: &FaceKey| {
-        // cover-reader: two-sided — the wall's height range over the neutral plane, off its faces' covers: on a face bounded by lines and conics the cover's range is the face's own, and past a spline edge it may be wider, which serves a pivot line beside the wall and builds the same plane
-        crate::cover::face_cover(body, face, band).unwrap_or_else(|_| {
-            unreachable!("{face:?} is a plane face at rest, so its boundary covers it")
-        })
-    };
-    let cover = faces
-        .iter()
-        .map(covered)
-        .reduce(geom::cover::Cover::hull)
-        .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"));
+    let cover = wall_cover(body, &faces, band);
     let (low, high) = cover.range_along(o, m);
     match decide(DraftRead::WallRise, Margin::of(high - low), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(DraftError::ParallelToNeutral { wall }),
         Err(source) => return Err(undecided(DraftQuestion::Pivot)(source.erased())),
     }
-    for past in [low, -high] {
-        // question-mark: not-a-search — both sides of the plane are needed, and a refusal is the wall's
-        let side = decide(DraftRead::PivotGap, Margin::of(past), band)
-            .map_err(|source| undecided(DraftQuestion::Pivot)(source.erased()))?;
-        if side == Sign::Positive {
-            return Err(DraftError::PivotMissesWall { wall, gap: past });
-        }
-    }
+    neutral_crosses(wall, [low, high], band)?;
 
     // ---- The pivot line, and how far the wall reaches from it. ----
     let (t, slope) = n.cross(m).direction_and_length();
@@ -1642,16 +1717,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     };
 
     // ---- The angle is one a wall can have. ----
-    let angle = draft.angle.get();
-    if !geom_core::is_finite_length(angle)
-        || !wall_clears(
-            DraftRead::AngleRange,
-            T::pi() / T::integer(2) - angle.abs(),
-            DraftQuestion::Angle,
-        )?
-    {
-        return Err(DraftError::Angle { angle });
-    }
+    angle_below_right(wall, draft, arm, band)?;
 
     // ---- The wall can lean that far about that line. ----
     let along = p.dot(t);
@@ -1708,6 +1774,102 @@ fn turned<T: geom_brep::ScalarLanes>(
     })
 }
 
+/// The hull of a wall's faces' covers.
+fn wall_cover<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    band: Band,
+) -> geom::cover::Cover<T> {
+    let covered = |&face: &FaceKey| {
+        // cover-reader: two-sided — the wall's height range over the neutral plane and how far it reaches, off its faces' covers: on a face bounded by lines and conics the cover's range is the face's own, and past a spline edge it may be wider, which serves a neutral plane beside the wall and builds the same plane or the same cone, levers the leans by a longer arm, and holds a cone's radius farther out than the wall goes, which refuses more
+        crate::cover::face_cover(body, face, band).unwrap_or_else(|_| {
+            unreachable!("{face:?} is a wall at rest, so its boundary covers it")
+        })
+    };
+    (faces.iter().map(covered))
+        .reduce(geom::cover::Cover::hull)
+        .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"))
+}
+
+/// **The neutral plane crosses `wall`**, whose heights over it, along its own
+/// normal, run from `low` to `high`.
+fn neutral_crosses<T: Decide>(
+    wall: FaceKey,
+    [low, high]: [T; 2],
+    band: Band,
+) -> Result<(), DraftError<T>> {
+    for past in [low, -high] {
+        // question-mark: not-a-search — both sides of the plane are needed, and a refusal is the wall's
+        let side = decide(DraftRead::PivotGap, Margin::of(past), band).map_err(|source| {
+            DraftError::Undecided {
+                wall: Some(wall),
+                question: DraftQuestion::Pivot,
+                source: source.erased(),
+            }
+        })?;
+        if side == Sign::Positive {
+            return Err(DraftError::PivotMissesWall { wall, gap: past });
+        }
+    }
+    Ok(())
+}
+
+/// **The angle is below a right angle**, by more than `wall`'s far end, at
+/// `arm` from where it turns, shows.
+fn angle_below_right<T: Decide>(
+    wall: FaceKey,
+    draft: &Draft<T>,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<(), DraftError<T>> {
+    let angle = draft.angle.get();
+    let short = T::pi() / T::integer(2) - angle.abs();
+    if geom_core::is_finite_length(angle) {
+        let below = decide(DraftRead::AngleRange, Margin::levered(short, arm), band);
+        let below = below.map_err(|source| DraftError::Undecided {
+            wall: Some(wall),
+            question: DraftQuestion::Angle,
+            source: source.erased(),
+        })?;
+        if below == Sign::Positive {
+            return Ok(());
+        }
+    }
+    Err(DraftError::Angle { angle })
+}
+
+/// **What of a round wall's pose gives it no cone**, if anything: its `axis`
+/// leaves the pull, or the neutral plane's normal, by a length over `arm`.
+fn leaning<T: Decide>(
+    wall: FaceKey,
+    axis: Vec3<T>,
+    draft: &Draft<T>,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<Option<RoundLean>, DraftError<T>> {
+    for (read, dir, lean) in [
+        (DraftRead::RoundAlongPull, draft.pull, RoundLean::Axis),
+        (
+            DraftRead::RoundAcrossNeutral,
+            draft.neutral.normal,
+            RoundLean::Neutral,
+        ),
+    ] {
+        let sine = axis.cross(dir.get()).norm();
+        let leans = decide(read, Margin::levered(sine, arm), band).map_err(|source| {
+            DraftError::Undecided {
+                wall: Some(wall),
+                question: DraftQuestion::Upright,
+                source: source.erased(),
+            }
+        })?;
+        if leans != Sign::Zero {
+            return Ok(Some(lean));
+        }
+    }
+    Ok(None)
+}
+
 /// A cylinder's frame and radius.
 fn barrel<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<(geom::Frame<T>, T)> {
     match surface {
@@ -1752,59 +1914,36 @@ fn tapered<T: geom_brep::ScalarLanes>(
         }
     };
 
-    // ---- The neutral plane crosses the wall. ----
-    let covered = |&face: &FaceKey| {
-        // cover-reader: refuses — how far the wall reaches along the pull on each side of the neutral plane, off its faces' covers: a wider range levers the leans by a longer arm and holds the radius farther out than the wall goes, so it only refuses more; and it serves a neutral plane beside the wall, whose cone is the same
-        crate::cover::face_cover(body, face, band).unwrap_or_else(|_| {
-            unreachable!("{face:?} is a cylinder face at rest, so its boundary covers it")
-        })
-    };
-    let cover = faces
-        .iter()
-        .map(covered)
-        .reduce(geom::cover::Cover::hull)
-        .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"));
-    let (low, high) = cover.range_along(o, p);
-    for past in [low, -high] {
-        // question-mark: not-a-search — both sides of the plane are needed, and a refusal is the wall's
-        let side = decide(DraftRead::PivotGap, Margin::of(past), band)
-            .map_err(undecided(DraftQuestion::Pivot))?;
-        if side == Sign::Positive {
-            return Err(DraftError::PivotMissesWall { wall, gap: past });
-        }
-    }
-    let farthest = low.abs().max(high.abs());
-    let foot = frame.origin() + p * ((o - frame.origin()).dot(m) / p.dot(m));
-    // As far as the wall reaches from the axis's foot, along it and across.
+    // ---- The wall runs along the pull and square to the neutral plane. ----
+    // Asked first, and of the wall's own length, since the heights and the
+    // foot below are the wall's where it does.
+    let cover = wall_cover(body, &faces, band);
     let (u, v) = (frame.u_ref(), frame.axis().cross(frame.u_ref()));
-    let arm = [-p, u, -u, v, -v].into_iter().fold(
-        geom_brep::extent::cover_run_from(&cover, foot, p),
-        |arm, dir| arm.max(geom_brep::extent::cover_run_from(&cover, foot, dir)),
-    );
+    let reach_from = |at: Point3<T>| {
+        // Along the axis and across it.
+        let first = geom_brep::extent::cover_run_from(&cover, at, frame.axis());
+        ([-frame.axis(), u, -u, v, -v].into_iter())
+            .map(|dir| geom_brep::extent::cover_run_from(&cover, at, dir))
+            .fold(first, |arm, run| arm.max(run))
+    };
+    let own = reach_from(point_at(body, vertices_of(body, wall)[0]));
+    if let Some(lean) = leaning(wall, frame.axis(), draft, own, band)? {
+        return Err(DraftError::RoundLeans { wall, lean });
+    }
+
+    // ---- The neutral plane crosses the wall. ----
+    let (low, high) = cover.range_along(o, m);
+    neutral_crosses(wall, [low, high], band)?;
+    // The pull runs the normal's way or against it.
+    let way = p.dot(m);
+    let (low, high) = (low * way, high * way);
+    let farthest = low.abs().max(high.abs());
+    let foot = frame.origin() + p * ((o - frame.origin()).dot(m) / way);
+    let arm = reach_from(foot);
 
     // ---- The angle is one a wall can have. ----
     let angle = draft.angle.get();
-    let short = T::pi() / T::integer(2) - angle.abs();
-    if !geom_core::is_finite_length(angle)
-        || decide(DraftRead::AngleRange, Margin::levered(short, arm), band)
-            .map_err(undecided(DraftQuestion::Angle))?
-            != Sign::Positive
-    {
-        return Err(DraftError::Angle { angle });
-    }
-
-    // ---- The wall runs along the pull and square to the neutral plane. ----
-    for (read, dir, lean) in [
-        (DraftRead::RoundAlongPull, p, RoundLean::Axis),
-        (DraftRead::RoundAcrossNeutral, m, RoundLean::Neutral),
-    ] {
-        let sine = frame.axis().cross(dir).norm();
-        let leans = decide(read, Margin::levered(sine, arm), band)
-            .map_err(undecided(DraftQuestion::Upright))?;
-        if leans != Sign::Zero {
-            return Err(DraftError::RoundLeans { wall, lean });
-        }
-    }
+    angle_below_right(wall, draft, arm, band)?;
 
     // ---- Its cone, and that it keeps a radius. ----
     let (sin, cos) = draft.angle.sin_cos();
@@ -1823,10 +1962,8 @@ fn tapered<T: geom_brep::ScalarLanes>(
                 .map_err(undecided(DraftQuestion::Radius))?
                 != Sign::Positive
             {
-                return Err(DraftError::RunsOut {
-                    wall,
-                    height: radius / tan.abs(),
-                });
+                let height = radius / tan.abs();
+                return Err(DraftError::RunsOut { wall, height });
             }
         }
         // The cone opens away from its apex, over the wall, so the chart's
@@ -1919,8 +2056,9 @@ impl<T: Real> Plan<T> {
 }
 
 impl<T: Decide> Plan<T> {
-    /// **The refusal of two edges of `face`'s boundary that meet.** The faces that meet there are the ones across them from
-    /// `face`, or `face` and the one across where that is one and the same.
+    /// **The refusal of two edges of `face`'s boundary that meet.** The faces
+    /// that meet there are the ones across them from `face`, or `face` and the
+    /// one across where that is one and the same.
     /// Where a cell is a seam of `face`, or between two faces on its
     /// surface, nothing is across it: the wall's edge runs over the seam.
     fn contact(&self, staged: &Body<T>, face: FaceKey, [a, b]: [EdgeKey; 2]) -> DraftError<T> {
@@ -1931,13 +2069,8 @@ impl<T: Decide> Plan<T> {
             if let Some(wall) = wall_moving(staged, &self.walls, running)
                 .or_else(|| wall_moving(staged, &self.walls, Cell::Face(face)))
             {
-                return DraftError::NeighbourUnserved {
-                    wall,
-                    neighbour: face,
-                    kind: staged.proven_face(face).expect_described().kind(),
-                    round: self.wall_of(wall).is_some_and(Wall::is_round),
-                    why: NeighbourLimit::AcrossSeam,
-                };
+                let why = NeighbourLimit::AcrossSeam;
+                return unserved_beside(staged, &self.walls, [wall, face], why);
             }
         }
         let across = |cell: Cell| {
@@ -2538,6 +2671,9 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
     }
 
     fn passed(&self, edge: EdgeKey) -> DraftError<T> {
+        if let Some(run_out) = self.runs_out(Cell::Edge(edge)) {
+            return run_out;
+        }
         let (wall, neighbour) = passed_at(self.body, self.walls, edge);
         DraftError::SweptPast {
             wall,
@@ -2599,23 +2735,81 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
 
     fn unserved(&self, at: Cell, why: NeighbourLimit) -> DraftError<T> {
         let (wall, neighbour) = self.named_at(at);
-        let kind = (self.body.proven_face(neighbour)).expect_described().kind();
-        DraftError::NeighbourUnserved {
-            wall,
-            neighbour,
-            kind,
-            round: self.wall_of(wall).is_some_and(Wall::is_round),
-            why,
-        }
+        unserved_beside(self.body, self.walls, [wall, neighbour], why)
+    }
+
+    /// **A round wall at `cell` whose radius comes to nothing before it ends**
+    /// on a dome or a point about its own axis: its cone's apex is short of the
+    /// end's tip. The wall's heights before the draft stop at the rim, so they
+    /// do not say.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, refusal: the corner is refused already, and this says why"
+    )]
+    fn runs_out(&self, cell: Cell) -> Option<DraftError<T>> {
+        let near = |length: T| {
+            geom_core::k_stats::unlogged("F75", || {
+                decide(DraftRead::FeatureSide, Margin::of(length), self.band)
+            })
+            .ok()
+        };
+        let around: Vec<FaceKey> = match cell {
+            Cell::Edge(edge) => {
+                let (from, to) = crate::query::edge_ends(self.body, edge);
+                ([from, to].into_iter())
+                    .flat_map(|v| self.body.faces_of_vertex_linked(v))
+                    .collect()
+            }
+            cell => faces_at(self.body, cell),
+        };
+        around.iter().find_map(|&wall| {
+            let Turn::Round(taper) = &self.wall_of(wall)?.turn else {
+                return None;
+            };
+            let (apex, height) = taper.apex();
+            let on = (apex - taper.foot).normalize();
+            let short = |&end: &FaceKey| {
+                let sense = proven(&self.body.faces, end, EntityId::Face).sense;
+                let tip = match self.body.proven_face(end).expect_described() {
+                    geom::Surface::Sphere { frame, radius } => {
+                        let out = if sense.same_sense() { on } else { -on };
+                        frame.origin() + out * radius.get()
+                    }
+                    geom::Surface::Cone { frame, .. } => frame.origin(),
+                    _ => return false,
+                };
+                let from = tip - taper.foot;
+                let along = from.dot(on);
+                self.wall_of(end).is_none()
+                    && near((from - on * along).norm()) == Some(Sign::Zero)
+                    && near(along - (apex - taper.foot).dot(on)) == Some(Sign::Positive)
+            };
+            around
+                .iter()
+                .any(short)
+                .then_some(DraftError::RunsOut { wall, height })
+        })
     }
 
     /// A derivation's refusal at `cell`, as the draft's: which wall, beside
-    /// which curved face. A refusal of an edge at the cell is that edge's.
+    /// which face, a flat one of a round wall's. A refusal of an edge at the
+    /// cell is that edge's.
     fn refusal(&self, cell: Cell, error: ReplaceFaceError<T>) -> DraftError<T> {
         use crate::offset_derive::{CornerVerdict as V, SectionVerdict as S};
         use NeighbourLimit as L;
         use ReplaceFaceError as E;
         let cell = refused_edge(&error).map_or(cell, Cell::Edge);
+        let undecided_already = matches!(
+            &error,
+            E::Escalated { .. }
+                | E::CornerSection {
+                    verdict: V::Undecided { .. } | V::Fault { .. },
+                    ..
+                }
+        );
+        if !undecided_already && let Some(run_out) = self.runs_out(cell) {
+            return run_out;
+        }
         let (wall, neighbour) = self.named_at(cell);
         let leaves = DraftError::LeavesNeighbour {
             wall,
@@ -2820,7 +3014,8 @@ fn untouched_records<T: Real>(
 /// ([`crate::shell::walls_cross`]), which is right for faces whose edges
 /// cross neither each other ([`loops_stand_apart`]) nor themselves. A planar
 /// face and a curved one, or two curved ones, are clear where the walls moved
-/// nothing near what the two have in common ([`stood_apart`]), or where their
+/// nothing near what the two have in common ([`stood_apart`]), where the two
+/// can meet in the edges they share alone ([`meet_in_their_edges`]), or where their
 /// loci are proved apart ([`crate::census::faces_apart`]), and are otherwise
 /// asked of the clearance engine.
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: asks the clearance verdict door of
@@ -2870,10 +3065,11 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
             {
                 continue;
             }
-            // Either shows the pair clear. What the walls swept is one conic's
+            // Any one shows the pair clear. What the walls swept is one conic's
             // reading, and the loci are read over every loop of both faces, so
             // a plate would be read whole for each of its holes.
-            if stood_apart(staged, plan, [face, beside], band)
+            if meet_in_their_edges(staged, [face, beside])
+                || stood_apart(staged, plan, [face, beside], band)
                 || crate::census::faces_apart((staged, face), (staged, beside), &[], pad, band)
             {
                 continue;
@@ -2907,6 +3103,74 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
         }
     }
     Ok(())
+}
+
+/// A round face between two of its rulings: a cylinder's or a cone's, whose
+/// outer loop is a ruling, an arc of a closed conic, a ruling and another.
+struct Patch {
+    rulings: [EdgeKey; 2],
+    arcs: [EdgeKey; 2],
+}
+
+/// `face` as a [`Patch`], where it is one. A line on a cylinder or a cone is
+/// a ruling of it.
+fn patch_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Patch> {
+    use geom::{CurveKind as C, SurfaceKind as K};
+    let view = body.proven_face(face);
+    if !matches!(view.expect_described().kind(), K::Cylinder | K::Cone) {
+        return None;
+    }
+    let edges: Vec<EdgeKey> = (body.loop_halves(view.outer().0)?.into_iter())
+        .map(|half| proven(&body.half_edges, half, EntityId::HalfEdge).edge)
+        .collect();
+    let &[a, b, c, d] = edges.as_slice() else {
+        return None;
+    };
+    let kind = |edge| Some(body.proven_edge(edge).certified()?.carrier().kind());
+    let is_line = |edge| kind(edge) == Some(C::Line);
+    let is_arc = |edge| matches!(kind(edge), Some(C::Circle | C::Ellipse));
+    if [a, c].into_iter().all(is_line) && [b, d].into_iter().all(is_arc) {
+        Some(Patch {
+            rulings: [a, c],
+            arcs: [b, d],
+        })
+    } else if [b, d].into_iter().all(is_line) && [a, c].into_iter().all(is_arc) {
+        Some(Patch {
+            rulings: [b, d],
+            arcs: [a, c],
+        })
+    } else {
+        None
+    }
+}
+
+/// **Whether two faces can meet nowhere but in edges they share**, by what
+/// bounds a round one ([`Patch`]) and no number at all.
+///
+/// A plane that cuts a cylinder or a cone in a closed conic crosses each
+/// ruling once, and meets the surface in that conic alone. So an arc of one
+/// runs one way round, and a patch between two rulings holds points of the
+/// rulings between them only. Two pairs follow:
+///
+/// - **a flat face and a patch that share one of its arcs** meet inside that
+///   arc's conic, and of the conic the patch's rulings hold the arc alone;
+/// - **two patches of one surface that share both rulings**, as a bar's two
+///   halves do, are each on the other side of them.
+fn meet_in_their_edges<T: Real>(staged: &Body<T>, [a, b]: [FaceKey; 2]) -> bool {
+    let beside = |edges: [EdgeKey; 2], face| {
+        edges.map(|edge| crate::edge_faces(staged, edge).contains(&face))
+    };
+    match (patch_of(staged, a), patch_of(staged, b)) {
+        (Some(patch), Some(_)) => {
+            let [one, other] = [a, b].map(|f| proven(&staged.faces, f, EntityId::Face));
+            one.surface == other.surface
+                && one.sense == other.sense
+                && beside(patch.rulings, b) == [true; 2]
+        }
+        (Some(patch), None) if is_flat(staged, b) => beside(patch.arcs, b).contains(&true),
+        (None, Some(patch)) if is_flat(staged, a) => beside(patch.arcs, a).contains(&true),
+        _ => false,
+    }
 }
 
 /// **Whether two faces that both hold meet only as they met**, by what the
@@ -3111,10 +3375,11 @@ impl<T: Decide> Wall<T> {
 
 impl<T: geom_brep::ScalarLanes> Wall<T> {
     /// The face of this wall that turned over `x`, a point that did not
-    /// move: `x` is between the wall's two planes, and the wall's face,
+    /// move: `x` is between the wall's two surfaces, and a flat wall's face,
     /// before or after, holds the point of its own plane as far along the
     /// pivot line and as far from it as `x` is. Asked of the face, since
-    /// the plane run on passes what the face does not.
+    /// the plane run on passes what the face does not. Of a round wall that is
+    /// not asked, and the answer is open.
     ///
     /// # Errors
     ///

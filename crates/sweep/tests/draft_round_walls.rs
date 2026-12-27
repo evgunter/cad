@@ -16,10 +16,11 @@ use geom_core::{Interval, Point2, Point3, Vec3};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{extruded, revolved_about_y_at, sketch_from_axes};
 use topo::{
-    Body, Draft, DraftError, DraftQuestion, FaceKey, NeighbourLimit, NeutralPlane, RoundLean,
-    draft_faces,
+    Body, Draft, DraftError, DraftQuestion, FaceKey, LeaveOut, NeighbourLimit, NeutralPlane,
+    RoundLean, draft_faces,
 };
 
+use super::draft_curved_neighbours::{bar, with};
 use super::draft_plane_walls::{
     DEG, Done, Lane, TWO, at_rest, block, from_level, keys, less, normal_of, tol,
 };
@@ -476,17 +477,25 @@ fn a_bar_meets_a_flare_only_at_f64() {
     );
 }
 
-/// A bar with a shallow dome on its end, 0.2 high, of a ball of radius
-/// 0.725 about its axis.
-fn domed<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
-    let (r, t) = (0.5_f64, TWO.tan());
-    let (ball, centre) = (0.725_f64, 0.475_f64);
+/// A bar of radius `r` and height `h` with a dome on its end, `rise` high at
+/// its middle, of a ball about the bar's axis.
+fn domed<T: Lane>([r, h, rise]: [f64; 3]) -> (Body<T>, Vec<FaceKey>) {
+    let ball = (r * r + rise * rise) / (2.0 * rise);
     let body = turned::<T>(&[
         (0.0, 0.0, 0.0),
         (r, 0.0, 0.0),
-        (r, 1.0, ((r / ball).asin() / 4.0).tan()),
-        (0.0, 1.2, 0.0),
+        (r, h, ((r / ball).asin() / 4.0).tan()),
+        (0.0, h + rise, 0.0),
     ]);
+    let bar = of_kind(&body, geom::SurfaceKind::Cylinder);
+    (body, bar)
+}
+
+/// The volume of [`domed`]'s bar drafted by `angle` from its foot.
+fn domed_volume([r, h, rise]: [f64; 3], angle: f64) -> f64 {
+    let t = angle.tan();
+    let ball = (r * r + rise * rise) / (2.0 * rise);
+    let centre = h + rise - ball;
     // (r − z·t)² + (z − centre)² = ball², the upper root.
     let (a, b, c) = (
         1.0 + t * t,
@@ -494,33 +503,141 @@ fn domed<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
         r * r + centre * centre - ball * ball,
     );
     let meet = (-b + (b * b - 4.0 * a * c).sqrt()) / (2.0 * a);
-    let want = over((0.0, meet), |z| PI * (r - z * t).powi(2))
-        + over((meet, 1.2), |z| PI * (ball * ball - (z - centre).powi(2)));
-    let bar = of_kind(&body, geom::SurfaceKind::Cylinder);
-    (body, bar, want)
+    over((0.0, meet), |z| PI * (r - z * t).powi(2))
+        + over((meet, h + rise), |z| {
+            PI * (ball * ball - (z - centre).powi(2))
+        })
+}
+
+/// Shallow domes and steep ones: on a steep one the corner moves far along
+/// the ball's seam, and a Newton from the old corner steps past the crossing.
+fn a_bar_meets_a_dome<T: Lane>() {
+    for (size, angles) in [
+        ([0.5, 1.0, 0.2], &[2.0, 15.0, -20.0][..]),
+        ([0.5, 3.0, 0.4], &[2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0]),
+        ([1.0, 2.0, 0.618], &[-2.0, 12.0, 15.0]),
+    ] {
+        for deg in angles {
+            let (body, bar) = domed::<T>(size);
+            let angle = deg * DEG;
+            drafts_to(body, &bar, 0.0, angle, domed_volume(size, angle));
+        }
+    }
 }
 
 #[test]
 fn a_bar_meets_a_dome_that_holds() {
-    let (body, bar, want) = domed::<f64>();
-    drafts_to(body, &bar, 0.0, TWO, want);
+    a_bar_meets_a_dome::<f64>();
 }
 
-/// At the interval scalar the corner on the ball's seam is read too wide to
-/// decide, except that it may be served where the band is wide
-/// (`work/newverbs/a-drafted-bars-corner-on-a-ball-is-undecided-at-interval.md`).
 #[test]
-fn a_bar_meets_a_dome_or_is_undecided_at_interval() {
-    let (body, bar, want) = domed::<Interval>();
-    let operand = at_rest(body.clone());
-    match draft_faces(&operand, &bar, from_level(0.0, TWO), tol()) {
-        Ok(_) => drop(drafts_to(body, &bar, 0.0, TWO, want)),
-        Err(DraftError::Undecided {
-            question: DraftQuestion::Crosses,
-            ..
-        }) => {}
-        Err(other) => panic!("{other}"),
+fn a_bar_meets_a_dome_that_holds_at_interval() {
+    a_bar_meets_a_dome::<Interval>();
+}
+
+/// A cone whose apex is over the rim and under the dome's top ends before the
+/// dome does. The refusal says so, and names the bar.
+#[test]
+fn a_bar_that_runs_out_under_its_dome_says_where() {
+    let (body, bar) = domed::<f64>([0.5, 3.0, 0.4]);
+    let body = at_rest(body);
+    for tip in [3.05, 3.2, 3.35] {
+        let (error, said) = refused(&body, &bar, from_level(0.0, (0.5_f64 / tip).atan()));
+        let DraftError::RunsOut { wall, height } = error else {
+            panic!("{tip}: {said}")
+        };
+        assert!(bar.contains(&wall) && (height - tip).abs() < 1e-9, "{said}");
     }
+}
+
+/// The same under a point: a cone that holds, its tip at 1.5.
+#[test]
+fn a_bar_that_runs_out_under_a_point_says_where() {
+    let body = at_rest(turned::<f64>(&[
+        (0.0, 0.0, 0.0),
+        (0.5, 0.0, 0.0),
+        (0.5, 1.0, 0.0),
+        (0.0, 1.5, 0.0),
+    ]));
+    let bar = of_kind(&body, geom::SurfaceKind::Cylinder);
+    let (error, said) = refused(&body, &bar, from_level(0.0, (0.5_f64 / 1.25).atan()));
+    assert!(
+        matches!(error, DraftError::RunsOut { wall, height }
+            if bar.contains(&wall) && (height - 1.25).abs() < 1e-9),
+        "{said}"
+    );
+}
+
+/// The volume of a `4 × 3` block with upright edges of radius `r`, drafted
+/// all round by `angle` from its foot, under the top `z = h + lean·x`. The
+/// sharp block is a section at each height, in pieces that `over` sums
+/// exactly. What each round takes off it is a cone to the round's own apex:
+/// at a radius `ρ` of it, all of a square of side `ρ` but a quarter disc.
+fn under_a_leaning_top([r, h, lean]: [f64; 3], angle: f64) -> f64 {
+    let (w, d, t) = (4.0, 3.0, angle.tan());
+    let deep = |z: f64| d - 2.0 * z * t;
+    // The top meets the low wall and the high one at these heights.
+    let (low, high) = (h / (1.0 - lean * t), (h + lean * w) / (1.0 + lean * t));
+    let sharp = over((0.0, low), |z| (w - 2.0 * z * t) * deep(z))
+        + over((low, high), |z| (w - z * t - (z - h) / lean) * deep(z));
+    // Over `ξ = sin φ` of a corner whose centre is at `x`, on the side `s`.
+    let corner = |x: f64, s: f64| {
+        let left = |xi: f64| (r / t - h - lean * x) / (1.0 / t + s * lean * xi);
+        let n = 400_u32;
+        let step = PI / 2.0 / f64::from(n);
+        let slice = |phi: f64| {
+            (1.0 - phi.cos()) * phi.cos() * (r.powi(3) - left(phi.sin()).powi(3)) / (3.0 * t)
+        };
+        (0..n)
+            .map(|k| over((f64::from(k) * step, f64::from(k + 1) * step), slice))
+            .sum::<f64>()
+    };
+    sharp - 2.0 * corner(r, -1.0) - 2.0 * corner(w - r, 1.0)
+}
+
+/// A block with rounded upright edges under a top that leans: each round
+/// meets the top in an arc of an ellipse.
+fn a_rounded_block_under_a_leaning_top<T: Lane>(poses: &[([f64; 3], f64)]) {
+    for &(size, deg) in poses {
+        let [r, h, lean] = size;
+        let over_it = upright(&bulged::<T>(
+            &[&[
+                (-1.0, h - lean, 0.0),
+                (5.0, h + 5.0 * lean, 0.0),
+                (5.0, 5.0, 0.0),
+                (-1.0, 5.0, 0.0),
+            ]],
+            (-4.0, 1.0),
+        ));
+        let body = less(bulged(&[&rounded(4.0, 3.0, r)], (0.0, 4.0)), over_it);
+        let all = walls(&body);
+        assert_eq!(all.len(), 8);
+        let angle = deg * DEG;
+        drafts_to(body, &all, 0.0, angle, under_a_leaning_top(size, angle));
+    }
+}
+
+/// The poses are ones that the clearance engine alone left undecided, and at
+/// a small ε ones whose slim cones it is hard to see the top's edge touch.
+#[test]
+fn a_rounded_block_under_a_leaning_top_drafts() {
+    a_rounded_block_under_a_leaning_top::<f64>(&[
+        ([0.5, 1.0, 0.3], 0.1),
+        ([0.5, 1.0, 0.3], 0.5),
+        ([0.5, 1.0, 0.3], 1.0),
+        ([0.5, 1.0, 0.3], 2.0),
+        ([0.5, 1.0, 0.3], -2.0),
+        ([0.2, 1.0, 0.05], 0.5),
+        ([1.0, 1.0, 0.5], 2.0),
+    ]);
+}
+
+#[test]
+fn a_rounded_block_under_a_leaning_top_drafts_at_interval() {
+    a_rounded_block_under_a_leaning_top::<Interval>(&[
+        ([0.5, 1.0, 0.3], 1.0),
+        ([0.5, 1.0, 0.3], -2.0),
+    ]);
 }
 
 /// A bar whose top leans: the cone meets it in an ellipse.
@@ -764,6 +881,34 @@ fn a_bar_askew_to_the_pull_or_the_neutral_plane_refuses() {
     drop(draft_faces(&bar, &outside, straight, tol()).expect("upright, it drafts"));
 }
 
+/// The lean is told of a pull that leans, wherever the neutral plane's origin
+/// is, and a pull that leans by nothing drafts however far that is: the heights
+/// are over the plane, along its own normal.
+#[test]
+fn a_far_origin_says_nothing_of_a_lean() {
+    let bar = at_rest(bulged::<f64>(
+        &[&[(-0.5, 0.0, 1.0), (0.5, 0.0, 1.0)]],
+        (0.0, 2.0),
+    ));
+    let outside = round(&bar);
+    let from = |lean: f64, away: f64, z0: f64| {
+        let mut draft = from_level::<f64>(z0, TWO);
+        draft.pull = geom_core::UnitVec3::along(Vec3::new(lean.sin(), 0.0, lean.cos()));
+        draft.neutral.origin = Point3::new(away, 0.0, z0);
+        draft
+    };
+    for away in [0.0, 100.0] {
+        let (error, said) = refused(&bar, &outside, from(5.0 * DEG, away, 1.0));
+        assert!(
+            matches!(error, DraftError::RoundLeans { wall, lean: RoundLean::Axis }
+                if outside.contains(&wall)),
+            "{away}: {said}"
+        );
+    }
+    let hair = 0.1 * tol().eps();
+    drop(draft_faces(&bar, &outside, from(hair, 1e4, 2.0), tol()).expect("it stands upright"));
+}
+
 /// A thin bar comes to nothing before its top. From its middle the same
 /// angle serves, as the refusal says.
 #[test]
@@ -868,6 +1013,18 @@ fn a_wall_without_its_round_refuses() {
             "{said}"
         );
     }
+    // Where the neutral plane is not square to the rounds they cannot turn
+    // either, and are not offered.
+    let mut askew = from_level::<f64>(0.0, TWO);
+    askew.neutral.normal = geom_core::UnitVec3::along(Vec3::new(0.0, 0.1, 1.0));
+    askew.neutral.origin = Point3::new(0.0, 0.0, 1.0);
+    let (error, said) = refused(&body, &flat, askew);
+    assert!(
+        matches!(error, DraftError::NeighbourTangent { wall, neighbour, can_turn: false, .. }
+            if flat.contains(&wall) && round.contains(&neighbour))
+            && !said.contains("select it too"),
+        "{said}"
+    );
     let bar = at_rest(bulged::<f64>(
         &[&[(-0.5, 0.0, 1.0), (0.5, 0.0, 1.0)]],
         (0.0, 1.0),
@@ -901,35 +1058,109 @@ fn a_wall_without_its_round_refuses() {
 }
 
 /// The flat of a D-shaped bar, and a second round wall that a round one
-/// crosses, would meet the cone in a curve no edge is made of. Without the
-/// round walls the flat drafts, as the refusal says.
+/// crosses, would meet the cone in a curve no edge is made of. What the refusal
+/// says to leave out is what the rest drafts without, and where that is every
+/// wall it says that this is not built yet.
 #[test]
 fn a_round_wall_that_crosses_an_upright_one_refuses() {
     let r = 0.5;
     let b = (1.5 * PI / 4.0).tan();
     // Three quarters of a turn, and the chord across the last.
     let d = at_rest(bulged::<f64>(&[&[(r, 0.0, b), (0.0, -r, 0.0)]], (0.0, 1.0)));
-    let (outside, all) = (round(&d), walls(&d));
-    let flat: Vec<FaceKey> = all
-        .iter()
-        .copied()
-        .filter(|f| !outside.contains(f))
-        .collect();
-    assert_eq!(flat.len(), 1);
     // Two arcs that cross at a corner.
     let lens = at_rest(bulged::<f64>(
         &[&[(-0.5, 0.0, 0.5), (0.5, 0.0, 0.5)]],
         (0.0, 1.0),
     ));
-    for (body, some) in [(&d, &outside), (&d, &all), (&lens, &walls(&lens))] {
-        let (error, said) = refused(body, some, from_level(0.0, TWO));
+    // An arc about `(1, 1)`, a sixth of a turn, that runs smoothly into the
+    // side at `x = 2` and crosses the lowest one.
+    let low = 1.0 - (PI / 3.0).sin();
+    let fin = at_rest(bulged::<f64>(
+        &[&[
+            (1.5, low, (PI / 12.0).tan()),
+            (2.0, 1.0, 0.0),
+            (2.0, 2.0, 0.0),
+            (0.0, 2.0, 0.0),
+            (0.0, low, 0.0),
+        ]],
+        (0.0, 1.0),
+    ));
+    let into_the_arc: Vec<FaceKey> = walls(&fin)
+        .into_iter()
+        .filter(|&f| normal_of::<f64>(&fin, f).is_none_or(|n| n[0] > 0.5))
+        .collect();
+    assert_eq!(into_the_arc.len(), 2);
+    for (body, some, leave, going) in [
+        (&d, round(&d), LeaveOut::All, None),
+        (&d, walls(&d), LeaveOut::Wall, Some(round(&d))),
+        (&lens, walls(&lens), LeaveOut::All, None),
+        (&fin, walls(&fin), LeaveOut::WithOthers, Some(into_the_arc)),
+    ] {
+        let (error, said) = refused(body, &some, from_level(0.0, TWO));
         assert!(
-            matches!(error, DraftError::NeighbourUnserved { .. }),
+            matches!(error, DraftError::NeighbourUnserved { wall, neighbour, leave_out, .. }
+                if leave_out == leave
+                    && round(body).contains(&wall)
+                    && wall != neighbour
+                    && walls(body).contains(&neighbour)),
+            "{error:?}: {said}"
+        );
+        assert_eq!(said.contains("leave"), going.is_some(), "{said}");
+        let Some(going) = going else { continue };
+        let rest: Vec<FaceKey> = (some.into_iter()).filter(|f| !going.contains(f)).collect();
+        drop(draft_faces(body, &rest, from_level(0.0, TWO), tol()).expect("the rest drafts"));
+    }
+}
+
+/// A bar that spreads into a loose rod beside it, and a held end that spreads
+/// into one over the bar where the cone itself passes the rod by: each names
+/// the bar and the rod.
+#[test]
+fn a_bar_that_spreads_into_a_rod_refuses() {
+    for (x, z, slope) in [(1.2, (0.5, 1.5), -0.25), (1.2, (1.97, 2.5), -0.25)] {
+        let body = at_rest(with(
+            bar::<f64>([0.0, 0.0, 0.0], [0.0, 0.0, 2.0], 1.0),
+            bar([x, 0.0, z.0], [x, 0.0, z.1], 0.05),
+        ));
+        let (big, rod) = (of_radius(&body, 1.0), of_radius(&body, 0.05));
+        assert!(!big.is_empty() && !rod.is_empty());
+        let (error, said) = refused(&body, &big, from_level(0.0, f64::atan(slope)));
+        assert!(
+            matches!(error, DraftError::Interfere { wall, other, .. }
+                if big.contains(&wall) && !big.contains(&other)),
             "{said}"
         );
-        assert!(said.contains("leave the round wall out"), "{said}");
     }
-    drop(draft_faces(&d, &flat, from_level(0.0, TWO), tol()).expect("the flat alone"));
+}
+
+/// A rounded block that spreads over a whole loose cube beside one of its flat
+/// walls, close to a round. The flat wall turned over the cube, and whether the
+/// round did is not read, so no wall is said to have.
+#[test]
+fn a_block_that_spreads_over_a_cube_beside_its_round_names_no_wall() {
+    let cube = [
+        (3.3, -0.2, 0.0),
+        (3.4, -0.2, 0.0),
+        (3.4, -0.1, 0.0),
+        (3.3, -0.1, 0.0),
+    ];
+    let body = at_rest(with(
+        bulged::<f64>(&[&rounded(4.0, 3.0, 0.5)], (0.0, 2.0)),
+        bulged(&[&cube], (1.8, 1.9)),
+    ));
+    let loose = (body.solids())
+        .filter_map(|(solid, _)| body.faces_of_solid(solid))
+        .find(|faces| faces.len() == 6)
+        .expect("the cube is a solid of its own");
+    let block: Vec<FaceKey> = (walls(&body).into_iter())
+        .filter(|f| !loose.contains(f))
+        .collect();
+    assert_eq!(block.len(), 8);
+    let (error, said) = refused(&body, &block, from_level(0.0, f64::atan(-0.15)));
+    assert!(
+        matches!(error, DraftError::Passes { wall: None, feature } if loose.contains(&feature)),
+        "{error:?}: {said}"
+    );
 }
 
 /// A cone is no wall to draft yet.

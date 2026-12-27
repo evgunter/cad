@@ -7604,7 +7604,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     wall,
                     neighbour: other,
                     kind: geom::SurfaceKind::Cone,
-                    round: false,
+                    leave_out: topo::LeaveOut::Nothing,
                     why: topo::NeighbourLimit::Section(topo::SectionVerdict::OpenConic {
                         conic: geom_brep::OpenConic::Hyperbola,
                     }),

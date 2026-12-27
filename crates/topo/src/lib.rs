@@ -2175,7 +2175,7 @@ pub use containment::{
 };
 pub use cover::CoverRead;
 pub use draft::{
-    CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeighbourLimit,
+    CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, LeaveOut, NeighbourLimit,
     NeutralPlane, RoundLean, SayCell, draft_faces,
 };
 pub use euler::VertexJoinRead;
