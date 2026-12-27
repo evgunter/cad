@@ -14,8 +14,8 @@ use geom::{Curve3, Ellipse, Frame, SpheroidRadii, Surface, SurfaceKind};
 use geom_brep::FaceSense;
 use geom_brep::props::quad::{FaceCutBounds, LaneRun, RoundWindow};
 use geom_brep::props::{
-    LoopEdge, PropsError, curved_face_holding, reads_by_quadrature, spheroid_face_rounds,
-    state_vertex_points,
+    LoopEdge, MaterialSign, PropsError, boundary_material_sign_holding, curved_face_holding,
+    reads_by_quadrature, spheroid_face_rounds, state_vertex_points,
 };
 use geom_core::interval::Interval;
 use geom_core::scalar_map::Reads as _;
@@ -532,6 +532,82 @@ fn an_edge_that_is_no_plane_section_refuses() {
         kind: SurfaceKind::Spheroid,
     };
     assert_eq!(got.unwrap_err(), unbuilt);
+}
+
+/// **The side that loops with an aslant edge encode is their sphere's**, at
+/// both scalars and run either way: for a loop with both poles on one side
+/// of it, for one that parts them and holds one as a tip, and for a wedge
+/// down from a pole; and a loop off the spheroid encodes none.
+///
+/// Mutants: the bound on an edge's distance not asked; the carried circle
+/// run against its edge.
+#[test]
+fn the_side_of_loops_with_an_aslant_edge_is_their_spheres() {
+    let sides =
+        |s: &Spheroid, surface: &Surface<f64>, lp: &[LoopEdge<f64>], held: &[Point3<f64>]| {
+            let point = boundary_material_sign_holding(surface, &[lp], held, band());
+            let iv = Interval::from_f64;
+            let wide: Vec<LoopEdge<Interval>> = lp.iter().map(LoopEdge::read_brackets).collect();
+            let held: Vec<_> = held
+                .iter()
+                .map(|p| Point3::new(iv(p.x), iv(p.y), iv(p.z)))
+                .collect();
+            let boxed =
+                boundary_material_sign_holding(&surface.read_brackets(), &[&wide], &held, band());
+            assert_eq!(
+                point.is_ok(),
+                boxed.is_ok(),
+                "{}: {point:?}, {boxed:?}",
+                s.polar
+            );
+            if let (Ok(point), Ok(boxed)) = (&point, &boxed) {
+                assert_eq!(point, boxed, "{}", s.polar);
+            }
+            point
+        };
+    let mut read = 0;
+    for (polar, rows) in CAPS {
+        for (s, ball) in places(polar).into_iter().zip(places(1.0)) {
+            let (x, _, k) = axes();
+            let sphere = Surface::Sphere {
+                frame: Frame::new(ball.centre, k, x),
+                radius: geom::Radius::fixture(ball.scale, Tol::witness()),
+            };
+            for (section, _, wedge) in rows {
+                let held =
+                    |s: &Spheroid| wedge.map(|_| s.pole(1.0)).into_iter().collect::<Vec<_>>();
+                let mut pairs = vec![(s.rim(section), ball.rim(section))];
+                if wedge.is_some() {
+                    pairs.push((s.wedge(section), ball.wedge(section)));
+                }
+                for (own, its) in pairs {
+                    let tips = |s: &Spheroid| if own.len() == 1 { held(s) } else { Vec::new() };
+                    for turned in [false, true] {
+                        let run = |lp: &[LoopEdge<f64>]| {
+                            if turned { backwards(lp) } else { lp.to_vec() }
+                        };
+                        let got = sides(&s, &s.surface(), &run(&own), &tips(&s));
+                        let want = sides(&ball, &sphere, &run(&its), &tips(&ball));
+                        let at = format!("{polar}, {section:?}, {} edges, {turned}", own.len());
+                        assert_eq!(got.is_ok(), want.is_ok(), "{at}: {got:?}, {want:?}");
+                        if let (Ok(got), Ok(want)) = (got, want) {
+                            assert_eq!(got, want, "{at}");
+                            read += usize::from(got != MaterialSign::Unencoded);
+                        }
+                    }
+                }
+            }
+            let [c, p, q] = s.section((0.8, 0.717));
+            let wide = [c, p * (1.0 + 1e-6), q * (1.0 + 1e-6)];
+            let wide = stated(vec![Spheroid::conic(wide, s.centre, (0.0, TAU))]);
+            let got = sides(&s, &s.surface(), &wide, &[]);
+            assert!(
+                matches!(got, Err(PropsError::OffSurface { .. })),
+                "{polar}: {got:?}"
+            );
+        }
+    }
+    assert!(read >= 150, "{read} read a side");
 }
 
 /// The whole spheroid's area, by polar radius ([`CAPS`]' order).

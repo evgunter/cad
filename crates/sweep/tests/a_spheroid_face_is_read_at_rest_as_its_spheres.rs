@@ -94,7 +94,8 @@ fn findings(body: &Body<f64>) -> Vec<String> {
 
 /// **Tier 3 and the finish answer of a spheroid's body what they answer of
 /// its sphere's**: on faces of no loop, of one, of two and of a wedge's
-/// four, with a pole on the face, off it and at a vertex. Each sphere's is
+/// four, with a pole on the face, off it and at a vertex, and on a lens's
+/// two, whose rim runs aslant. Each sphere's is
 /// sound, but the two arcs of one circle, whose vertex both refuse as one
 /// that joins.
 #[test]
@@ -109,6 +110,7 @@ fn tier_3_answers_a_spheroids_body_as_its_spheres() {
         ("dome", dome(1.0, tol())),
         ("lantern", lantern(tol())),
         ("hemisphere", wrap_tip::hemisphere()),
+        ("lens", lens()),
         ("two arcs", two_arc_rim()),
     ] {
         let (stood, _) = restated(&body);
@@ -117,23 +119,6 @@ fn tier_3_answers_a_spheroids_body_as_its_spheres() {
         assert_eq!(findings(&body).is_empty(), sound, "{name}: the sphere's");
         let refused = topo::finish(topo::Built::of(stood), tol()).is_err();
         assert_eq!(refused, !sound, "{name}: the finish");
-    }
-}
-
-/// **An edge that runs aslant on a spheroid has no image on its chart yet**,
-/// and tier 3 refuses the lens's rim for that alone, once for each face,
-/// where the sphere's is sound.
-#[test]
-fn an_edge_aslant_on_a_spheroid_is_refused_as_unbuilt() {
-    let lens = lens();
-    assert!(findings(&lens).is_empty(), "the sphere's");
-    let found = findings(&restated(&lens).0);
-    assert_eq!(found.len(), 2, "{found:?}");
-    for said in found {
-        assert!(
-            said.contains("cannot yet map a boundary of a face on a spheroid"),
-            "{said}"
-        );
     }
 }
 

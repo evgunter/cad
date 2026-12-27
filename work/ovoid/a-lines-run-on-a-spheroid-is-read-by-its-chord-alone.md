@@ -32,4 +32,4 @@ run needs only a bound on each side, and both are written:
 `geom::cover::to_spheroid` shows a point on, and
 `geom::cover::off_spheroid` shows one off. The two part by a thirtieth of
 the distance near the surface. A curved span's run has no such form, and is
-`a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`'s.
+`a-conics-run-on-a-spheroid-is-read-by-its-chord-alone`'s.

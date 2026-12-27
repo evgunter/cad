@@ -2,8 +2,9 @@
 id: a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim
 kind: unit
 title: A plane cut aslant on a spheroid builds: its ellipse rim is imaged, and a brick crosses the wall
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
@@ -64,3 +65,24 @@ that an aslant rim bounds is measured by
 before they rest.
 
 Review: **dual**. Difficulty **H**.
+
+## Closed
+
+Every pose above builds at rest and measures inside its bounds, for radii
+to a hundred to one either way
+(`crates/sweep/tests/a_spheroid_is_cut_aslant_by_a_plane_face.rs`), a
+second cut across an earlier rim among them. What each part became:
+
+- The image is the sphere's, its envelope taken to the body's own metres
+  (`pcurve_cache::projected`).
+- Whether a conic lies on or crosses a spheroid is read on the image in the
+  sphere of the lesser radius, whose floor answers for "on"
+  (`implicit::conic_spheroid_form`, `curve_face::conic_quadric`).
+- The curvature beside a cut is the least radius near its vertex and not of
+  the whole body (`curvature_arm::spheroid_radius_beside`), which refused
+  every cut at 1:100.
+- The loops' side is
+  `a-spheroid-face-with-an-edge-aslant-has-no-loop-side`.
+
+Left: `a-conics-run-on-a-spheroid-is-read-by-its-chord-alone`, and
+`a-spheroid-meets-a-plane-wherever-a-sphere-does`.

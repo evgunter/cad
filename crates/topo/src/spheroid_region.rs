@@ -653,4 +653,58 @@ mod tests {
             assert!(2 * joined > pairs, "{radii:?}: {joined} of {pairs}");
         }
     }
+
+    /// **An edge that is no plane section places a point only where its image
+    /// is a circle to within the band**: a section with one semi-axis longer
+    /// by `δ` has an image that misses a circle by `δ` shortened, and a point
+    /// far from it is placed below `ε`, undecided between `ε` and `Kε`, and
+    /// refused past that.
+    ///
+    /// Mutant: the miss not asked.
+    #[test]
+    fn a_point_is_placed_by_no_image_that_misses_its_edge() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for (a, c) in RADII {
+            let on = Fixture::new((a, c));
+            // About the axis, so its semi-axes are level and up a meridian.
+            let (n, k) = (Vec3::new(0.6, 0.0, 0.8), 0.3);
+            let far = on.at(Vec3::new(-0.6, 0.0, -0.8));
+            let read = |miss: f64| {
+                let edge = on.section(n, k, true);
+                let onto = geom::ToSphere::of(
+                    on.frame,
+                    geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+                );
+                let conic = edge.carrier.conic().unwrap();
+                let (p, q) = conic.semi_diameters();
+                let longer = q.normalize() * (miss / onto.vector(q.normalize()).norm());
+                let carrier = Curve3::ellipse(
+                    conic.point_at(0.0) - p,
+                    p.cross(q).normalize(),
+                    Size::fixture(p.norm()),
+                    Size::fixture((q + longer).norm()),
+                    p.normalize(),
+                )
+                .unwrap();
+                on.bounded(vec![RegionEdge { carrier, ..edge }])
+                    .contains_beside(far, &[], band)
+            };
+            for miss in [0.0, 0.5e-9] {
+                assert!(
+                    matches!(read(miss), Ok(Some(false))),
+                    "({a}, {c}), {miss:e}"
+                );
+            }
+            let got = read(4e-9);
+            assert!(
+                matches!(got, Err(RegionRefusal::Escalated(_))),
+                "({a}, {c}): {got:?}"
+            );
+            let got = read(1e-7);
+            assert!(
+                matches!(got, Err(RegionRefusal::RayExhausted)),
+                "({a}, {c}): {got:?}"
+            );
+        }
+    }
 }

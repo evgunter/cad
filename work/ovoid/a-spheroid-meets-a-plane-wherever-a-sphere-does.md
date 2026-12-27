@@ -2,12 +2,11 @@
 id: a-spheroid-meets-a-plane-wherever-a-sphere-does
 kind: unit
 title: A spheroid builds against a plane in every pose that a sphere does: an interior loop, a tangent plane, a second cut
-status: parked
+status: open
 opened: 2026-12-26
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim]
 ---
 
 
@@ -32,10 +31,10 @@ sphere builds each today:
 - **A tangent plane**, at a pole (refused with `CurvedBooleanUnsupported`)
   and at the equator (`FallbackExtentUnsupported`): a point touch, which
   the support function `√(a²(1 − n_z²) + c²n_z²)` reads exactly.
-- **A second cut whose plane meets an earlier rim**, and **a box edge that
-  nicks the wall** (both `EdgeInFace`, `CarrierUnread`). The unit that this
-  one waits on decides whether a conic lies on a spheroid, which may be all
-  that these ask for: measure first.
+- **A box edge that nicks the wall** (`EdgeInFace`, `CarrierUnread` when
+  it was measured). Whether a conic lies on a spheroid is decided since,
+  which may be all that this asks for: measure first. A second cut whose
+  plane meets an earlier rim asked for that alone, and builds.
 
 ## Traps
 

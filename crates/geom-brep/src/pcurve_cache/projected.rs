@@ -2532,7 +2532,8 @@ pub(crate) fn face_locus<T: Decide>(
 /// **Which projected lane `carrier` has on `surface`**, if any: the one
 /// home of the (carrier, chart) pairs the general lane is written for,
 /// read by the mint's lane choice (`chart_image`, through [`has_lane`])
-/// and by check 4's gates here. A spline net on any analytic chart; a
+/// and by check 4's gates here. A spline net on any analytic chart but a
+/// spheroid's; a
 /// circle or an ellipse on a sphere, spheroid, cylinder, cone or torus, whose
 /// incidence term is the chart's form along the conic, the polynomial
 /// along it, bounded by its range over the turn
