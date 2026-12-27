@@ -28,6 +28,7 @@ topology.
 | Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, and what a reached cap claims: the claim is no literal, and that it came of the loop's own rounds is a rule that no type holds |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
+| Where a plane or a line is stored | `stored_point.rs` |
 | Linear algebra | `linalg.rs`, `linalg/` |
 | The planar arc, and two coplanar circles | `arc.rs`, `arc/pair.rs` |
 | B-splines: knots, knot algebra, evaluation, hulls | `spline/` |
@@ -183,13 +184,13 @@ re-posed.
 How far along another candidate lies has one type, `solved::Reach`, which
 every such reading takes. It is a bound, so only a margin's term reads its
 number. A place with no other candidate has none, which is not a reach of
-zero: over a bound no margin is proved zero. It may shrink with the box, so
-a refusal under it is final only where the reading alone is undecided. A
-reading over a reach is one decision over both its ends: `Margin::within` and
-`either_way` for a sign, which is undecided alone on either side of the band;
-`k_stats::decide_whether_negative` and `decide_whether_positive` for one sign
-against the rest, which is so on that sign's side only. Those two leave the
-answer on the record and not the sign.
+zero: over a bound no margin is proved zero. A
+reading over a reach is one decision over both its ends (`Margin::within`,
+`either_way`), whatever is asked: a sign, or a claim
+(`k_stats::decide_bound_reaching`). A smaller box has a shorter reach and draws
+its place anew, anywhere within this one. So a refusal under a reach is final
+only where every reading within it leaves the question open: in one side of the
+band, and for a claim in the side past its bound.
 
 **Where a crossing stands against a feature** (an end, a trim edge,
 another root), its root searched or in closed form, is asked in a form
@@ -606,7 +607,9 @@ they are one is decided, and never read off their numbers.
 A file's own point is kept where the session box holds it. Otherwise the
 import moves it along the carrier into the box, before anything is
 stored in the chart. *Today's means*: to the point nearest the world's
-origin, of those the box holds, which reads the carrier alone.
+origin, of those the box holds, which reads the carrier alone. It is computed
+exactly from the carrier that the import built, and rounded once
+(`stored_point.rs`).
 
 A cone is held at a point of its axis, with its radius there and its
 slope, and, where no point is stated, at its apex if the piece that it
@@ -619,8 +622,8 @@ only by a reading over a region that reaches it.
   nearly parallel to its axis. So no apex is asked its stored extent,
   and a reading from a far one is outside what "Stored lengths" promises
   (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
-- an import moves the point of a line alone, and the plane of a split
-  drawn in the editor is held at its point nearest the world's origin
+- the plane of a split drawn in the editor is held at its point nearest
+  the world's origin, which can be outside the box
   (`work/oneround/a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre.md`).
 
 ## The recourse rules at each door
