@@ -39,7 +39,7 @@ fn document(end: f64, bulge: f64, half: f64) -> ProfileDoc {
         b: scl(bulge),
     });
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At(slid(0.0, 0.0)),
+        ProgramStep::Start(slid(0.0, 0.0)),
         line(3.0, 0.0),
         line(3.0, end),
         arc,

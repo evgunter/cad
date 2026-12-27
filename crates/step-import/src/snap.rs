@@ -145,6 +145,7 @@ pub(crate) fn snap(
                 unreachable!("a node is a record of the shell")
             };
             record.surface = m.surface.clone();
+            record.healed |= file.moves(m.moved_by);
         }
         for &r in &class {
             let rel = &relations[r];
