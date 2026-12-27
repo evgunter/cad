@@ -2,10 +2,11 @@
 id: a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations
 kind: issue
 title: A pair whose corner meets a point where the other's face touches itself refuses four of its six operations
-status: open
+status: dispatched
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: H
+branch: boxfinish/a-substitution-names-a-face-it-meets
 ---
 
 The pose is that of

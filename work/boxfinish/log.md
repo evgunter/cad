@@ -7825,3 +7825,19 @@ answers at `f64` at the least tolerance, against main.
   waits for the drive's `open_question` and for PR 11247.
 - **PR 11208 and the ring stack** (11156, 11167, 11263) are reviewed and read, and
   wait for their runs on today's main.
+
+2026-12-27, 03:35Z
+
+- **PR 11800 is merged** (51db659b9fc): one function asks an edge's faces about
+  their rims, and its two callers keep their own rules. **PR 11801 is merged**
+  (9f4704fbe63): a gather's drive takes two leaves where four were pinned, since a
+  direction made over a box is narrower (PR 11713), and two are right.
+- **The false substitution row has a face that touches itself at a point**: an edge
+  of the kept face runs through one of its own corners. Beside such a point four of
+  the six operations refuse, 45 of 45 drawn. That is traced first
+  (`a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations`),
+  since both may be one belief: that a site reads one corner for the whole point.
+- **An end's run left open at every member** is one reading that its answer does
+  not rest on (`recorded_run` in `carrier_distance.rs`). Dropped, 176 open boxes of
+  2,500 become 0. Whether the box and its members then leave one record is being
+  counted before the form is chosen.
