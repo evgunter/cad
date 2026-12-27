@@ -95,15 +95,6 @@ pub enum OverlapRefusal {
         /// The face.
         face: FaceKey,
     },
-    /// A face lies on a kind whose normal at a point is not read yet, so
-    /// neither its sense nor its region is. An abort: no face of the pair
-    /// is read.
-    KindUnbuilt {
-        /// The face.
-        face: FaceKey,
-        /// Its surface's kind.
-        kind: geom::SurfaceKind,
-    },
     /// A face key that does not resolve in its body. An abort.
     StaleFace {
         /// The face.
@@ -248,12 +239,11 @@ impl OverlapRefusal {
     ///
     /// [`geom_core::ladder::Aborts`] for a refusal of the whole query (the
     /// variants' docs), and each payload's own aborts.
-    fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+    pub(super) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::Aborts;
         match self {
             Self::SplineCarrier { .. }
             | Self::StaleFace { .. }
-            | Self::KindUnbuilt { .. }
             | Self::OppositeSenses
             | Self::Senses(_) => Err(Aborts),
             Self::Placement(e) => e.refusal(),
@@ -262,6 +252,78 @@ impl OverlapRefusal {
             Self::Boundary(e) | Self::Corner(e) => e.refusal(),
             Self::Unread(u) => u.refusal(),
         }
+    }
+
+    /// Whether this is a margin in band, which the tolerance cannot decide and
+    /// whose text ends in its own way out.
+    #[must_use]
+    pub fn in_band(&self) -> bool {
+        matches!(self.refusal(), Ok(geom_core::ladder::Refusal::Margin(_)))
+    }
+
+    /// **A margin in band, as a reader of the two regions says it**: what is
+    /// undecided of the one and the other, the margin, and the way out in terms
+    /// of what the user can move, read at `at`. The reader names the two in
+    /// front of it. `None` for every reason that is not one
+    /// ([`Self::in_band`]).
+    ///
+    /// Its `Display` names the reading that stopped, for a caller of the door.
+    #[must_use]
+    pub fn undecided(&self, at: impl Into<geom_brep::recourse::ReadAt>) -> Option<String> {
+        use crate::contain::{ContainDecision, ContainError, placement_ending, placement_subject};
+        use crate::containment::{LoopDecision, placement_sized};
+        use geom_brep::recourse::{End, RefusedArm, SizedPass, read_at};
+        const MOVE: &str = "move one of the solids so that the outlines clearly part or coincide";
+        let Ok(geom_core::ladder::Refusal::Margin(_)) = self.refusal() else {
+            return None;
+        };
+        let at = at.into();
+        let apart = |arm: RefusedArm<'_>| {
+            End::Sized(placement_sized(MOVE, "distance", SizedPass::AnySign), arm).render(at)
+        };
+        Some(match self {
+            Self::Placement(ContainError::Escalated {
+                decision,
+                escalation,
+                diag,
+            }) => match decision {
+                Some(ContainDecision::Loop(LoopDecision::Boundary)) => diag
+                    .undecided(
+                        "whether a stretch of the one's outline lies on the other's",
+                        apart(escalation.arm(diag)),
+                    )
+                    .to_string(),
+                _ => diag
+                    .undecided(
+                        placement_subject(*decision),
+                        placement_ending(*decision, *escalation, diag, at),
+                    )
+                    .to_string(),
+            },
+            Self::Placement(ContainError::Curved(e)) => read_at(e, Some(at)).to_string(),
+            Self::Meeting(BoundaryRefusal::Escalated(diag)) => diag
+                .undecided(
+                    "whether a corner of the one lies on an edge of the other",
+                    apart(RefusedArm::Undecided(diag)),
+                )
+                .to_string(),
+            Self::Meeting(BoundaryRefusal::Met(
+                MeetKind::Escalated(diag) | MeetKind::Touch(diag),
+            )) => diag
+                .undecided(
+                    "whether an edge of the one meets an edge of the other",
+                    apart(RefusedArm::Undecided(diag)),
+                )
+                .to_string(),
+            Self::Normal(NormalAtError::Escalated { diag, .. }) => diag
+                .undecided(
+                    "which way a face points at its edge",
+                    diag.ending(geom_core::COINCIDENCE_RECOURSE),
+                )
+                .to_string(),
+            Self::Boundary(e) | Self::Corner(e) => read_at(e.as_ref(), Some(at)).to_string(),
+            _ => self.render(at),
+        })
     }
 
     fn write(
@@ -274,12 +336,6 @@ impl OverlapRefusal {
             Self::SplineCarrier { face } => write!(
                 f,
                 "face {face} lies on a spline carrier, whose trim the overlap door does not read"
-            ),
-            Self::KindUnbuilt { kind, .. } => write!(
-                f,
-                "whether a {} face overlaps another is not read yet; the face is valid. {}",
-                kind.word(),
-                geom_core::NOT_YET_ENDING
             ),
             Self::StaleFace { face } => write!(f, "face {face} does not resolve"),
             Self::OppositeSenses => {
@@ -453,9 +509,6 @@ pub fn region_meeting<T: geom_brep::ScalarLanes>(
             geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx
         ) {
             return Err(OverlapRefusal::SplineCarrier { face });
-        }
-        if let Some(kind) = geom_brep::unbuilt_kind(f.expect_described()) {
-            return Err(OverlapRefusal::KindUnbuilt { face, kind });
         }
     }
     if let (Some((a, a_turned)), Some((b, b_turned))) = (a.sided(), b.sided()) {

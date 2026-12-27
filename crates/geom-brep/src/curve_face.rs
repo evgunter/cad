@@ -99,10 +99,10 @@ pub enum Door {
     Spiric,
     /// Any span against a spindle sheet's face: no lane yet.
     Sheet,
-    /// Any span against a spheroid's face: no lane yet.
+    /// Any span but a line's against a spheroid's face: no lane yet.
     Spheroid,
     /// A span on any carrier but a line against an elliptic cylinder's
-    /// face: no lane yet.
+    /// face: a conic's shown clear of it, and the rest with no lane yet.
     EllipticCylinder,
 }
 
@@ -141,7 +141,7 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::PlaneCrossing,
             "the roots of the plane's residual along the carrier",
         ),
-        (Line, Cylinder | EllipticCylinder | Cone | Sphere | Torus) => built(
+        (Line, Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus) => built(
             Door::LineRoots,
             "the certified roots of the surface's residual along the line",
         ),
@@ -184,13 +184,17 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::Sheet,
             "a span against a spindle sheet's face, which has no lane yet",
         ),
-        (Circle | Ellipse | Spiric | Nurbs | Periodic, EllipticCylinder) => unbuilt(
+        (Circle | Ellipse, EllipticCylinder) => built(
             Door::EllipticCylinder,
-            "a curved span against an elliptic cylinder's face, which has no lane yet",
+            "a floor on the conic's distance from the wall, off the wall's form along it",
         ),
-        (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
+        (Spiric | Nurbs | Periodic, EllipticCylinder) => unbuilt(
+            Door::EllipticCylinder,
+            "a spline or a spiric span against an elliptic cylinder's face, which has no lane yet",
+        ),
+        (Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
             Door::Spheroid,
-            "a span against a spheroid's face, which has no lane yet",
+            "a curved span against a spheroid's face, which has no lane yet",
         ),
         (Periodic, Plane | Cylinder | Cone | Sphere | Torus) => {
             unbuilt(Door::SplineComposite, PERIODIC_READS_ITS_VIEW)
@@ -950,6 +954,9 @@ mod clear_run_rows;
 mod cone_end_rows;
 #[cfg(test)]
 mod cone_run_rows;
+pub mod conic_elliptic;
+#[cfg(test)]
+mod conic_elliptic_rows;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(
@@ -988,6 +995,8 @@ mod pose_rows;
 mod review_rows;
 #[cfg(test)]
 mod rows;
+#[cfg(test)]
+pub(crate) mod run_question_rows;
 #[cfg(test)]
 mod slack_end_rows;
 pub mod spiric_plane;

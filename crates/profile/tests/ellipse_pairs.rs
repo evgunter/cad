@@ -1238,7 +1238,7 @@ fn a_joint_whose_bends_agree_validates_and_a_fold_says_to_change_a_radius() {
         };
         let said = refused.to_string();
         assert!(
-            said.contains("by a per cent or more") && said.contains("on one tangent"),
+            said.contains("by at least a per cent") && said.contains("share a tangent"),
             "{said}"
         );
         for not in ["tighten", "both"] {
@@ -1353,10 +1353,7 @@ fn a_smooth_joint_of_any_two_bends_validates_unless_its_arcs_cross_again() {
             panic!("{lane}: {got:?}");
         };
         let said = refused.to_string();
-        assert!(
-            said.ends_with("keep them from meeting again past it"),
-            "{said}"
-        );
+        assert!(said.ends_with("keep them from meeting again"), "{said}");
     }
 }
 
@@ -1381,7 +1378,7 @@ fn a_smooth_joint_speaks_for_its_own_pair_alone() {
             panic!("{lane}: {got:?}");
         };
         let said = refused.to_string();
-        assert!(!said.contains("on one tangent"), "{said}");
+        assert!(!said.contains("share a tangent"), "{said}");
     }
 }
 

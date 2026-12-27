@@ -786,7 +786,8 @@ impl<const K: usize> FrameJets<K> {
 pub struct ChartTermQ {
     /// The closed-form edges' `o·A⃗`.
     pub closed: Interval,
-    /// The chart origin less the point the flux is about.
+    /// The chart origin less the point the flux is about, on the cylinder
+    /// across its axis alone ([`ChartPlaceQ`]).
     pub lever: RVec3,
     /// The rational carriers, about the chart origin.
     pub rationals: Vec<RationalEdgeQ>,
@@ -813,7 +814,9 @@ pub struct RotationalFaceQ {
 
 /// **Where a face's chart term is taken from**: the two readings of the
 /// chart origin less the point the flux is about that [`ChartTermQ`]
-/// holds, made of one point by whoever knows it.
+/// holds, made of one point by whoever knows it. On the cylinder it is the
+/// part across the axis: `a·A⃗ = 0` for a face on the wall, so where on the
+/// axis the origin is stored is no lever.
 #[derive(Clone, Copy, Debug)]
 pub struct ChartPlaceQ {
     /// [`ChartTermQ::closed`].

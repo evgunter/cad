@@ -43,8 +43,8 @@ fn frame() -> geom::Frame<f64> {
     geom::Frame::new(Point3::new(0.4, -0.7, 0.3), axis, u)
 }
 
-/// One surface of each kind that has a canonical form, and a second cone
-/// wide enough that its slope is far from its half-angle.
+/// One surface of each kind that has a canonical form at every reader, and a
+/// second cone wide enough that its slope is far from its half-angle.
 fn surfaces() -> [Surface<f64>; 6] {
     let tol = geom_core::Tol::witness();
     let frame = frame();
@@ -249,6 +249,10 @@ fn at_f64(form: &CanonicalSurface) -> CanonicalSurface<f64> {
         CanonicalSurface::Sphere { radius } => CanonicalSurface::Sphere {
             radius: mid(radius),
         },
+        CanonicalSurface::Spheroid { equatorial, polar } => CanonicalSurface::Spheroid {
+            equatorial: mid(equatorial),
+            polar: mid(polar),
+        },
         CanonicalSurface::Cone { cos2, sin2 } => CanonicalSurface::Cone {
             cos2: mid(cos2),
             sin2: mid(sin2),
@@ -301,8 +305,8 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, run: (f64, f64), t: f64) -
             run,
         ))),
         Surface::Sphere { radius, .. } => Some(quadratic(line_quadric::sphere_quadratic(
-            line,
-            (axis.origin, radius.get()),
+            (line.origin - axis.origin, line.dir.get()),
+            radius.get(),
         ))),
         // The door's cone is negated.
         Surface::Cone(cone) => {
@@ -444,6 +448,46 @@ fn the_canonical_forms_spellings_read_one_number() {
                         c.kind(),
                     );
                 }
+            }
+        }
+    }
+}
+
+/// **A spheroid's composites and end-root door read its canonical form**,
+/// flat and long, at five points of a line: `ρ² + (a/c)²·h² − a²`, formed
+/// here off the point's own offsets. An intersection's certificate takes no
+/// spheroid, so its readings are not among these.
+#[test]
+fn a_spheroids_form_is_one_number_at_the_doors_that_read_it() {
+    let line = geom::Line {
+        origin: Point3::new(0.9, 0.2, -0.4),
+        dir: UnitVec3::along(Vec3::new(-0.6, 0.5, 0.7)),
+    };
+    let frame = frame();
+    for (a, c) in [(0.9, 0.5), (0.6, 1.3)] {
+        let s = Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+        };
+        for t in AT {
+            let straight = Curve3::Line(line);
+            let (x, y, h) = frame.local(straight.eval(t));
+            let form = x * x + y * y + (a / c * h).powi(2) - a * a;
+            let mut readings = Vec::new();
+            on_a_net(
+                &s,
+                (straight.eval(RUN.0), straight.eval(RUN.1)),
+                (t - RUN.0) / (RUN.1 - RUN.0),
+                &mut readings,
+            );
+            for (name, end) in [("start", SpanEnd::Start), ("end", SpanEnd::Stop)] {
+                readings.push((name, from_the_end(&s, &straight, end, t)));
+            }
+            for (name, f) in &readings {
+                assert!(
+                    (f - form).abs() < 1e-13,
+                    "({a}, {c}) at {t}: {name} reads {f}, not {form}"
+                );
             }
         }
     }

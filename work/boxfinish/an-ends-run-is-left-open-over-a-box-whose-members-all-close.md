@@ -2,10 +2,12 @@
 id: an-ends-run-is-left-open-over-a-box-whose-members-all-close
 kind: issue
 title: An end's run is left open over a box whose members all decide it, and keeps the leaf open
-status: dispatched
+status: closed
 opened: 2026-12-26
-priority: P1
+priority: P2
 cost: M
+closed: 2026-12-27
+branch: boxfinish/an-ends-run-is-one-question
 ---
 
 
@@ -43,10 +45,16 @@ from `+y` towards `-x`.
 | 0.5 | -2.2742421650575395e-10 | -8.600496e-06 to 2.035089e-05 | the long arc turns by ±7.306883718716331e-6 | short |
 | 2 | 6.343087986829372e-11 | -2.455668e-05 to 1.691545e-05 | the long arc turns by ±1.2873504419050747e-5 | short |
 
-**Not known**: whether a smaller box decides it, and whether any document meets it. Not looked at: a
-line's run, splines, ellipses. The reverse is
+**No document is known to gain** from the cure: a ball sunk in a block drives alike with and without it, and no
+fast document reaches it. The review of the cure drew splines, ellipses and spirics too, 140,000 boxes at three ε,
+and none answers otherwise than a member. An end in the band's gap left its own question
+(`EndRunRead::Off`) open beside the answer, 294 of 60,000 boxes, and is the first reading inside the run's question now. The reverse is
 `a-member-can-leave-an-ends-run-open-in-a-box-that-closes`.
 
-**First step**: the first of them over halved boxes.
+**What it was.** Not the run's own reading, which answered. A bound that does not decide is halved, and the
+bounds that were halved stayed open on the record beside the answer. So a smaller box won nothing where the
+members halved too, and all 176 were of that kind. Dropping what was left open is half of it: a box halves
+where a member does not, so the verdicts of the halves part it from its member with nothing open
+(`EndRunRead::Throughout`, `recorded_run`). The run is one question now, and all 176 leave their members' record.
 
 **Closes when** a box whose members all decide an end's run decides it as they do, or a smaller one does.

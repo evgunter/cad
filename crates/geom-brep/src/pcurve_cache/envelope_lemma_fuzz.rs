@@ -127,6 +127,10 @@ enum Class {
     /// rim and parallel classes' zero-winding arm (the winding is an
     /// area, `ρ²`, metered at the chart's lever).
     AxisCircle,
+    SpheroidParallel,
+    /// A meridian ellipse, started where its greater
+    /// radius is: at a pole of a long spheroid, on the equator of a flat one.
+    SpheroidMeridian,
     /// The section of an elliptic cylinder square to its axis.
     EllipticRim,
     /// An elliptic cylinder's section by a plane tilted about one of its
@@ -135,7 +139,7 @@ enum Class {
     EllipticRuling,
 }
 
-const CLASSES: [Class; 18] = [
+const CLASSES: [Class; 20] = [
     Class::CylinderRim,
     Class::CylinderSection,
     Class::CylinderRuling,
@@ -151,6 +155,8 @@ const CLASSES: [Class; 18] = [
     Class::TorusMeridian,
     Class::SmallCircle,
     Class::AxisCircle,
+    Class::SpheroidParallel,
+    Class::SpheroidMeridian,
     Class::EllipticRim,
     Class::EllipticSection,
     Class::EllipticRuling,
@@ -223,6 +229,25 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
             },
             major,
             minor,
+        )
+    };
+    // The radii apart by 1.05 to ten to one, either way.
+    let spheroid = |s: &mut fuzz::Rng| {
+        let equatorial = s.range(0.2, 4.0);
+        let stretch = s.range(1.05f64.ln(), 10f64.ln()).exp();
+        let polar = if s.below(2) == 0 {
+            equatorial * stretch
+        } else {
+            equatorial / stretch
+        };
+        let radii = geom::SpheroidRadii::fixture(equatorial, polar, geom_core::Tol::witness());
+        (
+            Surface::Spheroid {
+                frame: geom::Frame::new(at, axis, u_ref),
+                radii,
+            },
+            equatorial,
+            polar,
         )
     };
     let oval = |s: &mut fuzz::Rng| {
@@ -374,6 +399,35 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
             (
                 chart,
                 circle(at, tang * sign(s), radius, meridian_start(delta)),
+            )
+        }
+        Class::SpheroidParallel => {
+            let (chart, equatorial, polar) = spheroid(s);
+            let v0 = s.range(-1.3, 1.3);
+            (
+                chart,
+                circle(
+                    at + axis * (polar * v0.sin()),
+                    axis * sign(s),
+                    equatorial * v0.cos(),
+                    r,
+                ),
+            )
+        }
+        Class::SpheroidMeridian => {
+            let (chart, equatorial, polar) = spheroid(s);
+            let (greater, lesser, toward) = if polar > equatorial {
+                (polar, equatorial, axis * sign(s))
+            } else {
+                (equatorial, polar, r)
+            };
+            (
+                chart,
+                Curve3::Ellipse(geom::Ellipse::new(
+                    geom::Frame::new(at, tang * sign(s), toward),
+                    geom_core::Size::fixture(greater),
+                    geom_core::Size::fixture(lesser),
+                )),
             )
         }
         Class::TorusParallel => {
@@ -567,6 +621,16 @@ fn chart_turned(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surfac
             Surface::Sphere {
                 frame: geom::Frame::new(center, axis, u_ref),
                 radius,
+            }
+        }
+        Surface::Spheroid {
+            frame: carrier_frame,
+            radii,
+        } => {
+            let (axis, u_ref) = off(s, carrier_frame.axis(), carrier_frame.u_ref());
+            Surface::Spheroid {
+                frame: geom::Frame::new(carrier_frame.origin(), axis, u_ref),
+                radii,
             }
         }
         Surface::Torus {
@@ -784,6 +848,9 @@ fn scale(surface: &Surface<f64>, carrier: &Curve3<f64>, reach: f64) -> f64 {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             center.distance(Point3::origin()) + radius.get()
+        }
+        Surface::Spheroid { frame, radii } => {
+            frame.origin().distance(Point3::origin()) + radii.greatest()
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
@@ -1031,7 +1098,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     stored = stored
         .shift_branch(k, Period::new(TAU))
         .expect("a closed form takes the map");
-    if matches!(surface, Surface::Sphere { .. }) && s.below(2) == 0 {
+    if matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. }) && s.below(2) == 0 {
         stored = twin(&stored, 0.0);
     }
     let form = carrier_harmonic(&carrier).unwrap();
@@ -1593,10 +1660,11 @@ fn zero_winding_near_the_pole(
 
 /// **The zero-winding parallel's envelope holds near the pole**, at
 /// `f64` and at `Interval`: the pinned coverage sweep's trial 2273, a
-/// circle of radius `3.3e-11` about the axis of a sphere of radius `0.64`
-/// where the parallel's radius is `1.05e-8`, written down on the sphere
-/// exactly, and the same circle on the unit sphere where the parallel's
-/// radius is `1e-6`. Near the pole `asin(h/R)` is conditioned by `R/ρ`,
+/// circle about the axis of a sphere of radius `0.64` where the parallel's
+/// radius is `1.05e-8`, and the same circle on the unit sphere where the
+/// parallel's radius is `1e-6`. The circle's own radius levers its turn,
+/// so it is a tenth of the band's zero, and it winds zero at every ε.
+/// Near the pole `asin(h/R)` is conditioned by `R/ρ`,
 /// so the image's parallel lies off `√(R² − h²)` by up to `ε·R²/ρ`; the
 /// sphere parallel's `Radius` reads the radius the image turns at
 /// (`polar_read_radius`).
@@ -1612,7 +1680,7 @@ fn a_zero_winding_parallel_near_the_pole_is_bounded() {
             circle(
                 Point3::new(0.0, 0.0, (r * r - rho * rho).sqrt()),
                 Vec3::unit_z(),
-                3.3246718371187426e-11,
+                0.1 * band().zero(),
                 Vec3::unit_x(),
             ),
             (0.0, TAU),
@@ -2139,6 +2207,76 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
             terms.0,
             fuzz::replay()
         );
+    }
+}
+
+/// The section of a spheroid of equatorial radius 1 and polar radius
+/// `polar` by the plane through its centre and its reference direction,
+/// turned off its axis: the stretch of the unit sphere's great circle turned
+/// by `tilt`, which stands `sin tilt` off the axis at its farthest. And what
+/// the derivation reads of it.
+fn tilted_meridian(polar: f64, tilt: f64) -> Result<(Pcurve<f64>, Derivation), PcurveCertifyError> {
+    let (at, axis, u_ref) = (
+        Point3::new(0.4, -0.7, 0.3),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let surface = Surface::Spheroid {
+        frame: geom::Frame::new(at, axis, u_ref),
+        radii: geom::SpheroidRadii::fixture(1.0, polar, geom_core::Tol::witness()),
+    };
+    let up = axis * (polar * tilt.cos()) + axis.cross(u_ref) * tilt.sin();
+    let carrier = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(at, u_ref.cross(up).normalize(), up.normalize()),
+        geom_core::Size::fixture(up.norm()),
+        geom_core::Size::fixture(1.0),
+    ));
+    let place = super::Placement::own(&carrier, &surface);
+    derive_harmonic(&carrier, &surface, place, band())
+}
+
+/// **A section tilted off a long spheroid's meridian is no meridian**: a
+/// plane through the centre that leaves the axis by twice the band's top, on
+/// a spheroid so long that the tilt over its greater radius is inside the
+/// zero band. The meridian beside it is one.
+///
+/// Two readings say it, the tilt over the equatorial radius
+/// (`ChartClass::SphereMeridian`) and the pole's own
+/// (`ChartClass::SpherePoleFrame`), so neither is held here alone.
+#[test]
+fn a_section_tilted_off_a_spheroids_meridian_is_no_meridian() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    // The tilt reads `2·escalate` over the lesser radius, and half of `zero`
+    // over the greater.
+    let polar = 4.0 * escalate / zero;
+    let straight = tilted_meridian(polar, 0.0);
+    assert!(
+        matches!(straight, Ok((_, Derivation::SphereMeridian { .. }))),
+        "the meridian: {straight:?}"
+    );
+    let tilted = tilted_meridian(polar, 2.0 * escalate);
+    assert!(
+        matches!(tilted, Err(PcurveCertifyError::ImageMismatch { .. })),
+        "the tilted section: {tilted:?}"
+    );
+}
+
+/// **A flat spheroid's meridian is one while it stands within the zero band
+/// of the axis**, as a sphere's is, at ten and at a hundred to one; past the
+/// band's top it is none.
+///
+/// Mutant: the tilt over the lesser radius, which reads ten and a hundred
+/// times how far the section stands off, and refuses it.
+#[test]
+fn a_flat_spheroids_meridian_is_one_within_the_band_of_the_axis() {
+    for polar in [1.0, 0.1, 0.01] {
+        let within = tilted_meridian(polar, 0.5 * band().zero());
+        assert!(
+            matches!(within, Ok((_, Derivation::SphereMeridian { .. }))),
+            "{polar}: {within:?}"
+        );
+        let past = tilted_meridian(polar, 2.0 * band().escalate());
+        assert!(past.is_err(), "{polar}: {past:?}");
     }
 }
 
