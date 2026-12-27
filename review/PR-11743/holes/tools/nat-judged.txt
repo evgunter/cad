@@ -1,0 +1,8 @@
+nat/54-n9.step 1002 loop u=1e-09 [('N', '0.629 u'), ('CONICAL_SURFACE', '0.495 u')]
+nat/1-n7.step 1025 loop u=1e-07 [('N', '0.675 u'), ('CONICAL_SURFACE', '0.460 u')]
+nat/36-n7.step 1047 loop u=1e-07 [('N', '0.480 u'), ('CONICAL_SURFACE', '1.107 u')]
+nat/57-n7.step 984 loop u=1e-07 [('N', '0.717 u'), ('CYLINDRICAL_SURFACE', '1.217 u')]
+nat/61-n7.step 746 loop u=1e-07 [('N', '0.807 u'), ('CYLINDRICAL_SURFACE', '0.917 u')]
+nat/66-n7.step 1139 loop u=1e-07 [('N', '0.717 u'), ('SPHERICAL_SURFACE', '0.769 u')]
+nat/66-n8.step 1139 loop u=1e-08 [('N', '0.836 u'), ('SPHERICAL_SURFACE', '0.627 u')]
+nat/66-n9.step 1139 loop u=1e-09 [('N', '0.749 u'), ('SPHERICAL_SURFACE', '0.896 u')]

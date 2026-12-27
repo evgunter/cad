@@ -1,0 +1,507 @@
+diff --git a/crates/step-import/examples/rv.rs b/crates/step-import/examples/rv.rs
+new file mode 100644
+index 000000000..6da575ec5
+--- /dev/null
++++ b/crates/step-import/examples/rv.rs
+@@ -0,0 +1,182 @@
++//! Review driver: `gen SEED out.step`, `holes N out.step`, `read F...`.
++#![allow(warnings, clippy::all)]
++use core::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI};
++use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
++use profile::test_support::bulge_loop;
++use profile::{Profile, RawLoop, SketchPlane};
++use std::panic::{AssertUnwindSafe, catch_unwind};
++use step_import::{ImportOptions, StepImport, import_step};
++use sweep::Revolution;
++use sweep::test_support as ts;
++use topo::{AtRestBody, Body, BooleanResult};
++
++struct R(u64);
++impl R {
++    fn u(&mut self) -> f64 {
++        self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15);
++        let mut z = self.0;
++        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
++        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
++    }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn n(&mut self, k: usize) -> usize { ((self.u() * k as f64) as usize).min(k - 1) }
++}
++fn tol() -> Tol { Tol::witness() }
++fn at_rest(b: &Body<f64>) -> AtRestBody<f64> {
++    topo::test_support::finished("body", b.clone(), tol())
++}
++fn turned(points: &[(f64, f64, f64)], ang: f64, tilt: f64, at: Vec3<f64>) -> AtRestBody<f64> {
++    let points: Vec<_> = points.iter().map(|&(r, x, b)| (Point2::new(r, x), b)).collect();
++    let tool = ts::revolved_about_y(points, Revolution::Full, tol());
++    let mv = |b: &AtRestBody<f64>, a: Affine3<f64>| {
++        let lay = geom_core::test_support::rigid(&a, tol());
++        at_rest(&topo::transform_rigid(b, &lay).unwrap())
++    };
++    let b = mv(&at_rest(&tool), Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), tilt));
++    let b = mv(&b, Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), ang - FRAC_PI_2));
++    let t = geom_core::RigidMotion::translation(at).unwrap();
++    at_rest(&topo::transform_rigid(&b, &t).unwrap())
++}
++fn base(r: &mut R, s: f64, kind: usize) -> AtRestBody<f64> {
++    let q = FRAC_PI_8.tan();
++    let n = 2 + r.n(3);
++    let deg = if n == 2 { 1 } else { 1 + r.n(2).min(n - 2) };
++    let secs: Vec<_> = (0..n).map(|i| {
++        let z = s * (-1.0 + 2.2 * i as f64 / (n - 1) as f64);
++        let x = s * r.r(0.8, 1.4);
++        let y = x * r.r(0.75, 0.85);
++        let (dx, dy) = (s * r.r(-0.1, 0.1), s * r.r(-0.1, 0.1));
++        let c = s * 0.3;
++        let pts: Vec<(f64, f64, f64)> = match kind {
++            0 => vec![(-x, -y, 0.0), (x, -y, 0.0), (x, y, 0.0), (-x, y, 0.0)],
++            1 => vec![(-x, -y, 0.0), (x, -y, 0.0), (x, y - c, q), (x - c, y, 0.0), (-x, y, 0.0)],
++            _ => vec![(x, 0.0, q), (0.0, x, q), (-x, 0.0, q), (0.0, -x, q)],
++        };
++        let pts = pts.into_iter().map(|(a, b, u)| (Point2::new(a + dx, b + dy), u)).collect::<Vec<_>>();
++        let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
++        Profile::new(plane, vec![bulge_loop(pts)]).validate(tol()).unwrap()
++    }).collect();
++    let l = sweep::loft_profiles(&secs, &sweep::LoftMatch::InOrder, deg, tol()).unwrap();
++    at_rest(&l.body)
++}
++fn boolean(a: &AtRestBody<f64>, b: &AtRestBody<f64>, add: bool) -> AtRestBody<f64> {
++    let r = if add { topo::union(a, b, tol()) } else { topo::subtract(a, b, tol()) };
++    match r.unwrap_or_else(|e| panic!("kernel: {e:?}")) {
++        BooleanResult::Body(r) => at_rest(&r.body),
++        _ => panic!("kernel: no one body"),
++    }
++}
++fn make(seed: u64) -> (String, AtRestBody<f64>) {
++    let mut r = R(seed.wrapping_mul(7919));
++    let s = 10f64.powf(r.r(-1.0, 0.3));
++    let bk = r.n(3);
++    let b = base(&mut r, s, bk);
++    let q = FRAC_PI_8.tan();
++    let rad = s * r.r(0.08, 0.3);
++    let ang = r.r(-PI, PI);
++    let tilt = r.r(-0.5, 0.5);
++    let at = Vec3::new(s * r.r(-0.15, 0.15), s * r.r(-0.15, 0.15), s * r.r(-0.2, 0.2));
++    let k = r.n(6);
++    let (a, z) = (0.1 * s, 3.0 * s);
++    let (name, tool, add) = match k {
++        0 => ("drill", turned(&[(0.0, a, 0.0), (rad, a, 0.0), (rad, z, 0.0), (0.0, z, 0.0)], ang, tilt, at), false),
++        1 => ("sink", turned(&[(0.0, a, 0.0), (rad * 0.6, a, 0.0), (rad * 0.6, 0.6 * s, 0.0), (rad * 0.6 + 0.9 * s, 1.5 * s, 0.0), (0.0, 1.5 * s, 0.0)], ang, tilt, at), false),
++        2 => ("round", turned(&[(0.0, a, 0.0), (rad, a, 0.0), (rad, 0.8 * s, -q), (rad + 0.4 * s, 1.2 * s, 0.0), (rad + 0.4 * s, 2.0 * s, 0.0), (0.0, 2.0 * s, 0.0)], ang, tilt, at), false),
++        3 | 4 => {
++            let d = s * r.r(0.8, 1.2);
++            let c = Vec3::new(d * ang.cos(), d * ang.sin(), at.z) ;
++            (if k == 3 { "ball-" } else { "ball+" }, at_rest(&ts::ball_poled(rad * 1.5, c, Vec3::new(r.r(0.2, 1.0), r.r(0.1, 1.0), r.r(0.1, 0.9)), tol())), k == 4)
++        }
++        _ => ("through", turned(&[(0.0, -z, 0.0), (rad, -z, 0.0), (rad, z, 0.0), (0.0, z, 0.0)], ang, tilt, at), false),
++    };
++    (format!("{name}/{bk} s={s:.3}"), boolean(&b, &tool, add))
++}
++fn holes(n: usize) -> AtRestBody<f64> {
++    let sections = [(1.0, 0.8, -1.0), (1.4, 1.12, 0.0), (1.0, 0.8, 1.2)].map(|(x, y, z)| {
++        let c = [(-x, -y), (x, -y), (x, y), (-x, y)].map(|(x, y)| Point2::new(x, y));
++        Profile::new(SketchPlane::xy_at(Point3::new(0.0, 0.0, z)), vec![RawLoop::polygon(c)]).validate(tol()).unwrap()
++    });
++    let mut b = at_rest(&sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, 2, tol()).unwrap().body);
++    let side = (n as f64).sqrt().ceil() as usize;
++    for i in 0..n {
++        let (y, z) = ((i % side) as f64, (i / side) as f64);
++        let f = |x: f64| if side == 1 { 0.0 } else { (x / (side - 1) as f64 - 0.5) * 1.2 };
++        let rr = 0.35 / side as f64;
++        let t = turned(&[(0.0, 0.5, 0.0), (rr, 0.5, 0.0), (rr, 3.0, 0.0), (0.0, 3.0, 0.0)], 0.0, 0.0, Vec3::new(0.0, f(y), f(z)));
++        b = boolean(&b, &t, false);
++    }
++    b
++}
++/// A loft's corner edge grazed by a drill: the chord it cuts of the edge is
++/// about `chord` long.
++fn near(chord: f64) -> AtRestBody<f64> {
++    let sections = [(1.0, 0.8, -1.0), (1.4, 1.12, 0.0), (1.0, 0.8, 1.2)].map(|(x, y, z)| {
++        let c = [(-x, -y), (x, -y), (x, y), (-x, y)].map(|(x, y)| Point2::new(x, y));
++        Profile::new(SketchPlane::xy_at(Point3::new(0.0, 0.0, z)), vec![RawLoop::polygon(c)]).validate(tol()).unwrap()
++    });
++    let b = at_rest(&sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, 2, tol()).unwrap().body);
++    let a = 0.8f64.atan2(1.0);
++    let rr: f64 = 0.2;
++    let d = (rr * rr - chord * chord / 4.0).sqrt();
++    let at = Vec3::new(-d * a.sin(), d * a.cos(), 0.0);
++    let t = turned(&[(0.0, 0.5, 0.0), (rr, 0.5, 0.0), (rr, 3.0, 0.0), (0.0, 3.0, 0.0)], a, 0.0, at);
++    boolean(&b, &t, false)
++}
++fn census(b: &AtRestBody<f64>) -> String {
++    let c = topo::test_support::arena_counts(b);
++    format!("{}/{}/{}/{}/{}", c.solids, c.shells, c.faces, c.edges, c.vertices)
++}
++fn vol(b: &AtRestBody<f64>) -> (f64, f64) {
++    let step = topo::test_support::pinned_len(tol()).max(1e-6);
++    let r = topo::test_support::volume_at("v", b, tol(), step);
++    (r.volume, r.volume_pad)
++}
++fn text(b: &AtRestBody<f64>) -> String {
++    step_export::step_string(b, &step_export::StepOptions::default(), tol()).unwrap()
++}
++fn main() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let a: Vec<String> = std::env::args().collect();
++    let msg = |e: Box<dyn std::any::Any + Send>| e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
++    let clean = |s: String| s.replace(['\n', '\t'], " ").chars().take(700).collect::<String>();
++    match a[1].as_str() {
++        "gen" | "holes" | "near" => {
++            let x: f64 = a[2].parse().unwrap();
++            let n = x as u64;
++            let t = std::time::Instant::now();
++            match catch_unwind(AssertUnwindSafe(|| if a[1] == "gen" { make(n) } else if a[1] == "near" { ("near".into(), near(x)) } else { ("holes".into(), holes(n as usize)) })) {
++                Ok((name, b)) => {
++                    let built = t.elapsed().as_secs_f64();
++                    match catch_unwind(AssertUnwindSafe(|| (text(&b), vol(&b)))) {
++                        Ok((tx, (v, p))) => {
++                            std::fs::write(&a[3], tx).unwrap();
++                            println!("GEN\t{n}\t{name}\t{}\t{v:.17e}\t{p:.3e}\tbuilt {built:.2}s", census(&b));
++                        }
++                        Err(e) => println!("NOEXPORT\t{n}\t{name}\t{}", clean(msg(e))),
++                    }
++                }
++                Err(e) => println!("NOBUILD\t{n}\t{}", clean(msg(e))),
++            }
++        }
++        "read" => for f in &a[2..] {
++            let tx = std::fs::read_to_string(f).unwrap();
++            let t = std::time::Instant::now();
++            let eps_in = std::env::var("EPS_IN").ok().map(|s| s.parse().unwrap());
++            let r = catch_unwind(AssertUnwindSafe(|| import_step(tx, &ImportOptions { eps_in }, tol())));
++            let dt = t.elapsed().as_secs_f64();
++            match r {
++                Ok(Ok(StepImport::Solid { body, .. })) => {
++                    let _ = std::fs::write(format!("{f}.back"), text(&body));
++                    let v = if std::env::var("NOVOL").is_ok() { (0.0, 0.0) } else {
++                        catch_unwind(AssertUnwindSafe(|| vol(&body))).unwrap_or((f64::NAN, 0.0)) };
++                    println!("OK\t{f}\t{}\t{:.17e}\t{:.3e}\t{dt:.2}s", census(&body), v.0, v.1);
++                }
++                Ok(Ok(_)) => println!("OTHER\t{f}\t{dt:.2}s"),
++                Ok(Err(e)) => println!("ERR\t{f}\t{dt:.2}s\t{}", clean(e.render())),
++                Err(e) => println!("PANIC\t{f}\t{dt:.2}s\t{}", clean(msg(e))),
++            }
++        },
++        _ => panic!("mode"),
++    }
++}
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index 9a50d9508..fa3478178 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -1148,6 +1148,7 @@ fn on_wall_section(
+     let (id, file) = (unread.id, unread.file);
+     match on_description(id, spec, built, file) {
+         Ok(off) => Ok(Stands { off, own: None }),
++        Err(refused) if topo::rvm(1) => Err(refused),
+         Err(refused) => beside_a_wall(spec, walls, built, extent, file).ok_or(refused),
+     }
+ }
+@@ -1180,7 +1181,7 @@ fn beside_a_wall(
+     };
+     let off = lies_within(spec, built, printed_on(spec, built, file))?;
+     let own =
+-        geom_core::Band::new(max_bound(off, file.band().zero()), file.band().escalate()).ok()?;
++        geom_core::Band::new(max_bound(off, file.band().zero()), if topo::rvm(23) { 1e3 * file.band().escalate() } else { file.band().escalate() }).ok()?;
+     // Which stretch is only where the built curve is certified, so its ends
+     // are read as widely as the edge's cover is.
+     let feet = geom_core::Band::new(own.escalate(), 2.0 * own.escalate()).ok()?;
+@@ -1202,7 +1203,8 @@ fn beside_a_wall(
+         _ => return None,
+     };
+     one.into_iter()
+-        .all(|read| matches!(read, Ok(true)))
++        .inspect(|r| if std::env::var("RVD").is_ok() { eprintln!("beside {off:e} {own:?} {r:?}") })
++        .enumerate().all(|(i, read)| (topo::rvm(2) && matches!(read, Ok(_))) || (topo::rvm(3) && i == 1) || (topo::rvm(4) && i == 0) || matches!(read, Ok(true)))
+         .then_some(Stands {
+             off,
+             own: Some(own),
+@@ -1249,27 +1251,28 @@ fn round_against_wall(
+     // The section of a surface that holds a side of the wall runs along that
+     // side, where the wall ends and no branch is traced: the ring between two
+     // spans of a loft, one of them read as a cone.
+-    if let Some(chosen) = side_piece(spec, &[(side, wall.as_ref())], unread)? {
++    if let Some(chosen) = side_piece(spec, &[(side, wall.as_ref())], unread)?.filter(|_| !topo::rvm(12)) {
+         return Ok(chosen);
+     }
+     let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+     let domain = wall_domain(wall, mid, extent.below());
+     let read = |band| {
+         let wall = (wall.as_ref(), geom_brep::ChartedNurbs::mint);
++        let mid = if topo::rvm(10) { spec.carrier.eval(spec.t0) } else { mid };
+         geom_brep::ImplicitSection::read_about(round, wall, domain, band, mid).flatten()
+     };
+     let refused = |e: geom_brep::SsiError, at_file: bool| match e {
+         geom_brep::SsiError::Escalated { cause, .. } if at_file => ambiguous(id, &cause, file),
+         e => march_refused(file, id, what(), e),
+     };
+-    if file.band() != eps_band {
++    if file.band() != eps_band && !topo::rvm(11) {
+         read(file.band()).map_err(|e| refused(e, true))?;
+     }
+     match read(eps_band).map_err(|e| refused(e, false))? {
+         geom_brep::SectionAt::Branch(branch) => {
+             let built = running_with(id, branch.carrier().clone(), spec, file)?;
+             let carrier = of_one_turn(id, built, spec, (file, file.band()))?;
+-            let stands = on_wall_section(spec, (sa, sb), &carrier, extent.below(), unread)?;
++            let stands = if topo::rvm(22) { Stands { off: 0.0, own: None } } else { on_wall_section(spec, (sa, sb), &carrier, extent.below(), unread)? };
+             Ok(Chosen {
+                 stands: Some(stands),
+                 ..Chosen::built(Description::Intersection, carrier)
+@@ -3694,7 +3697,7 @@ fn build_vertices(
+                 // A root the file contradicts may be one at a graze, far along
+                 // its carrier from the vertex; a crossing it agrees with is
+                 // better placed. Asked where the vertex refuses without it.
+-                Ok(Rooted::At(point)) if !agrees(v, point) => {
++                Ok(Rooted::At(point)) if !agrees(v, point) && !topo::rvm(9) => {
+                     let around = (edges.as_slice(), faces.as_slice());
+                     let at = (v, printed);
+                     match crossed(solid, sides, chosen, around, at, (file, eps_band)) {
+@@ -4121,7 +4124,9 @@ fn crossed(
+     let agrees =
+         |p: Point3<f64>| file.read(Reading::VertexBuilt, p.distance(printed)) == Read::Zero;
+     let (mut unsettled, mut unproved, mut astray) = (None, None, None);
+-    for kind in CarrierKind::ORDER {
++    let mut order = CarrierKind::ORDER;
++    if topo::rvm(7) { order.reverse(); }
++    for kind in order {
+         let mut best: Option<((f64, u64), Point3<f64>)> = None;
+         for e in edges {
+             let c = &chosen[e];
+@@ -4153,6 +4158,7 @@ fn crossed(
+                 let stated = (printed, seed, file.band().zero());
+                 let t = match topo::crossing_along(surface, carrier, stated, span, band) {
+                     Ok(Ok(topo::Crossing::At(t))) => t,
++                    Ok(Ok(topo::Crossing::Ambiguous { .. })) if topo::rvm(21) => continue,
+                     Ok(Ok(topo::Crossing::Ambiguous { apart })) => {
+                         return Err(file.refused(v, file.ambiguous(Reading::VertexBuilt, apart)));
+                     }
+@@ -4176,7 +4182,7 @@ fn crossed(
+                         .zip(key(at))
+                         .map(|(a, b)| a.total_cmp(&b));
+                     let tie = by_point.fold(std::cmp::Ordering::Equal, std::cmp::Ordering::then);
+-                    let astray = (!agrees(point)).cmp(&!agrees(at));
++                    let astray = if topo::rvm(8) { std::cmp::Ordering::Equal } else { (!agrees(point)).cmp(&!agrees(at)) };
+                     astray.then(far.0.total_cmp(&was.0)).then(tie).is_lt()
+                 });
+                 if nearer {
+@@ -4187,7 +4193,7 @@ fn crossed(
+         let Some(((off, face), point)) = best else {
+             continue;
+         };
+-        if off <= band.zero() {
++        if off <= band.zero() || topo::rvm(5) {
+             if agrees(point) {
+                 return Ok(Some(point));
+             }
+@@ -4200,15 +4206,15 @@ fn crossed(
+         );
+         unproved.get_or_insert_with(|| not_yet(file, vertex, what, ROOT_LANE));
+     }
+-    if let Some(refused) = unproved {
++    if let Some(refused) = unproved.filter(|_| !topo::rvm(20)) {
+         return Err(refused);
+     }
+     if astray.is_some() {
+         return Ok(astray);
+     }
+     match unsettled {
+-        Some(source) => Err(escalated_at(file, vertex, BuildQuestion::Meeting, source)),
+-        None => Ok(None),
++        Some(source) if !topo::rvm(24) => Err(escalated_at(file, vertex, BuildQuestion::Meeting, source)),
++        _ => Ok(None),
+     }
+ }
+ 
+@@ -5542,6 +5548,104 @@ mod tests {
+         assert!(refused.contains("EdgeOnDescription"), "{refused}");
+     }
+ 
++    /// REVIEW PROBE: two arcs at a neck of a saddle against a plane and a
++    /// round surface, at necks and file bands of every ratio.
++    #[test]
++    fn rv_two_arcs_at_a_neck() {
++        let tol = Tol::witness();
++        let eps = tol.eps();
++        let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
++        // z = x y over [-1, 1]²: a bilinear saddle.
++        let control = vec![
++            Point3::new(-1.0, -1.0, 1.0),
++            Point3::new(-1.0, 1.0, -1.0),
++            Point3::new(1.0, -1.0, -1.0),
++            Point3::new(1.0, 1.0, 1.0),
++        ];
++        let net = geom::NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap();
++        let wall = Surface::Nurbs(std::sync::Arc::new(net));
++        let mut wrong = 0;
++        for round in [false, true] {
++            for h in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
++                let other = if round {
++                    Surface::Cylinder {
++                        frame: geom::Frame::new(Point3::new(0.0, 0.0, h - 40.0), Vec3::unit_x(), Vec3::unit_z()),
++                        radius: geom::Radius::fixture(40.0, tol),
++                    }
++                } else {
++                    Surface::Plane {
++                        frame: geom::Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x()),
++                    }
++                };
++                let s = f64::sqrt(h);
++                let seeds = [Point3::new(s, s, h), Point3::new(-s, -s, h)];
++                let arcs = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                    seeds.map(|p| fitted_section(&wall, &other, p))
++                }));
++                let Ok(arcs) = arcs else {
++                    eprintln!("round={round} h={h:e}: no section built");
++                    continue;
++                };
++                let foot = |c: &Curve3<f64>, p: Point3<f64>| {
++                    let Curve3::Nurbs(n) = c else { unreachable!() };
++                    n.project(p).best.unwrap().t
++                };
++                for f in [eps, 1e2 * eps, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2] {
++                    if f < eps { continue; }
++                    let file = FileBand::test(f);
++                    let extent = geom_core::Lever::curvature_radius(1.0);
++                    let mut line = String::new();
++                    for share in [0.05, 0.3] {
++                        for (own, built) in [(0, 0), (0, 1), (1, 0)] {
++                            let Curve3::Nurbs(n) = &arcs[own] else { unreachable!() };
++                            let (lo, hi) = n.domain();
++                            let at = foot(&arcs[own], seeds[own]);
++                            let spec = EdgeSpec {
++                                start: 1, end: 2, reversed: false, curve: None,
++                                t0: (at - share * (hi - lo)).max(lo),
++                                t1: (at + share * (hi - lo)).min(hi),
++                                carrier: arcs[own].clone(),
++                            };
++                            let r = on_wall_section(&spec, (&wall, &other), &arcs[built], extent, &Unread::of(7, file));
++                            // The two arcs stand 2√(2h) apart at the neck.
++                            let bad = own != built && r.is_ok() && 2.0 * f64::sqrt(2.0 * h) > f;
++                            wrong += usize::from(bad);
++                            line += &format!("{} ", match r { Ok(s) => format!("ok({:.0e},{})", s.off, s.own.is_some()), Err(_) => "no".into() });
++                            if own == built && share == 0.05 && round {
++                                let ex = geom_brep::LeverBounds::Exact(extent);
++                                let c = round_against_wall(&spec, (&wall, &other), ex, geom_core::Band::linear(tol).unwrap(), &mut Unread::of(7, file));
++                                let said = match c {
++                                    Ok(c) => {
++                                        let off = distance_to(c.carrier.as_ref().unwrap(), seeds[own], file).upper;
++                                        wrong += usize::from(off > 10.0 * f);
++                                        format!("[raw ok {off:.0e}] ")
++                                    }
++                                    Err(e) => format!("[raw {}] ", e.render().chars().skip(13).take(60).collect::<String>()),
++                                };
++                                line += &said;
++                            }
++                        }
++                    }
++                    // A print that hops across the neck: in along one arc, out along the other.
++                    let half = |_k: usize, sign: f64| -> Vec<Point3<f64>> {
++                        (0..60).map(|i| { let x = sign * s * f64::exp(3.0 * f64::from(59 - i) / 59.0); Point3::new(x, h / x, h) }).collect()
++                    };
++                    let mut pts = half(0, 1.0);
++                    pts.extend(half(1, -1.0).into_iter().rev());
++                    let hop = geom::NurbsCurve3::interpolate(&pts, 3).unwrap();
++                    let (t0, t1) = hop.domain();
++                    let spec = EdgeSpec { start: 1, end: 2, reversed: false, curve: None, t0, t1, carrier: Curve3::Nurbs(std::sync::Arc::new(hop)) };
++                    for a in &arcs {
++                        let r = on_wall_section(&spec, (&wall, &other), a, extent, &Unread::of(7, file));
++                        line += &format!("hop:{} ", if r.is_ok() { "OK" } else { "no" });
++                    }
++                    eprintln!("round={round} h={h:e} gap={:.1e} file={f:e}: {line}", 2.0 * f64::sqrt(2.0 * h));
++                }
++            }
++        }
++        assert_eq!(wrong, 0, "another arc taken");
++    }
++
+     /// **A section circle takes only the edge that lies on it**: where the
+     /// walls hold one, or are three ε from holding it, an edge clear of it
+     /// or with no bound on how far it stands off is left to the section's
+diff --git a/crates/step-import/src/geometry.rs b/crates/step-import/src/geometry.rs
+index c3b1240af..9566942de 100644
+--- a/crates/step-import/src/geometry.rs
++++ b/crates/step-import/src/geometry.rs
+@@ -114,9 +114,9 @@ pub(crate) fn spline_trim(
+         let printed = Curve3::Nurbs(std::sync::Arc::clone(n));
+         let (left, own) = ([(lo, t0), (t1, hi)], (&printed, (t0, t1)));
+         let again = crate::build::runs_again(&printed, &left, own, file.band().escalate());
+-        return Ok(if again { (lo, hi) } else { (t0, t1) });
++        return Ok(if again && !topo::rvm(13) { (lo, hi) } else { (t0, t1) });
+     }
+-    if at_end(n.eval(lo), n.eval(hi)) {
++    if at_end(n.eval(lo), n.eval(hi)) && !topo::rvm(14) {
+         return Ok((lo, hi));
+     }
+     Err(StepImportError::Topology {
+diff --git a/crates/topo/src/carrier_crossing.rs b/crates/topo/src/carrier_crossing.rs
+index 02aacbd2e..d509ee2ce 100644
+--- a/crates/topo/src/carrier_crossing.rs
++++ b/crates/topo/src/carrier_crossing.rs
+@@ -210,7 +210,7 @@ fn crossing_by_the_table(
+         Err(verdict) => return Ok(Err(verdict)),
+     };
+     let every = |_: &(f64, f64)| true;
+-    if let Some(why) = read.unread_inside(every) {
++    if let Some(why) = read.unread_inside(every).filter(|_| !crate::rvm(18)) {
+         return unread(why);
+     }
+     let mut roots: Vec<_> = read.roots().collect();
+@@ -218,7 +218,7 @@ fn crossing_by_the_table(
+     let Some((&(_, nearest), others)) = roots.split_first() else {
+         return Ok(Ok(None));
+     };
+-    if let Some(why) = read.unread_at_an_end(every) {
++    if let Some(why) = read.unread_at_an_end(every).filter(|_| !crate::rvm(16)) {
+         return unread(why);
+     }
+     Ok(read.stored(nearest, &span, surface, band)?.map(|stored| {
+@@ -299,7 +299,7 @@ pub fn crossing_along(
+     (t0, t1): (f64, f64),
+     band: Band,
+ ) -> Read<Crossing> {
+-    let past = (t1 - t0) / 8.0;
++    let past = if crate::rvm(15) { 0.0 } else { (t1 - t0) / 8.0 };
+     let (lo, hi) = (t0 - past, t1 + past);
+     let domain = match carrier {
+         Curve3::Nurbs(spline) => {
+@@ -307,14 +307,14 @@ pub fn crossing_along(
+             (lo.max(from), hi.min(to))
+         }
+         _ => match carrier.period().map(geom_core::period::Period::length) {
+-            Some(turn) if hi - lo > turn => (seed - 0.5 * turn, seed + 0.5 * turn),
++            Some(turn) if hi - lo > turn && !crate::rvm(19) => (seed - 0.5 * turn, seed + 0.5 * turn),
+             _ => (lo, hi),
+         },
+     };
+     // The foot is read on some turn of a carrier that repeats, and the span on
+     // its own.
+     let seed = carrier.period().map_or(seed, |period| {
+-        period.near(seed, geom::mid_param(domain.0, domain.1))
++        if crate::rvm(17) { seed } else { period.near(seed, geom::mid_param(domain.0, domain.1)) }
+     });
+     if !seed.is_finite() {
+         return Ok(Err(CornerVerdict::Unsupported {
+@@ -336,7 +336,7 @@ pub fn crossing_along(
+     let rival = others
+         .into_iter()
+         .map(|other| carrier.eval(other))
+-        .find(|p| p.distance(point).min(p.distance(stated)) <= precision);
++        .find(|p| p.distance(point).min(p.distance(stated)) <= precision && !crate::rvm(6));
+     Ok(Ok(match rival {
+         Some(other) => Crossing::Ambiguous {
+             apart: other.distance(point),
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index f3d3e119b..d86afd482 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2049,6 +2049,8 @@ pub use sweep_trace::SweepPairs;
+ // consumer of the ops needs no direct geom-* imports for the common
+ // path (the full geometry vocabulary still lives in those crates).
+ pub use carrier_crossing::{Crossing, crossing_along};
++/// review switch
++pub fn rvm(n: u32) -> bool { std::env::var("RVM").is_ok_and(|v| v == n.to_string()) }
+ pub use chart::{Chart, ChartKind};
+ pub use chart_iso::{TravKind, iso_side_starts, mid_azimuth, traversal_kind};
+ pub use chart_region::{

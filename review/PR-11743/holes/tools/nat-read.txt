@@ -1,0 +1,74 @@
+ERR	nat/1-n7.step	3.78s	step import: entity #1025: the file's statements miss each other by at least 1.1352490237043687e-7 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its d
+OK	nat/1-n8.step	1/1/9/17/11	6.01s
+OK	nat/1-n9.step	1/1/9/17/11	7.90s
+ERR	nat/10-n7.step	4.34s	step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a nativ
+OK	nat/10-n8.step	1/1/8/15/10	4.71s
+OK	nat/10-n9.step	1/1/8/15/10	5.62s
+OK	nat/11-n7.step	1/1/8/15/10	3.97s
+ERR	nat/11-n8.step	3.67s	step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a nativ
+OK	nat/11-n9.step	1/1/8/15/10	4.82s
+OK	nat/13-n7.step	1/1/9/18/12	2.44s
+OK	nat/13-n8.step	1/1/9/18/12	2.80s
+OK	nat/13-n9.step	1/1/9/18/12	2.71s
+ERR	nat/14-n7.step	1.87s	step import: edge #880: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: edg
+ERR	nat/14-n8.step	2.69s	step import: edge #880: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: edg
+OK	nat/14-n9.step	1/1/7/14/10	5.19s
+OK	nat/17-n7.step	1/1/9/18/12	1.77s
+OK	nat/17-n8.step	1/1/9/18/12	2.19s
+ERR	nat/27-n7.step	1.43s	step import: edge #839: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: edg
+OK	nat/27-n8.step	1/1/8/17/12	2.60s
+OK	nat/27-n9.step	1/1/8/17/12	3.23s
+OK	nat/28-n7.step	1/1/8/15/10	0.50s
+OK	nat/28-n8.step	1/1/8/15/10	0.45s
+OK	nat/28-n9.step	1/1/8/15/10	0.56s
+OK	nat/30-n7.step	1/1/7/14/10	0.49s
+OK	nat/30-n8.step	1/1/7/14/10	0.64s
+OK	nat/30-n9.step	1/1/7/14/10	0.06s
+ERR	nat/31-n7.step	4.63s	step import: entity #1286: a built spline carrier whose end does not project onto it
+ERR	nat/31-n8.step	5.38s	step import: entity #1286: a built spline carrier whose end does not project onto it
+ERR	nat/31-n9.step	0.68s	step import: edge #80: the distance of the printed curve from the curve built for it, certified within 1.0102503013668794e-9 m and proved at least 9.960959819240252e-10 m, whi
+ERR	nat/36-n7.step	4.42s	step import: entity #1047: the file's statements miss each other by at least 1.3158797951336396e-7 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its 
+ERR	nat/36-n8.step	5.19s	step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a nativ
+ERR	nat/36-n9.step	4.49s	step import: edge #1131: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: ed
+ERR	nat/38-n7.step	3.56s	step import: edge #2383: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: ed
+ERR	nat/38-n8.step	3.83s	step import: edge #2383: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: ed
+OK	nat/38-n9.step	1/1/8/18/12	7.23s
+ERR	nat/40-n7.step	4.22s	step import: edge #1920: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: ed
+ERR	nat/40-n8.step	3.77s	step import: edge #1920: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: ed
+ERR	nat/46-n7.step	2.16s	step import: edge #732: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — tangent intersect
+ERR	nat/46-n8.step	2.67s	step import: edge #732: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — tangent intersect
+OK	nat/46-n9.step	1/1/9/17/11	4.94s
+ERR	nat/47-n7.step	1.12s	step import: edge #749: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: edg
+ERR	nat/47-n8.step	1.11s	step import: edge #749: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: edg
+OK	nat/47-n9.step	1/1/7/14/10	2.53s
+OK	nat/5-n7.step	1/1/15/31/18	0.82s
+OK	nat/5-n8.step	1/1/15/31/18	0.66s
+OK	nat/5-n9.step	1/1/15/31/18	1.09s
+ERR	nat/50-n7.step	2.16s	step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a nativ
+OK	nat/50-n8.step	1/1/8/15/10	3.25s
+OK	nat/50-n9.step	1/1/8/15/10	3.55s
+OK	nat/53-n7.step	1/1/14/28/17	0.52s
+OK	nat/53-n8.step	1/1/14/28/17	0.66s
+OK	nat/53-n9.step	1/1/14/28/17	1.18s
+OK	nat/54-n7.step	1/1/10/20/13	4.13s
+OK	nat/54-n8.step	1/1/10/20/13	4.80s
+ERR	nat/54-n9.step	3.77s	step import: entity #1002: the file's statements miss each other by at least 1.1423159421489376e-9 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its 
+ERR	nat/57-n7.step	0.49s	step import: entity #984: the file's statements miss each other by at least 1.5067720253882342e-7 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its d
+ERR	nat/6-n7.step	2.22s	step import: edge #1057: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: edg
+ERR	nat/6-n8.step	2.36s	step import: edge #1057: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: edg
+ERR	nat/6-n9.step	3.72s	step import: edge #1057: its intensional description does not certify (a lever applies to the model the file was exported from, which is then re-exported) — intersection: edg
+OK	nat/60-n7.step	1/1/8/15/10	0.44s
+OK	nat/60-n8.step	1/1/8/15/10	0.36s
+OK	nat/60-n9.step	1/1/8/15/10	0.54s
+ERR	nat/61-n7.step	0.31s	step import: entity #746: the file's statements miss each other by at least 1.0823004987910657e-7 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its d
+OK	nat/61-n8.step	1/1/8/15/10	0.51s
+OK	nat/61-n9.step	1/1/8/15/10	0.69s
+ERR	nat/66-n7.step	0.71s	step import: entity #1139: the file's statements miss each other by at least 1.0542549690733108e-7 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its 
+ERR	nat/66-n8.step	0.65s	step import: entity #1139: the file's statements miss each other by at least 1.0133731257484803e-8 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its 
+ERR	nat/66-n9.step	0.95s	step import: entity #1139: the file's statements miss each other by at least 1.1433721149093104e-9 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its 
+OK	nat/68-n7.step	1/1/12/23/14	3.71s
+ERR	nat/68-n8.step	3.76s	step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a nativ
+ERR	nat/68-n9.step	4.19s	step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a nativ
+OK	nat/7-n7.step	1/1/8/18/12	0.99s
+OK	nat/7-n8.step	1/1/8/18/12	0.92s
+OK	nat/7-n9.step	1/1/8/18/12	1.17s
