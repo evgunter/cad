@@ -3981,9 +3981,14 @@ pub(crate) mod spline_cap_rows {
         (body, cap.face, outer, arc.edge, spline)
     }
 
+    /// Passes of [`to_and_fro`]'s spline that outrun its halving. A count of the
+    /// form `4n + 2`, as ten is: its middle pass runs the way whose left is into
+    /// the cap, so that the edge's own line is tried from there.
+    pub(crate) const RUNS_OUT: u32 = 202;
+
     /// A plane cap under a spline that runs to and fro `spans` times over one
-    /// segment, ten times the band's top over the origin: two hundred
-    /// times outruns the halving's budget there, and ten does not. The segment's
+    /// segment, ten times the band's top over the origin: [`RUNS_OUT`]
+    /// outruns the halving's budget there, and ten does not. The segment's
     /// length is a multiple of that height, so that the halving meets the band
     /// at no ε. The cap's chord is as far under the origin, or, where `deep`, as
     /// far as the segment is long.

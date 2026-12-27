@@ -412,11 +412,12 @@ type Aim<T> = (Point3<T>, Vec3<T>);
 /// ([`crate::stands::planar_interior_point`]), and offers none where no
 /// candidate certifies. **A face with no aim says how its ray ends**: with
 /// nothing to read at any member ([`AttemptEnd::Unread`]), or, where the search
-/// left a point undecided, unsettled, since a smaller box may find the aim.
-/// A cylinder or cone face aims at its region's own aim (its boundary's middle points carried onto the surface), a
-/// trimmed sphere at its region's own (its first arc's golden-section
-/// point stepped toward the face), a torus and a closed sphere at a
-/// fixed point of their charts; none of these needs to lie inside the
+/// refused a point on no margin, unsettled, since nothing on the record says
+/// that every member refuses it. A cylinder or cone face aims at its region's
+/// own aim (its boundary's middle points carried onto the surface), a trimmed
+/// sphere at its region's own (its first arc's golden-section point stepped
+/// toward the face), a torus and a closed sphere at a fixed point of their
+/// charts; none of these needs to lie inside the
 /// face: the ray's start lies beyond every face whatever it aims at, so
 /// its count reads the side wherever it lands, and an aim off the face
 /// only steers it. A cylinder's or a sphere's aim lies on its surface by
@@ -444,7 +445,12 @@ fn aim_at<T: geom_brep::ScalarLanes>(
             return Ok(Ok((aim, normal)));
         }
         let offered = crate::stands::planar_interior_point(body, face, band)?;
-        let none = if offered.open { Unsettled } else { Unread };
+        // What is left in band is in the attempt's own frame, which the reader
+        // door reads ahead of the claim that no member has an aim.
+        let none = match offered.left {
+            crate::stands::Left::Unshown => Unsettled,
+            crate::stands::Left::InBand | crate::stands::Left::Nothing => Unread,
+        };
         return Ok(offered.at.map(|aim| (aim, normal)).ok_or(none));
     }
     let f = body
@@ -503,6 +509,7 @@ fn aim_at<T: geom_brep::ScalarLanes>(
     ) {
         return Ok(
             crate::face_normal::face_outward_normal_at(body, face, aim, band)
+                // A refusal is definite, or its escalation is in the attempt's frame.
                 .ok()
                 .flatten()
                 .map(|normal| (aim, normal.vec()))
@@ -1583,7 +1590,10 @@ mod pre_filter_tests {
                 .err()
         };
         assert_eq!(ends(10), None, "aimed at");
-        assert_eq!(ends(202), Some(AttemptEnd::Unsettled));
+        assert_eq!(
+            ends(crate::containment::spline_cap_rows::RUNS_OUT),
+            Some(AttemptEnd::Unsettled)
+        );
     }
 
     /// **A sheet's two faces cancel on every aimed ray**: the faces of a
