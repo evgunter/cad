@@ -143,6 +143,8 @@ mod a_side_read_past_an_edge_in_band_certifies_interval;
 mod a_sweep_follows_a_path_whose_joints_are_checked;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
+#[path = "a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box.rs"]
+mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
