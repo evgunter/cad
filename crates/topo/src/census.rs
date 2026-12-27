@@ -34143,14 +34143,14 @@ mod decided_meeting_rows {
         use geom_core::{Interval, Vec3, test_support::RawEnds as _};
         let tol = Tol::witness();
         let zero = band().zero();
-        let brick =
-            |x| crate::test_support_fixtures::brick::<Interval>(x, (0.0, 1.0), (0.0, 1.0), tol);
-        let mut body = brick((0.0, 1.0));
+        let brick = |x, y| crate::test_support_fixtures::brick::<Interval>(x, y, (0.0, 1.0), tol);
+        let mut body = brick((0.0, 1.0), (0.0, 1.0));
         let away = Interval::from_bounds(8.0 * zero, 20.0 * zero);
         let still = Interval::from_bounds(0.0, 0.0);
         let by = geom_core::RigidMotion::translation(Vec3::new(away, still, still)).unwrap();
-        let other = crate::transform_rigid(&brick((1.0, 2.0)), &by).unwrap();
+        let other = crate::transform_rigid(&brick((1.0, 2.0), (0.3, 1.3)), &by).unwrap();
         crate::graft_disjoint_all_keyed(&mut body, &other).unwrap();
+        // The second stands along the wall too, so that the gap alone is undecided.
         // The two walls that face each other, by where their corners stand.
         let square_on = |lo: f64, hi: f64| {
             let of = |&f: &FaceKey| {
