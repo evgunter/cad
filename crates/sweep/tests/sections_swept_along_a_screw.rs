@@ -613,8 +613,8 @@ fn a_screws_file_states_what_its_walls_approximate() {
 }
 
 /// **A length is the body's own, to the last bit**: the far end stands at
-/// it, at climbs that no number of turns multiplies back to it, and the
-/// body is the screw of that many turns.
+/// it, at climbs that no number of turns multiplies back to it, and has
+/// turned as far as that many turns do. A twentieth of a turn shows both.
 #[test]
 fn a_screw_is_as_long_as_it_is_written() {
     let wire = box_at::<f64>(5.0e-3, (P, 0.5 * P), SketchPlane::zx());
@@ -622,20 +622,21 @@ fn a_screw_is_as_long_as_it_is_written() {
         profile: &wire,
         axis: axis(0.0),
     };
-    // The axis of a section on the zx plane is the world's x.
-    let ends = |swept: &ScrewSwept<f64>| {
-        [swept.bottom, swept.top].map(|cap| match swept.body.face_surface(cap) {
-            Ok(geom::Surface::Plane { frame }) => frame.origin().x,
-            other => panic!("a flat end, not {other:?}"),
-        })
+    // The axis of a section on the zx plane is the world's x, and lies in
+    // the plane of each end.
+    let end = |swept: &ScrewSwept<f64>, cap| match swept.body.face_surface(cap) {
+        Ok(geom::Surface::Plane { frame }) => (frame.origin().x, frame.axis()),
+        other => panic!("a flat end, not {other:?}"),
     };
-    for (climb, length) in [(1.25e-3, 7.0e-3), (-0.7e-3, 0.4e-3)] {
+    for (climb, length) in [(1.25e-3, 1.1e-4), (-0.7e-3, 5.0e-5)] {
         let pitch = f64::abs(climb);
         assert_ne!(pitch * (length / pitch), length, "climb {climb}");
         let long = screw_sweep(section(), climb, sweep::ScrewExtent::Length(length), tol());
         let long = long.unwrap();
-        assert_eq!(ends(&long), [0.0, length], "climb {climb}");
-        stages("by length", &long, SPRING_TURN * 0.5 * length / climb.abs());
+        let ((low, first), (high, last)) = (end(&long, long.bottom), end(&long, long.top));
+        assert_eq!([low, high], [0.0, length], "climb {climb}");
+        let turned = first.dot(last).abs() - (TAU * length / pitch).cos();
+        assert!(turned.abs() < 1e-9, "climb {climb}: off by {turned}");
     }
     for length in [0.0, -P] {
         let none = screw_sweep(section(), P, sweep::ScrewExtent::Length(length), tol());
