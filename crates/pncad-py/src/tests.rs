@@ -206,6 +206,8 @@ fn var_kind_tags_are_stable() {
             "vertex",
             "faces",
             "edges",
+            "thread_table",
+            "thread_size",
             "space"
         ]
     );
@@ -2868,7 +2870,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             var: spv(),
             node: sp(1),
             declared: pncad::document::VarKind::Length,
-            referenced: Dimension::Angle,
+            referenced: Dimension::Angle.into(),
         },
         &["node", "param", "expected", "found"],
     );
@@ -4671,13 +4673,13 @@ fn the_edit_and_snapshot_maps_agree_on_the_var_read_words() {
                 var: var(),
                 node: spoken.clone(),
                 declared: pncad::document::VarKind::Length,
-                referenced: Dimension::Angle,
+                referenced: Dimension::Angle.into(),
             },
             SnapshotError::PayloadVarKind {
                 node: spoken.clone(),
                 var: var(),
                 declared: pncad::document::VarKind::Length,
-                referenced: Dimension::Angle,
+                referenced: Dimension::Angle.into(),
             },
         ),
     ];

@@ -332,7 +332,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                 var: spoken_var(),
                 node: s(5, "Measure"),
                 declared: pncad::document::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
         ),
         (
@@ -462,7 +462,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                     Some(VarName::from_static("height")),
                 ),
                 declared: pncad::document::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
         ),
         (

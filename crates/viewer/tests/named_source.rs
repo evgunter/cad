@@ -1414,3 +1414,49 @@ fn a_source_whose_body_was_deleted_says_so_on_its_row() {
     }
     assert_eq!(read(&session), (DELETED.to_owned(), 0));
 }
+
+/// **The variables pane says what a table of threads and a size are**: a
+/// row of the table by its name and lengths, a written size by its own,
+/// and why a size has none where its table lacks its name.
+#[test]
+fn the_pane_says_what_a_threads_size_is() {
+    use pncad::document::{ThreadName, ThreadSize, ThreadTable};
+    use viewer::props::threads_rows;
+    let tol = Tol::witness();
+    let row = |name: &str| ThreadSize::Row(ThreadName::new(name).expect("a name"));
+    let mm = |value| {
+        pncad::document::Formula::length_in(value, pncad::quantity::MM).expect("a length")
+    };
+    let sizes = [
+        ("screw", row("M6")),
+        ("lost", row("M6.5")),
+        (
+            "fine",
+            ThreadSize::Written {
+                diameter: mm(6.0),
+                pitch: mm(0.75),
+            },
+        ),
+    ];
+    let doc = Doc::<ProfileProgram>::empty_derived("threads-pane", tol);
+    let declared = |doc: Doc<ProfileProgram>, name: &'static str, def| {
+        let name = VarName::from_static(name);
+        doc.apply(&DocEdit::DeclareVar { name, def }, tol)
+            .expect("declares")
+            .doc
+    };
+    let table = VarDecl::Threads(ThreadTable::iso_metric_coarse());
+    let mut doc = declared(doc, "threads", table);
+    for (name, size) in sizes {
+        let table = VarName::from_static("threads");
+        doc = declared(doc, name, VarDecl::size(table, size));
+    }
+    let said: Vec<String> = threads_rows(&doc).into_iter().map(|row| row.said).collect();
+    assert_eq!(said[0], "23 threads, M1.6 to M24");
+    assert_eq!(said[1], "M6 of threads: diameter 6 mm, pitch 1 mm");
+    assert!(
+        said[2].starts_with("M6.5 of threads: ") && said[2].contains("has no thread M6.5"),
+        "{said:?}"
+    );
+    assert_eq!(said[3], "diameter 6 mm, pitch 0.75 mm, of threads");
+}

@@ -4580,7 +4580,7 @@ impl VarDecl {
     #[pyo3(signature = (table, name=None, *, diameter=None, pitch=None))]
     fn thread_size(
         py: Python<'_>,
-        table: &VarArg,
+        table: VarArg,
         name: Option<String>,
         diameter: Option<super::expr::Formula>,
         pitch: Option<super::expr::Formula>,
@@ -4607,8 +4607,8 @@ impl VarDecl {
     #[getter]
     fn expr(&self) -> Option<super::expr::Formula> {
         match &self.0 {
-            _ => None,
             d::VarDecl::Defined(expr) => Some(super::expr::Formula(expr.clone())),
+            _ => None,
         }
     }
 

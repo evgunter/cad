@@ -636,7 +636,6 @@ impl Expr {
 pub(crate) fn name_fault_err(py: Python<'_>, fault: &d::NameFault) -> PyErr {
     let none = || py.None();
     let text = |s: &str| PyString::new(py, s).unbind().into_any();
-    let dim = |d: d::Dimension| text(dimension_tag(d));
     let (expected, found, message) = match fault.why {
         d::Unlowered::Unheld => (
             none(),
