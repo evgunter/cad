@@ -8254,3 +8254,21 @@ are inside, now none.
   of it. In the band the PR refuses where main answers, and main's name was wrong at every such pose.
 - **PR 11907 was marked ready with no slow run behind it.** One of `sweep` is queued, and its lane searches
   the tests for the refusal that it cures. It does not merge before both.
+
+## 2026-12-27 18:04Z — 11902 is in; only 11827 still holds the deletion
+
+- **PR 11902 merged** (920a6797513): two round parts are shown apart over a range by any one of their tests.
+  The third of the four that the deletion waits for. Its gate had failed on four new rows over the 0.25 s
+  bar, and on nothing else; they are in the slow set. 11827 is measured and in its last checks.
+- **PR 11907 turns a refusal into a build that a slow row pinned**: a rod that touches a bore's wall along a
+  line now unites with it at turns 1 to 14 too
+  (`pi_seam_and_kiss_through_the_boolean::a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling`). It
+  merges once that row is re-pinned and the other pins of the refusal are run.
+- **Correction to 17:26Z on PR 11896**: main refuses three of the 21 poses (a tube's bore at ±1e-3) after
+  0.7 s and not after 90 to 170. With the folds these three run out of memory; with the walk's closed form
+  they refuse after 78 to 88 s. So that PR follows 11896 at once.
+- **An edge between two walls of one operand that share no edge there refuses its names** in a cut (the
+  crest between two grooves that touch), on main too as far as one row shows. A union names such an edge
+  from its two faces. The rule is stated once, for every operation, in a PR of its own ahead of the grooves'.
+- **PR 11926 merged**: `geom-core` lints without the `probe` feature again (it had stopped every lane's
+  local clippy since PR 11921; CI lints with all features and did not see it).
