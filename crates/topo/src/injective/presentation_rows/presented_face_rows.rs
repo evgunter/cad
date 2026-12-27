@@ -141,23 +141,25 @@ fn by_hand(corners: &[(f64, f64)], wide: (usize, (Interval, Interval))) -> Truth
 /// What `cell` of `t`'s face is read as, the edges `near` shared, and what of
 /// the face that leaves out.
 fn read_in(t: &Truth, cell: ChartRect, near: &[usize]) -> (Read, Option<(f64, f64)>) {
-    read_on(t, &t.boundary, cell, near, 0.0)
+    let b = &t.boundary;
+    read_on(t, b, &listed(b, cell), cell, near, 0.0)
 }
 
-/// [`read_in`] by the boundary `b` of `t`'s face, on the cell's copy `turns` on.
+/// [`read_in`] by the boundary `b` of `t`'s face and the edges `local` of it,
+/// on the cell's copy `turns` on.
 fn read_on(
     t: &Truth,
     b: &Boundary,
+    local: &[usize],
     cell: ChartRect,
     near: &[usize],
     turns: f64,
 ) -> (Read, Option<(f64, f64)>) {
     let on = |(lo, hi): (f64, f64), n: f64| (lo + n * TURN, hi + n * TURN);
     let there = (on(cell.0, turns), cell.1);
-    let local = listed(b, there);
     let ends: BTreeSet<VertexKey> = near.iter().flat_map(|&e| b.edges[e].ends).collect();
     let ends: Vec<VertexKey> = ends.into_iter().collect();
-    let got = presented_near(&cylinder(), b, &local, (near, &ends), there, read);
+    let got = presented_near(&cylinder(), b, local, (near, &ends), there, read);
     let lost = match got {
         Read::Vacuous => left_out(t, cell, None),
         Read::Of(x, y) => left_out(t, cell, Some((on(x, -turns), y))),
@@ -503,18 +505,23 @@ fn search(r: &mut fuzz::Rng, faces: usize) -> (usize, usize, Vec<String>) {
             };
             // Some of the edges there shared with the other face.
             let share = [0.0, 0.5][r.below(2)];
-            let local = listed(&t.boundary, cell);
+            let reached = listed(&t.boundary, cell);
             // Some of the others no line of the chart, as a slanted edge is.
             let bent = [0.0, 0.0, 0.3, 1.0][r.below(4)];
+            // And some listed, as a cell's list may hold more than reach it.
+            let more = r.unit();
             let mut b = t.boundary.clone();
+            let mut local = Vec::new();
             for (i, e) in b.edges.iter_mut().enumerate() {
-                if !local.contains(&i) && r.unit() < bent {
+                if reached.contains(&i) || r.unit() < more {
+                    local.push(i);
+                } else if r.unit() < bent {
                     e.uses[0].iso = None;
                 }
             }
-            let near: Vec<usize> = local.into_iter().filter(|_| r.unit() < share).collect();
+            let near: Vec<usize> = local.iter().copied().filter(|_| r.unit() < share).collect();
             let turns = [0.0, 0.0, 1.0, -1.0][r.below(4)];
-            let (got, lost) = read_on(&t, &b, cell, &near, turns);
+            let (got, lost) = read_on(&t, &b, &local, cell, &near, turns);
             match got {
                 Read::Vacuous => empty += 1,
                 Read::Of(..) => presented += 1,
@@ -522,7 +529,8 @@ fn search(r: &mut fuzz::Rng, faces: usize) -> (usize, usize, Vec<String>) {
             }
             if let Some((dx, dy)) = lost {
                 wrong.push(format!(
-                    "face {face}, cell {cell:?}, {turns} turns on, shared {near:?}: read as {got:?}, \
+                    "face {face}, cell {cell:?}, {turns} turns on, listed {local:?}, \
+                     shared {near:?}: read as {got:?}, \
                      {dx:.2e} by {dy:.2e} of the face left out"
                 ));
             }

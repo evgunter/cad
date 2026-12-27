@@ -163,6 +163,7 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_cell_inside_two_facing_lines_is_presented_whole` | a line that cuts nothing off the cell is asked too |
 | `a_facing_line_is_asked_at_every_copy` | only a facing line's copy nearest the cell is asked |
 | `a_clip_drops_no_face_beside_an_unread_edge` | an edge left unread at a wide end, or at a joint, is not asked before a clip cuts |
+| `a_joint_gives_up_what_lies_in_its_box_on_any_copy` | a joint is asked along one axis alone, or of no copy a turn on |
 | `an_edge_runs_on_past_a_corner_only_the_way_it_came` | an edge is run on past a corner whichever way it leaves it |
 | `a_cell_beside_an_edges_wide_end_is_not_empty_by_it` | an empty cell is read by an edge's cover, its joint or its run past a corner |
 | `a_cell_inside_a_convex_corners_wide_enclosure_is_not_empty_by_its_edge` | the same, by the run past a convex corner |
@@ -198,7 +199,7 @@ wrong way round.
 | `a_joint_names_a_shared_edge_alone` | an edge not shared leaves the cell refused | it is not named, and the cell is presented |
 | `edges_of_a_line_that_share_no_vertex_are_not_joined`, `two_lines_on_one_side_stay_two_lines`, `a_spline_charts_edges_are_not_joined` | the edges are not joined, and a cell below them refuses | the first half: the cell is empty by one of the edges |
 | `a_vertex_two_edges_of_the_line_begin_at_joins_none` | the cell refuses | the two edges are not joined, asked of `joints` |
-| `edges_with_the_face_on_opposite_sides_are_not_joined` | the cell refuses | gone: the empty cell joins no edges |
+| `edges_with_the_face_on_opposite_sides_are_not_joined` | a cell below a slit's line refuses | a cell across it, inside the vertex's wide enclosure, is presented whole |
 | `a_line_touches_a_cell_by_every_value_or_a_joints_width` | the widths and gaps a touch allowed | replaced by `a_cell_off_a_line_is_empty_only_with_nothing_facing_it_between` |
 | `a_side_inside_a_wide_lines_enclosure_is_not_open` | a side is open inside a line up to `4ε` wide | it is open inside none; renamed `a_side_inside_a_lines_enclosure_is_not_open` |
 | `a_straddling_cell_inside_the_joint_names_nothing` | the cell between two lines enclosed about it is presented | the same with its other line exact: with both enclosed, the cell now refuses |

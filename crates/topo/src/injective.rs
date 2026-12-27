@@ -33833,6 +33833,42 @@ mod presentation_rows {
         assert!(along.on_edges);
     }
 
+    /// **Edges with the face on opposite sides are not joined**
+    /// ([`same_side`]): a slit's two edges on one line, the one ending where the
+    /// other starts, at a vertex read a fifth wide. A cell inside that, across
+    /// the line, may hold either edge and is presented whole. Red if the line's
+    /// edges are gathered whatever side their face is on: each then runs through
+    /// the cell for certain, and the two clips leave none of it.
+    #[test]
+    fn edges_with_the_face_on_opposite_sides_are_not_joined() {
+        let mut b = stepped([0.5, 0.5], [5, 5], 0.5);
+        let wide = Interval::from_bounds(0.4, 0.6);
+        b.edges[0].uses[0].image.as_mut().unwrap()[1].x = wide;
+        b.edges[1].uses[0].image.as_mut().unwrap()[0].x = wide;
+        b.edges[1].uses[0].plus = !b.edges[1].uses[0].plus;
+        let cell = ((0.45, 0.55), (0.4, 0.6));
+        let got = chart(&cylinder(), &b, &[0, 1], cell.0, cell.1);
+        assert_eq!(got, Read::Of(cell.0, cell.1));
+    }
+
+    /// **What a joint gives up lies in its box along both axes**
+    /// ([`JointEnd::gives_up`]), on its own copy or a turn on where the axis is
+    /// periodic. Red if one axis alone is asked, or no copy.
+    #[test]
+    fn a_joint_gives_up_what_lies_in_its_box_on_any_copy() {
+        let e = band().zero();
+        let joint = JointEnd::of(&cylinder(), vertex(1), ((0.0, e), (0.0, e)), band());
+        let joint = joint.expect("no larger than a joint");
+        let gives = |u, v, turns| joint.gives_up((u, v), [turns, false]).is_some();
+        let (within, long) = ((0.2 * e, 0.8 * e), (0.2 * e, 9.0 * e));
+        assert!(gives(within, within, false));
+        assert!(!gives(long, within, false) && !gives(within, long, false));
+        assert!(gives((0.5, 0.5), within, false), "no width there");
+        let on = (TURN + 0.2 * e, TURN + 0.8 * e);
+        assert!(gives(on, within, true) && !gives(on, within, false));
+        assert!(!gives(within, on, true), "`v` has no turn");
+    }
+
     /// **A vertex where two edges of the line begin joins none**
     /// ([`joints`]' one continuation): a third edge of the line starts
     /// at the joint's vertex too, short of the cell's far end. Red if
