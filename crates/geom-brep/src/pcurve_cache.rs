@@ -225,6 +225,8 @@ geom_core::decisions! {
         Nurbs,
         /// A conic against a sphere.
         Sphere,
+        /// A conic against a spheroid, by a bound under its distance.
+        Spheroid,
         /// A conic against a torus.
         Torus,
         /// A conic against a sheet of a spindle torus.
@@ -3271,10 +3273,10 @@ impl PcurveCertifyError {
     /// ([`PcurveCertifyError::render`]).
     fn write_payload(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::UnsupportedChart { chart } if crate::edge_nurbs::kind_unbuilt(*chart) => write!(
+            Self::UnsupportedChart { chart } if crate::edge_nurbs::unprojected(*chart) => write!(
                 f,
-                "pcurve certification: no edge is imaged on a {} chart yet; the geometry is \
-                 valid",
+                "pcurve certification: only a parallel or a meridian is imaged on a {} chart \
+                 yet; the geometry is valid",
                 chart.name()
             ),
             Self::UnsupportedChart { chart } => write!(
@@ -4884,6 +4886,7 @@ mod span_memo {
             CanonicalSurface::Sphere { radius } => k.variant(2, &[radius]),
             CanonicalSurface::Cone { cos2, sin2 } => k.variant(3, &[cos2, sin2]),
             CanonicalSurface::Torus { major, minor } => k.variant(4, &[major, minor]),
+            CanonicalSurface::Spheroid { equatorial, polar } => k.variant(5, &[equatorial, polar]),
         }
         match input.meters {
             Meters::Plane => k.variant::<Interval>(0, &[]),
@@ -4896,6 +4899,7 @@ mod span_memo {
             Meters::Torus { major, minor } => k.variant(4, &[major, minor]),
             // The sign of `major` names the sheet.
             Meters::Spindle { major, minor } => k.variant(5, &[major, minor]),
+            Meters::Spheroid { equatorial, polar } => k.variant(6, &[equatorial, polar]),
         }
         k.word(input.parts.key());
         k.count(knots.degree());
@@ -8184,13 +8188,44 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
                 _ => None,
             }
         }
+        // The sphere's classes with the polar radius along the axis.
+        Surface::Spheroid { frame, radii } => {
+            let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+            let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            let cv = axis.cross(u_ref);
+            let (sa, ca) = p0.x.sin_cos();
+            let rad = u_ref * ca + cv * sa;
+            let (sd, cd) = p0.y.sin_cos();
+            let windings = windings()?;
+            match (windings.u, windings.v.unwrap_or(0)) {
+                (winding @ (-1 | 1), 0) => {
+                    let tang = u_ref * (T::zero() - sa) + cv * ca;
+                    Some(Harmonic3 {
+                        c: center + axis * (c * sd),
+                        a: rad * (a * cd),
+                        b: tang * (a * cd * angle_rate::<T>(winding)),
+                        l: Vec3::zero(),
+                    })
+                }
+                (0, sigma @ (-1 | 1)) => Some(Harmonic3 {
+                    c: center,
+                    a: rad * (a * cd) + axis * (c * sd),
+                    b: (axis * (c * cd) - rad * (a * sd)) * angle_rate::<T>(sigma),
+                    l: Vec3::zero(),
+                }),
+                (0, 0) => Some(Harmonic3 {
+                    c: center + rad * (a * cd) + axis * (c * sd),
+                    a: Vec3::zero(),
+                    b: Vec3::zero(),
+                    l: Vec3::zero(),
+                }),
+                _ => None,
+            }
+        }
         // A spline chart's image has no harmonic decomposition —
         // neither the payload's nor an approximating surface's fit. A
-        // spheroid's and a spindle sheet's harmonic lanes are not built.
-        Surface::Spheroid { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => None,
+        // spindle sheet's harmonic lane is not built.
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
 }
 
@@ -8608,10 +8643,8 @@ fn run_harmonic_checks<T: Decide>(
     let chart = surface.kind();
     // The closed-form lane is the analytic charts'; a spline chart —
     // the payload's or an approximating surface's fit — goes through
-    // the fitted lane instead. A spheroid's lane is not built.
-    if !crate::edge_nurbs::is_analytic(surface)
-        || crate::edge_nurbs::unbuilt_kind(surface).is_some()
-    {
+    // the fitted lane instead.
+    if !crate::edge_nurbs::is_analytic(surface) {
         return Err(PcurveCertifyError::UnsupportedChart { chart });
     }
     let Some((period_u, _)) = surface.angle_periods() else {
@@ -8796,7 +8829,7 @@ enum Derivation {
 enum FidelityLegs {
     /// `FidelityU` and `FidelityV` are `arm·sup|Δ|` of one chart
     /// segment's two channels on a chart whose `S_u ⊥ S_v` everywhere
-    /// (a cylinder of either kind, the sphere, the torus): the segment's image is no
+    /// (a cylinder of either kind, the sphere, the spheroid, the torus): the segment's image is no
     /// longer than `√(arm_u²·Δu² + arm_v²·Δv²)`, so they are read as the
     /// two legs of one displacement.
     Orthogonal,
@@ -8814,6 +8847,7 @@ impl FidelityLegs {
             Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. } => Self::Orthogonal,
             _ => Self::Summed,
         };
@@ -9223,8 +9257,9 @@ fn constant_and_pair<T: Real>(c: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     (c.norm_squared() + harmonic_sup(a, b).powi(2) + two * cross).sqrt()
 }
 
-/// **The sphere parallel's radius as its image reads it**: `R·cos v`
-/// with `v = asin(x)` and `x = h/R` the quotient the derivation takes,
+/// **A sphere's or a spheroid's parallel's radius as its image reads
+/// it**: `R·cos v`, `R` the equatorial radius, with `v = asin(x)` and `x`
+/// the height over the polar radius ([`PoledChart::sine`]), the quotient the derivation takes,
 /// spelled `R·√((1 − x)(1 + x))`, with its square.
 ///
 /// Near the pole `asin` is conditioned by `R/ρ`: an ulp of `x` moves the
@@ -9236,10 +9271,66 @@ fn constant_and_pair<T: Real>(c: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
 /// only the round trip through `asin`, `cos` and `sin`: a few ulps of `R`,
 /// which the caller charges beside it (`rounding_charge(R + |h|)`, eight
 /// ulps), together with the image's height `R·sin v` off `h`.
-fn polar_read_radius<T: Real>(radius: T, h: T) -> (T, T) {
-    let x = h / radius;
+fn polar_read_radius<T: Real>(radius: T, x: T) -> (T, T) {
     let rho_sq = radius.powi(2) * ((T::one() - x) * (T::one() + x));
     (rho_sq.sqrt(), rho_sq)
+}
+
+/// **A chart that closes over its poles, read as a sphere of its
+/// equatorial radius**: a sphere is one, and a spheroid is one once its
+/// heights are squashed by `a/c`. The squash keeps every azimuth and every
+/// latitude, so the two kinds share their classes and their images'
+/// angles, and a height is read back at its own length.
+#[derive(Clone, Copy)]
+struct PoledChart<T: Real> {
+    frame: geom::Frame<T>,
+    equatorial: T,
+    polar: T,
+    /// `None` on a sphere, whose heights are read as they are.
+    squash: Option<T>,
+}
+
+impl<T: Real> PoledChart<T> {
+    fn of(surface: &Surface<T>) -> Self {
+        match *surface {
+            Surface::Sphere { frame, radius } => Self {
+                frame,
+                equatorial: radius.get(),
+                polar: radius.get(),
+                squash: None,
+            },
+            Surface::Spheroid { frame, radii } => Self {
+                frame,
+                equatorial: radii.equatorial_radius(),
+                polar: radii.polar_radius(),
+                squash: Some(radii.equatorial_radius() / radii.polar_radius()),
+            },
+            _ => unreachable!("PoledChart: only a sphere and a spheroid close over their poles"),
+        }
+    }
+
+    /// The sine of the latitude at height `h`.
+    fn sine(self, h: T) -> T {
+        h / self.polar
+    }
+
+    /// A height on the sphere the chart is read as.
+    fn squashed(self, h: T) -> T {
+        self.squash.map_or(h, |ratio| h * ratio)
+    }
+
+    /// That sphere's height, on the chart.
+    fn stretched(self, h: T) -> T {
+        self.squash.map_or(h, |ratio| h / ratio)
+    }
+
+    /// An offset from the centre, its height squashed.
+    fn squashed_point(self, v: Vec3<T>) -> Vec3<T> {
+        self.squash.map_or(v, |ratio| {
+            let axis = self.frame.axis();
+            v + axis * (v.dot(axis) * (ratio - T::one()))
+        })
+    }
 }
 
 /// A rim's or a parallel's **class circle** against the carrier's
@@ -9406,14 +9497,12 @@ fn incidence<T: Decide>(
             }
         }
         (
-            &Surface::Sphere {
-                frame: sphere_frame,
-                radius,
-                ..
-            },
+            Surface::Sphere { .. } | Surface::Spheroid { .. },
             Derivation::SphereParallel { .. } | Derivation::SphereMeridian { .. },
         ) => {
-            let (center, axis) = (sphere_frame.origin(), sphere_frame.axis());
+            let poled = PoledChart::of(surface);
+            let radius = poled.equatorial;
+            let (center, axis) = (poled.frame.origin(), poled.frame.axis());
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
             let w = c - center;
             let (h, w_r) = (w.dot(axis), radial(w));
@@ -9422,16 +9511,17 @@ fn incidence<T: Decide>(
             terms.add(Line, l.norm() * reach);
             match derivation {
                 Derivation::SphereParallel { beta } => {
-                    let (rho, rho_sq) = polar_read_radius(radius.get(), h);
+                    let (rho, rho_sq) = polar_read_radius(radius, poled.sine(h));
                     terms.add(Centre, w_r.norm());
                     class_circle(terms, beta, (rho, rho_sq), (a, b), axis, true, None);
                     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                    terms.add(Radius, geom_core::rounding_charge(radius.get() + h.abs()));
+                    terms.add(Radius, geom_core::rounding_charge(radius + h.abs()));
                 }
                 Derivation::SphereMeridian { pole, sigma, far } => {
                     // The image turns `(1 + k)·(a′·cos t + σ·b′·sin t)` with
                     // `a′ = ‖a_r‖·d̂ + (a·e)·e` and `b′ = ‖a_r‖·e − (a·e)·d̂`
-                    // (`‖a′‖ = ‖b′‖ = ‖a‖`), `d̂` the azimuth direction the
+                    // (`‖a′‖ = ‖b′‖ = ‖a‖`; on a spheroid each height
+                    // is squashed or stretched by its radii's ratio, [`PoledChart`]), `d̂` the azimuth direction the
                     // derivation read ([`sphere_meridian_direction`]): `â_r`
                     // in the carrier's plane, where `a′` is `a` up to that
                     // plane's part of `a_r`, or `b̂_r` at a pole start. A pole start with `b_r` zero too
@@ -9442,8 +9532,9 @@ fn incidence<T: Decide>(
                     let flip = if far { T::zero() - T::one() } else { T::one() };
                     let s_r = a_r.norm() * flip;
                     let d = sphere_meridian_direction(&form, axis, pole) * flip;
-                    let jb = (axis * s_r - d * aa) * angle_rate::<T>(sigma);
-                    let k = stretch(radius.get(), radius.get().powi(2), a);
+                    let jb = (axis * poled.stretched(s_r) - d * poled.squashed(aa))
+                        * angle_rate::<T>(sigma);
+                    let k = stretch(radius, radius.powi(2), poled.squashed_point(a));
                     terms.add(Centre, w.norm());
                     let ja = d * s_r + axis * aa;
                     let cos_part = ja * k + (ja - a);
@@ -9473,7 +9564,7 @@ fn incidence<T: Decide>(
                     #[cfg(test)]
                     let pair = mutants::sphere_meridian(
                         pole,
-                        radius.get(),
+                        radius,
                         (a, b),
                         (a_r, radial(b)),
                         (aa, b.dot(axis)),
@@ -13732,25 +13823,11 @@ fn farthest_at<T: Real>(
     ts: impl IntoIterator<Item = T>,
     at: impl Fn(T) -> Point3<T>,
 ) -> (T, T) {
-    let size = match *surface {
-        Surface::Plane { .. } => T::zero(),
-        // A cone's is the radius it is held at.
-        Surface::Cylinder { .. }
-        | Surface::EllipticCylinder { .. }
-        | Surface::Cone(_)
-        | Surface::Sphere { .. } => azimuth_lever(surface, T::zero()),
-        Surface::Torus { .. } | Surface::Spindle { .. } => {
-            let (major_radius, minor_radius) = surface.revolved_radii();
-            major_radius.abs() + minor_radius
-        }
-        // As [`chart_distance`]'s.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            unreachable!("farthest_at: the incidence test reads a chart with a distance")
-        }
-    };
-    let Some(frame) = surface.frame() else {
-        unreachable!("farthest_at: a chart with a distance has a frame")
-    };
+    let placed = surface.frame().zip(geom::cover::own_size(surface));
+    // As [`chart_distance`]'s.
+    let (frame, size) = placed.unwrap_or_else(|| {
+        unreachable!("farthest_at: the incidence test reads a chart with a distance")
+    });
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
         let p = at(t);
         let far = farther(far, chart_distance(surface, p));
@@ -14094,7 +14171,6 @@ fn net_sampled_incidence<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
-    incidence_chart(surface)?;
     let span = span.unwrap_or_else(|| net.knot_values().domain());
     let ts = sample_schedule(span);
     let sampled = charged_distance(surface, ts, |t| net.eval(t), T::zero(), band);
@@ -14945,10 +15021,10 @@ fn derive_class_zero<T: Decide>(
         // same points also carry the involution twin `(u+π, π−v)`,
         // and the walk selects between the two by certified
         // continuity (`topo::pcurves::sphere_twin`) — never snapped.
-        Surface::Sphere {
-            frame: carrier_frame,
-            radius,
-        } => {
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            let poled = PoledChart::of(surface);
+            let carrier_frame = poled.frame;
+            let radius = poled.equatorial;
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -14958,8 +15034,13 @@ fn derive_class_zero<T: Decide>(
             // Only circles are the sphere's classes: a bounded surface
             // holds no line, and its plane sections are circles. A line or
             // an ellipse the test did not show off the sphere (one within
-            // ε of it) is no class of it: the general lane.
-            if !matches!(carrier, Curve3::Circle(..)) {
+            // ε of it) is no class of it: the general lane. A spheroid's
+            // plane sections are ellipses, its meridians among them, and
+            // which of its classes one is the gates below read.
+            if !matches!(
+                (carrier, surface),
+                (Curve3::Circle(..), _) | (Curve3::Ellipse(..), Surface::Spheroid { .. })
+            ) {
                 return Err(incidence::general_lane(shown, None));
             }
             let cv = axis.cross(u_ref);
@@ -14997,7 +15078,7 @@ fn derive_class_zero<T: Decide>(
                     let beta = winding_of(
                         decide(
                             ChartClass::Orientation,
-                            Margin::over_lever(orient, radius.get()),
+                            Margin::over_lever(orient, radius),
                             band,
                         )
                         .map_err(|e| incidence::undecided(shown)(e.erased()))?,
@@ -15008,7 +15089,7 @@ fn derive_class_zero<T: Decide>(
                         |m| angle_rate::<T>(beta) * m,
                         band,
                     )?;
-                    let polar = (wa / radius.get()).asin();
+                    let polar = poled.sine(wa).asin();
                     Ok((
                         Pcurve::Harmonic {
                             u: Channel::Angle {
@@ -15026,7 +15107,15 @@ fn derive_class_zero<T: Decide>(
                     // Failing either, the circle is a GENERAL one —
                     // on the sphere or off it, which the incidence
                     // test decides.
-                    let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), radius.get());
+                    //
+                    // Over the equatorial radius the triple product is a
+                    // length. It is `|a_r × b_r|`, the product of the
+                    // carrier's farthest and least reach across the axis
+                    // from its centre. A section through the centre meets
+                    // the equator's plane, so the farthest is the equatorial
+                    // radius, and the quotient is the least: how far the
+                    // carrier stands off the nearest plane through the axis.
+                    let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), radius);
                     let meridian = class_gate(ChartClass::SphereMeridian, coax, band, zero)
                         .map_err(|e| incidence::undecided(shown)(e.erased()))?;
                     let centred = match meridian {
@@ -15061,7 +15150,7 @@ fn derive_class_zero<T: Decide>(
                     let sigma_margin = if use_a {
                         ba
                     } else {
-                        T::zero() - b_r.dot(d_hat) * aa / radius.get()
+                        T::zero() - b_r.dot(d_hat) * aa / poled.polar
                     };
                     let sigma_sign = match geom_core::k_stats::decide_reported(
                         ChartClass::SpherePolarRate,
@@ -15110,7 +15199,7 @@ fn derive_class_zero<T: Decide>(
                                 ChartClass::SphereMeridianFrame,
                                 Margin::levered(
                                     d_hat.dot(along),
-                                    crate::uniform_curvature_arm(surface),
+                                    crate::curvature_arm::equatorial_arm(surface),
                                 ),
                                 band,
                                 |d| match d.sign {
@@ -15163,7 +15252,7 @@ fn derive_class_zero<T: Decide>(
                     // named as itself ([`Window::Latitude`]).
                     let delta = place.phase(
                         Along::Latitude,
-                        Azimuth::of(aa, reach),
+                        Azimuth::of(poled.squashed(aa), reach),
                         |m| angle_rate::<T>(sigma) * m,
                         band,
                     )?;
@@ -15358,9 +15447,6 @@ fn derive_class_zero<T: Decide>(
                 }
             }
         }
-        Surface::Spheroid { .. } => Err(Underived::Refused(PcurveCertifyError::UnsupportedChart {
-            chart: geom::SurfaceKind::Spheroid,
-        })),
         Surface::Nurbs(_) => Err(Underived::Refused(PcurveCertifyError::UnsupportedChart {
             chart: geom::SurfaceKind::Nurbs,
         })),
@@ -16386,20 +16472,6 @@ fn torus_oblique_circle<T: Decide>(
 const TORUS_OFF: &str = "the carrier's points are not on the torus (its distance from the torus \
                          at a sample is past the band)";
 
-/// **The charts the incidence test reads**: every kind but one whose
-/// closed forms are not built ([`crate::unbuilt_kind`]): a point's
-/// distance from a spheroid is the root of a quartic no lane solves.
-///
-/// # Errors
-///
-/// [`PcurveCertifyError::UnsupportedChart`] on such a kind.
-fn incidence_chart<T: Real>(surface: &Surface<T>) -> Result<(), PcurveCertifyError> {
-    match crate::edge_nurbs::unbuilt_kind(surface) {
-        Some(chart) => Err(PcurveCertifyError::UnsupportedChart { chart }),
-        None => Ok(()),
-    }
-}
-
 /// The carrier parameters [`chart_incidence`] samples over one turn.
 // work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 const INCIDENCE_SAMPLES: u32 = 64;
@@ -16429,7 +16501,10 @@ fn cylinder_miss<T: Real>(wall: &Surface<T>, p: Point3<T>) -> T {
 /// holds the sheet, so it bounds the sheet's from below: the one-sided
 /// reading [`incidence_over_span_as`] decides. An elliptic cylinder's is
 /// a floor too, the distance itself to first order
-/// ([`crate::elliptic_stand_off`]).
+/// ([`crate::elliptic_stand_off`]). A spheroid's is the
+/// distance to one of its points ([`geom::cover::to_spheroid`]), since a
+/// carrier is read on the chart by it: from above by a thirtieth at most,
+/// at depths to half the least radius of curvature.
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
         Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
@@ -16446,9 +16521,8 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             ((p - origin).dot(normal) / normal.norm()).abs()
         }
         Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => cylinder_miss(surface, p),
-        // The incidence test refuses a spheroid before it asks
-        // ([`incidence_chart`]).
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Spheroid { frame, radii } => geom::cover::to_spheroid(frame, radii, p),
+        Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("chart_distance: the incidence test reads a chart with a distance")
         }
     }
@@ -16495,7 +16569,9 @@ fn incidence_over_span_as<N: geom_core::decision::Names, T: Decide>(
 /// somewhere. The largest exact distance from the chart of its points
 /// at `ts` ([`farthest_at`]), less the rounding of the coordinates it is
 /// computed from, bounds its distance from below, so a `Positive`
-/// verdict on it is certified. Where `ts` holds every parameter the
+/// verdict on it is certified. (On a spheroid the distance is itself from
+/// above, [`chart_distance`], so a `Positive` there certifies only that the
+/// carrier is off by all but a thirtieth of the band's far edge.) Where `ts` holds every parameter the
 /// distance can peak at (a line's, `line_incidence`) it is the
 /// distance's supremum, so `Zero` shows the carrier within the band;
 /// where `ts` is a schedule of samples, `Zero` says only that the
@@ -16966,7 +17042,6 @@ mod incidence {
         surface: &Surface<T>,
         band: Band,
     ) -> Result<Result<Option<(T, ProofSought)>, geom_core::MarginDiag>, PcurveCertifyError> {
-        super::incidence_chart(surface)?;
         if let Some(chart) = surface.spline_chart() {
             #[cfg(test)]
             if super::mutants::spline_shown_unread() {
@@ -17035,7 +17110,6 @@ mod incidence {
         place: Placement<T>,
         band: Band,
     ) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
-        super::incidence_chart(surface)?;
         // A placement carrying the read already taken on this chart is
         // not read again (`Placement::shown`).
         if place.shown.is_some() {
@@ -17092,6 +17166,11 @@ mod incidence {
             (_, Surface::Sphere { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Sphere,
                 "the carrier's points are not at the sphere's radius from its centre",
+            ),
+            (_, Surface::Spheroid { .. }) => (
+                crate::pcurve_cache::ChartIncidence::Spheroid,
+                "the carrier's points are not on the spheroid (a bound under its distance from \
+                 a sample is past the band)",
             ),
             (_, Surface::Torus { .. }) => {
                 (crate::pcurve_cache::ChartIncidence::Torus, super::TORUS_OFF)
@@ -17445,10 +17524,11 @@ fn spiric_chart_pcurve<T: Decide>(
         Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
         | Surface::Cone(_)
-        | Surface::Sphere { .. } => {
+        | Surface::Sphere { .. }
+        | Surface::Spheroid { .. } => {
             let verdict = spiric_off_own_chart(
                 "a spiric oval is an irreducible quartic, and every planar curve on a \
-                 cylinder, cone or sphere is a conic",
+                 cylinder, cone, sphere or spheroid is a conic",
             );
             Err(verdict.refusal(surface, carrier))
         }
@@ -17457,9 +17537,6 @@ fn spiric_chart_pcurve<T: Decide>(
         }),
         Surface::Approx(_) => Err(PcurveCertifyError::UnsupportedChart {
             chart: geom::SurfaceKind::Approx,
-        }),
-        Surface::Spheroid { .. } => Err(PcurveCertifyError::UnsupportedChart {
-            chart: geom::SurfaceKind::Spheroid,
         }),
         Surface::Spindle { .. } => Err(PcurveCertifyError::UnsupportedChart {
             chart: geom::SurfaceKind::Spindle,

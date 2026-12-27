@@ -258,7 +258,6 @@ mod plane_torus_carried_rows;
 #[cfg(test)]
 mod r2_probes;
 pub(crate) mod recl;
-pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
 use refusal_routes::loop_turn_refused;
@@ -294,6 +293,7 @@ use crate::carrier_pair;
 use crate::chord_join::JoinError;
 use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
+use crate::contact_records::{Contact, ContactPairError, ContactRecords};
 use crate::contact_verify;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
@@ -353,7 +353,6 @@ pub use overlap::{
     CarrierRegion, HeldPart, HeldStretch, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting,
     RegionMeets, region_meeting,
 };
-pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 #[cfg(feature = "sweep-testing")]
 pub use reduce::PlantedDegradation;
 pub use reduce::SweepStrategy;
@@ -1351,8 +1350,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
-            | R::SplineLeaf => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Parallel | R::Corner | R::OnBoundary => return None,
+            | R::SplineLeaf
+            | R::ImageClear => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            // `Beside` is off the log: no refusal carries it.
+            R::Parallel | R::Corner | R::OnBoundary | R::Beside => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -2228,6 +2229,22 @@ pub struct CarriedRecord {
     pub record: u32,
 }
 
+impl crate::ContactRecords {
+    /// These records carried back into an op as one operand's own, each
+    /// with its index here.
+    #[must_use]
+    pub fn carried(&self) -> OperandRecords {
+        self.rows()
+            .iter()
+            .enumerate()
+            .map(|(k, c)| CarriedRecord {
+                contact: c.record,
+                record: crate::coincidence::index(k),
+            })
+            .collect()
+    }
+}
+
 impl OperandRecords {
     /// **These records as `body`'s own list**, in the order of the
     /// operand's list they index, each citing the operand's record it
@@ -2296,7 +2313,7 @@ impl OperandRecords {
 
     /// Files `row` after the records of its kind.
     pub(in crate::boolean) fn push(&mut self, row: CarriedRecord) {
-        records::file_by_kind(&mut self.rows, row, |r| r.contact);
+        crate::contact_records::file_by_kind(&mut self.rows, row, |r| r.contact);
     }
 }
 
@@ -5992,7 +6009,7 @@ pub enum BooleanError {
     },
     /// **A record the op carries, or found, could not be placed on the
     /// result** (D1): the one carry refused it
-    /// (`ops::carried`, `records::landings`): a pair of its cells'
+    /// (`ops::carried`, `contact_records::landings`): a pair of its cells'
     /// images the census cannot read, or a record that lands on no pair
     /// with nothing removed to consume it.
     ///
@@ -6137,14 +6154,6 @@ pub enum BooleanError {
         diag: Indeterminate,
         /// The cap of the kernel's that ran out, where one did.
         spent: Option<geom_core::work::RanOut>,
-    },
-    /// A seam of the result has a face of a kind whose curvature is not
-    /// read ([`geom_brep::MustCarryRung::Kind`]), so whether its faces
-    /// cross or meet smoothly is not either. The geometry may be valid; a
-    /// limit of the kernel.
-    SeamKindUnbuilt {
-        /// The face's kind.
-        kind: geom::SurfaceKind,
     },
     /// One distributed component carries section faces of both sides
     /// (kernel bug, loudly).
@@ -6651,8 +6660,6 @@ pub enum BooleanErrorKind {
     MixedSeam,
     /// [`BooleanError::SeamUnspanned`].
     SeamUnspanned,
-    /// [`BooleanError::SeamKindUnbuilt`].
-    SeamKindUnbuilt,
     /// [`BooleanError::TornComponent`].
     TornComponent,
     /// [`BooleanError::ShellWitnessExhausted`].
@@ -6930,7 +6937,6 @@ impl BooleanError {
             Self::EdgeUndescribed { .. } => BooleanErrorKind::EdgeUndescribed,
             Self::MixedSeam { .. } => BooleanErrorKind::MixedSeam,
             Self::SeamUnspanned { .. } => BooleanErrorKind::SeamUnspanned,
-            Self::SeamKindUnbuilt { .. } => BooleanErrorKind::SeamKindUnbuilt,
             Self::TornComponent { .. } => BooleanErrorKind::TornComponent,
             Self::ShellWitnessExhausted { .. } => BooleanErrorKind::ShellWitnessExhausted,
             Self::CoincidentShell { .. } => BooleanErrorKind::CoincidentShell,
@@ -7097,8 +7103,7 @@ impl BooleanError {
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
             | Self::SolidsOverlap { unread: None, .. }
-            | Self::ToolSeatUnread { .. }
-            | Self::SeamKindUnbuilt { .. } => Ok(Refusal::Limit),
+            | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
             Self::SeamUnspanned { spent, .. } => Ok(geom_brep::recourse::span_standing(*spent)),
             Self::Band(_)
             | Self::NonManifoldResult { .. }
@@ -8292,13 +8297,6 @@ impl BooleanError {
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
             ),
-            Self::SeamKindUnbuilt { kind } => write!(
-                f,
-                "how the faces at a seam of the result meet is not read yet: one of them is on a \
-                 {}, whose curvature the kernel does not read. {}",
-                kind.word(),
-                geom_core::NOT_YET_ENDING
-            ),
             Self::SeamUnspanned { diag, spent } => write!(
                 f,
                 "{}",
@@ -9092,14 +9090,14 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             &mut pending,
             reduce::PendingRow::tangent(touch.a, touch.b, touch.margin),
         );
-        glued.push((reduce::index(k), touch.row));
+        glued.push((crate::coincidence::index(k), touch.row));
         contacts.push(Cited::new(
             TangentFaces {
                 a: touch.a,
                 b: touch.b,
             }
             .cells(),
-            Cites::decided(reduce::index(k)),
+            Cites::decided(crate::coincidence::index(k)),
         ));
     }
 
@@ -9751,7 +9749,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         .into_iter()
         .map(|(k, row)| {
             kept.binary_search(&row)
-                .map(|at| (k, reduce::index(at)))
+                .map(|at| (k, crate::coincidence::index(at)))
                 .map_err(|_| BooleanError::JoinDesync {
                     what: "a face–face record's tangency row is not among the op's coincidences",
                 })
@@ -14118,9 +14116,6 @@ mod tests {
                 edge: EdgeKey::default(),
                 stations: Some(geom_brep::MixedStations::Contrary { crossing: true }),
             },
-            BooleanError::SeamKindUnbuilt {
-                kind: geom::SurfaceKind::Spheroid,
-            },
             BooleanError::SeamUnspanned {
                 diag: Indeterminate {
                     margin: geom_core::MarginDiag::value(-0.5),
@@ -14294,7 +14289,6 @@ mod tests {
                 BooleanErrorKind::EdgeUndescribed => "EdgeUndescribed",
                 BooleanErrorKind::MixedSeam => "MixedSeam",
                 BooleanErrorKind::SeamUnspanned => "SeamUnspanned",
-                BooleanErrorKind::SeamKindUnbuilt => "SeamKindUnbuilt",
                 BooleanErrorKind::TornComponent => "TornComponent",
                 BooleanErrorKind::ShellWitnessExhausted => "ShellWitnessExhausted",
                 BooleanErrorKind::CoincidentShell => "CoincidentShell",
