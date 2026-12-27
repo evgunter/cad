@@ -1547,16 +1547,21 @@ impl<T: Real> Plan<T> {
     /// **The two faces that meet, as a refusal names them**: the wall that
     /// brought them together ([`wall_moving`]), the one of them that it
     /// carried, and the other. A drafted one of the two is the wall itself.
+    /// Of several walls that carried it, the one beside both is named: every
+    /// wall carries the top, and a hole that runs into it only its own.
     fn named(&self, body: &Body<T>, a: FaceKey, b: FaceKey) -> [FaceKey; 3] {
         let (moved, other) = if self.wall_of(a).is_none() && self.wall_of(b).is_some() {
             (b, a)
         } else {
             (a, b)
         };
-        let moving = |f| wall_moving(body, &self.walls, Cell::Face(f));
-        match (moving(moved), moving(other)) {
+        let moving = |f| walls_moving(body, &self.walls, Cell::Face(f));
+        let (by, also) = (moving(moved), moving(other));
+        let both = by.iter().copied().find(|w| also.contains(w));
+        let drafted = self.wall_of(moved).map(|_| by[0]);
+        match (drafted.or(both).or(by.first().copied()), also.first()) {
             (Some(wall), _) => [wall, moved, other],
-            (None, Some(wall)) => [wall, other, moved],
+            (None, Some(&wall)) => [wall, other, moved],
             (None, None) => unreachable!("{a:?} or {b:?} changed, so a drafted wall is beside it"),
         }
     }

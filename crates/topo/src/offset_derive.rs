@@ -4784,6 +4784,38 @@ mod graze_reach {
         }
     }
 
+    /// **A corner on a circle is named on the turn that it moved in**,
+    /// though it moved by more than half a turn, whose nearest copy is the
+    /// one behind it. A plane turned by 40° about the axis, and moved almost
+    /// through the circle, takes the corner 3.6 rad on, and its mirror
+    /// image takes it 3.6 rad back.
+    #[test]
+    fn a_corner_that_moves_past_half_a_turn_keeps_its_turn() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
+        let circle = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+        ));
+        let turned = 40.0_f64.to_radians();
+        for way in [1.0, -1.0] {
+            let normal = Vec3::new(turned.cos(), way * turned.sin(), 0.0);
+            let along = Vec3::new(-normal.y, normal.x, 0.0);
+            let at = Point3::origin() + normal * 3.0_f64.cos();
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(at, normal, along),
+            };
+            // The old plane crossed at ±0.1, where the circle leaves it one
+            // way and enters it the other.
+            let (seed, was) = (0.1 * way, -way * 0.1_f64.sin());
+            let got = super::kept_root(&plane, &circle, (seed, was), (-3.0, 3.0), band);
+            let Ok(Ok(got)) = got else {
+                panic!("{way}: {got:?}")
+            };
+            let want = way * (turned + 3.0);
+            assert!((got - want).abs() < 1e-9, "{way}: {got}, {want}");
+        }
+    }
+
     /// **A corner keeps its own of a wall's two crossings.** A line along
     /// `x` crosses a cylinder of radius 1 about `y` at `x = ∓1`, into it
     /// and out of it. Sought from either side of the axis, inside or

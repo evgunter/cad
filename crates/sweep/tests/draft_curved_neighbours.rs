@@ -474,15 +474,14 @@ fn shallow_round<T: Lane>(share: f64) -> (Body<T>, f64) {
     (body, a)
 }
 
-/// The rounded block's outline with its two walls moved in by `e`: the
-/// polygon through its corners, and the arc's segment.
-fn shallow_outline(a: f64, over: bool, e: f64) -> f64 {
+/// The area of the rounded block's outline with its walls moved in by `ex`
+/// and `ey`: the polygon through its corners, and the arc's segment.
+fn shallow_outline(a: f64, over: bool, [ex, ey]: [f64; 2]) -> f64 {
     let r = 0.5;
-    let p = along_the_wall(r, a - e, over);
-    let (x, y) = (4.0 - e, 3.0 - e);
-    let cut = a - e - p;
-    let turn = PI / 2.0 - 2.0 * p.atan2(a - e);
-    x * y - 0.5 * cut * cut + 0.5 * r * r * (turn - turn.sin())
+    let [px, py] = [ex, ey].map(|e| along_the_wall(r, a - e, over));
+    let cut = (a - ex - py) * (a - ey - px);
+    let turn = PI / 2.0 - px.atan2(a - ex) - py.atan2(a - ey);
+    (4.0 - ex) * (3.0 - ey) - 0.5 * cut + 0.5 * r * r * (turn - turn.sin())
 }
 
 /// A round that its walls meet at a shallow angle, a little short of a
@@ -497,7 +496,7 @@ fn a_round_met_at_a_shallow_angle<T: Lane>() {
         ];
         // In u² = z, along which the outline is smooth where the wall is
         // all but tangent to the round.
-        let area = |u: f64| 2.0 * u * shallow_outline(a, share > 1.0, u * u * TWO.tan());
+        let area = |u: f64| 2.0 * u * shallow_outline(a, share > 1.0, [u * u * TWO.tan(); 2]);
         let n = 20_000;
         let h = 2.0_f64.sqrt() / f64::from(n);
         let want = (0..=n)
@@ -525,6 +524,51 @@ fn a_round_met_at_a_shallow_angle_keeps_its_turn() {
 #[test]
 fn a_round_met_at_a_shallow_angle_keeps_its_turn_at_interval() {
     a_round_met_at_a_shallow_angle::<Interval>();
+}
+
+/// An offset wall takes its corner along the same round, by the same search.
+#[test]
+fn a_wall_offset_along_a_shallow_round_keeps_its_turn() {
+    for share in [0.95, 0.99, 1.01] {
+        for e in [0.02, 0.07] {
+            let (body, a) = shallow_round::<f64>(share);
+            let wall = facing(&body, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]);
+            let mut moved = Body::clone(&body);
+            let one = geom_core::WorkAllowance::ONE;
+            topo::replace_face_offset(&mut moved, wall, -e, tol(), one)
+                .unwrap_or_else(|error| panic!("{share}, {e}: {error}"));
+            let want = 2.0 * shallow_outline(a, share > 1.0, [e, 0.0]);
+            volume_is::<f64>(&at_rest(moved), want);
+        }
+    }
+}
+
+/// A shallow round groove that runs level along the wall, at the pivot. The
+/// wall's edges on it are two lines before the turn and after it, and both
+/// new ones pass nearest where the one old edge was.
+fn a_groove_along_the_wall<T: Lane>() {
+    let (r, deep, angle) = (0.5, 0.025, 20.0 * DEG);
+    let x = 4.0 + r - deep;
+    let body = less(block::<T>(), bar([x, -1.0, 1.0], [x, 4.0, 1.0], r));
+    // The groove parts the wall in two.
+    let walls: Vec<FaceKey> = upright(&body)
+        .into_iter()
+        .filter(|&f| normal_of(&body, f).is_some_and(|n| n[0] > 0.9))
+        .collect();
+    assert_eq!(walls.len(), 2);
+    let off = (r - deep) * angle.cos();
+    let cut = r * r * (off / r).acos() - off * (r * r - off * off).sqrt();
+    drafts_to(body, &walls, 1.0, angle, 24.0 - 3.0 * cut);
+}
+
+#[test]
+fn a_groove_along_the_wall_matches_its_closed_form() {
+    a_groove_along_the_wall::<f64>();
+}
+
+#[test]
+fn a_groove_along_the_wall_matches_its_closed_form_at_interval() {
+    a_groove_along_the_wall::<Interval>();
 }
 
 /// A blind hole into an upright edge, square to it and halving its angle:
@@ -755,6 +799,31 @@ fn the_wall_that_uncovers_a_pole_is_the_one_named() {
             ),
             "{error:?}"
         );
+    }
+}
+
+/// **Of two drafted walls, the one that is at fault is named**, whichever is
+/// selected first: a dimple left behind, a pocket's floor reached, and a rim
+/// that runs off its wall are each at one wall, and the other drafts alone.
+#[test]
+fn of_two_walls_the_one_at_fault_is_named() {
+    let ball = ball_poled_y(0.5, Vec3::zero(), tol());
+    let slanted = |x: f64| [x, 1.5, 1.4 + 0.5 * (x - 4.0)];
+    let parts = [
+        (along_x(&ball, [4.4, 1.5, 1.4]), 8.0),
+        (bar([3.8, 1.5, 1.5], [5.0, 1.5, 1.5], 0.3), 12.0),
+        (bar(slanted(3.0), slanted(5.2), 0.3), -20.0),
+    ];
+    for (tool, degrees) in parts {
+        let body = less(block::<f64>(), tool);
+        let [wall, other] = ends(&body);
+        let operand = at_rest(body);
+        draft(&operand, other, 0.0, degrees).unwrap();
+        for walls in [[wall, other], [other, wall]] {
+            let error =
+                draft_faces(&operand, &walls, from_level(0.0, degrees * DEG), tol()).unwrap_err();
+            names(&error, wall, "use an angle nearer to zero");
+        }
     }
 }
 
