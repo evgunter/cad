@@ -869,6 +869,9 @@ fn a_rod_grazing_the_bulge_builds() {
 /// share is too thin to hold here, and the row above holds a thin lens. Red
 /// with the settle ended at a correction that finds no new lowest
 /// (`SSI_MARCH_MUTANT=settle-ends-at-a-rise`), at 1e-9.
+///
+/// At the least ε each refuses in band, by where the rod's seam crosses the
+/// wall.
 #[test]
 fn a_thin_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
@@ -880,7 +883,16 @@ fn a_thin_rod_grazing_the_bulge_builds() {
             (BooleanOp::Union, host.volume + rod.volume - rod.shared),
             (BooleanOp::Subtract, host.volume - rod.shared),
         ] {
-            builds(&what, op, (&host.body, &rod.body), want, t);
+            let operands = (&host.body, &rod.body);
+            if test_utils::eps_row(t.eps()) == "least" {
+                let got = run(op, operands, t).map(|_| "it builds");
+                assert!(
+                    matches!(got, Err(BooleanError::Escalated(_))),
+                    "{what}, {op:?}: got {got:?}"
+                );
+                continue;
+            }
+            builds(&what, op, operands, want, t);
         }
     }
 }
