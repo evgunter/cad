@@ -26,8 +26,7 @@ finds the apex inside the face, starts to cut it, and refuses:
 > entity #120: a wrap edge ends at a vertex the face's loop passes more than
 > once; where the loop walks it out and back has no one reading
 
-Main says of the same file that entity #120 is ORIENTATION-INVERTED, which is
-the truth and tells the reader what to repair. The new sentence does neither.
+Main says that entity #120 is ORIENTATION-INVERTED, which is the truth.
 
 - **How to get one:** a frustum with flat ends, a whole turn, with a slanted
   notch or a crossing hole that joins its outer loop; turn the wall's
@@ -45,8 +44,7 @@ the truth and tells the reader what to repair. The new sentence does neither.
 curved face is inside-out" with no entity and no place. Of the 137 variants
 in the five sets below that main refused early and the head does not, 69 now
 get that sentence, 61 get "a solid encloses negative volume" (the whole solid
-turned), and 7 are finding 1. This is the price of claim 1 and I would pay it.
-It belongs with the gate, not here.
+turned), and 7 are finding 1. That belongs with the gate, not here.
 
 ### 3. NOTE: two guards that no test holds
 
@@ -58,8 +56,7 @@ It belongs with the gate, not here.
   "with opposite `u`-directions" could go with it.
 - The last loop of `first_hit` (`singularity.rs:747`), which offers the
   landings of the second reads: dropped, every test passes. Not this PR's
-  code, but this PR rewrites the refusal straight after it, and a landing
-  lost there would now blame the file for a bound that is off its surface.
+  code, but a landing lost there would now be blamed on the file.
 
 ## The claims
 
@@ -69,10 +66,9 @@ Sound walls were built by the kernel's own booleans and exported. Then one
 curved wall, all curved walls, or every face was turned, by `same_sense`, by
 the bound's flag, or by both.
 
-Walls: rod, ring (both walls), frustum, cone near its apex, slanted ring; a
-whole turn, part of one, and nearly a whole one. Cuts: a slot from the side
-(0.1 to 0.95 of the wall's turn), a crossing hole (spline edges), a slanted
-notch, an end notch. Ends flat or oblique.
+Walls: rod, ring, frustum, cone near its apex, slanted ring; a whole turn, part
+of one, nearly a whole one. Cuts: a slot from the side (0.1 to 0.95 of the
+turn), a crossing hole (spline edges), slanted and end notches. Ends flat or oblique.
 
 | ε | inside-out files | imported, head | imported, main |
 |---|---|---|---|
@@ -81,13 +77,11 @@ notch, an end notch. Ends flat or oblique.
 | 1.37e-12 | 372 + 430 | 0 | 0 |
 | 1e-9 and 1e-6 | 230 whole-turn cones | 0 | 0 |
 
-So nothing is "read as the right body with the turn reported" either: every
-one is refused. Where only one face's bound is turned, the refusal is that an
-edge is not traversed once each way, which comes before any wall is read.
+So none is "read as the right body with the turn reported" either. A turned
+bound is refused before any wall is read: an edge is not used once each way.
 
-With `wall_inversion` switched off altogether, a sample of 166 one-wall flips
-at 1e-9 was still refused in full: the gate alone holds this claim, and the
-early check only gives the better message.
+With `wall_inversion` switched off, 166 sampled one-wall flips at 1e-9 were all
+still refused: the gate holds this claim, and the early check words it better.
 
 ### 2. Nothing main takes is lost: holds
 
@@ -116,11 +110,9 @@ matching the built edge by curve alone turns
 
 ### 5. The probes can go red, and the deleted ones are covered: holds
 
-- With `planted` made to plant nothing, 15 probes go red at 1e-9 and at
-  1.37e-12. `a5_nearly_coincident_planes_refuse` stays green at 1e-6, as it
+- With `planted` made to plant nothing, 14 probes go red at 1e-9 and at
+  1.37e-12, and 13 at 1e-6. `a5_nearly_coincident_planes_refuse` stays green at 1e-6, as it
   should: there the moved file and the unmoved one read alike.
-- `a4_inference_on_demoted_bounds` stays green under that mutant by design:
-  it says the two files read alike, and `planted` checks that the text is hit.
 - `p6` is in C7, `r2b_c6_diagnostic` in C6 and D1, `d6b` and `d6c` in D7, and
   D2 walks `d2b`'s grid loop for loop. All five and `r2b2` only printed.
 - `a3_sweep_all_tiers` went at the new head. Each of its 13 files is a `Pass`
@@ -128,8 +120,7 @@ matching the built edge by curve alone turns
 
 ## Mutants
 
-Suites: `step-import`'s lib in full (245 tests) and 249 of the 584 in `all`,
-picked by name (walls, caps, rings, knots, probes, reports), at 1e-9.
+At 1e-9: `step-import`'s lib in full (245) and 249 of the 584 in `all`, by name.
 
 | Mutant | Red |
 |---|---|
@@ -159,8 +150,6 @@ picked by name (walls, caps, rings, knots, probes, reports), at 1e-9.
 
 ## Style
 
-- `normalize.rs:702`: the line with the `PolygonOrientation::of_face` link
-  runs well past the width of the comment around it, and so does "A winding
-  that is its sense's is right-side-out". Rewrap both.
-- "A winding that is its sense's" is hard to read. "A winding that agrees with
-  the sense" says the same.
+- `normalize.rs:702` and `:714` run past the comment's width. Rewrap them.
+- `:714`, "A winding that is its sense's", is hard to read. "A winding that
+  agrees with the sense" says the same.
