@@ -4,6 +4,7 @@ kind: issue
 title: main red (slow set): a far quadric pair's march escalates on its step's progress where the row expects the step budget's refusal
 status: open
 opened: 2026-12-26
+priority: P1
 ---
 
 `geom-brep::all` `m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget`

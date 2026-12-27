@@ -4,6 +4,7 @@ kind: issue
 title: main red (slow set): five rows of cone_pair_section read a carried arc's tangent at its node off the node's ray
 status: open
 opened: 2026-12-26
+priority: P1
 ---
 
 Five slow rows of `geom-brep::all`, `cone_pair_section`, fail at one check (`crates/geom-brep/tests/cone_pair_section.rs:2007`): the
