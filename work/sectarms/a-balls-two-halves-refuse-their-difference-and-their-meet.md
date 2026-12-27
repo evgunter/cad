@@ -5,6 +5,7 @@ title: A cut ball's two halves refuse their difference and their meet (Coinciden
 status: closed
 opened: 2026-12-25
 closed: 2026-12-27
+pr: 11872
 priority: P0
 ---
 

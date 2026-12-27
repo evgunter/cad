@@ -5,6 +5,7 @@ title: The result of a Boolean refuses CoincidentShell when it meets one of its 
 status: closed
 opened: 2026-12-26
 closed: 2026-12-27
+pr: 11872
 priority: P0
 cost: M
 ---
