@@ -148,3 +148,49 @@ Exercised: Q1 to Q7.
 - **`bands_of_one_round_wall_come_back.rs:186`** (Q3, Q4, sure). The test skips
   the windowed hyperbola for finding 1's wrong cause, so nothing covers a
   hyperbola inside a wall that a later cut trims.
+
+# Second look, at the fixed head `07f9eaf1b`
+
+Main as merged there: `ab6c93b63`. **Verdict: APPROVE.** Findings 1, 2, 3, 5
+and 6 are met, and 4 is answered in the body, with a reason I accept: a helix
+too is a curve inside one wall. Nothing below has to hold the merge.
+
+**Is the cut stretch the one held to the file's band? Yes** (read, and ran).
+`plane_section` cuts an open conic's print at the feet of the built ends and
+gives that stretch to `lies_on`, at ε_in. `on_description` is gone from it.
+
+**What came in** (ran, 1e-9). The first look's 609 files: ten more read, the
+exact ones of finding 3, and none is lost. The 232 cones and 292 new ones:
+overrun hyperbolas and parabolas come in. A wave or bump of 1.5 to 1000
+uncertainties between the vertices refuses at every overrun, and so does a print
+run three times, run backwards, or stopped short. The 44 cones with trimmed
+splines all come back (42 before).
+
+**Against main** (ran). Volume, cells and face kinds:
+
+| set | ε | trips | read here | read on main | lost or changed |
+|---|---|---|---|---|---|
+| random tubes | 1e-9 | 245 | 171 | 46 | 0 |
+| random tubes | 1e-6 | 335 | 296 | 95 | 0 |
+| random tubes | 1.37e-12 | 145 | 121 | 32 | 0 |
+| controls | 1e-9 | 600 | 374 | 302 | 0 |
+
+**Mutants.** Clean, the whole `all` binary passes at 1e-9 (571), and `build`'s
+41. The four telling ones are now killed: no check of the print, the width gate
+gone, in band counted as wide, the area from the first pair alone. So are three
+new ones: the print not cut, the printed plane never kept, and always kept. One
+new one survives, and is finding 12.
+
+**12. MINOR. A small overrun refuses where a large one comes in** (ran, sure).
+`between_vertices` keeps a print's end that stands within `file.band().escalate()`
+of its vertex, ten uncertainties, and `lies_on` then allows one. So a hyperbola
+or parabola that overruns by about 1 to 10 uncertainties refuses, and one by more
+comes in. Main refuses both. Handing `zero()` in place of `escalate()` (mutant 8)
+reads all 37 such files. It lets in no print that
+strays between its vertices by more than the file's band, and no test fails.
+
+**13. NOTE. Keeping the printed plane costs a few rounded files** (ran, sure).
+Two 8-digit trips at 1e-9 (a tube, and a slotted cone) came in on the first
+head and refuse now, at rest and at a slot's edge, both undecided. With the plane always leaned (mutant 6) both read. The
+plane may now miss the second end by up to ε, which later readings add to. It
+buys ten exact files, so the trade looks right. Main refuses both.
