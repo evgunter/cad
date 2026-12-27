@@ -203,6 +203,8 @@ mod a_keel_on_a_bores_ruling;
 mod a_keel_ring_in_an_elliptic_section;
 #[path = "a_keel_tree_in_the_plane.rs"]
 mod a_keel_tree_in_the_plane;
+#[path = "a_kept_edge_is_laid_along_its_dropped_face.rs"]
+mod a_kept_edge_is_laid_along_its_dropped_face;
 #[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
 mod a_line_contact_band_is_minted_whatever_its_seams;
 #[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
