@@ -4,3 +4,13 @@
 - Bytes: 180 (86 or more: two designers), 141 (odd: Fable is A, Opus is B).
 - Brief: `probe/briefs/design/what-a-point-holds.md` on `boxfinish/briefs`.
 - First reports are added here before any reconciliation.
+
+## First reports (delivered 04:49Z and about 04:55Z, before any reconciliation)
+
+| | A | B |
+|---|---|---|
+| Answer | A solid at a point is its link, held by point, its faces' arcs between real edges, never cut; two solids are asked how their links overlay; only that is recorded | The same, with the arcs taken "in turn" round the point, one answer on the record for each pair of cells |
+| Argument | a table: the crossing rays follow from the two real bounds' sides and the turn's class | the same table, found apart; a circle of directions is crossed upward once and downward once |
+| Confidence | likely (sure of the table for plane faces) | likely (sure for sides and crossings; unsure of the minting step) |
+| Framing rejected | in part: "which rule places the cut" is the wrong thing to want | in part: the false corner is made by the reduction, and gathering by point is not enough |
+| Ratified text challenged | y (`topo::star`'s row in DESIGN) | y (the same row; one rule added to ERROR-DESIGN E6) |
