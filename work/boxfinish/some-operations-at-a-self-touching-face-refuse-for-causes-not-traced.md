@@ -37,9 +37,9 @@ of too many.
 other solid's edge leaves along the same ray as the two. Of 1,100 documents drawn
 there, 7 do (family `horn`, seeds 51 and 568; `along`, seeds 306, 735, 857, 960
 and 1394). Their other operations refuse `SelfTouchUnread` for that ray, but for
-`b − a`, which is right. The row
-`a_boolean_where_a_face_touches_itself::what_meets_a_horns_own_ray_refuses_where_it_survives`
-holds two of them as they are.
+`b − a`, which is right. The rows
+`a_boolean_where_a_face_touches_itself::what_meets_a_horns_own_ray_…` hold two of
+them as they are.
 
 *The cause*, traced on seed 51. The face is a horn there between the two edges,
 and the corner that starts it spans 225°. `b`'s top, coplanar, spans 0° to 180°

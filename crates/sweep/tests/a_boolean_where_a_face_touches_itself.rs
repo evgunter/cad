@@ -419,40 +419,43 @@ fn a_union_beside_a_horn_keeps_its_names() {
 /// invariant; and where either refuses whether it survives or not.
 #[test]
 fn what_meets_a_horns_own_ray_refuses_where_it_survives() {
-    let unread = || Refuses(BooleanErrorKind::SelfTouchUnread);
-    let poses = [
-        // `b` lies in `a`.
-        (
-            corner([225.0, 360.0], [0.0, 30.0], 0.5),
-            corner([0.0, 180.0], [60.0, 60.0], 0.45),
-            None,
-        ),
-        (
-            corner([180.0, 315.0], [0.0, 0.0], 0.5),
-            corner([180.0, 225.0], [20.0, 20.0], 0.45),
-            // Summed over `a`'s three pieces.
-            Some(0.024_802_498_974_631_69),
-        ),
-    ];
-    for (other, own, both) in poses {
-        let (a, b) = beside_an_arc(other, own);
-        let vb = volume(&b);
-        let both = both.unwrap_or(vb);
-        let Ok(BooleanResult::Body(union)) = operate(0, &a, &b) else {
-            panic!("a ∪ b builds")
-        };
-        let mut faces = union.holdings.faces();
-        assert!(faces.any(|(_, held)| held.faces().is_none()), "a ∪ b");
-        assert!((volume(&union.body) - (volume(&a) + vb - both)).abs() < 1e-9);
-        let rest = [unread(), unread(), unread(), unread(), Builds(vb - both)];
-        for (k, want) in (1..).zip(rest) {
-            let same = match (said(operate(k, &a, &b)), &want) {
-                (Builds(x), Builds(y)) => (x - y).abs() < 1e-9,
-                (got, want) => got == *want,
-            };
-            assert!(same, "{}: want {want:?}", OPS[k].0);
-        }
+    let (a, b) = beside_an_arc(
+        corner([225.0, 360.0], [0.0, 30.0], 0.5),
+        corner([0.0, 180.0], [60.0, 60.0], 0.45),
+    );
+    // `b` lies in `a`.
+    along_the_horn(&a, &b, volume(&b));
+}
+
+/// [`what_meets_a_horns_own_ray_refuses_where_it_survives`], where `b`'s other
+/// edge leaves on the far side of the arc.
+#[test]
+fn what_meets_a_horns_own_ray_across_the_arc_refuses_where_it_survives() {
+    let (a, b) = beside_an_arc(
+        corner([180.0, 315.0], [0.0, 0.0], 0.5),
+        corner([180.0, 225.0], [20.0, 20.0], 0.45),
+    );
+    // Summed over `a`'s three pieces.
+    along_the_horn(&a, &b, 0.024_802_498_974_631_69);
+}
+
+/// The six operations of `a` and `b`, which have `both` in common.
+fn along_the_horn(a: &AtRestBody<f64>, b: &AtRestBody<f64>, both: f64) {
+    let Ok(BooleanResult::Body(union)) = operate(0, a, b) else {
+        panic!("a ∪ b builds")
+    };
+    let mut faces = union.holdings.faces();
+    assert!(faces.any(|(_, held)| held.faces().is_none()), "a ∪ b");
+    let (va, vb) = (volume(a), volume(b));
+    assert!((volume(&union.body) - (va + vb - both)).abs() < 1e-9);
+    for k in 1..5 {
+        let unread = Refuses(BooleanErrorKind::SelfTouchUnread);
+        assert_eq!(said(operate(k, a, b)), unread, "{}", OPS[k].0);
     }
+    let Builds(left) = said(operate(5, a, b)) else {
+        panic!("b − a builds")
+    };
+    assert!((left - (vb - both)).abs() < 1e-9, "b − a: {left}");
 }
 
 /// **Where a corner's own edge ends the face, what the edges do one order down
