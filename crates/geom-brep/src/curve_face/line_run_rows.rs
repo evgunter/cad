@@ -633,6 +633,9 @@ fn a_touch_on_a_spheroid_reads_its_height_and_its_bend() {
                         origin,
                         dir: UnitVec3::along(world(along.0, along.1, along.2)),
                     };
+                    // How far either is from its reading on the body, over
+                    // the sharpest bend that it has.
+                    let near = 1e-9 + h.abs() / radii.least_curvature_radius();
                     let label = format!("({a}, {c}) at {up} by {way}, {h:e} off");
                     let read = super::pose::line_spheroid_read(line, (f, radii), band());
                     let super::pose::LineQuadric::Graze {
@@ -642,10 +645,10 @@ fn a_touch_on_a_spheroid_reads_its_height_and_its_bend() {
                         panic!("{label}: no touch");
                     };
                     assert!(
-                        (got / bend - 1.0).abs() < 1e-4,
+                        (got / bend - 1.0).abs() < near,
                         "{label}: {got}, not {bend}"
                     );
-                    let slack = 1e-15 + 1e-3 * h.abs();
+                    let slack = 1e-15 + near * h.abs();
                     assert!((value - h).abs() < slack, "{label}: reads {value:e}");
                 }
             }
