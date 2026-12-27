@@ -1,0 +1,364 @@
+diff --git a/crates/geom-brep/src/memo.rs b/crates/geom-brep/src/memo.rs
+index 59670995ae..260f4c7151 100644
+--- a/crates/geom-brep/src/memo.rs
++++ b/crates/geom-brep/src/memo.rs
+@@ -37,7 +37,8 @@ pub(crate) const CAPACITY: usize = 4096;
+ /// A memo's entries, the room they are held to, and its hit and miss
+ /// counts.
+ pub(crate) struct Memo<K, V> {
+-    map: HashMap<K, V>,
++    map: HashMap<K, (V, geom_core::steplog::Cost)>,
++    epoch: u64,
+     /// What the entries weigh together, never past `room` but where one
+     /// alone is.
+     weight: usize,
+@@ -56,6 +57,7 @@ impl<K, V> Memo<K, V> {
+     pub(crate) fn weighing(room: usize, weigh: fn(&K, &V) -> usize) -> Self {
+         Self {
+             map: HashMap::new(),
++            epoch: 0,
+             weight: 0,
+             room,
+             weigh,
+@@ -130,61 +132,90 @@ impl Words {
+ 
+ /// The memo's value at `key`, or `compute`'s, which is then kept, the
+ /// memo cleared first where it has no room for it.
+-pub(crate) fn read<K: Eq + Hash, V: Clone>(
++pub(crate) fn read<K: Eq + Hash + 'static, V: Clone + 'static>(
+     memo: &'static LocalKey<RefCell<Memo<K, V>>>,
+     key: K,
+     compute: impl FnOnce() -> V,
+ ) -> V {
+-    let hit = memo.with(|m| {
+-        let mut m = m.borrow_mut();
++    use geom_core::steplog;
++    // Scratch: one test runs at a time, so one memo serves every thread in turn.
++    let shared = shared(memo);
++    let hit = {
++        let mut m = shared.borrow_mut();
++        if m.epoch != steplog::epoch() {
++            m.epoch = steplog::epoch();
++            m.map.clear();
++            m.weight = 0;
++        }
+         let hit = m.map.get(&key).cloned();
+         if hit.is_some() {
+             m.counts.0 += 1;
+-            geom_core::steplog::leaf(geom_core::steplog::HIT, 1);
++            steplog::leaf(steplog::HIT, 1);
+         } else {
+             m.counts.1 += 1;
+-            geom_core::steplog::leaf(geom_core::steplog::MISS, 1);
++            steplog::leaf(steplog::MISS, 1);
+         }
+         hit
+-    });
+-    if let Some(hit) = hit {
++    };
++    if let Some((hit, cost)) = hit {
++        if steplog::mode().1 {
++            steplog::pay(&cost);
++        }
+         return hit;
+     }
++    let from = steplog::counted();
+     let value = compute();
+-    memo.with(|m| {
+-        let mut m = m.borrow_mut();
+-        let weight = (m.weigh)(&key, &value);
+-        if m.weight.saturating_add(weight) > m.room {
+-            m.map.clear();
+-            m.weight = 0;
+-        }
+-        m.weight = m.weight.saturating_add(weight);
+-        m.map.insert(key, value.clone());
+-    });
++    let cost = steplog::since(from);
++    let mut m = shared.borrow_mut();
++    let weight = (m.weigh)(&key, &value);
++    if m.weight.saturating_add(weight) > m.room {
++        m.map.clear();
++        m.weight = 0;
++    }
++    m.weight = m.weight.saturating_add(weight);
++    m.map.insert(key, (value.clone(), cost));
+     value
+ }
+ 
++/// The one memo that stands for `memo` on every thread. Sound only where one
++/// thread runs at a time, as the scratch runs have it.
++#[allow(unsafe_code)]
++fn shared<K: 'static, V: 'static>(
++    memo: &'static LocalKey<RefCell<Memo<K, V>>>,
++) -> &'static RefCell<Memo<K, V>> {
++    static ALL: std::sync::Mutex<Vec<(usize, usize)>> = std::sync::Mutex::new(Vec::new());
++    let at = core::ptr::from_ref(memo) as usize;
++    let mut all = ALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++    if let Some(&(_, held)) = all.iter().find(|(k, _)| *k == at) {
++        return unsafe { &*(held as *const RefCell<Memo<K, V>>) };
++    }
++    let new: &'static RefCell<Memo<K, V>> = memo.with(|m| {
++        let m = m.borrow();
++        Box::leak(Box::new(RefCell::new(Memo::weighing(m.room, m.weigh))))
++    });
++    all.push((at, core::ptr::from_ref(new) as usize));
++    new
++}
++
+ /// This thread's hits and misses of `memo` so far.
+ #[cfg(test)]
+-pub(crate) fn counts<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> (u64, u64) {
+-    memo.with(|m| m.borrow().counts)
++pub(crate) fn counts<K: 'static, V: 'static>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> (u64, u64) {
++    shared(memo).borrow().counts
+ }
+ 
+ /// What `memo` weighs on this thread.
+ #[cfg(test)]
+-pub(crate) fn weight<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> usize {
+-    memo.with(|m| m.borrow().weight)
++pub(crate) fn weight<K: 'static, V: 'static>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> usize {
++    shared(memo).borrow().weight
+ }
+ 
+ /// Empties this thread's `memo`, so the next read of every key
+ /// computes.
+ #[cfg(test)]
+-pub(crate) fn clear<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
+-    memo.with(|m| {
+-        let mut m = m.borrow_mut();
+-        m.map.clear();
+-        m.weight = 0;
+-    });
++pub(crate) fn clear<K: 'static, V: 'static>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
++    let mut m = shared(memo).borrow_mut();
++    m.map.clear();
++    m.weight = 0;
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/geom-core/src/steplog.rs b/crates/geom-core/src/steplog.rs
+index 196e19696f..bd57a46c06 100644
+--- a/crates/geom-core/src/steplog.rs
++++ b/crates/geom-core/src/steplog.rs
+@@ -91,6 +91,65 @@ fn tsc() -> u64 {
+     unsafe { core::arch::x86_64::_rdtsc() }
+ }
+ 
++/// **What a memo's hit is taken for**, by `STEP_MEMO`: `cold` has every
++/// memo read as empty by each question that no other holds; `charge` has a
++/// hit counted as what the entry's computation counted.
++pub fn mode() -> (bool, bool) {
++    static M: OnceLock<(bool, bool)> = OnceLock::new();
++    *M.get_or_init(|| {
++        let s = std::env::var("STEP_MEMO").unwrap_or_default();
++        (s.contains("cold"), s.contains("charge"))
++    })
++}
++static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
++/// The question under no other that is asked now, by number; 0 where memos
++/// are not read as empty.
++pub fn epoch() -> u64 {
++    if mode().0 { EPOCH.load(Ordering::Relaxed) } else { 0 }
++}
++/// What a computation counted: margins, spline calls, coefficients,
++/// symbolic operations, and the interval operations by kind.
++pub type Cost = [u64; 8];
++const PAID: [usize; 4] = [DECIDE, SPLINE, COEFF, SYM];
++/// The counts so far.
++#[inline]
++pub fn counted() -> Cost {
++    let mut c = [0; 8];
++    LEAF.with(|l| {
++        for (c, k) in c.iter_mut().zip(PAID) {
++            *c = l[k].get();
++        }
++    });
++    #[cfg(step_ops)]
++    interval_transcendentals::steps::OPS.with(|ops| {
++        for (c, k) in c[4..].iter_mut().zip(ops) {
++            *c = k.get();
++        }
++    });
++    c
++}
++/// What was counted since `from`.
++#[inline]
++pub fn since(from: Cost) -> Cost {
++    let now = counted();
++    std::array::from_fn(|i| now[i].wrapping_sub(from[i]))
++}
++/// Counts `cost` again.
++#[inline]
++pub fn pay(cost: &Cost) {
++    LEAF.with(|l| {
++        for (c, k) in cost.iter().zip(PAID) {
++            l[k].set(l[k].get().wrapping_add(*c));
++        }
++    });
++    #[cfg(step_ops)]
++    interval_transcendentals::steps::OPS.with(|ops| {
++        for (c, k) in cost[4..].iter().zip(ops) {
++            k.set(k.get().wrapping_add(*c));
++        }
++    });
++}
++
+ fn dir() -> Option<&'static str> {
+     static D: OnceLock<Option<String>> = OnceLock::new();
+     D.get_or_init(|| std::env::var("STEP_LOG").ok()).as_deref()
+@@ -182,12 +241,19 @@ impl Tracer {
+                 .expect("the log's directory");
+             let args: Vec<String> = std::env::args().collect();
+             let test = args.iter().skip(1).find(|a| !a.starts_with('-'));
++            // Many tests of one process: each has its thread, by its name.
++            let here = std::thread::current();
++            let test = if args.iter().filter(|a| a.contains("::")).count() > 1 {
++                here.name().map(String::from)
++            } else {
++                test.cloned()
++            };
+             let label = std::env::var("STEP_LABEL").unwrap_or_default();
+             let _ = writeln!(
+                 f,
+                 "T\t{label}\t{}\t{}",
+                 args.first().map_or("?", |s| s.rsplit('/').next().unwrap_or("?")),
+-                test.map_or("?", |s| s)
++                test.as_deref().unwrap_or("?")
+             );
+             f
+         });
+@@ -263,6 +329,9 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
+     T.try_with(|t| {
+         let mut t = t.borrow_mut();
+         t.seq += 1;
++        if !door && t.stack.iter().all(|f| f.door) {
++            EPOCH.fetch_add(1, Ordering::Relaxed);
++        }
+         let (seq, parent) = (t.seq, t.stack.last().map_or(0, |f| f.seq));
+         let at = t.stack.len() as u32;
+         t.stack.push(Frame {
+diff --git a/crates/geom/src/curves/nurbs.rs b/crates/geom/src/curves/nurbs.rs
+index c72f99b4f0..0dc13a72f6 100644
+--- a/crates/geom/src/curves/nurbs.rs
++++ b/crates/geom/src/curves/nurbs.rs
+@@ -182,7 +182,8 @@ use geom_core::spline::{
+ };
+ use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
+ use std::collections::BTreeMap;
+-use std::sync::{Arc, OnceLock};
++use crate::memo::Held as OnceLock;
++use std::sync::Arc;
+ 
+ use crate::cover::{ParamWindow, Pieced};
+ use crate::memo::{Table, kept, session_memo};
+diff --git a/crates/geom/src/curves/nurbs/speeds.rs b/crates/geom/src/curves/nurbs/speeds.rs
+index c11bb492e8..80e03d8576 100644
+--- a/crates/geom/src/curves/nurbs/speeds.rs
++++ b/crates/geom/src/curves/nurbs/speeds.rs
+@@ -10,7 +10,8 @@
+ //! brackets, its projection), hold cells of their own.
+ 
+ use geom_core::SpanLocate;
+-use std::sync::{Arc, OnceLock};
++use crate::memo::Held as OnceLock;
++use std::sync::Arc;
+ 
+ use super::{NurbsCurve3, proved_below, spans_met};
+ 
+diff --git a/crates/geom/src/curves/periodic_nurbs.rs b/crates/geom/src/curves/periodic_nurbs.rs
+index 86bc655e9a..04843c4a45 100644
+--- a/crates/geom/src/curves/periodic_nurbs.rs
++++ b/crates/geom/src/curves/periodic_nurbs.rs
+@@ -71,7 +71,8 @@ use geom_core::lift::{HeldBrackets, HoldsBrackets};
+ use geom_core::period::Period;
+ use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
+ use geom_core::{Interval, Point3, Real, Vec3};
+-use std::sync::{Arc, OnceLock};
++use crate::memo::Held as OnceLock;
++use std::sync::Arc;
+ 
+ use super::fit::FitError;
+ use super::nurbs::NurbsCurve3;
+diff --git a/crates/geom/src/memo.rs b/crates/geom/src/memo.rs
+index 0888d918d4..35751e9b1a 100644
+--- a/crates/geom/src/memo.rs
++++ b/crates/geom/src/memo.rs
+@@ -21,7 +21,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
+ /// (`geom_core::sym`, "No session, no tier"), so a memo served across
+ /// that boundary would change what the session decides; inside one
+ /// nothing the reading mints is kept.
+-pub(crate) fn session_memo<V: Clone>(cell: &OnceLock<V>, compute: impl FnOnce() -> V) -> V {
++pub(crate) fn session_memo<V: Clone>(cell: &Held<V>, compute: impl FnOnce() -> V) -> V {
+     if geom_core::sym::session_installed() {
+         return compute();
+     }
+@@ -69,3 +69,53 @@ pub(crate) fn kept<M, K: Eq + Hash, V: Clone>(
+         None => read(),
+     }
+ }
++
++/// Scratch: a cell that knows what its value's computation counted, and which
++/// question last read it.
++pub(crate) struct Held<V> {
++    of: OnceLock<(V, geom_core::steplog::Cost)>,
++    epoch: std::sync::atomic::AtomicU64,
++}
++impl<V: Clone> Clone for Held<V> {
++    fn clone(&self) -> Self {
++        Self { of: self.of.clone(), epoch: self.epoch.load(std::sync::atomic::Ordering::Relaxed).into() }
++    }
++}
++impl<V> Held<V> {
++    pub(crate) const fn new() -> Self {
++        Self { of: OnceLock::new(), epoch: std::sync::atomic::AtomicU64::new(0) }
++    }
++    #[allow(dead_code)]
++    pub(crate) fn get(&self) -> Option<&V> {
++        self.of.get().map(|(v, _)| v)
++    }
++    #[allow(dead_code)]
++    pub(crate) fn set(&self, v: V) -> Result<(), V> {
++        self.of.set((v, [0; 8])).map_err(|(v, _)| v)
++    }
++    pub(crate) fn get_or_init(&self, compute: impl FnOnce() -> V) -> &V {
++        use geom_core::steplog;
++        let now = steplog::epoch();
++        let before = self.epoch.swap(now, std::sync::atomic::Ordering::Relaxed);
++        if let Some((v, cost)) = self.of.get() {
++            if before != now {
++                // The question's first read of it, as if nothing had been held.
++                drop(compute());
++            } else if steplog::mode().1 {
++                steplog::pay(cost);
++            }
++            return v;
++        }
++        let (v, _) = self.of.get_or_init(|| {
++            let from = steplog::counted();
++            let v = compute();
++            (v, steplog::since(from))
++        });
++        v
++    }
++}
++impl<V> Default for Held<V> {
++    fn default() -> Self {
++        Self::new()
++    }
++}
+diff --git a/crates/geom/src/surfaces/nurbs.rs b/crates/geom/src/surfaces/nurbs.rs
+index e01d965870..41e5b22d90 100644
+--- a/crates/geom/src/surfaces/nurbs.rs
++++ b/crates/geom/src/surfaces/nurbs.rs
+@@ -44,7 +44,8 @@ use geom_core::spline::{
+     self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanLocate, SplineError, Weights,
+ };
+ use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+-use std::sync::{Arc, OnceLock};
++use crate::memo::Held as OnceLock;
++use std::sync::Arc;
+ 
+ use crate::memo::{Table, kept, session_memo};
+ use crate::net;
