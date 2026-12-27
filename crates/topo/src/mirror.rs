@@ -77,7 +77,7 @@
 //! Every chart image has a mirror image, a spiric's included
 //! (`map_isometry`'s `reflected_image`).
 
-use geom_brep::{EdgeDescription, Pcurve};
+use geom_brep::EdgeDescription;
 use geom_core::{Band, Decide, Reflection, Tol};
 
 use crate::body::Body;
@@ -137,10 +137,10 @@ fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), 
             |surface, image| match body.get_surface(surface) {
                 Ok(s)
                     if OrientationClass::of(s) == OrientationClass::Analytic
-                        && (row || matches!(image, Pcurve::Projected(_))) =>
+                        && (row || image.is_projected()) =>
                 {
                     image
-                        .placed_again(held.stored_carrier(), held.params(), s, band)
+                        .placed_again(held.carrier(), held.params(), s, band)
                         .map_err(|refusal| TransformError::Unplaced { edge, refusal })
                 }
                 _ => Ok(image.clone()),

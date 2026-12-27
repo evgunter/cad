@@ -68,6 +68,7 @@ pub mod certify;
 pub(crate) mod chart_cover;
 pub mod chart_image;
 pub mod chart_singularity;
+mod circle_distance;
 pub mod coaxial_cones;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
@@ -160,6 +161,7 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub(crate) mod screw_contact;
+pub mod screw_stand;
 pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
@@ -242,11 +244,11 @@ pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, MeasuredLine, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, analytic_tube_radius,
-    arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic,
-    kind_unbuilt, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    CarrierDomainRefusal, MeasuredLine, NoFartherThan, PlaneNurbsIncidence, PlaneNurbsLimbs,
+    PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
+    analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
+    is_analytic, kind_unbuilt, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
+    plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
     unbuilt_kind,
 };
@@ -396,8 +398,8 @@ pub use plane_eq::PlaneEqRead;
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;
 pub use props::{
-    ChartLoopRead, ConeFaceRead, CylinderFaceRead, FaceRead, MeridianRead, QuadRead, RimRead,
-    SphereFaceRead, TorusFaceRead,
+    ChartLoopRead, ConeFaceRead, CylinderFaceRead, FaceRead, MeridianRead, QuadRead,
+    RegionClaimRead, RimRead, SphereFaceRead, TorusFaceRead,
 };
 pub use props::{
     FaceContribution, LoopEdge, PropsError, curved_face, planar_face, require_iso_rectangle,

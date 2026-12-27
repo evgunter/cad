@@ -18,10 +18,8 @@ use geom_brep::curve_pair::{Hit, InOnePlane, Meeting, SpanEnd};
 use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol};
 use test_utils::fuzz;
 
-pub(crate) use reads::Lane;
-use reads::{
-    Difference, Known, Shows, hold, in_session, judge_pair, names_every_test, one_more, still_there,
-};
+use reads::{Difference, Known, Shows, hold, judge_pair, names_every_test, one_more, still_there};
+pub(crate) use reads::{Lane, in_session};
 
 use crate::Segment;
 use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
@@ -354,9 +352,11 @@ fn passes_through([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
     worst
 }
 
-/// **What a pass that excuses a shared vertex reads of it off the instance.** It
-/// excuses a pair whose one meeting is at the vertex and took nothing in beside
-/// it (`Meetings::took_in`).
+/// **What a pass that excuses a shared vertex reads of it off the instance**, where it
+/// excuses a pair whose one meeting is at the vertex and took nothing in beside it
+/// (`Meetings::took_in`). Validation's own pass excuses more, a crossing that closes a
+/// lobe within the zero ([`crate::meeting::read`]), which
+/// [`what_an_ellipse_arcs_corner_excuses_has_a_lobe_within_the_zero`] judges.
 ///
 /// - **None that it excuses crosses past the band of the vertex**, however shallow
 ///   the angle and however near the vertex is to its arc, a line's too. The judge is
@@ -837,4 +837,188 @@ fn a_cusp_on_circles_stored_a_rounding_off_a_touch_is_its_joint_alone() {
             "{host:?} and {leg:?}: {met:?}"
         );
     }
+}
+
+/// An ellipse arc's last stretch into its end corner, and a line from there.
+struct FromAnEllipse {
+    semi: (f64, f64),
+    /// Where on the ellipse the corner is, by its angle, and how far the arc turns to it.
+    at: f64,
+    sweep: f64,
+    /// The corner, and the line's far end.
+    line: [(f64, f64); 2],
+}
+
+impl FromAnEllipse {
+    /// The corner stands `off` outside the ellipse at the angle `at`; the line goes
+    /// back beside the arc, or on past its end where `on`, and leans out by `lean`.
+    fn new(
+        semi: (f64, f64),
+        (at, sweep): (f64, f64),
+        off: f64,
+        (on, lean, long): (bool, f64, f64),
+    ) -> Self {
+        let (u, v) = semi;
+        let (x, y) = (-u * at.sin(), v * at.cos());
+        let speed = x.hypot(y);
+        let (x, y) = (x / speed, y / speed);
+        let out = (y, -x);
+        let way = if on { lean.cos() } else { -lean.cos() };
+        let corner = (u * at.cos() + off * out.0, v * at.sin() + off * out.1);
+        let far = (
+            corner.0 + long * (way * x + lean.sin() * out.0),
+            corner.1 + long * (way * y + lean.sin() * out.1),
+        );
+        Self {
+            semi,
+            at,
+            sweep,
+            line: [corner, far],
+        }
+    }
+
+    /// How the reader says that the two meet away from their corner, which is the
+    /// arc's end, or where `back` its start, the two run the other way.
+    fn read(
+        &self,
+        back: bool,
+    ) -> Option<Result<crate::validate::Meeting, crate::seg::PairRefusal>> {
+        let (u, v) = self.semi;
+        let pt = |(x, y): (f64, f64)| Point2::new(x, y);
+        let start = self.at - self.sweep;
+        let arc = Segment::Ellipse(geom_core::Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: geom_core::UnitVec2::exact_x(),
+            semi_u: u,
+            semi_v: v,
+            sweep: if back { -self.sweep } else { self.sweep },
+        });
+        let [corner, far] = self.line.map(pt);
+        let from = Point2::new(u * start.cos(), v * start.sin());
+        let make = |a, b, s| build_seg::<f64>(a, b, s, Consistency::Decide, band()).ok();
+        let (p, q) = if back {
+            (make(far, corner, Segment::Line)?, make(corner, from, arc)?)
+        } else {
+            (make(from, corner, arc)?, make(corner, far, Segment::Line)?)
+        };
+        let shared = [SharedEnds::EndToStart];
+        Some(crate::meeting::read(&p, &q, &shared, band()))
+    }
+
+    /// How far the arc and the line part between the corner and the first place past
+    /// the band of it where they cross, if they do.
+    fn lobe(&self) -> Option<f64> {
+        let (u, v) = self.semi;
+        let [a, b] = self.line;
+        let d = (b.0 - a.0, b.1 - a.1);
+        let long = d.0.hypot(d.1);
+        let square = (d.0 / u).powi(2) + (d.1 / v).powi(2);
+        let half = a.0 * d.0 / (u * u) + a.1 * d.1 / (v * v);
+        let rise = (a.0 / u).powi(2) + (a.1 / v).powi(2) - 1.0;
+        let under = half * half - square * rise;
+        if under <= 0.0 {
+            return None;
+        }
+        let big = -(half + half.signum() * under.sqrt());
+        let turn = |s: f64| {
+            let (x, y) = (a.0 + s * d.0, a.1 + s * d.1);
+            (self.at - (y / v).atan2(x / u)).rem_euclid(core::f64::consts::TAU)
+        };
+        let past = 10.0 * band().zero() / long;
+        let first = [big / square, rise / big]
+            .into_iter()
+            .filter(|&s| past < s && s <= 1.0 && turn(s) <= self.sweep)
+            .min_by(f64::total_cmp)?;
+        let height = |t: f64| {
+            let (x, y) = (u * t.cos() - a.0, v * t.sin() - a.1);
+            ((x * d.1 - y * d.0) / long).abs()
+        };
+        let to = turn(first);
+        (0..=60)
+            .map(|k| height(self.at - to * f64::from(k) / 60.0))
+            .max_by(f64::total_cmp)
+    }
+}
+
+/// **A line that leaves an ellipse arc's end on its outer side crosses nothing**, at
+/// any lean and any size: the corner is stored to its last digit, and that over the
+/// lean puts the root of the two carriers past the band of it.
+///
+/// Red where a root that the corner's stretch took in is a crossing, at the least ε one
+/// in twenty, and where one whose kind did not settle is unread.
+#[test]
+fn a_line_that_leaves_an_ellipse_arc_outward_is_no_crossing() {
+    use crate::validate::Meeting;
+    let mut rng = fuzz::start("plane_differential::lines out of an ellipse arc");
+    let mut clear = 0;
+    let n = fuzz::scaled(8_000);
+    for _ in 0..n {
+        let u = rng.log_uniform(0.05, 1000.0);
+        let semi = (u, u * rng.log_uniform(0.1, 0.95));
+        let of = (
+            core::f64::consts::TAU * rng.unit(),
+            rng.log_uniform(0.01, 3.0),
+        );
+        let lean = rng.log_uniform(1e-7, 1e-2);
+        let line = (rng.unit() < 0.5, lean, rng.log_uniform(0.01, 10.0));
+        let pair = FromAnEllipse::new(semi, of, 0.0, line);
+        let Some(read) = pair.read(rng.unit() < 0.5) else {
+            continue;
+        };
+        let named = matches!(
+            read,
+            Ok(Meeting::Crossing | Meeting::Tangency) | Err(crate::seg::PairRefusal::Unread(_))
+        );
+        assert!(!named, "{semi:?}, {of:?}, {line:?}: {read:?}");
+        clear += usize::from(matches!(read, Ok(Meeting::Clear)));
+    }
+    assert!(clear > n / 2, "{clear} of {n} clear");
+}
+
+/// **A crossing beside a corner is the corner's own where the two part by no more than
+/// ε before it, and only there**: a corner up to 0.95 ε off an ellipse arc, and a line
+/// back over the arc, whose first crossing past the band of the corner is up to
+/// thousands of ε from it. The arc is the one that is run: where it starts at the
+/// corner, it is moved to pass through it.
+#[test]
+fn what_an_ellipse_arcs_corner_excuses_has_a_lobe_within_the_zero() {
+    use crate::validate::Meeting;
+    let eps = band().zero();
+    let mut rng = fuzz::start("plane_differential::lobes beside an ellipse arc's corner");
+    let (mut excused, mut refused) = (0, 0);
+    let n = fuzz::scaled(8_000);
+    for _ in 0..n {
+        let u = rng.log_uniform(0.05, 50.0);
+        let semi = (u, u * rng.log_uniform(0.1, 0.95));
+        let of = (
+            core::f64::consts::TAU * rng.unit(),
+            rng.log_uniform(0.05, 3.0),
+        );
+        let off = 0.95 * eps * (2.0 * rng.unit() - 1.0);
+        let turn = rng.log_uniform(0.1 * eps.sqrt(), 0.3);
+        let lean = if rng.unit() < 0.5 { -turn } else { turn };
+        let line = (false, lean, rng.log_uniform(1e-3, 1.0));
+        let pair = FromAnEllipse::new(semi, of, off, line);
+        let back = rng.unit() < 0.5;
+        // Moved to the corner, the arc and the line stand as from a corner on it.
+        let run = FromAnEllipse::new(semi, of, if back { 0.0 } else { off }, line);
+        let (Some(read), Some(lobe)) = (pair.read(back), run.lobe()) else {
+            continue;
+        };
+        if matches!(read, Ok(Meeting::Clear)) {
+            excused += 1;
+            // The slack is the lobe's own rounding, at 50 m and the least ε.
+            let within = eps + 1e-14;
+            assert!(
+                lobe <= within,
+                "{semi:?}, {of:?}, {off:e}, {line:?}, back {back}: {lobe:e}"
+            );
+        } else if lobe > 10.0 * eps {
+            refused += 1;
+        }
+    }
+    assert!(
+        excused > n / 20 && refused > n / 100,
+        "{excused}, {refused} of {n}"
+    );
 }

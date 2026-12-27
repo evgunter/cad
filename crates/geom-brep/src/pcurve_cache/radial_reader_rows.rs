@@ -90,7 +90,7 @@ fn reading(d: S) -> (Sign, bool) {
         band(),
     )
     .unwrap_or_else(|e| panic!("a length that does not decide: {e:?} ({:?})", d.value()));
-    (sign, margin.proven())
+    (sign, margin.marked_proven())
 }
 
 const PROVEN_ZERO: (Sign, bool) = (Sign::Zero, true);
@@ -532,7 +532,7 @@ fn a_point_built_on_a_normalized_tilt_is_not_proven_on_it_over_a_box() {
                 band(),
             )
             .ok()
-            .map(|g| (g.sign, g.margin.proven()));
+            .map(|g| (g.sign, g.margin.marked_proven()));
             (read, d.value().hi())
         })
         .0
