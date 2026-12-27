@@ -1,6 +1,6 @@
 //! **The face reaches read the face's cover**: rows a reading of the
 //! boundary alone fails ([`super::face_reach_from`],
-//! [`super::face_range_along`], [`super::face_axial_range`],
+//! [`super::face_range_along`], [`super::axial_range`],
 //! [`super::cone_face_reach`]), and a ruled face with no bounding loop.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -81,8 +81,11 @@ fn a_sphere_caps_axial_range_runs_from_its_rim_to_its_pole() {
     for z in [-0.5_f64, 0.5] {
         let (body, face) = crate::test_support_fixtures::sphere_cap(z, Tol::witness());
         let rim = Point3::new((1.0 - z.powi(2)).sqrt(), 0.0, z);
-        let (below, above) =
-            super::face_axial_range(&body, face, rim, Vec3::unit_z(), band()).unwrap();
+        let (below, above) = super::axial_range(
+            &super::face_cover(&body, face, band()).unwrap(),
+            rim,
+            Vec3::unit_z(),
+        );
         let slack = 1e-12 + 8.0 * Tol::witness().eps();
         assert!(
             (below - (z + 1.0)).abs() <= 1e-12 && (0.0..=slack).contains(&above),
