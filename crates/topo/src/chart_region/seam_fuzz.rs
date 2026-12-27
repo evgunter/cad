@@ -6,16 +6,21 @@
 //! [`overlap_of_uv`] at `f64` and at [`Interval`], in both orders, at ε
 //! default, 1e-6 and 1e-12.
 //!
-//! Every corner is on a grid of a 64th of each channel, so which pairs
-//! share an area is counted in whole cells, a period apart in a channel
-//! that closes being one place: a pair shares an area where both channels
-//! overlap by a cell or more. An area answered for a pair that shares none,
-//! or `Empty` for one that shares one, is wrong; a refusal never is.
+//! Every corner is on a grid of a 64th of each channel, or a hair off it,
+//! so which pairs share an area is counted in whole cells, a period apart
+//! in a channel that closes being one place: a pair shares an area where
+//! both channels overlap by a cell or more, and is apart where one channel
+//! has a cell or more between them. The rest touch, or overlap or stand
+//! apart by hairs. A hair is under a third of ε at the chart's greatest arm,
+//! so the two together are under ε, and a pair that touches by them is read
+//! as one that touches exactly. A rectangle is any width up to the period,
+//! the whole wall included.
 //!
-//! The log counts, per wall, the pairs that share an area, those drawn
-//! across a seam (that no one period-wide window holds as drawn), how many
-//! of those answer, how many reading the pair as drawn would have called
-//! right ([`as_drawn`]), and how many of those answer here.
+//! An area answered for a pair that shares none, or `Empty` for one that is
+//! not apart, is wrong; a refusal never is. Of the pairs drawn across a seam
+//! (that no one period-wide window holds as drawn), every one that reading
+//! the pair as drawn ([`as_drawn`]) answers right, an area or apart, answers
+//! here too.
 
 test_utils::gated_to![
     "crates/topo/src/chart_region.rs",
@@ -26,7 +31,7 @@ use super::inf_arms::{closed_both_ways, closed_net, cone, sphere, torus};
 use super::tests::{rect, uv};
 use super::{
     ChartOverlap, ChartRegionError, FaceUv, ScaledFace, certified_arms, overlap_of_uv, pair_window,
-    seam_gate, shared_area,
+    seam_gate, shared_area, window_of,
 };
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -50,6 +55,10 @@ enum Channel {
 /// first counted from the domain's start, or from zero on the branch
 /// drawn.
 type Cells = (i64, i64);
+
+/// Which way each end of a rectangle's span in one channel is moved off
+/// the grid by a hair: back, not, or on.
+type Hairs = (i8, i8);
 
 fn wall(name: &str) -> (Surface<f64>, [Channel; 2]) {
     let tau = core::f64::consts::TAU;
@@ -97,10 +106,10 @@ fn draw(r: &mut Rng, channel: Channel) -> Cells {
         lo + i64::try_from(r.next_u64() % span).unwrap()
     };
     match channel {
-        // Any first cell, any width short of the period, and a branch of
-        // its own.
+        // Any first cell, any width up to the period, and a branch of its
+        // own.
         Channel::Closed(_) => {
-            let width = pick(1, CELLS - 4);
+            let width = pick(1, CELLS);
             (pick(0, CELLS - 1) + CELLS * pick(-1, 2), width)
         }
         Channel::Open(..) => {
@@ -130,6 +139,15 @@ fn gap_cells(channel: Channel, (a, wa): Cells, (b, wb): Cells) -> i64 {
     }
 }
 
+fn hairs(r: &mut Rng) -> Hairs {
+    let mut way = || match r.below(4) {
+        0 => -1,
+        1 => 1,
+        _ => 0,
+    };
+    (way(), way())
+}
+
 fn coordinate(channel: Channel, cell: i64) -> f64 {
     #[expect(clippy::cast_precision_loss, reason = "a cell count of a few hundred")]
     let cell = cell as f64;
@@ -139,13 +157,26 @@ fn coordinate(channel: Channel, cell: i64) -> f64 {
     }
 }
 
-fn face_at<T: Decide>(channels: [Channel; 2], cells: [Cells; 2]) -> FaceUv<T> {
+/// The rectangle on `cells`, each end moved by its hair, a `hair` long in
+/// each channel's chart units. An end on an open channel's domain end stays
+/// there.
+fn face_at<T: Decide>(
+    channels: [Channel; 2],
+    cells: [Cells; 2],
+    hairs: [Hairs; 2],
+    hair: [f64; 2],
+) -> FaceUv<T> {
     let ends = |c: usize| {
         let (first, width) = cells[c];
-        (
-            coordinate(channels[c], first),
-            coordinate(channels[c], first + width),
-        )
+        let at = |cell: i64, way: i8| {
+            let edge = match channels[c] {
+                Channel::Closed(_) => false,
+                Channel::Open(..) => cell == 0 || cell == CELLS,
+            };
+            let off = if edge { 0.0 } else { f64::from(way) * hair[c] };
+            coordinate(channels[c], cell) + off
+        };
+        (at(first, hairs[c].0), at(first + width, hairs[c].1))
     };
     let ((u0, u1), (v0, v1)) = (ends(0), ends(1));
     let drawn = uv(rect(u0, v0, u1, v1), vec![]);
@@ -183,9 +214,9 @@ struct Tally {
     across: usize,
     across_sharing: usize,
     across_answered: usize,
-    /// Across a seam, as drawn: an area where one is shared, none where
-    /// none is, and none where one is.
-    drawn: [usize; 3],
+    /// Across a seam, as drawn: an area where one is shared, and none where
+    /// the two are apart.
+    drawn: [usize; 2],
     /// Of the first two, those read on the copies with the same answer.
     kept: [usize; 2],
     refused: BTreeMap<String, usize>,
@@ -195,12 +226,13 @@ struct Tally {
 }
 
 /// One pair at one scalar and band, in both orders: the wrong answers, with
-/// what each was.
+/// what each was, and the readings across a seam that as drawn answer right
+/// and here do not.
 // bounds: chart-region — M9-2 PR-1, carries the bound to the chart-region overlap predicate
 fn read_pair<T: Decide + Bounds>(
     surface: &Surface<T>,
     (a, b): (&FaceUv<T>, &FaceUv<T>),
-    (shares, clear): (bool, bool),
+    (shares, apart, across): (bool, bool, bool),
     band: Band,
     tally: &mut Tally,
 ) -> Vec<String> {
@@ -211,65 +243,90 @@ fn read_pair<T: Decide + Bounds>(
         let read = overlap_of_uv(&body_a, key, &body_b, key, surface, x, y, None, band);
         tally.readings += 1;
         tally.sharing += usize::from(shares);
-        let across = seam_gate(surface, x, y, band).is_ok_and(|(_, copies)| copies != [[0, 0]]);
         if let Err(why) = &read {
             let name = format!("{why:?}");
             let kind = name.split([' ', '(', '{']).next().unwrap_or_default();
             *tally.refused.entry(kind.to_owned()).or_default() += 1;
-            tally.refused_clear[usize::from(!across)] += usize::from(clear);
+            tally.refused_clear[usize::from(!across)] += usize::from(shares || apart);
         }
         if across {
             tally.across += 1;
             tally.across_sharing += usize::from(shares);
             tally.across_answered += usize::from(read.is_ok());
-            let slot = match (as_drawn(surface, x, y, band), shares) {
-                (Ok(ChartOverlap::PositiveArea), true) => Some(0),
-                (Ok(ChartOverlap::Empty), false) => Some(1),
-                (Ok(ChartOverlap::Empty), true) => Some(2),
+            let slot = match as_drawn(surface, x, y, band) {
+                Ok(ChartOverlap::PositiveArea) if shares => Some(0),
+                Ok(ChartOverlap::Empty) if apart => Some(1),
                 _ => None,
             };
             if let Some(slot) = slot {
                 tally.drawn[slot] += 1;
-                if slot < 2 {
-                    tally.kept[slot] += usize::from(read.is_ok());
+                tally.kept[slot] += usize::from(read.is_ok());
+                if read.is_err() {
+                    wrong.push(format!("{read:?}, where as drawn it answers right"));
                 }
             }
         }
         let wrong_answer = match read {
             Ok(ChartOverlap::PositiveArea) => !shares,
-            Ok(ChartOverlap::Empty) => shares,
+            Ok(ChartOverlap::Empty) => !apart,
             Err(_) => false,
         };
         if wrong_answer {
-            wrong.push(format!("{read:?} where shares = {shares}"));
+            wrong.push(format!("{read:?} where shares = {shares}, apart = {apart}"));
         }
     }
     wrong
 }
 
 /// Red where a pair on the wall `name` answers wrong at either scalar, at
-/// any ε: an area where the two share none, or none where they share one.
+/// any ε: an area where the two share none, or none where they touch or
+/// share one; or where a pair across a seam that as drawn answers right
+/// does not answer.
 fn answers_right_on_its_copies(name: &str) {
     let mut r = fuzz::start(&format!("chart_region::seam_copies::{name}"));
     let tol = Tol::witness();
     let bands = [tol.eps(), 1e-6, 1e-12].map(|eps| Band::linear_at(tol, eps).unwrap());
     let (surface, channels) = wall(name);
     let enclosed: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
+    // The greatest arm in each channel over every branch drawn.
+    let reach = |c: usize, cell: i64| match channels[c] {
+        Channel::Closed(_) => coordinate(channels[c], cell),
+        Channel::Open(..) => coordinate(channels[c], cell.clamp(0, CELLS)),
+    };
+    let corners = [
+        Point2::new(reach(0, -CELLS), reach(1, -CELLS)),
+        Point2::new(reach(0, 4 * CELLS), reach(1, 4 * CELLS)),
+    ];
+    let (arm_u, arm_v) =
+        geom_brep::chart_sup_arms_at(&surface, &window_of(corners.iter()).unwrap());
+    let arms = [arm_u.get(), arm_v.get()];
     let mut wrong = vec![];
     let mut tally = Tally::default();
     for _ in 0..fuzz::scaled(4) {
         let a = channels.map(|c| draw(&mut r, c));
         let b = channels.map(|c| draw(&mut r, c));
+        let (hairs_a, hairs_b) = ([0; 2].map(|_| hairs(&mut r)), [0; 2].map(|_| hairs(&mut r)));
         let shares = (0..2).all(|c| shared_cells(channels[c], a[c], b[c]) > 0);
         let apart = (0..2).any(|c| gap_cells(channels[c], a[c], b[c]) > 0);
-        let truth = (shares, shares || apart);
-        let (fa, fb) = (face_at::<f64>(channels, a), face_at::<f64>(channels, b));
-        let (ia, ib) = (
-            face_at::<Interval>(channels, a),
-            face_at::<Interval>(channels, b),
-        );
+        let across = (0..2).any(|c| {
+            let ((a, wa), (b, wb)) = (a[c], b[c]);
+            matches!(channels[c], Channel::Closed(_)) && (a + wa).max(b + wb) - a.min(b) > CELLS
+        });
+        let truth = (shares, apart, across);
         for band in bands {
-            let pair = format!("{name}, A {a:?}, B {b:?}, ε {}", band.zero());
+            let hair = arms.map(|arm| band.zero() / 3.5 / arm);
+            let (fa, fb) = (
+                face_at::<f64>(channels, a, hairs_a, hair),
+                face_at::<f64>(channels, b, hairs_b, hair),
+            );
+            let (ia, ib) = (
+                face_at::<Interval>(channels, a, hairs_a, hair),
+                face_at::<Interval>(channels, b, hairs_b, hair),
+            );
+            let pair = format!(
+                "{name}, A {a:?} {hairs_a:?}, B {b:?} {hairs_b:?}, ε {}",
+                band.zero()
+            );
             for said in read_pair(&surface, (&fa, &fb), truth, band, &mut tally) {
                 wrong.push(format!("{pair}, f64: {said}"));
             }
@@ -280,7 +337,7 @@ fn answers_right_on_its_copies(name: &str) {
     }
     println!(
         "{name}: {} readings, {} sharing; {} across a seam, {} of them sharing, {} answered; \
-         as drawn, {} areas and {} apart right ({:?} of them answered here), {} apart wrong; \
+         as drawn, {} areas and {} apart right ({:?} of them answered here); \
          refused {:?}, of them sharing a cell or a cell apart {:?} (across a seam, not)",
         tally.readings,
         tally.sharing,
@@ -290,7 +347,6 @@ fn answers_right_on_its_copies(name: &str) {
         tally.drawn[0],
         tally.drawn[1],
         tally.kept,
-        tally.drawn[2],
         tally.refused,
         tally.refused_clear,
     );

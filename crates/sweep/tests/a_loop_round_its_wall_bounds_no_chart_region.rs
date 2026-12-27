@@ -360,7 +360,8 @@ fn a_pad_on_a_donut_cut_over_half_its_top_answers_right() {
 /// **Every pose of a pad on a cut donut answers right.** The donut's two
 /// seams turned to twelve angles each, against each pad of [`pads`]: 432
 /// poses, each pair's answer known by construction. Red where any answers
-/// wrong.
+/// wrong, or fewer than 270 answer: the 162 that refuse are the poses where
+/// neither seam meets the cut, `work/charttail/a-face-with-a-hole-is-read-by-the-holes-area-alone-and-refuses-a-pad-in-or-beside-it.md`.
 #[test]
 fn every_pose_of_a_pad_on_a_cut_donut_answers_right() {
     let mut tally = Tally::default();
@@ -377,6 +378,12 @@ fn every_pose_of_a_pad_on_a_cut_donut_answers_right() {
         tally.answered, tally.refused
     );
     assert!(tally.wrong.is_empty(), "{:#?}", tally.wrong);
+    assert!(
+        tally.answered >= 270,
+        "answered {} of 432; refused {:?}",
+        tally.answered,
+        tally.refused
+    );
 }
 
 /// A groove for [`donut_at`]'s donut: a block below `z = top`, less the
@@ -422,9 +429,13 @@ fn a_ring_in_its_groove_passes_the_seam_gate() {
     assert_eq!(read, [Err(ChartRegionError::TouchingBoundary)]);
 }
 
-/// **Every pose of a ring in its groove answers right.** The ring's two
-/// seams turned to twelve angles each, in grooves of three depths: 432
-/// poses, each pair sharing an area. Red where any pair answers `Empty`.
+/// **Every pose of a ring in its groove answers right, or refuses as
+/// touching.** The ring's two seams turned to twelve angles each, in grooves
+/// of three depths: 432 poses, each pair sharing an area. Today every pair
+/// refuses `TouchingBoundary` at the seam edges the two share,
+/// `work/charttail/two-faces-that-each-wrap-a-whole-period-share-their-seam-edges-and-refuse-as-touching.md`.
+/// Red where any pair answers `Empty`, or refuses another way (a pose
+/// that falls back to `SeamBranch`, or escalates).
 #[test]
 fn every_pose_of_a_ring_in_its_groove_answers_right() {
     let mut tally = Tally::default();
@@ -451,4 +462,16 @@ fn every_pose_of_a_ring_in_its_groove_answers_right() {
         tally.answered, tally.refused
     );
     assert!(tally.wrong.is_empty(), "{:#?}", tally.wrong);
+    let touching = tally
+        .refused
+        .get("a groove's wall: TouchingBoundary")
+        .copied()
+        .unwrap_or(0);
+    assert_eq!(
+        (tally.answered + touching, tally.refused.len() <= 1),
+        (432, true),
+        "pairs answered {}; refused {:?}",
+        tally.answered,
+        tally.refused
+    );
 }
