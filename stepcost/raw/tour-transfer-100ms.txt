@@ -1,0 +1,58 @@
+275 questions under no other of 100 ms and more, 706 s, 0 not joined; fitted on [976, 741, 346]
+interval, fitted on the others: ival 23.2 ns
+    every question                     n=   275 p10 0.736 p50 0.859 p90 1.11 least 0.545 most 1.38: p90/p10 1.51; over ten times off 0.0%, 0.00% of the time
+    volume.reading                     n=    96 p10 0.68 p50 0.777 p90 0.885 least 0.545 most 0.925: p90/p10 1.3; over ten times off 0.0%, 0.00% of the time
+    volume.refine                      n=    11 p10 0.566 p50 0.747 p90 0.874 least 0.559 most 0.888: p90/p10 1.54; over ten times off 0.0%, 0.00% of the time
+    bisect@ssi/exhaust.rs:920          n=   158 p10 0.817 p50 0.912 p90 1.27 least 0.716 most 1.38: p90/p10 1.56; over ten times off 0.0%, 0.00% of the time
+interval, fitted on its own: ival 19.9 ns
+    every question                     n=   275 p10 0.857 p50 1 p90 1.29 least 0.634 most 1.61: p90/p10 1.51; over ten times off 0.0%, 0.00% of the time
++ margins, fitted on the others: ival 23.2 ns, decide 1.38e+03 ns
+    every question                     n=   275 p10 0.734 p50 0.857 p90 1.11 least 0.543 most 1.38: p90/p10 1.51; over ten times off 0.0%, 0.00% of the time
+    volume.reading                     n=    96 p10 0.679 p50 0.775 p90 0.883 least 0.543 most 0.923: p90/p10 1.3; over ten times off 0.0%, 0.00% of the time
+    volume.refine                      n=    11 p10 0.565 p50 0.746 p90 0.872 least 0.558 most 0.886: p90/p10 1.54; over ten times off 0.0%, 0.00% of the time
+    bisect@ssi/exhaust.rs:920          n=   158 p10 0.815 p50 0.909 p90 1.27 least 0.715 most 1.38: p90/p10 1.56; over ten times off 0.0%, 0.00% of the time
++ margins, fitted on its own: ival 19.8 ns, decide 7.44e+04 ns
+    every question                     n=   275 p10 0.845 p50 0.997 p90 1.28 least 0.616 most 1.58: p90/p10 1.52; over ten times off 0.0%, 0.00% of the time
++ margins, symbolic, fitted on the others: ival 23 ns, decide 1.38e+03 ns, sym 447 ns
+    every question                     n=   275 p10 0.741 p50 0.864 p90 1.12 least 0.548 most 1.39: p90/p10 1.51; over ten times off 0.0%, 0.00% of the time
+    volume.reading                     n=    96 p10 0.685 p50 0.782 p90 0.89 least 0.548 most 0.931: p90/p10 1.3; over ten times off 0.0%, 0.00% of the time
+    volume.refine                      n=    11 p10 0.57 p50 0.752 p90 0.88 least 0.563 most 0.894: p90/p10 1.54; over ten times off 0.0%, 0.00% of the time
+    bisect@ssi/exhaust.rs:920          n=   158 p10 0.822 p50 0.917 p90 1.28 least 0.721 most 1.39: p90/p10 1.56; over ten times off 0.0%, 0.00% of the time
++ margins, symbolic, fitted on its own: ival 19.8 ns, decide 7.44e+04 ns, sym 1e-06 ns
+    every question                     n=   275 p10 0.845 p50 0.997 p90 1.28 least 0.616 most 1.58: p90/p10 1.52; over ten times off 0.0%, 0.00% of the time
++ allocations, fitted on the others: ival 22.9 ns, decide 50.2 ns, sym 422 ns, alloc 38.2 ns
+    every question                     n=   275 p10 0.726 p50 0.837 p90 1.08 least 0.533 most 1.34: p90/p10 1.49; over ten times off 0.0%, 0.00% of the time
+    volume.reading                     n=    96 p10 0.666 p50 0.76 p90 0.85 least 0.533 most 0.889: p90/p10 1.28; over ten times off 0.0%, 0.00% of the time
+    volume.refine                      n=    11 p10 0.563 p50 0.743 p90 0.834 least 0.557 most 0.842: p90/p10 1.48; over ten times off 0.0%, 0.00% of the time
+    bisect@ssi/exhaust.rs:920          n=   158 p10 0.799 p50 0.888 p90 1.24 least 0.705 most 1.34: p90/p10 1.55; over ten times off 0.0%, 0.00% of the time
++ allocations, fitted on its own: ival 16.2 ns, decide 6.65e+04 ns, sym 1e-06 ns, alloc 169 ns
+    every question                     n=   275 p10 0.854 p50 0.995 p90 1.26 least 0.645 most 1.56: p90/p10 1.48; over ten times off 0.0%, 0.00% of the time
++ coefficients instead, fitted on the others: ival 23.8 ns, decide 67.1 ns, sym 449 ns, coeff 6.38 ns
+    every question                     n=   275 p10 0.696 p50 0.807 p90 1.04 least 0.513 most 1.31: p90/p10 1.49; over ten times off 0.0%, 0.00% of the time
+    volume.reading                     n=    96 p10 0.641 p50 0.739 p90 0.847 least 0.513 most 0.886: p90/p10 1.32; over ten times off 0.0%, 0.00% of the time
+    volume.refine                      n=    11 p10 0.529 p50 0.698 p90 0.83 least 0.523 most 0.849: p90/p10 1.57; over ten times off 0.0%, 0.00% of the time
+    bisect@ssi/exhaust.rs:920          n=   158 p10 0.761 p50 0.865 p90 1.21 least 0.653 most 1.31: p90/p10 1.59; over ten times off 0.0%, 0.00% of the time
++ coefficients instead, fitted on its own: ival 19.8 ns, decide 7.44e+04 ns, sym 1e-06 ns, coeff 8.32e-07 ns
+    every question                     n=   275 p10 0.845 p50 0.997 p90 1.28 least 0.616 most 1.58: p90/p10 1.52; over ten times off 0.0%, 0.00% of the time
+
+the dearest volumes: time, units, time a unit; interval operations, time for one; margins, coefficients, allocations
+  volume.refine      222 s   49,829,888  4.45 us | 11,076,934,459    20 ns | 0 1,177,767,088 260,914,537 {'faces': 6, 'steps': 5}
+  volume.refine       71 s  126,384,540   562 ns |  3,451,757,676  20.6 ns | 16 233,420,101 220,645,761 {'faces': 9, 'steps': 7}
+  volume.reading    46.6 s    1,410,560  33.1 us |  2,360,475,557  19.8 ns | 4 320,829,182 49,635,164 {'faces': 6}
+  volume.reading      44 s    1,410,560  31.2 us |  2,360,475,557  18.7 ns | 4 320,829,182 49,635,120 {'faces': 6}
+  volume.reading    43.1 s    1,410,560  30.5 us |  2,360,475,557  18.2 ns | 4 320,829,182 49,635,120 {'faces': 6}
+  volume.refine     7.56 s    1,832,960  4.12 us |    407,318,464  18.6 ns | 0 56,715,264 6,225,503 {'faces': 4, 'steps': 9}
+  volume.reading    7.13 s            0        - |    334,851,859  21.3 ns | 4 22,473,102 11,730,420 {'faces': 6}
+  volume.reading    7.07 s            0        - |    334,851,859  21.1 ns | 4 22,473,102 11,730,420 {'faces': 6}
+  volume.reading       7 s            0        - |    334,851,859  20.9 ns | 4 22,473,102 11,730,420 {'faces': 6}
+  volume.reading    6.98 s            0        - |    334,851,859  20.8 ns | 4 22,473,102 11,730,464 {'faces': 6}
+  volume.reading    6.86 s            0        - |    334,851,859  20.5 ns | 4 22,473,102 11,730,420 {'faces': 6}
+  volume.reading    6.75 s            0        - |    334,851,859  20.2 ns | 4 22,473,102 11,730,420 {'faces': 6}
+  volume.reading    6.46 s            0        - |    327,535,123  19.7 ns | 4 22,473,102 11,730,420 {'faces': 6}
+  volume.reading     6.4 s            0        - |    327,535,123  19.6 ns | 4 22,473,102 11,730,464 {'faces': 6}
+  volume.reading     6.1 s            0        - |    334,851,859  18.2 ns | 4 22,473,102 11,730,420 {'faces': 6}
+  volume.reading    3.92 s   11,766,808   333 ns |    202,775,372  19.3 ns | 1,059 19,786,568 5,338,477 {'faces': 29}
+volume.reading: a unit today           n=67 p10 188 ns p50 30.3 us p90 85.7 us most 88.7 us p90/p10 455
+volume.reading: an interval operation  n=67 p10 15.7 ns p50 17.5 ns p90 19.1 ns most 19.8 ns p90/p10 1.22
+volume.refine: a unit today           n=11 p10 651 ns p50 6.22 us p90 7.69 us most 7.78 us p90/p10 11.8
+volume.refine: an interval operation  n=11 p10 13.1 ns p50 17.3 ns p90 20.2 ns most 20.6 ns p90/p10 1.54

@@ -13,11 +13,16 @@ holds.py, units.py, outliers.py, f64_caps.py <timed dir> <counted dir> [ms]    o
 regress.py <timed dir> [counted dir]    what the spread is made of
 uncounted.py, scenes.py <dir>    the time under no counter; the tour by scene
 sample.py, stacks.py             stack samples of one run
+transfer.py <ms> <timed:counted read> <timed:counted fitted on> …   weights read on a suite they never saw
+history.py <warm> <cold> <charged warm> <charged cold>   how far a count moves with what was asked before
+rename.py <named run> <unnamed run>   names a run's files by those of one that asked the same
 ```
 
 The recorder is `crates/geom-core/src/steplog.rs`: a *question* (`Q`) is a search that keeps a counter, a
 *door* (`D`) a stage with none. Interval operations and allocations are counted only in a build with
-`RUSTFLAGS="--cfg step_ops"`, whose times are not used. `raw/` holds each script's output by suite: `quiet-*`,
+`RUSTFLAGS="--cfg step_ops"`, whose times are not used.
+`memo-modes.patch` adds `STEP_MEMO=cold|charge|cold,charge`, for the four runs that `history.py` reads; each
+is one process over a whole suite, `--test-threads=1`. `raw/` holds each script's output by suite: `quiet-*`,
 `sweep-*` are `sweep`; `gbrep-*`, `topo-lib-*`, `corpus-*`, `tour-*` and `loft-*` the others. `piece1.txt`,
 `spread.txt`, `seconds-a-test.txt` and `*.tsv.gz` are the first, noisy run, kept as it was.
 The full logs were not kept (hundreds of MB).

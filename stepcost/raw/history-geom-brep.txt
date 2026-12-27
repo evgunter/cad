@@ -70,5 +70,14 @@ at a cap of today's size times the median step: questions; over it cold and not 
   offset_fit                                         10    0    0 0.452
 
 all: moved by history at all 5.81%, by a tenth 2.53%, twice 2.08%, ten times 1.77% of 9042
+all: charged over cold more than twice 0.66%, ten times 0.54%; charged warm less than charged cold in 0, more in 0
 
 memo readers: moved by history at all 70.29%, by a tenth 26.76%, twice 23.68%, ten times 23.53% of 680
+memo readers: charged over cold more than twice 1.91%, ten times 0.29%; charged warm less than charged cold in 0, more in 0
+all together: warm 2.52e+10, cold 2.545e+10, charged 2.576e+10
+  dearest charge        78,131       139,875    20,233,571    20,233,571  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+  dearest charge        51,594       107,250    13,172,466    13,172,466  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+  dearest charge        59,978       110,564    10,310,504    10,310,504  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+  dearest charge        72,353       122,939    11,403,389    11,403,389  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+  dearest charge        30,750        92,494     8,576,514     8,576,514  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures
+  dearest charge        73,421       109,467     9,677,889     9,677,889  bisect@curve_pair/walk.rs:1666 curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures

@@ -76,3 +76,9 @@ for n, o in sorted(over.items(), key=lambda x: (-x[1][1], -x[1][3]))[:20]:
 for title, g in (('all', big), ('memo readers', memo)):
     far = np.array([max(C[k][:2]) / max(min(C[k][:2]), 1) for k in g] or [1.0])
     print(f'\n{title}: moved by history at all {np.mean(far > 1):.2%}, by a tenth {np.mean(far > 1.1):.2%}, twice {np.mean(far > 2):.2%}, ten times {np.mean(far > 10):.2%} of {len(g)}')
+    dear = np.array([C[k][3] / C[k][1] for k in g] or [1.0])
+    print(f'{title}: charged over cold more than twice {np.mean(dear > 2):.2%}, ten times {np.mean(dear > 10):.2%}; charged warm less than charged cold in {sum(C[k][2] < C[k][3] for k in g)}, more in {sum(C[k][2] > C[k][3] for k in g)}')
+tot = np.array([C[k] for k in big]).sum(0)
+print(f'all together: warm {tot[0]:.4g}, cold {tot[1]:.4g}, charged {tot[3]:.4g}')
+for k in sorted(big, key=lambda k: -C[k][3] / C[k][1])[:6]:
+    print('  dearest charge ' + ' '.join(f'{x:13,.0f}' for x in C[k]), f' {k[2]} {k[0]}')

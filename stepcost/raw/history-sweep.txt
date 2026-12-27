@@ -1,0 +1,83 @@
+2226098 questions in the first run, 2226098 in all four
+today's steps and the ending agree in 2226098
+== questions under no other that count 40,000 and more: all of them
+  cold over warm                                       n= 39094 p50 1 p90 1 p99 2.742 most 6.237e+05
+  charged warm, apart from charged cold (relative)     n= 39094 p50 0 p90 0 p99 0 most 0.0008758
+  charged over cold                                    n= 39094 p50 1 p90 1 p99 2.927 most 219.6
+  charged the same to the last operation: 39086 of 39094
+== questions under no other that count 40,000 and more: those that read a certification memo
+  cold over warm                                       n=  2072 p50 1 p90 22.24 p99 2076 most 6.237e+05
+  charged warm, apart from charged cold (relative)     n=  2072 p50 0 p90 0 p99 0 most 0.0008758
+  charged over cold                                    n=  2072 p50 1.001 p90 7.7 p99 7.928 most 28.31
+  charged the same to the last operation: 2066 of 2072
+
+the twenty that weigh most and read a certification memo: warm, cold, charged warm, charged cold; hits and misses warm, cold
+  1,050,778,771 1,056,610,808 29,914,320,153 29,914,320,153  10/5 5/10  embedding self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+    316,694,942   316,694,942   316,704,446   316,704,446  54/108 54/108  embedding self_intersection_proves_injectivity::the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose
+    301,099,052   301,099,052   301,108,556   301,108,592  54/108 54/108  embedding self_intersection_proves_injectivity::the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose
+    260,127,760   260,127,760   260,134,800   260,134,800  44/96 44/96  embedding self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    252,797,173   252,797,173   252,804,213   252,804,213  44/96 44/96  embedding self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    239,693,603   239,693,603   239,700,643   239,700,643  44/96 44/96  embedding self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    238,183,622   238,183,622   238,190,662   238,190,662  44/96 44/96  embedding self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    188,624,289   188,624,289   188,625,569   188,625,569  8/16 8/16  embedding self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints
+    187,724,474   187,724,474   187,725,754   187,725,754  8/16 8/16  embedding self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_both_scalars_in_every_pose
+    186,346,546   186,346,546   186,347,826   186,347,826  8/16 8/16  embedding self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_both_scalars_in_every_pose
+    171,829,661   171,829,661   171,830,941   171,830,941  8/16 8/16  embedding self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_both_scalars_in_every_pose
+    170,906,212   170,906,212   170,910,372   170,910,372  26/52 26/52  embedding self_intersection_proves_injectivity::a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose
+    169,185,800   169,185,800   169,187,080   169,187,080  8/16 8/16  embedding self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_both_scalars_in_every_pose
+    168,807,941   168,807,635   168,814,601   168,814,601  44/100 44/94  embedding self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    168,470,346   168,472,102   168,479,048   168,479,048  60/78 44/94  embedding self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    159,085,982   159,085,982   159,092,730   159,092,730  42/96 42/96  embedding self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    158,011,953   158,011,953   158,016,113   158,016,113  26/52 26/52  embedding self_intersection_proves_injectivity::a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose
+    157,986,787   157,986,787   157,990,947   157,990,947  26/52 26/52  embedding self_intersection_proves_injectivity::a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose
+    155,203,688   155,205,444   155,212,394   155,212,394  60/78 44/94  embedding self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    148,075,762   150,542,386 1,725,887,200 1,725,887,200  24/28 24/28  embedding a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned
+
+moved most, cold over warm:
+              0       623,680       623,680       623,680  6.24e+05 times  counter@ssi/certify.rs:1339 small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded
+              0       623,680       623,680       623,680  6.24e+05 times  counter@ssi/certify.rs:1339 small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded
+              0       620,459       620,459       620,459  6.2e+05 times  counter@ssi/certify.rs:1339 small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded
+              0       620,459       620,459       620,459  6.2e+05 times  counter@ssi/certify.rs:1339 small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded
+              1       568,282       568,282       568,282  5.68e+05 times  counter@ssi/certify.rs:1339 self_intersection_proves_injectivity::footballs_crossing_beside_an_apex_never_read_embedded
+              1       568,282       568,282       568,282  5.68e+05 times  counter@ssi/certify.rs:1339 self_intersection_proves_injectivity::footballs_crossing_beside_an_apex_never_read_embedded
+              1       545,017       545,017       545,017  5.45e+05 times  counter@ssi/certify.rs:1339 self_intersection_proves_injectivity::footballs_crossing_beside_an_apex_never_read_embedded
+              1       545,017       545,017       545,017  5.45e+05 times  counter@ssi/certify.rs:1339 self_intersection_proves_injectivity::footballs_crossing_beside_an_apex_never_read_embedded
+              1       297,828       568,282       568,282  2.98e+05 times  counter@ssi/certify.rs:1339 self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded
+              1       297,828       568,282       568,282  2.98e+05 times  counter@ssi/certify.rs:1339 self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded
+              1       297,828       568,282       568,282  2.98e+05 times  counter@ssi/certify.rs:1339 self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded
+              1       297,828       568,282       568,282  2.98e+05 times  counter@ssi/certify.rs:1339 self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded
+
+at a cap of today's size times the median step: questions; over it cold and not warm, or the other way; the same when charged; nearest to it
+  quad@props/quad/trimmed.rs:3513                   301    0    0 7.62e+07
+  quad@props/quad/rotational.rs:2180               3918    0    0 3.07e+06
+  quad@props/spiric.rs:635                           72    0    0 2.38e+05
+  NEAR_CUTS                                      367158    0    0 2.45e+03
+  counter@edge_wedge.rs:1193                       1016    0    0 1.2e+03
+  counter@blend/reach.rs:2772                      2327    0    0 220
+  bisect@curve_face/carrier_distance.rs:1250     148765    0    0 51.4
+  offset_fit                                        100    0    0 17.7
+  boundary_run                                    25973    0    0 6.83
+  embedding                                        2345    0    0 5.35
+  counter@carrier_image.rs:1135                    1299    0    0 4.57
+  counter@ssi/certify.rs:1339                     38258    0    0 3.93
+  bisect@curves/on_carrier.rs:1057              1098937    0    0 1.96
+  line_patch::CELL_VISITS                           804    0    0 1.93
+  CONTACT_PIECES                                   2970    0    0 1.64
+  embedding.walk                                   2345    0    0 1.58
+  END_READINGS                                      742    0    0 1.11
+  part_to_face                                     2147    0    0 0.945
+  WITHIN                                          47406    0    0 0.783
+  bound.walk                                         15    0    0 0.761
+
+all: moved by history at all 3.62%, by a tenth 1.39%, twice 1.11%, ten times 0.61% of 39094
+all: charged over cold more than twice 1.56%, ten times 0.16%; charged warm less than charged cold in 8, more in 0
+
+memo readers: moved by history at all 58.25%, by a tenth 17.42%, twice 13.37%, ten times 11.49% of 2072
+memo readers: charged over cold more than twice 15.93%, ten times 0.19%; charged warm less than charged cold in 6, more in 0
+all together: warm 3.505e+10, cold 3.517e+10, charged 7.83e+10
+  dearest charge       128,709       128,709    28,268,069    28,268,069  head_to self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  dearest charge       119,670       119,670    23,797,206    23,797,206  head_to self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  dearest charge       183,556       183,556    28,322,916    28,322,916  head_to self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  dearest charge       185,504       185,504    28,324,864    28,324,864  head_to self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  dearest charge       185,504       185,504    28,324,864    28,324,864  head_to self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  dearest charge       186,356       186,356    28,329,332    28,329,332  head_to self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
