@@ -139,7 +139,7 @@ impl Draw {
     pub fn leaned(&self, least: f64) -> Self {
         let cross = |[a, b, c]: V, [x, y, z]: V| [b * z - c * y, c * x - a * z, a * y - b * x];
         let along = |v: V| {
-            let length = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+            let length = v.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
             v.map(|x| x / length)
         };
         let sine = libm::pow(least, self.cs.0.abs());

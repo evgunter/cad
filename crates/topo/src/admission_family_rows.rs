@@ -1,6 +1,9 @@
 //! **The admission floor's families at two sites**: how far two skew
 //! walls' axes stand apart ([`crate::census::point::Skew`]), against
-//! exact arithmetic, and the ray's reach. The reach's row calls
+//! exact arithmetic, and the ray's reach. The first holds the gap alone,
+//! and not where the walls touch; the same gap of two crossing
+//! cylinders, nested ones among them, is held in `geom-brep`, by its
+//! `crossing_gap` family and its nest row. The reach's row calls
 //! [`crate::solid_contain::reach_reading`], the formula `reach_margin`
 //! decides on, at `f64` and at `Interval`, for a ray from a corner of
 //! the session box to a sphere through it, and holds each length it
@@ -168,10 +171,10 @@ fn skew_axes(d: &Draw) -> Vec<Reading> {
 }
 
 /// **How far two skew walls' axes stand apart is read within the floor at any
-/// angle**, by the touch's own formula, at the corners of the box the session-box door admits and anywhere in it:
-/// with the directions drawn apart, and with one leaned off the other by a
-/// sine down to the band's over the box. Red where the lines' normal is the
-/// plain cross product's.
+/// angle**, by the touch's own formula, at the corners of the box the
+/// session-box door admits and anywhere in it: with the directions drawn
+/// apart, and with one leaned off the other by a sine down to the band's
+/// over the box. Red where the lines' normal is the plain cross product's.
 #[test]
 fn two_skew_axes_stand_apart_within_the_floor_at_any_angle() {
     let f = floor();
