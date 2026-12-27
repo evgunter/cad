@@ -7,13 +7,13 @@ inputs under `review/cases/`.
 
 ## Verdict: APPROVE-WITH-FIXES
 
-0 MAJOR, 6 MINOR, 8 NOTE. I found no false "clear" at `f64` or over a box that this PR brings, and
-no loop that validates and should not. What is wrong is in what the PR says of its remainder, in two
-tests that do not hold what they are named to hold, and in one refusal's words.
+0 MAJOR, 7 MINOR, 7 NOTE. I found no false "clear" at `f64` or over a box that this PR brings, and
+no loop that validates and should not. What is wrong is in what the PR says of its remainder, in rows
+that do not hold what they are named to hold, and in one refusal's words.
 
 ## MINOR
 
-**1. The two rows for the corner's root stay green with the corner's root switched off.
+**1. The rows for the corner's root stay green with the corner's root switched off or broken.
 DEMONSTRATED.** `crates/geom-brep/src/curve_pair/in_one_plane_rows.rs:1912`
 (`a_boxed_corner_of_a_short_line_is_the_corner_alone`) says "Red below about a centimetre at 45°
 where the roots are read from the carriers alone", and
@@ -22,7 +22,11 @@ where the roots are read from the carriers alone", and
 the whole of them". With `roots_from` never asked (mutant 1), both pass at 1e-9, 1e-6 and 1.37e-12,
 and so do all of `in_one_plane_rows`, `plane_differential`, `ellipse_pairs` and `ellipse_segment`
 at 1e-9. The other half of this PR answers those corners first: the carriers refuse and the spans
-part them. See the mutant table under claim 10 for `named_in` and the rest.
+part them. They stay green too where the
+angle is named at no turn (mutant 4), and `a_slender_arc_far_out_crosses_its_chord_at_its_corners_alone`
+(`crates/profile/tests/ellipse_segment.rs:540`) stays green, at 1e-9 and 1.37e-12, where the corner's
+reading replaces the carriers' at `f64` (mutant 15), which is the defect that it was written for.
+Of seven mutants of the root, only the one that takes the wrong side goes red.
 It also says how little `roots_from` and `named_in` still win. Over boxes of ±1e-3 ε, 5,000 pairs
 drawn, seed 5, the reader still refuses 1,779 with them and 1,788 without at 1e-6, and 1,618 and
 1,625 at 1.37e-12.
@@ -87,6 +91,15 @@ still cited as open at `in_one_plane_rows.rs:1438` and `:2100`,
 `crates/profile/src/plane_differential.rs:56`, `crates/profile/src/seg.rs:5305` and
 `crates/profile/tests/rejections.rs:49`.
 
+**7. A guard of the parted reading can be dropped, answers become false, and no row goes red.
+DEMONSTRATED.** `beside.rs:228` asks that the far part of `b` stands past the near part of `a`.
+Without it (mutant 20) 15 more of 40,000 pairs drawn at 1e-9 answer clear, and the 14 that I could
+judge all cross or come back. The rows of `in_one_plane_rows`, `plane_differential`, `parted`,
+`parted_fuzz`, `apart` and `spans_apart_rows` stay green. The same holds, more rarely, of the check
+between the two halves with two shared vertices (`beside.rs:241`, mutant 22: 1 more, false) and of
+`Joined` at twice its length (mutant 17: 3 more, all false). The first two lines are older than this
+PR, but validation did not rest on them before it.
+
 ## NOTE
 
 1. **The body's counts are of lines and arcs alone, and today only pairs with an ellipse arc go
@@ -97,19 +110,18 @@ still cited as open at `in_one_plane_rows.rs:1438` and `:2100`,
 2. `a_corner_that_is_refused_has_a_far_end_in_the_band` draws no short leg beside a long arc, so it
    cannot meet finding 2. It draws by a new seed at each run, so a rare such draw would turn it red.
    It passed for me at 480,000 corners a seed, three seeds at 1e-6.
-3. The share of the leg in `Joined` (`near`) can be doubled and no row goes red (mutant 17).
-4. `own_ends_clear` in `parted_past_ends` can be dropped and no row goes red (mutant 8): it looks
-   to be a saving and no condition. Its doc does say "the cheaper thing to find".
-5. Over a box at 1e-9 one corner newly answers clear where the arc is 0.16 ε short of a whole turn,
+3. `own_ends_clear` in `parted_past_ends` can be dropped and no row goes red (mutant 8), nor does any
+   answer of 40,000 change: it looks to be a saving and no condition. Its doc does say "the cheaper thing to find".
+4. Over a box at 1e-9 one corner newly answers clear where the arc is 0.16 ε short of a whole turn,
    so its far end is at the vertex too. `f64` answered it so before, `profile` refuses such an arc
    as nearly full, and the kernel reads the two ends as one vertex. No defect of this PR's.
-6. `a_slender_arc_far_out_crosses_its_chord_at_its_corners_alone`
+5. `a_slender_arc_far_out_crosses_its_chord_at_its_corners_alone`
    (`crates/profile/tests/ellipse_segment.rs:540`) asserts `is_ok() || !NonSimple`. The first half
    adds nothing, and every other refusal passes.
-7. `plane_differential.rs:58-82` gives each source the share it may refuse "over what it refuses
+6. `plane_differential.rs:58-82` gives each source the share it may refuse "over what it refuses
    today". This PR lowers what is refused, and the shares stand. BY-INSPECTION: I did not measure
    the slack.
-8. PR 11769's subject (`pose/window.rs`, `holds_only`): the new reading runs only after a refusal,
+7. PR 11769's subject (`pose/window.rs`, `holds_only`): the new reading runs only after a refusal,
    and reads nets and lines and no window, so it does not lean on it. `roots_from` feeds the names of
    roots into the same readings that ask the windows, over a box, and so leans on it there.
 
@@ -121,7 +133,7 @@ still cited as open at `in_one_plane_rows.rs:1438` and `:2100`,
    some 12,000 newly answered at `f64` was judged by `review/judge.py`, and 250 a population over
    boxes at 12 members each. All part, but three with a coordinate or radius past 1e4 m, and one
    9.985 ε apart 850 m out, which is `f64`'s rounding there. The judge missed clean crossings between
-   its samples at first; I found that by hand, mended it, and judged everything again. NOTE 5 is the
+   its samples at first; I found that by hand, mended it, and judged everything again. NOTE 4 is the
    one case over a box, and is no defect.
 2. **What is refused is refused for the reason given: broken**, by findings 2 and 3. On lines and
    arcs drawn as the PR draws them it holds (NOTE 2).
@@ -146,21 +158,41 @@ still cited as open at `in_one_plane_rows.rs:1438` and `:2100`,
    of a pure number, with no band.
 9. **`Dual`: held. `Sym<Interval>`: not settled.** `Dual<f64>` and `Dual<Interval>` gave the class of
    their value in all 6,000 draws at three tolerances, and the corner's tangent was right in every
-   newly answered one that I read. `Sym` was too slow in my build for more than a handful of pairs.
-   Those that differed from `Interval` were refused there and answered by `Sym`.
-10. **The tests go red for the condition in `leave_apart`, and not for much of `roots_from`.** Table
-    below.
+   newly answered one that I read. `Sym` was too slow in my build for a population: of one run of 14
+   pairs all had `Interval`'s class, and in two longer runs that I cut short the few that differed
+   were refused by `Interval` and answered by `Sym`.
+10. **The tests go red for `leave_apart`'s condition and for the choice of line over walk, and not for
+    most of `roots_from` nor for one guard of the parted reading** (findings 1 and 7).
 11. **The tables: not re-taken as they stand.** I ran the row behind the first table at 480,000 corners
     for each of three seeds of mine at 1e-6 and it passed. My own counts are of another population.
 
 ### Mutants
 
 Rows run at 1e-9: `in_one_plane_rows`, `apart_rows`, `plane_differential`, and for those marked *
-`ellipse_pairs` and `ellipse_segment`. All are green with no mutant.
+`ellipse_pairs` and `ellipse_segment`. All are green at 1e-9 with no mutant. The first three
+are green at 1e-6 and 1.37e-12 as well.
 
 | mutant | rows that go red |
 |---|---|
-MUTANTS
+| 1* `roots_from` never asked | none |
+| 3 `named_in` takes the first of several names | none |
+| 4 the angle is used as it is named, at any turn | none |
+| 5* the two roots swapped | none |
+| 6* the root's side turned round | `a_joint_that_the_instance_excuses_has_no_crossing_but_its_own` |
+| 7 a meeting on the other side ignored | none |
+| 15 the corner's reading in place of the meet, `f64` too | none (and not the slender arc's row) |
+| 2* no `Joined` condition | five, the two named for it among them |
+| 16* `near - over` | four |
+| 17* `near` doubled | none |
+| 8* the own ends not read first | none |
+| 20 far part of `b` against near part of `a` dropped | none |
+| 21 far part of `a` against `b` dropped | two |
+| 22 the cross check with two shared vertices dropped | none |
+| 10* a refusal with another meeting found is read again | `a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone` |
+| 11 `beside` meetings not looked at | none |
+| 12 a fault read again as a refusal | none |
+| 13 the census's walk in place of the line alone | nine |
+| 18 nets that show nothing read as apart (the cap too) | seven |
 
 ## Spec deviations
 
@@ -171,8 +203,8 @@ and that `roots_from` is left with almost nothing to do once the spans are read.
 
 - **Idiom and structure: 4.** One entry (`closed_or_parted`), the shared census reading reused, the
   cap falls back to the refusal. The line and conic quadratic is written twice (below).
-- **Test quality: 3.** Good drawn oracles for the spans; two named rows cannot go red for what they
-  name, and one row accepts any refusal but one.
+- **Test quality: 3.** Good drawn oracles for the spans; three named rows cannot go red for what they
+  name, and a guard whose loss gives false answers is held by none.
 - **Honesty of docs and comments: 3.** Careful in most places; the headline remainder, "no closed
   profile" and the smooth refusal's words say more than is so, and six comments cite the row that it closes.
 
@@ -180,8 +212,8 @@ and that `roots_from` is left with almost nothing to do once the spans are read.
 
 Exercised: Q1 to Q8.
 
-- **(most important) Q3, two rows whose stated red is not red.** `in_one_plane_rows.rs:1912`,
-  `plane_differential.rs:417`. Each says what turns it red, and the other half of the same PR has made
+- **(most important) Q3, rows whose stated red is not red.** `in_one_plane_rows.rs:1912`,
+  `plane_differential.rs:417`, `ellipse_segment.rs:540`. Each says what turns it red, and the other half of the same PR has made
   that untrue. The class is a row written against one of two mechanisms that both answer it. The other
   rows that say "Red by the carriers alone" ask `meet_by_carriers` and are sound. *sure*
 - **(important) Q7, `roots_from` and `named_in` for very little.** `pose.rs:4783-4845`. Some 90 lines
