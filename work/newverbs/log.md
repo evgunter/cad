@@ -838,6 +838,7 @@ period is asked of a whole wall and not of its face, so a face trimmed from a
 wall stated longer than a turn, which main reads, is refused; and the round
 trips cannot finish at 1.37e-12 in the nightly. Both go back to the author.
 PR 11650 is ready, with its gate running on db980e39e3c.
+- 2026-12-26 — **`a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half` is closed.** A rod and a spring of 20 turns go out to STEP and come back. The causes were in how any long spline body is read, so the mends are in `step-import`, `geom-core` and `geom-brep`, on the ground of IMPORTGATE, CPAIR and ENCL, and each has a note.
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11600, 11577, 10724 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
 
 **2026-12-27, a release proved by parting shadows** (PR 11650, on main,
