@@ -5481,19 +5481,19 @@ failure-output = "immediate-final"
 # crescent, each in eight poses at two radii, either arc shared and the tie
 # stored either way (PR 11444's hosted gate, alone, fastest of three):
 #    0.426 s topo injective::lens_reading_rows::two_arc_horn_rows::a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied
-#    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
-#    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
-#    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
-  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
-  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
-  (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
 #    0.605 s  topo census::face_pair::face_parted_rows::a_final_offset_beside_a_wide_gap_asks_for_a_smaller_box (hosted gate, alone)
 #    0.457 s  topo census::face_pair::face_parted_rows::a_pair_that_its_depth_clears_leaves_no_direction_open (hosted gate, alone)
 #    0.347 s  topo census::face_pair::face_parted_rows::a_depth_that_clears_leaves_no_other_depth_open (hosted gate, alone)
 #    0.406 s  sweep::all a_touching_pair_is_asked_no_gap_over_a_box::a_touching_pair_is_asked_no_gap_over_a_box (hosted gate, alone)
 #    4.3 s  profile passed_over_rows::a_pair_is_passed_over_past_the_escalation_and_the_reader_names_no_meeting_of_it (hosted closure run, alone)
+#    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
+#    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
+#    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
+  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
+  (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
   (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_final_offset_beside_a_wide_gap_asks_for_a_smaller_box)) |
   (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_pair_that_its_depth_clears_leaves_no_direction_open)) |
   (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_depth_that_clears_leaves_no_other_depth_open)) |
