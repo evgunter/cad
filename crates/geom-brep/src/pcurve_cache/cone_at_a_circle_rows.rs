@@ -135,10 +135,11 @@ fn a_cones_implicit_readings_do_not_turn_on_where_it_is_held() {
     }
 }
 
-/// **The certified partner form** encloses the same `f`: about an apex
-/// derived on the enclosure, so the two enclosures meet at every point.
+/// **The certified partner form** encloses the same `f` from each hold, so
+/// the two enclosures meet at every point, and from the held circle it is
+/// as narrow as the wall's own size makes it.
 #[test]
-fn a_cones_certified_form_stands_about_the_enclosed_apex() {
+fn a_cones_certified_form_is_one_wherever_it_is_held() {
     use geom_core::test_support::RawEnds as _;
     for k in SLOPES {
         let t = twice(k);
@@ -154,8 +155,223 @@ fn a_cones_certified_form_stands_about_the_enclosed_apex() {
                 a.lo() <= b.hi() + slack && b.lo() <= a.hi() + slack,
                 "k = {k:e} at {p:?}: {a:?} and {b:?}"
             );
+            assert!(a.hi() - a.lo() <= 1e-13, "k = {k:e} at {p:?}: {a:?}");
+            let fine = [p.x, p.y, p.z].map(crate::ssi::compensated::ErrorBounded::exact);
+            let b = circle.value_at(&fine).unwrap();
+            assert!(
+                a.lo() <= b.hi() && b.lo() <= a.hi() && b.hi() - b.lo() <= 1e-13,
+                "k = {k:e} at {p:?}: {a:?} and {b:?} past an f64's resolution"
+            );
         }
     }
+}
+
+/// **A point beside the apex is told as one** from the held circle: at the
+/// apex, a meter off it, and not at the held point.
+#[test]
+fn a_certified_form_tells_the_apex_from_the_held_circle() {
+    use geom_core::k_stats::Magnitude;
+    let t = twice(0.25);
+    let form = crate::ssi::residual::ImplicitForm::of(&Surface::Cone(t.circle)).unwrap();
+    let at = |p| form.off_apex(form.framed_point(p), band());
+    let apex = t.apex.held_point();
+    assert!(matches!(at(apex), Ok(Magnitude::Zero)));
+    let up = t.circle.axis();
+    for p in [apex + up, apex - up, t.circle.held_point()] {
+        assert!(matches!(at(p), Ok(Magnitude::Positive)), "{p:?}");
+    }
+}
+
+/// The point at `(ρ, h)` of `t`'s meridian half-plane at one azimuth, `h`
+/// above its held circle.
+fn meridian(t: &Twice, rho: f64, h: f64) -> Point3<f64> {
+    let f = t.circle.held_frame();
+    f.origin() + f.axis() * h + (f.u_ref() * 0.6 + f.v_ref() * 0.8) * rho
+}
+
+/// **A composite's chart reads one form, one distance and one divisor**
+/// from each hold, and beside a slender wall it reads them from the held
+/// circle to a rounding of the wall.
+///
+/// Its metres are a bound on the distance at every point, on the double
+/// cone and on a nappe, behind the apex too.
+#[test]
+fn a_composites_chart_is_one_wherever_the_cone_is_held() {
+    use crate::Nappe;
+    use crate::curve_face::composite::chart;
+    use crate::pcurve_cache::projected::{Locus, Meters, distance_floor};
+    use geom_core::Interval;
+    use geom_core::canonical_form::{Powers, TorusPose, Unweighted};
+    use geom_core::test_support::RawEnds as _;
+    let iv = |x: f64| Interval::from_bounds(x, x);
+    for k in SLOPES {
+        let t = twice(k);
+        let (sin, cos) = t.circle.slope().sin_cos();
+        let mut points = vec![(1.3, 0.4), (0.8, -0.2), (1.0 + 1e-6, 0.0), (0.1, 1.0)];
+        if k == 0.25 {
+            // Behind the apex, 4 m down, and on the mirror nappe.
+            points.extend([(0.3, -4.5), (0.5, -6.0), (2.0, -4.0)]);
+        }
+        for (hold, cone, further) in thrice(k) {
+            let on = Surface::Cone(cone);
+            let far = if further == t.slant { t.far } else { 0.0 };
+            let read = chart(&on, iv, |x| x.is_certified()).unwrap();
+            for &(rho, h) in &points {
+                let what = format!("k = {k:e}, ({rho}, {h}) from {hold}");
+                let p = meridian(&t, rho, h);
+                let d = Point3::new(iv(p.x), iv(p.y), iv(p.z)) - read.origin;
+                let q = Vec3::new(
+                    d.dot(read.axes[0]),
+                    d.dot(read.axes[1]),
+                    d.dot(read.axes[2]),
+                );
+                // The axial part, by hand, off the held circle.
+                let w = h * sin + cos;
+                let (near, other) = (rho * cos - w, rho * cos + w);
+                let slack = 1e-14 + far;
+                let of = |x: Interval| (x.lo() - 8.0 * slack, x.hi() + 8.0 * slack);
+                let row = |x| Powers(vec![x]);
+                let f = read
+                    .form
+                    .along(
+                        [&row(q.x), &row(q.y), &row(q.z)],
+                        &Unweighted,
+                        TorusPose::Centre,
+                    )
+                    .0
+                    .at(0);
+                let holds = |x: Interval, want: f64, name: &str| {
+                    let (lo, hi) = of(x);
+                    assert!(lo <= want && want <= hi, "{what}: {name} {x:?} for {want}");
+                    assert!(
+                        x.hi() - x.lo() <= 1e-13 + 16.0 * far,
+                        "{what}: {name} is wide, {x:?}"
+                    );
+                };
+                holds(f, near * other, "the form");
+                holds(read.meters.divisor(q), rho * cos + w.abs(), "the divisor");
+                let truth = near.abs().min(other.abs());
+                let floor = distance_floor(read.meters, f, q);
+                assert!(floor <= truth + slack, "{what}: floor {floor:e}");
+                for (locus, sigma) in [
+                    (Locus::Carrier, 0.0),
+                    (Locus::Nappe(Nappe::Opening), 1.0),
+                    (Locus::Nappe(Nappe::Mirror), -1.0),
+                ] {
+                    let what = format!("{what} on {locus:?}");
+                    let meters = Meters::of(&on, locus, iv).unwrap();
+                    let z = (q.z.lo(), q.z.hi());
+                    let r = (iv(rho), iv(rho));
+                    let mag = iv((near * other).abs() + far);
+                    let bound = meters
+                        .certified(mag, r, z, |lever| lever.lo() > 0.0)
+                        .unwrap()
+                        .hi();
+                    let foot = rho * sin + sigma * (h + 1.0 / k) * cos;
+                    let line = (rho * cos - sigma * w).abs();
+                    let distance = if sigma == 0.0 {
+                        truth
+                    } else {
+                        line.hypot(foot.min(0.0))
+                    };
+                    assert!(
+                        bound >= distance - slack && bound <= distance + 1e-7 + 4.0 * far.sqrt(),
+                        "{what}: {bound:e} for {distance:e}"
+                    );
+                    let signed = meters.signed_divisor(iv(rho), q.z);
+                    if sigma == 0.0 || foot < -0.1 {
+                        assert!(signed.is_none(), "{what}: {signed:?}");
+                    } else if foot > 0.1 && rho * cos + sigma * w > 0.1 {
+                        holds(signed.unwrap(), rho * cos + sigma * w, "the signed divisor");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **Limb 2 reads a slender wall's net at a rounding of the wall** from a
+/// circle beside it, on the double cone and on the net's own nappe, and one
+/// that stands off the wall as standing off.
+#[test]
+fn limb_2_reads_a_net_from_the_held_circle() {
+    use super::Limb2Locus;
+    for k in SLOPES {
+        let t = twice(k);
+        let net = quarter_net(k, 0.5);
+        let off = 1e-3;
+        for (hold, cone, further) in thrice(k) {
+            let far = if further == t.slant { t.far } else { 0.0 };
+            // The same wall, a millimeter wider.
+            let wider = geom::Cone::at_circle(
+                t.circle.held_frame(),
+                geom::Radius::fixture(1.0 + off / t.circle.slope().cos(), Tol::witness()),
+                t.circle.slope(),
+            );
+            for locus in [Limb2Locus::Face, Limb2Locus::Carrier] {
+                let what = format!("k = {k:e}, from {hold} on {locus:?}");
+                let read = |cone| {
+                    super::limb2_offset_sup(&net, (0.0, 1.0), &Surface::Cone(cone), locus, band())
+                };
+                let on = read(cone).unwrap().upper();
+                assert!(on <= 1e-13 + 16.0 * far, "{what}: {on:e}");
+                if further == 0.0 {
+                    let miss = read(wider).unwrap().floor();
+                    assert!((miss - off).abs() <= 1e-9, "{what}: a miss of {miss:e}");
+                }
+            }
+        }
+    }
+}
+
+/// **The window past a crossing** is one from each hold: a line through a
+/// wall leaves the root at its start by the same order, to the same
+/// parameter.
+#[test]
+fn a_crossings_window_is_one_wherever_the_cone_is_held() {
+    use crate::curve_face::end_root::end_window;
+    use crate::curve_pair::SpanEnd;
+    for k in SLOPES {
+        let t = twice(k);
+        let start = t.circle.held_point() + t.circle.held_frame().u_ref();
+        let line = Curve3::line(
+            start,
+            geom::stated_direction(t.circle.held_frame().u_ref() + t.circle.axis() * 0.3),
+        );
+        let mut first = None;
+        for (hold, cone, further) in thrice(k) {
+            if further == t.slant && t.far > 0.1 * band().zero() {
+                continue;
+            }
+            let on = Surface::Cone(cone);
+            let read = end_window(&line, (0.0, 0.5), SpanEnd::Start, &on, band())
+                .unwrap_or_else(|e| panic!("k = {k:e}, from {hold}: {e:?}"));
+            assert_eq!(read.order, 1, "k = {k:e}, from {hold}");
+            let at = *first.get_or_insert(read.at);
+            assert!(
+                (read.at - at).abs() <= 1e-9,
+                "k = {k:e}, from {hold}: {} for {at}",
+                read.at
+            );
+        }
+    }
+}
+
+/// **The azimuth's lever** of a placement is the carrier's own distance
+/// from the axis, wherever the cone is held.
+#[test]
+fn a_placement_is_one_wherever_the_cone_is_held() {
+    let k = 0.25;
+    let net = quarter_net(k, 0.5);
+    let read = thrice(k).map(|(_, cone, _)| {
+        super::Placement::over((0.0, 1.0), &net, &Surface::Cone(cone))
+            .levers
+            .azimuth
+    });
+    assert!(
+        read.iter().all(|x| (x - read[0]).abs() <= 1e-14),
+        "{read:?}"
+    );
 }
 
 /// **The azimuth's lever** is the radius at `v`, and its least over a
@@ -570,9 +786,9 @@ fn projected_envelope(
 /// **A projected image read on a cone that it was not written for is charged
 /// what that moves.** Held `2·10⁻¹⁰` up its own axis, a cone holds the same
 /// net, and an image written for the first hold misses by that much of `v`.
-/// Written for a wall of `10⁻¹¹` more slope about one apex, it is off by
-/// that much of its slant from the apex, which a circle a few meters up
-/// charges as the apex does.
+/// Written for a wall of `10⁻¹¹` more slope about one apex, its `v` is off
+/// by the held radius's change times `sin α`, which is charged from the
+/// circle, and from the apex the image is charged no less than it moves.
 #[test]
 fn a_projected_image_is_charged_where_its_cone_is_held() {
     let k = 0.25;
@@ -596,23 +812,46 @@ fn a_projected_image_is_charged_where_its_cone_is_held() {
     assert!(charged >= up, "held {up:e} up, charged {charged:e}");
 
     let steeper = geom::ConeSlope::fixture(k + 1e-11);
-    let from_apex = written(geom::Cone::at_apex(t.apex.held_frame(), steeper));
-    let from_apex = projected_envelope(from_apex, &net, &Surface::Cone(t.apex)).unwrap();
     let radius = geom::Radius::fixture(steeper.get() / k, Tol::witness());
-    let from_circle = written(geom::Cone::at_circle(at, radius, steeper));
-    let from_circle = projected_envelope(from_circle, &net, &Surface::Cone(t.circle)).unwrap();
-    assert!(
-        from_circle >= from_apex * (1.0 - 1e-3),
-        "{from_circle:e} from the circle and {from_apex:e} from the apex"
-    );
+    let moved = (radius.get() - 1.0) * steeper.sin();
+    for (hold, stated, on) in [
+        (
+            "the circle",
+            geom::Cone::at_circle(at, radius, steeper),
+            t.circle,
+        ),
+        (
+            "the apex",
+            geom::Cone::at_apex(t.apex.held_frame(), steeper),
+            t.apex,
+        ),
+    ] {
+        let (image, on) = (written(stated), Surface::Cone(on));
+        let off = (0..=16)
+            .map(|i| {
+                let at = f64::from(i) / 16.0;
+                let read = image.eval(at);
+                on.eval(read.x, read.y).distance(net.eval(at))
+            })
+            .fold(0.0, f64::max);
+        let charged = projected_envelope(image, &net, &on).unwrap();
+        assert!(
+            charged >= off,
+            "from {hold}: off by {off:e}, charged {charged:e}"
+        );
+        if hold == "the circle" {
+            assert!(
+                off >= 0.99 * moved && charged <= 2.0 * moved,
+                "moved {moved:e}, off by {off:e}, charged {charged:e}"
+            );
+        }
+    }
 }
 
-/// **A spline's projected image is one from each hold, and a slender
-/// wall's is refused from each**, never answered. The image's frame stands
-/// at the apex, so its rounding is the apex's distance's: the image is
-/// certified where that is short of the band, and a wall that parts from a
-/// cylinder by 0.12 µm a meter is refused, from its circles as from its
-/// apex.
+/// **A spline's projected image is one from each hold, bounded at a
+/// rounding of the wall from a circle beside it**, however slender the
+/// wall. From its apex the bound carries the apex's distance, so a wall
+/// that parts from a cylinder by 0.12 µm a meter is refused there.
 #[test]
 fn a_projected_image_is_one_or_a_refusal_wherever_the_cone_is_held() {
     for k in SLOPES {
@@ -629,8 +868,8 @@ fn a_projected_image_is_one_or_a_refusal_wherever_the_cone_is_held() {
                     projected_envelope((**framed).clone(), &carrier, &on)
                         .map(|bound| (image, bound))
                 });
-            eprintln!("{what}: {:?}", read.as_ref().map(|(_, e)| e));
-            if k == SLENDER {
+            let from_apex = further == t.slant;
+            if k == SLENDER && from_apex {
                 assert!(read.is_err(), "{what}: refused, and not {read:?}");
                 continue;
             }
@@ -638,12 +877,17 @@ fn a_projected_image_is_one_or_a_refusal_wherever_the_cone_is_held() {
                 Ok(read) => read,
                 Err(e) => panic!("{what}: {e:?}"),
             };
-            assert!(envelope <= band().zero(), "{what}: bounded at {envelope:e}");
+            let (within, far) = if from_apex {
+                (band().zero(), t.far)
+            } else {
+                (1e-13, 0.0)
+            };
+            assert!(envelope <= within, "{what}: bounded at {envelope:e}");
             for at in [0.0, 0.3, 1.0] {
                 let read = image.eval(at);
                 let p = Surface::Cone(t.circle).eval(read.x, read.y - further);
                 let off = p.distance(carrier.eval(at));
-                assert!(off <= 1e-13 + 4.0 * t.far, "{what} at {at}: {off:e} off");
+                assert!(off <= 1e-13 + 4.0 * far, "{what} at {at}: {off:e} off");
             }
         }
     }

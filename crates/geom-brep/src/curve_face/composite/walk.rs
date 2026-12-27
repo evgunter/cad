@@ -112,6 +112,7 @@ use std::sync::Arc;
 use geom::{NurbsCurve3, Surface};
 use geom_core::SizedPass;
 use geom_core::bisect::{Budget, Step, bisect_within};
+use geom_core::canonical_form::cone_axial;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove};
 use geom_core::work::{Allowed, Cap, Counted};
@@ -974,7 +975,13 @@ pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item =
             let s = (rho.powi(2) + (most(2) * squash).powi(2)).sqrt();
             (s + equatorial) * T::one().max(squash)
         }
-        Meters::Cone { sin, cos, .. } => rho * cos + most(2) * sin,
+        // The axial part is linear in the height.
+        Meters::Cone {
+            radius, sin, cos, ..
+        } => {
+            let axial = |z: T| cone_axial((radius, sin, cos), z).abs();
+            rho * cos + axial(lo[2]).max(axial(hi[2]))
+        }
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
             let z2 = most(2).powi(2);
             let tube = |r: T| ((rho_lo - r).powi(2)).max((rho - r).powi(2)) + z2;
@@ -1449,8 +1456,10 @@ pub(super) fn lever_length<T: Decide>(
         .max(coordinate(least.y, most.y, origin.y))
         .max(coordinate(least.z, most.z, origin.z));
     let constants = match meters {
-        Meters::Plane | Meters::Cone { .. } => T::zero(),
-        Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
+        Meters::Plane => T::zero(),
+        Meters::Cylinder { radius } | Meters::Sphere { radius } | Meters::Cone { radius, .. } => {
+            radius.abs()
+        }
         Meters::Spheroid {
             equatorial: one,
             polar: other,

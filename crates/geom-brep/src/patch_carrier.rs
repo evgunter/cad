@@ -81,7 +81,14 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
         return f64::NAN;
     };
     let meters = match meters {
-        Meters::Cone { sin, cos, .. } => Meters::Cone { sin, cos, locus },
+        Meters::Cone {
+            radius, sin, cos, ..
+        } => Meters::Cone {
+            radius,
+            sin,
+            cos,
+            locus,
+        },
         other => other,
     };
     let Ok(data) = SurfaceCertData::new(

@@ -36,7 +36,7 @@
 //! decided at derivation, so the image decides nothing when it is
 //! evaluated, reads at every scalar, and is one continuous branch across
 //! each piece. On chart-frame coordinates `(x, y, z)` (origin at the
-//! chart's origin, apex or centre; `z` along the axis), with
+//! chart's origin, held point or centre; `z` along the axis), with
 //! `ρ = √(x² + y²)` and the azimuth `α(x, y) = θ_k + atan2(R(−θ_k)·(x, y))`
 //! read on the branch nearest the piece's centre:
 //!
@@ -44,28 +44,36 @@
 //! |---|---|---|
 //! | plane | `x` | `y` |
 //! | cylinder | `α(x, y)` | `z` |
-//! | cone | `α(σx, σy)` | `v₀ + z·cos α + σ·ρ·sin α` |
+//! | cone | `α(σx, σy)` | `z·cos α + (σ·ρ − r)·sin α` |
 //! | sphere | `α(x, y)` | `atan2(z, ρ)` |
 //! | torus | `α(x, y)` | `φ_k + atan2(R(−φ_k)·(ρ − R, z))` |
 //!
-//! `v₀` is the apex's `v`, zero on a cone held there
-//! ([`ProjectedChart::v_of_slant`]). `σ = ±1` is the cone's nappe, the image's own (its carrier's middle,
-//! `chart_of`), where the point reading decides it on each point's `z`.
-//! The cone's `v − v₀` is the slant from the apex of the perpendicular foot
+//! `r` is the cone's radius at the held point, zero on one held at its
+//! apex, and `σ = ±1` its nappe, the image's own (its carrier's middle,
+//! `chart_of`), where the point reading decides it on each point's height.
+//! The cone's `v` is the slant from the held circle of the perpendicular foot
 //! of the point on the generator through its azimuth, not its height (which is off by
 //! `1/cos α`).
+//!
+//! **A cone is read by its axial part** `w = z·sin α + r·cos α`
+//! ([`cone_axial`]), wherever `z·sin α` would stand for one held at its
+//! apex: it is formed with no quotient by the slope, so a slender wall
+//! whose apex stands kilometres off is read at its own size. Only an end on
+//! the apex, and a nappe's points behind it, are read from the apex
+//! (`axis_run`).
 //!
 //! **`S(ψ(ξ))` is the chart's nearest point to `ξ`** on the plane, the
 //! cylinder, the sphere and the torus, and on the cone the foot on the
 //! generator line through the point's azimuth — the nearest point of
-//! the nappe `σ` names wherever `σ·z ≥ 0`. Per chart, in the canonical
+//! the nappe `σ` names wherever `σ·w ≥ 0`. Per chart, in the canonical
 //! frame (`N = S∘ψ`):
 //!
 //! - plane: `N(ξ) = (x, y, 0)`, the orthogonal projection;
 //! - cylinder: `N(ξ) = (R·(x, y)/ρ, z)`; `|ξ − N(ξ)| = |ρ − R|`;
-//! - cone: `N(ξ) = s·(σ·sin α·r̂, cos α)` with `s = σρ·sin α + z·cos α`
-//!   the foot's slant on the line through the apex in direction
-//!   `(σ sin α r̂, cos α)`; `|ξ − N(ξ)| = |ρ·cos α − σz·sin α|`;
+//! - cone: `N(ξ) = σr·r̂ + v·(σ·sin α·r̂, cos α)` with
+//!   `v = (σρ − r)·sin α + z·cos α` the foot's slant from the held circle
+//!   on the generator in direction
+//!   `(σ sin α r̂, cos α)`; `|ξ − N(ξ)| = |ρ·cos α − σw|`;
 //! - sphere: `N(ξ) = r·ξ/|ξ|`; `|ξ − N(ξ)| = ||ξ| − r|`;
 //! - torus: `N(ξ) = R·r̂ + r·unit(ρ − R, z)` in the meridian half-plane;
 //!   `|ξ − N(ξ)| = |√((ρ − R)² + z²) − r|`.
@@ -115,13 +123,13 @@
 //! order: `|f|` on the plane;
 //! `D = |f| / (R + max(ρ_min, R − |f|/R))` on the cylinder and the same
 //! with `r` on the sphere; `|f| / lever` on the cone, with
-//! `lever = ρ_min·cos α + (σz)_min·sin α` (the twin's `half_angle`),
+//! `lever = ρ_min·cos α + (σw)_min` (the twin's radius and slope),
 //! which must decide positive or the span refuses
 //! (`SectorRefused { channel: Lever }`); and on the torus
 //! `|f| / ((r + max(0, r − D₁))·((ρ_min + R)² − r²))` with
 //! `D₁ = |f| / (r·((ρ_min + R)² − r²))`, whose lever `(ρ_min + R)² − r²`
 //! must decide positive the same way (a spindle torus's inner sheet
-//! drives it negative). `ρ_min` and `(σz)_min` are read off each part's
+//! drives it negative). `ρ_min` and the ends of `z` are read off each part's
 //! own controls (`ComposedSpans::controls`, ratios in the scalar;
 //! `part_floors`: the box's nearest point maxed with the chord-support
 //! bound where its divisor certifies). The composite takes no root;
@@ -130,7 +138,7 @@
 //! stored net's distance from `ξ̂` (`max |qᵢ − q̂ᵢ|`, the partition of
 //! unity) through `N`'s Lipschitz bound on the segment between them:
 //! `max(1, R/ρ)` on the cylinder, `r/|ξ|` on the sphere,
-//! `1 + |s|·sin α/ρ` on the cone, `(R + r)/ρ + r/m` on the torus (`m`
+//! `1 + |r + v·sin α|/ρ` on the cone, `(R + r)/ρ + r/m` on the torus (`m`
 //! the distance to the tube's core), each with its lower bound read off
 //! the incidence term (`|ξ̂| ≥ r − incidence`, and so on) less the
 //! fidelity itself.
@@ -216,16 +224,17 @@
 //! across the break.
 //!
 //! **The image's end reads the chart's degenerate edge.** At the apex the
-//! image's point is `(α(G(t_p)), 0)`: the slant is the carrier's, zero at
-//! a true apex end, and the azimuth the end's limit along the edge, the
-//! node ray's. `S(u, 0)` is the apex for every `u`, so the end's point is
+//! image's point is `(α(G(t_p)), v₀)`: `v` is the carrier's, the apex's own
+//! `v₀` at a true apex end, and the azimuth the end's limit along the edge, the
+//! node ray's. `S(u, v₀)` is the apex for every `u`, so the end's point is
 //! the apex whatever the azimuth reads, and reading it off `G` only
 //! makes the image continuous up to its end.
 //!
 //! **The certificate** reads the apex part apart (`apex_reading`). Check
 //! 4 grades each end span toward the apex (`apex_cuts`, a schedule), so
 //! the part ending at the apex has a reach under a share of the band, and
-//! bounds that part whole, `|Ŝ(P) − C| ≤ |v_P| + |ξ̂|`, which reads no
+//! bounds that part whole by its distance from the apex and the image's
+//! (`apex_reading`), which reads no
 //! azimuth. Every other part reads its incidence, its Lipschitz bound and
 //! the pole term (the dropped apex control's radial part, zero at a true
 //! apex end) on its own floors. The pieces and parts by the apex lie
@@ -245,7 +254,7 @@
 
 use crate::pcurve_cache::PcurveInterval;
 use geom_core::UnitVec3;
-use geom_core::canonical_form::CanonicalSurface;
+use geom_core::canonical_form::{CanonicalSurface, cone_axial};
 use geom_core::decision::Escalation;
 use std::sync::Arc;
 
@@ -317,16 +326,15 @@ pub enum ProjectedChart<T: Real> {
     Plane,
     /// `u = α`, `v = z`.
     Cylinder,
-    /// `u = α(σx, σy)`, `v = v₀ + z·cos α + σ·ρ·sin α`.
+    /// `u = α(σx, σy)`, `v = z·cos α + (σ·ρ − r)·sin α`.
     Cone {
         /// `sin α` of the chart's half-angle.
         sin: T,
         /// `cos α` of the chart's half-angle.
         cos: T,
-        /// `v₀`, the apex's `v` ([`geom::Cone::apex_v`]): the chart frame
-        /// stands at the apex, and `v` is measured from the circle the
-        /// cone is held at. Read by [`ProjectedChart::v_of_slant`] alone.
-        apex_v: T,
+        /// The radius `r` at the held point, where the chart frame
+        /// stands and `v` is measured from.
+        radius: T,
         /// The nappe `σ`.
         nappe: Nappe,
     },
@@ -364,35 +372,18 @@ impl<T: Real> ProjectedChart<T> {
             Self::Plane => ChartChannels::Plane,
             Self::Cylinder => ChartChannels::Cylinder,
             Self::Cone {
-                sin, cos, nappe, ..
+                radius,
+                sin,
+                cos,
+                nappe,
             } => ChartChannels::Cone {
-                // The slant from the apex, where the frame stands, which
-                // `v_of_slant` takes to `v`.
-                radius: T::zero(),
+                radius,
                 sin,
                 cos,
                 mirror: matches!(nappe, Nappe::Mirror),
             },
             Self::Sphere => ChartChannels::Sphere,
             Self::Torus { major } => ChartChannels::Torus { major },
-        }
-    }
-
-    /// **What `v` is measured from**: the `v` of a second channel read in
-    /// the chart's frame, which on a cone stands at the apex.
-    fn v_of_slant(&self, slant: T) -> T {
-        match *self {
-            Self::Cone { apex_v, .. } => apex_v + slant,
-            _ => slant,
-        }
-    }
-
-    /// The greatest slant from a cone's apex over `w`'s `v`,
-    /// [`Self::v_of_slant`] undone; `|v|`'s greatest on every other chart.
-    fn reach_from_apex(&self, w: &ChartWindow<T>) -> T {
-        match *self {
-            Self::Cone { apex_v, .. } => (w.v_min - apex_v).abs().max((w.v_max - apex_v).abs()),
-            _ => w.v_reach(),
         }
     }
 
@@ -407,7 +398,7 @@ impl<T: Real> ProjectedChart<T> {
 }
 
 /// The carrier written in the chart's frame (module docs): chart-frame
-/// coordinates, origin at the chart's origin, apex or centre.
+/// coordinates, origin at the chart's origin, held point or centre.
 #[derive(Clone, Debug)]
 pub enum FramedCarrier<T: Real> {
     /// A spline carrier's net, with the carrier's own knots and weights.
@@ -1041,7 +1032,7 @@ impl<T: Real> ProjectedImage<T> {
                 }
             })
             .uv;
-        Point2::new(read.x, self.chart.v_of_slant(read.y))
+        Point2::new(read.x, read.y)
     }
 
     /// [`Self::raw`] with the azimuth read at `at` (the reduced radial's
@@ -1081,12 +1072,12 @@ impl<T: Real> ProjectedImage<T> {
                 ProjectedChart::Cone {
                     sin,
                     cos,
-                    apex_v,
+                    radius,
                     nappe,
                 } => ProjectedChart::Cone {
                     sin: f(sin),
                     cos: f(cos),
-                    apex_v: f(apex_v),
+                    radius: f(radius),
                     nappe,
                 },
                 ProjectedChart::Sphere => ProjectedChart::Sphere,
@@ -1638,10 +1629,11 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 let v = match *chart {
                     ProjectedChart::Plane => unreachable!("answered above"),
                     ProjectedChart::Cylinder => b.z,
-                    ProjectedChart::Cone { sin, cos, .. } => {
-                        let slant =
-                            add(scale(b.z, cos), scale(scale(rho, self.chart.sigma()), sin));
-                        (chart.v_of_slant(slant.0), chart.v_of_slant(slant.1))
+                    ProjectedChart::Cone {
+                        radius, sin, cos, ..
+                    } => {
+                        let (least, most) = scale(rho, self.chart.sigma());
+                        add(scale(b.z, cos), scale((least - radius, most - radius), sin))
                     }
                     ProjectedChart::Sphere => {
                         // atan2: chart — the chart's own closed form
@@ -2201,66 +2193,13 @@ const SWEEP_GRADE: u8 = 40;
 const MAX_REFINE: u32 = 20;
 
 /// The chart's frame: origin and `(e₁, e₂, e₃)` (`u_ref`, `axis × u_ref`,
-/// `axis`; a plane's `normal` for the axis). `None` off an analytic chart.
+/// `axis`; a plane's `normal` for the axis). A cone's origin is the point
+/// that it is held at. `None` off an analytic chart.
 pub(crate) fn chart_frame<T: Real>(surface: &Surface<T>) -> Option<(Point3<T>, [Vec3<T>; 3])> {
-    let frame = |o: Point3<T>, axis: Vec3<T>, u_ref: Vec3<T>| (o, [u_ref, axis.cross(u_ref), axis]);
-    Some(match *surface {
-        Surface::Plane {
-            frame: carrier_frame,
-        } => {
-            let (origin, normal, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            frame(origin, normal, u_ref)
-        }
-        Surface::Cylinder {
-            frame: carrier_frame,
-            ..
-        } => {
-            let (origin, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            frame(origin, axis, u_ref)
-        }
-        Surface::Cone(cone) => {
-            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
-            frame(apex, axis, u_ref)
-        }
-        Surface::Sphere {
-            frame: carrier_frame,
-            ..
-        }
-        | Surface::EllipticCylinder {
-            frame: carrier_frame,
-            ..
-        }
-        | Surface::Spheroid {
-            frame: carrier_frame,
-            ..
-        }
-        | Surface::Torus {
-            frame: carrier_frame,
-            ..
-        }
-        | Surface::Spindle {
-            frame: carrier_frame,
-            ..
-        } => {
-            let (center, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            frame(center, axis, u_ref)
-        }
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
-    })
+    let frame = surface.frame()?;
+    let (axis, u_ref) = (frame.axis(), frame.u_ref());
+    Some((frame.origin(), [u_ref, axis.cross(u_ref), axis]))
 }
-
 fn to_frame<T: Real>(v: Vec3<T>, e: &[Vec3<T>; 3]) -> Vec3<T> {
     Vec3::new(v.dot(e[0]), v.dot(e[1]), v.dot(e[2]))
 }
@@ -2454,11 +2393,11 @@ pub(crate) fn chart_at<T: Decide>(
         }
         Surface::Cone(cone) => {
             let (sin, cos) = cone.slope().sin_cos();
-            let nappe = nappe_of(mid(), band)?;
+            let nappe = nappe_of(cone, mid(), band)?;
             ProjectedChart::Cone {
+                radius: cone.radius(),
                 sin,
                 cos,
-                apex_v: cone.apex_v(),
                 nappe,
             }
         }
@@ -2475,9 +2414,14 @@ pub(crate) fn chart_at<T: Decide>(
 }
 
 /// The nappe of a cone a carrier whose middle sits at height `mid` in
-/// the cone's chart frame lies on.
-fn nappe_of<T: Decide>(mid: T, band: Band) -> Result<Nappe, PcurveCertifyError> {
-    match decide(ProjectedRead::Nappe, Margin::of(mid), band).map_err(|cause| {
+/// the cone's chart frame lies on, by its height above the apex.
+fn nappe_of<T: Decide>(
+    cone: geom::Cone<T>,
+    mid: T,
+    band: Band,
+) -> Result<Nappe, PcurveCertifyError> {
+    let above = cone.above_apex(mid);
+    match decide(ProjectedRead::Nappe, Margin::of(above), band).map_err(|cause| {
         PcurveCertifyError::Escalated {
             check: PcurveCheck::Sector,
             sample: 0,
@@ -2525,7 +2469,7 @@ pub(crate) fn face_locus<T: Decide>(
     band: Band,
 ) -> Result<Locus, PcurveCertifyError> {
     match surface {
-        Surface::Cone(_) => Ok(Locus::Nappe(nappe_of(mid(), band)?)),
+        &Surface::Cone(cone) => Ok(Locus::Nappe(nappe_of(cone, mid(), band)?)),
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Sphere { .. }
@@ -2573,7 +2517,11 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
         }
         (Curve3::Line(_), &Surface::Cone(cone)) => {
             let (sin, cos) = cone.slope().sin_cos();
-            Some(Lane::Line(LineChart::Cone { sin, cos }))
+            Some(Lane::Line(LineChart::Cone {
+                radius: cone.radius(),
+                sin,
+                cos,
+            }))
         }
         _ => None,
     }
@@ -2596,8 +2544,9 @@ pub(crate) enum Lane<T> {
 pub(crate) enum LineChart<T> {
     /// A cylinder of radius `radius`.
     Cylinder { radius: T },
-    /// A cone of half-angle `α`, by `sin α` and `cos α`.
-    Cone { sin: T, cos: T },
+    /// A cone of half-angle `α`, by its radius where it is held, `sin α`
+    /// and `cos α`.
+    Cone { radius: T, sin: T, cos: T },
 }
 
 /// **Whether `carrier` has a projected image on `surface`** ([`lane_of`]).
@@ -3044,8 +2993,9 @@ fn point(x: f64) -> Interval {
 }
 
 impl Meters<geom_core::Interval> {
-    /// **A nappe's reading**: a bound on the distance from the nappe
-    /// `nappe` of a part whose `|f|` is at most `f`. With `a` the signed
+    /// **A nappe's reading**, on a cone's own metres: a bound on the
+    /// distance from its nappe of a part whose `|f|` is at most `f`. With `w` the
+    /// axial part ([`cone_axial`]), `σ` the nappe's sign and `a` the signed
     /// distance from the nappe's generator line and `s` the foot along it
     /// ([`foot_along`]), a point is exactly `√(a² + min(0, s)²)` away: off
     /// the line where its foot is on the nappe, and as far as the apex
@@ -3056,27 +3006,30 @@ impl Meters<geom_core::Interval> {
     ///   `b`: tight to the ratio of `b`'s ends over the part.
     /// - `|a|` at the box's corners, `a` being linear in `ρ` and `z`: loose
     ///   by the box's size.
-    /// - `h + √(h² + |f|)`, `h` the part's greatest `max(0, −σz)·sin α`:
-    ///   from `f = a·b` and `b = a + 2σz sin α`, so `√|f|` ahead of the
+    /// - `h + √(h² + |f|)`, `h` the part's greatest `max(0, −σw)`:
+    ///   from `f = a·b` and `b = a + 2σw`, so `√|f|` ahead of the
     ///   apex's plane, and exact at a point behind it with `b ≥ 0`. It
     ///   needs neither a lever nor a small box.
     ///
     /// `√|f|` alone is the double cone's distance, zero on the other nappe.
     fn nappe_reading(
-        (sin, cos): (Interval, Interval),
+        cone @ (_, sin, cos): (Interval, Interval, Interval),
         nappe: Nappe,
         (f, over): (Interval, Option<Interval>),
         rho: (Interval, Interval),
         z: (f64, f64),
     ) -> Interval {
         let zero = point(0.0);
-        let (low, high) = upright(z, nappe);
-        let (low, high) = (point(low), point(high));
-        let corners = (rho.1 * cos - low * sin).max(high * sin - rho.0 * cos);
-        let depth = (-low).max(zero) * sin;
+        let z = (point(z.0), point(z.1));
+        let axial = |z| cone_axial(cone, z);
+        let (low, high) = upright((axial(z.0), axial(z.1)), nappe);
+        let corners = (rho.1 * cos - low).max(high - rho.0 * cos);
+        let depth = (-low).max(zero);
         let form = depth + (depth.powi(2) + f).sqrt();
         let line = over.map_or(form, |over| over.min(form)).min(corners);
-        let behind = (-foot_along((sin, cos), rho.0, low)).max(zero);
+        let above = |z| z + axis_run(cone);
+        let (lowest, _) = upright((above(z.0), above(z.1)), nappe);
+        let behind = (-foot_along((sin, cos), rho.0, lowest)).max(zero);
         (line.powi(2) + behind.powi(2)).sqrt()
     }
 
@@ -3128,11 +3081,12 @@ impl Meters<geom_core::Interval> {
                 Some(over.map_or(root, |over| over.min(root)))
             }
             Self::Cone {
+                radius,
                 sin,
                 cos,
                 locus: Locus::Nappe(nappe),
             } => Some(Self::nappe_reading(
-                (sin, cos),
+                (radius, sin, cos),
                 nappe,
                 (f, over.ok()),
                 rho,
@@ -3221,10 +3175,7 @@ impl Meters<geom_core::Interval> {
         let (major, minor) = match self {
             Self::Spindle { major, minor } => (major, minor),
             _ => {
-                let axial = match self {
-                    Self::Cone { locus, .. } => point(axial_floor(z, locus)),
-                    _ => point(0.0),
-                };
+                let axial = self.axial_floor((point(z.0), point(z.1)));
                 return self.over_at(f, rho.0, axial, |lever| positive(lever, Lever::Divisor));
             }
         };
@@ -3286,10 +3237,11 @@ impl Meters<geom_core::Interval> {
     /// (`f = (ρ − R)(ρ + R)`, `(|p| − r)(|p| + r)`); on the torus
     /// `(m + r)·((ρ + R)² + z² − r²)`, with `m` the distance from the
     /// tube's core circle and `d = m − r` the ring torus's distance; on a
-    /// cone's nappe the other generator line's `ρ cos α + σz sin α`, `σ`
-    /// the nappe's sign, with `d = ρ cos α − σz sin α` the distance from
+    /// cone's nappe the other generator line's `ρ cos α + σw`, `w` the
+    /// axial part ([`cone_axial`]) and `σ` the nappe's sign, with
+    /// `d = ρ cos α − σw` the distance from
     /// the nappe's generator, which is the nappe's own where the foot
-    /// `ρ sin α + σz cos α` is past the apex. `None` where the factor (or
+    /// ([`foot_along`]) is past the apex. `None` where the factor (or
     /// that foot) does not certify positive over the part, and on the
     /// double cone and the sheet, whose distances are not one factor's.
     pub(crate) fn signed_divisor(
@@ -3316,15 +3268,17 @@ impl Meters<geom_core::Interval> {
                 (core + minor) * ((rho + major).powi(2) + z.powi(2) - minor.powi(2))
             }
             Self::Cone {
+                radius,
                 sin,
                 cos,
                 locus: Locus::Nappe(nappe),
             } => {
-                let (sz, _) = upright((z, z), nappe);
-                if !positive(foot_along((sin, cos), rho, sz)) {
+                let cone = (radius, sin, cos);
+                let on = |x: Interval| upright((x, x), nappe).0;
+                if !positive(foot_along((sin, cos), rho, on(z + axis_run(cone)))) {
                     return None;
                 }
-                rho * cos + sz * sin
+                rho * cos + on(cone_axial(cone, z))
             }
             Self::Cone {
                 locus: Locus::Carrier,
@@ -3524,28 +3478,27 @@ pub(super) fn hull_sector<T: Decide>(
     Ok(())
 }
 
-/// The range of `σz` over a part whose `z` ranges over `z`, `σ` the sign
-/// of `nappe`: the mirror nappe's part turned over.
-fn upright<S: Copy + core::ops::Neg<Output = S>>((z0, z1): (S, S), nappe: Nappe) -> (S, S) {
+/// The range of `σx` over a part whose `x` ranges over `(x0, x1)`, `σ` the
+/// sign of `nappe`: the mirror nappe's part turned over.
+fn upright<S: Copy + core::ops::Neg<Output = S>>((x0, x1): (S, S), nappe: Nappe) -> (S, S) {
     match nappe {
-        Nappe::Opening => (z0, z1),
-        Nappe::Mirror => (-z1, -z0),
+        Nappe::Opening => (x0, x1),
+        Nappe::Mirror => (-x1, -x0),
     }
 }
 
-/// The foot of the point `(ρ, σz)` on its nappe's generator line, along it
-/// from the apex: `ρ sin α + σz cos α`, behind the apex where negative.
-fn foot_along((sin, cos): (Interval, Interval), rho: Interval, sz: Interval) -> Interval {
-    rho * sin + sz * cos
+/// How far a cone's held point stands above its apex, `r·cos α/sin α`. For
+/// a reading of the apex itself: a reading of the wall takes the axial
+/// part ([`cone_axial`]), which is formed with no quotient.
+fn axis_run<S: geom_core::Arithmetic>((radius, sin, cos): (S, S, S)) -> S {
+    radius * cos / sin
 }
 
-/// `(σz)_min` over a part whose `z` ranges over `z`, on a nappe, and
-/// `|z|_min` on the double cone: a bound the hull walk computed.
-fn axial_floor(z: (f64, f64), locus: Locus) -> f64 {
-    match locus {
-        Locus::Nappe(nappe) => upright(z, nappe).0,
-        Locus::Carrier => abs_z(z).0,
-    }
+/// The foot on its nappe's generator line of the point at `ρ`, `above` its
+/// apex's plane on the nappe's side, along the line
+/// from the apex: `ρ sin α + above·cos α`, behind the apex where negative.
+fn foot_along((sin, cos): (Interval, Interval), rho: Interval, above: Interval) -> Interval {
+    rho * sin + above * cos
 }
 
 /// The torus's distance `|m − r|` of a part whose `|f|` is at most `f`
@@ -3605,12 +3558,30 @@ pub(crate) enum Lever {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Meters<S, Sheet = S> {
     Plane,
-    Cylinder { radius: S },
-    Sphere { radius: S },
-    Spheroid { equatorial: S, polar: S },
-    Cone { sin: S, cos: S, locus: Locus },
-    Torus { major: S, minor: S },
-    Spindle { major: Sheet, minor: Sheet },
+    Cylinder {
+        radius: S,
+    },
+    Sphere {
+        radius: S,
+    },
+    Spheroid {
+        equatorial: S,
+        polar: S,
+    },
+    Cone {
+        radius: S,
+        sin: S,
+        cos: S,
+        locus: Locus,
+    },
+    Torus {
+        major: S,
+        minor: S,
+    },
+    Spindle {
+        major: Sheet,
+        minor: Sheet,
+    },
 }
 
 /// [`Meters`] of a whole surface: a plane, cylinder, sphere, spheroid,
@@ -3629,7 +3600,17 @@ impl<S, Sheet> Meters<S, Sheet> {
             Self::Cylinder { radius } => Meters::Cylinder { radius },
             Self::Sphere { radius } => Meters::Sphere { radius },
             Self::Spheroid { equatorial, polar } => Meters::Spheroid { equatorial, polar },
-            Self::Cone { sin, cos, locus } => Meters::Cone { sin, cos, locus },
+            Self::Cone {
+                radius,
+                sin,
+                cos,
+                locus,
+            } => Meters::Cone {
+                radius,
+                sin,
+                cos,
+                locus,
+            },
             Self::Torus { major, minor } => Meters::Torus { major, minor },
             Self::Spindle { major, minor } => Meters::Spindle {
                 major: radius(major)?,
@@ -3648,11 +3629,55 @@ impl<S> WholeMeters<S> {
 }
 
 impl<S: geom_core::Arithmetic> Meters<S> {
+    /// **The axial floor of a part of a cone** whose `z` ranges over
+    /// `(z0, z1)`, the least of `σw` on a nappe of sign `σ` and of `|w|` on
+    /// the double cone, `w` the axial part ([`cone_axial`]); `0` off a
+    /// cone, where nothing reads it.
+    pub(crate) fn axial_floor(self, z: (S, S)) -> S {
+        let zero = S::integer(0);
+        let Self::Cone { locus, .. } = self else {
+            return zero;
+        };
+        match locus {
+            Locus::Nappe(nappe) => upright(self.axial(z), nappe).0,
+            Locus::Carrier => {
+                let (low, high) = self.axial(z);
+                low.max(-high).max(zero)
+            }
+        }
+    }
+
+    /// The axial parts at a part's two heights, in their order; `0` off a
+    /// cone.
+    fn axial(self, (z0, z1): (S, S)) -> (S, S) {
+        match self {
+            Self::Cone {
+                radius, sin, cos, ..
+            } => {
+                let at = |z| cone_axial((radius, sin, cos), z);
+                (at(z0), at(z1))
+            }
+            _ => (S::integer(0), S::integer(0)),
+        }
+    }
+
+    /// The height above a cone's apex of the height `z` in its frame;
+    /// `None` off a cone. For a reading of the apex itself ([`axis_run`]).
+    pub(crate) fn above_apex(self, z: S) -> Option<S> {
+        match self {
+            Self::Cone {
+                radius, sin, cos, ..
+            } => Some(z + axis_run((radius, sin, cos))),
+            _ => None,
+        }
+    }
+
     /// An upper bound in metres on the distance of a part whose `|f|` is
-    /// at most `f`, whose `ρ` is at least `rho` and, on a cone, whose `σz`
-    /// is at least `axial` (read there alone). Each lever it divides by is
+    /// at most `f`, whose `ρ` is at least `rho` and, on a cone, whose axial
+    /// floor is at least `axial` ([`Self::axial_floor`], read there alone).
+    /// Each lever it divides by is
     /// `positive`'s answer on it first, since the division needs it
-    /// positive: on a cone `ρ cos α + (σz) sin α`, on a torus
+    /// positive: on a cone `ρ cos α + axial`, on a torus
     /// `(ρ + R)² − r²` through the length `ρ + R − r` that carries its
     /// sign. A sheet's reading needs both ends of its part's `ρ` and
     /// `|z|`, and is [`Self::over`]'s, in certification arithmetic: no
@@ -3677,7 +3702,7 @@ impl<S: geom_core::Arithmetic> Meters<S> {
                 f / (equatorial + rho.max(equatorial - f / equatorial))
                     * (equatorial.max(polar) / equatorial)
             }
-            Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin)?,
+            Self::Cone { cos, .. } => f / positive(rho * cos + axial)?,
             // The divisor is the area `(ρ + R)² − r²`; its sign is the
             // length `ρ + R − r`'s (`ρ + R + r > 0`), which is what is
             // decided, so a positive lever reads positive at every scale.
@@ -3707,7 +3732,13 @@ impl<S: Copy> Meters<S> {
                 equatorial: read(equatorial),
                 polar: read(polar),
             },
-            Self::Cone { sin, cos, locus } => Meters::Cone {
+            Self::Cone {
+                radius,
+                sin,
+                cos,
+                locus,
+            } => Meters::Cone {
+                radius: read(radius),
                 sin: read(sin),
                 cos: read(cos),
                 locus,
@@ -3750,8 +3781,14 @@ impl<S: Real> Meters<S> {
             },
             Surface::Cone(cone) => {
                 let slope = cone.slope();
+                let radius = cross(cone.radius());
                 let (sin, cos) = crate::implicit::cone_sin_cos(slope, cross);
-                Self::Cone { sin, cos, locus }
+                Self::Cone {
+                    radius,
+                    sin,
+                    cos,
+                    locus,
+                }
             }
             Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -3790,10 +3827,9 @@ impl<S: Real> Meters<S> {
             Self::Spheroid { equatorial, polar } => {
                 CanonicalSurface::Spheroid { equatorial, polar }
             }
-            Self::Cone { sin, cos, .. } => CanonicalSurface::Cone {
-                cos2: cos.powi(2),
-                sin2: sin.powi(2),
-            },
+            Self::Cone {
+                radius, sin, cos, ..
+            } => CanonicalSurface::Cone { radius, sin, cos },
             Self::Torus { major, minor } | Self::Spindle { major, minor } => {
                 CanonicalSurface::Torus { major, minor }
             }
@@ -3814,10 +3850,11 @@ impl<S: Real> Meters<S> {
     /// is at most that distance times
     /// `max((m + r)·|M² − r²|, (M + r)·|m² − r²|)`, with equality where
     /// the larger term is the one matching the nearer circle. On the cone
-    /// `|f|` is `|ρ cos α − z sin α|·|ρ cos α + z sin α|`, the distances
+    /// `|f|` is `|ρ cos α − w|·|ρ cos α + w|`, `w` the axial part
+    /// ([`cone_axial`]): the distances
     /// from the two generator lines of the meridian plane, the nearer of
     /// which is the double cone's distance, and the other is at most
-    /// `ρ cos α + |z| sin α`. Each surface lies in its form's zero set, so
+    /// `ρ cos α + |w|`. Each surface lies in its form's zero set, so
     /// it is no nearer than that set.
     ///
     /// On the spheroid `|f| = |s − a|·(s + a)`, `s` the distance from the
@@ -3835,7 +3872,9 @@ impl<S: Real> Meters<S> {
                 let s = (p.x.powi(2) + p.y.powi(2) + (p.z * squash).powi(2)).sqrt();
                 (s + equatorial) * S::one().max(squash)
             }
-            Self::Cone { sin, cos, .. } => rho * cos + p.z.abs() * sin,
+            Self::Cone {
+                radius, sin, cos, ..
+            } => rho * cos + cone_axial((radius, sin, cos), p.z).abs(),
             Self::Torus { major, minor } | Self::Spindle { major, minor, .. } => {
                 let (near, far) = (
                     (rho - major).powi(2) + p.z.powi(2),
@@ -4108,14 +4147,19 @@ fn axis_cuts<T: Decide>(twin_net: &NurbsCurve3<T>, each: usize) -> Vec<f64> {
     cuts
 }
 
-/// A part's reach, `√(ρ_max² + |z|_max²)`: the farthest its points are
-/// from the chart's origin, the apex on a cone.
-fn part_reach_of<T: Real>(span: &SpanHull) -> Held<T> {
+/// A part's reach from the apex of the cone `(r, sin α, cos α)`,
+/// `√(ρ_max² + h_max²)`, `h` its points' distance from the apex's plane:
+/// the farthest its points are from the apex.
+fn part_reach_of<T: Real>(span: &SpanHull, cone: (Held<T>, Held<T>, Held<T>)) -> Held<T> {
     // Not at file level, where its names are ambiguous with `Real`'s at `Interval`.
     use geom_core::Arithmetic as _;
-    let (_, far) = abs_z(span.z);
-    let (rho_hi, z_hi) = (Held::bound(span.rho_hi), Held::bound(far));
-    (rho_hi.powi(2) + z_hi.powi(2)).sqrt()
+    let run = axis_run(cone);
+    let above = |z: f64| (Held::bound(z) + run).abs();
+    let (rho_hi, far) = (
+        Held::bound(span.rho_hi),
+        above(span.z.0).max(above(span.z.1)),
+    );
+    (rho_hi.powi(2) + far.powi(2)).sqrt()
 }
 
 /// [`apex_cuts`], for the rows.
@@ -4151,7 +4195,8 @@ pub(super) struct ApexRead<T: Real> {
     /// the apex.
     rho_floor: Held<T>,
     /// The raw fidelity through the cone's Lipschitz bound, part by part
-    /// off the apex: the largest `(1 + sin α·(|s| + d)/(ρ − d))·d`, each
+    /// off the apex: the largest `(1 + sin α·(|s| + d)/(ρ − d))·d`, `s` the
+    /// slant from the apex, each
     /// part's `d` its own controls' gap from the twin's.
     fidelity: Held<T>,
     /// The pole term: how far reading the azimuth off `G` moves the
@@ -4173,25 +4218,28 @@ impl<T: Real> ApexRead<T> {
 ///
 /// - **An apex part**, the one ending (leaving: starting) at the apex
 ///   end, is bounded whole. On the orthonormal twin `Ŝ(u, v)` is at
-///   distance `|v|` from the apex `ô` whatever `u` is, and the carrier
-///   is at `|ξ̂|` from it, so `|Ŝ(P) − C| ≤ |v_P| + |ξ̂|`, with
-///   `|v_P| ≤ |v_off| + |v_sign|·(R + d)·(|sin α| + |cos α|)` (`v = z cos α
-///   + σρ sin α` at the stored point, within `d` of the twin's) and `R`
-///   the part's reach, `√(ρ_max² + z_max²)` off its controls. The bound
+///   distance `|s|` from the apex `ô` whatever `u` is, `s = v + r/sin α` its
+///   slant from there, and the carrier
+///   is at `|ξ̂ − ô|` from it, so `|Ŝ(P) − C| ≤ |s_P| + |ξ̂ − ô|`, with
+///   `|s_P| ≤ |v_off| + |v_sign|·(R + d)·(|sin α| + |cos α|)` (`s = h cos α
+///   + σρ sin α` at the stored point, `h` above the apex, within `d` of the
+///   twin's) and `R`
+///   the part's reach from the apex ([`part_reach_of`]) off its controls. The bound
 ///   reads no azimuth, so it holds for whichever `u` the image names
 ///   there. It is the Incidence term's share, beside the frame term the
 ///   envelope adds for `S` against `Ŝ`.
 /// - **Every other part** reads its incidence as any net's does
 ///   ([`net_incidence_past`]), and its fidelity through the cone's
-///   Lipschitz bound `1 + sin α·(|s|_max + d)/(ρ_min − d)` (`|s|_max = ρ_max
-///   sin α + |z|_max cos α`), `ρ_min − d` decided positive, `d` the stored
+///   Lipschitz bound `1 + sin α·(|s|_max + d)/(ρ_min − d)`
+///   (`sin α·|s|_max = ρ_max sin²α + |w|_max cos α`, `w` the axial part,
+///   [`cone_axial`]), `ρ_min − d` decided positive, `d` the stored
 ///   net's distance from the twin's over the part's own controls. The image's azimuth there is `G`'s direction on an end
 ///   span and the carrier's radial elsewhere. On an end span `s·G/W =
 ///   r − q` with `q = w_e·R_e·B_e(s)/W(s)`, so `|q| ≤ |R_e|·w_e/w_min`,
 ///   `R_e` the stored net's apex control's radial part (zero at a true
 ///   apex end, rounding there), and the image's point is within
-///   `|s|·sin α·2|q|/ρ ≤ 2|q|·ratio·sin α` of `N(ξ)` (`ratio` the largest
-///   `(|s|_max + d)/(ρ_min − d)`): the pole term, charged as fidelity.
+///   `|s|·sin α·2|q|/ρ ≤ 2|q|·ratio` of `N(ξ)` (`ratio` the largest
+///   `sin α·(|s|_max + d)/(ρ_min − d)`): the pole term, charged as fidelity.
 ///
 /// # Errors
 ///
@@ -4217,11 +4265,14 @@ fn apex_reading<T: Decide>(
     // The twin's own sine and cosine, as its metre conversion reads them.
     let (
         ProjectedChart::Cone { sin, cos, .. },
-        Some(Meters::Cone {
-            sin: twin_sin,
-            cos: twin_cos,
-            ..
-        }),
+        Some(
+            metres @ Meters::Cone {
+                radius: twin_radius,
+                sin: twin_sin,
+                cos: twin_cos,
+                ..
+            },
+        ),
     ) = (image.chart, Meters::of(twin, image.chart.locus(), |x| x))
     else {
         return Err(refuse(
@@ -4272,13 +4323,18 @@ fn apex_reading<T: Decide>(
         .collect();
     // ---- The apex parts, bounded whole. ----
     let zero = Held::read(T::zero());
+    let cone = (
+        Held::read(twin_radius),
+        Held::read(twin_sin),
+        Held::read(twin_cos),
+    );
     let mut apex_part = zero;
     for &j in &apex {
         let span = &hull.spans[j];
         if !(span.rho_hi.is_finite() && span.z.0.is_finite() && span.z.1.is_finite()) {
             return Err(refuse("an apex part's reach is not certified"));
         }
-        let reach = part_reach_of::<T>(span);
+        let reach = part_reach_of::<T>(span, cone);
         let d = gap_over(span.range);
         let v = Held::read(image.v_off.abs())
             + Held::read(image.v_sign.abs())
@@ -4302,12 +4358,11 @@ fn apex_reading<T: Decide>(
     for j in window.filter(|j| !apex.contains(j)) {
         let span = &hull.spans[j];
         let d = Held::read(gap_over(span.range));
-        let (_, far) = abs_z(span.z);
-        let (rho_lo, rho_hi, z_hi) = (
-            Held::bound(span.rho_lo),
-            Held::bound(span.rho_hi),
-            Held::bound(far),
-        );
+        let (rho_lo, rho_hi) = (Held::bound(span.rho_lo), Held::bound(span.rho_hi));
+        let (low, high) = metres
+            .map(Held::read)
+            .axial((Held::bound(span.z.0), Held::bound(span.z.1)));
+        let axial = low.abs().max(high.abs());
         // Decided by its sign alone, as the part's lever is.
         let floor = rho_lo - d;
         require_positive_read(
@@ -4322,9 +4377,9 @@ fn apex_reading<T: Decide>(
                 sample: u32::try_from(j).unwrap_or(u32::MAX),
             },
         )?;
-        let part = (rho_hi * s + z_hi * c + d) / floor;
+        let part = (rho_hi * s * s + axial * c + d * s) / floor;
         ratio = ratio.max(part);
-        fidelity = fidelity.max((Held::read(T::one()) + part * s) * d);
+        fidelity = fidelity.max((Held::read(T::one()) + part) * d);
     }
     // ---- The pole term: the apex controls' radial parts. ----
     let w = net.held_weights();
@@ -4346,7 +4401,7 @@ fn apex_reading<T: Decide>(
         rest,
         rho_floor,
         fidelity,
-        pole: Held::read(T::from_f64(2.0) * miss) * ratio * s,
+        pole: Held::read(T::from_f64(2.0) * miss) * ratio,
     })
 }
 
@@ -4366,8 +4421,9 @@ fn apex_reading<T: Decide>(
 ///   `D = |f|/R`;
 /// - sphere: `||ξ| − r| = |f| / (|ξ| + r)`, with
 ///   `|ξ| ≥ max(ρ_min, r − D)`, `D = |f|/r`;
-/// - cone: `|ρ cos α − σz sin α| = |f| / (ρ cos α + σz sin α)`, the
-///   lever `ρ_min cos α + (σz)_min sin α` (the twin's angle, the stored
+/// - cone: `|ρ cos α − σw| = |f| / (ρ cos α + σw)`, `w` the axial part
+///   ([`cone_axial`]), the
+///   lever `ρ_min cos α + (σw)_min` (the twin's angle, the stored
 ///   nappe) decided positive;
 /// - torus: `|m − r| = |f| / ((m + r)·((ρ + R)² + z² − r²))`, `m` the
 ///   distance to the tube's core, with `m ≥ max(0, r − D)` and the
@@ -4448,10 +4504,7 @@ fn net_incidence_past<T: Decide>(
         // ([`Held`]), and decides each lever at the band, escalating where the
         // band cannot tell, where `part_bound` reads interval enclosures
         // and takes a lever positive only where its lower end is.
-        let axial = match meters {
-            Meters::Cone { locus, .. } => Held::bound(axial_floor(span.z, locus)),
-            _ => zero,
-        };
+        let axial = meters.axial_floor((Held::bound(span.z.0), Held::bound(span.z.1)));
         let disp = meters.over_at(f, rho, axial, |lever| {
             require_positive_read(
                 reading,
@@ -4718,19 +4771,26 @@ pub(crate) fn line_off_cylinder_sup<T: Real>(q0: Vec3<T>, q1: Vec3<T>, r: T) -> 
 }
 
 /// **A bound on the cone's form `|f|` along the segment from `q0` to
-/// `q1`** (in its canonical frame, apex at the origin, axis `z`), the
-/// half-angle's `sin α` and `cos α` given: `f = ρ²·cos²α − z²·sin²α`,
-/// written `(ρ cos α − z sin α)(ρ cos α + z sin α)` at the ends, bounded
+/// `q1`** (in its canonical frame, held point at the origin, axis `z`),
+/// its radius there and the
+/// half-angle's `sin α` and `cos α` given: `f = ρ²·cos²α − w²`, `w` the
+/// axial part ([`cone_axial`]),
+/// written `(ρ cos α − w)(ρ cos α + w)` at the ends, bounded
 /// by [`segment_form_sup`]. The projected row converts it to metres on
 /// its own floors ([`Meters::over_at`]).
-pub(crate) fn line_off_cone_form<T: Real>(q0: Vec3<T>, q1: Vec3<T>, sin: T, cos: T) -> T {
+pub(crate) fn line_off_cone_form<T: Real>(
+    q0: Vec3<T>,
+    q1: Vec3<T>,
+    cone @ (radius, sin, cos): (T, T, T),
+) -> T {
     let form = |q: Vec3<T>| {
         let rho = (q.x.powi(2) + q.y.powi(2)).sqrt();
-        (rho * cos - q.z * sin) * (rho * cos + q.z * sin)
+        let axial = cone_axial(cone, q.z);
+        (rho * cos - axial) * (rho * cos + axial)
     };
     let dq = q1 - q0;
     let chord = (dq.x.powi(2) + dq.y.powi(2)) * cos.powi(2) - dq.z.powi(2) * sin.powi(2);
-    let terms = q0.norm_squared() + q1.norm_squared() + dq.norm_squared();
+    let terms = q0.norm_squared() + q1.norm_squared() + dq.norm_squared() + radius.powi(2);
     segment_form_sup(form(q0), form(q1), chord, terms)
 }
 
@@ -4783,19 +4843,6 @@ fn met_floors<T: Decide>(
     Ok(floors)
 }
 
-/// The cone's `(σz)_min` over an axial range `(lo, hi)`, on the chart's
-/// nappe, less `d`; `0` off the cone, where it is not read.
-fn axial_less<T: Real>(chart: &ProjectedChart<T>, (lo, hi): (T, T), d: T) -> T {
-    match chart {
-        ProjectedChart::Cone {
-            nappe: Nappe::Mirror,
-            ..
-        } => T::zero() - hi - d,
-        ProjectedChart::Cone { .. } => lo - d,
-        _ => T::zero(),
-    }
-}
-
 /// [`Meters::over_at`] of a closed-form carrier's `|f|` bound `f`, its
 /// lever decided positive (check 4's sector refusal at `part`
 /// otherwise).
@@ -4821,7 +4868,8 @@ fn closed_form_meters<T: Decide>(
 
 /// **A line's incidence on a cone**, part by part of the twin's segment
 /// from `q0` to `q1`: [`line_off_cone_form`] converted on each part's own
-/// floors (its ends bound its box). The cone's lever `ρ cos α + σz sin α`
+/// floors (its ends bound its box). The cone's lever `ρ cos α + σw`, `w`
+/// the axial part ([`cone_axial`]),
 /// grows along a ruling from the apex, and one conversion over a part
 /// over-reads its miss by the lever's spread over it, so the segment
 /// starts as [`INCIDENCE_CUTS`] parts and a part whose lever's ceiling is
@@ -4838,8 +4886,7 @@ fn closed_form_meters<T: Decide>(
 )]
 fn line_off_cone_sup<T: Decide>(
     meters: Meters<T>,
-    (sin, cos): (T, T),
-    chart: &ProjectedChart<T>,
+    (cone @ (_, _, cos), nappe): ((T, T, T), Nappe),
     (q0, q1): (Vec3<T>, Vec3<T>),
     piece_of: impl Fn(T, T) -> usize,
     band: Band,
@@ -4852,22 +4899,17 @@ fn line_off_cone_sup<T: Decide>(
             rho: None,
         };
         let (rho_lo, rho_hi) = ProjectedImage::rho_range(&b);
-        // `(σz)`'s floor and ceiling over the part, on the chart's nappe.
-        let (lo, hi) = match chart {
-            ProjectedChart::Cone {
-                nappe: Nappe::Mirror,
-                ..
-            } => (T::zero() - b.z.1, T::zero() - b.z.0),
-            _ => b.z,
-        };
-        ((rho_lo, lo), rho_hi * cos + hi * sin)
+        // The axial part's floor and ceiling over the part, on the nappe.
+        let axial = |z| cone_axial(cone, z);
+        let (lo, hi) = upright((axial(b.z.0), axial(b.z.1)), nappe);
+        ((rho_lo, lo), rho_hi * cos + hi)
     };
     // The spread read as a ratio, `(ceiling − SPREAD·floor)/ceiling`,
     // whose size (an eighth where it matters) the band decides at any
     // scale of lever; a ceiling not shown positive, or a ratio in band,
     // reads as spread (a halving only tightens the conversion).
     let spread = |(rho, axial): (T, T), ceiling: T| {
-        let floor = rho * cos + axial * sin;
+        let floor = rho * cos + axial;
         geom_core::k_stats::sealed(|| {
             Ok::<bool, Indeterminate>(
                 !positive_as(ProjectedRead::LeverCeiling, Margin::of(ceiling), band)
@@ -4904,7 +4946,7 @@ fn line_off_cone_sup<T: Decide>(
         }
         match closed_form_meters(
             meters,
-            line_off_cone_form(qa, qb, sin, cos),
+            line_off_cone_form(qa, qb, cone),
             lo,
             piece_of(sa, sb),
             band,
@@ -5089,7 +5131,7 @@ pub(super) fn projected_envelope<T: Decide>(
             let incidence = closed_form_meters(
                 meters,
                 f,
-                (rho, axial_less(&image.chart, z, d)),
+                (rho, meters.axial_floor((z.0 - d, z.1 + d))),
                 floor_at,
                 band,
             )?;
@@ -5124,18 +5166,18 @@ pub(super) fn projected_envelope<T: Decide>(
                 // `|f|` is converted per part of the edge, on the part's
                 // own floors: the twin's segment there, whose ends bound
                 // its box.
-                LineChart::Cone { sin, cos } => {
-                    let Some(meters @ Meters::Cone { .. }) =
-                        Meters::of(surface, image.chart.locus(), |x| x)
-                    else {
+                LineChart::Cone { radius, sin, cos } => {
+                    let (Some(meters @ Meters::Cone { .. }), &ProjectedChart::Cone { nappe, .. }) = (
+                        Meters::of(surface, image.chart.locus(), |x| x),
+                        &image.chart,
+                    ) else {
                         return Err(refuse(
                             "the image's inverse is written for another chart kind",
                         ));
                     };
                     line_off_cone_sup(
                         meters,
-                        (sin, cos),
-                        &image.chart,
+                        ((radius, sin, cos), nappe),
                         (p + l * t0, p + l * t1),
                         |sa, sb| {
                             let t = |s: T| t0 + (t1 - t0) * s;
@@ -5203,9 +5245,14 @@ pub(super) fn projected_envelope<T: Decide>(
         // An image with an apex end reads its fidelity part by part
         // ([`apex_reading`]).
         Surface::Cone(_) if apex_ratio.is_some() => zero,
+        // `sin α·|s|`, `s` the slant from the apex, is the parallel's own
+        // radius.
         Surface::Cone(cone) => {
-            one + (Held::read(image.chart.reach_from_apex(boxed)) + d)
-                * Held::read(cone.slope().sin().abs())
+            let widest = cone
+                .radius_along(boxed.v_min)
+                .abs()
+                .max(cone.radius_along(boxed.v_max).abs());
+            one + (Held::read(widest) + d * Held::read(cone.slope().sin().abs()))
                 / reach(rho_floor)?
         }
         Surface::Torus { ring, .. } => {
@@ -5285,21 +5332,25 @@ pub(super) fn projected_envelope<T: Decide>(
     match (image.chart, surface) {
         (
             ProjectedChart::Cone {
-                sin, cos, apex_v, ..
+                radius, sin, cos, ..
             },
             Surface::Cone(cone),
         ) => {
-            // Where the image measures its `v` from, moved.
-            terms.add_bound(EnvelopeTerm::FidelityV, (apex_v - cone.apex_v()).abs());
+            // `v = z·cos α + (σρ − r)·sin α` on the stored scalars less it
+            // on the chart's: `(z, σρ − r)` against the drift, `|v|` long on
+            // the cone, and the radius's own at the chart's sine.
             let (s, c) = cone.slope().sin_cos();
+            terms.add_bound(
+                EnvelopeTerm::FidelityV,
+                (radius - cone.radius()).abs() * s.abs(),
+            );
             // The slant direction's radial and axial components moved.
             let drift = harmonic_sup_scalar(sin - s, cos - c);
             #[cfg(test)]
             let drift = super::mutants::cone_drift(sin - s, cos - c).unwrap_or(drift);
             terms.add_held(
                 EnvelopeTerm::FidelityV,
-                Held::read(drift)
-                    * (Held::read(image.chart.reach_from_apex(boxed)) + incidence + d),
+                Held::read(drift) * (Held::read(v_reach) + incidence + d),
             );
         }
         (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) => {
@@ -5707,8 +5758,15 @@ mod tests {
                 };
                 revalue(read.node, &none)
             };
-            let z = [Nappe::Opening, Nappe::Mirror]
-                .map(|nappe| node(Held::bound(axial_floor((0.5, 2.0), Locus::Nappe(nappe)))));
+            let z = [Nappe::Opening, Nappe::Mirror].map(|nappe| {
+                let cone: Meters<Held<S>> = Meters::Cone {
+                    radius: Held::read(S::zero()),
+                    sin: Held::read(S::from_f64(0.6)),
+                    cos: Held::read(S::from_f64(0.8)),
+                    locus: Locus::Nappe(nappe),
+                };
+                node(cone.axial_floor((Held::bound(0.5), Held::bound(2.0))))
+            });
             (sector, node(incidence), node(floor), z)
         });
         assert_eq!(

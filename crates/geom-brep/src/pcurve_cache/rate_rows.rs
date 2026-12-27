@@ -365,7 +365,7 @@ pub(super) fn charts_about<T: Real>(
     let cone = |nappe| ProjectedChart::Cone {
         sin: T::from_f64(sin),
         cos: T::from_f64(cos),
-        apex_v: T::zero(),
+        radius: T::zero(),
         nappe,
     };
     vec![
@@ -520,7 +520,7 @@ fn a_64th_of_a_hyperbolas_span_decides_its_azimuth_on_a_cone() {
     let chart = ProjectedChart::Cone {
         sin,
         cos,
-        apex_v: 0.0,
+        radius: 0.0,
         nappe: Nappe::Opening,
     };
     let net = hyperbola();

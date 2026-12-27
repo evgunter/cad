@@ -116,7 +116,7 @@
 //! honestly escalates).
 
 use geom::{Conic, Surface};
-use geom_core::canonical_form::{self, Unweighted};
+use geom_core::canonical_form::{self, FormTerm, Unweighted};
 use geom_core::{Mat3, Point3, Real, Rounded, Vec3};
 
 use crate::enters::OutwardNormal;
@@ -944,7 +944,8 @@ pub fn conic_cone_form<T: Real>(
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
     let height = position.height(apex, c_axis.get());
-    let q = canonical_form::cone((cos_a.square(), sin_a.square()), &wall, &height.square());
+    let axial2 = FormTerm::scaled(&height.square(), sin_a.square());
+    let q = canonical_form::cone(cos_a.square(), &wall, &axial2);
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
     let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();

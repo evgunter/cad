@@ -224,11 +224,15 @@ fn the_cone_form_sup_covers_the_segments_form() {
         let sampled = (0..=4096)
             .map(|i| form(q0 + (q1 - q0) * (f64::from(i) / 4096.0)).abs())
             .fold(0.0, f64::max);
-        let at_f64 = projected::line_off_cone_form(q0, q1, sa, ca);
+        let at_f64 = projected::line_off_cone_form(q0, q1, (0.0, sa, ca));
         let f = Interval::from_f64;
         let lift = |v: Vec3<f64>| Vec3::new(f(v.x), f(v.y), f(v.z));
-        let at_interval =
-            projected::line_off_cone_form(lift(q0), lift(q1), f(alpha).sin(), f(alpha).cos()).hi();
+        let at_interval = projected::line_off_cone_form(
+            lift(q0),
+            lift(q1),
+            (f(0.0), f(alpha).sin(), f(alpha).cos()),
+        )
+        .hi();
         let slack = 16.0 * f64::EPSILON;
         assert!(
             at_f64 >= sampled - slack && at_interval >= sampled - slack,
@@ -264,7 +268,7 @@ fn the_cone_lines_incidence_over_reads_by_at_most_the_lever_spread() {
     for (t0, t1, once_over) in [(0.5, 2.0, 3.5), (1e-3, 2.0, 1e3)] {
         let (q0, q1) = (p + l * t0, p + l * t1);
         let lever = |q: Vec3<f64>| q.x.hypot(q.y) * ca + q.z * sa;
-        let once = projected::line_off_cone_form(q0, q1, sa, ca) / lever(q0).min(lever(q1));
+        let once = projected::line_off_cone_form(q0, q1, (0.0, sa, ca)) / lever(q0).min(lever(q1));
         assert!(
             once > once_over * off,
             "[{t0}, {t1}]: one conversion over-reads, {once:e} past {once_over}·{off:e}"

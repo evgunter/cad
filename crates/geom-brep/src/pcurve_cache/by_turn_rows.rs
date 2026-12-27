@@ -169,8 +169,9 @@ fn twin_net(
         Surface::Cone(cone) => {
             let slope = cone.slope();
             CanonicalSurface::Cone {
-                cos2: at(slope.cos()).powi(2),
-                sin2: at(slope.sin()).powi(2),
+                radius: at(cone.radius()),
+                sin: at(slope.sin()),
+                cos: at(slope.cos()),
             }
         }
         Surface::Torus { ring, .. } => {

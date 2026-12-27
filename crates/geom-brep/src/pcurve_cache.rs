@@ -4431,12 +4431,12 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         ProjectedChart::Cone {
             sin,
             cos,
-            apex_v,
+            radius,
             nappe,
         } => ProjectedChart::Cone {
             sin: cross(sin),
             cos: cross(cos),
-            apex_v: cross(apex_v),
+            radius: cross(radius),
             nappe,
         },
         ProjectedChart::Torus { major } => ProjectedChart::Torus {
@@ -4890,7 +4890,7 @@ mod span_memo {
             CanonicalSurface::Plane => k.variant::<Interval>(0, &[]),
             CanonicalSurface::Cylinder { radius } => k.variant(1, &[radius]),
             CanonicalSurface::Sphere { radius } => k.variant(2, &[radius]),
-            CanonicalSurface::Cone { cos2, sin2 } => k.variant(3, &[cos2, sin2]),
+            CanonicalSurface::Cone { radius, sin, cos } => k.variant(3, &[radius, sin, cos]),
             CanonicalSurface::Torus { major, minor } => k.variant(4, &[major, minor]),
             CanonicalSurface::Spheroid { equatorial, polar } => k.variant(5, &[equatorial, polar]),
         }
@@ -4898,8 +4898,13 @@ mod span_memo {
             Meters::Plane => k.variant::<Interval>(0, &[]),
             Meters::Cylinder { radius } => k.variant(1, &[radius]),
             Meters::Sphere { radius } => k.variant(2, &[radius]),
-            Meters::Cone { sin, cos, locus } => {
-                k.variant(3, &[sin, cos]);
+            Meters::Cone {
+                radius,
+                sin,
+                cos,
+                locus,
+            } => {
+                k.variant(3, &[radius, sin, cos]);
                 k.word(locus.key());
             }
             Meters::Torus { major, minor } => k.variant(4, &[major, minor]),
@@ -21021,9 +21026,16 @@ mod limb2_memo_rows {
             Locus::Nappe(crate::offset::Nappe::Opening),
             Locus::Nappe(crate::offset::Nappe::Mirror),
         ] {
-            let cone = Meters::Cone { sin, cos, locus };
-            let missed = ask(&base_net, &form, cone, Parts::Each(4), &[0.5]);
-            assert!(missed, "a cone's conversion on {locus:?} misses");
+            for radius in [def(0.0), def(0.5)] {
+                let cone = Meters::Cone {
+                    radius,
+                    sin,
+                    cos,
+                    locus,
+                };
+                let missed = ask(&base_net, &form, cone, Parts::Each(4), &[0.5]);
+                assert!(missed, "a cone's conversion on {locus:?} misses");
+            }
         }
     }
 

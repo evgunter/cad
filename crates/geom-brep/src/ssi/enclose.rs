@@ -663,9 +663,9 @@ impl ConeParts {
     /// by nothing.
     fn quadric(&self) -> Interval {
         let OverBox(quadric) = cone(
-            (self.cos.sqr(), self.sin.sqr()),
+            self.cos.sqr(),
             &OverBox(norm_sq(&self.w)),
-            &OverBox(self.h.sqr()),
+            &OverBox(self.sin.sqr() * self.h.sqr()),
         );
         quadric
     }

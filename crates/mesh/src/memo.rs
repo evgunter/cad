@@ -1395,13 +1395,13 @@ impl KeyWriter {
                     ProjectedChart::Cone {
                         sin,
                         cos,
-                        apex_v,
+                        radius,
                         nappe,
                     } => {
                         self.u8(2);
                         self.f64(sin);
                         self.f64(cos);
-                        self.f64(apex_v);
+                        self.f64(radius);
                         self.u8(match nappe {
                             geom_brep::Nappe::Opening => 0,
                             geom_brep::Nappe::Mirror => 1,

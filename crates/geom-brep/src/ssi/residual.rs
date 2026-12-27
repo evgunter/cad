@@ -59,8 +59,8 @@ use crate::pcurve_cache::projected::{Locus, Meters, WholeMeters};
 #[derive(Clone, Debug)]
 pub(crate) struct ImplicitForm {
     surface: Surface<f64>,
-    /// The frame's origin: the plane's origin, the axis point, the
-    /// apex, or the centre.
+    /// The frame's origin: the plane's origin, the axis point, the point
+    /// that a cone is held at, or the centre.
     origin: Vec3<Interval>,
     /// The frame, enclosing an exactly orthonormal one: the polar factor
     /// of the stored columns ([`certified_frame`]), `e₀` the reference
@@ -91,8 +91,8 @@ geom_core::decisions! {
 /// What of a curved partner turns with it ([`ImplicitForm::turns_with`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Turns {
-    /// The partner's origin: a sphere's or a torus's centre, a cone's
-    /// apex, a point of a cylinder's axis.
+    /// The partner's origin: a sphere's or a torus's centre, a point of a
+    /// cylinder's or a cone's axis.
     pub(crate) centre: [Interval; 3],
     /// Its axis, a unit vector; `None` for a sphere, which has none.
     pub(crate) axis: Option<[Interval; 3]>,
@@ -201,12 +201,7 @@ impl ImplicitForm {
         let stored = surface
             .frame()
             .ok_or("only an analytic surface has a chart frame")?;
-        let (held, frame) = certified_frame(&stored);
-        // A cone's canonical form stands about its apex, derived on the
-        // enclosure: at `f64` its rounding would go unbounded.
-        let origin = geom_core::scalar_map::Included::included::<Interval>(surface)
-            .cone()
-            .map_or(held, |cone| cone.apex() - geom_core::Point3::origin());
+        let (origin, frame) = certified_frame(&stored);
         if !frame
             .iter()
             .all(|v| v.x.is_certified() && v.y.is_certified() && v.z.is_certified())
@@ -415,13 +410,18 @@ impl ImplicitForm {
         let [x, y, z] = frame.each_ref().map(|e| compensated::dot(&g, e));
         let within2 = |c: Interval| within(c).squared();
         let radial = || x.squared().plus(&y.squared());
-        // The coefficients are squared here and not taken from
-        // `Meters::form`, whose cone has them squared in `f64` ends.
         let f = match self.whole() {
             Meters::Plane => z,
             Meters::Cylinder { radius } => round(within2(radius), &radial(), &Unweighted),
-            Meters::Cone { sin, cos, .. } => {
-                cone((within2(cos), within2(sin)), &radial(), &z.squared())
+            Meters::Cone {
+                radius, sin, cos, ..
+            } => {
+                let rim = within(radius).mul(within(cos));
+                cone(
+                    within2(cos),
+                    &radial(),
+                    &z.scaled(within(sin)).raised(rim).squared(),
+                )
             }
             // The frame is orthonormal: the distance needs no turn.
             Meters::Sphere { radius } => {
@@ -542,10 +542,10 @@ impl ImplicitForm {
         q: Vec3<Interval>,
         band: Band,
     ) -> Result<Magnitude, Indeterminate> {
-        let Meters::Cone { .. } = self.whole else {
+        let Some(above) = self.whole.meters().above_apex(q.z) else {
             return Ok(Magnitude::Positive);
         };
-        let distance = (q.x.sqr() + q.y.sqr() + q.z.sqr()).sqrt();
+        let distance = (q.x.sqr() + q.y.sqr() + above.sqr()).sqrt();
         decide_magnitude(SingularPointRead::AtApex, Margin::of(distance), band)
             .map_err(geom_core::Escalation::erased)
     }

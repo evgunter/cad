@@ -253,9 +253,10 @@ fn at_f64(form: &CanonicalSurface) -> CanonicalSurface<f64> {
             equatorial: mid(equatorial),
             polar: mid(polar),
         },
-        CanonicalSurface::Cone { cos2, sin2 } => CanonicalSurface::Cone {
-            cos2: mid(cos2),
-            sin2: mid(sin2),
+        CanonicalSurface::Cone { radius, sin, cos } => CanonicalSurface::Cone {
+            radius: mid(radius),
+            sin: mid(sin),
+            cos: mid(cos),
         },
         CanonicalSurface::Torus { major, minor } => CanonicalSurface::Torus {
             major: mid(major),
