@@ -3759,16 +3759,18 @@ pub(crate) fn coverage(
         );
         past((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt(), radius)
     };
-    let mut hint = 0usize;
     let mut read = Coverage { cells: 0, depth: 0 };
     #[allow(clippy::cast_precision_loss)]
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let cut = |k: i32| core::f64::consts::TAU * f64::from(k) / f64::from(COVERAGE_START);
-    // The last cut first, as the walk has always read them.
+    // A cell carries the tubes its meetings may lie in, the ones its parent's
+    // meetings touch: a half's meetings are among its parent's, so no other
+    // holds one. The last cut first, as the walk has always read them.
+    let every: std::rc::Rc<[Box3]> = tubes.into();
     let roots = (0..COVERAGE_START)
         .rev()
-        .map(|k| (cut(k), cut(k + 1), 0u32));
+        .map(|k| (cut(k), cut(k + 1), 0u32, every.clone()));
     // The cell wall is a wall in cells read, but it stays in the visit
     // (`read.cells`) rather than being the walk's `Budget`: its refusal
     // names the cell it stopped in (`[lo, hi]`), which an `Exhausted`
@@ -3859,8 +3861,8 @@ pub(crate) fn coverage(
             if (frame.origin() - centre).norm() == 0.0 && r.get() <= radius
     );
     // A meeting that is there, inside the ball and in no tube, on the one
-    // ruling at `phi`.
-    let missed = |phi: f64| {
+    // ruling at `phi`: every tube is asked, those of the cell first.
+    let missed = |phi: f64, near: &[Box3]| {
         let cell = Cell::<Interval>::new(phi, phi);
         let (p, a) = rulings(&cell);
         let [big_a, qb, qc] = quadratic(p, a);
@@ -3877,27 +3879,20 @@ pub(crate) fn coverage(
         certified_lo(hull(disc)) > 0.0
             && met(&cell).iter().any(|m| match m {
                 Met::In(bx) => {
-                    (on_the_ball || inside(*bx)) && !tubes.iter().any(|t| bx.touches(*t))
+                    (on_the_ball || inside(*bx))
+                        && !near.iter().chain(tubes).any(|t| bx.touches(*t))
                 }
                 Met::Nowhere | Met::Unplaced => false,
             })
     };
-    let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
+    let walked = bisect_within(roots, &mut reads, |(lo, hi, depth, near)| {
         read.cells += 1;
         read.depth = read.depth.max(depth);
-        let covered = met(&Cell::<Interval>::new(lo, hi)).iter().all(|m| match m {
+        let here = met(&Cell::<Interval>::new(lo, hi));
+        let covered = here.iter().all(|m| match m {
             Met::Nowhere => true,
             Met::Unplaced => false,
-            Met::In(bx) => {
-                tubes.get(hint).is_some_and(|t| bx.contained_in(*t))
-                    || tubes
-                        .iter()
-                        .position(|t| bx.contained_in(*t))
-                        .is_some_and(|k| {
-                            hint = k;
-                            true
-                        })
-            }
+            Met::In(bx) => near.iter().any(|t| bx.contained_in(*t)),
         });
         if covered {
             return Step::Settled;
@@ -3906,13 +3901,27 @@ pub(crate) fn coverage(
         // Read at every halving and not where the walk stops alone: the
         // halvings of a missed loop's first cell close on the loop's fold,
         // where a ruling's own two meetings are not told apart.
-        if missed(mid) {
+        if missed(mid, &near) {
             return Step::Stop(Uncovered::Missed([lo, hi]));
         }
         if depth >= COVERAGE_DEPTH || read.cells >= most {
             return Step::Stop(Uncovered::Short([lo, hi]));
         }
-        Step::Halve([(lo, mid, depth + 1), (mid, hi, depth + 1)])
+        let near: std::rc::Rc<[Box3]> = near
+            .iter()
+            .filter(|t| {
+                here.iter().any(|m| match m {
+                    Met::Nowhere => false,
+                    Met::Unplaced => true,
+                    Met::In(bx) => bx.touches(**t),
+                })
+            })
+            .copied()
+            .collect();
+        Step::Halve([
+            (lo, mid, depth + 1, near.clone()),
+            (mid, hi, depth + 1, near),
+        ])
     });
     match walked {
         Ok(None) => Ok(read),
