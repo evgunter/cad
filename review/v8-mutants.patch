@@ -1,0 +1,171 @@
+diff --git a/crates/geom-brep/src/curvature_arm.rs b/crates/geom-brep/src/curvature_arm.rs
+index fefbc29e163..164fd6ff8ee 100644
+--- a/crates/geom-brep/src/curvature_arm.rs
++++ b/crates/geom-brep/src/curvature_arm.rs
+@@ -140,7 +140,7 @@ pub fn spheroid_radius_beside<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T
+     let (a2, c2) = (a.powi(2), c.powi(2));
+     let w = (a2 + (c2 - a2) * (parallel_radius(s, p) / a).powi(2)).sqrt();
+     let rate = ((a2 - c2).max(T::zero()).sqrt() / c).max(c / a);
+-    let near = (w.powi(3) / (a * c) * T::from_f64(8.0 / 27.0)).min(w / (T::from_f64(2.0) * rate));
++    let near = (w.powi(3) / (a * c) * T::from_f64(if crate::v8_mutant(5) { 1.0 } else { 8.0 / 27.0 })).min(w / (T::from_f64(if crate::v8_mutant(5) { 0.5 } else { 2.0 }) * rate));
+     Some(near.max(radii.least_curvature_radius()))
+ }
+ 
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index 69415ff09e6..57bfe7ded4f 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -882,7 +882,7 @@ pub(super) fn culled<T: Decide>(
+         geom::Surface::Spheroid { frame, radii } => {
+             let onto = geom::ToSphere::of(frame, radii);
+             (
+-                onto.vector(m - onto.centre()).norm() - onto.radius(),
++                (if crate::v8_mutant(6) { m - onto.centre() } else { onto.vector(m - onto.centre()) }).norm() - onto.radius(),
+                 T::one(),
+             )
+         }
+@@ -2836,7 +2836,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
+         }
+         (_, geom::Surface::Spheroid { .. }) => {
+             let ladder = door::quadric_ladder(&conic, surface)?;
+-            Some(lane_noise(&ladder.h) / ladder.h.floor)
++            Some(if crate::v8_mutant(7) { lane_noise(&ladder.h) } else { lane_noise(&ladder.h) / ladder.h.floor })
+         }
+         _ => None,
+     }
+@@ -2944,7 +2944,7 @@ pub(crate) fn harmonic_constant_as<N: geom_core::Names, T: Decide>(
+         Constant::Apart => Ok(Some(Constant::Apart)),
+         Constant::Lies(ends) => {
+             let lies = ends.worst(coaxial);
+-            let Some(floor) = cone else {
++            let Some(floor) = cone.filter(|_| !crate::v8_mutant(9)) else {
+                 return Ok(Some(Constant::Lies(lies)));
+             };
+             // `|res| ≤ |F| / floor`: a constant `F` in the band is the
+@@ -3072,7 +3072,7 @@ fn first_harmonic<T: ScalarLanes>(
+         // (`EdgeFacePose::ConeGraze`). Past it the residual's extreme
+         // is undecided, a crossing or a miss: the extreme's zero reading
+         // is rejected, as any extreme the class needs definite.
+-        let confirm = cone.map_or(Ok(()), |floor| {
++        let confirm = cone.filter(|_| !crate::v8_mutant(8)).map_or(Ok(()), |floor| {
+             match decide(
+                 EdgeFacePose::ConeGraze,
+                 Margin::of(extreme.magnitude() / floor),
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 4fab4d9239d..1b0b520e69a 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -452,3 +452,12 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
+ };
++
++/// Review switch (v8), never on a PR: which mutant `V8_M` names.
++#[doc(hidden)]
++#[must_use]
++#[allow(clippy::disallowed_methods)]
++pub fn v8_mutant(k: u32) -> bool {
++    static ON: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("V8_M").ok().and_then(|v| v.parse().ok())) == Some(k)
++}
+diff --git a/crates/geom-brep/src/pcurve_cache/projected.rs b/crates/geom-brep/src/pcurve_cache/projected.rs
+index 4cb3f316ffe..c2ff9434df9 100644
+--- a/crates/geom-brep/src/pcurve_cache/projected.rs
++++ b/crates/geom-brep/src/pcurve_cache/projected.rs
+@@ -2006,7 +2006,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
+                         }
+                         ProjectedChart::Sphere | ProjectedChart::Spheroid { .. } => {
+                             let (z, dz) =
+-                                (chart.latitude_heights(b.z), chart.latitude_heights(d.z));
++                                (chart.latitude_heights(b.z), if crate::v8_mutant(4) { d.z } else { chart.latitude_heights(d.z) });
+                             let n = add(rho_sq, sqr(z));
+                             if !positive(n.0) {
+                                 return Err(NoSpeedBound::ThroughSingularSet);
+@@ -3673,7 +3673,7 @@ impl<S: geom_core::Arithmetic> Meters<S> {
+             // the spheroid, and no length to more than `max(1, c/a)` of it.
+             Self::Spheroid { equatorial, polar } => {
+                 f / (equatorial + rho.max(equatorial - f / equatorial))
+-                    * (equatorial.max(polar) / equatorial)
++                    * (if crate::v8_mutant(3) { equatorial / equatorial } else { equatorial.max(polar) / equatorial })
+             }
+             Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin)?,
+             // The divisor is the area `(ρ + R)² − r²`; its sign is the
+@@ -5203,7 +5203,7 @@ pub(super) fn projected_envelope<T: Decide>(
+             radius / reach(radius - incidence - d)?
+         }
+         Surface::Spheroid { radii, .. } => {
+-            let least = Held::read(radii.equatorial_radius().min(radii.polar_radius()));
++            let least = Held::read(if crate::v8_mutant(1) { radii.equatorial_radius() } else { radii.equatorial_radius().min(radii.polar_radius()) });
+             let per = least / reach(least - incidence - d)?;
+             radially = Some(per);
+             Held::read(spheroid_lipschitz(radii)) * per
+@@ -5239,7 +5239,7 @@ pub(super) fn projected_envelope<T: Decide>(
+     if let Some(pole) = image.pole {
+         terms.add_held(
+             EnvelopeTerm::Fidelity,
+-            pole_term(image, pole, (t0, t1), radially.unwrap_or(lipschitz)).ok_or_else(|| {
++            pole_term(image, pole, (t0, t1), if crate::v8_mutant(2) { Held::read(T::zero()) } else { radially.unwrap_or(lipschitz) }).ok_or_else(|| {
+                 refuse("an image with a pole end is a conic's on a chart with poles")
+             })?,
+         );
+diff --git a/crates/geom-brep/src/props/curved/spheroid.rs b/crates/geom-brep/src/props/curved/spheroid.rs
+index c9969e904f3..178e615d63d 100644
+--- a/crates/geom-brep/src/props/curved/spheroid.rs
++++ b/crates/geom-brep/src/props/curved/spheroid.rs
+@@ -335,7 +335,7 @@ impl<T: Decide> Stretch<T> {
+             let form = crate::implicit::conic_form_sup(surface, conic).ok_or_else(unbuilt)?;
+             // `||Dξ| − a| ≤ | |Dξ|² − a² |/a`, `D` the carry back, and a
+             // length is at most the greater of `1` and `c/a` of its own.
+-            let off = form / self.radius.get() * self.ratio().max(T::one());
++            let off = form / self.radius.get() * (if crate::v8_mutant(10) { T::one() } else { self.ratio().max(T::one()) });
+             require_zero(RimRead::Fit, Margin::of(off), band, Premise::OnSurface)?;
+             let image = self.image(conic);
+             let round = Round::of(&image, self.center, image.radius());
+diff --git a/crates/topo/src/boolean/sectors.rs b/crates/topo/src/boolean/sectors.rs
+index 5fdea0b1f68..c149f76585f 100644
+--- a/crates/topo/src/boolean/sectors.rs
++++ b/crates/topo/src/boolean/sectors.rs
+@@ -425,7 +425,7 @@ fn section_span<T: Decide>(
+                 _ => return None,
+             }
+         }
+-        geom::SurfaceKind::Spheroid => {
++        geom::SurfaceKind::Spheroid if !geom_brep::v8_mutant(12) => {
+             match geom_brep::intersect::plane_spheroid_section(&plane, surface, band).ok()? {
+                 PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => c,
+                 _ => return None,
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index ea696948e50..75312ffd4a5 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -4819,7 +4819,7 @@ fn quadric_loop_arc<T: Decide>(
+             let Some(image) = crate::spheroid_region::conic_image(onto, carrier) else {
+                 return Ok(None);
+             };
+-            let miss = Margin::of(image.miss);
++            let miss = Margin::of(if geom_brep::v8_mutant(11) { T::zero() } else { image.miss });
+             match decide(RingPathRead::ImageRound, miss, band).map_err(Escalation::erased)? {
+                 Sign::Zero => LoopArc::of(&image.circle, params),
+                 _ => None,
+diff --git a/crates/topo/src/ring_path.rs b/crates/topo/src/ring_path.rs
+index b17b5a25c49..adb8e1d05c5 100644
+--- a/crates/topo/src/ring_path.rs
++++ b/crates/topo/src/ring_path.rs
+@@ -282,7 +282,7 @@ impl<T: Decide> Quadric<T> {
+         match *self {
+             Self::Cylinder { axis, radius } => axis.offset(p) / radius,
+             Self::Sphere { centre, radius, .. } => (p - centre) / radius,
+-            Self::Spheroid { onto } => onto.vector(onto.offset(p)).normalize(),
++            Self::Spheroid { onto } => if geom_brep::v8_mutant(14) { onto.offset(p).normalize() } else { onto.vector(onto.offset(p)).normalize() },
+             Self::Cone {
+                 axis: line @ geom::Line { dir: axis, .. },
+                 slope,
+@@ -921,7 +921,7 @@ impl<T: Decide> CarrierPath<T> {
+             Self::Quadric(Quadric::Spheroid { onto }, path, to) => {
+                 let (sphere, image) = Quadric::image(onto);
+                 let on_image = Self::Quadric(sphere, path.clone(), onto.point(*to));
+-                on_image.lean(&image, (sense, onto.vector(travel)), band)
++                on_image.lean(&image, (sense, if geom_brep::v8_mutant(13) { travel } else { onto.vector(travel) }), band)
+             }
+             Self::Quadric(quadric, path, to) => read(
+                 path.arrival,
