@@ -4441,6 +4441,7 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
         over_a_box: T::WITNESS == crate::Witness::Exact,
         under_a_bound,
         recorded: frame.finish(),
+        left: last_sample(),
     }
 }
 
@@ -4466,6 +4467,7 @@ pub struct OneSided {
     /// then does not hold what its members read.
     under_a_bound: bool,
     recorded: Recorded,
+    left: Left,
 }
 
 impl OneSided {
@@ -4599,12 +4601,14 @@ struct Want {
     /// Whether one is an enclosure that a narrower box may decide: no box
     /// narrows a point.
     may_settle: bool,
+    /// Where the first one's K sample is.
+    left: Left,
 }
 
 impl Wanting {
     /// Adds `read` after those held, where it is undecided.
     pub fn note(&mut self, read: &OneSided) {
-        *self = self.then(Self::over(read.undecided()));
+        *self = self.then(Self::over(read.undecided().map(|e| (e, read.left))));
     }
 
     /// **A one-sided test of several readings, off the record**: what `work`
@@ -4615,26 +4619,37 @@ impl Wanting {
         let frame = Bracket::open();
         let out = work();
         let undecided = frame.finish().escalations;
-        (out, Self::over(undecided.into_iter().map(|e| e.source)))
+        (
+            out,
+            Self::over(undecided.into_iter().map(|e| (e.source, Left::default()))),
+        )
     }
 
     /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
     /// a search whose whole run is held apart until its answer is known.
     pub fn left_by(recorded: &Recorded) -> Self {
-        Self::over(recorded.escalations.iter().map(|e| e.source))
+        Self::over(
+            recorded
+                .escalations
+                .iter()
+                .map(|e| (e.source, Left::default())),
+        )
     }
 
     /// These readings, in order.
-    fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
-        undecided.into_iter().fold(Self::default(), |held, first| {
-            held.then(Self(Some(Want {
-                first,
-                terminal: first.terminal_sliver,
-                in_band: first.in_band(),
-                may_settle: !first.terminal_sliver
-                    && first.margin.kind() != crate::MarginKind::Value,
-            })))
-        })
+    fn over(undecided: impl IntoIterator<Item = (Indeterminate, Left)>) -> Self {
+        undecided
+            .into_iter()
+            .fold(Self::default(), |held, (first, left)| {
+                held.then(Self(Some(Want {
+                    first,
+                    terminal: first.terminal_sliver,
+                    in_band: first.in_band(),
+                    may_settle: !first.terminal_sliver
+                        && first.margin.kind() != crate::MarginKind::Value,
+                    left,
+                })))
+            })
     }
 
     /// These readings, and `later`'s after them.
@@ -4645,6 +4660,7 @@ impl Wanting {
                 terminal: a.terminal && b.terminal,
                 in_band: a.in_band && b.in_band,
                 may_settle: a.may_settle || b.may_settle,
+                left: a.left,
             }),
             (a, b) => a.or(b),
         })
@@ -4660,7 +4676,7 @@ impl Wanting {
     /// **`read` after those held, where it is undecided**: for a walk that
     /// asks [`decide`] at each step, whose readings are on its own record.
     pub fn note_undecided<D>(&mut self, read: &Result<D, Indeterminate>) {
-        *self = self.then(Self::over(read.as_ref().err().copied()));
+        *self = self.then(Self::over(read.as_ref().err().map(|&e| (e, last_sample()))));
     }
 
     /// **The search ends unanswered on them, and says so to the K samples
@@ -4669,7 +4685,7 @@ impl Wanting {
     /// already holds what the walk decided; any other is [`Self::rests`]'s.
     pub fn rests_in_samples(self) {
         if let Some(want) = self.0 {
-            judged(&want.first);
+            judged(&want.first, want.left);
         }
     }
 
@@ -4743,26 +4759,52 @@ pub fn search_step<N: Names, R>(name: N, work: impl FnOnce() -> Option<R>) -> Op
     settled
 }
 
+/// Where in the sink a reading left its K sample.
+#[cfg(feature = "probe")]
+type Left = Option<usize>;
+#[cfg(not(feature = "probe"))]
+type Left = ();
+
+/// Where the last K sample is.
+#[cfg(feature = "probe")]
+fn last_sample() -> Left {
+    sink_mark().and_then(|len| len.checked_sub(1))
+}
+#[cfg(not(feature = "probe"))]
+const fn last_sample() -> Left {}
+
 /// **A reading that a search ends on is a judged sample again**, where
-/// [`search_step`] set it aside: the last one set aside under its name at its
-/// margin. One that was never set aside is judged already.
-fn judged(open: &Indeterminate) {
+/// [`search_step`] set it aside. One that was never set aside is judged
+/// already.
+///
+/// The sample is the one at `left`. A run that was spliced into another sink
+/// since ([`splice`]) moved it, and it is then looked for by its name and its
+/// margin, from the last sample back.
+fn judged(open: &Indeterminate, left: Left) {
     #[cfg(feature = "probe")]
     if let Some((margin, _)) = open.margin.bounds() {
+        let its = |sample: &MarginSample| {
+            sample.predicate == open.predicate && sample.margin.to_bits() == margin.to_bits()
+        };
         SINK.with(|s| {
             let mut sink = s.borrow_mut();
-            let set_aside = sink.iter_mut().flatten().rev().find(|sample| {
-                sample.outcome == SampleOutcome::NotShown
-                    && sample.predicate == open.predicate
-                    && sample.margin.to_bits() == margin.to_bits()
-            });
-            if let Some(sample) = set_aside {
+            let Some(sink) = sink.as_mut() else { return };
+            let at = left
+                .filter(|&at| sink.get(at).is_some_and(its))
+                .or_else(|| {
+                    sink.iter().rposition(|sample| {
+                        its(sample) && sample.outcome == SampleOutcome::NotShown
+                    })
+                });
+            if let Some(sample) = at.and_then(|at| sink.get_mut(at))
+                && sample.outcome == SampleOutcome::NotShown
+            {
                 sample.outcome = SampleOutcome::Indeterminate;
             }
         });
     }
     #[cfg(not(feature = "probe"))]
-    let _ = open;
+    let _ = (open, left);
 }
 
 /// **[`one_sided`] for a proof's inequality**, read as [`prove`] reads one: at
