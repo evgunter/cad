@@ -289,50 +289,27 @@ fn a_box_and_its_members_agree_on_a_run() {
     }
 }
 
-/// **A refusal for a run left open is no final one**: nothing on its log says
-/// that no split answers, though a reading that settled one of the two lines, or
-/// the tilt, or an offset, lay wholly in the band. Of the check
-/// alone and of the pose that refuses by it, over drawn pairs.
+/// **A refusal is final only where no smaller box runs**: where a run is left
+/// open, the pose refuses by that and leaves nothing on its log that says that
+/// no split answers, though the tilt, an offset or the direction may lie wholly
+/// in the band. Over drawn pairs.
 #[test]
 fn a_run_left_open_leaves_no_final_reading_beside_it() {
     type Boxed<'a> = super::Span<'a, Interval>;
     let mut r = fuzz::start("a_run_left_open_is_not_final");
     let band = band(1e-9);
-    let left = |a: &Boxed<'_>, b: &Boxed<'_>| super::pose::run_left_open(a, b, band).is_some();
-    // Two that are one line are refused on their direction where they reach no
-    // farther than the band (`work/boxfinish/one-short-line-is-refused-for-good-on-its-direction-where-a-member-runs.md`).
-    let direction = super::EdgePairPose::Sense.erased();
-    let refused = |a: &Boxed<'_>, b: &Boxed<'_>| match super::pose::pose(a, b, band) {
-        Err(super::PoseRefusal::Closed(super::MeetFault::Escalated(why))) => {
-            why.predicate != direction
-        }
-        _ => false,
-    };
     for _ in 0..fuzz::scaled(2_000) {
         let pair = drawn(&mut r, 1e-9);
         let [a0, a1, b0, b1] = over(&pair);
-        let logged = |read: &dyn Fn(&Boxed<'_>, &Boxed<'_>) -> bool| {
+        let read = |a: &Boxed<'_>, b: &Boxed<'_>| {
+            super::pose::run_left_open(a, b, band)?;
             let bracket = geom_core::k_stats::Bracket::open();
-            let open = on_spans(((a0, a1), (b0, b1)), read);
-            (open, bracket.finish().escalations)
+            let refused = super::pose::pose(a, b, band).is_err();
+            refused.then(|| bracket.finish().escalations)
         };
-        let (open, log) = logged(&left);
-        if !open {
-            continue;
-        }
-        let (refused, whole) = logged(&refused);
-        for (what, log) in [
-            ("the check", Some(log)),
-            ("the pose", refused.then_some(whole)),
-        ] {
-            let mut log = log.into_iter().flatten();
-            let last = log.find(|e| e.source.terminal_sliver);
-            assert!(
-                last.is_none(),
-                "{what}, {pair:?}: {last:?}, {}",
-                fuzz::replay()
-            );
-        }
+        let log = on_spans(((a0, a1), (b0, b1)), read);
+        let last = log.iter().flatten().find(|e| e.source.terminal_sliver);
+        assert!(last.is_none(), "{pair:?}: {last:?}, {}", fuzz::replay());
     }
 }
 
