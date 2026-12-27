@@ -20,11 +20,11 @@ use geom_core::k_stats::{Bracket, Recorded, Verdict};
 use geom_core::{Arc2, Band, Decide, Ellipse2, Interval, Point2, Sym, Tol, UnitVec2, Vec2};
 use test_utils::fuzz;
 
-use crate::Segment;
 use crate::meeting::{Regions, read};
 use crate::plane_differential::in_session;
 use crate::seg::{Closed, Consistency, Seg, build_seg};
-use crate::validate::Meeting;
+use crate::validate::{ContactKind, Meeting, ProfileError};
+use crate::{Gate, Profile, ProfileLoop, RawLoop as _, Segment, SketchPlane};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -88,7 +88,6 @@ impl Drawn {
         let (s, c) = self.turned.sin_cos();
         let (u, v) = self.semi;
         [(u * c, -v * s), (u * s, v * c)]
-            .map(|(p, q)| (p, q))
             .into_iter()
             .enumerate()
             .fold([(0.0, 0.0); 2], |mut all, (k, (p, q))| {
@@ -318,9 +317,133 @@ fn a_corner_and_a_pair_of_lines_are_not_passed_over() {
     );
 }
 
+/// An ellipse arc on the world's axes.
+fn oval(centre: (f64, f64), semi: (f64, f64), sweep: f64) -> Segment<f64> {
+    Segment::Ellipse(Ellipse2 {
+        centre: Point2::new(centre.0, centre.1),
+        principal: UnitVec2::exact_x(),
+        semi_u: semi.0,
+        semi_v: semi.1,
+        sweep,
+    })
+}
+
+/// A loop of these vertices, each with the segment that leaves it.
+fn a_loop(legs: &[((f64, f64), Segment<f64>)]) -> ProfileLoop<f64> {
+    ProfileLoop::new(legs.iter().map(|&((x, y), s)| (Point2::new(x, y), s)))
+}
+
+/// **Two members of one sketch hold one record as two of its walls draw level**: a plate
+/// with a half ellipse let into its lower edge, and a corner a few decimetres off the arc,
+/// a millimetre over the level of its top and a millimetre under. The boxes part the arc
+/// from a wall at the one and not at the other, and nothing meets.
+///
+/// Red where a pair that is read clear stays on the record, as it does where the pass
+/// reads its pairs without [`Regions::ask`].
+#[test]
+fn a_record_does_not_turn_as_two_walls_draw_level() {
+    let line = Segment::Line;
+    let said = |over: f64| {
+        let plate = a_loop(&[
+            ((0.0, 0.0), line),
+            ((2.0, 0.0), oval((3.0, 0.0), (1.0, 0.8), -TAU / 2.0)),
+            ((4.0, 0.0), line),
+            ((6.0, 0.0), line),
+            ((6.0, 2.0), line),
+            ((3.9, 0.8 + over), line),
+            ((3.9, 3.0), line),
+            ((0.0, 3.0), line),
+        ]);
+        let bracket = Bracket::open();
+        let got = Profile::new(SketchPlane::xy(), vec![plate]).validate(Tol::witness());
+        let said = bracket.finish();
+        assert!(got.is_ok(), "{over}: {got:?}");
+        said
+    };
+    let (over, under) = (said(1e-3), said(-1e-3));
+    // The lines are asked of each other, and no pair with the arc is on the record.
+    let asked = |v: &&Verdict| v.predicate == Gate::SegmentsMeet.erased();
+    assert_eq!(over.verdicts.iter().filter(asked).count(), 7 * 6 / 2);
+    assert_eq!(over, under);
+}
+
+/// **A pair that is passed over is not judged**, and one that is not is.
+#[test]
+fn what_is_passed_over_is_not_judged() {
+    let arc = Drawn {
+        centre: (0.0, 0.0),
+        semi: (1.0, 0.4),
+        turned: 0.0,
+        start: 0.0,
+        sweep: 2.0,
+    };
+    let regions = Regions::of(&[[0.0, 5.0, 0.5]
+        .map(|by| arc.built::<f64>(by).unwrap())
+        .into()]);
+    let judged = |other| {
+        let mut asked = false;
+        let said = regions.ask([(0, 0), (0, other)], band(), || {
+            asked = true;
+            Ok(())
+        });
+        assert!(said.is_ok());
+        asked
+    };
+    assert_eq!([judged(1), judged(2)], [false, true]);
+}
+
+/// **A stored end off its carrier keeps its pair**: an arc whose end is stored 0.9 ε
+/// outside its extreme, and an upright line 0.95 of the escalation from that end, so more
+/// than the escalation from the arc.
+///
+/// Red with the stored ends left out of [`geom_brep::curve_pair::SketchSpan::region`].
+#[test]
+fn a_stored_end_off_its_carrier_keeps_the_pair() {
+    let (zero, past) = (band().zero(), band().escalate());
+    let point = |x: f64, y: f64| Point2::new(x, y);
+    let built = |a, b, s| build_seg::<f64>(a, b, s, Consistency::Decide, band()).ok();
+    let (sin, cos) = (-2.5_f64).sin_cos();
+    let end = 1.0 + 0.9 * zero;
+    let oval = oval((0.0, 0.0), (1.0, 0.5), 2.5);
+    for (off, passed) in [(0.95, false), (1.05, true)] {
+        let x = end + off * past;
+        let line = built(point(x, -0.2), point(x, 0.2), Segment::Line);
+        let arc = built(point(cos, 0.5 * sin), point(end, 0.0), oval);
+        let regions = Regions::of(&[vec![arc.unwrap()], vec![line.unwrap()]]);
+        assert_eq!(regions.part((0, 0), (1, 0), band()), passed, "{off}");
+    }
+}
+
+/// **Two loops that cross do not validate, whichever is first**: a square, and a loop
+/// whose ellipse arc runs out through its second side and whose first segment is far from
+/// all four.
+///
+/// Red where a pair across two loops is asked of with another segment's place.
+#[test]
+fn two_loops_that_cross_at_an_ellipse_arc_do_not_validate() {
+    let line = Segment::Line;
+    let square = a_loop(&[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)].map(|p| (p, line)));
+    let out = a_loop(&[
+        ((0.0, 0.0), line),
+        ((2.5, -0.5), oval((2.5, 0.0), (1.0, 0.5), TAU / 2.0)),
+        ((2.5, 0.5), line),
+    ]);
+    for loops in [[&square, &out], [&out, &square]] {
+        let loops = loops.map(ProfileLoop::clone).into();
+        let got = Profile::new(SketchPlane::xy(), loops).validate(Tol::witness());
+        let crossed = matches!(
+            got,
+            Err(ProfileError::NonSimple {
+                kind: ContactKind::Crossing,
+                ..
+            })
+        );
+        assert!(crossed, "{got:?}");
+    }
+}
+
 /// **Passing a pair over says nothing on the log**, and where the segments lie says only
-/// what an ellipse arc's frame rests on, once an arc, as every pair of it that is read
-/// says again.
+/// that the search is opened, and what an ellipse arc's frame rests on, once an arc.
 #[test]
 fn passing_over_says_nothing_on_the_log() {
     fn unsaid<T: StoresFoot>() {
@@ -340,7 +463,10 @@ fn passing_over_says_nothing_on_the_log() {
             let frame = |v: &Verdict| v.predicate.to_string().starts_with("geom::EllipseFrame::");
             assert!(said.verdicts.iter().all(frame), "{said:?}");
             assert_eq!(said.verdicts.len(), 3 * arcs, "{said:?}");
-            assert!(said.escalations.is_empty() && said.marks.is_empty());
+            assert!(
+                said.escalations.is_empty() && said.marks.len() == 1,
+                "{said:?}"
+            );
             let bracket = Bracket::open();
             assert!(regions.part((0, 0), (0, 1), band()));
             assert_eq!(bracket.finish(), Recorded::default());

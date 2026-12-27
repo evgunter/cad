@@ -9,10 +9,11 @@ use geom_brep::curve_pair::{
     Hit, InOnePlane, MeetFault, MeetKind, MeetUnread, Meeting as Met, MeetingKind, SketchSpan,
     SketchSpanRefusal, SpanEnd, SpanRegion,
 };
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
 use geom_core::{Band, Decide, UnitVec2};
 
 use crate::seg::{ArcSpan, Closed, PairRefusal, Seg, SegKind, SharedEnds};
-use crate::validate::Meeting;
+use crate::validate::{Meeting, ProfileError};
 
 /// **Why how two segments meet was not read**, and no margin says how far
 /// it was: a limit of the reading, and no verdict on the profile.
@@ -111,28 +112,39 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
 ///
 /// Two past the escalation of each other have no meeting and nothing undecided
 /// between them, so what is passed over is [`Meeting::Clear`], also where the reader would
-/// leave it open for a touch of the two whole carriers. It is not a reading, and
-/// leaves nothing on the log. Where the segments lie leaves what an ellipse arc's frame
-/// rests on, once an arc.
+/// leave it open for a touch of the two whole carriers.
+///
+/// **It is a search** ([`Self::ask`]): whether two boxes stand apart turns as two walls
+/// draw level, with nothing meeting, so the record names the pairs not found clear, and
+/// says nothing of one that is, by the boxes or by the reader. Once for each ellipse arc,
+/// it also holds the readings that its frame rests on, which its box takes.
 pub(crate) struct Regions(Vec<Vec<Place>>);
 
-/// Where one segment can lie, `None` where it is no span, and whether its pairs all
-/// come to the planar reader.
+/// The pairs of a profile that come to the planar reader. A pair's places are the two
+/// segments', counted through the loops in order.
+const SEGMENT_PAIRS: SearchSite = SearchSite::new(
+    "profile_segment_pairs",
+    "the pairs of segments, an ellipse arc among them, whose boxes do not stand apart",
+);
+
+/// Where one segment can lie, `None` where it is no span, and whether it is an ellipse
+/// arc, whose every pair comes to the planar reader.
 struct Place {
     region: Option<SpanRegion>,
-    read: bool,
+    ellipse: bool,
 }
 
 impl Regions {
     /// Of a profile's segments; of none where no pair comes to the planar reader.
     pub(crate) fn of<T: Decide>(loops: &[Vec<Seg<T>>]) -> Self {
-        let read = |s: &Seg<T>| Closed::of(s).is_none();
-        if !loops.iter().flatten().any(read) {
+        let ellipse = |s: &Seg<T>| Closed::of(s).is_none();
+        if !loops.iter().flatten().any(ellipse) {
             return Self(Vec::new());
         }
+        mark_search(SEGMENT_PAIRS);
         let place = |s: &Seg<T>| Place {
             region: span(s).ok().map(|s| s.region()),
-            read: read(s),
+            ellipse: ellipse(s),
         };
         Self(
             loops
@@ -142,16 +154,48 @@ impl Regions {
         )
     }
 
+    /// **`judge`'s answer for a pair, or that it is clear where it is passed over.** A pair
+    /// of lines and circular arcs is no candidate of this search, and is always judged.
+    pub(crate) fn ask(
+        &self,
+        [one, two]: [(usize, usize); 2],
+        band: Band,
+        judge: impl FnOnce() -> Result<(), ProfileError>,
+    ) -> Result<(), ProfileError> {
+        if !self.candidate(one, two) {
+            return judge();
+        }
+        if self.part(one, two, band) {
+            return Ok(());
+        }
+        let place = |(l, s): (usize, usize)| self.0[..l].iter().map(Vec::len).sum::<usize>() + s;
+        read_candidate(SEGMENT_PAIRS, [place(one), place(two)], || {
+            let judged = judge();
+            let came = match &judged {
+                Ok(()) => CandidateRead::Clear,
+                Err(ProfileError::NonSimple { .. } | ProfileError::TangentialContact { .. }) => {
+                    CandidateRead::Stands
+                }
+                Err(_) => CandidateRead::Unread,
+            };
+            (came, judged)
+        })
+    }
+
+    /// Whether a pair comes to the planar reader. Nothing of a profile with no ellipse
+    /// arc does.
+    fn candidate(&self, one: (usize, usize), two: (usize, usize)) -> bool {
+        !self.0.is_empty() && [one, two].into_iter().any(|(l, s)| self.0[l][s].ellipse)
+    }
+
     /// **Whether a pair is passed over**: one that comes to the planar reader and
     /// stands apart ([`SpanRegion::parts_from`]).
     pub(crate) fn part(&self, one: (usize, usize), two: (usize, usize), band: Band) -> bool {
-        let at = |(l, s): (usize, usize)| self.0.get(l)?.get(s);
-        at(one).zip(at(two)).is_some_and(|(a, b)| {
-            (a.read || b.read)
-                && a.region
-                    .zip(b.region)
-                    .is_some_and(|(a, b)| a.parts_from(&b, band))
-        })
+        self.candidate(one, two)
+            && self.0[one.0][one.1]
+                .region
+                .zip(self.0[two.0][two.1].region)
+                .is_some_and(|(a, b)| a.parts_from(&b, band))
     }
 }
 

@@ -258,7 +258,8 @@ impl<T: Decide> SketchSpan<T> {
     }
 
     /// **Where the span can lie**: a box of its plane that holds it and its two
-    /// stored ends, at every member of a box. It is the cover's own
+    /// stored ends, at every member of a box, and at a point scalar to the rounding of
+    /// its own coordinates, far below the escalation. It is the cover's own
     /// ([`Curve3::cover_over`]), so an arc's reaches its extremes and not its ends.
     /// Where a bound is not certain it overlaps everything ([`Aabb::poison`]).
     #[must_use]
