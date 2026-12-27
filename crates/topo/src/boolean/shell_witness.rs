@@ -361,7 +361,7 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
         },
         Ok(Climb::Passed) => Beside::Along,
         Ok(Climb::Undecided(())) => Beside::Undecided,
-        Err(two) => Beside::Parted([two.first?.1, two.other?.1]),
+        Err(two) => match two.first? { (SideCode::In, _) => Beside::Side(Strict::In), _ => Beside::Side(Strict::Out) },
     })
 }
 
