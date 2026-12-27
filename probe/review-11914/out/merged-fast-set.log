@@ -1,0 +1,9 @@
+info: experimental features enabled: setup-scripts
+    Finished `test` profile [unoptimized] target(s) in 0.16s
+────────────
+ Nextest run ID d6f757f0-71c2-4685-ba37-2a15aa47c3bd with nextest profile: ci
+    Starting 11149 tests across 4 binaries (2789 tests skipped, including 2503 tests via profile.ci.default-filter)
+       SETUP [      1/1] admitted-eps: /home/user/rv-merged/scripts/admitted-eps.py
+  SETUP PASS [   0.033s] admitted-eps: /home/user/rv-merged/scripts/admitted-eps.py
+────────────
+     Summary [ 391.922s] 11149 tests run: 11149 passed, 2789 skipped
