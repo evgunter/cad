@@ -440,6 +440,159 @@ fn a_channel_in_the_top_matches_its_closed_form_at_interval() {
     a_channel_in_the_top::<Interval>();
 }
 
+/// How far a wall `a` from the axis of a round corner of radius `r` lies
+/// along it from the axis' own level, on the corner's far side of the turn
+/// where the arc is `over` a quarter.
+fn along_the_wall(r: f64, a: f64, over: bool) -> f64 {
+    let p = (r * r - a * a).sqrt();
+    if over { -p } else { p }
+}
+
+/// The block with its upright edge at `(4, 3)` rounded at radius 0.5 by an
+/// arc of `share` of a quarter's bulge, so that the round meets both walls
+/// at a shallow angle, and the distance from its axis to either wall.
+fn shallow_round<T: Lane>(share: f64) -> (Body<T>, f64) {
+    let r = 0.5;
+    let bulge = share * (PI / 8.0).tan();
+    // The arc turns by 4·atan(bulge), evenly about the diagonal.
+    let start = PI / 4.0 - 2.0 * bulge.atan();
+    let (a, p) = (r * start.cos(), r * start.sin());
+    let pt = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
+    let outline = vec![
+        (pt(0.0, 0.0), T::zero()),
+        (pt(4.0, 0.0), T::zero()),
+        (pt(4.0, 3.0 - a + p), T::from_f64(bulge)),
+        (pt(4.0 - a + p, 3.0), T::zero()),
+        (pt(0.0, 3.0), T::zero()),
+    ];
+    let body = extruded(
+        sweep::test_support::sketch_at(T::zero()),
+        vec![profile::test_support::bulge_loop(outline)],
+        T::from_f64(2.0),
+        tol(),
+    );
+    (body, a)
+}
+
+/// The area of the rounded block's outline with its walls moved in by `ex`
+/// and `ey`: the polygon through its corners, and the arc's segment.
+fn shallow_outline(a: f64, over: bool, [ex, ey]: [f64; 2]) -> f64 {
+    let r = 0.5;
+    let [px, py] = [ex, ey].map(|e| along_the_wall(r, a - e, over));
+    let cut = (a - ex - py) * (a - ey - px);
+    let turn = PI / 2.0 - px.atan2(a - ex) - py.atan2(a - ey);
+    (4.0 - ex) * (3.0 - ey) - 0.5 * cut + 0.5 * r * r * (turn - turn.sin())
+}
+
+/// A round that its walls meet at a shallow angle, a little short of a
+/// quarter or a little over it. The search for a corner on it oversteps by
+/// whole turns, and the round's edge keeps the turn that it is on.
+fn a_round_met_at_a_shallow_angle<T: Lane>() {
+    for share in [0.95, 0.99, 1.01] {
+        let (body, a) = shallow_round::<T>(share);
+        let walls = [
+            facing(&body, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]),
+            facing(&body, [0.0, 1.0, 0.0], [0.1, 3.0, 0.1]),
+        ];
+        // In u² = z, along which the outline is smooth where the wall is
+        // all but tangent to the round.
+        let area = |u: f64| 2.0 * u * shallow_outline(a, share > 1.0, [u * u * TWO.tan(); 2]);
+        let n = 20_000;
+        let h = 2.0_f64.sqrt() / f64::from(n);
+        let want = (0..=n)
+            .map(|i| {
+                let weight = match i {
+                    0 => 1.0,
+                    i if i == n => 1.0,
+                    i if i % 2 == 1 => 4.0,
+                    _ => 2.0,
+                };
+                weight * area(f64::from(i) * h)
+            })
+            .sum::<f64>()
+            * h
+            / 3.0;
+        drafts_to(body, &walls, 0.0, TWO, want);
+    }
+}
+
+#[test]
+fn a_round_met_at_a_shallow_angle_keeps_its_turn() {
+    a_round_met_at_a_shallow_angle::<f64>();
+}
+
+/// At ε 1e-6 and at the least ε the corner on the round is read wider than
+/// the band, and the draft says that it cannot decide
+/// (`work/newverbs/a-corner-beside-a-round-is-undecided-at-interval-at-a-coarse-eps.md`).
+#[test]
+fn a_round_met_at_a_shallow_angle_keeps_its_turn_at_interval() {
+    let zero = geom_core::Band::linear(tol()).unwrap().zero();
+    if zero > test_utils::least_eps() && zero < 1e-7 {
+        a_round_met_at_a_shallow_angle::<Interval>();
+        return;
+    }
+    for share in [0.95, 0.99, 1.01] {
+        let (body, _) = shallow_round::<Interval>(share);
+        let wall = facing(&body, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]);
+        let side = facing(&body, [0.0, 1.0, 0.0], [0.1, 3.0, 0.1]);
+        let error =
+            draft_faces(&at_rest(body), &[wall, side], from_level(0.0, TWO), tol()).unwrap_err();
+        let undecided = matches!(
+            error,
+            DraftError::Undecided {
+                question: DraftQuestion::Crosses,
+                ..
+            }
+        );
+        assert!(undecided, "{share}: {error:?}");
+    }
+}
+
+/// An offset wall takes its corner along the same round, by the same search.
+#[test]
+fn a_wall_offset_along_a_shallow_round_keeps_its_turn() {
+    for share in [0.95, 0.99, 1.01] {
+        for e in [0.02, 0.07] {
+            let (body, a) = shallow_round::<f64>(share);
+            let wall = facing(&body, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]);
+            let mut moved = Body::clone(&body);
+            let one = geom_core::WorkAllowance::ONE;
+            topo::replace_face_offset(&mut moved, wall, -e, tol(), one)
+                .unwrap_or_else(|error| panic!("{share}, {e}: {error}"));
+            let want = 2.0 * shallow_outline(a, share > 1.0, [e, 0.0]);
+            volume_is::<f64>(&at_rest(moved), want);
+        }
+    }
+}
+
+/// A shallow round groove that runs level along the wall, at the pivot. The
+/// wall's edges on it are two lines before the turn and after it, and both
+/// new ones pass nearest where the one old edge was.
+fn a_groove_along_the_wall<T: Lane>() {
+    let (r, deep, angle) = (0.5, 0.025, 20.0 * DEG);
+    let x = 4.0 + r - deep;
+    let body = less(block::<T>(), bar([x, -1.0, 1.0], [x, 4.0, 1.0], r));
+    // The groove parts the wall in two.
+    let walls: Vec<FaceKey> = upright(&body)
+        .into_iter()
+        .filter(|&f| normal_of(&body, f).is_some_and(|n| n[0] > 0.9))
+        .collect();
+    assert_eq!(walls.len(), 2);
+    let off = (r - deep) * angle.cos();
+    let cut = r * r * (off / r).acos() - off * (r * r - off * off).sqrt();
+    drafts_to(body, &walls, 1.0, angle, 24.0 - 3.0 * cut);
+}
+
+#[test]
+fn a_groove_along_the_wall_matches_its_closed_form() {
+    a_groove_along_the_wall::<f64>();
+}
+
+#[test]
+fn a_groove_along_the_wall_matches_its_closed_form_at_interval() {
+    a_groove_along_the_wall::<Interval>();
+}
+
 /// A blind hole into an upright edge, square to it and halving its angle:
 /// at each corner on it, two drafted walls meet the bore.
 fn bored_edge<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
@@ -467,8 +620,9 @@ fn a_hole_into_an_upright_edge_matches_its_closed_form() {
     drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
 }
 
-/// At the least ε the enclosure of a corner that two turned walls share is
-/// wider than the band, and the draft says it cannot decide.
+/// At the least ε the drafted body is finished but for a rim's image in its
+/// chart, which reads a twentieth wider than the band: the draft says that
+/// it cannot decide.
 #[test]
 fn a_hole_into_an_upright_edge_matches_its_closed_form_at_interval() {
     let (body, walls, want) = bored_edge::<Interval>();
@@ -478,14 +632,19 @@ fn a_hole_into_an_upright_edge_matches_its_closed_form_at_interval() {
         return;
     }
     let error = draft_faces(&at_rest(body), &walls, from_level(0.0, 5.0 * DEG), tol()).unwrap_err();
+    let DraftError::NotValid { findings } = &error else {
+        panic!("{error:?}");
+    };
     assert!(
-        matches!(
-            error,
-            DraftError::Undecided {
-                question: DraftQuestion::Crosses,
-                ..
+        findings.as_slice().iter().all(|finding| matches!(
+            finding,
+            topo::ValidationError::Pcurve {
+                finding: topo::PcurveMintError::Certify {
+                    error: geom_brep::PcurveCertifyError::Escalated { .. },
+                    ..
+                },
             }
-        ),
+        )),
         "{error:?}"
     );
 }
@@ -662,6 +821,31 @@ fn the_wall_that_uncovers_a_pole_is_the_one_named() {
             ),
             "{error:?}"
         );
+    }
+}
+
+/// **Of two drafted walls, the one that is at fault is named**, whichever is
+/// selected first: a dimple left behind, a pocket's floor reached, and a rim
+/// that runs off its wall are each at one wall, and the other drafts alone.
+#[test]
+fn of_two_walls_the_one_at_fault_is_named() {
+    let ball = ball_poled_y(0.5, Vec3::zero(), tol());
+    let slanted = |x: f64| [x, 1.5, 1.4 + 0.5 * (x - 4.0)];
+    let parts = [
+        (along_x(&ball, [4.4, 1.5, 1.4]), 8.0),
+        (bar([3.8, 1.5, 1.5], [5.0, 1.5, 1.5], 0.3), 12.0),
+        (bar(slanted(3.0), slanted(5.2), 0.3), -20.0),
+    ];
+    for (tool, degrees) in parts {
+        let body = less(block::<f64>(), tool);
+        let [wall, other] = ends(&body);
+        let operand = at_rest(body);
+        draft(&operand, other, 0.0, degrees).unwrap();
+        for walls in [[wall, other], [other, wall]] {
+            let error =
+                draft_faces(&operand, &walls, from_level(0.0, degrees * DEG), tol()).unwrap_err();
+            names(&error, wall, "use an angle nearer to zero");
+        }
     }
 }
 

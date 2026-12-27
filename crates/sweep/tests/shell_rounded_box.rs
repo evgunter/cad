@@ -519,9 +519,7 @@ fn a_tapered_flat_is_not_told_to_turn_a_seam() {
 }
 
 /// The mitre's corner is a root of the ellipse that the two rounds meet
-/// in, and the certifying scalar decides it by its closed form. At
-/// ε = 1e-6 the offset still refuses
-/// (`work/shell/offset-corner-on-surface-escalates-at-interval-on-an-arc-necked-extrude.md`).
+/// in, and the certifying scalar decides it by its closed form.
 #[test]
 fn rounds_that_meet_in_a_mitre_shell_closed_at_interval() {
     let tol = Tol::witness();
@@ -533,14 +531,6 @@ fn rounds_that_meet_in_a_mitre_shell_closed_at_interval() {
         );
         let wall = Interval::from_f64(WALL);
         let shelled = topo::shell_open(&body, wall, &[], tol, geom_core::WorkAllowance::ONE);
-        if tol.eps() == 1e-6 {
-            assert!(
-                matches!(shelled, Err(topo::ShellError::Face { .. })),
-                "{rounded:?}: {:?}",
-                shelled.map(|_| ())
-            );
-            continue;
-        }
         let shelled = shelled.unwrap_or_else(|e| panic!("{rounded:?}: {e}")).body;
         assert_eq!(
             topo::validate_geometric(&shelled, tol),

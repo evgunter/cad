@@ -61,7 +61,7 @@ pub(super) enum Prim {
 
 impl Prim {
     /// Negative inside.
-    fn off(&self, p: V) -> f64 {
+    pub(super) fn off(&self, p: V) -> f64 {
         match self {
             Prim::Cyl { from, to, r } => {
                 let w = unit(sub(*to, *from));
@@ -117,7 +117,7 @@ impl Prim {
             }
         }
     }
-    fn body<T: Lane>(&self, s: f64) -> Body<T> {
+    pub(super) fn body<T: Lane>(&self, s: f64) -> Body<T> {
         let v = |a: V| Vec3::new(a[0], a[1], a[2]).map(T::from_f64);
         let p = |a: V| Point3::new(a[0], a[1], a[2]).map(T::from_f64);
         match self {
@@ -233,7 +233,7 @@ impl Part {
             ([0.0, 0.0, -1.0], 0.0),
         ]
     }
-    fn off(&self, planes: &[Flat; 6], p: V) -> (f64, f64) {
+    pub(super) fn off(&self, planes: &[Flat; 6], p: V) -> (f64, f64) {
         let mut near = f64::INFINITY;
         let mut inside = f64::NEG_INFINITY;
         for (n, d) in planes {

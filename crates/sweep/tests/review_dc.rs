@@ -8,3 +8,4 @@ mod draft_fuzz;
 mod draft_rims_that_slide;
 mod draft_plane_walls;
 mod review_draft_curved_probes;
+mod review_dc3;

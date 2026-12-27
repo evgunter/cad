@@ -282,6 +282,7 @@ pub mod instance;
 pub(crate) mod iso;
 pub mod joint;
 pub(crate) mod kept_reading;
+pub(crate) mod keys_back;
 mod lean;
 mod least_draft;
 pub(crate) mod line_runs;
@@ -892,8 +893,9 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
-        barrel_solid_windowed, barrel_volume, straight_barrel,
+        barrel, barrel_section, barrel_solid, barrel_solid_one_face,
+        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, straight_barrel,
+        weighted,
     };
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
@@ -1972,14 +1974,14 @@ pub use boolean::{
     DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin,
     EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions,
     GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JOIN_LEVER, JOIN_SUBJECT,
-    JoinReading, JoinRefusal, JoinUndecided, JudgedRow, JunctionEndGap, KilledSplits, LeverArm,
-    LineUnread, LineWedgeFault, LostParts, LostRegion, LostRegions, LostStretch, MemberFace,
-    NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
-    NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandEdge, OperandKeys,
-    OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
-    PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
-    RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt, SectorRead,
-    SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
+    JoinReading, JoinRefusal, JoinUndecided, JoinedPieces, JudgedRow, JunctionEndGap, KilledSplits,
+    LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion, LostRegions, LostStretch,
+    MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal,
+    NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandEdge,
+    OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
+    PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts,
+    RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt,
+    SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
     ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread,
     UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
@@ -2012,9 +2014,9 @@ pub use solid_contain::{
 #[cfg(feature = "sweep-testing")]
 pub use boolean::{
     CarriedMinted, PlantedDegradation, SharedClass, StagePoints, arm_carried_minted,
-    arm_output_stage_points, forget_branches, swap_split_roles, sweep_records, sweep_split,
-    sweep_traces, sweep_traces_with_pad, take_carried_minted, take_output_stage_points,
-    take_shared_points,
+    arm_output_stage_points, forget_branches, join_segments_in_order, swap_split_roles,
+    sweep_records, sweep_split, sweep_traces, sweep_traces_with_pad, take_carried_minted,
+    take_output_stage_points, take_shared_points,
 };
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
@@ -2296,15 +2298,42 @@ mod stand_rows;
 /// A review's hooks: they never merge.
 #[allow(missing_docs, clippy::all, clippy::disallowed_methods)]
 pub mod review_hooks {
-    pub fn mutant(name: &str) -> bool {
-        static WHICH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        WHICH.get_or_init(|| std::env::var("REVIEW_MUT").unwrap_or_default()) == name
-    }
-    pub fn trace(line: &str) {
-        use std::io::Write as _;
+    use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+    /// Turned back; and placed a corner; the ordinary re-seat.
+    pub static HITS: [AtomicUsize; 3] = [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
+    pub static AS_MAIN: AtomicBool = AtomicBool::new(false);
+    pub fn hit(i: usize) {
+        HITS[i].fetch_add(1, Relaxed);
         if let Ok(path) = std::env::var("REVIEW_TRACE") {
+            use std::io::Write as _;
             let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
-            f.write_all(format!("{line}\n").as_bytes()).unwrap();
+            let who = std::thread::current().name().unwrap_or("?").to_string();
+            f.write_all(format!("{i} {who}\n").as_bytes()).unwrap();
         }
+    }
+    pub fn as_main() -> bool {
+        AS_MAIN.load(Relaxed) || std::env::var("REVIEW_MUT").is_ok_and(|m| m == "as-main")
+    }
+    pub fn kept_root<T: geom_brep::ScalarLanes>(
+        planes: [&geom::Surface<T>; 2],
+        carrier: &geom::Curve3<T>,
+        seed: (T, T),
+        span: (T, T),
+        band: geom_core::Band,
+    ) -> Result<T, String> {
+        match crate::offset_derive::kept_root(planes, carrier, seed, span, band) {
+            Ok(Ok(t)) => Ok(t),
+            Ok(Err(e)) => Err(format!("{e:?}")),
+            Err(e) => Err(format!("{e:?}")),
+        }
+    }
+    pub fn centre_moved<T: geom_core::Decide>(
+        old: (&geom::Curve3<T>, (T, T)),
+        new: &geom::Curve3<T>,
+    ) -> geom_core::Vec3<T> {
+        crate::offset_derive::centre_moved(old, new)
+    }
+    pub fn carried(old: (&geom::Curve3<f64>, (f64, f64)), new: (&geom::Curve3<f64>, (f64, f64))) -> geom_core::Vec3<f64> {
+        crate::offset_derive::carried_alike(old, new, false)
     }
 }

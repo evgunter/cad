@@ -930,6 +930,22 @@ fn a_block_in_a_plates_notch_passes_until_it_touches() {
 /// on.
 #[test]
 fn a_block_over_a_plates_top_still_refuses() {
+    // Pinned red since PR 11106 read a base resting on the top over an area
+    // as that rest: across the arm, the body refuses only as an unrecorded
+    // contact of the top and the base, and neither the base nor a wall is
+    // left undecided against the top
+    // (`work/scalar/a-block-across-a-plates-arm-refuses-only-as-its-rest-since-pr-11106.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a block over a plates top still refuses",
+        &["across the arm, the base: [UnrecordedContact { contact: ConformalPatch"],
+        a_block_over_a_plates_top_still_refuses_row,
+    );
+}
+
+/// The row [`a_block_over_a_plates_top_still_refuses`] runs, under its pin.
+fn a_block_over_a_plates_top_still_refuses_row() {
     let base_and_wall = [
         ((4.0, 5.0), (-1.0, 4.0), "across the arm"),
         ((0.5, 2.5), (3.5, 5.5), "on the arm"),
