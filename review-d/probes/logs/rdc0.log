@@ -1,0 +1,21 @@
+
+running 10 tests
+test a_ball_and_a_ring_cross_a_leaned_post::a_ball_combines_with_a_leaned_bore has been running for over 60 seconds
+test a_ball_and_a_ring_cross_a_leaned_post::a_ball_combines_with_a_leaned_post has been running for over 60 seconds
+test a_ball_and_a_ring_cross_a_leaned_post::a_frustum_combines_with_a_leaned_bore has been running for over 60 seconds
+test a_ball_and_a_ring_cross_a_leaned_post::a_frustum_combines_with_a_leaned_post has been running for over 60 seconds
+test a_ball_and_a_ring_cross_a_leaned_post::a_ball_combines_with_a_leaned_bore ... ok
+test a_ball_and_a_ring_cross_a_leaned_post::a_ball_combines_with_a_leaned_post ... ok
+test a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_bore has been running for over 60 seconds
+test a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_post has been running for over 60 seconds
+test a_ball_and_a_ring_cross_a_leaned_post::a_frustum_combines_with_a_leaned_post ... ok
+test two_walls_leaned_one_way_combine::a_leaned_obround_and_a_post_along_it_combine ... ok
+test a_ball_and_a_ring_cross_a_leaned_post::a_frustum_combines_with_a_leaned_bore ... ok
+test two_walls_leaned_one_way_combine::two_leaned_posts_combine ... ok
+test two_walls_leaned_one_way_combine::two_leaned_posts_combine_at_the_enclosure_scalar ... ok
+test two_walls_leaned_one_way_combine::two_leaned_posts_that_touch_combine_right_or_refuse ... ok
+test a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_bore ... ok
+test a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_post ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 58 filtered out; finished in 1458.42s
+

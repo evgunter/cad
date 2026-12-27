@@ -1,0 +1,80 @@
+== 0
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 48.89s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 32.20s
+== 1
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 50.77s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 28.74s
+== 2
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 58.61s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 28.76s
+== 3
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 64.04s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 44.38s
+== 4
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 63.73s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 36.36s
+== 5
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 61.52s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 48.29s
+== 6
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 58.43s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 38.50s
+== 7
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 48.31s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 36.12s
+== 20
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 58.33s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 41.66s
+== 21
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 59.48s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 42.78s
+== 22
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 69.16s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 48.99s
+== 23
+an_elliptic_cylinder_meets_a_cone::a_cone_that_grazes_an_elliptic_wall_names_the_point ... FAILED
+result: FAILED. 54 passed; 1 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 65.24s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 37.62s
+== 24
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 60.87s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 63.31s
+== 25
+an_elliptic_cylinder_meets_a_cone::a_cone_that_grazes_an_elliptic_wall_names_the_point ... FAILED
+result: FAILED. 54 passed; 1 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 54.28s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 45.48s
+== 26
+an_elliptic_cylinder_meets_a_cone::a_cone_that_grazes_an_elliptic_wall_names_the_point ... FAILED
+result: FAILED. 54 passed; 1 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 56.32s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 43.98s
+== 27
+an_elliptic_cylinder_meets_a_cone::a_cone_that_grazes_an_elliptic_wall_names_the_point ... FAILED
+an_elliptic_cylinder_meets_a_cone::a_cone_across_an_elliptic_wall_is_carried_whole ... FAILED
+result: FAILED. 53 passed; 2 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 51.62s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 40.76s
+== 28
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 79.66s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 66.73s
+== 29
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 67.72s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 50.67s
+== 40
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 86.27s
+pair_section::ruling::tests::the_coverage_reads_a_spheres_meetings ... FAILED
+pair_section::ruling::tests::the_coverage_reads_a_cones_rulings ... FAILED
+pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom ... FAILED
+pair_section::wiring::a_thin_drill_through_a_wide_wall_is_covered_on_the_drill ... FAILED
+pair_section::wiring::the_ruling_coverage_keeps_its_headroom ... FAILED
+result: FAILED. 42 passed; 5 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 32.10s
+== 41
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 53.67s
+pair_section::ruling::tests::the_coverage_reads_a_spheres_meetings ... FAILED
+pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom ... FAILED
+result: FAILED. 45 passed; 2 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 36.96s
+== 42
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 82.01s
+pair_section::wiring::a_thin_drill_through_a_wide_wall_is_covered_on_the_drill ... FAILED
+result: FAILED. 46 passed; 1 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 92.22s
+== 43
+result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 1501 filtered out; finished in 93.73s
+result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3599 filtered out; finished in 72.59s
+DONE

@@ -1,0 +1,70 @@
+
+running 1 test
+done meet 0 0s
+done union 0 0s
+done cut 0 0s
+done rcut 0 0s
+REFUSED meet 1 b ratio 1.5 Ball(Point3 { x: -0.10344799678336213, y: -0.014159468021611782, z: 0.2193437236648769 }, 1.0) 3s: the Boolean cannot build the section where the first operand's elliptic cylinder face meets the second operand's sphere face: ssi: whether the fitted carrier passes limb 3 (uniqueness tube) is undecided: enclosure [-1.2550785799821569e-3, 1.2724659079927645e-3] cannot be classified against the ambig
+REFUSED union 1 b ratio 1.5 Ball(Point3 { x: -0.10344799678336213, y: -0.014159468021611782, z: 0.2193437236648769 }, 1.0) 3s: the Boolean cannot build the section where the first operand's elliptic cylinder face meets the second operand's sphere face: ssi: whether the fitted carrier passes limb 3 (uniqueness tube) is undecided: enclosure [-1.2550785799821569e-3, 1.2724659079927645e-3] cannot be classified against the ambig
+REFUSED cut 1 b ratio 1.5 Ball(Point3 { x: -0.10344799678336213, y: -0.014159468021611782, z: 0.2193437236648769 }, 1.0) 3s: the Boolean cannot build the section where the first operand's elliptic cylinder face meets the second operand's sphere face: ssi: whether the fitted carrier passes limb 3 (uniqueness tube) is undecided: enclosure [-1.2550785799821569e-3, 1.2724659079927645e-3] cannot be classified against the ambig
+REFUSED rcut 1 b ratio 1.5 Ball(Point3 { x: -0.10344799678336213, y: -0.014159468021611782, z: 0.2193437236648769 }, 1.0) 3s: the Boolean cannot build the section where the first operand's sphere face meets the second operand's elliptic cylinder face: ssi: whether the fitted carrier passes limb 3 (uniqueness tube) is undecided: enclosure [-1.2137301551219944e-4, 1.048115531200646e-4] cannot be classified against the ambigu
+done meet 2 15s
+done union 2 14s
+done cut 2 13s
+test tools has been running for over 60 seconds
+done rcut 2 14s
+done meet 3 0s
+done union 3 0s
+done cut 3 0s
+done rcut 3 0s
+done meet 4 3s
+done union 4 3s
+done cut 4 1s
+done rcut 4 1s
+REFUSED meet 5 b ratio 1.05 Ball(Point3 { x: -0.6088354896959812, y: -0.08206242575354153, z: 0.13645745446298568 }, 0.6) 0s: the solids' boundaries do not cross, and the Boolean cannot be sure whether one lies inside the other (the sphere's section circle runs near the plane face's boundary — whole-circle membership cannot be certified from the enclosures, and no crossing layer saw an event). move them so their boundaries
+REFUSED union 5 b ratio 1.05 Ball(Point3 { x: -0.6088354896959812, y: -0.08206242575354153, z: 0.13645745446298568 }, 0.6) 0s: the solids' boundaries do not cross, and the Boolean cannot be sure whether one lies inside the other (the sphere's section circle runs near the plane face's boundary — whole-circle membership cannot be certified from the enclosures, and no crossing layer saw an event). move them so their boundaries
+REFUSED cut 5 b ratio 1.05 Ball(Point3 { x: -0.6088354896959812, y: -0.08206242575354153, z: 0.13645745446298568 }, 0.6) 0s: the solids' boundaries do not cross, and the Boolean cannot be sure whether one lies inside the other (the sphere's section circle runs near the plane face's boundary — whole-circle membership cannot be certified from the enclosures, and no crossing layer saw an event). move them so their boundaries
+REFUSED rcut 5 b ratio 1.05 Ball(Point3 { x: -0.6088354896959812, y: -0.08206242575354153, z: 0.13645745446298568 }, 0.6) 0s: the solids' boundaries do not cross, and the Boolean cannot be sure whether one lies inside the other (the sphere's section circle runs near the plane face's boundary — whole-circle membership cannot be certified from the enclosures, and no crossing layer saw an event). move them so their boundaries
+done meet 6 0s
+done union 6 0s
+done cut 6 0s
+done rcut 6 0s
+done meet 7 0s
+done union 7 0s
+done cut 7 0s
+done rcut 7 0s
+done meet 8 0s
+done union 8 0s
+done cut 8 0s
+done rcut 8 0s
+done meet 9 0s
+done union 9 0s
+done cut 9 0s
+done rcut 9 0s
+done meet 10 0s
+done union 10 0s
+done cut 10 0s
+done rcut 10 0s
+REFUSED meet 11 b ratio 6 Ball(Point3 { x: 0.32561051944494757, y: 0.5024844507917032, z: -0.21387240672319105 }, 0.15) 0s: the Boolean cannot yet work out where one solid's elliptic cylinder face meets a face of the other solid: that pairing of faces is not supported yet. Recourse: reshape the parts so every meeting is a plane against a plane, cylinder, elliptic cylinder, sphere, cone, or torus whose axis it holds or is
+REFUSED union 11 b ratio 6 Ball(Point3 { x: 0.32561051944494757, y: 0.5024844507917032, z: -0.21387240672319105 }, 0.15) 0s: the Boolean cannot yet work out where one solid's elliptic cylinder face meets a face of the other solid: that pairing of faces is not supported yet. Recourse: reshape the parts so every meeting is a plane against a plane, cylinder, elliptic cylinder, sphere, cone, or torus whose axis it holds or is
+REFUSED cut 11 b ratio 6 Ball(Point3 { x: 0.32561051944494757, y: 0.5024844507917032, z: -0.21387240672319105 }, 0.15) 0s: the Boolean cannot yet work out where one solid's elliptic cylinder face meets a face of the other solid: that pairing of faces is not supported yet. Recourse: reshape the parts so every meeting is a plane against a plane, cylinder, elliptic cylinder, sphere, cone, or torus whose axis it holds or is
+REFUSED rcut 11 b ratio 6 Ball(Point3 { x: 0.32561051944494757, y: 0.5024844507917032, z: -0.21387240672319105 }, 0.15) 0s: the Boolean cannot yet work out where one solid's elliptic cylinder face meets a face of the other solid: that pairing of faces is not supported yet. Recourse: reshape the parts so every meeting is a plane against a plane, cylinder, elliptic cylinder, sphere, cone, or torus whose axis it holds or is
+done meet 12 47s
+done union 12 51s
+done cut 12 37s
+done rcut 12 30s
+REFUSED meet 13 b ratio 6 Ball(Point3 { x: -0.05733365084977762, y: 0.35429948910453146, z: -0.02365892049765969 }, 0.6) 96s: the first operand's elliptic cylinder face may meet the second operand's sphere face along a closed curve that crosses no edge of either solid, and the Boolean intersection cannot yet see such a meeting, so it refuses rather than guess. Recourse: move the parts so every place they meet crosses an ed
+REFUSED union 13 b ratio 6 Ball(Point3 { x: -0.05733365084977762, y: 0.35429948910453146, z: -0.02365892049765969 }, 0.6) 97s: the first operand's elliptic cylinder face may meet the second operand's sphere face along a closed curve that crosses no edge of either solid, and the Boolean union cannot yet see such a meeting, so it refuses rather than guess. Recourse: move the parts so every place they meet crosses an edge of o
+REFUSED cut 13 b ratio 6 Ball(Point3 { x: -0.05733365084977762, y: 0.35429948910453146, z: -0.02365892049765969 }, 0.6) 80s: the first operand's elliptic cylinder face may meet the second operand's sphere face along a closed curve that crosses no edge of either solid, and the Boolean subtraction cannot yet see such a meeting, so it refuses rather than guess. Recourse: move the parts so every place they meet crosses an edg
+REFUSED rcut 13 b ratio 6 Ball(Point3 { x: -0.05733365084977762, y: 0.35429948910453146, z: -0.02365892049765969 }, 0.6) 80s: the first operand's sphere face may meet the second operand's elliptic cylinder face along a closed curve that crosses no edge of either solid, and the Boolean subtraction cannot yet see such a meeting, so it refuses rather than guess. Recourse: move the parts so every place they meet crosses an edg
+done meet 14 0s
+done union 14 0s
+done cut 14 0s
+done rcut 14 0s
+done meet 15 0s
+done union 15 0s
+done cut 15 0s
+done rcut 15 0s
+done meet 16 188s
+done union 16 190s
+done cut 16 179s

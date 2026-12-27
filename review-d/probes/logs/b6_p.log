@@ -1,0 +1,200 @@
+
+running 1 test
+done meet 0 0s
+done union 0 0s
+done rcut 0 0s
+done meet 1 0s
+done union 1 0s
+done rcut 1 0s
+done meet 2 0s
+done union 2 0s
+done meet 3 0s
+done union 3 0s
+done rcut 3 0s
+done meet 4 0s
+WRONG meet 4 p ratio 1.05 Post(Rod { o: Point3 { x: -0.9062710600555619, y: -0.6406691159160962, z: 0.6190278518553297 }, x: Vec3 { x: 0.6454372006784409, y: 0.41055660038305636, z: 0.644091684360453 }, y: Vec3 { x: 0.7396917329802926, y: -0.1257256722626851, z: -0.6610969637615256 }, v: Vec3 { x: -0.13766813601126343, y: 0.9258143323894756, z: -0.08512037243429615 }, r: 1.0545702270701767 }): got 0.9683240177072828 want 0.9682771164802252 d 4.690122705763855e-5 pad 0e0 own 8.006370867286172e-6
+done union 4 0s
+WRONG union 4 p ratio 1.05 Post(Rod { o: Point3 { x: -0.9062710600555619, y: -0.6406691159160962, z: 0.6190278518553297 }, x: Vec3 { x: 0.6454372006784409, y: 0.41055660038305636, z: 0.644091684360453 }, y: Vec3 { x: 0.7396917329802926, y: -0.1257256722626851, z: -0.6610969637615256 }, v: Vec3 { x: -0.13766813601126343, y: 0.9258143323894756, z: -0.08512037243429615 }, r: 1.0545702270701767 }): got 7.783089637230127 want 7.78313653845718 d 4.690122705319766e-5 pad 0e0 own 8.006370867286172e-6
+done rcut 4 0s
+WRONG rcut 4 p ratio 1.05 Post(Rod { o: Point3 { x: -0.9062710600555619, y: -0.6406691159160962, z: 0.6190278518553297 }, x: Vec3 { x: 0.6454372006784409, y: 0.41055660038305636, z: 0.644091684360453 }, y: Vec3 { x: 0.7396917329802926, y: -0.1257256722626851, z: -0.6610969637615256 }, v: Vec3 { x: -0.13766813601126343, y: 0.9258143323894756, z: -0.08512037243429615 }, r: 1.0545702270701767 }): got 2.1590017126388497 want 2.159048613865906 d 4.690122705630628e-5 pad 0e0 own 8.006370867286172e-6
+done meet 5 0s
+done union 5 0s
+done meet 6 0s
+done union 6 0s
+done rcut 6 0s
+INVALID rcut 6 p ratio 6 Post(Rod { o: Point3 { x: 0.22803518940029793, y: -0.40434072922996506, z: 2.022854405566148 }, x: Vec3 { x: 0.6364142385799143, y: 0.7670218498886816, z: 0.08157449801312114 }, y: Vec3 { x: 0.7634819881163118, y: -0.6113279123980602, z: -0.2082629043900841 }, v: Vec3 { x: -0.3473477180159068, y: 0.615899809008743, z: -3.0812519045839295 }, r: 0.20121668361847495 }) [CensusUndecidable { a: Face(FaceKey(15v3)), b: Face(FaceKey(3v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts until their bounding boxes no longer overlap", fault: None, reason: MayOverlap }, CensusUndecidable { a: Solid(SolidKey(1v1))
+done meet 7 1s
+done union 7 1s
+done rcut 7 0s
+done meet 8 0s
+done union 8 0s
+done rcut 8 0s
+done meet 9 0s
+done union 9 0s
+done rcut 9 0s
+done meet 10 0s
+done union 10 0s
+done rcut 10 0s
+done meet 11 0s
+done union 11 0s
+done rcut 11 0s
+done meet 12 0s
+done union 12 0s
+done rcut 12 0s
+done meet 13 0s
+done union 13 0s
+done rcut 13 0s
+done meet 14 0s
+done union 14 1s
+done rcut 14 1s
+done meet 15 0s
+done union 15 0s
+done rcut 15 0s
+done meet 16 0s
+done union 16 0s
+done rcut 16 0s
+done meet 17 0s
+done union 17 0s
+done rcut 17 0s
+done meet 18 0s
+WRONG meet 18 p ratio 1.05 Post(Rod { o: Point3 { x: 0.30192408310249247, y: -0.2827335903898701, z: -0.6547196251778582 }, x: Vec3 { x: 0.9100720471731426, y: 0.012550741790170114, z: 0.4142600002831577 }, y: Vec3 { x: 0.14062842945887863, y: 0.9308906539323051, z: -0.33714423508257507 }, v: Vec3 { x: -0.39408087312719825, y: 0.36903283440759693, z: 0.8545607852554652 }, r: 0.9069902228386353 }): got 2.609705688752511 want 2.6096797075124196 d 2.598124009134395e-5 pad 8.103414872451253e-7 own 2.7618794704586946e-6
+done union 18 0s
+WRONG union 18 p ratio 1.05 Post(Rod { o: Point3 { x: 0.30192408310249247, y: -0.2827335903898701, z: -0.6547196251778582 }, x: Vec3 { x: 0.9100720471731426, y: 0.012550741790170114, z: 0.4142600002831577 }, y: Vec3 { x: 0.14062842945887863, y: 0.9308906539323051, z: -0.33714423508257507 }, v: Vec3 { x: -0.39408087312719825, y: 0.36903283440759693, z: 0.8545607852554652 }, r: 0.9069902228386353 }): got 6.05137089886671 want 6.051396880106804 d 2.5981240093564395e-5 pad 8.102831199526448e-7 own 2.7618794704586946e-6
+done rcut 18 0s
+WRONG rcut 18 p ratio 1.05 Post(Rod { o: Point3 { x: 0.30192408310249247, y: -0.2827335903898701, z: -0.6547196251778582 }, x: Vec3 { x: 0.9100720471731426, y: 0.012550741790170114, z: 0.4142600002831577 }, y: Vec3 { x: 0.14062842945887863, y: 0.9308906539323051, z: -0.33714423508257507 }, v: Vec3 { x: -0.39408087312719825, y: 0.36903283440759693, z: 0.8545607852554652 }, r: 0.9069902228386353 }): got 0.0026321525398875878 want 0.0026581337799784777 d 2.5981240090889885e-5 pad 8.102831199584271e-7 own 2.7618794704586946e-6
+done meet 19 0s
+done union 19 0s
+done rcut 19 0s
+done meet 20 0s
+done union 20 0s
+done rcut 20 0s
+done meet 21 0s
+done union 21 0s
+done rcut 21 0s
+done meet 22 0s
+done union 22 0s
+done rcut 22 0s
+done meet 23 0s
+done union 23 0s
+done rcut 23 0s
+done meet 24 0s
+done union 24 0s
+done rcut 24 0s
+done meet 25 0s
+done union 25 0s
+done rcut 25 0s
+done meet 26 0s
+done union 26 0s
+done rcut 26 0s
+done meet 27 0s
+done union 27 0s
+done rcut 27 0s
+done meet 28 0s
+done union 28 0s
+done rcut 28 0s
+done meet 29 0s
+done union 29 0s
+done rcut 29 0s
+INVALID rcut 29 p ratio 6 Post(Rod { o: Point3 { x: -0.31128818528928265, y: 0.5088282297299415, z: -0.08177431030148578 }, x: Vec3 { x: 0.4288776229080339, y: 0.8459347181640163, z: 0.3169517899831464 }, y: Vec3 { x: 0.5189419303525407, y: -0.5178987001021865, z: 0.6800589749091209 }, v: Vec3 { x: 0.8140777105435821, y: -1.3306824347784072, z: 0.21385534837966744 }, r: 0.5171945347009215 }) [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(13v7)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts until their bounding boxes no longer overlap", fault: None, reason: MayOverlap }, CensusUndecidable { a: Face(FaceKey(2v1)), 
+done meet 30 0s
+done union 30 0s
+done rcut 30 0s
+done meet 31 0s
+done union 31 0s
+done rcut 31 0s
+done meet 32 0s
+done union 32 0s
+done rcut 32 0s
+done meet 33 0s
+done union 33 0s
+done rcut 33 0s
+done meet 34 0s
+done union 34 0s
+done rcut 34 0s
+done meet 35 0s
+done union 35 0s
+done rcut 35 0s
+done meet 36 0s
+done union 36 0s
+done rcut 36 0s
+REFUSED meet 37 p ratio 1.5 Post(Rod { o: Point3 { x: -0.40845069434520265, y: 0.49516727473050437, z: 1.0708382034312645 }, x: Vec3 { x: -0.8296401995255166, y: 0.5497443241857191, z: 0.09735665029595143 }, y: Vec3 { x: -0.10414430385746956, y: 0.0189313458061846, z: -0.9943820031155077 }, v: Vec3 { x: -1.4963640715500595, y: -0.9933470910533462, z: -1.5590214088378662 }, r: 0.5601277821793123 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 2.898906647127874e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED union 37 p ratio 1.5 Post(Rod { o: Point3 { x: -0.40845069434520265, y: 0.49516727473050437, z: 1.0708382034312645 }, x: Vec3 { x: -0.8296401995255166, y: 0.5497443241857191, z: 0.09735665029595143 }, y: Vec3 { x: -0.10414430385746956, y: 0.0189313458061846, z: -0.9943820031155077 }, v: Vec3 { x: -1.4963640715500595, y: -0.9933470910533462, z: -1.5590214088378662 }, r: 0.5601277821793123 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 2.898906647127874e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED rcut 37 p ratio 1.5 Post(Rod { o: Point3 { x: -0.40845069434520265, y: 0.49516727473050437, z: 1.0708382034312645 }, x: Vec3 { x: -0.8296401995255166, y: 0.5497443241857191, z: 0.09735665029595143 }, y: Vec3 { x: -0.10414430385746956, y: 0.0189313458061846, z: -0.9943820031155077 }, v: Vec3 { x: -1.4963640715500595, y: -0.9933470910533462, z: -1.5590214088378662 }, r: 0.5601277821793123 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 6.7849090958872345e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+done meet 38 0s
+done union 38 0s
+done rcut 38 0s
+done meet 39 0s
+done union 39 0s
+done rcut 39 0s
+done meet 40 0s
+done union 40 0s
+done rcut 40 0s
+done meet 41 0s
+done union 41 0s
+done rcut 41 0s
+done meet 42 0s
+done union 42 0s
+done rcut 42 0s
+done meet 43 0s
+done union 43 0s
+done meet 44 0s
+done union 44 0s
+done rcut 44 0s
+done meet 45 0s
+done union 45 0s
+done rcut 45 0s
+REFUSED meet 46 p ratio 3 Post(Rod { o: Point3 { x: 0.8213544311954872, y: -0.7766804397664051, z: -0.010995949360735835 }, x: Vec3 { x: -0.544264867409238, y: 0.7491999043406791, z: 0.37745894801941315 }, y: Vec3 { x: -0.6279438407835543, y: -0.06546755843980312, z: -0.7755001815692433 }, v: Vec3 { x: -2.379065192281749, y: 0.8021459142227341, z: 0.4448686917261914 }, r: 0.9332871553002147 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 2.9830489214052277e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED union 46 p ratio 3 Post(Rod { o: Point3 { x: 0.8213544311954872, y: -0.7766804397664051, z: -0.010995949360735835 }, x: Vec3 { x: -0.544264867409238, y: 0.7491999043406791, z: 0.37745894801941315 }, y: Vec3 { x: -0.6279438407835543, y: -0.06546755843980312, z: -0.7755001815692433 }, v: Vec3 { x: -2.379065192281749, y: 0.8021459142227341, z: 0.4448686917261914 }, r: 0.9332871553002147 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 2.9830489214052277e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED rcut 46 p ratio 3 Post(Rod { o: Point3 { x: 0.8213544311954872, y: -0.7766804397664051, z: -0.010995949360735835 }, x: Vec3 { x: -0.544264867409238, y: 0.7491999043406791, z: 0.37745894801941315 }, y: Vec3 { x: -0.6279438407835543, y: -0.06546755843980312, z: -0.7755001815692433 }, v: Vec3 { x: -2.379065192281749, y: 0.8021459142227341, z: 0.4448686917261914 }, r: 0.9332871553002147 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 2.9830489214052277e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+done meet 47 0s
+done union 47 0s
+done rcut 47 0s
+REFUSED meet 48 p ratio 6 Post(Rod { o: Point3 { x: 0.41134717930390663, y: 0.3868885847846765, z: 1.7382466403511876 }, x: Vec3 { x: 0.3670481287836754, y: 0.9160352140485597, z: -0.16172556315997802 }, y: Vec3 { x: 0.8776729504040438, y: -0.28344827763434544, z: 0.38645473995693763 }, v: Vec3 { x: 1.0701476743533938, y: -0.9854996874521303, z: -3.153222692704057 }, r: 0.5032487324297601 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 1.1859656625407337e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED union 48 p ratio 6 Post(Rod { o: Point3 { x: 0.41134717930390663, y: 0.3868885847846765, z: 1.7382466403511876 }, x: Vec3 { x: 0.3670481287836754, y: 0.9160352140485597, z: -0.16172556315997802 }, y: Vec3 { x: 0.8776729504040438, y: -0.28344827763434544, z: 0.38645473995693763 }, v: Vec3 { x: 1.0701476743533938, y: -0.9854996874521303, z: -3.153222692704057 }, r: 0.5032487324297601 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 1.1859656625407337e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED rcut 48 p ratio 6 Post(Rod { o: Point3 { x: 0.41134717930390663, y: 0.3868885847846765, z: 1.7382466403511876 }, x: Vec3 { x: 0.3670481287836754, y: 0.9160352140485597, z: -0.16172556315997802 }, y: Vec3 { x: 0.8776729504040438, y: -0.28344827763434544, z: 0.38645473995693763 }, v: Vec3 { x: 1.0701476743533938, y: -0.9854996874521303, z: -3.153222692704057 }, r: 0.5032487324297601 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 1.1859656625407337e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+done meet 49 0s
+done union 49 0s
+done rcut 49 0s
+done meet 50 0s
+done union 50 0s
+done rcut 50 0s
+done meet 51 0s
+done union 51 0s
+done rcut 51 0s
+done meet 52 0s
+done union 52 0s
+done rcut 52 0s
+REFUSED meet 53 p ratio 3 Post(Rod { o: Point3 { x: -0.21835144225348435, y: 0.3797976229126785, z: -0.8416563845672071 }, x: Vec3 { x: -0.18469398577908983, y: -0.9499131651012895, z: -0.2520974224070599 }, y: Vec3 { x: 0.9781560206191702, y: -0.20256799130164307, z: 0.04665842074574393 }, v: Vec3 { x: -1.2447786334479114, y: -0.622158820211018, z: 1.4677491661686468 }, r: 0.6594735026523468 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 3.5745073547449346e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED union 53 p ratio 3 Post(Rod { o: Point3 { x: -0.21835144225348435, y: 0.3797976229126785, z: -0.8416563845672071 }, x: Vec3 { x: -0.18469398577908983, y: -0.9499131651012895, z: -0.2520974224070599 }, y: Vec3 { x: 0.9781560206191702, y: -0.20256799130164307, z: 0.04665842074574393 }, v: Vec3 { x: -1.2447786334479114, y: -0.622158820211018, z: 1.4677491661686468 }, r: 0.6594735026523468 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 3.5745073547449346e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED rcut 53 p ratio 3 Post(Rod { o: Point3 { x: -0.21835144225348435, y: 0.3797976229126785, z: -0.8416563845672071 }, x: Vec3 { x: -0.18469398577908983, y: -0.9499131651012895, z: -0.2520974224070599 }, y: Vec3 { x: 0.9781560206191702, y: -0.20256799130164307, z: 0.04665842074574393 }, v: Vec3 { x: -1.2447786334479114, y: -0.622158820211018, z: 1.4677491661686468 }, r: 0.6594735026523468 }) 0s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 3.5745073547449346e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+done meet 54 0s
+done union 54 0s
+done rcut 54 0s
+done meet 55 0s
+done union 55 0s
+done rcut 55 0s
+done meet 56 0s
+done union 56 0s
+done rcut 56 0s
+done meet 57 0s
+done union 57 0s
+done rcut 57 0s
+done meet 58 0s
+done union 58 0s
+done rcut 58 0s
+done meet 59 0s
+done union 59 0s
+done rcut 59 0s
+      2 p INVALID
+      6 p WRONG VOLUME
+      3 p empty ok
+    159 p ok
+      3 p refused whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 1.1859656625407337e-6 lies inside
+      2 p refused whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 2.898906647127874e-6 lies inside 
+      3 p refused whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 2.9830489214052277e-6 lies inside
+      3 p refused whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 3.5745073547449346e-6 lies inside
+      1 p refused whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 6.7849090958872345e-6 lies inside
+test tools ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.79s
+

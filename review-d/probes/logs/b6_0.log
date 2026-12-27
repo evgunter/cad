@@ -1,0 +1,56 @@
+
+running 1 test
+REFUSED meet 0 f ratio 1.5 Frustum { o: Point3 { x: -0.3951371864401931, y: -0.41942332287876927, z: -0.06341213282613485 }, a: Vec3 { x: -0.7272139659981204, y: 0.34237980523673894, z: -0.5949251353097608 }, z: [-1.15344458304558, 1.15344458304558], r: [0.7314511513267901, 1.0240316118575061] } 5s: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell
+REFUSED union 0 f ratio 1.5 Frustum { o: Point3 { x: -0.3951371864401931, y: -0.41942332287876927, z: -0.06341213282613485 }, a: Vec3 { x: -0.7272139659981204, y: 0.34237980523673894, z: -0.5949251353097608 }, z: [-1.15344458304558, 1.15344458304558], r: [0.7314511513267901, 1.0240316118575061] } 4s: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell
+REFUSED cut 0 f ratio 1.5 Frustum { o: Point3 { x: -0.3951371864401931, y: -0.41942332287876927, z: -0.06341213282613485 }, a: Vec3 { x: -0.7272139659981204, y: 0.34237980523673894, z: -0.5949251353097608 }, z: [-1.15344458304558, 1.15344458304558], r: [0.7314511513267901, 1.0240316118575061] } 3s: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell
+REFUSED rcut 0 f ratio 1.5 Frustum { o: Point3 { x: -0.3951371864401931, y: -0.41942332287876927, z: -0.06341213282613485 }, a: Vec3 { x: -0.7272139659981204, y: 0.34237980523673894, z: -0.5949251353097608 }, z: [-1.15344458304558, 1.15344458304558], r: [0.7314511513267901, 1.0240316118575061] } 2s: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell
+done meet 1 18s
+done union 1 25s
+test tools has been running for over 60 seconds
+done cut 1 32s
+done rcut 1 30s
+done meet 2 45s
+done union 2 38s
+done cut 2 41s
+done rcut 2 31s
+done meet 3 4s
+done union 3 6s
+done cut 3 8s
+done rcut 3 7s
+done meet 4 133s
+done union 4 116s
+done cut 4 152s
+done rcut 4 147s
+REFUSED meet 5 f ratio 3 Frustum { o: Point3 { x: -0.3998358841988579, y: -0.8622219806725503, z: 0.44504921100372535 }, a: Vec3 { x: -0.3531189991311855, y: 0.06414952409866267, z: -0.9333765644210835 }, z: [-0.7133790060729083, 0.7133790060729083], r: [0.7723219089798091, 1.0812506725717328] } 4s: a flat face of one part cuts a cone face of the other along a curve that never closes (a hyperbola), which the Boolean cannot yet cross with other edges. Recourse: tilt the parts so the flat face cuts the cone all the way round, or keep it clear of the cone face
+REFUSED union 5 f ratio 3 Frustum { o: Point3 { x: -0.3998358841988579, y: -0.8622219806725503, z: 0.44504921100372535 }, a: Vec3 { x: -0.3531189991311855, y: 0.06414952409866267, z: -0.9333765644210835 }, z: [-0.7133790060729083, 0.7133790060729083], r: [0.7723219089798091, 1.0812506725717328] } 4s: a flat face of one part cuts a cone face of the other along a curve that never closes (a hyperbola), which the Boolean cannot yet cross with other edges. Recourse: tilt the parts so the flat face cuts the cone all the way round, or keep it clear of the cone face
+REFUSED cut 5 f ratio 3 Frustum { o: Point3 { x: -0.3998358841988579, y: -0.8622219806725503, z: 0.44504921100372535 }, a: Vec3 { x: -0.3531189991311855, y: 0.06414952409866267, z: -0.9333765644210835 }, z: [-0.7133790060729083, 0.7133790060729083], r: [0.7723219089798091, 1.0812506725717328] } 4s: a flat face of one part cuts a cone face of the other along a curve that never closes (a hyperbola), which the Boolean cannot yet cross with other edges. Recourse: tilt the parts so the flat face cuts the cone all the way round, or keep it clear of the cone face
+REFUSED rcut 5 f ratio 3 Frustum { o: Point3 { x: -0.3998358841988579, y: -0.8622219806725503, z: 0.44504921100372535 }, a: Vec3 { x: -0.3531189991311855, y: 0.06414952409866267, z: -0.9333765644210835 }, z: [-0.7133790060729083, 0.7133790060729083], r: [0.7723219089798091, 1.0812506725717328] } 5s: a flat face of one part cuts a cone face of the other along a curve that never closes (a hyperbola), which the Boolean cannot yet cross with other edges. Recourse: tilt the parts so the flat face cuts the cone all the way round, or keep it clear of the cone face
+done meet 6 71s
+done union 6 64s
+done cut 6 57s
+done rcut 6 44s
+done meet 7 0s
+done union 7 0s
+done cut 7 0s
+done rcut 7 0s
+done meet 8 0s
+done union 8 0s
+done cut 8 0s
+done rcut 8 0s
+done meet 9 0s
+done union 9 0s
+done cut 9 0s
+done rcut 9 0s
+REFUSED meet 10 f ratio 6 Frustum { o: Point3 { x: -0.36342112091736656, y: -1.0191263474249972, z: -0.4564013578325618 }, a: Vec3 { x: -0.46604670288998107, y: 0.25200863693851383, z: -0.8481109111630212 }, z: [-0.522637001427867, 0.522637001427867], r: [0.7607586450435928, 0.22822759351307784] } 1s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 3.695991455210779e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED union 10 f ratio 6 Frustum { o: Point3 { x: -0.36342112091736656, y: -1.0191263474249972, z: -0.4564013578325618 }, a: Vec3 { x: -0.46604670288998107, y: 0.25200863693851383, z: -0.8481109111630212 }, z: [-0.522637001427867, 0.522637001427867], r: [0.7607586450435928, 0.22822759351307784] } 1s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 3.695991455210779e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED cut 10 f ratio 6 Frustum { o: Point3 { x: -0.36342112091736656, y: -1.0191263474249972, z: -0.4564013578325618 }, a: Vec3 { x: -0.46604670288998107, y: 0.25200863693851383, z: -0.8481109111630212 }, z: [-0.522637001427867, 0.522637001427867], r: [0.7607586450435928, 0.22822759351307784] } 1s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 3.695991455210779e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+REFUSED rcut 10 f ratio 6 Frustum { o: Point3 { x: -0.36342112091736656, y: -1.0191263474249972, z: -0.4564013578325618 }, a: Vec3 { x: -0.46604670288998107, y: 0.25200863693851383, z: -0.8481109111630212 }, z: [-0.522637001427867, 0.522637001427867], r: [0.7607586450435928, 0.22822759351307784] } 1s: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 3.695991455210779e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+done meet 11 0s
+done union 11 0s
+done cut 11 0s
+done rcut 11 0s
+done meet 12 0s
+done union 12 0s
+done cut 12 0s
+done rcut 12 0s
+done meet 13 1054s

@@ -1,0 +1,10 @@
+== 0 a_frustum_combines_with_a_leaned_post a_ball_combines_with_a_leaned_post: test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 99.57s
+
+real	1m39.581s
+user	2m39.133s
+sys	0m0.080s
+== 24 a_frustum_combines_with_a_leaned_post a_ball_combines_with_a_leaned_post: test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 103.52s
+== 21 a_ball_combines_with_a_leaned_post: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 71.82s
+== 20 a_frustum_combines_with_a_leaned_post: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 115.68s
+== 22 a_frustum_combines_with_a_leaned_post: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 67 filtered out; finished in 123.33s
+DONE
