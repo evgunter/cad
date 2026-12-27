@@ -81,9 +81,9 @@ fn cut(loops: Vec<LoopProgram<Formula>>, half: f64) -> ProfileDoc {
     r.doc
 }
 
-/// The L whose inner corner is filleted, its wall at `x = 1 + s`: the two
-/// straight runs that meet the fillet draw equal at `s = 0`.
-fn filleted() -> LoopProgram<Formula> {
+/// The L whose inner corner is filleted by `radius`, its wall at `x = wall`:
+/// the two straight runs that meet the fillet draw equal at `s = 0`.
+fn filleted(wall: C, radius: C) -> LoopProgram<Formula> {
     let to = |x: C, y: C| ProgramStep::LineTo(ProgramTarget::Point([at(x), at(y)]));
     let toward = |dx, dy| ProgramStep::Toward {
         dx: scl(dx),
@@ -94,15 +94,18 @@ fn filleted() -> LoopProgram<Formula> {
         to(k(2.0), k(0.0)),
         to(k(2.0), k(1.0)),
         toward(-1.0, 0.0),
-        ProgramStep::Fillet(len(0.2)),
+        ProgramStep::Fillet(at(radius)),
         toward(0.0, 1.0),
-        ProgramStep::FarEndTo([at(s(1.0)), at(k(2.0))]),
+        ProgramStep::FarEndTo([at(wall), at(k(2.0))]),
         to(k(0.0), k(2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])
 }
 
-/// Sketches with walls that draw equal or level where `s = 0`.
+/// Sketches with walls that draw equal or level where `s = 0`. Where a
+/// fillet's radius moves, the line and the arc that touch at a corner of the
+/// cut are left open over the box, and a line through that corner parts them:
+/// searched for piece by piece, that took gigabytes.
 fn level() -> Vec<(&'static str, Vec<LoopProgram<Formula>>)> {
     let ell = |x: f64, xs: bool, ys: bool| {
         walls([
@@ -128,6 +131,14 @@ fn level() -> Vec<(&'static str, Vec<LoopProgram<Formula>>)> {
         LoopProgram::polygon_expr(corners)
     };
     vec![
+        (
+            "an L with its inner corner round, by its wall",
+            vec![filleted(s(1.0), k(0.2))],
+        ),
+        (
+            "an L with its inner corner round, by the radius",
+            vec![filleted(k(1.0), s(0.2))],
+        ),
         ("an L by its wall", vec![ell(1.0, true, false)]),
         ("an L by its shelf", vec![ell(1.0, false, true)]),
         ("an L by both", vec![ell(1.0, true, true)]),
@@ -218,10 +229,9 @@ fn level() -> Vec<(&'static str, Vec<LoopProgram<Formula>>)> {
 /// `topo::GermJoinRead::Nearest`.
 #[test]
 fn a_cut_whose_seam_pairs_draw_equal_certifies_whole() {
-    let round = ("an L with its inner corner round", vec![filleted()]);
-    let all = core::iter::once((round, 1e-5)).chain(level().into_iter().map(|l| (l, 1e-3)));
+    let half = 1e-3;
     let mut open = Vec::new();
-    for ((name, loops), half) in all {
+    for (name, loops) in level() {
         let doc = cut(loops, half);
         let v = drive(
             &doc,
@@ -240,7 +250,7 @@ fn a_cut_whose_seam_pairs_draw_equal_certifies_whole() {
             .map(|l| format!("{:?}", l.reason).chars().take(300).collect())
             .collect();
         if (v.certified().len(), refused.len()) != (1, 0) {
-            open.push((name, half, v.receipt(), refused));
+            open.push((name, v.receipt(), refused));
         }
     }
     assert!(open.is_empty(), "not whole in one leaf: {open:#?}");
