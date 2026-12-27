@@ -496,9 +496,12 @@ the result. So:
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
   seam between two of its solids, with the tool's faces on either side
-  (`BooleanNaming::operand_edge`). *Not yet*: a point that the union made,
-  and an edge that it joined of an edge of the tool and a seam, are not
-  told, and a cut that keeps one refuses its names
+  (`BooleanNaming::operand_edge`). Where the union merged several faces of
+  the tool into one, a region of the cut under it is read against each, and
+  holds those that it meets (`Through::read_regions`). A reading in band is
+  refused, and never answered with all of them. *Not yet*: a point that the
+  union made, and an edge that it joined of an edge of the tool and a seam,
+  are not told, and a cut that keeps one refuses its names
   (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
   `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
 

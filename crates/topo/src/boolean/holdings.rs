@@ -39,6 +39,12 @@
 //! accumulation face holds lies under it, and under every piece of it.
 //! Which pieces a fold makes does, and so where an in-band reading can
 //! refuse.
+//!
+//! **A cut by a tool whose solids were united** states the pair door's reading
+//! in the tool's own faces (`Through::read_regions`, `super::material`). Where a
+//! face of the united tool holds one of them, a region holds that one; where it
+//! holds several, the region is read against each, as the n-ary door reads a
+//! fragment of an accumulation face.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -100,11 +106,13 @@ pub enum HeldRefusal {
         member_face: MemberFace,
     },
     /// The region an [`UncutFace`](super::UncutFace) row's dropped face
-    /// lost is no face the fold step cut, so where the dropped face held
+    /// lost is no face the step cut, so where the dropped face held
     /// several member faces, which of them that region held is not read:
-    /// the dropped face, in the accumulation's keys.
+    /// the dropped face, in the accumulation's keys. A cut by a tool whose
+    /// solids were united has the like, the dropped face in the tool's keys,
+    /// the first of those that it held.
     UncutRemainder {
-        /// The accumulation face.
+        /// The dropped face.
         face: FaceKey,
     },
 }
@@ -173,6 +181,17 @@ fn member_faces(held: BTreeSet<FaceSource>) -> BTreeSet<MemberFace> {
 }
 
 impl HeldRefusal {
+    /// **The reading in band that left this unread**, where one did: a margin
+    /// that the tolerance cannot decide, whose text ends in its own way out.
+    /// `None` for every other reason.
+    #[must_use]
+    pub fn in_band(&self) -> Option<&OverlapRefusal> {
+        let (Self::Overlap { refusal, .. } | Self::Accumulation { refusal, .. }) = self else {
+            return None;
+        };
+        refusal.in_band().then_some(refusal)
+    }
+
     /// It with the member face it names, if any, read by `read`.
     pub(super) fn with_member_face(&self, read: impl FnOnce(MemberFace) -> MemberFace) -> Self {
         let mut out = self.clone();
@@ -290,6 +309,13 @@ impl Holdings {
         uncut: Vec<Held>,
     ) -> Self {
         Self { faces, lost, uncut }
+    }
+
+    /// These, with `lost` after what each discard row lost held: of rows
+    /// that a cut adds for what its tool's unions lost.
+    pub(super) fn with_lost(mut self, lost: Vec<Held>) -> Self {
+        self.lost.extend(lost);
+        self
     }
 
     /// Every member face these holdings name, each once.
