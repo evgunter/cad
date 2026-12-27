@@ -17,29 +17,32 @@ the claim itself now carries what was measured. What names a vertex, covers a
 side or drops a part of a cell is a type with private fields, built only by a
 door that measures an enclosure or states a claim true of every value in it. A
 reader that skips the question does not compile. The one width conceded is the
-joint's, at a vertex.
+joint's, at a vertex, and what is given up by it lies inside that vertex's box
+along both axes: a strip as narrow as a joint and as long as the cell is no
+meeting at the vertex.
 
 | type | what it lets a reader say | its doors |
 |---|---|---|
 | `JointEnd` | the two faces meet, if at all, at one vertex in here | `of`: the enclosure's own box lies in a ball of `2ε` |
+| `GivenUp` | this rectangle may go unread, or be named by the vertex | `JointEnd::gives_up`: the rectangle lies in the box on both axes |
 | `Behind` | none of the face is behind this line, up to it | `of`: every line facing it that may reach the cell, or between it and the line, lies past it whatever the two values are; or the line cuts nothing off |
-| `Cover` | this stretch of a line is boundary | `edge`: each end at its near bound, at its far one only with a `JointEnd`; `across_vertex` and `past_corner`, true at every value; `WHOLE` |
-| `CornerAt` (`Zero::Point`'s vertex) | this corner of the rectangle stands for the vertex | `of_clips` and the beside case of `of_lines`, true at every value; `of_lines` inside an enclosure, with a `JointEnd`; `built_at`, where the map is built at the vertex, or at an edge's end there |
+| `Cover` | this stretch of a line is boundary | `edge`: each end at its near bound, at its far one only where a joint gives up what the side cuts off there; `across_vertex`, true at every value; `past_corner`, the same, and only the way the edge came; `WHOLE` |
+| `CornerAt` (`Zero::Point`'s vertex) | this corner of the rectangle stands for the vertex | `of_clips` and the beside case of `of_lines`, true at every value; `of_lines` inside an enclosure, where both lines' box is a `JointEnd`; `built_at`, where the map is built at the vertex, or at an edge's end there |
 
 ### Every place that names, covers, empties or runs on, and what it holds
 
 | place | holds |
 |---|---|
 | a vertex, by the corner of two clips (`zero_of`) | every value: the vertex's quadrant holds the face's part |
-| a vertex, by the rectangle's corner (`rect_corners`) | every value beside both lines; a `JointEnd` of both lines' box inside one |
+| a vertex, by the rectangle's corner (`rect_corners`) | every value beside both lines; a `JointEnd` of both lines' box inside one. The rectangle moves out to both lines' far bounds, so it drops nothing, and only its corner stands for the vertex |
 | a vertex, in a plane's or a spline's quadrant or wedge | the map is built at the vertex, or at an edge's end there |
-| the shared edge past its certain run (`Reach::Joint`) | the `JointEnd`s that reach the cell, one of which holds it whole |
+| the shared edge past its certain run (`Reach::Joint`) | a `GivenUp`: the cell's run along the edge, and what the line cuts off it |
 | a cell at a vertex (`joint_box`) | the `JointEnd` it returns |
-| an edge's cover to its far bound (`line_run`) | a `JointEnd` at that end |
+| an edge's cover to its far bound (`line_run`) | a `GivenUp`: that end's range along the edge, and what the clip cuts off across it |
 | the cover across a vertex two edges share (`joints`) | every value: the one edge runs up to the vertex, the other on from it |
-| a side run on past a corner (`run_on`) | every value: what is past the vertex is past the other line |
+| a side run on past a corner (`run_on`) | every value: what is past the vertex is past the other line, for an edge that comes to it from that line's face side |
 | a side left open (`sides_are_the_faces`) | every value beside the line; inside its enclosure it is not open |
-| an empty cell past a line (`vacuous`) | a `Behind`: every value, with nothing facing the line between |
+| an empty cell past a line (`vacuous`) | every value: an edge of the line certainly runs beside some of the cell, and a `Behind`. No joint |
 | what a clip cuts off a cell (`present_chart`) | a `Behind`, asked of every edge that may reach the cell, read or not |
 | a cell off the extent (`sheets`) | every value of the extent's ends |
 
@@ -67,10 +70,13 @@ is conceded there.
   bound to its high end's near bound; *at a joint*, which carries the
   `JointEnd`s that reach the cell; *perhaps*, where a wider end may lie in
   the cell; or nowhere. *Perhaps* names nothing, and keeps the cell from
-  being read as empty.
+  being read as empty, as a joint does whose edge may run through all of it.
+- **An empty cell** (`vacuous`) has no edge running through it at any value,
+  so it is all face or none, and one certain stretch of one line answers for
+  all of it. The line's edges need not cover the cell's side.
 - **A shared edge near its end** is named past its certain run only where
-  the cell, clipped across the edge, lies whole inside a `JointEnd`, to one
-  side of the edge's line, and the edge is itself the whole line or circle.
+  the cell's run along the edge, and whatever its line cuts off the cell, lie
+  inside a `JointEnd`'s box, and the edge is itself the whole line or circle.
 - **A cell at a vertex** (`joint_box`) also asks that no other vertex's end
   may reach the box, and that the partner's cell is one sheet that its own
   place of the vertex reaches. An end that does not certify may end
@@ -157,6 +163,11 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_cell_inside_two_facing_lines_is_presented_whole` | a line that cuts nothing off the cell is asked too |
 | `a_facing_line_is_asked_at_every_copy` | only a facing line's copy nearest the cell is asked |
 | `a_clip_drops_no_face_beside_an_unread_edge` | an edge left unread at a wide end, or at a joint, is not asked before a clip cuts |
+| `an_edge_runs_on_past_a_corner_only_the_way_it_came` | an edge is run on past a corner whichever way it leaves it |
+| `a_cell_beside_an_edges_wide_end_is_not_empty_by_it` | an empty cell is read by an edge's cover, its joint or its run past a corner |
+| `a_cell_inside_a_convex_corners_wide_enclosure_is_not_empty_by_its_edge` | the same, by the run past a convex corner |
+| `a_joint_gives_up_no_strip_longer_than_itself` | a joint is asked of a cell's height alone |
+| `every_point_of_a_face_is_in_what_presents_its_cell`, and `every_point_of_many_faces_…` (slow) | any of the claims above drops a part of a face outside a joint's box |
 | `faces_that_cross_along_a_thin_line_are_not_certified` | a side is open inside a line's enclosure |
 | `a_window_started_at_a_split_seam_is_off_all_its_edges` | only one of a seam's edges is read |
 | `a_whole_turn_window_is_a_turn_from_inside_the_widest_gap` (`cover`) | the cover's window starts at the gap's middle |
@@ -181,8 +192,13 @@ wrong way round.
 | row | asked before | asks now |
 |---|---|---|
 | `a_cell_past_one_side_of_a_slot_is_read_by_the_other` | a cell apart from the one line it lies past is not decided | it is empty, with nothing facing the line between |
-| `a_cell_past_a_reflex_corners_cut_at_the_convex_corner_its_edge_ends_on_is_vacuous` | the edge a tenth short refuses, with the notch's other line, apart from the cell, in the list | the same, with that line left out of the list: it covers the cell and reads it empty |
-| `a_touching_edge_is_not_run_on_past_a_reflex_corner` | the cell refuses, with the edge `v = 1/2` below it in the list | the same, with that edge left out, for the same reason |
+| `a_cell_past_a_reflex_corners_cut_at_the_convex_corner_its_edge_ends_on_is_vacuous` | the edge a tenth short refuses | it is empty: the edge runs beside the rest of the cell |
+| `a_cell_past_the_extent_is_read_vacuous_by_its_clipped_rectangle` | the cell unclipped refuses, and clipped it is empty | the clipped half alone: unclipped it is empty too |
+| `a_touching_edge_is_not_run_on_past_a_reflex_corner` | the cell refuses | replaced by `an_edge_runs_on_past_a_corner_only_the_way_it_came`, which asks the door |
+| `a_joint_names_a_shared_edge_alone` | an edge not shared leaves the cell refused | it is not named, and the cell is presented |
+| `edges_of_a_line_that_share_no_vertex_are_not_joined`, `two_lines_on_one_side_stay_two_lines`, `a_spline_charts_edges_are_not_joined` | the edges are not joined, and a cell below them refuses | the first half: the cell is empty by one of the edges |
+| `a_vertex_two_edges_of_the_line_begin_at_joins_none` | the cell refuses | the two edges are not joined, asked of `joints` |
+| `edges_with_the_face_on_opposite_sides_are_not_joined` | the cell refuses | gone: the empty cell joins no edges |
 | `a_line_touches_a_cell_by_every_value_or_a_joints_width` | the widths and gaps a touch allowed | replaced by `a_cell_off_a_line_is_empty_only_with_nothing_facing_it_between` |
 | `a_side_inside_a_wide_lines_enclosure_is_not_open` | a side is open inside a line up to `4ε` wide | it is open inside none; renamed `a_side_inside_a_lines_enclosure_is_not_open` |
 | `a_straddling_cell_inside_the_joint_names_nothing` | the cell between two lines enclosed about it is presented | the same with its other line exact: with both enclosed, the cell now refuses |
