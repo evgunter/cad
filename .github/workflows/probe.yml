@@ -146,8 +146,13 @@ jobs:
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
-          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          (while sleep 300; do echo "mem $(date -u +%T) $(ps -eo rss,etimes,args --sort=-rss | grep 'deps/all-' | grep -v grep | head -1 | cut -c1-40) | $(free -m | awk 'NR>1{print $1,$3}' | xargs)"; done) & mem=$!
+          cg=/sys/fs/cgroup/capped-build
+          ( echo $BASHPID | sudo tee $cg/cgroup.procs > /dev/null
+            exec nice -n 10 cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} ) || rc=$?
+          echo "peak MB $(($(cat $cg/memory.peak)/1048576)) swap $(($(cat $cg/memory.swap.peak)/1048576)); $(xargs < $cg/memory.events)"
           scripts/nextest-failures.py "eps $EPS" "$rc"
+          kill $mem || true
           exit $rc
       - name: failing tests (name, panic, seed)
         if: failure()
