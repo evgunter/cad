@@ -996,6 +996,8 @@ mod review_rows;
 #[cfg(test)]
 mod rows;
 #[cfg(test)]
+pub(crate) mod run_question_rows;
+#[cfg(test)]
 mod slack_end_rows;
 pub mod spiric_plane;
 pub mod spline_face;

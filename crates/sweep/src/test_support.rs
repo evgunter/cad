@@ -647,13 +647,13 @@ pub fn spheroid_zone<T: Decide + topo::AtRestPolicy>(
     if pole(lo) {
         chain.push((p(0.0, -c), wall));
     } else {
-        chain.push((p(0.0, c * lo.sin()), line));
-        chain.push((p(a * lo.cos(), c * lo.sin()), wall));
+        chain.push((p(0.0, c * Real::sin(lo)), line));
+        chain.push((p(a * Real::cos(lo), c * Real::sin(lo)), wall));
     }
     if !pole(hi) {
-        chain.push((p(a * hi.cos(), c * hi.sin()), line));
+        chain.push((p(a * Real::cos(hi), c * Real::sin(hi)), line));
     }
-    let top = if pole(hi) { c } else { c * hi.sin() };
+    let top = if pole(hi) { c } else { c * Real::sin(hi) };
     chain.push((p(0.0, top), line));
     let profile = Profile::new(SketchPlane::xy(), vec![RawLoop::new(chain)])
         .validate(tol)

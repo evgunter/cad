@@ -3902,10 +3902,10 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// chord is its component's whole curve: a cut net is another curve, which
 /// reads no certificate of the whole.
 ///
-/// **On a screw's wall cut square to its axis** the chord is a row of the
-/// wall's chart, and is stated as that row on its carrier's own parameter
-/// ([`geom_brep::screw_stand`]), so its certificate reads the row and no
-/// turn of the wall.
+/// **On a screw's wall cut square to its axis, or by a cylinder about it,**
+/// the chord is a line of the wall's chart, and is stated as that line on its
+/// carrier's own parameter ([`geom_brep::CarriedComponent::chart_line`]), so
+/// its certificate reads the line and no turn of the wall.
 ///
 /// A closed-form component (a line, a circle, an ellipse or a spiric
 /// oval) is its own evidence: it lies on both surfaces exactly, so its
@@ -4049,23 +4049,27 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let undescribed = |_| invariant("a carried chord's surface is not described");
     let mine = body.get_surface(own).map_err(undescribed)?;
     let theirs = ctx.partner.described().map_err(undescribed)?;
-    // The row of a screw's wall that its section by a square plane is, and
-    // whether the wall is the divided face's.
-    let mut row = None;
-    for (wall, plane, on_own) in [(mine, theirs, true), (theirs, mine, false)] {
-        use geom_brep::screw_stand::{ScrewStand, screw_stand};
-        match screw_stand(wall, plane, band) {
-            Some(Ok(ScrewStand::Row { v, .. })) => row = Some((on_own, v)),
-            Some(Err(diag)) => return Err(escalated(diag)),
-            Some(Ok(ScrewStand::Clear | ScrewStand::Crosses | ScrewStand::Untold)) | None => {}
-        }
-    }
-    // A site that stands on an end of the row, on one of the two sides of
-    // the wall's chart that the row runs between, is that end: a foot is
+    // The line of a screw's wall's chart that the component is, and whether
+    // the wall is the divided face's.
+    let line = (component.chart_line())
+        .map(|(fixed, at)| {
+            let on_own = mine.screw().is_some();
+            if !on_own && theirs.screw().is_none() {
+                return Err(invariant(
+                    "a section known as a line of a chart is on no screw's wall",
+                ));
+            }
+            // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — where the line
+            // stands on the chart, as the section's own march-free certificate holds it
+            Ok((on_own, fixed, T::from_f64(at)))
+        })
+        .transpose()?;
+    // A site that stands on an end of the line, on one of the two sides of
+    // the wall's chart that the line runs between, is that end: a foot is
     // read to rounding, and a rim a rounding short of the wall's corner is
     // meshed as one that stops short of it.
-    let row_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
-        if row.is_none() {
+    let line_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
+        if line.is_none() {
             return Ok(t);
         }
         let off = Margin::norm3(p - carrier.eval(end));
@@ -4075,7 +4079,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             Sign::Positive | Sign::Negative => t,
         })
     };
-    let (t1, t2) = (row_end(p1, t1, start)?, row_end(p2, t2, stop)?);
+    let (t1, t2) = (line_end(p1, t1, start)?, line_end(p2, t2, stop)?);
     // The travel in parameter, metered by the carrier's speed at the
     // chord's start. Only its sign is consumed, and the margin's sign is
     // the travel's own (the speed is positive): the point speed sets only
@@ -4132,11 +4136,18 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             k
         }
     };
-    let description = match row {
-        // The wall's own chart states it, and no slot of the plane's.
-        Some((on_own, v)) => geom_brep::EdgeDescriptionSpec::chart_image(
+    let description = match line {
+        // The wall's own chart states it, and no slot of the partner's.
+        Some((on_own, fixed, at)) => geom_brep::EdgeDescriptionSpec::chart_image(
             if on_own { own } else { partner() },
-            geom_brep::Pcurve::iso_row(v, (t1, t2), (t_start, t_end)),
+            match fixed {
+                geom_brep::ssi::ChartAxis::V => {
+                    geom_brep::Pcurve::iso_row(at, (t1, t2), (t_start, t_end))
+                }
+                geom_brep::ssi::ChartAxis::U => {
+                    geom_brep::Pcurve::iso_column(at, (t1, t2), (t_start, t_end))
+                }
+            },
         ),
         None => geom_brep::EdgeDescriptionSpec::Intersection {
             pair: geom_brep::SurfacePair::new(own, partner()),
@@ -4956,7 +4967,16 @@ fn run_loop_arcs<T: Decide>(
             continue;
         };
         let arc = match curve.carrier() {
-            geom::Curve3::Nurbs(_) => wall.spline_arc(SplineArc::of_edge(curve, own)),
+            geom::Curve3::Nurbs(_) => {
+                let arc = SplineArc::of_edge(curve, own).or_else(|| match curve.description() {
+                    geom_brep::EdgeDescription::Chart(row) => {
+                        let wall = body.get_surface(row.surface).ok()?;
+                        SplineArc::of_column(curve, wall, surface, band)
+                    }
+                    _ => None,
+                });
+                wall.spline_arc(arc)
+            }
             closed_form => wall
                 .closed_form_arc(closed_form, curve.params(), band)
                 .map_err(|diag| JoinError::Escalated { face, diag })?,
@@ -5711,8 +5731,12 @@ impl<T: Decide> Leg<T> {
     /// **How far `other` can lie from this leg's curve, and how far along it
     /// `other` runs, signed**: `None` where the two run along no one curve
     /// that is read here (**`RingPathRead::OneCurve`**). Two carriers of one
-    /// statement are one curve; two lines are read at `other`'s ends, and two
-    /// conics by [`geom::Conic::pairing_gap`].
+    /// statement are one curve; two lines are read at `other`'s ends, two
+    /// conics by [`geom::Conic::pairing_gap`], and two splines of one basis by
+    /// their poles ([`geom::NurbsCurve3::poles_apart`]), run the same way or one
+    /// of them reversed: a line of a screw's wall's chart is stated once by the
+    /// sweep that built it and once by a section along it, whose chord may run
+    /// against the edge.
     fn along(&self, other: &Self, band: Band) -> Result<Option<(T, T)>, Indeterminate> {
         let read = self.gap_and_run(other);
         let Some((gap, run)) = read else {
@@ -5744,11 +5768,27 @@ impl<T: Decide> Leg<T> {
             let way = turn.select_le_zero(-T::one(), T::one());
             return Some((gap, signed((t1 - t0) * way) * c.speed_hi()));
         }
-        let named = |t| self.carrier.param_of(&other.carrier, t);
-        let (a, b) = (named(t0)?, named(t1)?);
+        let (gap, (a, b)) = if self.carrier.states_as(&other.carrier) {
+            let named = |t| self.carrier.param_of(&other.carrier, t);
+            (T::zero(), (named(t0)?, named(t1)?))
+        } else if let (geom::Curve3::Nurbs(one), geom::Curve3::Nurbs(two)) = (one, two) {
+            // A copy of an edge that runs against it is its curve reversed. It
+            // is asked only where the two have no one basis as they stand. On
+            // knots even about nought both ways have one, and a copy run back
+            // is then read as far off: the piece it bounds is not called thin,
+            // and is kept. A screw's chart starts at nought, so none of its
+            // lines has such knots.
+            let as_stated = one.poles_apart(two).map(|gap| (gap, (t0, t1)));
+            as_stated.or_else(|| {
+                let gap = one.poles_apart(&two.reversed())?;
+                Some((gap, (T::zero() - t0, T::zero() - t1)))
+            })?
+        } else {
+            return None;
+        };
         let (s0, s1) = self.params;
         let arc = geom_brep::extent::edge_arc_sup(one, s0, s1).length();
-        Some((T::zero(), signed(b - a) * arc / (s1 - s0).abs()))
+        Some((gap, signed(b - a) * arc / (s1 - s0).abs()))
     }
 
     /// How near the leg comes to `p`, from below; `None` where its arc has no
@@ -5930,6 +5970,12 @@ type Arrival<T> = (Point3<T>, Vec3<T>);
 /// The ways [`path_ring_side`] reads a ring's side, in the order they are
 /// asked.
 enum SideReading {
+    /// On a spline wall, whether the new piece alone has no width and the ring
+    /// is clear of it. It says what [`Self::Width`] would, before the paths,
+    /// each of which is dear there and none of which decides beside such a
+    /// piece. In band, or with the ring tied between two such pieces, it
+    /// says nothing.
+    Sliver,
     /// The paths from the ring's vertices to the new piece's edges
     /// ([`side_by_paths`]).
     Vertices,
@@ -5956,7 +6002,7 @@ enum SideReading {
 /// hole, and then no point of it is outside.
 ///
 /// **A piece of no width holds no ring** ([`LoopLegs`]), asked where no path
-/// decides: every path to one of its edges arrives on the edge beside it too,
+/// decides, and on a spline wall before any path: every path to one of its edges arrives on the edge beside it too,
 /// and says nothing. A tool's side on a wall's seam walls one off, or a hair from it. A
 /// ring farther from its edges than it is wide is on `oldf`, where `oldf` is not
 /// thin too. Where both are (a ball cut from pole to pole along its seam) either
@@ -6005,16 +6051,29 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
         side_by_paths(body, newf, points, band).map(|read| read.map(|said| said.map(side)))
     };
     let [new, old] = [LoopLegs::of(body, newf)?, LoopLegs::of(body, oldf)?];
+    let spline = (body.face(newf).ok_or_else(|| corrupt_face(newf))?)
+        .expect_described()
+        .spline_chart()
+        .is_some();
     // any-climb: pin — a_path_in_band_hands_the_side_to_the_width
     let side = climb(
         Answering::Any,
         [
+            SideReading::Sliver,
             SideReading::Vertices,
             SideReading::Middles,
             SideReading::Width,
         ],
         |reading| {
             let read = match reading {
+                SideReading::Sliver if !spline => return Rung::Passes,
+                SideReading::Sliver => {
+                    let read = new.side(&old, &points, band);
+                    Ok(Ok(read
+                        .ok()
+                        .flatten()
+                        .filter(|&side| side == RingSide::Out)))
+                }
                 SideReading::Vertices => paths_from(&points),
                 SideReading::Middles => {
                     ring_middles(body, ring).and_then(|middles| paths_from(&middles))
@@ -7928,6 +7987,38 @@ mod spline_loop_row {
             };
             let held = super::loop_holds_outer(&body, face(old), old, walled, band);
             assert!(matches!(held, Ok(false)), "{held:?}");
+        }
+    }
+
+    /// **Two edges along one spline wall off a piece of no width, whichever
+    /// way the second states it**: a copy with its poles a rounding off, run
+    /// up the first as it is stated and run back on its own reversal. Beside a
+    /// spline of other poles the piece has width. Without the reversal, the
+    /// second reads as another curve.
+    #[test]
+    fn a_spline_and_its_copy_run_back_bound_no_width() {
+        use geom_core::spline::KnotVector;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let curve = |lift: f64| {
+            let poles = [(0.0, 0.0), (1.0, 2.0), (3.0, 1.0), (4.0, 3.0)];
+            let poles = poles.map(|(x, y)| geom_core::Point3::new(x, y + lift, 0.0));
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+            geom::NurbsCurve3::new(knots, poles.to_vec(), vec![1.0; 4]).unwrap()
+        };
+        let leg = |edge, curve: geom::NurbsCurve3<f64>, params, forward| super::Leg {
+            edge: slotmap::KeyData::from_ffi(edge).into(),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(curve.into())),
+            params,
+            forward,
+        };
+        let there = || leg(1, curve(0.0), (0.2, 0.7), true);
+        for (off, thin) in [(1e-12, true), (0.1, false)] {
+            let stated = leg(2, curve(off), (0.2, 0.7), false);
+            let reversed = leg(2, curve(off).reversed(), (-0.7, -0.2), true);
+            for back in [stated, reversed] {
+                let width = super::LoopLegs(vec![there(), back]).sliver_width(band);
+                assert_eq!(width.unwrap().is_some(), thin, "{off:e} off");
+            }
         }
     }
 }

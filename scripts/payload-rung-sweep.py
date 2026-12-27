@@ -271,6 +271,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # whether two joined pieces rest on each other over an area.
     "RestUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/boolean/mod.rs"),
+    # `BooleanError::ShellWitnessExhausted`'s `open`: what left a shell's
+    # side unread.
+    "ShellOpen": ("argued", "non-carriage with its falsifier, beside the declaration "
+                  "in crates/topo/src/boolean/shell_witness.rs"),
     # `BooleanError::SlitFaceGlued`'s gap: which construction along a
     # glued slit is not built.
     "SlitFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "
