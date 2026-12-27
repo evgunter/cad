@@ -1145,7 +1145,12 @@ without one. From this:
   whatever its own boundary says, and the measurement refuses the same
   regions by itself. A region of circles is counted by its loops' turning,
   and any other, as where a rod is drilled across the seam, by its faces'
-  areas, as a torus's is.
+  areas, as a torus's is. A gap between the faces whose mean width is in the
+  band leaves that count undecided, whichever way the bits are, and the body
+  is refused, as the same gap inside one face is. *Not yet* told from its
+  turned twin: a sound body with such a gap, as a ball in two lunes with a
+  thin slot across their seam
+  (`work/scalar/a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits.md`).
 - **A face with holes** reads its side from the sign of its own area.
 
 The reading of a pole within the band, and the arithmetic of the count,

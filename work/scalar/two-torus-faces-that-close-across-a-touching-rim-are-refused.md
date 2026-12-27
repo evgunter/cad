@@ -68,5 +68,10 @@ coins thinner than a half-width of 0.1 (0.01 and 0.001 do not build); the scalar
 faces that turn about the curve between the points where it is read
 (`work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md`).
 
+**The same reading, wider.** A ball with a slot in the band across its faces' seam
+is refused by the same count, and the same material tells its bits, but its rim's
+edges share no run
+(`a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits`).
+
 **What done is.** The coin's cut builds, its body with its torus faces turned is
 refused, and so is the same body with those circles moved.
