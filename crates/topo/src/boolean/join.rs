@@ -6165,7 +6165,7 @@ pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
             germ_read(ShellWitnessRead::BesideLine, into, n, len, band).map_err(|_| ())
         })
     };
-    let sides: Vec<_> = sheets.into_iter().map(read).collect();
+    let sides: Vec<_> = sheets.into_iter().take(1).map(read).collect();
     Ok(if sides.contains(&Ok(Some(SideCode::In))) {
         Rung::Answers(Ok(SideCode::In))
     } else if sides.contains(&Err(())) {
