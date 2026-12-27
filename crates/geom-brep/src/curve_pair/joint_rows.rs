@@ -967,6 +967,41 @@ fn two_slight_crossings_beside_a_smooth_seam_are_two() {
     assert_eq!(read, [Ok(2), Ok(2)]);
 }
 
+/// **A loop reads alike whichever way its span is given**: a line crosses this one at
+/// its seam and 3 mm before it. A drawn loop at a coarse band. Red where the place
+/// halfway between the two over the seam is told off a span given backwards as off one
+/// given forwards: it is then before the loop's start, on the polynomial of its first
+/// knot span, which there runs 7 zeros off the line.
+#[test]
+fn two_crossings_across_the_seam_of_a_span_given_backwards_are_two() {
+    let z = 1e-6;
+    let net = [
+        [-0.929_840_141_563, 0.959_707_108_543],
+        [-1.017_565_523_660, 0.869_017_745_484],
+        [-0.858_294_602_972, 0.684_469_943_282],
+        [-0.755_336_481_894, 0.790_906_714_479],
+        [-0.657_311_934_445, 0.892_243_221_198],
+        [-0.842_161_753_868, 1.050_347_889_399],
+        [-0.929_840_141_563, 0.959_707_108_543],
+    ];
+    let (mid, end) = (0.981_741_830_949, 1.272_757_835_952);
+    let knots = [vec![0.0; 4], vec![mid; 3], vec![end; 4]].concat();
+    let round = spline(3, knots, &net, vec![1.0; 7]);
+    let seam = Point3::new(net[0][0], net[0][1], 0.0);
+    let before = Point3::new(-0.927_547_895_897, 0.961_999_176_742, 0.0);
+    let way = (before - seam).normalize();
+    let line = Curve3::line(seam - way * 0.05, UnitVec3::along(way));
+    let line = Span::new(&line, (0.0, 0.2));
+    let band = Band::new(z, 10.0 * z).unwrap();
+    for ends in [(0.0, end), (end, 0.0)] {
+        let round = Span::new(&round, ends).endless();
+        for met in [meet(&line, &round, band), meet(&round, &line, band)] {
+            let met = met.map(|met| met.points.len()).map_err(|no| no.fault);
+            assert!(matches!(met, Ok(2)), "{ends:?}: {met:?}");
+        }
+    }
+}
+
 /// **A small loop whose speed alone jumps at its seam is read like any other**: at a
 /// coarse band a line crosses it some zeros off the seam, whose two sides run at speeds
 /// a hundred to one. Red where the way over the seam is charged for that jump: the
