@@ -1803,6 +1803,8 @@ mod a_grazed_rim_never_pinches;
 mod an_offset_corner_travels_along_its_held_edge;
 #[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
 mod an_op_never_joins_two_pieces_that_rest_on_each_other;
+#[path = "an_op_settles_how_the_pieces_it_joins_meet.rs"]
+mod an_op_settles_how_the_pieces_it_joins_meet;
 #[path = "an_opened_face_is_no_wall.rs"]
 mod an_opened_face_is_no_wall;
 #[path = "letterform_intersects_in_every_order.rs"]
