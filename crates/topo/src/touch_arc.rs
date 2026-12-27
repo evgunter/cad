@@ -14,10 +14,11 @@
 //!
 //! The overlap door's pieces ([`crate::boolean::region_meeting`]) ask
 //! [`reads`]: the touches that their pass found, which saves meeting the edges
-//! again, then the carriers, and the corners at the point only where it is
-//! within no touch's arc. The census's corners ask [`about`] of each two edges
+//! again, then the carriers unless the pass read a run of the two, and the
+//! corners at the point only where it is within no touch's arc. The census's corners ask [`about`] of each two edges
 //! that leave the point. The two faces may be of two bodies.
 
+use geom_brep::curve_face::WithEdge;
 use geom_brep::curve_pair::{Flank, Meeting, MeetingKind, Parting, Span};
 use geom_core::k_stats::{decide, proved};
 use geom_core::period::Period;
@@ -326,17 +327,30 @@ pub(crate) fn beside<T: geom::StoresFoot>(
 /// as the touch whose arc holds the point says ([`shares`]), and where none
 /// does as `corners` reads the faces' corners at it.
 ///
-/// `met` is the two edges' meetings as the reader's own pass found them, the
-/// first edge first, and `settled` says that they are all of them. A touch that
-/// is none of those, as where one edge ends in its arc, is the carriers' to
-/// say ([`about`]), and so is a point that the pass left open.
+/// `met` is what the reader's own pass read of the two edges, the first edge
+/// first. A touch that is none of its meetings, as where one edge ends in its
+/// arc, is the carriers' to say ([`about`]), and so is a point that the pass
+/// left open.
+///
+/// **A run that the pass read is not asked again past the edges' ends.** Two
+/// lines that share one are within the zero of each other all along their
+/// overlap, and nothing is claimed past it: a rounding in the direction parts
+/// their carriers at a place that neither edge reaches. So where the two share
+/// a run, and no meeting on the list may hold the point in its arc, the corners
+/// are read, as on two carriers that run along each other ([`About::Along`]).
+///
+/// The point is on the run, being on both edges. Two lines share one run, which
+/// is all of their overlap. Two conics that the pass reads as one are so all
+/// round, and what they share inside both is a run. A spline can come back to
+/// its own run, and there the pass lists the meeting
+/// ([`geom_brep::curve_pair::Meetings::beside`]).
 ///
 /// # Errors
 ///
 /// `corners`'s and [`shares`]'s, and [`TouchUnsaid::Undecided`] where the
 /// carriers do not say either.
 pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
-    (met, settled): (&[MeetingKind<T>], bool),
+    met: &WithEdge<T>,
     sides: [Side<'_, T>; 2],
     courses: [&Course<T>; 2],
     (axis, facing): (Vec3<T>, Facing),
@@ -345,8 +359,14 @@ pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
 ) -> Result<bool, E> {
     let [a, b] = courses;
     let touch = |parting| Ok(shares(sides, &parting, courses, (axis, facing), band)?);
-    if let Ok(Some(parting)) = holding(met.iter().copied(), settled, &[a.round(), b.round()]) {
-        return touch(parting);
+    // Two edges on one curve touch over no arc: what an end left undecided
+    // beside their run leaves open is a meeting at that end.
+    let settled = met.settled || met.one_curve;
+    let kinds = met.kinds.iter().copied();
+    match holding(kinds, settled, &[a.round(), b.round()]) {
+        Ok(Some(parting)) => return touch(parting),
+        Ok(None) if met.shares_a_run => return corners(),
+        Ok(None) | Err(_) => {}
     }
     match about(a, b, band) {
         About::Touch(parting) => touch(parting),

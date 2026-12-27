@@ -252,6 +252,8 @@ pub(crate) mod section_cert;
 mod section_table;
 #[cfg(test)]
 mod section_unbuilt_rows;
+#[cfg(test)]
+mod shared_run_rows;
 #[cfg(any(test, feature = "test-support"))]
 mod spline_join_fixtures;
 mod spline_known;
