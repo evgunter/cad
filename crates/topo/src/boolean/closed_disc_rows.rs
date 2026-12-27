@@ -142,7 +142,8 @@ fn ball<T: Decide>() -> Surface<T> {
 /// **A speck in a sphere's face parts off the speck**: a circle of radius
 /// 50ε whose face runs to an outline a few √ε away. The surface's normal
 /// leans off the circle's axis by its radius, which over that face is in the
-/// zero band, and the circle's own radius is far past it.
+/// zero band, and the circle's own radius is far past it. The solid between
+/// the two circles' planes has a spherical segment's volume.
 #[test]
 fn a_specks_side_on_a_sphere_is_read() {
     let eps = band().zero();
@@ -153,6 +154,18 @@ fn a_specks_side_on_a_sphere_is_read() {
     );
     let [along, turned] = both_rims(ball::<f64>(), rims, FaceSense::ALONG);
     assert_eq!((along.0, turned.0), (Ok(false), Ok(true)));
+    let (body, _) = seamless_round_band_in(ball(), rims, FaceSense::ALONG, Tol::witness());
+    let [(a, low), (b, high)] = rims;
+    let h = high - low;
+    let segment = core::f64::consts::PI * h / 6.0 * (3.0 * (a * a + b * b) + h * h);
+    let volume =
+        crate::test_support::measure_unvalidated(&body, Tol::witness(), crate::Question::Volume)
+            .unwrap()
+            .volume();
+    assert!(
+        (volume / segment - 1.0).abs() < 1e-3,
+        "{volume} and {segment}"
+    );
 }
 
 /// **A box reads a closed rim's side as its members do, on one record**, on

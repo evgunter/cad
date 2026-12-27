@@ -3580,7 +3580,9 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
 /// that the plane cuts in the conic's inside; so `m` is the conic's outer
 /// normal in its plane. `p` less the centre is a positive multiple of `m`
 /// and some multiple of `h`, so `((p − c) × h)·a` has the sign of
-/// `(n × h)·a`, and the face's sense turns both.
+/// `(n × h)·a`, and the face's sense turns both. This needs the conic to be
+/// the whole section of that surface by its plane, which is why a torus and a
+/// spline stay refused.
 ///
 /// # Errors
 ///
