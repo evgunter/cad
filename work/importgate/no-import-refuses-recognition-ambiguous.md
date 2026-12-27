@@ -15,7 +15,8 @@ Found by the review of PR 11743 (its MINOR 2).
 `StepImportError::RecognitionAmbiguous` (`crates/step-import/src/error.rs`)
 said that a face with several bounds, none stated outer, could not import
 without promoting its spline wall. Such a wall's own chart reads its bounds, so
-nothing refuses with it. Still standing on it:
+nothing refuses with it, and nothing in the import constructs it any more.
+Still standing on it:
 
 - `step_import::StepImportError::RecognitionAmbiguous`, its message and doc;
 - Python's `recognition_ambiguous` tag and the attribute

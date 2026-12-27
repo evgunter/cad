@@ -51,8 +51,10 @@ the one branch of their section through the printed middle
 side where it runs along one. Held by
 `crates/step-import/tests/a_drilled_spline_wall_reads_back.rs`.
 
-A hole whose vertex only a spline wall fixes still refuses, at the vertex:
-`a-vertex-only-a-spline-wall-fixes-refuses-not-yet-supported`.
+Such an edge and its built one cover each other, as every edge does
+(`cover_each_other`). Of a loop split into a long and a short arc, a print that
+steps back at the long one's middle refuses, and is not built as the short one
+(`build::tests::a_split_hole_in_a_spline_wall_is_its_two_arcs_and_neither_the_other`).
 
 The circle between two bands of one cylinder, which names this row too, asks
 for no section and has a row of its own:

@@ -2,8 +2,10 @@
 id: an-honest-printed-section-refuses-against-the-imports-own-second-fit
 kind: issue
 title: An edge printed within ε of its section refuses when the import's own fit of that section lies the other way
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
+pr: 11743
 priority: P1
 cost: H
 ---
@@ -54,3 +56,21 @@ curve taken as the edge's carrier where it proves out against both
 
 **Done when** the bodies above come back, and a curve printed 5ε off its
 section still refuses.
+
+## Closed (2026-12-27, PR 11743)
+
+Where a wall is a spline, a printed curve past the band's zero from the
+import's fit, and short of the band's end, is asked for itself (`beside_a_wall`, `crates/step-import/src/build.rs`).
+It is certified against both surfaces at the file's band, over its whole trim,
+in a tube that holds one arc of their section, and that arc is the one that
+the import's fit runs beside. The built edge and the printed one then have to
+cover each other end to end.
+
+A print 5 ε or 50 ε off the section still refuses, against a plane, a cylinder
+and a second spline wall
+(`build::tests::a_curve_near_both_walls_is_their_edge_whatever_the_fit_beside_it`),
+and a print beside another branch is not taken for it
+(`build::tests::a_curve_beside_a_wall_names_its_own_branch`).
+
+Between two round walls the same question is answered by `own_piece`
+(PR 11709).

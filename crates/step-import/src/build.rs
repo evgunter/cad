@@ -685,8 +685,8 @@ const SECTION_LANE: &str = "a section construction for this pair \
                             (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`)";
 
 /// The lane a vertex only an unsupported root fixes waits on.
-const ROOT_LANE: &str = "a root of a spline wall along a carrier, or of any surface along a \
-                         spline carrier other than a plane's \
+const ROOT_LANE: &str = "a crossing of a spline wall, or along a spline edge, proved within ε of \
+                         every surface around the vertex \
                          (`work/importgate/a-vertex-only-a-spline-wall-fixes-refuses-not-yet-supported.md`)";
 
 /// The lane a curve inside one surface, no generator of it, waits on.
