@@ -29,8 +29,9 @@ not.** DEMONSTRATED. `demos/tour/tests/lily.rs:956-959`: a sepal at angle zero
 passes. The sepal's nearest vertex is then at 2.08 of the way out of the
 nearest ovoid (1.0 is its wall), and at 2.56 of the old ball. Turning the
 stored sepal through a whole turn in steps of a degree finds no angle where it
-enters either shape, at a vertex or between them. So the comment was already
-false at the base, and the PR did not cause it. The PR rewrites the loop
+enters either shape, at a vertex or between them. (The test was run at the
+head; the ball's numbers and the turn are worked out from the stored bodies.)
+So the comment was already false at the base, and the PR did not cause it. The PR rewrites the loop
 below that comment and its body says that the claims are the same, so the
 sentence is best corrected here. As the scene stands, this half of the test
 guards a clearance of about a metre.
@@ -59,7 +60,7 @@ held no radius of the bud either, so nothing is lost.
 shipped pose. It says nothing of the sepal between its vertices, nor of the
 cone below the belly, as the ball's did not. In the shipped pose neither
 matters: over the sepals' meshes the nearest point is at 9.3 of the way out
-(10.7 at the vertices), and no sepal is within 1.04 m of a bud.
+(10.7 at the vertices), and no sepal is nearer a bud than about 1.05 m.
 
 **N3. `BUD_TOP`'s doc does not say that it is before the stretch.**
 BY-INSPECTION. `demos/tour/src/lily.rs:1318-1322` calls it the "truncation
@@ -147,7 +148,7 @@ Questions exercised: Q1, Q2, Q3, Q4 of `docs/prompts/reviewer-style-lane.md`.
   (M1, N4). Other scenes' notes are where I would look for more.
 - **The meridian is described four times** (`likely`): the module doc, the
   note, the story and `bud`'s doc. This change updated two of them.
-- **`meridian` takes five bare `f64`s in a row** (`likely`), `globe, stretch,
+- **`meridian` takes six bare `f64`s in a row** (`likely`), `globe, stretch,
   top, mouth, lip_r, lip_drop`, two of them measured before the stretch and
   one, `lip_drop`, after it. A swap compiles. The doc says which are before,
   and does not say that `lip_drop` is after. The stretch adds one more to a
