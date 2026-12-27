@@ -127,9 +127,15 @@ enum Class {
     /// rim and parallel classes' zero-winding arm (the winding is an
     /// area, `ρ²`, metered at the chart's lever).
     AxisCircle,
+    /// The section of an elliptic cylinder square to its axis.
+    EllipticRim,
+    /// An elliptic cylinder's section by a plane tilted about one of its
+    /// section's axes, so the cut's axes lie over the section's.
+    EllipticSection,
+    EllipticRuling,
 }
 
-const CLASSES: [Class; 15] = [
+const CLASSES: [Class; 18] = [
     Class::CylinderRim,
     Class::CylinderSection,
     Class::CylinderRuling,
@@ -145,6 +151,9 @@ const CLASSES: [Class; 15] = [
     Class::TorusMeridian,
     Class::SmallCircle,
     Class::AxisCircle,
+    Class::EllipticRim,
+    Class::EllipticSection,
+    Class::EllipticRuling,
 ];
 
 /// Whether a carrier of `class` is imaged to round-off by the arm its
@@ -216,6 +225,17 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
             minor,
         )
     };
+    let oval = |s: &mut fuzz::Rng| {
+        let (a, b) = (s.range(0.2, 4.0), s.range(0.2, 4.0));
+        (
+            Surface::EllipticCylinder {
+                frame: geom::Frame::new(at, axis, u_ref),
+                section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+            },
+            (a, b),
+            s.range(-3.0, 3.0),
+        )
+    };
     let meridian_start = |delta: f64| r * delta.cos() + axis * delta.sin();
     match class {
         Class::CylinderRim => {
@@ -244,7 +264,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                 chart,
                 Curve3::line(
                     at + r * radius + axis * v0,
-                    geom_core::UnitVec3::squared(axis * s.range(-3.0, 3.0)),
+                    geom_core::UnitVec3::along(axis * s.range(-3.0, 3.0)),
                 ),
             )
         }
@@ -266,6 +286,42 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     } else {
                         tang
                     },
+                ),
+            )
+        }
+        Class::EllipticRim | Class::EllipticSection => {
+            let (chart, (a, b), v0) = oval(s);
+            let v_ref = axis.cross(u_ref);
+            let (along, across, (long, short)) = if s.below(2) == 0 {
+                (u_ref, v_ref, (a, b))
+            } else {
+                (v_ref, u_ref, (b, a))
+            };
+            let lean = match class {
+                Class::EllipticRim => 0.0,
+                _ => s.range(0.05, 1.2).tan(),
+            };
+            let first = along + axis * lean;
+            (
+                chart,
+                Curve3::Ellipse(geom::Ellipse::new(
+                    geom::Frame::new(
+                        at + axis * v0,
+                        (first.cross(across) * sign(s)).normalize(),
+                        first.normalize(),
+                    ),
+                    geom_core::Size::fixture(long * first.norm()),
+                    geom_core::Size::fixture(short),
+                )),
+            )
+        }
+        Class::EllipticRuling => {
+            let (chart, _, v0) = oval(s);
+            (
+                chart.clone(),
+                Curve3::line(
+                    chart.eval(alpha, v0),
+                    geom_core::UnitVec3::along(axis * s.range(-3.0, 3.0)),
                 ),
             )
         }
@@ -291,7 +347,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                 chart,
                 Curve3::line(
                     at + generator * v0,
-                    geom_core::UnitVec3::squared(generator * (sign(s) * s.range(0.2, 3.0))),
+                    geom_core::UnitVec3::along(generator * (sign(s) * s.range(0.2, 3.0))),
                 ),
             )
         }
@@ -487,6 +543,13 @@ fn chart_turned(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surfac
                 radius,
             }
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let (axis, u_ref) = off(s, frame.axis(), frame.u_ref());
+            Surface::EllipticCylinder {
+                frame: geom::Frame::new(frame.origin(), axis, u_ref),
+                section,
+            }
+        }
         Surface::Cone {
             frame: carrier_frame,
             slope,
@@ -580,7 +643,7 @@ fn perturbed(s: &mut fuzz::Rng, carrier: &Curve3<f64>, delta: f64) -> Curve3<f64
     match *carrier {
         Curve3::Line(geom::Line { origin, dir }) => Curve3::line(
             origin + nudge(s, 1),
-            geom_core::UnitVec3::squared(dir.get() + nudge(s, 3) * dir.get().norm()),
+            geom_core::UnitVec3::along(dir.get() + nudge(s, 3) * dir.get().norm()),
         ),
         Curve3::Circle(conic_k) => {
             let (center, axis, u_ref) = (
@@ -721,6 +784,9 @@ fn scale(surface: &Surface<f64>, carrier: &Curve3<f64>, reach: f64) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
             origin.distance(Point3::origin()) + radius.get()
+        }
+        Surface::EllipticCylinder { frame, section } => {
+            frame.origin().distance(Point3::origin()) + section.greatest()
         }
         Surface::Cone { frame, .. } => {
             let apex = frame.origin();
@@ -1727,7 +1793,7 @@ fn the_incidence_terms_read_the_carriers_departure() {
             EnvelopeTerm::Line,
             Curve3::line(
                 Point3::new(1.0, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(d, 0.0, 1.0)),
+                geom_core::UnitVec3::along(Vec3::new(d, 0.0, 1.0)),
             ),
             (0.0, 1.0),
         ),

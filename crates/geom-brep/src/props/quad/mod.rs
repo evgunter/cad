@@ -7,7 +7,7 @@
 //!
 //! # The lanes
 //!
-//! Five engines; each one's docs carry its rule and its honesty pads:
+//! Six engines; each one's docs carry its rule and its honesty pads:
 //!
 //! - [`rotational`]: [`rotational_cut_face_rounds`], a face on a chart
 //!   of revolution (the cylinder, the sphere, the torus) with a curved
@@ -24,6 +24,8 @@
 //!   per-span Newton–Cotes, with composite rounds behind it;
 //! - [`rational`]: `rational_patch`, the same rectangle through the
 //!   quotient statement;
+//! - [`patch`]: [`ScrewPatch`], the same rectangle on a wall that a screw
+//!   sweeps, from its flat section and one span of its turn;
 //! - [`trimmed`]: [`trimmed_patch_face_rounds`], whose region is what a
 //!   face's chart IMAGE bounds rather than a rectangle of its chart: a
 //!   second Green-form boundary integral, on the image's chord polygon,
@@ -86,11 +88,12 @@ pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
 #[cfg(any(test, feature = "test-support"))]
 pub use patch::nurbs_patch_face;
-pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
+pub use patch::{ScrewPatch, nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
     ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
-    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TorusMemberQ, TrimEdgeQ, UnplacedFaceQ,
-    rotational_cut_face_rounds, rotational_material_sign, torus_cover_by_count, torus_region_cover,
+    RegionClaimQ, RegionMemberQ, RotationalChartQ, RotationalFaceQ, SpiricWallQ, TrimEdgeQ,
+    UnplacedFaceQ, region_cover_by_area, region_cover_by_count, rotational_cut_face_rounds,
+    rotational_material_sign,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use rotational::{LaneWork, lane_work_by};

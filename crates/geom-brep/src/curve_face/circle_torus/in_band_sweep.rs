@@ -135,7 +135,7 @@ fn a_circle_grazing_a_torus_is_answered_truly_or_not_at_all() {
 /// charges it nothing; a jet whose coordinates were charged a flat short
 /// chain at the circle's size read every piece beside the graze unclear
 /// and refused `Unsettled::Tangency`
-/// (`work/conic/the-torus-jets-centre-held-bound-carries-the-heights-flat-charge.md`).
+/// (`work/curve/the-torus-jets-centre-held-bound-carries-the-heights-flat-charge.md`).
 #[test]
 fn a_hundred_metre_circle_fifteen_bands_clear_of_a_torus_is_a_miss() {
     let eps = 1e-12;

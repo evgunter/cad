@@ -177,7 +177,7 @@
 //!   tangent; a cover TIGHTER than the arc is the unsound direction, which
 //!   reads a departing arc as along it.
 //! - the face reaches (`crate::cover::face_reach_from`,
-//!   `face_range_along`, `face_axial_range`, `cone_face_reach`, each a
+//!   `face_range_along`, `axial_range`, `cone_face_reach`, each a
 //!   read of [`face_cover`]) size the levers the split's sector rows,
 //!   the section table's plane×cylinder and plane×torus arms, the
 //!   split's plane×cone arm, the germ frame, the link fan and the ray's
@@ -296,7 +296,7 @@ use crate::entity::{EdgeKey, FaceKey};
 /// The sum is deliberately generous, and what that buys differs by
 /// door (module docs). At the sweep's it only admits more candidate
 /// pairs and never changes an answer (the differential suite pins
-/// that). At `separation`'s and at `boolean::ops`'s fallback it can
+/// that). At `Separation`'s and at `boolean::ops`'s fallback it can
 /// only make a certificate harder to obtain, never wrongly grant one
 /// — the same direction, but a cost rather than a free one. The depth
 /// gap (`census::depth_gap`) takes it off each face too, and through it

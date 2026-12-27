@@ -48,11 +48,10 @@ geom_core::decisions! {
         /// is not.** The side a ray reads is the same for every ray
         /// from outside the body, on a shell whose every face's
         /// sense agrees with its traversal: check 6 refuses a face
-        /// where the two disagree, before any role is read, and a spline
-        /// face whose side it does not read, unless its loops encode none
-        /// (`crate::spline_trim::ChartSideUnread::Unencoded`). That one, and
-        /// another curved face whose side it cannot read, is the premise's
-        /// gap (`ValidationError::CurvedSenseInverted`'s exemptions). So where
+        /// where the two disagree, before any role is read, and a curved
+        /// face whose side it does not read, unless its loops encode none.
+        /// Those are the premise's gap, and
+        /// `ValidationError::CurvedSenseInverted` lists them. So where
         /// one ray reads and another reads differently is a
         /// tie-break the band forbids the instrument to represent
         /// (`[verdicts]`). One verdict is no tie-break:
@@ -450,12 +449,12 @@ fn aim_at<T: geom_brep::ScalarLanes>(
         return Ok(None);
     };
     let aim = match *geo {
-        FaceGeo::Cylinder { ref region, .. } | FaceGeo::Cone { ref region, .. } => {
-            match region.aim() {
-                Some(aim) => aim,
-                None => return Ok(None),
-            }
-        }
+        FaceGeo::Cylinder { ref region, .. }
+        | FaceGeo::EllipticCylinder { ref region, .. }
+        | FaceGeo::Cone { ref region, .. } => match region.aim() {
+            Some(aim) => aim,
+            None => return Ok(None),
+        },
         FaceGeo::SpherePatch { ref region, .. } => match region.aim() {
             Some(aim) => aim,
             None => return Ok(None),
@@ -477,7 +476,10 @@ fn aim_at<T: geom_brep::ScalarLanes>(
                 chart.knot_values_v().domain(),
             );
             let jet = chart.ders((u0 + u1) / two, (v0 + v1) / two);
-            let normal = geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv), f.sense());
+            // The chart's normal is as long as its partials' area, and the
+            // incidence is about a unit one.
+            let normal =
+                geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv).normalize(), f.sense());
             return Ok(Some((jet.point, normal.vec())));
         }
         _ => return Ok(None),
@@ -934,9 +936,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
     let ball = query.ball(aim)?;
-    // The aim squared: the face's normal is unit only to its carrier's
-    // convention, and the ray's advance is in metres.
-    let dir = -UnitVec3::squared(out);
+    let dir = -UnitVec3::along(out);
     // A radius before the ball's near end along the line through `aim`.
     let start = ball.radius() * T::from_f64(-2.0);
     let read = query
@@ -1602,7 +1602,7 @@ mod mark_kind_rows {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band")),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }

@@ -27,6 +27,7 @@ use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+mod cut_net;
 mod row_allowance;
 mod stretches;
 pub(crate) use row_allowance::RowAllowance;
@@ -238,13 +239,16 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
-/// The cover's ([`Cover::nearest_from`]) holds on every face. On a
-/// plane face the reading proves one more constraint: the distance from
-/// a point or a line, restricted to a plane, is strictly convex with its
-/// least at one point (the point's foot, the line's pierce), so where
-/// the face places that point definitely `Out` the face's least is its
-/// boundary's ([`boundary_cover`]), which a convex hull does not bound.
-/// A placement that is not a definite `Out` adds nothing.
+/// Where its boundary bounds the face, it is the boundary's nearest
+/// ([`boundary_nearest`]), and else its cover's ([`Cover::nearest_from`]),
+/// which holds on every face. Each is a lower bound on the face's least, the
+/// first off its boundary and the second off a larger region. The two are not
+/// both read, since their greater leaves the second in the expression of the
+/// first: over a box, the distance of a bore's rim from its axis would not be
+/// seen to be the bore's radius. On edges that are lines and conics the first
+/// was the greater wherever it was counted. On a spline edge it is a bound off
+/// the edge's control net and may be the lesser, and the reading is then less
+/// sharp, and still a bound.
 ///
 /// # Panics
 ///
@@ -256,14 +260,18 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> T {
-    let near = cover.nearest_from(site);
-    boundary_nearest(body, face, site, band).map_or(near, |bound| near.max(bound))
+    boundary_nearest(body, face, site, band).unwrap_or_else(|| cover.nearest_from(site))
 }
 
 /// **The nearest a plane face's boundary stands from `site`, where that
 /// bounds the face** ([`face_nearest`]): what topo reads of the nearest past
 /// the cover's own. `None` for any other face, and where the least point is
 /// not placed definitely `Out`.
+///
+/// The distance from a point or a line, restricted to a plane, is strictly
+/// convex with its least at one point (the point's foot, the line's pierce).
+/// So where the face places that point definitely `Out`, the face's least is
+/// its boundary's ([`boundary_cover`]), which a convex hull does not bound.
 ///
 /// # Panics
 ///
@@ -273,6 +281,23 @@ pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     site: &geom::cover::Site<T>,
     band: Band,
+) -> Option<T> {
+    let boundary = || boundary_cover(body, body.proven_face(face)).ok();
+    boundary_nearest_by(body, face, site, band, boundary)
+}
+
+/// [`boundary_nearest`] with the face's [`boundary_cover`] from `boundary`,
+/// for a caller that asks of many sites and keeps it.
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn boundary_nearest_by<T: geom_brep::ScalarLanes, C: std::borrow::Borrow<Cover<T>>>(
+    body: &Body<T>,
+    face: FaceKey,
+    site: &geom::cover::Site<T>,
+    band: Band,
+    boundary: impl FnOnce() -> Option<C>,
 ) -> Option<T> {
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
@@ -299,10 +324,8 @@ pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
             (on_face(&read) == Some(false)).then_some(()).ok_or(())
         })
         .is_some();
-    match boundary_cover(body, f) {
-        Ok(boundary) if out => Some(boundary.nearest_from(site)),
-        _ => None,
-    }
+    let boundary = out.then(boundary).flatten()?;
+    Some(boundary.borrow().nearest_from(site))
 }
 
 /// **The ball where two faces' covers meet, within `tolerance`**: the
@@ -468,8 +491,10 @@ pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
 /// [`face_cover`] met with the face's own range along `aim`: the slab
 /// between its supports either way along it ([`face_support_along`]), as
 /// wide as its carrier's ball. It is read where the carrier is bounded in
-/// closed form and its crests are read ([`aim_narrows`]); on any other
-/// kind the cover is [`face_cover`]'s.
+/// closed form and its crests are read. On a spline wall, whose crests are
+/// not read, it is met with the wall's net cut finer, whatever the aim
+/// (`cover/cut_net.rs`). On any other kind ([`aim_narrows`]) the cover is
+/// [`face_cover`]'s.
 ///
 /// # Errors
 ///
@@ -484,19 +509,24 @@ pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: UnitVec3<T>,
 ) -> FaceCovered<T> {
-    and_proven(
-        face_cover(body, face, band),
-        support_slab(body, face, band, aim),
-    )
+    let narrower = match body.proven_face(face).surface() {
+        Ok(Surface::Nurbs(wall)) => cut_net::cut_net(wall),
+        _ => support_slab(body, face, band, aim),
+    };
+    and_proven(face_cover(body, face, band), narrower)
 }
 
 /// Whether [`face_cover_toward`] can hold less than [`face_cover`] on a
 /// face of `surface`: a sphere, a torus or a spindle, whose crests are
-/// read and whose cover is not its boundary's hull already.
+/// read and whose cover is not its boundary's hull already, or a spline
+/// wall, whose net stands off it.
 pub(crate) fn aim_narrows<T: Real>(surface: &Surface<T>) -> bool {
     matches!(
         surface,
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. }
+        Surface::Sphere { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
     )
 }
 
@@ -624,7 +654,12 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
             and_proven(base(Apex::MayHold), window())
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
+        // A spheroid's cover is its whole carrier's, and an elliptic
+        // cylinder's its boundary's hull: no window narrows either yet.
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => base(Apex::MayHold),
     }
 }
 
@@ -981,7 +1016,9 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
             }
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
         };
@@ -997,9 +1034,11 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Vec::new(),
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's crests are not built.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     };
     let apexes = conical.into_iter().map(|(which, point)| Crest {
         point,
@@ -1306,24 +1345,14 @@ pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     Ok(face_cover(body, face, band)?.range_along(at, axis))
 }
 
-/// **How far `face` reaches from `at` either way along `axis`**:
-/// `(below, above)`, the farthest `−(x − at)·axis` and `(x − at)·axis`
-/// over the face ([`face_range_along`]), each at least zero, `at` being a
-/// point the reading is consumed from. They lever a tilt of `axis` read
-/// at `at`'s foot on it.
-///
-/// # Errors
-///
-/// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    at: Point3<T>,
-    axis: Vec3<T>,
-    band: Band,
-) -> Result<(T, T), FaceUncovered> {
-    let (lo, hi) = face_range_along(body, face, at, axis, band)?;
-    Ok(((T::zero() - lo).max(T::zero()), hi.max(T::zero())))
+/// **How far the region `cover` holds reaches from `at` either way along
+/// `axis`**: `(below, above)`, the farthest `−(x − at)·axis` and
+/// `(x − at)·axis` over it ([`Cover::range_along`]), each at least zero, `at`
+/// being a point the reading is consumed from. They lever a tilt of `axis`
+/// read at `at`'s foot on it.
+pub(crate) fn axial_range<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T>) -> (T, T) {
+    let (lo, hi) = cover.range_along(at, axis);
+    ((T::zero() - lo).max(T::zero()), hi.max(T::zero()))
 }
 
 /// **A face as the plane×cone arm's reach** ([`geom_brep::Reach::Face`]),
@@ -1342,6 +1371,19 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     (cone, within): (&Surface<T>, Option<&Cover<T>>),
     band: Band,
 ) -> Result<geom_brep::Reach<T>, FaceUncovered> {
+    let cover = face_cover(body, face, band)?;
+    let ball = geom_brep::ExtentBall::of_cover_from(Some(&cover), at);
+    Ok(cone_region_reach(&cover, at, (cone, within), ball.lever()))
+}
+
+/// [`cone_face_reach`] of the region `cover` holds, at the caller's `lever`:
+/// a read of the region from `at`, or of several faces' hull.
+pub(crate) fn cone_region_reach<T: Real>(
+    cover: &Cover<T>,
+    at: Point3<T>,
+    (cone, within): (&Surface<T>, Option<&Cover<T>>),
+    lever: geom_core::Lever<T>,
+) -> geom_brep::Reach<T> {
     let &Surface::Cone {
         frame: carrier_frame,
         ..
@@ -1350,15 +1392,14 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
         unreachable!("the plane×cone arm's reach is asked of a cone")
     };
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    let cover = face_cover(body, face, band)?;
     let region = within.map_or_else(|| cover.clone(), |w| cover.clone().meet(w.clone()));
     let (lo, hi) = region.range_along(apex, axis);
     let at_axis = (at - apex).dot(axis);
-    Ok(geom_brep::Reach::of_face(
+    geom_brep::Reach::of_face(
         at,
         (carrier_frame.axis_unit(), (at_axis - lo, hi - at_axis)),
-        geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever(),
-    ))
+        lever,
+    )
 }
 
 /// **Whether `face`'s apex may lie outside its boundary's hull**, on
@@ -1917,7 +1958,18 @@ impl<T: Real> ChartChannels<T> {
                 v: Some(radius.get()),
                 ends: Some(quarter()),
             }),
-            _ => None,
+            // A miss of `d` turns `u` by no more than the round wall's
+            // `2·asin(d·(a/b)/2a)`, which is the circle's of radius `b`.
+            Surface::EllipticCylinder { section, .. } => Some(Self {
+                u: Some(section.least()),
+                v: None,
+                ends: None,
+            }),
+            Surface::Plane { .. }
+            | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 }
@@ -2508,8 +2560,10 @@ fn poles_held<T: Decide>(
 /// end carries no allowance: where an edge sits up to ε inside the face's
 /// true rim, the face runs on past it by as much, and all of that is within
 /// ε of the edge, which the edge's own reading answers for (S′ in
-/// `boolean::section_cert`). `None` where the face has no cover and on a
-/// surface with no implicit form.
+/// `boolean::section_cert`). `None` where the face has no cover, on a
+/// surface with no implicit form, and on an elliptic cylinder, a spheroid
+/// and a spindle sheet,
+/// whose ends nothing asks for.
 pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
@@ -2550,7 +2604,11 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
                 holds: angles(band_allowance(band)),
             })
         }
-        _ => None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 
@@ -2661,8 +2719,8 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
 
 /// **A cover of a face a door mints, off what the door holds**: its
 /// surface, its boundary's arcs, and `points`, the points of the face
-/// the door reads its reach off. A face on a plane, a cylinder or a cone
-/// lies on segments between its boundary's points (its rulings), or
+/// the door reads its reach off. A face on a plane, a cylinder, round or
+/// elliptic, or a cone lies on segments between its boundary's points (its rulings), or
 /// that end at a cone's apex, so it lies in the convex hull of its
 /// boundary and the apex ([`Cover::convex`]); `points` are hulled in, so
 /// the cover holds them by its construction. A face on a sphere or a
@@ -2690,7 +2748,9 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Some(arcs.hull(held).convex())
     };
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+            ruled(None)
+        }
         Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
@@ -2719,6 +2779,10 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
 /// passes ε from about 560 units out, and is about 3ε at the session
 /// box's corner.
+/// At `Sym` a floor that its number reads zero over the whole box holds the
+/// point with no proof asked ([`geom_core::Margin::zero_as_read`]); an
+/// undecided one is asked in full, since a point is taken as held there, so a
+/// proof that the cover stands off it changes the answer.
 /// That reading decides nothing, so its escalation is not logged
 /// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
 ///
@@ -2739,12 +2803,14 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let read = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 CoverRead::HoldsPoint,
-                geom_core::Margin::of(near),
+                geom_core::Margin::of(near).zero_as_read(),
                 band,
             )
         })
-        // This verdict is the answer's only record: a splice that dropped
-        // it would let two runs answer differently unseen.
+        // For a caller that keeps what it reads (a wedge) this verdict is
+        // the answer's only record: a splice that dropped it would let two
+        // runs answer differently unseen. A contact's touch is one question,
+        // and records its own answer (`geom_brep`'s `contact::touch`).
         .superseded();
         !matches!(
             read,
@@ -4044,9 +4110,9 @@ pub(crate) mod face_support_rows {
                 let s = local.x.hypot(local.y);
                 let tight = (s - charted.crossover).abs() >= 1e-12 || charted.crossover.is_nan();
                 let support =
-                    face_support_along(&turned.body, charted.face, Point3::origin(), e, band());
+                    face_support_along(&turned, charted.face, Point3::origin(), e, band());
                 hold("support", support, far, tight);
-                let aimed = face_cover_toward(&turned.body, charted.face, band(), unit(e)).unwrap();
+                let aimed = face_cover_toward(&turned, charted.face, band(), unit(e)).unwrap();
                 hold("aimed cover", Some(aimed.support(e)), far, tight);
                 let (_, beside, far) = reads[(i + 1) % reads.len()];
                 hold(

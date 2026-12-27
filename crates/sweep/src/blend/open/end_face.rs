@@ -746,7 +746,7 @@ fn conic_off_segment<T: Bounds>(
 // cut-off, reading brackets only through the piece meters and seam_split_param's window test
 #[expect(
     clippy::disallowed_methods,
-    reason = "two conics compared through one's centre: owed one's level along the other's position (work/conic/two-conics-are-compared-through-three-doors.md)"
+    reason = "two conics compared through one's centre: owed one's level along the other's position (work/curve/two-conics-are-compared-through-three-doors.md)"
 )]
 fn rounds_apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>) -> Option<T> {
     let round = |c: &Curve3<T>| {
@@ -1198,7 +1198,7 @@ pub(in crate::blend) fn feet_in_order<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {
             edge,
-            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         })),
     }
 }
@@ -1837,7 +1837,7 @@ mod tests {
             (
                 Curve3::Line(geom::Line {
                     origin: o,
-                    dir: geom_core::UnitVec3::squared(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }),
                 (0.0, d.norm()),
             )

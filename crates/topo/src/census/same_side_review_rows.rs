@@ -689,7 +689,7 @@ fn a_shared_area_is_recorded_once_whichever_reading_gave_it() {
         refusal
     };
     let shares = CensusRead::SharesInterior.erased();
-    for (across, answer) in [((0.5, 1.5), Sign::Positive), ((3.0, 4.0), Sign::Zero)] {
+    for (across, answer) in [((0.5, 1.5), Sign::Positive), ((3.0, 4.0), Sign::Negative)] {
         let (body, one, two) = body(across);
         let geo = snapshot(&body);
         let face = |key| planar_face(&geo, key).expect("a prism's top is planar");
@@ -720,7 +720,7 @@ fn a_shared_area_is_recorded_once_whichever_reading_gave_it() {
         ];
         // The faces' own reading certifies a pair apart there, and no more.
         let (read, log) = one_record(&|| Err(ChartRegionError::TouchingBoundary));
-        assert_eq!(read, answer == Sign::Zero, "{across:?}");
+        assert_eq!(read, answer == Sign::Negative, "{across:?}");
         if read {
             logs.push(log);
         }

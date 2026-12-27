@@ -30,7 +30,7 @@ use std::cell::RefCell;
 
 use super::{Asks, ParamSymbol, SESSION, Sym, SymId};
 use crate::Real;
-use crate::predicate::{Decided, Indeterminate, Sign};
+use crate::predicate::{OpenSign, SettledSign, Sign};
 
 /// One decision a `Sym` lane took, in the order it took it (D9).
 #[derive(Clone, Debug)]
@@ -157,7 +157,7 @@ pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
 
 /// The hook `Sym`'s decisions call with what they decided: the sign of
 /// the decision [`note`] numbered.
-pub(super) fn settle(noted: Option<usize>, decided: &Result<Decided, Indeterminate>) {
+pub(super) fn settle(noted: Option<usize>, decided: &Result<SettledSign, OpenSign>) {
     let (Some(i), Ok(d)) = (noted, decided) else {
         return;
     };
@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn a_posed_reading_re_values_to_its_own_bits() {
         type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
-        let rows: [Row; 8] = [
+        let rows: [Row; 10] = [
             ("tau", r::tau, None),
             (
                 "sin_of_a_twelfth",
@@ -270,6 +270,12 @@ mod tests {
                 Some(r::plain_rotation),
             ),
             ("nearest_unit", r::read_unit, Some(r::plain_unit)),
+            ("unit_along", r::read_unit_along, None),
+            (
+                "cross_of_units",
+                r::read_cross_of_units,
+                Some(r::plain_cross_of_units),
+            ),
         ];
         let samples = [
             (0.3, 0.7),

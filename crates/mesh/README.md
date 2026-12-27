@@ -119,7 +119,7 @@ the image's speed), and the first guess is then rarely corrected.
   rim's end where there is one. Nothing depends on the order of a visit.
   The means are `division.rs`'s.
 - **No boundary point stands in the lens of a chord of its own face**,
-  between the chord and its arc, on a plane, a cylinder or a cone. On a
+  between the chord and its arc, on a plane, a cylinder of either kind or a cone. On a
   plane such a point is outside what the chords bound, so no
   triangulation of that boundary is the face's. On the other two its
   triangle with the chord winds against the face. The chord takes a
@@ -127,6 +127,29 @@ the image's speed), and the first guess is then rarely corrected.
   because they were measured: on a torus an earlier read found points
   far across faces that mesh right, and no other surface was read. The
   three conditions of the read are `lens.rs`'s.
+
+**A spheroid's steps hold its own bound at both ends of a face's
+latitudes.** A spheroid is a unit sphere stretched to the radii `a, a,
+c`. In a cell `h_u` by `h_v` about latitude `v`, no point of a triangle
+is further from the surface than `s·(P + cos²v·Q)`, where
+
+- `P = 1 − cos(h_v/2)` is the meridian's part,
+- `Q = tan²(h_u/2)/2` is the part round the axis, and
+- `s = 1/√(cos²v/a² + sin²v/c²)` is the distance from the centre to the
+  tangent plane there: `a` at the equator and `c` at a pole.
+
+That is from mesh to surface, and does not say how far the surface is
+from the mesh. Held to δ at two latitudes it holds at every one between:
+`1/s²` is linear in `cos²v`, so `δ/s`, its root, is concave in it,
+whichever radius is the greater. So the lane reads both ends of the face
+and never which radius that is, and a pole's fan is held where the pole
+is the most curved point. The proof is at `sizing::spheroid_grid_steps`.
+*Not yet* as coarse as the bound allows
+(`work/tesslane/a-spheroids-lattice-is-finer-than-its-own-bound-asks.md`):
+no cell of a lattice is centred on the end that it is held at, and the
+rows are as close at the equator as at the pole. At a
+δ of a tenth of its lesser radius a 100:1 ball takes 3.9 times the
+triangles of the best uniform lattice, and 1.5 times at a hundredth.
 
 **The lattice keeps clear of the boundary.** A node is laid only where
 the box `BOUNDARY_CLEARANCE` of a step each way meets no side or point
@@ -184,7 +207,7 @@ holds by construction.
   two such arcs, and no tie. *Not yet:* reading ties from the records,
   or chording them alike. A face that holds both and whose chains differ
   refuses `TieChainsApart`
-  (`work/tesslie/a-ties-edges-are-chorded-alike-from-its-contact-records.md`).
+  (`work/tesslane/a-ties-edges-are-chorded-alike-from-its-contact-records.md`).
 - **`tessellate` takes a finished body** (`AtRestBody`), whose records
   name the ties and whose gate has passed. A failed census is therefore
   the mesher's defect.

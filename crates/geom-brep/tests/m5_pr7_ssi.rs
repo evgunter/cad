@@ -189,7 +189,7 @@ fn threaded_cylinder() -> Surface<f64> {
 fn spatial_radius(cert: &geom_brep::SsiCertificate) -> f64 {
     match cert.tube {
         SsiTube::Spatial { radius, .. } => radius,
-        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
+        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
             panic!("the ℝ³ arm proved a chart tube: {cert:?}")
         }
     }
@@ -497,7 +497,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             Err(SsiError::CertificateEscalated {
                 limb: SsiLimb::OnLocus,
                 ref cause,
-            }) if cause.predicate == Some(geom_brep::SectionLimbRead::OnLocus.erased()) => {
+            }) if cause.predicate == geom_brep::SectionLimbRead::OnLocus.erased() => {
                 break;
             }
             Err(e) => panic!("LIMB-2: unexpected refusal while scanning: {e}"),
@@ -4622,7 +4622,7 @@ fn a_seed_settled_outside_the_slab_is_no_branch_and_the_arc_is_still_found() {
             vacuity::stood_down(
                 "ε 1e-6",
                 "a march state lands within the band of the face, and the open end escalates \
-                 (work/ssiedge/ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end.md)",
+                 (work/ssi/ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end.md)",
             );
             assert!(
                 !cause.margin.is_invalid(),
@@ -4763,7 +4763,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
                     geom_brep::ssi::certify::SSI_TUBE_RADIUS_MAX * dom.extent,
                     "{at}: the tube certified below the widest rung"
                 ),
-                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } => {
+                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
                     panic!("{at}: the chart arm proved another arm's tube")
                 }
             }
@@ -6253,9 +6253,9 @@ fn bent_path_flat_wall(alpha: f64, width: f64, kappa: f64, mu: f64) -> NurbsSurf
 /// `v` direction runs along `y`, in the plane, and the strip's
 /// derivative box reads that slope's margin exactly, `8e-9 m`, so the
 /// side refuses as possibly tangent
-/// (`work/ssiedge/a-tighter-strip-box-refuses-a-side-the-roots-decided.md`).
+/// (`work/ssi/a-tighter-strip-box-refuses-a-side-the-roots-decided.md`).
 /// (`μ` 0.1 refuses on limb 3 at ε 1e-12:
-/// `work/ssiarith/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`.)
+/// `work/ssi/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`.)
 #[test]
 fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
     let eps = band().zero();
@@ -6308,7 +6308,7 @@ fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
             }
             // At ε 1e-12 the 1×2 trace's carrier meets limb 3's one-arc
             // proof short of its end, as the ℝ⁴ trace's did at μ 0.1
-            // (`work/ssiarith/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
+            // (`work/ssi/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
             // The ℝ⁴ trace read one branch here, from the v = 0 side to
             // the v = 1, within its certified sup of the line.
             Err(SsiError::TubeNotOneArc {

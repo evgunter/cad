@@ -295,7 +295,7 @@ pub struct PatchMemo {
 /// these are not. `next_id` is the mint counter, an implementation
 /// detail of identity rather than a fact about the memo's contents;
 /// `closed` qualifies the counters beside it and is the one a reader of
-/// `hits`/`misses` would want — `work/mesh/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`.
+/// `hits`/`misses` would want — `work/tesslane/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`.
 impl core::fmt::Debug for PatchMemo {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
@@ -1193,6 +1193,8 @@ impl KeyWriter {
             Surface::Nurbs(_) => 5,
             Surface::Approx(_) => 6,
             Surface::Spindle { .. } => 7,
+            Surface::Spheroid { .. } => 8,
+            Surface::EllipticCylinder { .. } => 9,
         });
     }
 
@@ -1489,7 +1491,7 @@ mod tests {
             forward: true,
             carrier: Curve3::line(
                 p(seed),
-                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, seed)),
+                geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, seed)),
             ),
             params: (0.0, 1.0),
             ids: ids.to_vec(),
@@ -1604,7 +1606,7 @@ mod tests {
         let kinds: [(&str, Curve3<f64>); 5] = [
             (
                 "line",
-                Curve3::line(frame.0, geom_core::UnitVec3::squared(frame.1)),
+                Curve3::line(frame.0, geom_core::UnitVec3::along(frame.1)),
             ),
             (
                 "circle",
@@ -1682,10 +1684,8 @@ mod tests {
         (
             "an edge's carrier",
             |f| {
-                f.loops[0][1].carrier = Curve3::line(
-                    p(9.0),
-                    geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
-                )
+                f.loops[0][1].carrier =
+                    Curve3::line(p(9.0), geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 2.0)))
             },
             [true, true],
         ),

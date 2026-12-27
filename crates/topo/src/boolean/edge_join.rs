@@ -11,8 +11,8 @@
 //! door is whole: the kills run on a staged clone, so on any refusal
 //! the body is as found (a reading in the band refuses before any kill,
 //! and a reading or kill that refuses later refuses on the clone), and
-//! a body that carried pcurve rows has them re-derived, so no row is
-//! left keyed by a dead cell. A door that is not the boolean carries
+//! it leaves no pcurve row keyed by a dead cell or stated over the
+//! interval a kept edge had. A door that is not the boolean carries
 //! its refusal typed ([`JoinRefusal`]); the split's halves reach it
 //! through the merge door. The offset doors, the shell and the blend
 //! join on their own staging (`Body::join_edges_within`), the offset
@@ -44,27 +44,36 @@
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
 //!   transverse there, or, for the tangent arm, definitely determined
-//!   one order up (`geom_brep::WedgeRead::SecondOrder`). A spline face has no implicit
-//!   form to read its normal off, so beside one the pair is read as the
+//!   one order up (`geom_brep::WedgeRead::SecondOrder`). A shared row
+//!   states its locus whichever way the surfaces meet, so it joins on
+//!   either arm, on the tangent one if it touches along its whole length.
+//!   A spline face has no implicit form to read its normal off, so beside one the pair is read as the
 //!   describer of its edges reads it, at the vertex's place on the face's
 //!   own chart, off each edge's image there ([`class_beside_a_spline`]).
 //!   A vertex on an interior crease of the chart is never joined; a face
 //!   with no one normal there otherwise refuses typed
 //!   ([`JoinReading::SplineFace`]).
-//! - **an iso family of one chart**: both faces on one surface key,
-//!   both edges `Chart` images in it on one iso family, and the chart
-//!   regular at the vertex.
-//! - **one carrier of the pair**: an `OnPair` edge beside an `OnPair` or
-//!   a `TangentIntersection` edge, both citing the faces' two surface
-//!   keys, planes included. The pair under-determines an `OnPair`'s
+//! - **an iso family of one chart**: the chart regular at the vertex,
+//!   and both edges on one iso family of it. Either both faces are on
+//!   one surface key and both edges are `Chart` images in it, or both
+//!   edges are shared rows of the two faces' surfaces
+//!   (`geom_brep::SharedRow`) and run along one family of either one's
+//!   chart. A row's certificate puts the edge on its iso curve, so two
+//!   such rows are one curve, a tangency that has no certificate of its
+//!   own among them. Where the faces touch at the vertex, both rows
+//!   touch along their whole length too: an edge ends where its crease
+//!   changes sign (`[topology.conventions]`).
+//! - **one carrier of the pair**: an `OnPair` edge beside an `OnPair`, a
+//!   `TangentIntersection` or a shared row's edge, both citing the faces'
+//!   two surface keys, planes included. The pair under-determines an `OnPair`'s
 //!   locus (two coincident planes share every line in them), so the
 //!   pair does not decide the branch: the carrier does, the locus such
 //!   an edge states ([`one_carrier`]). The two are one where each edge
 //!   lies on the other's carrier run on through the vertex: by
 //!   structure where they are pieces of one stated carrier, else read
 //!   at each one's stations, so the answer does not hang on which edge
-//!   the join keeps. A spline carrier on either side, not the other's
-//!   by content, has no run on read, and its join refuses typed. A
+//!   the join keeps. A spline carrier on either side, stated apart from the
+//!   other, has no run on read, and its join refuses typed. A
 //!   tangency piece beside an `OnPair` one is one seam the must-carry
 //!   rule described two ways over two spans, so it joins the same way.
 //!
@@ -298,7 +307,7 @@ impl JoinUndecided {
             JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))) => {
                 JoinEscalation::Margin(diag)
             }
-            JoinReading::SplineFace(_) => JoinEscalation::SplineFace,
+            JoinReading::SplineFace(_) | JoinReading::KindUnbuilt(_) => JoinEscalation::FaceUnread,
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)) => {
                 JoinEscalation::Image(e)
             }
@@ -312,7 +321,7 @@ impl JoinUndecided {
     pub fn diag(&self) -> Option<&Indeterminate> {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Some(diag),
-            JoinEscalation::Unwalked(_) | JoinEscalation::SplineFace | JoinEscalation::Image(_) => {
+            JoinEscalation::Unwalked(_) | JoinEscalation::FaceUnread | JoinEscalation::Image(_) => {
                 None
             }
         }
@@ -320,7 +329,7 @@ impl JoinUndecided {
 
     /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]):
     /// a margin in band ranked by it, an unwalked carrier by its own
-    /// standing, a spline face not read a limit, an image's refusal an
+    /// standing, a face not read a limit, an image's refusal an
     /// abort. A reader at rest ends a
     /// margin that could not be read in its lever and a note, and stands
     /// it as a ladder keeps it ([`geom_core::ladder::Kept::of`]).
@@ -332,7 +341,7 @@ impl JoinUndecided {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             JoinEscalation::Unwalked(why) => Ok(why.refusal()),
-            JoinEscalation::SplineFace => Ok(geom_core::ladder::Refusal::Limit),
+            JoinEscalation::FaceUnread => Ok(geom_core::ladder::Refusal::Limit),
             JoinEscalation::Image(_) => Err(geom_core::ladder::Aborts),
         }
     }
@@ -352,7 +361,7 @@ impl JoinUndecided {
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
             JoinEscalation::Margin(_)
             | JoinEscalation::Unwalked(_)
-            | JoinEscalation::SplineFace => self.refusal(),
+            | JoinEscalation::FaceUnread => self.refusal(),
         }
     }
 }
@@ -363,8 +372,8 @@ enum JoinEscalation<'a> {
     Margin(&'a Indeterminate),
     /// A spline carrier's piece walk that could not run.
     Unwalked(geom::PieceWalkRefusal),
-    /// A spline face not read at the vertex, with no margin to decide.
-    SplineFace,
+    /// A face not read at the vertex, with no margin to decide.
+    FaceUnread,
     /// An image's chart class refused.
     Image(&'a geom_brep::PcurveCertifyError),
 }
@@ -397,6 +406,24 @@ pub enum JoinReading {
     /// Whether the edges' two faces cross at the vertex: a spline face
     /// among them that could not be read there.
     SplineFace(SplineFaceUnread),
+    /// Whether the edges' two faces cross at the vertex: one of them of an
+    /// analytic kind whose curvature is not read ([`geom_brep::unbuilt_kind`]).
+    KindUnbuilt(geom::SurfaceKind),
+}
+
+/// The words of [`JoinReading::KindUnbuilt`], whole.
+struct KindUnread(geom::SurfaceKind);
+
+impl core::fmt::Display for KindUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "{JOIN_SUBJECT} is not read yet: one of their faces is on a {}, whose curvature the \
+             kernel does not read. {}",
+            self.0.word(),
+            geom_core::NOT_YET_ENDING
+        )
+    }
 }
 
 impl JoinReading {
@@ -471,6 +498,7 @@ impl JoinUndecided {
             ),
             JoinReading::CarrierUnwalked(why) => write!(f, "{}", UnwalkedCarrier(*why)),
             JoinReading::SplineFace(why) => write!(f, "{why}"),
+            JoinReading::KindUnbuilt(kind) => write!(f, "{}", KindUnread(*kind)),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => write!(
                 f,
                 "{}",
@@ -606,13 +634,15 @@ pub(super) fn free_vertices<T: Real>(
 }
 
 /// The structural carrier an edge's description names on a face pair:
-/// a locus of the surface pair (transverse or tangent), an iso family
+/// a locus of the surface pair (transverse, tangent, or a row of both
+/// charts, which says nothing of how the surfaces meet), an iso family
 /// of one surface's chart, or, for a locus the pair under-determines
 /// (`OnPair`), the edge's own carrier.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Locus {
     Transverse,
     Tangent,
+    Row,
     Iso(geom_brep::IsoFamily),
     Carrier,
 }
@@ -901,8 +931,13 @@ fn joinable<T: crate::props::AtRestPolicy>(
             sf != sg && *pair == geom_brep::SurfacePair::new(sf, sg)
         };
         match d.certified()?.description() {
-            geom_brep::EdgeDescription::Intersection { pair, .. } if on(pair) => {
-                Some(Locus::Transverse)
+            geom_brep::EdgeDescription::Intersection { pair, selector } if on(pair) => {
+                Some(match selector {
+                    geom_brep::CurveSelector::Witness(_) => Locus::Transverse,
+                    geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)) => {
+                        Locus::Row
+                    }
+                })
             }
             geom_brep::EdgeDescription::TangentIntersection { pair, .. } if on(pair) => {
                 Some(Locus::Tangent)
@@ -915,8 +950,10 @@ fn joinable<T: crate::props::AtRestPolicy>(
         // One carrier by structure: both edges certified as the
         // intersection of these two planes, which is one line (planes
         // that do not cross certify no intersection).
-        let on_the_pair =
-            |d| certified_line(d).is_some() && pair_locus(d) == Some(Locus::Transverse);
+        let on_the_pair = |d| {
+            certified_line(d).is_some()
+                && matches!(pair_locus(d), Some(Locus::Transverse | Locus::Row))
+        };
         if on_the_pair(d1) && on_the_pair(d2) {
             return join(true, None, None);
         }
@@ -953,9 +990,10 @@ fn joinable<T: crate::props::AtRestPolicy>(
     // described two ways over two spans: its carrier decides, as the
     // pair's does.
     let carried = match (locus, kept_locus) {
-        (Locus::Carrier, Locus::Carrier | Locus::Tangent) | (Locus::Tangent, Locus::Carrier) => {
-            true
-        }
+        (Locus::Carrier, Locus::Carrier | Locus::Tangent | Locus::Row)
+        | (Locus::Tangent | Locus::Row, Locus::Carrier) => true,
+        (Locus::Row, Locus::Transverse | Locus::Tangent)
+        | (Locus::Transverse | Locus::Tangent, Locus::Row) => false,
         (a, b) if a == b => false,
         _ => return Ok(None),
     };
@@ -1013,26 +1051,101 @@ fn joinable<T: crate::props::AtRestPolicy>(
         }
     } else {
         geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
-            .map_err(|e| regularity(e.diag()))?
+            .map_err(|e| match e.rung() {
+                geom_brep::WedgeRung::Kind(kind) => undecided(JoinReading::KindUnbuilt(kind)),
+                _ => regularity(e.diag()),
+            })?
             .class()
     };
-    let regular = match (locus, class) {
-        (Locus::Transverse, geom_brep::DihedralClass::Transverse) => true,
-        (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
-            let Some(tangent) = tangent_at(body, d2, w) else {
+    // A row states its locus on either arm, so the other piece picks it.
+    let either = |arm| {
+        [locus, kept_locus]
+            .iter()
+            .all(|l| *l == arm || *l == Locus::Row)
+    };
+    let regular = match class {
+        geom_brep::DihedralClass::Transverse => either(Locus::Transverse),
+        geom_brep::DihedralClass::Smooth if either(Locus::Tangent) => {
+            // The faces touch at `w`. A row beside it may be a crease that
+            // closes there, and two creases may be of two signs: an edge
+            // ends where its crease turns. So each row has to touch along
+            // its whole length.
+            // Both are read before either refuses: one that does not touch
+            // answers whatever the other's margin.
+            let touch = [(e1, locus), (e2, kept_locus)].map(|(edge, stated)| {
+                if stated == Locus::Row {
+                    crate::edge_wedge::touches_throughout(body, edge, band)
+                } else {
+                    Ok(true)
+                }
+            });
+            if touch.iter().any(|read| matches!(read, Ok(false))) {
                 return Ok(None);
-            };
-            let verdict =
-                geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
-            verdict.map_err(regularity)?.sign == Sign::Positive
+            }
+            let [first, second] = touch;
+            first.and(second).map_err(regularity)?;
+            if (locus, kept_locus) == (Locus::Row, Locus::Row) {
+                // One curve by its chart: no second order is asked, which a
+                // tangency with no certificate does not have.
+                one_row_family([d1, d2], [sf, sg], band).map_err(|diag| {
+                    undecided(JoinReading::ChartClass(
+                        geom_brep::IsoFamilyRefusal::Undecided(diag),
+                    ))
+                })?
+            } else {
+                let Some(tangent) = tangent_at(body, d2, w) else {
+                    return Ok(None);
+                };
+                let verdict =
+                    geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band)
+                        .verdict;
+                verdict.map_err(regularity)?.sign == Sign::Positive
+            }
         }
-        _ => false,
+        geom_brep::DihedralClass::Smooth => false,
     };
     if regular {
         join(false, None, None)
     } else {
         Ok(None)
     }
+}
+
+/// **Whether two shared rows run along one iso family of either wall's
+/// chart**: each edge's own row, read over its own span
+/// ([`geom_brep::SharedRow::family_on`]). One wall is enough, since one
+/// family has one member through a regular point.
+///
+/// # Errors
+///
+/// A row's coefficient in the band.
+fn one_row_family<T: Decide>(
+    edges: [crate::live::EdgeView<'_, T>; 2],
+    walls: [geom_brep::SurfaceKey; 2],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let family = |d: crate::live::EdgeView<'_, T>, wall| {
+        let Some(c) = d.certified() else {
+            return Ok(None);
+        };
+        match c.description() {
+            geom_brep::EdgeDescription::Intersection {
+                pair,
+                selector:
+                    geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row)),
+            } => row.family_on(*pair, wall, c.params(), band),
+            _ => Ok(None),
+        }
+    };
+    for wall in walls {
+        let [first, second] = edges;
+        if let (Some(a), Some(b)) = (family(first, wall)?, family(second, wall)?)
+            && a == b
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// **The class of a pair with a spline face at the join's vertex `w`**,
@@ -1090,6 +1203,7 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
             Ok(Transverse) => {}
             Ok(Smooth) => class = Smooth,
             Err(SeamUnread::Lever(e)) => return Err(JoinReading::Regularity(e.diag())),
+            Err(SeamUnread::Kind(kind, _)) => return Err(JoinReading::KindUnbuilt(kind)),
             Err(SeamUnread::Crease(reading)) => {
                 return Err(JoinReading::SplineFace(SplineFaceUnread::NoNormal(reading)));
             }
@@ -1137,8 +1251,8 @@ impl<'b, T: Decide> Piece<'b, T> {
 
     /// `other`'s far parameter where it is this carrier's own run on
     /// through `w`: by the one statement the two are pieces of
-    /// ([`carried_far`]), or, stated apart, by equal numbers
-    /// ([`carried_by_bits`]).
+    /// ([`carried_far`]). `None` where they are stated apart, whatever their
+    /// numbers.
     ///
     /// # Errors
     ///
@@ -1146,11 +1260,7 @@ impl<'b, T: Decide> Piece<'b, T> {
     fn carried(&self, other: &Piece<'_, T>, band: Band) -> Result<Option<T>, Indeterminate> {
         let (kept, gone) = (self.carrier(), other.carrier());
         let at = (other.at_w, other.at_far);
-        if kept.states_as(gone) {
-            carried_far(kept, self.at_w, self.starts_at_w, gone, at, band)
-        } else {
-            Ok(carried_by_bits(kept, self.at_w, self.starts_at_w, gone, at))
-        }
+        carried_far(kept, self.at_w, self.starts_at_w, gone, at, band)
     }
 
     /// `other`'s far parameter where this carrier runs on through `w` over
@@ -1219,7 +1329,12 @@ fn walk<'c, T: geom::StoresFoot>(
             gone.eval(geom_brep::sample_param(gw, gx, i))
         };
         let foot = carrier.foot(q, from, band);
-        from = period.map_or(foot.seed(), |p| p.near(foot.seed(), from));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the next sample's foot starts there. The last is taken as the far end's parameter, which no reading certifies (work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md)"
+        )]
+        let seed = foot.seed();
+        from = period.map_or(seed, |p| p.near(seed, from));
         feet.push(Station { foot, place: from });
     }
     feet
@@ -1290,7 +1405,7 @@ fn past<T: Decide>(
         return Ok(order == Sign::Positive);
     };
     let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
-    let arc = Margin::metered(beyond, least).either_way(reach);
+    let arc = Margin::metered(beyond, least).either_way(Some(reach));
     let read = decide_reported(row, arc, band).map_err(Escalation::erased)?;
     match read.sign {
         Sign::Positive => Ok(true),
@@ -1310,8 +1425,7 @@ enum OneCarrier<T> {
     /// Every station of each edge read on the other's carrier, past the
     /// vertex; the Zero is the most any station misses by.
     On { far: T, zero: geom_core::MarginDiag },
-    /// A clamped spline on either side, neither one statement with the
-    /// other nor its equal by content. A station read off a spline can lie
+    /// A clamped spline on either side, stated apart from the other. A station read off a spline can lie
     /// past the spline's end, so that reading does not say that the two
     /// edges are two loci
     /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
@@ -1620,6 +1734,10 @@ impl JoinRefusal {
                 ..
             }) => write!(f, "{why}"),
             Self::Undecided(JoinUndecided {
+                reading: JoinReading::KindUnbuilt(kind),
+                ..
+            }) => write!(f, "{}", KindUnread(*kind)),
+            Self::Undecided(JoinUndecided {
                 reading: JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)),
                 ..
             }) => {
@@ -1664,9 +1782,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The door [`Construct::join_edges`](crate::construction::Construct::join_edges) forwards to;
     /// documented there.
     // pcurve-posture: Completes — kills through `kev_describing`, on that entry's terms, drops the
-    // dead cells' rows, and derives the faces the joined edge bounds whole again
-    // (`complete_kept_faces`): the description's site rows can stand over the interval the kept
-    // edge had
+    // dead cells' rows, and completes the faces the joined edge bounds (`complete_kept_faces`)
     pub(crate) fn join_edges(
         &mut self,
         band: Band,
@@ -1768,38 +1884,28 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
-/// **The faces `kept` bounds, completed afresh** after a join grew it:
-/// the join re-describes `kept` over the two edges' interval
-/// (`kev_describing`), and the site rows that description writes or
-/// keeps can stand over the interval `kept` had — on a sphere's two
-/// faces a joined meridian's half reads `LoopDiscontinuity` at tier 3
-/// (`two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op`,
-/// through the Boolean fallback's join stage). So each such face's rows
-/// are dropped and derived whole again (`crate::pcurves`' completion,
-/// over those faces alone): current, or — where the derivation refuses —
-/// absent, for the finish to report. Every other face keeps its rows.
+/// **The faces `kept` bounds, completed** after a join grew it. The kill
+/// leaves `kept`'s halves rowless on a face the site mint does not write,
+/// and a joined body's faces are read before any finish completes them:
+/// the Boolean carries its operands' contact records over the join, and a
+/// record on a face with a gap reads as unread
+/// (`a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact`).
+/// The rows the faces hold are current and stand.
 fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     kept: EdgeKey,
     tol: Tol,
 ) {
-    let Some(edge) = body.get_edge(kept) else {
-        return;
-    };
-    let faces: Vec<FaceKey> = [edge.he_plus, edge.he_minus]
+    let faces: BTreeSet<FaceKey> = body
+        .get_edge(kept)
         .into_iter()
+        .flat_map(|edge| [edge.he_plus, edge.he_minus])
         .filter_map(|he| body.face_of_half_edge(he))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect();
-    let halves: Vec<HalfEdgeKey> = faces
-        .iter()
-        .flat_map(|&face| body.proven_face(face).half_edges())
-        .collect();
-    body.drop_rows(halves);
-    // A face whose derivation refuses stays rowless: absent, which the
-    // finish completes or refuses with every other finding.
-    let _rowless = crate::pcurves::complete_faces(body, &faces, tol).err();
+    let faces: Vec<FaceKey> = faces.into_iter().collect();
+    // A face whose derivation refuses keeps its gaps, which the finish
+    // completes or refuses with every other finding.
+    let _gaps = crate::pcurves::complete_faces(body, &faces, tol).err();
 }
 
 /// **`gone`'s far parameter, carried**: where the two edges are pieces of
@@ -1872,44 +1978,6 @@ fn carried_far<T: Decide>(
     let past = if backward { tw - far } else { far - tw };
     let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     Ok(matches!(pick, geom_core::k_stats::Pick::Positive).then_some(far))
-}
-
-/// **`gone`'s far parameter, carried by equal numbers**: where `gone`, stated
-/// apart from `kept`, is `kept`'s carrier by content
-/// ([`geom::Curve3::same_content`]), or that carrier run back, and stands at
-/// `kept`'s parameter `tw` at the vertex. `None` otherwise, or where its far
-/// end does not lie past `tw` away from `kept`. At a scalar whose values are
-/// not plain constants (an interval wider than a point, a derivative, a
-/// symbol) nothing carries, so a box walks here where its witness does not.
-///
-/// *Not yet* deleted: some doors still state one curve once for each edge
-/// on it, and a sliver's cut refuses at `f64` where the join then walks one
-/// onto the other
-/// (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
-fn carried_by_bits<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    tw: T,
-    backward: bool,
-    gone: &geom::Curve3<T>,
-    (gw, gx): (T, T),
-) -> Option<T> {
-    let at_tw = |gw: T| {
-        matches!(
-            (gw.plain_constant(), tw.plain_constant()),
-            (Some(x), Some(y)) if x == y
-        )
-    };
-    let run_back = || carrier.same_content(&gone.reversed());
-    let gx = if at_tw(gw) && carrier.same_content(gone) {
-        gx
-    } else if at_tw(-gw) && run_back() {
-        -gx
-    } else {
-        return None;
-    };
-    let past = if backward { tw - gx } else { gx - tw };
-    let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
-    matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
 /// **The far parameter of a join that is not closed, short of a whole
@@ -2123,12 +2191,14 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             return Err(desync("a joined edge is scaffolding at rest"));
         }
     };
-    Ok(geom_brep::EdgeCurveSpec {
+    let spec = geom_brep::EdgeCurveSpec {
         description,
         carrier: carrier.clone(),
         param_start: a,
         param_end: b,
-    })
+    };
+    // The kept piece's row was placed over that piece alone.
+    Ok(body.placed_spec(crate::EdgeSubject::Keyed(join.kept), spec, band)?)
 }
 
 /// Joins at `w` (module docs): `gone` dies with `w` through `kev`, and
@@ -3079,7 +3149,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -3258,7 +3328,7 @@ mod undecided_text {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         }
     }
@@ -3418,7 +3488,7 @@ mod class_zero_rows {
     //! the parallel at `z = ½`, the lower on a circle through the same
     //! two points tilted about `x` by `tilt` (at zero tilt the same
     //! parallel, written with another reference direction, so the two
-    //! carriers are not one by content). Joined, the two arcs are one
+    //! carriers are stated apart). Joined, the two arcs are one
     //! closed rim, and each was read on the chart's parallels: the join
     //! hands back the Zero that reading's class gates decided, never the
     //! incidence test's; definite, the tilt keeps the two
@@ -3664,7 +3734,7 @@ mod class_zero_rows {
     /// `v ∈ [0, 0.4]`, its ruling at `u = U0` split at `v = 0.2` and the
     /// upper piece restated on its own line through the split point,
     /// parallel to the axis and `off` out from the wall, so the two
-    /// carriers are not one by content.
+    /// carriers are stated apart.
     fn ruled<T: Decide + crate::props::AtRestPolicy>(off: f64, tol: Tol) -> Body<T> {
         let c = T::from_f64;
         let mut body = Body::<T>::new();
@@ -3719,7 +3789,7 @@ mod class_zero_rows {
             description: geom_brep::EdgeDescriptionSpec::chart(surface),
             carrier: geom_brep::StatedCurve::new(geom::Curve3::Line(geom::Line {
                 origin: from + Vec3::new(c(c0 * off), c(s0 * off), c(0.0)),
-                dir: geom_core::UnitVec3::checked(dir),
+                dir: geom_core::UnitVec3::along(dir),
             })),
             param_start: c(0.0),
             param_end: length,
@@ -4673,7 +4743,7 @@ mod pair_carrier {
 /// of [`JoinReading`], built here because the samples beside the row may
 /// not spell the engine's names (`scripts/gates/engine-leaves.sh`). Red
 /// where an arm's standing parts from its ending: a margin in band, an
-/// unwalked carrier, a spline face not read, a chart class undecided or a
+/// unwalked carrier, a face not read, a chart class undecided or a
 /// chart image refused.
 #[cfg(test)]
 #[allow(clippy::expect_used)]
@@ -4687,7 +4757,7 @@ mod at_rest_standing {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let readings = [
@@ -4700,6 +4770,7 @@ mod at_rest_standing {
             JoinReading::SplineFace(SplineFaceUnread::NoNormal(Ok(diag.margin))),
             JoinReading::SplineFace(SplineFaceUnread::Unplaced),
             JoinReading::SplineFace(SplineFaceUnread::SmoothAtAFit),
+            JoinReading::KindUnbuilt(geom::SurfaceKind::Spheroid),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(
                 geom_brep::PcurveCertifyError::IntervalNotForward,
@@ -5298,6 +5369,23 @@ mod far {
     /// The wire `a` then `b`, joined at the vertex between them: `a` kept,
     /// run on up its carrier, or with `back` `b` kept, run on down it.
     fn wire(a: &Leg, b: &Leg, back: bool) -> (Body<f64>, crate::VertexKey, Join<f64>) {
+        wire_by(a, b, back, |_, _, carrier, (t0, t1)| {
+            geom_brep::CurveSelector::Witness(carrier.eval(geom::mid_param(t0, t1)))
+        })
+    }
+
+    /// [`wire`], each leg's locus selected by `by`.
+    fn wire_by(
+        a: &Leg,
+        b: &Leg,
+        back: bool,
+        by: impl Fn(
+            &Body<f64>,
+            geom_brep::SurfacePair,
+            &Curve3<f64>,
+            (f64, f64),
+        ) -> geom_brep::CurveSelector<f64>,
+    ) -> (Body<f64>, crate::VertexKey, Join<f64>) {
         let tol = Tol::witness();
         let mut body = fresh_keyed_body::<f64>();
         let seed = body
@@ -5305,12 +5393,11 @@ mod far {
             .unwrap();
         let leg = |body: &mut Body<f64>, site, (on, carrier, (t0, t1)): &Leg| {
             let [f, g] = on.clone().map(|s| body.add_surface(s));
+            let pair = geom_brep::SurfacePair::new(f, g);
             let spec = geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::Intersection {
-                    pair: geom_brep::SurfacePair::new(f, g),
-                    selector: geom_brep::CurveSelector::Witness(
-                        carrier.eval(geom::mid_param(*t0, *t1)),
-                    ),
+                    pair,
+                    selector: by(body, pair, carrier, (*t0, *t1)),
                 },
                 carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: *t0,
@@ -5398,7 +5485,7 @@ mod far {
             [
                 Surface::Torus { frame, ring },
                 Surface::Plane {
-                    frame: geom::Frame::new(p, normal, UnitVec3::squared(d).get()),
+                    frame: geom::Frame::new(p, normal, UnitVec3::along(d).get()),
                 },
             ],
             carrier,
@@ -5454,6 +5541,65 @@ mod far {
                     assert!(off < 1e-9, "{kind} [{t0}, {tw}, {t1}] {back}: {off}");
                 }
             }
+        }
+    }
+
+    /// **A kept piece's shared row is placed over the joined span**: the
+    /// circle a cylinder and a ball meet in, a row of both walls, cut where
+    /// a piece stands a turn away in the walls' charts from the whole. Red
+    /// where the kept piece's own row is stated.
+    #[test]
+    fn a_kept_pieces_row_is_placed_over_the_joined_span() {
+        let tol = Tol::witness();
+        let o = Point3::origin();
+        let z = geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x());
+        let walls = [
+            Surface::Cylinder {
+                frame: z,
+                radius: geom::Radius::fixture(1.0, tol),
+            },
+            Surface::Sphere {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.75),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                radius: geom::Radius::fixture(1.25, tol),
+            },
+        ];
+        let circle = Curve3::Circle(geom::Circle::new(z, Size::fixture(1.0)));
+        let row = |body: &Body<f64>, pair: geom_brep::SurfacePair, span| {
+            let [a, b] = pair.keys().map(|key| {
+                let wall = body.get_surface(key).unwrap();
+                let image = geom_brep::Pcurve::iso_column(0.0, (0.0, 1.0), (0.0, 1.0))
+                    .placed_again(&circle, span, wall, band())
+                    .unwrap();
+                (key, image)
+            });
+            let row = geom_brep::SharedRow::new(pair, a, b).unwrap();
+            geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row))
+        };
+        for (t0, tw, t1, back) in [(1.2, 5.5, 6.5, true), (3.2, 4.4, 8.2, false)] {
+            let leg = |span| (walls.clone(), circle.clone(), span);
+            let (body, w, join) = wire_by(
+                &leg((t0, tw)),
+                &leg((tw, t1)),
+                back,
+                |body, pair, _, span| row(body, pair, span),
+            );
+            let kept = body.proven_edge(join.kept).certified().unwrap();
+            let geom_brep::EdgeDescription::Intersection { pair, selector } = kept.description()
+            else {
+                panic!("a leg is an intersection")
+            };
+            let want = format!("{:?}", row(&body, *pair, (t0, t1)));
+            assert_ne!(format!("{selector:?}"), want, "the piece is a turn away");
+            let spec = joined_spec(&body, w, &join, band()).unwrap();
+            let geom_brep::EdgeDescriptionSpec::Intersection { selector, .. } = spec.description
+            else {
+                panic!("a joined row stays one")
+            };
+            assert_eq!(format!("{selector:?}"), want, "[{t0}, {tw}, {t1}]");
         }
     }
 

@@ -247,11 +247,7 @@ pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
         let reached: Vec<FaceKey> = faces
             .into_iter()
             .filter(|&f| {
-                on_walls.contains_key(f)
-                    || !super::classify::reach_clears(
-                        crate::census::face_reach_toward(body, f, plane.origin, plane.normal, band),
-                        band,
-                    )
+                on_walls.contains_key(f) || !super::classify::reach_clears(body, f, plane, band)
             })
             .collect();
         if !reached.is_empty() {
@@ -511,7 +507,7 @@ fn clear_of<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), WallSectionFault> {
     let at = at.ok_or(WallSectionFault::LoopUnplaced)?;
-    match on_carrier_by_value(body, face, crate::held::Held::in_band(at), band) {
+    match on_carrier_by_value(body, face, crate::held::Held::settled(at), band) {
         Ok((
             CurvedPlacement::Trim(Some(FaceContainment::Out | FaceContainment::OnEdge(_))),
             ..,

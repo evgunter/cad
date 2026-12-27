@@ -421,3 +421,80 @@ fn the_file_store_round_trips_through_a_real_path() {
     assert!(notices.is_empty(), "{notices:?}");
     std::fs::remove_dir_all(path.parent().expect("has a parent")).ok();
 }
+
+/// The names in `dir`, sorted.
+fn names_in(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .expect("the folder reads")
+        .map(|entry| {
+            let name = entry.expect("the entry reads").file_name();
+            name.to_string_lossy().into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// **A save replaces the file and never writes into the one there**,
+/// so a save that fails partway has not touched it. A second name for
+/// the old file shows it: it still reads the old text after the save.
+///
+/// *Breaks if* the save truncates the file in place, or leaves its
+/// temporary behind.
+#[test]
+fn a_save_never_writes_into_the_file_there_before() {
+    let path = scratch("replaced");
+    let dir = path.parent().expect("has a parent");
+    let store = FileStore::at(path.clone());
+    store.save("old = 1\n").expect("the first save");
+    let before = dir.join("before.toml");
+    std::fs::hard_link(&path, &before).expect("a second name for the old file");
+
+    store.save("new = 2\n").expect("the second save");
+    assert_eq!(
+        std::fs::read_to_string(&before).expect("the old file reads"),
+        "old = 1\n",
+        "the old file is untouched"
+    );
+    assert_eq!(store.load(), Ok(Some("new = 2\n".to_owned())));
+    assert_eq!(names_in(dir), ["before.toml", "viewer.toml"]);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// **A save that cannot put its file in place says so and leaves no
+/// temporary**: here a folder stands at the path.
+#[test]
+fn a_refused_save_leaves_no_temporary() {
+    let path = scratch("refused");
+    let dir = path.parent().expect("has a parent");
+    std::fs::create_dir_all(&path).expect("a folder at the path");
+    let error = FileStore::at(path.clone())
+        .save("new = 2\n")
+        .expect_err("cannot replace a folder");
+    assert_eq!(error.doing, "write preferences");
+    assert_eq!(names_in(dir), ["viewer.toml"]);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// **A save through a link writes the file the link names**, and the
+/// link stays: a person may keep the preferences file elsewhere.
+#[cfg(unix)]
+#[test]
+fn a_save_through_a_link_keeps_the_link() {
+    let path = scratch("linked");
+    let dir = path.parent().expect("has a parent");
+    std::fs::create_dir_all(dir).expect("the folder");
+    let kept = dir.join("kept.toml");
+    std::fs::write(&kept, "old = 1\n").expect("the file elsewhere");
+    std::os::unix::fs::symlink(&kept, &path).expect("the link");
+
+    FileStore::at(path.clone())
+        .save("new = 2\n")
+        .expect("saves through the link");
+    assert!(path.is_symlink(), "the link stays");
+    assert_eq!(
+        std::fs::read_to_string(&kept).expect("the linked file reads"),
+        "new = 2\n"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}

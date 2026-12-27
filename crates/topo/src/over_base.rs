@@ -435,9 +435,6 @@ fn moved_dual<S: AtRestPolicy>(
     let (mut body, owed) = crate::finish::moved_body(dual, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         crate::finish::Owed::Nothing => Vec::new(),
-        crate::finish::Owed::Faces(faces) => {
-            crate::finish::refusals(crate::pcurves::complete_faces(&mut body, &faces, tol))
-        }
         crate::finish::Owed::Whole => {
             crate::finish::complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?
         }
@@ -530,6 +527,10 @@ where
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<S>> {
         None
+    }
+
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass> {
+        self.base.edge_class(edge)
     }
 
     fn held_boxes(&self, _: KernelOnly) -> &HeldBoxes<S> {

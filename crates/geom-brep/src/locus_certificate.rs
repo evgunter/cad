@@ -39,8 +39,9 @@
 //! that its proof is about. Its fields are private, and a constructor
 //! either runs the limbs on the curve it then holds, as the edge door's
 //! ([`LocusCertificate::of_edge`], and on a spline wall
-//! [`LocusCertificate::of_spline_edge`]) and a search's
-//! ([`LocusCertificate::searched`]) do, or moves a proof and its whole
+//! [`LocusCertificate::of_spline_edge`]), a search's
+//! ([`LocusCertificate::searched`]) and a known row's
+//! ([`LocusCertificate::of_row`]) do, or moves a proof and its whole
 //! support by a translation that rounds none of their numbers
 //! ([`LocusCertificate::chart_proof_moved`]).
 //!
@@ -53,7 +54,7 @@
 //! proved it, once however often it is read. A release build (the
 //! viewer's, debug assertions and all) carries no pin, so a read costs
 //! the comparison and the replay of its record there. The replay and the
-//! pin are [`k_stats::replay_or_derive`]'s.
+//! pin are [`k_stats::replay_or_prove`]'s.
 //!
 //! **A read records what the proof it rests on recorded.** A certificate
 //! keeps those decisions and a read replays them ([`k_stats::relog`]), so
@@ -78,6 +79,7 @@ use crate::ssi::certify::{
 };
 use crate::ssi::enclose::Box3;
 use crate::ssi::pose::Anchor;
+use crate::ssi::square_row::KnownRow;
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
 /// they were proved over, the surface pair and the band. It stands only
@@ -150,6 +152,31 @@ enum Prover<T: Real> {
         /// The extent its tube was levered by.
         extent: T,
     },
+    /// The limbs on a wall's row in a plane that the whole wall climbs
+    /// through (`ssi::square_row`).
+    Row {
+        /// What its limbs left.
+        limbs: SsiCertificate,
+        /// What they read, as it was read: a section is found at `f64`.
+        read: Arc<RowRead>,
+    },
+}
+
+/// What a known row's limbs read ([`LocusCertificate::of_row`]).
+#[derive(Clone, Debug)]
+struct RowRead {
+    row: KnownRow,
+    wall: Arc<geom::NurbsSurface<f64>>,
+    plane: geom::Frame<f64>,
+    extent: geom_core::Lever<geom_core::Interval>,
+}
+
+impl RowRead {
+    /// The limbs, and how far the wall's points in the plane stand from the
+    /// row.
+    fn limbs(&self, band: Band) -> Result<(SsiCertificate, f64), SsiError> {
+        crate::ssi::square_row::limbs(&self.row, (&self.wall, &self.plane), self.extent, band)
+    }
 }
 
 /// **The region an ℝ³ march's limb 3 was cut to**: the march's box, and
@@ -239,7 +266,9 @@ impl<T: Real> LocusCertificate<T> {
     pub fn limbs(&self) -> Option<&SsiCertificate> {
         match &self.0.by {
             Prover::Door => None,
-            Prover::March { limbs, .. } | Prover::Charts { limbs, .. } => Some(limbs),
+            Prover::March { limbs, .. }
+            | Prover::Charts { limbs, .. }
+            | Prover::Row { limbs, .. } => Some(limbs),
         }
     }
 
@@ -247,7 +276,7 @@ impl<T: Real> LocusCertificate<T> {
     /// spline side.
     fn images(&self) -> Option<&ChartImages> {
         match &self.0.by {
-            Prover::Door | Prover::March { .. } => None,
+            Prover::Door | Prover::March { .. } | Prover::Row { .. } => None,
             Prover::Charts { images, .. } => Some(images),
         }
     }
@@ -454,6 +483,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
                 .spline_limbs(read, *span, sides(pair), images, *extent, *band)
                 .err()
                 .map(|e| format!("{e:?}")),
+            Prover::Row { read, .. } => read.limbs(*band).err().map(|e| format!("{e:?}")),
         }
     }
 
@@ -697,6 +727,41 @@ impl LocusCertificate<f64> {
         ))
     }
 
+    /// **The certificate of a wall's row in a plane that the whole wall
+    /// climbs through** (`ssi::square_row`): the row, over its whole
+    /// domain, and how far the wall's points in the plane stand from it.
+    ///
+    /// # Errors
+    ///
+    /// The limbs' refusal.
+    pub(crate) fn of_row(
+        row: KnownRow,
+        (wall, plane): (&geom::NurbsSurface<f64>, &geom::Frame<f64>),
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let carrier = Curve3::Nurbs(Arc::new(row.curve().clone()));
+        let read = RowRead {
+            row,
+            wall: Arc::new(wall.clone()),
+            plane: *plane,
+            extent,
+        };
+        let (proved, recorded) = k_stats::run_replayable(|| read.limbs(band));
+        let (limbs, pad) = proved?;
+        let pair = [
+            Surface::Plane { frame: *plane },
+            Surface::Nurbs(Arc::clone(&read.wall)),
+        ];
+        let span = fitted_span(&carrier);
+        let by = Prover::Row {
+            limbs,
+            read: Arc::new(read),
+        };
+        let held = Self::of(carrier, span, pair, band, by, recorded);
+        Ok((held, pad))
+    }
+
     /// The clamped net the limbs were proved on: the carrier over its
     /// span, a loop's base opening.
     pub(crate) fn net(&self) -> Arc<NurbsCurve3<f64>> {
@@ -909,7 +974,7 @@ fn first_read<'a, R: 'a, X>(
 ///
 /// `held` is what a reader's comparison found, in the order it is read.
 /// The one it reads ([`first_read`]) is returned, and its record is
-/// replayed in the derivation's place ([`k_stats::replay_or_derive`]), so
+/// replayed in the derivation's place ([`k_stats::replay_or_prove`]), so
 /// the frame holds exactly what the proof it rests on left. Where there is
 /// none, `derive` runs, and records its decisions where the caller's go.
 ///
@@ -945,7 +1010,7 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
         return Ok(held.certificate);
     }
     // What is held of the proof is that nothing is amiss with it.
-    k_stats::replay_or_derive(
+    k_stats::replay_or_prove(
         Some((None, held.recorded)),
         || again(&held.certificate),
         |_, amiss| {

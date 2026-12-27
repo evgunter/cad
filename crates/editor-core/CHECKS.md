@@ -43,7 +43,7 @@ way, or one that reports by design, is off or warn (`Advisory`). It
 follows that:
 
 - **An assertion quiets a finding it speaks for** (DESIGN
-  `[assertions.quiet]`). Its staleness is its own verdict: a `Gap = 0`
+  `[assertions.quiet]`). Its staleness is its own verdict: an `offset = 0`
   whose faces separate is `Violated`, loud by itself. A quiet finding is
   listed with what quiets it.
 - **A finding outside what the document can say is loud and refuses at
@@ -109,10 +109,15 @@ statement. An interference is the one that is not a zero:
 
 | The row | Quieted by |
 |---|---|
-| a contact, a flush pair, a tangency | `Gap` over its two cells, read on their sides |
-| a centre on an axis, two axes meeting or one | `Distance` between the poses the carriers have, two axes read parallel |
-| a vertex or edge on a split's tool | `Gap` or `Distance` between the tool and the cell |
-| an interference | `Gap ≤ b` or `Gap = b`, `b` negative, over an opposed pair of faces that bound it |
+| a contact, a flush pair, a tangency | `offset` over its two cells, read on their sides, and `min offset` or `max offset` where one is round, or an edge or a vertex |
+| a centre on an axis | `offset` between the poses the carriers have |
+| two axes that are one | `offset` of either face's stretch of its own axis from the other axis |
+| two axes that meet | `min distance` between the axes |
+| a vertex or edge on a split's tool | `offset` of the cell from the tool |
+| an interference | `offset ≤ b` or `offset = b`, `b` negative, over an opposed pair of faces that bound it, with the `min` or `max` of its contact where one is round |
+
+The measures are ERROR-DESIGN E3's. *Not yet:* the code calls both of them
+`Gap` or `Distance` (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 **The recourse is the rule read backwards.** One rule matches an
 assertion to a row, and the same rule mints the assertion a refusal
@@ -128,9 +133,12 @@ alone.
 
 Shared machinery lands with the first check that needs it. Kernel
 refusals share the sink only where a second consumer makes the sharing
-real, and their predicates stay beside their geometry. A candidate, such
-as the moldability checker (DRAFT-DESIGN DR6), becomes a resident with
-Ev's sign-off (`docs/LONGTERM-IDEAS.md`).
+real, and their predicates stay beside their geometry. A candidate
+becomes a resident with Ev's sign-off (`docs/LONGTERM-IDEAS.md`).
+
+**A check asks what every document can be asked.** What needs its author
+to say something first, as which way a part leaves its mould, is an
+assertion (DESIGN `[assertions]`).
 
 ## DS9 — Checks from outside the tree
 

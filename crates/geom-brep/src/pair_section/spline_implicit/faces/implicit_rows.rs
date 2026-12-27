@@ -116,7 +116,7 @@ fn on(f: &Face, (a, s): (f64, f64)) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
     let lerp = |(lo, hi): (f64, f64), t: f64| lo + (hi - lo) * t;
     let turn = lerp(f.turn, a);
     let p = f.at(turn, lerp(f.along, s));
-    let round = f.frame().tangential(turn);
+    let round = f.frame().tangential(turn).get();
     (p, f.normal(p), round)
 }
 
