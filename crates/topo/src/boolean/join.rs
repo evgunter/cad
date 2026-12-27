@@ -185,7 +185,7 @@ use super::{
 use crate::body::Body;
 use crate::chord_join::{
     ChordJoiner, CutOutcome, Datum, JoinError, JoinLane, JoinPlan, Leave, SegmentCurve,
-    SegmentEdge, he_face,
+    SegmentEdge, StillToJoin, he_face,
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::face_boxes::Indexed;
@@ -736,6 +736,16 @@ impl SolidJoin {
     /// the substitution row the carriage reads where the op drops the
     /// edge and keeps the chord. The pairing is the locus's key, never
     /// a position.
+    ///
+    /// **It parts no later segment's halves**: those that shared a face
+    /// before it share one after it. A chord that divides their face leaves
+    /// both on one side of it, and a ring that goes to the new face goes there
+    /// with the half that is on the run ([`Capture::RingHeld`]). A ring that
+    /// goes with what it is still to be joined to keeps this by that rule
+    /// ([`ChordJoiner::rehome_rings`]). What this catches is one that a point
+    /// of its own put on the side away from its partner, a loud desync at the
+    /// join that did it.
+    #[allow(clippy::too_many_arguments)] // the chord join's own inputs
     fn join<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
@@ -743,6 +753,7 @@ impl SolidJoin {
         plan: &JoinPlan,
         curve: &SegmentCurve<T>,
         segment: Option<EdgeKey>,
+        later: &[StillToJoin<T>],
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, BooleanError> {
         let reordered;
@@ -752,7 +763,12 @@ impl SolidJoin {
             reordered = self.plan(body, roles, segment)?;
             &reordered
         };
-        let minted = self.joiner.join(body, plan, curve, tol).map_err(of_join)?;
+        let shared = sharing_a_face(&self.joiner, body, later)?;
+        let minted = self
+            .joiner
+            .join(body, plan, curve, later, tol)
+            .map_err(of_join)?;
+        keeps_together(&shared, &sharing_a_face(&self.joiner, body, later)?)?;
         if let [first, second] = minted[..] {
             self.twins.insert(first, second);
             self.twins.insert(second, first);
@@ -762,46 +778,63 @@ impl SolidJoin {
         }
         Ok(minted)
     }
-
-    /// **A join parts no later segment's halves**: those of `later`, which
-    /// shared a face before it ([`in_one_face`]), share one after it. A
-    /// chord that divides their face leaves both on one side of it, and a
-    /// ring that goes to the new face goes there with the half that is on
-    /// the run ([`Capture::RingHeld`]). So a ring re-homed to the side away
-    /// from its partner is a loud desync here, at the join that did it. A
-    /// strut at a pinch is on no side until its own join places it
-    /// ([`ChordJoiner::is_pending`]).
-    fn keeps_together<T: Decide>(
-        &self,
-        body: &Body<T>,
-        later: &[[HalfEdgeKey; 2]],
-    ) -> Result<(), BooleanError> {
-        for &[x, y] in later {
-            if he_face(body, x)? != he_face(body, y)?
-                && !self.joiner.is_pending(body, x)?
-                && !self.joiner.is_pending(body, y)?
-            {
-                return Err(BooleanError::JoinDesync {
-                    what: "a join leaves a later segment's two halves on two faces",
-                });
-            }
-        }
-        Ok(())
-    }
 }
 
-/// Those of `pairs` whose two halves lie in one face of `body`.
-fn in_one_face<T: Decide>(
+/// **Each of `segments` as ring re-homing reads it** ([`StillToJoin`]), given
+/// by its two halves and whether it is a section of two planes.
+fn still_to_join<T: Decide>(
     body: &Body<T>,
-    pairs: impl Iterator<Item = [HalfEdgeKey; 2]>,
-) -> Result<Vec<[HalfEdgeKey; 2]>, BooleanError> {
-    let mut out = Vec::new();
-    for [x, y] in pairs {
-        if he_face(body, x)? == he_face(body, y)? {
-            out.push([x, y]);
-        }
+    segments: impl Iterator<Item = ([HalfEdgeKey; 2], bool)>,
+) -> Result<Vec<StillToJoin<T>>, BooleanError> {
+    let at = |he| {
+        body.half_edge_start_point(he)
+            .ok_or(BooleanError::JoinDesync {
+                what: "a half still to be joined has no start",
+            })
+    };
+    segments
+        .map(|(halves @ [x, y], straight)| {
+            let middle = match straight {
+                true => Some(at(x)?.mid(at(y)?)),
+                false => None,
+            };
+            Ok(StillToJoin { halves, middle })
+        })
+        .collect()
+}
+
+/// Whether the two halves of each of `later` lie in one face of `body`, as
+/// they may where one stands on a ring that waits to be placed
+/// ([`ChordJoiner::is_pending`]).
+fn sharing_a_face<T: Decide>(
+    joiner: &ChordJoiner,
+    body: &Body<T>,
+    later: &[StillToJoin<T>],
+) -> Result<Vec<bool>, BooleanError> {
+    later
+        .iter()
+        .map(|segment| {
+            let [x, y] = segment.halves;
+            Ok(he_face(body, x)? == he_face(body, y)?
+                || joiner.is_pending(body, x)?
+                || joiner.is_pending(body, y)?)
+        })
+        .collect()
+}
+
+/// Refuses where two halves that shared a face `before` a join do not `after`
+/// it ([`SolidJoin::join`]).
+fn keeps_together(before: &[bool], after: &[bool]) -> Result<(), BooleanError> {
+    if before
+        .iter()
+        .zip(after)
+        .any(|(&before, &after)| before && !after)
+    {
+        return Err(BooleanError::JoinDesync {
+            what: "a join leaves a later segment's two halves on two faces",
+        });
     }
-    Ok(out)
+    Ok(())
 }
 
 /// The Boolean's refusal for a chord its join refused: a chord's end
@@ -1518,6 +1551,11 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .map(|seg| SegmentPair::read(red, seg, band))
         .collect::<Result<Vec<_>, BooleanError>>()?;
     let seats = carried_seats(red, &open_records(red)?, &segments, &pairs, band)?;
+    // Whether each segment runs straight, a section of two planes.
+    let straight: Vec<bool> = pairs
+        .iter()
+        .map(|pair| matches!(pair.arm, Some(KindArm::Planar)))
+        .collect();
     let mut sa = SolidJoin::new(red, Operand::A, band);
     let mut sb = SolidJoin::new(red, Operand::B, band);
     let mut completed: Vec<UnresolvedPair> = Vec::new();
@@ -1927,21 +1965,23 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             &curve_b,
             band,
         )?;
-        // The later segments whose halves share a face now, on each solid.
+        // Each segment still to be joined, on each solid.
         let later = |on: Operand| {
             let open = &open;
-            segments[at + 1..].iter().map(move |s| {
-                s.ends.map(|(r, slot)| match on {
+            let still = segments.iter().zip(&straight).skip(at + 1);
+            still.map(move |(s, &straight)| {
+                let halves = s.ends.map(|(r, slot)| match on {
                     Operand::A => open[r].a[slot].0.he,
                     Operand::B => open[r].b[slot].0.he,
-                })
+                });
+                (halves, straight)
             })
         };
         let (later_a, later_b) = (
-            in_one_face(&red.a, later(Operand::A))?,
-            in_one_face(&red.b, later(Operand::B))?,
+            still_to_join(&red.a, later(Operand::A))?,
+            still_to_join(&red.b, later(Operand::B))?,
         );
-        let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, tol)?;
+        let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, &later_a, tol)?;
         // B's chords are copies of A's first on the same section: the
         // edge door reads its certificate's locus where it covers a
         // chord of B's (`Body::certify_edge_spec`).
@@ -1952,9 +1992,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         {
             curve_b.keep(geom_brep::Kept::of_edge(curve));
         }
-        sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, tol)?;
-        sa.keeps_together(&red.a, &later_a)?;
-        sb.keeps_together(&red.b, &later_b)?;
+        sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, &later_b, tol)?;
         for (r, slot) in seg.ends {
             open[r].a[slot].1 = true;
             open[r].b[slot].1 = true;
@@ -2045,8 +2083,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             count: leftovers,
         }));
     }
-    // A pierce ring deferred at a pinch is placed by the join that
-    // reaches it; one still pending after every join has run never was.
     sa.joiner.finish(&red.a)?;
     sb.joiner.finish(&red.b)?;
     Ok(Connected {
@@ -4631,7 +4667,7 @@ impl<T: crate::props::AtRestPolicy> RoleLane<T> {
 /// match's order. The winding has said the order, so what the run captures
 /// can only agree with it or not. [`Capture::RingHeld`] agrees: the `mef`
 /// re-homes the partner's ring by where it lies, and one that lands away
-/// from its partner is refused ([`SolidJoin::keeps_together`]). A run that
+/// from its partner is refused ([`keeps_together`]). A run that
 /// [`Capture::Separates`] a loose pair is a loud desync.
 fn ring_order<T: Decide>(
     body: &Body<T>,
@@ -7748,8 +7784,8 @@ mod folded_run_rows {
         BooleanDecision, BooleanError, BooleanReduction, Operand, PierceRingRecord, SlitFaceGap,
     };
     use super::{
-        Extent, Loose, RingClosure, RoleLane, SolidJoin, Twins, choose_roles, on_one_segment, over,
-        ring_order,
+        Extent, Loose, RingClosure, RoleLane, Twins, choose_roles, keeps_together, on_one_segment,
+        over, ring_order, sharing_a_face, still_to_join,
     };
     use crate::chord_join::{ChordJoiner, SegmentCurve};
     use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -8056,7 +8092,7 @@ mod folded_run_rows {
     /// on another ring of the face, and refuses where the run separates
     /// one** ([`ring_order`]): the partner on the split loop off the run, or
     /// none. A later segment's halves left on two faces are a desync
-    /// ([`SolidJoin::keeps_together`]).
+    /// ([`keeps_together`]).
     #[test]
     fn a_ring_order_takes_a_held_half_and_refuses_a_separated_one() {
         let (mut on, halves) = chain(&[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
@@ -8082,19 +8118,42 @@ mod folded_run_rows {
             );
         }
 
-        let join = SolidJoin::new(&on.red, Operand::A, band());
         let body = &on.red.a;
         let elsewhere = body
             .half_edges()
             .map(|(he, _)| he)
             .find(|&he| body.face_of_half_edge(he) != Some(on.face))
             .unwrap();
-        join.keeps_together(body, &[[inside, held]]).unwrap();
-        let parted = join.keeps_together(body, &[[inside, elsewhere]]);
+        let still = |halves| crate::chord_join::StillToJoin {
+            halves,
+            middle: None,
+        };
+        let later = [[inside, held], [inside, elsewhere]].map(still);
+        let shared = sharing_a_face(&joiner, body, &later).unwrap();
+        assert_eq!(shared, [true, false]);
+        keeps_together(&shared, &shared).unwrap();
+        let parted = keeps_together(&[true; 2], &shared);
         assert!(
             matches!(parted, Err(BooleanError::JoinDesync { what }) if what.contains("two faces")),
             "{parted:?}"
         );
+    }
+
+    /// **A segment still to be joined states its middle only where it is known
+    /// to be straight** ([`still_to_join`]): the middle of the chord between
+    /// two sites is no point of an arc, and may be on the other side of a run.
+    #[test]
+    fn a_segment_still_to_be_joined_states_the_middle_of_a_straight_one_alone() {
+        let (on, halves) = chain(&[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
+        let ends = [halves[0], halves[2]];
+        let segments = [(ends, true), (ends, false)].into_iter();
+        let later = still_to_join(&on.red.a, segments).unwrap();
+        let middles: Vec<_> = later
+            .iter()
+            .map(|segment| segment.middle.map(|p| p.to_array()))
+            .collect();
+        let middle = at(1.0, 1.0).mid(at(2.0, 2.0));
+        assert_eq!(middles, [Some(middle.to_array()), None]);
     }
 
     /// Whether `r` is the refusal of a planar run whose turn is not read
@@ -9081,7 +9140,7 @@ mod folded_run_rows {
             .unwrap();
         let spec = curve.spec().unwrap();
         let minted = spec.carrier.mid_point(spec.param_start, spec.param_end).z;
-        (turn, minted, joiner.join(body, &plan, &curve, tol))
+        (turn, minted, joiner.join(body, &plan, &curve, &[], tol))
     }
 
     /// **A wall's folded run builds along its ruling or refuses at its
@@ -9164,7 +9223,7 @@ mod folded_run_rows {
                 let mid = s.carrier.mid_point(s.param_start, s.param_end);
                 (mid.x - on.0).hypot(mid.y - on.1)
             });
-            let joined = joiner.join(body, &plan, &curve, Tol::witness());
+            let joined = joiner.join(body, &plan, &curve, &[], Tol::witness());
             if builds {
                 assert!(joined.is_ok(), "{label}: {joined:?}");
                 assert!(astray <= eps, "{label}: the chord is {astray} off");
