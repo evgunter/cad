@@ -371,9 +371,9 @@ fn count_window() {
     });
 }
 
-/// How many pieces the longer side of a window is cut into where the partner's
-/// partial is read over it ([`Partner::partial`]): a fixed
-/// rule (D9).
+/// How many pieces a window is cut into along the side that is the larger share
+/// of the wall's domain, where a curved partner's partial is read over it
+/// ([`partial_grid`]): a fixed rule (D9).
 // work-bound: unspendable — every piece is read, and how wide the partial is turns on how many
 const CURVED_PARTIAL_PIECES: u32 = 8;
 
@@ -720,15 +720,16 @@ impl<P: Partner> Pass<'_, P> {
         }
     }
 
-    /// `φ`'s partials over a chart rectangle.
+    /// `φ`'s partial along `u`, or along `v`, over a chart rectangle.
+    fn partial(&self, r: UvRect, along_u: bool) -> Interval {
+        r.window().map_or_else(Interval::refused, |w| {
+            self.partner.partial(self.boxes, w, along_u)
+        })
+    }
+
+    /// Both of `φ`'s partials over a chart rectangle.
     fn partials(&self, r: UvRect) -> (Interval, Interval) {
-        let Some(w) = r.window() else {
-            return (Interval::refused(), Interval::refused());
-        };
-        (
-            self.partner.partial(self.boxes, w, true),
-            self.partner.partial(self.boxes, w, false),
-        )
+        (self.partial(r, true), self.partial(r, false))
     }
 
     /// `φ` at a corner, and the ceiling in metres its band decision
@@ -848,11 +849,7 @@ impl<P: Partner> Pass<'_, P> {
         let mut apart = f64::INFINITY;
         for (radius, pad) in rungs {
             let strip = self.strip(side, pad);
-            let (pu, pv) = self.partials(strip);
-            let across = match side.fixed {
-                ChartAxis::U => pu,
-                ChartAxis::V => pv,
-            };
+            let across = self.partial(strip, side.fixed == ChartAxis::U);
             if !one_signed(across) {
                 continue;
             }
@@ -970,7 +967,7 @@ impl<P: Partner> Pass<'_, P> {
         });
         let Some(first) = first else {
             let cell = self.corner_cell(corner, last_pad);
-            let (pu, _) = self.partials(cell);
+            let pu = self.partial(cell, true);
             // A partial along a side that never clears zero: the locus is
             // tangent to that side at the corner. `φ_u` runs along the
             // `v` side, `φ_v` along the `u` side.
@@ -1760,6 +1757,7 @@ mod tests {
     use crate::ssi::four::tests::bilinear;
     use crate::ssi::residual::ImplicitForm;
     use geom::{NurbsSurface, Surface};
+    use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Vec3};
 
     /// A flat wall in `y = 0`, `w` square, its corner at the origin.
@@ -1847,8 +1845,12 @@ mod tests {
     /// **A thin strip's partial holds the slope at its points, and has a sign
     /// wherever eight sub-windows each way give it one**: a nearly osculating
     /// sphere's, its centre moved a little along the wall, over strips along
-    /// the wall's `u`, from an eighth of the wall down. Red where a strip that
-    /// one row of sub-windows gives no sign is not read finer.
+    /// the wall's `u`, from an eighth of the wall down. The slope along the
+    /// strip is held to its points too, and for a sphere ten times as large,
+    /// whose slope turns so much from one end to the other that each
+    /// sub-window counts. Red where a strip that one row of sub-windows gives
+    /// no sign is not read finer, and where a sub-window is left out of the
+    /// hull.
     #[test]
     fn a_thin_strips_partial_has_the_sign_of_the_finer_grid() {
         use geom_core::Interval;
@@ -1857,18 +1859,37 @@ mod tests {
         let boxes = NurbsBoxes::new(&wall);
         let n = super::CURVED_PARTIAL_PIECES;
         let signed = |x: Interval| x.lo() > 0.0 || x.hi() < 0.0;
+        let ball = |moved: f64, radius: f64| {
+            let frame = geom::Frame::new(
+                Point3::new(0.0, moved, radius),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            );
+            let radius = geom::Radius::fixture(radius, geom_core::Tol::witness());
+            ImplicitForm::of(&Surface::Sphere { frame, radius }).expect("a sphere has a form")
+        };
+        let holds_its_points = |form: &ImplicitForm, thin: f64| {
+            let strip = UvWindow::new(0.0, 1.0, 0.0, thin).expect("a strip");
+            for along_u in [false, true] {
+                let read = form.partial(&boxes, strip, along_u);
+                for i in 0..=16 {
+                    let (u, v) = (f64::from(i) / 16.0, 0.5 * thin);
+                    let point = UvWindow::new(u, u, v, v).expect("a point");
+                    let there = form.partial(&boxes, point, along_u);
+                    let slope = 0.5 * (there.lo() + there.hi());
+                    assert!(
+                        read.lo() <= slope && slope <= read.hi(),
+                        "{thin} at {u}, along u {along_u}: {slope} outside {read:?}"
+                    );
+                }
+            }
+        };
         let (mut along, mut finer) = (0, 0);
-        for moved in [-2e-3, -1.2e-3, -6e-4, 0.0, 1.2e-3] {
-            let ball = Surface::Sphere {
-                frame: geom::Frame::new(
-                    Point3::new(0.0, moved, 1.0),
-                    Vec3::unit_z(),
-                    Vec3::unit_x(),
-                ),
-                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-            };
-            let form = ImplicitForm::of(&ball).expect("a sphere has a form");
-            for thin in [1.0 / 8.0, 1.0 / 64.0, 1e-4] {
+        for thin in [1.0 / 8.0, 1.0 / 64.0, 1e-4] {
+            holds_its_points(&ball(0.0, 10.0), thin);
+            for moved in [-2e-3, -1.2e-3, -6e-4, 0.0, 1.2e-3] {
+                let form = ball(moved, 1.0);
+                holds_its_points(&form, thin);
                 let strip = UvWindow::new(0.0, 1.0, 0.0, thin).expect("a strip");
                 let read = (&form).partial(&boxes, strip, false);
                 let over = |grid| super::curved_partial(&form, &boxes, (strip, grid), false);
@@ -1877,18 +1898,35 @@ mod tests {
                 assert_eq!(signed(read), signed(eighths), "{what}");
                 along += usize::from(signed(row));
                 finer += usize::from(signed(eighths) && !signed(row));
-                for i in 0..=16 {
-                    let u = f64::from(i) / 16.0;
-                    let point = UvWindow::new(u, u, 0.5 * thin, 0.5 * thin).expect("a point");
-                    let there = (&form).partial(&boxes, point, false);
-                    assert!(
-                        read.lo() <= there.hi() && there.lo() <= read.hi(),
-                        "{what} at {u}: {there:?}"
-                    );
-                }
             }
         }
         assert!(along > 0 && finer > 0, "FIXTURE: {along} and {finer}");
+    }
+
+    /// **A strip is cut along its length**: eight ways along the side that is
+    /// the larger share of the wall's domain, whichever that is, and across it
+    /// in as few pieces as keep each no larger a share. The wall's domain is
+    /// not square, so a share is not a length. Red where the two counts are
+    /// swapped, and where the lengths are compared.
+    #[test]
+    fn a_strip_is_cut_along_its_length() {
+        let knots = |end: f64| KnotVector::bezier(1, (0.0, end)).expect("knots");
+        let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let wall = NurbsSurface::new(
+            knots(1.0),
+            knots(100.0),
+            vec![at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)],
+            vec![1.0; 4],
+        )
+        .expect("a wall");
+        let boxes = NurbsBoxes::new(&wall);
+        let n = super::CURVED_PARTIAL_PIECES;
+        for (across, few) in [(1.0 / 64.0, 1), (0.125, 1), (0.3, 3), (1.0, n)] {
+            let along_u = UvWindow::new(0.0, 1.0, 0.0, 100.0 * across).expect("a strip");
+            assert_eq!(super::partial_grid(&boxes, along_u), (n, few), "{across}");
+            let along_v = UvWindow::new(0.0, across, 0.0, 100.0).expect("a strip");
+            assert_eq!(super::partial_grid(&boxes, along_v), (few, n), "{across}");
+        }
     }
 
     /// **A plane's partial reads one derivative box per reading** (the
