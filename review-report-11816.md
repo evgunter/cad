@@ -51,7 +51,7 @@ refuses `CarrierWeightNotAPoint`, on main too. A lifted or boxed spline wall may
   An uncut wall now adds no width, so the cut faces stop a round sooner. They still
   meet what was asked. "No pad larger" is not so.
 - **n2 (sure). `volume ± volume_pad` is not a bracket of the volume**, and the pad
-  no longer hides it: the midpoints are summed at `f64` (`topo/src/props.rs:6042`),
+  no longer hides it: the midpoints are summed at `f64` (`topo/src/props.rs:6067`),
   and the type's docs say that no pad states that. In 224 closed forms it never
   showed: the 6 misses, at most 1.2e-13 of the volume, are millimetre bodies stored
   10 m off, whose control points' own rounding is worth up to 9e-13.
@@ -75,8 +75,8 @@ refuses `CarrierWeightNotAPoint`, on main too. A lifted or boxed spline wall may
 ## What was asked, and what was found
 
 1. **The pad is true.** 281 random nets against Gauss's rule at 300 bits, halved
-   until sure: no miss. They hold degrees to (35, 9), up to 200 cells, weights to
-   1e8 apart, sizes 1e-6 to 1e6, offsets to 1e6 sizes, walls 1e-9 thin, knots 1e-15 apart,
+   until sure: no miss. They hold `u`-degrees to 31 and `v`-degrees to 9, up to 416 cells, weights
+   read by strips to 8e6 apart, sizes 1e-6 to 1e6, offsets to 1e6 sizes, walls 1e-9 thin, knots 1e-15 apart,
    parts of a wall, both orientations. Closed forms: cylinders, cones both ways,
    slabs, needles, 1e-3 to 1e3, 1 to 4 arcs, leaning, at home and 10 m off.
 2. **"Still along `v`" is exact**: every weight of a row the same `f64`. One ulp off
@@ -85,8 +85,8 @@ refuses `CarrierWeightNotAPoint`, on main too. A lifted or boxed spline wall may
 3. **The deleted arm**: only the walls of n3 go to cells, and none refuses.
 4. **Paired.** Area is the same in every bit on 217 nets. Random Booleans: 292
    volumes on both sides, none lost, none apart. Time: median 1.0; the pairs that
-   looked slow tie within 2% on a quiet machine. The lane alone is 2 to 30 times faster
-   where a strip is read.
+   looked slow tie within 2% on a quiet machine. The lane alone takes a thirtieth to four fifths
+   of main's time where a strip is read, at a budget of 6e5 units.
 5. **The new `unreachable!`** in `Quotient::area_over` is not reached: both sides
    ask one `settled` of one value.
 
