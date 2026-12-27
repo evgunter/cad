@@ -1038,3 +1038,32 @@ fn review_wide_arcs() {
         println!("radius {radius:e}: [asked, not told, wrong] from 1e-13, 1e-9, 1e-6, 1e-3 off the edge {tally:?}; gap at most; the farthest wrong {worst:e}");
     }
 }
+
+/// One plate over another along an arc of a wide radius, by so much that a
+/// disc of more than the cap is in both: whether they are said to be parted.
+#[test]
+fn review_wide_overlap() {
+    let mut rng = R(0x1234_5678_9ABC_DEF1);
+    for cap in [1e-9, 1.37e-12] {
+        for radius in [1.0, 1e2, 1e3, 1e4, 1e5, 1e6] {
+            let mut row = String::new();
+            for over in [0.0, 0.2, 2.4, 3.0, 6.0] {
+                let mut said = [0u32; 2];
+                for _ in 0..100 {
+                    let w = rng.r(0.3, 1.5);
+                    let turn = 2.0 * (w / (2.0 * radius)).asin();
+                    let (o, g) = ([rng.r(-1.0, 1.0), rng.r(-1.0, 1.0)], [0.0, rng.r(0.0, 6.28)][rng.k(2)]);
+                    let low = [([0.0, -1.0], 0.0), ([w, -1.0], 0.0), ([w, 0.0], turn), ([0.0, 0.0], 0.0)];
+                    let d = -over * cap;
+                    let high = [([0.0, d], -turn), ([w, d], 0.0), ([w, 1.5], 0.0), ([0.0, 1.5], 0.0)];
+                    let [low, high] = [low, high].map(|c| drawn::<f64>(&vec![edges(&moved(&c, o, g, 1.0))]));
+                    for (k, (a, b)) in [(&low, &high), (&high, &low)].into_iter().enumerate() {
+                        said[k] += u32::from(Pair::new(a, b, cap).and_then(|p| p.reach(cap / 64.0)).is_some());
+                    }
+                }
+                row += &format!("; over by {over}: {said:?}");
+            }
+            println!("cap {cap:e} radius {radius:e}, said to be parted of 100{row}");
+        }
+    }
+}

@@ -311,6 +311,16 @@ impl<T: ScalarLanes> Side<T> {
         if beyond.into_iter().any(|x| x.structure_positive()) {
             return Some(angle(a, b));
         }
+        if mu(55) {
+            // Review: as it was at d57144bc5c4.
+            let within = left(b - a).dot(-a);
+            if within.structure_positive() {
+                return Some(angle(a, b));
+            }
+            if (radii.0 - off).structure_positive() && (-within).structure_positive() {
+                return Some(angle(a, b) + T::pi() + T::pi());
+            }
+        }
         // From in its circle it is between nothing and a whole turn, and half
         // of one on the chord, where the short way round jumps from the one
         // half to the other. So it is read from the way that is opposite to
