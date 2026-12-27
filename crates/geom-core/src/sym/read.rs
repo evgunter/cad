@@ -1142,6 +1142,23 @@ fn node(
     }
 }
 
+/// A trigonometric atom's enclosure over its arguments' (`x` is `atan2`'s
+/// second), which the decision read asks of a constant ([`signed`]); `None` for
+/// any other op. It is not certified where an argument leaves the function's
+/// domain or holds a point where it has no value.
+pub(super) fn function(op: SymOp, a: Interval, x: Option<Interval>) -> Option<Interval> {
+    Some(match (op, x) {
+        (SymOp::Sin, None) => Real::sin(a),
+        (SymOp::Cos, None) => Real::cos(a),
+        (SymOp::Tan, None) => Real::tan(a),
+        (SymOp::Asin, None) => Real::asin(a),
+        (SymOp::Acos, None) => Real::acos(a),
+        (SymOp::Atan, None) => Real::atan(a),
+        (SymOp::Atan2, Some(x)) => Real::atan2(a, x),
+        _ => return None,
+    })
+}
+
 impl Affine {
     fn clone_of(a: &Affine) -> Affine {
         Affine {

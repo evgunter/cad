@@ -3,6 +3,8 @@
 //! to 300 bits, the arguments that hold an edge of its domain, and what a
 //! decision takes from one.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::sync::Arc;
 
 use super::super::{ParamSymbol, Path, Rung, Sym, discharge_in, note_witness, with_session};
@@ -173,7 +175,10 @@ fn a_function_of_a_parameter_is_not_enclosed() {
             under_a_root.clone(),
             Poly::indet(OPAQUE),
         ] {
-            assert!(enclosed(op, &[arg.clone()]).is_none(), "{op:?} of {arg:?}");
+            assert!(
+                enclosed(op, core::slice::from_ref(&arg)).is_none(),
+                "{op:?} of {arg:?}"
+            );
         }
     }
     let one = rational(1, 1);
@@ -223,9 +228,9 @@ fn a_decision_on_a_functions_constant_takes_its_arm() {
 #[test]
 fn a_constant_zero_that_no_form_shows_takes_no_arm() {
     let read = proved_zero(|p| {
-        let atan = |x: f64| Sym::<Interval>::from_f64(x).atan();
-        let zero = atan(2.0) + atan(3.0) - Sym::from_f64(0.75) * Sym::pi();
-        let other = p * p;
+        let (two, three) = (Sym::from_f64(2.0), Sym::from_f64(3.0));
+        let zero = two.atan() + three.atan() - Sym::from_f64(0.75) * Sym::pi();
+        let other = p.powi(2);
         let taken = zero.select_le_zero(p, other);
         vec![taken - p, taken - other, zero]
     });

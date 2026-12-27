@@ -58,10 +58,9 @@ use core::f64::consts::PI;
 
 use super::form::{Form, Mono, Poly, leading, mono_div, trailing};
 use super::rational::Rat;
-use super::{AtomInfo, INDET_PI, IndetMap, Session, SymBudget, SymOp, manifest};
+use super::{AtomInfo, INDET_PI, IndetMap, Session, SymBudget, SymOp, manifest, read};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
-use crate::real;
 
 /// The most terms a candidate root may grow to before `poly_sqrt` gives
 /// up: a real residual's root is a handful of terms, and the bound keeps
@@ -289,11 +288,7 @@ fn enclose_indet(
     }
     let Some(atom) = atoms.get(&id) else {
         #[cfg(feature = "sym-profile-testing")]
-        super::profile::read_note(|| {
-            format!(
-                "unbracketed@{depth} no atom (an opaque value, a place, or a parameter under a function)"
-            )
-        });
+        super::profile::read_note(|| format!("unbracketed@{depth} no atom"));
         return None;
     };
     #[cfg(feature = "sym-profile-testing")]
@@ -320,13 +315,10 @@ fn enclose_indet(
         SymOp::Min => ring_min(arg(0)?, arg(1)?),
         SymOp::Max => ring_max(arg(0)?, arg(1)?),
         // A function atom is entered where it is a CONSTANT (this function's doc).
-        SymOp::Sin => real::Real::sin(constant(0)?),
-        SymOp::Cos => real::Real::cos(constant(0)?),
-        SymOp::Tan => real::Real::tan(constant(0)?),
-        SymOp::Asin => real::Real::asin(constant(0)?),
-        SymOp::Acos => real::Real::acos(constant(0)?),
-        SymOp::Atan => real::Real::atan(constant(0)?),
-        SymOp::Atan2 => real::Real::atan2(constant(0)?, constant(1)?),
+        SymOp::Sin | SymOp::Cos | SymOp::Tan | SymOp::Asin | SymOp::Acos | SymOp::Atan => {
+            read::function(atom.op, constant(0)?, None)?
+        }
+        SymOp::Atan2 => read::function(atom.op, constant(0)?, Some(constant(1)?))?,
         _ => {
             #[cfg(feature = "sym-profile-testing")]
             super::profile::read_note(|| format!("unbracketed@{depth} {:?}", atom.op));
@@ -682,21 +674,9 @@ mod instrument {
             // first: `(depth entered or the note)`.
             let chains: [(usize, u128, Result<usize, &str>); 6] = [
                 (0, PARAM, Ok(0)),
-                (
-                    0,
-                    OPAQUE,
-                    Err(
-                        "unbracketed@0 no atom (an opaque value, a place, or a parameter under a function)",
-                    ),
-                ),
+                (0, OPAQUE, Err("unbracketed@0 no atom")),
                 (2, PARAM, Ok(2)),
-                (
-                    2,
-                    OPAQUE,
-                    Err(
-                        "unbracketed@2 no atom (an opaque value, a place, or a parameter under a function)",
-                    ),
-                ),
+                (2, OPAQUE, Err("unbracketed@2 no atom")),
                 (ENCLOSE_DEPTH, PARAM, Ok(ENCLOSE_DEPTH)),
                 (ENCLOSE_DEPTH, OPAQUE, Err("depth exhausted")),
             ];
@@ -719,6 +699,8 @@ mod instrument {
             // One atom at the top, by op and arguments.
             let x = f(PARAM);
             let o = f(OPAQUE);
+            let two = Poly::constant(super::super::Rat::new(2, 1, 0).unwrap());
+            let two = Some(Arc::new(Form::poly(two)));
             let over = Some(Arc::new(
                 Form::quotient(
                     Poly::indet(PARAM),
@@ -730,7 +712,7 @@ mod instrument {
                 )
                 .unwrap(),
             ));
-            let atoms_at: [AtTop<'_>; 10] = [
+            let atoms_at: [AtTop<'_>; 11] = [
                 (
                     "abs of the parameter",
                     SymOp::Abs,
@@ -742,17 +724,13 @@ mod instrument {
                     "max, opaque second",
                     SymOp::Max,
                     [x.clone(), o.clone(), None],
-                    Some(
-                        "unbracketed@1 no atom (an opaque value, a place, or a parameter under a function)",
-                    ),
+                    Some("unbracketed@1 no atom"),
                 ),
                 (
                     "min, opaque second",
                     SymOp::Min,
                     [x.clone(), o, None],
-                    Some(
-                        "unbracketed@1 no atom (an opaque value, a place, or a parameter under a function)",
-                    ),
+                    Some("unbracketed@1 no atom"),
                 ),
                 (
                     "min, second missing",
@@ -761,20 +739,22 @@ mod instrument {
                     Some("unbracketed@0 Min arity"),
                 ),
                 (
+                    "asin of a constant past one",
+                    SymOp::Asin,
+                    [two, None, None],
+                    Some("poison@0"),
+                ),
+                (
                     "atan of the parameter",
                     SymOp::Atan,
                     [x.clone(), None, None],
-                    Some(
-                        "unbracketed@1 no atom (an opaque value, a place, or a parameter under a function)",
-                    ),
+                    Some("unbracketed@1 no atom"),
                 ),
                 (
                     "sqrt over x / opaque",
                     SymOp::Sqrt,
                     [over, None, None],
-                    Some(
-                        "unbracketed@1 no atom (an opaque value, a place, or a parameter under a function)",
-                    ),
+                    Some("unbracketed@1 no atom"),
                 ),
                 (
                     "sqrt over poison",
@@ -870,5 +850,4 @@ mod tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod constant_rows;
