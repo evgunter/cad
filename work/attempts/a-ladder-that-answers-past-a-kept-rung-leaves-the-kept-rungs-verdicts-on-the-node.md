@@ -96,11 +96,14 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   from its witness and still certify. Every caller of
   `splice_superseded` in the crates' `src` was read (2026-12-23, none of
   these reproduced):
-  - whichever way it answers: `topo` `cover::holds_points`,
+  - whichever way it answers: `topo`
     `boolean/reduce.rs`'s read at the corners, `contact_verify`'s
     `contact_tangent_second_order_at`; `geom-brep` `locus`'s section
-    reading, `certify`'s `named_by_parallelism`, `reach`'s
-    `REACH_FOLD_BINDS`. Each says so at its site;
+    reading, `certify`'s `named_by_parallelism`. Each says so at
+    its site (`cover::holds_points` and `reach`'s `REACH_FOLD_BINDS` were
+    listed here and are not such: each picks between bounds that are sound
+    either way, what is decided at the one taken is on the record, and an
+    open point stands. Neither leaves a verdict since PR 11871);
   - on one arm: the Zero arm of `boolean/join.rs`'s nearest-sign check
     (which says so); `cover`'s `constraint` and `sphere_window` where
     they answer `None`; `boolean/point_touch.rs` where nothing touches;
