@@ -486,11 +486,11 @@ fn leanings<T: crate::props::AtRestPolicy>(
                 }) => {
                     let askew = off_axis(frame.axis(), pull.get()).norm() * (*major + *minor);
                     let crossed = if entered_once((*major, *minor), frame.axis(), pull) {
-                        Crossed::Once(surface, Some(sense))
+                        Crossed::Once(surface, if mu(21) { None } else { Some(sense) })
                     } else {
                         Crossed::More
                     };
-                    (crossed, within(askew, band).then_some(4))
+                    (crossed, (mu(17) || within(askew, band)).then_some(if mu(3) { 2 } else { 4 }))
                 }
                 None => (Crossed::More, None),
             };
@@ -504,7 +504,7 @@ fn leanings<T: crate::props::AtRestPolicy>(
                     // cover-reader: refuses — a wider span holds more of the
                     // tube that leans, and what leans is parted by less.
                     let span = torus_face_span(body, face);
-                    let axis = frame.axis() * outward;
+                    let axis = frame.axis() * if mu(16) { T::one() } else { outward };
                     [pull, -pull].map(|pull| {
                         span.map_or_else(Vec::new, |span| leaning_spans(span, axis, pull))
                     })
@@ -580,8 +580,8 @@ fn entered_once<T: geom_brep::ScalarLanes>(
         axis.dot(pull.get()).abs(),
         off_axis(axis, pull.get()).norm(),
     );
-    let near = along * T::from_f64(0.3) - off;
-    let wide = (major - minor) * along.powi(2) - minor * off.powi(2) * T::from_f64(7.0);
+    let near = along * T::from_f64(if mu(4) { 3.0 } else { 0.3 }) - off;
+    let wide = (major - minor) * along.powi(2) - minor * off.powi(2) * T::from_f64(if mu(5) { 0.0 } else { 7.0 });
     near.structure_positive() && wide.structure_positive()
 }
 
@@ -598,8 +598,8 @@ fn leaning_spans<T: geom_brep::ScalarLanes>(
 ) -> Vec<ArcWindow<T>> {
     let (up, off) = (axis.dot(pull.get()), off_axis(axis, pull.get()).norm());
     // atan2: turn — the angle between two directions, atan2(cross, dot)
-    let past = off.atan2(up.abs());
-    let from = if up.structure_positive() {
+    let past = if mu(6) { T::zero() } else { off.atan2(up.abs()) };
+    let from = if mu(1) || up.structure_positive() {
         T::zero()
     } else {
         -T::pi()
@@ -609,7 +609,7 @@ fn leaning_spans<T: geom_brep::ScalarLanes>(
     if !((lo + most).structure_positive() && (most - hi).structure_positive()) {
         return Vec::new();
     }
-    (-2..=2)
+    (if mu(13) { 0..=0 } else { -2..=2 })
         .filter_map(|turn: i32| {
             let start = from + T::tau() * T::integer(turn);
             let a = lo.max(start - past);
@@ -1195,20 +1195,21 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         };
         let (axis, pull) = (frame.axis(), self.pull.get());
         let up = middle - frame.origin();
-        let (aside, height) = (off_axis(axis, up).norm(), up.dot(axis));
-        let (cos, sin) = (axis.dot(pull).abs(), off_axis(axis, pull).norm());
+        let (aside, height) = (if mu(7) { T::zero() } else { off_axis(axis, up).norm() }, if mu(9) { T::zero() } else { up.dot(axis) });
+        let (cos, sin) = (if mu(10) { T::one() } else { axis.dot(pull).abs() }, if mu(8) { T::zero() } else { off_axis(axis, pull).norm() });
         // `q` times `along`, and `z − h` times `over`.
         let read = |tube: &ArcWindow<T>, along: T, over: T| {
             let middle = *major * along - height * over;
             tube.extent(middle, *minor * along, *minor * over)
         };
-        let spans = &at.tube[way as usize];
+        let spans = &at.tube[if mu(2) { 1 - way as usize } else { way as usize }];
         let ends = spans.iter().map(|tube| {
-            let near = read(tube, cos, sin).0.min(read(tube, cos, -sin).0);
+            let near = if mu(23) { read(tube, cos, sin).0 } else { read(tube, cos, sin).0.min(read(tube, cos, -sin).0) };
             let far = read(tube, T::one(), sin).1;
-            (near, far.max(read(tube, T::one(), -sin).1))
+            (near, if mu(24) { far } else { far.max(read(tube, T::one(), -sin).1) })
         });
         let ends = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+        if mu(25) { return whole; }
         ends.map_or(whole, |(near, far)| {
             (whole.0.max(near - aside), whole.1.min(far + aside))
         })
@@ -1603,7 +1604,7 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         let scene = self.scene;
         let enough = scene.band.zero_width().at::<T>();
         let mut over = scene.beyond(from, self.up);
-        let ways = if self.up {
+        let ways = if self.up != mu(20) {
             [Way::With, Way::Against]
         } else {
             [Way::Against, Way::With]
@@ -1929,7 +1930,7 @@ fn roots_about<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<Vec<T>> {
     let axis = frame.axis();
-    if !entered_once((major, minor), axis, pull) {
+    if mu(11) || !entered_once((major, minor), axis, pull) {
         return None;
     }
     // The torus is the same with its axis turned over.
@@ -1945,14 +1946,14 @@ fn roots_about<T: geom_brep::ScalarLanes>(
     let out = |z: T| off_axis(axis, from + pull.get() * (level + z * steep)).norm();
     let middle = out(T::zero()) - major;
     let tilt = off_axis(axis, pull.get()).norm() * steep;
-    if (middle.abs() - tilt * minor - minor).structure_positive() {
+    if (middle.abs() - if mu(12) { T::zero() } else { tilt * minor } - minor).structure_positive() {
         return Some(Vec::new());
     }
     // Inside the tube in the middle plane, it entered below and leaves above.
     if !(minor - middle.abs()).structure_positive() {
         return None;
     }
-    let small = band.zero_width().at::<T>() / T::from_f64(256.0);
+    let small = band.zero_width().at::<T>() / T::from_f64(if mu(19) { 0.25 } else { 256.0 });
     let meets = |way: T| {
         let mut z = T::zero();
         for _ in 0..CLOSINGS {
@@ -1963,7 +1964,7 @@ fn roots_about<T: geom_brep::ScalarLanes>(
             }
             let next = way * high.sqrt();
             // It moves by less than half of what `z` does from here on.
-            let closing = next.abs() - w.abs() * tilt * T::from_f64(4.0);
+            let closing = next.abs() - w.abs() * tilt * T::from_f64(if mu(18) { 0.0 } else { 4.0 });
             if closing.structure_positive() && (small - (next - z).abs()).structure_positive() {
                 return Some(level + next * steep);
             }
@@ -2378,4 +2379,48 @@ mod tests {
         }
         assert!(some > 500 && none > 500, "{some} and {none}");
     }
+}
+
+/// Review probes: the inner readings, handed out.
+#[doc(hidden)]
+#[allow(missing_docs, clippy::all, clippy::pedantic, clippy::type_complexity, clippy::missing_docs_in_private_items)]
+pub mod rounds_probe {
+    use super::*;
+    // bounds: at-rest — a review probe
+    pub fn radii<T: CertifiedPolicy + CertifiedBounds>(
+        body: &Body<T>, pull: UnitVec3<T>, middle: Point3<T>, band: Band, tol: Tol,
+    ) -> Vec<(bool, [Option<(T, T)>; 2], (T, T))> {
+        let faces = leanings(body, pull, band);
+        let scene = Scene::of(&faces, pull, (band, tol));
+        let mut out = Vec::new();
+        for (k, at) in faces.iter().enumerate() {
+            if !matches!(at.shape, Some(Shape::Ring { .. })) { continue; }
+            let Some(cover) = scene.cover(k) else { continue };
+            let line = &Site::Line(Line { origin: middle, dir: pull });
+            let whole = (scene.nearest(k, cover, line), cover.farthest_from(line));
+            let read = [Way::With, Way::Against].map(|way| {
+                let leans = at.lean.as_ref().ok().map(|l| way.run(l));
+                let none = leans.is_some_and(|run| run.above.point_value() == Some(0.0));
+                (!none).then(|| scene.radii((k, way), cover, middle))
+            });
+            out.push((matches!(at.crossed, Crossed::Once(..)), read, whole));
+        }
+        out
+    }
+    pub fn once(radii: (f64, f64), axis: Vec3<f64>, pull: UnitVec3<f64>) -> bool { entered_once(radii, axis, pull) }
+    pub fn spans(lo: f64, hi: f64, axis: Vec3<f64>, pull: UnitVec3<f64>) -> Vec<(f64, f64)> {
+        leaning_spans(ParamWindow::new(lo, hi), axis, pull).iter().map(ArcWindow::span).collect()
+    }
+    pub fn roots_near<T: geom_brep::ScalarLanes>(
+        frame: &geom::Frame<T>, radii: (T, T), x: Point3<T>, pull: UnitVec3<T>, band: Band,
+    ) -> Option<Vec<T>> { roots_about(frame, radii, x, pull, band) }
+    pub fn roots_all<T: geom_brep::ScalarLanes>(
+        frame: &geom::Frame<T>, (major, minor): (T, T), x: Point3<T>, pull: UnitVec3<T>, band: Band,
+    ) -> Option<Vec<T>> { roots(&Shape::Ring { frame: *frame, major, minor }, x, pull, band) }
+}
+
+/// A review probe's planted fault, by `RR_MU`.
+fn mu(n: u32) -> bool {
+    static WHICH: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *WHICH.get_or_init(|| std::env::var("RR_MU").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) == n
 }

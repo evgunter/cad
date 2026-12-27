@@ -326,6 +326,8 @@ pub(crate) mod ray_walk;
 pub(crate) mod read_as;
 pub mod readback;
 mod release;
+#[allow(dead_code, unused_imports)]
+mod release_base;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
@@ -2216,6 +2218,10 @@ pub use query::{
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
+#[doc(hidden)]
+pub use release::rounds_probe;
+#[doc(hidden)]
+pub use release_base::{Release as BaseRelease, releases_along as base_along};
 pub use release::{Release, ReleaseRead, Undercut, Unproven, releases_along};
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
