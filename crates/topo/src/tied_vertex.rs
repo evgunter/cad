@@ -946,7 +946,7 @@ pub(crate) fn into_corner_errors<T: geom::StoresFoot + geom_brep::ScalarLanes>(
 
 /// **Whether `d`'s edge lies on `face`'s carrier**: a face of the edge,
 /// other than `face`, reads one carrier with it
-/// ([`crate::census::one_carrier`]: one carrier by the ladder, either
+/// ([`crate::census::one_carrier()`]: one carrier by the ladder, either
 /// orientation, or a coincidence within the band). Such an edge lies on
 /// that carrier, so it bends off `face` by nothing (within the band): its
 /// bend there is the edge carrier's error alone (a fitted intersection
