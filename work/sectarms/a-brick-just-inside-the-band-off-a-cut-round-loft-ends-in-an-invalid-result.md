@@ -68,3 +68,8 @@ defect.
 
 No pose here ends in an abort or an invalid result. The edge at 0.97 stays
 open as its own row, above.
+
+**2026-12-27, the brick first at ±0.99** no longer reads `Escalated`: the edge is
+read on the rim, at every ε, and the pose refuses later, as a limit. So does
+-0.97 at 1.37e-12. The table above is as it was at the closing; what stands is in
+`a-brick-just-inside-the-band-off-a-cut-loft-is-refused-by-its-results-checks-in-one-order`.
