@@ -56,8 +56,8 @@ use geom_core::{
 use quantity::Length;
 use slotmap::Key;
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
@@ -3467,14 +3467,14 @@ pub(crate) struct EnteredFace<T: Real> {
 }
 
 /// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`):
-/// the chart's origin, and the closed-form edges' vector area about the
-/// face's corner, enclosed.
+/// the chart's origin, the direction the surface could store it elsewhere
+/// along, and the closed-form edges' vector area about the face's corner,
+/// enclosed.
 #[derive(Clone, Copy, Debug)]
 struct ChartArea<T: Real> {
     origin: Point3<T>,
-    /// A cylinder's axis, which every normal of the face is square to, and so
-    /// its vector area is: no part of a lever along it has a say.
-    square_to: Option<geom_core::Vec3<T>>,
+    /// A cylinder's axis; `None` where the origin is part of the surface.
+    slides: Option<geom_core::Vec3<T>>,
     va: geom_core::Vec3<Interval>,
 }
 
@@ -6782,7 +6782,7 @@ fn joined_faces<T: Decide>(
         .collect();
     // Over the faces' indices in stored order: a class is rooted at its
     // least index, so each group's first face is its root.
-    let mut roots = crate::boolean::zip::Roots::new();
+    let mut roots = crate::union_find::Roots::new();
     for (i, (_, loops)) in faces.iter().enumerate() {
         let edges = loops.iter().flat_map(|(edges, hes)| edges.iter().zip(hes));
         for (e, &he) in edges {
@@ -6794,7 +6794,7 @@ fn joined_faces<T: Decide>(
                 .and_then(|m| body.face_of_half_edge(m))
                 .and_then(|mate| index.get(&mate))
             {
-                roots.union(i, j);
+                roots.join(i, j);
             }
         }
     }
@@ -12783,8 +12783,8 @@ mod at_rest_policy_tests {
 
     use super::AtRestPolicy;
     use crate::AtRestBody;
+    use crate::ContactRecords;
     use crate::body::Body;
-    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::identity_map;
     use geom_core::{Decide, Point3, Tol};
 

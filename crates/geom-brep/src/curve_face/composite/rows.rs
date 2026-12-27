@@ -445,6 +445,21 @@ fn a_frame_off_orthonormal_reads_the_surface_it_names() {
     assert_eq!(read(&up, &ball).unwrap(), vec![], "inside the ball");
 }
 
+/// A spheroid's form at the point `(ρ, z)` of a meridian plane, and the
+/// least distance from it to a sampled meridian, so never under the
+/// distance by more than the step's square.
+fn spheroid_form_and_distance((a, c): (f64, f64), rho: f64, z: f64) -> (f64, f64) {
+    const STEPS: u32 = 4000;
+    let distance = (0..=STEPS)
+        .map(|k| {
+            let (sin, cos) =
+                (std::f64::consts::PI * (f64::from(k) / f64::from(STEPS) - 0.5)).sin_cos();
+            (rho - a * cos).hypot(z - c * sin)
+        })
+        .fold(f64::INFINITY, f64::min);
+    (rho * rho + (z * a / c).powi(2) - a * a, distance)
+}
+
 /// **The metering divisor is a factor of the form at each point**, not a
 /// bound along a path to the surface: `|f(p)|` is at most `d(p)` times
 /// the divisor at `p` itself, `d` the distance from the form's zero set. So the net's hull, which holds every point of the span, is
@@ -452,6 +467,13 @@ fn a_frame_off_orthonormal_reads_the_surface_it_names() {
 /// foot that leaves the hull charges nothing. Read on a grid of points
 /// in and well past each surface's band, against the closed-form
 /// distances.
+///
+/// So is the walk's own divisor, read over a box, at least each of its
+/// points' own; and on the convex kinds the distance that a part's form is
+/// read back to (`Meters::over_at`) is at least the point's.
+///
+/// Mutants, on a spheroid: the walk's divisor without the squash, and the
+/// distance read back without the stretch.
 #[test]
 fn the_divisor_is_a_pointwise_factor_of_the_form() {
     use crate::pcurve_cache::projected::Meters;
@@ -460,7 +482,8 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
     // The form `f` and the distance `d` at a point `(ρ, z)` of a meridian
     // plane.
     type Reading<'a> = &'a dyn Fn(f64, f64) -> (f64, f64);
-    let kinds: [(&str, Meters<f64>, Reading); 4] = [
+    let (flat, long) = ((1.5f64, 0.4f64), (0.5f64, 1.6f64));
+    let kinds: [(&str, Meters<f64>, Reading); 6] = [
         ("cylinder", Meters::Cylinder { radius: r_cyl }, &|rho, _| {
             (rho * rho - r_cyl * r_cyl, (rho - r_cyl).abs())
         }),
@@ -468,6 +491,22 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
             let n = rho.hypot(z);
             (n * n - r_ball * r_ball, (n - r_ball).abs())
         }),
+        (
+            "flat spheroid",
+            Meters::Spheroid {
+                equatorial: flat.0,
+                polar: flat.1,
+            },
+            &|rho, z| spheroid_form_and_distance(flat, rho, z),
+        ),
+        (
+            "long spheroid",
+            Meters::Spheroid {
+                equatorial: long.0,
+                polar: long.1,
+            },
+            &|rho, z| spheroid_form_and_distance(long, rho, z),
+        ),
         (
             "cone",
             Meters::Cone {
@@ -506,6 +545,24 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
                     "{name} at (ρ {rho}, z {z}): |f| {} > d {d} · divisor {divisor}",
                     f.abs()
                 );
+                let corners = [[rho, 0.0, z], [0.5 * rho, 0.0, z - 0.3]];
+                let over = super::walk::divisor(meters, corners.into_iter());
+                assert!(
+                    over >= divisor * (1.0 - 1e-12),
+                    "{name} at (ρ {rho}, z {z}): the box's {over} under {divisor}"
+                );
+                if matches!(
+                    meters,
+                    Meters::Cylinder { .. } | Meters::Sphere { .. } | Meters::Spheroid { .. }
+                ) {
+                    let Ok::<_, core::convert::Infallible>(read) =
+                        meters.over_at(f.abs(), rho, z, Ok);
+                    // The searched distance is over by its steps' half.
+                    assert!(
+                        read >= d * (1.0 - 1e-5) - 1e-5,
+                        "{name} at (ρ {rho}, z {z}): {read} under the distance {d}"
+                    );
+                }
             }
         }
     }
