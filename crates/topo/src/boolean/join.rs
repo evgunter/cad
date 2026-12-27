@@ -3761,6 +3761,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::PlaneSphere(_)
             | P::SphereSphere(_)
             | P::PlaneCylinder(_)
+            | P::PlaneElliptic(_)
             // A cone pair the value reads elsewhere, listed through its
             // door.
             | P::Door(_) => true,
@@ -3858,7 +3859,9 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section
-/// the axis-normal circle ([`geom_brep::PlaneCylinderSection::Rim`]), or
+/// the axis-normal circle ([`geom_brep::PlaneCylinderSection::Rim`]), the
+/// plane cutting an elliptic cylinder in an ellipse read round
+/// ([`geom_brep::PlaneEllipticSection::Circle`]), or the plane
 /// square to the torus's, its section the concentric circles
 /// ([`geom_brep::PlaneTorusSection::ConcentricCircles`]). `None` for
 /// every other pair. The one list of the stood-in circles a
@@ -3874,6 +3877,17 @@ fn stood_in_circle_plane<T: crate::props::AtRestPolicy>(
     match section.pose() {
         geom_brep::PairPose::PlaneCylinder(pose)
             if matches!(pose.section(), geom_brep::PlaneCylinderSection::Rim(_)) =>
+        {
+            Some(
+                if keyed_surface(body_a, face_a).1.kind() == geom::SurfaceKind::Plane {
+                    face_a
+                } else {
+                    face_b
+                },
+            )
+        }
+        geom_brep::PairPose::PlaneElliptic(pose)
+            if matches!(pose.section(), geom_brep::PlaneEllipticSection::Circle(_)) =>
         {
             Some(
                 if keyed_surface(body_a, face_a).1.kind() == geom::SurfaceKind::Plane {

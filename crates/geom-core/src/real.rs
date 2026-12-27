@@ -268,6 +268,14 @@ pub(crate) fn plain_unit_along<T: Real>([x, y, z]: [T; 3]) -> [T; 3] {
     [d.x, d.y, d.z]
 }
 
+/// `u × v` by the plain formula ([`Vec3::cross`](crate::Vec3::cross)):
+/// [`Real::cross_of_units`] over the reals.
+pub(crate) fn plain_cross<T: Real>(u: [T; 3], v: [T; 3]) -> [T; 3] {
+    let [u, v] = [u, v].map(|[x, y, z]| crate::Vec3::new(x, y, z));
+    let c = u.cross(v);
+    [c.x, c.y, c.z]
+}
+
 /// **The unit vector along `v` at `f64`, stored so that it stays**: `v`
 /// over its length ([`plain_unit_along`]), taken again where that brings
 /// the length nearer one by at least a float's spacing at 1: where `1 + d`
@@ -1161,6 +1169,23 @@ pub trait Real:
     #[must_use]
     fn unit_along(v: [Self; 3]) -> [Self; 3];
 
+    /// **`u × v` of two unit vectors, posed so its digits are its own at any
+    /// angle** ([`UnitVec3::cross`](crate::UnitVec3::cross)). Formed as
+    /// written each component subtracts two products that near parallel are
+    /// far longer than it, so the vector keeps a roundoff of theirs, which
+    /// tilts it by a roundoff over the sine.
+    ///
+    /// At a value scalar it is `(u + v) × (v − u) / 2`, the same vector over
+    /// the reals. The sum and the difference of two unit vectors are square
+    /// to each other, so nothing cancels in it. At an enclosure it is
+    /// `u × v` as written: a stated direction is there every unit vector
+    /// that rounds to it, whose crosses spread as far whatever the form. A
+    /// scalar that carries `T`'s value channel computes it through `T`'s
+    /// own, and its derivative or form is the plain formula's. There is no
+    /// default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3];
+
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
     /// that axis, posed so their digits are their own** ([`AxisFoot`]).
@@ -1322,10 +1347,10 @@ pub trait Real:
     ///   reaches an opaque node (a value found by iteration, a proposal a
     ///   check admitted) or a free variable, or an operation with no
     ///   enclosure over the box, or, its value being invalid, one not
-    ///   shown inside its domain. The door's second method, the normal
-    ///   form's enclosure, reads past one that cancels in the form, and
-    ///   declines on one left in it, on an invalid value, and on a form
-    ///   past the session's budget.
+    ///   shown inside its domain. The door's methods that enclose a form,
+    ///   the normal one and the early one, read past one that cancels in the
+    ///   form, and decline on one left in it, on an invalid value, and on a
+    ///   form past the session's budget.
     ///
     /// The last is not rare on a boxed body: one opaque term in a lever
     /// or a crossing puts every margin built on it there.
@@ -1755,6 +1780,21 @@ pub trait Real:
     ///   `min`/`max` kink convention), and hulls both tangents wherever
     ///   the value channel hulls.
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self;
+
+    /// **A real known only to lie between `lo` and `hi`**, `lo ≤ hi`: what
+    /// a limit read by a finite number of steps of a two-sided bracket is.
+    ///
+    /// - a point scalar (`f64`): `lo`. The caller runs the bracket until
+    ///   the two agree to rounding.
+    /// - `Interval`: the hull of the two, so whatever the bracket has not
+    ///   closed is in the enclosure.
+    /// - `Dual<T>`: each channel between its own two. The value's reading
+    ///   is `T`'s; a tangent is no bracket of the limit's, and is read as
+    ///   near as the steps have carried it.
+    /// - `Sym<T>`: an unknown of that value. Neither bound's expression is
+    ///   the limit's, so neither is claimed.
+    #[must_use]
+    fn between(lo: Self, hi: Self) -> Self;
 
     /// Range reduction into one period: `self − period·floor(self/period)`
     /// — for `period > 0`, the representative of `self` modulo `period`
@@ -3661,6 +3701,15 @@ impl Real for f64 {
         corrected_unit(v)
     }
 
+    /// The sum's cross with the difference, halved.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let (sum, apart) = (
+            core::array::from_fn(|i| u[i] + v[i]),
+            core::array::from_fn(|i| v[i] - u[i]),
+        );
+        plain_cross(sum, apart).map(|x| x * 0.5)
+    }
+
     /// The double-double reading where it already holds the belly
     /// ([`crate::exact::harmonic_belly_near`]), else the exact expansions,
     /// each rounded once, and past their range the exact dyadic values
@@ -4056,6 +4105,10 @@ impl Real for f64 {
         } else {
             f64::copysign(self, sign)
         }
+    }
+
+    fn between(lo: Self, _hi: Self) -> Self {
+        lo
     }
 
     /// The IEEE comparison `self <= 0.0` behind the trait's poison

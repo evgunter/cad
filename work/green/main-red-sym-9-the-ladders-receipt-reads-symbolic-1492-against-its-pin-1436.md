@@ -93,4 +93,5 @@ Seen again on 2026-12-24 with main's `crates/topo/src` in the tree (PR
 default budget against `[1462, 2272, 0, 4]`, and the row stops there. The
 ladder's receipt reads `SymCounts { symbolic: 1597, numeric: 2592, retried: 4,
 frozen: 38 }` against a pin of 1593. The PR's branch reads the same. Not
-bisected.
+bisected. PR 11768's lane read the same numbers the same day, with its change in
+the tree and with it switched off.
