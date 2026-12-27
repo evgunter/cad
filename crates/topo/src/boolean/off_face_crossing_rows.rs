@@ -23,6 +23,8 @@ struct Pose {
 
 /// What the edge about `centre` reads against the face, and what it leaves on the
 /// record.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls wall_crossing, which
+// carries the bound to face_crossings; reads no bracket of its own
 fn read<T>(centre: T, pose: &Pose) -> (Result<SpanVerdict<T>, BooleanError>, Recorded)
 where
     T: geom_brep::ScalarLanes
