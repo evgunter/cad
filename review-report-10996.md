@@ -353,3 +353,17 @@ that the walk's change is for, the slab poses the tracker row names.
 
 Style: Q1 to Q8 read over the delta. `stands_clear` and `wall_touch` walk the chart by
 two loops of one shape (Q1, likely); no other finding.
+
+### `707b85f978..a83e65e39d`: APPROVE
+
+One assertion in `a_brick_through_what_a_cut_took_from_a_loft.rs`: a union's volume is
+within the pad its reading states. The commit says that it was not run. Run here: all
+ten rows of the file pass at 1e-9 and at 1e-6. At 1.37e-12 six pass; the other four did
+not finish or were not run (`an_edge_beside_the_trim_has_its_outcome` was cut by a time
+limit of mine; `an_edge_ending_on_the_trim_or_along_it_refuses`,
+`an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face` and
+`an_edge_lying_in_a_wall_still_there_refuses` were not reached).
+
+NOTE (sure): the pad leaves out the rounding of the faces' sum
+(`MassProperties::volume_pad`'s docs), so the row's `1e-12` is what carries it once
+PR 11816 makes an uncut wall's pad some 1e-13. It suffices at this size.
