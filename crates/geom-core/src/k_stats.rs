@@ -1584,15 +1584,7 @@ pub fn screen_candidate<R>(
     work: impl FnOnce() -> (Option<bool>, R),
 ) -> R {
     read_candidate(site, pair, || {
-        let before = FRAMES.with(|f| f.borrow().last().map(Frame::here));
-        let (clear, out) = work();
-        let undecided = FRAMES.with(|f| {
-            let frames = f.borrow();
-            (frames.last().zip(before.as_ref())).is_some_and(|(top, since)| {
-                let Rests { escalated, unread } = top.rests_since(since);
-                escalated || unread
-            })
-        });
+        let ((clear, out), undecided) = rests_undecided(work);
         let read = match clear {
             Some(true) => CandidateRead::Clear,
             Some(false) if !undecided => CandidateRead::Stands,
@@ -1749,6 +1741,69 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     relog(&recorded);
     let left = recorded.escalations;
     (out, (!left.is_empty()).then_some(Undecided(left)))
+}
+
+/// **Whether a run rests on anything undecided**, beside its value: an
+/// escalation, or a candidate left unread. The run records in the frame open
+/// now as it would by itself, so a reading that several runs share is left
+/// once ([`leave_once`]), and each run that asks for it rests on what it left
+/// undecided, whichever asked first.
+///
+/// `false` with no frame open: nothing is recorded there, so nothing says what
+/// was left.
+pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let since = FRAMES.with(|f| f.borrow().last().map(Frame::here));
+    let out = work();
+    let undecided = FRAMES.with(|f| {
+        let frames = f.borrow();
+        (frames.last().zip(since.as_ref())).is_some_and(|(top, since)| {
+            let Rests { escalated, unread } = top.rests_since(since);
+            escalated || unread
+        })
+    });
+    (out, undecided)
+}
+
+/// **A run behind a test that was asked before it**, `test` held off the record
+/// ([`Wanting::reading`]). `keeps`, handed the run's value and whether it rests
+/// on anything undecided ([`rests_undecided`]), says whether the answer rests on
+/// the test as well. Where it does, the test's reading stands ahead of all that
+/// the run left undecided, as it was asked. So it does where the run
+/// rests on a shared reading that an earlier run left already and adds nothing
+/// of its own: the test stands after that reading and where it was asked. A run
+/// behind a test inside another keeps the outer order, each test ahead of its
+/// own run.
+///
+/// **What the order gives.** The subdivision driver goes by the first opening
+/// alone, which says whether a smaller box may decide. So a test that a split may
+/// settle is not hidden behind a sliver of the run's own.
+///
+/// *Not yet*: the test and the run are two ways to one answer, so what they leave
+/// open is final only where both are, as [`read_in_turn`] has it of several
+/// attempts. A test that is a sliver stands ahead of a run that a smaller box may
+/// settle, and the leaf is refused whole
+/// (`work/boxfinish/a-sliver-asked-first-refuses-a-leaf-that-the-reading-behind-it-would-settle.md`).
+///
+/// The run is read in the frame open now and not in one of its own, which would
+/// leave a reading that two such runs share once for each ([`leave_once`]). With
+/// no frame open nothing is recorded, as by plain asking.
+pub fn read_behind<R>(
+    test: Wanting,
+    run: impl FnOnce() -> R,
+    keeps: impl FnOnce(&R, bool) -> bool,
+) -> R {
+    let ahead = FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
+    let (out, undecided) = rests_undecided(run);
+    if keeps(&out, undecided)
+        && let Some((ahead, source)) = ahead.zip(test.speaks())
+    {
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut() {
+                (top.recorded.escalations).insert(ahead, Escalation { source });
+            }
+        });
+    }
+    out
 }
 
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
@@ -4537,16 +4592,21 @@ impl Wanting {
     /// thread's open frame, and is handed back. `None` where every test was
     /// decided.
     pub fn rests(self) -> Option<Indeterminate> {
+        self.speaks().map(record_escalation)
+    }
+
+    /// The one escalation that they leave.
+    fn speaks(self) -> Option<Indeterminate> {
         self.0.map(|want| {
             let Want { first, .. } = want;
             let alone = first.terminal_sliver == want.terminal && first.in_band() == want.in_band;
-            record_escalation(if alone {
+            if alone {
                 first
             } else if want.in_band {
                 first.a_split_may_decide()
             } else {
                 first.beside_unsettled()
-            })
+            }
         })
     }
 }
