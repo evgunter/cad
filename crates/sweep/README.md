@@ -387,8 +387,17 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   yet be threaded
   (`work/newverbs/a-screw-wall-meets-a-cone-on-its-axis.md`);
 - a bar exactly as wide as the thread's crest, its root or any other corner of
-  its section, joined on its end or cut by its die
+  its section, that reaches along it, as a blank less its die does; one that
+  only stands on its end joins
+  (`work/newverbs/a-shank-as-wide-as-the-crest-overlaps-the-thread.md`);
+- a bar that touches a rounded crest or root along it, on its end or not
   (`work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`);
+- whether two faces on one cylinder share an area where one goes round it more
+  than once, as a crest does
+  (`work/newverbs/two-faces-on-one-cylinder-are-read-at-each-whole-turn-between-them.md`);
+- a volume of a long thread in the time that its walls' sections give, since
+  the edge beside a crest is a spline
+  (`work/newverbs/a-helix-edge-is-stated-as-a-helix.md`);
 - a cylinder's cut of a thread too fine for the tolerance: at 1e-9 one of
   0.5 mm pitch on 14 mm, and at 1e-7 every ISO size
   (`work/newverbs/a-thread-is-seldom-cut-at-a-loose-tolerance.md`), or of a flank
@@ -432,7 +441,9 @@ sweep keeps `[sweep.frame]`'s law.
 
 **What is known of a screw is used, and not searched for.** Its wall
 carries the motion and the curve that it moves, and is a fit certified
-within ε of them, so it cannot stray from its helix and say nothing. Two
+within ε of them, so it cannot stray from its helix and say nothing. Where
+the section runs along the axis by the numbers it was written in, as at a
+thread's crest and its root, the wall is a cylinder and is stated as one. Two
 turns of it meet only if its section, read flat, meets itself. Its volume
 follows from its section, and where it meets a plane, a cylinder or a
 cone on its own axis is known in advance. What is proved of one turn is
