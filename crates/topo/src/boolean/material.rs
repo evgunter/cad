@@ -1706,7 +1706,8 @@ impl<T: geom_core::Real> Through<T> {
                 if met.is_empty() {
                     return Err(HeldRefusal::NotUnder { member_face: first });
                 }
-                all.extend(met.into_iter().map(|root| FaceSource { root, ..source }));
+                let _ = met;
+                all.extend(tool_faces(source));
             }
             Ok(all)
         };
