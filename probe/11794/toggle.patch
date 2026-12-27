@@ -1,5 +1,5 @@
 diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
-index 5ea1b5b4e7..c04782f620 100644
+index 5ea1b5b4e7..5844b7494a 100644
 --- a/crates/topo/src/lib.rs
 +++ b/crates/topo/src/lib.rs
 @@ -2258,7 +2258,7 @@ pub use splitting::{
@@ -7,12 +7,12 @@ index 5ea1b5b4e7..c04782f620 100644
  pub use splitting::{SplitClassifyRead, SplitFaceRead, SplitJoinRead, SplitOrderRead};
  pub use stands::StandsRead;
 -pub use star::DividerRead;
-+pub use star::{DividerRead, PROBE_MODE, PROBE_SAY};
++pub use star::{DividerRead, probe_rows, PROBE_MODE, PROBE_SAY};
  pub use star::{GermOrderRead, StarCutRead};
  pub use tied_vertex::TiedVertexRead;
  pub use torus_region::TorusRegionRead;
 diff --git a/crates/topo/src/star.rs b/crates/topo/src/star.rs
-index df570452c6..a2a3419aa2 100644
+index df570452c6..8ba6b58f66 100644
 --- a/crates/topo/src/star.rs
 +++ b/crates/topo/src/star.rs
 @@ -189,7 +189,7 @@ mod walk;
@@ -20,12 +20,12 @@ index df570452c6..a2a3419aa2 100644
  pub(crate) use departure::{Behind, Departure};
  pub(crate) use order::{Ties, Turn, before, germ_order, leaned, same_sense, turn};
 -pub use place::DividerRead;
-+pub use place::{DividerRead, PROBE_MODE, PROBE_SAY};
++pub use place::{DividerRead, probe_rows, PROBE_MODE, PROBE_SAY};
  pub(crate) use place::{Around, place};
  pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
  
 diff --git a/crates/topo/src/star/place.rs b/crates/topo/src/star/place.rs
-index fdb8a65c7d..b328e4e7e2 100644
+index fdb8a65c7d..aca0904c55 100644
 --- a/crates/topo/src/star/place.rs
 +++ b/crates/topo/src/star/place.rs
 @@ -247,6 +247,15 @@ enum Off {
@@ -112,14 +112,139 @@ index fdb8a65c7d..b328e4e7e2 100644
                  return flat == Off::InBand;
              }
              let half = T::from_f64(0.5);
-@@ -883,4 +928,66 @@ mod tests {
+@@ -508,9 +553,8 @@ fn widest(beside: &[f64], lo: f64, hi: f64) -> (f64, f64) {
+         .unwrap_or((lo, 0.0))
+ }
+ 
+-#[cfg(test)]
+-mod tests {
+-    #![allow(clippy::unwrap_used)]
++#[allow(missing_docs, clippy::all)]
++pub mod probe_rows {
+ 
+     use super::*;
+ 
+@@ -544,7 +588,6 @@ mod tests {
+ 
+     /// With nothing beside it a straight corner is cut square to its
+     /// edges, a reflex one at its bisector and a whole turn in quarters.
+-    #[test]
+     fn a_corner_beside_nothing_is_cut_evenly() {
+         for (end, want) in [
+             (PI, vec![0.5 * PI]),
+@@ -563,7 +606,6 @@ mod tests {
+     /// is under a half turn**, over corners from a half turn to a whole
+     /// one, an edge and a plane beside them at every place: clear by a
+     /// share of the turn that falls only with how much is beside it.
+-    #[test]
+     fn a_divider_stands_clear_and_leaves_convex_pieces() {
+         for i in 0..=40 {
+             let end = PI * (1.0 + f64::from(i) / 40.0);
+@@ -594,7 +636,6 @@ mod tests {
+ 
+     /// Two gaps as wide as each other are picked between by rounding, and
+     /// either pick stands as clear.
+-    #[test]
+     fn two_equal_gaps_leave_either_pick_as_clear() {
+         for nudge in [-1e-15, 0.0, 1e-15] {
+             let trace = Vec3::new(-1.0, nudge, 0.0);
+@@ -610,7 +651,6 @@ mod tests {
+     /// corners turn opposite ways, as two solids' faces that meet do, at
+     /// every angle to each other, either first, with an edge beside them
+     /// that makes two gaps equal or none.
+-    #[test]
+     fn two_coplanar_corners_are_cut_at_one_place_or_apart() {
+         let back = |t: f64| ray(-t);
+         for i in 0..720 {
+@@ -645,7 +685,6 @@ mod tests {
+     /// **Where a corner is cut does not hang on the order its surroundings
+     /// are read in**, so not on which of the corners in one plane is cut
+     /// first: every rotation of the set, and its reverse, cuts at one place.
+-    #[test]
+     fn a_corner_is_cut_at_one_place_in_every_order_around() {
+         for i in 0..90 {
+             let turn = f64::from(i) * TAU / 90.0 + 0.013;
+@@ -673,7 +712,6 @@ mod tests {
+     /// was, and so is one beside an edge or a plane as short**: a plane
+     /// square to it at its middle leaves no divider that reads more than
+     /// the sine of an eighth of a turn.
+-    #[test]
+     fn a_corner_too_short_to_read_clear_is_left_alone() {
+         let trace = around(&[], &[Vec3::unit_x()]);
+         let cut = |reach| dividers(&trace, ray, ray(PI), (reach * band().escalate(), band()));
+@@ -698,7 +736,6 @@ mod tests {
+     /// Two directions beside each other within the band count as one: the
+     /// gap between them is never the one a divider stands in, nor does
+     /// the second move it by more than their distance.
+-    #[test]
+     fn two_directions_within_the_band_count_as_one() {
+         for t in [0.3, 0.5 * PI, 2.0] {
+             let place = |edges: &[f64]| {
+@@ -715,7 +752,6 @@ mod tests {
+ 
+     /// A plane along the corner's own has no trace in it: rounding turns
+     /// no divider.
+-    #[test]
+     fn a_plane_along_the_corners_own_turns_no_divider() {
+         let along = Vec3::new(3e-17, -2e-17, 1.0);
+         let got = dividers(&around(&[], &[along]), ray, ray(PI), unit()).unwrap_or_default();
+@@ -727,7 +763,6 @@ mod tests {
+ 
+     /// An edge square to the corner's plane, but for less than the band,
+     /// turns no divider: which way it leans is no direction in the plane.
+-    #[test]
+     fn an_edge_square_to_the_corner_turns_no_divider() {
+         let edge = Vec3::new(0.0, 0.5 * band().zero(), 1.0);
+         let around = Around {
+@@ -745,7 +780,6 @@ mod tests {
+     /// reach its reader reads it at**: an edge's or another divider's at the
+     /// shorter of the two, whichever way along its line it leaves, and a
+     /// face's at the divider's own, however short the face's corner is.
+-    #[test]
+     fn a_divider_is_in_doubt_where_a_side_of_it_reads_in_band() {
+         let (zero, clear) = (band().zero(), band().escalate());
+         let doubts = |around: Around<f64>, section: Option<Vec3<f64>>| {
+@@ -811,7 +845,6 @@ mod tests {
+     /// stands clear of it, and in doubt where each is in band of it. Where the
+     /// box alone leaves it open the cut stays, whatever its middle reads: the
+     /// box is astride the band's zero, and its middle is in band.
+-    #[test]
+     fn a_divider_is_in_doubt_over_a_box_where_every_member_is_in_band() {
+         use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+         type Boxed = Sym<Interval>;
+@@ -829,7 +862,7 @@ mod tests {
+             };
+             let (doubt, _) = geom_core::sym::with_session(budget, || {
+                 let k = Boxed::from_f64;
+-                let by = ParamSymbol::new(test_utils::symbol_id("tilt"));
++                let by = ParamSymbol::new(11);
+                 let by = Sym::param_over(by, Interval::from_bounds(lo, hi), lo, hi);
+                 let around = Around {
+                     planes: vec![beside(
+@@ -849,7 +882,6 @@ mod tests {
+     /// box**: both turned by one parameter, each coordinate as wide as the box.
+     /// Red where the doubt is read off the middles, which are no member's: over
+     /// some width they stand in band of each other.
+-    #[test]
+     fn a_divider_that_turns_with_its_face_is_in_no_doubt() {
+         use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+         type Boxed = Sym<Interval>;
+@@ -860,7 +892,7 @@ mod tests {
+                 max_degree: 16,
+             };
+             let (doubt, _) = geom_core::sym::with_session(budget, || {
+-                let by = ParamSymbol::new(test_utils::symbol_id("turn"));
++                let by = ParamSymbol::new(12);
+                 let by = Sym::param_over(by, Interval::from_bounds(-half, half), -half, half);
+                 let k = Boxed::from_f64;
+                 let (sin, cos) = (k(0.545) + by).sin_cos();
+@@ -883,4 +915,65 @@ mod tests {
              assert!(!doubt, "turned within {half:e}");
          }
      }
 +
 +    /// PROBE claim 4: a face that bends as the divider's own by one parameter,
 +    /// at a slope that ties at the reach and reads in band at the longest.
-+    #[test]
 +    fn probe_two_faces_bent_alike_by_a_parameter() {
 +        use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
 +        type Boxed = Sym<Interval>;
@@ -146,7 +271,6 @@ index fdb8a65c7d..b328e4e7e2 100644
 +    }
 +
 +    /// PROBE claim 8: a doubt over a box beside many lines and planes.
-+    #[test]
 +    fn probe_cost_of_a_doubt() {
 +        use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
 +        type Boxed = Sym<Interval>;
@@ -178,4 +302,5 @@ index fdb8a65c7d..b328e4e7e2 100644
 +            }
 +        }
 +    }
++    pub const ROWS: &[(&str, fn())] = &[("a_corner_beside_nothing_is_cut_evenly", a_corner_beside_nothing_is_cut_evenly), ("a_divider_stands_clear_and_leaves_convex_pieces", a_divider_stands_clear_and_leaves_convex_pieces), ("two_equal_gaps_leave_either_pick_as_clear", two_equal_gaps_leave_either_pick_as_clear), ("two_coplanar_corners_are_cut_at_one_place_or_apart", two_coplanar_corners_are_cut_at_one_place_or_apart), ("a_corner_is_cut_at_one_place_in_every_order_around", a_corner_is_cut_at_one_place_in_every_order_around), ("a_corner_too_short_to_read_clear_is_left_alone", a_corner_too_short_to_read_clear_is_left_alone), ("two_directions_within_the_band_count_as_one", two_directions_within_the_band_count_as_one), ("a_plane_along_the_corners_own_turns_no_divider", a_plane_along_the_corners_own_turns_no_divider), ("an_edge_square_to_the_corner_turns_no_divider", an_edge_square_to_the_corner_turns_no_divider), ("a_divider_is_in_doubt_where_a_side_of_it_reads_in_band", a_divider_is_in_doubt_where_a_side_of_it_reads_in_band), ("a_divider_is_in_doubt_over_a_box_where_every_member_is_in_band", a_divider_is_in_doubt_over_a_box_where_every_member_is_in_band), ("a_divider_that_turns_with_its_face_is_in_no_doubt", a_divider_that_turns_with_its_face_is_in_no_doubt), ("probe_two_faces_bent_alike_by_a_parameter", probe_two_faces_bent_alike_by_a_parameter), ("probe_cost_of_a_doubt", probe_cost_of_a_doubt)];
  }
