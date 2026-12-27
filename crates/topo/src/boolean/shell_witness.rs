@@ -258,7 +258,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         match beside.map_err(Unsided::Refused)? {
             Beside::Side(side) => Ok(Said(Some(side))),
             Beside::Along => along(t),
-            Beside::Undecided => Err(Unsided::Undecided(t)),
+            Beside::Undecided => along(t),
             Beside::Parted(edges) => Err(Unsided::Refused(BooleanError::ShellWitnessExhausted {
                 operand: other_operand.other(),
                 shell,
