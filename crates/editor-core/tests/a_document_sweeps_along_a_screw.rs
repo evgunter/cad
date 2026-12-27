@@ -316,7 +316,7 @@ fn a_family_of_screws_is_read_whole() {
                 motion: SweepMotion::Screw {
                     stance: ScrewStance::Beside { axis: axis() },
                     climb: grown(len(2.0 * P), len(P)),
-                    turns: scl(0.25),
+                    extent: ScrewExtent::Turns(scl(0.25)),
                 },
             }
         } else {
