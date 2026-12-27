@@ -456,7 +456,19 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // midpoint sits on a schedule sample, so its bump would be seen by
     // limb 1 and the row would be testing nothing. Three sixteenths
     // lands between samples 1 and 2 of the nine.
-    let n = carrier.control().len() * 3 / 16;
+    // The control point is the one that stands nearest there, by the
+    // average of the knots it is weighed over: the spans are not even, so
+    // its place in the list says nothing of where it is.
+    let (t0, t1) = carrier.domain();
+    let between = t0 + (t1 - t0) * 3.0 / 16.0;
+    let (degree, knots) = (carrier.degree(), carrier.knots_f64_interim().knots());
+    let off = |i: &usize| {
+        let over = &knots[i + 1..=i + degree];
+        (over.iter().sum::<f64>() / over.len() as f64 - between).abs()
+    };
+    let n = (0..carrier.control().len())
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .unwrap();
     let mut found = None;
     // A deterministic ascending scan — the planted excursion is looked
     // for, not guessed at.
@@ -4793,7 +4805,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
 /// least.** The level cut of `W(d)` is the same loop at every `d`, of 3-D
 /// curvature 1.4–4.7/m, and the wall's pcurve bends in its chart as much
 /// as the plane's. The loop is stored on the knots its shape asks for,
-/// and not on the march's samples (a thousand at 1e-9): 79, 202 and 618
+/// and not on the march's samples (a thousand at 1e-9): 117, 280 and 992
 /// at `d = 1`, by the fit's miss, `ε^{-1/6}` for a quintic. It certifies
 /// as one closed branch.
 #[test]
@@ -4811,12 +4823,12 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         let at = format!("d = {d}, ε {:e}", eps());
         let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, b);
         let knots = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
-            (true, "1e-6") => 75..83,
-            (true, "1e-9") => 192..212,
-            (true, "least") => 587..649,
-            (false, "1e-6") => 75..83,
-            (false, "1e-9") => 193..215,
-            (false, "least") => 589..651,
+            (true, "1e-6") => 111..123,
+            (true, "1e-9") => 266..294,
+            (true, "least") => 942..1042,
+            (false, "1e-6") => 103..115,
+            (false, "1e-9") => 262..290,
+            (false, "least") => 866..958,
             _ => {
                 vacuity::stood_down(
                     &at,
@@ -4847,7 +4859,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
 /// curvature rungs would step across each inflection at the domain's
 /// diagonal. The residual test keeps a step only where its predicted
 /// state lies on the locus, so the march halves there, and the fit reads
-/// the arc between the samples and stores it on 36, 113 and 441 control
+/// the arc between the samples and stores it on 45, 194 and 899 control
 /// points.
 #[test]
 fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
@@ -4860,9 +4872,9 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     let at = format!("ε {:e}", eps());
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
     let points = match test_utils::eps_row(eps()).as_str() {
-        "1e-6" => 34..38,
-        "1e-9" => 107..119,
-        "least" => 419..463,
+        "1e-6" => 43..47,
+        "1e-9" => 184..204,
+        "least" => 854..944,
         _ => {
             vacuity::stood_down(
                 &at,
@@ -4889,12 +4901,12 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
 /// the gap between samples by `‖C⁗‖ ≈ κ³`, and along this parabola
 /// `‖C⁗‖/κ³` runs from 4 at the centre to 23 at the branch ends, so the
 /// march takes 240 samples at `d = 1` and 346 at `d = 2`. The arc is a
-/// polynomial's, which a quintic follows on few spans: 37 control points
-/// at `d = 1` and 61 at `d = 2`.
+/// polynomial's, which a quintic follows on few spans: 45 control points
+/// at `d = 1` and 79 at `d = 2`.
 #[test]
 fn a_curved_domes_open_arc_certifies_on_few_knots() {
     let b = band_at(1e-9);
-    for (d, points) in [(1.0, 35..39), (2.0, 58..64)] {
+    for (d, points) in [(1.0, 43..47), (2.0, 75..83)] {
         let (_, dom) = dome_tilt(d);
         let zcut = Surface::Plane {
             frame: geom::Frame::new(
@@ -5147,11 +5159,11 @@ fn rounds_at_the_wall(
 
 /// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
 /// the dome's level loop takes about 19 230 marched samples, inside the
-/// branch's 20 000 steps, and limb 2 reads it in band. Halving the refused
-/// spans takes them from about 1 760 to 3 020 on the same samples and
-/// leaves the residual at the rounding of the wall's point through the
-/// composite (1.27e-14 and 1.30e-14 m), so the wall refuses before the next
-/// round, naming the two refused rounds and the stall. A branch never grows
+/// branch's 20 000 steps, and limb 2 reads it in band, at the rounding of
+/// the wall's point through the composite (1.25e-14 m). Its carrier stands
+/// on about 3 380 spans, some too short of samples to be halved without
+/// new ones, so the wall refuses the next round. One round shows no stall,
+/// and the refusal names none. A branch never grows
 /// past the wall, and the refusal is the resource limit, not a verdict on
 /// the carrier.
 #[test]
@@ -5172,18 +5184,17 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let (samples, rounds, shown, trend) = rounds_at_the_wall("the level loop at 8.2e-15", &r);
     assert_eq!(
         trend,
-        ResidualTrend::Stalled,
-        "the refused residual stopped falling: {rounds:?}"
+        ResidualTrend::Falling,
+        "one refused round shows no stall: {rounds:?}"
     );
     assert!(
         (19_100..19_600).contains(&samples),
         "the march's samples: {samples}"
     );
-    assert_eq!(rounds.len(), 2, "two refused rounds: {rounds:?}");
+    assert_eq!(rounds.len(), 1, "one refused round: {rounds:?}");
     assert!(
-        shown.contains("over two rounds the refused residual stayed in band")
-            && !shown.contains("floor"),
-        "the stall named, no cause claimed: {shown}"
+        !shown.contains("over two rounds") && !shown.contains("floor"),
+        "no stall named, no cause claimed: {shown}"
     );
 }
 

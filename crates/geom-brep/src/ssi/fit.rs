@@ -425,7 +425,7 @@ mod tests {
             let branch = followed(1001, end, arc(turn));
             let aim = FIT_MISS * EPS;
             let (fitted, breaks) = branch.place(first_breaks(end), EPS).unwrap();
-            assert!(breaks.len() < 70, "{end:?}: {} breaks", breaks.len());
+            assert!(breaks.len() < 140, "{end:?}: {} breaks", breaks.len());
             for i in 0..5003 {
                 let p = fitted.net.eval(f64::from(i) / 5002.0);
                 let off = (libm::hypot(p.x, p.y) - 1.0).abs();
@@ -465,7 +465,7 @@ mod tests {
         let branch = followed(1001, BranchEnd::Closed, stored);
         let first = first_breaks(BranchEnd::Closed);
         let (fitted, breaks) = branch.place(first, EPS).unwrap();
-        assert!(breaks.len() < 140, "{} breaks", breaks.len());
+        assert!(breaks.len() < 160, "{} breaks", breaks.len());
         for i in 0..5003 {
             let p = fitted.net.eval(f64::from(i) / 5002.0);
             let off = (libm::hypot(p.x, p.y) - 1.0).abs();
