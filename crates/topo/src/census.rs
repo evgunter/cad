@@ -16574,16 +16574,17 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // interference, at every member of a box whose body is
                 // certified: a finding refuses it. No contact record
                 // names the two and no key is shared (`touch_on_record`), no
-                // finding says that they meet, and either the gate separates
-                // every outer shell from the other's reach, or every corner of
-                // each is decided outside the other ([`Probe::AllOut`] both
-                // ways) and this arm has found nothing. That last says that
-                // arm 1 and the exact sweeps left no meeting of the two
-                // boundaries open, nor either solid unexamined or crossing
-                // itself: `blocks` would refuse. So the boundaries do not meet,
-                // each shell lies wholly inside the other's material or wholly
-                // outside, and its corners, which it has by premise (4), say
-                // which. Each ordering excludes one containment. A corner ON
+                // finding says that they meet, and this arm has found nothing;
+                // and either the gate separates every outer shell from the
+                // other's reach, or every corner of each is decided outside the
+                // other ([`Probe::AllOut`] both ways). That the arm has found
+                // nothing says that arm 1 and the exact sweeps left no meeting
+                // of the two boundaries open, nor either solid unexamined or
+                // crossing itself: `blocks` would refuse. The gate alone does
+                // not say it: two blocks that cross at a corner pass it. So the
+                // boundaries do not meet, each shell lies wholly inside the
+                // other's material or wholly outside, and its corners, which it
+                // has by premise (4), say which. Each ordering excludes one containment. A corner ON
                 // the other solid is no such proof, and nor is an empty list
                 // of corners.
                 //
@@ -16671,7 +16672,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 let by_gate = !reaches && !unclaimable;
                 if on_record {
                     CandidateRead::Stands
-                } else if by_gate || all_out && own.is_empty() {
+                } else if own.is_empty() && (by_gate || all_out) {
                     CandidateRead::Clear
                 } else if decided && !open {
                     CandidateRead::Stands
