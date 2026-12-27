@@ -182,7 +182,5 @@ Every item inside an engine is `pub(in crate::<engine>)` or narrower, and
   door of the other**: `scripts/gates/engine-doors-cross.sh` holds both, with
   the doors read from `lib.rs` (PR 9482, option A). `Operand` is the crate
   root's (`operand.rs`), since the split's rows name one.
-- Left where it is: `OperandRecords` in the Boolean
-  (`work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them.md`),
-  and the arc readers' move to `geom-brep`
+- Left where it is: the arc readers' move to `geom-brep`
   (`work/onedoor/splitting-arc-readers-take-no-body.md`).

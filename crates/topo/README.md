@@ -36,8 +36,8 @@ import each other. A shared reading refuses with an error type of its
 own. A predicate's name starts with the module that decides the margin,
 and not with a caller's.
 
-The compiler holds the leaf: an operation's insides are
-`pub(in crate::<operation>)`, so naming one from outside does not build.
+The compiler holds the insides: they are `pub(in crate::<operation>)`,
+so naming one from outside does not build.
 When you need one there, it belongs at the root or lower. An offer of
 one operation used inside the other belongs at the root too, and
 `scripts/gates/engine-doors-cross.sh` holds that. It reads each
