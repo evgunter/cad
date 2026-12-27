@@ -958,3 +958,5 @@ mod tally_rows {
 mod beside_edges_rows;
 #[cfg(test)]
 mod complex_side_rows;
+#[cfg(test)]
+mod covers_rows;
