@@ -1,7 +1,7 @@
 ---
 id: what-the-fitted-spans-left
 kind: issue
-title: What the fitted spans left: a spline pair is not asked for shorter spans, one door has no row, and three small tidies
+title: What the fitted spans left: a spline pair is not asked for shorter spans, one door has no row, and small tidies
 status: open
 opened: 2026-12-26
 priority: P3
@@ -34,3 +34,6 @@ None is a wrong answer.
    (`carrier_image::greville`) and in three test files
    (`pcurve_cache/analytic_image_rows.rs`, `pcurve_cache/analytic_net_rows.rs`,
    `contact/two_walls_rows.rs`).
+6. **A round of halved gaps that would pass the march's budget is dropped
+   whole** (`sampled_between`, `ssi/refine.rs`): the halves that were good go
+   with it, and the samples stay as the round before left them.
