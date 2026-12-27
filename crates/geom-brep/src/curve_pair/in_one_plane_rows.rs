@@ -2750,7 +2750,7 @@ fn what_the_spans_answer_parts_for_good() {
 /// zeros on. Where it starts as far under it, or on it, the two never cross.
 ///
 /// Red where the line is read as though both ran from one point, and at the last,
-/// which crosses 10.4 zeros along the first leg, where each is let run past the other
+/// which crosses 10.2 zeros along the first leg, where each is let run past the other
 /// within twice the escalation.
 #[test]
 fn legs_that_start_past_each_other_are_not_parted_by_a_line() {
@@ -2761,7 +2761,7 @@ fn legs_that_start_past_each_other_are_not_parted_by_a_line() {
         ([0.0, 0.9 * Z], turn, false),
         ([0.0, 0.0], turn, true),
         ([0.0, -0.9 * Z], turn, true),
-        ([-0.43 * Z, 0.9 * Z], 0.0908, false),
+        ([-0.43 * Z, 0.9 * Z], 0.0925, false),
     ] {
         let drawn = [
             Flat::Line([-1.0, 0.0], [0.0, 0.0]),

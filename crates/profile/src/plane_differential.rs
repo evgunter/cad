@@ -52,7 +52,7 @@ type Draw = fn(&mut fuzz::Rng, f64, f64) -> (Shape, Shape, &'static [SharedEnds]
 /// The reach fuzz's three sources, each with the share of its draws that
 /// the instance may refuse and `seg` answer: over what it refuses
 /// today at the band and the scalar where it refuses most, so that one more kind of
-/// refusal shows. `draw` refuses most at `Interval` and the least zero, 0.16
+/// refusal shows. `draw` refuses most at `Interval` and the least zero, 0.14
 /// (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
 const SOURCES: [(&str, Draw, f64); 3] = [
     (
@@ -61,7 +61,7 @@ const SOURCES: [(&str, Draw, f64); 3] = [
             let (s1, s2) = draw(rng, eps, k);
             (s1, s2, &[])
         },
-        0.18,
+        0.17,
     ),
     (
         "rivals",
@@ -69,7 +69,7 @@ const SOURCES: [(&str, Draw, f64); 3] = [
             let (s1, s2) = rivals(rng, eps, k);
             (s1, s2, &[])
         },
-        0.09,
+        0.055,
     ),
     (
         "joint",
