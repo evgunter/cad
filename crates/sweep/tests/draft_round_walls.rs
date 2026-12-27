@@ -223,23 +223,19 @@ fn thin_whole_turns<T: Lane>() {
         let bar = bulged::<T>(&[&circle(1.0, 0.5)], (0.0, 1.0));
         let outside = round(&bar);
         drafts_to(bar, &outside, z0, angle, disc(1.0));
-        let plate = bulged(&[&rounded(4.0, 3.0, 0.5)], (0.0, 1.0));
+        let plate = bulged::<T>(
+            &[&[
+                (0.0, 0.0, 0.0),
+                (4.0, 0.0, 0.0),
+                (4.0, 3.0, 0.0),
+                (0.0, 3.0, 0.0),
+            ]],
+            (0.0, 1.0),
+        );
         let hole = less(plate, bulged(&[&circle(2.0, 1.5)], (-1.0, 2.0)));
-        let inside: Vec<FaceKey> = round(&hole)
-            .into_iter()
-            .filter(|&f| radius_of(&hole, f) < 0.1)
-            .collect();
-        let whole = 12.0 - (4.0 - PI) * 0.25;
+        let inside = round(&hole);
         // Its material is outside it, so the same angle opens it.
-        drafts_to(hole, &inside, z0, -angle, whole - disc(1.0));
-    }
-}
-
-/// The radius of a round wall.
-fn radius_of<T: Lane>(body: &Body<T>, face: FaceKey) -> f64 {
-    match body.face_surface(face) {
-        Ok(geom::Surface::Cylinder { radius, .. }) => radius.get().to_f64(),
-        other => panic!("no cylinder: {other:?}"),
+        drafts_to(hole, &inside, z0, -angle, 12.0 - disc(1.0));
     }
 }
 
