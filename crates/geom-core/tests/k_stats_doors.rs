@@ -1380,3 +1380,67 @@ fn the_door_over_a_box_agrees_with_the_funnel_at_each_member() {
     }
     assert!(seen.iter().all(|&n| n > 100), "{seen:?}");
 }
+
+/// **A step that settles nothing leaves no judged sample, and the search
+/// that ends on it does** ([`geom_core::k_stats::search_step`]). Red where a
+/// step that settled is set aside, where another decision's sample goes with
+/// it, where a margin that is no number is, or where a refusal leaves its
+/// reading set aside.
+#[test]
+#[cfg(feature = "probe")]
+fn a_step_that_settles_nothing_is_not_shown_until_the_search_ends_on_it() {
+    use geom_core::SizedPass;
+    use geom_core::bisect::{Budget, Step, bisect_within};
+    use geom_core::k_stats::{
+        Probe, SampleOutcome, Wanting, one_sided, search_step, start_recording, take_samples,
+    };
+    let b = band();
+    let in_band = (b.zero() + b.escalate()) / 2.0;
+    let outcomes = || -> Vec<SampleOutcome> { take_samples().iter().map(|s| s.outcome).collect() };
+    let read = |x: f64, wanting: &mut Wanting| {
+        let at = one_sided(Asked::NameA, Margin::of(Probe(x)), b, "test fixture");
+        wanting.note(&at);
+        at.prunes(SizedPass::NonZero)
+    };
+    let positive = SampleOutcome::Definite(Sign::Positive);
+
+    // Two sides and one in the gap: no step of them settles, and the other
+    // decision's sample is its own.
+    let mut wanting = Wanting::default();
+    start_recording();
+    let step = search_step(Asked::NameA, || {
+        decide(Asked::NameB, Margin::of(Probe(1.0)), b).unwrap();
+        let _poisoned = read(f64::NAN, &mut Wanting::default());
+        read(1.0, &mut wanting)?;
+        read(in_band, &mut wanting)
+    });
+    assert_eq!(step, None);
+    let left = [
+        positive,
+        SampleOutcome::Invalid,
+        SampleOutcome::NotShown,
+        SampleOutcome::NotShown,
+    ];
+    assert_eq!(outcomes(), left);
+
+    // One that settles stays judged, at a margin as near the band as it is.
+    start_recording();
+    let near = b.escalate() * 1.5;
+    let step = search_step(Asked::NameA, || read(near, &mut Wanting::default()));
+    assert_eq!(step, Some(Sign::Positive));
+    assert_eq!(outcomes(), [positive]);
+
+    // A walk out of pieces refuses on the first step that it was left on.
+    start_recording();
+    let walked = bisect_within([in_band], &mut Budget::new(3), |x| {
+        let mut wanting = Wanting::default();
+        match search_step(Asked::NameA, || read(x, &mut wanting)) {
+            Some(_) => Step::Stop(()),
+            None => Step::HalveWanting([x, x], wanting),
+        }
+    });
+    assert!(walked.is_err());
+    let got = outcomes();
+    let judged = got.iter().filter(|&&o| o == SampleOutcome::Indeterminate);
+    assert_eq!((got.len(), judged.count()), (3, 1), "{got:?}");
+}

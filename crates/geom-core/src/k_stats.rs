@@ -4657,6 +4657,22 @@ impl Wanting {
         self.0.is_some_and(|want| want.may_settle)
     }
 
+    /// **`read` after those held, where it is undecided**: for a walk that
+    /// asks [`decide`] at each step, whose readings are on its own record.
+    pub fn note_undecided<D>(&mut self, read: &Result<D, Indeterminate>) {
+        *self = self.then(Self::over(read.as_ref().err().copied()));
+    }
+
+    /// **The search ends unanswered on them, and says so to the K samples
+    /// alone**: the first of them is a judged sample again
+    /// ([`search_step`]). For a refusal that names no margin, whose record
+    /// already holds what the walk decided; any other is [`Self::rests`]'s.
+    pub fn rests_in_samples(self) {
+        if let Some(want) = self.0 {
+            judged(&want.first);
+        }
+    }
+
     /// The first of them, still off the record.
     #[must_use]
     pub fn undecided(&self) -> Option<Indeterminate> {
@@ -4665,8 +4681,9 @@ impl Wanting {
 
     /// **The search refuses on them**: their one escalation goes on this
     /// thread's open frame, and is handed back. `None` where every test was
-    /// decided.
+    /// decided. The first of them is a judged K sample ([`search_step`]).
     pub fn rests(self) -> Option<Indeterminate> {
+        self.rests_in_samples();
         self.speaks().map(record_escalation)
     }
 
@@ -4684,6 +4701,68 @@ impl Wanting {
             }
         })
     }
+}
+
+/// **One step of a search**: what `work` settles, or `None`, on which the
+/// search goes on to a half, a part or another ray. Where it is `None`, the
+/// K samples it left under `name` are [`SampleOutcome::NotShown`]: they
+/// steered the search, and decided nothing.
+///
+/// **The answer and the choice are one call's**, so no site says that a step
+/// settled nothing and then goes by what it read. `work` hands on nothing
+/// with a `None` but what the search went without ([`Wanting`]). A search
+/// that ends unanswered rests on that ([`Wanting::rests`]), and the reading
+/// that it rests on is judged again.
+///
+/// A margin that is no number stays [`SampleOutcome::Invalid`], and an
+/// infinite one stays as it was read.
+///
+/// It touches the samples alone: no verdict, no escalation, and under a
+/// scalar that records no sample, nothing.
+pub fn search_step<N: Names, R>(name: N, work: impl FnOnce() -> Option<R>) -> Option<R> {
+    #[cfg(feature = "probe")]
+    let mark = sink_mark();
+    let settled = work();
+    #[cfg(feature = "probe")]
+    if let (None, Some(mark)) = (&settled, mark) {
+        let name = name.predicate();
+        SINK.with(|s| {
+            let mut sink = s.borrow_mut();
+            for sample in sink.iter_mut().flatten().skip(mark) {
+                if sample.predicate == name
+                    && sample.margin.is_finite()
+                    && sample.outcome != SampleOutcome::Invalid
+                {
+                    sample.outcome = SampleOutcome::NotShown;
+                }
+            }
+        });
+    }
+    #[cfg(not(feature = "probe"))]
+    let _ = name;
+    settled
+}
+
+/// **A reading that a search ends on is a judged sample again**, where
+/// [`search_step`] set it aside: the last one set aside under its name at its
+/// margin. One that was never set aside is judged already.
+fn judged(open: &Indeterminate) {
+    #[cfg(feature = "probe")]
+    if let Some((margin, _)) = open.margin.bounds() {
+        SINK.with(|s| {
+            let mut sink = s.borrow_mut();
+            let set_aside = sink.iter_mut().flatten().rev().find(|sample| {
+                sample.outcome == SampleOutcome::NotShown
+                    && sample.predicate == open.predicate
+                    && sample.margin.to_bits() == margin.to_bits()
+            });
+            if let Some(sample) = set_aside {
+                sample.outcome = SampleOutcome::Indeterminate;
+            }
+        });
+    }
+    #[cfg(not(feature = "probe"))]
+    let _ = open;
 }
 
 /// **[`one_sided`] for a proof's inequality**, read as [`prove`] reads one: at
@@ -5278,8 +5357,9 @@ pub enum SampleOutcome {
     /// the escalation, so it is evidence about K.
     Within,
     /// **A lower bound on a distance that is not past the band**
-    /// ([`decide_apart`]), wherever short of it: an answer that rests on no
-    /// threshold being cleared, so no evidence about K.
+    /// ([`decide_apart`]), wherever short of it, or a step of a search that
+    /// settled nothing ([`search_step`]): neither rests on a threshold being
+    /// cleared, so neither is evidence about K.
     NotShown,
     /// The margin landed in the ambiguity band.
     Indeterminate,
