@@ -2628,7 +2628,9 @@ class Node:
         (`SweepMotion.path`), or along a screw (`SweepMotion.screw`),
         which makes a spring, a threaded rod or a twisted bar. The
         section is a profile, or, for a screw it stands around, a path.
-        The body lies in the section's coordinates.
+        The body lies in the section's coordinates. A sweep along a screw
+        has a second output, `Doc.output(sweep, 1)`: the axis it turns
+        about, which other nodes read. One along a path has none.
 
         The motion's refusals arrive at `evaluate` as `EvaluationError`
         `kind` `path_sweep` or `screw_sweep`."""

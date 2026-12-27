@@ -657,7 +657,9 @@ axis and how the section stands to it:
   twisted bar.
 
 The axis is a line in the section's own coordinates, written as a
-revolve's is.
+revolve's is. It is also the sweep's second output, `doc.output(rod, 1)`,
+which a mate reads to set a nut on a rod, so a read of the body names it:
+`doc.output(rod, 0)`.
 
 ```python
 import math

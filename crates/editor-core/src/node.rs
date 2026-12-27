@@ -2374,7 +2374,9 @@ pub enum Node<P, S: Slot = crate::VarId> {
     },
     /// **A sweep** (D10 `[variables.kinds]`, `crates/sweep/README.md`
     /// `[sweep.screw]`): the solid a section covers as a motion carries
-    /// it. The body lies in the section's coordinates.
+    /// it. The body lies in the section's coordinates. A screw's axis,
+    /// lifted out of the section's plane, is the node's `axis` output; a
+    /// path has none.
     Sweep {
         /// The section swept, of the kind the motion reads
         /// ([`SweepMotion::section_seat`]).
@@ -3761,18 +3763,27 @@ impl<P, S: Slot> Node<P, S> {
     pub fn outputs(&self) -> Vec<OutputPort> {
         use crate::VarKind;
         const BODY: OutputPort = OutputPort::of("body", VarKind::Body);
+        const AXIS: OutputPort = OutputPort::of("axis", VarKind::Axis);
         const SPACE: OutputPort = OutputPort::of("space", VarKind::Space);
         match self {
             Self::Profile(_) => vec![OutputPort::of("profile", VarKind::Profile)],
             Self::Path(_) => vec![OutputPort::of("path", VarKind::Path)],
             // A construction's body is born in a space of its own,
             // its last port (D10 `[variables.kinds]`: `a.space`).
-            Self::Revolve { .. } => vec![BODY, OutputPort::of("axis", VarKind::Axis), SPACE],
+            // What turns its section about a line defines that line too.
+            Self::Revolve { .. }
+            | Self::Sweep {
+                motion: SweepMotion::Screw { .. },
+                ..
+            } => vec![BODY, AXIS, SPACE],
             Self::Extrude { .. }
             | Self::Tube { .. }
             | Self::HollowTube { .. }
             | Self::Loft { .. }
-            | Self::Sweep { .. } => vec![BODY, SPACE],
+            | Self::Sweep {
+                motion: SweepMotion::Path { .. },
+                ..
+            } => vec![BODY, SPACE],
             Self::World | Self::Space => vec![SPACE],
             Self::Split { .. } => vec![
                 OutputPort::of("above", VarKind::Body),
@@ -3823,6 +3834,21 @@ impl<P, S: Slot> Node<P, S> {
                 (crate::OperandSlot::AxisLine, axis) => Some(axis),
                 _ => None,
             },
+            _ => None,
+        }
+    }
+
+    /// **The section whose coordinates this node's `axis` output is
+    /// written in**, and the seat it is read at: what a revolve or a
+    /// screw turns. `None` for a node that defines no axis
+    /// ([`Self::outputs`]).
+    pub(crate) fn axis_section(&self) -> Option<(crate::OperandSlot, &S::Read)> {
+        match self {
+            Self::Revolve { profile, .. } => Some((crate::OperandSlot::Profile, profile)),
+            Self::Sweep {
+                section,
+                motion: motion @ SweepMotion::Screw { .. },
+            } => Some((motion.section_seat(), section)),
             _ => None,
         }
     }
