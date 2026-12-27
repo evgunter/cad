@@ -598,7 +598,7 @@ fn a_box_that_loses_a_place_leaves_its_members_record() {
     let point = link::<f64>(&SQUARE, true);
     for h in [1e-2, 1e-3] {
         let about = |p: P| p.map(|c| (c - h, c + h));
-        let along = [about([-0.1, -0.2, -6.0]), about([-0.1, -0.2, -3.0])];
+        let along = [about([-0.1, -0.2, -3.0]), about([-0.1, -0.2, -1.0])];
         for (what, [a, b]) in [("a tie", one_end_moving(h).0), ("along the edge", along)] {
             let whole = kept(&over, (boxed(a), boxed(b)));
             let least = whole.least.unwrap();

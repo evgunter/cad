@@ -4551,18 +4551,19 @@ impl<T: Decide> Link<T> {
         // segment, where it meets the piece within the band; `None` where
         // it stands decidedly off.
         //
-        // `None` too where a box leaves that point without a place, since a
-        // distance there is no reading. Two things answer for it: the lost
-        // point is a [`LostRoot::Nearest`] of its own (`placeless`, below), and
-        // no tie is pruned by it, so each of the piece's ties is read, or is a
-        // [`LostRoot::Tie`].
+        // `None` too where that point has no place, since a distance there is
+        // no reading. At points the piece runs level with the segment and has
+        // no nearest one. Over a box some member may have it, and two things
+        // answer for it: the lost point is a [`LostRoot::Nearest`] of its own
+        // (`placeless`, below), and no tie is pruned by it, so each of the
+        // piece's ties is read, or is a [`LostRoot::Tie`].
         let nearest_t = |piece: TiePiece| match piece {
             TiePiece::TiedPlane(j) => -planes[j][1] / planes[j][0],
             TiePiece::TiedRay(k) => -rays[k].0[1] / (two * rays[k].0[0]),
         };
         let meets = |piece: TiePiece| {
             let t = nearest_t(piece);
-            if boxed && !t.is_bounded() {
+            if !t.is_bounded() {
                 return None;
             }
             let x = on_segment(t);
@@ -8078,9 +8079,8 @@ mod tests {
             open..balanced_end(module, open).expect("its closing brace")
         };
         let metric = body("\npub(crate) mod metric");
-        let lowest_on = body(
-            "\n    fn least_along(\n        &self,\n        (x0, x1): (Point3<T>, Point3<T>),\n        band: Band,",
-        );
+        let lowest_on =
+            body("\n    fn least_along(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band)");
         let round_lowest = body(
             "\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>)) -> Result<T, AtTheAxis>",
         );
@@ -8178,7 +8178,7 @@ mod tests {
             (&lowest_on, "!(-run).structure_positive()"),
             (&lowest_on, "let span = T::zero().enclosure_hull(T::one());"),
             (&lowest_on, "let boxed = !span.is_poison();"),
-            (&lowest_on, "if boxed && !t.is_bounded() {"),
+            (&lowest_on, "if !t.is_bounded() {"),
             (&lowest_on, "forms.iter().all(|t| !t.is_bounded())"),
             (&lowest_on, "forms.iter().any(|t| !t.is_poison())"),
             (&lowest_on, "!geom_core::structure_nonzero(apart)"),
