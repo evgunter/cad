@@ -1198,7 +1198,7 @@ pub(in crate::blend) fn feet_in_order<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {
             edge,
-            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         })),
     }
 }
@@ -1837,7 +1837,7 @@ mod tests {
             (
                 Curve3::Line(geom::Line {
                     origin: o,
-                    dir: geom_core::UnitVec3::squared(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }),
                 (0.0, d.norm()),
             )

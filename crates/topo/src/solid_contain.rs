@@ -1311,6 +1311,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
             }
         }
         s @ (Surface::Nurbs(_) | Surface::Approx(_)) => {
+            geom::surfaces::screw::screw_took_general_route(s, "a point against a solid");
             let Some(chart) = s.spline_chart() else {
                 unreachable!("a spline surface has a spline chart")
             };
@@ -1395,14 +1396,8 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         // span is read from.
         let past_along = |at: T, (lo, hi): (T, T)| {
             let past = |m: T| {
-                matches!(
-                    decide(
-                        SolidPointRead::PastEveryReach,
-                        Margin::of(m - pad).zero_as_read(),
-                        band
-                    ),
-                    Ok(Sign::Positive)
-                )
+                let floor = geom_core::DistanceFloor::of(m).less(pad);
+                crate::validate::shown_apart(SolidPointRead::PastEveryReach, floor, band)
             };
             past(at - hi) || past(lo - at)
         };
@@ -1919,7 +1914,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
         let ask = || {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
-            let ray = geom::Ray::new(q, UnitVec3::squared(SCHEDULE[0].map(T::from_f64)));
+            let ray = geom::Ray::new(q, UnitVec3::along(SCHEDULE[0].map(T::from_f64)));
             let reached: std::collections::BTreeSet<SolidKey> = near
                 .along(&ray)
                 .into_iter()
@@ -2688,7 +2683,7 @@ fn side_off_rays<T: Decide + crate::props::AtRestPolicy>(
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
-            let d = UnitVec3::squared(r.map(T::from_f64));
+            let d = UnitVec3::along(r.map(T::from_f64));
             let faces = query.along(&geom::Ray::new(q, d))?;
             match cast_ray(sel.body, &faces, ball, d, band)? {
                 Some(side) => Ok(side),
@@ -4001,7 +3996,6 @@ fn wall_crosses_by_turn<N: geom_core::Names, T: Decide>(
     ray: TurnRay<N>,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
     let band = ray.band;
-    let axis = UnitVec3::squared(axis.get());
     let radius = radius.abs();
     let split = |x: Point3<T>| {
         let (h, radial) = geom::Line { origin, dir: axis }.param_and_offset(x);
@@ -5762,16 +5756,13 @@ struct SelectionInfinity(
 impl SelectionInfinity {
     /// The reading at `band`, taken through `read` where the
     /// selection holds none that serves here.
-    fn get(&self, band: Band, read: impl FnOnce() -> InfinityReading) -> InfinityReading {
+    fn get(&self, band: Band, read: impl Fn() -> InfinityReading) -> InfinityReading {
         let held = self
             .0
             .get()
             .filter(|(at, ..)| *at == band)
             .map(|(_, reading, record)| (reading.clone(), record));
-        // A reading is compared by its text, which is its every value: a
-        // margin that is no number is not equal to itself.
-        let same = |a: &InfinityReading, b: &InfinityReading| format!("{a:?}") == format!("{b:?}");
-        match geom_core::k_stats::replay_or_derive(held, read, same) {
+        match geom_core::k_stats::replay_or_derive(held, read) {
             geom_core::k_stats::Got::Held(reading) => reading,
             geom_core::k_stats::Got::Derived(reading, record) => {
                 // The reading runs outside the cell, since it can hand work
@@ -6128,7 +6119,7 @@ mod boundary_pre_pass_climbs {
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a valid band"),
-                predicate: Some(crate::solid_contain::SolidPointRead::OnPlane.erased()),
+                predicate: crate::solid_contain::SolidPointRead::OnPlane.erased(),
                 terminal_sliver: false,
             },
         }
@@ -6249,9 +6240,21 @@ mod census_probe_ranking {
         )];
         assert_eq!(
             probe(vec![Err(gone()), Ok(SolidContainment::Out)], &answered),
-            Probe::Clear,
+            Probe::NoneIn,
             "a vertex answered in band is passed, even where its refusal would abort"
         );
+    }
+
+    /// **Only a list of vertices that are all outside is all out**: not an
+    /// empty one, nor one with a vertex on the boundary, or passed because the
+    /// census answered it in band. Red where the probe's clear says it.
+    #[test]
+    fn a_probe_is_all_out_only_where_every_vertex_is_read_outside() {
+        let (on, out) = (Ok(SolidContainment::OnBoundary), Ok(SolidContainment::Out));
+        assert_eq!(probe(vec![out.clone(), out.clone()], &[]), Probe::AllOut);
+        assert_eq!(probe(vec![], &[]), Probe::NoVertex);
+        assert_eq!(probe(vec![on.clone(), out], &[]), Probe::NoneIn);
+        assert_eq!(probe(vec![on.clone(), on], &[]), Probe::AllOn);
     }
 }
 
@@ -6464,6 +6467,30 @@ mod infinity_rows {
         let (band, tol) = keys();
         let f = T::from_f64;
         point_in_solid_faces(sel, Point3::new(f(q.0), f(q.1), f(q.2)), band, tol)
+    }
+
+    /// **A point whose distance from the hull lies in the band is not past
+    /// it**, and keeps the refusal it came with. Over the brick's top, at the
+    /// pad and a rest: between ε and Kε it is refused, with no escalation
+    /// left, and past the band it is out. Red where a rest in the band puts
+    /// the point past the hull.
+    #[test]
+    fn a_point_short_of_past_the_hull_keeps_its_refusal() {
+        let (band, tol) = keys();
+        let (eps, far) = (band.zero(), band.escalate());
+        let body = brick::<f64>();
+        let sel = Sel::select(&body, body.faces().map(|(k, _)| k).collect()).unwrap();
+        let refusal = PointInSolidError::VolumeUncertified;
+        for (rest, past) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
+            let q = Point3::new(0.5, 0.5, 1.0 + crate::boxes::sweep_pad(band) + rest);
+            let (got, left) = recorded(|| past_reach(&sel, q, refusal.clone(), band, tol));
+            if past {
+                assert_eq!(got, Ok(SolidContainment::Out), "a rest of {rest:e}");
+            } else {
+                assert_eq!(got, Err(refusal.clone()), "a rest of {rest:e}");
+                assert!(left.escalations.is_empty(), "{:?}", left.escalations);
+            }
+        }
     }
 
     /// **A second band is read afresh**, and the first's reading stays.
@@ -7055,7 +7082,7 @@ mod per_solid_entry_tests {
                 !matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
+                        if diag.predicate == SCHEDULE_ROWS.order().erased()
                 ),
                 "cubes {m}ε apart: the ray refuses on a pair, {got:?}"
             );
@@ -7262,7 +7289,7 @@ mod per_solid_entry_tests {
                 let pair = matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
+                        if diag.predicate == SCHEDULE_ROWS.order().erased()
                 );
                 assert!(
                     !pair && !matches!(got, Ok(Some(Strict::Out))),
@@ -7289,7 +7316,7 @@ mod per_solid_entry_tests {
                 &body,
                 &RayFaces::every(&geos),
                 ball,
-                geom_core::UnitVec3::squared(d),
+                geom_core::UnitVec3::along(d),
                 band,
             )
         };
@@ -7579,7 +7606,7 @@ mod escalated_ending_rows {
             let diag = Indeterminate {
                 margin,
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(RuledRegionRead::Cross.erased()),
+                predicate: RuledRegionRead::Cross.erased(),
                 terminal_sliver: false,
             };
             let contfp = ContainError::Escalated {

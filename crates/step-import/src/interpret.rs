@@ -93,6 +93,11 @@ geom_core::decisions! {
         /// farthest a point of the session box moves under its motion, read at
         /// the file's band (Zero takes the identity).
         PlacementIdentity,
+        /// Whether the two ways to read a pair of placements that the
+        /// representations list crosswise place a part alike: the farthest a
+        /// point of the session box stands between them, read at the file's
+        /// band (only Zero is alike).
+        PlacementReadings,
         /// Whether two planes an edge lies on cross: the sine of their normals'
         /// angle levered at the faces' run from below, read at the file's band.
         PlanesCross,
@@ -167,7 +172,7 @@ geom_core::decisions! {
         /// read for unit length within its rounding.
         LineDirectionUnit,
         /// The K row a placement frame's two directions are decided under where
-        /// `build_axes` mints it ([`crate::NormalizationKind::PlacementReMinted`]).
+        /// `build_axes` mints it.
         PlacementAxes,
         /// A recognized circle's frame: its plane's normal, a direction already,
         /// and its seam radial's part square to it, each length read at the
@@ -324,6 +329,13 @@ impl FileBand {
         self.run_eps
     }
 
+    /// Whether healing that moved a surface by at most `by` metres may have
+    /// moved it past the run's ε, so that the surface no longer reads at the
+    /// run's band as the file's own numbers do.
+    pub(crate) fn moves(self, by: f64) -> bool {
+        by.is_nan() || by > self.run_eps
+    }
+
     /// The band itself, for a kernel reading that takes one.
     pub(crate) fn band(self) -> Band {
         self.band
@@ -333,7 +345,13 @@ impl FileBand {
     /// decision `name`. A gap the band cannot read (a non-finite gap) is
     /// [`Read::InBand`]: nothing is decided from it.
     pub(crate) fn read(self, name: Reading, gap: f64) -> Read {
-        match k_stats::decide(name, Margin::of(gap.abs()), self.band) {
+        Self::read_at(name, gap, self.band)
+    }
+
+    /// [`Self::read`] at `band`: the run's own, for a reading that chooses
+    /// a form by whether it holds as it will be built.
+    pub(crate) fn read_at(name: Reading, gap: f64, band: Band) -> Read {
+        match k_stats::decide(name, Margin::of(gap.abs()), band) {
             Ok(sign) if sign.is_zero() => Read::Zero,
             Ok(_) => Read::Apart,
             Err(_) => Read::InBand,

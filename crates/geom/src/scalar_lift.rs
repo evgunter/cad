@@ -345,9 +345,16 @@ macro_rules! walked_by_walk_by {
 
 use crate::Frame;
 use crate::curves::{NurbsCurve2, NurbsCurve3, PeriodicNurbs3};
-use crate::surfaces::NurbsSurface;
+use crate::surfaces::{NurbsSurface, Screw, SweptByScrew};
 
-walked_by_walk_by!(NurbsCurve2, NurbsCurve3, PeriodicNurbs3, NurbsSurface);
+walked_by_walk_by!(
+    NurbsCurve2,
+    NurbsCurve3,
+    PeriodicNurbs3,
+    NurbsSurface,
+    Screw,
+    SweptByScrew,
+);
 
 /// A circle and an ellipse in a record map: each by its curve's walk, its
 /// frame by the frame's and its sizes by the walk.
@@ -378,7 +385,7 @@ macro_rules! walked_by_lifted {
     )*};
 }
 
-walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet);
+walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet, SpheroidRadii);
 
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
 impl<T: Real> MapScalar<T> for Frame<T> {
@@ -485,6 +492,7 @@ reads!(
     Frame
 );
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Line<T> {}
+impl<T: Real> geom_core::scalar_map::Reads<T> for SweptByScrew<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Circle<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Ellipse<T> {}
 macro_rules! holds_no_direction {
@@ -521,7 +529,7 @@ mod tests {
         [o.x, o.y, o.z]
             .into_iter()
             .chain(
-                [m.u().get(), m.v().get(), m.w().get()]
+                [m.linear().c0, m.linear().c1, m.linear().c2]
                     .into_iter()
                     .flat_map(|c| [c.x, c.y, c.z]),
             )

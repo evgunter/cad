@@ -68,14 +68,11 @@
 //!   it with no decision ([`Frame::new`]), where a degenerate statement
 //!   is poison. A line's `dir` is a [`geom_core::UnitVec3`], so its
 //!   parameter is arc length: a construction hands it a frame's axis, a
-//!   chord over its length ([`Line::chord`], the segment its span
-//!   `(0, length)`), or an isometry's image of a unit direction or a
-//!   swing in one frame's plane, each through its own door, which
-//!   measures its rounding at a point scalar ([`geom_core::UnitVec3`]'s
-//!   module docs); a stated `f64` direction
-//!   keeps its bits where it is unit to rounding and fails loud where it
-//!   is not ([`geom_core::UnitVec3::stated`]'s `None`, which the import
-//!   refuses typed).
+//!   chord ([`Line::chord`], the segment its span `(0, length)`), an
+//!   isometry's image of a direction or a swing in one frame's plane, and
+//!   a file hands it any three numbers that name one
+//!   ([`geom_core::UnitVec3::stated`], whose `None` the import refuses
+//!   typed).
 //!   **A cylinder's and a sphere's radius is decided where the
 //!   surface is minted**: the field is a [`Radius`], a size decided
 //!   positive on the run's band (an import's on the file's band, the
@@ -208,12 +205,12 @@ pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Pr
 pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, ConeSlope, ConeSlopeRefusal,
-    HalfAngleRefusal, INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus,
-    NotASheet, NotASpheroid, NurbsSurface, OffsetCertificate, OffsetClassification, Radius,
-    RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex, SheetSide, SpanBeside,
-    SpheroidEnd, SpheroidMiss, SpheroidRadii, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss,
-    SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion,
-    SurfaceInversionRefusal, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, meridian_side, sheet_apex,
-    sheet_distance,
+    DescribedKind, HalfAngleRefusal, INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing,
+    NotARingTorus, NotASheet, NotASpheroid, NurbsSurface, OffsetCertificate, OffsetClassification,
+    Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, Screw, ScrewCertificate,
+    SheetApex, SheetSide, SpanBeside, SpheroidEnd, SpheroidMiss, SpheroidRadii, SpindleEnd,
+    SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface, SurfaceData, SurfaceDatum,
+    SurfaceDescription, SurfaceInversion, SurfaceInversionRefusal, SurfaceJet, SurfaceJet3,
+    SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionRun, SurfaceSpec,
+    SurfaceWindow, SweptByScrew, meridian_side, sheet_apex, sheet_distance,
 };

@@ -96,7 +96,7 @@ use crate::{ChartAxis, ChartLine};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Miss, decide_miss};
+use geom_core::k_stats::{Apart, decide_apart};
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -624,7 +624,113 @@ impl core::fmt::Display for TubeRefusal {
     }
 }
 
+/// **What a refusal of an edge shows**, weakest first: of the refusals and
+/// incidence reads of one edge, the strongest ends it
+/// ([`crate::certify`]'s `Judged`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Shows {
+    /// Nothing decided: an upper bound past the band, which the geometry may
+    /// be under, a reading in band or straddling its edge, or a search that
+    /// stopped at its caps.
+    Unproved,
+    /// The carrier is read in the band of a surface, neither on it nor off
+    /// ([`crate::IncidenceRefusal::shown_in_band`]).
+    InBand,
+    /// A definite refusal other than a miss: a stated image that is not the
+    /// edge, a crossing or a tube decided the wrong way, or data no lane
+    /// takes.
+    Refused,
+    /// The carrier is off a surface: its distance from it is measured past
+    /// the band, or read there.
+    Off,
+}
+
+impl Shows {
+    /// What an image the edge states on a wall shows where its certificate
+    /// refused it definitely at `check`. A sample's distance from the image
+    /// past the band is a wrong image, since the image is the edge's own
+    /// datum; in a lane's limb the same reading
+    /// ([`PlaneNurbsRefusal::shows`]) is through an image the kernel
+    /// derived, whose miss it may be. The bound between samples decides
+    /// nothing, and every other check refuses the image itself.
+    pub(crate) fn of_image(check: Option<crate::pcurve_cache::PcurveCheck>) -> Self {
+        match check.and_then(crate::pcurve_cache::PcurveCheck::incidence_limb) {
+            Some(SsiLimb::HullValueChart) | None => Self::Refused,
+            Some(_) => Self::Unproved,
+        }
+    }
+
+    /// What a definite refusal at a lane's `limb` shows. The limbs on a
+    /// chart read the carrier through the lane's own image of it, so their
+    /// numbers are the carrier's miss and the image's together; an image
+    /// the edge states is [`Self::of_image`]'s.
+    fn of_limb(limb: SsiLimb) -> Self {
+        match limb {
+            SsiLimb::OnLocus | SsiLimb::HullValue => Self::Off,
+            SsiLimb::Tube => Self::Refused,
+            SsiLimb::HullSup
+            | SsiLimb::HullSupChart
+            | SsiLimb::HullValueChart
+            | SsiLimb::ImageMiss => Self::Unproved,
+        }
+    }
+}
+
 impl PlaneNurbsRefusal {
+    /// What the refusal shows of the edge.
+    pub(crate) fn shows(&self) -> Shows {
+        use crate::WallImageStop as Stop;
+        match self {
+            Self::Limb { limb, .. } => Shows::of_limb(*limb),
+            // The fitted image's limb is what refused past the exact image.
+            // Its words are of the wall, whichever surface the limb measured
+            // a miss of, so a surface read off comes before it.
+            Self::ArcRim(refusal) => Shows::of_limb(refusal.limb).min(Shows::Refused),
+            Self::WallImage(stop) => match stop {
+                Stop::OffWall {
+                    every_sheet: true, ..
+                }
+                | Stop::AmbiguousBranch { .. } => Shows::Refused,
+                Stop::OffWall {
+                    every_sheet: false, ..
+                }
+                | Stop::Spent(_) => Shows::Unproved,
+            },
+            Self::StatedImage { iso, .. } => Shows::of_image(*iso),
+            Self::Escalated { .. }
+            | Self::FootPointInconclusive { .. }
+            | Self::TubeNotOneArc { .. }
+            | Self::TransversalityEscalated { .. }
+            | Self::ReportedTransversalityPoisoned(_) => Shows::Unproved,
+            Self::NotTransverse { .. }
+            | Self::PcurveFit
+            | Self::CarrierDomain(_)
+            | Self::TubeStraddles { .. }
+            | Self::ChartSpeed(_)
+            | Self::CarrierEnclosure(_)
+            | Self::Unsupported { .. }
+            | Self::WrongLane { .. }
+            | Self::Tube(_)
+            | Self::OutsideVocabulary => Shows::Refused,
+        }
+    }
+
+    /// Whether limb 3 refused, which is read only where limbs 1 and 2 hold
+    /// the carrier within the band of both surfaces.
+    pub(crate) fn of_tube(&self) -> bool {
+        matches!(
+            self,
+            Self::Limb {
+                limb: SsiLimb::Tube,
+                ..
+            } | Self::Escalated {
+                limb: SsiLimb::Tube,
+                ..
+            } | Self::TubeStraddles { .. }
+                | Self::TubeNotOneArc { .. }
+        )
+    }
+
     /// The ending this refusal's decision gives it, read at `at`
     /// ([`Self::decided`], through the one decision table's
     /// [`Decision::ending`]): a check's refused arm by its routing
@@ -2591,7 +2697,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 
 /// **The analytic kind whose closed forms are not built, where `surface`
 /// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
-/// no edge certificate, chart image, wedge or measure is written on it.
+/// no edge certificate, chart image or wedge is written on it. A measure
+/// may be, and answers for itself ([`crate::props`]).
 /// A door that reads any of those asks this before it reads a margin, so
 /// its refusal names the kind and not a reading that nothing took. `None`
 /// for a spline, which the spline lanes read.
@@ -2953,6 +3060,7 @@ fn limb2_enclosure_as<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => Ok(margin),
         Ok(Decided { margin, .. }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(cause) if floor > 0.0 => Err(AnalyticRung3Refusal::Escalated {
@@ -3068,25 +3176,27 @@ pub(crate) fn end_undecided<T: Decide>(
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
-/// carrier's distance from the operand, asked whether it shows a miss.
+/// carrier's distance from the operand, asked whether it shows a miss. One
+/// that shows none and lies past ε leaves nothing for the upper bound to
+/// show, and refuses on the measured value.
 fn measured_miss<T: Decide>(
     operand: geom::SurfaceKind,
     floor: f64,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match decide_miss(
-        SectionLimbRead::HullValue,
-        geom_core::Margin::<T>::floor(floor),
-        band,
-    ) {
-        Ok(Miss::NotShown) => Ok(()),
-        Ok(Miss::Shown(margin)) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
-        Err(cause) => Err(AnalyticRung3Refusal::Escalated {
+    let floor = geom_core::DistanceFloor::<T, _>::bound(floor);
+    let cause = match decide_apart(SectionLimbRead::HullValue, floor, band) {
+        Ok(Apart::Shown(margin)) => return Err(AnalyticRung3Refusal::Limb { operand, margin }),
+        Ok(Apart::NotShown(short)) => short.escalate_past_zero(),
+        Err(cause) => Some(cause.erased()),
+    };
+    cause.map_or(Ok(()), |cause| {
+        Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,
-            cause: cause.erased(),
-        }),
-    }
+            cause,
+        })
+    })
 }
 
 /// Limb 2's upper bound over the edge's interval: it clears the band, or
@@ -3187,7 +3297,7 @@ fn edge_piece<T: SpanLocate>(
             //   edge's parameter enclosure, a computed value entered as a constant (breakpoints
             //   keep their held values)
             let held = carrier.knot_values().restructure(kv, T::from_f64);
-            NurbsCurve3::new(held, control, vec![carrier.weights()[0]; n]).ok()
+            NurbsCurve3::new(held, control, vec![carrier.held_weights()[0]; n]).ok()
         })
         .ok_or_else(malformed)
 }
@@ -3327,9 +3437,9 @@ pub enum AnalyticRung3Refusal {
     /// the same fact).
     CarrierEnclosure(crate::CarrierEnclosureRefusal),
     /// **The operand's stored frame read past the rounding's reach**: the
-    /// carrier's lever from the point the surface stores, in the largest
-    /// coordinate, is not decided within the `reach` inside which the stored
-    /// frame's own rounding fits the band
+    /// carrier's lever from the point the surface stores, the farthest its
+    /// cover stands from it, is not decided within the `reach` inside which
+    /// the stored frame's own rounding fits the band
     /// ([`crate::curve_face::pose::within_reach`]). There a reading of the
     /// carrier on or off the surface reads the frame's rounding, not the
     /// stored numbers, so none is taken.
@@ -4406,7 +4516,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
+                predicate: SectionLimbRead::TubeOneArc.erased(),
                 terminal_sliver: false,
             }),
         };
@@ -4845,7 +4955,8 @@ mod tests {
         assert_eq!(piece.domain(), (a, b));
         assert!(
             piece
-                .weights_f64_interim()
+                .point_weights()
+                .unwrap()
                 .iter()
                 .all(|&x| x.to_bits() == w.to_bits())
         );
@@ -5194,7 +5305,7 @@ mod tests {
             };
             let line = geom::Curve3::line(
                 point(0.0, 0.0, a),
-                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+                geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
@@ -5278,7 +5389,7 @@ mod tests {
             };
             let line = geom::Curve3::line(
                 point(0.0, 0.0, a),
-                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+                geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
@@ -5331,17 +5442,17 @@ mod tests {
                 ]
                 .map(at);
                 let sides = [corners[1] - corners[0], corners[2] - corners[0]];
-                let face = geom_core::UnitVec3::squared(sides[0].cross(sides[1]));
+                let face = geom_core::UnitVec3::along(sides[0].cross(sides[1]));
                 let lean = at([
                     0.324_717_957_244_746,
                     0.259_921_049_894_873_2,
                     0.902_585_092_994_045_7,
                 ]);
-                let cut = geom_core::UnitVec3::squared(lean - geom_core::Point3::origin());
+                let cut = geom_core::UnitVec3::along(lean - geom_core::Point3::origin());
                 let through = corners[0] + geom_core::Vec3::unit_z() * $a;
                 let [near, far] = [0, 1].map(|i| (corners[i] - through).dot(cut.get()));
                 let start = corners[0] + sides[0] * (near / (near - far));
-                let along = geom_core::UnitVec3::squared(face.get().cross(cut.get()));
+                let along = geom_core::UnitVec3::along(face.get().cross(cut.get()));
                 let planes =
                     [(corners[0], face), (through, cut)].map(|(o, n)| geom::Surface::Plane {
                         frame: geom::Frame::new(o, n.get(), along.get()),
@@ -5398,7 +5509,7 @@ mod tests {
                 };
                 let start = geom_core::Point3::new(lit(0.8) * a, lit(0.6) * a, lit(0.0));
                 let dir = direction(0.8 + 0.6 * slope, 0.6 - 0.8 * slope, 0.0);
-                let line = geom::Curve3::line(start, geom_core::UnitVec3::checked(dir));
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::along(dir));
                 analytic_edge_limbs(&line, (lit(from), lit(to)), &plane, &plane, band)
             });
             result

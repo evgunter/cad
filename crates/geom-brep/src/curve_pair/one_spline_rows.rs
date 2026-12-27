@@ -134,7 +134,7 @@ fn a_changed_net_is_a_run_an_escalation_or_the_walks() {
     else {
         panic!("a difference in the band's gap escalates")
     };
-    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.erased()));
+    assert_eq!(diag.predicate, PairWalkRead::OneSpline.erased());
     let moved = against(&s_curve(0.5, 1.0)).unwrap();
     assert_eq!(moved.shared, None, "a moved net: no one curve");
     assert_eq!(moved.points.len(), 3, "a moved net: {:?}", moved.points);
@@ -574,7 +574,7 @@ fn a_loop_beside_a_run_that_a_box_grows_from_nothing_refuses() {
         else {
             panic!("a loop at some members only refuses: {met:?}")
         };
-        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
+        assert_eq!(diag.predicate, PairWalkRead::Part.erased());
         assert_eq!(shared, Some(Sense::Same), "the run is read");
         assert!(beside.is_empty(), "no member is answered for: {beside:?}");
     }
@@ -643,7 +643,7 @@ fn a_loop_near_the_bands_edge_is_no_part_a_part_or_refused() {
     }
     let refused = |read: Result<bool, MeetFault>, label: &str| match read {
         Err(MeetFault::Escalated(diag)) => {
-            assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()), "{label}");
+            assert_eq!(diag.predicate, PairWalkRead::Part.erased(), "{label}");
         }
         other => panic!("{label}: refused on the part's reading: {other:?}"),
     };
@@ -750,7 +750,7 @@ fn a_refused_part_keeps_the_other_parts_crossing() {
         else {
             panic!("a loop at the band's edge refuses: {met:?}")
         };
-        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
+        assert_eq!(diag.predicate, PairWalkRead::Part.erased());
         assert_eq!(shared, Some(Sense::Same), "the run is read");
         assert_eq!(beside.len(), 1, "the far loop's crossing: {beside:?}");
     }
@@ -916,7 +916,7 @@ fn a_refused_copy_run_back_keeps_its_meetings_the_other_way() {
         let MeetFault::Escalated(diag) = &met.fault else {
             panic!("{label}: a loop at the band's edge escalates: {met:?}")
         };
-        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()), "{label}");
+        assert_eq!(diag.predicate, PairWalkRead::Part.erased(), "{label}");
         assert_eq!(copy.shared, Some(Sense::Same), "{label}: the copy");
         assert_eq!(met.shared, Some(Sense::Opposite), "{label}: one curve");
         assert!(
@@ -961,7 +961,7 @@ fn a_copy_run_back_on_another_net_is_no_run() {
     let Err(MeetFault::Escalated(diag)) = read(4e-9) else {
         panic!("in the gap: {:?}", read(4e-9))
     };
-    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.erased()));
+    assert_eq!(diag.predicate, PairWalkRead::OneSpline.erased());
     assert!(
         !matches!(read(0.3), Ok(Some(_))),
         "moved clear: {:?}",
@@ -1009,10 +1009,7 @@ fn spans_of_uneven_speed_beside_each_other_read_clear() {
     // The limb from the vertex to the fast end, and its own chord lifted.
     let stop = 2.0_f64.powi(8);
     let (p, q) = (curve.eval(16.0), curve.eval(stop));
-    let line = Curve3::line(
-        p + Vec3::unit_z() * 1e-3,
-        geom_core::UnitVec3::squared(q - p),
-    );
+    let line = Curve3::line(p + Vec3::unit_z() * 1e-3, geom_core::UnitVec3::along(q - p));
     let limb = Span::new(&line, (0.0, (q - p).norm()));
     let over = |c| Span::new(c, (1.0 / stop, stop));
     for (label, a, b) in [
@@ -1231,7 +1228,7 @@ fn a_touch_on_a_flat_stretch_is_not_cut_for_a_turn_elsewhere() {
 fn a_run_on_two_nets_is_refused_before_the_bisection() {
     let line = Curve3::line(
         at([0.0; 3]),
-        geom_core::UnitVec3::checked(at([1.0, 0.0, 0.0]) - at([0.0; 3])),
+        geom_core::UnitVec3::along(at([1.0, 0.0, 0.0]) - at([0.0; 3])),
     );
     let straight = spline::<f64>(1, vec![at([0.0; 3]), at([1.0, 0.0, 0.0])], &[1.0; 2]);
     let poles = [0.0, 0.5, 1.0].map(|x| at([x, 0.0, 0.0]));
@@ -1436,7 +1433,7 @@ fn two_sides_of_a_corner_stand_apart_past_it() {
     };
     let apart = |a: &Curve3<f64>, b: &Curve3<f64>| {
         let ends = [(SpanEnd::Start, SpanEnd::Start)];
-        super::apart_past_ends(&whole(a), &whole(b), &ends, Vec3::unit_z(), band())
+        super::apart_past_ends(&whole(a), &whole(b), &ends, Some(Vec3::unit_z()), band())
     };
     let along = from_origin([[1.0, 0.0], [2.0, 0.5]]);
     for (label, poles, want) in [
@@ -1477,7 +1474,7 @@ fn a_side_that_comes_back_over_a_corners_other_side_is_not_apart() {
         let side = drawn(d, poles);
         let (a, b) = (whole(&floor), whole(&side));
         [(&a, &b), (&b, &a)]
-            .map(|(a, b)| super::apart_past_ends(a, b, ends, Vec3::unit_z(), band()))
+            .map(|(a, b)| super::apart_past_ends(a, b, ends, Some(Vec3::unit_z()), band()))
     };
     let back = |y: f64| [[0.0, 0.0], [0.0, 1.0], [0.6, 1.0], [0.5, y]];
     assert_eq!(apart(&back(0.5), 3, &one), [true; 2]);

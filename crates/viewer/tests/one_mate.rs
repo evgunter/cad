@@ -217,8 +217,9 @@ impl Scene {
     fn stands(&self) -> Affine3<f64> {
         let (doc, ev) = self.session.landed_pair().expect("landed");
         pncad::document::SolvedPoses::of(doc, ev)
-            .relative_map(self.copies[RIGHT])
+            .relative(self.copies[RIGHT])
             .expect("the copy stands")
+            .to_affine()
     }
 
     /// The kinds of the right copy's mates and how many values it holds,
@@ -1014,7 +1015,7 @@ fn resized(scene: &mut Scene, body: usize, origin: [f64; 2], w: f64, h: f64) {
         node: profile,
         ids: base.kept_in_place(),
         base,
-        loops: vec![viewer::test_support::rectangle_loop(origin, w, h)],
+        loops: vec![viewer::test_support::rectangle_loop(origin, w, h).into()],
     };
     let out = scene.session.perform(op);
     assert!(out.refusal.is_none(), "{:?}", out.refusal);

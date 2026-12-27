@@ -93,14 +93,13 @@ impl SectionError {
         let Self::Escalated(diag) = self else {
             return false;
         };
-        diag.predicate.is_some_and(|p| {
-            [CcDecision::ParallelGap, CcDecision::ParallelNest]
+        let p = diag.predicate;
+        [CcDecision::ParallelGap, CcDecision::ParallelNest]
+            .into_iter()
+            .any(|d| p == d.erased() || p == d.floor().erased())
+            || crate::intersect::PC_PARALLEL_GAP
                 .into_iter()
-                .any(|d| p == d.erased() || p == d.floor().erased())
-                || crate::intersect::PC_PARALLEL_GAP
-                    .into_iter()
-                    .any(|d| p == d.erased())
-        })
+                .any(|d| p == d.erased())
     }
 }
 
@@ -293,11 +292,19 @@ impl<T: Decide> CylinderCylinderPose<T> {
             let swing = parallel_swing(reach, l1, l2, at.d);
             let across = |decision: CcDecision, value: T| {
                 decide_across_reported([decision, decision.floor()], value, swing, band)
-                    .map(|(sign, margin)| Decided { sign, margin })
+                    .map(|(sign, margin)| Decided {
+                        sign,
+                        margin,
+                        predicate: decision.erased(),
+                    })
                     .map_err(SectionError::undecided)
             };
             let gap = parallel_cylinder_gap_reported((r1, r2), at.d, swing, band)
-                .map(|(sign, margin)| Decided { sign, margin })
+                .map(|(sign, margin)| Decided {
+                    sign,
+                    margin,
+                    predicate: CcDecision::ParallelGap.erased(),
+                })
                 .map_err(SectionError::undecided_on)?;
             // The inner level. Walls of one radius read it as their
             // axes' distance against zero, whose `Zero` is one surface;
@@ -449,9 +456,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
         // axes by its construction: squared about the axis, nothing
         // decided.
         // The picked axis is one of the two the cylinders' frames hold (a
-        // hull of both where the pick is open, which holds each): taken as
-        // held, not squared again.
-        let held = geom_core::UnitVec3::checked(axis);
+        // hull of both where the pick is open, which holds each).
+        let held = geom_core::UnitVec3::along(axis);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(held, normal),
             "the common perpendicular is square to the picked axis"
