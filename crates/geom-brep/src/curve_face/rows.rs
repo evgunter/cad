@@ -25,7 +25,7 @@ fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
     let [x, y, z] = dir;
     Curve3::line(
         Point3::new(origin[0], origin[1], origin[2]),
-        geom_core::UnitVec3::squared(Vec3::new(x, y, z)),
+        geom_core::UnitVec3::along(Vec3::new(x, y, z)),
     )
 }
 

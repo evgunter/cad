@@ -236,10 +236,12 @@ impl Chosen {
 /// the vertices it runs between are.
 #[derive(Clone, Copy, Debug)]
 enum Deferred {
-    /// The surface's own generator through a built end: a periodic face's
-    /// seam, or a meridian, parallel, ruling or tube circle between two
-    /// faces of one record.
+    /// The surface's own generator through a built end, between two faces of
+    /// one record.
     Generator,
+    /// The same where one face stands on both sides: its seam, which runs
+    /// where a period of the chart closes.
+    Seam,
     /// The segment between the built ends, inside one plane.
     Segment,
 }
@@ -638,7 +640,7 @@ const ROOT_LANE: &str = "a root of a spline wall along a carrier, or of any surf
 
 /// The lane a curve inside one surface, no generator of it, waits on.
 const ONE_SURFACE_LANE: &str = "a construction of a curve inside one surface \
-                                (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`)";
+                                (`work/importgate/an-ellipse-between-two-bands-of-one-wall-refuses-at-import.md`)";
 
 /// The lane a tangency with no closed-form locus waits on.
 const TANGENT_LANE: &str = "a C7 tangent-locus construction for this pose \
@@ -777,23 +779,33 @@ impl Unread {
         None
     }
 
-    /// Whether the printed edge runs along a wall's iso at its middle: the
-    /// cosine of their tangents there, read at the file's band.
+    /// Whether the printed edge runs along a wall's iso at its middle.
     fn runs_along(&mut self, iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec) -> bool {
+        let way = self.way(|p, band| spline_param(iso, p, band), |t| iso.deriv(t), spec);
+        way == Some(Sign::Positive)
+    }
+
+    /// Which way the printed edge runs along a curve at its middle, zero
+    /// where it runs across: the cosine of their tangents there, read at the
+    /// file's band. The curve is given by the parameter of a point's foot on
+    /// it, and by its derivative.
+    fn way(
+        &mut self,
+        foot: impl FnOnce(Point3<f64>, geom_core::Band) -> Result<Option<f64>, RanOut>,
+        deriv: impl FnOnce(f64) -> Vec3<f64>,
+        spec: &EdgeSpec,
+    ) -> Option<Sign> {
         let (mid, tangent) = spec.carrier.ders1(geom::mid_param(spec.t0, spec.t1));
-        let t = match spline_param(iso, mid, self.file.band()) {
-            Ok(Some(t)) => t,
-            Ok(None) => return false,
+        let along = match foot(mid, self.file.band()) {
+            Ok(t) => deriv(t?),
             Err(out) => {
                 let why = || spent(self.file, self.id, FOOT_READ.to_owned(), out);
                 self.why.get_or_insert_with(why);
-                return false;
+                return None;
             }
         };
-        let along = iso.deriv(t);
         let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
-        decide(Reading::BuiltSense, Margin::of(cosine), self.file.band())
-            .is_ok_and(|s| matches!(s, Sign::Positive))
+        decide(Reading::BuiltSense, Margin::of(cosine), self.file.band()).ok()
     }
 }
 
@@ -921,16 +933,16 @@ fn read_section(
     // along the printed direction, the anchor is the line's own point
     // nearest the origin, which the two planes alone fix, so the line's
     // construction reads no digit the file printed but its sense
-    // ([`anchored_by_its_surfaces`]).
+    // ([`at_its_stored_point`]).
     let canonical;
     let planes = plane_normals(sa, sb).is_some();
     let seed = if planes {
         // A printed line's own direction, which its import adopted
-        // (`unit_direction`); another carrier's tangent squared, its sense
+        // (`unit_direction`); another carrier's tangent, its sense
         // all the seed reads.
         let dir = match &spec.carrier {
             Curve3::Line(line) => line.dir,
-            other => geom_core::UnitVec3::squared(other.deriv(geom::mid_param(spec.t0, spec.t1))),
+            other => geom_core::UnitVec3::along(other.deriv(geom::mid_param(spec.t0, spec.t1))),
         };
         canonical = Curve3::Line(geom::Line {
             origin: Point3::origin(),
@@ -949,49 +961,21 @@ fn read_section(
         band,
     )?;
     Ok(section.map(|carrier| match carrier {
-        Curve3::Line(line) if planes => Curve3::Line(anchored_by_its_surfaces(line)),
+        Curve3::Line(line) if planes => Curve3::Line(at_its_stored_point(line)),
         carrier => carrier,
     }))
 }
 
-/// **A line its surfaces state, stored in the session box**: `line` as it
-/// is where the box holds its origin, and otherwise from its point nearest
-/// the world's origin, of those the box holds. The session-box door asks a
-/// line's stored point ([`geom_brep::session_box::stored_past_reach`]), and
-/// a slender cone's apex, a cylinder's stated axis point or the point
-/// nearest the origin of a line past a corner can stand outside the box
-/// while the edge is in it; a line with an edge in the box has a point
-/// there.
-///
-/// It reads the line alone, never where the edge's printed carrier or its
-/// vertices stand: the export prints the anchor, and one computed from a
-/// printed anchor or from a vertex built on the line moves by a rounding
-/// at each round trip. The box is one box at every ε, so the anchor is too.
-fn anchored_by_its_surfaces(line: geom::Line<f64>) -> geom::Line<f64> {
-    const E: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
-    let (o, d) = (line.origin, line.dir.get());
-    let axes = [(o.x, d.x), (o.y, d.y), (o.z, d.z)];
-    if axes.iter().all(|(at, _)| at.abs() <= E) {
-        return line;
-    }
-    // The parameters at which every coordinate is in the box.
-    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
-    for (at, rate) in axes {
-        if rate != 0.0 {
-            let (a, b) = ((-E - at) / rate, (E - at) / rate);
-            lo = lo.max(a.min(b));
-            hi = hi.min(a.max(b));
-        } else if at.abs() > E {
-            return line;
-        }
-    }
-    // A line that misses the box has no point to store there.
-    if lo > hi {
-        return line;
-    }
-    let nearest = (Point3::origin() - o).dot(d);
+/// **A line that its surfaces state, held at the point stored for it, in the
+/// session box** ([`geom_core::stored_point::of_line`]). The session-box
+/// door asks a line's stored point
+/// ([`geom_brep::session_box::stored_past_reach`]), and a slender cone's
+/// apex, a cylinder's axis point moved out to its wall or the point nearest
+/// the origin of a line past a corner can stand outside the box while the
+/// edge is in it; a line with an edge in the box has a point there.
+fn at_its_stored_point(line: geom::Line<f64>) -> geom::Line<f64> {
     geom::Line {
-        origin: o + d * nearest.clamp(lo, hi),
+        origin: geom_core::stored_point::of_line(line.origin, line.dir.get()),
         dir: line.dir,
     }
 }
@@ -1649,7 +1633,7 @@ fn tangent(
             Err(geom_brep::TangentLocusError::Escalated(margin)) => {
                 return Err(untouched(file, id, margin.reading()));
             }
-            Err(geom_brep::TangentLocusError::Unsupported { what }) => {
+            Err(geom_brep::TangentLocusError::Unsupported { what, .. }) => {
                 return Err(unbuilt(
                     file,
                     id,
@@ -1812,6 +1796,14 @@ fn one_surface(
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Torus { .. }
+            if one_face =>
+        {
+            Deferred::Seam
+        }
+        Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
         | Surface::Torus { .. } => Deferred::Generator,
         _ => {
             return Err(unbuilt(
@@ -1830,7 +1822,7 @@ fn one_surface(
         description,
         carrier: None,
         deferred: Some(deferred),
-        intrinsic: matches!(deferred, Deferred::Generator),
+        intrinsic: !matches!(deferred, Deferred::Segment),
         iso: None,
         between_ends: false,
         off: None,
@@ -1838,25 +1830,24 @@ fn one_surface(
 }
 
 /// **A line direction the import built from a file's geometry, as the
-/// kernel's witness**: its bits where it is unit to rounding
-/// ([`geom_core::UnitVec3::stated`]), and otherwise a typed refusal
-/// naming `id`, as other bad file data refuses: the file boundary never
-/// hands the kernel a direction to poison.
+/// kernel's direction** ([`geom_core::UnitVec3::stated`]), or where the
+/// numbers name none a typed refusal naming `id`, as other bad file data
+/// refuses: the file boundary never hands the kernel a direction to poison.
 fn unit_direction(
     id: u64,
     dir: geom_core::Vec3<f64>,
 ) -> Result<geom_core::UnitVec3<f64>, StepImportError> {
     geom_core::UnitVec3::stated(dir).ok_or(StepImportError::MalformedRecord {
         id,
-        expected: "a line direction unit to rounding",
+        expected: "a line direction of finite, nonzero length",
     })
 }
 
 /// **A deferred carrier built through its edge's built ends**: the
 /// segment between them, or the surface's generator through one of them
-/// that the printed carrier lies on over its whole trim (exactly
-/// one: a torus has two through a point, a sphere a meridian and a
-/// parallel). Where no built end names a generator (both stand on the
+/// that the printed carrier lies on over its whole trim. Of the two through
+/// a point, an edge shorter than the file's band lies on both, and is the
+/// one it runs along where it runs across the other. Where no built end names a generator (both stand on the
 /// axis), the generator through the printed middle's own foot on the
 /// surface: the ends leave the azimuth free, and the printed value chooses
 /// among equally valid models.
@@ -1896,16 +1887,32 @@ fn deferred_carrier(
     // generators hold the printed edge: a point a rounding off the axis
     // names an azimuth no generator of the edge runs at.
     let mut unread = Unread::of(id, file);
-    let on: Vec<Curve3<f64>> = [p_start, p_end, mid]
+    let mut on: Vec<Curve3<f64>> = [p_start, p_end, mid]
         .into_iter()
         .map(|p| {
-            generators_through(surface, p)
+            let [column, row] = generators_through(surface, p);
+            // Only a torus's chart closes round its rows' own station too.
+            let seam = matches!(deferred, Deferred::Seam);
+            let closes = !seam || matches!(surface, Surface::Torus { .. });
+            [column, row.filter(|_| closes)]
                 .into_iter()
+                .flatten()
                 .filter(|g| unread.lies_on(spec, g).is_some())
                 .collect::<Vec<_>>()
         })
         .find(|held| !held.is_empty())
         .unwrap_or_default();
+    if on.len() > 1 {
+        let along: Vec<_> = on
+            .iter()
+            .map(|g| unread.way(|p, band| param_at(g, p, band), |t| g.deriv(t), spec))
+            .collect();
+        if let [Some(Sign::Zero), Some(Sign::Positive | Sign::Negative)]
+        | [Some(Sign::Positive | Sign::Negative), Some(Sign::Zero)] = along[..]
+        {
+            on.swap_remove(usize::from(along[1] == Some(Sign::Zero)));
+        }
+    }
     let generator = match <[Curve3<f64>; 1]>::try_from(on) {
         Ok([g]) => g,
         Err(on) if on.is_empty() => {
@@ -1936,123 +1943,99 @@ fn deferred_carrier(
     Ok(carrier)
 }
 
-/// **A periodic surface's own generators through `p`**: the ruling of a
-/// cylinder or a cone, the meridian and the parallel of a sphere, and a
-/// torus's tube circle and parallel, each the surface's iso through the
-/// azimuth (and, on a sphere or a torus, the station or tube angle) of
-/// `p`. None where `p` stands on the axis, where no azimuth is read, or on
-/// a surface with no periodic chart coordinate. A parallel whose radius
-/// is no size ([`geom_core::Size::new`]: a sphere's at a pole, where the
-/// station's cosine underflows, or a torus's past the floats) is not
-/// offered: it is no curve.
+/// **A round surface's own generators through `p`**: its chart's two isos
+/// there, the column at the azimuth of `p` (a ruling, a meridian or a tube
+/// circle) and the row at its station (the parallel, a circle about the
+/// axis). Every kind has both, and this is the one place that says which
+/// they are. None where `p` stands on the axis, where no azimuth is read, or
+/// on a surface with no axis. A parallel whose radius is no size
+/// ([`geom_core::Size::new`]: a sphere's at a pole, where the station's
+/// cosine underflows, a cone's at its apex, or a torus's past the floats) is
+/// not offered: it is no curve.
 ///
 /// A ruling is held at the point the surface states, the cylinder's axis
 /// point moved out to the wall or the cone's apex, or in the session box
-/// where that is outside it ([`anchored_by_its_surfaces`]): `p` gives its azimuth
+/// where that is outside it ([`at_its_stored_point`]): `p` gives its azimuth
 /// and no part of its anchor.
-fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
+fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<f64>>; 2] {
     let Some(frame) = surface.frame() else {
-        return Vec::new();
+        return [None, None];
     };
     let axis = frame.axis();
     let off = p - frame.origin();
     let along = off.dot(axis);
     let across = off - axis * along;
     let Ok((radial, rho)) = across.checked_direction() else {
-        return Vec::new();
+        return [None, None];
     };
-    match *surface {
-        Surface::Cylinder { frame, radius, .. } => {
-            let origin = frame.origin() + radial * radius.get();
-            // A direction not unit to rounding has no generator to offer.
-            geom_core::UnitVec3::stated(axis)
-                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
-                .into_iter()
-                .collect()
+    let ruling = |origin, dir| Curve3::Line(at_its_stored_point(geom::Line { origin, dir }));
+    // The column, and the parallel's radius and its height along the axis.
+    let (column, (radius, height)) = match *surface {
+        Surface::Cylinder { radius, .. } => {
+            let radius = radius.get();
+            let column = ruling(frame.origin() + radial * radius, frame.axis_unit());
+            (Some(column), (radius, along))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let origin = frame.origin();
+        Surface::Cone { slope, .. } => {
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
             let (s, c) = slope.sin_cos();
             let c = if along < 0.0 { -c } else { c };
-            geom_core::UnitVec3::stated(axis * c + radial * s)
-                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
-                .into_iter()
-                .collect()
+            // How far along the ruling `p` stands.
+            let slant = along * c + rho * s;
+            let dir = geom_core::UnitVec3::along(axis * c + radial * s);
+            (Some(ruling(frame.origin(), dir)), (slant * s, slant * c))
         }
-        Surface::Sphere {
-            frame: carrier_frame,
-            radius,
-            ..
-        } => {
-            let center = carrier_frame.origin();
+        Surface::Sphere { radius, .. } => {
             // The station's direction in the meridian half-plane, read as
             // the unit vector it is.
             let Ok((dir, _)) = Vec3::new(rho, along, 0.0).checked_direction() else {
-                return Vec::new();
+                return [None, None];
             };
-            let parallel = geom_core::Size::new(radius.get() * dir.x).ok().map(|size| {
-                Curve3::Circle(geom::Circle::new(
-                    frame.with_origin(center + axis * (radius.get() * dir.y)),
-                    size,
-                ))
-            });
-            // Directions not unit to rounding have no meridian to offer.
-            let meridian = geom_core::UnitVec3::stated(axis)
-                .zip(geom_core::UnitVec3::stated(radial))
-                .map(|(axis, radial)| {
-                    geom::pole_form::sphere_meridian(center, radius.size(), axis, radial)
-                });
-            [meridian, parallel].into_iter().flatten().collect()
+            let meridian = geom::pole_form::sphere_meridian(
+                frame.origin(),
+                radius.size(),
+                frame.axis_unit(),
+                geom_core::UnitVec3::along(radial),
+            );
+            (Some(meridian), (radius.get() * dir.x, radius.get() * dir.y))
         }
-        Surface::Torus {
-            frame: carrier_frame,
-            ring,
-            ..
-        } => {
+        Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
-            let center = carrier_frame.origin();
             // The tube's direction at `p` in the meridian half-plane,
             // (cos v, sin v) read as the unit vector it is, not an angle.
             let Ok((tube, _)) = Vec3::new(rho - major_radius, along, 0.0).checked_direction()
             else {
-                return Vec::new();
+                return [None, None];
             };
-            let (cv, sv) = (tube.x, tube.y);
-            let parallel = geom_core::Size::new(major_radius + minor_radius * cv)
-                .ok()
-                .map(|size| {
-                    Curve3::Circle(geom::Circle::new(
-                        frame.with_origin(center + axis * (minor_radius * sv)),
-                        size,
-                    ))
-                });
             // The tube circle at `p`'s azimuth on the torus chart's own
             // seam, as normalize's band-seam tube circle reads it: `θ = 0`
             // at the radial point, `θ = π/2` along the axis, its normal
             // `radial × axis`, unit by the pair's squareness.
             let tube_circle = Curve3::Circle(geom::Circle::new(
                 geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                    center + radial * major_radius,
-                    geom_core::UnitVec3::held(radial.cross(axis)),
+                    frame.origin() + radial * major_radius,
+                    geom_core::UnitVec3::along(radial.cross(axis)),
                     radial,
                 )),
                 ring.minor(),
             ));
-            [Some(tube_circle), parallel]
-                .into_iter()
-                .flatten()
-                .collect()
+            let row = (major_radius + minor_radius * tube.x, minor_radius * tube.y);
+            (Some(tube_circle), row)
         }
         Surface::Plane { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
-        | Surface::Approx(_) => Vec::new(),
-    }
+        | Surface::Approx(_) => return [None, None],
+    };
+    let row = geom_core::Size::new(radius).ok().map(|size| {
+        let frame = frame.with_origin(frame.origin() + axis * height);
+        Curve3::Circle(geom::Circle::new(frame, size))
+    });
+    [column, row]
 }
 
 /// **A built carrier turned to run with the printed one**: its sense is
@@ -2221,7 +2204,7 @@ fn distance_to(c: &Curve3<f64>, p: Point3<f64>, file: FileBand) -> geom::Nearest
 }
 
 /// `p`, exact, at the certified scalar.
-fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
+pub(crate) fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
     geom_core::scalar_map::Included::included(&p)
 }
 
@@ -3222,7 +3205,7 @@ fn build_vertices(
             let ends = (built.get(&spec.start), built.get(&spec.end));
             let ready = match deferred {
                 Deferred::Segment => matches!(ends, (Some(_), Some(_))),
-                Deferred::Generator => !matches!(ends, (None, None)),
+                Deferred::Generator | Deferred::Seam => !matches!(ends, (None, None)),
             };
             if !ready {
                 continue;
@@ -3570,8 +3553,11 @@ fn root_read(
     match verdict {
         C::Fault { what } => RootRead::Fault(what),
         C::Unsupported { what } => RootRead::Unsupported(format!("{}: {what}", at()), None),
-        C::Unread { .. } | C::Unstored { .. } => {
+        C::Unread { .. } | C::Unstored { .. } | C::PathUnread { .. } => {
             RootRead::Unsupported(format!("{}: {verdict}", at()), None)
+        }
+        C::ReturnUnread { spent } => {
+            RootRead::Unsupported(format!("{}: {verdict}", at()), Some(spent))
         }
         // The spline lane's escalation (`root_along`'s three kinds: a
         // tangency's band reading, an end window beside a found root, the
@@ -3726,11 +3712,7 @@ fn rebuilt_in_surface(
     let Ok((dir, len)) = (p_end - p_start).checked_direction() else {
         return section;
     };
-    // A direction not unit to rounding makes no segment.
-    let Some(dir) = geom_core::UnitVec3::stated(dir) else {
-        return section;
-    };
-    let line = Curve3::line(p_start, dir);
+    let line = Curve3::line(p_start, geom_core::UnitVec3::along(dir));
     let segment = EdgeSpec {
         carrier: line.clone(),
         t0: 0.0,
@@ -3748,8 +3730,8 @@ fn rebuilt_in_surface(
 
 /// **The built interval**: the built ends read on the built carrier by its
 /// own inverse ([`crate::geometry::endpoint_params`] for an analytic
-/// carrier, the projection for a spline). A spline carrier is cut
-/// ([`geom::NurbsCurve3::split_at`]) at the edge's own built ends, so it
+/// carrier, the projection for a spline). A spline carrier is cut, as the
+/// kernel cuts a section's ([`geom::NurbsCurve3::cut_to`]), at the edge's own built ends, so it
 /// is the edge's span of the section and nothing past it. A wall's own
 /// iso (`whole`) is not cut: its image is on its own parameter, which the
 /// interval is read on.
@@ -3765,8 +3747,8 @@ fn params(
         let (t0, t1) = crate::geometry::endpoint_params(id, &carrier, p_start, p_end, self_loop)?;
         return Ok((carrier, t0, t1));
     };
-    let (lo, hi) = n.domain();
     if self_loop {
+        let (lo, hi) = n.domain();
         return Ok((carrier, lo, hi));
     }
     let band = geom_core::Band::linear(tol).map_err(|_| StepImportError::Topology {
@@ -3798,21 +3780,10 @@ fn params(
     if whole {
         return Ok((carrier, t0, t1));
     }
-    let cut = |c: &geom::NurbsCurve3<f64>, u: f64, keep_left: bool| {
-        c.split_at(u)
-            .map(|(left, right)| if keep_left { left } else { right })
-            .map_err(|_| StepImportError::Topology {
-                id,
-                what: "a built spline carrier that does not cut at its edge's end",
-            })
-    };
-    let mut piece = n.as_ref().clone();
-    if t1 < hi {
-        piece = cut(&piece, t1, true)?;
-    }
-    if t0 > lo {
-        piece = cut(&piece, t0, false)?;
-    }
+    let (piece, (t0, t1)) = n.cut_to((t0, t1)).ok_or(StepImportError::Topology {
+        id,
+        what: "a built spline carrier that does not cut at its edge's end",
+    })?;
     Ok((Curve3::Nurbs(std::sync::Arc::new(piece)), t0, t1))
 }
 
@@ -3822,24 +3793,20 @@ mod unit_direction_rows {
     use super::{StepImportError, unit_direction};
     use geom_core::Vec3;
 
-    /// **A built line direction is adopted as its bits, or refused typed,
-    /// naming the entity**: the file boundary never hands the kernel a
-    /// direction to poison. A unit direction keeps every bit; a chord, a
-    /// zero vector and a NaN refuse as `MalformedRecord` on the entity.
-    /// Red with the door squaring what it is handed.
+    /// **A built line direction is any vector with a length, and one with
+    /// none is refused typed, naming the entity**: the file boundary never
+    /// hands the kernel a direction to poison. A chord reads as the unit
+    /// vector along it; a zero vector and a NaN refuse as
+    /// `MalformedRecord` on the entity.
     #[test]
     fn a_built_direction_is_adopted_or_refused_typed() {
         let d = Vec3::new(0.6, 0.8, 0.0);
-        let got = unit_direction(7, d).unwrap().get();
+        let got = unit_direction(7, d * 5.0).unwrap().get();
         assert_eq!(
             [got.x.to_bits(), got.y.to_bits()],
             [d.x.to_bits(), d.y.to_bits()]
         );
-        for v in [
-            Vec3::new(3.0, 0.0, 4.0),
-            Vec3::new(0.0, 0.0, 0.0),
-            Vec3::new(f64::NAN, 0.0, 1.0),
-        ] {
+        for v in [Vec3::new(0.0, 0.0, 0.0), Vec3::new(f64::NAN, 0.0, 1.0)] {
             assert!(
                 matches!(
                     unit_direction(42, v),
@@ -4095,6 +4062,46 @@ mod tests {
         assert!(why.to_string().contains("certified within"), "{why}");
     }
 
+    /// **An edge shorter than the file's band is the iso it runs along**, of
+    /// the two that it lies on, and one that runs along neither is the
+    /// file's ambiguity. A cylinder's seam is its ruling alone, since its
+    /// chart closes round its axis and not along it.
+    #[test]
+    fn an_edge_shorter_than_the_band_is_the_iso_it_runs_along() {
+        let file = FileBand::test(1e-6);
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        let start = Point3::new(0.5, 0.0, 0.2);
+        let built = |dir: Vec3<f64>, deferred: Deferred| {
+            let printed = EdgeSpec {
+                start: 1,
+                end: 2,
+                carrier: Curve3::line(start, geom_core::UnitVec3::along(dir)),
+                t0: 0.0,
+                t1: 4e-7,
+                reversed: false,
+                curve: None,
+            };
+            deferred_carrier(7, &printed, &cylinder, deferred, (start, start), file)
+        };
+        let up = Vec3::unit_z();
+        let round = Vec3::new(0.0, 1.0, 0.0);
+        for sense in [1.0, -1.0] {
+            let ruling = built(up * sense, Deferred::Generator).unwrap();
+            assert!(matches!(ruling, Curve3::Line(_)), "{ruling:?}");
+            let parallel = built(round * sense, Deferred::Generator).unwrap();
+            assert!(matches!(parallel, Curve3::Circle(_)), "{parallel:?}");
+        }
+        assert!(matches!(
+            built(up + round, Deferred::Generator),
+            Err(StepImportError::Interpretation { .. })
+        ));
+        assert!(built(up, Deferred::Seam).is_ok());
+        assert!(built(round, Deferred::Seam).is_err());
+    }
+
     /// **What the kernel could not settle is not said of the file**: a
     /// printed bow whose crown stands a hair past the band's zero off the
     /// segment between its built ends, nearer it than the certificate
@@ -4211,7 +4218,7 @@ mod tests {
             end: 2,
             carrier: Curve3::Line(geom::Line {
                 origin: Point3::new(2.727864781707204, 0.0, 0.0),
-                dir: geom_core::UnitVec3::squared(Vec3::unit_z()),
+                dir: geom_core::UnitVec3::along(Vec3::unit_z()),
             }),
             t0: 0.0,
             t1: 1.0,
@@ -5463,50 +5470,11 @@ mod tests {
         );
     }
 
-    /// **A line is stored in the session box where the box holds a point
-    /// of it, and as stated otherwise**: bit for bit where its origin is
-    /// in the box; where it is outside, at the line's point nearest the
-    /// world's origin, or at the face of the box where that is outside too;
-    /// as stated where the line passes the box by, askew or along an axis. *Breaks if* the anchor of a line stated in the box
-    /// moves, or a far one is left outside.
-    #[test]
-    fn a_line_is_held_in_the_box_where_the_box_holds_a_point_of_it() {
-        let line = |o: [f64; 3], d: [f64; 3]| geom::Line {
-            origin: Point3::new(o[0], o[1], o[2]),
-            dir: geom_core::UnitVec3::squared(Vec3::new(d[0], d[1], d[2])),
-        };
-        let sig = |l: geom::Line<f64>| carrier_sig(&Curve3::Line(l));
-        let held = |l: geom::Line<f64>| {
-            let h = anchored_by_its_surfaces(l);
-            assert_eq!(carrier_sig(&Curve3::line(l.origin, h.dir)), sig(l));
-            h
-        };
-        for stated in [
-            line([1.0, 2.0, 3.0], [0.3, -0.4, 0.5]),
-            line([1000.0, -1000.0, 0.0], [1.0, 1.0, 0.0]),
-            line([1200.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-            line([1500.0, 1500.0, 0.0], [1.0, -1.0, 0.0]),
-        ] {
-            assert_eq!(sig(held(stated)), sig(stated), "as stated: {stated:?}");
-        }
-        for (o, d, want) in [
-            ([0.0, 3.0, -5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
-            ([0.0, 3.0, 5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
-            ([1300.0, 600.0, 0.0], [1.0, -1.0, 0.0], [950.0, 950.0, 0.0]),
-            // Nearest the origin at (1080, 540, 0), past the box.
-            ([1200.0, 300.0, 0.0], [1.0, -2.0, 0.0], [1000.0, 700.0, 0.0]),
-        ] {
-            let at = held(line(o, d)).origin;
-            let want = Point3::new(want[0], want[1], want[2]);
-            assert!(at.distance(want) < 1e-12, "{o:?}: held at {at:?}");
-        }
-    }
-
     /// **A wrap edge is the surface's own generator through the printed
     /// seam**: a cylinder's ruling at the printed azimuth (not its chart's
     /// `u = 0`), a slender cone's held in the session box and not at its
-    /// apex 1,000 km off, and a torus's two isos through a point, each on
-    /// the torus. *Breaks if* the cone's ruling is stored at the apex.
+    /// apex 1,000 km off. Each round surface has two through a point, both on
+    /// it, on either nappe of a cone. *Breaks if* the cone's ruling is stored at the apex.
     #[test]
     fn the_generators_through_a_point_lie_on_their_surface() {
         let cylinder = Surface::Cylinder {
@@ -5518,18 +5486,21 @@ mod tests {
             radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let p = Point3::new(1.0, 4.0, 5.0);
-        let rulings = generators_through(&cylinder, p);
-        assert_eq!(
-            rulings.len(),
-            1,
-            "a cylinder has one generator through a point"
-        );
-        assert!(
-            rulings[0]
-                .param_near(p, 0.0)
-                .is_some_and(|t| rulings[0].eval(t).distance(p) < 1e-15),
-            "the ruling passes through the point"
-        );
+        // Both isos of `surface` through `p`, each on it and through `p`.
+        let isos = |surface: &Surface<f64>, p: Point3<f64>, near: f64| {
+            let isos = generators_through(surface, p).map(|iso| iso.expect("both isos"));
+            for iso in &isos {
+                let miss = distance_to(iso, p, FileBand::test(1e-12)).upper;
+                assert!(miss < near, "through the point: {miss:e} {iso:?}");
+                for t in [0.3, 1.9, 4.4] {
+                    let r = geom_brep::implicit_residual(surface, iso.eval(t)).abs();
+                    assert!(r < near, "on the surface: {r:e} {iso:?}");
+                }
+            }
+            isos
+        };
+        let [ruling, parallel] = isos(&cylinder, p, 1e-12);
+        assert!(matches!(ruling, Curve3::Line(_)) && matches!(parallel, Curve3::Circle(_)));
         // A cone 10 m about its axis at the point, tapering 10 µm a metre:
         // its apex 1,000 km below, its ruling held in the box.
         let cone = Surface::Cone {
@@ -5541,19 +5512,25 @@ mod tests {
             slope: geom::ConeSlope::fixture_half_angle(1e-5),
         };
         let p = Point3::new(0.0, 10.0, 0.0);
-        let rulings = generators_through(&cone, p);
-        let [Curve3::Line(ruling)] = &rulings[..] else {
-            panic!("a cone has one generator through a point: {rulings:?}");
+        let [ruling, parallel] = isos(&cone, p, 1e-8);
+        let Curve3::Line(ruling) = ruling else {
+            panic!("a cone's column is its ruling: {ruling:?}");
         };
         assert!(
             (ruling.origin - p).norm() < 1e-3,
             "held at its point nearest the origin, not at the apex: {ruling:?}"
         );
-        assert!(
-            (ruling.dir.get().z.abs() - 1.0).abs() < 1e-9
-                && distance_to(&rulings[0], p, FileBand::test(1e-12)).upper < 1e-8,
-            "along the wall, through the point: {ruling:?}"
-        );
+        assert!(matches!(parallel, Curve3::Circle(_)));
+        // The mirror nappe's, below its apex.
+        let steep = Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 2.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        };
+        isos(&steep, Point3::new(0.6, 0.8, 1.0), 1e-12);
         let torus = Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -5564,21 +5541,11 @@ mod tests {
         };
         let v: f64 = 0.7;
         let q = Point3::new(0.0, 3.0 + v.cos(), v.sin());
-        let isos = generators_through(&torus, q);
-        assert_eq!(isos.len(), 2, "a torus has two generators through a point");
-        for iso in &isos {
-            assert!(
-                iso.param_near(q, 0.0)
-                    .is_some_and(|t| iso.eval(t).distance(q) < 1e-14),
-                "each passes through the point: {iso:?}"
-            );
-            for t in [0.3, 1.9, 4.4] {
-                let r = geom_brep::implicit_residual(&torus, iso.eval(t)).abs();
-                assert!(r < 1e-12, "each lies on the torus: {r:e}");
-            }
-        }
+        isos(&torus, q, 1e-12);
         assert!(
-            generators_through(&cylinder, Point3::new(1.0, 2.0, 9.0)).is_empty(),
+            generators_through(&cylinder, Point3::new(1.0, 2.0, 9.0))
+                .iter()
+                .all(Option::is_none),
             "a point on the axis reads no azimuth"
         );
     }
@@ -5765,7 +5732,7 @@ mod tests {
         let dir = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
         let line = Curve3::Line(geom::Line {
             origin: Point3::origin(),
-            dir: geom_core::UnitVec3::squared(dir),
+            dir: geom_core::UnitVec3::along(dir),
         });
         let printed = Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
@@ -5841,7 +5808,7 @@ mod tests {
         let s = 0.8e-9_f64;
         let line = Curve3::Line(geom::Line {
             origin: Point3::origin(),
-            dir: geom_core::UnitVec3::squared(Vec3::new((1.0 - s * s).sqrt(), 0.0, s)),
+            dir: geom_core::UnitVec3::along(Vec3::new((1.0 - s * s).sqrt(), 0.0, s)),
         });
         let printed = Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
