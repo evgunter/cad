@@ -50,7 +50,8 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::section_domain::{
-    Standing, Width, clears_its_cuts, read_past_an_edge, reads_the_domain,
+    Standing, Width, clears_its_cuts, read_past_an_edge, read_widening, reads_the_domain,
+    seed_shares,
 };
 use geom_brep::{ChartLine, Pcurve, SectionDomain};
 use geom_core::interval::max_bound;
@@ -1030,20 +1031,45 @@ fn read_section(
     } else {
         (&spec.carrier, (spec.t0, spec.t1))
     };
-    let near = |wide| {
+    let near = |(carrier, span): (&Curve3<f64>, (f64, f64)), wide| {
         let domain = SectionDomain::wider(region.ball(), wide);
         let over = topo::SectionOver { region, domain };
         let lane = Some(topo::SectionLane::f64());
-        topo::section_near(lane, (sa, sb), seed, over, extent, band)
+        topo::section_near(lane, (sa, sb), (carrier, span), over, extent, band)
     };
     // A verdict answers: it is the section's own, and `served_pair` reads it.
-    // A march's margin in the band is not: past the edge its steps can stand
-    // where nearer in they do not.
-    let section = read_past_an_edge(near, |width, got| match got {
-        Err(source) if width != Width::First || reads_the_domain(source) => Standing::PassedOver,
-        Ok(Err(verdict)) if verdict.march_in_band() => Standing::PassedOver,
-        Ok(_) | Err(_) => Standing::Answers,
-    })?;
+    let section = if [sa, sb].iter().any(|s| s.spline_chart().is_some()) {
+        // A spline wall's section takes no ball and is marched from the seed's
+        // middle: a step's margin in the band is that march's, so it is asked
+        // from another place on the edge.
+        let from = |share: f64| {
+            let (t0, t1) = (spec.t0, spec.t1);
+            let half = (t1 - t0) * share.min(1.0 - share);
+            let at = t0 + (t1 - t0) * share;
+            let about = if share == 0.5 {
+                (t0, t1)
+            } else {
+                (at - half, at + half)
+            };
+            near((&spec.carrier, about), 1.0)
+        };
+        read_widening(&seed_shares(), from, |place, got| match got {
+            Ok(Err(verdict)) if verdict.march_in_band() => Standing::PassedOver,
+            // What a second march refuses can be of where it began too.
+            Ok(Err(_)) | Err(_) if place != Width::First => Standing::PassedOver,
+            Ok(_) | Err(_) => Standing::Answers,
+        })
+    } else {
+        read_past_an_edge(
+            |wide| near(seed, wide),
+            |width, got| match got {
+                Err(source) if width != Width::First || reads_the_domain(source) => {
+                    Standing::PassedOver
+                }
+                Ok(_) | Err(_) => Standing::Answers,
+            },
+        )
+    }?;
     Ok(section.map(|carrier| match carrier {
         Curve3::Line(line) if planes => Curve3::Line(at_its_stored_point(line)),
         carrier => carrier,

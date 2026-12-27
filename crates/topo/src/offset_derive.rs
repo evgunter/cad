@@ -207,8 +207,9 @@ impl SectionVerdict {
     }
 
     /// Whether this is the march refusing on a margin in the band: a cut
-    /// where the region ends the section, or a step's own reading, either
-    /// of which another region may place elsewhere.
+    /// where the region ends the section, which another region may place
+    /// elsewhere, or a step's own reading, which another region or, for a
+    /// spline wall's section, another seed may.
     #[must_use]
     pub fn march_in_band(&self) -> bool {
         use geom_brep::{CarryError, CarryRefusal};

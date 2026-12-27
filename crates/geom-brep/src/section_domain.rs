@@ -24,11 +24,16 @@
 //! ([`read_widening`]), and so it is where a carrier's cut falls within a
 //! span of its fit of the edge ([`clears_its_cuts`]). The sphere is not
 //! geometry, so neither reading says anything about the section. Where no
-//! wider ball answers, the edge's own does ([`read_past_an_edge`]). That is no retry: each ball is another
-//! question, whose answer is proved whole on its own, and neither a refusal
-//! that a ball does decide nor a miss of the printed edge is asked again. `geom-brep`'s "nothing is
-//! retried" is about the locus certificate, which halves its spans until
-//! one rule stops it.
+//! wider ball answers, the edge's own does ([`read_past_an_edge`]). That is
+//! no retry: each ball is another question, whose answer is proved whole on
+//! its own, and neither a refusal that a ball does decide nor a miss of the
+//! printed edge is asked again. `geom-brep`'s "nothing is retried" is about
+//! the locus certificate, which halves its spans until one rule stops it.
+//!
+//! **A spline wall's section takes no ball**: its two charts bound it, and it
+//! is marched from a point of the edge. The place of that point is the
+//! caller's choice as a ball is, so a march whose step lands in the band is
+//! asked from the next of [`seed_shares`].
 //!
 //! **A curve read over a wider ball is the one a narrower ball holds.** The
 //! two surfaces alone fix the section, and a ball only says which of it is
@@ -119,6 +124,15 @@ pub fn section_widths<T: Real>() -> [T; 4] {
 pub fn widths_past_an_edge<T: Real>() -> [T; 3] {
     let [_, near, middle, far] = section_widths();
     [near, middle, far]
+}
+
+/// **Where on an edge a spline wall's section is marched from, in turn**
+/// ([`read_widening`]), as shares of the edge's parameter: its middle, then
+/// places apart from it and from the edge's ends. *Today's means*, as the
+/// widths are.
+#[must_use]
+pub fn seed_shares<T: Real>() -> [T; 4] {
+    [0.5, 0.375, 0.625, 0.25].map(T::from_f64)
 }
 
 /// Whether `source` is the ruling sweep's reading of a cell against the
@@ -265,11 +279,12 @@ mod tests {
         };
         // The cone along `axis` whose radius falls by `fall` a unit of it, to
         // its apex.
-        let taper =
-            |apex: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>), fall: f64| Surface::Cone {
-                frame: geom::Frame::new(apex, axis, u),
-                slope: geom::ConeSlope::fixture_half_angle(fall.atan()),
-            };
+        let taper = |apex: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>), fall: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, axis, u),
+                geom::ConeSlope::fixture_half_angle(fall.atan()),
+            ))
+        };
         let thick = taper(Point3::new(0.0, 5.0, 0.0), (y, x), 0.1);
         [
             (
