@@ -29,7 +29,6 @@
 use geom_core::{Point3, Tol, Vec3};
 
 use super::split_scratch;
-use crate::body::Body;
 use crate::euler::FaceSurface;
 use crate::fixtures::reglue_pair;
 use crate::test_support_fixtures::quad_prism;

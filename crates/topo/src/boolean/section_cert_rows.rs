@@ -20,7 +20,7 @@ use crate::boolean::fan::FanRead;
 use crate::boolean::ops;
 use crate::boolean::section_cert::SectionCertRead;
 use crate::construction::{FaceSurface, MefSite, MevSite};
-use crate::sheet_fixtures::{chain_sheet, torus_at, torus_iso, torus_sheet};
+use crate::sheet_fixtures::{chain_sheet, torus_at, torus_sheet};
 use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
 use crate::{Body, FaceKey, Operand};
 use core::f64::consts::{PI, TAU};

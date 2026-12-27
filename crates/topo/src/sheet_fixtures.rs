@@ -4,12 +4,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::Surface;
-use geom_brep::EdgeCurveSpec;
+use geom::{Curve3, Surface};
+use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::{Point3, Tol, Vec3};
 
 use crate::body::Body;
-use crate::construction::MevSite;
+use crate::construction::{MefSite, MevSite};
 use crate::entity::FaceKey;
 use crate::euler::FaceSurface;
 
