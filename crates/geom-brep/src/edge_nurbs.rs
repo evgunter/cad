@@ -4527,10 +4527,11 @@ mod tests {
 
     /// **What a refused touch tells its caller is what its record says**
     /// ([`TouchMargin::decide`]): an enclosure wholly inside the band is final
-    /// alone, and beside a sum that a narrower box may decide it is not. The
-    /// margin quoted is the enclosure's. A sum that is no number leaves
-    /// nothing a box may decide it by, and one inside the band is final too.
-    /// Red where the caller is handed the enclosure's own bit.
+    /// alone, and beside a sum that a narrower box may decide it is not. A
+    /// sum inside the band is final too, and one that is no number is not,
+    /// since a narrower box may be free of the poison. The margin quoted is
+    /// the enclosure's. Red where the caller is handed the enclosure's own
+    /// bit, or the sum is asked first.
     #[test]
     fn a_refused_touch_is_as_final_to_its_caller_as_on_its_record() {
         use geom_core::{Interval, Margin};
