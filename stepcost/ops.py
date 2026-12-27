@@ -19,8 +19,9 @@ def rows(d):
             mine.append(dict(seq=int(p[1]), op=p[4], raw=int(p[26]), lst=int(p[33]), n=g('n'), sum=g('sum'), sumb=g('sumb'), read=g('read'), readb=g('readb'), refine=g('refine'), refineb=g('refineb'), most=most, end=p[8], test=test))
         marks.sort()
         for r in mine:
-            m = [n for s, n in marks if s < r['seq'] and n.startswith('scene:')]
-            if m: r['test'] = m[-1]
+            # A scene's mark stands after what was asked for it.
+            m = [(s, n) for s, n in marks if n.startswith('scene:')]
+            if len(m) > 1: r['test'] = next((n for s, n in m if s > r['seq']), 'after the last scene')
         out += mine
     return out
 Q = lambda x: ' '.join(f'{v:.3g}' for v in (*np.quantile(x, (.1, .5, .9, .99)), max(x))) if len(x) else '-'

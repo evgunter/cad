@@ -1,6 +1,6 @@
 """The questions that a user would name (`U`), answered and refused:
 named.py <suite>=<dir> ...   (one that another of its name holds is left out)"""
-import sys, glob
+import sys, glob, re
 import numpy as np
 from collections import defaultdict, Counter
 R = defaultdict(list)
@@ -24,8 +24,11 @@ for a in sys.argv[1:]:
             below += r.pop('kept', [])[::-1] + [r]; mine.append(r)
         marks.sort()
         for r in mine:
-            m = [n for s, n in marks if s < r['seq']]
-            if m: r['test'] = m[-1]
+            # A scene's mark stands after what was asked for it.
+            if len(marks) > 1: r['test'] = next((n for s, n in marks if s > r['seq']), 'after the last scene')
+            told = re.search(r'Capped|RanOut|Budget \{', r['why'])
+            if r['end'] == 'refused' and not r['cap'] and told:
+                n = re.search(r'name: "(\w+)"', r['why']); r['cap'] = 'by its text: ' + (n[1] if n else r['why'][:60])
             if not r['held']: R[r['name']].append(r)
 Q = lambda g: ' '.join(f'{v:.3g}' for v in (*np.quantile([r['raw'] for r in g], (.5, .9, .99)), max(r['raw'] for r in g)))
 for name, g in R.items():

@@ -4,7 +4,7 @@ A measurement on `scalar/what-a-step-costs`, which never merges. Facts and not a
 
 **Can a cap correspond to time?** Not as the caps count today: for 33 of the 78 searches in the table, a step's time varies more than ten times from p10 to p90. Counted instead as interval operations and margins, each at a weight, the questions of each suite tried stay within five times from p10 to p90, and within three where they take 0.1 s or more. An interval operation alone does that in `sweep` and in `geom-brep`'s `tests/all` (6.0 and 6.5), but not in `geom-brep`'s own tests, where 12% of the questions run wholly in `f64`. In the demo tour, with weights from the other suites, every question of 0.1 s and more is within 0.55 to 1.4 of the time that its interval operations foretell.
 
-**Such a count depends on what the thread was asked before, unless a memo's hit is charged.** Today's steps do not. Charged what its first computation counted, a hit leaves the count the same in all but 8 of 48,136 questions, but the count then exceeds the work done, by 28 times in the heaviest body (point 2b).
+**Such a count depends on what the thread was asked before, unless a memo's hit is charged.** Today's steps do not. Charged what its first computation counted, a hit leaves the count the same in all but 6 of 20,115 questions, but the count then exceeds the work done, by 28 times in the heaviest body (point 2b). `REPORT-2.md` traces the 6, and charges a hit once.
 
 **What no counter sees matters as much**: about a third of the demo tour's measured time is the volume's first reading, which is under no cap, and one arm of it charges nothing for up to 2.1 s a face (point 4).
 
@@ -86,18 +86,18 @@ Each suite's tests in one process, one after another, four times: as they are, w
 
 | | `geom-brep` lib | its memo readers | `sweep` | its memo readers |
 |---|---|---|---|---|
-| questions | 9,042 | 680 | 39,094 | 2,072 |
-| cold over warm: p50, p99 | 1, 83,000 | 1.04, 2,100,000 | 1, 2.7 | 1, 2,080 |
-| moved more than twice, ten times | 2.1%, 1.8% | 24%, 24% | 1.1%, 0.6% | 13%, 11% |
+| questions | 9,042 | 680 | 11,073 | 1,673 |
+| cold over warm: p50, p99 | 1, 83,000 | 1.04, 2,100,000 | 1, 24 | 1, 2,000 |
+| moved more than twice, ten times | 2.1%, 1.8% | 24%, 24% | 3.8%, 2.1% | 16%, 14% |
 | the most: warm to cold | 0 to 14.0 million | the same | 0 to 624,000 | the same |
-| charged: the same warm and cold | all | all | all but 8 | all but 6 |
-| charged over cold: p50, p99, most | 1, 1.02, 145 | 1, 4.2, 45 | 1, 2.9, 220 | 1, 7.9, 28 |
+| charged: the same warm and cold | all | all | all but 6 | all but 4 |
+| charged over cold: p50, p99, most | 1, 1.02, 145 | 1, 4.2, 45 | 1, 7.8, 34 | 1, 7.9, 28 |
 
-- **Today's caps do not suffer from it**: steps and endings agree in all 3.27 million questions, in all four runs.
+- **Today's caps do not suffer from it**: steps and endings agree in all 1.04 million questions, in all four runs. `sweep`'s two columns were first given over the wrong questions, 39,094 of them, some held by another; these are the right ones (`raw/history-fixed.txt`).
 - **The twenty heaviest that read a certification memo**: in `geom-brep` all are `ssi/certify.rs:1339` `subdivide`, 0 or 7 operations at the least when warm and 14 to 15 million cold. In `sweep` all are whole embedding questions, and none moves by more than 1.7%. **A cap crossed by history alone**, each cap at today's size times its search's median count a step: 32 questions of `curve_pair/walk.rs:1666` in `geom-brep`, none in `sweep`; none when charged.
-- **The 8 that still move**, all in `sweep`, move by at most 0.09%, and always count less when warm. I did not trace them. A reading held somewhere that my charge does not cover would look like this.
+- **The 6 that still move**, all in `sweep`, move by at most 0.09%. They come from a table that the process keeps (`REPORT-2.md`, point 2).
 - **What the charge costs in time**: nothing that I could resolve. On five memo-heavy tests, run in turn with and without it, the least times differ by −0.9 to +0.5% and the runs of one kind by more. In a loop of the same shape, a hit's charge takes 2.5 ns, and measuring a miss 9 ns, which both kinds of run paid. In space it is 64 bytes an entry as built, or 8 for one weighted number.
-- **What it costs in meaning**: a question that reads one entry often is charged for it each time. In `sweep` the charged counts sum to 2.2 times the cold ones (1.01 in `geom-brep`). The heaviest body, `a_lofted_kiss_cut_across_…`, counts 29.9 billion against 1.06 billion cold, so its count no longer stands for its time. **Not covered**: allocations were not charged, nor the gcds that symbolic arithmetic keeps by thread. Many of these tests ask one thing twice on purpose, `geom-brep`'s most of all, so a document's own history may move counts less.
+- **What it costs in meaning**: a question that reads one entry often is charged for it each time. In `sweep` the charged counts sum to 2.5 times the cold ones (1.01 in `geom-brep`). The heaviest body, `a_lofted_kiss_cut_across_…`, counts 29.9 billion against 1.06 billion cold, so its count no longer stands for its time. **Not covered**: allocations were not charged, nor the gcds that symbolic arithmetic keeps by thread. Many of these tests ask one thing twice on purpose, `geom-brep`'s most of all, so a document's own history may move counts less.
 
 ## 3. Every cap
 

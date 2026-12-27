@@ -1,0 +1,40 @@
+
+== tour: 163170 operations, 4.004e+10 (4.057e+10); first readings 41.2% (40.8%), refining 39.1% (38.6%), other questions 15.1%, under no question 4.5% (5.5%)
+  an operation p10 p50 p90 p99 most: 0 72 466 5.39e+04 1.34e+10 (0 72 466 5.4e+04 1.34e+10); questions in it 0 0 0 88 2.51e+05
+  of 1e+06 and more: 181, 98.9% of the work; the dearest question's share p10 p50 p90 p99 most 0.0522 0.692 0.996 1 1; it is over half in 54%; questions in it 10 54 93 2.09e+05 2.51e+05
+  of 1e+08 and more: 41, 92.2% of the work; the dearest question's share p10 p50 p90 p99 most 0.213 0.983 1 1 1; it is over half in 78%; questions in it 2 54 7.25e+04 2.51e+05 2.51e+05
+  mass_properties                            n    199 work  44.4% p50 p90 most 851 4.33e+04 1.34e+10; reading 18% refining 82%; most questions 2
+  finish                                     n    332 work  17.4% p50 p90 most 7.7e+04 2.82e+07 2.36e+09; reading 96% refining 0%; most questions 72,491
+  nary_placed                                n     22 work   9.9% p50 p90 most 1.89e+05 3.12e+07 2.63e+09; reading 20% refining 0%; most questions 45,527
+  union                                      n     26 work   9.4% p50 p90 most 8.98e+04 4.84e+08 2.09e+09; reading 10% refining 3%; most questions 251,165
+  sweep_body                                 n      8 work   7.4% p50 p90 most 4.04e+07 9.66e+08 2.43e+09; reading 98% refining 0%; most questions 54
+  loft_body                                  n     22 work   3.3% p50 p90 most 6.18e+07 1.34e+08 1.37e+08; reading 98% refining 0%; most questions 54
+  measure                                    n     83 work   2.3% p50 p90 most 293 2.9e+04 4.07e+08; reading 0% refining 100%; most questions 1
+  subtract                                   n     47 work   1.6% p50 p90 most 5.52e+04 2.88e+05 6.56e+08; reading 23% refining 0%; most questions 198,309
+  validate_geometric                         n     31 work   1.1% p50 p90 most 1.46e+05 1.31e+07 2.03e+08; reading 72% refining 1%; most questions 72,491
+  split                                      n     11 work   0.8% p50 p90 most 2.94e+04 4.83e+05 3.38e+08; reading 99% refining 0%; most questions 134
+  boolean_placed                             n   6659 work   0.7% p50 p90 most 5.11e+04 5.43e+04 2.86e+05; reading 0% refining 12%; most questions 226
+  classify_shells_of                         n     12 work   0.5% p50 p90 most 1.22e+03 1.53e+04 2.19e+08; reading 100% refining 0%; most questions 3,919
+  loft_profiles                              n      1 work   0.3% p50 p90 most 1.03e+08 1.03e+08 1.03e+08; reading 97% refining 0%; most questions 18
+  validate_geometric_certificate             n      1 work   0.2% p50 p90 most 9.98e+07 9.98e+07 9.98e+07; reading 100% refining 0%; most questions 18
+  dearest: work (by list), first reading, refining, questions, the dearest question and its share
+    1.34e+10 (1.34e+10) read 18% refine 82% n 2 volume.refine 82% | mass_properties  | scene:projectbox
+    3.52e+09 (3.53e+09) read 2% refine 98% n 2 volume.refine 98% | mass_properties  | scene:budfillet
+    2.63e+09 (2.76e+09) read 23% refine 0% n 45,527 volume.reading 8% | nary_placed  | scene:teapot
+    2.43e+09 (2.43e+09) read 97% refine 0% n 10 volume.reading 97% | sweep_body  | scene:projectbox
+    2.36e+09 (2.42e+09) read 100% refine 0% n 10 volume.reading 100% | finish  | scene:projectbox
+    2.09e+09 (2.09e+09) read 2% refine 5% n 26,256 bisect@ssi/exhaust.rs:920 17% | union  | scene:budfillet
+    1.3e+09 (1.3e+09) read 15% refine 0% n 8,059 volume.reading 15% | nary_placed  | scene:teapot
+    6.97e+08 (6.98e+08) read 22% refine 0% n 251,165 volume.reading 22% | union  | scene:klein
+    6.63e+08 (6.98e+08) read 23% refine 0% n 251,165 volume.reading 23% | union  | scene:tiltedcut
+    6.56e+08 (6.9e+08) read 24% refine 0% n 198,309 volume.reading 12% | subtract  | scene:tiltedcut
+    4.07e+08 (4.07e+08) read 0% refine 100% n 1 volume.refine 100% | measure  | scene:budfillet
+    3.41e+08 (3.41e+08) read 98% refine 0% n 10 volume.reading 98% | sweep_body  | scene:projectbox
+    3.38e+08 (3.4e+08) read 99% refine 0% n 14 volume.reading 99% | split  | scene:projectbox
+    3.38e+08 (3.39e+08) read 99% refine 0% n 10 volume.reading 99% | finish  | scene:projectbox
+    3.38e+08 (3.39e+08) read 99% refine 0% n 10 volume.reading 99% | finish  | scene:projectbox
+    3.38e+08 (3.39e+08) read 99% refine 0% n 10 volume.reading 99% | finish  | scene:impeller6
+    3.38e+08 (3.39e+08) read 99% refine 0% n 10 volume.reading 99% | finish  | scene:impeller6
+    3.35e+08 (3.35e+08) read 100% refine 0% n 2 volume.reading 100% | mass_properties  | scene:projectbox
+    3.32e+08 (3.32e+08) read 99% refine 0% n 10 volume.reading 99% | finish  | scene:impeller6
+    3.31e+08 (3.32e+08) read 99% refine 0% n 10 volume.reading 99% | finish  | scene:impeller6
