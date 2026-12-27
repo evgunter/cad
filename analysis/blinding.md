@@ -25,3 +25,5 @@ Dispatched 04:55Z to both, each shown the other's first report: `probe/briefs/de
 **Round 2, B in** (05:01Z 2026-12-27): `B-2.md` as delivered; the harness reported 319,988 tokens and 942 s for the round. A is still out.
 
 **Round 2, A in** (05:03Z 2026-12-27): `A-2.md` as delivered. Neither had seen the other's round 2.
+
+**Agreed after round 2.** `[ev]` PR 11819 opened 05:08Z 2026-12-27; harness tokens for round 2: A 214,016, B 319,988. The decision and the steps: `probe/briefs/design/what-a-point-holds-decision.md` on `boxfinish/briefs`. The mapping goes into the row once Ev has answered.
