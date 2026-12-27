@@ -39,6 +39,12 @@ fn hyp(a: P2, b: P2) -> f64 {
 /// corners with the turn of the side that leaves each
 fn edges(c: &[(P2, f64)]) -> Vec<E> {
     let n = c.len();
+    // One corner is a whole circle: its middle and its radius.
+    if n == 1 {
+        let ((o, t), tau) = (c[0], core::f64::consts::TAU);
+        let a = [o[0] + t.abs(), o[1]];
+        return vec![E::A(o, t.abs(), 0.0, tau * t.signum(), a, a)];
+    }
     (0..n)
         .map(|k| {
             let ((a, t), (b, _)) = (c[k], c[(k + 1) % n]);
@@ -74,6 +80,7 @@ fn inside(s: &Shape, x: P2) -> bool {
                     c += 1;
                 }
             }
+            E::A(o, r, _, turn, ..) if turn.abs() > 6.28 => c += usize::from(hyp(x, o) < r),
             E::A(o, r, from, turn, a, b) => {
                 // the chord's crossing, and whether x is between chord and arc
                 if (a[1] > x[1]) != (b[1] > x[1])
@@ -132,10 +139,10 @@ fn at(e: &E, t: f64) -> (P2, P2) {
     }
 }
 
-fn drawn<T: ScalarLanes>(s: &Shape) -> Outline<T> {
+fn drawn<T: ScalarLanes>(s: &Shape) -> Region<T> {
     let c = T::from_f64;
     let p = |x: P2| Point2::new(c(x[0]), c(x[1]));
-    Outline::new(
+    Region::new(
         s.iter()
             .map(|l| {
                 l.iter()
@@ -143,11 +150,11 @@ fn drawn<T: ScalarLanes>(s: &Shape) -> Outline<T> {
                         E::L(a, b) => Drawn { pieces: vec![Side::Straight([p(a), p(b)])], hollow: false },
                         E::A(o, r, from, turn, ..) => {
                             let w = |k: u32| {
-                                let g = from + turn * f64::from(k) / 5.0;
+                                let g = from + turn * f64::from(k) / 4.0;
                                 Vec2::new(c(g).cos(), c(g).sin())
                             };
                             Drawn {
-                                pieces: (0..5)
+                                pieces: (0..4)
                                     .map(|k| {
                                         let o2 = if turn > 0.0 { [w(k), w(k + 1)] } else { [w(k + 1), w(k)] };
                                         Side::round(p(o), (c(r), c(r)), o2)
@@ -163,19 +170,32 @@ fn drawn<T: ScalarLanes>(s: &Shape) -> Outline<T> {
     )
 }
 
-/// `covered`, with the boxes it ends with.
-fn boxes(a: &Outline<f64>, b: &Outline<f64>, cap: f64, out: f64) -> Option<(f64, Vec<Boxed<f64>>)> {
-    let said = covered(a, b, (cap, out))?;
-    let mut read = Reading { a, b: b.boxed(out), cap, out, clear: out * 0.125, left: usize::MAX };
-    for at in &a.sides {
-        read.box_in(&at.side, &b.all(), HALVINGS)?;
+/// `covered` by the sides of the second, with the boxes it ends with.
+fn boxes(a: &Region<f64>, b: &Region<f64>, cap: f64, out: f64) -> Option<(f64, Vec<Boxed<f64>>)> {
+    let pair = Pair::new(a, b, cap)?;
+    let said = pair.covered(1, out)?;
+    let mut slots = vec![None; b.edges.len()];
+    let boxes: Vec<_> = pair.near[1].iter().map(|&k| Boxed::least(b, k, out)).collect();
+    for (slot, at) in boxes.iter().enumerate() {
+        slots[at.at] = Some(slot);
     }
-    Some((said, read.b.sides))
+    let work = Work(Cell::new(usize::MAX));
+    let mut read = Reading { a, b, boxes, slots, cap, out, clear: out * 0.125, work: &work };
+    for &k in &pair.near[0] {
+        let side = &a.edges[k].side;
+        let near = b.reached(&side.extent(), cap, &work)?;
+        read.box_in(side, &near, side.halvings(out * 0.125)?)?;
+    }
+    Some((said, read.boxes))
+}
+
+fn said_of<T: ScalarLanes>(a: &Region<T>, b: &Region<T>, cap: T, out: T) -> Option<T> {
+    Pair::new(a, b, cap)?.covered(1, out)
 }
 
 /// Whether x is in the box, own reading; `slack` wider.
 fn in_box(b: &Boxed<f64>, x: P2, out: f64, slack: f64) -> bool {
-    match b.side {
+    match b.edge.side {
         Side::Straight([p, q]) => {
             let (p, q) = ([p.x, p.y], [q.x, q.y]);
             let l = hyp(p, q);
@@ -187,7 +207,7 @@ fn in_box(b: &Boxed<f64>, x: P2, out: f64, slack: f64) -> bool {
         Side::Round { centre, radii, out: w, .. } => {
             let v = [x[0] - centre.x, x[1] - centre.y];
             let r = v[0].hypot(v[1]);
-            let (lo, hi) = if b.hollow { (radii.0 - out, radii.1 + b.deep) } else { (radii.0 - b.deep, radii.1 + out) };
+            let (lo, hi) = if b.edge.hollow { (radii.0 - out, radii.1 + b.deep) } else { (radii.0 - b.deep, radii.1 + out) };
             let s0 = w[0].x * v[1] - w[0].y * v[0];
             let s1 = v[0] * w[1].y - v[1] * w[1].x;
             r > lo - slack && r < hi + slack && s0 > -b.past[0] - slack && s1 > -b.past[1] - slack
@@ -313,6 +333,81 @@ fn base(rng: &mut R, cap: f64) -> (&'static str, Vec<(P2, f64)>, bool) {
     }
 }
 
+/// Loops of a few caps, next to one another, each off its fellow by a bit.
+fn tiny(rng: &mut R, cap: f64) -> (&'static str, Shape, Shape) {
+    let kind = rng.k(4);
+    let many = 1 + rng.k(4);
+    let far = cap * [0.0, 1e-4, 1e-3, 0.01, 0.05, 0.2, 0.6][rng.k(7)];
+    let wide = cap * 12.0 * many as f64;
+    let mut a = vec![edges(&rect(-wide, wide, -wide, wide))];
+    let mut b = a.clone();
+    // A post in its hole, the hole over the post, or one post on another.
+    let how = rng.k(4);
+    let hollow = how < 2;
+    if !hollow {
+        b.clear();
+    }
+    if how == 3 {
+        a.clear();
+    }
+    let pitch = cap * [4.0, 6.0, 9.0][rng.k(3)];
+    for k in 0..many {
+        let at = [pitch * (k % 2) as f64 + rng.r(-0.1, 0.1) * cap, pitch * (k / 2) as f64];
+        let r = cap * rng.r(0.3, 0.45 * pitch / cap);
+        let c: Vec<(P2, f64)> = match if kind == 3 { rng.k(3) } else { kind } {
+            0 => vec![([0.0, 0.0], r)],
+            1 => {
+                let n = 3 + rng.k(20);
+                let round = 6.283 / n as f64;
+                let t = [0.0, 0.1, -0.1, round, 1.01 * round, 1.1 * round, 0.9 * round][rng.k(7)];
+                (0..n).map(|k| { let g = core::f64::consts::TAU * k as f64 / n as f64; ([r * g.cos(), r * g.sin()], t) }).collect()
+            }
+            _ => {
+                let n = 3 + rng.k(8);
+                (0..n).map(|k| { let g = core::f64::consts::TAU * k as f64 / n as f64; let r = r * rng.r(0.5, 1.0); ([r * g.cos(), r * g.sin()], [0.0, 0.3, -0.3][rng.k(3)]) }).collect()
+            }
+        };
+        let g = rng.r(0.0, 6.3);
+        let c = moved(&c, at, g, 1.0);
+        let mut d = moved(&c, [rng.r(-far, far), rng.r(-far, far)], 0.0, 1.0);
+        if c.len() == 1 {
+            d[0].1 += rng.r(-far, far);
+        } else {
+            for x in &mut d {
+                x.0 = [x.0[0] + rng.r(-far, far), x.0[1] + rng.r(-far, far)];
+            }
+        }
+        // A post in its hole, or a hole over a hole that has a post in it.
+        if hollow {
+            b.push(edges(&rev(&c)));
+            if k == 0 {
+                a.clear();
+            }
+            a.push(edges(&d));
+        } else {
+            b.push(edges(&c));
+            a.push(edges(&if how == 3 { d } else { rev(&d) }));
+        }
+    }
+    (["tiny circles", "tiny gons", "tiny drawn", "tiny mixed"][kind], a, b)
+}
+
+/// The most of a disc of this radius that is in boxes, over `πρ`.
+fn share(all: &[Boxed<f64>], x: P2, r: f64, out: f64) -> f64 {
+    const N: i32 = 48;
+    let h = r / f64::from(N);
+    let mut n = 0u32;
+    for i in -N..N {
+        for j in -N..N {
+            let d = [(f64::from(i) + 0.5) * h, (f64::from(j) + 0.5) * h];
+            if d[0].hypot(d[1]) < r && all.iter().any(|k| in_box(k, [x[0] + d[0], x[1] + d[1]], out, 0.0)) {
+                n += 1;
+            }
+        }
+    }
+    f64::from(n) * h * h / (core::f64::consts::PI * r)
+}
+
 /// Straight sides cut in pieces by corners on them.
 fn cut(c: &[(P2, f64)], rng: &mut R, cap: f64) -> Vec<(P2, f64)> {
     let n = c.len();
@@ -338,8 +433,10 @@ fn cut(c: &[(P2, f64)], rng: &mut R, cap: f64) -> Vec<(P2, f64)> {
 
 fn moved(c: &[(P2, f64)], by: P2, turn: f64, scale: f64) -> Vec<(P2, f64)> {
     let (s, k) = turn.sin_cos();
+    let one = if c.len() == 1 { scale } else { 1.0 };
     c.iter()
-        .map(|&([x, y], t)| ([scale * (x * k - y * s) + by[0], scale * (x * s + y * k) + by[1]], t))
+        .map(|&([x, y], t)| (x, y, t * one))
+        .map(|(x, y, t)| ([scale * (x * k - y * s) + by[0], scale * (x * s + y * k) + by[1]], t))
         .collect()
 }
 
@@ -350,6 +447,7 @@ fn review_fuzz() {
     let many = var("RV_N", 3000.0) as usize;
     let mut tally = std::collections::BTreeMap::<String, [usize; 2]>::new();
     let (mut bad, mut nearest, mut disagree, mut touched) = (0usize, 0.0f64, [0usize; 2], 0usize);
+    let mut charged = (0.0f64, String::new());
     for case in 0..many {
         let mut rng = R(0x9E37_79B9_7F4A_7C15u64.wrapping_mul(seed * 1_000_003 + case as u64 + 1) | 1);
         for _ in 0..5 {
@@ -404,10 +502,14 @@ fn review_fuzz() {
             2 => b = vec![edges(&c)],
             _ => {}
         }
+        let mut name = name;
+        if rng.u() < var("RV_TINY", 0.4) {
+            (name, a, b) = tiny(&mut rng, cap);
+        }
         if rng.k(2) == 0 {
             core::mem::swap(&mut a, &mut b);
         }
-        let w = drawn::<f64>(&b).weight();
+        let w = 4.0;
         let out = [cap * 3.0 / 16.0 / w, cap / 100.0 / w, cap / 1000.0 / w, cap * 0.1][rng.k(4)];
         let (oa, ob) = (drawn::<f64>(&a), drawn::<f64>(&b));
         let got = boxes(&oa, &ob, cap, out);
@@ -415,7 +517,7 @@ fn review_fuzz() {
         e[0] += 1;
         if case % 8 == 0 {
             let i = Interval::from_f64;
-            let wide = covered(&drawn::<Interval>(&a), &drawn(&b), (i(cap), i(out)));
+            let wide = said_of(&drawn::<Interval>(&a), &drawn(&b), i(cap), i(out));
             if wide.is_some() != got.is_some() {
                 disagree[usize::from(wide.is_some())] += 1;
             }
@@ -456,6 +558,19 @@ fn review_fuzz() {
                 }
             }
         }
+        // Whatever disc of up to the cap is charged for what it has in boxes.
+        for _ in 0..6 {
+            let k = &all[rng.k(all.len())];
+            let m = k.edge.side.middle().unwrap();
+            let [p, q] = k.edge.side.ends();
+            let m = [[m.x, m.y], [p.x, p.y], [q.x, q.y]][rng.k(3)];
+            let r = cap * [1.0, 1.0, 0.7, 0.3][rng.k(4)];
+            let x = [m[0] + rng.r(-1.5, 1.5) * cap, m[1] + rng.r(-1.5, 1.5) * cap];
+            let has = share(&all, x, r, out) / said;
+            if has > charged.0 {
+                charged = (has, format!("case {case} {name} at {x:?} r {:.2} out {:.3} said {:.3} cap", r / cap, out / cap, said / cap));
+            }
+        }
         // climb
         nearest = nearest.max(worst / said);
         if worst > said {
@@ -463,6 +578,7 @@ fn review_fuzz() {
             println!("DISC case {case} {name} {worst:e} > {said:e} cap {cap:e} out {out:e}");
         }
     }
+    println!("most of a disc over its charge {} by {}", charged.0, charged.1);
     println!("cases {many} bad {bad}; nearest disc/said {nearest}; shared points {touched}; f64 only {} interval only {}", disagree[0], disagree[1]);
     for (k, v) in tally {
         println!("  {k}: {} of {} read", v[1], v[0]);
@@ -470,82 +586,146 @@ fn review_fuzz() {
     assert_eq!(bad, 0);
 }
 
-/// How many pieces one reading takes, per side, at each width tried.
+/// Inside or outside, down the tree, at points level with corners, on the
+/// lines of sides, by tangent arcs and near the edge.
 #[test]
-fn review_cost() {
-    let mut rng = R(77);
-    let l = [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.0], [0.0, 0.0], [0.0, 0.6], [-0.6, 0.6]];
-    let cap = 1e-9;
-    let gear = |n: usize| {
-        let c: Vec<P2> = (0..n)
-            .map(|k| {
-                let g = core::f64::consts::TAU * (k as f64 + 0.13) / n as f64;
-                let r = if k % 4 < 2 { 0.7 } else { 0.55 };
-                [r * g.cos(), r * g.sin()]
-            })
-            .collect();
-        poly(&c)
-    };
-    for (name, c) in [("L", poly(&l)), ("round L", round(&l, 0.1, &mut rng, 1.0)), ("gear 48", gear(48)), ("gear 200", gear(200))] {
-        for d in [0.0, 0.05, 0.3, 0.9, 3.0] {
-            let a = vec![edges(&moved(&c, [d * cap * 0.8, d * cap * 0.6], 0.0, 1.0))];
-            let b = vec![edges(&rect(-1.5, 1.5, -1.5, 1.5)), edges(&rev(&c))];
-            for (how, a, b) in [("boss", &a, &b), ("plate", &b, &a)] {
-                let (a, b) = (drawn::<f64>(a), drawn::<f64>(b));
-                let enough = cap / (16.0 * 10.0);
-                let least = enough / (b.weight() * 4.0);
-                for out in [least, 16.0 * least, 256.0 * least, cap * 3.0 / 16.0 / b.weight()] {
-                    let t = std::time::Instant::now();
-                    let all = READ * (a.sides.len() + b.sides.len());
-                    let mut read = Reading { a: &a, b: b.boxed(out), cap, out, clear: out * 0.125, left: all };
-                    let mut go = || {
-                        if !(a.closes(read.clear) && b.closes(read.clear)) {
-                            return Err("does not close");
-                        }
-                        for at in &a.sides {
-                            read.box_in(&at.side, &b.all(), HALVINGS).ok_or("box_in")?;
-                        }
-                        for k in b.all() {
-                            for side in read.b.sides[k].sides(out).ok_or("sides")? {
-                                read.keep_out((k, &side), (&a.all(), &b.all()), HALVINGS).ok_or("keep_out")?;
-                            }
-                        }
-                        Ok(read.reach() / cap)
-                    };
-                    let got = go();
-                    let n = a.sides.len() + b.sides.len();
-                    println!("{name} off {d} by the {how}, out {:.1e} eps: {got:?}, {:.0} pieces a side of {n}, reach so far {:.2} eps, {:.3} s", out / cap, (all - read.left) as f64 / n as f64, read.reach() / cap, t.elapsed().as_secs_f64());
+fn review_holds() {
+    let var = |n: &str, d: f64| std::env::var(n).ok().and_then(|x| x.parse().ok()).unwrap_or(d);
+    let (seed, many) = (var("RV_SEED", 1.0) as u64, var("RV_N", 3000.0) as usize);
+    let (mut asked, mut none, mut bad) = (0usize, [0usize; 2], 0usize);
+    for case in 0..many {
+        let mut rng = R(0x9E37_79B9_7F4A_7C15u64.wrapping_mul(seed * 1_000_003 + case as u64 + 1) | 1);
+        for _ in 0..5 {
+            rng.n();
+        }
+        let cap = [0.03, 1e-3, 1e-6][rng.k(3)];
+        let shape: Shape = if rng.k(4) == 0 {
+            tiny(&mut rng, cap).2
+        } else {
+            let (_, mut c, sharp) = base(&mut rng, cap);
+            if sharp && rng.k(2) == 0 && c.iter().all(|x| x.1 == 0.0) {
+                let p: Vec<P2> = c.iter().map(|x| x.0).collect();
+                c = round(&p, [cap, 0.05, 0.15][rng.k(3)], &mut rng, 1.0);
+            }
+            if rng.k(3) == 0 {
+                c = moved(&c, [0.0; 2], rng.r(0.0, 6.0), 1.0);
+            }
+            if rng.k(2) == 0 { vec![edges(&c)] } else { vec![edges(&rect(-1.5, 1.5, -1.5, 1.5)), edges(&rev(&c))] }
+        };
+        let region = drawn::<f64>(&shape);
+        let wide = drawn::<Interval>(&shape);
+        let work = Work(Cell::new(usize::MAX));
+        let es: Vec<&E> = shape.iter().flatten().collect();
+        // Every node's extent too.
+        for _ in 0..60 {
+            let e = es[rng.k(es.len())];
+            let (p, n) = at(e, [0.0, 1.0, 0.25, 0.5, 0.75, rng.u()][rng.k(6)]);
+            let d = [1e-9, 1e-5, 1e-3, 0.1, 1.0][rng.k(5)] * if rng.k(2) == 0 { 1.0 } else { -1.0 };
+            let x = match rng.k(6) {
+                0 => [p[0] + d, p[1]],
+                1 => [p[0], p[1] + d],
+                2 => [p[0] + d * n[0], p[1] + d * n[1]],
+                3 => [p[0] + d * n[1], p[1] - d * n[0]],
+                4 => {
+                    let node = &region.nodes[rng.k(region.nodes.len())].extent;
+                    let pick = |r: (f64, f64), k: usize| if k == 0 { r.0 } else { r.1 };
+                    [pick(node[0], rng.k(2)) + d * (rng.k(2) as f64), pick(node[1], rng.k(2)) + d * (rng.k(2) as f64)]
+                }
+                _ => {
+                    let q = at(es[rng.k(es.len())], 0.0).0;
+                    [p[0], q[1]]
+                }
+            };
+            if dist(&shape, x) < 1e-11 {
+                continue;
+            }
+            asked += 1;
+            let truly = inside(&shape, x);
+            let i = Interval::from_f64;
+            let said = [
+                region.holds(Point2::new(x[0], x[1]), &work),
+                wide.holds(Point2::new(i(x[0]), i(x[1])), &work),
+            ];
+            for (k, said) in said.into_iter().enumerate() {
+                match said {
+                    None => none[k] += 1,
+                    Some(said) if said != truly => {
+                        bad += 1;
+                        println!("HOLDS case {case} lane {k} at {x:?}: {said}, off the edge by {:e}", dist(&shape, x));
+                    }
+                    _ => {}
                 }
             }
         }
     }
+    println!("holds: {asked} asked, not told {none:?}, bad {bad}");
+    assert_eq!(bad, 0);
 }
 
-/// How often the shapes of the PR's own rows that have arcs are read when they
-/// are moved by as much as those rows move them, and how far off they are read.
+/// The weight of an arc held to the longest arcs that a disc of up to the cap
+/// takes from the ring of a box, by a scan of where its middle is.
 #[test]
-fn review_arcs_off() {
-    let mut rng = R(1234);
-    let q = core::f64::consts::FRAC_PI_2;
-    let l = [[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0], [1.0, 2.0], [0.0, 2.0]];
-    let ring = |n: usize, r: f64, t: f64| -> Vec<(P2, f64)> {
-        (0..n).map(|k| { let g = core::f64::consts::TAU * k as f64 / n as f64; ([r * g.cos(), r * g.sin()], t) }).collect()
-    };
-    let bays = vec![([-0.6, -1.0], 0.0), ([0.6, -1.0], -q), ([1.0, -0.6], 0.0), ([1.0, 0.6], -q), ([0.6, 1.0], 0.0), ([-0.6, 1.0], -q), ([-1.0, 0.6], 0.0), ([-1.0, -0.6], -q)];
-    let (cap, out) = (0.1, 1e-4);
-    for (name, c) in [("an L", poly(&l)), ("a rounded L", round(&l, 0.3, &mut rng, 1.0)), ("bays", bays), ("a star", ring(4, 1.5, -1.0)), ("a clover", ring(4, 1.0, 2.5))] {
-        let mut row = String::new();
-        for (lo, hi) in [(0.01, 0.09), (1e-3, 1e-3), (1e-4, 1e-4), (3e-5, 3e-5)] {
-            let mut read = 0;
-            for _ in 0..50 {
-                let (d, g) = (rng.r(lo, hi), rng.r(0.0, 6.28));
-                let a = vec![edges(&moved(&c, [d * g.cos(), d * g.sin()], 0.0, 1.0))];
-                let b = vec![edges(&rect(-4.0, 4.0, -4.0, 4.0)), edges(&rev(&c))];
-                read += usize::from(covered(&drawn::<f64>(&a), &drawn(&b), (cap, out)).is_some());
-                read += usize::from(covered(&drawn::<f64>(&b), &drawn(&a), (cap, out)).is_some());
+fn review_weight() {
+    let pi = core::f64::consts::PI;
+    let mut worst = [(0.0f64, String::new()), (0.0, String::new())];
+    for hollow in [false, true] {
+        for i in 0..60 {
+            let big = 0.2 + 0.05 * f64::from(i); // the arc's radius over the cap
+            for out in [1e-3, 0.05, 0.1875, 0.49] {
+                for deep in [out, 0.2, 0.5, 0.9, 0.99, 1.0, 1.0 + 0.5 * out, 1.0 + out] {
+                    let at = Edge { side: Side::round(Point2::new(0.0, 0.0), (big, big), [Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0)]), hollow, whole: 0 };
+                    let boxed = Boxed { at: 0, edge: at, deep, past: [out; 2] };
+                    if deep > boxed.room(1.0) + out {
+                        continue;
+                    }
+                    let (lo, hi) = if hollow { (big - out, big + deep) } else { (big - deep, big + out) };
+                    let lo = lo.max(0.0);
+                    let said = boxed.takes(out, 1.0);
+                    for r in [1.0, 0.8, 0.5, 0.2] {
+                        for k in 0..80 {
+                            let c = 0.05 * f64::from(k); // the disc's middle, this far out
+                            // Each radius of the ring by the angle it is in the disc.
+                            let n = 400;
+                            let area: f64 = (0..n)
+                                .map(|j| {
+                                    let h = (hi - lo) / f64::from(n);
+                                    let s = lo + (f64::from(j) + 0.5) * h;
+                                    let cos = (s * s + c * c - r * r) / (2.0 * s * c.max(1e-12));
+                                    2.0 * cos.clamp(-1.0, 1.0).acos() * s * h
+                                })
+                                .sum();
+                            let has = area / (pi * r) / said;
+                            let slot = &mut worst[usize::from(hollow)];
+                            if has > slot.0 {
+                                *slot = (has, format!("R {big:.2} out {out} deep {deep} rho {r} at {c:.2} said {said:.3}"));
+                            }
+                        }
+                    }
+                }
             }
-            row += &format!("; off by {lo} to {hi}: {read} of 100");
         }
-        println!("{name}{row}");
+    }
+    println!("weight: the most over the charge, convex {:?}, hollow {:?}", worst[0], worst[1]);
+    assert!(worst[0].0 <= 1.0 + 1e-6 && worst[1].0 <= 1.0 + 1e-6);
+}
+
+/// What a box is, where its arc is short or its own sides turn far.
+#[test]
+fn review_box_shape() {
+    let way = |g: f64| Vec2::new(g.cos(), g.sin());
+    let o = Point2::new(0.0, 0.0);
+    let edge = |g: f64, r: f64, hollow| Edge { side: Side::round(o, (r, r), [way(-g / 2.0), way(g / 2.0)]), hollow, whole: 0 };
+    // A short arc's box: a point at the far side of its circle.
+    for g in [0.05, 0.1, 0.2, 0.4] {
+        let k = Boxed { at: 0, edge: edge(g, 1.2, false), deep: 0.2, past: [0.15; 2] };
+        let x = Point2::new(-1.2, 0.0);
+        println!("arc of {g}: holds the far side {}, in the box by its sides {}", k.holds(&Side::Straight([x, x]), (0.1, 0.0125)), in_box(&k, [-1.2, 0.0], 0.1, 0.0));
+    }
+    // A quarter turn, run on by more and more of its least radius.
+    for past in [0.3, 0.45, 0.5, 0.55, 0.7] {
+        let r = 1.0;
+        let k = Boxed { at: 0, edge: edge(core::f64::consts::FRAC_PI_2, r, true), deep: 0.2, past: [past * 0.9; 2] };
+        let low = k.sides(0.1).unwrap()[0];
+        println!("run on by {past} of the least radius: the low side's middle is {:?}, its extent {:?}", low.middle(), low.extent());
     }
 }

@@ -442,7 +442,7 @@ pub fn but_check_12<T: topo::AtRestPolicy>(
 }
 
 /// Every edge of `body` re-certified as `graft_solid`'s re-certifying
-/// graft does (`combine.rs`'s `Bridge::Recertify` arm, the boolean
+/// graft does (`graft.rs`'s `Bridge::Recertify` arm, the boolean
 /// finish: the description with its image verbatim, carrier and
 /// interval verbatim, endpoints from `he_plus`, surfaces from the body
 /// itself, the scalar's NURBS lane), and the refusals. A `Scaffold`

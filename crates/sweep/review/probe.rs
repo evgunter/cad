@@ -284,7 +284,7 @@ fn outline(rng: &mut R) -> (&'static str, C) {
     let l = [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.0], [0.0, 0.0], [0.0, 0.6], [-0.6, 0.6]];
     let t = [[-0.6, 0.2], [-0.2, 0.2], [-0.2, -0.6], [0.2, -0.6], [0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [-0.6, 0.6]];
     let u = [[-0.6, -0.5], [0.6, -0.5], [0.6, 0.5], [0.2, 0.5], [0.2, -0.1], [-0.2, -0.1], [-0.2, 0.5], [-0.6, 0.5]];
-    let small = [20.0 * eps(), 60.0 * eps(), 300.0 * eps(), 0.01, 0.05][rng.k(5)];
+    let small = [2.0 * eps(), 5.0 * eps(), 12.0 * eps(), 20.0 * eps(), 60.0 * eps(), 300.0 * eps(), 0.01, 0.05][rng.k(8)];
     let (name, c) = match rng.k(11) {
         0 => ("L", poly(&l)),
         1 => ("T", poly(&t)),
@@ -406,7 +406,7 @@ fn many<T: Lane>() {
             rng.n();
         }
         let (name, c) = outline(&mut rng);
-        let kind = rng.k(8);
+        let kind = rng.k(11);
         let much = [0.0, 0.1, 0.3, 0.6, 0.9, 1.2, 1.5, 2.0, 3.0, 8.0, 15.0, 40.0, 300.0][rng.k(13)] * e;
         let much = if rng.k(8) == 0 { 0.1 } else { much };
         let much = if var("RV_NEAR", 0.0) > 0.0 { rng.r(0.0, 1.5) * e } else { much };
@@ -481,6 +481,33 @@ fn many<T: Lane>() {
                 let tube = less(prism(moved(&c, by, turn, scale), 0.7, 1.0), prism(moved(&inner, by, turn, scale), 0.2, 1.4));
                 let core = prism(inner, -0.6, -0.2);
                 vec![slot, tube, core]
+            }
+            8 | 9 => {
+                what = "two posts over two holes, apart";
+                let h = |c: &C, x: f64| moved(c, [x, 0.0], 0.0, 0.5);
+                let far = 0.9 * e * rng.u();
+                let k = rng.r(0.0, 6.283);
+                let two = moved(&h(&c, 0.5), [far * k.cos(), far * k.sin()], 0.0, 1.0);
+                let one = moved(&h(&c, -0.5), by, 0.0, 1.0);
+                let z = [0.7, 1.2][rng.k(2)];
+                vec![
+                    less(less(prism(square(), 0.0, 0.3), prism(h(&c, -0.5), -0.5, 0.7)), prism(h(&c, 0.5), -0.6, 0.8)),
+                    prism(one, 0.7, 1.0),
+                    prism(two, z, z + 0.3),
+                ]
+            }
+            10 => {
+                what = "small round posts over their holes";
+                let r = [1.5, 2.2, 3.0, 5.0, 11.0, 30.0][rng.k(6)] * e;
+                let disc = |x: f64, r: f64| vec![([x - r, 0.0], 1.0), ([x + r, 0.0], 1.0)];
+                let q = [disc(0.0, r + rng.r(-0.9, 0.9) * e), disc(6.0 * r, r + rng.r(-0.9, 0.9) * e)];
+                let q = q.map(|q| moved(&q, by, 0.0, 1.0));
+                let [q, p] = q;
+                vec![
+                    less(less(prism(square(), 0.0, 0.3), prism(disc(0.0, r), -0.5, 0.7)), prism(disc(6.0 * r, r), -0.6, 0.8)),
+                    prism(q, 0.7, 1.0),
+                    prism(p, 0.7, 1.0),
+                ]
             }
             _ => {
                 what = "post and a pull that leans plainly";

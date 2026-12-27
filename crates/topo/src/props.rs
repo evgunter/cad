@@ -6779,7 +6779,7 @@ fn joined_faces<T: Decide>(
         .collect();
     // Over the faces' indices in stored order: a class is rooted at its
     // least index, so each group's first face is its root.
-    let mut roots = crate::boolean::zip::Roots::new();
+    let mut roots = crate::union_find::Roots::new();
     for (i, (_, loops)) in faces.iter().enumerate() {
         let edges = loops.iter().flat_map(|(edges, hes)| edges.iter().zip(hes));
         for (e, &he) in edges {
@@ -6791,7 +6791,7 @@ fn joined_faces<T: Decide>(
                 .and_then(|m| body.face_of_half_edge(m))
                 .and_then(|mate| index.get(&mate))
             {
-                roots.union(i, j);
+                roots.join(i, j);
             }
         }
     }
