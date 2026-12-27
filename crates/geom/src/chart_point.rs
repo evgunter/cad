@@ -754,8 +754,8 @@ mod tests {
     /// `a/c` likewise.
     #[test]
     fn a_spheroid_reads_its_own_points_and_no_foot() {
+        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds as _, Interval};
         let iv = Interval::from_f64;
         for surface in &spheroids() {
             let boxed = surface.fixture_at(geom_core::lift::Embed);
@@ -1100,8 +1100,8 @@ mod tests {
     /// `±(π − δ)`, never a turn off or across the cut.
     #[test]
     fn a_horns_cusp_and_its_neighbours_read_their_own_side_at_interval() {
+        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds as _, Interval};
         let iv = Interval::from_f64;
         let horn = Surface::Spindle {
             frame: crate::Frame::new(
@@ -1143,7 +1143,7 @@ mod tests {
     /// point); a point a millimetre off each has a foot.
     #[test]
     fn an_enclosure_that_holds_the_zero_direction_has_no_foot() {
-        use geom_core::{Bounds as _, Interval};
+        use geom_core::Interval;
         let iv = Interval::from_f64;
         let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
         let u_ref = axis.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();

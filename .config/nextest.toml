@@ -5155,8 +5155,8 @@ failure-output = "immediate-final"
 # A pin on a ring's axis, assembled, under a union with a block that turns:
 #    2.5 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box
 # The two beside it, a pin that fills an extruded bore and one that slides across a wider one:
-#    TIMEA s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share
-#    TIMEB s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open
+#   23.0 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share
+#   14.7 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open
 # Spans across a closed spline wall's seam, since PR 10909 (hosted, alone, scaled to the median runner, 2026-12-26):
 #    47.3 s  geom-brep curve_face::spline_face::closed_wall_rows::a_crossing_beside_a_seam_between_uneven_knot_spans_is_one_meeting
 #    16.3 s  geom-brep curve_face::spline_face::closed_wall_rows::a_crossing_on_a_closed_walls_seam_is_one_meeting

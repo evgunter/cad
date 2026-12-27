@@ -562,8 +562,9 @@ mod straddle_rows {
     /// more.** Over a box the crossing's distance from the line may be zero
     /// and may not, and the end is a tenth away. Every member reads clear, some
     /// by the distance and some by the end, and leaves nothing, so the box
-    /// leaves nothing. Beside the seam itself a member on the line meets it and
-    /// one off it passes, and the box leaves the distance undecided. The first
+    /// leaves nothing. A ray that passes through the seam at every member is met
+    /// where its crossing stands on the line, and read clear where the
+    /// crossing stands off it: there the box leaves the distance, and that alone. The first
     /// is red where the distance is left whatever the longer reading says, and
     /// the second where it never is.
     #[test]
@@ -578,9 +579,15 @@ mod straddle_rows {
             assert!(matches!(read, Passes::Clear), "past the end, {off:e} off");
             assert_eq!(left, 0, "past the end, {off:e} off");
         }
-        let (read, left) = past_a_seam(0.1, boxed, boxed);
-        assert!(!matches!(read, Passes::Clear), "beside the seam");
-        assert!(left > 0, "beside the seam, a member may pass and one meet");
+        let (seam, crossing) = (0.25, Interval::from_bounds(0.25, 0.2505));
+        let (read, left) = past_a_seam(0.1, Interval::from_f64(seam), crossing);
+        assert!(!matches!(read, Passes::Clear), "through the seam");
+        assert_eq!(left, 1, "through the seam, a member reads clear");
+        for (off, clear) in [(0.0, false), (5e-4, true)] {
+            let (read, left) = past_a_seam(0.1, seam, seam + off);
+            let read = matches!(read, Passes::Clear);
+            assert_eq!((read, left), (clear, 0), "through the seam, {off:e} off");
+        }
     }
 
     /// **A straddle inside the span is unplaced, and past the span it is
