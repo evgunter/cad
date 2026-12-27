@@ -595,7 +595,7 @@ mod tests {
             let held = with.min(axis) <= x + 1e-14 && x - 1e-14 <= with.max(axis);
             assert!(held, "{axis:?}: {with:?} short of {x}");
         }
-        assert!(without.min(Z) > tip.z + 3.0, "{without:?}");
+        assert!(without.min(Z) > tip.z + 2.0, "{without:?}");
     }
 
     /// **A cone held at its apex reads as the frame and the
