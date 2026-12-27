@@ -5652,7 +5652,7 @@ pub enum BooleanError {
     /// edge at the other, or along an edge at each. A null edge is minted at
     /// one vertex, so the two would have to be joined across the face first,
     /// which is not built
-    /// (`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`).
+    /// (`work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md`).
     ///
     /// A limit.
     RunBetweenVertices {

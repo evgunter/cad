@@ -74,9 +74,11 @@ dropped face only where it runs inside an arc of it.
 *Not yet*:
 
 - a crossing that runs from an edge at one vertex to an edge at the other is
-  refused (`RunBetweenVertices`), and an edge's class beside such a face is
-  read by the whole corner (`vtxfac::cone_classes`)
-  ([row](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md));
+  refused, `RunBetweenVertices`
+  ([row](../../../../work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md));
+- an edge's class beside such a face is read by the whole corner
+  (`vtxfac::cone_classes`,
+  [row](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md));
 - the check cuts its sectors at every ray of the link, and reads two of the
   pieces at a time (`rest::crosses`).
 

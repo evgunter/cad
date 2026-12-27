@@ -28,7 +28,7 @@
 //! *Not yet*: a crossing inside an arc whose two ends are at two vertices
 //! belongs to neither, and refuses ([`super::BooleanError::RunBetweenVertices`]):
 //! the null edge there needs the two joined first
-//! (`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`).
+//! (`work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md`).
 
 use std::collections::BTreeMap;
 
