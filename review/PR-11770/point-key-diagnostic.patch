@@ -1,0 +1,17 @@
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index b0b2d5bd1..459641eae 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -10425,7 +10425,11 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
+         .map(|at| at.map(|k| *candidate(&keys, k)))
+         .filter(|&[x, y]| !faces_apart((body, x), (body, y), &[], pad, band))
+         .map(|faces @ [x, y]| {
+-            let shared = !face_vertices(body, x).is_disjoint(&face_vertices(body, y));
++            let points = |f| -> BTreeSet<PointKey> {
++                let on = face_vertices(body, f);
++                on.iter().filter_map(|&v| body.get_vertex(v).map(|v| v.point)).collect()
++            };
++            let shared = !points(x).is_disjoint(&points(y));
+             let recorded = || {
+                 let mut rows = records.rows().iter();
+                 rows.any(|row| cells_on_faces(body, contact_cells(row.record.kind()), faces))

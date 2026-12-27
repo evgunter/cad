@@ -1,0 +1,40 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index b9279a6da..abe66e908 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -1330,7 +1330,7 @@ fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                 let at = |pair: &&UnpartedFaces| {
+                     cells.is_some_and(|cells| crate::census::touches_faces(body, cells, pair.faces))
+                 };
+-                if let Some(pair) = pieces.unparted.iter().find(at) {
++                if let Some(pair) = pieces.unparted.iter().find(at).filter(|_| !(std::env::var("MUT").as_deref() == Ok("cells_unread"))) {
+                     open = Some((finding, pair, true));
+                     break;
+                 }
+@@ -1340,10 +1340,11 @@ fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
+             let Some((finding, pair, at_cells)) = open else {
+                 continue;
+             };
+-            if !at_cells {
++            if !at_cells || std::env::var("MUT").as_deref() == Ok("cells_ignored") {
+                 let records = [&inputs.records_a, &inputs.records_b][operand.index()];
+                 let pairs = super::solid_pairs::SolidPairs::<T>::of(body, records, strategy, tol)?;
+-                if pairs.a_union_reads_apart(pieces.solids)? {
++                if std::env::var("MUT").as_deref() == Ok("q3_always") { continue; }
++                if std::env::var("MUT").as_deref() == Ok("q3_never") {} else if pairs.a_union_reads_apart(pieces.solids)? {
+                     continue;
+                 }
+             }
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index b0b2d5bd1..510ff2eac 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -10432,7 +10432,7 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
+             };
+             Unparted {
+                 faces,
+-                stated: shared || recorded(),
++                stated: if std::env::var("MUT").as_deref() == Ok("stated_never") { false } else if std::env::var("MUT").as_deref() == Ok("stated_always") { true } else if std::env::var("MUT").as_deref() == Ok("no_vertex") { recorded() } else if std::env::var("MUT").as_deref() == Ok("no_record") { shared } else { shared || recorded() },
+             }
+         })
+         .collect()

@@ -1,0 +1,396 @@
+diff --git a/crates/sweep/examples/joinprobe.rs b/crates/sweep/examples/joinprobe.rs
+new file mode 100644
+index 0000000..56f2b3a
+--- /dev/null
++++ b/crates/sweep/examples/joinprobe.rs
+@@ -0,0 +1,390 @@
++//! Review probe of PR 11770: assemblies of two pieces at a known clearance,
++//! joined by a bar or cut together, in every order.
++//! `joinprobe <group> <shard> <shards> [seed count]`
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic, clippy::expect_used)]
++use geom_core::test_support::rigid;
++use geom_core::{Affine3, Point2, Point3, RigidMotion, Tol, Vec3};
++use std::time::Instant;
++use sweep::test_support::*;
++use topo::{Assembled, AtRestBody, Body, BooleanOp, BooleanResult, Built, SweepStrategy};
++type B = Body<f64>;
++fn tol() -> Tol { Tol::witness() }
++fn fin(b: B) -> AtRestBody<f64> { topo::finish(Built::of(b), tol()).unwrap() }
++fn asm(s: &[B]) -> (AtRestBody<f64>, String) {
++    let mut all = s[0].clone();
++    for x in &s[1..] { topo::graft_disjoint_all_keyed(&mut all, x).unwrap(); }
++    let c = topo::finish_assembled(Assembled::of_solids(all), tol()).unwrap();
++    let f = topo::validate_pseudomanifold(&c.body, c.body.records(), tol()).err().unwrap_or_default();
++    let mut k: Vec<String> = f.iter().map(short).collect(); k.sort(); k.dedup();
++    let r = c.body.records().rows().len();
++    (c.body, format!("rec{r} {}", k.join("+")))
++}
++fn short(e: &topo::ValidationError) -> String {
++    let s = format!("{e:?}"); let h = s.split([' ', '{', '(']).next().unwrap().to_string();
++    if h == "UnrecordedContact" { let t = s.split("contact: ").nth(1).unwrap_or(""); format!("Unrec:{}", t.split([' ', '{']).next().unwrap()) } else { h }
++}
++fn mv(b: &B, m: &RigidMotion<f64>) -> B { topo::transform_rigid(b, m).unwrap() }
++fn tr(b: &B, x: f64, y: f64, z: f64) -> B { mv(b, &RigidMotion::translation(Vec3::new(x, y, z)).unwrap()) }
++fn rot(b: &B, ax: (f64, f64, f64), a: f64) -> B {
++    if a == 0. { return b.clone(); }
++    let n = Vec3::new(ax.0, ax.1, ax.2).normalize();
++    mv(b, &rigid(&Affine3::rotation_about_axis(Point3::new(0., 0., 0.), n, a), tol()))
++}
++fn rod(r: f64, c: (f64, f64), z: (f64, f64)) -> B { cylinder_of_arcs_at(2, r, Point2::new(c.0, c.1), z.0, z.1 - z.0, tol()) }
++fn rolled(b: &B) -> B { rot(b, (0., 0., 1.), 0.3) }
++fn along_y(r: f64, h: f64) -> B { mv(&rolled(&rod(r, (0., 0.), (-h, h))), &RigidMotion::axes_zx(Point3::origin())) }
++fn along_x(r: f64, h: f64) -> B { mv(&rolled(&rod(r, (0., 0.), (-h, h))), &RigidMotion::axes_yz(Point3::origin())) }
++fn bx(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> B { brick(x, y, z, tol()) }
++fn ball(r: f64, c: (f64, f64, f64)) -> B { tr(&rolled(&ball_poled_z(r, Vec3::new(0., 0., 0.), tol())), c.0, c.1, c.2) }
++/// About z: profile (radius, height) vertices with bulges.
++fn rev(p: Vec<(f64, f64, f64)>) -> B {
++    let v = p.into_iter().map(|(x, y, b)| (Point2::new(x, y), b)).collect();
++    let b = revolved_about_y(v, sweep::Revolution::Full, tol());
++    // y -> z
++    rolled(&rot(&b, (1., 0., 0.), std::f64::consts::FRAC_PI_2))
++}
++/// Torus about z, R, r.
++fn ring(rr: f64, r: f64) -> B { rev(vec![(rr - r, 0., 1.), (rr + r, 0., 1.)]) }
++fn cone(r0: f64, r1: f64, h: f64) -> B { rev(vec![(0., 0., 0.), (r0, 0., 0.), (r1, h, 0.), (0., h, 0.)]) }
++/// Prism of outline (x,z) extruded along y over [y0,y1].
++fn wedge(p: &[(f64, f64)], y: (f64, f64)) -> B {
++    // sketch xy extruded +z; map (x,y,z)->(x,-z.. ) by rotating +90 about x: (x,y,z)->(x,-z,y)
++    let b: B = prism_at(corners(p), -y.1, y.1 - y.0, tol());
++    rot(&b, (1., 0., 0.), std::f64::consts::FRAC_PI_2)
++}
++fn run(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Result<BooleanResult<f64>, topo::BooleanError> {
++    topo::boolean_op_with(op, a, b, SweepStrategy::Realized, tol())
++}
++fn sub(a: B, b: B) -> B { match run(BooleanOp::Subtract, &fin(a), &fin(b)) { Ok(BooleanResult::Body(o)) => (*o.body).clone(), e => panic!("sub {:?}", e.err().map(|e| e.to_string())) } }
++struct Scene { name: String, gap: f64, ps: Vec<B>, js: Vec<(BooleanOp, B)> }
++struct Rng(u64);
++impl Rng { fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() } }
++const U: BooleanOp = BooleanOp::Union; const S: BooleanOp = BooleanOp::Subtract;
++fn sc(name: &str, gap: f64, ps: Vec<B>, js: Vec<(BooleanOp, B)>) -> Scene { Scene { name: name.into(), gap, ps, js } }
++
++fn common(g: f64) -> Vec<(&'static str, Box<dyn Fn() -> Scene>)> {
++    let mut v: Vec<(&'static str, Box<dyn Fn() -> Scene>)> = vec![];
++    macro_rules! add { ($n:literal, $b:expr) => { v.push(($n, Box::new(move || $b($n)))) } }
++    let plate = || sub(bx((-2., 2.), (-2., 2.), (0., 1.)), rod(0.5, (0., 0.), (-1., 2.)));
++    let bar = || bx((-0.1, 1.5), (-0.1, 0.1), (0.7, 1.3));
++    let big = || bx((-3., 3.), (0.03, 3.), (-1., 0.6));
++    add!("plate+pin concentric", |n| sc(n, g, vec![plate(), rod(0.5 - g, (0., 0.), (-0.5, 1.5))], vec![(U, bar()), (S, big())]));
++    add!("plate+pin eccentric", |n| { let r = 0.4; sc(n, g, vec![plate(), rod(r, (0.05f64.mul_add(0., -(0.1 - g) * 0.8), (0.1 - g) * 0.6), (-0.5, 1.5))], vec![(U, bar()), (S, big())]) });
++    add!("bushing in plate", |n| { let b = sub(rod(0.5 - g, (0., 0.), (-0.2, 1.2)), rod(0.3, (0., 0.), (-1., 2.))); sc(n, g, vec![plate(), b], vec![(U, bx((0.4, 1.5), (-0.1, 0.1), (0.7, 1.3)))]) });
++    add!("flanged pin", |n| { let b = rev(vec![(0., -0.5, 0.), (0.4, -0.5, 0.), (0.4, 1. + g, 0.), (0.8, 1. + g, 0.), (0.8, 1.4, 0.), (0., 1.4, 0.)]); sc(n, g, vec![plate(), b], vec![(U, bx((0.6, 1.0), (-0.1, 0.1), (0.7, 1.3)))]) });
++    add!("coped tube", |n| { let tube = sub(rod(0.4, (0., 0.), (0., 1.5)), rod(0.3, (0., 0.), (-1., 2.))); let end = sub(tube, along_y(0.5 + g, 2.5)); sc(n, g, vec![end, along_y(0.5, 2.5)], vec![(U, bx((0.32, 0.38), (-0.1, 0.1), (0.1, 1.)))]) });
++    add!("coped rod", |n| { let end = sub(rod(0.4, (0., 0.), (0., 1.5)), along_y(0.5 + g, 2.5)); sc(n, g, vec![end, along_y(0.5, 2.5)], vec![(U, bx((-0.1, 0.1), (-0.1, 0.1), (-0.3, 1.)))]) });
++    add!("dovetail", |n| { let t = wedge(&[(-0.5, 0.), (0.5, 0.), (0.8, 0.6), (-0.8, 0.6)], (-1., 1.)); let c = std::f64::consts::SQRT_2; let _ = c;
++        let f = wedge(&[(-1.5, -0.8), (1.5, -0.8), (1.5, 0.6), (0.8 + g * 1.25, 0.6), (0.5 + g * 1.25 - 0.5 * g, -g), (-0.5 - g * 1.25 + 0.5 * g, -g), (-0.8 - g * 1.25, 0.6), (-1.5, 0.6)], (-1., 1.));
++        sc(n, g, vec![t, f], vec![(U, bx((0.3, 1.2), (-0.1, 0.1), (0.4, 0.9)))]) });
++    add!("washers stacked", |n| { let w = |z: f64| tr(&sub(rod(1., (0., 0.), (0., 0.2)), rod(0.5, (0., 0.), (-1., 1.))), 0., 0., z); sc(n, g, vec![w(0.), w(0.2 + g)], vec![(U, bx((0.9, 1.3), (-0.1, 0.1), (0.05, 0.35)))]) });
++    add!("washers rolled stacked", |n| { let w = |z: f64, a| tr(&rot(&sub(rod(1., (0., 0.), (0., 0.2)), rod(0.5, (0., 0.), (-1., 1.))), (0., 0., 1.), a), 0., 0., z); sc(n, g, vec![w(0., 0.), w(0.2 + g, 0.7)], vec![(U, bx((0.9, 1.3), (-0.1, 0.1), (0.05, 0.35)))]) });
++    add!("ball on plate", |n| sc(n, g, vec![bx((-1., 1.), (-1., 1.), (-0.5, 0.)), ball(0.5, (0., 0., 0.5 + g))], vec![(U, bx((0.05, 0.2), (0.05, 0.2), (-0.2, 0.5))), (S, bx((0.1, 2.), (-2., 2.), (-0.4, 2.)))]));
++    add!("ball in cone seat", |n| { let c2 = std::f64::consts::SQRT_2; let seat = sub(bx((-1., 1.), (-1., 1.), (-0.2, 1.)), tr(&cone(1e-1, 1.3, 1.2), 0., 0., 0.)); let _ = c2;
++        // 45 deg cone r = 0.1 + z ; apex z=-0.1; ball r .4 centre at -0.1 + (0.4+g)*sqrt2
++        sc(n, g, vec![seat, ball(0.4, (0., 0., -0.1 + (0.4 + g) * c2))], vec![(U, bx((0.02, 0.12), (0.02, 0.12), (-0.1, 0.5)))]) });
++    add!("ball in socket", |n| { let sock = sub(bx((-1., 1.), (-1., 1.), (-1., 0.)), ball(0.5 + g, (0., 0., 0.))); sc(n, g, vec![sock, ball(0.5, (0., 0., 0.))], vec![(U, bx((0.05, 0.2), (0.05, 0.2), (-0.8, 0.2)))]) });
++    add!("ring on plate", |n| sc(n, g, vec![bx((-2., 2.), (-2., 2.), (-0.5, 0.)), tr(&ring(1., 0.3), 0., 0., 0.3 + g)], vec![(U, bx((1.05, 1.15), (0.05, 0.15), (-0.2, 0.3))), (S, bx((0.1, 3.), (-3., 3.), (-0.4, 2.)))]));
++    add!("ring round rod", |n| sc(n, g, vec![rod(0.7 - g, (0., 0.), (-1., 1.)), rolled(&ring(1., 0.3))], vec![(U, bx((0.3, 1.), (0.05, 0.15), (0.05, 0.15))), (S, bx((0.1, 3.), (-3., 3.), (-0.9, 0.9)))]));
++    add!("cone in countersink", |n| { let c2 = std::f64::consts::SQRT_2; let seat = sub(bx((-1., 1.), (-1., 1.), (-0.2, 0.6)), cone(0.1, 0.9, 0.8)); sc(n, g, vec![seat, tr(&cone(0.1, 0.7, 0.6), 0., 0., g * c2)], vec![(U, bx((0.02, 0.8), (0.02, 0.12), (0.4, 0.8)))]) });
++    add!("rod on block", |n| sc(n, g, vec![bx((-1., 1.), (-1.3, 1.3), (-0.5, 0.)), tr(&along_y(0.3, 1.), 0., 0., 0.3 + g)], vec![(U, bx((0.05, 0.12), (0.05, 0.12), (-0.2, 0.3))), (S, bx((0.02, 2.), (-3., 3.), (-0.4, 2.)))]));
++    add!("rod in groove", |n| sc(n, g, vec![sub(bx((-1., 1.), (-1.3, 1.3), (-1., 0.)), along_y(0.4 + g, 2.)), along_y(0.4, 1.)], vec![(U, bx((0.05, 0.12), (0.05, 0.12), (-0.8, 0.2)))]));
++    add!("bolt in two plates", |n| { let p = plate(); sc(n, g, vec![p.clone(), tr(&p, 0., 0., 1. + g), rod(0.4, (0.02, 0.01), (-0.5, 2.5))], vec![(U, bx((-0.1, 1.5), (-0.1, 0.1), (0.7, 1.3)))]) });
++    add!("rods bundle 3", |n| { let d = 1. + g; sc(n, g, vec![rod(0.5, (0., 0.), (-1., 1.)), rod(0.5, (d, 0.), (-1., 1.)), rod(0.5, (d / 2., d * 0.75f64.sqrt()), (-1., 1.))], vec![(U, bx((0., d), (0.2, 0.4), (0.8, 1.2))), (S, bx((-1., 2.), (0.1, 0.7), (-2., 2.)))]) });
++    add!("chain links", |n| { let a = rolled(&ring(1., 0.2)); let b = tr(&rot(&rot(&ring(1., 0.2), (0., 0., 1.), 0.4), (1., 0., 0.), std::f64::consts::FRAC_PI_2), 0.6 + 1. - g - 0.0, 0., 0.); sc(n, g, vec![a, b], vec![(U, bx((0.55, 1.05), (0.02, 0.12), (0.02, 0.12)))]) });
++    add!("rings side by side", |n| sc(n, g, vec![ring(1., 0.3), tr(&rolled(&ring(1., 0.3)), 2.6 + g, 0., 0.)], vec![(U, bx((1., 1.6), (0.05, 0.15), (0.05, 0.15))), (S, bx((-2., 5.), (0.02, 2.), (-1., 1.)))]));
++    add!("rings stacked", |n| sc(n, g, vec![ring(1., 0.3), tr(&rot(&ring(1., 0.3), (0., 0., 1.), 0.9), 0., 0., 0.6 + g)], vec![(U, bx((1.05, 1.15), (0.05, 0.15), (0., 0.6)))]));
++    add!("rods end to end", |n| sc(n, g, vec![rod(0.5, (0., 0.), (-1., 0.)), rolled(&rod(0.5, (0., 0.), (g, 1.)))], vec![(U, bx((0.3, 1.), (-0.1, 0.1), (-0.3, 0.3)))]));
++    add!("ball caged", |n| { let cage = sub(bx((-1., 1.), (-1., 1.), (-1., 1.)), ball(0.7, (0., 0., 0.))); sc(n, g, vec![cage, ball(0.5, ((0.2 - g) * 0.6, 0., (0.2 - g) * 0.8))], vec![(U, bx((-0.8, 0.2), (0.05, 0.15), (0.05, 0.15)))]) });
++    add!("cones side by side", |n| { let c = cone(0.5, 0.2, 1.); let d = tr(&rot(&cone(0.5, 0.2, 1.), (1., 0., 0.), std::f64::consts::PI), 0., 0., 1.); let _ = &d; // lines parallel: x gap at any z: .5-.3z + .2+.3z = .7
++        let s = (1f64 + 0.09).sqrt(); sc(n, g, vec![c, tr(&d, 0.7 + g * s, 0., 0.)], vec![(U, bx((0.1, 0.6), (0.03, 0.1), (0.3, 0.7))), (S, bx((-2., 3.), (0.02, 1.), (0.1, 0.9)))]) });
++    add!("loft beside rod", |n| sc(n, g, vec![lofted_cylinder(2., tol()), rot(&tr(&along_y(0.5, 1.), 1.5 + g, 0., 1.), (0., 0., 1.), 0.8)], vec![(U, bx((0.1, 1.4), (0.1, 1.4), (0.2, 1.8))), (S, bx((0.0, 3.), (0.1, 3.), (0.2, 1.8)))]));
++    add!("elbow sweep over plate", |n| { let e = swept_elbow(tol()); let _ = g; sc(n, 1., vec![e, bx((-9., 9.), (-9., 9.), (-30., -20.))], vec![]) });
++    v
++}
++/// A lofted "table" (z = stacking, y up) whose two straight feet lie on y = 0 and whose underside dips to y = g at the origin.
++fn table(g: f64) -> B {
++    let sec = |y: f64, bulge: f64| vec![profile::test_support::bulge_loop(vec![(Point2::new(-1., y), bulge), (Point2::new(1., y), 0.), (Point2::new(1., 1.5), 0.), (Point2::new(-1., 1.5), 0.)])];
++    let secs = vec![sec(0., 0.), sec(0.3, 0.), sec(0.2 + g, 0.2), sec(0.3, 0.), sec(0., 0.)];
++    sweep::loft_body::<f64>(&secs, &stacked_at(&[-2., -1., 0., 1., 2.]), &sweep::LoftMatch::InOrder, 4, tol()).unwrap().body.into_body()
++}
++fn wavy(g: f64) -> Vec<(&'static str, Box<dyn Fn() -> Scene>)> {
++    let ground = |w: f64| bx((-w, w), (-1., 0.), (-2.5, 2.5));
++    vec![
++      ("table narrow ground", Box::new(move || sc("t", g, vec![table(g), ground(0.5)], vec![(S, bx((-3., 3.), (-3., 3.), (-3., 3.))), (S, bx((-3., 3.), (-0.8, 1.2), (-3., 3.))), (U, bx((0.3, 0.45), (-0.5, 0.8), (0.9, 1.1)))]))),
++      ("table wide ground", Box::new(move || sc("t", g, vec![table(g), ground(1.5)], vec![(S, bx((-3., 3.), (-3., 3.), (-3., 3.))), (U, bx((0.3, 0.45), (-0.5, 0.8), (0.9, 1.1)))]))),
++    ]
++}
++/// Random: a pair at clearance g, random sizes and pose.
++fn random(k: usize, rng: &mut Rng, g: f64) -> Scene {
++    let kind = k % 8;
++    let (r1, r2) = (rng.r(0.3, 0.8), rng.r(0.3, 0.8));
++    let s = 0.05; let d = 0.12;
++    let (name, ps, q0, q1) = match kind {
++        0 => ("ball|ball", vec![ball(r1, (0., 0., 0.)), ball(r2, (r1 + r2 + g, 0., 0.))], 0.0, r1 + r2),
++        1 => ("ball|rod", vec![ball(r1, (0., 0., 0.)), tr(&rot(&rod(r2, (0., 0.), (-1., 1.)), (0., 0., 1.), rng.r(0., 6.)), r1 + r2 + g, 0., rng.r(-0.5, 0.5))], 0.0, r1 + r2),
++        2 => ("rod|rod skew", vec![rolled(&rod(r1, (0., 0.), (-1.1, 1.))), tr(&rot(&rolled(&rod(r2, (0., 0.), (-1., 1.3))), (1., 0., 0.), rng.r(0.2, 1.5)), r1 + r2 + g, 0., 0.)], 0.0, r1 + r2),
++        3 => { let rr = 1.; let t = 0.25; ("ring|ball outer", vec![rolled(&ring(rr, t)), ball(r2, (rr + t + r2 + g, 0., 0.))], rr, rr + t + r2) }
++        4 => { let a = rng.r(-1.2, 1.2); let t = 0.3; ("ring|ball side", vec![rot(&tr(&ring(1., t), -1., 0., 0.), (0., 1., 0.), a), ball(r2, (t + r2 + g, 0., 0.))], 0., t + r2) }
++        5 => { // cone wall: half angle; ball tangent to mid-wall
++            let (a, b) = (0.7, 0.3); let h = 1.; let l = ((a - b) * (a - b) + h * h as f64).sqrt(); let nx = h / l; let nz = (a - b) / l; let ang = (nz as f64).atan2(nx);
++            let c = tr(&cone(a, b, h), -(a + b) / 2., 0., -0.5); let c = rot(&c, (0., 1., 0.), ang); // normal to +x
++            ("cone|ball", vec![c, ball(r2, (r2 + g, 0., 0.))], -0.25, r2) }
++        6 => ("box|ball", vec![bx((-1., 0.), (-0.7, 0.8), (-0.6, 0.9)), ball(r2, (r2 + g, 0.05, 0.07))], -0.4, r2),
++        _ => { let a = rng.r(0.1, 1.4); let y = rolled(&rod(r2, (0., 0.), (-0.5, 0.55))); ("box|rod", vec![bx((-1., 0.), (-0.9, 0.8), (-0.8, 0.9)), tr(&rot(&y, (1., 0., 0.), a), r2 + g, 0.02, 0.01)], -0.4, r2) }
++    };
++    let bar = bx((q0, q1), (d - s, d + s), (d - s * 1.1, d + s * 0.9));
++    let cut = bx((q0 - 3., q1 + 3.), (-0.131, 3.), (-0.77, 0.83));
++    let ax = (rng.r(-1., 1.), rng.r(-1., 1.), rng.r(-1., 1.)); let an = rng.r(0., 6.); let t = (rng.r(-2., 2.), rng.r(-2., 2.), rng.r(-2., 2.));
++    let p = |b: &B| tr(&rot(b, ax, an), t.0, t.1, t.2);
++    sc(&format!("{name} #{k}"), g, ps.iter().map(p).collect(), vec![(U, p(&bar)), (S, p(&cut))])
++}
++fn judge(label: &str, op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>, gap: f64) {
++    let t = Instant::now();
++    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(op, a, b)));
++    let dt = t.elapsed().as_secs_f64();
++    let out = match r {
++        Err(_) => "PANIC".into(),
++        Ok(Err(e)) => { let d = format!("{e:?}"); format!("REFUSES {:?} <{}>", e.kind(), d.split("finding: ").nth(1).map_or(String::new(), |s| s.chars().take(110).collect())) },
++        Ok(Ok(BooleanResult::Empty)) => "empty".into(),
++        Ok(Ok(BooleanResult::Body(o))) => {
++            let v = topo::validate_pseudomanifold(&o.body, o.body.records(), tol()).err().unwrap_or_default();
++            let mut k: Vec<String> = v.iter().map(short).collect(); k.sort(); k.dedup();
++            format!("builds {}s joined{} rec{} gate[{}]", o.body.solids().count(), o.joined.len(), o.body.records().rows().len(), k.join("+"))
++        }
++    };
++    let touch = gap <= 10. * tol().eps();
++    let one = out.starts_with("builds") && !out.contains("joined0");
++    let flag = if touch && one { "!!TOUCH-BUILT" } else if !touch && out.contains("JoinedTouch") { "!!SOUND-REFUSED" } else { "" };
++    println!("{label} | {} | {dt:.2}s {flag}", out.chars().take(170).collect::<String>());
++}
++/// A tool of four rods whose first two overlap (so the cut fuses them) and whose last two touch along a line: are the refusal's solids the operand's, and of its faces?
++fn keys() {
++    let from = fin(bx((0.2, 2.), (-6., 6.), (-2., 2.)));
++    let d = 0.5;
++    for (what, ys) in [("overlapping pair first", [-5., -4.4, -0.5, 0.5]), ("overlapping pair last", [-0.5, 0.5, 4.4, 5.]), ("the fused one touches the third", [-1.1, -0.5, 0.5, 4.]), ("the fused one touches the last", [-1.1, -0.5, 4., 0.5])] {
++        let ps: Vec<B> = ys.iter().map(|&y| rod(0.5, (d, y), (-1., 1.))).collect();
++        let (t, c) = asm(&ps);
++        let r = run(S, &from, &t);
++        let s = r.map(|_| ()).unwrap_err();
++        println!("{what}: operand {c}; solids of the tool {:?}", t.solids().map(|(k, _)| k).collect::<Vec<_>>());
++        println!("  {}", format!("{s:?}").chars().take(420).collect::<String>());
++        println!("  sentence: {s}");
++        println!("  solid of each face of the tool: {:?}", t.faces().map(|(f, _)| (f, t.solid_of_face(f).unwrap())).collect::<Vec<_>>());
++    }
++}
++/// Pieces that touch along a line or a circle inside both faces, joined by a tack over PART of it: what is left of the touch is still there.
++fn tack(g: f64) -> Vec<(String, Box<dyn Fn() -> Scene>)> {
++    let flat = |r: f64, y: (f64, f64)| tr(&mv(&rolled(&rod(r, (0., 0.), y)), &RigidMotion::axes_zx(Point3::origin())), 0., 0., r + g);
++    let ground = || bx((-2., 2.), (-1.3, 1.3), (-0.5, 0.));
++    let pieces: Vec<(&'static str, Vec<B>, (f64, f64, f64), (f64, f64, f64))> = vec![
++        // name, pieces, a point of the touch, its direction there
++        ("rod on plate", vec![ground(), flat(0.3, (-1., 1.))], (0., 0.1, 0.), (0., 1., 0.)),
++        ("rod past plate", vec![ground(), flat(0.3, (-2., 2.))], (0., 0.1, 0.), (0., 1., 0.)),
++        ("ring on plate", vec![ground(), tr(&ring(1., 0.3), 0., 0., 0.3 + g)], (1., 0., 0.), (0., 1., 0.)),
++        ("rods staggered", vec![rolled(&rod(0.5, (0., 0.), (-1., 1.))), tr(&rolled(&rod(0.5, (0., 0.), (-0.8, 1.2))), 1. + g, 0., 0.)], (0.5, 0., 0.1), (0., 0., 1.)),
++        ("rods level", vec![rolled(&rod(0.5, (0., 0.), (-1., 1.))), tr(&rolled(&rod(0.5, (0., 0.), (-1., 1.))), 1. + g, 0., 0.)], (0.5, 0., 0.1), (0., 0., 1.)),
++        ("rings stacked", vec![ring(1., 0.3), tr(&rot(&ring(1., 0.3), (0., 0., 1.), 0.9), 0., 0., 0.6 + g)], (1., 0., 0.3), (0., 1., 0.)),
++        ("pin in wide bore", vec![sub(bx((-2., 2.), (-2., 2.), (0., 1.)), rolled(&rod(0.5, (0., 0.), (-1., 2.)))), tr(&rolled(&rod(0.4, (0., 0.), (-0.5, 1.5))), 0.1 - g, 0., 0.)], (0.5, 0., 0.45), (0., 0., 1.)),
++        ("ball in bore", vec![sub(bx((-2., 2.), (-2., 2.), (0., 1.)), rolled(&rod(0.5, (0., 0.), (-1., 2.)))), ball(0.5 - g, (0., 0., 0.55))], (0.5, 0., 0.55), (0., 1., 0.)),
++        ("crossed rods", vec![along_y(0.5, 2.5), along_x(0.5, 2.5)].into_iter().enumerate().map(|(i, b)| if i == 1 { tr(&b, 0., 0., 1. + g) } else { b }).collect(), (0., 0., 0.5), (0., 1., 0.)),
++        ("ball on plate", vec![ground(), ball(0.5, (0., 0., 0.5 + g))], (0., 0., 0.), (0., 1., 0.)),
++    ];
++    let mut out: Vec<(String, Box<dyn Fn() -> Scene>)> = vec![];
++    for (n, ps, t, d) in pieces {
++        let c = |t: f64, d: f64, lo: f64, hi: f64, w: (f64, f64)| if d != 0. { (t + lo, t + hi) } else { (t - w.0, t + w.1) };
++        for (jn, lo, hi, w, w2) in [("mid", -0.13, 0.17, (0.11, 0.09), (0.12, 0.08)), ("half", 0.03, 5., (4., 4.1), (4.2, 4.)), ("off the line", -0.13, 0.17, (-0.01, 0.11), (-0.02, 0.12)), ("at its face", -0.13, 0.17, (0., 0.11), (0.12, 0.08))] {
++            // two of the axes are across the touch: the first takes w, the second w2.
++            let ax = [d.0, d.1, d.2]; let across: Vec<usize> = (0..3).filter(|&k| ax[k] == 0.).collect();
++            let of = |k: usize, t: f64| c(t, ax[k], lo, hi, if k == across[0] { w } else { w2 });
++            let j = bx(of(0, t.0), of(1, t.1), of(2, t.2)); let ps = ps.clone();
++            out.push((format!("tack {n} / {jn}"), Box::new(move || sc("t", g, ps.clone(), vec![(U, j.clone()), (S, j.clone())]))));
++        }
++    }
++    // J carries the plate's top on under the rod, so that J's own touch with the rod is on record on a face that the plate's top is merged into.
++    let r = flat(0.3, (-1., 1.)); let a1 = bx((-2., 2.), (-1.3, 0.), (-0.5, 0.));
++    let l = wedge2(&[(-2., -0.5, 0.), (2., -0.5, 0.), (2., 1., 0.), (0.2, 1., 0.), (0.2, 0.2, 0.), (1., 0.2, 0.), (1., 0., 0.), (-2., 0., 0.)], (0., 1.3), 0.);
++    out.push(("bridge rod over plate and J".into(), Box::new(move || sc("t", g, vec![a1.clone(), r.clone()], vec![(U, l.clone())]))));
++    out
++}
++/// The joiner's flush top merges into the plate's, and the joiner's own corner touches the rod on record: does that record vouch for the plate and the rod?
++fn borrow() {
++    let add = |a: B, b: B| match run(U, &fin(a), &fin(b)) { Ok(BooleanResult::Body(o)) => (*o.body).clone(), Ok(_) => panic!("empty"), Err(e) => panic!("{e}") };
++    for past in [false, true] { for seam in [false, true] { for corner in ["apex", "edge", "clear"] { for g in [0., 1e-3] {
++        let ap = if corner == "clear" { -0.2 } else { 0. };
++        let foot: Vec<(f64, f64)> = if corner == "edge" { vec![(-1.6, 0.), (-0.3, 0.), (0., 0.4), (0., 0.6), (-1.6, 0.6)] } else { vec![(-1.6, 0.), (-0.3, 0.), (ap, 0.5), (-1.6, 0.55)] };
++        let j = prism_at(corners(&foot), -0.5, 0.5, tol());
++        let j = add(j, bx((-1.5, -1.1), (0.1, 0.4), (-0.3, 0.5)));
++        let j = add(j, bx((-1.3, -0.1), (0.12, 0.38), (0.3, 0.45)));
++        let plate = bx((-2., 2.), (-1.3, 0.), (-0.5, 0.));
++        let r0 = rod(0.3, (0., 0.), if past { (-1.6, 1.) } else { (-1., 1.) }); let r0 = if seam { r0 } else { rolled(&r0) };
++        let r = tr(&mv(&r0, &RigidMotion::axes_zx(Point3::origin())), 0., 0., 0.3 + g);
++        let (a, c) = asm(&[plate, r]);
++        let label = format!("borrow past={past} seam={seam} {corner} g={g}");
++        println!("{label} operand {c}");
++        for f in topo::validate_pseudomanifold(&a, a.records(), tol()).err().unwrap_or_default() { println!("     {}", format!("{f:?}").chars().take(150).collect::<String>()); }
++        let j = fin(j);
++        judge(&format!("{label} asm∪J"), U, &a, &j, g);
++        if let Ok(BooleanResult::Body(o)) = run(U, &a, &j) { println!("     records {:?}", o.body.records().rows().iter().map(|r| format!("{:?}", r.record.kind())).collect::<Vec<_>>()); }
++    } } } }
++}
++/// A plate inlaid in the joiner, a rod lying across it: every side of the plate is glued away, so the touch of the plate and the rod ends on edges that the joiner touches too.
++fn inlay(which: usize) {
++    let must = |r: Result<BooleanResult<f64>, topo::BooleanError>, w: &str| match r { Ok(BooleanResult::Body(o)) => (*o.body).clone(), Ok(_) => panic!("{w} empty"), Err(e) => panic!("{w} {e}") };
++    let mut k = 0;
++    for shape in ["bevel", "flush", "hump"] { for seam in [false, true] { for body in ["rod", "ring"] { for g in [0., 1e-3] {
++        k += 1; if k % 3 != which { continue }
++        let label = format!("inlay {shape} seam={seam} {body} g={g}");
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++            let tile = bx((-0.5, 0.5), (-0.5, 0.5), (-0.5, 0.));
++            // The frame round the tile: its top falls away from the tile's rim (bevel), or runs on (flush).
++            let frame = match shape {
++                "bevel" => { // a frustum whose top is exactly the tile's, by cutting four bevels off a slab
++                    let mut f = bx((-2., 2.), (-2., 2.), (-0.8, 0.));
++                    for (a, b) in [((0., 0., 1.), 0.), ((0., 0., 1.), 0.5), ((0., 0., 1.), 1.), ((0., 0., 1.), 1.5)] {
++                        let w = wedge(&[(0.5, 0.), (3., -0.5), (3., 1.), (0.5, 1.)], (-4., 4.)); let w = rot(&w, a, b * std::f64::consts::PI);
++                        f = must(run(S, &fin(f), &fin(w)), "bevel");
++                    } f }
++                "hump" => bx((-2., 2.), (-0.5, 0.5), (-0.8, 0.)),
++                _ => bx((-2., 2.), (-2., 2.), (-0.8, 0.)),
++            };
++            let frame = must(run(S, &fin(frame), &fin(tile.clone())), "pocket");
++            let post = if body == "rod" { bx((-0.1, 0.1), (1.6, 1.9), (-0.7, 0.3)) } else { bx((-0.1, 0.1), (0.95, 1.05), (-0.7, 0.3)) };
++            let j = fin(must(run(U, &fin(frame), &fin(post)), "post"));
++            let up = if body == "rod" { let r = rod(0.3, (0., 0.), (-1.95, 1.95)); let r = if seam { r } else { rolled(&r) }; tr(&mv(&r, &RigidMotion::axes_zx(Point3::origin())), 0., 0., 0.3 + g) }
++                else { tr(&ring(1., 0.3), 0.8, 0., 0.3 + g) };
++            let alone = match run(U, &j, &fin(up.clone())) { Ok(BooleanResult::Body(o)) => format!("builds {} solids, records {:?}", o.body.solids().count(), o.body.records().rows().iter().map(|r| format!("{:?}", r.record.kind())).collect::<Vec<_>>()), Ok(_) => "empty".into(), Err(e) => format!("REFUSES {:?}", e.kind()) };
++            let (a, c) = asm(&[tile, up]); (a, c, j, alone)
++        }));
++        let Ok((a, c, j, alone)) = r else { println!("{label} SCENE FAILED"); continue };
++        println!("{label} operand {c}\n     J with the upper piece alone: {alone}");
++        judge(&format!("{label} asm∪J"), U, &a, &j, g); judge(&format!("{label} J∪asm"), U, &j, &a, g);
++        if let Ok(BooleanResult::Body(o)) = run(U, &a, &j) { println!("     records {:?}", o.body.records().rows().iter().map(|r| format!("{:?}", r.record.kind())).collect::<Vec<_>>()); }
++    } } } }
++}
++/// Pieces whose touch an earlier op put on record, or left as shared points: joining them must still build.
++fn recorded() {
++    let ground = || bx((-2., 2.), (-2., 2.), (-1., 0.));
++    let half = |a: Result<BooleanResult<f64>, topo::BooleanError>| match a { Ok(BooleanResult::Body(o)) => Some(o.body), _ => None };
++    let lying = |r: f64| mv(&rod(r, (0., 0.), (-1., 1.)), &RigidMotion::axes_zx(Point3::origin()));
++    let v: Vec<(&str, Result<BooleanResult<f64>, topo::BooleanError>, Vec<B>)> = vec![
++        ("rod less its own", run(S, &fin(rod(0.5, (0., 0.), (-1.5, 1.5))), &fin(along_y(0.5, 2.5))), vec![bx((-0.1, 0.1), (-0.1, 0.1), (-1., 1.)), bx((0.2, 2.), (-2., 2.), (-2., 2.))]),
++        ("rod less its own, turned", run(S, &fin(rolled(&rod(0.5, (0., 0.), (-1.5, 1.5)))), &fin(along_y(0.5, 2.5))), vec![bx((-0.1, 0.1), (-0.1, 0.1), (-1., 1.)), bx((0.2, 2.), (-2., 2.), (-2., 2.))]),
++        ("block less its inscribed rod", run(S, &fin(bx((-0.5, 0.5), (-0.5, 0.5), (0., 1.))), &fin(rolled(&rod(0.5, (0., 0.), (-1., 2.))))), vec![bx((-0.6, 0.6), (-0.6, 0.6), (-0.3, 0.2)), bx((-0.6, 0.6), (0.4, 0.45), (0.3, 0.6)), bx((-0.6, 0.6), (-0.6, 0.6), (-0.3, 0.))]),
++        ("block less its inscribed rod, seams at the lines", run(S, &fin(bx((-0.5, 0.5), (-0.5, 0.5), (0., 1.))), &fin(rod(0.5, (0., 0.), (-1., 2.)))), vec![bx((-0.6, 0.6), (-0.6, 0.6), (-0.3, 0.2)), bx((-0.6, 0.6), (0.4, 0.45), (0.3, 0.6))]),
++        ("tube less a crossing rod of its bore", run(S, &fin(sub(rod(0.5, (0., 0.), (-1.5, 1.5)), rolled(&rod(0.3, (0., 0.), (-2., 2.))))), &fin(along_y(0.5, 2.5))), vec![bx((0.32, 0.45), (-0.1, 0.1), (-1., 1.))]),
++        ("rod less a smaller rod and its own", run(S, &fin(rod(0.5, (0., 0.), (-1.5, 1.5))), &fin(rot(&along_y(0.5, 2.5), (0., 0., 1.), 0.6))), vec![bx((-0.1, 0.1), (-0.1, 0.1), (-1., 1.))]),
++        ("rod on ground", run(U, &fin(tr(&rot(&lying(0.5), (0., 1., 0.), std::f64::consts::FRAC_PI_2), 0., 0., 0.5)), &fin(ground())), vec![bx((0.1, 0.2), (-0.1, 0.1), (-0.5, 0.5))]),
++        ("rod on ground, its seam down", run(U, &fin(tr(&lying(0.5), 0., 0., 0.5)), &fin(ground())), vec![bx((0.1, 0.2), (-0.1, 0.1), (-0.5, 0.5))]),
++        ("ball on ground", run(U, &fin(ball(0.5, (0., 0., 0.5))), &fin(ground())), vec![bx((0.1, 0.2), (-0.1, 0.1), (-0.5, 0.5))]),
++        ("rods seam to seam", run(U, &fin(rod(0.5, (0., 0.), (-1., 1.))), &fin(rod(0.5, (1., 0.), (-0.8, 1.2)))), vec![bx((0., 1.), (0.2, 0.3), (-0.1, 0.1))]),
++        ("rods side by side", run(U, &fin(rolled(&rod(0.5, (0., 0.), (-1., 1.)))), &fin(tr(&rolled(&rod(0.5, (0., 0.), (-0.8, 1.2))), 1., 0., 0.))), vec![bx((0., 1.), (0.2, 0.3), (-0.1, 0.1))]),
++        ("arc prism on its edge", run(U, &fin(wedge2(&[(0., 0., 0.4), (0.9, 0.9, 0.), (-0.9, 0.9, 0.4)], (-1., 1.), 0.)), &fin(ground())), vec![bx((-0.05, 0.3), (-0.1, 0.1), (-0.5, 0.6)), bx((0.1, 0.2), (-0.1, 0.1), (-0.5, 0.6))]),
++        ("ring on ground", run(U, &fin(tr(&ring(1., 0.3), 0., 0., 0.3)), &fin(ground())), vec![bx((1.05, 1.15), (0.05, 0.15), (-0.2, 0.3))]),
++    ];
++    for (n, made, js) in v {
++        let why = made.as_ref().err().map(|e| format!("{:?}", e.kind()));
++        let Some(a) = half(made) else { println!("recorded {n} | not made: {why:?}"); continue };
++        let f = topo::validate_pseudomanifold(&a, a.records(), tol()).err().unwrap_or_default();
++        println!("recorded {n} | {} solids, {} records, findings {:?}", a.solids().count(), a.records().rows().len(), f.iter().map(short).collect::<Vec<_>>());
++        let mut on: std::collections::BTreeMap<_, Vec<_>> = Default::default();
++        let mut of = std::collections::BTreeMap::new();
++        for (e, _) in a.edges() { if let (Some((p, q)), Ok(sides)) = (a.edge_vertices(e), topo::readback::edge_sides(&a, e)) { let k = a.solid_of_face(sides.faces().0).unwrap(); of.insert(p, k); of.insert(q, k); } }
++        for (v, d) in a.vertices() { on.entry(d.point).or_default().push((v, of.get(&v).copied(), topo::readback::vertex_point(&a, v).unwrap())); }
++        for (k, vs) in &on { if vs.len() > 1 { println!("   one point key {k:?}: {vs:?}"); } }
++        for (i, j) in js.into_iter().chain([bx((-9., 9.), (-9., 9.), (-9., 9.))]).enumerate() {
++            let j = fin(j);
++            if a.solids().count() < 2 { continue }
++            judge(&format!("recorded {n} asm∪J{i}"), U, &a, &j, 1.);
++            if let Ok(BooleanResult::Body(o)) = run(U, &a, &j) { let vol = |b: &AtRestBody<f64>| topo::mass_properties(b, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure.volume).unwrap_or(f64::NAN); println!("     volume {} from {} and {}", vol(&o.body), vol(&a), vol(&j)); } judge(&format!("recorded {n} J{i}−asm"), S, &j, &a, 1.);
++        }
++    }
++}
++/// n rods coped, clear, over one long rod, joined by one slab: the rule's cost by the count of pairs that nothing parts.
++fn cost(g: f64) {
++    for n in [1usize, 2, 4, 8] {
++        let l = n as f64;
++        let host = tr(&mv(&rolled(&rod(0.5, (0., 0.), (-0.6, l - 0.4))), &RigidMotion::axes_zx(Point3::origin())), 0., 0., 0.);
++        let mut ps = vec![host];
++        for i in 0..n { ps.push(tr(&sub(rod(0.4, (0., 0.), (0., 1.5)), along_y(0.5 + g, 2.5)), 0., i as f64, 0.)); }
++        let (a, _) = asm(&ps);
++        let t = Instant::now(); let f = topo::validate_pseudomanifold(&a, a.records(), tol()).err().map_or(0, |f| f.len()); let census = t.elapsed().as_secs_f64();
++        let j = fin(bx((-0.1, 0.1), (-0.3, l - 0.7), (-0.3, 1.)));
++        judge(&format!("cost n={n} clearance {g} (operand census {census:.2}s, {f} findings)"), U, &a, &j, g);
++    }
++    // Plain work that joins nothing, and joins what the faces part.
++    let (a, b) = (fin(bx((0., 1.), (0., 1.), (0., 1.))), fin(rod(0.2, (0.5, 0.5), (-1., 2.))));
++    judge("cost box less rod", S, &a, &b, 1.);
++    let row: Vec<B> = (0..20).map(|i| rod(0.3, (i as f64, 0.), (0., 1.))).collect(); let (r, _) = asm(&row);
++    let bar = fin(bx((0., 19.), (-0.1, 0.1), (0.4, 0.6)));
++    judge("cost 20 rods, a bar", U, &r, &bar, 1.);
++}
++/// Which touches of a curved-walled piece are put on record, by the assembly's census and by a union.
++fn recs() {
++    let ground = || bx((-2., 2.), (-2., 2.), (-1., 0.));
++    let half = |up: f64| { // half disc standing on its two straight edges or its round
++        wedge2(&[(-0.5, 0., 0.), (0.5, 0., 1.)], (-1., 1.), up) };
++    let arch = || wedge2(&[(-1., 0., 0.), (-0.6, 0., -1.), (0.6, 0., 0.), (1., 0., 0.), (1., 1., 0.), (-1., 1., 0.)], (-1., 1.), 0.);
++    let point = || wedge2(&[(0., 0., 0.4), (0.9, 0.9, 0.), (-0.9, 0.9, 0.4)], (-1., 1.), 0.);
++    let list: Vec<(&str, B, B)> = vec![
++        ("block edge to edge", bx((0., 1.), (0., 1.), (0., 1.)), bx((-1., 0.), (0., 1.), (-1., 0.))),
++        ("arc prism on its edge", point(), ground()),
++        ("arc prism edge past the ground", point(), bx((-2., 2.), (-0.5, 0.5), (-1., 0.))),
++        ("arch on its flats", arch(), ground()),
++        ("half disc on its flat", half(0.), ground()),
++        ("rod seam down", rot(&tr(&mv(&rod(0.5, (0., 0.), (-1., 1.)), &RigidMotion::axes_zx(Point3::origin())), 0., 0., 0.), (0., 1., 0.), 0.), ground()),
++        ("rod seam down lifted", tr(&rot(&mv(&rod(0.5, (0., 0.), (-1., 1.)), &RigidMotion::axes_zx(Point3::origin())), (0., 1., 0.), std::f64::consts::FRAC_PI_2), 0., 0., 0.5), ground()),
++        ("rod seam down lifted unturned", tr(&mv(&rod(0.5, (0., 0.), (-1., 1.)), &RigidMotion::axes_zx(Point3::origin())), 0., 0., 0.5), ground()),
++        ("rods seam to seam", rod(0.5, (0., 0.), (-1., 1.)), rod(0.5, (1., 0.), (-0.8, 1.2))),
++    ];
++    for (n, a, b) in list {
++        let (body, c) = asm(&[a.clone(), b.clone()]);
++        println!("{n} | asm {c} | {:?}", body.records().rows().iter().map(|r| format!("{:?}", r.record.kind())).collect::<Vec<_>>());
++        match run(U, &fin(a), &fin(b)) {
++            Ok(BooleanResult::Body(o)) => println!("   union: {} solids, coinc {} | {:?}", o.body.solids().count(), o.coincidences.len(), o.body.records().rows().iter().map(|r| format!("{:?}", r.record.kind())).collect::<Vec<_>>()),
++            Ok(_) => println!("   union empty"), Err(e) => println!("   union REFUSES {:?}", e.kind()) }
++    }
++    let h = run(S, &fin(rod(0.5, (0., 0.), (-1.5, 1.5))), &fin(along_y(0.5, 2.5)));
++    if let Ok(BooleanResult::Body(o)) = h { println!("rod less rod: {} solids {:?}", o.body.solids().count(), o.body.records().rows().iter().map(|r| format!("{:?}", r.record.kind())).collect::<Vec<_>>()); }
++}
++/// Outline (x, z, bulge) extruded along y.
++fn wedge2(p: &[(f64, f64, f64)], y: (f64, f64), up: f64) -> B {
++    let v = p.iter().map(|&(x, z, b)| (Point2::new(x, z), b)).collect();
++    tr(&rot(&prism_at(v, -y.1, y.1 - y.0, tol()), (1., 0., 0.), std::f64::consts::FRAC_PI_2), 0., 0., up)
++}
++fn main() {
++    if std::env::args().nth(1).as_deref() == Some("recorded") { return recorded(); }
++    if std::env::args().nth(1).as_deref() == Some("inlay") { return inlay(std::env::args().nth(2).unwrap().parse().unwrap()); }
++    if std::env::args().nth(1).as_deref() == Some("borrow") { return borrow(); }
++    if std::env::args().nth(1).as_deref() == Some("cost") { return cost(std::env::args().nth(2).unwrap().parse().unwrap()); }
++    if std::env::args().nth(1).as_deref() == Some("recs") { return recs(); }
++    if std::env::args().nth(1).as_deref() == Some("keys") { return keys(); }
++    let a: Vec<String> = std::env::args().collect();
++    let (grp, sh, n) = (a[1].as_str(), a[2].parse::<usize>().unwrap(), a[3].parse::<usize>().unwrap());
++    let e = tol().eps();
++    let gaps = [("0", 0.), ("0.5e", 0.5 * e), ("5e", 5. * e), ("1e3e", 1e3 * e), ("1e-6", 1e-6), ("1e-3", 1e-3), ("0.02", 0.02)];
++    let mut list: Vec<(String, Box<dyn Fn() -> Scene>)> = vec![];
++    match grp {
++        "common" => for (gn, g) in gaps { if g < 0.5 * 1e-6 && gn == "1e-6" { continue } for (nm, f) in common(g) { list.push((format!("{nm} g={gn}"), f)); } },
++        "tack" => for (gn, g) in [("0", 0.), ("0.5e", 0.5 * e), ("5e", 5. * e), ("1e3e", 1e3 * e)] { for (nm, f) in tack(g) { list.push((format!("{nm} g={gn}"), f)); } },
++        "wavy" => for (gn, g) in [("0", 0.), ("5e", 5. * e), ("1e-3", 1e-3), ("0.05", 0.05)] { for (nm, f) in wavy(g) { list.push((format!("{nm} g={gn}"), f)); } },
++        "random" => { let seed: u64 = a[4].parse().unwrap(); let c: usize = a[5].parse().unwrap();
++            for k in 0..c { let (gn, g) = gaps[(k / 8) % 6]; list.push((format!("k={k} g={gn}"), Box::new(move || { let mut r = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) ^ (k as u64 + 1).wrapping_mul(0xBF58476D1CE4E5B9)); for _ in 0..5 { r.u(); } random(k, &mut r, g) }))); } }
++        _ => panic!(),
++    }
++    std::panic::set_hook(Box::new(|i| { let s = i.to_string(); eprintln!("PANIC {}", &s[..s.len().min(300)]) }));
++    let only = std::env::var("ONLY").ok();
++    for (i, (label, f)) in list.iter().enumerate() {
++        if i % n != sh { continue }
++        if let Some(o) = &only { if !label.contains(o.as_str()) { continue } }
++        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let s = f(); let (b, c) = asm(&s.ps); let mut js: Vec<_> = s.js.into_iter().map(|(o, j)| (o, fin(j), "")).collect(); if grp != "wavy" && grp != "tack" { js.push((S, fin(bx((-9., 9.), (-9., 9.), (-9., 9.))), "(all)")); } (s.name, s.gap, b, c, js) }));
++        let Ok((name, gap, body, cen, js)) = made else { println!("{label} | SCENE FAILED"); continue };
++        let label = if label.starts_with("k=") { format!("{label} {name}") } else { label.clone() };
++        println!("{label} | operand: {cen}");
++        for (o, j, w) in &js {
++            if *o == U { judge(&format!("{label} asm∪J"), U, &body, j, gap); judge(&format!("{label} J∪asm"), U, j, &body, gap); }
++            else { judge(&format!("{label} J−asm{w}"), S, j, &body, gap); }
++        }
++    }
++}
