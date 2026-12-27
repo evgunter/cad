@@ -700,10 +700,6 @@ const KNOWN: Known = &[
         Shows::These(&["InstanceRefuses geom::CarrierRead::Gap"]),
     ),
     (
-        "a_straight_continuation_straddling_its_overlaps_charge_still_escalates",
-        Shows::These(&["SegEscalates"]),
-    ),
-    (
         "a_tangency_reads_at_the_midpoint_of_the_nearest_points",
         Shows::These(&["InstanceRefuses geom::CarrierRead::Gap"]),
     ),
@@ -720,7 +716,7 @@ const KNOWN: Known = &[
         Shows::Drawn,
     ),
     (
-        "a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin",
+        "a_gap_read_apart_is_a_real_gap_on_points_in_the_box",
         Shows::Drawn,
     ),
     (
