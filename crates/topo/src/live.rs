@@ -2461,9 +2461,12 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
     /// The crate sources outside `readers` whose code reads any of
     /// `reads`, as a method (`.read`) or by path (`::read`).
     fn read_outside(reads: &[&str], readers: &[(&str, &str)]) -> Vec<std::path::PathBuf> {
-        let spelled: Vec<String> = (reads.iter())
-            .flat_map(|read| [format!(".{read}"), format!("::{read}")])
-            .collect();
+        let reads_one = |text: &str| {
+            reads.iter().any(|read| {
+                text.match_indices(read)
+                    .any(|(at, _)| text[..at].ends_with('.') || text[..at].ends_with("::"))
+            })
+        };
         crate_sources()
             .into_iter()
             .filter(|f| {
@@ -2472,7 +2475,6 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
                 if readers.iter().any(|(r, _)| p == *r) {
                     return false;
                 }
-                let reads_one = |text: &str| spelled.iter().any(|read| text.contains(read));
                 code_where(f, reads_one).is_some_and(|code| reads_one(code.as_str()))
             })
             .collect()
