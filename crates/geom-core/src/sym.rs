@@ -1067,7 +1067,7 @@ mod read;
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
-pub use read::{LaneBox, ReadCounts, read_counts};
+pub use read::{probe as early_probe, LaneBox, ReadCounts, read_counts};
 pub use scalar::Sym;
 
 // ---------------------------------------------------------------- ids
@@ -2987,7 +2987,11 @@ impl Session {
             return;
         }
         self.reads.forget(p, before.is_some());
+        let kept = core::mem::take(&mut self.over_brackets.forms_early);
         self.over_brackets = OverBrackets::default();
+        if read::probe::mutant() == 6 {
+            self.over_brackets.forms_early = kept;
+        }
         for node in self.outer.iter_mut().chain([&mut self.node]) {
             node.node_forms = NodeOverBrackets::default();
         }

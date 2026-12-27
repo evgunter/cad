@@ -992,3 +992,6 @@ fn review_the_read_one_chosen_band_lost_stays_settled() {
     });
     assert_eq!(out.ok(), Some(Sign::Positive));
 }
+
+#[path = "read_early_probe_rows.rs"]
+mod early_probe;

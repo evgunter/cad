@@ -485,25 +485,40 @@ fn read_in(
         }
         at = Some(x);
     }
-    // 3. The early form's enclosure, for a valid value alone, as the
-    // normal form's.
-    if held && let Some(e) = early_enclosure(sess, node) {
-        let Some(x) = met(at, e) else {
-            debug_assert!(
-                sess.reads.moved,
-                "`{}`: the early form's enclosure {e:?} misses the margin's own {at:?}: a rule \
-                 rewrote it to another real",
-                crate::k_stats::current_predicate(),
-            );
+    // 3. PROBE: the early form's enclosure, with the review's mutants.
+    let mt = probe::mutant();
+    if mt != 1 && (held || mt == 2) {
+        let t0 = std::time::Instant::now();
+        let before = sess.over_brackets.forms_early.len();
+        let got = early_enclosure(sess, node);
+        probe::note(t0.elapsed(), sess.over_brackets.forms_early.len() - before, got.is_some());
+        if got.is_none() && mt == 5 {
             sess.reads.counts.declined += 1;
             return None;
-        };
-        if let Some(decided) = settled(sess, x, e, against) {
-            sess.reads.counts.decided += 1;
-            sess.reads.counts.by_early += 1;
-            return Some(Ok(decided));
         }
-        at = Some(x);
+        if let Some(e) = got {
+            let m = if mt == 3 { Some(e) } else { met(at, e) };
+            let Some(x) = m else {
+                debug_assert!(
+                    sess.reads.moved || mt == 7,
+                    "`{}`: the early form's enclosure {e:?} misses the margin's own {at:?}: a rule \
+                     rewrote it to another real",
+                    crate::k_stats::current_predicate(),
+                );
+                sess.reads.counts.declined += 1;
+                return None;
+            };
+            if let Some(decided) = settled(sess, x, e, against) {
+                sess.reads.counts.decided += 1;
+                sess.reads.counts.by_early += 1;
+                probe::settled();
+                if mt == 4 {
+                    return Some(Ok(SettledSign { margin: decided.margin.as_proven(), ..decided }));
+                }
+                return Some(Ok(decided));
+            }
+            at = Some(x);
+        }
     }
     // Neither method narrowed an invalid value: no read.
     let Some(x) = at else {
@@ -575,6 +590,39 @@ fn meet(a: Interval, b: Interval) -> Option<Interval> {
     let (a, b) = (a.ends()?, b.ends()?);
     let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
     (lo <= hi).then(|| Interval::from_bounds(lo, hi))
+}
+
+/// PROBE: the review's switch and receipts.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod probe {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    pub static ASKS: AtomicU64 = AtomicU64::new(0);
+    pub static READ: AtomicU64 = AtomicU64::new(0);
+    pub static SETTLED: AtomicU64 = AtomicU64::new(0);
+    pub static BUILT: AtomicU64 = AtomicU64::new(0);
+    pub static NANOS: AtomicU64 = AtomicU64::new(0);
+    pub static WORST: AtomicU64 = AtomicU64::new(0);
+    /// 0 none, 1 off, 2 invalid asked, 3 not met, 4 proven, 5 no enclosure
+    /// declines, 6 the early memo kept across a bracket, 7 a miss is quiet.
+    pub fn mutant() -> u8 {
+        static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+        *M.get_or_init(|| std::env::var("EARLY_MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0))
+    }
+    pub(super) fn note(t: std::time::Duration, built: usize, read: bool) {
+        let n = u64::try_from(t.as_nanos()).unwrap_or(u64::MAX);
+        ASKS.fetch_add(1, Relaxed);
+        READ.fetch_add(u64::from(read), Relaxed);
+        BUILT.fetch_add(built as u64, Relaxed);
+        NANOS.fetch_add(n, Relaxed);
+        WORST.fetch_max(n, Relaxed);
+    }
+    pub(super) fn settled() {
+        SETTLED.fetch_add(1, Relaxed);
+    }
+    pub fn take() -> [u64; 6] {
+        [&ASKS, &READ, &SETTLED, &BUILT, &NANOS, &WORST].map(|c| c.swap(0, Relaxed))
+    }
 }
 
 /// The normal form's enclosure over the brackets: the margin's plain
