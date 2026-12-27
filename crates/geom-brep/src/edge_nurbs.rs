@@ -2427,8 +2427,10 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
                 _ => crate::ssi::certify::incidence_limbs(
                     carrier,
                     params,
-                    &[crate::ssi::certify::IncidenceOperand::chart(
-                        chart, fitted, band,
+                    &[crate::ssi::certify::IncidenceOperand::Chart(
+                        chart,
+                        NetClosure::of(chart, band),
+                        fitted,
                     )],
                     band,
                     &mut crate::ssi::certify::Refused::default(),

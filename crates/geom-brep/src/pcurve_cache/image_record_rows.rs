@@ -333,10 +333,9 @@ fn an_open_foot_goes_with_its_images_certificate() {
 /// three limbs.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: a row's generic caller of plane_nurbs_limbs and
 // plane_nurbs_incidence, at their bound; it reads no bracket
-fn at_rest<T>(h: T) -> [(Result<(), String>, Record); 2]
-where
-    T: Decide<Value = T> + geom_core::CertifiedBounds,
-{
+fn at_rest<T: Decide<Value = T> + geom_core::CertifiedBounds>(
+    h: T,
+) -> [(Result<(), String>, Record); 2] {
     let (wall, edge) = wall_and_edge(h, 0.4, 0.0);
     let span = (T::zero(), T::one());
     let level = Surface::Plane {
