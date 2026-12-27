@@ -8,6 +8,12 @@
 //! that meet at `(±1, 0)`. Each slab lies under it, its top in the rim's
 //! plane, so a germ of their union runs along an arc of the rim inside
 //! the slab's top.
+//!
+//! *Not covered*: a foot that stands at a closed section's seat to within
+//! the band. Handing it on does not settle on which side of the seat it
+//! stands, so `ChordJoinRead::CarriedAtSeat` still refuses there: over a
+//! box of ±1e-5 a rod over a flipped slab reads [-7.336e-10, 1.1004e-9],
+//! the same with the foot handed on as with it read again.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -64,11 +70,11 @@ fn slab<T: Lane>(x: [f64; 2], y: [f64; 2], more: T) -> AtRestBody<T> {
 }
 
 /// Whether `a` and `b` are one number: at a point the same value, over a
-/// box the same expression.
+/// box the same expression with the same enclosure, which is what the
+/// debug form shows. Their difference would not do: its enclosure over a
+/// box is as wide as the two together, though the expression is zero.
 fn one<T: Lane>(a: T, b: T) -> bool {
-    (a - b)
-        .ends()
-        .is_some_and(|e| e.lo() == 0.0 && e.hi() == 0.0)
+    format!("{a:?}") == format!("{b:?}")
 }
 
 /// Each slab's name and its extent in `x` and `y`.
@@ -148,8 +154,8 @@ fn feet_read<R>(run: impl FnOnce() -> R) -> (R, usize) {
 }
 
 /// **A site is read once, and the join reads no foot again**: the
-/// reduction reads as many feet as its germs stand at places, and the whole union reads as many feet
-/// as its reduction does, so each solid's chord takes both of its ends,
+/// reduction reads as many feet as its germs stand at places, and the
+/// whole union reads as many feet as its reduction does, so each solid's chord takes both of its ends,
 /// the one it leaves and the one it arrives at, from its germs.
 ///
 /// *Breaks if* an end is looked up by its vertex: a chord can arrive at the
