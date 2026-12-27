@@ -1828,12 +1828,6 @@ impl MergeCoplanarError {
                             geom_brep::recourse::span_ending(diag, escalation.ran_out(), at)
                         }),
                     ),
-                    // The curvature of one of the faces is not read: likewise.
-                    geom_brep::MustCarryRung::Kind(_) => (
-                        "how the faces at it meet, one of them of a kind whose curvature is not \
-                         read",
-                        at.map(|at| geom_brep::recourse::not_yet(RefusedArm::Undecided(diag), at)),
-                    ),
                     geom_brep::MustCarryRung::Bend => (
                         "whether the faces at it bend apart",
                         Some(CROSS_OR_SMOOTH.to_owned()),

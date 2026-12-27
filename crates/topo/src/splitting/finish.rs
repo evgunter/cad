@@ -1768,10 +1768,6 @@ impl SplitFinishError {
                         "whether a spline face along the cut meets its neighbour the same way \
                          between the points it is read at, which its normal bound does not carry there"
                     }
-                    geom_brep::WedgeRung::Kind(_) => {
-                        "the angle between two faces along the cut, one of a kind whose \
-                         curvature the kernel does not yet read"
-                    }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
                     }
@@ -2865,15 +2861,6 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                 return Err(SplitFinishError::WedgeEscalated {
                     edge,
                     escalation: escalation.into(),
-                });
-            }
-            Err(crate::pcurves::SeamUnread::Kind(kind, diag)) => {
-                return Err(SplitFinishError::WedgeEscalated {
-                    edge,
-                    escalation: geom_brep::WedgeEscalation::at(
-                        geom_brep::WedgeRung::Kind(kind),
-                        diag,
-                    ),
                 });
             }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
