@@ -1,0 +1,52 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 4503f898d..830648f05 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -1346,7 +1346,7 @@ fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                     LeftOpen::At(cells) => crate::census::cells_on_faces(body, cells, pair.faces),
+                     LeftOpen::Unread => false,
+                 };
+-                if let Some(pair) = pieces.unparted.iter().find(at) {
++                if let Some(pair) = pieces.unparted.iter().find(at).filter(|_| !(std::env::var("MUT").as_deref() == Ok("cells_unread"))) {
+                     open = Some((finding, pair, true));
+                     break;
+                 }
+@@ -1356,12 +1356,12 @@ fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
+             let Some((finding, pair, at_cells)) = open else {
+                 continue;
+             };
+-            if !at_cells {
++            if !at_cells || std::env::var("MUT").as_deref() == Ok("cells_ignored") {
+                 let of = match &pairs {
+                     Some(of) => of,
+                     None => pairs.insert(SolidPairs::<T>::of(body, records, strategy, tol)?),
+                 };
+-                if of.a_union_reads_apart(pieces.solids)? {
++                if !(std::env::var("MUT").as_deref() == Ok("q3_never")) && (std::env::var("MUT").as_deref() == Ok("q3_always") || of.a_union_reads_apart(pieces.solids)?) {
+                     continue;
+                 }
+             }
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 7d8952cea..876f03529 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -10439,7 +10439,7 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
+         .filter(|&[x, y]| !faces_apart((body, x), (body, y), &[], pad, band))
+         .map(|faces| Unparted {
+             faces,
+-            stated: tied(body, records, faces),
++            stated: if std::env::var("MUT").as_deref() == Ok("stated_never") { false } else if std::env::var("MUT").as_deref() == Ok("stated_always") { true } else { tied(body, records, faces) },
+         })
+         .collect()
+ }
+@@ -10452,8 +10452,8 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
+ /// an area among them, and a record that a placed copy brought.
+ fn tied<T: Real>(body: &Body<T>, records: &ContactRecords, faces @ [x, y]: [FaceKey; 2]) -> bool {
+     let mut rows = records.rows().iter();
+-    !point_keys(body, x).is_disjoint(&point_keys(body, y))
+-        || rows.any(|row| cells_on_faces(body, row.record.cells(), faces))
++    (!(std::env::var("MUT").as_deref() == Ok("no_vertex")) && !point_keys(body, x).is_disjoint(&point_keys(body, y)))
++        || (!(std::env::var("MUT").as_deref() == Ok("no_record")) && rows.any(|row| cells_on_faces(body, row.record.cells(), faces)))
+ }
+ 
+ /// The points that the vertices of `f` stand on.

@@ -283,3 +283,26 @@ that matter most come first.
   definite finding", to `Limit`. The variant's doc gives that for a touch only,
   and says that anything else has the finding's own standing. A definite overlap
   between the two would be neither.
+
+## Rerun on the fixed head: APPROVE
+
+Tip `6e3cb2d9350`, which is the fixes (`37218e7b59d`) with main merged. Only the
+four things asked were checked. The switches are in `mutants-fixed-head.patch`.
+
+1. **Findings 1 and 2 are fixed.** Every scene of finding 1's table builds with
+   a clean gate, with the volumes the diagnostic build gave. None of the 302
+   `ties` joins refuses `JoinedTouchUnsettled`, and each answers as before. The
+   four-rod tool now gives `solids: [null, 3v1]`, `faces: [null, 12v1]` and a
+   finding at edges `null` and `18v1`: null for the fused solid, and the tool's
+   own keys for the rod left alone.
+2. **The mutants.** Two of the three survivors are now caught, each by one new
+   test. The third, asking question 3 even where the finding is at the faces'
+   cells, still fails no test. I agree that it changes no answer: it gave the
+   fixed head's answer in all 1,744 `random` and `tack` runs at ε 1e-6 and 1e-9.
+   Unmutated, all 43 tests of the two suites pass.
+3. **No verdict changed** from `0eae14b0351` in those 1,744 runs.
+4. **`cells_on_faces` cannot be handed a missing face today**, by reading. It
+   has two callers. `tied` passes faces enumerated from the same body. The rule
+   passes the operand's faces, which `Glue::of` enumerates from that operand,
+   and the re-entry over cut operands keeps the same table. A missing face would
+   now panic in `proven_face` for an edge cell, where it used to be skipped.
