@@ -46,6 +46,15 @@ fn main() {
     for case in std::env::args().skip(1) {
         let t0 = std::time::Instant::now();
         let n = 0.5e-3;
+        if let Some(path) = case.strip_prefix("file:") {
+            let text = std::fs::read_to_string(path).unwrap();
+            let line = match import_step(&text, &ImportOptions::default(), tol()) {
+                Ok(StepImport::Solid { body, .. }) => { let m = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure).map(|e| (e.volume, e.volume_pad)).unwrap();
+                    format!("cells {:?} volume {m:?}", [body.solids().count(), body.faces().count(), body.edges().count(), body.vertices().count()]) }
+                Ok(_) => "no solid".into(), Err(e) => format!("REFUSED {}", e.render().chars().take(2500).collect::<String>()) };
+            println!("FILE {path}: {line}, {:.1} s", t0.elapsed().as_secs_f64());
+            continue;
+        }
         let (body, want) = match case.as_str() {
             "rod1rh" => rod(1e-3, 1.0, plane(false, 0.0), 0.0),
             "rod2lh" => rod(-1e-3, 2.0, plane(false, 0.0), 0.0),
@@ -82,6 +91,7 @@ fn main() {
         let vol = |b: &AtRestBody<f64>| topo::mass_properties(b, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure).map(|e| (e.volume, e.volume_pad)).unwrap();
         let built = t0.elapsed().as_secs_f64();
         let text = step_export::step_string(&body, &step_export::StepOptions::default(), tol()).unwrap();
+        if let Ok(dir) = std::env::var("RV_SAVE") { std::fs::write(format!("{dir}/{case}.step"), &text).unwrap(); println!("SAVED {case} {} bytes want {want:.9e}", text.len()); continue; }
         let t1 = std::time::Instant::now();
         let got = import_step(&text, &ImportOptions::default(), tol());
         let took = t1.elapsed().as_secs_f64();
@@ -94,9 +104,25 @@ fn main() {
                 let (lo, hi) = back.vertex_points().map(|(_, p)| p).fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(l, h), p| { let p = p.to_array(); (std::array::from_fn(|k| l[k].min(p[k])), std::array::from_fn(|k| h[k].max(p[k]))) });
                 let c: [f64; 3] = std::array::from_fn(|k| 0.5 * (lo[k] + hi[k]));
                 let ask = std::env::var("RV_BOOL").is_ok();
+                println!("PRE {case}: imported {took:.1} s, cells {:?} -> {:?}, volume {v:.9e} pad {pad:.1e} rel {:.2e}, mesh {m}", cells(&body), cells(&back), v / want - 1.0);
                 let boolean = if ask {
                     let t2 = std::time::Instant::now();
                     let s = if case.contains("bar") { [0.0113e-3, 0.0, 0.5e-3] } else { [0.21e-3, 0.0, 0.0] };
+                    if std::env::var("RV_BOOL").as_deref() == Ok("2") {
+                        // a notch in a square spring's outer wall, half a turn round
+                        let cx = 1e-3; let (y0, y1) = (-0.13e-3, 0.17e-3);
+                        let brick = topo::finish(topo::Built::of(topo::test_support::brick::<f64>((cx - 1e-4, cx + 1e-4), (y0, y1), (-6e-3, -5.2e-3), tol())), tol()).unwrap();
+                        let rr = 5.5e-3_f64; let f = |y: f64| 0.5 * (y * (rr * rr - y * y).sqrt() + rr * rr * (y / rr).asin());
+                        let exact = 2e-4 * (f(y1) - f(y0) - 5.2e-3 * (y1 - y0));
+                        for (who, b) in [("back", &back), ("native", &body)] {
+                            let t = std::time::Instant::now();
+                            let i = topo::intersect(b, &brick, tol()).map(|r| r.body().map(|b| vol(&b.body).0)).map_err(|e| format!("{e:?}").chars().take(200).collect::<String>());
+                            let ti = t.elapsed().as_secs_f64();
+                            let d = topo::subtract(b, &brick, tol()).map(|r| r.body().map(|b| (vol(&b.body).0, cells(&b.body)))).map_err(|e| format!("{e:?}").chars().take(200).collect::<String>());
+                            println!("NOTCH {case} {who}: I {i:?} exact {exact:.9e}; D {d:?} exact {:.9e}; {ti:.1} s and {:.1} s", want - exact, t.elapsed().as_secs_f64() - ti);
+                        }
+                        continue;
+                    }
                     let block = topo::test_support::brick::<f64>((c[0] + s[0], c[0] + s[0] + 0.05), (c[1] - 0.05, c[1] + 0.05), (c[2] - 0.05 + s[2], c[2] + 0.05 + s[2]), tol());
                     let block = topo::finish(topo::Built::of(block), tol()).unwrap();
                     let one = |r: Result<topo::BooleanResult<f64>, topo::BooleanError>| match r { Ok(r) => match r.body() { Some(b) => Ok(vol(&b.body).0), None => Ok(0.0) }, Err(e) => Err(format!("{e:?}").chars().take(160).collect::<String>()) };

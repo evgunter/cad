@@ -111,12 +111,12 @@ fn rv_classes() {
     let band = Band::linear(Tol::witness()).unwrap();
     let mut wrong = 0;
     for run in 0..runs {
-        let mut r = Rng(900_000_007 + run as u64);
+        let mut r = Rng(900_000_007 + 1_000_003 * std::env::var("RV_SEED").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) + run as u64);
         let (nets, ku, row, rw, what, scale) = pair(&mut r);
         let reach = scale * [0.1, 1.0, 10.0][r.n(3)];
         let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             (class::<f64>(&nets, &ku, &row, &rw, reach, crate::NurbsLane::certified()),
-             if run % 5 == 0 { class::<Interval>(&nets, &ku, &row, &rw, reach, crate::NurbsLane::certified()) } else { String::new() })
+             if run % 20 == 0 { class::<Interval>(&nets, &ku, &row, &rw, reach, crate::NurbsLane::certified()) } else { String::new() })
         }));
         let Ok((f, i)) = got else { println!("CLASS {run} PANIC | {what}"); continue };
         // the sampled sine

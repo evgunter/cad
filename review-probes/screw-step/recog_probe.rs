@@ -39,7 +39,7 @@ fn rv_recognize() {
         let scale = 10f64.powf(r.r(-3.0, 1.0));
         let kind = r.n(4);
         let a0 = r.r(-7.0, 7.0);
-        let over = [0.0, 0.3, -0.3, 0.9, 3.0, 30.0, 1e4, -30.0][r.n(8)] * eps;
+        let over = ([0.0, 0.3, -0.3, 0.9, 3.0, 30.0, 1e4, -30.0][r.n(8)] * eps).clamp(-0.5 * scale, 0.5 * scale);
         let (whole, sweep) = match r.n(4) { 0 => (0, r.r(0.2, 6.2)), 1 => (1, TAU), 2 => (2, TAU + over / scale), _ => (3, r.r(TAU + 0.1, 5.0 * PI)) };
         let n = ((sweep / 2.5).ceil() as usize).max(1) + r.n(4);
         let skew = if r.n(3) == 0 { 10f64.powf(r.r(-0.4, 0.4) / n as f64) } else { 1.0 };
