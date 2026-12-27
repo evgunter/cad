@@ -261,6 +261,14 @@ fn main() {
                 for k in [100.0, 20.0, 8.0, 4.0, 3.0, 2.5, 2.2, 2.05, 1.9, 1.5, 1.0, 0.5] { report(&format!("coil at {x} turns {t}, {k} strays"), &b, k * stray, false); }
             }
         }
+        // One rod: a list of `r:h` in mm and shares of the climb, the climb, the turns, then tolerances.
+        "one" => {
+            let a: Vec<String> = std::env::args().skip(2).collect();
+            let sec: Vec<(f64, f64)> = a[0].split(',').map(|x| { let (r, h) = x.split_once(':').unwrap(); (r.parse::<f64>().unwrap() * mm, h.parse().unwrap()) }).collect();
+            let (c, t): (f64, f64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
+            let ds: Vec<f64> = a[3..].iter().map(|x| x.parse().unwrap()).collect();
+            go(&format!("{} climb {c} mm, {t} turns", a[0]), around(&sec, c * mm, t).map(B::A), &ds, false);
+        }
         "moved" => {
             let point = Point3::new(0.1, -0.2, 0.4);
             let across = topo::Reflection::across(point, Vec3::new(1.0, 2.0, 3.0), tol()).unwrap();
