@@ -2134,9 +2134,11 @@ impl Answer for bool {
 /// takes on it is classified and recorded where it is taken.
 ///
 /// It is implemented for the scalars, a margin's diagnostic and tuples of
-/// them, and for no `bool`, enum or bare `Option`, so an unrecorded choice
-/// does not fit it by accident: a value that may be absent is a type of its
-/// own, whose doc says that no choice is taken on its absence unrecorded.
+/// them, and for no `bool` or bare `Option`, so an unrecorded choice does not
+/// fit it by accident: a value that may be absent is a type of its own, whose
+/// doc says that no choice is taken on its absence unrecorded. An enum is one
+/// only where the [`Answer`] it stands beside says which variant it is, and
+/// its `impl` says that.
 /// What it cannot see is a choice spelled as a number, or
 /// which of several values was handed on: a reader whose attempts can
 /// hand on different values says which in its [`Answer`].
