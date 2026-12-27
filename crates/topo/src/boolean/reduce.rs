@@ -7436,7 +7436,14 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
 /// reads the point against the trim, where a box whose members' crossings lie
 /// apart holds them in a window and reads that off the face. Both say that
 /// the face holds none, so the record says that and not which way it was read.
-/// Where anything on the way was left undecided, the whole reading stays.
+/// The answer is decided from what it replaces and from nothing else: where any of
+/// that was left undecided, at a member or over a box, the whole reading stays, and
+/// the two records part.
+///
+/// It is another question than [`super::carrier_touch::off_face`]'s, which is
+/// asked of one window and says that no meeting in it is on the face. This one is
+/// of the edge: it rests on that answer for each window and on the placement of
+/// each crossing outside them.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
 // face_reading::face_crossings; reads no bracket of its own
 #[allow(clippy::too_many_arguments)]

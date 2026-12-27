@@ -1536,7 +1536,9 @@ pub enum DepartureRefusal<E> {
 /// crossing reading goes over the whole span, and past the stretch a member
 /// places a crossing where a box holds it in a window. The side rests on
 /// neither: the stretch stops short of both, and no meeting lies in it at any
-/// member. A side that rests on anything undecided leaves its whole reading.
+/// member. A side that rests on anything undecided leaves its whole reading. No
+/// face is asked about here, and whether one holds the far crossing is a
+/// question that this one neither asks nor answers.
 ///
 /// # Errors
 ///
