@@ -7723,3 +7723,22 @@ answers at `f64` at the least tolerance, against main.
   test goes stale in silence. A witness in the band is a question for the
   leaves, an unread one is not. An answer of three kinds must not become a
   yes or no at its caller.
+
+## 2026-12-27 01:25Z
+
+- **PR 11693 landed** (P0): a piece of a parted face is named for the faces
+  that it holds. The ring stack (PRs 11156, 11167 and 11263) makes its last
+  merge of main now, and PR 11747 follows it.
+- **Why two turned faces beside one line are left open** is known: the pass
+  has read that their edges run along each other, and the point reader is not
+  told, so it asks where the two carriers cross, 1e8 m out. The row moved here
+  from ATREST with its cure.
+- **PR 11768 is reviewed**: approve with fixes. A debug assertion that rested
+  on a fact of one session goes, and a drawn row holds the claim.
+- **PR 11227 is read whole.** One reader in geom-brep (`one_curve`) acts on
+  the mark of proof and did not say so at its ask. It is to be closed to the
+  next such reader too.
+- **PR 11301** has its hosted runs on the tree merged with main.
+- **PR 11693 broke a doc link** in `nary.rs`, since a type had moved. The
+  documentation gate is in the lint job, and a draft PR does not run it. A
+  lane runs `scripts/doc-gate.sh --workspace-pass` on its last head.
