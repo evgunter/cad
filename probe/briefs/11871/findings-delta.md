@@ -85,3 +85,10 @@ The probes are in `/home/user/rv-11871/crates/topo/src/rv11871_rows.rs`. That wo
 - **n2, and the fuzz of a frustum**: no change asked.
 - **Style**: `HeldBound` is renamed.
 - The same reviewer runs its probe for N1 and the cone hunt on the new head, ahead of the lane's own runs.
+
+## 18:36Z: N1's form changed
+
+The sign at the bound from below loses a right answer: a small circle on a large ball (its tilt is r/R), about 30 to 100 µm at R = 1 m
+and ε = 1e-9, and about 2 mm at 1e-6. Not accepted. `disc_loop` reads which way round the ring runs, `a·((p − c) × h)`, a length never
+under the conic's lesser half axis, turned by the face's sense bit. It reads no cover and no reach. The derivation is the orchestrator's
+and is for the reviewer to try to break, with the cone hunt; the lever probe is moot.
