@@ -2013,17 +2013,10 @@ fn listed(items: &[&str], last: &str) -> String {
 }
 
 /// **What `seat` of a mate of `kind` reads, to pick**: `a flat face`,
-/// `a straight or round edge`, the words of every [`Shape`] it reads. A
-/// spheroid is left out, though it is read: no feature makes a face on one
-/// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
-/// so there is none to pick.
+/// `a straight or round edge`, the words of every [`Shape`] it reads.
 fn pickable(kind: VarKind, seat: MateSeat) -> String {
-    use pncad::geom::SurfaceKind;
-    let spheroid = Some(pose::Carrier::Surface(SurfaceKind::Spheroid));
     let mut nouns: Vec<(&str, Vec<&str>)> = Vec::new();
-    for shape in Shape::all()
-        .filter(|shape| shape.carrier != spheroid && shape.reading(kind, seat).is_some())
-    {
+    for shape in Shape::all().filter(|shape| shape.reading(kind, seat).is_some()) {
         let (adjective, noun) = shape.words();
         let at = nouns.iter().position(|(held, _)| *held == noun);
         let at = at.unwrap_or_else(|| {
@@ -7593,20 +7586,20 @@ mod side_tests {
             match kind {
                 VarKind::Plane => "a flat face",
                 VarKind::Axis => {
-                    "a cylindrical, conical or ring-shaped face, or a straight, round or \
-                     elliptical edge"
+                    "a cylindrical, conical, spheroidal or ring-shaped face, or a straight, round \
+                     or elliptical edge"
                 }
                 VarKind::Point => {
-                    "a conical, spherical or ring-shaped face, or a round or elliptical edge, or a \
-                     vertex"
+                    "a conical, spherical, spheroidal or ring-shaped face, or a round or \
+                     elliptical edge, or a vertex"
                 }
                 VarKind::Direction => {
-                    "a flat, cylindrical, conical or ring-shaped face, or a straight, round or \
-                     elliptical edge"
+                    "a flat, cylindrical, conical, spheroidal or ring-shaped face, or a straight, \
+                     round or elliptical edge"
                 }
                 VarKind::Flag => "a flat face, and a flat face, or a straight edge",
                 VarKind::Pivot => {
-                    "a flat, conical or ring-shaped face, or a round edge, and a vertex"
+                    "a flat, conical, spheroidal or ring-shaped face, or a round edge, and a vertex"
                 }
                 VarKind::Frame => "a straight, round or elliptical edge, and a vertex",
                 other => panic!("no mate is {other}"),

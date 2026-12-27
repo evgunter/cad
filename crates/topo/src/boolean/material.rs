@@ -1385,6 +1385,7 @@ impl<T: geom_core::Real> Through<T> {
             seam_edges: _,
             vertex_merges: _,
             merge_groups: _,
+            parted: _,
             substitutions: _,
             merge_skipped: _,
             face_fragments_a: _,
@@ -1425,6 +1426,7 @@ impl<T: geom_core::Real> Through<T> {
                     .map(|&(new, from)| (new, self.face(from))),
             ),
         )?;
+        n.parted.rekey_b(|f| self.face(f));
         for row in &mut n.discards {
             if row.operand == b {
                 // The row's region, and its stretches' own edges, are cells
@@ -1537,6 +1539,7 @@ impl<T: geom_core::Real> Through<T> {
             self.respell(row, tool)?;
         }
         out.holdings = self.holdings(&out.holdings, held_lost.into_iter());
+        out.lost.rekey_parts(|m| self.tool_faces(m));
         if out
             .holdings
             .named()
@@ -1634,6 +1637,15 @@ impl<T: geom_core::Real> Through<T> {
         Ok(())
     }
 
+    /// The tool's faces that the material's face holds, for a face of
+    /// operand B; any other is itself.
+    fn tool_faces(&self, (place, f): super::MemberFace) -> Vec<super::MemberFace> {
+        match (place, self.held.get(&f)) {
+            (1, Some(tool)) => tool.iter().map(|&t| (1, t)).collect(),
+            _ => vec![(place, f)],
+        }
+    }
+
     /// **The regions the union lost, as the cut's discard rows state them**:
     /// each region with its stretches and its boundary chains. A cut by the
     /// tool as it stands would have lost them, and a piece of a face of the
@@ -1691,15 +1703,9 @@ impl<T: geom_core::Real> Through<T> {
     /// the cut's own.
     fn holdings(&self, held: &Holdings, lost: impl Iterator<Item = Held>) -> Holdings {
         let one = |h: &Held| match h {
-            Held::Faces(faces) => Held::Faces(
-                faces
-                    .iter()
-                    .flat_map(|&(place, f)| match (place, self.held.get(&f)) {
-                        (1, Some(tool)) => tool.iter().map(|&t| (1, t)).collect::<Vec<_>>(),
-                        _ => vec![(place, f)],
-                    })
-                    .collect(),
-            ),
+            Held::Faces(faces) => {
+                Held::Faces(faces.iter().flat_map(|&m| self.tool_faces(m)).collect())
+            }
             refused @ Held::Refused(_) => refused.clone(),
         };
         Holdings::from_parts(
