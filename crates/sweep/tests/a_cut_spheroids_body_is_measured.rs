@@ -53,7 +53,7 @@ fn measured(name: &str, body: &Body<f64>, ratio: f64) -> (f64, f64, f64) {
     let body = ts::stretched_along(body, (Point3::origin(), Vec3::unit_y()), ratio, tol());
     // Raw door: tier 3 refuses a body with a spheroid face
     // (EdgeCertification), and its measure is the subject.
-    let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9));
+    let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(tol().eps()));
     let (_, held) = ts::measure_to(&body, settle, tol())
         .unwrap_or_else(|e| panic!("{name}, ratio {ratio}: {e}"));
     let (lo, hi) = held.volume.expect("an enclosure").pair();
