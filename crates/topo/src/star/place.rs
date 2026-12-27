@@ -47,7 +47,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use geom_core::{Band, Decide, Margin, Real, Vec3};
+use geom_core::{Band, Decide, Real, Vec3};
 
 geom_core::decisions! {
     /// Whether a divider that the walk chose reads clear of what is around it,
@@ -248,9 +248,13 @@ enum Off {
 }
 
 impl Off {
-    /// `length` read as `read` against `band`.
+    /// `length` read as `read` against `band`, off the record.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, door: one length of the question whether a chosen cut is in doubt, which steers where the corner is cut (F100)"
+    )]
     fn of<T: Decide>(read: DividerRead, length: T, band: Band) -> Self {
-        match geom_core::k_stats::decide(read, Margin::of(length), band) {
+        match geom_core::k_stats::check_unlogged(read, length, band, "F100") {
             Ok(geom_core::Sign::Zero) => Self::Tie,
             Ok(_) => Self::Clear,
             Err(why) if why.erased().in_band() => Self::InBand,
@@ -334,6 +338,10 @@ impl<T: Decide> Around<T> {
     /// side finds it open too and has the box split. Moved, it would read clear
     /// at the new place, with nothing open to say that a member keeps the old
     /// one. Taken off the record (ledger F100).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, door: whether a chosen cut is in doubt steers where the corner is cut, and each side read of the cut is on the record at its reader (F100)"
+    )]
     pub(super) fn doubts(
         &self,
         dir: Vec3<T>,
@@ -362,6 +370,8 @@ impl<T: Decide> Around<T> {
             matches!(bent(far), Off::Clear | Off::InBand)
                 && matches!(bent(near), Off::Tie | Off::InBand)
         };
+        // The scope keeps an attempt around it from being handed what is left
+        // undecided here: the cut is a choice, and no answer rests on it.
         geom_core::k_stats::unlogged("F100", || lines().any(line) || self.planes.iter().any(face))
     }
 }

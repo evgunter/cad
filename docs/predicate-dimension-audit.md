@@ -4040,6 +4040,7 @@ Notes (verified honest, kept for the design conversation):
   **Kind: search.** It steers where a corner is cut, and whatever is read of the
   cut is decided by itself.
 
-  **Carried as `k_stats::unlogged("F100", ..)`**, one scope a divider; its K
-  samples reach the sink under their own names. Not a `decide_flagged` site;
+  **Carried as `k_stats::unlogged("F100", ..)`**, one scope a divider, around
+  one `k_stats::check_unlogged(.., "F100")` a length; its K samples reach the
+  sink under their own names. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
