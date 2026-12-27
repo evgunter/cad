@@ -216,5 +216,5 @@ pub use surfaces::{
     Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion,
     SurfaceInversionRefusal, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
     SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, SweptByScrew, ToSphere,
-    meridian_side, sheet_apex, sheet_distance,
+    cone_mutant, meridian_side, sheet_apex, sheet_distance,
 };

@@ -69,12 +69,38 @@ impl<T: Real> fmt::Debug for Cone<T> {
     }
 }
 
+/// MUTANT: a switch read once.
+#[doc(hidden)]
+pub fn mutant(name: &'static str) -> Option<f64> {
+    std::env::var(name).ok().and_then(|v| v.parse().ok())
+}
+
 impl<T: Real> Cone<T> {
     /// The cone of `slope` whose apex is `frame`'s origin, opening along
     /// its axis.
     #[must_use]
     pub fn at_apex(frame: Frame<T>, slope: ConeSlope<T>) -> Self {
+        if let Some(h) = mutant("CONE_ALL") {
+            return Self::mutant_up(frame, slope, T::from_f64(h));
+        }
         let hold = ConeHold::Apex;
+        Self { frame, hold, slope }
+    }
+
+    /// MUTANT: the cone of `slope` about the apex `frame`, held `h` up.
+    #[doc(hidden)]
+    pub fn mutant_up(frame: Frame<T>, slope: ConeSlope<T>, h: T) -> Self {
+        let hold = match Radius::mutant(h * slope.get()) {
+            Some(radius) => ConeHold::Circle(radius),
+            None => {
+                return Self {
+                    frame,
+                    hold: ConeHold::Apex,
+                    slope,
+                };
+            }
+        };
+        let frame = frame.with_origin(frame.origin() + frame.axis() * h);
         Self { frame, hold, slope }
     }
 
