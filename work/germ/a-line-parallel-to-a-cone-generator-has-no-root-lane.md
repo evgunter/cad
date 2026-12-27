@@ -4,7 +4,7 @@ kind: issue
 title: A line edge parallel to a cone's generator, a generator lying on the cone included, is not answered by the line x cone lane: its quadratic degenerates and the lead rung keeps the frontier
 status: open
 opened: 2026-10-06
-priority: P1
+priority: P0
 cost: M
 refs: [4135]
 ---
@@ -143,4 +143,5 @@ In a random draw of 58 tubes cut on a slant and united, 30 did not build, all
 of them here: 13 of 24 at 1e-9, 12 of 24 at 1e-6 and 5 of 10 at 1.37e-12. All
 16 straight tubes built, and 12 tapered ones.
 
-P1 from P2, since this is an everyday body under an everyday verb.
+P0 from P2, by the README's own words: a normal verb broken on normal geometry
+(a union of two halves of a funnel, level cut included).
