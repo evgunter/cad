@@ -1,0 +1,22 @@
+== brep
+727128 under no other in the first run, 727128 in all; [0, 0, 0, 0] left out, their holder not in the log
+steps and endings agree in 727128
+all: n 9042; cold over warm p50 p90 p99 most 1 1 8.27e+04 1.399e+07; moved twice 2.08% ten times 1.77%; charged differs in 0; charged over cold 1 1 1.015 144.7, sums [2.52034389e+10 2.54524403e+10 2.57606155e+10 2.57606155e+10]
+    [       0. 13989414. 14208336. 14208336.] ('pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance', '93', 'counter@ssi/certify.rs:1339')
+    [       0. 13989414. 14208336. 14208336.] ('pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance', '103', 'counter@ssi/certify.rs:1339')
+    [       0. 13986462. 14205384. 14205384.] ('pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance', '40', 'counter@ssi/certify.rs:1339')
+memo readers: n 680; cold over warm p50 p90 p99 most 1.036 9.591e+04 2.112e+06 1.399e+07; moved twice 23.68% ten times 23.53%; charged differs in 0; charged over cold 1 1.007 4.166 44.75, sums [7.13382193e+08 9.60447406e+08 9.96731904e+08 9.96731904e+08]
+    [       0. 13989414. 14208336. 14208336.] ('pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance', '103', 'counter@ssi/certify.rs:1339')
+    [       0. 13989414. 14208336. 14208336.] ('pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance', '93', 'counter@ssi/certify.rs:1339')
+    [       0. 13986462. 14205384. 14205384.] ('pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance', '40', 'counter@ssi/certify.rs:1339')
+== sweep
+314120 under no other in the first run, 314120 in all; [6056, 6056, 6056, 6056] left out, their holder not in the log
+steps and endings agree in 314120
+all: n 11073; cold over warm p50 p90 p99 most 1 1 23.93 6.237e+05; moved twice 3.77% ten times 2.08%; charged differs in 6; charged over cold 1 1 7.83 34.18, sums [2.79200937e+10 2.80323801e+10 7.02464329e+10 7.02464365e+10]
+    [     0. 623680. 623680. 623680.] ('small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded', '1125', 'counter@ssi/certify.rs:1339')
+    [     0. 623680. 623680. 623680.] ('small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded', '1129', 'counter@ssi/certify.rs:1339')
+    [     0. 620459. 620459. 620459.] ('small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded', '1126', 'counter@ssi/certify.rs:1339')
+memo readers: n 1673; cold over warm p50 p90 p99 most 1 23.32 2002 6.237e+05; moved twice 15.84% ten times 13.75%; charged differs in 4; charged over cold 1.001 7.711 7.928 28.31, sums [1.91379714e+10 1.92013053e+10 5.55828860e+10 5.55828889e+10]
+    [     0. 623680. 623680. 623680.] ('small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded', '1129', 'counter@ssi/certify.rs:1339')
+    [     0. 623680. 623680. 623680.] ('small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded', '1125', 'counter@ssi/certify.rs:1339')
+    [     0. 620459. 620459. 620459.] ('small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded', '1130', 'counter@ssi/certify.rs:1339')
