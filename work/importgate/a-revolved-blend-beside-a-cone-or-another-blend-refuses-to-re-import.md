@@ -78,9 +78,9 @@ cone. The tour's run writes the file and does not read it back.
 `geom_brep::coaxial_tangent` reads cone × torus, cone × sphere and
 torus × torus, and still promises that the pair meets on the one circle
 and nowhere else: a torus that touches one nappe and meets the other
-answers `None` there. `geom_brep::coaxial_tangent_circle_by` gives the
-circle the two touch along by a given point and promises nothing more,
-and import reads that one, so a dish whose cone's other nappe crosses
+answers `Unread` there. `geom_brep::shared_curves` lists the circle that
+the two touch along on each nappe and promises nothing of the other,
+and import reads those, so a dish whose cone's other nappe crosses
 its rim's torus comes back too. Both profiles above, the bulb, and four more parts
 re-import at ε 1e-6, 1e-9 and 1.37e-12 at their closed forms, with their face
 kinds unchanged

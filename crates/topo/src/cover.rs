@@ -282,6 +282,23 @@ pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> Option<T> {
+    let boundary = || boundary_cover(body, body.proven_face(face)).ok();
+    boundary_nearest_by(body, face, site, band, boundary)
+}
+
+/// [`boundary_nearest`] with the face's [`boundary_cover`] from `boundary`,
+/// for a caller that asks of many sites and keeps it.
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn boundary_nearest_by<T: geom_brep::ScalarLanes, C: std::borrow::Borrow<Cover<T>>>(
+    body: &Body<T>,
+    face: FaceKey,
+    site: &geom::cover::Site<T>,
+    band: Band,
+    boundary: impl FnOnce() -> Option<C>,
+) -> Option<T> {
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
         return None;
@@ -307,10 +324,8 @@ pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
             (on_face(&read) == Some(false)).then_some(()).ok_or(())
         })
         .is_some();
-    match boundary_cover(body, f) {
-        Ok(boundary) if out => Some(boundary.nearest_from(site)),
-        _ => None,
-    }
+    let boundary = out.then(boundary).flatten()?;
+    Some(boundary.borrow().nearest_from(site))
 }
 
 /// **The ball where two faces' covers meet, within `tolerance`**: the
@@ -641,7 +656,11 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
         | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => and_proven(base(Apex::MayHold), window()),
-        Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
+        // An elliptic cylinder's cover is its boundary's hull: no window
+        // narrows it yet.
+        Surface::EllipticCylinder { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            base(Apex::MayHold)
+        }
     }
 }
 
@@ -1030,6 +1049,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
             }
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Cone { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
@@ -1046,6 +1066,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Torus { .. } => Vec::new(),
@@ -1976,7 +1997,17 @@ impl<T: Real> ChartChannels<T> {
                 v: Some(radii.least()),
                 ends: Some(quarter()),
             }),
-            _ => None,
+            // A miss of `d` turns `u` by no more than the round wall's
+            // `2·asin(d·(a/b)/2a)`, which is the circle's of radius `b`.
+            Surface::EllipticCylinder { section, .. } => Some(Self {
+                u: Some(section.least()),
+                v: None,
+                ends: None,
+            }),
+            Surface::Plane { .. }
+            | Surface::Cone { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 }
@@ -2568,7 +2599,8 @@ fn poles_held<T: Decide>(
 /// true rim, the face runs on past it by as much, and all of that is within
 /// ε of the edge, which the edge's own reading answers for (S′ in
 /// `boolean::section_cert`). `None` where the face has no cover, on a
-/// surface with no implicit form, and on a spheroid and a spindle sheet,
+/// surface with no implicit form, and on an elliptic cylinder, a spheroid
+/// and a spindle sheet,
 /// whose ends nothing asks for.
 pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -2610,7 +2642,8 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
                 holds: angles(band_allowance(band)),
             })
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
@@ -2724,8 +2757,8 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
 
 /// **A cover of a face a door mints, off what the door holds**: its
 /// surface, its boundary's arcs, and `points`, the points of the face
-/// the door reads its reach off. A face on a plane, a cylinder or a cone
-/// lies on segments between its boundary's points (its rulings), or
+/// the door reads its reach off. A face on a plane, a cylinder, round or
+/// elliptic, or a cone lies on segments between its boundary's points (its rulings), or
 /// that end at a cone's apex, so it lies in the convex hull of its
 /// boundary and the apex ([`Cover::convex`]); `points` are hulled in, so
 /// the cover holds them by its construction. A face on a sphere or a
@@ -2753,7 +2786,9 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Some(arcs.hull(held).convex())
     };
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+            ruled(None)
+        }
         Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
@@ -2810,8 +2845,10 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
                 band,
             )
         })
-        // This verdict is the answer's only record: a splice that dropped
-        // it would let two runs answer differently unseen.
+        // For a caller that keeps what it reads (a wedge) this verdict is
+        // the answer's only record: a splice that dropped it would let two
+        // runs answer differently unseen. A contact's touch is one question,
+        // and records its own answer (`geom_brep`'s `contact::touch`).
         .superseded();
         !matches!(
             read,

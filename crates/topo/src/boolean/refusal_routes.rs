@@ -1621,6 +1621,7 @@ impl AskedReading {
         let which = match on {
             geom::SurfaceKind::Plane => Coincide::EdgeOnPlane,
             geom::SurfaceKind::Cylinder
+            | geom::SurfaceKind::EllipticCylinder
             | geom::SurfaceKind::Cone
             | geom::SurfaceKind::Sphere
             | geom::SurfaceKind::Spheroid
@@ -2215,26 +2216,6 @@ impl AskedReading {
         )
     }
 
-    /// A ring run's corner in band of the run's chord, where the run's
-    /// winding read nothing: the same check. `None` for the family's other
-    /// readings, which refuse as the join's desyncs.
-    pub(super) fn of_run_corner(
-        escalation: geom_core::Escalation<super::join::GermJoinUnraisedRead>,
-    ) -> Option<Self> {
-        use super::join::GermJoinUnraisedRead;
-        match escalation.decision() {
-            GermJoinUnraisedRead::RunCornerOnChord => Some(Self::new(
-                BooleanDecision::SelfCheck(SelfCheck::RingWinding),
-                escalation.erased(),
-            )),
-            GermJoinUnraisedRead::PlaneNormal
-            | GermJoinUnraisedRead::ConeApexPlane
-            | GermJoinUnraisedRead::SeamGermSide
-            | GermJoinUnraisedRead::SeamGermOnPlane
-            | GermJoinUnraisedRead::RingRunTurn => None,
-        }
-    }
-
     /// A cut-in's section in band.
     pub(super) fn of_cut_in_section(margin: &geom_brep::SectionMargin) -> Self {
         Self::cut_in(margin.reading())
@@ -2510,7 +2491,7 @@ const fn roots(
     use geom::SurfaceKind;
     use geom_brep::curve_face::PoseRung;
     match (line, on) {
-        (true, SurfaceKind::Cylinder) => {
+        (true, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
             BooleanDecision::WallRoots(if matches!(rung, Some(PoseRung::AxisParallel)) {
                 WallRung::AxisParallel
             } else {
@@ -2527,7 +2508,8 @@ const fn roots(
         (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
         (false, SurfaceKind::Cone) => BooleanDecision::ArcConeRoots,
         // No closed form's roots: the question without a kind's name.
-        (
+        (false, SurfaceKind::EllipticCylinder)
+        | (
             _,
             SurfaceKind::Plane | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx,
         ) => BooleanDecision::CurveMeeting,

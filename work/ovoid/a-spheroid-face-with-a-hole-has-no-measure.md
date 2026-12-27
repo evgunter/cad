@@ -30,3 +30,15 @@ found (`CycleOffFaceSide`) at ratios of ten and a hundred to one either
 way: today the missing volume refuses that body first, and the door's
 own row (`a_point_between_two_edges_is_refused_and_not_on_them` and the
 one before it, `crates/topo/src/spheroid_region.rs`) holds the reading.
+
+The door's rows hold it at ε = 1e-9, and not where the least radius of
+curvature `m²/M` is near ε. At ε = 1e-6 and radii 1 by 0.01, where
+`m²/M` is 100ε, a hole's edge 12ε to 300ε past the rim is found by no
+reading: past about 22ε a point is too far off for `beside_an_edge`,
+which wants the surface nearly flat out to it, and the image reader
+answers from about `10ε·M/m`, 1000ε here. Between the two the point is
+refused, and `crates/topo/src/one_region.rs` sets a refused vertex aside
+once another of its cycle reads on the face's side. Only the missing
+volume stops that body, so **whoever supplies the volume of such a face
+closes this first**: the reading holds at ε = 1e-6 too, down to `m²/M` of
+100ε, with a row, or the body is refused as undecided.

@@ -5137,7 +5137,7 @@ fn globe(surface: &Surface<Interval>) -> bool {
 }
 
 /// **How far from its pole a [`globe`]'s cap reaches**, its reach read as
-/// `outset` by [`cover::ChartChannels::of`]: on a spheroid that is the reach
+/// `outset` by [`crate::cover::ChartChannels::of`]: on a spheroid that is the reach
 /// on the sphere of its lesser radius, which it is a stretch of by at most
 /// the quotient of the two.
 fn cap_outset<T: Real>(surface: &Surface<T>, outset: T) -> T {
@@ -6937,6 +6937,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 }
             });
             superset(u, v)
+        }
+        Surface::EllipticCylinder { .. } => {
+            return unsupported("an elliptic cylinder face, which no clearance reading takes yet");
         }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
@@ -8745,10 +8748,9 @@ fn part_support(
 /// ([`depth_gap::gaps_in_depth`]). At `Interval` the carried site encloses each enclosed
 /// motion's image; at `f64` it and the motion are read as real
 /// numbers, and no rounding is charged (`[simple.conditioned]`). Each
-/// gap is less the pads [`depth_gap`] takes off it: a tolerance for
-/// each face's placement misread within the band and its boundary's
-/// vertices within ε of it, taken as the census takes it and not
-/// derived again for this reader.
+/// gap is less the census's pads ([`depth_gap::swept`]), a tolerance that
+/// holds each face's boundary vertices within ε of it and is not derived for
+/// this reader.
 /// `lift` crosses a gap to the bracket it is compared in; a gap that
 /// does not certify clears nothing, since the funnel refuses its
 /// margin. It is the caller's, which holds the certification bound
@@ -8765,8 +8767,14 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
     let (Some(rx), Some(ry)) = (read(x), read(y)) else {
         return false;
     };
-    depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
+    let allowed = depth_gap::swept(band);
+    depth_gap::gaps_in_depth(
+        (x.seat(), x.face, &rx),
+        (y.seat(), y.face, &ry),
+        allowed,
+        band,
+    )
+    .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -10991,6 +10999,38 @@ mod buried_rows {
         })
         .unwrap();
         body
+    }
+
+    /// **A face on an elliptic cylinder is refused by the clearance window
+    /// as a kind it does not take yet**, and not as clear. Red if the
+    /// window answers a round cylinder's chart for it.
+    #[test]
+    fn an_elliptic_cylinder_face_refuses_by_its_kind() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() =
+            crate::SurfaceSlot::plain(geom::Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::new(1.0, 1.0, 1.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                section: geom::SectionAxes::fixture(1.0, 0.5, tol()),
+            })
+            .unwrap();
+        let window = super::window_of(&body, face, Which::First, None);
+        assert!(
+            matches!(
+                window,
+                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
+                    if named == face
+                        && carrier.contains("elliptic cylinder")
+                        && carrier.ends_with("yet")
+            ),
+            "the window: {:?}",
+            window.err()
+        );
     }
 
     /// **A face on a spheroid has a clearance window**, the whole chart where

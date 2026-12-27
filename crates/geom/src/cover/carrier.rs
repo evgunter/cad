@@ -110,7 +110,7 @@ impl<T: Real> Meridian<T> {
     /// distance from its centre and is read there, about no axis
     /// ([`Surface::level_over`]). `None` for a spheroid: a point's distance
     /// to an ellipse is a quartic's root, and it is read from below alone
-    /// ([`off_meridian`]).
+    /// ([`off_meridian`]). An elliptic cylinder is no surface of revolution.
     #[must_use]
     pub fn of(surface: &Surface<T>) -> Option<Self> {
         match surface {
@@ -130,6 +130,7 @@ impl<T: Real> Meridian<T> {
                 Some(Self::Lines { sin, cos })
             }
             Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Plane { .. }
             | Surface::Nurbs(_)
@@ -179,7 +180,7 @@ pub fn off_meridian(surface: &Surface<Interval>, rho: Interval, h: Interval) -> 
 
 /// **The length a point of the surface is rounded at beside its place from
 /// the frame's origin**: a sphere's and a cylinder's radius, a torus's outer
-/// radius, a spheroid's greatest. Zero for a plane and a cone, `None` for a
+/// radius, an elliptic cylinder's and a spheroid's greatest. Zero for a plane and a cone, `None` for a
 /// spline, which has no such origin.
 pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
     match surface {
@@ -189,6 +190,7 @@ pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
             let (major, minor) = surface.revolved_radii();
             Some(major.abs() + minor)
         }
+        Surface::EllipticCylinder { section, .. } => Some(section.greatest()),
         Surface::Spheroid { radii, .. } => Some(radii.greatest()),
         Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
@@ -253,10 +255,10 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
 /// curvature, at any ratio of the radii. The ray from `p` itself would not
 /// do: its offset is up to half of `a/c + c/a` times the distance.
 ///
-/// Where `p` or the step is less than a quarter of the way out from the centre to the
-/// spheroid, the point read to is the nearer of a pole and an equator's
-/// point, so the centre has a reading too. Those depths' points are at least
-/// half way out.
+/// Where `p` or the step is less than a quarter of the way out from the
+/// centre to the spheroid, the point read to is the nearer of a pole and an
+/// equator's point, so the centre has a reading too. Those depths' points are
+/// at least half way out.
 pub fn to_spheroid<T: Real>(
     frame: crate::Frame<T>,
     radii: crate::SpheroidRadii<T>,
@@ -506,8 +508,8 @@ mod tests {
                 core::f64::consts::FRAC_PI_2,
             ),
         ] {
-            let read = arc_forms(&flat, &arc, (0.0, span)).unwrap();
-            assert_eq!(read.len(), 1);
+            let read = arc_forms(&flat, &arc, (0.0, span)).unwrap_or_default();
+            assert_eq!(read.len(), 1, "{what}");
             let least = low_end(read[0]);
             assert!(least > 0.5e-3 && least < 1.001e-3, "{what}: {read:?}");
         }

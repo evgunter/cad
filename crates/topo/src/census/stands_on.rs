@@ -38,7 +38,7 @@
 //! lies in `P` whole where no edge of it rises, which is refused.
 //!
 //! Two sets are critical along a curve and not at a point: the lowest
-//! ruling of a cylinder or a cone lying on `P`, and the lowest circle of a
+//! ruling of a cylinder of either kind or a cone lying on `P`, and the lowest circle of a
 //! torus whose axis is square to `P`. Such a set crosses `W` between two
 //! boundary points, both at height nought, so between every two points of
 //! `W`'s boundary on `P` the ruling's middle ([`ruling_between`]) and the
@@ -252,7 +252,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
         // Its height is least on its boundary, and level where that is.
         Surface::Plane { .. } => show(rises),
         Surface::Sphere { .. } | Surface::Spheroid { .. } => crests_held(x, w, over, joined, band),
-        Surface::Cylinder { .. } | Surface::Cone { .. } => {
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone { .. } => {
             crests_held(x, w, over, joined, band)?;
             ruling_between(x, w, surface, &on, band)
         }
@@ -485,10 +485,11 @@ fn low_in_one_piece<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) 
         // the middle of each is asked for. So this says what is so of a level
         // ring, and clears or refuses nothing that is not decided there.
         Surface::Torus { .. } => leans(surface, over, band)?,
-        // A plane, a cylinder and a cone have no crest that is one point, a
+        // A plane, a cylinder of either kind and a cone have no crest that is one point, a
         // spindle meets itself at its axis, and nothing is said of a spline.
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
@@ -555,8 +556,8 @@ fn crests_held<T: geom_brep::ScalarLanes>(
     Ok(())
 }
 
-/// That no ruling of a cylinder or a cone runs through the face between
-/// two points of its boundary on the plane: a chord of either lies on it
+/// That no ruling of a cylinder of either kind or a cone runs through the face between
+/// two points of its boundary on the plane: a chord of one lies on it
 /// only along a ruling, so its middle is off the carrier, or
 /// [`OnPlane::answers_for`] it.
 fn ruling_between<T: geom_brep::ScalarLanes>(

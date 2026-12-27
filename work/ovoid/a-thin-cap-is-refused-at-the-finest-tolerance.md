@@ -33,9 +33,9 @@ against the edge by the same gap (`MapResidual`).
 
 ## What would close it
 
-The rim's reading charged for the rounding of its height, so that a cap too
-shallow for the tolerance escalates and none ends in `JoinDesync`, with the
-row `a_thin_cap_comes_off_either_pole`
+The rim and the edge on it read from one height, so that no rounding parts
+them, or a refusal that says the cap is too shallow for this size to be read;
+with the row `a_thin_cap_comes_off_either_pole`
 (`crates/sweep/tests/a_spheroid_is_cut_by_a_plane_face.rs`) run at the
 finest tolerance too.
 

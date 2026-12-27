@@ -91,6 +91,7 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         };
         let torus = match surface {
             geom::Surface::Sphere { .. }
+            | geom::Surface::EllipticCylinder { .. }
             | geom::Surface::Spheroid { .. }
             | geom::Surface::Cylinder { .. }
             | geom::Surface::Cone { .. }
@@ -123,7 +124,7 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         if readings.is_empty() {
             continue;
         }
-        let Some(region) = door_region(body, face) else {
+        let Some(region) = door_region(body, face, band) else {
             continue; // no door reads the face: exempt
         };
         // One cut is read against many cycles, and keeps what it reads of
@@ -445,8 +446,9 @@ enum Read {
 pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
+    band: Band,
 ) -> Option<CycleSides<T>> {
-    match CycleSides::of(body, face) {
+    match CycleSides::of(body, face, band) {
         Ok(region) => region,
         Err(ContainError::Curved(PointInSolidError::CorruptFace { .. })) => None,
         Err(other) => unreachable!("a region's builder answers no {other:?}"),
@@ -822,7 +824,7 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..cycles.len() {
             for k in (0..cycles.len()).filter(|&k| k != i) {
-                let mut cut = door_region(body, face).expect("a door").cut(&[k]);
+                let mut cut = door_region(body, face, band).expect("a door").cut(&[k]);
                 let cycle = &cycles[i].0;
                 let verdicts = (0..cycle.len())
                     .map(|r| {
@@ -889,7 +891,9 @@ mod tests {
             let sides = [x.he_plus, x.he_minus];
             let of_triangle = |c: &(Vec<HalfEdgeKey>, _)| sides.iter().any(|he| c.0.contains(he));
             let inner = cycles.iter().position(of_triangle).unwrap();
-            let mut cut = door_region(&body, face).unwrap().cut(&[1 - inner]);
+            let mut cut = door_region(&body, face, band(tol))
+                .unwrap()
+                .cut(&[1 - inner]);
             match read_cycle(&body, &cycles[inner].0, &mut cut, band(tol)) {
                 Read::Face => Some("face"),
                 Read::Off(_) => Some("off"),

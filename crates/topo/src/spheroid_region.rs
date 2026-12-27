@@ -233,6 +233,10 @@ impl<T: Decide> SpheroidFaceRegion<T> {
             let near = geom::mid_param(edge.t0, edge.t1);
             let span = (edge.t0, edge.t1);
             let foot = edge.carrier.foot_within(p, span, near, band);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a foot's seed: it picks the edge's point by `p`, and the proof holds of any point of the edge"
+            )]
             let t = foot.seed().max(edge.t0).min(edge.t1);
             let (q, w) = (edge.at(t), p - edge.at(t));
             let d = w.norm();

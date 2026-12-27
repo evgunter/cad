@@ -23,3 +23,9 @@ looked for.
 
 The three in `geom-brep` refuse at the edge's incidence on the spline chart,
 before the limb each expects.
+
+**2026-12-26, BOXFINISH.** The three in `geom-brep` are red on plain main at
+4636965840 too, and were at e3c2872b30, at the default tolerance. In all three
+the carrier's incidence on its chart (`ChartIncidence::Spline`,
+`SplineChartRead::Foot`) answers ahead of the reading that the row is about. Not
+bisected, and not known whether the rows or the order of the checks is what moved.

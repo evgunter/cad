@@ -469,7 +469,9 @@ fn bowl((a, c): (f64, f64), wall: f64, bored: bool) -> ProfileLoop<f64> {
 #[test]
 fn a_thin_bowl_between_two_spheroids_is_embedded() {
     let thin = [(1.0, 1.0), (1.0, 1.5), (1.5, 1.0)].map(|radii| (radii, 0.01));
-    let far = [(1.0, 10.0), (10.0, 1.0)].map(|radii| (radii, 0.1));
+    // Half the long one's size: [`a_wedge_with_a_thin_rim_is_read_as_its_spheres`]
+    // has the flat one at its size.
+    let far = [((1.0, 10.0), 0.1), ((5.0, 0.5), 0.05)];
     for (radii, wall) in thin.into_iter().chain(far) {
         for bored in [false, true] {
             for turn in [Revolution::Full, Revolution::Partial(1.0)] {
@@ -482,12 +484,42 @@ fn a_thin_bowl_between_two_spheroids_is_embedded() {
     }
 }
 
+/// **A wedge of a bowl whose rim is thin for its size is read as its sphere's
+/// is**: embedded, and at an ε under `10⁻¹¹` refused by the departure arm,
+/// between its end and its rim, both planes. The refusal is
+/// `work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`'s;
+/// a wedge embedded there closes this row's second arm.
+#[test]
+fn a_wedge_with_a_thin_rim_is_read_as_its_spheres() {
+    use topo::clearance::{CertificateArm, Embedding, EngineRefusal};
+    for (radii, wall) in [((10.0, 1.0), 0.1), ((10.0, 10.0), 0.1), ((1.0, 1.0), 0.001)] {
+        let what = format!("{radii:?}, wall {wall}");
+        let bowl = bowl(radii, wall, false);
+        let read = embedding(&revolved(&what, bowl, 0.0, Revolution::Partial(1.0)));
+        if tol().eps() > 1e-11 {
+            assert_eq!(read, Embedding::Embedded, "{what}");
+        } else {
+            assert!(
+                matches!(
+                    read,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        ..
+                    })
+                ),
+                "{what}: {read:?}"
+            );
+        }
+    }
+}
+
 /// **A point off a long or a flat spheroid is not on it, and one on it is
 /// placed**, from ten bands off either way, at a pole, the equator and
 /// between: by the containment of its face and by the whole solid.
 ///
-/// Mutants: the distance asked before containment read as zero; that distance read by the bound from below, which calls a
-/// point twenty bands inside a hundred to one spheroid on it at a coarse ε.
+/// Mutants: the distance asked before containment read as zero; that distance
+/// read by the bound from below, which calls a point twenty bands inside a
+/// hundred to one spheroid on it, and which this row holds at ε = 1e-6 alone.
 #[test]
 fn a_point_off_a_spheroid_is_not_on_its_face() {
     let band = geom_core::Band::linear(tol()).unwrap();
@@ -515,7 +547,10 @@ fn a_point_off_a_spheroid_is_not_on_its_face() {
                         "{what}"
                     );
                     let side = topo::point_in_solid(&body, q, band, tol());
-                    let want = if off > 0.0 {
+                    // Its form's side: the way in runs out again through a
+                    // body thinner than it is long.
+                    let form = (q.x.powi(2) + q.z.powi(2)) / (a * a) + (q.y / c).powi(2);
+                    let want = if form > 1.0 {
                         topo::SolidContainment::Out
                     } else {
                         topo::SolidContainment::In

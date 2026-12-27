@@ -110,6 +110,10 @@ mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 mod a_touch_over_a_box_is_its_members_touches;
 #[path = "an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs"]
 mod an_edge_off_its_spline_wall_ends_as_its_incidence_read;
+#[path = "an_elliptic_cylinder_face.rs"]
+mod an_elliptic_cylinder_face;
+#[path = "an_elliptic_cylinder_wall.rs"]
+mod an_elliptic_cylinder_wall;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
@@ -187,6 +191,8 @@ mod cylinder_pair_section;
 mod d290_r2_e2e;
 #[path = "decoration_plane_mint.rs"]
 mod decoration_plane_mint;
+#[path = "each_pair_of_kinds_lists_the_curves_it_shares.rs"]
+mod each_pair_of_kinds_lists_the_curves_it_shares;
 #[path = "edge_extent_bounds.rs"]
 mod edge_extent_bounds;
 #[path = "ellipse_semi_axis_order_gate.rs"]
