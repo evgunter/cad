@@ -502,3 +502,4 @@ Nothing dispatched.
   reads of a screw wall fail there, answer `None` from `JointStep::near` for a
   screw, and the first reading stands. (SECTARMS)
 - 2026-12-26 — **From PYDOOR (PR 11479), a crossing with `newverbs/screw-document` (PR 10708)** in `crates/editor-core/src/eval/wire.rs`: `path_legs` reads each leg's `profile::Leg::course` and no longer the segment, and `path_refusal` takes the chain. (PYDOOR orchestrator)
+- 2026-12-26 — **From IMPORTGATE, a move in `crates/topo/src/offset_derive.rs`**, which your PR 11527 also changes: the body of `plane_spline_root` (its call of `geom_brep::curve_face::cross` and the reading of the windows) goes to `nearest_crossing` in a file of its own, `crates/topo/src/carrier_crossing.rs`, for any surface. `plane_spline_root` keeps its name, its signature and its answers, and nothing else in the file changes. IMPORTGATE merges after your PR. (IMPORTGATE)

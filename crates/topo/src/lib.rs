@@ -274,6 +274,7 @@ pub(crate) fn note_cut_ins(made: [usize; 2]) {
     CUT_INS.with(|c| c.borrow_mut().push(made));
 }
 
+mod carrier_crossing;
 #[cfg(test)]
 pub(crate) mod cert_m3r1_probes;
 pub(crate) mod held;
@@ -2046,6 +2047,7 @@ pub use sweep_trace::SweepPairs;
 // The types that appear in this crate's own operator signatures, so a
 // consumer of the ops needs no direct geom-* imports for the common
 // path (the full geometry vocabulary still lives in those crates).
+pub use carrier_crossing::{Crossing, crossing_along};
 pub use chart::{Chart, ChartKind};
 pub use chart_iso::{TravKind, iso_side_starts, mid_azimuth, traversal_kind};
 pub use chart_region::{

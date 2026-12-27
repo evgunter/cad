@@ -3283,7 +3283,16 @@ fn build_vertices(
                         .or_else(|| straight_iso_end(chosen, edges, printed, file))
                     {
                         Some(point) => Some(point),
-                        None => return Err(unrooted(file, v, &what, out)),
+                        // The crossings are asked last, so a vertex another
+                        // construction fixes is built as it is without them.
+                        None => {
+                            let around = (edges.as_slice(), faces.as_slice());
+                            let at = (v, printed);
+                            match crossed(solid, sides, chosen, around, at, (file, eps_band))? {
+                                Some(point) => Some(point),
+                                None => return Err(unrooted(file, v, &what, out)),
+                            }
+                        }
                     }
                 }
                 Err(source) => {
@@ -3611,6 +3620,165 @@ fn rooted(
     Ok(match unsupported {
         Some((what, out)) if !decided => Rooted::Unsupported(what, out),
         _ => Rooted::Unfixed,
+    })
+}
+
+/// The kinds of carrier [`crossed`] takes a vertex along, the most exact
+/// first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CarrierKind {
+    /// An analytic curve.
+    Exact,
+    /// A wall's own iso.
+    Iso,
+    /// A section's fitted spline, which stands off its surfaces by up to the
+    /// run's ε, and by more along itself where the third surface crosses it at
+    /// a small angle.
+    Fitted,
+}
+
+impl CarrierKind {
+    const ORDER: [Self; 3] = [Self::Exact, Self::Iso, Self::Fitted];
+
+    fn of(c: &Chosen, carrier: &Curve3<f64>) -> Self {
+        match carrier {
+            Curve3::Nurbs(_) | Curve3::Periodic(_)
+                if matches!(c.description, Description::Iso { .. }) =>
+            {
+                Self::Iso
+            }
+            Curve3::Nurbs(_) | Curve3::Periodic(_) => Self::Fitted,
+            _ => Self::Exact,
+        }
+    }
+}
+
+/// **A vertex only a spline wall or a spline edge fixes**, where
+/// [`topo::root_along`] solves none of its roots: the crossing of a surface
+/// around it with a carrier through it ([`topo::crossing_along`]), proved to
+/// stand within the run's ε of every surface around it. `None` where no
+/// crossing is read.
+///
+/// The carrier is chosen by its kind ([`CarrierKind`]), and among the
+/// crossings of one kind the one whose greatest distance from the surfaces is
+/// least is taken, so the file's order chooses nothing.
+///
+/// # Errors
+///
+/// A crossing the printed point does not single out, one that a surface
+/// around the vertex is not proved to hold, a fault of the reading, and,
+/// where no crossing is read, a reading in the band.
+fn crossed(
+    solid: &SolidSpec,
+    sides: &BTreeMap<u64, (usize, usize)>,
+    chosen: &BTreeMap<u64, Chosen>,
+    (edges, faces): (&[u64], &[usize]),
+    (v, printed): (u64, Point3<f64>),
+    (file, band): (FileBand, geom_core::Band),
+) -> Result<Option<Point3<f64>>, StepImportError> {
+    let vertex = (BuiltEntity::Vertex, v);
+    let farthest = |p: Point3<f64>| {
+        faces
+            .iter()
+            .map(|&f| (off_surface(solid.surface(f), p, band), solid.faces[f].id))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let mut unsettled = None;
+    for kind in CarrierKind::ORDER {
+        let mut best: Option<((f64, u64), Point3<f64>)> = None;
+        for e in edges {
+            let c = &chosen[e];
+            let Some(carrier) = c.carrier.as_ref().filter(|_| c.intrinsic) else {
+                continue;
+            };
+            if CarrierKind::of(c, carrier) != kind {
+                continue;
+            }
+            let spec = &solid.edges[e];
+            let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
+            let (Ok(Some(span)), Ok(Some(seed))) = (
+                span_on(carrier, printed_edge, band),
+                param_at(carrier, printed, file.band()),
+            ) else {
+                continue;
+            };
+            let held = [sides[e].0, sides[e].1].map(|f| solid.faces[f].record);
+            for &f in faces {
+                let surface = solid.surface(f);
+                let solved = match surface {
+                    Surface::Nurbs(_) => true,
+                    Surface::Plane { .. } => false,
+                    _ => kind != CarrierKind::Exact,
+                };
+                if !solved || held.contains(&solid.faces[f].record) {
+                    continue;
+                }
+                let stated = (printed, seed, file.band().zero());
+                let t = match topo::crossing_along(surface, carrier, stated, span, band) {
+                    Ok(Ok(topo::Crossing::At(t))) => t,
+                    Ok(Ok(topo::Crossing::Ambiguous { apart })) => {
+                        return Err(file.refused(v, file.ambiguous(Reading::VertexBuilt, apart)));
+                    }
+                    Ok(Err(topo::CornerVerdict::Fault { what })) => {
+                        return Err(StepImportError::Topology { id: v, what });
+                    }
+                    Ok(Err(_)) => continue,
+                    Err(source) => {
+                        unsettled.get_or_insert(source);
+                        continue;
+                    }
+                };
+                let point = carrier.eval(t);
+                let Some(far) = farthest(point) else {
+                    continue;
+                };
+                let key = |p: Point3<f64>| [p.x, p.y, p.z];
+                let nearer = best.is_none_or(|(was, at)| {
+                    let by_point = key(point)
+                        .into_iter()
+                        .zip(key(at))
+                        .map(|(a, b)| a.total_cmp(&b));
+                    let tie = by_point.fold(std::cmp::Ordering::Equal, std::cmp::Ordering::then);
+                    far.0.total_cmp(&was.0).then(tie).is_lt()
+                });
+                if nearer {
+                    best = Some((far, point));
+                }
+            }
+        }
+        let Some(((off, face), point)) = best else {
+            continue;
+        };
+        if off <= band.zero() {
+            return Ok(Some(point));
+        }
+        let what = format!(
+            "a vertex a spline wall fixes, whose crossing is not proved within ε of face \
+             #{face}'s surface (it stands up to {off:e} m off)"
+        );
+        return Err(not_yet(file, vertex, what, ROOT_LANE));
+    }
+    match unsettled {
+        Some(source) => Err(escalated_at(file, vertex, BuildQuestion::Meeting, source)),
+        None => Ok(None),
+    }
+}
+
+/// A distance `p` is proved to stand within of `surface`: that of the
+/// surface's own point at `p`'s chart image, in enclosures. Infinite where no
+/// image is read.
+fn off_surface(surface: &Surface<f64>, p: Point3<f64>, band: geom_core::Band) -> f64 {
+    let uv = match surface {
+        Surface::Nurbs(wall) => wall.project(p).best.map(|foot| (foot.u, foot.v)),
+        _ => {
+            let read = surface.chart_point(p, band).ok();
+            read.map(|read| (read.uv.x, read.uv.y))
+        }
+    };
+    uv.map_or(f64::INFINITY, |(u, v)| {
+        let at = |x| geom_core::Interval::from_bounds(x, x);
+        let surface = geom_core::scalar_map::Included::included::<geom_core::Interval>(surface);
+        geom_core::interval::certified_hi(surface.eval(at(u), at(v)).distance(included(p)))
     })
 }
 
@@ -5180,6 +5348,100 @@ mod tests {
             }) => assert_eq!(lane, ROOT_LANE, "the refusal names the root lane"),
             other => panic!("the vertex refuses not-yet-supported, never footed: {other:?}"),
         }
+    }
+
+    /// **A vertex along a fitted section that a third surface crosses at a
+    /// small angle** is taken where the crossing is proved within ε of every
+    /// surface around it. The section is the line of a wall and a cylinder,
+    /// stood `off` them; the third surface is a cylinder it crosses at a sine
+    /// of 0.05. One half an ε off is built, one 3 ε off refuses, and a printed
+    /// point stated no closer than the two crossings stand refuses as the
+    /// file's.
+    ///
+    /// Mutants: the crossing not proved on the surfaces; the crossing nearest
+    /// the printed point taken where the file does not tell the two apart.
+    #[test]
+    fn a_vertex_on_a_fitted_section_is_proved_on_every_surface_around_it() {
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let eps = band.zero();
+        let bilinear = |corners: [Point3<f64>; 4]| {
+            let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let net = geom::NurbsSurface::new(k(), k(), corners.to_vec(), vec![1.0; 4]);
+            Surface::Nurbs(std::sync::Arc::new(net.unwrap()))
+        };
+        let cylinder = |origin, axis, u_ref| Surface::Cylinder {
+            frame: geom::Frame::new(origin, axis, u_ref),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let half = 0.05_f64;
+        let records = [
+            bilinear([
+                Point3::new(-1.0, 0.0, -1.0),
+                Point3::new(-1.0, 0.0, 3.0),
+                Point3::new(2.0, 0.0, -1.0),
+                Point3::new(2.0, 0.0, 3.0),
+            ]),
+            cylinder(Point3::new(0.0, 0.6, 0.0), x, y),
+            cylinder(Point3::new(0.5, (1.0 - half * half).sqrt(), 0.0), z, x),
+        ];
+        let at = Point3::new(0.5 + half, 0.0, 0.8);
+        let vertex = |off: f64, file: FileBand| {
+            let (a, b) = (Point3::new(0.2, off, 0.8), Point3::new(1.0, off, 0.8));
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let line = geom::NurbsCurve3::new(knots, vec![a, b], vec![1.0, 1.0]).unwrap();
+            let carrier = Curve3::Nurbs(std::sync::Arc::new(line));
+            let faces = (0..3).map(|k| FaceSpec {
+                id: 10 + k,
+                record: 20 + k,
+                sense: true,
+                loops: Vec::new(),
+            });
+            let stated = records.iter().cloned().zip(20..).map(|(s, id)| (id, s));
+            let spec = EdgeSpec {
+                start: 1,
+                end: 2,
+                carrier: carrier.clone(),
+                t0: 0.0,
+                t1: 1.0,
+                reversed: false,
+                curve: None,
+            };
+            let solid = SolidSpec {
+                id: 1,
+                faces: faces.collect(),
+                edges: BTreeMap::from([(1, spec)]),
+                vertices: BTreeMap::from([(1, at), (2, b)]),
+                surfaces: crate::entities::records_of(stated),
+                made: crate::origin::Made::default(),
+            };
+            crossed(
+                &solid,
+                &BTreeMap::from([(1, (0, 1))]),
+                &BTreeMap::from([(1, Chosen::built(Description::Intersection, carrier))]),
+                (&[1], &[0, 1, 2]),
+                (1, at),
+                (file, band),
+            )
+        };
+        // Coarse enough to place the printed point on a section 3 ε off it.
+        let file = FileBand::test((100.0 * eps).max(1e-6));
+        let built = vertex(0.5 * eps, file).unwrap().expect("a crossing");
+        for surface in &records[1..] {
+            let off = geom_brep::implicit_residual(surface, built).abs();
+            assert!(off <= eps, "{off:e} off");
+        }
+        assert!(built.y.abs() <= eps && built.distance(at) < 40.0 * eps);
+        let slid = vertex(3.0 * eps, file);
+        assert!(
+            matches!(slid, Err(StepImportError::NotYetSupported { lane, .. }) if lane == ROOT_LANE),
+            "{slid:?}"
+        );
+        let coarse = vertex(0.0, FileBand::test(3.0 * half));
+        assert!(
+            matches!(coarse, Err(StepImportError::Interpretation { .. })),
+            "{coarse:?}"
+        );
     }
 
     /// Two unit discs folded by `fold` along a chord `2w` long that each

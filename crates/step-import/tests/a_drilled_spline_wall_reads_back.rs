@@ -114,3 +114,62 @@ fn a_loft_with_one_span_a_cone_reads_back() {
     let lofted = sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, 1, tol()).unwrap();
     reads_back(&lofted.body);
 }
+
+#[test]
+fn a_ball_cut_from_a_wall_reads_back() {
+    let ball = ts::ball_poled(
+        0.4,
+        Vec3::new(1.45, 0.1, 0.05),
+        Vec3::new(1.0, 0.2, 0.1),
+        tol(),
+    );
+    reads_back(&cut(&at_rest(&ball)));
+}
+
+/// A mouth rounded by a quarter of a torus, which the wall crosses.
+#[test]
+fn a_rounded_mouth_in_a_wall_reads_back() {
+    let quarter = core::f64::consts::FRAC_PI_8.tan();
+    reads_back(&cut(&turned(&[
+        (0.0, 0.3, 0.0),
+        (0.2, 0.3, 0.0),
+        (0.2, 1.1, -quarter),
+        (0.6, 1.5, 0.0),
+        (0.6, 2.0, 0.0),
+        (0.0, 2.0, 0.0),
+    ])));
+}
+
+/// A drill through two walls: its seam line runs from one to the other, and
+/// each end of it is fixed by a wall alone.
+#[test]
+fn a_hole_through_two_walls_reads_back() {
+    reads_back(&cut(&turned(&[
+        (0.0, -2.5, 0.0),
+        (0.25, -2.5, 0.0),
+        (0.25, 2.5, 0.0),
+        (0.0, 2.5, 0.0),
+    ])));
+}
+
+/// A drill over the edge between two walls: the loft's own edge meets the
+/// drill's cylinder.
+#[test]
+fn a_hole_over_a_lofts_edge_reads_back() {
+    let drill = ts::revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.1), 0.0),
+            (Point2::new(0.2, 0.1), 0.0),
+            (Point2::new(0.2, 3.0), 0.0),
+            (Point2::new(0.0, 3.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    );
+    // The edge at `(+x, +y)` runs at 0.67 rad about `z`.
+    let lay =
+        Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 0.67 - FRAC_PI_2);
+    let lay = geom_core::test_support::rigid(&lay, tol());
+    let drill = topo::transform_rigid(&at_rest(&drill), &lay).unwrap();
+    reads_back(&cut(&at_rest(&drill)));
+}
