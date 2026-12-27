@@ -4391,6 +4391,58 @@ mod tests {
         );
     }
 
+    /// **An elliptic wall's ceiling is over the ruling's clearance too**: a wall
+    /// of 4 to 1 about the line `y = 0, z = 1` along `x`, a hair clear of the
+    /// ruling `y = z` near the sharp end of its section, against the distance
+    /// between the two off the section's own points; and a wall that the ruling
+    /// grazes has its rounding for one.
+    ///
+    /// Mutant: the gradient there read as a round wall's, eleven times as long,
+    /// which brings the ceiling under the clearance.
+    #[test]
+    fn an_elliptic_walls_ceiling_is_over_its_clearance() {
+        use super::{Form, RuledCone};
+        use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4, TAU};
+        let semi = |least: f64| (4.0 * least, least);
+        let ceiling = |least: f64| {
+            let (a, b) = semi(least);
+            let at = Point3::new(0.0, 0.0, 1.0);
+            let frame = geom::Frame::new(at, Vec3::unit_x(), Vec3::unit_y());
+            let section = geom::SectionAxes::fixture(a, b, geom_core::Tol::witness());
+            RuledCone {
+                apex: Point3::origin(),
+                axis: Vec3::unit_z(),
+                n: Vec3::unit_x(),
+                m: Vec3::unit_y(),
+                sc: FRAC_PI_4.sin_cos(),
+                partner: Form::elliptic(at, &frame, section),
+                lever: ExtentBall::fixture(Point3::origin(), 10.0).lever(),
+            }
+            .form_ceiling(&Cell::at(FRAC_PI_2))
+        };
+        let graze = 1.0 / 17.0_f64.sqrt();
+        let read = ceiling(graze);
+        assert!(
+            read < 1e-12,
+            "the graze's ceiling is its rounding: {read:e}"
+        );
+        for hair in [1e-4, 1e-3] {
+            let least = graze * (1.0 - hair);
+            let (a, b) = semi(least);
+            let clearance = (0..100_000)
+                .map(|k| {
+                    let (s, c) = (TAU * f64::from(k) / 1e5).sin_cos();
+                    (a * c - 1.0 - b * s).abs() * FRAC_1_SQRT_2
+                })
+                .fold(f64::INFINITY, f64::min);
+            let read = ceiling(least);
+            assert!(
+                read >= clearance && read < 3.0 * clearance,
+                "{hair}: a ceiling at or above the clearance {clearance:e}: {read:e}"
+            );
+        }
+    }
+
     /// **A branch cell split in the walk keeps the loop's order**: the rod
     /// through the cone (about `y = 0, z = 1` along `x`, radius `0.2`),
     /// whose arc loops wind about the rod. Each branch piece is split until

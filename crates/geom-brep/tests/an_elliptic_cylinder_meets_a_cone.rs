@@ -102,9 +102,11 @@ fn meetings(wall: &Surface<f64>, cone: &Surface<f64>, n: u32) -> Vec<Point3<f64>
     out
 }
 
-/// The poses: the wall's semi-axes, the cone in its own axes, and how many
-/// components the region holds.
-fn poses() -> Vec<(&'static str, [f64; 2], [f64; 3], [f64; 3], f64, usize)> {
+/// A wall's semi-axes, the cone's apex, axis and half-angle in the wall's own
+/// axes, and how many components the region holds.
+type Pose = (&'static str, [f64; 2], [f64; 3], [f64; 3], f64, usize);
+
+fn poses() -> Vec<Pose> {
     let post = [0.5, 0.3];
     let across = [0.2, 1.0, 0.1];
     vec![
@@ -210,6 +212,8 @@ fn a_cone_across_an_elliptic_wall_is_carried_whole() {
 /// **An apex on the wall is told so**: a cone standing out of the wall's sharp
 /// end touches it there and nowhere else beside its other nappe's crossing, and
 /// one lying along the wall has a node there, where its arcs end.
+///
+/// Mutant: the wall's normal at the apex read as a round wall's.
 #[test]
 fn an_apex_on_an_elliptic_wall_is_a_touch_or_a_node() {
     let wall = wall([0.5, 0.3]);
@@ -224,7 +228,14 @@ fn an_apex_on_an_elliptic_wall_is_a_touch_or_a_node() {
     let points = points.iter().filter(|c| c.shape == ComponentShape::Point);
     assert_eq!(points.count(), 1, "the apex");
     let node = section(&lying, &wall, "lying");
-    assert_eq!(node.nodes().len(), 1, "one node");
+    let [apex] = node.nodes() else {
+        panic!("one node")
+    };
+    let normal = geom_brep::implicit_gradient(&wall, apex.point).normalize();
+    assert!(
+        apex.normal.cross(normal).norm() < 1e-12,
+        "the wall's normal"
+    );
     for (what, cone, got) in [("standing", &standing, &touch), ("lying", &lying, &node)] {
         assert!(got.tangency().is_none(), "{what}: the apex is no tangency");
         let Surface::Cone { frame, .. } = cone else {
@@ -294,7 +305,8 @@ fn depth(wall: &Surface<f64>, cone: &Surface<f64>, deepest: bool) -> f64 {
 /// touches it from outside in one point of both; and one moved on until its
 /// farthest ruling grazes it from inside has a node there, where its arcs end.
 ///
-/// Mutant: the ruling's clearance ceiling read off the round wall's gradient.
+/// Mutants, each red: the ruling's distance from the axis read off the round
+/// image, and the node's lines off the curvatures of a round wall.
 #[test]
 fn a_cone_that_grazes_an_elliptic_wall_names_the_point() {
     let wall = wall([0.5, 0.3]);
@@ -332,4 +344,18 @@ fn a_cone_that_grazes_an_elliptic_wall_names_the_point() {
         panic!("one node")
     };
     near(node.point, &crossing);
+    // The arcs leave it along its two lines, to the first order.
+    let beside: Vec<_> = meetings(&wall, &crossing, 20_000)
+        .into_iter()
+        .map(|p| p - node.point)
+        .filter(|d| (1e-3..1e-2).contains(&d.norm()))
+        .collect();
+    assert!(beside.len() > 8, "{} meetings beside it", beside.len());
+    for d in beside {
+        let off = node.lines.map(|l| l.cross(d.normalize()).norm());
+        assert!(
+            off[0].min(off[1]) < 0.03,
+            "{d:?} is {off:?} off the two lines"
+        );
+    }
 }
