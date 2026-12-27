@@ -1016,10 +1016,10 @@ pub fn foot<T: Decide>(carrier: &Curve3<T>, x: Point3<T>, from: T) -> Nearest<T>
 /// escalation is dropped. An end left open keeps its escalation, which has the
 /// box split; at a point scalar none is, the order being exact.
 ///
-/// That distance decided zero would put every point of the edge, its
-/// vertices among them, within the band of `x`, and a vertex on its
-/// carrier is then read at `x` first ([`place_on_boundary`]). So it
-/// refuses [`Near::EveryPoint`], naming that premise, rather than name
+/// The one distance of a point on a circle's axis, decided zero, would put
+/// every point of the edge, its vertices among them, within the band of `x`,
+/// and a vertex on its carrier is then read at `x` first
+/// ([`place_on_boundary`]). So it refuses [`Near::EveryPoint`], naming that premise, rather than name
 /// one point of the edge as the place.
 #[expect(
     clippy::disallowed_methods,
@@ -1064,8 +1064,8 @@ fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near
 
 /// **Whether a gap from an edge's end is strictly positive**, an exact order
 /// (`ChartSingularityRead::InSpan`), or `None` where the enclosure holds zero:
-/// the edge's interval ends at its
-/// vertices, read before it ([`place_on_boundary`]). The gap is the span's
+/// the edge's interval ends at its vertices, read before it
+/// ([`place_on_boundary`]). The gap is the span's
 /// ([`Span::end_gap`]), metered at the least speed over it, under which a
 /// decided `Positive` is sound. [`foot`] names the parameter at or past
 /// the edge's first end, the door's premise for reading no period.
