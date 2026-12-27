@@ -5181,7 +5181,7 @@ fn past_lost_roots<T: Decide>(least: T, lost: &[LostRoot<T>]) -> (T, Vec<Owed>) 
             .filter(|&(_, _, range)| !below(square, range))
             .collect();
         let bent = |near: &[(Option<TiePiece>, T, T)]| {
-            near.iter().fold(square, |sum, &(_, bend, _)| sum - bend)
+            near.iter().fold(square, |sum, &(_, bend, _)| sum - bend * T::zero())
         };
         let floor = bent(&near);
         if least.structure_positive() && floor.structure_positive() {
