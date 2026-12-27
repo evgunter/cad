@@ -1439,7 +1439,7 @@ mod scope_walks {
 
 #[cfg(test)]
 mod corner_solve {
-    #![allow(clippy::expect_used)]
+    #![allow(clippy::expect_used, clippy::panic)]
 
     use super::{CornerMiss, solve_planar_corner};
     use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
