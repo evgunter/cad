@@ -876,6 +876,7 @@ which is what actually moves the number.
 | offset_derive.rs (`nearest`, `continuing_at`) | OffsetDeriveRead::SectionNearer / OffsetDeriveRead::SectionBranch | the reader door's question (`geom_core::k_stats::ask`): which of two branches of a section passes nearer the old edge's middle, or, of a marched section's components, each of its quarter points: the one known to come within a distance that the other's whole run stays past (`CarrierRead::PieceClearBy`). Its own reading, `OffsetDeriveRead::SectionBranch`, is the difference of the two distances they are known to come within | m | OK |
 | boolean/edge_join.rs (`joined_spec`) | EdgeJoinRead::FarShortOfATurn | the arc left from the joined edge's far parameter to a whole turn on, metered at the least speed over that arc (`carrier_speed::speed_inf_between`), less how far another candidate for that parameter could lie | m | OK |
 | `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::prove_one_sided`), against no band, so its unit is the carrier's own |
+| curve_pair/walk.rs (`strayed`, of a polished pair whose window bounds no reach) | PairWalkRead::OneStretch | `e − z − g − Σ min(A·w²/8, l/2)`, the band's escalation less the most two curves part between a polished pair with gap `g` and a meeting of its pieces, on each carrier `w` the parameters run between them, `A` the bound on `|C″|` over those and `l` their length; then a lower bound on the distance between the two pieces less the zero. Either proved (`k_stats::prove_one_sided`) and the pair loses no meeting; neither, and the pieces are cut finer, or at the last size the pair of spans refuses | m | OK |
 | curve_pair/walk.rs (`crosses`, read by a meeting's kind) | PairWalkRead::Crosses | `g − 2K·r`, the sine between two curves at an in-band pair less twice what they turn over `r = 4(σ + e)/g`, the stretch on which they leave the band; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive is a crossing, anything else leaves the meeting undecided | – | OK |
 | curve_pair/pose.rs (`same_way`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided | – | OK |
 | curve_pair/parted.rs (`RunsBeside::parted`), curve_pair/pose.rs (`coplanar_circles`) | EdgePairPose::Parted | `d − e`, metres: a lower bound on how far a conic stands off the other at the end proposed for its arc about a touch (for two circles, the farthest that it gets), less the band's escalation, proved on its sign (`k_stats::proved`); not proved, the meeting is undecided | – | OK |
@@ -1955,11 +1956,13 @@ Flagged, NOT fixed here (dispositions):
     can lose a meeting's foot but never invent one.
   - **The one reader is a found meeting's ring**, which takes a place in it
     for that meeting and reads neither its gap nor its window
-    (`Found::read_with`). There the pick is rested on: a step kept too far
-    could carry a pair from one meeting into another's ring and lose the
-    first. The bound keeps the place near the pieces it came from; nothing
-    reads that it did
-    (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+    (`Found::read_with`). A step kept too far could carry a pair from one
+    meeting into another's ring and lose the first. Three things hold that: the
+    ring holds a pair only where it holds both its points, at every member
+    (`Seat`); a pair whose window bounds no reach is taken only where it is
+    shown to stand for its pieces (`walk::strayed`, `PairWalkRead::OneStretch`);
+    and its pieces are cut finer, and at the last size the pair of spans refuses,
+    where it is not.
   - **A dropped step loses no meeting.** The pair it ends at is read with
     the window its pieces make, the polish's run included, and an Off
     there prunes only where the window's bound says the pieces hold no
