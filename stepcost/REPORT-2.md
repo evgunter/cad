@@ -108,20 +108,20 @@ Seven operations are of 1.5 billion and more (36 s at 24 ns). The dearest questi
 **Where I drew the line** (`reading.py`). *Reading* is four things: volumes' first readings; `volume.rederive`, each face read once more at the end; the structural checks (`structural_via`) whole; and a counter's work before its first charge, where no other question holds it (a found curve's first hull, an image's first build). *Searching* is given two ways, since much work is in neither: **wide** is all the rest, **narrow** only what is left of the outermost questions.
 - The re-read lies inside a volume's refining today, so it is taken out of that.
 - The structural checks hold some searches of their own: 2.0% of the work in `sweep`, 12% of the loft's.
-- Work in neither, 2.9 to 26% of the whole, is arithmetic under no question: marching, fitting, the sweeps' own building.
+- Work in neither, 2.9 to 42% of the whole, is arithmetic under no question: marching, fitting, the sweeps' own building.
 
 Operations that answer, of a million and more:
 
-| | tour | `sweep` | loft turned 0.6 |
-|---|---|---|---|
-| that build or check a body | 165 | 797 | 1 |
-| wide over reading: p10, p50, p90, p99, most | 0.0004, 0.003, 0.94, 7.2, 589 | 0, 0.39, 3.0, 16, 28 | 1.14 |
-| narrow over reading | 0, 0.0001, 0.005, 6.1, 553 | 0, 0, 0.18, 2.1, 3.2 | 0.59 |
-| summed: wide, narrow | 0.47, 0.41 | 0.72, 0.19 | 1.14, 0.59 |
-| narrow over 1 | 4.2% of them | 3.8% | |
+| | tour | `sweep` | corpus | loft turned 0.6 |
+|---|---|---|---|---|
+| that build or check a body | 165 | 797 | 60 | 1 |
+| wide over reading: p10, p50, p90, p99, most | 0.0004, 0.003, 0.94, 7.2, 589 | 0, 0.39, 3.0, 16, 28 | 0.36, 0.69, 0.99, 5.3, 6.3 | 1.14 |
+| narrow over reading | 0, 0.0001, 0.005, 6.1, 553 | 0, 0, 0.18, 2.1, 3.2 | 0, 0, 0.0004, 0.01, 0.014 | 0.59 |
+| summed: wide, narrow | 0.47, 0.41 | 0.72, 0.19 | 0.74, 0.0002 | 1.14, 0.59 |
+| narrow over 1 | 4.2% of them | 3.8% | none | |
 
 - **Left out of the table**: a volume's measurement and an embedding, which are questions themselves. `mass_properties` reaches 776 and `projectbox`'s is 4.7; an embedding holds no reading as I drew it, so its ratio has no value.
-- **Where reading is near nothing**: hardly anywhere, in planar models neither, as the checks and the re-read are always there. It is under 1% of the work in 1 operation of the 165 and 5 of the 797. The one is the tour's furthest, a `union` in `budfillet`: 8 faces, reading 0.5 million, 306 million in all.
+- **Where reading is near nothing**: hardly anywhere, in planar models neither, as the checks and the re-read are always there. It is under 1% of the work in 1 operation of the 165, 5 of the 797 and none of the 60. The one is the tour's furthest, a `union` in `budfillet`: 8 faces, reading 0.5 million, 306 million in all.
 - **By faces, these suites do not say.** Their dear operations are on bodies of few faces: narrow searching falls as faces rise.
 
 **A plate drilled** (`plates.py`, `raw/plates.txt`), in millions. The searching is narrow; "neither" is what is left.
