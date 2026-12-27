@@ -4679,7 +4679,7 @@ impl<T: Decide> Link<T> {
                         let end = |[a, b, c]: [T; 3]| c.max(a + b + c);
                         lost.push(LostRoot::Tie {
                             pieces: (p, q),
-                            drop: run.max(T::zero()),
+                            drop: run.max(T::zero()) * T::zero(),
                             top: end(f).min(end(g)),
                         });
                     }
