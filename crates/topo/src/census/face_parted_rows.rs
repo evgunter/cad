@@ -148,15 +148,18 @@ fn a_final_offset_beside_a_wide_gap_asks_for_a_smaller_box() {
 /// **A pair that one aimed direction clears leaves no other aim open.** The
 /// pin's wall is as wide as the bore and covers a little less than the half
 /// turn, so its sides stand 39 mm over the bore's half: along the normal of
-/// its arcs' chord the two part. Its axis moves a tenth of a millimetre either
-/// way of the bore's, so the box does not say whether the axes propose a
-/// direction. Red where the directions are asked for in the attempt that reads along them.
+/// its arcs' chord the two part. It is lifted by half its length, so along the
+/// line between the means of the two walls' corners, which is tried first, they
+/// do not. Its axis moves a tenth of a millimetre either way of the bore's, so
+/// the box does not say whether the axes propose a direction. Red where the
+/// directions are asked for in the attempt that reads along them.
 #[test]
 fn a_pair_that_one_aim_clears_leaves_no_other_aim_open() {
     let pin = (BORE, (0.05 * PI, 0.95 * PI));
+    let up = LONG / 2.0;
     let one = (Some(true), apart(Sign::Positive), Vec::new());
     for aside in [-1e-4, 0.0, 1e-4] {
-        assert_eq!(read(pin, [aside, 0.0]), one, "aside by {aside:e}");
+        assert_eq!(read(pin, [aside, up]), one, "aside by {aside:e}");
     }
-    assert_eq!(over(pin, (-1e-4, 1e-4), (0.0, 0.0)), one);
+    assert_eq!(over(pin, (-1e-4, 1e-4), (up, up)), one);
 }
