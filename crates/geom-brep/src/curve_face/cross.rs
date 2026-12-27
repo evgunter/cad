@@ -1849,6 +1849,7 @@ fn met<T: crate::ScalarLanes>(
             | Door::SplineFace
             | Door::Spiric
             | Door::Sheet
+            | Door::EllipticCylinder
             | Door::Spheroid => desync(),
         },
         Pose::Isolated(form) => match door {
@@ -1876,7 +1877,7 @@ fn met<T: crate::ScalarLanes>(
             },
             Door::SplineComposite => super::composite::method(span, surface, band),
             Door::SplineFace => return line_patch_method(span, surface, pose, &on, band),
-            Door::Spiric | Door::Sheet | Door::Spheroid => desync(),
+            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => desync(),
         },
     };
     *touched = walked.touched;

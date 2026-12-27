@@ -80,7 +80,7 @@ where the answer is right; main itself is not dumped. `chain/5377` does not show
 - `wlong/1405`, `wlong/2119` and `chain/5377` are this fault too, and each names a wrong face. The trace above is right. `wlong/11609` and `/12181` are right on main, by the key that the merge kept there.
 - The row of the parting's line had the fault as well, and so had the fold's lineage: a cut by two tools flush at the trim refused `CornerBound` in one order of the tools.
 - Of 407 drawn operations that merge a face and part it, 403 named a face wrongly. No other of 32,418 did.
-- ATREST's six `inset` documents refuse for another cause: a face that a substitution row names meets the kept one at a corner, and `region_meeting` leaves that open (`TouchUndecided`). Nothing is merged or parted there.
+- ATREST's six `inset` documents refuse for another cause: a face that a substitution row names meets the kept one along an edge, and `region_meeting` left that open (`TouchUndecided`). Nothing is merged or parted there. They build since `a-line-that-two-turned-faces-share-is-left-open-between-its-two-copies` closed.
 
 ## The cure
 
