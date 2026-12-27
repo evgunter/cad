@@ -129,7 +129,8 @@ use super::refusal_routes::AskedReading;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
-    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
+    Settled, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
+    shell_verdict,
 };
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 use crate::face_boxes::Indexed;
@@ -150,7 +151,7 @@ use crate::census::Restated;
 use crate::coincidence::{Backing, Cited, Cites};
 use crate::contain::{ContainError, FaceContainment, contfp};
 #[cfg(test)]
-use crate::describe::{SeamReading, SeamRefusal, must_carry_reading, of_attachment, unread_kind};
+use crate::describe::{SeamReading, SeamRefusal, must_carry_reading, of_attachment};
 use crate::describe::{boundary_edges, describe_edges};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopBoundary, ShellKey, VertexKey};
 use crate::geometry::{PointKey, SurfaceKey};
@@ -3304,6 +3305,21 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Side, certify_section_pair, classify_known, of_carried, of_pair_section,
     };
     use super::section_table::Uncarried;
+    // A face past an end of a screw's wall meets it on its boundary alone,
+    // whose edges the sweep reads.
+    {
+        use super::screw_parts::{Part, screw_heights};
+        let past = |wall, part| {
+            screw_heights(wall, part, band)
+                .map(|heights| heights != geom_brep::screw_stand::Heights::Shared)
+                .map_err(|diag| BooleanError::Escalated(AskedReading::of_screw_stand(diag)))
+        };
+        if past((a, fa.face), (b, Part::Face(fb.face)))?
+            || past((b, fb.face), (a, Part::Face(fa.face)))?
+        {
+            return Ok(Ok(Vec::new()));
+        }
+    }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
     // Plane × cone is held for the join (its germs ride the carried
     // lane), and certified on the certificate's own cone × plane
@@ -4768,7 +4784,6 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     )
     .map_err(|refusal| match refusal {
         crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-        crate::pcurves::SeamUnread::Kind(kind, diag) => seam_refusal(unread_kind(kind, diag)),
         crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
             unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
         }
@@ -4777,14 +4792,11 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 
 /// The boolean's refusal for an undecided seam reading: the seam's
 /// first-order arm or wedge, by rung, or its second-order bend; a span
-/// no bound carries and a kind not read yet are limits of the kernel. The
+/// no bound carries is a limit of the kernel. The
 /// boolean's decision reads the rung and the margin alone, so no
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
 pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> BooleanError {
-    if let geom_brep::MustCarryRung::Kind(kind) = escalation.rung() {
-        return BooleanError::SeamKindUnbuilt { kind };
-    }
     AskedReading::of_seam(&escalation).map_or_else(
         |diag| BooleanError::SeamUnspanned {
             diag,
@@ -10116,13 +10128,13 @@ fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    coincident: &[super::SettledPair],
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Vec<(ShellKey, ShellVerdict)>, BooleanError> {
     body.shells()
         .map(|(shell, _)| {
-            let verdict = shell_verdict((body, shell, operand), other, coincident, band, tol)?;
+            let verdict = shell_verdict((body, shell, operand), other, settled, band, tol)?;
             Ok((shell, verdict))
         })
         .collect()
@@ -10153,8 +10165,16 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     );
-    let a_sides = classify_shells(&red.a, b_pristine, Operand::A, &red.coincident, band, tol)?;
-    let b_sides = classify_shells(&red.b, a_pristine, Operand::B, &red.coincident, band, tol)?;
+    let settled = |working| {
+        let (pairs, riding) = (&red.coincident[..], &red.riding[..]);
+        Settled {
+            pairs,
+            riding,
+            working,
+        }
+    };
+    let a_sides = classify_shells(&red.a, b_pristine, Operand::A, settled(&red.b), band, tol)?;
+    let b_sides = classify_shells(&red.b, a_pristine, Operand::B, settled(&red.a), band, tol)?;
     check_mutual(
         [(&red.a, &a_sides), (&red.b, &b_sides)],
         [a_pristine, b_pristine],
