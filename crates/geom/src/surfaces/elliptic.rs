@@ -554,10 +554,7 @@ mod tests {
                 frame,
                 section: SectionAxes::fixture(3.0, 0.3, tol),
             },
-            Surface::Cone {
-                frame,
-                slope: ConeSlope::fixture(0.4),
-            },
+            Surface::Cone(crate::Cone::at_apex(frame, ConeSlope::fixture(0.4))),
         ];
         for s in &ruled {
             for u in [0.0, 0.4, 2.0] {

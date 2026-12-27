@@ -3732,7 +3732,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a rim's support"))?;
             match body.get_surface(fd.surface) {
                 Ok(Surface::Plane { .. }) => (ci, None, si.get(), rim_circle.radius()),
-                Ok(Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. }) => {
+                Ok(Surface::Cylinder { .. } | Surface::Cone(_) | Surface::Sphere { .. }) => {
                     let u = rim_circle.axis();
                     (
                         ci,
@@ -4734,15 +4734,8 @@ fn seamed_band<T: Decide>(
                 },
             ))
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        } => Ok((
-            Surface::Cone {
-                frame: seamed(carrier_frame.origin(), carrier_frame.axis_unit())?,
-                slope,
-            },
+        Surface::Cone(cone) => Ok((
+            Surface::Cone(cone.placed(seamed(cone.held_point(), cone.axis_unit())?)),
             ContactCarrier::SeamLine,
         )),
         _ => Err(unbuilt_geometry(
