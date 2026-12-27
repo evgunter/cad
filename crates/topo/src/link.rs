@@ -4534,16 +4534,24 @@ impl<T: Decide> Link<T> {
                 ahead(c, r, x, rd) != Some(Sign::Negative)
             }
         };
+        // The segment's whole parameter, and whether the scalar holds a box.
+        let span = T::zero().enclosure_hull(T::one());
+        let boxed = !span.is_poison();
         // Where the segment's line is nearest a piece's carrier (a plane's
         // crossing, a ray's nearest point), and there the point of the
         // segment, where it meets the piece within the band; `None` where
-        // it stands decidedly off.
+        // it stands decidedly off, and where a box leaves that point without
+        // a place: a distance there is no reading, and nothing is pruned by it.
         let nearest_t = |piece: TiePiece| match piece {
             TiePiece::TiedPlane(j) => -planes[j][1] / planes[j][0],
             TiePiece::TiedRay(k) => -rays[k].0[1] / (two * rays[k].0[0]),
         };
         let meets = |piece: TiePiece| {
-            let x = on_segment(nearest_t(piece));
+            let t = nearest_t(piece);
+            if boxed && !t.is_bounded() {
+                return None;
+            }
+            let x = on_segment(t);
             on_foot(x, foot(piece, x), point, band).then_some(x)
         };
         let every: Vec<TiePiece> = (0..planes.len())
@@ -4565,12 +4573,9 @@ impl<T: Decide> Link<T> {
             _ => true,
         };
         let mut ts = vec![T::zero(), T::one()];
-        // The roots a box leaves without a place ([`past_lost_roots`]), and
-        // the segment's whole parameter; none at a scalar that holds points,
-        // where a root with no place is no root.
+        // The roots a box leaves without a place ([`past_lost_roots`]); none
+        // at a scalar that holds points, where a root with no place is no root.
         let mut lost: Vec<LostRoot<T>> = Vec::new();
-        let span = T::zero().enclosure_hull(T::one());
-        let boxed = !span.is_poison();
         // Whether a root is lost, by the forms it is given in: none bounded,
         // and not every one poison. A quotient is poison only where its
         // divisor is zero at every member, and no member has a root there.
@@ -8151,6 +8156,7 @@ mod tests {
             (&lowest_on, "!(-run).structure_positive()"),
             (&lowest_on, "let span = T::zero().enclosure_hull(T::one());"),
             (&lowest_on, "let boxed = !span.is_poison();"),
+            (&lowest_on, "if boxed && !t.is_bounded() {"),
             (&lowest_on, "forms.iter().all(|t| !t.is_bounded())"),
             (&lowest_on, "forms.iter().any(|t| !t.is_poison())"),
             (&lowest_on, "!geom_core::structure_nonzero(apart)"),
