@@ -1284,16 +1284,15 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the Boolean's readers take the arcs and the table next"
-    )
-)]
 pub(crate) mod arc;
 mod dir;
 pub(crate) use dir::Dir;
+
+/// A plain reading on `band`, for a caller outside the link's own readings
+/// ([`arc::arcs`]).
+pub(crate) fn plain_reading<T: Real>(band: Band) -> impl Into<metric::ConeReading<T>> {
+    Reading::plain(band)
+}
 
 impl<T: Real> Bound<T> {
     /// Whether two bounds along one ray lie there as their faces keep

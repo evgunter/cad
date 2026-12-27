@@ -247,6 +247,7 @@ mod ops;
 mod overlap;
 #[cfg(test)]
 mod overlap_touch_rows;
+mod pinch;
 mod point_touch;
 pub(crate) mod section_cert;
 mod section_table;
@@ -5634,6 +5635,23 @@ pub enum BooleanError {
         /// Two of B's vertices there that it crosses into.
         b_vertices: [VertexKey; 2],
     },
+    /// **A crossing at a point runs between two vertices of one operand**,
+    /// where a face of it passes the point at both: the crossing leaves the
+    /// point inside a part of the face that runs from an edge at one to an
+    /// edge at the other, or along an edge at each. A null edge is minted at
+    /// one vertex, so the two would have to be joined across the face first,
+    /// which is not built
+    /// (`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`).
+    ///
+    /// A limit.
+    RunBetweenVertices {
+        /// The operand.
+        operand: Operand,
+        /// Its face.
+        face: FaceKey,
+        /// The two vertices.
+        vertices: [VertexKey; 2],
+    },
     /// A classification invariant failed (e.g. a surviving record
     /// without one IN and one OUT code per side) — a kernel bug
     /// surfaced loudly, not silently mis-joined.
@@ -6603,6 +6621,8 @@ pub enum BooleanErrorKind {
     ToolFuseRefused,
     /// [`BooleanError::NonManifoldResult`].
     NonManifoldResult,
+    /// [`BooleanError::RunBetweenVertices`].
+    RunBetweenVertices,
     /// [`BooleanError::ClassificationInvariant`].
     ClassificationInvariant,
     /// [`BooleanError::CrossingInsertion`].
@@ -6907,6 +6927,7 @@ impl BooleanError {
             Self::ToolSeatUnread { .. } => BooleanErrorKind::ToolSeatUnread,
             Self::ToolFuseRefused { .. } => BooleanErrorKind::ToolFuseRefused,
             Self::NonManifoldResult { .. } => BooleanErrorKind::NonManifoldResult,
+            Self::RunBetweenVertices { .. } => BooleanErrorKind::RunBetweenVertices,
             Self::ClassificationInvariant { .. } => BooleanErrorKind::ClassificationInvariant,
             Self::CrossingInsertion { .. } => BooleanErrorKind::CrossingInsertion,
             Self::CurvedPairUnsupported { .. } => BooleanErrorKind::CurvedPairUnsupported,
@@ -7100,6 +7121,7 @@ impl BooleanError {
             | Self::TouchesItself { .. }
             | Self::SolidsOverlap { unread: None, .. }
             | Self::ToolSeatUnread { .. }
+            | Self::RunBetweenVertices { .. }
             | Self::SeamKindUnbuilt { .. } => Ok(Refusal::Limit),
             Self::SeamUnspanned { spent, .. } => Ok(geom_brep::recourse::span_standing(*spent)),
             Self::Band(_)
@@ -8110,6 +8132,14 @@ impl BooleanError {
                  both solids' pinch lines overlap: no boundary representation can hold \
                  that, at any tolerance. Recourse: move the parts so their pinch lines do \
                  not overlap along a length (meeting end to end at a point builds)"
+            ),
+            Self::RunBetweenVertices { operand, .. } => write!(
+                f,
+                "a face of the {} operand touches itself at a point, and the other \
+                 operand's surface runs through that point across it. Building that is \
+                 not supported yet. Recourse: move one operand so that its surface does \
+                 not pass through the point where the face touches itself",
+                operand_word(*operand)
             ),
             Self::ClassificationInvariant { what } => {
                 write!(f, "classification invariant violated: {what}")
@@ -9406,7 +9436,12 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             let pair = vtxfac::Partner {
                 vertex: partner,
                 at,
-                sectors: other.clone(),
+                sectors: pair_stars
+                    .1
+                    .held(operand.other(), partner, other, band)
+                    .map_err(|_| BooleanError::ClassificationInvariant {
+                        what: "PINCH held in band",
+                    })?,
             };
             match touches.get_mut(&(operand, vertex)) {
                 Some(touch) => {
@@ -9450,6 +9485,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             &contacts,
             |fa, fb| declared.glued_use((Operand::A, &a, fa), (Operand::B, &b, fb)),
             |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb),
+            &pair_stars.1,
             band,
         )?;
         // A partner along the touched face, its side unread, refuses
@@ -9494,6 +9530,24 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             &tips,
         )?;
         line_touches.extend(touched.into_iter().map(|he| (i, he)));
+        let crossings = || records.iter().filter(|r| r.survives());
+        let between = crossings().find_map(|r| r.between).or_else(|| {
+            let odd = !crossings().count().is_multiple_of(2);
+            [(Operand::A, c.a), (Operand::B, c.b)]
+                .into_iter()
+                .filter(|_| odd)
+                .find_map(|(operand, vertex)| {
+                    let (face, ends) = pair_stars.1.between(operand, vertex)?;
+                    Some((operand, face, ends))
+                })
+        });
+        if let Some((operand, face, vertices)) = between {
+            return Err(BooleanError::RunBetweenVertices {
+                operand,
+                face,
+                vertices,
+            });
+        }
         classified.push((c, a_sectors, b_sectors, records, raw, sector_read));
     }
     let mut read = Vec::with_capacity(touches.len() + paired.len());
@@ -14780,6 +14834,11 @@ mod tests {
                 a_vertex: VertexKey::default(),
                 b_vertices: [VertexKey::default(); 2],
             },
+            BooleanError::RunBetweenVertices {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+            },
             BooleanError::ClassificationInvariant {
                 what: "an invariant",
             },
@@ -15016,6 +15075,7 @@ mod tests {
                 BooleanErrorKind::ToolSeatUnread => "ToolSeatUnread",
                 BooleanErrorKind::ToolFuseRefused => "ToolFuseRefused",
                 BooleanErrorKind::NonManifoldResult => "NonManifoldResult",
+                BooleanErrorKind::RunBetweenVertices => "RunBetweenVertices",
                 BooleanErrorKind::ClassificationInvariant => "ClassificationInvariant",
                 BooleanErrorKind::CrossingInsertion => "CrossingInsertion",
                 BooleanErrorKind::CurvedPairUnsupported => "CurvedPairUnsupported",

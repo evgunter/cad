@@ -660,6 +660,8 @@ impl<T: geom_core::Real> PartnerGlue<T> {
 /// refines a copy.
 pub(super) struct PairStars<T: geom_core::Real>(
     BTreeMap<(Operand, VertexKey), Result<Star<T>, StarFault>>,
+    /// The faces that pass one of the points more than once.
+    pub(super) super::pinch::Pinches<T>,
 );
 
 impl<T: crate::props::AtRestPolicy> PairStars<T> {
@@ -672,6 +674,7 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
         band: Band,
     ) -> Self {
         let mut stars = BTreeMap::new();
+        let mut pinches = super::pinch::Pinches::default();
         // The points: the vertices joined by pairs, in the pairs' order.
         let mut points: Vec<BTreeSet<(Operand, VertexKey)>> = Vec::new();
         for &(a, b) in pairs {
@@ -698,9 +701,10 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
                 })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
+            pinches.read_point(bodies, &walked, band);
             stars.extend(walked);
         }
-        Self(stars)
+        Self(stars, pinches)
     }
 
     /// **A vertex–vertex pair's sectors**: each vertex's star refined
@@ -1927,6 +1931,10 @@ pub(super) struct PairRecord {
     /// germ read from the record's codes after reclassification is held
     /// to it (`insert::germ_dir`). `None` for any other record.
     pub ray: Option<bool>,
+    /// Where that ray lies inside an arc of a face whose two ends are at two
+    /// vertices of its operand ([`super::pinch`]): the operand, the face and
+    /// the two.
+    pub between: Option<(Operand, FaceKey, [VertexKey; 2])>,
 }
 
 impl PairRecord {
@@ -1946,6 +1954,7 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
             ray: None,
+            between: None,
         }
     }
 
@@ -4503,6 +4512,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
+    pinches: &super::pinch::Pinches<T>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -4538,7 +4548,22 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     } else {
                         sector_overlap(corner(0, sa), corner(1, sb), contacts, band)?
                     };
-                    if overlap {
+                    // Over directions that both faces hold, and not over
+                    // what a corner spans past its face.
+                    let held = match by {
+                        super::fan::Coincident::Glued(verdict) if overlap => pinches
+                            .overlap(
+                                vertices,
+                                [sa, sb],
+                                verdict.on(sa.face, sb.face).aligned(),
+                                band,
+                            )
+                            .map_err(|_| BooleanError::ClassificationInvariant {
+                                what: "PINCH overlap in band",
+                            })?,
+                        _ => overlap,
+                    };
+                    if held {
                         records.push(PairRecord::coincident(i, j, by));
                     }
                     continue;
@@ -4587,6 +4612,29 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             } else {
                 None
             };
+            let mut between = None;
+            if let Some(along) = ray {
+                use super::pinch::{Holds, falls};
+                let mut elsewhere = false;
+                for (operand, s, other) in [(Operand::A, sa, sb), (Operand::B, sb, sa)] {
+                    let site = (operand, vertices[operand.index()]);
+                    let n = other.tangent().vec();
+                    match pinches
+                        .crossing(site, s, n, falls(operand, along), band)
+                        .map_err(|_| BooleanError::ClassificationInvariant {
+                            what: "PINCH crossing in band",
+                        })? {
+                        Holds::Here => {}
+                        Holds::Elsewhere => elsewhere = true,
+                        Holds::Between(vertices) => {
+                            between.get_or_insert((operand, s.face, vertices));
+                        }
+                    }
+                }
+                if elsewhere {
+                    continue;
+                }
+            }
             records.push(PairRecord {
                 a: i,
                 b: j,
@@ -4595,6 +4643,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 intersect: true,
                 coincident: None,
                 ray,
+                between,
             });
         }
     }

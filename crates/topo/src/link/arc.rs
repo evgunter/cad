@@ -495,46 +495,116 @@ pub(crate) fn meet<T: Decide>(
             return Ok(Meeting::Tangent);
         }
     }
-    let on = |own: &Cell<T>, other: &Cell<T>| -> Result<Rays, Unsettled<T>> {
-        let Some((out, back, tie)) = own.arc else {
-            return Ok(Rays {
-                falls: On::Inside,
-                rises: On::Inside,
-            });
-        };
-        let (m, n) = (own.normal.get(), other.normal.get());
-        let side = |d: Dir<T>| d.side((LinkRead::Plane, LinkRead::PlaneStraddle), n, rd);
-        ends_by(
-            [side(out)?, side(back)?],
-            |end| {
-                let d = match end {
-                    End::Out => out,
-                    End::Back => back,
-                };
-                // The direction a quarter turn on, at the end's extent: the
-                // side that the sweep goes to as it passes the end.
-                match side(Dir::at(UnitVec3::along(m.cross(d.unit().get())), d.arm()))? {
-                    Sign::Negative => Ok(Way::Falls),
-                    Sign::Positive => Ok(Way::Rises),
-                    Sign::Zero => Err(Unsettled::Contradicted),
-                }
-            },
-            || match tie {
-                Some(Tie::FullTurn) => Ok(Width::Over),
-                Some(Tie::AtStart) => Ok(Width::Under),
-                None => match Picture::turn(out, p, m, back, rd.into())? {
-                    Sign::Positive => Ok(Width::Under),
-                    Sign::Negative => Ok(Width::Over),
-                    Sign::Zero => Err(out.turn_zero(p, m, back, rd.into())),
-                },
-            },
-        )
-    };
     // The line along `m_a × m_b` falls through `a`'s sweep and rises
     // through `b`'s.
-    let (on_a, on_b) = (on(a, b)?, on(b, a)?);
+    let (on_a, on_b) = (
+        line_on(p, a, b.normal.get(), band)?,
+        line_on(p, b, a.normal.get(), band)?,
+    );
     Ok(Meeting::Line([
         [on_a.falls, on_b.rises],
         [on_a.rises, on_b.falls],
     ]))
+}
+
+/// **The line of the plane of unit normal `n` through `p` on one face's
+/// arc** ([`ends_by`]), each end read at its own edge's extent. The caller
+/// has read the two planes apart.
+///
+/// # Errors
+///
+/// As [`meet`].
+pub(crate) fn line_on<T: Decide>(
+    p: Point3<T>,
+    own: &Cell<T>,
+    n: Vec3<T>,
+    band: Band,
+) -> Result<Rays, Unsettled<T>> {
+    let Some((out, back, tie)) = own.arc else {
+        return Ok(Rays {
+            falls: On::Inside,
+            rises: On::Inside,
+        });
+    };
+    let m = own.normal.get();
+    let rd = Reading::plain(band);
+    let side = |d: Dir<T>| d.side((LinkRead::Plane, LinkRead::PlaneStraddle), n, rd);
+    ends_by(
+        [side(out)?, side(back)?],
+        |end| {
+            let d = match end {
+                End::Out => out,
+                End::Back => back,
+            };
+            // The direction a quarter turn on, at the end's extent: the
+            // side that the sweep goes to as it passes the end.
+            match side(Dir::at(UnitVec3::along(m.cross(d.unit().get())), d.arm()))? {
+                Sign::Negative => Ok(Way::Falls),
+                Sign::Positive => Ok(Way::Rises),
+                Sign::Zero => Err(Unsettled::Contradicted),
+            }
+        },
+        || match tie {
+            Some(Tie::FullTurn) => Ok(Width::Over),
+            Some(Tie::AtStart) => Ok(Width::Under),
+            None => match Picture::turn(out, p, m, back, rd.into())? {
+                Sign::Positive => Ok(Width::Under),
+                Sign::Negative => Ok(Width::Over),
+                Sign::Zero => Err(out.turn_zero(p, m, back, rd.into())),
+            },
+        },
+    )
+}
+
+/// **Whether the arc from `out` to `back` about `m` holds the directions just
+/// past `start`**, a ray of its plane: inside it, or along the edge that it
+/// leaves by.
+///
+/// # Errors
+///
+/// [`TouchUnread::PieceInBand`], where the order of the rays is in band.
+pub(crate) fn starts_in<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    (out, back, tie): (Dir<T>, Dir<T>, Option<Tie>),
+    start: Dir<T>,
+    band: Band,
+) -> Result<bool, TouchUnread> {
+    let rd = Reading::plain(band).into();
+    match tie {
+        Some(Tie::FullTurn) => return Ok(true),
+        Some(Tie::AtStart) => return Ok(false),
+        None => {}
+    }
+    let at = turn_from(p, m, out, start, rd)?;
+    if at == Turn::Ahead {
+        return Ok(true);
+    }
+    let end = turn_from(p, m, out, back, rd)?;
+    turn_order(p, m, rd, (at, start), (end, back))
+        .map(core::cmp::Ordering::is_lt)
+        .map_err(|_| TouchUnread::PieceInBand)
+}
+
+/// **Whether the ray `end` lies past `out` and no farther than `back`**, on
+/// the arc between them about `m`: where a face that starts at `out` ends
+/// there.
+///
+/// # Errors
+///
+/// [`TouchUnread::PieceInBand`], where the order of the rays is in band.
+pub(crate) fn ends_in<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    (out, back): (Dir<T>, Dir<T>),
+    end: Dir<T>,
+    band: Band,
+) -> Result<bool, TouchUnread> {
+    let rd = Reading::plain(band).into();
+    let at = turn_from(p, m, out, end, rd)?;
+    let last = turn_from(p, m, out, back, rd)?;
+    Ok(at != Turn::Ahead
+        && turn_order(p, m, rd, (at, end), (last, back))
+            .map_err(|_| TouchUnread::PieceInBand)?
+            .is_le())
 }
