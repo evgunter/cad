@@ -68,7 +68,7 @@ The idea holds: I found no wrong box on the head. But no box that reaches `first
 - Only read: the callers up to the arms, `own_meeting`'s proof, the split. I ran no whole suite. The hosted 1e-9 run on the head passed; the 1e-6 run was still going when I looked.
 - Pushed to `review/a-landing-over-a-box` at d8c0297471a: `review_landing_rows.rs`, `editor-core/tests/review_landing/main.rs`, and `probe/review-11788/logs.txt`. It puts a mode switch in `first_landing`; never merge it.
 
-# Decisions of the orchestrator (2026-12-27, 04:55Z)
+# Decisions of the orchestrator (2026-12-27, 04:45Z)
 
 **M2 goes first, as a small PR of its own from main**, since main loses a document today (the union of the two discs parts at
 every leaf). It cures `own_meeting` once, so both callers have it, and 11788 then merges main.
