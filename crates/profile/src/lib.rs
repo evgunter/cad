@@ -169,6 +169,10 @@ mod seg_reach_fuzz;
 extern crate self as profile;
 #[cfg(test)]
 mod plane_differential;
+// Joints over a box as the plane reader has them, in a module of its own for the
+// same reason.
+#[cfg(test)]
+mod boxed_joint_fuzz;
 // The pairs' question over a box against its members, in a module of its own
 // for the same reason.
 #[cfg(test)]
