@@ -111,6 +111,13 @@
 //!   of an arc: the wall of a round hole pulled askew, and the face that the
 //!   hole opens.
 //!
+//! Also undecided, whatever is beside it, is a face that leans by more than ε
+//! on a torus that is not known to be entered once ("A torus about the pull",
+//! below): one whose axis is about 17° off the pull or more, or less where
+//! the hole is narrower than 0.63 of the tube's radius. The angle is then the
+//! one whose tangent is `√((R/r − 1)/7)`, 6° for a hole of a twelfth of the
+//! tube's radius and 3° for one of a fiftieth.
+//!
 //! # A torus about the pull
 //!
 //! Let the tube's radius be `r`, its middle `R > r` from the axis, `τ` the
@@ -343,7 +350,8 @@ pub enum Unproven {
         face: FaceKey,
     },
     /// This face may lean that way by no more than ε, on a surface where
-    /// that bounds no shadow: a torus whose axis is far off the pull.
+    /// that bounds no shadow: a torus whose axis is far off the pull, or
+    /// farther off it than its narrow hole allows.
     Uncounted {
         /// The face.
         face: FaceKey,
@@ -391,7 +399,10 @@ struct Leaning<'b, T: Real> {
     /// not taken as one.
     upright: Option<i32>,
     /// The spans of the tube that a face of a torus leans with the pull on,
-    /// and against it; none where they are not known.
+    /// and against it. Empty where the face is on no torus, or on one that a
+    /// line may enter twice, or where its span is not read. An empty one is
+    /// read as the whole face ([`Scene::radii`]), which is as wide or wider,
+    /// so it can lose a proof and never make one.
     tube: [Vec<ArcWindow<T>>; 2],
     /// How far past the shadows of its edges the shadow can go of what leans
     /// one way on it: `None` where it leans both ways, by more than ε or not
@@ -462,6 +473,15 @@ where
     }
 }
 
+/// How many times its run a near upright face counts, whose shadow is one
+/// sheet over the plane square to the pull: `2πρ·w` of a disc of area `πρ²`
+/// (module docs, "What proves it").
+const ONE_SHEET: i32 = 2;
+
+/// The same for a torus, which leans one way in two sheets, on either side
+/// of where its tube is square to the pull.
+const TWO_SHEETS: i32 = 2 * ONE_SHEET;
+
 /// Every face with its lean.
 fn leanings<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -475,9 +495,9 @@ fn leanings<T: crate::props::AtRestPolicy>(
             let shape = Shape::of(view.expect_described());
             let sense = view.sense();
             let (crossed, upright) = match &shape {
-                Some(Shape::Flat { .. }) => (Crossed::Once(surface, None), Some(2)),
+                Some(Shape::Flat { .. }) => (Crossed::Once(surface, None), Some(ONE_SHEET)),
                 Some(Shape::Ruled(_) | Shape::Sphere { .. }) => {
-                    (Crossed::Once(surface, Some(sense)), Some(2))
+                    (Crossed::Once(surface, Some(sense)), Some(ONE_SHEET))
                 }
                 Some(Shape::Ring {
                     frame,
@@ -490,7 +510,7 @@ fn leanings<T: crate::props::AtRestPolicy>(
                     } else {
                         Crossed::More
                     };
-                    (crossed, within(askew, band).then_some(4))
+                    (crossed, within(askew, band).then_some(TWO_SHEETS))
                 }
                 None => (Crossed::More, None),
             };
@@ -569,6 +589,15 @@ fn settled<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
         .ok()
 }
 
+/// The greatest `tan τ` at which a torus is known to be entered once (module
+/// docs, "A torus about the pull"): step 3 there needs
+/// `2√(1 − 9t²) > 6t²`, which holds to 0.31.
+const MOST_LEAN: f64 = 0.3;
+
+/// How many times `r·tan²τ` the hole's radius `R − r` has to be: step 4 there
+/// needs `R − r − 6·r·t² > r·t²`.
+const HOLE_OVER_LEAN: f64 = 7.0;
+
 /// **Whether no line along `pull` enters a torus twice**: its axis is as
 /// near the pull as the module docs ask ("A torus about the pull").
 fn entered_once<T: geom_brep::ScalarLanes>(
@@ -580,17 +609,18 @@ fn entered_once<T: geom_brep::ScalarLanes>(
         axis.dot(pull.get()).abs(),
         off_axis(axis, pull.get()).norm(),
     );
-    let near = along * T::from_f64(0.3) - off;
-    let wide = (major - minor) * along.powi(2) - minor * off.powi(2) * T::from_f64(7.0);
+    let near = along * T::from_f64(MOST_LEAN) - off;
+    let wide = (major - minor) * along.powi(2) - minor * off.powi(2) * T::from_f64(HOLE_OVER_LEAN);
     near.structure_positive() && wide.structure_positive()
 }
 
 /// **Where round the tube a torus can lean with `pull`**, of the span given:
 /// `axis` is its own, turned over where the material is outside.
 ///
-/// The outward normal at `v` round the tube leans by `cos v` times up to
-/// `sin τ`, and `sin v` times the axis's own lean, so it is along the pull
-/// only within the half turn that is, or `τ` past either end of it.
+/// At `v` round the tube the outward normal goes along the pull by
+/// `sin v·cos τ` and at most `|cos v|·sin τ` more. So it leans with the pull
+/// only in the half of the tube on the axis's side of the middle plane, and
+/// up to `τ` past either end of that half.
 fn leaning_spans<T: geom_brep::ScalarLanes>(
     span: ParamWindow<T>,
     axis: Vec3<T>,
@@ -700,7 +730,7 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
             }
             scene.make_ready([i, j]);
             let both = read_candidate(SHADOWS, [i, j], || {
-                let both = scene.overlap([i, j], [way; 2], Parting::Every(share));
+                let both = scene.overlap([i, j], Parting::Every(share, way));
                 let clear = both.is_some_and(|both| within(reach + both, band));
                 let read = if clear {
                     CandidateRead::Clear
@@ -802,8 +832,8 @@ enum Parting<T> {
     /// By the strips along the scene's axes and square to the edges that the
     /// two share.
     Strips(T),
-    /// By every strip, ring and rim.
-    Every(T),
+    /// By every strip, ring and rim, of what leans this way of the two.
+    Every(T, Way),
 }
 
 /// A direction square to the pull, and how far something goes along it.
@@ -1118,14 +1148,14 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// `i` and `j` can be**, from above, by the best that `parting` finds to
     /// part them (module docs, "What proves it"). `None` where nothing bounds
     /// one of them.
-    fn overlap(&self, [i, j]: [usize; 2], ways: [Way; 2], parting: Parting<T>) -> Option<T> {
+    fn overlap(&self, [i, j]: [usize; 2], parting: Parting<T>) -> Option<T> {
         let [a, b] = [self.cover(i)?, self.cover(j)?];
         let two = T::from_f64(2.0);
         let [(from, own), (over, others)] = [self.ranges(i)?, self.ranges(j)?];
         let outlines = [self.outline(i), self.outline(j)];
         let (enough, every) = match parting {
-            Parting::Strips(enough) => (enough, false),
-            Parting::Every(enough) => (enough, true),
+            Parting::Strips(enough) => (enough, None),
+            Parting::Every(enough, way) => (enough, Some(way)),
         };
         let strip = |way: Vec3<T>| {
             let [a, b] = [a, b].map(|cover| cover.range_along(*from, way));
@@ -1152,16 +1182,17 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         let middles = fewest_first
             .into_iter()
             .flat_map(|o| o.middles.iter().take(PARTINGS));
-        let rings = middles.map(|&middle| {
-            let [a, b] = [((i, ways[0]), a), ((j, ways[1]), b)]
-                .map(|(at, cover)| self.radii(at, cover, middle));
-            depth(a, b) * two
-        });
+        let rings = |way: Way| {
+            middles.map(move |&middle| {
+                let [a, b] = [(i, a), (j, b)].map(|(k, cover)| self.radii((k, way), cover, middle));
+                depth(a, b) * two
+            })
+        };
         let rims = [(i, j), (j, i)]
             .into_iter()
             .filter_map(|(i, j)| self.rim_depth(i, j, enough).map(|d| d * two));
         let mut best = None::<T>;
-        let others = every.then(|| rims.chain(own).chain(rings));
+        let others = every.map(|way| rims.chain(own).chain(rings(way)));
         for reach in first
             .chain(others.into_iter().flatten())
             .filter(|x| is_finite_length(*x))
@@ -1199,8 +1230,8 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         let (cos, sin) = (axis.dot(pull).abs(), off_axis(axis, pull).norm());
         // `q` times `along`, and `z − h` times `over`.
         let read = |tube: &ArcWindow<T>, along: T, over: T| {
-            let middle = *major * along - height * over;
-            tube.extent(middle, *minor * along, *minor * over)
+            let from = *major * along - height * over;
+            tube.extent(from, *minor * along, *minor * over)
         };
         let spans = &at.tube[way as usize];
         let ends = spans.iter().map(|tube| {
@@ -1603,18 +1634,13 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         let scene = self.scene;
         let enough = scene.band.zero_width().at::<T>();
         let mut over = scene.beyond(from, self.up);
-        let ways = if self.up {
-            [Way::With, Way::Against]
-        } else {
-            [Way::Against, Way::With]
-        };
         over.retain(|&to| {
             if !self.enters[to] || to == from {
                 return false;
             }
             scene.make_ready([from, to]);
             read_candidate(SHADOWS, [from, to], || {
-                let both = scene.overlap([from, to], ways, Parting::Strips(enough));
+                let both = scene.overlap([from, to], Parting::Strips(enough));
                 let clear = both.is_some_and(|both| within(both, scene.band));
                 let read = if clear {
                     CandidateRead::Clear
@@ -2165,7 +2191,7 @@ mod tests {
         let axis = Vec3::new(0.0, 0.0, 1.0);
         for major in [1.02_f64, 1.2, 2.0, 5.0] {
             // The farthest that is let through, and well past any that is.
-            let t = 0.3_f64.min(((major - 1.0) / 7.0).sqrt());
+            let t = MOST_LEAN.min(((major - 1.0) / HOLE_OVER_LEAN).sqrt());
             let once =
                 |t: f64| entered_once((major, 1.0), axis, UnitVec3::along(Vec3::new(t, 0.0, 1.0)));
             assert!(once(t * 0.999) && !once(t * 1.001), "{major}");
