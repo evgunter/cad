@@ -7495,6 +7495,13 @@ answers at `f64` at the least tolerance, against main.
 - **A tilted overlap leaves no record of which pair of ends settled it.** The crossing's own record is what a member shares, and the way to "no run" is a route.
 - *A new row over a box is timed alone before the PR is marked ready*: PR 11697's took 0.42 s against the gate's 0.25 s, and only the gate said so.
 
+## 2026-12-26 22:10Z — A kept edge is laid along its dropped face (the touching end, P0)
+
+- **One walk, for every place that a kept edge stands in on the face's division.** It goes along the division's edges where they run with it and draws a chord for what is left. An edge of the division that it ends inside is broken there, on the one side; the discard is told, since it alone reads both. Of 824 refusals in 4,000 drawn lumps 749 build; 75 come to four other refusals, each with a row and a least document.
+- **Two conditions of the walk were taken out again:** no document of 72,000 operations turned on them. *A condition that no mutant needs is looked for before the review, and not by it.*
+- **The three holdings that differed by the operands' order** were a parted merge's, which PR 11693 cures: with its head merged in none is left.
+- **A pierced corner had the same want**, and closes with it: a piece that passes a point twice named one of its two vertices there, which one by the join's order. Each vertex comes with its null-edge copies now, to every reader.
+- **Over a box both new questions are read as at the nominal** where a wedge slides along the line. Where the line itself moves, `solid_pair_within_reach` parts, on what was there before as well (`two-solids-reach-for-each-other-is-parted-where-the-line-they-touch-on-moves`).
 ## 2026-12-26 (19:05Z)
 
 - **Two coaxial tori: PR 11704 merged.** Rows only: PR 10471's arm in `coaxial_tangent` answers all
@@ -7932,3 +7939,158 @@ answers at `f64` at the least tolerance, against main.
   mutant probes at once, or several mutants in one run, and cancels a probe of
   its own once its head or its question is gone.
 - 2026-12-27 10:04Z (from IMPORTGATE's survey lane): **four cuts of a loft that built before PR 11156 refuse `RingIslandUnread` since**, found by building the same 2,600 drawn bodies on both mains; one that refused so before builds now. Row `a-loft-cut-by-a-leaning-rod-refuses-its-ring-since-pr-11156`, P1 proposed, with the poses. No cure is under way with us.
+
+## 2026-12-27, 10:32Z
+
+- **PR 11740 is on main**: a touch of a circle and a round wall is shown by its
+  two distances, so a rod joined to a flare certifies over a box on its radius.
+- **PR 11784 is on main**: an agreeing ladder says when a face's search for a
+  point was left open.
+- **PR 11156 took four cuts of a loft** (IMPORTGATE's note above). The row is P0
+  now, and goes to the lane that wrote the ring stack. What its counts did not
+  contain is the class: none of the drawn families that its body lists has a
+  spline wall.
+- **Dividers (step 3 of what a point holds)**: over 19,000 corners cut today are
+  flat corners in a flat face, and seven unit tests rest on one. Of 110 `sweep`
+  rows that rest on a divider's side at second order, 87 are crossing planes,
+  which first order answers, and 23 touch or are not told apart; each class has
+  an answer from the solid. The split goes first (PR A), with a reading of the
+  difference of two second forms.
+- **PR 11867 carries PR 11050 on** (ATTEMPTS'): a found meeting answers for a
+  polished pair only where every member's pair is its own. PR 11868 (seams, once
+  a line) is read and waits for PR 11849. PR 11871 (a rounded corner beside short
+  walls) is read and under review.
+- **PR 11845's fix**: whether a wall closes on itself is read once, by the
+  certificate that replays its limbs, and not by the search whose feet go.
+- **A bore's rim made of two half circles**: `atan 1` had no enclosure, so a gap
+  that is zero by form was not seen to be. One arm encloses a closed function
+  atom over an empty table of parameters, which reads no sign off the box.
+
+## 2026-12-27, 10:45Z
+
+- **PR 11227 is on main**: the drive's default ladder tries a second rung (two
+  kept atoms, 1,024 bits), and an answer that acts on a proof has to say so
+  where it asks.
+- **PR 11874 is open** (draft, under review): two edges of a result in one face
+  are parted whichever comes first. A record follows each parting as it is made,
+  so that it names the piece of a face that holds the edge.
+- **The glue door's tangent arm** glued faces that stand apart. It asks now
+  whether the two meet along the tangency. The cure is built and not up yet.
+  Two P1 rows come with it: a shared run's far end is decided by the box's own
+  width, and four drawn Booleans part from their nominals with nothing open.
+- **A walk that keeps too much**: with the folds of an arcsine, a ball less an
+  off-seam square tube at ±1e-3 goes from a refusal in 2 s to 4.6 GB. The walk
+  between two ends halves with no bound on what it keeps. Main does the same for
+  a ball and a rod. P1 row on the unit's branch.
+
+## 2026-12-27 11:00Z — three findings, one merge
+
+- **PR 11821 is on main** (cbd0bbdeb15): one door says whether a pair of
+  surfaces touches along a curve, and the record holds the answer alone.
+- **A shell is placed beside lines** (PR 11872, draft): where every point of an
+  uncut shell lies on the other solid's boundary, main refuses. It is asked
+  now beside the other's edges in its faces and beside its own. 8,297 of
+  207,055 drawn operations build that refused, and none is lost.
+- **The pipe and its elbow**: what stays open is not about their shared rim. The
+  elbow's seam circle crosses the pipe's whole cylinder 3.46 m past the pipe's
+  end. The crossing is shown off the face, and what its walk left in the band
+  stays on the record. A window that is shown off the face is to take its own
+  open readings with it, where its bracket's ends are proved on two sides.
+
+## 2026-12-27 11:35Z — the Boolean's pair search reads true arcs, and is out for two reviews
+
+- **PR 11877 is step 2a of what a point holds**, dual tier, letter H (logged 08:33Z). A concurrent pair reads the frozen head c0d6db2a8b9 on one brief; the draw is on `analysis/opus-first/boxfinish-true-arcs`. My own read left three points for the fix pass: a face whose arcs do not read falls back without a word on the corner that was the fault; an odd count of crossings at such a vertex is now always called a limit, so a broken invariant there would hide; and the direction inside an overlap is a sum of two rays, right only while sectors are cut under half a turn, which step 3 ends.
+- **PR 11855 (the pole) has a MAJOR.** A box about a turn wide says that a circle's arc is off a point where a member lies on it, with nothing open. A class: a reading over a closed carrier takes "past the stop" for "off the arc", and that holds only where the foot is shown below the start plus one period. The cure belongs at the door, `Span::end_gap`, if nothing moves at f64.
+- **PR 11851: a reading asked after another one turns the order of what is left open**, and the drive acts on the first. Its sweep run found one row of ours by it; `k_stats::read_behind` is the tool.
+- **The ladder's folds (the arcsine unit) turn 21 refusals of main into no answer**: with the reading settled, a walk between two ends goes on halving a box until memory or time is gone. The walk's cure is stacked on it.
+
+## 2026-12-27 11:55Z — three reviews answered; PR 11867 on its way in
+
+- **PR 11867** (a strayed polished pair): the delta review found no major fault, the fixes are read, its row is written, and its gate runs. The P1 row `an-endless-splines-seam-that-is-a-corner-is-no-legs-end` is the lane's next unit: main answers there too, with a meeting that is not on the curve.
+- **PR 11849** (`Link::lowest_on`): the review's one major fault needs a vertex's link, and no gap asks one: a panic there leaves all of editor-core's fast tests green. So it stands in a row (`a-links-least-is-asked-of-an-edge-alone`), which may take most of the function away, and PR 11868 waits for it. **The review also found that `Link::wedge` drops a plane over a boxed body** (`a-boxed-wedge-drops-its-plane-where-a-point-may-stand-over-it`, P0, next).
+- **PR 11845** (a wall image's feet) does not land as reviewed: a box and its members certified with equal records and images a lap apart, 72 pairs. Which line of a closed channel an image lies on goes on the record.
+- **PR 11747** (the fate cut): the second review calls it mergeable. Over 307,560 operations 2,465 build that main refuses, 6 are refused that main built by the order of the solids alone, and none is otherwise. A last pass, then the merge.
+- **PR 11877** (true arcs): the hosted fast sets of topo, sweep and editor-core pass at three ε, 14,464 each. Both reviews run.
+- **PR 11851** (extruded press fit): topo's slow set, 8,220 of 8,231, the rest main's.
+- **A class, from the glue door's lane:** a window decided off a face for the whole box leaves NOTHING of its walk on the record. With the open readings gone and the verdicts kept, 50 of 600 boxes part from a member, since a last piece decides at one member and is in band at another.
+- **A class, from the open question's lane:** a reader that ends `Unread` where its answer is a decided no is recorded as a question without an answer (`lies_in_plane`). It is harmless until such questions stop a leaf.
+- **On main since:** PR 11785 (ONEROUND) stores a cone as `geom::Cone`, held at its apex or at a circle. PRs 11851 and 11871 meet it.
+
+## 2026-12-27 12:27Z — two units in their gates; a loft's ring gets its evidence from the edge's row
+
+- **PR 11867's own new test was red at 1e-6 and at the least ε.** Its lane had run it at the default alone. The truth in it came from an `acos` near one, and its floor counted boxes that a wide zero leaves few of. Cured in the PR. From here a unit runs the tests that it adds or edits at 1e-9, 1e-6 and 1.37e-12 before its head goes up.
+- **PR 11747** (the fate cut) is read and in its gate at 5ea1f251b1f. Its last pass found a real fault: a region lost across the whole of a seam, after others that bordered parts of it, was not joined to them, and a wall between names was lost.
+- **PR 11845** (a wall image's feet) is read at cf97ab4c087. Its certificate says at which end of each closed channel the image stands, so a box and a member with images a lap apart record apart: 103 such pairs, none alike.
+- **The loft cut by a leaning rod** (the regression of PR 11156) has its GO. `run_loop_arcs` takes an edge's certified row on the wall's own chart as the evidence that the edge lies on the wall. A trial builds 580 of 580 documents; main refuses 245. It closes two more rows, taken from SECTARMS and HONEJOIN by PR 11886.
+- **The search for a wall image over a box** (#55's unit) is written, and no document measured reaches it. It lands only if one does.
+- **Next for PR 11747's lane**: `a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges`, the trace first. It is 19,292 of the 113,350 operations of that lane's small grid.
+
+## 2026-12-27 13:00Z — two reviews find faults that single operations and an argument had hidden
+
+- **PR 11867 is on main** (94d0f5b0f40), with its row in the Opus-first log.
+- **PR 11874 (an edge in a face) does not land as reviewed.** A parting puts a cell on a face's boundary and drops the record that decided it. The next parting then takes the pair for structure and records nothing: a plate less two wedges builds, fails tier 3′, and refuses three later unions that main builds. **A class:** "main builds, refuses here: 0" over single operations says nothing of what follows. A count on a unit that carries records asks tier 3′ of each result, compares records by the cells that they name, and runs a second operation. The heldrecords row `a-face-the-parting-divides-…` closes with it.
+- **One operation, two bodies by the order of its faces** (`a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring`, now P0): main refuses there or builds one of them, and PR 11874 lets both be built. Its cure lands first.
+- **PR 11851 (extruded press fit) has a MAJOR that my own read had passed.** An undecided reading was dropped where the reading behind it was clear. **A class:** that holds only where the reading behind is an enclosure over the whole box. A foot that is searched from the box's middle is one number. Lines keep the gain; the other carriers go back to main's form.
+- **PR 11788 (the landing) was red in the lint job alone**: a new test fixture under `src` took the system's sine and cosine. A lane that adds a fixture there uses `Real::sin`. The bare gate script only checks that the census is wired; the census itself runs over clippy's output.
+- **PR 11855 (the pole)**: sweep's slow set, 5,832 of 5,872, and each of the 40 reds is main's in main's words.
+- **A pipe joined to its elbow** has its cure on the glue door's branch: a union over ±1e-6 certifies in one leaf, where the glue door's cure alone certifies none of 16.
+- **A lane sat idle for over an hour** because a message to it was stored and never started it. A lane that is answered "stored" gets a second look within the half hour.
+
+## 2026-12-27 13:17Z — three units land; the fold's review says when a surface may speak for a face
+
+- **On main:** PR 11788 (a landing asks its whole stretch, P0; ab2bb5d9a03), PR 11747 (a fate cut's touching end, P0; 18174e3d5ad) and PR 11845 (a wall image's feet, P1; 7a76107a508). The three were compiled together first. No test failed for any of them. PR 11895 moves two old tests, a few milliseconds over the time bar, into the slow set.
+- **PR 11871 (the fold) is reviewed: approve with fixes**, two MAJORs, neither reached by a document.
+  - The cover of a cone takes logged decisions while it is built, so a box that reads the cover records them and a member that never reads it does not. They are the road to a hull that is sound either way, and leave the record.
+  - The surface's own residual answers "this point is held" for covers that are only a patch of the surface. It holds a point past the patch. Today the end-of-edge check refuses such a body.
+- **A class:** whether one reading may stand in for another is a fact about the object that was BUILT, and not about the kind of its surface. The place that builds a cover says what it covers. A match on kinds beside it drifts.
+- **Freed by PR 11747:** the slit tip (`a-lump-less-a-slab-refuses-a-slit-tip-…`), and the names of what a region meets of an operand's face.
+
+## 2026-12-27 13:45Z — the lost root lands; a pair of reviews finds the horn
+
+- **PR 11849 is on main** (a vertex's least distance off another part keeps the roots that a box cannot settle). Next in that lane: `Link::wedge`, P0 since a driven document (slide 2.5, wall 4 m) certifies "at least 0.2497" over a box in which a member stands at 0.249436.
+- **PR 11877 (a Boolean reads a face's true arcs at a point) is reviewed by its pair**, coded blind. One MAJOR: two edges of one face that are tangent at the point (a horn) read as a full turn, the reader refuses, and the refusal is dropped in silence, so 11 of 134 unions lose their names. The fix orders them by their bends. The class: *a fallback that answers where a method declined hides what the method was for*. Main's own faults that the pair met become rows with that PR.
+- **PR 11896 (the sine and cosine of an arcsine) is open**, a dual unit lettered M by its row; the draw is taken, the first review runs.
+- **PR 11898 (an edge's end asks a spline wall's critical value only where a node can stand there)** goes on my own read: its one caller takes a step within ε alone, and the new question speaks only where a floor on that step is past the band, so no answer moves.
+- **A ruling of mine on PR 11871 was too wide**, and the lane stopped rather than build it: dropping a cover's own verdicts is sound only where a looser bound turns a zero into an open reading. Five callers read a sign at a two-sided lever off the cover (`join`, `chord_join`, `face_balls`, `faces_meet`, `offset_axial`) and need those verdicts. The narrow form is built, and the five get a row.
+- **An end's run over a box (`carrier_distance`) lands though no document gains by it.** The rule is that a cure no document reaches is parked. This one closes two rows on a box and its members that differ on main, it is written, and the walk's cure stands on the same function.
+- **The endless spline's seam**: asking for a crease costs 568 of 568 right answers near a smooth seam. So the tangent's jump at a knot of full multiplicity becomes a term of the walk's bound, and no question.
+- **A slab less two wedges** refuses since the join cuts the slab's top once along each wedge, and the two section edges overlap with no common vertex. They are to be parted at each other's ends in the join. The cases whose remainder is two runs are CLEAVETAIL's.
+
+## 2026-12-27 14:16Z — an analytic kind picked by value, and what a box that straddles the pick must say
+
+- **PR 11898 is on main** (`d1e9289c4ce`): whether a loft's image ends at a
+  critical value is asked first as "is the distance to the node past the band",
+  which a box can answer. No answer moves. Read by the orchestrator, no reviewer.
+- **PR 11902 is open** (the third blocker of the switch's deletion): any one
+  test that parts two faces answers for the pair, and what the others left
+  undecided is on no record. In review.
+- **A false certificate on SECTARMS' PR 11433, not on main.** `plane_or_net` asks
+  "is this wall a plane" and falls back to "net", which needs no reading, through
+  `read_in_turn`. Over a box that holds a flat member and bent ones the first is
+  undecided, the fallback answers, and the undecided reading leaves the record:
+  the box certifies as nets over a member that stores planes. Told on their PR.
+  **The class: a fallback that answers without a reading, asked in turn behind a
+  reading that a box leaves undecided, turns "not known" into "no".** Every
+  place that picks a construction by such a turn is suspect; the revolve's
+  cylinder or cone is looked at first (#59's lane).
+- **PR 11872's review**: no MAJOR. ∪ still refuses where ∩ and − now build, since
+  the join has its own reader for "which side of the body lies beside this line".
+  The two become one reader in a unit of its own, and it reads the sheets about
+  the line in their order: "into any sheet is in" is right for wedges of material
+  and wrong for a void whose edge lies in the outer face.
+- **PR 11002 lands before the endless spline's seam**: a found meeting that
+  answers for its stretch is what the seam's cure lacks at 421 of 6,000 crossings.
+
+## 2026-12-27 14:21Z — an audit of the fallbacks, by reading
+
+An agent read the about 140 callers on main of the doors that ask in turn
+(`read_in_turn*`, `ask_in_turn`, `climb*`), and about 80 hand-written drops, for
+the shape of the false certificate on PR 11433. Most are sound: several proofs
+of one fact, or an escalation that is kept. Two rows filed: an offset's corner
+(P1, two readings, confirmed in the code by the orchestrator, not run) and three
+milder places (P2). Not covered: the reader-door drops whose bodies were judged
+by their stated reason only (about 85 of 137), and choices made on a box's width
+with no reading at all.
+
+PR 11904 (step 2b) is up, stacked on 11877: 480 edges read on the boundary that
+are inside, now none.
