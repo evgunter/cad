@@ -81,6 +81,8 @@ mod a_line_two_planes_meet_in_is_stored_in_the_box;
 mod a_lofts_cap_rim_is_its_walls_row;
 #[path = "a_marched_edge_reads_back.rs"]
 mod a_marched_edge_reads_back;
+#[path = "a_pipe_is_cut_across_its_joint.rs"]
+mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
 mod a_printed_curve_that_bulges_between_samples_is_measured;
 #[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
