@@ -4819,7 +4819,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             param_start: t0,
             param_end: t1,
         };
-        // Its surfaces hold, so its shared row is placed on the body's.
+        // Its surfaces hold, so its images are placed on the body's.
         let spec = body
             .placed_spec(crate::EdgeSubject::Keyed(edge), spec, band)
             .map_err(|error| ReplaceFaceError::Op {

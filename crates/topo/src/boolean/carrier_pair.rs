@@ -268,7 +268,7 @@ pub fn carrier_pair_relation<T: geom_brep::ScalarLanes>(
 /// records, and the reading the coincidence door runs on two cells'
 /// carriers in a replay at `Sym`, where the margin says whether the
 /// symbolic tier proved every Zero the verdict stands on
-/// ([`geom_core::MarginDiag::proven`]).
+/// ([`geom_core::MarginDiag::marked_proven`]).
 ///
 /// # Errors
 ///

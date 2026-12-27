@@ -77,3 +77,13 @@ fast sets of `topo`, `sweep`, `editor-core` and `step-import` read.
 
 No row pins the branch yet: the four are of one member, so no census reads
 them, and a mutant that ignores `pinched` has not been run on them.
+
+## The cover census reads a pinched region now (2026-12-26)
+
+A region of two faces or more whose circles are not read, a pinched one
+among them, is counted by its faces' areas
+(`geom_brep::props::quad::region_cover_by_area`), which never walks the
+boundary. So a pinched region of two faces, both turned, is refused if one
+is ever built. What is left of this row is the pole read
+(`ReadRegion::side`), which still skips a pinched region, and that no body
+has a pinched region of two faces for a row to stand on.

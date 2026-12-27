@@ -190,7 +190,7 @@ geom_core::decisions! {
         /// A germ starts at a cone's apex.
         GermApex,
         /// The place of a chord's site on its component is the component's
-        /// seat.
+        /// seat, or the end of the row of a screw's wall.
         CarriedAtSeat,
         /// A carried branch leaves along its germ.
         CarriedLeave,
@@ -1329,7 +1329,7 @@ pub(crate) fn corrupt_face(face: FaceKey) -> JoinError {
 /// Where the section table reads a wall's pose, and how far `face`
 /// reaches from there, measured from the base vertex `at`'s point off
 /// the face's cover: on a cone the [`geom_brep::Reach::Face`] the cone
-/// lane reads ([`crate::cover::cone_face_reach`]), on a cylinder the
+/// lane reads ([`crate::cover::cone_region_reach`]), on a cylinder the
 /// [`WallReach`] the plane×cylinder arm reads, on a torus its farthest
 /// distance. A sphere's lane reads none. `within` is a second face's
 /// cover the consumed region also lies in: the partner wall face's,
@@ -1342,27 +1342,48 @@ fn section_reach<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<SectionReach<T>, JoinError> {
     let p = body.resolve_vertex_point(at, Proven);
-    let uncovered = |_| uncovered(face);
+    // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+    let cover = || crate::cover::face_cover(body, face, band).map_err(|_| uncovered(face));
+    reach_over(cover, p, (wall, within))
+}
+
+/// [`section_reach`] of the region that `cover` holds, read from `p`. The
+/// cover comes as a closure, since a sphere's and a torus's arms read none,
+/// and a face of theirs with no cover is still cut.
+fn reach_over<T: Decide>(
+    cover: impl FnOnce() -> Result<geom::cover::Cover<T>, JoinError>,
+    p: Point3<T>,
+    (wall, within): (&geom::Surface<T>, Option<&geom::cover::Cover<T>>),
+) -> Result<SectionReach<T>, JoinError> {
+    let read = || {
+        let cover = cover()?;
+        let ball = geom_brep::ExtentBall::of_cover_from(Some(&cover), p);
+        Ok::<_, JoinError>((cover, ball.lever()))
+    };
     Ok(match wall {
         geom::Surface::Cylinder { frame, .. } => {
             let axis = frame.axis_unit();
-            // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-            let (below, above) = crate::cover::face_axial_range(body, face, p, axis.get(), band)
-                .map_err(uncovered)?;
+            let (cover, across) = read()?;
+            // cover-reader: two-sided — the section table's plane-cylinder arm reads the region's axial range as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+            let (below, above) = crate::cover::axial_range(&cover, p, axis.get());
             SectionReach::Cylinder(WallReach {
-                // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
                 at: p,
                 axis,
                 below,
                 above,
-                across: crate::cover::face_reach_from(body, face, p, band).map_err(uncovered)?,
+                across,
             })
         }
-        // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-        geom::Surface::Cone { .. } => SectionReach::Cone(
-            crate::cover::cone_face_reach(body, face, p, (wall, within), band)
-                .map_err(uncovered)?,
-        ),
+        geom::Surface::Cone { .. } => {
+            let (cover, across) = read()?;
+            // cover-reader: two-sided — the section table's plane-cone arm reads the region's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+            SectionReach::Cone(crate::cover::cone_region_reach(
+                &cover,
+                p,
+                (wall, within),
+                across,
+            ))
+        }
         _ => SectionReach::Unmeasured,
     })
 }
@@ -1729,9 +1750,9 @@ pub(crate) struct SectionCtx<T: Real> {
 /// (M5 PR 9 generalized the M3 `Option<&mut SectionCtx>`):
 ///
 /// - [`JoinLane::Planar`] — the boolean's lane for a plane×plane germ
-///   pair: straight chords only (`chord_spec` returns `None` for the
-///   planar divided face). Its adjacency skip reads the segment's
-///   locus, so no section rides along.
+///   pair, and the split's on a planar face: straight chords only
+///   (`chord_spec` returns `None` for the planar divided face, and refuses
+///   a curved one). No section rides along.
 /// - [`JoinLane::Split`] — the split lane's conic machinery, AND the
 ///   boolean's WALL-side chord (the germ pair's plane arrives as a
 ///   transient context).
@@ -1743,11 +1764,9 @@ pub(crate) struct SectionCtx<T: Real> {
 pub(crate) enum JoinLane<'a, T: Real> {
     /// Straight chords only.
     Planar,
-    /// The split lane / boolean wall-side conic lane: with the section
-    /// the split's pairing read of this face, where it read one, whose
-    /// statement the chord's arc is then of ([`chord_spec`] reads it
-    /// otherwise).
-    Split(&'a mut SectionCtx<T>, Option<&'a WallSection<T>>),
+    /// The split lane / boolean wall-side conic lane, with where the
+    /// chord takes a curved face's section from.
+    Split(&'a mut SectionCtx<T>, SectionSource<'a, T>),
     /// The boolean planar-side chord of a curved germ pair.
     BoolPlanar {
         /// The partner wall surface (value; from the other operand).
@@ -1771,6 +1790,20 @@ pub(crate) enum JoinLane<'a, T: Real> {
     /// alone, the other solid's chord may read one (the boolean's
     /// edge-plane lane cuts its face by the edge's plane).
     AlongEdge,
+}
+
+/// **Where a chord in a curved face takes its section from**
+/// ([`JoinLane::Split`]).
+#[derive(Clone, Copy)]
+pub(crate) enum SectionSource<'a, T: Real> {
+    /// The plane split's: the face's wall, whose one section every chord on
+    /// it takes. A chord so asked reads no section of its own. A face with no
+    /// wall takes no section: a plane's chords are straight
+    /// ([`JoinLane::Planar`]), and a spline wall's carried.
+    OfWall(&'a CutWall<T>),
+    /// The Boolean's wall side: read for this chord, over its face
+    /// ([`wall_section`]).
+    OfChord,
 }
 
 /// **The component a carried chord is an arc of** ([`JoinLane::Carried`]):
@@ -2054,33 +2087,35 @@ fn section_loop<T: Decide>(
     }
 }
 
-/// What [`section_reach`] measured of a face, by its wall's kind.
+/// How far a region of a wall reaches, by the wall's kind: one face's
+/// ([`section_reach`]), or the hull of every face a split cuts
+/// ([`wall_reach`]).
 #[derive(Clone, Debug)]
 pub(crate) enum SectionReach<T: Real> {
-    /// A cone wall's face, as the plane×cone arm reads it.
+    /// A cone wall's region, as the plane×cone arm reads it.
     Cone(geom_brep::Reach<T>),
-    /// A cylinder wall's face, as the plane×cylinder arm reads it.
+    /// A cylinder wall's region, as the plane×cylinder arm reads it.
     Cylinder(WallReach<T>),
     /// Any other wall: the sphere and torus lanes read no reach.
     Unmeasured,
 }
 
-/// **A plane×cylinder wall face's reach from the one point it is read
-/// from**: how far it reaches either way along the cylinder's axis from
-/// `at` ([`crate::cover::face_axial_range`]), and its farthest distance
-/// from `at` ([`crate::cover::face_reach_from`]), both read off the
-/// face's cover.
+/// **How far a region of a cylinder's wall reaches from the one point it is
+/// read from**, a face or the hull of several ([`SectionReach`]): how far
+/// either way along the cylinder's axis from `at`
+/// ([`crate::cover::axial_range`]), and its farthest distance from `at`, both
+/// read off the region's cover.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WallReach<T: geom_core::Real> {
     /// The point the measures are taken from.
     pub(crate) at: Point3<T>,
     /// The wall's axis, which `below` and `above` are measured along.
     pub(crate) axis: geom_core::UnitVec3<T>,
-    /// How far the face reaches from `at` against the axis.
+    /// How far the region reaches from `at` against the axis.
     pub(crate) below: T,
-    /// How far the face reaches from `at` along the axis.
+    /// How far the region reaches from `at` along the axis.
     pub(crate) above: T,
-    /// The face's farthest distance from `at`.
+    /// The region's farthest distance from `at`.
     pub(crate) across: geom_core::Lever<T>,
 }
 
@@ -3051,8 +3086,8 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             }),
         };
     }
-    let (ctx, read) = match lane {
-        JoinLane::Split(ctx, read) => (ctx, read.cloned()),
+    let (ctx, source) = match lane {
+        JoinLane::Split(ctx, source) => (ctx, source),
         JoinLane::Carried(ctx) => {
             return carried_chord_spec(body, band, face, ctx, (u1, u2), leave).map(Some);
         }
@@ -3064,9 +3099,9 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             });
         }
     };
-    let section = match read {
-        Some(read) => Some(read),
-        None => wall_section(body, band, ctx.origin, ctx.normal, face, u1)?,
+    let section = match source {
+        SectionSource::OfWall(wall) => Some(wall.section(face)?.clone()),
+        SectionSource::OfChord => wall_section(body, band, ctx.origin, ctx.normal, face, u1)?,
     };
     let Some(WallSection { wall, case }) = section else {
         return Err(JoinError::SectionInvariant {
@@ -3288,18 +3323,16 @@ pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
     })
 }
 
-/// What the split plane cuts a curved face in: the face's wall surface
+/// What a plane cuts a curved face in: the face's wall surface
 /// and THE C5 table's verdict for the pair. `None` for a planar face;
 /// a kind the split's gate refuses is refused typed. `at` is a vertex
 /// of the face, the base of the extent the table levers its verdicts
 /// by.
 ///
-/// One reading for both consumers of that conic — a chord minted in
-/// the face ([`chord_spec`]) and the split's pairing of the face's
-/// crossings along it (`splitting::join`) — so the two cannot read
-/// different conics. It is lane-neutral: the pair is the face and a
-/// plane, and nothing here knows which lane asks; a cylinder wall is
-/// read over its face's cover ([`section_reach`]).
+/// It reads one face, over that face's cover ([`section_reach`]): for a
+/// site of the face, and for a Boolean's chord. The split's chords and the
+/// pairing of its crossings read [`CutWall::section`] instead, one
+/// for all the faces of the wall.
 ///
 /// # Errors
 ///
@@ -3318,20 +3351,10 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
         .map(|f| f.expect_described())
         .cloned()
         .ok_or_else(|| corrupt_face(face))?;
-    match wall {
-        geom::Surface::Plane { .. } => return Ok(None),
-        geom::Surface::Cylinder { .. }
-        | geom::Surface::Sphere { .. }
-        | geom::Surface::Cone { .. }
-        | geom::Surface::Torus { .. } => {}
-        _ => {
-            return Err(JoinError::SectionUnarmed {
-                face,
-                divided: wall.kind(),
-                wall: wall.kind(),
-            });
-        }
+    if let geom::Surface::Plane { .. } = wall {
+        return Ok(None);
     }
+    armed(&wall, face)?;
     let plane_s = geom_brep::PlaneSite::new(origin, normal);
     let case = plane_wall_case(
         face,
@@ -3542,7 +3565,136 @@ pub(crate) enum ApexRulingFault {
     Disagrees(ApexSectionReading),
 }
 
-/// [`wall_section`]'s answer.
+/// **One curved wall as a plane split cuts it**: a surface, and what the plane
+/// cuts it in, chosen once over every face on it that the plane crosses, and
+/// held (`[one-way.region]`). A face takes its part of that and does not choose
+/// again.
+///
+/// Two faces on one surface meet along a seam, and the plane cuts one curve
+/// in both. Read once, that curve is one statement
+/// ([`geom_brep::StatedCurve`]), so two arcs of it that meet on the seam are
+/// pieces of one curve at every scalar.
+///
+/// **It is held from one crossing**, the vertex of least key among those the
+/// plane meets the wall's faces at: a fact of the body, the same at every
+/// member of a box, which no walk of the faces picks. It is a vertex and not
+/// the middle of the faces' window, since a conic is held on its arc level
+/// with that point ([`geom_brep::Reach::foot_on`]), and a middle, half of a
+/// least and a greatest, moves with every end that a box moves.
+///
+/// *Not yet*: a plane that runs nearly along a wall's rulings can be refused
+/// (`crates/geom-brep/README.md` C12, its splitting clause).
+pub(crate) struct CutWall<T: Real> {
+    surface: geom::Surface<T>,
+    /// The split's plane, a point on it and its normal.
+    plane: (Point3<T>, UnitVec3<T>),
+    band: Band,
+    /// Measured before the join divides a face ([`wall_reach`]).
+    reach: Result<SectionReach<T>, JoinError>,
+    /// The choice, or its refusal, which names the face that asked first.
+    section: core::cell::OnceCell<Result<WallSection<T>, JoinError>>,
+}
+
+impl<T: geom_brep::ScalarLanes> CutWall<T> {
+    /// The wall `surface` with every one of `faces` on it that `plane`, a
+    /// point and a normal, crosses, read from the crossing `at`.
+    pub(crate) fn of(
+        body: &Body<T>,
+        surface: &geom::Surface<T>,
+        plane: (Point3<T>, UnitVec3<T>),
+        (faces, at): (&[FaceKey], VertexKey),
+        band: Band,
+    ) -> Self {
+        Self {
+            surface: surface.clone(),
+            plane,
+            band,
+            reach: wall_reach(body, surface, (faces, at), band),
+            section: core::cell::OnceCell::new(),
+        }
+    }
+}
+
+impl<T: Decide> CutWall<T> {
+    /// The point that a cylinder's wall is read from.
+    #[cfg(test)]
+    pub(crate) fn read_from(&self) -> Point3<T> {
+        match &self.reach {
+            Ok(SectionReach::Cylinder(reach)) => reach.at,
+            other => unreachable!("a cylinder's cover reads: {other:?}"),
+        }
+    }
+
+    /// What the plane cuts this wall in: chosen on the first ask, by `face`,
+    /// and held after.
+    ///
+    /// # Errors
+    ///
+    /// [`JoinError::SectionUnarmed`] for a kind no section arm reads; the
+    /// refusal of the wall's reach; the table's ([`section_case`]).
+    pub(crate) fn section(&self, face: FaceKey) -> Result<&WallSection<T>, JoinError> {
+        let choose = || {
+            armed(&self.surface, face)?;
+            let plane = geom_brep::PlaneSite::new(self.plane.0, self.plane.1);
+            let reach = self.reach.clone()?;
+            let case = plane_wall_case(face, self.band, &plane, &self.surface, reach)?;
+            let wall = self.surface.clone();
+            Ok(WallSection { wall, case })
+        };
+        self.section
+            .get_or_init(choose)
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+}
+
+/// **The reach a wall's section is chosen at** ([`CutWall`]): what
+/// [`section_reach`] reads of one face, of the hull of `faces`, from the
+/// vertex `at`.
+///
+/// # Errors
+///
+/// [`uncovered`], naming the face.
+fn wall_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    surface: &geom::Surface<T>,
+    (faces, at): (&[FaceKey], VertexKey),
+    band: Band,
+) -> Result<SectionReach<T>, JoinError> {
+    let hull = || {
+        let mut covers = faces.iter().map(|&face| {
+            // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the wall's reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+            crate::cover::face_cover(body, face, band).map_err(|_| uncovered(face))
+        });
+        let first = covers
+            .next()
+            .unwrap_or_else(|| unreachable!("a cut wall has a face the plane crosses"))?;
+        covers.try_fold(first, |all, cover| Ok(all.hull(cover?)))
+    };
+    reach_over(hull, body.resolve_vertex_point(at, Proven), (surface, None))
+}
+
+/// Whether the section table has an arm for a plane against `wall`.
+///
+/// # Errors
+///
+/// [`JoinError::SectionUnarmed`], naming `face`, where it has none.
+fn armed<T: Real>(wall: &geom::Surface<T>, face: FaceKey) -> Result<(), JoinError> {
+    match wall {
+        geom::Surface::Cylinder { .. }
+        | geom::Surface::Sphere { .. }
+        | geom::Surface::Cone { .. }
+        | geom::Surface::Torus { .. } => Ok(()),
+        _ => Err(JoinError::SectionUnarmed {
+            face,
+            divided: wall.kind(),
+            wall: wall.kind(),
+        }),
+    }
+}
+
+/// What the plane cuts a curved wall in ([`wall_section`],
+/// [`CutWall::section`]).
 #[derive(Clone)]
 pub(crate) struct WallSection<T: Real> {
     /// The face's wall surface.
@@ -3723,6 +3875,11 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// chord is its component's whole curve: a cut net is another curve, which
 /// reads no certificate of the whole.
 ///
+/// **On a screw's wall cut square to its axis** the chord is a row of the
+/// wall's chart, and is stated as that row on its carrier's own parameter
+/// ([`geom_brep::screw_stand`]), so its certificate reads the row and no
+/// turn of the wall.
+///
 /// A closed-form component (a line, a circle, an ellipse or a spiric
 /// oval) is its own evidence: it lies on both surfaces exactly, so its
 /// chord has no spline arc; the ring lane reads its arc
@@ -3862,6 +4019,36 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
         }
     };
+    let undescribed = |_| invariant("a carried chord's surface is not described");
+    let mine = body.get_surface(own).map_err(undescribed)?;
+    let theirs = ctx.partner.described().map_err(undescribed)?;
+    // The row of a screw's wall that its section by a square plane is, and
+    // whether the wall is the divided face's.
+    let mut row = None;
+    for (wall, plane, on_own) in [(mine, theirs, true), (theirs, mine, false)] {
+        use geom_brep::screw_stand::{ScrewStand, screw_stand};
+        match screw_stand(wall, plane, band) {
+            Some(Ok(ScrewStand::Row { v, .. })) => row = Some((on_own, v)),
+            Some(Err(diag)) => return Err(escalated(diag)),
+            Some(Ok(ScrewStand::Clear | ScrewStand::Crosses | ScrewStand::Untold)) | None => {}
+        }
+    }
+    // A site that stands on an end of the row, on one of the two sides of
+    // the wall's chart that the row runs between, is that end: a foot is
+    // read to rounding, and a rim a rounding short of the wall's corner is
+    // meshed as one that stops short of it.
+    let row_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
+        if row.is_none() {
+            return Ok(t);
+        }
+        let off = Margin::norm3(p - carrier.eval(end));
+        let on = decide(ChordJoinRead::CarriedAtSeat, off, band);
+        Ok(match on.map_err(|e| escalated(e.erased()))? {
+            Sign::Zero => end,
+            Sign::Positive | Sign::Negative => t,
+        })
+    };
+    let (t1, t2) = (row_end(p1, t1, start)?, row_end(p2, t2, stop)?);
     // The travel in parameter, metered by the carrier's speed at the
     // chord's start. Only its sign is consumed, and the margin's sign is
     // the travel's own (the speed is positive): the point speed sets only
@@ -3910,7 +4097,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     } else {
         (forward.reversed(), T::zero() - span.1, T::zero() - span.0)
     };
-    let partner = match ctx.partner_key {
+    let mut partner = || match ctx.partner_key {
         Some(k) => k,
         None => {
             let k = body.add_slot(ctx.partner.clone());
@@ -3918,13 +4105,20 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             k
         }
     };
-    let witness = carrier.mid_point(t_start, t_end);
+    let description = match row {
+        // The wall's own chart states it, and no slot of the plane's.
+        Some((on_own, v)) => geom_brep::EdgeDescriptionSpec::chart_image(
+            if on_own { own } else { partner() },
+            geom_brep::Pcurve::iso_row(v, (t1, t2), (t_start, t_end)),
+        ),
+        None => geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(own, partner()),
+            selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t_start, t_end)),
+        },
+    };
     Ok(SectionChord {
         spec: EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::Intersection {
-                pair: geom_brep::SurfacePair::new(own, partner),
-                selector: geom_brep::CurveSelector::Witness(witness),
-            },
+            description,
             carrier,
             param_start: t_start,
             param_end: t_end,
@@ -4134,6 +4328,24 @@ fn run_back<T: Decide>(
             "a scaffold segment curve that is neither a line nor a circle (a body at rest \
              carries no scaffold, and only lines and circles are minted as one)",
         )),
+        // One line of one chart, which a chord on a screw's wall states
+        // ([`carried_chord_spec`]): the same line, run back.
+        geom_brep::EdgeDescriptionSpec::Chart {
+            surface,
+            image: Some(image),
+            wrap: false,
+            declared: None,
+        } if chart.is_none()
+            && matches!(**image, geom_brep::Pcurve::IsoLine { .. })
+            && let Some(back) = image.run_back() =>
+        {
+            Ok(EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart_image(*surface, back),
+                carrier,
+                param_start: t0,
+                param_end: t1,
+            })
+        }
         description => Ok(EdgeCurveSpec {
             description: match chord_description(description, face, chart)? {
                 geom_brep::EdgeDescriptionSpec::Intersection { pair, selector } => {
@@ -7996,6 +8208,165 @@ mod tests {
         body.get_edge(made.edge).unwrap().he_plus
     }
 
+    /// What two faces of one unit wall are cut in by the plane `x = 1/2`
+    /// leaned by `lean`: each face's part of the wall's one section
+    /// ([`CutWall::section`]), and what it reads over its own reach. The
+    /// first stands over `[0, 1/8]` along the axis, the second over
+    /// `[1, 4]`, so a lean can show over the wall and not over the first.
+    fn cut_of_two_faces<T>(lean: T) -> [[Result<SectionCase<T>, JoinError>; 2]; 2]
+    where
+        T: crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+    {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let lift = |x: f64, y: f64, z: f64| Vec3::new(x, y, z).map(T::from_f64);
+        let surface = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), lift(0.0, 0.0, 1.0), lift(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(1.0, tol),
+        };
+        let mut body = crate::Body::<T>::new();
+        let mut face = |azimuth: f64, from: f64, to: f64| {
+            let at = |z: f64| Point3::origin() + lift(azimuth.cos(), azimuth.sin(), z);
+            let seed = body.mvfs(at(from), geom_brep::FaceSense::ALONG).unwrap();
+            let wall = crate::construction::FaceSurface::New {
+                surface: surface.clone(),
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            body.set_face_surface(seed.face, wall).unwrap();
+            let site = crate::construction::MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            body.mev_line(site, at(to), tol).unwrap();
+            (seed.face, seed.vertex)
+        };
+        let faces = [face(1.0, 0.0, 0.125), face(2.0, 1.0, 4.0)];
+        let normal = UnitVec3::along(Vec3::new(T::one(), T::zero(), lean));
+        let origin = Point3::origin() + lift(0.5, 0.0, 0.0);
+        let least = faces[0].1.min(faces[1].1);
+        let on = faces.map(|(f, _)| f);
+        let wall = CutWall::of(&body, &surface, (origin, normal), (&on, least), band);
+        faces.map(|(face, at)| {
+            let part = wall.section(face);
+            let own = wall_section(&body, band, origin, normal, face, at);
+            [
+                part.map(|read| read.case.clone()),
+                own.map(|read| read.unwrap().case),
+            ]
+        })
+    }
+
+    fn cut_kind<T: Real>(case: &Result<SectionCase<T>, JoinError>) -> &'static str {
+        match case {
+            Ok(SectionCase::Conic(_)) => "conic",
+            Ok(SectionCase::Straight(_)) => "rulings",
+            Err(JoinError::Escalated { .. }) => "open",
+            Err(refused) => panic!("a lean off a cylinder's rulings: {refused:?}"),
+            Ok(_) => panic!("a lean off a cylinder's rulings reads rulings or a conic"),
+        }
+    }
+
+    /// **Both faces of a wall take one section**, for a lean from far under
+    /// the band to far past it, at `f64` and over an enclosure: rulings, one
+    /// conic of one statement, or one refusal. Red where each face reads over
+    /// its own reach, which the row checks would choose otherwise for some of
+    /// these leans.
+    #[test]
+    fn the_faces_of_a_wall_take_its_one_section() {
+        fn series<T>()
+        where
+            T: crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+        {
+            let zero = Band::linear(Tol::witness()).unwrap().zero();
+            let mut seen = std::collections::BTreeSet::new();
+            let mut parted = 0;
+            for step in -12..36 {
+                let lean = zero * 2.0_f64.powf(f64::from(step) / 3.0);
+                let [[a, own_a], [b, own_b]] = cut_of_two_faces(T::from_f64(lean));
+                assert_eq!(cut_kind(&a), cut_kind(&b), "{} at {lean:e}", T::NAME);
+                if let (Ok(SectionCase::Conic(a)), Ok(SectionCase::Conic(b))) = (&a, &b) {
+                    assert!(a.carrier.states_as(&b.carrier), "{} at {lean:e}", T::NAME);
+                }
+                seen.insert(cut_kind(&a));
+                parted += usize::from(cut_kind(&own_a) != cut_kind(&own_b));
+            }
+            assert_eq!(
+                Vec::from_iter(seen),
+                ["conic", "open", "rulings"],
+                "{}",
+                T::NAME
+            );
+            assert!(parted > 0, "{}: a reach enters the choice", T::NAME);
+        }
+        series::<f64>();
+        series::<geom_core::Interval>();
+    }
+
+    /// **One hyperbola is one section for faces on both nappes**: the wall
+    /// holds the pair of its branches, and each face takes the arc of the one
+    /// that its own ends stand on. Red where the held section is of the nappe
+    /// that asked first.
+    #[test]
+    fn a_hyperbola_serves_a_walls_faces_on_both_nappes() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let surface = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        };
+        // Where the plane `x = 0.3` meets the cone at height `z`.
+        let at = |z: f64| Point3::new(0.3, (z * z - 0.09).sqrt(), z);
+        let mut body = crate::Body::<f64>::new();
+        let mut face = |side: f64| {
+            let seed = body.mvfs(at(side), geom_brep::FaceSense::ALONG).unwrap();
+            let wall = crate::construction::FaceSurface::New {
+                surface: surface.clone(),
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            body.set_face_surface(seed.face, wall).unwrap();
+            let site = crate::construction::MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            // Out along the ruling through the seed.
+            let out = Point3::origin() + (at(side) - Point3::origin()) * 2.0;
+            body.mev_line(site, out, tol).unwrap();
+            (seed.face, seed.vertex)
+        };
+        let faces = [face(1.0), face(-1.0)];
+        let least = faces[0].1.min(faces[1].1);
+        let plane = (Point3::new(0.3, 0.0, 0.0), UnitVec3::along(Vec3::unit_x()));
+        let on = faces.map(|(f, _)| f);
+        let wall = CutWall::of(&body, &surface, plane, (&on, least), band);
+        for ((face, _), side) in faces.into_iter().zip([1.0, -1.0]) {
+            let WallSection { case, .. } = wall.section(face).unwrap();
+            let SectionCase::Open(section) = case else {
+                panic!("a plane along the axis cuts a cone in a hyperbola")
+            };
+            let ends = (at(side), at(2.0 * side));
+            let (arc, t0, t1) = open_conic_arc(section, face, ends, band).unwrap();
+            assert!(arc.eval(t0).distance(ends.0) < 1e-12, "{side}");
+            assert!(arc.eval(t1).distance(ends.1) < 1e-12, "{side}");
+            let mid = arc.eval(0.5 * (t0 + t1));
+            assert!(mid.z * side > 1.0, "{side}: on its own nappe");
+        }
+    }
+
+    /// **A box of leans that the wall leaves open is refused, and its narrower
+    /// parts choose**: rulings at the low end, a conic at the high end.
+    #[test]
+    fn a_box_of_leans_is_refused_whole_and_chosen_in_its_parts() {
+        use geom_core::Interval;
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let over = |lo: f64, hi: f64| {
+            let lean = Interval::from_bounds(lo * zero, hi * zero);
+            let [[a, _], [b, _]] = cut_of_two_faces(lean);
+            assert_eq!(cut_kind(&a), cut_kind(&b));
+            cut_kind(&a)
+        };
+        assert_eq!(over(0.01, 40.0), "open");
+        assert_eq!(over(0.01, 0.1), "rulings");
+        assert_eq!(over(20.0, 40.0), "conic");
+    }
+
     /// **A wall's section reads at its base vertex, wherever the wall's
     /// origin is stored.** Row C's unit wall and the plane `x = 1`
     /// tangent to it along the base vertex's ruling, the axis tilted
@@ -8381,8 +8752,8 @@ mod tests {
         };
         let wall = crate::test_support_fixtures::CylFrame::canonical(r)
             .surface::<f64>(geom_core::Tol::witness());
-        let (below, above) =
-            crate::cover::face_axial_range(&body, face, base, Vec3::unit_z(), band).unwrap();
+        let cover = crate::cover::face_cover(&body, face, band).unwrap();
+        let (below, above) = crate::cover::axial_range(&cover, base, Vec3::unit_z());
         let across = crate::cover::face_reach_from(&body, face, base, band).unwrap();
         let reach = geom_brep::Reach::of_face(
             base,
@@ -8409,7 +8780,7 @@ mod tests {
         let got = chord_spec(
             &mut body,
             band,
-            JoinLane::Split(&mut ctx, None),
+            JoinLane::Split(&mut ctx, super::SectionSource::OfChord),
             face,
             corner,
             other,
@@ -8681,7 +9052,7 @@ mod tests {
         chord_spec(
             &mut body,
             band,
-            JoinLane::Split(&mut ctx, None),
+            JoinLane::Split(&mut ctx, super::SectionSource::OfChord),
             face,
             u1,
             u2,
@@ -9998,11 +10369,13 @@ mod segment_curve_tests {
 
     /// **A tangent chord the must-carry rule describes conventionally
     /// runs back like an intrinsic one**: its chart image is derived
-    /// from the carrier, so the reversed carrier carries it. A stated
-    /// image and a declaration do not follow it, and a chord is never a
-    /// wrap edge, so each of those refuses.
+    /// from the carrier, so the reversed carrier carries it. **A stated line
+    /// of the chart runs back as itself**, reaching at each end what the
+    /// other end reached. Any other stated image and a declaration do not
+    /// follow the carrier, and a chord is never a wrap edge, so each of
+    /// those refuses.
     #[test]
-    fn a_derived_chart_chord_runs_back_and_a_stated_image_refuses() {
+    fn a_chart_line_runs_back_and_any_other_stated_image_refuses() {
         let he = |n: u64| HalfEdgeKey::from(KeyData::from_ffi(n));
         let face = FaceKey::from(KeyData::from_ffi(3));
         let surface = SurfaceKey::default();
@@ -10046,14 +10419,53 @@ mod segment_curve_tests {
             back.carrier.eval(-1.0).equals_exactly(line.eval(1.0)),
             "from the far end"
         );
-        let stated = SegmentCurve::of(
+        let row = geom_brep::ChartLine::row(0.375);
+        let on_a_row = SegmentCurve::of(
             (he(1), he(2)),
             Some(spec(geom_brep::EdgeDescriptionSpec::chart_image(
                 surface,
                 geom_brep::Pcurve::IsoLine {
-                    line: geom_brep::ChartLine::column(0.0),
-                    at0: 0.0,
-                    rate: 1.0,
+                    line: row,
+                    at0: 0.125,
+                    rate: 0.5,
+                },
+            ))),
+        );
+        let back = on_a_row
+            .running_from(he(2), face)
+            .expect("a line of the chart runs back")
+            .expect("a curved chord");
+        let geom_brep::EdgeDescriptionSpec::Chart {
+            surface: s,
+            image: Some(image),
+            ..
+        } = &back.description
+        else {
+            panic!("the description travels: {:?}", back.description)
+        };
+        let geom_brep::Pcurve::IsoLine { line, at0, rate } = **image else {
+            panic!("the image is a line: {image:?}")
+        };
+        assert_eq!((*s, line.axis, line.value), (surface, row.axis, row.value));
+        let at = |t: f64| at0 + rate * t;
+        assert_eq!(
+            (at(back.param_start), at(back.param_end)),
+            (0.125 + 0.5 * 1.0, 0.125 + 0.5 * 0.25),
+            "each end is the other's"
+        );
+        let free = |c: f64, l: f64| geom_brep::Channel::Free {
+            c,
+            a: 0.0,
+            b: 0.0,
+            l,
+        };
+        let stated = SegmentCurve::of(
+            (he(1), he(2)),
+            Some(spec(geom_brep::EdgeDescriptionSpec::chart_image(
+                surface,
+                geom_brep::Pcurve::Harmonic {
+                    u: free(0.0, 1.0),
+                    v: free(0.0, 0.0),
                 },
             ))),
         );

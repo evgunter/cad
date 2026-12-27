@@ -3328,7 +3328,7 @@ mod tests {
         assert_eq!(
             (
                 proved.source().margin.rejected_sign(),
-                proved.source().margin.proven()
+                proved.source().margin.marked_proven()
             ),
             (Some(Sign::Zero), true),
             "the proved zero is a gate's rejection: {proved:?}"

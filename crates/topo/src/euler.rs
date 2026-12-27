@@ -4303,8 +4303,8 @@ impl<T: Decide> Body<T> {
         })
     }
 
-    /// **`spec`, restated from an edge over another interval, with its
-    /// shared row placed over its own** on this body's surfaces
+    /// **`spec`, restated from an edge over another interval, with the
+    /// images it states placed over its own** on this body's surfaces
     /// ([`EdgeCurveSpec::placed`]): what a door that cuts, joins or
     /// re-anchors an edge does before it certifies.
     ///
