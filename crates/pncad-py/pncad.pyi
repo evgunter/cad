@@ -2611,7 +2611,7 @@ class MeasurePrimitive:
     ) -> (
         tuple[_MeasureRef, _MeasureRef]
         | tuple[NodeId | Var | IndexedRead]
-        | tuple[tuple[NodeId | IndexedRead, str] | Var]
+        | tuple[_CellRef | Var]
     ):
         """The references, in ARGUMENT order and as they were passed
         — a gap's pair reads `(outer, inner)` and is not re-sorted, a
