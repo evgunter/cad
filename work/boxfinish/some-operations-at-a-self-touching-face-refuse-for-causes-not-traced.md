@@ -23,4 +23,22 @@ operations:
 
 No operation builds a wrong volume in any of them.
 
+**Two solids that both touch themselves at one point, and one of two pieces.**
+Of 2,635 operations that main refuses `NonManifoldResult` on 900 drawn
+documents (families `pair`, `twice` and `spin`, 300 seeds each), 214 build and
+are right, 199 build and are refused at rest (`ResultInvalid`), 78 refuse
+`LineWedges`, 66 `SharedVertexCrossings`, 69 `NonManifoldResult` still, 19
+`EdgeInFace`, 12 `JoinDesync`, and 1 an invariant of the fates; the other 1,977
+are runs between two vertices. The 199 are not traced: main's refusal
+said that no body holds the result, and at least the 214 show that it said so
+of too many.
+
+**Beside two edges that bend apart**, one of 126 drawn documents still builds
+its union with a face unnamed: the other solid's edge leaves along the same ray
+as the two (family `horn`, seed 51). Its other operations refuse
+`SelfTouchUnread` for that ray.
+
 **Done when** each of the four is traced, and is cured or has a row of its own.
+
+**To take the counts again**: the branch `probe/self-touching-faces` holds the
+drawn families and the comparison (`probe/self-touch/README.md`).

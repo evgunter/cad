@@ -91,7 +91,10 @@ lies in several corners of the dropped face". Least: `a` as in
   directions the face does not hold and, beside a tied edge of the face, one
   order down as well. The first order then says that they do not overlap. No
   drawn document is one.
-- A plane face against a cone's apex is not held to its arcs.
+- A plane face against a cone's apex is not held to its arcs. Of 24 drawn
+  documents, a cone standing with its apex where a flat face touches itself, all
+  144 operations refuse (`JoinDesync`, an invariant's error or loose ends).
+  None builds, and so none builds wrongly.
 
 ## What it is measured on
 
