@@ -4581,7 +4581,7 @@ mod part_bands {
             }
             let promotions = r.curve_promotions.borrow();
             assert_eq!(promotions.len(), 1, "one kind, one record");
-            promotions[&(8, PromotedCurveKind::Circle)].residual
+            promotions[&(8, crate::PromotedCurveKind::Circle)].residual
         };
         let (metres, centimetres) = (residual(&[19]), residual(&[901]));
         assert!(metres > centimetres, "{metres:e} against {centimetres:e}");
