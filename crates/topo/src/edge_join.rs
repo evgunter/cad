@@ -18,13 +18,13 @@
 //! join on their own staging (`Body::join_edges_within`), the offset
 //! doors and the blend over their own scope alone.
 //!
-//! The boolean's output stages run it after the merge ([`join_stage`])
+//! The boolean's output stages run it after the merge (`boolean::join_stage`)
 //! and write, per join, the substitution rows that say the edge it makes
 //! took in the cells it replaces. The op's one substitution door
-//! ([`super::ops::carry`]) places every contact record naming those cells
+//! (`boolean::ops::carry`) places every contact record naming those cells
 //! by them: on the joined edge where the touch is inside it, and on the
 //! cells that own the touch where the joined edge's end does
-//! ([`super::records::landings`]). The output stages also hand back the
+//! (`boolean::records::landings`). The output stages also hand back the
 //! class Zero of each join made on an iso family whose class gates decided
 //! one ([`ClassZero`]), which the op records as a coincidence
 //! (`[coincidence.door]`).
@@ -144,13 +144,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
-use super::ops::{Descendants, describe_minted_edges};
-use super::{BooleanError, Cell};
 use crate::body::Body;
+use crate::cell::Cell;
+use crate::describe::describe_edges;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::euler::EulerOpError;
 use crate::geometry::PointKey;
 use crate::live::proven;
+use crate::merge_faces::DescribeRefusal;
 use crate::readback::edge_sides_of;
+// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+use crate::{BooleanError, BooleanErrorKind};
 
 geom_core::decisions! {
     /// Whether two edges join into one.
@@ -206,10 +211,10 @@ struct Join<T> {
 /// ([`OneCarrier::On`]). The boolean records it as a coincidence
 /// (`[coincidence.door]`).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct ClassZero {
-    pub(super) gone: EdgeKey,
-    pub(super) kept: EdgeKey,
-    pub(super) margin: geom_core::MarginDiag,
+pub(crate) struct ClassZero {
+    pub(crate) gone: EdgeKey,
+    pub(crate) kept: EdgeKey,
+    pub(crate) margin: geom_core::MarginDiag,
 }
 
 /// **What each edge a run of joins made covers**, read off the joins'
@@ -248,8 +253,7 @@ pub fn joined_edge(joins: &[EdgeJoin], edge: EdgeKey) -> EdgeKey {
 /// the edge that holds its interior now ([`joined_edge`]), and every
 /// other cell is itself.
 #[must_use]
-pub fn joined_cell(joins: &[EdgeJoin], cell: super::Cell) -> super::Cell {
-    use super::Cell;
+pub fn joined_cell(joins: &[EdgeJoin], cell: Cell) -> Cell {
     match cell {
         Cell::Vertex(v) => joins
             .iter()
@@ -260,7 +264,7 @@ pub fn joined_cell(joins: &[EdgeJoin], cell: super::Cell) -> super::Cell {
     }
 }
 
-/// One join an output stage made ([`join_stage`]): `vertex` and `gone`
+/// One join an output stage made (the Boolean's `join_stage`): `vertex` and `gone`
 /// are dead, and `kept` holds both their interiors and its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EdgeJoin {
@@ -524,7 +528,7 @@ impl core::fmt::Display for UnwalkedCarrier {
 
 /// `d`'s certified curve, where it is a line: the one home of "a
 /// certified line edge".
-pub(super) fn certified_line<'a, T: Real>(
+pub(crate) fn certified_line<'a, T: Real>(
     d: crate::live::EdgeView<'a, T>,
 ) -> Option<&'a geom_brep::EdgeCurve<T>> {
     d.certified().filter(|c| !c.carrier().is_curved())
@@ -564,8 +568,8 @@ impl<'f> Pass<'f> {
 /// Of `recorded`, the vertices no other vertex of their own shell
 /// shares a point key with: corners of a lump touching another lump,
 /// not cones of one shell's pinch. The boolean's join frees them
-/// ([`join_stage`]).
-pub(super) fn free_vertices<T: Real>(
+/// (the Boolean's `join_stage`).
+pub(crate) fn free_vertices<T: Real>(
     body: &Body<T>,
     recorded: &BTreeSet<VertexKey>,
 ) -> BTreeSet<VertexKey> {
@@ -613,7 +617,7 @@ enum Locus {
 /// where a chart coordinate stops naming a point. A pole is never
 /// joinable, whichever arm the edges are on: no chart image runs one
 /// branch through it.
-pub(super) fn singular_at<T: Decide>(
+pub(crate) fn singular_at<T: Decide>(
     s: &geom::Surface<T>,
     p: geom_core::Point3<T>,
     band: Band,
@@ -1540,49 +1544,6 @@ pub(crate) fn joinable_at_rest<T: crate::props::AtRestPolicy>(
         .collect()
 }
 
-/// Joins every joinable vertex of `body` ([`Body::join_edges`](crate::construction::Construct::join_edges)) and
-/// writes each join's substitution rows into `desc` (`w → kept`,
-/// `gone → kept`, and where the join leaves a conventional vertex, that
-/// vertex `→ kept`), so the op's one [`super::ops::carry`] takes every
-/// record through its zips, its merge and its joins together. Runs
-/// after the merge and its re-description, before the records are
-/// carried.
-///
-/// Also writes into `lineage`, for each `gone` edge that held a record
-/// in `split_from` (the output stage's one snapshot, taken before the
-/// merge), the edge it was split from
-/// ([`super::BooleanNaming::killed_lineage`]).
-///
-/// Returns the joins, and the class Zero of each one made on an
-/// iso-family reading ([`ClassZero`]), which the op records.
-///
-/// # Errors
-///
-/// As [`Body::join_edges`](crate::construction::Construct::join_edges).
-pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
-    body: &mut Body<T>,
-    desc: &mut Descendants,
-    recorded: &BTreeSet<VertexKey>,
-    split_from: &BTreeMap<EdgeKey, EdgeKey>,
-    lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
-    band: Band,
-    tol: Tol,
-) -> Result<(Vec<EdgeJoin>, Vec<ClassZero>), BooleanError> {
-    // The boolean's own surgery body, its rows completed at the gate
-    // after the carry: no staging and no mint here.
-    let free = free_vertices(body, recorded);
-    let (joined, _, zeros) = join_all(body, band, tol, &|_| true, &free)?;
-    for j in &joined {
-        desc.substitute((Cell::Vertex(j.vertex), Cell::Edge(j.kept)))?;
-        desc.substitute((Cell::Edge(j.gone), Cell::Edge(j.kept)))?;
-        if let Some(v) = j.conventional {
-            desc.substitute((Cell::Vertex(v), Cell::Edge(j.kept)))?;
-        }
-    }
-    crate::lineage::record_killed_lineage(lineage, split_from, joined.iter().map(|j| j.gone));
-    Ok((joined, zeros))
-}
-
 /// **Why the join refused**, as a door that is not the boolean carries
 /// it ([`crate::MergeCoplanarError::Join`],
 /// [`crate::ReplaceFaceError::Join`]): typed, keyless, and worded with
@@ -1614,12 +1575,16 @@ pub enum JoinRefusal {
     /// stored contradiction and ends in the door's defect ending.
     Kernel {
         /// The boolean refusal's kind.
-        kind: super::BooleanErrorKind,
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+        kind: BooleanErrorKind,
     },
 }
 
 /// A refusal kind as its variant's name.
-fn error_kind_word(kind: super::BooleanErrorKind) -> String {
+// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+fn error_kind_word(kind: BooleanErrorKind) -> String {
     format!("{kind:?}")
 }
 
@@ -1627,9 +1592,15 @@ impl JoinRefusal {
     /// The join door's refusal, typed for a door that is not the
     /// boolean.
     #[must_use]
+    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     pub fn of(refusal: &BooleanError) -> Self {
         match refusal {
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             BooleanError::JoinUndecided(e) => Self::Undecided(e.clone()),
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             BooleanError::JoinCarrierUnsupported {
                 carrier, closed, ..
             } => Self::CarrierUnsupported {
@@ -1738,11 +1709,13 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         &mut self,
         band: Band,
         tol: Tol,
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     ) -> Result<Vec<EdgeJoin>, BooleanError> {
         // Nothing to join: no clone. Every reading in the band refuses
         // here, before any kill.
         if joinable_vertices(self, band)
-            .map_err(BooleanError::JoinUndecided)?
+            .map_err(JoinFault::Undecided)?
             .is_empty()
         {
             return Ok(Vec::new());
@@ -1765,6 +1738,8 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         band: Band,
         tol: Tol,
         within: &dyn Fn(VertexKey) -> bool,
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     ) -> Result<Vec<EdgeJoin>, BooleanError> {
         let mut body = self.begin_surgery();
         let (joined, dead, _) = join_all(&mut body, band, tol, within, &BTreeSet::new())?;
@@ -1779,18 +1754,60 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     }
 }
 
+/// **Why a join refused**, before a door says it in its own type: the
+/// Boolean's is its `From`, and a door that is not the Boolean carries that
+/// one as a [`JoinRefusal`].
+#[derive(Clone, Debug)]
+pub(crate) enum JoinFault {
+    /// A reading at the vertex landed in the band.
+    Undecided(JoinUndecided),
+    /// The joined edge's carrier has no reading of the far end.
+    CarrierUnsupported {
+        /// The kept edge.
+        edge: EdgeKey,
+        /// Its carrier's kind.
+        carrier: geom::CurveKind,
+        /// Whether the join closes.
+        closed: bool,
+    },
+    /// The body contradicts what the predicate read of it.
+    Desync {
+        /// What does.
+        what: &'static str,
+    },
+    /// The kill or the re-mint refused.
+    Euler(EulerOpError),
+    /// The pair rule's reading over the joined span is undecided.
+    Seam(geom_brep::MustCarryEscalation),
+    /// The joined span is smooth at one station and a corner at another.
+    Mixed {
+        /// The kept edge.
+        edge: EdgeKey,
+        /// The two stations.
+        stations: Option<geom_brep::MixedStations>,
+    },
+    /// The joined edge was not described again.
+    Described(DescribeRefusal),
+}
+
+impl From<EulerOpError> for JoinFault {
+    fn from(e: EulerOpError) -> Self {
+        Self::Euler(e)
+    }
+}
+
 /// What [`join_all`] made: the joins in order, the half-edges they
 /// killed, and the class Zero of each join that acted on one.
-type Joined = (Vec<EdgeJoin>, Vec<HalfEdgeKey>, Vec<ClassZero>);
+pub(crate) type Joined = (Vec<EdgeJoin>, Vec<HalfEdgeKey>, Vec<ClassZero>);
 
 /// [`Body::join_edges`](crate::construction::Construct::join_edges)' loop, on the staged body.
-fn join_all<T: Decide + crate::props::AtRestPolicy>(
+pub(crate) fn join_all<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     band: Band,
     tol: Tol,
     within: &dyn Fn(VertexKey) -> bool,
     free: &BTreeSet<VertexKey>,
-) -> Result<Joined, BooleanError> {
+) -> Result<Joined, JoinFault> {
     let mut joined = Vec::new();
     let mut dead = Vec::new();
     let mut zeros = Vec::new();
@@ -1800,7 +1817,7 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         for (w, _) in body.vertices().filter(|&(w, _)| within(w)) {
             // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body
             // the last one left.
-            if let Some(j) = joinable(body, w, &pass, band).map_err(BooleanError::JoinUndecided)? {
+            if let Some(j) = joinable(body, w, &pass, band).map_err(JoinFault::Undecided)? {
                 next = Some((w, j));
                 break;
             }
@@ -1989,8 +2006,8 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
     w: VertexKey,
     join: &Join<T>,
     band: Band,
-) -> Result<geom_brep::EdgeCurveSpec<T>, BooleanError> {
-    let desync = |what| BooleanError::JoinDesync { what };
+) -> Result<geom_brep::EdgeCurveSpec<T>, JoinFault> {
+    let desync = |what| JoinFault::Desync { what };
     let (Some(kp), Some(gp)) = (Piece::of(body, join.kept, w), Piece::of(body, join.gone, w))
     else {
         return Err(desync("a joined edge is not certified"));
@@ -2003,7 +2020,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
     let carried = match join.run_on {
         Some(Some(far)) => Some(far),
         Some(None) => {
-            return Err(BooleanError::JoinCarrierUnsupported {
+            return Err(JoinFault::CarrierUnsupported {
                 edge: join.kept,
                 carrier: carrier.kind(),
                 closed: join.closed,
@@ -2013,7 +2030,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
         // whatever `gone` names.
         None if join.closed && carrier.period().is_some() => None,
         None => kp.carried(&gp, band).map_err(|diag| {
-            BooleanError::JoinUndecided(JoinUndecided {
+            JoinFault::Undecided(JoinUndecided {
                 vertex: w,
                 reading: JoinReading::Carrier(diag),
             })
@@ -2036,20 +2053,20 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
         _ => match carried {
             Some(tx) => tx,
             None if join.closed => {
-                return Err(BooleanError::JoinCarrierUnsupported {
+                return Err(JoinFault::CarrierUnsupported {
                     edge: join.kept,
                     carrier: carrier.kind(),
                     closed: true,
                 });
             }
             None => {
-                let unsupported = BooleanError::JoinCarrierUnsupported {
+                let unsupported = JoinFault::CarrierUnsupported {
                     edge: join.kept,
                     carrier: carrier.kind(),
                     closed: false,
                 };
                 let undecided = |refusal| {
-                    BooleanError::JoinUndecided(JoinUndecided {
+                    JoinFault::Undecided(JoinUndecided {
                         vertex: w,
                         reading: JoinReading::carrier(refusal),
                     })
@@ -2085,8 +2102,8 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
     // The join's refusal of a pair or an image the rule refuses over
     // the joined span.
     let refused = |refusal| match refusal {
-        geom_brep::PairRefusal::InBand(escalation) => super::ops::seam_refusal(escalation),
-        geom_brep::PairRefusal::Mixed(stations) => BooleanError::MixedSeam {
+        geom_brep::PairRefusal::InBand(escalation) => JoinFault::Seam(escalation),
+        geom_brep::PairRefusal::Mixed(stations) => JoinFault::Mixed {
             edge: join.kept,
             stations: Some(stations),
         },
@@ -2162,14 +2179,14 @@ fn join_one<T: Decide + crate::props::AtRestPolicy>(
     join: &Join<T>,
     band: Band,
     tol: Tol,
-) -> Result<(), BooleanError> {
+) -> Result<(), JoinFault> {
     let spec = if join.planar {
         let members = body.kev_merged_members(join.he)?;
         members
             .iter()
             .find(|m| m.edge == join.kept)
             .map(|m| crate::EdgeCurveSpec::line_between(m.start, m.end))
-            .ok_or(BooleanError::JoinDesync {
+            .ok_or(JoinFault::Desync {
                 what: "a joined edge is not the kill's merged member",
             })?
     } else {
@@ -2180,13 +2197,7 @@ fn join_one<T: Decide + crate::props::AtRestPolicy>(
     if !join.planar {
         return Ok(());
     }
-    describe_minted_edges(
-        body,
-        &[join.kept],
-        &crate::merge_faces::MergeCoplanarOutcome::default(),
-        band,
-        tol,
-    )
+    describe_edges(body, [join.kept], &[], band, tol).map_err(JoinFault::Described)
 }
 
 /// **An undecided crease is the join's undecided reading**
@@ -3343,6 +3354,7 @@ mod kernel_text {
     #[test]
     fn a_refused_join_ends_by_its_door() {
         let refusal = JoinRefusal::Kernel {
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             kind: crate::BooleanErrorKind::Euler,
         };
         let lead = "the join of two edges meeting at a vertex on one curve refused (Euler). ";
@@ -3395,7 +3407,8 @@ mod class_zero_rows {
 
     use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
-    use super::{BooleanError, JoinReading, join_all};
+    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+    use super::{BooleanError, JoinFault, JoinReading, join_all};
     use crate::body::Body;
     use crate::construction::{FaceSurface, MefSite, MevSite};
 
@@ -3525,7 +3538,7 @@ mod class_zero_rows {
     fn joined<T: Decide + crate::props::AtRestPolicy>(
         tilt: f64,
         grow: (f64, f64),
-    ) -> Result<(usize, Vec<super::ClassZero>, Band), BooleanError> {
+    ) -> Result<(usize, Vec<super::ClassZero>, Band), JoinFault> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = cap::<T>(tilt, grow, tol);
@@ -3762,7 +3775,7 @@ mod class_zero_rows {
 
     fn joined_ruled<T: Decide + crate::props::AtRestPolicy>(
         off: f64,
-    ) -> Result<(usize, Vec<super::ClassZero>), BooleanError> {
+    ) -> Result<(usize, Vec<super::ClassZero>), JoinFault> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = ruled::<T>(off, tol);
@@ -3939,6 +3952,9 @@ mod class_zero_rows {
         let Err(refusal) = join_all(&mut body, band, tol, &|_| true, &BTreeSet::new()) else {
             panic!("{scalar}: a ruling turned in band refuses the join");
         };
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+        let refusal = BooleanError::from(refusal);
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let BooleanError::JoinUndecided(undecided) = &refusal else {
             panic!("{scalar}: the join's own refusal, got {refusal:?}");
         };
@@ -4535,7 +4551,7 @@ mod pair_carrier {
         assert!(
             matches!(
                 undecided,
-                Err(super::BooleanError::JoinUndecided(super::JoinUndecided {
+                Err(super::JoinFault::Undecided(super::JoinUndecided {
                     reading: super::JoinReading::Carrier(_),
                     ..
                 }))
@@ -4547,7 +4563,7 @@ mod pair_carrier {
         assert!(
             matches!(
                 off,
-                Err(super::BooleanError::JoinCarrierUnsupported { closed: false, .. })
+                Err(super::JoinFault::CarrierUnsupported { closed: false, .. })
             ),
             "{:?}",
             off.map(|s| s.param_end)
@@ -5005,7 +5021,7 @@ mod spline_face {
         let edges = body.edges().count();
         // Stated as the booleans state it, its faces' intersection.
         let band = Band::linear(tol).unwrap();
-        super::super::describe_edges(&mut body, [rim], &[], band, tol)
+        crate::describe::describe_edges(&mut body, [rim], &[], band, tol)
             .unwrap_or_else(|e| panic!("the rim is described: {e:?}"));
         let w = body.split_edge(rim, 1.0, tol).unwrap().vertex;
         let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();
@@ -5221,6 +5237,7 @@ mod spline_face {
         let before = format!("{body:?}");
         let got = body.join_edges(band, tol);
         assert!(
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             matches!(got, Err(crate::BooleanError::JoinUndecided(_))),
             "{got:?}"
         );
@@ -5553,7 +5570,7 @@ mod far {
                     assert!(
                         matches!(
                             got,
-                            Err(crate::BooleanError::JoinCarrierUnsupported {
+                            Err(super::JoinFault::CarrierUnsupported {
                                 carrier: geom::CurveKind::Nurbs,
                                 closed: false,
                                 ..
