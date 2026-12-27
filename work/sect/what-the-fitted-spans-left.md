@@ -37,3 +37,12 @@ None is a wrong answer.
 6. **A round of halved gaps that would pass the march's budget is dropped
    whole** (`sampled_between`, `ssi/refine.rs`): the halves that were good go
    with it, and the samples stay as the round before left them.
+7. **A branch ended at a crossing that is not its own is refused at many times
+   the cost.** `ssi::ends::tests::what_passes_the_filter_is_refused_by_the_certificate`
+   takes 152 s at f2b2d622da and 5.4 s on main at fcca7d44a4, on one 4-core
+   box at ε 1e-9. It took 16 s here before PR 11815 (a settle ends at its
+   target or its count) was merged in. Of four stacks taken 18 s apart, three
+   are in the chart tube's ladder of a branch being certified
+   (`certify::chart_ladder`, over `ChartRows::part`) and one in the carrier's
+   image (`carrier_image::follow`), all under `refine_from`. Which of the
+   row's walls takes it was not read, and no operation is known to meet it.
