@@ -7743,7 +7743,7 @@ answers at `f64` at the least tolerance, against main.
   documentation gate is in the lint job, and a draft PR does not run it. A
   lane runs `scripts/doc-gate.sh --workspace-pass` on its last head.
 
-## 2026-12-27 01:40Z
+## 2026-12-27 01:35Z
 
 - **`Link::lowest_on` gives a false enclosure at an edge link**, on the road
   that the measure of two edges takes. Its row is P0 and has the pose. The
