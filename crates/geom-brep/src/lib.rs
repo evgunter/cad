@@ -356,7 +356,7 @@ pub use pair_section::{
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding,
     WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_kinds,
     coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
-    square_part, tori_coincide,
+    square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -366,6 +366,8 @@ pub use pair_section::{
     CellRead, ConeDecision, ConeTorusRead, CurvedPartnerRead, GapSweepRead, NurbsSectionRead,
     PlaneTorusRead, RulingRead, SectionSiteRead, TorusArmRead, TorusPairRead,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use pair_section::{shown_off_every_tube_circle, tangent_nowhere};
 pub use patch_carrier::patch_distance_sup;
 pub use pcurve::{
     PCURVE_FIT_SAMPLES, PcurveError, ellipse_pcurve_on_cylinder, ellipse_pcurve_on_plane,

@@ -1154,8 +1154,8 @@ pub(crate) fn cuts_in_one_piece(
         SurfaceKind::Cone => {
             let radius = Interval::from_bounds(within, within);
             surface
-                .frame()
-                .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
+                .cone()
+                .and_then(|cone| piece_off_plane((cone.apex(), cone.axis_unit()), piece))
                 .is_some_and(|height| {
                     clear_at_band(CellRegionRead::ApexPlaneGap, height, radius, band)
                 })
@@ -2534,10 +2534,10 @@ pub(crate) mod margin_rows {
                 Box::new(move |rho, _| rho - r),
             ),
             Shape::Cone(a) => (
-                Surface::Cone {
-                    frame: along(-h / a.sin()),
-                    slope: geom::ConeSlope::fixture_half_angle(a),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    along(-h / a.sin()),
+                    geom::ConeSlope::fixture_half_angle(a),
+                )),
                 Box::new(move |rho, z| rho * a.cos() - z * a.sin()),
             ),
             Shape::Sphere(r) => (

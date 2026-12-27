@@ -173,17 +173,20 @@ impl Nappe {
 /// one answer ([`Nappe::turn`]).
 #[derive(Clone, Copy, Debug)]
 pub struct ConeOffset<T: geom_core::Real> {
-    /// The cone's axis line from its apex.
-    axis: geom::Line<T>,
-    slope: geom::ConeSlope<T>,
+    cone: geom::Cone<T>,
     d: T,
 }
 
 impl<T: geom_core::Real> ConeOffset<T> {
-    /// The action of offsetting the cone about `axis` (from its apex) of
-    /// `slope` by the signed distance `d`.
-    pub fn new(axis: geom::Line<T>, slope: geom::ConeSlope<T>, d: T) -> Self {
-        Self { axis, slope, d }
+    /// The action of offsetting `cone` by the signed distance `d`.
+    pub fn new(cone: geom::Cone<T>, d: T) -> Self {
+        Self { cone, d }
+    }
+
+    /// The minted cone, held at its apex.
+    pub fn cone(&self) -> geom::Cone<T> {
+        let frame = self.cone.held_frame().with_origin(self.apex());
+        geom::Cone::at_apex(frame, self.cone.slope())
     }
 
     /// The minted cone's apex, `apex − axis·(d/sin α)`.
@@ -193,13 +196,14 @@ impl<T: geom_core::Real> ConeOffset<T> {
     /// trip's only slack is one rounded operation per leg: the apex
     /// coordinate addition here and the matching subtraction back.
     pub fn apex(&self) -> geom_core::Point3<T> {
-        self.axis.origin - self.axis.dir.get() * (self.d / self.slope.sin())
+        self.cone.apex() - self.cone.axis() * (self.d / self.cone.slope().sin())
     }
 
     /// The chart parameter shift: `v ↦ v + d/k` at matched `u`, `k = tan α`
-    /// the cone's slope.
+    /// the cone's slope, and `v` from the base's apex. A base held at a
+    /// circle counts its own from there, `r/sin α` further along.
     pub fn shift(&self) -> T {
-        self.d / self.slope.get()
+        self.d / self.cone.slope().get() - self.cone.apex_v()
     }
 
     /// The displacement the action applies to `p`, a point of the BASE
@@ -217,11 +221,10 @@ impl<T: geom_core::Real> ConeOffset<T> {
     /// maps there) and the recovery poisons, which is the honest
     /// answer: the apex has no tangent plane to push along.
     pub fn displacement(&self, nappe: Nappe, p: geom_core::Point3<T>) -> geom_core::Vec3<T> {
-        let (sin_a, cos_a) = self.slope.sin_cos();
-        let radial = (p - self.axis.origin)
-            .reject_from(self.axis.dir.get())
-            .normalize();
-        (radial * nappe.turn(cos_a) - self.axis.dir.get() * sin_a) * self.d
+        let (sin_a, cos_a) = self.cone.slope().sin_cos();
+        let axis = self.cone.axis();
+        let radial = (p - self.cone.held_point()).reject_from(axis).normalize();
+        (radial * nappe.turn(cos_a) - axis * sin_a) * self.d
     }
 }
 
@@ -399,15 +402,11 @@ pub fn offset_surface<T: geom_core::Decide>(
             frame: *frame,
             radius: minted(SurfaceKind::Cylinder, radius.get() + d)?,
         }),
-        Surface::Cone { frame, slope } => {
+        Surface::Cone(cone) => {
             // The slide is [`ConeOffset`]'s, which is also what every
             // consumer moving a curve or a parameter with this mint
             // reads: one derivation, three faces, no copy to drift.
-            let apex = ConeOffset::new(frame.axis_line(), *slope, d).apex();
-            Ok(Surface::Cone {
-                frame: frame.with_origin(apex),
-                slope: *slope,
-            })
+            Ok(Surface::Cone(ConeOffset::new(*cone, d).cone()))
         }
         Surface::Sphere { frame, radius } => Ok(Surface::Sphere {
             frame: *frame,
@@ -479,7 +478,7 @@ fn kind_refusal<T: geom_core::Real>(surface: &Surface<T>) -> OffsetError<T> {
         Surface::Approx(a) => no_offset_of(a),
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => {
             unreachable!(
@@ -559,19 +558,8 @@ pub fn offset_distance<T: geom_core::Real>(
         (Surface::Torus { ring, .. }, Surface::Torus { ring: onto, .. }) => {
             Ok(onto.minor_radius() - ring.minor_radius())
         }
-        (
-            Surface::Cone {
-                frame: cone_frame_2,
-                slope,
-                ..
-            },
-            Surface::Cone {
-                frame: cone_frame, ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame_2.origin(), cone_frame_2.axis());
-            let onto_apex = cone_frame.origin();
-            Ok((apex - onto_apex).dot(axis) * slope.sin())
+        (Surface::Cone(cone), Surface::Cone(onto)) => {
+            Ok((cone.apex() - onto.apex()).dot(cone.axis()) * cone.slope().sin())
         }
         (
             Surface::EllipticCylinder { .. }

@@ -488,19 +488,10 @@ pub(super) fn band_chart<T: Decide>(
                 ring,
             }
         }
-        (
-            &Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-            _,
-        ) => {
-            let apex = cone_frame.origin();
-            Surface::Cone {
-                frame: seamed(apex, cone_frame.axis_unit(), -run_middle(body, run, apex)?)?,
-                slope,
-            }
+        (&Surface::Cone(cone), _) => {
+            let held = cone.held_point();
+            let middle = run_middle(body, run, held)?;
+            Surface::Cone(cone.placed(seamed(held, cone.axis_unit(), -middle)?))
         }
         (
             &Surface::Cylinder {
