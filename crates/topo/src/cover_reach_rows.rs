@@ -265,7 +265,8 @@ fn a_held_point_is_asked_for_a_proof_only_where_its_number_is_undecided() {
             let cover = geom::cover::Cover::points(vec![Point3::origin()]).unwrap();
             let point = Point3::new(nothing + Sym::from_f64(off), zero, zero);
             profile::start_profile();
-            let held = super::holds_points(&cover, None, &[point], band());
+            let built = super::Built { cover, on: None };
+            let held = super::holds_points(&built, &[point], band());
             (held, profile::take_profile().walk_ledger().is_empty())
         })
         .0
@@ -302,8 +303,8 @@ fn a_point_of_a_wall_with_a_tolerance_is_held_and_one_that_may_stand_off_it_is_o
         let cover = geom::cover::Cover::wall(&frame, r, &ends).unwrap();
         let bracket = Bracket::open();
         let (held, asked) = super::holds_asked::during(|| {
-            let surface = residual.then_some(&wall);
-            super::holds_points(&cover, surface, &[at(r + off, 0.0)], band())
+            let on = residual.then_some(&wall);
+            super::holds_points(&super::Built { cover, on }, &[at(r + off, 0.0)], band())
         });
         let left = bracket.finish();
         assert!(left.verdicts.is_empty(), "a decided point is on no record");
@@ -343,16 +344,89 @@ fn a_point_of_a_wall_with_a_tolerance_is_held_and_one_that_may_stand_off_it_is_o
     assert_eq!((off.0, off.1.off, off.2), (false, 1, 0), "a centimetre off");
 }
 
-/// **A point its surface's residual reads held is never off the cover**, on
-/// each kind whose cover is a part of it: drawn points of a wall, a frustum, a
-/// sphere and a torus, their radii from a hundred escalations to ten metres,
+/// **A point slid along its sphere past the face's window is not answered by
+/// the sphere**: the window is read off the face's pcurves, so the point is on
+/// the surface and outside the cover. At a member twenty zeros past the window
+/// there is no bound from above; over the box from the window to there the
+/// question stands. Red where the residual speaks for a window.
+#[test]
+fn a_point_slid_past_a_sphere_faces_window_is_not_answered_by_its_sphere() {
+    use geom_core::{Interval, k_stats::detached};
+    fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(slid: T) -> (bool, usize) {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let (body, cap) =
+            crate::test_support_fixtures::sphere_cap_framed::<T>(-0.5, frame, Tol::witness());
+        let built = super::face_cover_built(&body, cap, band(), true).unwrap();
+        assert!(built.on.is_none(), "a window of the sphere");
+        // From the rim, at latitude -30°, up along the sphere.
+        let up = T::from_f64(-core::f64::consts::FRAC_PI_6) + slid;
+        let point = Point3::new(up.cos(), T::zero(), up.sin());
+        let (held, log) = detached(|| super::holds_points(&built, &[point], band()));
+        assert!(log.recorded().verdicts.is_empty(), "no verdict");
+        (held, log.recorded().escalations.len())
+    }
+    let (zero, far) = (band().zero(), 2.0 * band().escalate());
+    assert_eq!(read(0.0_f64), (true, 0), "on the rim");
+    assert_eq!(read(far), (false, 0), "past the window");
+    let gap = zero + f64::midpoint(zero, band().escalate());
+    assert_eq!(read(gap), (true, 1), "past it in the gap");
+    let box_ = Interval::from_bounds(0.0, far);
+    assert_eq!(read(box_), (true, 1), "from the rim to past the window");
+}
+
+/// **A stored vertex past a cone's apex is in the cover built over it**: a
+/// frustum is cut off at the feet of the boundary, which holds the vertex, so
+/// where the residual speaks for the cone the cover holds the point too. The
+/// cap's rim vertex is put as far up the other nappe, and a third as far. Red
+/// where the frustum's cover stops at the apex.
+#[test]
+fn a_vertex_past_a_cones_apex_is_in_the_cover_built_over_it() {
+    let (mut body, cap) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+    let key = body.vertices.keys().next().unwrap();
+    let rim = body.vertices[key].point;
+    let rim = body.points[rim];
+    for part in [1.0, 1.0 / 3.0] {
+        let across = Point3::origin() - (rim - Point3::origin()) * part;
+        let onto = body.points.insert(across);
+        body.vertices[key].point = onto;
+        let built = super::face_cover_built(&body, cap, band(), false).unwrap();
+        assert!(built.on.is_some(), "a frustum");
+        let (near, _) = (built.cover).distance_range(&geom::cover::Site::Point(across));
+        assert!(near <= band().zero(), "{part}: {near:e} off its own cover");
+    }
+}
+
+/// **A point that may stand off a minted face's surface leaves its question
+/// on the record**, and the cover is kept: a sphere's, with a stored point in
+/// the band's gap off it. Red where the mint lets it go in silence.
+#[test]
+fn a_minted_faces_open_point_stands() {
+    let radius = geom::Radius::fixture(1.0, Tol::witness());
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let sphere = geom::Surface::Sphere { frame, radius };
+    let gap = f64::midpoint(band().zero(), band().escalate());
+    for (off, kept, open) in [(0.0, true, 0), (gap, true, 1), (0.5, false, 0)] {
+        let (cover, log) = geom_core::k_stats::detached(|| {
+            let point = Point3::new(1.0 + off, 0.0, 0.0);
+            super::minted_face_cover(&sphere, &[], &[point], band())
+        });
+        assert_eq!(cover.is_some(), kept, "{off:e}");
+        assert_eq!(log.recorded().escalations.len(), open, "{off:e}");
+    }
+}
+
+/// **A point its surface's residual reads held is not off a cover that runs
+/// past it**, on each kind whose cover is a part of it: drawn points between
+/// the ends of a wall and of a frustum, and of a whole sphere and torus (a
+/// point past a window is
+/// `a_point_slid_past_a_sphere_faces_window_is_not_answered_by_its_sphere`'s), their radii from a hundred escalations to ten metres,
 /// moved off along the normal either way, about the band's zero, about its
 /// escalation, between them and well past. Off the two edges the residual
 /// decides every kind, and on all but the cone, whose cover holds the slab
 /// about it, the cover decides too and they agree. Red where either is read in
 /// another unit, or to a side alone.
 #[test]
-fn a_point_its_surfaces_residual_reads_held_is_never_off_the_cover() {
+fn a_point_its_surfaces_residual_reads_held_is_not_off_a_cover_past_it() {
     use geom::Surface;
     use geom::cover::Cover;
     use geom_core::{Margin, Sign};
@@ -396,7 +470,7 @@ fn a_point_its_surfaces_residual_reads_held_is_never_off_the_cover() {
                 (at(0.3 * r, r), out),
             ),
             (
-                Surface::Cone { frame, slope },
+                Surface::Cone(geom::Cone::at_apex(frame, slope)),
                 Cover::cone(
                     &frame,
                     slope,
@@ -428,8 +502,10 @@ fn a_point_its_surfaces_residual_reads_held_is_never_off_the_cover() {
                     .ok()
                     .map(|sign| sign == Sign::Zero)
                 };
-                let way = super::part_of(surface).expect("a cover that is a part of it");
-                let both = (read(super::HoldsBy::Cover(cover)), read(way));
+                let both = (
+                    read(super::HoldsBy::Cover(cover)),
+                    read(super::HoldsBy::Surface(surface)),
+                );
                 let what = format!(
                     "{}, round {round}, kind {kind}, r {r:e}, {e:e} · {side}",
                     fuzz::replay()
@@ -440,7 +516,7 @@ fn a_point_its_surfaces_residual_reads_held_is_never_off_the_cover() {
                     "{what}: held, and off its cover"
                 );
                 // A frustum's cover holds the slab about it.
-                let tight = !matches!(surface, Surface::Cone { .. });
+                let tight = !matches!(surface, Surface::Cone(_));
                 if tight && let (Some(a), Some(b)) = both {
                     assert_eq!(a, b, "{what}: the two decide opposite ways");
                 }

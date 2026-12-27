@@ -231,12 +231,10 @@ impl<T: Decide> ReachBounds<'_, T> {
         let Some(cap) = self.cap else {
             return cover(self.above);
         };
-        // Which of two sound bounds from above is taken, the arm or the nearer
-        // of it and the cover. Where the arm is short of the points' reach it
-        // is the nearer too, since a cover holds the points, so whichever is
-        // picked the bound is one, and what is decided at it is on the record.
-        // So the weighing leaves nothing there, decided or not: a box may leave
-        // open what each of its members decides.
+        // Both are sound bounds from above, and what is decided at the one taken
+        // is on the record, so the weighing leaves nothing there, decided or not.
+        // A run that weighs the arm open reads the cover where another does not:
+        // the cover's reader owes that a decided cover leaves nothing either.
         let binds = geom_core::k_stats::step(
             "the nearer of two sound bounds is taken either way, and its reader's decision is on \
              the record",
@@ -604,6 +602,23 @@ mod reach_rows {
             .map(|d| (d.sign == Some(Sign::Positive), d.asks))
             .collect();
         assert_eq!(read, [(true, Asks::ZeroAsRead), (false, Asks::ZeroAsRead)]);
+    }
+
+    /// **Weighing the arm leaves nothing on the record**, short of the
+    /// points' reach, at it, past it, and where the band leaves it open. Red
+    /// with its verdict left there, and with its escalation.
+    #[test]
+    fn a_folds_arm_is_weighed_off_the_record() {
+        use geom_core::k_stats::{Recorded, detached};
+        let gap = f64::midpoint(band().zero(), band().escalate());
+        let above = cover(5.0);
+        for (arm, want) in [(1.0, 1.0), (2.0 - gap, 2.0 - gap), (2.0, 2.0), (3.0, 3.0)] {
+            let of = ReachBounds::lazy(fixture_lever(2.0), &above).folded(fixture_lever(arm));
+            let (read, log) = detached(|| of.above(band()));
+            assert_eq!(read.map(Lever::length), Some(want));
+            assert_eq!(*log.recorded(), Recorded::default(), "{arm}");
+        }
+        assert_eq!(above.1.get(), 3, "open, the arm is met with the cover");
     }
 
     /// **The greater of two folds holds each of them**: two caps give the

@@ -210,6 +210,23 @@ impl std::error::Error for FaceUncovered {}
 /// A face's cover, or why it has none.
 pub type FaceCovered<T> = Result<Cover<T>, FaceUncovered>;
 
+/// **A face's cover as it was built**: the region, and the face's surface
+/// where the region holds all of that surface about each point the face
+/// stores, so that a stored point on the surface is in the region.
+///
+/// - A wall and a frustum are cut off at the feet of the boundary they are
+///   built from, which holds every point the face stores.
+/// - A whole sphere or torus is not cut off.
+///
+/// `None` for every other build. A window of a sphere or a torus is read off
+/// the face's pcurves, and a point on the surface may stand past it. A hull of
+/// a boundary holds its points, and the surface between them only where it is
+/// ruled.
+pub(crate) struct Built<'s, T: Real> {
+    pub(crate) cover: Cover<T>,
+    pub(crate) on: Option<&'s Surface<T>>,
+}
+
 /// A boundary's cover, or every boundary entity that has none.
 pub(crate) type BoundaryCovered<T> = Result<Cover<T>, Vec<BoundaryUnknown>>;
 
@@ -437,7 +454,28 @@ pub fn face_cover<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, true, band_allowance(band))
+    face_cover_built(body, face, band, true).map(|built| built.cover)
+}
+
+/// [`face_cover`] as it was built ([`Built`]).
+///
+/// Not `lifted`, it is read without the face's lift: the cone's apex hulled
+/// in whether or not the face holds it, and no chart window read, so each
+/// such face reads a looser cover that still holds it. For a reader that
+/// the lift itself reaches: the turn a lift decides at a joint on a
+/// chart's singular set is levered at its faces' extent, and reading that
+/// extent through the lift would ask the lift again.
+///
+/// # Errors
+///
+/// As [`face_cover`].
+pub(crate) fn face_cover_built<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    lifted: bool,
+) -> Result<Built<'_, T>, FaceUncovered> {
+    face_cover_in(body, face, band, lifted, band_allowance(band))
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -465,28 +503,6 @@ pub(crate) fn off_the_cover_count<R>(work: impl FnOnce() -> R) -> R {
     #[cfg(any(test, feature = "test-support"))]
     READ.set(before);
     out
-}
-
-/// [`face_cover`] read without the face's lift: the cone's apex hulled
-/// in whether or not the face holds it, and no chart window read, so each
-/// such face reads a looser cover that still holds it. For a reader that
-/// the lift itself reaches: the turn a lift decides at a joint on a
-/// chart's singular set is levered at its faces' extent, and reading that
-/// extent through the lift would ask the lift again.
-///
-/// # Errors
-///
-/// As [`face_cover`].
-///
-/// # Panics
-///
-/// As [`face_cover`].
-pub(crate) fn face_cover_unlifted<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    band: Band,
-) -> FaceCovered<T> {
-    face_cover_in(body, face, band, false, band_allowance(band))
 }
 
 /// [`face_cover`] met with the face's own range along `aim`: the slab
@@ -599,7 +615,7 @@ pub(crate) fn face_cover_within<T: geom_brep::ScalarLanes>(
     band: Band,
     allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
-    face_cover_in(body, face, band, true, allowance)
+    face_cover_in(body, face, band, true, allowance).map(|built| built.cover)
 }
 
 fn face_cover_in<T: geom_brep::ScalarLanes>(
@@ -608,7 +624,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     band: Band,
     lifts: bool,
     allowance: RowAllowance<T>,
-) -> FaceCovered<T> {
+) -> Result<Built<'_, T>, FaceUncovered> {
     #[cfg(any(test, feature = "test-support"))]
     READ.with(|read| read.set(read.get() + 1));
     let f = body.proven_face(face);
@@ -626,15 +642,16 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             .flatten()
             .and_then(|w| window_cover(surface, w))
     };
-    match surface {
-        Surface::Plane { .. } => base(Apex::MayHold),
+    let (cover, on) = match surface {
+        Surface::Plane { .. } => (base(Apex::MayHold), None),
         Surface::Cylinder { frame, radius } => {
             let base = base(Apex::MayHold);
             let wall = base
                 .as_ref()
                 .ok()
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
-            and_proven(base, wall)
+            let on = wall.is_some().then_some(surface);
+            (and_proven(base, wall), on)
         }
         Surface::Cone(cone) => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
@@ -647,21 +664,26 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 Some(read) => face_cover_unproven(surface, bounded, apex, || read.clone()),
                 None => base(apex),
             };
-            let surface = boundary
+            let frustum = boundary
                 .and_then(Result::ok)
                 .and_then(|b| Cover::cone(&cone.apex_frame(), cone.slope(), &apex.with(cone, b)?));
-            and_proven(hull, surface)
+            let on = frustum.is_some().then_some(surface);
+            (and_proven(hull, frustum), on)
         }
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
-            and_proven(base(Apex::MayHold), window())
+        Surface::Sphere { .. } | Surface::Torus { .. } => {
+            let window = window();
+            let on = window.is_none().then_some(surface);
+            (and_proven(base(Apex::MayHold), window), on)
         }
+        Surface::Spindle { .. } => (and_proven(base(Apex::MayHold), window()), None),
         // A spheroid's cover is its whole carrier's, and an elliptic
         // cylinder's its boundary's hull: no window narrows either yet.
         Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
-        | Surface::Approx(_) => base(Apex::MayHold),
-    }
+        | Surface::Approx(_) => (base(Apex::MayHold), None),
+    };
+    Ok(Built { cover: cover?, on })
 }
 
 /// **A face's chart window as a region of its carrier**, for the
@@ -1422,7 +1444,29 @@ pub(crate) fn cone_region_reach<T: Real>(
 /// then a ring. A loop whose lift is not decided, one that winds
 /// otherwise, and a vertex whose incidence on the apex is undecided may
 /// leave it outside.
+///
+/// **It leaves nothing on the record.** `true` adds the apex to the hull, which
+/// holds the face either way. `false` rests on each loop's lift, on no vertex
+/// at the apex and on the windings, each decided for every member of a box, so
+/// the hull without the apex holds the face at every member too. What is read
+/// here is how a cover was built, and whoever reads one goes by the cover: one
+/// run may build it where another does not (`geom_brep`'s `ReachBounds::above`).
 pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    cone: &Surface<T>,
+    band: Band,
+) -> bool {
+    geom_core::k_stats::step(
+        "the hull holds the face at every member, with the apex and, where it is left out, \
+         without it",
+        || hull_may_miss_apex(body, face, cone, band),
+        |_| true,
+    )
+}
+
+/// [`cone_hull_may_miss_apex`], read.
+fn hull_may_miss_apex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cone: &Surface<T>,
@@ -2757,13 +2801,18 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
             .ok()
-            .filter(|cover| holds_points(cover, Some(surface), points, band)),
+            .map(|cover| Built {
+                cover,
+                on: Some(surface),
+            })
+            .filter(|whole| holds_points(whole, points, band))
+            .map(|whole| whole.cover),
         _ => None,
     }
 }
 
-/// **Whether `cover`, a cover of a face on `surface`, holds every one of
-/// `points`**, one-sided: a point the cover stands definitely off
+/// **Whether a face's cover holds every one of `points`, which the face
+/// stores**, one-sided: a point the cover stands definitely off
 /// (`CoverRead::HoldsPoint`) is not held; a held point stands zero off.
 ///
 /// The nearest distance is computed in floating point from the point's
@@ -2775,20 +2824,21 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// definite miss is a miss of the exact distance.
 ///
 /// **Where that distance does not decide, the surface's own residual does**
-/// ([`geom_brep::implicit_residual`]), for a cover that is a part of the
-/// surface ([`part_of`]). A round wall's distance is a norm less a radius,
-/// which over a box leaves a remainder for a point that is on the wall at
-/// every member; the residual cancels it. Such a cover runs between its
-/// boundary's ends and holds them by its construction, so whether a stored
-/// point of the boundary is on the surface is all that is open.
+/// ([`geom_brep::implicit_residual`]), where the cover holds all of the surface
+/// about the face's points ([`Built`]). A round wall's distance is a norm less
+/// a radius, which over a box leaves a remainder for a point that is on the
+/// wall at every member; the residual cancels it. At least half the distance
+/// off, it is past the band's zero where the distance is past the escalation,
+/// for a `K` over 2. A frustum's distance is its slab's, so a point well off a
+/// cone may be held by the distance and off by the residual: a bound lost,
+/// which refuses a Zero and grants none.
 ///
 /// **Decided, it leaves nothing on the record**: it says which bounds from
 /// above there are, each of them sound, and what is decided at the one taken
-/// is recorded there. One run may ask it where another, whose fold's arm is
-/// the nearer, does not (`geom_brep`'s `ReachBounds::above`), so its verdict
-/// would part two runs of one build. **Undecided by both, the point is taken
-/// as held and the escalation stands**: a member may have no such bound, so
-/// no leaf certifies over one.
+/// is recorded there. One run may ask it where another does not
+/// (`geom_brep`'s `ReachBounds::above`). **Undecided by both, the point is
+/// taken as held and the escalation stands**: a member may have no such
+/// bound, so no leaf certifies over one.
 ///
 /// A point is held when the cover stands off it by up to the band plus the
 /// charge, so the cover kept may be short of the point by as much, and the
@@ -2804,13 +2854,15 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// carry; that fault is tier 3's check 2's, which re-certifies every
 /// edge, and so its ends, against both its faces' surfaces.
 pub(crate) fn holds_points<T: Decide>(
-    cover: &Cover<T>,
-    surface: Option<&Surface<T>>,
+    built: &Built<'_, T>,
     points: &[Point3<T>],
     band: Band,
 ) -> bool {
     use geom_core::k_stats::{Answered, AttemptEnd, ask_in_turn, decide, step};
-    let ways = [Some(HoldsBy::Cover(cover)), surface.and_then(part_of)];
+    let ways = [
+        Some(HoldsBy::Cover(&built.cover)),
+        built.on.map(HoldsBy::Surface),
+    ];
     points.iter().all(|&p| {
         let held = step(
             "a sound bound from above is taken or not, and what is decided at it is on the record",
@@ -2841,7 +2893,7 @@ pub(crate) fn holds_points<T: Decide>(
 enum HoldsBy<'c, T: Real> {
     /// By how far the cover stands off it.
     Cover(&'c Cover<T>),
-    /// By its residual against the surface the cover is a part of.
+    /// By its residual against the surface ([`Built::on`]).
     Surface(&'c Surface<T>),
 }
 
@@ -2857,50 +2909,6 @@ impl<T: Real> HoldsBy<'_, T> {
             }
             Self::Surface(surface) => geom_brep::implicit_residual(surface, p),
         }
-    }
-}
-
-/// `surface` where a face's cover is a part of it, between its boundary's
-/// ends: a wall, a frustum, a sphere, a torus. A plane face's cover and an
-/// elliptic wall's are the hull of the boundary, which a point of the surface
-/// may stand off, and a net has no residual. A spheroid's residual and a
-/// spindle's are not read against their covers here. On each of those a point
-/// that the cover leaves undecided stands so.
-///
-/// **A point the residual reads held is one that the cover does not stand
-/// off.** Both are lengths. With `e` the point's signed distance from the
-/// surface, the residual is
-///
-/// - `e + e²/2r` of a cylinder and a sphere of radius `r` and of a torus of
-///   tube radius `r` (`((e + r)² − r²)/2r`);
-/// - `e` of a cone.
-///
-/// Inside, `e ≥ −r`, so the residual is at least half the distance, and
-/// outside it is no less than it. A point that stands off by the escalation is
-/// so read at least half of it off, which is past the band's zero for a `K`
-/// over 2 (it is 10 unless a run sets it). The cover stands no farther off the
-/// point than the part of the surface it holds, so it is not off where the
-/// residual is zero: no bound is taken that a member's cover refuses.
-///
-/// **The other way they may differ, and only a bound is lost.** A cover may
-/// hold more than its surface: a frustum's distance is that of the slab about
-/// it, so a point well off a cone may be held by its cover, and be read off
-/// where the cover leaves it open. Then nothing bounds the reach by that
-/// cover, which refuses a Zero and never grants one. A cylinder's, a sphere's
-/// and a torus's distance is `|e|` between their ends, and there the two agree
-/// wherever both decide.
-fn part_of<T: Real>(surface: &Surface<T>) -> Option<HoldsBy<'_, T>> {
-    match surface {
-        Surface::Cylinder { .. }
-        | Surface::Cone { .. }
-        | Surface::Sphere { .. }
-        | Surface::Torus { .. } => Some(HoldsBy::Surface(surface)),
-        Surface::Plane { .. }
-        | Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => None,
     }
 }
 
