@@ -88,6 +88,11 @@ fn size(g: &TaylorRows<CARRIED>, w: &TaylorRows<CARRIED>) -> f64 {
     (0..=8).map(at).fold(0.0, max_bound)
 }
 
+/// The panels an integral of a `G` of `degree` starts from (module docs).
+pub(super) fn least_panels(degree: usize) -> usize {
+    degree.next_power_of_two()
+}
+
 /// `∫₀¹ G/w³` from the Bernstein rows of `G` and `w` (module docs), `None`
 /// where [`PANELS`] panels do not settle it. The panels it reads are counted
 /// in `read`, answered or not. Over a weight of one coefficient it is the
@@ -101,7 +106,7 @@ pub(super) fn integral(g: &[Interval], w: &[Interval], read: &mut usize) -> Opti
     }
     let (g, w) = (TaylorRows::of(g), TaylorRows::of(w));
     // Dyadic, a few bits long: every step on `c` and `r` is exact.
-    let start = g.degree().next_power_of_two();
+    let start = least_panels(g.degree());
     #[allow(clippy::cast_precision_loss)]
     let r = 0.5 / start as f64;
     #[allow(clippy::cast_precision_loss)]

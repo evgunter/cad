@@ -2657,7 +2657,7 @@ fn rederive_faces<T: geom_core::Certifies>(
                             &flat,
                             band,
                             tol,
-                            CellRounds::Each(&rounds),
+                            CellRounds::Again(&rounds),
                             about,
                         )
                         .and_then(|read| {

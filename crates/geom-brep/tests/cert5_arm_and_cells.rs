@@ -94,22 +94,11 @@ fn s_bend_wall(perturb: bool) -> (KnotVector, KnotVector, Vec<[Interval; 3]>, Ve
 /// than a width: if the exact arm stops being taken, both rows run the
 /// composite and their brackets agree to roundoff; if it is ever taken
 /// where its hypothesis fails, both run the exact arm and they agree
-/// again. Either way this goes red. The direction is deliberately NOT
-/// asserted — see the measurement note below, which is a finding
-/// rather than a baseline.
+/// again. Either way this goes red.
 ///
-/// **Measured, and not what the arm was expected to buy:** at
-/// `eps = 1e-6` the v-uniform (exact-arm) bracket is WIDER than its
-/// composite twin — width 2.07e-2 against 7.45e-3. The arm removes the
-/// v truncation error completely, but it pays a full Newton–Cotes node
-/// set per knot span per u-cell where the composite pays one midpoint,
-/// and each of those is a de Boor recurrence contributing its own ring
-/// rounding. Once the schedule has refined far enough that the
-/// composite's v remainder is already negligible, the arm's extra
-/// rounding is the larger term. What the arm buys unconditionally is
-/// COST (the v cell count drops to the block count) and exactness in v
-/// on carriers the schedule cannot refine into; it is not a uniform
-/// tightening, and the unit's PR body says so.
+/// Measured at `eps = 1e-6`: the v-uniform bracket is 1.1e-13 wide, being
+/// read along its strips to its rounding, and its composite twin 5.6e-3,
+/// which is where the round that meets the target leaves it.
 #[test]
 fn the_exact_arm_is_taken_exactly_where_its_hypothesis_holds() {
     let (ku, kv, cp, ws) = s_bend_wall(false);
