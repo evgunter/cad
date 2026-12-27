@@ -50,7 +50,10 @@ face (`census/face_pair.rs`, `face_own_error`).
 A pair with a face of any other kind keeps the sweep's pad there
 (`the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds`).
 
-**Left, in the order to take them.** Each takes off `sweep_pad`, 12ε a face.
+**Left**, each with why it stays, but 9, which is to be taken. Each takes off
+`sweep_pad`, 12ε a face. Read again on main `6392ca01cdc` (2026-12-27) from every
+call of `sweep_pad` and `sweep_pad_width` in the kernel; the calls not listed here
+or below size a box that picks candidates.
 
 | | test | "not shown apart" then | worth it |
 |---|---|---|---|
@@ -59,6 +62,7 @@ A pair with a face of any other kind keeps the sweep's pad there
 | 6 | the glue's `one_carrier::stand`, `census/in_plane.rs`, `point.rs`, `lies_in_face` | asks further readings | with 5: they read edges, and `in_plane` needs its pad past 2ε |
 | 7 | the clearance walk's depth gap, `depth_gap::swept` | divides the cells further | cost only, as far as read; `work/embedwalk/the-depth-gap-lives-in-the-census-and-its-pad-is-not-derived-for-the-clearance-engine.md` |
 | 8 | the draft's `faces_apart`, `draft.rs`; `FaceReach::past`, `solid_contain.rs` | runs the full pair reading; casts rays | cost only: stays |
+| 9 | whether two pieces that an operation joined are parted, `census::unparted`, asked by `boolean/ops.rs` | the operation refuses: a joined pair of faces from two pieces within 34ε of each other is not shown apart | yes: a refusal. It landed on 2026-12-27, after the count above. It asks before tier 3 finishes the body, as `joined_rest` does, so it can take the faces' own error by the argument at that site |
 
 `confirm_only.rs`, `decided_apart`, takes off nothing: it calls a recorded
 contact stale where the gap is past the band. A contact within ε whose faces are
