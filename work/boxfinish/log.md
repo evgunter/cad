@@ -8394,3 +8394,25 @@ are inside, now none.
   shell's cavity gate is read. My read is the review of both, since each is provable by reading.
 - **A moved corner on a round wall**: it takes its place from the crossing table where that is a closed form.
 - PR 11941 re-pins the post beside a cut: six eighths certify since PR 11902.
+
+## 2026-12-27 20:38Z — PRs 11940, 11871 and 11896 merged
+
+- **PR 11940 merged**: an operand's pairs of solids are a search, whose clear pairs leave nothing on the record.
+- **PR 11871 merged**: what a gathered corner reads of a wall's reach is one bound per wall, and the side of a
+  disc that a closed conic bounds is read by the conic's own turn, with no lever and no cover.
+- **PR 11896 merged**: a rounded corner beside walls no longer than its radius certifies whole, by the direction
+  angle folded with the arcsine. What it costs is on two rows (P1, P2).
+- **PR 11827, the one that the deletion waits for**: its lint job is red on `reader-door-catches`, which holds a
+  file to no more catches of an undecided reading than main has. **Run without `GATE_BASE` that gate compares
+  nothing and passes**, so a lane's "every gate passes" says nothing of it. Every brief gives the base.
+- **PR 11877** (what a point holds, second step): the delta's review found no MAJOR. One reader picks a side on
+  a horn's own ray where the other refuses; both go through one function. **PR 11855** (the pole) and **PR
+  11920** (a closed edge divides a face with rings) are read whole and compile on main next.
+- **PR 11920's price**: a plate whose disc is cut free now holds two solids that touch along a circle, and the
+  next cut across both refuses, as it does on main where the plate has no hole (P1, a row on that PR).
+- **PR 11942 opened**: the least of a function along an edge, over a box, keeps its searches off the record where
+  every place that a member may have lost is bounded. In review, as PR 11934 is (a pipe with an elbow).
+- **The moving pierce**: a rod less a moving block passes the place where the *line* pierces the wall, since that
+  root is a closed form, and stops later, on the section ellipse's limb. So the designers' question is of the
+  searched roots alone, and the ellipse's limb may be a unit of its own ahead of it.
+- **The parked rim of two half circles** gets no document from the press fit: it certifies in one leaf without it.
