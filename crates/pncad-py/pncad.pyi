@@ -2345,7 +2345,9 @@ class SweepMotion:
         corner."""
     @overload
     @staticmethod
-    def screw(stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg) -> SweepMotion:
+    def screw(
+        stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg, *, length: None = None
+    ) -> SweepMotion:
         """Along a screw: turned about an axis as it rises along it, by
         `climb` for each turn, over `turns` turns or until the body is
         `length` long along the axis.
@@ -2365,7 +2367,9 @@ class SweepMotion:
         refusals arrive as `kind` `screw_sweep`."""
     @overload
     @staticmethod
-    def screw(stance: ScrewStance, climb: _LengthArg, *, length: _LengthArg) -> SweepMotion: ...
+    def screw(
+        stance: ScrewStance, climb: _LengthArg, turns: None = None, *, length: _LengthArg
+    ) -> SweepMotion: ...
     def __repr__(self) -> str: ...
 
 class StationMove:
