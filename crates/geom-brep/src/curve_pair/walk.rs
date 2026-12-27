@@ -516,9 +516,9 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// nothing: `A` is the greater of the two sides', and what is left of the jump of
     /// `C′`, its turn, adds a quarter of itself times `w`.
     fn off_chord(&self, p: Piece<T>, u: T) -> T {
-        let (arc, k) = (p.out_to(u), T::from_f64);
+        let arc = p.out_to(u);
         let half = self.reach(arc);
-        let bend = self.accel_over(arc) * arc.half().powi(2) * k(0.5);
+        let bend = self.accel_over(arc) * arc.half().powi(2) * T::from_f64(0.5);
         let over = |(below, above): (T, T), up: bool| {
             let sides = (ParamSide::Below, ParamSide::Above);
             let ((from, near), (to, far)) = if up {
@@ -533,9 +533,11 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             );
             // The far side's parameter runs `over` as fast, and so at the near speed.
             let over = d.norm() / e.norm();
-            let w = (one.half() + other.half() / over) * k(2.0);
+            let w = (one.half() + other.half() / over) * T::from_f64(2.0);
             let accel = (self.accel_over(one)).max(self.accel_over(other) * over.powi(2));
-            accel * w.powi(2) * k(0.125) + (e * over - d).norm() * w * k(0.25) + (r - q).norm()
+            accel * w.powi(2) * T::from_f64(0.125)
+                + (e * over - d).norm() * w * T::from_f64(0.25)
+                + (r - q).norm()
         };
         // No knot inside is on a run that the direct bound is finite over.
         let direct = geom_core::is_finite_length(bend);
