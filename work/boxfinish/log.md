@@ -8453,3 +8453,16 @@ are inside, now none.
 - **The moving pierce has a row**, by OVOID: `two-discs-that-overlap-union-over-no-box`. It names a road for a
   circle square to a cylinder, whose crossing is a closed form, as DL5.2 allows. That is tried before a designer
   is asked. A *line's* moving crossing is held already.
+
+2026-12-27T21:55Z
+- **PR 11827 merged**: how two lines lie over an overlap is one question with one answer, the same for a box and
+  its members and in both orders. It was the last thing that the deletion of the switch waited for; that lane now
+  takes its last merge of main.
+- **The round shell**: EMBEDGATE's PR 10438 does not cure it (measured on five bodies, at `Sym<Interval>`). The
+  rims keep no fact there, since a closed form's pass bounds nothing. So the fact is built on main, from the
+  incidence that tier 3 decided, under 10438's name for it, and 10438 can add its bound as a second source.
+- **PR 11874's second review** found no wrong body. An end now takes only its own line's records.
+- **The walk between two ends** (a circle's run on a plane) lost digits with the radius, 1.2e-9 at 1e8. Its form
+  is being changed to one that takes no difference of two numbers of the radius' size.
+- **Neighbour**: BORDERS' PR 11337 names a united tool's edges by where they lie on its parts. Our unit on the
+  joined tool and our unit on chord names both look at it before they push.
