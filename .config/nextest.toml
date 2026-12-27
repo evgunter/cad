@@ -5316,7 +5316,8 @@ failure-output = "immediate-final"
 #    0.25 s  topo boolean::vtxfac::vtxfac_tied_solids_rows::a_long_edge_at_a_tied_reflex_corner_is_classed_as_at_a_flush_one (hosted gate, alone)
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
 #    1.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves (a 4-core cloud box, alone)
-#    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
+#    2.63 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
+#    2.59 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_cylinder_less_a_plate_whose_hole_it_touches_reads_alike (a 4-core cloud box, alone)
 default-filter = """
 not (
   (binary_id(editor-core::all) & (test(=a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies) | test(=a_touch_beside_a_glued_ruling_certifies_interval::a_union_reads_alike_where_the_crossing_rim_moves) | test(=a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies) | test(=a_touch_beside_a_glued_ruling_certifies_interval::a_cylinder_less_a_plate_whose_hole_it_touches_reads_alike))) |
