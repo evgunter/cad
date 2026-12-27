@@ -2693,10 +2693,8 @@ mod step_rows {
     use geom_core::decision::Decision as _;
     use geom_core::k_stats::{MarginSample, Probe, SampleOutcome, start_recording, take_samples};
 
-    const ZERO: f64 = 1e-9;
-
-    fn band() -> Band {
-        Band::new(ZERO, 10.0 * ZERO).unwrap()
+    fn band(zero: f64) -> Band {
+        Band::new(zero, 10.0 * zero).unwrap()
     }
 
     /// `z = x² + y²` over a unit square about the origin.
@@ -2714,16 +2712,16 @@ mod step_rows {
             .fixture_at(Probe)
     }
 
-    /// The bowl read along `x` at `y = 0.1` and height `z`: what it answers,
-    /// and its samples.
-    fn along(z: f64) -> (Result<usize, PatchRefusal<Probe>>, Vec<MarginSample>) {
+    /// The bowl read along `x` at `y = 0.1` and height `z`, at the band of
+    /// `zero`: what it answers, and its samples.
+    fn along(z: f64, zero: f64) -> (Result<usize, PatchRefusal<Probe>>, Vec<MarginSample>) {
         let line = geom::Line {
             origin: Point3::new(-1.0, 0.1, z).map(Probe),
             dir: geom_core::UnitVec3::along(Vec3::new(Probe(1.0), Probe(0.0), Probe(0.0))),
         };
         let span = (Probe(0.0), Probe(2.0));
         start_recording();
-        let got = read_measured(&line, span, &bowl(), band(), &mut Measure::default());
+        let got = read_measured(&line, span, &bowl(), band(zero), &mut Measure::default());
         (got.map(|found| found.len()), take_samples())
     }
 
@@ -2758,9 +2756,9 @@ mod step_rows {
     fn a_side_settled_near_the_band_stays_judged() {
         // The line dips `4e-8` into the bowl, a chord `4e-4` long: its two
         // crossings are read with sides decided near the band.
-        let (got, samples) = along(0.01 + 4e-8);
+        let (got, samples) = along(0.01 + 4e-8, 1e-9);
         assert!(matches!(got, Ok(2)), "{got:?}");
-        let near = 100.0 * band().escalate();
+        let near = 100.0 * band(1e-9).escalate();
         for (of, what) in [
             (winding as fn(&MarginSample) -> bool, "winding"),
             (past_the_band, "past the band"),
@@ -2780,8 +2778,9 @@ mod step_rows {
     /// Red where a refusal leaves the reading that it rests on set aside.
     #[test]
     fn a_refusal_in_the_gap_is_judged() {
-        // The line runs `5e-9` under the bowl, within the band's gap of it.
-        let (got, samples) = along(0.01 - 5.0 * ZERO);
+        // The line runs `5e-5` under the bowl, within the band's gap of it. The
+        // walk's length goes with the band's inverse root.
+        let (got, samples) = along(0.01 - 5e-5, 1e-5);
         assert!(got.is_err(), "{got:?}");
         // The region's own coefficients are judged as they were read. What
         // sent the walk there is a boundary's side, which was set aside.
