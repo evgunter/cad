@@ -21,21 +21,21 @@ pub(super) fn bands() -> [Band; 3] {
 pub(super) struct Draw(pub u64);
 
 impl Draw {
-    pub fn next(&mut self) -> u64 {
+    pub(super) fn next(&mut self) -> u64 {
         self.0 = self
             .0
             .wrapping_mul(6_364_136_223_846_793_005)
             .wrapping_add(1_442_695_040_888_963_407);
         self.0 >> 33
     }
-    pub fn below(&mut self, n: u64) -> u64 {
+    pub(super) fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
-    pub fn within(&mut self, lo: f64, hi: f64) -> f64 {
+    pub(super) fn within(&mut self, lo: f64, hi: f64) -> f64 {
         lo + (hi - lo) * f64::from(u32::try_from(self.below(1 << 30)).unwrap()) / f64::from(1 << 30)
     }
     /// A plane's frame: two axes and its normal.
-    pub fn frame(&mut self) -> [Vec3<f64>; 3] {
+    pub(super) fn frame(&mut self) -> [Vec3<f64>; 3] {
         let mut v = || {
             Vec3::new(
                 self.within(-1.0, 1.0),

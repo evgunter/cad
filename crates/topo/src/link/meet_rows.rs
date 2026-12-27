@@ -7,7 +7,7 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom_brep::LeverBounds;
 use geom_core::k_stats::{Bracket, Recorded};
-use geom_core::test_support::{RawEnds as _, fixture_lever};
+use geom_core::test_support::fixture_lever;
 use geom_core::{Band, Decide, Interval, Point3, UnitVec3, Vec3};
 
 use super::arc::{Arc, ArcsUnread, Cell, Meeting, On, Tie, arcs, meet};
@@ -256,7 +256,7 @@ fn an_apexs_arcs_are_read_about_its_axis() {
 
 /// Where the ray at the angle `at` stands on an arc from `out` through
 /// `width`, by the angles alone.
-fn stands((out, width): (f64, f64), at: f64) -> On {
+fn stands(Sweep { out, width, .. }: Sweep, at: f64) -> On {
     let near = |x: f64| x.rem_euclid(TAU).min((-x).rem_euclid(TAU)) < 1e-9;
     let past = (at - out).rem_euclid(TAU);
     match (near(at - out), near(at - out - width)) {
@@ -268,58 +268,77 @@ fn stands((out, width): (f64, f64), at: f64) -> On {
     }
 }
 
-/// One drawn cell: its frame, and its arc by angle and width, `None` a face
-/// that holds the point inside.
-type Drawn = ([Vec3<f64>; 3], Option<(f64, f64)>);
+/// An arc drawn by its leaving edge's angle, its width, and how far each end
+/// is off its angle, in band zeros.
+#[derive(Clone, Copy, Debug)]
+struct Sweep {
+    out: f64,
+    width: f64,
+    off: [f64; 2],
+}
+
+/// One drawn cell: its frame, and its arc, `None` a face that holds the point
+/// inside.
+type Drawn = ([Vec3<f64>; 3], Option<Sweep>);
 
 /// Two faces on planes at 10° to 170°, each arc's ends drawn anywhere or on
-/// the planes' line, of any width; whole turns and whole faces among them.
+/// the planes' line, of any width: horns, half turns, whole turns and whole
+/// faces among them. Each end stands up to three tenths of the band's zero
+/// off its angle.
 fn drawn_pair(draw: &mut Draw) -> [Drawn; 2] {
     let [u, v, m] = draw.frame();
     let tilt = draw.within(10.0, 170.0).to_radians();
     let n = m * tilt.cos() + v * tilt.sin();
     // Both frames count from `u`, along which the two planes meet.
     let frames = [[u, v, m], [u, n.cross(u), n]];
-    frames.map(|frame| {
-        let on_line = |draw: &mut Draw| draw.below(2) as f64 * PI;
-        let out = if draw.below(3) == 0 {
-            on_line(draw)
+    let mut end = |one_in: u64| {
+        let ray = if draw.below(2) == 0 { 0.0 } else { PI };
+        if draw.below(one_in) == 0 {
+            ray
         } else {
-            draw.within(0.05, 3.0) + on_line(draw)
-        };
-        let arc = match draw.below(8) {
-            0 => None,
-            1 => Some((out, TAU)),
+            ray + draw.within(0.05, 3.0)
+        }
+    };
+    let arcs = [(end(3), end(3)), (end(3), end(3))];
+    let mut arc = |(out, back): (f64, f64)| {
+        let kind = draw.below(10);
+        let off = [draw.within(-0.3, 0.3), draw.within(-0.3, 0.3)];
+        let width = match kind {
+            0 => return None,
+            1 => TAU,
+            2 => 0.0,
+            3 => PI,
             _ => {
-                let back = if draw.below(3) == 0 {
-                    on_line(draw)
-                } else {
-                    draw.within(0.05, 3.0) + on_line(draw)
-                };
                 let width = (back - out).rem_euclid(TAU);
-                Some((out, if width < 0.05 { TAU } else { width }))
+                if width < 0.05 { TAU } else { width }
             }
         };
-        (frame, arc)
-    })
+        Some(Sweep { out, width, off })
+    };
+    [(frames[0], arc(arcs[0])), (frames[1], arc(arcs[1]))]
 }
 
-fn cell_of(&(frame, arc): &Drawn, reaches: [f64; 2]) -> Cell<f64> {
+/// A drawn cell, each end's angle with `turn` added.
+fn cell_of<T: Decide>(&(frame, arc): &Drawn, reaches: [f64; 2], turn: T, band: Band) -> Cell<T> {
     cell(
         frame,
-        arc.map(|(out, width)| {
-            let whole = width == TAU;
-            (
-                dir(frame, out, reaches[0]),
-                dir(frame, out + if whole { 0.0 } else { width }, reaches[1]),
-                whole.then_some(Tie::FullTurn),
-            )
+        arc.map(|Sweep { out, width, off }| {
+            let at = |angle: f64, k: usize| {
+                let angle = angle + 0.5 * off[k] * band.zero();
+                dir(frame, T::from_f64(angle) + turn, reaches[k])
+            };
+            let tie = if width == 0.0 {
+                Some(Tie::AtStart)
+            } else {
+                (width == TAU).then_some(Tie::FullTurn)
+            };
+            (at(out, 0), at(out + width, 1), tie)
         }),
     )
 }
 
-/// **Two arcs meet as their angles say**, at any widths, their ends on the
-/// planes' line or off it: each ray of the line inside an arc, along one of
+/// **Two arcs meet as their angles say**, at any widths, half a turn to the
+/// band among them, their ends on the planes' line to the band or off it: each ray of the line inside an arc, along one of
 /// its edges, or off it. Red at any entry of the table that is wrong; the
 /// count holds each place reached.
 #[test]
@@ -330,7 +349,7 @@ fn two_arcs_meet_as_their_angles_say() {
         for _ in 0..1500 {
             let pair = drawn_pair(&mut draw);
             let reaches = [draw.within(0.5, 2.0), draw.within(0.5, 2.0)];
-            let [a, b] = pair.each_ref().map(|c| cell_of(c, reaches));
+            let [a, b] = pair.each_ref().map(|c| cell_of(c, reaches, 0.0, band));
             let forth = a.normal.get().cross(b.normal.get()).dot(pair[0].0[0]) > 0.0;
             let on = |ahead: bool| {
                 pair.map(|(_, arc)| {
@@ -417,6 +436,30 @@ fn a_corner_in_band_of_half_a_turn_reads_where_its_ends_are_opposite() {
     }
 }
 
+/// **An end in band of the other's plane refuses**, named by its margin, and
+/// so does a pair of planes in band of one. Red where either is taken for a
+/// side, or for one plane.
+#[test]
+fn an_end_or_a_plane_in_band_refuses() {
+    let [u, v, m] = wall();
+    for band in bands() {
+        let off = 3.0 * band.zero();
+        let frame = [u, v, m];
+        let b = cell([u, m, -v], None);
+        let a = cell(
+            frame,
+            Some((dir(frame, off, 1.0), dir(frame, 2.0, 1.0), None)),
+        );
+        let leaning = cell([u, v, (m + v * off).normalize()], None);
+        for pair in [[&a, &b], [&a, &leaning]] {
+            let log = Bracket::open();
+            let got = meet(Point3::origin(), pair, band);
+            assert!(got.is_err(), "{got:?}");
+            assert_eq!(log.finish().escalations.len(), 1);
+        }
+    }
+}
+
 /// **A box answers as each of its members does, record and all**: an arc's
 /// leaving edge, or the other face's plane, turns by the box. Where the box
 /// reads with nothing undecided, every member drawn from it gives the arcs
@@ -445,21 +488,7 @@ fn a_box_records_what_its_members_do() {
         let dealt = [(at(0), at(3)), (at(2), at(1))];
         let read = arcs(o, m.get(), &dealt, apart, Reading::plain(band).into());
         let mut said = format!("{read:?}");
-        let b = cell::<T>(
-            pair[1].0,
-            pair[1].1.map(|(out, width)| {
-                let whole = width == TAU;
-                (
-                    dir(pair[1].0, T::from_f64(out), 1.0),
-                    dir(
-                        pair[1].0,
-                        T::from_f64(out + if whole { 0.0 } else { width }),
-                        1.0,
-                    ),
-                    whole.then_some(Tie::FullTurn),
-                )
-            }),
-        );
+        let b = cell_of::<T>(&pair[1], [1.0, 1.0], T::zero(), band);
         for arc in read.into_iter().flatten() {
             let a = cell::<T>(frame, Some((dealt[arc.out].0, dealt[arc.back].1, arc.tie)));
             match meet(o, [&a, &b], band) {
