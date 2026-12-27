@@ -17,11 +17,21 @@ straight line that a helix unrolls to, and `Pcurve::Harmonic` can state that,
 but it is stored as `Pcurve::Projected`.
 
 What that costs, on M6 x 1 at 20 turns and 1e-9 in a release build, against
-the same thread with every wall a fit: 0.2 s to validate becomes some
-2.5 s, and 3 ms for the volume becomes 1 to 2.5 s. The volume's own bracket is
-3.5e-6 of it wide, against 2e-8. The volume already reads the image as a
-straight line with a pad (`props::quad::helix_edge`); the width left is that
-pad, which is how far the fit strays, over every turn.
+the same thread with every wall a fit: 0.2 s to validate becomes 0.43 s, and
+3 ms for the volume becomes 0.1 s. The volume's own bracket is up to 1e-6 of it
+wide, against 2e-8. The volume already reads the image as a straight line with
+a pad (`props::quad::helix_edge`); the width left is that pad, which is how
+far the fit strays, over every turn. A finish asks some 1100 questions more
+for each turn, where a thread of fits asks no more for eleven turns than for
+one.
+
+**The edge is cut every half turn, and that is where a cut can be refused.**
+Each cut leaves four vertices at one height, and a plane or a tool's end within
+some 20 tolerances of that height is not decided
+(`Coincide::ThreadVertexOnFace`), where a thread of fits alone is cut. The
+cuts stand off the round parts of a turn (`FIRST_CUT` in
+`crates/sweep/src/screw.rs`). An edge that needs no cuts takes the refusal
+away with them.
 
 What else reads the image and is told `Projected`:
 

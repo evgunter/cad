@@ -1128,7 +1128,28 @@ fn vertex_on_plane<T: Decide + crate::props::AtRestPolicy>(
     }
     vertex_face_side((x, tips), (w, p), (y, face, plane), through, band)
         .map(|side| (side.sign, OnFace::Read(side.margin)))
-        .map_err(|refusal| vertex_refusal(refusal, (x_is, w), read, band))
+        .map_err(
+            |refusal| match vertex_refusal(refusal, (x_is, w), read, band) {
+                BooleanError::Escalated(asked) if parts_a_threads_edge(x, w) => {
+                    asked.on_a_threads_edge().raise()
+                }
+                other => other,
+            },
+        )
+}
+
+/// Whether `w` only parts one edge of a screw's wall from the next: two edges
+/// end at it, beside such a wall.
+fn parts_a_threads_edge<T: Decide + crate::props::AtRestPolicy>(x: &Body<T>, w: VertexKey) -> bool {
+    let Some(out) = x.vertex_orbit_of(w) else {
+        return false;
+    };
+    let on_a_screw = |&he: &crate::HalfEdgeKey| {
+        (x.face_of_half_edge(he))
+            .and_then(|face| x.face_surface(face).ok())
+            .is_some_and(|surface| surface.screw().is_some())
+    };
+    out.len() == 2 && out.iter().any(on_a_screw)
 }
 
 /// The Boolean's refusal of a vertex of operand `x_is` the rule could

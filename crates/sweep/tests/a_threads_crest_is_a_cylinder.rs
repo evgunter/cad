@@ -10,8 +10,10 @@ use core::f64::consts::{PI, TAU};
 use geom::Surface;
 use geom::surfaces::screw::general_routes_of;
 use geom_brep::FaceSense;
+use geom_core::Point3;
 use profile::PlanarChain;
 use sweep::{ScrewSeam, ScrewSection, ScrewSwept, screw_sweep};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
 
 use super::screw_walls_cut_square::{Pose, bar_volume, holds_walls, made, stands_walls};
 use super::screw_walls_turned_and_bored::{M6, Size};
@@ -261,4 +263,148 @@ fn a_long_threads_measure_is_as_close_as_a_short_ones() {
     };
     let (short, long) = (width(3.0), width(12.0));
     assert!(long <= 6.0 * short, "{long:e} for {short:e}");
+}
+
+/// The heights of the vertices that part a thread's edges, over its pitch,
+/// lowest first; the thread stands on `pose` from its zero.
+fn cut_heights(thread: &AtRestBody<f64>, pose: &Pose, turns: f64) -> Vec<f64> {
+    let up = |p: Point3<f64>| (p - pose.o).dot(pose.w) / P;
+    let mut found: Vec<_> = (thread.vertex_points())
+        .map(|(_, p)| up(p))
+        .filter(|h| (1e-3..turns - 1e-3).contains(h))
+        .collect();
+    found.sort_by(f64::total_cmp);
+    found
+}
+
+/// The part of `thread` above the height `at`, in climbs, and below it.
+fn parted(
+    thread: &AtRestBody<f64>,
+    pose: &Pose,
+    at: f64,
+    turns: f64,
+) -> [Result<BooleanResult<f64>, BooleanError>; 2] {
+    let over = pose.plate((at * P, (turns + 0.6) * P));
+    let (cut, general) = general_routes_of(|| {
+        [
+            topo::subtract(thread, &over, tol()),
+            topo::intersect(thread, &over, tol()),
+        ]
+    });
+    assert!(none_but_a_ray(&general), "{at}: {general:?}");
+    cut
+}
+
+/// **A thread is cut at every simple fraction of a turn**, `k/n` for `n` to
+/// 24, measured from either end, and measured again from an end that such a
+/// cut left. None of them comes near a vertex of a crest's edge, by the
+/// heights of all of them; and the nearest are cut.
+///
+/// *Red where* the edges are cut at a height that people write.
+#[test]
+fn a_thread_is_cut_at_every_simple_fraction_of_a_turn() {
+    let (turns, eps) = (3.0, tol().eps());
+    let fractions: Vec<f64> = (1..=24_u32)
+        .flat_map(|n| (0..n).map(move |k| f64::from(k) / f64::from(n)))
+        .collect();
+    for (pose, hand) in [(Pose::upright(), 1.0), (Pose::leaning(), -1.0)] {
+        for slide in [0.1 * P, 0.0] {
+            let thread = pose.thread((slide, hand), (0.0, turns * P));
+            let cuts = cut_heights(&thread, &pose, turns);
+            assert_eq!(cuts.len(), 4 * 5, "four corners, five cuts");
+            let gap = |h: f64| {
+                let gaps = cuts.iter().map(|c| (c - h).abs());
+                gaps.fold(f64::INFINITY, f64::min)
+            };
+            let mut near: Vec<_> = (0..3_u32)
+                .flat_map(|turn| fractions.iter().map(move |f| f64::from(turn) + f))
+                .flat_map(|h| [h, turns - h])
+                .filter(|h| (0.1..turns - 0.1).contains(h))
+                .map(|h| (gap(h), h))
+                .collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            // By the number that is written, whatever the tolerance.
+            assert!(near[0].0 > 5.0e-4, "{:?}", near[0]);
+            let again = fractions
+                .iter()
+                .flat_map(|a| fractions.iter().map(move |b| gap(1.0 + (a + b) % 1.0)));
+            assert!(again.fold(f64::INFINITY, f64::min) > 7.0e-5);
+
+            near.dedup_by(|a, b| (a.1 - b.1).abs() < 1e-9);
+            for &(gap, h) in near.iter().take(10).chain(near.iter().step_by(37)) {
+                let what = format!("hand {hand}, from {slide}, {h} up");
+                for (cut, want) in parted(&thread, &pose, h, turns)
+                    .into_iter()
+                    .zip([h, turns - h])
+                {
+                    match cut {
+                        Ok(BooleanResult::Body(body)) => {
+                            holds_walls(&what, &body, want * M6.within(R), 2);
+                        }
+                        // The gap itself is under some tolerances' band.
+                        Err(why) => {
+                            assert!(gap * P < 20.0 * eps && of_a_vertex(&why), "{what}: {why:?}")
+                        }
+                        Ok(BooleanResult::Empty) => panic!("{what}: empty"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Whether `why` is the refusal of a vertex of a thread's edge, and says how
+/// to get out of it.
+fn of_a_vertex(why: &BooleanError) -> bool {
+    let asked = matches!(
+        why,
+        BooleanError::Escalated(asked) if matches!(
+            asked.decision(),
+            BooleanDecision::Coincidence(Coincide::ThreadVertexOnFace, _)
+        )
+    );
+    asked
+        && why
+            .to_string()
+            .contains("move the face along the thread by a hundredth of a turn")
+}
+
+/// **A plane near a vertex of a crest's edge** cuts the thread rightly or is
+/// refused as such, at the height itself and up to a hundred tolerances off.
+///
+/// *Red where* a body comes out wrong, or a refusal says nothing of the
+/// vertex, which no user can see.
+#[test]
+fn a_plane_beside_a_vertex_of_a_crests_edge_cuts_or_says_so() {
+    let (turns, eps) = (2.0, tol().eps());
+    let mut cut_at = std::collections::BTreeMap::<u32, (u32, u32)>::new();
+    for (pose, hand) in [(Pose::upright(), 1.0), (Pose::leaning(), -1.0)] {
+        let thread = pose.thread((0.1 * P, hand), (0.0, turns * P));
+        for height in [0.309_016_994_374_947_4, 1.309_016_994_374_947_4] {
+            for off in [0_u32, 1, 5, 10, 20, 100] {
+                for side in [-1.0, 1.0] {
+                    let h = height + side * f64::from(off) * eps / P;
+                    let what = format!("hand {hand}, {height} and {side} * {off} tolerances");
+                    let parts = parted(&thread, &pose, h, turns);
+                    for (cut, want) in parts.into_iter().zip([h, turns - h]) {
+                        let tally = cut_at.entry(off).or_default();
+                        match cut {
+                            Ok(BooleanResult::Body(body)) => {
+                                holds_walls(&what, &body, want * M6.within(R), 2);
+                                tally.0 += 1;
+                            }
+                            Err(why) => {
+                                assert!(of_a_vertex(&why), "{what}: {why:?}\n{why}");
+                                tally.1 += 1;
+                            }
+                            Ok(BooleanResult::Empty) => panic!("{what}: empty"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{cut_at:?}");
+    assert_eq!(cut_at[&100].1, 0, "clear of the band: {cut_at:?}");
+    assert_eq!(cut_at[&0].1, 0, "on the vertex: {cut_at:?}");
 }

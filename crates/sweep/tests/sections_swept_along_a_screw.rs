@@ -166,7 +166,9 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
         lo - by <= want && want <= hi + by,
         "{what}: {measured:?} for {want:e}"
     );
-    assert!(hi - lo <= 1e-6 * want, "{what}: {measured:?}");
+    // An edge beside a cylinder is read as the helix that it is within its
+    // wall's certificate of, which the bracket holds.
+    assert!(hi - lo <= 1e-6 * want + by, "{what}: {measured:?}");
 }
 
 /// The walls that are fits, with their faces: all of them but the cylinders
@@ -391,19 +393,29 @@ fn a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third() {
 }
 
 /// **A longer screw asks no more questions**: the verdicts of a finish are
-/// as many for eleven turns as for one.
+/// as many for eleven turns as for one, where every wall is a fit. Beside a
+/// cylinder an edge is in pieces, and each asks its own: no more a turn than
+/// the whole of a rod of one turn asks.
 #[test]
 fn a_longer_screw_is_decided_by_no_more_questions() {
-    let asked = |turns: f64| {
+    let sharp = outline::<f64>(&[(R, 0.0), (R - DEPTH, 0.5 * P), (R, P)]);
+    let asked = |outline: &PlanarChain<f64>, turns: f64| {
+        let section = ScrewSection::Around {
+            outline,
+            plane: SketchPlane::zx(),
+            axis: axis(0.0),
+        };
         let bracket = geom_core::k_stats::Bracket::open();
-        rod::<f64>(0.0, P, turns).unwrap();
+        screw_sweep(section, P, turns, tol()).unwrap();
         bracket.finish().verdicts.len()
     };
-    let (one, eleven) = (asked(1.0), asked(11.0));
+    let (one, eleven) = (asked(&sharp, 1.0), asked(&sharp, 11.0));
     assert!(
         eleven <= one + one / 10,
         "{one} for a turn, {eleven} for eleven"
     );
+    let (one, eleven) = (asked(&m6(0.0), 1.0), asked(&m6(0.0), 11.0));
+    assert!(eleven <= 11 * one, "{one} for a turn, {eleven} for eleven");
 }
 
 /// Part of a turn, the hand, the side of the axis that the section stands
@@ -997,15 +1009,13 @@ fn the_walls_beside_a_strut_hold_one_column() {
             .map(|p| [p.x, p.y, p.z].map(f64::to_bits))
             .collect()
     };
-    // Two flanks and the root's arc between them: the crest is a cylinder.
+    // The outline starts in the middle of its crest, whose halves are fits.
     let walls: Vec<_> = fitted(&swept).map(|(face, _)| face).collect();
-    let beside: Vec<_> = (walls.iter())
-        .map(|&face| {
-            let shares = |g: &&topo::FaceKey| column(face, true) == column(**g, false);
-            walls.iter().filter(shares).count()
-        })
-        .collect();
-    assert_eq!((walls.len(), beside.iter().sum::<usize>()), (3, 2));
+    assert_eq!(walls.len(), 5);
+    for &face in &walls {
+        let shares = |g: &&topo::FaceKey| column(face, true) == column(**g, false);
+        assert_eq!(walls.iter().filter(shares).count(), 1);
+    }
 }
 
 /// A body moved, and mirrored, is a screw's still: each wall keeps to the

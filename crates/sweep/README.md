@@ -395,9 +395,13 @@ The door is `screw_sweep`, and its steps, stances and refusals are
 - whether two faces on one cylinder share an area where one goes round it more
   than once, as a crest does
   (`work/newverbs/two-faces-on-one-cylinder-are-read-at-each-whole-turn-between-them.md`);
-- a volume of a long thread in the time that its walls' sections give, since
-  the edge beside a crest is a spline
-  (`work/newverbs/a-helix-edge-is-stated-as-a-helix.md`);
+- a thread cut by a plane, or by a tool that ends, within some 20 tolerances
+  of a vertex of the edge beside its crest or root. That edge is cut every
+  half turn, the first 0.309 of a turn up, off every round part of a turn, and
+  the refusal says to move the face
+  (`work/newverbs/a-helix-edge-is-stated-as-a-helix.md`, which would leave
+  nothing to cut, and give a long thread's volume in the time that its
+  sections do);
 - a cylinder's cut of a thread too fine for the tolerance: at 1e-9 one of
   0.5 mm pitch on 14 mm, and at 1e-7 every ISO size
   (`work/newverbs/a-thread-is-seldom-cut-at-a-loose-tolerance.md`), or of a flank

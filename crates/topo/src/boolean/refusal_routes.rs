@@ -506,6 +506,11 @@ pub enum Coincide {
     /// band, so no margin it carries binds the operation
     /// (the lever alone).
     VertexOnFace,
+    /// [`Coincide::VertexOnFace`], of a vertex between two pieces of an edge
+    /// that runs along a screw. The sweep cut the edge there
+    /// (`sweep::ScrewSeam::ByHalfTurns`), at a height that nothing of the
+    /// section shows, so the lever says that it is there and how to clear it.
+    ThreadVertexOnFace,
     /// Whether a vertex of one solid on the plane of a face of the other
     /// lies on the section that plane cuts in a curved face at the vertex
     /// (`vertex_section`), where every side passes. Refused at the first
@@ -617,7 +622,10 @@ impl Coincide {
     #[must_use]
     pub const fn subject(self) -> &'static str {
         match self {
-            Self::VertexOnFace | Self::VertexOnCurvedFace | Self::VertexOnCoveredFace => {
+            Self::VertexOnFace
+            | Self::ThreadVertexOnFace
+            | Self::VertexOnCurvedFace
+            | Self::VertexOnCoveredFace => {
                 "whether a vertex of one solid lies on a face of the other"
             }
             Self::VertexOnSection => {
@@ -680,6 +688,7 @@ impl Coincide {
             (Self::Sectors, Rest | Tangent | Continuation | Junction) => true,
             (
                 Self::VertexOnFace
+                | Self::ThreadVertexOnFace
                 | Self::VertexOnSection
                 | Self::VertexOnCurvedFace
                 | Self::VertexOnCoveredFace
@@ -712,6 +721,7 @@ impl Coincide {
             Self::Rim => Ending::Lever(RIM_LEVER),
             Self::RimEdge => Ending::Lever(RIM_EDGE_LEVER),
             Self::VertexOnFace | Self::VertexOnSection => Ending::Lever(proximity_lever!()),
+            Self::ThreadVertexOnFace => Ending::Lever(THREAD_VERTEX_LEVER),
             Self::EdgeOnPlane | Self::SectorSide | Self::Sectors | Self::Join => {
                 Ending::Sized(proximity(SizedPass::AnySign))
             }
@@ -742,6 +752,7 @@ impl Coincide {
             // No declaration settles these (`settled_by`), so no read
             // settles them either: their own ending.
             Self::VertexOnFace
+            | Self::ThreadVertexOnFace
             | Self::VertexOnSection
             | Self::VertexOnCurvedFace
             | Self::VertexOnCoveredFace
@@ -853,6 +864,12 @@ const CURVED_FLANK_LEVER: &str =
 /// declaration at the door, so the lever is the side the declaration
 /// holds on.
 const COVERED_VERTEX_LEVER: &str = "move the parts so the vertex lies clearly on that face";
+
+/// A vertex of a thread's edge against a plane face
+/// ([`Coincide::ThreadVertexOnFace`]). The vertices stand half a turn apart, so
+/// a hundredth of one clears them whichever way the face is moved.
+const THREAD_VERTEX_LEVER: &str = "a thread's edge has a vertex at the height of that face, one \
+     every half turn; move the face along the thread by a hundredth of a turn";
 
 /// A straight edge, or an end of one, against a curved face
 /// ([`Coincide::EdgeOnCurvedFace`], [`Coincide::VertexOnCurvedFace`]).
@@ -1419,6 +1436,15 @@ impl AskedReading {
     #[must_use]
     pub const fn decision(&self) -> BooleanDecision {
         self.decision
+    }
+
+    /// This refusal, of a vertex that a sweep cut a thread's edge at
+    /// ([`Coincide::ThreadVertexOnFace`]).
+    pub(super) const fn on_a_threads_edge(mut self) -> Self {
+        if let BooleanDecision::Coincidence(Coincide::VertexOnFace, read) = self.decision {
+            self.decision = BooleanDecision::Coincidence(Coincide::ThreadVertexOnFace, read);
+        }
+        self
     }
 
     /// The end of an edge the question is asked of, where it names one.
@@ -3328,6 +3354,7 @@ pub(in crate::boolean) mod tests {
     fn coincide_subject(which: Coincide) -> &'static str {
         match which {
             Coincide::VertexOnFace
+            | Coincide::ThreadVertexOnFace
             | Coincide::VertexOnCurvedFace
             | Coincide::VertexOnCoveredFace => {
                 "whether a vertex of one solid lies on a face of the other"
@@ -3384,6 +3411,10 @@ pub(in crate::boolean) mod tests {
         match which {
             // Refused at the first vertex read in band, the rest unread.
             Coincide::VertexOnFace | Coincide::VertexOnSection => Ending::Lever(MEET),
+            Coincide::ThreadVertexOnFace => Ending::Lever(
+                "Recourse: a thread's edge has a vertex at the height of that face, one every \
+                 half turn; move the face along the thread by a hundredth of a turn",
+            ),
             // Clear of the face passes only beside an end the face
             // records, and contradicts the declaration elsewhere.
             Coincide::VertexOnCoveredFace => {
@@ -3455,6 +3486,7 @@ pub(in crate::boolean) mod tests {
                 SizedPass::AnySign,
             )),
             Coincide::VertexOnFace
+            | Coincide::ThreadVertexOnFace
             | Coincide::VertexOnSection
             | Coincide::VertexOnCurvedFace
             | Coincide::VertexOnCoveredFace
@@ -4098,6 +4130,7 @@ pub(in crate::boolean) mod tests {
                     GlueClass::Junction,
                 ],
                 Coincide::VertexOnFace
+                | Coincide::ThreadVertexOnFace
                 | Coincide::VertexOnSection
                 | Coincide::VertexOnCurvedFace
                 | Coincide::VertexOnCoveredFace
