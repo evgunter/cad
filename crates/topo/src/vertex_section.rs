@@ -17,7 +17,7 @@
 //!
 //! Which faces a section enters from the vertex is the neighbourhood
 //! star's reading of the vertex's bounds and sectors ([`crate::star`],
-//! each bound's side as [`crate::plane_side_of::bound_side`] reads it): a
+//! each bound's side as [`crate::plane_side::bound_side`] reads it): a
 //! face's corner holds the plane's trace where its two edges leave on
 //! opposite sides of the plane, or where a divider inside it leaves on
 //! the side its edges do not. A sector with a bound
@@ -41,12 +41,13 @@ use geom_brep::ReferenceNormal;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, UnitVec3, Vec3};
 
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
-use crate::plane_side_of::{EntryFault, bound_side};
+use crate::plane_side::{EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::splitting::{PlaneSide, SplitReduceError};
+use crate::splitting::SplitReduceError;
 use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 

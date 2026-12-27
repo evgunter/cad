@@ -6824,7 +6824,7 @@ fn record_classes<T: Decide>(
                 },
             });
         }
-        roots.union(ka, kb);
+        roots.join(ka, kb);
     }
     #[cfg_attr(not(feature = "sweep-testing"), allow(unused_mut))]
     let mut classes = super::zip::classes(&roots);
