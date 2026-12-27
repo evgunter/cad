@@ -1047,7 +1047,6 @@ fn a_jump_of_the_speed_alone_at_a_seam_costs_nothing() {
 /// where the window about the joint, wide by the jump, ends the reading of the pieces.
 #[test]
 fn a_line_clear_of_a_bent_joint_is_no_meeting() {
-    let band = Band::new(Z, E).unwrap();
     for turn in [0.3, 0.45, 0.58] {
         for lean in [0.7, 1.0, 1.57] {
             for up in [15.0, 30.0, 100.0] {
