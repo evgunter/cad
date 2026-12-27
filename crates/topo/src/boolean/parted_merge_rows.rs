@@ -8,6 +8,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::cell::LazyCell;
 use std::collections::BTreeSet;
 
 use geom_core::{Band, Point3, Tol};
@@ -212,11 +213,10 @@ fn a_piece_of_a_merged_face_holds_what_it_meets_from_every_first_corner() {
     halves_hold(|_, _, _| true);
 }
 
-/// The same of the bar with a step on both sides less a box, from two corners,
-/// whose merges keep one step's key and the other's.
+/// The same of the bar with a step on both sides less a box, from one corner.
 #[test]
 fn a_piece_of_a_merged_face_holds_what_it_meets() {
-    halves_hold(|steps, first, how| steps == 2 && [0, 7].contains(&first) && how == "less a box");
+    halves_hold(|steps, first, how| steps == 2 && first == 0 && how == "less a box");
 }
 
 /// Asserts it of each bar and operation that `asked` takes, by the bar's steps
@@ -236,6 +236,7 @@ fn halves_hold(asked: impl Fn(usize, usize, &str) -> bool) {
         for first in 0..profile.len() {
             let mut drawn = profile.clone();
             drawn.rotate_left(first);
+            let part = LazyCell::new(|| bar(&drawn, (0.0, 2.0)));
             for (how, op, tool, tool_first) in [
                 ("less a box", BooleanOp::Subtract, &wide, false),
                 (
@@ -252,10 +253,9 @@ fn halves_hold(asked: impl Fn(usize, usize, &str) -> bool) {
                 {
                     continue;
                 }
-                let part = bar(&drawn, (0.0, 2.0));
                 let (a, b) = match tool_first {
-                    true => (tool, &part),
-                    false => (&part, tool),
+                    true => (tool, &*part),
+                    false => (&*part, tool),
                 };
                 let what = format!("{name} from corner {first}, {how}");
                 let out = built(op, a, b);
@@ -341,10 +341,11 @@ fn a_line_is_not_held_by_a_face_that_it_meets_at_an_end() {
     assert_eq!(lines, 1, "the apex");
 }
 
-/// **A half that could not be read says nothing of the other**: the slab's top
-/// holds the step's by a substitution row, and the half away from the step
-/// does not meet it. That is a contradiction only where no other face can
-/// hold the slab's top, and a half that refused can.
+/// **A half that could not be read says nothing of the other.** Where the
+/// slab's top lies on the step's, the result keeps the step's, and a
+/// substitution row says that it holds the slab's. With the half beside the
+/// step refused, no face that was read holds the step's top, which contradicts
+/// the row only where every face was read.
 #[test]
 fn a_half_that_refuses_leaves_the_other_as_it_was() {
     let part = bar(&ONE_STEP, (0.0, 2.0));
