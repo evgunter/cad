@@ -192,6 +192,9 @@ fn holds<T: Decide>(pose: &PlaneConePose<T>, p: Point3<T>, band: Band) -> bool {
     let Reach::Region(cover) = &pose.reach else {
         return true;
     };
+    if super::review_mutant(3) {
+        return true;
+    }
     let near = cover.nearest_from(&geom::cover::Site::Point(p));
     SectionChoice::Listing.by_length(near, band) != Pick::Positive
 }
@@ -213,6 +216,9 @@ fn span_in<T: Decide>(pose: &PlaneConePose<T>, line: geom::Line<T>, band: Band) 
     let Reach::Region(cover) = &pose.reach else {
         return Some((lo, hi));
     };
+    if super::review_mutant(4) {
+        return Some((lo, hi));
+    }
     let dir = line.dir.get();
     let (c_lo, c_hi) = cover.range_along(line.origin, dir);
     let axis = pose.axis();

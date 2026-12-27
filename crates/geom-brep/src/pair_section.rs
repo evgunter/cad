@@ -2106,7 +2106,21 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// name.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
+    if review_mutant(6) {
+        return traced_in_r3(a, b);
+    }
     matches!(arm(a, b), Arm::PlaneCone)
+}
+
+/// Review probe only: which mutant is live (0 none). 1 region-ball-again,
+/// 2 no-band-pad, 3 holds-ignores-cover, 4 span-not-narrowed,
+/// 5 operands-only, 6 every-pair-own-region.
+pub static REVIEW_MUTANT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Review probe only.
+#[must_use]
+pub fn review_mutant(k: u8) -> bool {
+    REVIEW_MUTANT.load(std::sync::atomic::Ordering::SeqCst) == k
 }
 
 impl<T: Decide> CylinderSpherePose<T> {

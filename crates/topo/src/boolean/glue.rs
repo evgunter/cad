@@ -766,12 +766,26 @@ fn pair_domains<T: geom_brep::ScalarLanes>(
     hulls
         .into_iter()
         .map(|(k, hull)| {
+            let hull = if geom_brep::pair_section::review_mutant(5) {
+                hull.and(operands.clone())
+            } else {
+                hull
+            };
             let met = match (hull, operands.clone()) {
                 (Some(h), Some(o)) => Some(h.meet(o)),
                 (Some(h), None) => Some(h),
                 (None, _) => None,
             };
-            (k, met.map(|c| c.within(tolerance.at::<T>())))
+            (
+                k,
+                met.map(|c| {
+                    if geom_brep::pair_section::review_mutant(2) {
+                        c
+                    } else {
+                        c.within(tolerance.at::<T>())
+                    }
+                }),
+            )
         })
         .collect()
 }
@@ -1086,6 +1100,51 @@ mod region_rows {
                 }
             }
         }
+    }
+
+    /// Review probe: the glue row under each mutant (1..=6); green means
+    /// the row went red under the mutant.
+    fn review_glue_row_under(k: u8) -> bool {
+        geom_brep::pair_section::REVIEW_MUTANT.store(k, std::sync::atomic::Ordering::SeqCst);
+        let r = std::panic::catch_unwind(a_pair_is_read_over_where_its_faces_meet_within_the_band);
+        geom_brep::pair_section::REVIEW_MUTANT.store(0, std::sync::atomic::Ordering::SeqCst);
+        if let Err(e) = &r {
+            let msg = e
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default();
+            eprintln!("REVIEW mutant {k}: glue row red: {msg}");
+        } else {
+            eprintln!("REVIEW mutant {k}: glue row green");
+        }
+        r.is_err()
+    }
+    #[test]
+    fn review_mutant_1_region_ball_again_reddens_glue_row() {
+        assert!(review_glue_row_under(1));
+    }
+    #[test]
+    fn review_mutant_2_no_band_pad_reddens_glue_row() {
+        assert!(review_glue_row_under(2));
+    }
+    #[test]
+    fn review_mutant_3_holds_ignores_cover_reddens_glue_row() {
+        assert!(review_glue_row_under(3));
+    }
+    #[test]
+    fn review_mutant_4_span_not_narrowed_reddens_glue_row() {
+        assert!(review_glue_row_under(4));
+    }
+    #[test]
+    fn review_mutant_5_operands_only_glue_row_report() {
+        let red = review_glue_row_under(5);
+        eprintln!("REVIEW mutant 5 glue row red = {red}");
+    }
+    #[test]
+    fn review_mutant_6_every_pair_glue_row_report() {
+        let red = review_glue_row_under(6);
+        eprintln!("REVIEW mutant 6 glue row red = {red}");
     }
 }
 

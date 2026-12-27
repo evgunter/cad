@@ -1410,3 +1410,487 @@ fn a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op() {
         }
     }
 }
+
+// ---------------------------------------------------------------------
+// Review probes (review-11236-r2). Not for merge.
+// ---------------------------------------------------------------------
+
+fn review_catch(label: &str, f: impl FnOnce() + std::panic::UnwindSafe) -> Option<String> {
+    match std::panic::catch_unwind(f) {
+        Ok(()) => None,
+        Err(e) => Some(
+            e.downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_else(|| format!("{label}: a panic with no message")),
+        ),
+    }
+}
+
+/// Runs `row` under mutant `k`; true where the row went red.
+fn review_row_under(k: u8, name: &str, row: fn()) -> bool {
+    geom_brep::pair_section::REVIEW_MUTANT.store(k, std::sync::atomic::Ordering::SeqCst);
+    let r = review_catch(name, row);
+    geom_brep::pair_section::REVIEW_MUTANT.store(0, std::sync::atomic::Ordering::SeqCst);
+    match &r {
+        Some(m) => eprintln!("REVIEW mutant {k}: {name} RED: {m}"),
+        None => eprintln!("REVIEW mutant {k}: {name} GREEN"),
+    }
+    r.is_some()
+}
+
+#[test]
+fn review_m1_through_apex_row_stays_green() {
+    assert!(!review_row_under(
+        1,
+        "through-apex",
+        a_box_face_through_a_virtual_apex_builds_every_op
+    ));
+}
+#[test]
+fn review_m1_moved_within_eps_row_red() {
+    assert!(review_row_under(
+        1,
+        "moved-within-eps",
+        a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op
+    ));
+}
+#[test]
+fn review_m1_near_rim_row_red() {
+    assert!(review_row_under(
+        1,
+        "near-rim",
+        a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op
+    ));
+}
+#[test]
+fn review_m1_countersink_row_red() {
+    assert!(review_row_under(
+        1,
+        "countersink",
+        a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op
+    ));
+}
+#[test]
+fn review_m5_countersink_row_red() {
+    assert!(review_row_under(
+        5,
+        "countersink",
+        a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op
+    ));
+}
+/// The mutants the body says leave these rows green, reported.
+#[test]
+fn review_m2_m3_m4_m6_report_on_item_rows() {
+    for k in [2u8, 3, 4, 6] {
+        review_row_under(
+            k,
+            "moved-within-eps",
+            a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op,
+        );
+    }
+}
+#[test]
+fn review_plain_through_apex() {
+    a_box_face_through_a_virtual_apex_builds_every_op();
+}
+#[test]
+fn review_plain_moved_within_eps() {
+    a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op();
+}
+#[test]
+fn review_plain_near_rim() {
+    a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op();
+}
+#[test]
+fn review_plain_countersink() {
+    a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op();
+}
+
+/// The six ops of `a` and `b` against their truths; a refusal is
+/// recorded and returned, a body is held to `assert_is` and a wrong one
+/// recorded as WRONG.
+fn review_ops(
+    label: &str,
+    [(a, sa), (b, sb)]: [(&AtRestBody<f64>, &dyn Fn(Point3<f64>) -> f64); 2],
+    (va, vb, vi): (f64, f64, f64),
+    slack: f64,
+    points: &[Point3<f64>],
+) -> Vec<String> {
+    let tol = Tol::witness();
+    let un = |q: Point3<f64>| sa(q).max(sb(q));
+    let it = |q: Point3<f64>| sa(q).min(sb(q));
+    let ab = |q: Point3<f64>| sa(q).min(-sb(q));
+    let ba = |q: Point3<f64>| sb(q).min(-sa(q));
+    let ops: [(&str, _, f64, &dyn Fn(Point3<f64>) -> f64); 6] = [
+        ("a ∪ b", topo::union(a, b, tol), va + vb - vi, &un),
+        ("b ∪ a", topo::union(b, a, tol), va + vb - vi, &un),
+        ("a ∩ b", topo::intersect(a, b, tol), vi, &it),
+        ("b ∩ a", topo::intersect(b, a, tol), vi, &it),
+        ("a ∖ b", topo::subtract(a, b, tol), va - vi, &ab),
+        ("b ∖ a", topo::subtract(b, a, tol), vb - vi, &ba),
+    ];
+    let mut out = Vec::new();
+    for (op, got, v, truth) in ops {
+        let what = format!("{label}, {op}");
+        match &got {
+            Err(e) => out.push(format!("{what}: refused {e:?}")),
+            Ok(_) => {
+                let r = review_catch(
+                    &what,
+                    std::panic::AssertUnwindSafe(|| {
+                        solid_truth::assert_is(
+                            &what,
+                            &got,
+                            Want::Body(v, 1e-9 * v.max(1.0) + slack),
+                            truth,
+                            &[],
+                            points,
+                        );
+                    }),
+                );
+                match r {
+                    None => out.push(format!("{what}: built right")),
+                    Some(m) => out.push(format!("{what}: WRONG {m}")),
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A cone body about `+y` of half-angle π/6, apex at `apex_y`, from
+/// `y0` (the apex itself where `y0 == apex_y`) to `y = 1`, with an
+/// optional groove `(a, b, r_in)`; posed by `pose`. Its truth and volume.
+fn review_cone_body(
+    apex_y: f64,
+    y0: f64,
+    groove: Option<(f64, f64, f64)>,
+    pose: &Affine3<f64>,
+) -> (AtRestBody<f64>, Box<dyn Fn(Point3<f64>) -> f64>, f64) {
+    let tol = Tol::witness();
+    let t = FRAC_PI_6.tan();
+    let r = move |y: f64| (y - apex_y) * t;
+    let mut pts = vec![Point2::new(0.0, y0)];
+    if y0 > apex_y {
+        pts.push(Point2::new(r(y0), y0));
+    }
+    if let Some((a, b, r_in)) = groove {
+        pts.extend([
+            Point2::new(r(a), a),
+            Point2::new(r_in, a),
+            Point2::new(r_in, b),
+            Point2::new(r(b), b),
+        ]);
+    }
+    pts.extend([Point2::new(r(1.0), 1.0), Point2::new(0.0, 1.0)]);
+    let mut body = revolve(
+        &validated(vec![ProfileLoop::polygon(pts)]),
+        axis_y(),
+        Revolution::Full,
+        tol,
+    )
+    .expect("the meridian revolves")
+    .body
+    .into_body();
+    body.merge_coplanar_faces(tol).unwrap();
+    let body = topo::transform_rigid(&body, &geom_core::test_support::rigid(pose, tol)).unwrap();
+    let cone = Solid::Revolved {
+        y0,
+        y1: 1.0,
+        r0: r(y0),
+        k: t,
+        window: None,
+    };
+    let ring = groove.map(|(a, b, r_in)| {
+        (
+            Solid::Revolved {
+                y0: a,
+                y1: b,
+                r0: 2.0,
+                k: 0.0,
+                window: None,
+            },
+            Solid::Revolved {
+                y0: a - 1.0,
+                y1: b + 1.0,
+                r0: r_in,
+                k: 0.0,
+                window: None,
+            },
+        )
+    });
+    let inv = pose.inverse();
+    let truth = move |q: Point3<f64>| {
+        let l = inv.transform_point(q);
+        let d = cone.depth(l);
+        match &ring {
+            Some((outer, inner)) => d.min(-(outer.depth(l).min(-inner.depth(l)))),
+            None => d,
+        }
+    };
+    let rad = move |y: f64| match groove {
+        Some((a, b, r_in)) if y > a && y < b => r_in,
+        _ => r(y),
+    };
+    let pieces: Vec<(f64, f64)> = match groove {
+        Some((a, b, _)) => vec![(y0, a), (a, b), (b, 1.0)],
+        None => vec![(y0, 1.0)],
+    };
+    let v: f64 = pieces
+        .iter()
+        .map(|&(lo, hi)| review_integrate(lo, hi, |y| PI * rad(y) * rad(y)))
+        .sum();
+    (finished("the cone body", body, tol), Box::new(truth), v)
+}
+
+fn review_integrate(lo: f64, hi: f64, f: impl Fn(f64) -> f64) -> f64 {
+    let n = 40000;
+    let h = (hi - lo) / n as f64;
+    (0..n).map(|i| f(lo + (i as f64 + 0.5) * h)).sum::<f64>() * h
+}
+
+/// The volume of the part of [`review_cone_body`] past the box face of
+/// [`frustum_and_virtual_apex_box`] turned `w` (unmoved).
+fn review_sliver(apex_y: f64, y0: f64, groove: Option<(f64, f64, f64)>, w: f64) -> f64 {
+    let (t, tp) = (FRAC_PI_6.tan(), (FRAC_PI_6 - w).tan());
+    let seg = |rr: f64, c: f64| {
+        if c >= rr {
+            0.0
+        } else {
+            let u = (c / rr).clamp(-1.0, 1.0);
+            rr * rr * u.acos() - c * (rr * rr - c * c).max(0.0).sqrt()
+        }
+    };
+    let rad = |y: f64| match groove {
+        Some((a, b, r_in)) if y > a && y < b => r_in,
+        _ => (y - apex_y) * t,
+    };
+    let pieces: Vec<(f64, f64)> = match groove {
+        Some((a, b, _)) => vec![(y0, a), (a, b), (b, 1.0)],
+        None => vec![(y0, 1.0)],
+    };
+    pieces
+        .iter()
+        .map(|&(lo, hi)| review_integrate(lo, hi, |y| seg(rad(y), (y - apex_y) * tp)))
+        .sum()
+}
+
+/// A cone body (frustum, tipped cone or grooved) against the box face of
+/// [`frustum_and_virtual_apex_box`] turned `w` and moved `off·ε`.
+fn review_cone_family(
+    label: &str,
+    (apex_y, y0, groove): (f64, f64, Option<(f64, f64, f64)>),
+    pose: &Affine3<f64>,
+    (w, off): (f64, f64),
+) -> Vec<String> {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        review_cone_body(apex_y, y0, groove, pose)
+    }));
+    let Ok((cone_body, cone_truth, vc)) = built else {
+        return vec![format!("{label}: VACUOUS, the cone body does not build")];
+    };
+    let mut out = Vec::new();
+    let cones: Vec<FaceKey> = cone_body
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| matches!(surface_of(&cone_body, f), Surface::Cone(_)))
+        .collect();
+    let shared = cones.len() == 2
+        && std::ptr::eq(
+            cone_body.face(cones[0]).unwrap().slot(),
+            cone_body.face(cones[1]).unwrap().slot(),
+        );
+    out.push(format!(
+        "{label}: {} cone faces, one carrier: {shared}",
+        cones.len()
+    ));
+    let [_, (boxed, sb)] = frustum_and_virtual_apex_box((apex_y, 0.25), pose, (w, off * eps));
+    let vi = review_sliver(apex_y, y0, groove, w);
+    let points: Vec<_> = solid_truth::grid(p(-0.7, y0 - 0.05, -0.7), p(0.7, 1.05, 0.7), 7)
+        .into_iter()
+        .map(|q| pose.transform_point(q))
+        .collect();
+    let sbt = move |q: Point3<f64>| sb.depth(q);
+    out.extend(review_ops(
+        label,
+        [(&cone_body, &*cone_truth), (&boxed, &sbt)],
+        (vc, 32.0, vi),
+        4.0 * eps * 2.0,
+        &points,
+    ));
+    out
+}
+
+fn review_report(rows: &[String]) {
+    for r in rows {
+        eprintln!("REVIEW {r}");
+    }
+    let wrong: Vec<_> = rows.iter().filter(|r| r.contains("WRONG")).collect();
+    assert!(wrong.is_empty(), "wrong bodies: {wrong:#?}");
+}
+
+fn review_poses() -> [(&'static str, Affine3<f64>); 3] {
+    [
+        ("axes", Affine3::identity()),
+        (
+            "oblique",
+            Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+                * Affine3::rotation_about_axis(
+                    Point3::origin(),
+                    Vec3::new(1.0, 2.0, 3.0).normalize(),
+                    0.3,
+                ),
+        ),
+        (
+            "moved-oblique",
+            Affine3::translation(Vec3::new(4.0, -2.5, 1.5))
+                * Affine3::rotation_about_axis(
+                    Point3::origin(),
+                    Vec3::new(-2.0, 1.0, 0.5).normalize(),
+                    1.1,
+                ),
+        ),
+    ]
+}
+
+/// Claim 4: the item's three rows' families at other poses.
+fn review_item_family(pi: usize) {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let (pname, pose) = review_poses()[pi].clone();
+    let near: &[(f64, f64)] = if eps >= 1e-7 {
+        &[(1e-3, 0.1), (1e-4, 0.3)]
+    } else if eps <= 1e-11 {
+        &[(1e-2, 0.1), (1e-3, 0.5)]
+    } else {
+        &[(3e-5, 0.1), (1e-6, 0.5)]
+    };
+    let mut rows = Vec::new();
+    for apex_y in [-0.3, -0.17] {
+        let mut cases: Vec<(f64, f64, f64)> = Vec::new();
+        if eps < 1e-7 {
+            cases.push((0.25, 1e-6, 0.0));
+        }
+        for off in [0.5, -0.5] {
+            cases.push((0.25, 0.1, off));
+            for &(d, w) in near {
+                cases.push((apex_y + d, w, off));
+            }
+        }
+        for (y0, w, off) in cases {
+            let label = format!("{pname}, apex {apex_y}, y0 {y0:e}, w {w}, off {off}");
+            let r = review_catch(
+                &label,
+                std::panic::AssertUnwindSafe(|| {
+                    let [(frustum, sf), (boxed, sb)] =
+                        frustum_and_virtual_apex_box((apex_y, y0), &pose, (w, off * eps));
+                    every_op_builds(
+                        &label,
+                        [(&frustum, &sf), (&boxed, &sb)],
+                        (apex_y, y0, w),
+                        &pose,
+                        4.0 * eps,
+                    );
+                }),
+            );
+            rows.push(match r {
+                None => format!("{label}: every op built right"),
+                Some(m) if m.contains("refused") => format!("{label}: refused: {m}"),
+                Some(m) => format!("{label}: WRONG or other: {m}"),
+            });
+        }
+    }
+    for r in &rows {
+        eprintln!("REVIEW {r}");
+    }
+    let bad: Vec<_> = rows
+        .iter()
+        .filter(|r| !r.ends_with("every op built right"))
+        .collect();
+    assert!(bad.is_empty(), "not every pose built: {bad:#?}");
+}
+
+#[test]
+fn review_item_family_axes() {
+    review_item_family(0);
+}
+#[test]
+fn review_item_family_oblique() {
+    review_item_family(1);
+}
+#[test]
+fn review_item_family_moved_oblique() {
+    review_item_family(2);
+}
+
+/// Claim 4: a frustum whose near rim stands within a few ε of its apex.
+#[test]
+fn review_near_rim_within_eps() {
+    let eps = Tol::witness().eps();
+    let mut rows = Vec::new();
+    for (pname, pose) in review_poses().into_iter().skip(1) {
+        for d in [0.5 * eps, 3.0 * eps] {
+            for off in [0.5, -0.5] {
+                rows.extend(review_cone_family(
+                    &format!("{pname}, near rim {:.1}ε, w 0.1, off {off}", d / eps),
+                    (-0.3, -0.3 + d, None),
+                    &pose,
+                    (0.1, off),
+                ));
+            }
+        }
+    }
+    review_report(&rows);
+}
+
+/// Claim 4: a cone whose face reaches its apex (a tip vertex), cut by
+/// the face moved within ε of it.
+#[test]
+fn review_face_reaching_the_apex() {
+    let mut rows = Vec::new();
+    for (pname, pose) in review_poses().into_iter().skip(1) {
+        for w in [0.1, 0.3, 0.02] {
+            for off in [0.5, -0.5] {
+                rows.extend(review_cone_family(
+                    &format!("{pname}, tipped cone, w {w}, off {off}"),
+                    (-0.3, -0.3, None),
+                    &pose,
+                    (w, off),
+                ));
+            }
+        }
+    }
+    review_report(&rows);
+}
+
+/// Claim 4: two faces on one cone carrier, a groove between them: the
+/// near one from `d` past the apex (or the apex itself), the far one
+/// over `y ∈ [0.6, 1]`.
+#[test]
+fn review_two_faces_on_one_cone_carrier() {
+    let eps = Tol::witness().eps();
+    let d = if eps >= 1e-7 {
+        1e-3
+    } else if eps <= 1e-11 {
+        1e-2
+    } else {
+        3e-5
+    };
+    let mut rows = Vec::new();
+    for (pname, pose) in review_poses().into_iter().skip(1) {
+        for (near, y0) in [("near rim", -0.3 + d), ("tip", -0.3), ("far only", 0.25)] {
+            for off in [0.5, -0.5] {
+                rows.extend(review_cone_family(
+                    &format!("{pname}, grooved, {near} {y0:e}, w 0.1, off {off}"),
+                    (-0.3, y0, Some((0.45, 0.6, 0.42))),
+                    &pose,
+                    (0.1, off),
+                ));
+            }
+        }
+    }
+    review_report(&rows);
+}
