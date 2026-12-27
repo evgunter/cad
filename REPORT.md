@@ -118,7 +118,15 @@ and 16 can only lose a proof as far as was seen.
 
 ## 6. Seen on main too
 
-- Five rows of topo's fast unit set fail at this head and at the merge base.
+- Of topo's fast sets five unit rows and seven of `tests/all.rs` fail at this
+  head, and the same twelve fail at the merge base (7f582c3cf49). 6788 and 1450
+  pass. Three long rows were stopped before they ended (two of `tongue_rows`,
+  which pass at the merge base after 678 s, and one of
+  `the_fin_crown_winds_as_a_solid`).
 - `drawn_round_parts_answer_as_their_lines_count` fails with
   `CAD_FUZZ_SEED=0x4201d005399c27fd` with the boxes off as well: the reach that
   an undercut names is not borne out by the row's own lines.
+
+The rows of `a_body_releases_along_a_pull.rs` pass at the default, 1e-6 and
+1.37e-12, thirty each, and the six of `faces_have_a_least_draft.rs` at the default.
+Not run: the rest of sweep's fast set, and any other crate's.
