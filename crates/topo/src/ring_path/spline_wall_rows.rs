@@ -490,10 +490,10 @@ const RIM_PATCH: ((f64, f64), f64) = ((-0.5, 0.9), 0.6);
 /// them, or is open.
 #[test]
 fn a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall() {
-    use geom_core::Interval;
+    use geom_core::{Interval, Real as _};
     let chart = round_wall();
     let surface = geom::Surface::Nurbs(Arc::new(chart.clone()));
-    let boxed = geom::Surface::Nurbs(Arc::new(chart.fixture_at(Interval::from)));
+    let boxed = geom::Surface::Nurbs(Arc::new(chart.fixture_at(Interval::from_f64)));
     let (wall, wall_boxed) = (Carrier::of(&surface).unwrap(), Carrier::of(&boxed).unwrap());
     let band = band();
     let eps = band.zero();
@@ -513,7 +513,7 @@ fn a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall() {
         for b in &points[i + 1..] {
             let clear = a.0.z > 0.0 && b.0.z > 0.0;
             let paths = wall.paths((a.0, b.0), band).unwrap();
-            let lifted = |p: Point3<f64>| p.map(Interval::from);
+            let lifted = |p: Point3<f64>| p.map(Interval::from_f64);
             let paths_boxed = wall_boxed
                 .paths((lifted(a.0), lifted(b.0)), band)
                 .unwrap_or_default();

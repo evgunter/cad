@@ -2,12 +2,12 @@
 id: a-ring-beside-a-spline-seam-on-a-round-wall-is-not-homed
 kind: issue
 title: A block's notch that a spline seam crosses on a round wall refuses RingIslandUnread: a ring's readings take no spline edge described on its own wall
-status: dispatched
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
 priority: P1
 cost: M
 refs: [a-split-spline-edges-image-stands-a-turn-from-its-pieces]
-branch: boxfinish/an-edge-of-a-wall-gives-its-arc
 ---
 
 Found by LATHE and its review, and seen on main `6526a75adc` at 1e-9. The body
@@ -48,3 +48,11 @@ its own wall (`EdgeDescription::Chart`), so it gives none and the ring is unread
 The arc needs a spline certified on the face's surface. A chart edge on that
 surface is so certified. Whether its certificate gives the reader all that an
 intersection's does is not weighed.
+
+## What reads it
+
+The seam's own chart row, which certifies it on the wall
+(`CertifiedArc::of_side`, `crates/topo/src/ring_path.rs`). The reader asks of an
+arc only that it lies on the face's surface within the band, and the row says
+that of a seam as an intersection's certificate does of a section. All eight
+poses of the table build every operation in every order of the join.
