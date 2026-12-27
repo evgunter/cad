@@ -21,7 +21,9 @@
 
 use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
-use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
+use geom_core::k_stats::{
+    self, AttemptEnd, Ended, Unanswered, Wanting, decide, rests_on_the_last, search_step,
+};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
@@ -117,7 +119,7 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
         // it is written yet.
         // A point's distance from a spheroid is a quartic's root, and
         // neither it nor the reach is written yet.
-        geom::Surface::Cone { .. }
+        geom::Surface::Cone(_)
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
@@ -164,7 +166,7 @@ pub fn distance<T: Real>(
             let n = frame.axis_unit().get();
             read(n, (q - frame.origin()).dot(n))
         }
-        geom::Surface::Cone { .. }
+        geom::Surface::Cone(_)
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
@@ -302,7 +304,7 @@ pub const fn uncertified_fault(diag: Option<geom_core::Indeterminate>) -> MeetFa
 
 /// **Whether every point of `carrier` over `run` is decided on
 /// `surface`**: within the band's zero of it. `false` on a surface with no
-/// distance here ([`foot`]). Both of the run's ends are read, so `run.root`
+/// distance here ([`reads`]). Both of the run's ends are read, so `run.root`
 /// need not be held on the surface.
 pub fn run_on<T: Decide>(
     surface: &geom::Surface<T>,
@@ -334,7 +336,7 @@ pub enum RunReading {
     /// band's gap (with its diagnosis), or its certificate ran out though
     /// every point read was within the band's zero (`None`).
     Uncertified(Option<geom_core::Indeterminate>),
-    /// The surface has no distance here ([`foot`]): no run is read, and an
+    /// The surface has no distance here ([`reads`]): no run is read, and an
     /// end rule reads its chords alone.
     Unread,
 }
@@ -369,10 +371,13 @@ pub(super) enum Root {
     Read,
 }
 
-/// Whether a point's distance from `surface` is read here ([`foot`]): on
-/// every surface of one reach, and on a cone.
-fn reads<T: Real>(surface: &geom::Surface<T>) -> bool {
-    reach(surface).is_some() || surface.kind() == geom::SurfaceKind::Cone
+/// Whether a point's distance from `surface` along `carrier` is read here
+/// ([`height`]): on every surface of one reach, on a cone, and along a line
+/// on a spheroid, whose reach no run of another carrier has yet.
+fn reads<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T>) -> bool {
+    use geom::SurfaceKind::{Cone, Spheroid};
+    let kind = surface.kind();
+    reach(surface).is_some() || kind == Cone || kind == Spheroid && carrier.as_line().is_some()
 }
 
 /// A run read at its ends ([`ends_then`]) and then between them
@@ -386,7 +391,7 @@ fn reading<T: Decide>(
     most: usize,
     band: Band,
 ) -> RunReading {
-    if !reads(surface) {
+    if !reads(surface, carrier) {
         return RunReading::Unread;
     }
     let line = ConvexLine::of(surface, carrier);
@@ -448,6 +453,7 @@ enum ConvexLine<T: Real> {
         radius: T,
     },
     Cone(ConeLine<T>),
+    Spheroid(SpheroidLine<T>),
 }
 
 impl<T: Decide> ConvexLine<T> {
@@ -469,12 +475,15 @@ impl<T: Decide> ConvexLine<T> {
                 center: frame.origin(),
                 radius: radius.get(),
             }),
-            geom::Surface::Cone { frame, slope, .. } => {
+            geom::Surface::Cone(cone) => {
                 let axis = geom::Line {
-                    origin: frame.origin(),
-                    dir: frame.axis_unit(),
+                    origin: cone.apex(),
+                    dir: cone.axis_unit(),
                 };
-                Some(Self::Cone(ConeLine::new(line, axis, slope)))
+                Some(Self::Cone(ConeLine::new(line, axis, cone.slope())))
+            }
+            geom::Surface::Spheroid { frame, radii } => {
+                Some(Self::Spheroid(SpheroidLine { line, frame, radii }))
             }
             _ => None,
         }
@@ -531,6 +540,73 @@ impl<T: Decide> ConvexLine<T> {
                 .read(open, band)
             }
             Self::Cone(cone) => cone.run((run, root), open, band),
+            Self::Spheroid(egg) => egg.run((run, root), open, band),
+        }
+    }
+}
+
+/// A line against a spheroid.
+#[derive(Clone, Copy)]
+struct SpheroidLine<T: Real> {
+    line: geom::Line<T>,
+    frame: geom::Frame<T>,
+    radii: geom::SpheroidRadii<T>,
+}
+
+impl<T: Decide> SpheroidLine<T> {
+    /// **The run on the spheroid**, which is convex: it lies behind each of
+    /// its tangent planes, so a point's signed distance is no less than its
+    /// height over any of them, and that is affine along the line. The run
+    /// stays where a plane, or the two at its ends, hold it no farther than
+    /// the zero under (`EndRunRead::Run`):
+    ///
+    /// - the plane beside its point nearest the line's vertex, whose image is
+    ///   nearest the centre ([`geom::ToSphere`]), the deepest to first order,
+    ///   or the pole's plane where that point is deep inside;
+    /// - the planes beside its root and its end, the higher of the two, each
+    ///   followed to the other. Which of them is the farther out is not asked,
+    ///   so each order is bounded apart: a root enclosed over a long stretch
+    ///   to one side of the vertex joins as the exact one does. A held root
+    ///   is on the surface wherever it is enclosed.
+    ///
+    /// The run leaves where the nearest point is off (`EndRunRead::At`).
+    fn run(
+        self,
+        (run, root): (Run<T>, Root),
+        open: Option<geom_core::Indeterminate>,
+        band: Band,
+    ) -> Between {
+        let Self { line, frame, radii } = self;
+        // The distance, the height over the plane beside it and its rate.
+        let beside = |t: T| {
+            let p = point(line, t);
+            let (dist, foot, normal) = geom::cover::beside_spheroid(frame, radii, p);
+            (dist, (p - foot).dot(normal), line.dir.get().dot(normal))
+        };
+        let zero = T::zero();
+        let falls = |rate: T, by: T| (rate * by).min(zero);
+        let (w, d) = geom::ToSphere::of(frame, radii).line(line);
+        let vertex = zero - w.dot(d) / d.norm_squared();
+        let (lo, hi) = run.ascending();
+        let nearest = vertex.max(lo).min(hi);
+        let (least, height, rate) = beside(nearest);
+        let at_nearest = height + falls(rate, lo - nearest).min(falls(rate, hi - nearest));
+        let (_, at_root, root_rate) = beside(run.root);
+        let (_, at_end, end_rate) = beside(run.end);
+        let at_root = if root == Root::Held { zero } else { at_root };
+        let higher = |to_end: T| {
+            (at_root + falls(root_rate, to_end)).max(at_end + falls(end_rate, zero - to_end))
+        };
+        let to_end = run.end - run.root;
+        let at_ends = higher(to_end.max(zero)).min(higher(to_end.min(zero)));
+        let holds = |bound| matches!(run_piece(bound, band), Ok(Sign::Zero | Sign::Positive));
+        if holds(at_nearest) || holds(at_ends) {
+            return as_the_ends(open);
+        }
+        match run_point(least, band) {
+            Ok(Sign::Positive | Sign::Negative) => Between::Leaves,
+            Ok(Sign::Zero) => Between::Undecided(open),
+            Err(diag) => Between::Undecided(open.or(Some(diag))),
         }
     }
 }
@@ -687,7 +763,7 @@ impl<T: Decide> ConeLine<T> {
     /// The point's elevation from the nearer nappe, the double cone's
     /// distance, as a run's ends are read ([`foot`]).
     fn dist(&self, t: T) -> T {
-        crate::cone_elevation(self.axis, self.slope, None, point(self.line, t))
+        crate::implicit::elevation_from_apex(self.axis, self.slope, None, point(self.line, t))
     }
 
     /// **The run on the cone.** From one nappe the elevation is convex
@@ -846,7 +922,7 @@ impl<T: Decide> ConeLine<T> {
 /// **The carrier's point at `t` read by its distance from the surface**:
 /// on within the band's zero, off past it, [`RunReading::EndInGap`] in
 /// its gap, and [`RunReading::Unread`] on a surface with no distance here
-/// ([`foot`]). A line's height over a plane is read off its stored terms, as
+/// ([`reads`]). A line's height over a plane is read off its stored terms, as
 /// its pose reads it ([`crate::within_band::line_height`]).
 pub(super) fn end_reading<T: Decide>(
     surface: &geom::Surface<T>,
@@ -854,7 +930,7 @@ pub(super) fn end_reading<T: Decide>(
     t: T,
     band: Band,
 ) -> RunReading {
-    if !reads(surface) {
+    if !reads(surface, carrier) {
         return RunReading::Unread;
     }
     let dist = match (surface, carrier) {
@@ -1246,15 +1322,24 @@ fn walk_pieces<T: Decide>(
     let mut budget = Budget::new(most);
     let mut level = vec![run];
     let mut widest_gap = None;
+    // The bounds in the gap on the last level read, which a run given up
+    // rests on.
+    let mut wanting = Wanting::default();
     loop {
         if level.is_empty() {
             return widest_gap.map_or(Between::Stays, |gap| Between::Undecided(Some(gap)));
         }
         if budget.left() < level.len() {
+            if wanting.undecided().is_some() {
+                wanting.rests_in_samples();
+            } else {
+                rests_on_the_last(EndRunRead::Run);
+            }
             return Between::Undecided(widest_gap);
         }
         let mut next = Vec::with_capacity(2 * level.len());
         let mut level_gap = None;
+        wanting = Wanting::default();
         let walk = bisect_within(level, &mut budget, |(a, b): (T, T)| {
             let mid = geom::mid_param(a, b);
             let Some((at, normal)) = dist(carrier.eval(mid)) else {
@@ -1268,11 +1353,18 @@ fn walk_pieces<T: Decide>(
             level_gap = level_gap.or(gap);
             let ell = geom_core::bisect::reach(speed, (a, b));
             let bound = run_piece_bound(rho, bend, (at, normal), carrier.deriv(mid), ell, band);
-            let settles = match gap {
-                None => run_piece_within(bound, band),
-                Some(_) => run_piece_within(bound * to_zero, band),
+            let most = match gap {
+                None => bound,
+                Some(_) => bound * to_zero,
             };
-            if !settles {
+            // The bound is an upper one: past the zero it says nothing of the
+            // piece, which is halved.
+            let settles = search_step(EndRunRead::Run, || {
+                let read = run_piece(most, band);
+                wanting.note_undecided(&read);
+                matches!(read, Ok(Sign::Zero)).then_some(())
+            });
+            if settles.is_none() {
                 next.extend([(a, mid), (mid, b)]);
             }
             Step::Settled
@@ -1422,8 +1514,15 @@ pub(super) fn between<T: Decide>(
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }
 
-/// [`foot`]'s distance and normal.
+/// [`foot`]'s distance and normal, and a spheroid's, whose distance is read
+/// from above by its distance to one of its points
+/// ([`geom::cover::beside_spheroid`]): a point read on is on, and one read
+/// off is, the two parting by a thirtieth beside the surface.
 fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
+    if let geom::Surface::Spheroid { frame, radii } = *surface {
+        let (dist, _, normal) = geom::cover::beside_spheroid(frame, radii, q);
+        return Some((dist, normal));
+    }
     foot(surface, q).map(|(dist, _, normal)| (dist, normal))
 }
 
@@ -1473,13 +1572,11 @@ fn cone_reach<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> Option<MedialDistance<T>> {
-    let frame = surface
-        .frame()
-        .filter(|_| surface.kind() == geom::SurfaceKind::Cone)?;
+    let cone = surface.cone()?;
     let speed = geom::carrier_speed::speed_sup_between(carrier, run.0, run.1);
-    let from_apex = carrier.eval(geom::mid_param(run.0, run.1)) - frame.origin();
-    let off_axis = from_apex.cross(frame.axis()).norm();
-    let up = from_apex.dot(frame.axis()).abs();
+    let from_apex = carrier.eval(geom::mid_param(run.0, run.1)) - cone.apex();
+    let off_axis = from_apex.cross(cone.axis()).norm();
+    let up = from_apex.dot(cone.axis()).abs();
     Some(MedialDistance::Bounded(
         off_axis.min(up) - geom_core::bisect::reach(speed, run) - band.escalate_width().at::<T>(),
     ))
@@ -2016,5 +2113,56 @@ mod end_window_rows {
             assert!(matches!(read(again), Err(DepartureRefusal::Cross(_))));
             assert!(read((0.0, 0.1)).is_ok(), "one at the start is stepped over");
         }
+    }
+}
+
+/// **A run's piece that is halved is no judged sample** ([`search_step`]),
+/// and a run given up on one in the band's gap is judged on it.
+#[cfg(all(test, feature = "probe"))]
+#[allow(clippy::unwrap_used)]
+mod step_rows {
+    use super::{Between, EndRunRead, MedialDistance, walk_pieces};
+    use geom_core::decision::Decision as _;
+    use geom_core::k_stats::{Probe, SampleOutcome, start_recording, take_samples};
+    use geom_core::{Band, Point3, Real as _, Sign, Vec3};
+
+    /// A run whose pieces reach as far from the surface as they are long, read
+    /// at `6`, `3`, `1.5` and `0.75` zeros. Red where the halved ones are
+    /// judged, where the last ones are not, or where the walk that one piece
+    /// ends leaves its reading set aside.
+    #[test]
+    fn a_runs_halvings_are_not_shown_and_a_run_given_up_is_judged() {
+        let zero = 1e-9;
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let p = Probe::from_f64;
+        let x = Vec3::new(p(1.0), p(0.0), p(0.0));
+        let line = geom::Curve3::line(
+            Point3::new(p(0.0), p(0.0), p(0.0)),
+            geom_core::UnitVec3::along(x),
+        );
+        let read = |zeros, most| {
+            start_recording();
+            let run = (p(0.0), p(zeros * zero));
+            let on = |_| Some((p(0.0), x));
+            let got = walk_pieces(on, MedialDistance::Unbounded, &line, run, most, band);
+            let outcomes: Vec<_> = take_samples()
+                .into_iter()
+                .filter(|s| EndRunRead::of(s.predicate) == Some(EndRunRead::Run))
+                .map(|s| s.outcome)
+                .collect();
+            (got, outcomes)
+        };
+        let (got, outcomes) = read(12.0, 64);
+        assert!(matches!(got, Between::Stays));
+        let halved = [SampleOutcome::NotShown; 7];
+        let settled = [SampleOutcome::Definite(Sign::Zero); 8];
+        assert_eq!(outcomes, [&halved[..], &settled[..]].concat());
+        let (got, outcomes) = read(12.0, 1);
+        assert!(matches!(got, Between::Undecided(None)));
+        assert_eq!(outcomes, [SampleOutcome::Indeterminate]);
+        // One piece at a hundred zeros, and nothing in the gap.
+        let (got, outcomes) = read(200.0, 1);
+        assert!(matches!(got, Between::Undecided(None)));
+        assert_eq!(outcomes, [SampleOutcome::Definite(Sign::Positive)]);
     }
 }

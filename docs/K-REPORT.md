@@ -1084,7 +1084,7 @@ ball from the oval's speed bound. The boundary reading's are
 | `point_in_arc_loop_spiric_end` | `ArcRows` field (`WALK_ROWS`): the distance to an end of the arc |
 | `point_in_arc_loop_spiric_clear` | `ArcRows` field (`WALK_ROWS`): a piece's ball's clearance from the point |
 | `point_in_arc_loop_spiric_on` | `ArcRows` field (`WALK_ROWS`): the distance to a point of the arc |
-| `point_in_arc_loop_spiric_leaf` | `ArcRows` field (`WALK_ROWS`): a piece's ball's radius, `Zero` ending the halving |
+| `point_in_arc_loop_spiric_leaf` | `ArcRows` field (`WALK_ROWS`): a piece's ball's radius, or a multiple of it, `Zero` or in band ending the halving |
 | `bool_contact_spiric_end` | `ArcRows` field (`contain`'s `ROWS`) |
 | `bool_contact_spiric_clear` | `ArcRows` field (`ROWS`) |
 | `bool_contact_spiric` | `ArcRows` field (`ROWS`): the distance to a point of the arc |
@@ -1114,7 +1114,7 @@ the ray's are the walk's own, bare literals:
 | `point_in_arc_loop_spline_end` | `ArcRows` field (`WALK_ROWS`): the distance to an end of the arc |
 | `point_in_arc_loop_spline_clear` | `ArcRows` field (`WALK_ROWS`): a piece's control ball's clearance from the point |
 | `point_in_arc_loop_spline_on` | `ArcRows` field (`WALK_ROWS`): the distance to a piece's start point |
-| `point_in_arc_loop_spline_leaf` | `ArcRows` field (`WALK_ROWS`): a piece's control ball's radius, `Zero` ending the halving |
+| `point_in_arc_loop_spline_leaf` | `ArcRows` field (`WALK_ROWS`): a piece's control ball's radius, or a multiple of it, `Zero` or in band ending the halving |
 | `bool_contact_spline_end` | `ArcRows` field (`contain`'s `ROWS`) |
 | `bool_contact_spline_clear` | `ArcRows` field (`ROWS`) |
 | `bool_contact_spline` | `ArcRows` field (`ROWS`): the distance to a piece's start point |
@@ -1151,7 +1151,7 @@ spline arc through piece by piece:
 | `bool_sphere_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
 | `bool_sphere_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
 | `bool_sphere_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
-| `bool_sphere_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
+| `bool_sphere_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius, or a multiple of it |
 
 They pool with nothing: the region is read by the point-in-solid door
 at points on a sphere, a population apart from the planar walk's and
@@ -1184,7 +1184,7 @@ for its boundary pre-pass:
 | `bool_torus_region_spiric_end` | `ArcRows` field (`SPIRIC`): the distance to either end of an oval arc |
 | `bool_torus_region_spiric_clear` | `ArcRows` field (`SPIRIC`): a piece's ball's clearance from the point |
 | `bool_torus_region_spiric_on` | `ArcRows` field (`SPIRIC`): the distance to a point of the arc |
-| `bool_torus_region_spiric_leaf` | `ArcRows` field (`SPIRIC`): a piece's ball's radius |
+| `bool_torus_region_spiric_leaf` | `ArcRows` field (`SPIRIC`): a piece's ball's radius, or a multiple of it |
 
 They pool with nothing: the region is read by the point doors at points
 on a torus.
@@ -1201,7 +1201,7 @@ other names:
 | `bool_torus_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
 | `bool_torus_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
 | `bool_torus_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
-| `bool_torus_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
+| `bool_torus_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius, or a multiple of it |
 
 **Roster addition (INSIDE): a cylinder face's spline edges.** Four
 names from `topo/src/ruled_region.rs`: an `ArcRows` value (`SPLINE`) its
@@ -1215,7 +1215,7 @@ other names:
 | `bool_ruled_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
 | `bool_ruled_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
 | `bool_ruled_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
-| `bool_ruled_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
+| `bool_ruled_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius, or a multiple of it |
 
 **Retired (TRIM-2 PR-1's addition): the trim piece's monotonicity.**
 `props_trim_piece_monotone` is off the roster. It metered a trim
@@ -4185,3 +4185,44 @@ bound itself, so it can be negative. No other margin moves.
 A count of outcomes under these names, or of k-lint's flags on them,
 splits at this date: the samples between ε and Kε leave `indeterminate`, and
 `OffTouch`'s leave `within`.
+
+## Census note (2026-12-27): two witnesses are gone, and the next era waits for the halving walks
+
+**No era is cut.** The nightly's sweep of 2026-12-27 was read against the
+last era's witnesses.
+
+- **Two witnesses are no longer recorded**: `volume_backstop` and
+  `props_quad_converged`.
+- **`pm_census_ee_span` is now `CensusRead::EdgesSpan`.** Its largest
+  zero-classified margin is 1.1102230246251565e-16 at each ε of the sweep
+  (run 52098371843, 16 samples). It was 5.32907e-15.
+- **The largest zero-classified margin of any name is 9.95e-10 at
+  ε = 1e-9**, 99% of the band.
+
+The floor (`BASELINE_FLOOR_MARGIN`) is cut from the empty gap between the
+zeros and the least definite margin. The walks that halve a piece until it
+settles now record a sample at every scale in that gap, so there is no gap
+to cut it from. The era waits on how those steps are recorded:
+`work/instr/refinement-walks-flag-rules-2-and-3-by-construction-in-the-gated-sweep.md`.
+
+## Census note (2026-12-27): a step of a search that settles nothing is recorded as `not_shown`
+
+**Roster: no name joins or leaves, and no era is cut.** Three walks halve a
+region or a piece until a reading settles it. A reading that settled nothing,
+on which the walk only went on, was sampled as `positive`, `negative`, `zero`
+or `indeterminate`. It is now `not_shown` (`k_stats::search_step`), which no
+rule of k-lint judges and which k-lint tallies by decision.
+
+| names | what stays judged |
+|---|---|
+| `LinePatchRead::Winding` | the sides of a boundary that was read whole |
+| `SplineFaceRead::{PastTheBand, PastTheEnd}`, in a line's walk of a patch | a region whose every coefficient is on one side; one that no coefficient is shown past the band in |
+| `EndRunRead::Run`, in the walk of a run's pieces | a piece whose bound settles it at the band's zero |
+| `CarrierRead::{PieceClear, PieceClearBy, Piece}`, in a carrier's walk | a piece cleared, and the one that the walk stops on |
+
+A walk that ends in a refusal leaves the first reading in the band's gap that
+it rests on judged, as `indeterminate`. Where the walk of a patch or of a run's
+pieces gives up with none in the gap, the last reading it set aside is judged as
+what it read. A margin that the symbolic tier decided stays `symbolic`. No margin moves, and none joins or
+leaves. A count of outcomes under these names, or of k-lint's flags on them,
+splits at this date.

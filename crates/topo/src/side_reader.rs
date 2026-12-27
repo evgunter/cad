@@ -420,7 +420,9 @@ type Aim<T> = (Point3<T>, Vec3<T>);
 /// charts; none of these needs to lie inside the
 /// face: the ray's start lies beyond every face whatever it aims at, so
 /// its count reads the side wherever it lands, and an aim off the face
-/// only steers it. A cylinder's or a sphere's aim lies on its surface by
+/// only steers it. A spheroid face aims as a sphere's does, a trimmed one
+/// at its image's aim carried back. A cylinder's, a sphere's or a
+/// spheroid's aim lies on its surface by
 /// construction, so its normal is the chart's, read without certifying
 /// the aim onto the surface; a torus's and a cone's are their face's
 /// reader's (below). A cylinder or cone face whose
@@ -496,7 +498,7 @@ fn aim_at<T: geom_brep::ScalarLanes>(
         }
         _ => return Ok(Err(Unread)),
     };
-    // A cylinder's or a sphere's aim lies on its surface by construction,
+    // A cylinder's, a sphere's or a spheroid's aim lies on its surface by construction,
     // where the chart's gradient is its unit normal: the aim only steers,
     // so nothing certifies it onto the surface. A torus's normal is read
     // where its chart reads it, and a cone's gradient is unit everywhere off its axis and undefined at

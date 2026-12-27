@@ -699,12 +699,6 @@ pub enum CertifyError {
     /// [`NurbsLane`]. The **NURBS × NURBS** rung: two spline charts,
     /// through the same lane.
     Unimplemented,
-    /// A described surface is of an analytic kind no edge is certified on
-    /// yet ([`crate::unbuilt_kind`]). The geometry is valid.
-    KindUnbuilt {
-        /// The surface's kind.
-        kind: geom::SurfaceKind,
-    },
     /// A two-surface description (`Intersection`, `TangentIntersection`,
     /// `OnPair`) names one surface twice — a locus on one surface is an
     /// image in its chart, never a pair's.
@@ -1234,12 +1228,6 @@ impl core::fmt::Display for CertifyError {
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
                  two spline charts"
             ),
-            Self::KindUnbuilt { kind } => write!(
-                f,
-                "the edge lies on a {} surface, on which no edge is certified yet; the \
-                 geometry is valid",
-                kind.word()
-            ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
                 "a two-surface description names surface {key} twice (a locus \
@@ -1632,7 +1620,6 @@ impl CertifyError {
             | Self::UnresolvedSurface { .. }
             | Self::PendingSurface { .. }
             | Self::Unimplemented
-            | Self::KindUnbuilt { .. }
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::FitStated
@@ -4750,17 +4737,6 @@ impl<T: Real> EdgeCurve<T> {
         self.reading = self.reading.as_ref().map(|view| view.fixture_at(&map));
     }
 
-    /// **This edge on `carrier` over `params`**, its description and
-    /// certificate kept and nothing certified again
-    /// (`topo::test_support::stretched_along`).
-    #[cfg(feature = "test-support")]
-    #[doc(hidden)]
-    pub fn restate_on(&mut self, carrier: Curve3<T>, params: (T, T)) {
-        self.stored = StatedCurve::new(carrier);
-        self.reading = None;
-        (self.param_start, self.param_end) = params;
-    }
-
     /// The certified carrier-parameter interval `(t₀, t₁)` —
     /// `he_plus`-forward, a certified cache of the vertex-derived
     /// bounds (module docs).
@@ -5399,7 +5375,7 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
 ///
 /// Public because the contact vocabulary's tangency verification runs
 /// the SAME schedule over a locus that is not an edge yet
-/// (`topo::boolean::contact_verify`): two samplers over one schedule
+/// (`topo::contact_verify`): two samplers over one schedule
 /// is the twin this export exists to prevent.
 pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
     schedule_param(t0, t1, i, CERT_SAMPLES)
@@ -6280,11 +6256,7 @@ fn resolve_spec<T: Decide>(
     // would meter poison. A plane × spline `Intersection`, fitted or
     // not, never reaches it: `plane_nurbs_pair` takes that pair first.
     let described = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
-        let s = surfaces(key).map_err(|miss| CertifyError::missed(key, miss))?;
-        match crate::edge_nurbs::unbuilt_kind(&s) {
-            Some(kind) => Err(CertifyError::KindUnbuilt { kind }),
-            None => Ok(s),
-        }
+        surfaces(key).map_err(|miss| CertifyError::missed(key, miss))
     };
     let resolve = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
         let s = described(key)?;
@@ -7340,9 +7312,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                                 sample: i,
                                 cause: escalation.diag(),
                             });
-                        }
-                        Err(FirstOrderEscalation::Kind(kind, _)) => {
-                            return Err(CertifyError::KindUnbuilt { kind });
                         }
                         Err(FirstOrderEscalation::NoTangentPlane(cause)) => {
                             return Err(CertifyError::Escalated {
@@ -13153,10 +13122,10 @@ mod tests {
     fn an_intersection_through_a_cone_apex_refuses_on_the_arm() {
         let half = std::f64::consts::FRAC_PI_6;
         let (keys, lookup) = table(vec![
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(half),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(half),
+            )),
             Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
             },

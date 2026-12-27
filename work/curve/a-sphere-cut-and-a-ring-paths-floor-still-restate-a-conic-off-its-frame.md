@@ -31,10 +31,9 @@ reading:
   reads the arc's extent along `u` off the unit circle
   `Circle::new(e.frame(), 1)`, which on an arc-held ellipse stands at
   the derived centre. `Conic::extent_along` answers it from the stored
-  point, but spelled in the arm it raises `scripts/gates/cover-kind-match.sh`'s
-  count for the file (6 → 7): the counter does not see today's
-  multi-line arm, which reads the same region. Moved, it goes through
-  a cover read or a marked reader, as that gate's rule says; the
+  point, but spelled in the arm it is still a region read off the
+  carrier's kind. Moved, it goes through a cover read, as
+  `[one-way.places]` says; the
   circle arm's `arc_along` is a hand-argued interval selection (DL5)
   that `extent_along` does not restate.
 - **`rim_trim_circles`** (`crates/sweep/src/blend/junction.rs`)

@@ -507,7 +507,7 @@ fn chart_mints<T: Real>(chart: DescribedChart<'_, T>) -> bool {
         // sphere and torus charts certify their closed-form classes
         // (rim/ruling; polar/meridian; parallel/meridian) and mint
         // stored caches wherever the pass runs.
-        Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
+        Surface::Cone(_) | Surface::Sphere { .. } | Surface::Torus { .. } => true,
         // A spheroid's and a spindle sheet's charts take the pass, whose
         // mint refuses each typed until its classes are written.
         Surface::Spheroid { .. } | Surface::Spindle { .. } => true,
@@ -667,9 +667,6 @@ impl<'s, T: Real> SeamSide<'s, T> {
 pub(crate) enum SeamUnread {
     /// The arm gate or the wedge's own reading escalated.
     Lever(geom_brep::LeverEscalation),
-    /// An analytic face of a kind whose curvature is not read
-    /// ([`geom_brep::SeamEscalation::Kind`]).
-    Kind(geom::SurfaceKind, geom_core::Indeterminate),
     /// A spline face's chart has no one normal at the point.
     Crease(geom_brep::CreaseReading),
     /// A smooth reading at a point a fit placed
@@ -698,7 +695,6 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
     )
     .map_err(|refusal| match refusal {
         geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
-        geom_brep::SeamEscalation::Kind(kind, diag) => SeamUnread::Kind(kind, diag),
         geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
         geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
         geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
@@ -2166,7 +2162,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
     }
@@ -2185,7 +2181,7 @@ pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
         | Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Nurbs(_)
         | Surface::Approx(_) => polar_arm(surface),
     }

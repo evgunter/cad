@@ -808,20 +808,20 @@ fn a_void_read_off_its_volume_is_refined_past_round_zero() {
     );
     let solid = body.solids().next().expect("one solid").0;
     let cavity = strip_loft(s, 1.0e-4 * s, false).expect("the strip lofts");
-    let evidence = topo::boolean::VoidEvidence {
+    let evidence = topo::VoidEvidence {
         shells: cavity
             .shells()
             .map(|(k, _)| {
                 (
                     k,
-                    topo::boolean::VoidContainment::Carried {
+                    topo::VoidContainment::Carried {
                         sign: geom_core::Sign::Positive,
                     },
                 )
             })
             .collect(),
     };
-    topo::boolean::insert_void(&mut body, solid, cavity, &evidence)
+    topo::insert_void(&mut body, solid, cavity, &evidence)
         .expect("the strip is strictly inside the brick");
     let finished = topo::test_support::finished("the hollowed brick", body, tol);
     let roles = topo::classify_shells(&finished, tol)

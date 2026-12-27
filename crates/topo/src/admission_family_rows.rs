@@ -100,10 +100,8 @@ fn carrier(kind: Kind, centre: Point3<f64>, b: Vec3<f64>, l1: f64) -> Surface<f6
         Kind::Cone => {
             // The axis leans off `b` by the half-angle.
             let axis = (across + b * 2.0).normalize();
-            Surface::Cone {
-                frame: geom::Frame::new(centre, axis, axis.orthonormal_basis().0),
-                slope: geom::ConeSlope::fixture(0.5),
-            }
+            let frame = geom::Frame::new(centre, axis, axis.orthonormal_basis().0);
+            Surface::Cone(geom::Cone::at_apex(frame, geom::ConeSlope::fixture(0.5)))
         }
         Kind::Torus => Surface::Torus {
             frame,

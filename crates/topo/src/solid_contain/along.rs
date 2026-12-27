@@ -14,7 +14,7 @@
 //! climb's sign, and off it, just where it is past the stretch's far end.
 //! What bounds the stretch:
 //! - a plane is crossed once, so nothing does;
-//! - a wall (round or elliptic), a sphere and a cone are crossed twice, and the residual keeps
+//! - a wall (round or elliptic), a sphere, a spheroid and a cone are crossed twice, and the residual keeps
 //!   one sign between the two, so the place half way does. A pair closer
 //!   than the band reads apart is a tangent ray, and offers no crossing;
 //! - a torus's are the turns the count was read at
@@ -415,7 +415,7 @@ mod rows {
                     Radius::fixture(pose.size.1, tol),
                 ),
             },
-            "cone" => Surface::Cone { frame, slope },
+            "cone" => Surface::Cone(geom::Cone::at_apex(frame, slope)),
             _ => Surface::Torus {
                 frame,
                 ring: RingTorus::fixture(pose.size.1, pose.size.0, tol),
@@ -727,8 +727,10 @@ mod rows {
             body.set_face_surface_unvouched_for_tests(round, FaceSurface::New { surface, sense })
                 .unwrap();
             let ball = super::super::FaceGeo::Sphere {
-                center: centre,
-                radius,
+                globe: super::super::Globe::Sphere {
+                    center: centre,
+                    radius,
+                },
                 representative: round,
                 sense,
             };
