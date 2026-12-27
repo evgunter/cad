@@ -741,6 +741,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::ConeApexSpread
             | R::ConeDepth
             | R::ConeGraze
+            | R::SpheroidGraze
             | R::SecondHarmonic
             | R::Noise
             | R::Coaxial
@@ -1351,8 +1352,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
-            | R::SplineLeaf => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Parallel | R::Corner | R::OnBoundary => return None,
+            | R::SplineLeaf
+            | R::ImageClear => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            // `Beside` is off the log: no refusal carries it.
+            R::Parallel | R::Corner | R::OnBoundary | R::Beside => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -6171,14 +6174,6 @@ pub enum BooleanError {
         /// The cap of the kernel's that ran out, where one did.
         spent: Option<geom_core::work::RanOut>,
     },
-    /// A seam of the result has a face of a kind whose curvature is not
-    /// read ([`geom_brep::MustCarryRung::Kind`]), so whether its faces
-    /// cross or meet smoothly is not either. The geometry may be valid; a
-    /// limit of the kernel.
-    SeamKindUnbuilt {
-        /// The face's kind.
-        kind: geom::SurfaceKind,
-    },
     /// One distributed component carries section faces of both sides
     /// (kernel bug, loudly).
     ///
@@ -6684,8 +6679,6 @@ pub enum BooleanErrorKind {
     MixedSeam,
     /// [`BooleanError::SeamUnspanned`].
     SeamUnspanned,
-    /// [`BooleanError::SeamKindUnbuilt`].
-    SeamKindUnbuilt,
     /// [`BooleanError::TornComponent`].
     TornComponent,
     /// [`BooleanError::ShellWitnessExhausted`].
@@ -6963,7 +6956,6 @@ impl BooleanError {
             Self::EdgeUndescribed { .. } => BooleanErrorKind::EdgeUndescribed,
             Self::MixedSeam { .. } => BooleanErrorKind::MixedSeam,
             Self::SeamUnspanned { .. } => BooleanErrorKind::SeamUnspanned,
-            Self::SeamKindUnbuilt { .. } => BooleanErrorKind::SeamKindUnbuilt,
             Self::TornComponent { .. } => BooleanErrorKind::TornComponent,
             Self::ShellWitnessExhausted { .. } => BooleanErrorKind::ShellWitnessExhausted,
             Self::CoincidentShell { .. } => BooleanErrorKind::CoincidentShell,
@@ -7130,8 +7122,7 @@ impl BooleanError {
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
             | Self::SolidsOverlap { unread: None, .. }
-            | Self::ToolSeatUnread { .. }
-            | Self::SeamKindUnbuilt { .. } => Ok(Refusal::Limit),
+            | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
             Self::SeamUnspanned { spent, .. } => Ok(geom_brep::recourse::span_standing(*spent)),
             Self::Band(_)
             | Self::NonManifoldResult { .. }
@@ -8342,13 +8333,6 @@ impl BooleanError {
                 "a seam of the result reads smooth at its witness but a corner at every \
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
-            ),
-            Self::SeamKindUnbuilt { kind } => write!(
-                f,
-                "how the faces at a seam of the result meet is not read yet: one of them is on a \
-                 {}, whose curvature the kernel does not read. {}",
-                kind.word(),
-                geom_core::NOT_YET_ENDING
             ),
             Self::SeamUnspanned { diag, spent } => write!(
                 f,
@@ -14178,9 +14162,6 @@ mod tests {
                 edge: EdgeKey::default(),
                 stations: Some(geom_brep::MixedStations::Contrary { crossing: true }),
             },
-            BooleanError::SeamKindUnbuilt {
-                kind: geom::SurfaceKind::Spheroid,
-            },
             BooleanError::SeamUnspanned {
                 diag: Indeterminate {
                     margin: geom_core::MarginDiag::value(-0.5),
@@ -14354,7 +14335,6 @@ mod tests {
                 BooleanErrorKind::EdgeUndescribed => "EdgeUndescribed",
                 BooleanErrorKind::MixedSeam => "MixedSeam",
                 BooleanErrorKind::SeamUnspanned => "SeamUnspanned",
-                BooleanErrorKind::SeamKindUnbuilt => "SeamKindUnbuilt",
                 BooleanErrorKind::TornComponent => "TornComponent",
                 BooleanErrorKind::ShellWitnessExhausted => "ShellWitnessExhausted",
                 BooleanErrorKind::CoincidentShell => "CoincidentShell",

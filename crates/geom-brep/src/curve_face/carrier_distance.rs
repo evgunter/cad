@@ -304,7 +304,7 @@ pub const fn uncertified_fault(diag: Option<geom_core::Indeterminate>) -> MeetFa
 
 /// **Whether every point of `carrier` over `run` is decided on
 /// `surface`**: within the band's zero of it. `false` on a surface with no
-/// distance here ([`foot`]). Both of the run's ends are read, so `run.root`
+/// distance here ([`reads`]). Both of the run's ends are read, so `run.root`
 /// need not be held on the surface.
 pub fn run_on<T: Decide>(
     surface: &geom::Surface<T>,
@@ -336,7 +336,7 @@ pub enum RunReading {
     /// band's gap (with its diagnosis), or its certificate ran out though
     /// every point read was within the band's zero (`None`).
     Uncertified(Option<geom_core::Indeterminate>),
-    /// The surface has no distance here ([`foot`]): no run is read, and an
+    /// The surface has no distance here ([`reads`]): no run is read, and an
     /// end rule reads its chords alone.
     Unread,
 }
@@ -371,10 +371,13 @@ pub(super) enum Root {
     Read,
 }
 
-/// Whether a point's distance from `surface` is read here ([`foot`]): on
-/// every surface of one reach, and on a cone.
-fn reads<T: Real>(surface: &geom::Surface<T>) -> bool {
-    reach(surface).is_some() || surface.kind() == geom::SurfaceKind::Cone
+/// Whether a point's distance from `surface` along `carrier` is read here
+/// ([`height`]): on every surface of one reach, on a cone, and along a line
+/// on a spheroid, whose reach no run of another carrier has yet.
+fn reads<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T>) -> bool {
+    use geom::SurfaceKind::{Cone, Spheroid};
+    let kind = surface.kind();
+    reach(surface).is_some() || kind == Cone || kind == Spheroid && carrier.as_line().is_some()
 }
 
 /// A run read at its ends ([`ends_then`]) and then between them
@@ -388,7 +391,7 @@ fn reading<T: Decide>(
     most: usize,
     band: Band,
 ) -> RunReading {
-    if !reads(surface) {
+    if !reads(surface, carrier) {
         return RunReading::Unread;
     }
     let line = ConvexLine::of(surface, carrier);
@@ -450,6 +453,7 @@ enum ConvexLine<T: Real> {
         radius: T,
     },
     Cone(ConeLine<T>),
+    Spheroid(SpheroidLine<T>),
 }
 
 impl<T: Decide> ConvexLine<T> {
@@ -477,6 +481,9 @@ impl<T: Decide> ConvexLine<T> {
                     dir: cone.axis_unit(),
                 };
                 Some(Self::Cone(ConeLine::new(line, axis, cone.slope())))
+            }
+            geom::Surface::Spheroid { frame, radii } => {
+                Some(Self::Spheroid(SpheroidLine { line, frame, radii }))
             }
             _ => None,
         }
@@ -533,6 +540,73 @@ impl<T: Decide> ConvexLine<T> {
                 .read(open, band)
             }
             Self::Cone(cone) => cone.run((run, root), open, band),
+            Self::Spheroid(egg) => egg.run((run, root), open, band),
+        }
+    }
+}
+
+/// A line against a spheroid.
+#[derive(Clone, Copy)]
+struct SpheroidLine<T: Real> {
+    line: geom::Line<T>,
+    frame: geom::Frame<T>,
+    radii: geom::SpheroidRadii<T>,
+}
+
+impl<T: Decide> SpheroidLine<T> {
+    /// **The run on the spheroid**, which is convex: it lies behind each of
+    /// its tangent planes, so a point's signed distance is no less than its
+    /// height over any of them, and that is affine along the line. The run
+    /// stays where a plane, or the two at its ends, hold it no farther than
+    /// the zero under (`EndRunRead::Run`):
+    ///
+    /// - the plane beside its point nearest the line's vertex, whose image is
+    ///   nearest the centre ([`geom::ToSphere`]), the deepest to first order,
+    ///   or the pole's plane where that point is deep inside;
+    /// - the planes beside its root and its end, the higher of the two, each
+    ///   followed to the other. Which of them is the farther out is not asked,
+    ///   so each order is bounded apart: a root enclosed over a long stretch
+    ///   to one side of the vertex joins as the exact one does. A held root
+    ///   is on the surface wherever it is enclosed.
+    ///
+    /// The run leaves where the nearest point is off (`EndRunRead::At`).
+    fn run(
+        self,
+        (run, root): (Run<T>, Root),
+        open: Option<geom_core::Indeterminate>,
+        band: Band,
+    ) -> Between {
+        let Self { line, frame, radii } = self;
+        // The distance, the height over the plane beside it and its rate.
+        let beside = |t: T| {
+            let p = point(line, t);
+            let (dist, foot, normal) = geom::cover::beside_spheroid(frame, radii, p);
+            (dist, (p - foot).dot(normal), line.dir.get().dot(normal))
+        };
+        let zero = T::zero();
+        let falls = |rate: T, by: T| (rate * by).min(zero);
+        let (w, d) = geom::ToSphere::of(frame, radii).line(line);
+        let vertex = zero - w.dot(d) / d.norm_squared();
+        let (lo, hi) = run.ascending();
+        let nearest = vertex.max(lo).min(hi);
+        let (least, height, rate) = beside(nearest);
+        let at_nearest = height + falls(rate, lo - nearest).min(falls(rate, hi - nearest));
+        let (_, at_root, root_rate) = beside(run.root);
+        let (_, at_end, end_rate) = beside(run.end);
+        let at_root = if root == Root::Held { zero } else { at_root };
+        let higher = |to_end: T| {
+            (at_root + falls(root_rate, to_end)).max(at_end + falls(end_rate, zero - to_end))
+        };
+        let to_end = run.end - run.root;
+        let at_ends = higher(to_end.max(zero)).min(higher(to_end.min(zero)));
+        let holds = |bound| matches!(run_piece(bound, band), Ok(Sign::Zero | Sign::Positive));
+        if holds(at_nearest) || holds(at_ends) {
+            return as_the_ends(open);
+        }
+        match run_point(least, band) {
+            Ok(Sign::Positive | Sign::Negative) => Between::Leaves,
+            Ok(Sign::Zero) => Between::Undecided(open),
+            Err(diag) => Between::Undecided(open.or(Some(diag))),
         }
     }
 }
@@ -848,7 +922,7 @@ impl<T: Decide> ConeLine<T> {
 /// **The carrier's point at `t` read by its distance from the surface**:
 /// on within the band's zero, off past it, [`RunReading::EndInGap`] in
 /// its gap, and [`RunReading::Unread`] on a surface with no distance here
-/// ([`foot`]). A line's height over a plane is read off its stored terms, as
+/// ([`reads`]). A line's height over a plane is read off its stored terms, as
 /// its pose reads it ([`crate::within_band::line_height`]).
 pub(super) fn end_reading<T: Decide>(
     surface: &geom::Surface<T>,
@@ -856,7 +930,7 @@ pub(super) fn end_reading<T: Decide>(
     t: T,
     band: Band,
 ) -> RunReading {
-    if !reads(surface) {
+    if !reads(surface, carrier) {
         return RunReading::Unread;
     }
     let dist = match (surface, carrier) {
@@ -1440,8 +1514,15 @@ pub(super) fn between<T: Decide>(
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }
 
-/// [`foot`]'s distance and normal.
+/// [`foot`]'s distance and normal, and a spheroid's, whose distance is read
+/// from above by its distance to one of its points
+/// ([`geom::cover::beside_spheroid`]): a point read on is on, and one read
+/// off is, the two parting by a thirtieth beside the surface.
 fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
+    if let geom::Surface::Spheroid { frame, radii } = *surface {
+        let (dist, _, normal) = geom::cover::beside_spheroid(frame, radii, q);
+        return Some((dist, normal));
+    }
     foot(surface, q).map(|(dist, _, normal)| (dist, normal))
 }
 

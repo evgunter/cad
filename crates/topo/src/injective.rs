@@ -2178,10 +2178,6 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
     matches!(piece.boundary.edges.as_slice(), [e] if closed(e))
 }
 
-/// The carrier phrase of a spheroid face, which neither this engine nor
-/// the clearance's reads.
-pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading takes yet";
-
 /// **The analytic carrier's own injectivity**: every analytic carrier
 /// the engine admits is one-to-one on its chart's fundamental domain,
 /// and a face is a region of it — the premise is that the face's
@@ -2205,23 +2201,19 @@ pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading take
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm. A spheroid or an elliptic cylinder, whose
-/// readings are not built.
+/// to the monotone arm. An elliptic cylinder, whose readings are not
+/// built.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
         Surface::EllipticCylinder { .. } => Err(EngineRefusal::Unsupported {
             carrier: "an elliptic cylinder face, which no reading takes yet",
-            face,
-            side: Which::First,
-        }),
-        Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
-            carrier: SPHEROID_UNREAD,
             face,
             side: Which::First,
         }),
@@ -5403,7 +5395,7 @@ impl Params {
 impl Along {
     /// The edges `edges` of `b`, along a coordinate line of `surface`'s
     /// chart (a plane's affine one included). On an analytic carrier that
-    /// line's image is a line or a circle, so an edge on it whose carrier
+    /// line's image is a line or a circle, or a spheroid's meridian ellipse, so an edge on it whose carrier
     /// is a line or a circle has that line or circle as its own.
     ///
     /// **This reads the carrier's kind, not which line or circle it is.**
@@ -5423,6 +5415,7 @@ impl Along {
                 | Surface::Cylinder { .. }
                 | Surface::Cone(_)
                 | Surface::Sphere { .. }
+                | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }
         );
@@ -6933,9 +6926,10 @@ fn present<'a: 'h, 'h>(
         Surface::Cylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
-        // [`crate::clearance`]'s `window_of` refuses a spheroid and an
-        // elliptic cylinder, so neither is presented.
-        | Surface::EllipticCylinder { .. } | Surface::Spheroid { .. }
+        | Surface::Spheroid { .. }
+        // [`crate::clearance`]'s `window_of` refuses an elliptic cylinder,
+        // so none is presented.
+        | Surface::EllipticCylinder { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
@@ -7156,7 +7150,9 @@ pub(crate) fn sphere_pole_slivers(
     (u, v): ChartRect,
     outside: impl FnOnce((f64, f64)) -> bool,
 ) -> Option<Vec<ChartRect>> {
-    if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
+    if !matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
+        || !(u.0 <= u.1 && v.0 <= v.1)
+    {
         return None;
     }
     let (s, n) = (pole_latitude(false), pole_latitude(true));
@@ -29875,9 +29871,8 @@ mod iso_circle_rows {
     /// share a chart's topology: one period, a pole at each end of the
     /// latitude, one canonical sheet between them. They part where the
     /// stretch shows: a spheroid's meridian is an ellipse, so only its
-    /// parallels trace a circle, and no kind-wide reading makes a
-    /// spheroid face injective yet. Red if a reader's wildcard answers
-    /// for the kind.
+    /// parallels trace a circle. Red if a reader's wildcard answers for the
+    /// kind.
     #[test]
     fn a_spheroid_shares_a_spheres_poles_and_period_and_not_its_meridians() {
         let p = |x: f64| Interval::from_bounds(x, x);
@@ -29929,10 +29924,7 @@ mod iso_circle_rows {
                     "the parallel {v} at {u}: {traced:?} is not the chart's {chart:?}"
                 );
             }
-            assert!(matches!(
-                super::by_kind(crate::FaceKey::default(), &spheroid),
-                Err(super::EngineRefusal::Unsupported { .. })
-            ));
+            assert_eq!(super::by_kind(crate::FaceKey::default(), &spheroid), Ok(()));
             // A vertex at either pole, half its polar radius along the
             // axis, meets that end of the latitude, and one at the
             // equatorial radius along it meets none.
