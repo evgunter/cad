@@ -414,8 +414,8 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
 
     /// [`Self::meet`] by the carriers' reading alone, for the rows that say what the
     /// spans' adds to it.
-    #[cfg(test)]
-    pub(super) fn meet_by_carriers(&self, band: Band) -> Result<Meetings<T>, MeetRefusal<T>>
+    #[doc(hidden)]
+    pub fn meet_by_carriers(&self, band: Band) -> Result<Meetings<T>, MeetRefusal<T>>
     where
         T: StoresFoot,
     {
@@ -424,6 +424,23 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             |arm, spans| super::closed(arm, spans, Coplanarity::Given, vertices, band),
             band,
         )
+    }
+
+    #[doc(hidden)]
+    pub fn d2_spans(&self, band: Band) -> Result<[Span<'_, T>; 2], MeetFault> {
+        let [a, b] = &self.spans;
+        Ok([a.span(band)?, b.span(band)?])
+    }
+
+    /// A probe's: whether the spans are read apart, whatever the carriers said.
+    #[doc(hidden)]
+    pub fn d2_parted(&self, band: Band) -> Option<bool>
+    where
+        T: StoresFoot,
+    {
+        let [a, b] = self.d2_spans(band).ok()?;
+        let up = Some(Vec3::unit_z());
+        Some(parted_past_ends(&a, &b, &self.vertices, up, PARTED_VISITS, band))
     }
 
     /// The answer that `read` has for the two spans, as their holder has it.
@@ -482,13 +499,17 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             _ => false,
         };
         let open = read.look().as_ref().is_err_and(|refusal| {
-            !matches!(refusal.fault.kind(), MeetKind::Fault { .. })
-                && refusal.beside.is_empty()
-                && !refusal.meets(|m| !at_vertex(m))
+            (crate::d2_mut(12) || !matches!(refusal.fault.kind(), MeetKind::Fault { .. }))
+                && (crate::d2_mut(11) || refusal.beside.is_empty())
+                && (crate::d2_mut(10) || !refusal.meets(|m| !at_vertex(m)))
         });
         let parted = || {
             let up = Some(Vec3::unit_z());
-            parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
+            if crate::d2_mut(13) {
+                return super::apart_past_ends(a, b, &self.vertices, up, band);
+            }
+            let visits = if crate::d2_mut(14) { 64 } else if crate::d2_mut(25) { 16 } else if crate::d2_mut(26) { PARTED_VISITS / 2 } else { PARTED_VISITS };
+            parted_past_ends(a, b, &self.vertices, up, visits, band)
         };
         if !(open && first_road(true, || Ok(parted()))) {
             return read.splice();

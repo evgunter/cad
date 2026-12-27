@@ -125,7 +125,7 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
     };
     match ends {
         [] => stand_apart(a, b, plane, PAIR_VISITS, band),
-        ends if parted_by_lines((a, b), ends, plane, PAIR_VISITS, OwnEnds::Certified, band) => true,
+        ends if parted_by_lines((a, b), ends, plane, PAIR_VISITS, if crate::d2_mut(29) { OwnEnds::AsRead } else { OwnEnds::Certified }, band) => true,
         _ => {
             past_ends(a, b, shared(|pair| pair.0), plane, band)
                 && past_ends(b, a, shared(|pair| pair.1), plane, band)
@@ -164,9 +164,8 @@ pub(super) fn parted_past_ends<T: geom::StoresFoot>(
                     || point_clear(b, a.end(which).1, T::zero(), band)
             })
         };
-    own_ends_clear(a, b, |pair| pair.0)
-        && own_ends_clear(b, a, |pair| pair.1)
-        && parted_by_lines((a, b), ends, plane, visits, OwnEnds::AsRead, band)
+    (crate::d2_mut(8) || own_ends_clear(a, b, |pair| pair.0) && own_ends_clear(b, a, |pair| pair.1))
+        && parted_by_lines((a, b), ends, plane, visits, if crate::d2_mut(30) { OwnEnds::Certified } else { OwnEnds::AsRead }, band)
 }
 
 /// **Whether `a` and `b` stand past the escalation all along**, no end of
@@ -191,7 +190,7 @@ fn stand_apart<T: geom::StoresFoot>(
                 Ok(Ok(_))
             )
         }
-        Err(NotApart::NotShown) => false,
+        Err(NotApart::NotShown) => crate::d2_mut(18),
         // The points of `a` past the band of `b` leave none of `b`'s in it.
         Err(NotApart::Unread) => past_ends(a, b, [false; 2], plane, band),
     }
@@ -231,20 +230,35 @@ fn parted_by_lines<T: geom::StoresFoot>(
     match *ends {
         [(x, y)] => {
             let (d, over) = way_apart((a, x), (b, y), own_ends, band);
+            if crate::d2_mut(28) || crate::D2_MAIN.with(core::cell::Cell::get) {
+                // One share for the two, as at the first head and on main.
+                if runs_on(a, x, (d, over), band) && runs_on(b, y, (-d, over), band) { return true; }
+                let e = band.escalate_width().at::<T>();
+                let mut share = half;
+                loop {
+                    let ([na, fa], [nb, fb]) = (parts_at(a, x, share), parts_at(b, y, share));
+                    if runs_on(&na, x, (d, over), band) && runs_on(&nb, y, (-d, over), band) {
+                        return apart(&fa, b) && apart(&fb, &na);
+                    }
+                    let long = |span: &Span<'_, T>| halves(stretch(span, span.params()), e);
+                    if !(long(&na) && long(&nb)) { return false; }
+                    share = share * half;
+                }
+            }
             let Some((near_a, far_a)) = run_beside(a, x, (d, over), band) else {
                 return false;
             };
             let Some((_, far_b)) = run_beside(b, y, (-d, over), band) else {
                 return false;
             };
-            far_a.is_none_or(|far| apart(&far, b)) && far_b.is_none_or(|far| apart(&far, &near_a))
+            (crate::d2_mut(21) || far_a.is_none_or(|far| apart(&far, b))) && (crate::d2_mut(20) || far_b.is_none_or(|far| apart(&far, &near_a)))
         }
         [(x, y), (z, w)] if x != z && y != w => {
             let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));
             parted_by_lines((&at_x, &at_y), &[(x, y)], plane, visits, own_ends, band)
                 && parted_by_lines((&at_z, &at_w), &[(z, w)], plane, visits, own_ends, band)
-                && apart(&at_x, &at_w)
-                && apart(&at_z, &at_y)
+                && (crate::d2_mut(22) || apart(&at_x, &at_w))
+                && (crate::d2_mut(27) || apart(&at_z, &at_y))
         }
         // One span is closed at the end they share: a half of it has one.
         [(x, y), (z, w)] if x == z && y != w => {
@@ -305,7 +319,7 @@ fn way_apart<T: geom::StoresFoot>(
     let own = |span: &Span<'_, T>, end: SpanEnd| span.carrier().eval(span.end(end).0);
     let over = (own(a, on_a) - own(b, on_b)).dot(d);
     let over = match own_ends {
-        OwnEnds::Certified => over.max(band.zero_width().at::<T>() * T::from_f64(-2.0)),
+        OwnEnds::Certified => over.max(band.zero_width().at::<T>() * T::from_f64(if crate::d2_mut(31) { -1.0 } else if crate::d2_mut(32) { 0.0 } else if crate::d2_mut(33) { -4.0 } else { -2.0 })),
         OwnEnds::AsRead => over,
     };
     (d, over)
@@ -358,7 +372,8 @@ fn runs_on<T: geom::StoresFoot>(
     any_past(BesideRead::RunsOn, [(BesideRead::Leaves, &far)], band) && {
         let long = stretch(span, span.params()) * T::from_f64(2.0);
         let near = far() * (band.escalate_width().at::<T>() / long);
-        shown(BesideRead::Joined, near + over)
+        let near = near * T::from_f64(if crate::d2_mut(17) { 2.0 } else if crate::d2_mut(24) { 10.0 } else { 1.0 });
+        crate::d2_mut(2) || crate::D2_MAIN.with(core::cell::Cell::get) || shown(BesideRead::Joined, if crate::d2_mut(16) { near - over } else { near + over })
     }
 }
 
@@ -608,6 +623,7 @@ fn in_reach<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, band: Band) -> b
         .norm()
         .structure_ends()
         .is_some_and(|off| off.hi() <= band.escalate())
+        && !crate::d2_mut(9)
 }
 
 /// The most metres a point of the run `(l, r)` of `span` lies from its

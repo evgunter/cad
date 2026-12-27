@@ -453,3 +453,24 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };
+
+/// Review probe: whether the mutant `n` is on (`D2_MUT`, or [`D2_SET`] on this thread).
+#[doc(hidden)]
+#[must_use]
+pub fn d2_mut(n: u32) -> bool {
+    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| std::env::var("D2_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0));
+    on == n || D2_SET.with(core::cell::Cell::get) == n
+}
+std::thread_local! {
+    /// Review probe: the one mutant that is on.
+    #[doc(hidden)]
+    pub static D2_SET: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    /// Review probe: the census's reading as main has it.
+    #[doc(hidden)]
+    pub static D2_MAIN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+/// Review probe: how many pairs of pieces, or of runs, were read, and in how many searches.
+#[doc(hidden)]
+pub static D2_VISITS: [std::sync::atomic::AtomicUsize; 2] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
