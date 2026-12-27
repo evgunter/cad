@@ -1,4 +1,4 @@
-//! **A line's run on a plane, a cylinder and a sphere**, read at its ends
+//! **A line's run on a plane, a cylinder, a sphere and a spheroid**, read at its ends
 //! and at its nearest point to the axis or the centre
 //! (`carrier_distance::ConvexLine`), and what the pose and `cross` answer
 //! from it: a line touching a wall at a slope as low as a milliradian off
@@ -389,6 +389,133 @@ fn a_lines_run_is_read_at_its_root_where_the_reader_does_not_hold_it() {
             }
         }
     }
+}
+
+fn spheroid(a: f64, c: f64) -> Surface<f64> {
+    Surface::Spheroid {
+        frame: frame(),
+        radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+    }
+}
+
+/// The parameter of `c` nearest `from` toward `to` where it stands `h` off
+/// `surface`, the distance climbing between them.
+fn standing((surface, c): (&Surface<f64>, &Curve3<f64>), h: f64, (from, to): (f64, f64)) -> f64 {
+    let Surface::Spheroid { frame, radii } = *surface else {
+        panic!("a spheroid")
+    };
+    let off = |t| geom::cover::beside_spheroid(frame, radii, c.eval(t)).0;
+    let (mut low, mut high) = (from, to);
+    assert!(off(low) < h && off(high) > h, "{h:e} is between");
+    for _ in 0..80 {
+        let mid = 0.5 * (low + high);
+        *(if off(mid) < h { &mut low } else { &mut high }) = mid;
+    }
+    high
+}
+
+/// **A line's run on a spheroid reads its dip as a sphere's does**, from
+/// needles of 1:100 to discs of 100:1, at points from near a pole to the
+/// equator, along the parallel, the meridian and between: across a dip from
+/// one crossing to `0.9ε` past the other it is on, in the gap or off as the
+/// dip's depth is within `ε`, between `ε` and `Kε` or past it, and beside a
+/// dip of any depth it is on. At `Interval` it reads the same or is left open.
+///
+/// Beside a deep dip a root enclosed over a stretch along which the line
+/// rises by twenty `ε` either way joins as the exact one does, where the radii
+/// are not far apart.
+///
+/// Mutants: the plane beside the nearest point not read, red at the dips
+/// within `ε`; the nearest point taken at the run's middle, red at the deep
+/// ones; the ends' planes not read, or each in one order alone, red at the wide
+/// root.
+#[test]
+fn a_run_on_a_spheroid_reads_the_dip_between_its_ends_and_no_other() {
+    let eps = band().zero();
+    let k = band().escalate() / eps;
+    let exact = |x: f64| Interval::from_bounds(x, x);
+    let open =
+        |read: &RunReading| matches!(read, RunReading::Uncertified(_) | RunReading::EndInGap(_));
+    let (mut boxes, mut left_open) = (0, 0);
+    for (a, c) in [
+        (1.0, 1.5),
+        (1.0, 0.4),
+        (1.0, 30.0),
+        (1.0, 100.0),
+        (0.01, 1.0),
+        (100.0, 1.0),
+        (1.0, 0.01),
+    ] {
+        let surface = spheroid(a, c);
+        for (v, heading) in [0.0, 0.3, 1.3, -1.5]
+            .into_iter()
+            .flat_map(|v| [0.0, 0.7, 1.57].map(|heading| (v, heading)))
+        {
+            let (p, n) = (surface.eval(0.7, v), surface.normal(0.7, v));
+            let east = frame().axis().cross(n).normalize();
+            let way = east * f64::cos(heading) + n.cross(east) * f64::sin(heading);
+            for depth in [0.5, 0.9, 1.2, 0.9 * k, 1.2 * k, 100.0 * k] {
+                let line = Curve3::line(p - n * (depth * eps), UnitVec3::along(way));
+                let label = format!("({a}, {c}), {v}, {heading}, {depth}ε deep");
+                let reach = a.max(c);
+                let at = |h: f64, to| standing((&surface, &line), h, (0.0, to));
+                let across = Run {
+                    root: at(0.0, -reach),
+                    end: at(0.9 * eps, reach),
+                };
+                let lifted = surface.fixture_at(geom_core::lift::Stated(&exact));
+                let carrier = line.fixture_at(geom_core::lift::Stated(&exact));
+                // The reading at `f64`, which the one at `Interval` agrees
+                // with or leaves open.
+                let mut read = |run: Run<f64>| {
+                    let boxed = Run {
+                        root: exact(run.root),
+                        end: exact(run.end),
+                    };
+                    let read = run_reading(&surface, &line, run, band());
+                    let held = run_reading(&lifted, &carrier, boxed, band());
+                    boxes += 1;
+                    left_open += usize::from(open(&held) && !open(&read));
+                    assert!(
+                        open(&held) || held == read,
+                        "{label}: {held:?} at Interval, {read:?}"
+                    );
+                    read
+                };
+                let dip = read(across);
+                if depth < 1.0 {
+                    assert_eq!(dip, RunReading::On, "{label}");
+                } else if depth < k {
+                    let open = matches!(dip, RunReading::Uncertified(Some(_)));
+                    assert!(open, "{label}: {dip:?}");
+                } else {
+                    assert_eq!(dip, RunReading::Off, "{label}");
+                }
+                assert_eq!(
+                    run_on(&surface, &line, across, band()),
+                    depth < 1.0,
+                    "{label}"
+                );
+                for to in [-reach, reach] {
+                    let beside = Run {
+                        root: at(0.0, to),
+                        end: at(0.9 * eps, to),
+                    };
+                    assert_eq!(read(beside), RunReading::On, "{label}, beside the dip");
+                    if depth > 10.0 * k && reach < 3.0 * a.min(c) {
+                        let half = (at(20.0 * eps, to) - beside.root).abs();
+                        let wide = Run {
+                            root: Interval::from_bounds(beside.root - half, beside.root + half),
+                            end: exact(beside.end),
+                        };
+                        let read = run_reading(&lifted, &carrier, wide, band());
+                        assert_eq!(read, RunReading::On, "{label}, from a wide root");
+                    }
+                }
+            }
+        }
+    }
+    assert!(3 * left_open < boxes, "{left_open} of {boxes} left open");
 }
 
 /// **`run_on_plane` reads both ends of a line's run**: a line on a plane

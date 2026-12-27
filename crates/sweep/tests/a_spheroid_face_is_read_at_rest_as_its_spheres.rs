@@ -113,7 +113,10 @@ fn tier_3_answers_a_spheroids_body_as_its_spheres() {
         ("lens", lens()),
         ("two arcs", two_arc_rim()),
     ] {
-        let (stood, _) = restated(&body);
+        // An aslant edge has another image on a spheroid's chart than on a
+        // sphere's, so the restated body's are taken again.
+        let (mut stood, _) = restated(&body);
+        topo::mint_pcurves(&mut stood, tol()).unwrap();
         assert_eq!(findings(&stood), findings(&body), "{name}");
         let sound = name != "two arcs";
         assert_eq!(findings(&body).is_empty(), sound, "{name}: the sphere's");

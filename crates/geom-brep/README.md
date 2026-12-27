@@ -716,9 +716,8 @@ The fourth has one question and one answer, for every reader:
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`),
-  and a line's or a conic's on a spheroid, the same
-  (`work/ovoid/a-lines-run-on-a-spheroid-is-read-by-its-chord-alone.md`,
-  `work/ovoid/a-conics-run-on-a-spheroid-is-read-by-its-chord-alone.md`);
+  and a conic's on a spheroid, the same
+  (`work/ovoid/a-conics-run-on-a-spheroid-is-read-by-its-chord-alone.md`);
 - a reader that still places a root that a run joins to an end by a rule
   of its own
   (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).

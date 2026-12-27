@@ -107,7 +107,7 @@ fn cut_by_a_slab(radii: (f64, f64), (from, to): (f64, f64), placed: bool, first:
     let (solid, slab_solid) = (4.0 / 3.0 * PI * unit, 36.0 * (to - from) * unit);
     // The cap past the sine `t`.
     let t: f64 = if from.abs() < 1.0 { from } else { -to };
-    let cap = solid * (2.0 - 3.0 * t + t.powi(3)) / 4.0;
+    let cap = solid * t3(t);
     let parts = solid + slab_solid;
     let (e, s) = ((&whole, &slab), (&slab, &whole));
     let ops: [(&str, Op, _, f64); 4] = [
@@ -140,6 +140,100 @@ fn a_slab_over_a_pole_builds_at_every_ratio() {
             }
         }
     }
+}
+
+/// **A thin cap comes off at every ratio**, over either pole: from twenty
+/// tolerances high, where its rim is well clear of the pole. At the finest
+/// tolerance a coordinate's rounding moves so shallow a rim by more than it,
+/// on a sphere too.
+///
+/// Mutant: the rim's sense on the chart metered at the equator's radius.
+#[test]
+fn a_thin_cap_comes_off_either_pole() {
+    if tol().eps() < 1e-10 {
+        return;
+    }
+    for radii in radii() {
+        for high in [20.0, 100.0, 300.0, 1e3, 1e5] {
+            let from = 1.0 - high * tol().eps() / radii.1;
+            if from > 0.9 {
+                cut_by_a_slab(radii, (from, 3.0), false, 4);
+                cut_by_a_slab(radii, (-3.0, -from), false, 4);
+            }
+        }
+    }
+}
+
+/// **A slab on a fresh cut's face builds**, narrower than the cut, and wider,
+/// where the ring that closes it runs on the spheroid.
+#[test]
+fn a_slab_flush_on_a_fresh_cut_builds() {
+    for radii in radii() {
+        let unit = radii.0 * radii.0 * radii.1;
+        let left = 4.0 / 3.0 * PI * unit * (1.0 - t3(0.6));
+        let over = block(radii, [(-3.0, 3.0), (0.6, 3.0), (-3.0, 3.0)]);
+        let cut = topo::subtract(&egg(radii), &over, tol()).unwrap();
+        let cut = finished("cut", cut.body().unwrap().body.clone(), tol());
+        for wide in [0.3, 3.0] {
+            let slab = block(radii, [(-wide, wide), (0.6, 1.1), (-wide, wide)]);
+            let want = left + 2.0 * wide * wide * unit;
+            let at = format!("{radii:?}, {wide} wide");
+            measures(&at, topo::union, (&cut, &slab), (want, want));
+        }
+    }
+}
+
+/// **A brick whose corner is on the wall is cut out**: the corner within the
+/// tolerance of the spheroid, inside and out, at every ratio. The corner is
+/// that vertex's own contact, and an edge's crossing beside it is not a
+/// second one. At a coarse tolerance the far ratios are left out: an edge that
+/// crosses the wall at a hundredth of a radian is read by the bend there, and
+/// the band holds that.
+///
+/// Mutants: a line's run on a spheroid unread, which refuses most and ends in
+/// a kernel bug at some of thirty to one; a side's lever the least radius
+/// anywhere, which refuses a needle's.
+#[test]
+fn a_brick_with_its_corner_on_the_wall_is_cut_out() {
+    for (a, c) in radii() {
+        if f64::min(a, c).powi(2) / f64::max(a, c) < 2e4 * tol().eps() {
+            continue;
+        }
+        let (whole, unit) = (egg((a, c)), a * a * c);
+        for (x, y, z) in [
+            (0.48, 0.6, 0.64),
+            (0.64, 0.48, 0.6),
+            (2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            (6.0 / 7.0, 2.0 / 7.0, 3.0 / 7.0),
+            (1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0),
+            (2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
+        ] {
+            let normal = Vec3::new(x / a, y / c, z / a).normalize();
+            for out in [-0.9, 0.0, 0.4, 0.9] {
+                let corner = Point3::new(a * x, c * y, a * z) + normal * (out * tol().eps());
+                let from = -0.15;
+                let sides = [
+                    (from * a, corner.x),
+                    (from * c, corner.y),
+                    (from * a, corner.z),
+                ];
+                let brick = finished(
+                    "brick",
+                    brick::<f64>(sides[0], sides[1], sides[2], tol()),
+                    tol(),
+                );
+                let bite: f64 = sides.iter().map(|(lo, hi)| hi - lo).product();
+                let at = format!("({a}, {c}), ({x}, {y}, {z}), {out} ε out");
+                let want = 4.0 / 3.0 * PI * unit - bite;
+                measures(&at, topo::subtract, (&whole, &brick), (want, want));
+            }
+        }
+    }
+}
+
+/// The share of a ball past the height `t` of its radius.
+fn t3(t: f64) -> f64 {
+    (1.0 - t).powi(2) * (2.0 + t) / 4.0
 }
 
 /// **A brick wholly inside builds**: the spheroid under ∪, the brick under

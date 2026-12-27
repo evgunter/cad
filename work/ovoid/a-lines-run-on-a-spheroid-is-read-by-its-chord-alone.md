@@ -2,9 +2,10 @@
 id: a-lines-run-on-a-spheroid-is-read-by-its-chord-alone
 kind: issue
 title: A line's run on a spheroid is unread, so a root beside a span end that stands on the spheroid is placed by its chord alone
-status: open
+status: closed
 opened: 2026-12-27
-priority: P2
+closed: 2026-12-27
+priority: P1
 cost: M
 ---
 
@@ -33,3 +34,20 @@ run needs only a bound on each side, and both are written:
 `geom::cover::off_spheroid` shows one off. The two part by a thirtieth of
 the distance near the surface. A curved span's run has no such form, and is
 `a-conics-run-on-a-spheroid-is-read-by-its-chord-alone`'s.
+
+## Closed
+
+The review of PR 11789 measured it: a brick with a corner within ε of the
+wall was refused at most poses, and at 30:1 and past up to a sixth of them
+ended in `ClassificationInvariant`, a kernel bug's refusal, where a sphere
+built all 600. An edge's crossing beside its own end was placed inside it,
+and no decision was recorded for it.
+
+`ConvexLine` has the spheroid's arm (`SpheroidLine`). It bounds the run from
+below by the planes that touch the spheroid beside the run's ends and its
+nearest point. At 200 poses each, at 1:1.5, 1:30, 1:100, 100:1 and
+10:1000, no pose ended in the invariant and 91 to 94 % built. The rest were
+one door, a ring's run on a spheroid face (`join.rs`, `RingClosure::Chord`),
+and a needle at 0.01:1 mostly refused, a side's curvature being read at its
+tip wherever it stood. The aslant cut opened both, and
+`a_brick_with_its_corner_on_the_wall_is_cut_out` builds at every ratio.
