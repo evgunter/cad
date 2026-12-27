@@ -644,10 +644,32 @@ fn rows(orders: usize) -> String {
     }
     out
 }
+/// A square hole of half side 1.5 in a frame, and a plug in it with `n` corners on the hole's sides.
+fn touches() -> String {
+    let mut out = String::new();
+    let mut r = R(3);
+    let sq = |h: f64| poly(&[(h, 0.0), (0.0, h), (-h, 0.0), (0.0, -h)], (1.0, 2.0)).unwrap();
+    let frame = op(BooleanOp::Subtract, &sq(2.0), &poly(&[(1.5, 0.0), (0.0, 1.5), (-1.5, 0.0), (0.0, -1.5)], (0.5, 2.5)).unwrap(), "frame", &mut out, 0, &mut r).unwrap();
+    let c = [(0.75, 0.75), (-0.75, 0.75), (-0.75, -0.75), (0.75, -0.75)];
+    for n in 0..=4 {
+        let p: Vec<_> = c.iter().enumerate().map(|(i, &(x, y))| if i < n { (x, y) } else { (0.5 * x, 0.5 * y) }).collect();
+        let plug = poly(&p, (1.0, 2.0)).unwrap();
+        let Some(lump) = op(BooleanOp::Union, &frame, &plug, &format!("touch{n} lump"), &mut out, 0, &mut r) else { continue };
+        for (z, name) in [((0.0, 1.0), "stands"), ((0.5, 2.0), "flush")] {
+            let plate = boxed((-3.0, 3.0), (-3.0, 3.0), z).unwrap();
+            for o in OPS {
+                op(o, &lump, &plate, &format!("touch{n} {name} ls"), &mut out, 0, &mut r);
+                op(o, &plate, &lump, &format!("touch{n} {name} sl"), &mut out, 0, &mut r);
+            }
+        }
+    }
+    out
+}
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let (fam, from, to) = (a[1].clone(), a[2].parse::<u64>().unwrap(), a[3].parse::<u64>().unwrap());
     let orders: usize = a.get(4).map_or(0, |s| s.parse().unwrap());
+    if fam == "touches" { std::panic::set_hook(Box::new(|_| {})); print!("{}", touches()); return; }
     if fam == "rows" { std::panic::set_hook(Box::new(|_| {})); let n = orders; let t = std::thread::Builder::new().stack_size(256 << 20).spawn(move || rows(n)).unwrap(); print!("{}", t.join().unwrap()); return; }
     std::panic::set_hook(Box::new(|_| {}));
     let hs: Vec<_> = (0..4)
