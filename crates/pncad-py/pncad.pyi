@@ -1312,9 +1312,10 @@ class RangeRefusal(PncadError):
     `evaluation_of_another_document` at the kernel's door; this door
     raises ValueError for it first.
 
-    From the nominal build: a node does not build, so there is no
-    build to prove an interval the same as (`witness_does_not_build`,
-    `node` and `cause`), or the build was stopped (`stopped`).
+    From the nominal build: a node does not build, or builds past a
+    question that no reading answers, so there is no build to prove an
+    interval the same as (`witness_does_not_build`, `node` and
+    `cause`), or the build was stopped (`stopped`).
 
     `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`,
     `hi` and `analyzed`), `more_than_one_axis_varies` (`varying`) and
@@ -4170,8 +4171,9 @@ def admit_range(
     no geometry run.
 
     `built` is the caller's finished evaluation of this same document,
-    where it holds one: a node that did not build there refuses as the
-    nominal build would (`witness_does_not_build`) without building it
+    where it holds one: a node that did not build there, or left a
+    question that no reading answers, refuses as the nominal build
+    would (`witness_does_not_build`) without building it
     again. An evaluation of another document is a ValueError.
 
     Raises RangeRefusal: a seed that does not bracket the field's

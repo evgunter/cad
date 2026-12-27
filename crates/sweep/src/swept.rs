@@ -346,15 +346,6 @@ pub(crate) fn sliver_text(
                 "{what} is neither a definite corner nor definitely smooth{station}: {source}"
             );
         }
-        WedgeRung::Kind(kind) => {
-            return write!(
-                f,
-                "how the faces at {what} meet is not read yet: one of them is on a {}, whose \
-                 curvature the kernel does not read. {}",
-                kind.word(),
-                geom_core::NOT_YET_ENDING
-            );
-        }
         WedgeRung::Normal => format!("whether the spline face at {what} has one normal{station}"),
         WedgeRung::Image => format!(
             "where {what} lies on its spline face's chart{station}, which the kernel does not yet \
