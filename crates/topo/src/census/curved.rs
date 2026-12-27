@@ -544,10 +544,12 @@ pub(super) fn joined<'s, T: Decide>(
 /// vertex with no identity of its own, so its point is the edge's
 /// interior too.
 fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
-    body.edges
+    let closed = body.edges
         .get(r.edge)
         .and_then(|d| body.half_edges.get(d.he_plus))
-        .is_some_and(|h| crate::boolean::is_conventional_vertex(body, h.start))
+        .is_some_and(|h| crate::boolean::is_conventional_vertex(body, h.start));
+    assert!(!(closed && matches!(r.curve, Curve3::Nurbs(_))), "PROBE a body holds one");
+    closed
 }
 
 /// A meeting on two edges' interiors, as pass 5′ reports it.
