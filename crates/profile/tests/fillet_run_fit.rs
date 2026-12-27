@@ -15,8 +15,8 @@
 
 use geom_core::{Point2, Tol};
 use profile::{
-    ArcSide, ClosedLoop, ConstructedProfile, Open, PathError, SketchPlane, Start, Sweep,
-    ValidatedProfile,
+    ArcSide, ClosedLoop, ConstructedProfile, PathError, SketchPlane, Start, Sweep,
+    ValidatedProfile, start,
 };
 
 fn eps() -> f64 {
@@ -33,9 +33,7 @@ fn validated(c: &ClosedLoop<f64>, what: &str) -> ValidatedProfile<f64> {
 /// came instead.
 fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> geom_core::Predicate {
     match r.map_err(|e| e.refusal().clone()) {
-        Err(PathError::Escalated { source, .. }) => source
-            .predicate
-            .unwrap_or_else(|| panic!("{what}: the escalation names its predicate")),
+        Err(PathError::Escalated { source, .. }) => source.predicate,
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
     }
 }
@@ -44,7 +42,7 @@ fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> geom_
 /// arriving up the line x = `x_arr` to (`x_arr`, 2), closed.
 fn straight(len: f64, r: f64, x_arr: f64) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)?
         .line(len, t)?
         .tangent()
@@ -141,8 +139,7 @@ fn every_rounded_corner_of_the_grid_builds_without_a_run_and_validates() {
             }
             cases += 1;
             let what = format!("w = {w}, r = {r}");
-            let c = Open
-                .at(Point2::new(r, 0.0))
+            let c = start(Point2::new(r, 0.0))
                 .angle(0.0, t)
                 .and_then(|x| x.line(w - 2.0 * r, t))
                 .and_then(|x| x.tangent().fillet(r, t))
@@ -171,8 +168,7 @@ fn arc_extension_at_the_tip(a: f64, rf: f64) -> Result<ClosedLoop<f64>, PathErro
     let (c, s) = (a.cos(), a.sin());
     let rot = |x: f64, y: f64| Point2::new(c * x - s * y, s * x + c * y);
     let (anchor, d) = (rot(-1.0, 1.0), rot(-1.0, 0.0));
-    let leg = Open
-        .at(Point2::new(2.0, -1.0))
+    let leg = start(Point2::new(2.0, -1.0))
         .toward(0.0, 1.0, t)?
         .line(1.0, t)?;
     let tip = if a == 0.0 {
@@ -244,7 +240,7 @@ fn an_arc_extension_run_below_the_band_is_a_zero_fit() {
 fn a_run_out_below_the_band_is_a_zero_fit() {
     let t = Tol::witness();
     let side = |d: f64| {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|x| x.line(2.0, t))
             .and_then(|x| x.tangent().fillet(0.5, t))

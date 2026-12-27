@@ -20,8 +20,7 @@ pub(crate) const DEFAULT_SOLID_NAME: &str = "part";
 
 /// Writes `mesh`, which passed [`mesh::read_bounds`], as ASCII STL: the standard `solid <name>` grammar with
 /// [`AsciiOptions::solid_name`], closed by the matching `endsolid`. Every
-/// float is the **f32** value (the same narrowing the binary writer
-/// performs) formatted with Rust's default shortest-round-trip
+/// float is the **f32** value the binary writer writes, formatted with Rust's default shortest-round-trip
 /// `Display` — deterministic, and bit-exact under re-parse
 /// (`str::parse::<f32>` returns the identical bits; the parse-back
 /// equivalence with the binary writer is under test). Triangles stream
@@ -29,8 +28,8 @@ pub(crate) const DEFAULT_SOLID_NAME: &str = "part";
 ///
 /// # Errors
 ///
-/// [`StlError`] — a degenerate triangle (no honest normal) or an I/O
-/// failure. **Nothing about the name**: a
+/// [`StlError`] — a mesh with no triangles, a degenerate triangle (no
+/// honest normal) or an I/O failure. **Nothing about the name**: a
 /// [`SolidName`](crate::SolidName) that exists is already writable.
 pub fn write_ascii(
     mesh: &mesh::Bounds<'_>,
@@ -41,11 +40,10 @@ pub fn write_ascii(
     let facets = facets(mesh)?;
     writeln!(out, "solid {name}")?;
     for facet in &facets {
-        let [nx, ny, nz] = facet.normal.map(|v| v as f32);
+        let [nx, ny, nz] = facet.normal;
         writeln!(out, "facet normal {nx} {ny} {nz}")?;
         writeln!(out, "  outer loop")?;
-        for v in &facet.vertices {
-            let [x, y, z] = v.map(|c| c as f32);
+        for [x, y, z] in &facet.vertices {
             writeln!(out, "    vertex {x} {y} {z}")?;
         }
         writeln!(out, "  endloop")?;

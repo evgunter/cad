@@ -38,7 +38,7 @@ circle of radius 2 m and 6 m between them, lofted by `wrap`, then shelled
 A rectangle to an off-axis circle, and a rounded rectangle to a circle, read
 the same. A square to a square has no corner and stops later, at the fitted
 face's section with its flat neighbour ("There is no way through yet").
-So a wrapped funnel cannot be made hollow, and the recourse cannot be
+So a wrapped funnel cannot be shelled, and the recourse cannot be
 followed: the face cannot be split clear of a corner that the loft made, and
 nothing is wrong with the kernel's reading. The refusal should name the
 corner and say that an offset there is not built yet.
@@ -50,3 +50,18 @@ Shell or offset a wedge built by
 the door does not refuse typed or build correctly, read the
 collapsed side from `geom_brep::chart_singularity::singular_points`
 and refuse it, naming the side, until an offset of a pole is designed.
+
+## Met by the tour (2026-12-26, DEMOS)
+
+The tour's `duct_adapter` (`demos/tour/src/adapter.rs`), a square duct joined
+to a round pipe, is this part. A person writes its wall as the shell of the
+solid loft, and it refuses as above at every ε the tour runs at. The scene
+pins that (`wall_probe`, run by `demos/tour/tests/adapter.rs`), and goes red
+when the shell builds.
+
+A wrapped funnel can still be made hollow, by giving every section its bore as a
+hole, and the scene is written so. That wall is another one than a shell's: it is
+measured in each section's plane. Square to the surface, the scene's 3 mm is
+2.96 mm on the flat triangles, and 3.78 mm at the square end of the corner cones,
+where the bore's mitred corner makes the wall √2 times as thick in the section's
+plane.

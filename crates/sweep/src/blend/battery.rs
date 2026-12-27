@@ -216,8 +216,9 @@ pub(crate) fn classified<T: Bounds>(
     let decided = geom_core::Decided {
         sign,
         margin: measured(margin),
+        predicate: decision.predicate(),
     };
-    ClassifiedMargin::of(decision.predicate(), decided, band)
+    ClassifiedMargin::of(decided, band)
 }
 
 /// The number of samples, ends included, the chain predicates take
@@ -365,10 +366,9 @@ impl<T: Bounds> NotRegulated<T> {
         };
         match why {
             Unregulated::Escalated(source) => escalated(source),
-            Unregulated::Straight { verdict, ball } => irregular(
-                ClassifiedMargin::of(geom::RadiusMint::BlendCylinder.erased(), verdict, band),
-                ball,
-            ),
+            Unregulated::Straight { verdict, ball } => {
+                irregular(ClassifiedMargin::of(verdict, band), ball)
+            }
             Unregulated::Spine { miss, ball } => match miss {
                 geom::SpineMiss::Spine(refusal) => BlendError::ComputedSize {
                     at,
@@ -392,15 +392,9 @@ impl<T: Bounds> NotRegulated<T> {
                         let decided = geom_core::Decided {
                             sign,
                             margin: measured(margin),
+                            predicate: geom::RingConvention::Ring.erased(),
                         };
-                        irregular(
-                            ClassifiedMargin::of(
-                                geom::RingConvention::Ring.erased(),
-                                decided,
-                                band,
-                            ),
-                            ball,
-                        )
+                        irregular(ClassifiedMargin::of(decided, band), ball)
                     }
                 },
             },
@@ -607,8 +601,8 @@ pub(super) fn extent_of<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> Lever<T
 /// local-interference case). It is evaluated at every sample, not only
 /// at the midpoint. A band that reaches past its supports, out through
 /// a thin support's far wall say, is predicate 2's: its reach meter
-/// (`blend::reach`) meters every band against every face that is not a
-/// support of its chain.
+/// (`blend::reach`) meters every band against every face of its piece that
+/// is not a support of its chain.
 ///
 /// A torus support never reaches it: no arm takes one ([`arm_roster`]),
 /// and the link refuses when its arm is classified, before predicate 1.
@@ -1221,7 +1215,7 @@ pub fn corner_independence<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::DependentNormals {
             vertex,
-            margin: Some(ClassifiedMargin::of(decision.predicate(), decided, band)),
+            margin: Some(ClassifiedMargin::of(decided, band)),
         })),
     }
 }
@@ -1247,10 +1241,10 @@ pub(super) fn decided_as(
         Convexity::Concave => Sign::Negative,
     };
     ClassifiedMargin::of(
-        predicate,
         geom_core::Decided {
             sign,
             margin: reading,
+            predicate,
         },
         band,
     )
@@ -1333,8 +1327,9 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
                 let decided = geom_core::Decided {
                     sign: Sign::Zero,
                     margin: reading,
+                    predicate: geom_brep::WedgeRead::Wedge.erased(),
                 };
-                ClassifiedMargin::of(geom_brep::WedgeRead::Wedge.erased(), decided, band)
+                ClassifiedMargin::of(decided, band)
             });
             return Ok(Resolved::Smooth(edge, margin));
         }
@@ -1360,10 +1355,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
         // convexity margin: that is the decision its convexity came
         // from.
         geom_brep::WedgeVerdict::End { end, margin, .. } => {
-            let convexity = match end {
-                geom_brep::WedgeEnd::Cusp => Convexity::Convex,
-                geom_brep::WedgeEnd::Slit => Convexity::Concave,
-            };
+            let convexity = end.side();
             let toward = inward_unit(n_a, tau.normalize());
             (
                 convexity,
@@ -1552,9 +1544,7 @@ fn support_coaxiality<T: Decide>(
     match decided.sign {
         Sign::Zero => Ok(decided.margin),
         Sign::Positive | Sign::Negative => Err(refuse(PairMiss::NotCoaxial(ClassifiedMargin::of(
-            decision.predicate(),
-            decided,
-            band,
+            decided, band,
         )))),
     }
 }
@@ -1619,7 +1609,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
         return match (sa.kind(), sb.kind(), carrier.as_circle()) {
             (Plane, Plane, _) => Ok((
                 BlendArm::PlanePlaneStrip,
-                chamfer_strip(p, UnitVec3::squared(tau), n_a, n_b, radius, band).map_err(framed)?,
+                chamfer_strip(p, UnitVec3::along(tau), n_a, n_b, radius, band).map_err(framed)?,
                 None,
             )),
             // A circle where a cylinder meets a plane: the frustum, once
@@ -1661,7 +1651,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
     match (sa, sb) {
         (Surface::Plane { .. }, Surface::Plane { .. }) => Ok((
             BlendArm::PlanePlaneCylinder,
-            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, size, convexity, band)
+            plane_plane_blend(p, UnitVec3::along(tau), n_a, n_b, size, convexity, band)
                 .map_err(arm_missed(at))?,
             None,
         )),
@@ -1732,9 +1722,10 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
 /// **A plane support's outward unit normal**: its frame's minted axis,
 /// flipped where the face is reversed, the direction
 /// [`geom_brep::implicit_outward_normal`] reads off the plane's
-/// gradient, here kept as the unit it already is.
+/// gradient, held as a direction.
 fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: geom_brep::FaceSense) -> UnitVec3<T> {
-    UnitVec3::held(geom_brep::OutwardNormal::from_chart(frame.axis_unit().get(), sense).vec())
+    let axis = frame.axis_unit();
+    if sense.same_sense() { axis } else { -axis }
 }
 
 /// **The chamfer's frustum row**: a circle where a cylinder meets a
@@ -2968,24 +2959,38 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
             return Err(unbuilt_end(UnbuiltEnd::BandsApart {
                 vertex,
                 below,
-                margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+                margin: ClassifiedMargin::of(decided, band),
             }));
         }
     }
+    // Each edge's way out of the vertex: its carrier's, from whichever end.
+    let leaves = |l: &Link<T, B>| {
+        let (start, _) = body
+            .edge_vertices(l.edge())
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a requested edge"))?;
+        let (carrier, t0, t1) = carrier_of(body, l.edge())?;
+        let way = if start == vertex {
+            carrier.ders1(t0).1
+        } else {
+            -carrier.ders1(t1).1
+        };
+        Ok::<_, BlendError>(way.normalize())
+    };
+    let out = [leaves(links[0])?, leaves(links[1])?];
     let ends = [seam.end(e1), seam.end(e2)];
     let decision = BlendDecision::TurnWallsLean;
     let decided = classify_reported(site, decision, Margin::of(ends[0].distance(ends[1])), band)?;
     if decided.sign != Sign::Zero {
         return Err(unbuilt_end(UnbuiltEnd::WallsLeanApart {
             vertex,
-            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         }));
     }
     Ok(Turn {
         vertex,
         meet: TurnMeet {
             trihedron,
-            out: [r1, r2].map(|r| r.tangent(p, down)),
+            out,
             crossing: seam.start(),
             seam: Some(seam),
         },
@@ -3115,7 +3120,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
             .map(|(start, end)| if start == vertex { end } else { start });
         far.and_then(|v| body.get_vertex(v))
             .and_then(|v| body.get_point(v.point))
-            .map(|q| UnitVec3::squared(*q - p))
+            .map(|q| UnitVec3::along(*q - p))
             .ok_or_else(|| unresolved(EntityId::Edge(e), "a turning edge's far end"))
     };
     let along_unit = out(third)?;
@@ -3965,7 +3970,7 @@ fn mixed_corner_square<T: Decide>(
         Sign::Positive | Sign::Negative => Err(BlendError::ObliqueMixedCorner {
             vertex,
             odd: odd.edge(),
-            margin: ClassifiedMargin::of(BlendDecision::CapTransverse.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         }),
     }
 }
@@ -4124,7 +4129,7 @@ fn revolved_section<T: Decide, B: Banded<T>>(
         }),
         Sign::Positive | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::ObliqueEndFace {
             vertex,
-            margin: ClassifiedMargin::of(BlendDecision::CapTransverse.predicate(), departure, band),
+            margin: ClassifiedMargin::of(departure, band),
         })),
     }
 }
@@ -4817,10 +4822,7 @@ mod junction_arm_rows {
             )
             .unwrap(),
         ));
-        let line = Curve3::line(
-            Point3::origin(),
-            UnitVec3::squared(Vec3::new(-1.0, 0.0, 0.0)),
-        );
+        let line = Curve3::line(Point3::origin(), UnitVec3::along(Vec3::new(-1.0, 0.0, 0.0)));
         let junction = Point3::origin();
         let reach = (0..=100_000)
             .map(|k| hook.eval(f64::from(k) / 1e5).distance(junction))

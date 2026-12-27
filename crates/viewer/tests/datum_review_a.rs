@@ -63,7 +63,8 @@ fn at(session: &DocSession, node: RecipeNodeId) -> [f64; 3] {
     pncad::document::SolvedPoses::of(doc, ev)
         .relative(node)
         .expect("a pose")
-        .translation
+        .origin()
+        .to_array()
 }
 
 fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]) {
@@ -76,7 +77,7 @@ fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]
     };
     let frame = held.frame();
     let o = frame.origin();
-    let z = frame.w().get();
+    let z = frame.linear().c2;
     ([o.x, o.y, o.z], [z.x, z.y, z.z])
 }
 
@@ -331,7 +332,7 @@ fn a_copy_rested_on_a_datum_built_on_it_is_refused() {
     }
 }
 
-/// Claim 1: the button's op opens the editor (`Tools::datum_made`)
+/// Claim 1: the button's op opens the editor (`Tools::answered`)
 /// with one row of its kind, and the create and the edit are one undo
 /// step each.
 #[test]
@@ -355,7 +356,11 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     );
     let mut tools = viewer::tools::Tools::new();
     tools.awaiting_datum(VarKind::Axis, None);
-    tools.datum_made(&op, Some(datum), session.committed_doc());
+    let dropped = tools.answered(&op, Some(datum), true, session.committed_doc());
+    assert!(
+        dropped.is_empty(),
+        "a datum made drops nothing: {dropped:?}"
+    );
     let tool = tools.placement_mut().expect("the editor opened").clone();
     assert_eq!(tool.door().map(|d| d.placement), Some(datum));
     assert_eq!(tool.rows().len(), 1);

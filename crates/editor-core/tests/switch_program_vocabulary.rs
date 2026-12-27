@@ -87,9 +87,10 @@
 //! **every document vocabulary has it — one per construct hop.**
 //! `LoopProgram` at `LoopProgram::resolve`, `ProgramStep` at
 //! `res_step`, `ProgramArcData` at `res_spec`, `ProgramTarget` at
-//! `res_target`: each matches the document form and BUILDS the kernel
-//! one. The compiler forces a new variant through every match that
-//! consumes it, so it cannot ship unnoticed; but every one of those
+//! `res_target`, `ProgramDirectedTarget` at `res_directed_target`,
+//! `ProgramDirection` at `res_direction`: each matches the document form
+//! and BUILDS the kernel one. The compiler forces a new variant through
+//! every match that consumes it, so it cannot ship unnoticed; but every one of those
 //! arms may legally resolve it into an EXISTING kernel form, and when
 //! one does, every kernel-anchored clause here stays green while the
 //! document form authors something nobody wrote. The verb side is no
@@ -119,8 +120,8 @@ use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault, ProgramStep,
-    ProgramTarget, SlotId, StepArg, VarEnv,
+    Formula, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
+    ProgramDirection, ProgramResolveFault, ProgramStep, ProgramTarget, SlotId, StepArg, VarEnv,
 };
 use profile::{ArcMode, TargetKind, Verb};
 
@@ -193,6 +194,32 @@ fn target_witness(kind: TargetKind) -> ProgramTarget<Formula> {
     }
 }
 
+/// Each form of direction, once.
+fn directions() -> [ProgramDirection<Formula>; 2] {
+    [
+        ProgramDirection::Angle(ang(0.35)),
+        ProgramDirection::Toward {
+            dx: scl(0.4),
+            dy: scl(0.7),
+        },
+    ]
+}
+
+/// [`target_witness`], for a target with a direction.
+fn directed_witness(
+    kind: TargetKind,
+    dir: ProgramDirection<Formula>,
+) -> ProgramDirectedTarget<Formula> {
+    match kind {
+        TargetKind::Start => ProgramDirectedTarget::Start { dir },
+        TargetKind::StartArriving => ProgramDirectedTarget::StartArriving,
+        TargetKind::Point => ProgramDirectedTarget::Point {
+            p: len2([8.5, 1.25]),
+            dir,
+        },
+    }
+}
+
 /// Every chain verb and every arc-spec mode, once each, with the two
 /// target forms and both spec positions represented — one entry per
 /// `ProgramStep` chain variant, plus one `ArcTo` per arc mode.
@@ -218,7 +245,8 @@ fn target_witness(kind: TargetKind) -> ProgramTarget<Formula> {
 /// same-mode sweep says nothing about a step whose two specs differ.
 fn chain_steps() -> Vec<ProgramStep<Formula>> {
     let mut steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::At(len2([0.5, 0.25])),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),
@@ -240,6 +268,11 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             .iter()
             .map(|kind| ProgramStep::LineTo(target_witness(*kind))),
     );
+    // The two targets that `line_to` lowers to a verb of the kernel's own.
+    steps.extend([
+        ProgramStep::LineTo(ProgramTarget::AtX(len(3.25))),
+        ProgramStep::LineTo(ProgramTarget::AtY(len(4.25))),
+    ]);
     steps.extend(
         ArcMode::ALL
             .iter()
@@ -262,9 +295,14 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
         ProgramStep::ArcTo(ProgramArcData::End {
             target: ProgramTarget::Start,
         }),
-        ProgramStep::ArcOnto(ProgramTarget::Start),
         ProgramStep::Fillet(len(0.2)),
     ]);
+    // Every target with a direction, arrived at along each form of one.
+    for kind in TargetKind::ALL {
+        for dir in directions() {
+            steps.push(ProgramStep::ArcOnto(directed_witness(*kind, dir)));
+        }
+    }
     // Every mode in the ARRIVAL (spec₂) position, then every mode in
     // the fused INCOMING position: the role twins each mode addresses
     // differ between the two, so a mode walked in one is not walked in
@@ -321,7 +359,7 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
 fn traced_steps() -> Vec<ProgramStep<Formula>> {
     use editor_core::{TraceCrossing, TracePassage, TraceSense};
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::LineTo(ProgramTarget::OnTrace {
             face: 0,
@@ -363,19 +401,23 @@ fn corpus() -> ProfileProgram {
 fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = lowered(&ProfileProgram {
         loops: vec![
-            LoopProgram::Chain(chain_steps()),
-            LoopProgram::circle(1.0, 1.0, 0.5).unwrap(),
-            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
-            LoopProgram::Chain(traced_steps()),
-            LoopProgram::ellipse([9.0, 9.0], [3.0, 4.0], 0.25, 0.75).unwrap(),
-            LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap(),
+            LoopProgram::Chain(chain_steps()).into(),
+            LoopProgram::circle(1.0, 1.0, 0.5).unwrap().into(),
+            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2)
+                .unwrap()
+                .into(),
+            LoopProgram::Chain(traced_steps()).into(),
+            LoopProgram::ellipse([9.0, 9.0], [3.0, 4.0], 0.25, 0.75)
+                .unwrap()
+                .into(),
+            LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap().into(),
             // A block. Its index slot holds a literal count, which the
             // door would refuse as no index; the corpus is never
             // inserted, only lowered for its slots and spelling, and
             // resolved without its block.
-            LoopProgram::Each {
+            LoopEntry::Each {
                 index: Formula::count(2),
-                body: Box::new(LoopProgram::circle(7.0, 7.0, 0.25).unwrap()),
+                body: LoopProgram::circle(7.0, 7.0, 0.25).unwrap(),
             },
         ],
         ids: Vec::new(),
@@ -403,7 +445,7 @@ fn corpus_lowered() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = corpus_whole();
     program
         .loops
-        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopProgram::Each { .. }));
+        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopEntry::Each { .. }));
     program.on = None;
     (program, env)
 }
@@ -432,6 +474,10 @@ struct StepMembers {
     specs: Vec<(String, Option<String>)>,
     /// [`ProgramTarget`] variant names the step carries itself.
     targets: Vec<String>,
+    /// The [`ProgramDirectedTarget`] variant name the step carries.
+    directed: Option<String>,
+    /// The [`ProgramDirection`] variant name that target carries.
+    direction: Option<String>,
 }
 
 /// The [`ProgramTarget`] a spec carries, where its mode carries one.
@@ -472,10 +518,11 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
         ProgramStep::ArcFilletArc { spec, spec2, .. } => {
             (vec![spec_entry(spec), spec_entry(spec2)], vec![])
         }
-        ProgramStep::LineTo(target)
-        | ProgramStep::EllipseTo { target, .. }
-        | ProgramStep::ArcOnto(target) => (vec![], vec![variant_name(&format!("{target:?}"))]),
-        ProgramStep::At(_)
+        ProgramStep::LineTo(target) | ProgramStep::EllipseTo { target, .. } => {
+            (vec![], vec![variant_name(&format!("{target:?}"))])
+        }
+        ProgramStep::Start(_)
+        | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }
         | ProgramStep::Tangent
@@ -485,12 +532,25 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
         | ProgramStep::CloseTo
+        | ProgramStep::ArcOnto(_)
         | ProgramStep::AlongTrace { .. } => (vec![], vec![]),
     };
+    let directed = match step {
+        ProgramStep::ArcOnto(target) => Some(target),
+        _ => None,
+    };
+    let direction = directed.and_then(|target| match target {
+        ProgramDirectedTarget::Point { dir, .. } | ProgramDirectedTarget::Start { dir } => {
+            Some(dir)
+        }
+        ProgramDirectedTarget::StartArriving => None,
+    });
     StepMembers {
         verb: variant_name(&format!("{step:?}")),
         specs,
         targets,
+        directed: directed.map(|t| variant_name(&format!("{t:?}"))),
+        direction: direction.map(|d| variant_name(&format!("{d:?}"))),
     }
 }
 
@@ -512,6 +572,8 @@ fn step_label<S: std::fmt::Debug>(step: &ProgramStep<S>) -> String {
             None => mode.clone(),
         })
         .chain(m.targets.iter().cloned())
+        .chain(m.directed)
+        .chain(m.direction)
         .collect();
     if members.is_empty() {
         m.verb
@@ -527,6 +589,14 @@ fn position_label<S: std::fmt::Debug>(loop_: usize, step: usize, what: &ProgramS
     format!("loop {loop_} chain step {step} ({})", step_label(what))
 }
 
+/// An entry's own label: the loop it draws, and whether it repeats it.
+fn entry_label<S: std::fmt::Debug>(entry: &LoopEntry<S>) -> String {
+    match entry {
+        LoopEntry::Drawn(drawn) => loop_label(drawn),
+        LoopEntry::Each { body, .. } => format!("Each of {}", loop_label(body)),
+    }
+}
+
 /// A loop's own label: the chain's length, or the carrier's form.
 fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
     match loop_ {
@@ -535,7 +605,6 @@ fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
         | LoopProgram::CircleSplit { .. }
         | LoopProgram::Ellipse { .. }
         | LoopProgram::Rectangle { .. } => variant_name(&format!("{loop_:?}")),
-        LoopProgram::Each { body, .. } => format!("Each of {}", loop_label(body)),
     }
 }
 
@@ -564,7 +633,7 @@ fn every_table_verb_is_a_document_program() {
 
     let mut chains = 0usize;
     for (l, loop_) in program.loops.iter().enumerate() {
-        let LoopProgram::Chain(authored) = loop_ else {
+        let LoopEntry::Drawn(LoopProgram::Chain(authored)) = loop_ else {
             continue;
         };
         chains += 1;
@@ -577,7 +646,13 @@ fn every_table_verb_is_a_document_program() {
             authored.len()
         );
         for (i, (step, verb)) in authored.iter().zip(lifted.iter()).enumerate() {
-            let from = variant_name(&format!("{step:?}"));
+            // `line_to` a coordinate is its own verb in the kernel's table.
+            let from = match step {
+                ProgramStep::LineTo(ProgramTarget::AtX(_) | ProgramTarget::AtY(_)) => {
+                    "LineToCoordinate".to_owned()
+                }
+                step => variant_name(&format!("{step:?}")),
+            };
             let to = variant_name(&format!("{verb:?}"));
             assert_eq!(
                 to,
@@ -642,9 +717,9 @@ fn every_table_verb_is_a_document_program() {
 fn every_target_form_is_a_document_program() {
     for kind in TargetKind::ALL {
         let (program, env) = lowered(&ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![ProgramStep::LineTo(
-                target_witness(*kind),
-            )])],
+            loops: vec![
+                LoopProgram::Chain(vec![ProgramStep::LineTo(target_witness(*kind))]).into(),
+            ],
             ids: Vec::new(),
             on: None,
         });
@@ -666,6 +741,39 @@ fn every_target_form_is_a_document_program() {
         );
     }
 
+    // The same hop for a target with a direction, and the direction's.
+    for kind in TargetKind::ALL {
+        for dir in directions() {
+            let angle = matches!(dir, ProgramDirection::Angle(_));
+            let (program, env) = lowered(&ProfileProgram {
+                loops: vec![
+                    LoopProgram::Chain(vec![ProgramStep::ArcOnto(directed_witness(*kind, dir))])
+                        .into(),
+                ],
+                ids: Vec::new(),
+                on: None,
+            });
+            let resolved = program
+                .resolve(&env)
+                .expect("a one-step target witness resolves at f64")
+                .loops;
+            let profile::Step::ArcOnto(got) = &resolved[0][0] else {
+                panic!(
+                    "the witness for {kind:?} is no arc_onto: {:?}",
+                    resolved[0][0]
+                );
+            };
+            assert_eq!(got.kind(), *kind, "{got:?}");
+            if let Some(got) = got.dir() {
+                assert_eq!(
+                    matches!(got, profile::Direction::Angle(_)),
+                    angle,
+                    "{got:?}"
+                );
+            }
+        }
+    }
+
     // The corpus clause: which forms the generated corpus actually
     // carries, so a form present in the vocabulary and absent from the
     // corpus is visible rather than assumed. A target rides four verbs
@@ -683,9 +791,8 @@ fn every_target_form_is_a_document_program() {
     .iter()
     .flat_map(|loop_| loop_.iter())
     .flat_map(|step| match step {
-        profile::Step::LineTo(t)
-        | profile::Step::EllipseTo { target: t, .. }
-        | profile::Step::ArcOnto(t) => vec![t.kind()],
+        profile::Step::LineTo(t) | profile::Step::EllipseTo { target: t, .. } => vec![t.kind()],
+        profile::Step::ArcOnto(t) => vec![t.kind()],
         profile::Step::ArcTo(spec)
         | profile::Step::FilletArc { spec, .. }
         | profile::Step::ArcFillet { spec, .. } => spec
@@ -698,13 +805,15 @@ fn every_target_form_is_a_document_program() {
             .filter_map(|s| s.target())
             .map(profile::Target::kind)
             .collect(),
-        profile::Step::At(_)
+        profile::Step::Start(_)
+        | profile::Step::At(_)
         | profile::Step::Angle(_)
         | profile::Step::Toward { .. }
         | profile::Step::Tangent
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::Fillet { .. }
         | profile::Step::FarEndTo(_)
         | profile::Step::CloseTo
@@ -750,9 +859,7 @@ fn every_target_form_is_a_document_program() {
 fn every_arc_mode_is_a_document_program() {
     for mode in ArcMode::ALL {
         let (program, env) = lowered(&ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![ProgramStep::ArcTo(mode_witness(
-                *mode,
-            ))])],
+            loops: vec![LoopProgram::Chain(vec![ProgramStep::ArcTo(mode_witness(*mode))]).into()],
             ids: Vec::new(),
             on: None,
         });
@@ -790,13 +897,15 @@ fn every_arc_mode_is_a_document_program() {
         // Named rather than swept into a trailing arm: which verbs
         // carry an arc spec is what this clause assumes, so a verb
         // that gains one is adjudicated here.
-        profile::Step::At(_)
+        profile::Step::Start(_)
+        | profile::Step::At(_)
         | profile::Step::Angle(_)
         | profile::Step::Toward { .. }
         | profile::Step::Tangent
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::LineTo(_)
         | profile::Step::EllipseTo { .. }
         | profile::Step::ArcOnto(_)
@@ -859,7 +968,10 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
             continue;
         }
         match (was, now) {
-            (LoopProgram::Chain(was_steps), LoopProgram::Chain(now_steps)) => {
+            (
+                LoopEntry::Drawn(LoopProgram::Chain(was_steps)),
+                LoopEntry::Drawn(LoopProgram::Chain(now_steps)),
+            ) => {
                 if was_steps.len() != now_steps.len() {
                     out.push(format!(
                         "loop {l} went over with {} chain steps and came back with {}",
@@ -883,8 +995,8 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
             // the finest thing there is to say.
             _ => out.push(format!(
                 "loop {l}: {} went over the wire and came back as {}",
-                loop_label(was),
-                loop_label(now)
+                entry_label(was),
+                entry_label(now)
             )),
         }
     }
@@ -896,7 +1008,7 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
 // ------------------------------------------------------------------
 
 /// Every document vocabulary member the CORPUS carries, by vocabulary:
-/// the loop forms, the verbs, the arc-spec modes, the target forms.
+/// the entry and loop forms, the verbs, the arc-spec modes, the target forms.
 ///
 /// The corpus is what the wire round-trip and the slot bijection below
 /// walk, so a member witnessed here is a member those clauses cover —
@@ -906,7 +1018,11 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
 /// that matter would still say nothing about it.
 fn corpus_vocabulary() -> CorpusVocabulary {
     let mut seen = CorpusVocabulary::default();
-    for loop_ in &corpus().loops {
+    for entry in &corpus().loops {
+        // An entry's own forms are lowered by `resolve_loops`, which
+        // reads each member of a block out of the loop it repeats.
+        seen.entries.push(variant_name(&format!("{entry:?}")));
+        let (LoopEntry::Drawn(loop_) | LoopEntry::Each { body: loop_, .. }) = entry;
         // The loop forms are a vocabulary in their own right, and
         // `LoopProgram::resolve` is their construct hop: it matches
         // this enum and builds `Step::Circle` / `Step::CircleSplit`, so
@@ -925,6 +1041,8 @@ fn corpus_vocabulary() -> CorpusVocabulary {
             let m = step_members(step);
             seen.verbs.push(m.verb);
             seen.targets.extend(m.targets);
+            seen.directed.extend(m.directed);
+            seen.directions.extend(m.direction);
             for (mode, target) in m.specs {
                 seen.specs.push(mode);
                 seen.targets.extend(target);
@@ -937,6 +1055,8 @@ fn corpus_vocabulary() -> CorpusVocabulary {
 /// The witness sets, one per document vocabulary.
 #[derive(Default)]
 struct CorpusVocabulary {
+    /// [`LoopEntry`] variant names.
+    entries: Vec<String>,
     /// [`LoopProgram`] variant names.
     loops: Vec<String>,
     /// [`ProgramStep`] variant names.
@@ -945,6 +1065,10 @@ struct CorpusVocabulary {
     specs: Vec<String>,
     /// [`ProgramTarget`] variant names.
     targets: Vec<String>,
+    /// [`ProgramDirectedTarget`] variant names.
+    directed: Vec<String>,
+    /// [`ProgramDirection`] variant names.
+    directions: Vec<String>,
 }
 
 /// One document vocabulary's complaint, or `None` where it is whole.
@@ -982,8 +1106,12 @@ fn unwitnessed_report(vocabulary: &str, declared: &[&str], witnessed: &[String])
 /// and when one does, every kernel-anchored clause here stays green
 /// while the document form authors something nobody wrote.
 ///
-/// There are four such construct hops and this covers all four:
-/// `res_step`, `res_spec`, `res_target`, and `LoopProgram::resolve`.
+/// This covers every such construct hop: `res_step`, `res_spec`,
+/// `res_target`, `res_directed_target`, `res_direction`,
+/// `LoopProgram::resolve`, and `resolve_loops` over the entries of a list. That last one builds no
+/// step of its own but a block's members, which want a document: this
+/// file witnesses that a block is declared and persists, and
+/// `repeat_a_loop_with_each.rs` that it draws one loop a value.
 ///
 /// # Two bijections, one per level
 ///
@@ -1015,9 +1143,12 @@ fn every_document_vocabulary_member_is_witnessed() {
     let seen = corpus_vocabulary();
     let witnesses: Vec<(&str, &Vec<String>)> = vec![
         ("LoopProgram", &seen.loops),
+        ("LoopEntry", &seen.entries),
         ("ProgramStep", &seen.verbs),
         ("ProgramArcData", &seen.specs),
         ("ProgramTarget", &seen.targets),
+        ("ProgramDirectedTarget", &seen.directed),
+        ("ProgramDirection", &seen.directions),
     ];
 
     let declared: Vec<&str> = editor_core::program::DOCUMENT_VOCABULARIES
@@ -1157,23 +1288,25 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
         // One (label, one-loop program) per position: a chain's steps
         // individually, a carrier whole — a carrier is a one-step
         // program by construction, so it has no finer position.
-        let positions: Vec<(String, LoopProgram)> = match loop_ {
-            LoopProgram::Chain(steps) => steps
+        let positions: Vec<(String, LoopEntry)> = match loop_ {
+            LoopEntry::Drawn(LoopProgram::Chain(steps)) => steps
                 .iter()
                 .enumerate()
                 .map(|(i, step)| {
                     (
                         position_label(l, i, step),
-                        LoopProgram::Chain(vec![step.clone()]),
+                        LoopProgram::Chain(vec![step.clone()]).into(),
                     )
                 })
                 .collect(),
-            LoopProgram::Circle { .. }
-            | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Ellipse { .. }
-            | LoopProgram::Rectangle { .. }
-            | LoopProgram::Each { .. } => {
-                vec![(format!("loop {l} ({})", loop_label(loop_)), loop_.clone())]
+            LoopEntry::Drawn(
+                LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. } => {
+                vec![(format!("loop {l} ({})", entry_label(loop_)), loop_.clone())]
             }
         };
         for (label, one) in positions {
@@ -1337,7 +1470,7 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
 /// A role on a step shape that has no such field answers `None`.
 fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
     use StepArg as A;
-    use profile::{ArcData as D, Step as S, Target};
+    use profile::{ArcData as D, DirectedTarget, Direction, Step as S, Target};
     let target = |t: &Target<f64>, x: bool| match t {
         Target::Point(p) => Some(if x { p.x } else { p.y }),
         Target::Start | Target::StartArriving => None,
@@ -1370,14 +1503,36 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         _ => (None, None),
     };
     match (step, arg) {
-        (S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
-        (S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
+        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
+        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
         (S::Angle(v), A::AngleVal) | (S::Turn(v), A::TurnVal) | (S::Line(v), A::Length) => Some(*v),
         (S::Toward { dx, .. }, A::DirX) => Some(*dx),
         (S::Toward { dy, .. }, A::DirY) => Some(*dy),
         (S::LineTo(t) | S::EllipseTo { target: t, .. }, A::TargetX | A::TargetY) => {
             target(t, arg == A::TargetX)
         }
+        (S::ArcOnto(DirectedTarget::Point { p, .. }), A::TargetX) => Some(p.x),
+        (S::ArcOnto(DirectedTarget::Point { p, .. }), A::TargetY) => Some(p.y),
+        (S::ArcOnto(t), A::AngleVal | A::DirX | A::DirY) => match (t.dir()?, arg) {
+            (Direction::Angle(theta), A::AngleVal) => Some(theta),
+            (Direction::Toward { dx, .. }, A::DirX) => Some(dx),
+            (Direction::Toward { dy, .. }, A::DirY) => Some(dy),
+            _ => None,
+        },
+        (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::X,
+                at,
+            },
+            A::TargetX,
+        )
+        | (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::Y,
+                at,
+            },
+            A::TargetY,
+        ) => Some(*at),
         (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
         (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),
@@ -1574,6 +1729,7 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Chain",
     "Circle",
     "CircleSplit",
+    "Drawn",
     "Each",
     "Ellipse",
     "Rectangle",
@@ -1636,8 +1792,13 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Cw",
     "Left",
     "Right",
+    // `ProgramDirectedTarget`'s fields; its forms' names, and
+    // `ProgramDirection`'s, are other vocabularies' tokens too.
+    "dir",
+    "p",
     // `ProgramTarget`. (`Angle` above is a step verb and a dimension
-    // both; `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
+    // both, and `Start` here a step verb and a target;
+    // `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
     // this is a set of TOKENS, not a table keyed by vocabulary.)
     "Point",
     "Start",
@@ -1707,5 +1868,74 @@ fn lifting_then_erasing_is_erasing_the_recording() {
             erased,
             "loop {l}: the authored program erases to its recording's shape"
         );
+    }
+}
+
+/// **The lift writes an `arc_onto`'s direction as it was recorded**, each
+/// number in its own place, and two steps that differ in one number of it
+/// are two programs.
+#[test]
+fn a_recorded_arrival_direction_is_lifted_and_compared_by_each_number() {
+    use profile::{DirectedTarget, Direction, Step};
+    let p = geom_core::Point2::new(8.5, 1.25);
+    let toward = |dx, dy| Direction::Toward { dx, dy };
+    let dirs = [
+        (Direction::Angle(0.35), ProgramDirection::Angle(ang(0.35))),
+        (Direction::Angle(0.36), ProgramDirection::Angle(ang(0.36))),
+        (
+            toward(0.4, 0.7),
+            ProgramDirection::Toward {
+                dx: scl(0.4),
+                dy: scl(0.7),
+            },
+        ),
+        (
+            toward(0.5, 0.7),
+            ProgramDirection::Toward {
+                dx: scl(0.5),
+                dy: scl(0.7),
+            },
+        ),
+        (
+            toward(0.4, 0.8),
+            ProgramDirection::Toward {
+                dx: scl(0.4),
+                dy: scl(0.8),
+            },
+        ),
+    ];
+    let mut lifted = Vec::new();
+    for (dir, written) in dirs {
+        for (target, stored) in [
+            (
+                DirectedTarget::Point { p, dir },
+                ProgramDirectedTarget::Point {
+                    p: len2([8.5, 1.25]),
+                    dir: written.clone(),
+                },
+            ),
+            (
+                DirectedTarget::Start { dir },
+                ProgramDirectedTarget::Start { dir: written },
+            ),
+        ] {
+            let program = LoopProgram::from_recorded(&[Step::ArcOnto(target)]).expect("it lifts");
+            assert_eq!(
+                program,
+                LoopProgram::Chain(vec![ProgramStep::ArcOnto(stored)]),
+                "{target:?}"
+            );
+            // A whole program's equality is the comparison by bits.
+            lifted.push(ProfileProgram {
+                loops: vec![program.into()],
+                ids: Vec::new(),
+                on: None,
+            });
+        }
+    }
+    for (i, a) in lifted.iter().enumerate() {
+        for (j, b) in lifted.iter().enumerate() {
+            assert_eq!(a == b, i == j, "{a:?} and {b:?}");
+        }
     }
 }

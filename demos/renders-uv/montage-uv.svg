@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1556" height="8531" viewBox="0 0 1556 8531">
-<rect x="0" y="0" width="1556" height="8531" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1556" height="8546" viewBox="0 0 1556 8546">
+<rect x="0" y="0" width="1556" height="8546" fill="#ffffff"/>
 <text x="18" y="40" font-family="sans-serif" font-size="19" font-weight="bold" fill="#111">UV trim loops — a face is a bounded patch of an UNBOUNDED surface; this is that boundary, drawn in the surface’s own chart</text>
 <text x="18" y="59" font-family="sans-serif" font-size="12" fill="#555">Kernel-only lane: no camera, no projection, no silhouettes, no external renderer. Compare renders/montage.png (our tessellation) and renders-freecad/montage-freecad.png (OCC’s).</text>
 <text x="18" y="76" font-family="monospace" font-size="11" fill="#555">99 cell(s) = one representative per (body, chart) + every failed walk; 397 further curved and 1125 planar face(s) not shown (all 1621 are in out/uv/)</text>
@@ -14,7 +14,7 @@
 <line x1="18" y1="152" x2="40" y2="152" stroke="#1d7a5f" stroke-width="2.4"/><text x="46" y="156" font-family="monospace" font-size="10.5" fill="#444">spiric — the exact plane×torus section’s chart image</text>
 <line x1="418" y1="152" x2="440" y2="152" stroke="#8a6d0b" stroke-width="2.4"/><text x="446" y="156" font-family="monospace" font-size="10.5" fill="#444">focalsection — the exact cone-section or Villarceau chart image</text>
 <line x1="18" y1="167" x2="40" y2="167" stroke="#1f6f8b" stroke-width="2.4"/><text x="46" y="171" font-family="monospace" font-size="10.5" fill="#444">projected — the chart's inverse of a spline or general circle</text>
-<g transform="translate(18, 163)">
+<g transform="translate(18, 178)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">bossplate  ·  face 6</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -40,7 +40,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 163)">
+<g transform="translate(398, 178)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">bracket  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -66,7 +66,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 163)">
+<g transform="translate(778, 178)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">budfillet  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -92,7 +92,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 163)">
+<g transform="translate(1158, 178)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">budfillet  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -120,7 +120,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 497)">
+<g transform="translate(18, 512)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">budfillet  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -148,7 +148,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 497)">
+<g transform="translate(398, 512)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">budfillet  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -176,7 +176,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 497)">
+<g transform="translate(778, 512)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">chute  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -202,7 +202,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 497)">
+<g transform="translate(1158, 512)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">clevis  ·  face 6</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -228,7 +228,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 831)">
+<g transform="translate(18, 846)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">cutaway_above  ·  face 13</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -254,7 +254,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 831)">
+<g transform="translate(398, 846)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">cutaway_below  ·  face 23</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -280,7 +280,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 831)">
+<g transform="translate(778, 846)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">cutaway_spring  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -304,7 +304,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 831)">
+<g transform="translate(1158, 846)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">diechamfer  ·  face 15</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -328,7 +328,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 6.2832 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(18, 1165)">
+<g transform="translate(18, 1180)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">diecomposed  ·  face 9</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -354,7 +354,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 1165)">
+<g transform="translate(398, 1180)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">diecomposed  ·  face 7</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -376,7 +376,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 1.5708 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(778, 1165)">
+<g transform="translate(778, 1180)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">diecomposed  ·  face 6</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -404,7 +404,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 1165)">
+<g transform="translate(1158, 1180)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">diefillet  ·  face 9</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -430,7 +430,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 1499)">
+<g transform="translate(18, 1514)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">diefillet  ·  face 6</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -452,7 +452,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 1.5708 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(398, 1499)">
+<g transform="translate(398, 1514)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">diepips  ·  face 6</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -476,7 +476,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 6.2832 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(778, 1499)">
+<g transform="translate(778, 1514)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">fivewall  ·  face 5</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -504,7 +504,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 1499)">
+<g transform="translate(1158, 1514)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">fivewall  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -532,7 +532,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 1833)">
+<g transform="translate(18, 1848)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">fivewall  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -560,7 +560,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 1833)">
+<g transform="translate(398, 1848)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">fivewall  ·  face 6</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -588,7 +588,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 1833)">
+<g transform="translate(778, 1848)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">fivewallcup  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -616,7 +616,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 1833)">
+<g transform="translate(1158, 1848)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">fivewallcup  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -644,7 +644,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 2167)">
+<g transform="translate(18, 2182)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">fivewallcup  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -672,7 +672,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 2167)">
+<g transform="translate(398, 2182)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">fivewallcup  ·  face 5</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -700,7 +700,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 2167)">
+<g transform="translate(778, 2182)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">heatsink5  ·  face 34</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -726,7 +726,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 2167)">
+<g transform="translate(1158, 2182)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">heatsink5  ·  face 30</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -748,7 +748,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 1.5708 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(18, 2501)">
+<g transform="translate(18, 2516)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">heatsink7  ·  face 44</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -774,7 +774,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 2501)">
+<g transform="translate(398, 2516)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">heatsink7  ·  face 40</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -796,7 +796,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 1.5708 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(778, 2501)">
+<g transform="translate(778, 2516)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">heatsink9  ·  face 54</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -822,7 +822,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 2501)">
+<g transform="translate(1158, 2516)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">heatsink9  ·  face 50</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -844,7 +844,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 1.5708 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(18, 2835)">
+<g transform="translate(18, 2850)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">hollowelbow  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -870,7 +870,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 2835)">
+<g transform="translate(398, 2850)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">hollowring  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -898,7 +898,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 2835)">
+<g transform="translate(778, 2850)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">hollowtorus  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -926,7 +926,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 2835)">
+<g transform="translate(1158, 2850)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">klein_bottle  ·  face 17</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 8 half-edge(s), 8 cached, harmonic+projected</text>
@@ -964,7 +964,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 3169)">
+<g transform="translate(18, 3184)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">klein_bottle  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 5 half-edge(s), 5 cached, harmonic</text>
@@ -995,7 +995,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 3169)">
+<g transform="translate(398, 3184)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">klein_bottle  ·  face 5</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic+projected</text>
@@ -1016,12 +1016,12 @@
 <circle cx="70.71" cy="60.00" r="2.4" fill="#ffffff" stroke="#333" stroke-width="1"/>
 <circle cx="310.37" cy="60.00" r="2.4" fill="#ffffff" stroke="#333" stroke-width="1"/>
 <text x="54" y="286" font-family="monospace" font-size="9.5" fill="#444">u &#8712; [0.00000, 0.42633] rad</text>
-<text x="54" y="298" font-family="monospace" font-size="9.5" fill="#444">v &#8712; [0.00000, 3.14159] rad</text>
+<text x="54" y="298" font-family="monospace" font-size="9.5" fill="#444">v &#8712; [-0.00000, 3.14159] rad</text>
 <text x="54" y="310" font-family="monospace" font-size="9.5" fill="#444">winding CW = sense(-n)  A=-1.2778   closure gap 1.8e-13 m</text>
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 3169)">
+<g transform="translate(778, 3184)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_arch  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1047,7 +1047,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 3169)">
+<g transform="translate(1158, 3184)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_bud_a  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1071,7 +1071,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 3503)">
+<g transform="translate(18, 3518)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_bud_a  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1097,7 +1097,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 3503)">
+<g transform="translate(398, 3518)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_bud_b  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1121,7 +1121,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 3503)">
+<g transform="translate(778, 3518)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_bud_b  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1147,7 +1147,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 3503)">
+<g transform="translate(1158, 3518)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_bud_c  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1171,7 +1171,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 3837)">
+<g transform="translate(18, 3852)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_bud_c  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1197,7 +1197,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 3837)">
+<g transform="translate(398, 3852)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_lantern  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1219,11 +1219,11 @@
 <circle cx="70.71" cy="60.00" r="2.4" fill="#ffffff" stroke="#333" stroke-width="1"/>
 <text x="54" y="286" font-family="monospace" font-size="9.5" fill="#444">u &#8712; [-3.14159, 3.14159] rad</text>
 <text x="54" y="298" font-family="monospace" font-size="9.5" fill="#444">v &#8712; [-0.33632, -0.12612] m</text>
-<text x="54" y="310" font-family="monospace" font-size="9.5" fill="#444">winding CCW = sense(+n)  A=1.3207   closure gap 5.3e-16 m</text>
+<text x="54" y="310" font-family="monospace" font-size="9.5" fill="#444">winding CCW = sense(+n)  A=1.3207   closure gap 5.9e-16 m</text>
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 3837)">
+<g transform="translate(778, 3852)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_lantern  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1247,11 +1247,11 @@
 <circle cx="349.29" cy="260.00" r="2.4" fill="#ffffff" stroke="#333" stroke-width="1"/>
 <text x="54" y="286" font-family="monospace" font-size="9.5" fill="#444">u &#8712; [0.00000, 6.28319] rad</text>
 <text x="54" y="298" font-family="monospace" font-size="9.5" fill="#444">v &#8712; [-1.14110, 0.92523] rad</text>
-<text x="54" y="310" font-family="monospace" font-size="9.5" fill="#444">winding CCW = sense(+n)  A=12.9831   closure gap 2.3e-16 m</text>
+<text x="54" y="310" font-family="monospace" font-size="9.5" fill="#444">winding CCW = sense(+n)  A=12.9831   closure gap 5.0e-16 m</text>
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 3837)">
+<g transform="translate(1158, 3852)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_lantern  ·  face 5</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1275,11 +1275,11 @@
 <circle cx="349.29" cy="60.00" r="2.4" fill="#ffffff" stroke="#333" stroke-width="1"/>
 <text x="54" y="286" font-family="monospace" font-size="9.5" fill="#444">u &#8712; [0.00000, 6.28319] rad</text>
 <text x="54" y="298" font-family="monospace" font-size="9.5" fill="#444">v &#8712; [3.93622, 4.06682] rad</text>
-<text x="54" y="310" font-family="monospace" font-size="9.5" fill="#444">winding CW = sense(-n)  A=-0.8206   closure gap 5.6e-16 m</text>
+<text x="54" y="310" font-family="monospace" font-size="9.5" fill="#444">winding CW = sense(-n)  A=-0.8206   closure gap 5.0e-16 m</text>
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 4171)">
+<g transform="translate(18, 4186)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_leaf_a  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline+isoarc</text>
@@ -1303,7 +1303,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 4171)">
+<g transform="translate(398, 4186)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_leaf_b  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline+isoarc</text>
@@ -1327,7 +1327,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 4171)">
+<g transform="translate(778, 4186)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_leaf_c  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline+isoarc</text>
@@ -1351,7 +1351,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 4171)">
+<g transform="translate(1158, 4186)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_pedicel  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1377,7 +1377,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 4505)">
+<g transform="translate(18, 4520)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_rootstock  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1403,7 +1403,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 4505)">
+<g transform="translate(398, 4520)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_rootstock  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1431,7 +1431,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 4505)">
+<g transform="translate(778, 4520)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_sepal_a  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline+isoarc</text>
@@ -1455,7 +1455,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 4505)">
+<g transform="translate(1158, 4520)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_sepal_b  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline+isoarc</text>
@@ -1479,7 +1479,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 4839)">
+<g transform="translate(18, 4854)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_sepal_c  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline+isoarc</text>
@@ -1503,7 +1503,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 4839)">
+<g transform="translate(398, 4854)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">lily_stem  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1529,7 +1529,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 4839)">
+<g transform="translate(778, 4854)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">loft_prism  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -1553,7 +1553,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 4839)">
+<g transform="translate(1158, 4854)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">nonuniform_loft  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -1577,7 +1577,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 5173)">
+<g transform="translate(18, 5188)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">plate  ·  face 6</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1603,7 +1603,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 5173)">
+<g transform="translate(398, 5188)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">projectbox  ·  face 35</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1629,7 +1629,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 5173)">
+<g transform="translate(778, 5188)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">rocker  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1655,7 +1655,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 5173)">
+<g transform="translate(1158, 5188)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">s_duct  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -1679,7 +1679,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 5507)">
+<g transform="translate(18, 5522)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">sheave  ·  face 6</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1705,7 +1705,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 5507)">
+<g transform="translate(398, 5522)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">sheave  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1733,7 +1733,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 5507)">
+<g transform="translate(778, 5522)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">sheave  ·  face 7</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1761,7 +1761,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 5507)">
+<g transform="translate(1158, 5522)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">snowman_bitten  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -1785,7 +1785,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 6.2832 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(18, 5841)">
+<g transform="translate(18, 5856)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">snowman_lens  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -1809,7 +1809,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 6.2832 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(398, 5841)">
+<g transform="translate(398, 5856)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">snowman_rolled  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -1833,7 +1833,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 6.2832 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(778, 5841)">
+<g transform="translate(778, 5856)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">snowman_rolled  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1861,7 +1861,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 5841)">
+<g transform="translate(1158, 5856)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">snowman_union  ·  face 0</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 3 half-edge(s), 3 cached, harmonic</text>
@@ -1885,7 +1885,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777">chart jump 6.2832 rad at a junction — seam or pole, not a gap</text>
 </g>
 
-<g transform="translate(18, 6175)">
+<g transform="translate(18, 6190)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">spring  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -1909,7 +1909,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 6175)">
+<g transform="translate(398, 6190)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">teapotlid  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1935,7 +1935,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 6175)">
+<g transform="translate(778, 6190)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">teapotlid  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1963,7 +1963,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 6175)">
+<g transform="translate(1158, 6190)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">teapotlid  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -1991,7 +1991,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 6509)">
+<g transform="translate(18, 6524)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">teapotlid  ·  face 5</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2019,7 +2019,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 6509)">
+<g transform="translate(398, 6524)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">teapotvessel  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2047,7 +2047,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 6509)">
+<g transform="translate(778, 6524)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">teapotvessel  ·  face 7</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline+isoarc+fitted</text>
@@ -2071,7 +2071,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 6509)">
+<g transform="translate(1158, 6524)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">teapotvessel  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 2 loop(s), 8 half-edge(s), 8 cached, harmonic+projected</text>
@@ -2111,7 +2111,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 6843)">
+<g transform="translate(18, 6858)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">teapotvessel  ·  face 14</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic+projected</text>
@@ -2137,7 +2137,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 6843)">
+<g transform="translate(398, 6858)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">tiltedcut_above  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2163,7 +2163,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 6843)">
+<g transform="translate(778, 6858)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">tiltedcut_below  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2189,7 +2189,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 6843)">
+<g transform="translate(1158, 6858)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">torusvessel  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2217,7 +2217,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 7177)">
+<g transform="translate(18, 7192)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">torusvessel  ·  face 4</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2245,7 +2245,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 7177)">
+<g transform="translate(398, 7192)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">torusvesselcup  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2273,7 +2273,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 7177)">
+<g transform="translate(778, 7192)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">torusvesselcup  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2301,7 +2301,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 7177)">
+<g transform="translate(1158, 7192)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">tube_along_arc  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">torus chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2327,7 +2327,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 7511)">
+<g transform="translate(18, 7526)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">twisted_duct  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -2351,7 +2351,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 7511)">
+<g transform="translate(398, 7526)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">twisted_duct_shadow_y  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -2375,7 +2375,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 7511)">
+<g transform="translate(778, 7526)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">twisted_duct_shadow_z  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -2399,7 +2399,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 7511)">
+<g transform="translate(1158, 7526)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">twisted_loft  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -2423,7 +2423,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 7845)">
+<g transform="translate(18, 7860)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">twisted_tube  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">nurbs chart — 1 loop(s), 4 half-edge(s), 4 cached, isoline</text>
@@ -2447,7 +2447,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 7845)">
+<g transform="translate(398, 7860)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">twopeg_apart_p  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2473,7 +2473,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 7845)">
+<g transform="translate(778, 7860)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">twopeg_apart_q  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2499,7 +2499,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(1158, 7845)">
+<g transform="translate(1158, 7860)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">twopeg_mated  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2525,7 +2525,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(18, 8179)">
+<g transform="translate(18, 8194)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">vase  ·  face 1</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cone chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2553,7 +2553,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(398, 8179)">
+<g transform="translate(398, 8194)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">vase  ·  face 3</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">cylinder chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>
@@ -2581,7 +2581,7 @@
 <text x="54" y="322" font-family="monospace" font-size="9.5" fill="#777"></text>
 </g>
 
-<g transform="translate(778, 8179)">
+<g transform="translate(778, 8194)">
 <rect x="0" y="0" width="380" height="334" fill="#ffffff" stroke="#b8b8b8" stroke-width="1"/>
 <text x="10" y="19" font-family="monospace" font-size="12" font-weight="bold" fill="#222">vase  ·  face 2</text>
 <text x="10" y="34" font-family="monospace" font-size="10.5" fill="#555">sphere chart — 1 loop(s), 4 half-edge(s), 4 cached, harmonic</text>

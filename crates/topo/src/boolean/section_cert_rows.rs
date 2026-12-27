@@ -1729,7 +1729,7 @@ pub(super) fn scan(
         &crate::face_boxes::Indexed::fresh(a, band()),
         &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
-        &[],
+        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1950,7 +1950,7 @@ pub(super) fn scan_b(
         &crate::face_boxes::Indexed::fresh(a, band()),
         &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
-        &[],
+        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -3707,4 +3707,147 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
             "tilt {t:e}: {got:?}"
         );
     }
+}
+
+/// **A pair that the certificate refuses rests on the separating test in front
+/// of it, which stands first** (`ops::walk_pairs`): a unit wall, and a brick
+/// beside it whose near side is in the band's gap off the wall's nearest
+/// ruling, its underside `v` past the pads above the wall's top. Over a box
+/// where `v` turns sign the walk leaves the test's own reading open ahead of the
+/// certificate's: the members above the wall are clear by it, and a smaller box
+/// says which they are. Red where a refusal counts as the pair's answer, and
+/// where the test is left behind it.
+#[test]
+fn a_refused_certificate_leaves_the_test_open_ahead_of_it() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, sym::with_session};
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls section_pairs, which
+    // carries the bound; reads no bracket of its own
+    fn left<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(v: T) -> Vec<String> {
+        let tol = Tol::witness();
+        let near = 1.0 + 0.5 * (band().zero() + band().escalate());
+        let mut wall = Body::<T>::new();
+        cyl_wall_sheet(
+            &mut wall,
+            CylFrame::canonical(1.0),
+            (-1.0, 1.0),
+            (0.0, 1.0),
+            tol,
+        );
+        let brick = brick::<T>((near, near + 1.0), (-2.0, 2.0), (1.0, 2.0), tol);
+        let up = v + T::from_f64(2.0 * crate::boxes::sweep_pad(band()));
+        let up = RigidMotion::translation(Vec3::new(T::zero(), T::zero(), up)).unwrap();
+        let brick = crate::transform::transform_rigid(&brick, &up).unwrap();
+        let ball = geom_brep::ExtentBall::fixture(Point3::origin(), T::from_f64(LEVER));
+        let table = crate::boolean::section_table::SectionTable::reader(None, Some(ball), band());
+        let bracket = Bracket::open();
+        let _ = ops::section_pairs(
+            &crate::face_boxes::Indexed::fresh(&wall, band()),
+            &crate::face_boxes::Indexed::fresh(&brick, band()),
+            &table.finish(),
+            crate::boolean::spline_known::SplineSettled::default(),
+            band(),
+            ops::SectionPath::Crossings,
+            ops::Exempt::Nothing,
+            |_, _| false,
+            false,
+        );
+        let left = bracket.finish().escalations;
+        left.iter().map(|e| e.predicate().to_string()).collect()
+    }
+    let apart = "topo::SeparatingRead::Apart";
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let (lo, hi) = (-1e-3, 1e-3);
+    let over = || {
+        let v = ParamSymbol::new(test_utils::symbol_id("up"));
+        left(Sym::param_over(v, Interval::from_bounds(lo, hi), lo, hi))
+    };
+    let (open, _) = with_session(budget, over);
+    assert_eq!(open.first().map(String::as_str), Some(apart), "{open:?}");
+    assert!(
+        open.iter().any(|name| name != apart),
+        "the certificate refuses: {open:?}"
+    );
+    assert_eq!(left(hi), Vec::<String>::new(), "a member above the wall");
+    let beside = left(lo);
+    assert!(!beside.is_empty(), "a member beside it is refused");
+    assert!(!beside.iter().any(|name| name == apart), "{beside:?}");
+}
+
+/// **A pair that the certificate refuses with nothing read still rests on the
+/// separating test in front of it**: a unit wall and a broad slab, whose
+/// underside is `v` past the pads above the wall's top and holds a lone vertex.
+/// The certificate reads no such face at any `v`. The members with the slab
+/// above the wall are clear by the test, so over a box where `v` turns sign the
+/// test is left open, though the refusal leaves nothing. Red where a refusal
+/// counts as the pair's answer.
+#[test]
+fn a_refusal_that_reads_nothing_leaves_the_test_open() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, sym::with_session};
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls section_pairs, which
+    // carries the bound; reads no bracket of its own
+    fn walked<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
+        v: T,
+    ) -> (Vec<Refusal>, Vec<String>) {
+        let tol = Tol::witness();
+        let mut wall = Body::<T>::new();
+        let round = CylFrame::canonical(1.0);
+        cyl_wall_sheet(&mut wall, round, (-1.0, 1.0), (0.0, 1.0), tol);
+        let mut slab = brick::<T>((-3.0, 3.0), (-3.0, 3.0), (1.0, 2.0), tol);
+        let faces: Vec<FaceKey> = slab.faces().map(|(key, _)| key).collect();
+        for face in faces {
+            let he = slab.proven_face(face).half_edges()[0];
+            let corners = slab.face(face).unwrap().boundary().map(|m| m.vertex());
+            let corners: Vec<_> = corners
+                .map(|v| slab.resolve_vertex_point(v, crate::live::Proven))
+                .collect();
+            // The corners are a rectangle's in turn, so its middle is midway
+            // between two of them across it.
+            let middle = corners[0] + (corners[2] - corners[0]) * T::from_f64(0.5);
+            let site = MevSite::Fan { he1: he, he2: he };
+            let strut = slab.mev_line(site, middle, tol).unwrap();
+            slab.kemr(strut.he_plus, strut.he_minus).unwrap();
+        }
+        let up = v + T::from_f64(2.0 * crate::boxes::sweep_pad(band()));
+        let up = RigidMotion::translation(Vec3::new(T::zero(), T::zero(), up)).unwrap();
+        let slab = crate::transform::transform_rigid(&slab, &up).unwrap();
+        let ball = geom_brep::ExtentBall::fixture(Point3::origin(), T::from_f64(LEVER));
+        let table = crate::boolean::section_table::SectionTable::reader(None, Some(ball), band());
+        let bracket = Bracket::open();
+        let pairs = ops::section_pairs(
+            &crate::face_boxes::Indexed::fresh(&wall, band()),
+            &crate::face_boxes::Indexed::fresh(&slab, band()),
+            &table.finish(),
+            crate::boolean::spline_known::SplineSettled::default(),
+            band(),
+            ops::SectionPath::Crossings,
+            ops::Exempt::Nothing,
+            |_, _| false,
+            false,
+        );
+        let left = bracket.finish().escalations;
+        let refused = pairs.unwrap().into_iter().filter_map(|p| p.verdict.err());
+        let names = left.iter().map(|e| e.predicate().to_string());
+        (refused.collect(), names.collect())
+    }
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let (lo, hi) = (-1e-3, 1e-3);
+    let over = || {
+        let v = ParamSymbol::new(test_utils::symbol_id("up"));
+        walked(Sym::param_over(v, Interval::from_bounds(lo, hi), lo, hi))
+    };
+    let (boxed, _) = with_session(budget, over);
+    // One for each side of the wall, a sheet.
+    let lone = || vec![Refusal::LoneVertex; 2];
+    let apart = vec!["topo::SeparatingRead::Apart".to_string(); 2];
+    assert_eq!(boxed, (lone(), apart), "over the box");
+    assert_eq!(walked(hi), (Vec::new(), Vec::new()), "above the wall");
+    assert_eq!(walked(lo), (lone(), Vec::new()), "across the wall");
 }

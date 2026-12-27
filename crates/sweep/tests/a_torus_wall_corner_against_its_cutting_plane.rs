@@ -419,6 +419,24 @@ fn the_fat_rings_narrow_bar_notch_is_embedded_in_every_pose() {
 /// vertex.
 #[test]
 fn the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: there `T ∪ P` of the bar of half-width 0.3, a hundred
+    // units out, refuses `Floor` at f64; at 1e-12 it builds
+    // (`work/embedchart/the-fat-one-face-rings-far-union-refuses-floor-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the fat one face ring holds its corner bars at its vertex in every pose",
+        &[
+            "w 0.3, T ∪ P, a hundred units out at f64: Refused(Floor {",
+            "a: FaceKey(3v9), b: FaceKey(5v5)",
+        ],
+        the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose_row,
+    );
+}
+
+/// The row [`the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose`] runs, under its pin.
+fn the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose_row() {
     fn each<T: Scalar + Real + geom_core::Certifies>(scalar: &str) {
         let (big_r, r) = (1.0_f64, 0.6_f64);
         for w in [0.1, 0.3] {

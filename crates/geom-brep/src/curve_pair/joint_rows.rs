@@ -301,7 +301,7 @@ fn a_wild_polished_place_loses_no_second_meeting() {
 fn an_edge_that_ends_on_a_splines_corner_meets_it_there() {
     let out = Curve3::line(
         Point3::origin(),
-        geom_core::UnitVec3::squared(geom_core::Vec3::new(0.3, 1.0, 0.0)),
+        geom_core::UnitVec3::along(geom_core::Vec3::new(0.3, 1.0, 0.0)),
     );
     for corner in [0.5, 0.3, 0.7123, 1.0 / 3.0] {
         let knots = vec![0.0, 0.0, corner, 1.0, 1.0];
@@ -352,7 +352,7 @@ fn counts(a: &Span<'_, f64>, b: &Span<'_, f64>) -> [Result<usize, String>; 2] {
 fn along_x(from: [f64; 2]) -> Curve3<f64> {
     Curve3::line(
         Point3::new(from[0], from[1], 0.0),
-        UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+        UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)),
     )
 }
 

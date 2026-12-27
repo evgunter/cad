@@ -30,8 +30,8 @@ pub(crate) const DEFAULT_HEADER: &str = "binary STL; CAD kernel tessellation exp
 ///
 /// # Errors
 ///
-/// [`StlError`] — a degenerate triangle (no honest normal), a triangle
-/// count exceeding `u32`, or an I/O failure.
+/// [`StlError`] — a mesh with no triangles, a degenerate triangle (no
+/// honest normal), a triangle count exceeding `u32`, or an I/O failure.
 /// **Nothing about the header**: a
 /// [`BinaryHeader`](crate::BinaryHeader) that exists already fits the
 /// field and already does not sniff.
@@ -52,11 +52,11 @@ pub fn write_binary(
     out.write_all(&count.to_le_bytes())?;
     for facet in &facets {
         for &n in &facet.normal {
-            out.write_all(&(n as f32).to_le_bytes())?;
+            out.write_all(&n.to_le_bytes())?;
         }
         for v in &facet.vertices {
             for &c in v {
-                out.write_all(&(c as f32).to_le_bytes())?;
+                out.write_all(&c.to_le_bytes())?;
             }
         }
         out.write_all(&0u16.to_le_bytes())?;

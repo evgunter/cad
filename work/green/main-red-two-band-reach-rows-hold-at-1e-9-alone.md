@@ -15,7 +15,7 @@ and neither body has a cone. Both pass at 1e-9 and at 1.37e-12.
 
 | row (`crates/sweep/tests/`) | at ε = 1e-6 |
 |---|---|
-| `blend_band_reach_oracle.rs:291` `an_island_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not` | `9 µm` into the material says "the floor", and the row wants "the cap" |
+| `blend_band_reach_oracle.rs:291` `a_void_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not` | `9 µm` into the material says "the floor", and the row wants "the cap" |
 | `blend_band_reach_rows.rs:353` `two_boss_feet_meter_each_other_and_say_which_stop_they_met` | two feet that just touch escalate `FaceClearance` at −4.1e-6 m, and the row wants a refusal that names a stop |
 
 At this ε the band runs from 1 µm to 10 µm, so the rows' `9 µm`, `0` and

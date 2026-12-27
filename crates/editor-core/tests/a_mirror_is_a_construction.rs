@@ -351,7 +351,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         &editor_core::DocEdit::SetParam {
             node: copy,
             slot: editor_core::SlotId::Operand(OperandSlot::Space),
-            value: editor_core::SlotValue::Read(Operand::Var(fixture::space(&doc, other))),
+            value: editor_core::SlotValue::from(Operand::Var(fixture::space(&doc, other))),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -1162,7 +1162,7 @@ fn wall_on(ev: &Evaluation<f64>, slab: RecipeNodeId, y: f64) -> StableName {
 fn a_rectangles_mirror_across_its_wall_proves_every_row() {
     for x in [0.5, 2.0] {
         let (doc, plate) = extruded_profile(ProfileProgram {
-            loops: vec![LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap()],
+            loops: vec![LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap().into()],
             ids: Vec::new(),
             on: None,
         });

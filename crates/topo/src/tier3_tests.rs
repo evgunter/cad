@@ -997,11 +997,11 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             vec![],
         ),
         (
-            // A zero vector has no direction: squared, it is poison.
+            // A zero vector has no direction, and reads as poison.
             "line, zero dir squared",
             Curve3::Line(geom::Line {
                 origin: o,
-                dir: geom_core::UnitVec3::squared(zero),
+                dir: geom_core::UnitVec3::along(zero),
             }),
             vec![D::Dir],
         ),
@@ -1009,7 +1009,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             "line, NaN origin and infinite dir squared",
             Curve3::line(
                 Point3::new(nan, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(inf, 0.0, 0.0)),
+                geom_core::UnitVec3::along(Vec3::new(inf, 0.0, 0.0)),
             ),
             vec![D::Origin, D::Dir],
         ),
@@ -2435,7 +2435,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::SecondOrder,
                 cause: Indeterminate {
-                    predicate: Some(read),
+                    predicate: read,
                     ..
                 },
                 ..
@@ -2638,7 +2638,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
+                && e.diag().predicate == geom_brep::WedgeRead::SecondOrder.erased()
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2650,7 +2650,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                 ValidationError::SliverDihedral {
                     check: crate::validate::WedgeCheck::SecondOrder,
                     cause: Indeterminate {
-                        predicate: Some(read),
+                        predicate: read,
                         ..
                     },
                     ..
@@ -2746,7 +2746,8 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
 /// second face's material side flipped so the pair is the wedge-0/2π
 /// arm. The body is deliberately degenerate (zero-area faces): what it
 /// is for is the SECOND-ORDER band, which needs only two tangent
-/// surfaces and an edge between them.
+/// surfaces and an edge between them. Neither face has a side to read, so
+/// check 6 refuses both, and what is returned is the rest.
 fn kissing_cylinder_pillow(
     tol: Tol,
     r2: f64,
@@ -2805,10 +2806,12 @@ fn kissing_cylinder_pillow(
     let flipped = body
         .flipped_face_sense_for_tests(split.face, geom_core::Tol::witness())
         .unwrap();
-    (
-        validate_geometric(&flipped, tol).unwrap_err(),
-        [seg.edge, split.edge],
-    )
+    let found = validate_geometric(&flipped, tol).unwrap_err();
+    let (unread, rest): (Vec<_>, Vec<_>) = found
+        .into_iter()
+        .partition(|e| matches!(e, ValidationError::CurvedSideUnread { .. }));
+    assert_eq!(unread.len(), 2, "a face of no area has no side: {unread:?}");
+    (rest, [seg.edge, split.edge])
 }
 
 /// **What each verdict of the fold EMITS at tier 3, and the mark it
@@ -3081,7 +3084,13 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
 /// A cube of side `s` at `origin`, into `body` as its own solid —
 /// mirrored in x when `inside_out`, which is the orientation flip
 /// `review_m2_pr7` pins as invisible to tiers 1 and 2.
-fn cube_solid(body: &mut Body<f64>, origin: (f64, f64, f64), s: f64, inside_out: bool, tol: Tol) {
+pub(crate) fn cube_solid(
+    body: &mut Body<f64>,
+    origin: (f64, f64, f64),
+    s: f64,
+    inside_out: bool,
+    tol: Tol,
+) {
     let (ox, oy, oz) = origin;
     crate::test_support_fixtures::cube_into(
         body,
@@ -3094,7 +3103,7 @@ fn cube_solid(body: &mut Body<f64>, origin: (f64, f64, f64), s: f64, inside_out:
 }
 
 /// The solid keys of `body`, in arena order.
-fn solids_of(body: &Body<f64>) -> Vec<crate::entity::SolidKey> {
+pub(crate) fn solids_of(body: &Body<f64>) -> Vec<crate::entity::SolidKey> {
     body.solids().map(|(k, _)| k).collect()
 }
 
@@ -3678,11 +3687,10 @@ fn volume_role_of(body: &Body<f64>, tol: Tol) -> crate::ShellRole {
 /// (`geom_core::tolerance::stored_extent_bound`; at the least ε the
 /// session box, past the 5 km these rows anchor at): if so, `body` is
 /// pinned to its refusal there, at its planes' stored origins and nothing
-/// else, and the row's reading is not reached at that anchor. A plane's origin
-/// is only where it stands, so the refusal is of a representation: the
-/// anchor unit, which holds a plane's origin at its point nearest the
-/// box's centre, turns these rows back to building (the floor unit's
-/// count, class N2).
+/// else, and the row's reading is not reached at that anchor. The refusal
+/// is right: these planes are put that far out by hand, and a carrier
+/// stays where it was put (the geom-core README, "Where a carrier is
+/// held").
 fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bool {
     let bound = geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k());
     if far <= bound {
@@ -3696,7 +3704,7 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
                 if past.what == geom::StoredPoint::PlaneOrigin
         ))),
         "{what}, anchored {far} m away: past the scaled box {bound:e}, refused at its planes' \
-         origins alone until the anchor unit lands: {got:?}"
+         origins alone: {got:?}"
     );
     true
 }
@@ -4104,7 +4112,12 @@ mod line_conic_review {
         // The record answers for the seat, and the round wall stays below the
         // shelf's underside; the shelf's side it meets where its rim crosses.
         let recorded = validate(&body, &patch(cap, under));
-        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+        let round = |f| {
+            !matches!(
+                body.proven_face(f).surface(),
+                Ok(geom::Surface::Plane { .. })
+            )
+        };
         assert!(
             recorded.iter().any(|e| matches!(
                 e,
