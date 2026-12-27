@@ -23,7 +23,11 @@ rather than keep the rider form, where:
   edge's walls go into two faces' material (two coincident faces);
 - `Pocket`: both ends lie on one hole of the face, so the parting cuts
   a piece of face off the hole, which needs a containment reading to
-  tell the piece from the hole;
+  tell the piece from the hole. Pinned by
+  `a_closed_rider_lying_in_a_face::a_line_from_a_hole_to_itself_refuses_pocket`.
+  Whoever builds it hands `fate::home_whole_rings` the loop of the hole that
+  stays on the face, where `slit::part` hands it the outline: the other rings
+  are placed against the piece, and that loop may lie wholly on the division;
 - `EndOnBoundary`: an end touches the face's boundary inside an edge of
   it (a vertex-on-edge record says so). An end a vertex-vertex record
   puts on a vertex of the face's loops is joined to it

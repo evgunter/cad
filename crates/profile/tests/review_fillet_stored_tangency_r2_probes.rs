@@ -22,7 +22,7 @@ use crate::common;
 
 use common::tol;
 use geom_core::k_stats::Bracket;
-use geom_core::{Point2, Tol};
+use geom_core::{Band, Point2, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, Open, PathError, ProfileError,
     SketchPlane, Start, start,
@@ -331,7 +331,8 @@ fn a_fixed_turn_builds_on_every_eps_row() {
 /// length — about four sagittas — so a bend whose sagitta is inside
 /// the band still reads as the tangent joint it is, and builds and
 /// validates. The two levers the old refusal named — the larger turn
-/// and the larger radius — build and validate too, and so does the
+/// and the larger radius — build and validate too (a radius past what the
+/// tolerance reads is refused for that), and so does the
 /// smaller radius; none of them is contradicted.
 #[test]
 fn the_window_turn_builds_at_every_decade_and_so_do_its_levers() {
@@ -339,6 +340,7 @@ fn the_window_turn_builds_at_every_decade_and_so_do_its_levers() {
         let theta = c * scale();
         let o = outcome(line_line(theta, R));
         let bigger = 4.0 * band_top() / (1.0 - (theta * 0.5).cos());
+        let bound = Band::linear(tol()).unwrap().stored_extent_width().get();
         let widened = outcome(line_line(theta, bigger));
         let shrunk = outcome(line_line(theta, R * 0.25));
         let turned = outcome(line_line(32.0 * scale(), R));
@@ -351,11 +353,15 @@ fn the_window_turn_builds_at_every_decade_and_so_do_its_levers() {
         // The smaller radius's arc, `r·θ/4`, can itself fall inside the
         // band (5ε at 1e-6, c = 0.1): there its endpoints escalate
         // `profile::Gate::VertexSeparation`, which is the arc's length and not its turn.
-        let mut read = vec![
-            ("the window turn", &o),
-            ("the larger radius", &widened),
-            ("the larger turn", &turned),
-        ];
+        let mut read = vec![("the window turn", &o), ("the larger turn", &turned)];
+        if bigger <= bound {
+            read.push(("the larger radius", &widened));
+        } else {
+            assert!(
+                matches!(&widened, Outcome::RefusedElsewhere(w) if w.contains("a radius reaching")),
+                "c = {c}: a radius past what ε reads is refused for it: {widened:?}"
+            );
+        }
         if R * 0.25 * theta >= 4.0 * band_top() {
             read.push(("the smaller radius", &shrunk));
         }
