@@ -11347,7 +11347,11 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     // No rim both faces end on: the pair's section reading
                     // certifies a coaxial tangency's circle, read over its
                     // whole turn. Whether the door glues it is its guard's
-                    // (`glue::decided_glue`).
+                    // (`glue::decided_glue`). A ball or a rod beside a torus
+                    // is asked first what costs no reading of their gap.
+                    if geom_brep::shown_off_every_tube_circle(&sa, &sb, band) {
+                        return Err(NotTangent);
+                    }
                     let tangent = match coaxial_circle_typed((&sa, &sb), &shared, meet, read, band)
                         .map_err(Refused)?
                     {
@@ -11360,14 +11364,13 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                         geom_brep::CoaxialRead::Unread if crossed.is_some() => {
                             return Err(NotTangent);
                         }
-                        // A torus beside a carrier of another axis: whether they
-                        // touch along another curve. Left undecided that is on the
-                        // record, and the pair is unread.
+                        // Two tori, or a cone and a torus, of two axes: left
+                        // undecided, the escalation stays on the record and the
+                        // pair is unread.
                         geom_brep::CoaxialRead::OffAxis => {
-                            let none = geom_brep::touches_along_no_curve(&sa, &sb, band);
-                            return Err(match none {
-                                Some(Ok(true)) => NotTangent,
-                                Some(Ok(false) | Err(_)) | None => Unsupported,
+                            return Err(match geom_brep::tangent_nowhere(&sa, &sb, band) {
+                                Ok(true) => NotTangent,
+                                Ok(false) | Err(_) => Unsupported,
                             });
                         }
                         geom_brep::CoaxialRead::Unread => return Err(Unsupported),

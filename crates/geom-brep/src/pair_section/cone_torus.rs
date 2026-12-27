@@ -230,7 +230,7 @@ impl<T: Decide> ConeTorusPose<T> {
             let stance = match axes(ring, cone_axis, band) {
                 AxisPose::Coaxial { slack, .. } => KtStance::Coaxial { slack },
                 AxisPose::Undecided(diag) => return Err(undecided(KtQuestion::Axis, diag)),
-                AxisPose::Parallel { .. } | AxisPose::Tilted | AxisPose::Other => {
+                AxisPose::Parallel { .. } | AxisPose::Other => {
                     let (contact, apex_off) =
                         apex_on_torus(ring, apex, cone_axis.dir.get(), sin, band)?;
                     match contact {
@@ -402,9 +402,7 @@ pub(super) fn coaxial_touches<T: Decide>(
         AxisPose::Undecided(diag) => {
             return Err(SectionError::Escalated(crate::SectionMargin::pose(diag)));
         }
-        AxisPose::Parallel { .. } | AxisPose::Tilted | AxisPose::Other => {
-            return Ok(CoaxialTouches::of_no_axis());
-        }
+        AxisPose::Parallel { .. } | AxisPose::Other => return Ok(CoaxialTouches::of_no_axis()),
     }
     let below = lever(cone_axis.origin, ring.ball());
     let read: &[bool] = match nappes {
