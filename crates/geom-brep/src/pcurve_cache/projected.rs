@@ -49,7 +49,7 @@
 //! | torus | `α(x, y)` | `φ_k + atan2(R(−φ_k)·(ρ − R, z))` |
 //!
 //! `v₀` is the apex's `v`, zero on a cone held there
-//! ([`ProjectedChart::from_apex`]). `σ = ±1` is the cone's nappe, the image's own (its carrier's middle,
+//! ([`ProjectedChart::v_of_slant`]). `σ = ±1` is the cone's nappe, the image's own (its carrier's middle,
 //! `chart_of`), where the point reading decides it on each point's `z`.
 //! The cone's `v − v₀` is the slant from the apex of the perpendicular foot
 //! of the point on the generator through its azimuth, not its height (which is off by
@@ -325,7 +325,7 @@ pub enum ProjectedChart<T: Real> {
         cos: T,
         /// `v₀`, the apex's `v` ([`geom::Cone::apex_v`]): the chart frame
         /// stands at the apex, and `v` is measured from the circle the
-        /// cone is held at. Read by [`ProjectedChart::from_apex`] alone.
+        /// cone is held at. Read by [`ProjectedChart::v_of_slant`] alone.
         apex_v: T,
         /// The nappe `σ`.
         nappe: Nappe,
@@ -367,7 +367,7 @@ impl<T: Real> ProjectedChart<T> {
                 sin, cos, nappe, ..
             } => ChartChannels::Cone {
                 // The slant from the apex, where the frame stands, which
-                // `from_apex` takes to `v`.
+                // `v_of_slant` takes to `v`.
                 radius: T::zero(),
                 sin,
                 cos,
@@ -380,7 +380,7 @@ impl<T: Real> ProjectedChart<T> {
 
     /// **What `v` is measured from**: the `v` of a second channel read in
     /// the chart's frame, which on a cone stands at the apex.
-    fn from_apex(&self, slant: T) -> T {
+    fn v_of_slant(&self, slant: T) -> T {
         match *self {
             Self::Cone { apex_v, .. } => apex_v + slant,
             _ => slant,
@@ -388,7 +388,7 @@ impl<T: Real> ProjectedChart<T> {
     }
 
     /// The greatest slant from a cone's apex over `w`'s `v`,
-    /// [`Self::from_apex`] undone; `|v|`'s greatest on every other chart.
+    /// [`Self::v_of_slant`] undone; `|v|`'s greatest on every other chart.
     fn reach_from_apex(&self, w: &ChartWindow<T>) -> T {
         match *self {
             Self::Cone { apex_v, .. } => (w.v_min - apex_v).abs().max((w.v_max - apex_v).abs()),
@@ -1041,7 +1041,7 @@ impl<T: Real> ProjectedImage<T> {
                 }
             })
             .uv;
-        Point2::new(read.x, self.chart.from_apex(read.y))
+        Point2::new(read.x, self.chart.v_of_slant(read.y))
     }
 
     /// [`Self::raw`] with the azimuth read at `at` (the reduced radial's
@@ -1641,7 +1641,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     ProjectedChart::Cone { sin, cos, .. } => {
                         let slant =
                             add(scale(b.z, cos), scale(scale(rho, self.chart.sigma()), sin));
-                        (chart.from_apex(slant.0), chart.from_apex(slant.1))
+                        (chart.v_of_slant(slant.0), chart.v_of_slant(slant.1))
                     }
                     ProjectedChart::Sphere => {
                         // atan2: chart — the chart's own closed form
@@ -5204,7 +5204,7 @@ pub(super) fn projected_envelope<T: Decide>(
         // ([`apex_reading`]).
         Surface::Cone(_) if apex_ratio.is_some() => zero,
         Surface::Cone(cone) => {
-            one + (Held::read(image.chart.reach_from_apex(&boxed)) + d)
+            one + (Held::read(image.chart.reach_from_apex(boxed)) + d)
                 * Held::read(cone.slope().sin().abs())
                 / reach(rho_floor)?
         }
@@ -5299,7 +5299,7 @@ pub(super) fn projected_envelope<T: Decide>(
             terms.add_held(
                 EnvelopeTerm::FidelityV,
                 Held::read(drift)
-                    * (Held::read(image.chart.reach_from_apex(&boxed)) + incidence + d),
+                    * (Held::read(image.chart.reach_from_apex(boxed)) + incidence + d),
             );
         }
         (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) => {

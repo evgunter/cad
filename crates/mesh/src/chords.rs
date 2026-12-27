@@ -1565,7 +1565,7 @@ pub(crate) mod tests {
                             turn_step(cone_grid_step(
                                 delta,
                                 slope,
-                                cone_face_rho_max(body, s.face, &cone).unwrap(),
+                                cone_face_rho_max(body, s.face, cone).unwrap(),
                             )),
                             f64::INFINITY,
                         )

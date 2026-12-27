@@ -17783,7 +17783,7 @@ mod turn_rows {
 /// halved by the relative rule, and every other cell of the same face by
 /// metres.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod collapse_rows {
     use geom_core::{Point3, Tol};
 
