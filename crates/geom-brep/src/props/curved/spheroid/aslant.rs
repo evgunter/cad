@@ -131,7 +131,10 @@ impl Stretch<Interval> {
     /// over the rate that it grows at along the spheroid's normal, as a
     /// parallel's is ([`Stretch::stand_off`]), to first order.
     ///
-    /// Both vary along the edge, so the upper side is read arc by arc, the
+    /// The whole conic is asked, past the edge's own arc, since one circle is
+    /// read for all of it ([`Round::of`]).
+    ///
+    /// Both vary along it, so the upper side is read arc by arc, the
     /// farthest halved until it is within a thirty-second of the lower, or is
     /// of rounding.
     fn distance(self, image: &Image<Interval>) -> (f64, f64) {

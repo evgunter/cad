@@ -20,10 +20,11 @@ use geom_brep::FaceSense;
 use geom_brep::props::quad::RoundWindow;
 use geom_brep::props::{
     FaceContribution, LoopEdge, PropsError, boundary_material_sign, boundary_material_sign_holding,
-    curved_face_holding, curved_face_loops, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, spheroid_face_rounds,
-    state_vertex_points,
+    curved_face_holding, curved_face_loops, reads_by_quadrature, require_iso_rectangle,
+    require_one_chart_branch, seam_loops, sphere_region_cover, sphere_region_material_sign,
+    spheroid_face_rounds, state_vertex_points,
 };
+use geom_core::scalar_map::Reads as _;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Decide, Dual64, DualInterval, Interval, ParamSymbol, Real, Size, Sym, SymBudget, Tol,
@@ -877,6 +878,209 @@ fn a_gap_in_a_loop_is_closed_by_its_join() {
             }
         }
     }
+}
+
+/// `e`'s carrier turned by `angle` about the line through `about` along
+/// `axis`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a circle's frame, turned to build another"
+)]
+fn turned(
+    e: &LoopEdge<f64>,
+    about: geom_core::Point3<f64>,
+    axis: Vec3<f64>,
+    angle: f64,
+) -> Curve3<f64> {
+    let turn = geom_core::Affine3::rotation_about_axis(about, axis, angle);
+    let turn = geom_core::test_support::rigid(&turn, Tol::witness());
+    match &e.carrier {
+        Curve3::Circle(c) => Curve3::Circle(geom::Circle::new(
+            c.frame().moved(&turn),
+            Size::fixture(c.radius()),
+        )),
+        Curve3::Ellipse(c) => Curve3::Ellipse(c.mapped(|at| at.moved(&turn))),
+        _ => unreachable!("an iso edge is a conic"),
+    }
+}
+
+/// **One edge of a face turned by less than the band is held for its feet**:
+/// a rectangle's and a step's, each edge in turn turned about two level
+/// lines or an upright one through its middle, or moved along the axis, by
+/// `3e-10` at its carrier's farthest. The vertices stay, so the area is the face's and
+/// the strip's from its place to there, by `∫ n·(δ × dx)` along the edge.
+/// Along an arc a turn does not cancel as it does round a whole rim. Both
+/// methods' enclosures hold it.
+///
+/// Mutants: how far the iso circle stands from the edge that is decided to
+/// be it left out; what a join moves a rectangle by left out.
+#[test]
+fn an_arc_turned_within_the_band_is_held_for_its_feet() {
+    let by = 3e-10;
+    let (mut by_both, mut all) = (0, 0);
+    for polar in [0.01, 0.8, 1.5, 100.0] {
+        let at = places()[0];
+        let s = f64_at((1.0, polar), at);
+        let (lo, mid, hi) = (At(-0.3), At(0.2), At(1.2));
+        let risen = |v: Lat| risen(polar, v.sin_cos().0);
+        let rectangle = [(0.0, mid), (1.0, mid), (1.0, hi), (0.0, hi)];
+        let step = [
+            (0.0, lo),
+            (1.5, lo),
+            (1.5, hi),
+            (0.7, hi),
+            (0.7, mid),
+            (0.0, mid),
+        ];
+        for (name, corners, area) in [
+            ("rectangle", &rectangle[..], risen(hi) - risen(mid)),
+            (
+                "step",
+                &step[..],
+                1.5 * (risen(hi) - risen(lo)) - 0.7 * (risen(hi) - risen(mid)),
+            ),
+        ] {
+            let own = s.polygon(corners);
+            for (i, (how, axis)) in (0..own.len()).flat_map(|i| {
+                [("x", at.x), ("y", at.y), ("k", at.k), ("along k", at.k)].map(|how| (i, how))
+            }) {
+                let e = &own[i];
+                let (from, to) = (e.carrier.eval(e.t0), e.carrier.eval(e.t1));
+                let middle = from + (to - from) * 0.5;
+                // By which no place of the carrier moves further.
+                let angle = by / (2.0 * polar.max(1.0));
+                for sign in [1.0, -1.0] {
+                    let carrier = if how == "along k" {
+                        e.carrier.translated(at.k * (sign * by)).unwrap()
+                    } else {
+                        turned(e, middle, axis, sign * angle)
+                    };
+                    let mut lp = own.clone();
+                    lp[i].carrier = carrier;
+                    // Simpson's rule along the edge, in its traversal's way.
+                    let n = 4096_u32;
+                    let step = (e.t1 - e.t0) / f64::from(n);
+                    let strip: f64 = (0..=n)
+                        .map(|k| {
+                            let t = e.t0 + f64::from(k) * step;
+                            let x = e.carrier.eval(t);
+                            let near = 1e-4;
+                            let dx = (e.carrier.eval(t + near) - e.carrier.eval(t - near))
+                                / (2.0 * near);
+                            let out = x - s.centre();
+                            let normal = out + at.k * (out.dot(at.k) * (1.0 / polar.powi(2) - 1.0));
+                            let weight = match k {
+                                0 => 1.0,
+                                k if k == n => 1.0,
+                                k if k % 2 == 1 => 4.0,
+                                _ => 2.0,
+                            };
+                            let moved = lp[i].carrier.eval(t) - x;
+                            weight * normal.dot(moved.cross(dx)) / normal.norm()
+                        })
+                        .sum::<f64>()
+                        * step
+                        / 3.0;
+                    let want = area + if e.forward { strip } else { -strip };
+                    let boxed: Vec<LoopEdge<Interval>> =
+                        lp.iter().map(LoopEdge::read_brackets).collect();
+                    let surface = s.surface().read_brackets();
+                    // One in the band is the quadrature's alone.
+                    let closed = (!reads_by_quadrature(&surface, boxed.iter(), band()))
+                        .then(|| curved_face_loops(&surface, &[&boxed], FaceSense::ALONG, band()));
+                    by_both += usize::from(closed.is_some());
+                    let quadrature = spheroid_face_rounds::<f64>(
+                        &surface,
+                        &[&boxed],
+                        &[],
+                        FaceSense::ALONG,
+                        geom_core::Point3::origin(),
+                        band(),
+                        RoundWindow::at(0),
+                        &mut |_, _| Ok(true),
+                    );
+                    all += 1;
+                    let name = format!("{polar} {name} {i} {how} {sign}");
+                    // The band's square at its steepest, and rounding: the
+                    // finite rate's is a ten millionth of the strip.
+                    let steep = polar.max(1.0 / polar);
+                    let room = 100.0 * (by * steep).powi(2)
+                        + 4.0 * rounding((1.0, polar), at)[0]
+                        + 1e-6 * strip.abs();
+                    let closed = closed.map(|got| ("closed", got.map(|m| m.area)));
+                    let quadrature = ("quadrature", quadrature.map(|run| run.bounds.area));
+                    for (method, got) in closed.into_iter().chain([quadrature]) {
+                        let got = got.unwrap_or_else(|e| panic!("{name}, {method}: {e}"));
+                        assert!(
+                            got.lo() - room <= want && want <= got.hi() + room,
+                            "{name}, {method}: {got:?} misses {want} by {:e} of a strip {strip:e}",
+                            (got.lo() - want).max(want - got.hi())
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(2 * by_both > all, "{by_both} of {all}");
+}
+
+/// **A face whose rims are in the band of one latitude is measured**: two
+/// sides of a notch end `3e-9` apart, so whether it is a rectangle is not
+/// decided, and the sum over its edges reads it.
+///
+/// Mutant: the undecided latitudes refused.
+#[test]
+fn a_face_not_decided_a_rectangle_is_read_by_its_edges() {
+    for polar in [0.1, 1.5, 10.0] {
+        let s = f64_at((1.0, polar), places()[0]);
+        let (lo, mid, hi) = (At(-0.5), At(0.1), At(0.7));
+        let near = At(0.7 - 3e-9 / polar.max(1.0));
+        let lp = s.polygon(&[
+            (0.5, near),
+            (0.0, near),
+            (0.0, lo),
+            (1.5, lo),
+            (1.5, hi),
+            (1.0, hi),
+            (1.0, mid),
+            (0.5, mid),
+        ]);
+        let got = s
+            .measure(&[lp], FaceSense::ALONG)
+            .unwrap_or_else(|e| panic!("{polar}: {e}"));
+        let risen = |v: Lat| risen(polar, v.sin_cos().0);
+        let want = 0.5 * risen(near) + 0.5 * risen(hi) + 0.5 * risen(mid) - 1.5 * risen(lo);
+        assert!(
+            (got.area - want).abs() <= 1e-13 * polar.max(1.0),
+            "{polar}: {} against {want}",
+            got.area
+        );
+    }
+}
+
+/// **A thin step near a flat spheroid's pole has a width**: its element is
+/// nearly its sphere's there, and a hundredth of that at the equator, where
+/// the step would be no wider than the band.
+///
+/// Mutant: the mean sine of a face that is no rectangle read as nothing.
+#[test]
+fn a_thin_step_near_a_flat_pole_has_a_width() {
+    let polar = 0.01;
+    let s = f64_at((1.0, polar), places()[0]);
+    let thin = 2e-8;
+    let (lo, mid, hi) = (At(1.2), At(1.2 + thin), At(1.2 + 2.0 * thin));
+    let lp = s.polygon(&[
+        (0.0, lo),
+        (1.0, lo),
+        (1.0, hi),
+        (0.5, hi),
+        (0.5, mid),
+        (0.0, mid),
+    ]);
+    let got = s.measure(&[lp], FaceSense::ALONG).unwrap().area;
+    let (sin, cos) = 1.2_f64.sin_cos();
+    let want = 1.5 * thin * cos * (polar * cos).hypot(sin);
+    assert!((got / want - 1.0).abs() <= 1e-6, "{got:e} against {want:e}");
 }
 
 /// **A narrow band keeps its digits**: at `f64` a rectangle's area is read by
