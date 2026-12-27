@@ -249,6 +249,7 @@ proved to be that branch. Dispatched. Tier: single, full.
 - 2026-12-26 — **Cause 2 is two mechanisms.** A march's last step can land in the band just past the edge's ball, and a whole loop grazes its own ball from inside, so the sweep cannot decide a cell there. **My rulings:** a state in the band at the ball is taken by its sign, for every caller whose certified ends decide the arc, since where a step lands says nothing of the surfaces (`march-exit`, its own PR from main, since the Boolean marches there too); then the sweep gets a domain apart from the pose's region, the edge's own ball first and twice it only where a cell stays undecided (`section-past-the-edge`, on PR 11562). Refused: a wider ball alone, which moves the graze and refuses other edges. Tier: single, full, each.
 - 2026-12-26 — **`march-exit` is dropped: SSI has built it** (`ssi/region-bounds-the-search`, 218a23a5a8a, no PR yet), and more fully. `section-past-the-edge` goes on PR 11562 and that branch, and lands after it. SSI's orchestrator is told. **The pitfall:** I ruled on a change to the shared march without running `work.py territory` on it, and the lane found the owner's branch.
 - 2026-12-26 — SSI's session does not answer to messages from here, so what we ask of it is on its log.
+- 2026-12-26 — **From NEWVERBS:** recognition leaves a patch a spline where one of its sides runs past a period of the surface that it would be promoted to (`runs_past_a_period`, `Reading::RecognizedPeriod`): such a chart has no image for that side. Found on a thread's crest over whole turns (`work/newverbs/a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half.md`). A file that itself states a cylinder with an edge wound more than once is still refused, as `AzimuthPeriodExceeded`.
 - 2026-12-26 — **PR 10471 merged** (`coaxial-blends`), second look APPROVE, no finding above NOTE: 15,228 Boolean results on both trees, none lost and 2,195 more built, each at its closed form. **`shared-curves` goes to the same session.** PR 11543 is APPROVE too, no finding above NOTE; a test of a turned ring with arc sides goes in with `near-equal-rods`.
 - 2026-12-26 — **PR 11639 opened** (`split-row-image`, the P0 row of an elbow cut across its joint), my read done, single full review dispatched. Two causes: a split child kept its parent's image of a shared row, and a Boolean restated that row as a tangency, which a torus's meridian cannot certify. 256 of 256 elbow cuts at 1e-9, 255 at 1e-6, no volume wrong. The survey of round trips starts.
 - 2026-12-26 — **Cloud sessions start again,** so two units get sessions of their own: `conic-cut-cones` (P0, taken over from the assembly lane, which has PRs 11408 and 11529 to finish) and `touching-pieces` (P1, `a-rod-cut-by-a-rod-of-its-own-radius…`, stacked on PR 11562: what a contact record claims and who may make one comes first, as a sketch). Tier of both: single, full.
@@ -358,3 +359,21 @@ proved to be that branch. Dispatched. Tier: single, full.
 - **11562** has main's lofted-wall losses left, and then its fold. It and
   11743 wait for `ssi/region-bounds-the-search`; Ev is asked on 11562 who
   finishes that branch.
+
+## 2026-12-27, 12:05Z — slant cuts merged; 11562 is whole and in its second look
+
+- **11824** merged (slant cuts inside one wall). Its follow-up: a hyperbola
+  that overruns by 1 to 10 uncertainties refuses where a longer one comes in.
+- **11862** re-pinned the kissing balls. A search of 721 slow tests on
+  operands of several solids found no other test that the joining rule breaks.
+- **The survey of main is done**: no file lost at 1e-9 or 1e-6 by five of our
+  merges. Four loft cuts were lost at BOXFINISH's 11156 (row on their folder).
+  The pad's rule for a volume that moved by what the import reports is on
+  `importgate/survey-pad-rule`.
+- **11562** holds `importgate/section-past-the-edge` now. Against main: 7536
+  readings back for 7226 at 1e-9, 7256 for 6751 at 1e-6, none wrong, seven
+  lost, each named in its body. **When it lands**: main merged again, SSI's
+  branch in first, and `geometry::taken` of 11786 joined with `spline_trim`
+  if that is on main (agreed with NEWVERBS).
+- **11743**: reviewed, one MAJOR (the printed curve is not asked for a whole
+  loop), being mended.
