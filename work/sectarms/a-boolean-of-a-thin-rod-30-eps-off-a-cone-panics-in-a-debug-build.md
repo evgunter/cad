@@ -65,16 +65,22 @@ the assertion fires only on a meeting that is proved to lie in no tube
 on the narrower one first and on the other where that stops short
 (`coverage_of_either`); beside a cone the narrower is the rod. **On this pose
 both stop short**, each with its cells spent (1024 for each of 1253 tube
-boxes), about 40 s a walk at `opt-level` 1.
+boxes). The section carries, and the union, the intersection and the
+difference build in a debug build, pass tier 3 and measure within four times
+the chord oracle's error.
 
-What is left is that **a check that stops short on both walls is silent**:
-nothing tells a debug run that its section went unchecked, or how often that
-happens. And it is slow: the pose spends both walks' cells at every march.
+What is left:
+
+- **A check that stops short on both walls is silent.** Nothing tells a debug
+  run that its section went unchecked, or how often that happens.
+- **It is slow.** The pose spends both walks' cells at every march: 209 s for
+  one section unoptimised, and 34 min for the three Booleans at `opt-level` 1,
+  too long for a row.
 
 ## Done when
 
-- A coverage that stops short on both walls is counted or reported somewhere
-  that a run of the suites reads, or this pose's closes.
-- The pose above builds in a debug build, as a row (met:
-  `a_thin_rod_beside_the_tangency_builds`,
-  `crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`).
+- This pose's coverage closes, or one that stops short on both walls is
+  counted or reported somewhere that a run of the suites reads.
+- The three Booleans above are a row. The section alone is one
+  (`a_thin_rod_beside_a_cones_tangency_carries`,
+  `crates/geom-brep/src/pair_section.rs`).

@@ -7407,6 +7407,39 @@ mod wiring {
         }
     }
 
+    /// **A thin rod thirty `ε` off a tangency with a cone carries**, turned in
+    /// the tangent plane: its arcs run beside a ruling of the cone tangent to
+    /// the rod, where the coverage stops short on either wall's rulings, and
+    /// the march is not told that it missed a meeting.
+    ///
+    /// Mutant, red: a coverage stopped short asserted as a missed meeting.
+    #[test]
+    fn a_thin_rod_beside_a_cones_tangency_carries() {
+        use geom_core::{Point3, Vec3};
+        let tol = geom_core::Tol::witness();
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), -Vec3::unit_y(), Vec3::unit_x()),
+            slope: geom::ConeSlope::fixture_half_angle(0.5f64.atan()),
+        };
+        let normal = Vec3::new(1.0, 0.5, 0.0).normalize();
+        let generator = Vec3::new(1.0, -2.0, 0.0).normalize();
+        let axis = Vec3::unit_z() * 0.6f64.cos() + generator * 0.6f64.sin();
+        let r = 0.05;
+        let foot = Point3::new(0.5, 1.0, 0.0) - normal * (r + 30.0 * tol.eps());
+        let rod = geom::Surface::Cylinder {
+            frame: geom::Frame::new(foot - axis, axis, axis.orthonormal_basis().0),
+            radius: geom::Radius::fixture(r, tol),
+        };
+        let region = crate::ExtentBall::fixture(Point3::new(0.0, 1.0, 0.0), 1.5);
+        let section =
+            match super::pair_section(&cone, &rod, Some(region), None::<geom_core::NoLane>, band())
+            {
+                Ok(super::SectionRead::Built(s)) => s,
+                other => panic!("{other:?}"),
+            };
+        march_over_the_ball(&section, band()).expect("the march");
+    }
+
     /// **The cylinder × sphere coverage keeps its headroom** (the row-5
     /// `debug_assert` in `ssi::march_cylinder_sphere`): over a sphere
     /// crossing the wall in one loop, in two, centred on it, and on a
