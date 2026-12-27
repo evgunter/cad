@@ -2,10 +2,11 @@
 id: the-glue-door-glues-two-tangent-carriers-faces-that-stand-apart
 kind: issue
 title: The glue door glues two faces on tangent carriers that stand apart, so a box parts and some f64 unions refuse
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2026-12-27
 ---
 
 `glue::distinct` glues a pair of faces whose carriers touch along a line (`verify_distinct`). It asks whether the two
