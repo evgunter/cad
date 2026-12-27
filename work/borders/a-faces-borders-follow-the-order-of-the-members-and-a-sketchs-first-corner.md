@@ -61,7 +61,7 @@ c's list from its corner 1 both have. On main 99 of these 162 lack it.
 
 ## How often
 
-Of 2,100 drawn documents of this kind (three wedges or more, then the slab), those
+Of 2,100 drawn documents of this kind (five to seven wedges, then the slab), those
 whose result has two faces or more at `z = 1`: 28 of 440 have a face that lacks
 `Borders` on main, and 16 of 450 on PR 11263's branch. No face lacks it there and
 has it on main. The first that the branch cures is `wedge/152`. Whether all the

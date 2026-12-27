@@ -43,7 +43,7 @@ and its top end is the point. `a + b` is the pinched member that c is united to.
 
 ## How often
 
-Of 2,100 drawn documents (three wedges or more, then a slab), **21 that were
+Of 2,100 drawn documents (five to seven wedges, then a slab), **21 that were
 named on 2026-12-26 at 00:42 UTC refuse so at 3dffda8e3f0**: 14, 136, 263, 314,
 359, 480, 514, 763, 775, 803, 899, 940, 1095, 1369, 1404, 1485, 1711, 1845, 1892,
 1971 and 2070. The same 21 do on PR 11263's branch. In the same time 13 that
