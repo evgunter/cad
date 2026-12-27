@@ -175,31 +175,43 @@ fn a_hole_over_a_lofts_edge_reads_back() {
     reads_back(&cut(&drill_at(0.67)));
 }
 
-/// A drill over the edge where a flat side runs smoothly into a rounded
-/// corner. The two walls touch along it, so of the three edges at a mouth's
-/// vertex there the walls' own is the one that fixes the vertex.
+/// A drill over the edge where a side runs smoothly into a rounded corner,
+/// in a loft whose sides bulge and in one whose sides are flat. The two walls
+/// touch along the edge, so of the three edges at a mouth's vertex there the
+/// walls' own is the one that places the vertex.
 #[test]
 fn a_hole_over_a_smooth_edge_reads_back() {
-    let quarter = core::f64::consts::FRAC_PI_8.tan();
-    let sections = [(1.0, -1.0), (1.4, 0.0), (1.0, 1.2)].map(|(scale, z)| {
-        let corners = [
-            (-1.0, -0.8, 0.0),
-            (1.0, -0.8, 0.0),
-            (1.0, 0.4, quarter),
-            (0.6, 0.8, 0.0),
-            (-1.0, 0.8, 0.0),
-        ];
-        let corners = corners.map(|(x, y, bulge)| (Point2::new(scale * x, scale * y), bulge));
-        let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
-        Profile::new(plane, vec![bulge_loop(corners.to_vec())])
-            .validate(tol())
-            .unwrap()
-    });
-    let lofted = sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, 2, tol()).unwrap();
-    let drill = drill_at(0.4_f64.atan());
-    let drilled = topo::subtract(&at_rest(&lofted.body), &drill, tol()).unwrap();
-    let BooleanResult::Body(drilled) = drilled else {
-        panic!("a hole leaves a body");
-    };
-    reads_back(&drilled.body);
+    // Each section's half width, its corner's radius and its height.
+    let bulging = vec![(1.0, 0.4, -1.0), (1.4, 0.56, 0.0), (1.0, 0.4, 1.2)];
+    let flat = vec![(1.0, 0.4, -1.0), (1.2, 0.3, 1.2)];
+    for (sections, degree) in [(bulging, 2), (flat, 1)] {
+        let quarter = core::f64::consts::FRAC_PI_8.tan();
+        let half = 0.5 * (sections[0].0 + sections[sections.len() - 1].0);
+        let sections: Vec<_> = sections
+            .into_iter()
+            .map(|(x, round, z)| {
+                let y = 0.8 * x;
+                let corners = [
+                    (-x, -y, 0.0),
+                    (x, -y, 0.0),
+                    (x, y - round, quarter),
+                    (x - round, y, 0.0),
+                    (-x, y, 0.0),
+                ];
+                let corners = corners.map(|(x, y, bulge)| (Point2::new(x, y), bulge));
+                let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+                Profile::new(plane, vec![bulge_loop(corners.to_vec())])
+                    .validate(tol())
+                    .unwrap()
+            })
+            .collect();
+        let matched = sweep::LoftMatch::InOrder;
+        let lofted = sweep::loft_profiles(&sections, &matched, degree, tol()).unwrap();
+        let drill = drill_at((0.8 * half - 0.38).atan2(half));
+        let drilled = topo::subtract(&at_rest(&lofted.body), &drill, tol()).unwrap();
+        let BooleanResult::Body(drilled) = drilled else {
+            panic!("a hole leaves a body");
+        };
+        reads_back(&drilled.body);
+    }
 }

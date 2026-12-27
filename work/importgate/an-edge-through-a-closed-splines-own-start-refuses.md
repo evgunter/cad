@@ -2,8 +2,10 @@
 id: an-edge-through-a-closed-splines-own-start-refuses
 kind: issue
 title: An edge that runs through the start of the closed spline it is stated on refuses at import
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
+pr: 11743
 priority: P2
 cost: M
 ---
@@ -37,3 +39,11 @@ the other arc and built wrong was not looked for.
 The spline is opened off the edge, as `build::opened` opens a marched loop, and
 the file above comes back with the body it was made from, in both senses of the
 edge. Held by a row in `crates/step-import/tests`.
+
+## Closed (2026-12-27)
+
+`spline_trim` answers the whole of a closed spline whose edge runs through its
+start, and the build reads the printed curve across that start
+(`between_vertices`, PR 11709). Held in every sense by
+`a_folded_printed_edge_reads_back::an_arc_may_cross_the_start_of_its_closed_printed_curve`
+and `::an_arc_printed_as_its_whole_closed_curve_reads_back_from_any_start`.
