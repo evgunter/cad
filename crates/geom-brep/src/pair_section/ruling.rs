@@ -82,7 +82,8 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{decide, decide_reported, gate_rejection, straddle};
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3, rounding_charge,
+    Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SizedPass, Vec3,
+    rounding_charge,
 };
 
 use geom_core::scalar_map::MapScalar as _;
@@ -3548,6 +3549,202 @@ pub(crate) fn coverage_of_either(
     }
 }
 
+/// **A cell's rulings**, `p + t·a`, on enclosures: a cylinder's round its wall
+/// along its axis, from its own frame; a cone's from its apex along its
+/// generators, which turn.
+struct Rulings {
+    /// The base `p` and the direction `a`.
+    at: [V3<Interval>; 2],
+    /// Their slopes along the angle.
+    slope: [V3<Interval>; 2],
+}
+
+type RulingsOver = Box<dyn Fn(&Cell<Interval>) -> Rulings>;
+type BilinearForm = Box<dyn Fn(V3<Interval>, V3<Interval>) -> Iv<Interval>>;
+
+/// The hull of an enclosure's two ends.
+fn hull(i: Iv<Interval>) -> Interval {
+    use geom_core::SpanLocate as _;
+    i.lo.enclosure_hull(i.hi)
+}
+
+/// **A partner's form along a ruled wall's rulings** ([`coverage`]).
+struct OnRulings {
+    rulings: RulingsOver,
+    /// The partner as `q(w, w) = k`, `w` a point's offset from its centre: the
+    /// centre, `q` as the symmetric form it is of two vectors, and `k`.
+    centre: Point3<Interval>,
+    form: BilinearForm,
+    level: Interval,
+}
+
+/// `(A, B, C)` of a cell's rulings, `A·t² + 2B·t + C` the partner's form on
+/// them, and their discriminant `B² − AC`.
+type Along = ([Iv<Interval>; 3], Iv<Interval>);
+
+impl OnRulings {
+    /// The rulings of `ruled` against `partner`, `None` for a pair that the
+    /// coverage does not read.
+    fn of(ruled: &geom::Surface<f64>, partner: &geom::Surface<f64>) -> Option<Self> {
+        // from_f64: concrete — a radius or a half-angle the f64 surfaces store, exact as it is stored
+        let lift = Interval::from_f64;
+        // A frame at `Interval` is the enclosure of the rotation it holds
+        // (its inclusion, `geom_core::scalar_map::Included`), the one lift;
+        // its axes are read off that.
+        let frame_at = |frame: geom::Frame<f64>| {
+            use geom_core::scalar_map::Included as _;
+            frame.included::<Interval>()
+        };
+        let along = |k: Vec3<Interval>| V3::along(k, Iv::point(Interval::one()));
+        // A point on the section of semi-axes `m` and `n` along `u` and `v`,
+        // off its centre, and its slope.
+        type Turn = (Vec3<Interval>, Vec3<Interval>, Interval, Interval);
+        let turn = |(u, v, m, n): Turn, cell: &Cell<Interval>| {
+            let of = |x, y| V3::along(u, x).plus(V3::along(v, y));
+            [
+                of(cell.cos.scale(m), cell.sin.scale(n)),
+                of(cell.sin.neg().scale(m), cell.cos.scale(n)),
+            ]
+        };
+        let still = || V3::along(Vec3::zero(), Iv::point(Interval::zero()));
+        let wall = |frame: geom::Frame<f64>, m: Interval, n: Interval| {
+            let frame = frame_at(frame);
+            let (o, a) = (frame.origin(), along(frame.axis()));
+            let section = (frame.u_ref(), frame.v_ref(), m, n);
+            Box::new(move |cell: &Cell<Interval>| {
+                let [off, slope] = turn(section, cell);
+                Rulings {
+                    at: [V3::at(o).plus(off), a],
+                    slope: [slope, still()],
+                }
+            })
+        };
+        let rulings: RulingsOver = match *ruled {
+            geom::Surface::Cylinder { frame, radius } => {
+                let rho = lift(radius.get());
+                wall(frame, rho, rho)
+            }
+            geom::Surface::EllipticCylinder { frame, section } => {
+                wall(frame, lift(section.semi_u()), lift(section.semi_v()))
+            }
+            geom::Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let frame = frame_at(cone.apex_frame());
+                let (s, c) = crate::implicit::cone_sin_cos(slope, lift);
+                let (apex, up) = (frame.origin(), along(frame.axis() * c));
+                let section = (frame.u_ref(), frame.v_ref(), s, s);
+                Box::new(move |cell| {
+                    let [off, slope] = turn(section, cell);
+                    Rulings {
+                        at: [V3::at(apex), up.plus(off)],
+                        slope: [still(), slope],
+                    }
+                })
+            }
+            _ => return None,
+        };
+        let (centre_of, form, level): (Point3<Interval>, BilinearForm, Interval) = match *partner {
+            geom::Surface::Cylinder { frame, radius } => {
+                let frame = frame_at(frame);
+                let b = frame.axis();
+                (
+                    frame.origin(),
+                    Box::new(move |x, y| x.cross(b).dot(y.cross(b))),
+                    lift(radius.get()).powi(2),
+                )
+            }
+            geom::Surface::EllipticCylinder { frame, section } => {
+                let frame = frame_at(frame);
+                let (u, v) = (frame.u_ref(), frame.v_ref());
+                let [ku, kv] =
+                    [section.semi_u(), section.semi_v()].map(|s| Interval::one() / lift(s).powi(2));
+                (
+                    frame.origin(),
+                    Box::new(move |x, y| {
+                        let part = |d, k| x.toward(d).times(y.toward(d)).scale(k);
+                        part(u, ku).plus(part(v, kv))
+                    }),
+                    Interval::one(),
+                )
+            }
+            geom::Surface::Sphere { frame, radius } => (
+                frame_at(frame).origin(),
+                Box::new(|x, y| x.dot(y)),
+                lift(radius.get()).powi(2),
+            ),
+            // `(d·w)² − cos²α|w|²`.
+            geom::Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let frame = frame_at(cone.apex_frame());
+                let d = frame.axis();
+                let c2 = crate::implicit::cone_sin_cos(slope, lift).1.powi(2);
+                (
+                    frame.origin(),
+                    Box::new(move |x, y| {
+                        let along = x.toward(d).times(y.toward(d));
+                        along.plus(x.dot(y).scale(Interval::zero() - c2))
+                    }),
+                    Interval::zero(),
+                )
+            }
+            _ => return None,
+        };
+        Some(Self {
+            rulings,
+            centre: centre_of,
+            form,
+            level,
+        })
+    }
+
+    /// The form along `r`, read off its two ends alone.
+    fn plain(&self, r: &Rulings) -> Along {
+        let [p, a] = r.at;
+        let w = p.less(self.centre);
+        let (qa, qb) = ((self.form)(a, a), (self.form)(w, a));
+        let qc = (self.form)(w, w).shift(Interval::zero() - self.level);
+        ([qa, qb, qc], qb.square().plus(qc.times(qa).neg()))
+    }
+
+    /// [`Self::plain`] over a cell, its discriminant met with its mean-value form,
+    /// `D(m) + D′·(φ − m)` about the cell's middle `m`. That form encloses `D`
+    /// at every angle of the cell, since `D′` is enclosed over the whole cell
+    /// and so at the angle between `φ` and `m` that the mean value theorem
+    /// takes. Each of the two encloses the one function, so their meet does,
+    /// and is no wider than either: it covers a cell sooner, and never one that
+    /// is not covered. Beside a tangency `B²` and `AC` are all but equal all
+    /// along the cell, and their own hulls part by the cell's width, where the
+    /// mean-value form's error is of the width's square.
+    fn over(&self, cell: &Cell<Interval>, r: &Rulings) -> Along {
+        use geom_core::Bounds as _;
+        let ([qa, qb, qc], plain) = self.plain(r);
+        let ([p, a], [dp, da]) = (r.at, r.slope);
+        let w = p.less(self.centre);
+        let twice = |i: Iv<Interval>| i.plus(i);
+        let slope = twice(
+            qb.times((self.form)(dp, a).plus((self.form)(w, da)))
+                .plus(qc.times((self.form)(a, da)).neg())
+                .plus(qa.times((self.form)(w, dp)).neg()),
+        );
+        let mid = geom::mid_param(cell.lo, cell.hi);
+        let (_, at) = self.plain(&(self.rulings)(&Cell::new(mid, mid)));
+        let step = Iv {
+            lo: Interval::from_f64(cell.lo) - Interval::from_f64(mid),
+            hi: Interval::from_f64(cell.hi) - Interval::from_f64(mid),
+        };
+        let sloped = at.plus(slope.times(step));
+        debug_assert!(
+            hull(plain)
+                .ends()
+                .zip(hull(sloped).ends())
+                .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
+            "the two readings of one discriminant enclose no common value: {plain:?} and \
+             {sloped:?}"
+        );
+        ([qa, qb, qc], plain.meet(sloped))
+    }
+}
+
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):
 /// every cell of `ruled`'s ruling angle has its rulings' meetings with
@@ -3588,170 +3785,14 @@ pub(crate) fn coverage(
     tubes: &[crate::ssi::enclose::Box3],
 ) -> Result<Coverage, Uncovered> {
     use crate::ssi::enclose::Box3;
-    use geom_core::{Bounds as _, Interval, SpanLocate as _};
+    use geom_core::Bounds as _;
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let unread = Uncovered::Short([0.0, core::f64::consts::TAU]);
     // from_f64: concrete — a radius or a half-angle the f64 surfaces store, exact as it is stored
     let lift = Interval::from_f64;
-    // A frame at `Interval` is the enclosure of the rotation it holds
-    // (its inclusion, `geom_core::scalar_map::Included`), the one lift;
-    // its axes are read off that.
-    let frame_at = |frame: geom::Frame<f64>| {
-        use geom_core::scalar_map::Included as _;
-        frame.included::<Interval>()
-    };
-    let along = |k: Vec3<Interval>| V3::along(k, Iv::point(Interval::one()));
-    // The rulings over a cell, `p + t·a`, and the slopes of `p` and `a` along
-    // the angle: a cylinder's round its wall along its axis, from its own
-    // frame; a cone's from its apex along its generators, which turn.
-    struct Rulings {
-        /// The base and the direction.
-        at: [V3<Interval>; 2],
-        slope: [V3<Interval>; 2],
-    }
-    // A point on the section of semi-axes `m` and `n` along `u` and `v`,
-    // off its centre, and its slope.
-    type Turn = (Vec3<Interval>, Vec3<Interval>, Interval, Interval);
-    let turn = |(u, v, m, n): Turn, cell: &Cell<Interval>| {
-        let of = |x, y| V3::along(u, x).plus(V3::along(v, y));
-        [
-            of(cell.cos.scale(m), cell.sin.scale(n)),
-            of(cell.sin.neg().scale(m), cell.cos.scale(n)),
-        ]
-    };
-    let still = || V3::along(Vec3::zero(), Iv::point(Interval::zero()));
-    let wall = |frame: geom::Frame<f64>, m: Interval, n: Interval| {
-        let frame = frame_at(frame);
-        let (o, a) = (frame.origin(), along(frame.axis()));
-        let section = (frame.u_ref(), frame.v_ref(), m, n);
-        Box::new(move |cell: &Cell<Interval>| {
-            let [off, slope] = turn(section, cell);
-            Rulings {
-                at: [V3::at(o).plus(off), a],
-                slope: [slope, still()],
-            }
-        })
-    };
-    type Ruled = Box<dyn Fn(&Cell<Interval>) -> Rulings>;
-    let rulings: Ruled = match *ruled {
-        geom::Surface::Cylinder { frame, radius } => {
-            let rho = lift(radius.get());
-            wall(frame, rho, rho)
-        }
-        geom::Surface::EllipticCylinder { frame, section } => {
-            wall(frame, lift(section.semi_u()), lift(section.semi_v()))
-        }
-        geom::Surface::Cone(cone) => {
-            let slope = cone.slope();
-            let frame = frame_at(cone.apex_frame());
-            let (s, c) = crate::implicit::cone_sin_cos(slope, lift);
-            let (apex, up) = (frame.origin(), along(frame.axis() * c));
-            let section = (frame.u_ref(), frame.v_ref(), s, s);
-            Box::new(move |cell| {
-                let [off, slope] = turn(section, cell);
-                Rulings {
-                    at: [V3::at(apex), up.plus(off)],
-                    slope: [still(), slope],
-                }
-            })
-        }
-        _ => return Err(unread),
-    };
-    // The partner as `q(w, w) = k`, `w` a point's offset from its centre: the
-    // centre, `q` as the symmetric form it is of two vectors, and `k`.
-    type Form = Box<dyn Fn(V3<Interval>, V3<Interval>) -> Iv<Interval>>;
-    let (centre_of, form, level): (Point3<Interval>, Form, Interval) = match *partner {
-        geom::Surface::Cylinder { frame, radius } => {
-            let frame = frame_at(frame);
-            let b = frame.axis();
-            (
-                frame.origin(),
-                Box::new(move |x, y| x.cross(b).dot(y.cross(b))),
-                lift(radius.get()).powi(2),
-            )
-        }
-        geom::Surface::EllipticCylinder { frame, section } => {
-            let frame = frame_at(frame);
-            let (u, v) = (frame.u_ref(), frame.v_ref());
-            let [ku, kv] =
-                [section.semi_u(), section.semi_v()].map(|s| Interval::one() / lift(s).powi(2));
-            (
-                frame.origin(),
-                Box::new(move |x, y| {
-                    let part = |d, k| x.toward(d).times(y.toward(d)).scale(k);
-                    part(u, ku).plus(part(v, kv))
-                }),
-                Interval::one(),
-            )
-        }
-        geom::Surface::Sphere { frame, radius } => (
-            frame_at(frame).origin(),
-            Box::new(|x, y| x.dot(y)),
-            lift(radius.get()).powi(2),
-        ),
-        // `(d·w)² − cos²α|w|²`.
-        geom::Surface::Cone(cone) => {
-            let slope = cone.slope();
-            let frame = frame_at(cone.apex_frame());
-            let d = frame.axis();
-            let c2 = crate::implicit::cone_sin_cos(slope, lift).1.powi(2);
-            (
-                frame.origin(),
-                Box::new(move |x, y| {
-                    let along = x.toward(d).times(y.toward(d));
-                    along.plus(x.dot(y).scale(Interval::zero() - c2))
-                }),
-                Interval::zero(),
-            )
-        }
-        _ => return Err(unread),
-    };
-    let hull = |i: Iv<Interval>| i.lo.enclosure_hull(i.hi);
-    // `(A, B, C)` of a cell's rulings, `A·t² + 2B·t + C` the partner's form
-    // on them, and their discriminant `B² − AC`.
-    let read_plain = |r: &Rulings| {
-        let [p, a] = r.at;
-        let w = p.less(centre_of);
-        let (qa, qb) = (form(a, a), form(w, a));
-        let qc = form(w, w).shift(Interval::zero() - level);
-        ([qa, qb, qc], qb.square().plus(qc.times(qa).neg()))
-    };
-    // The same over a cell, its discriminant met with its mean-value form,
-    // `D(m) + D′·(φ − m)` about the cell's middle `m`. That form encloses `D`
-    // at every angle of the cell, since `D′` is enclosed over the whole cell
-    // and so at the angle between `φ` and `m` that the mean value theorem
-    // takes. Each of the two encloses the one function, so their meet does,
-    // and is no wider than either: it covers a cell sooner, and never one that
-    // is not covered. Beside a tangency `B²` and `AC` are all but equal all
-    // along the cell, and their own hulls part by the cell's width, where the
-    // mean-value form's error is of the width's square.
-    let quadratic = |cell: &Cell<Interval>, r: &Rulings| {
-        let ([qa, qb, qc], plain) = read_plain(r);
-        let ([p, a], [dp, da]) = (r.at, r.slope);
-        let w = p.less(centre_of);
-        let twice = |i: Iv<Interval>| i.plus(i);
-        let slope = twice(
-            qb.times(form(dp, a).plus(form(w, da)))
-                .plus(qc.times(form(a, da)).neg())
-                .plus(qa.times(form(w, dp)).neg()),
-        );
-        let mid = geom::mid_param(cell.lo, cell.hi);
-        let (_, at) = read_plain(&rulings(&Cell::new(mid, mid)));
-        let step = Iv {
-            lo: lift(cell.lo) - lift(mid),
-            hi: lift(cell.hi) - lift(mid),
-        };
-        let sloped = at.plus(slope.times(step));
-        debug_assert!(
-            hull(plain)
-                .ends()
-                .zip(hull(sloped).ends())
-                .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
-            "the two readings of one discriminant enclose no common value: {plain:?} and \
-             {sloped:?}"
-        );
-        ([qa, qb, qc], plain.meet(sloped))
+    let Some(on) = OnRulings::of(ruled, partner) else {
+        return Err(unread);
     };
     let (centre, radius) = (ball.center(), ball.radius());
     // `distance > reach` on `f64` readings each held a relative 1e-12 to
@@ -3790,9 +3831,9 @@ pub(crate) fn coverage(
     let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
     // Where a cell's rulings meet the partner, on each root.
     let met = |cell: &Cell<Interval>| -> [Met; 2] {
-        let ruling = rulings(cell);
+        let ruling = (on.rulings)(cell);
         let [p, a] = ruling.at;
-        let ([big_a, qb, qc], disc) = quadratic(cell, &ruling);
+        let ([big_a, qb, qc], disc) = on.over(cell, &ruling);
         // Off zero: the enclosure is certified and excludes it.
         let apart = |i: Iv<Interval>| hull(i).ends().is_some_and(|h| h.mig() > 0.0);
         if certified_hi(hull(disc)) < 0.0 {
@@ -3874,7 +3915,7 @@ pub(crate) fn coverage(
     // ruling at `phi`: every tube is asked, those of the cell first.
     let missed = |phi: f64, near: &[Box3]| {
         let cell = Cell::<Interval>::new(phi, phi);
-        let (_, disc) = read_plain(&rulings(&cell));
+        let (_, disc) = on.plain(&(on.rulings)(&cell));
         let inside = |bx: Box3| {
             let far = |i: Interval, c: f64| {
                 i.ends()
@@ -3949,7 +3990,7 @@ mod tests {
     use crate::{ExtentBall, Reach};
     use geom::Surface;
     use geom_core::work::{Allowed, Cap, Counted, Counter};
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -4258,6 +4299,71 @@ mod tests {
                 ),
                 "the {which} ring's boxes dropped: its meetings missed"
             );
+        }
+    }
+
+    /// **A cell's reading of the discriminant holds it at every angle of the
+    /// cell**, on the rulings of either cylinder and of a cone, against each kind
+    /// of partner. A cone's rulings turn their direction and a cylinder's their
+    /// base, so each term of the slope is some pair's.
+    ///
+    /// Mutants, each red: any one of the slope's three terms dropped, and either
+    /// half of the first.
+    #[test]
+    fn a_cells_discriminant_is_held_at_every_angle_of_it() {
+        use geom_core::Bounds as _;
+        let tol = Tol::witness();
+        let frame = |at: (f64, f64, f64), axis: Vec3<f64>| {
+            let axis = axis.normalize();
+            let u = axis.orthonormal_basis().0;
+            geom::Frame::new(Point3::new(at.0, at.1, at.2), axis, u)
+        };
+        let oval = |at, axis, semi: [f64; 2]| Surface::EllipticCylinder {
+            frame: frame(at, axis),
+            section: geom::SectionAxes::fixture(semi[0], semi[1], tol),
+        };
+        let cone = |at, axis, half| {
+            let slope = geom::ConeSlope::fixture_half_angle(half);
+            Surface::Cone(geom::Cone::at_apex(frame(at, axis), slope))
+        };
+        let (up, across) = (Vec3::new(0.1, 0.2, 1.0), Vec3::new(1.0, 0.3, 0.2));
+        let ruled = [
+            wall((0.1, 0.0, 0.0), across, 0.3),
+            oval((0.1, 0.0, 0.0), across, [0.4, 0.1]),
+            cone((-1.5, -0.4, -0.2), across, 0.3),
+        ];
+        let partners = [
+            wall((0.0, 0.1, 0.0), up, 0.5),
+            oval((0.0, 0.1, 0.0), up, [0.2, 0.7]),
+            cone((0.0, 0.1, -2.0), up, 0.4),
+            Surface::Sphere {
+                frame: frame((0.1, 0.1, 0.2), up),
+                radius: geom::Radius::fixture(0.6, tol),
+            },
+        ];
+        for (i, ruled) in ruled.iter().enumerate() {
+            for (j, partner) in partners.iter().enumerate() {
+                let on = super::OnRulings::of(ruled, partner).expect("a pair it reads");
+                for k in 0..200_u8 {
+                    let lo = 0.0314 * f64::from(k);
+                    for width in [1e-4, 1e-2, 0.1] {
+                        let cell = Cell::<Interval>::new(lo, lo + width);
+                        let (_, held) = on.over(&cell, &(on.rulings)(&cell));
+                        let held = super::hull(held).ends().expect("bounded");
+                        for step in 0..=8_u8 {
+                            let at = lo + width * f64::from(step) / 8.0;
+                            let point = Cell::<Interval>::new(at, at);
+                            let (_, d) = on.plain(&(on.rulings)(&point));
+                            let d = super::hull(d).ends().expect("bounded");
+                            assert!(
+                                held.lo() <= d.hi() && d.lo() <= held.hi(),
+                                "{i} ruled against {j}, {width} from {lo}: {d:?} at {at} out of \
+                                 {held:?}"
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 

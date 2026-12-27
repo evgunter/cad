@@ -7484,7 +7484,8 @@ mod wiring {
     /// the rod, where the rod's rulings meet the cone all but twice at one point
     /// and their discriminant is read off its slope.
     ///
-    /// Mutant, red: the discriminant's two terms read by their own hulls alone.
+    /// Mutants, each red: the discriminant's two terms read by their own hulls
+    /// alone, and so on the rod's rulings alone.
     #[test]
     fn a_thin_rod_beside_a_cones_tangency_carries() {
         use geom_core::{Point3, Vec3};
@@ -7517,6 +7518,12 @@ mod wiring {
         let got = super::ruling::coverage_of_either(pair, pose.region(), &tubes(&fitted, pair));
         let read = got.unwrap_or_else(|e| panic!("covered: {e:?}"));
         assert!(read.cells <= super::ruling::COVERAGE_CELLS / 4, "{read:?}");
+        // Neither wall's rulings leave it to the other's.
+        for (ruled, partner) in [pair, (pair.1, pair.0)] {
+            let got = super::ruling::coverage(ruled, partner, pose.region(), &tubes(&fitted, pair));
+            let read = got.unwrap_or_else(|e| panic!("covered on {ruled:?}: {e:?}"));
+            assert!(read.cells <= super::ruling::COVERAGE_CELLS / 4, "{read:?}");
+        }
     }
 
     /// **The cylinder × sphere coverage keeps its headroom** (the row-5
