@@ -31,7 +31,7 @@ the header of the module that meets it.
 | C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/`; two spans in one plane, `src/curve_pair/plane.rs` (`InOnePlane`) |
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
-| Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
+| Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/carrier_pair.rs` |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; the closed-form curves two walls share, `shared_curves.rs` (`curve_kinds`), read in `locus.rs`, `pair_section/coaxial.rs`, `section_circle.rs`, `shared_ruling.rs`, `coaxial_cones.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
 | C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
@@ -205,6 +205,18 @@ its caller, and no stored hint.
   point has two places on the wall. *Not yet*: a second place farther
   along the curve is not looked for
   (`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
+- The feet that place it are a search, and leave the record where its
+  certificate holds (`docs/predicate-dimension-audit.md`, F100).
+- **What chose the image's lap is on the record.** A certificate that reads an
+  image on a spline wall first asks whether the wall closes, of both channels,
+  at every member of a box and wherever the image lies. For each closed
+  channel it says which end of it the image stands at, since an edge along a
+  seam has two images, a lap apart (`chart_cover::laps::NetClosure`). A spline
+  pair reads each wall once for incidence and once for its tube. *Not yet*:
+  which of the two images is built turns on a rounding, and a reader of one
+  point of the wall asks whether it closes only where the point leaves the
+  knot rectangle
+  (`work/boxfinish/an-edge-on-a-spline-walls-side-is-named-in-the-domain-only-where-an-enclosure-leaves-it.md`).
 - A curve that crosses a closed wall's seam is followed in the chart's
   cover, where one lap further is another point. The image breaks at the
   crossing, with its foot on the seam's line, and the certificate charges
@@ -1161,9 +1173,14 @@ without one. From this:
   spheres. That number is zero where the region is claimed once, and
   tier 3 refuses any other. It counts every region of two faces or more,
   whatever its own boundary says, and the measurement refuses the same
-  regions by itself. *Not yet* counted: a region with an edge that is no
-  circle, as where a rod is drilled across the seam
-  (`work/scalar/a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted.md`).
+  regions by itself. A region of circles is counted by its loops' turning,
+  and any other, as where a rod is drilled across the seam, by its faces'
+  areas, as a torus's is. A gap between the faces whose mean width is in the
+  band leaves that count undecided, whichever way the bits are, and the body
+  is refused, as the same gap inside one face is. *Not yet* told from its
+  turned twin: a sound body with such a gap, as a ball in two lunes with a
+  thin slot across their seam
+  (`work/scalar/a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits.md`).
 - **A face with holes** reads its side from the sign of its own area.
 
 The reading of a pole within the band, and the arithmetic of the count,
@@ -1204,7 +1221,7 @@ loop, so the rest of the torus does not have it. From this:
   (`work/scalar/two-torus-faces-that-close-across-a-touching-rim-are-refused.md`).
 
 The arithmetic of the count is with the code
-(`src/props/quad/rotational/torus_cover.rs`).
+(`src/props/quad/rotational/region_cover.rs`).
 
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 
@@ -1367,7 +1384,10 @@ stores the intent, which is the base and the distance, beside a fit
 Its certificate bounds one span of the turn and shows the others
 congruent, and what is asked of the wall is read off its flat section
 (`geom::surfaces::screw_fit`). A stage that reads one the general way is
-reported (`geom::surfaces::screw`).
+reported (`geom::surfaces::screw`). A plane square to the axis meets the
+wall in one row of its chart, which is known from the plane's height and
+proved from its own control points, with nothing marched
+(`src/screw_stand.rs`, `src/ssi/square_row.rs`).
 
 *Not yet*: any other description. The blend along a general spine would
 be the next, and what it describes is decided (C8;

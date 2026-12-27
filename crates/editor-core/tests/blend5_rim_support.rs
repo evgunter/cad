@@ -194,7 +194,7 @@ fn a_cone_on_cone_rim_names_its_supports_by_role() {
     assert_eq!(rows.len(), 2, "one trimline per support");
     for (support, surface) in &rows {
         assert!(
-            matches!(surface, Surface::Cone { .. }),
+            matches!(surface, Surface::Cone(_)),
             "the mouth's supports are both cones; {support:?} lies on {surface:?}"
         );
     }
@@ -392,7 +392,7 @@ fn a_seam_split_rim_gives_all_its_arcs_one_pair_of_roles() {
     assert!(
         matches!(
             body.get_surface(mates[0]).expect("a carrier"),
-            Surface::Cone { .. }
+            Surface::Cone(_)
         ),
         "the mate is the cone"
     );

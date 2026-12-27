@@ -47,7 +47,7 @@ impl<T: Real> Surface<T> {
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Cone { .. } => Err(refuse(Unknown::Unbounded)),
+            | Surface::Cone(_) => Err(refuse(Unknown::Unbounded)),
             Surface::Sphere { frame, radius } => {
                 Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
             }
@@ -137,9 +137,11 @@ impl<T: Real> Surface<T> {
                         .map(|(lo, hi)| lo.hull(hi).convex()),
                 )
             }
-            Surface::Cone { frame, slope } => {
-                let (sin, cos) = slope.sin_cos();
-                finite(ruled(frame, &|v| (v * cos, v * sin)))
+            Surface::Cone(cone) => {
+                let cos = cone.slope().cos();
+                finite(ruled(&cone.held_frame(), &|v| {
+                    (v * cos, cone.radius_along(v))
+                }))
             }
             Surface::Sphere { frame, radius } => {
                 finite(Cover::patch(frame, (T::zero(), radius.get()), u, v))
@@ -208,7 +210,7 @@ impl<T: Real> Surface<T> {
             }
             Surface::Plane { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -228,7 +230,7 @@ impl<T: Real> Surface<T> {
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
@@ -273,9 +275,7 @@ impl<T: Real> Surface<T> {
             Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
                 Ok(boundary.convex())
             }
-            Surface::Cone { frame, .. } => {
-                Ok(apex.with(frame, boundary).ok_or_else(non_finite)?.convex())
-            }
+            Surface::Cone(cone) => Ok(apex.with(cone, boundary).ok_or_else(non_finite)?.convex()),
             Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
@@ -298,11 +298,11 @@ pub enum Apex {
 }
 
 impl Apex {
-    /// A cone face's `boundary`, with the apex, `frame`'s origin, where the
-    /// face may hold it: what the face's rulings run between. `None` for an
+    /// A face of `cone`'s `boundary`, with the apex where the face may hold
+    /// it: what the face's rulings run between. `None` for an
     /// apex that is not a finite point.
-    pub fn with<T: Real>(self, frame: &crate::Frame<T>, boundary: Cover<T>) -> Option<Cover<T>> {
-        let tip = Cover::points(vec![frame.origin()])?;
+    pub fn with<T: Real>(self, cone: &crate::Cone<T>, boundary: Cover<T>) -> Option<Cover<T>> {
+        let tip = Cover::points(vec![cone.apex()])?;
         Some(match self {
             Self::MayHold => boundary.hull(tip),
             Self::Off => boundary,
