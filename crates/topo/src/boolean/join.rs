@@ -6094,7 +6094,7 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
     if !own {
         match placed_in((body, other_is.other()), face, mid, band) {
             Ok(true) => {}
-            Ok(false) => return Rung::Passes,
+            Ok(false) => {}
             Err(why) => return refused(why),
         }
     }
