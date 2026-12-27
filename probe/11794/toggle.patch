@@ -1,0 +1,181 @@
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 5ea1b5b4e7..c04782f620 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2258,7 +2258,7 @@ pub use splitting::{
+ };
+ pub use splitting::{SplitClassifyRead, SplitFaceRead, SplitJoinRead, SplitOrderRead};
+ pub use stands::StandsRead;
+-pub use star::DividerRead;
++pub use star::{DividerRead, PROBE_MODE, PROBE_SAY};
+ pub use star::{GermOrderRead, StarCutRead};
+ pub use tied_vertex::TiedVertexRead;
+ pub use torus_region::TorusRegionRead;
+diff --git a/crates/topo/src/star.rs b/crates/topo/src/star.rs
+index df570452c6..a2a3419aa2 100644
+--- a/crates/topo/src/star.rs
++++ b/crates/topo/src/star.rs
+@@ -189,7 +189,7 @@ mod walk;
+ pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
+ pub(crate) use departure::{Behind, Departure};
+ pub(crate) use order::{Ties, Turn, before, germ_order, leaned, same_sense, turn};
+-pub use place::DividerRead;
++pub use place::{DividerRead, PROBE_MODE, PROBE_SAY};
+ pub(crate) use place::{Around, place};
+ pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
+ 
+diff --git a/crates/topo/src/star/place.rs b/crates/topo/src/star/place.rs
+index fdb8a65c7d..b328e4e7e2 100644
+--- a/crates/topo/src/star/place.rs
++++ b/crates/topo/src/star/place.rs
+@@ -247,6 +247,15 @@ enum Off {
+     Open,
+ }
+ 
++/// PROBE: which reading of the doubt runs.
++pub static PROBE_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
++pub static PROBE_SAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++fn mode() -> u8 {
++    static ENV: std::sync::OnceLock<Option<u8>> = std::sync::OnceLock::new();
++    ENV.get_or_init(|| std::env::var("PLACE_MODE").ok().and_then(|m| m.parse().ok()))
++        .unwrap_or_else(|| PROBE_MODE.load(std::sync::atomic::Ordering::Relaxed))
++}
++
+ impl Off {
+     /// `length` read as `read` against `band`, off the record.
+     #[expect(
+@@ -257,8 +266,8 @@ impl Off {
+         match geom_core::k_stats::check_unlogged(read, length, band, "F100") {
+             Ok(geom_core::Sign::Zero) => Self::Tie,
+             Ok(_) => Self::Clear,
+-            Err(why) if why.erased().in_band() => Self::InBand,
+-            Err(_) => Self::Open,
++            Err(why) if why.erased().in_band() => if mode() == 3 { Self::Open } else { Self::InBand },
++            Err(_) => if mode() == 2 { Self::InBand } else { Self::Open },
+         }
+     }
+ }
+@@ -349,11 +358,47 @@ impl<T: Decide> Around<T> {
+         reach: T,
+         band: Band,
+     ) -> bool {
++        let answer = if mode() == 1 { self.old_doubts(dir, section, reach, band) } else { self.new_doubts(dir, section, reach, band) };
++        if PROBE_SAY.load(std::sync::atomic::Ordering::Relaxed) {
++            let m = |v: Vec3<T>| value(v);
++            let say = |what: &str, held: &[Beside<T>]| for b in held {
++                let off = if what == "plane" { b.dir.dot(dir) * reach } else { b.off_line(dir, reach) };
++                println!("      {what} {:?} off mid {:?} read {:?}", m(b.dir), off.middle(), Off::of(DividerRead::OffLine, off, band));
++            };
++            println!("    divider {:?} doubt {answer} (old would {})", m(dir), self.old_doubts(dir, section, reach, band));
++            geom_core::k_stats::unlogged("F100", || { say("edge", &self.edges); say("divider", &self.dividers); say("plane", &self.planes); });
++        }
++        answer
++    }
++
++    /// PROBE: main's doubt, by the middles, as main has it.
++    fn old_doubts(&self, dir: Vec3<T>, section: Option<Vec3<T>>, reach: T, band: Band) -> bool {
++        let (Some(dir), Some(reach)) = (value(dir), reach.middle()) else { return false; };
++        let me = self.middles();
++        let section = section.and_then(value).unwrap_or(Vec3::zero());
++        let lines = || me.edges.iter().chain(&me.dividers);
++        let own = |e: &Beside<f64>| e.reach.unwrap_or(f64::INFINITY);
++        let near = lines().map(own).fold(reach, f64::min);
++        let far = lines().map(own).fold(reach, f64::max);
++        let tie = |off: f64| off.abs() <= band.zero();
++        let clear = |off: f64| off.abs() >= band.escalate();
++        let decided = |off: f64| tie(off) || clear(off);
++        let face = |n: &Beside<f64>| {
++            let (slope, bend) = (n.dir.dot(dir), n.dir.dot(section) - n.section(dir));
++            let off = |r: f64| slope * r + 0.5 * bend * r.powi(2);
++            decided(slope * reach) && (bend == 0.0 || tie(off(far)) || clear(off(near)))
++        };
++        !(lines().all(|e| decided(e.off_line(dir, reach))) && me.planes.iter().all(face))
++    }
++
++    #[expect(clippy::disallowed_methods, reason = "probe")]
++    fn new_doubts(&self, dir: Vec3<T>, section: Option<Vec3<T>>, reach: T, band: Band) -> bool {
+         let section = section.unwrap_or(Vec3::zero());
+         let lines = || self.edges.iter().chain(&self.dividers);
+         let reaches = || lines().filter_map(|e| e.reach);
+         let near = reaches().fold(reach, Real::min);
+         let far = reaches().fold(reach, Real::max);
++        let (near, far) = if mode() == 4 { (far, near) } else { (near, far) };
+         let line = |e: &Beside<T>| {
+             Off::of(DividerRead::OffLine, e.off_line(dir, reach), band) == Off::InBand
+         };
+@@ -361,7 +406,7 @@ impl<T: Decide> Around<T> {
+             let read = |off: T| Off::of(DividerRead::OffFace, off, band);
+             let (slope, bend) = (n.dir.dot(dir), n.dir.dot(section) - n.section(dir));
+             let flat = read(slope * reach);
+-            if flat == Off::InBand || bend.point_value() == Some(0.0) {
++            if flat == Off::InBand || (mode() != 5 && bend.point_value() == Some(0.0)) {
+                 return flat == Off::InBand;
+             }
+             let half = T::from_f64(0.5);
+@@ -883,4 +928,66 @@ mod tests {
+             assert!(!doubt, "turned within {half:e}");
+         }
+     }
++
++    /// PROBE claim 4: a face that bends as the divider's own by one parameter,
++    /// at a slope that ties at the reach and reads in band at the longest.
++    #[test]
++    fn probe_two_faces_bent_alike_by_a_parameter() {
++        use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
++        type Boxed = Sym<Interval>;
++        fn pose<T: Decide>(k: T, slope: f64) -> (Around<T>, Vec3<T>, Vec3<T>) {
++            let c = T::from_f64;
++            let flat = |dir: Vec3<T>, reach: f64| Beside { dir, reach: Some(c(reach)), bend: [c(0.0); 6] };
++            let up = Vec3::new(c(slope), c(0.0), c(1.0));
++            let around = Around {
++                edges: vec![flat(Vec3::new(c(0.0), c(1.0), c(0.0)), 5.0)],
++                planes: vec![Beside { bend: [k, k, c(0.0), k, k, k * c(2.0)], ..flat(up, 1.0) }],
++                dividers: Vec::new(),
++            };
++            (around, Vec3::new(c(1.0), c(0.0), c(0.0)), Vec3::new(c(0.0), c(0.0), k))
++        }
++        for slope in [0.5 * band().zero(), 0.0, 1.5 * band().zero()] {
++            let member = |k: f64| { let (a, d, s) = pose(k, slope); a.doubts(d, Some(s), 1.0, band()) };
++            let (over, _) = geom_core::sym::with_session(SymBudget { max_terms: 256, max_degree: 16 }, || {
++                let k = Sym::param_over(ParamSymbol::new(5), Interval::from_bounds(0.9, 1.1), 0.9, 1.1);
++                let (a, d, s) = pose::<Boxed>(k, slope);
++                a.doubts(d, Some(s), Boxed::from_f64(1.0), band())
++            });
++            println!("slope {slope:e}: members {:?} box {over}", [0.9, 0.97, 1.0, 1.1].map(member));
++        }
++    }
++
++    /// PROBE claim 8: a doubt over a box beside many lines and planes.
++    #[test]
++    fn probe_cost_of_a_doubt() {
++        use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
++        type Boxed = Sym<Interval>;
++        for n in [4usize, 16, 48] {
++            for mode in [1u8, 0] {
++                PROBE_MODE.store(mode, std::sync::atomic::Ordering::Relaxed);
++                let (took, _) = geom_core::sym::with_session(SymBudget { max_terms: 4096, max_degree: 128 }, || {
++                    let h = 1e-3;
++                    let by = Sym::param_over(ParamSymbol::new(5), Interval::from_bounds(-h, h), -h, h);
++                    let k = Boxed::from_f64;
++                    let (sin, cos) = (k(0.545) + by).sin_cos();
++                    let turned = |x: f64, y: f64, z: f64| Vec3::new(k(x) * cos - k(y) * sin, k(x) * sin + k(y) * cos, k(z)).normalize();
++                    let mut around = Around::<Boxed>::default();
++                    for i in 0..n {
++                        let t = 0.1 + i as f64 * TAU / n as f64;
++                        around.edges.push(Beside { dir: turned(t.cos(), t.sin(), 0.3), reach: Some(k(1.0)), bend: [k(0.0); 6] });
++                        around.planes.push(Beside { dir: turned(t.sin(), -t.cos(), 0.2), reach: Some(k(1.0)), bend: [k(0.0); 6] });
++                    }
++                    // one that ties at every member, so the algebra is asked
++                    around.planes.push(Beside { dir: turned(0.0, 1.0, 0.0), reach: Some(k(1.0)), bend: [k(0.0); 6] });
++                    let dir = turned(1.0, 0.0, 0.0);
++                    let t = std::time::Instant::now();
++                    let first = around.doubts(dir, None, k(1.0), band());
++                    let one = t.elapsed();
++                    for _ in 0..20 { around.doubts(dir, None, k(1.0), band()); }
++                    (one, t.elapsed() / 21, first)
++                });
++                println!("{n} edges and planes, mode {mode}: first {:?}, mean {:?}, doubt {}", took.0, took.1, took.2);
++            }
++        }
++    }
+ }

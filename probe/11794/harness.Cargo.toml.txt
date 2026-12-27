@@ -1,0 +1,21 @@
+[package]
+name = "hunt"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+topo = { path = "/home/user/head-probe/crates/topo", features = ["test-support"] }
+geom-core = { path = "/home/user/head-probe/crates/geom-core", features = ["test-support"] }
+editor-core = { path = "/home/user/head-probe/crates/editor-core", features = ["test-support"] }
+[[bin]]
+name="hunt"
+path="src/main.rs"
+[[bin]]
+name="doc"
+path="src/doc.rs"
+[profile.dev]
+opt-level = 1
+debug = 0
+
+[features]
+toggle = []
