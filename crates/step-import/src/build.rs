@@ -2540,21 +2540,37 @@ fn plane_section(
 
 /// **The normal of the plane an edge's printed curve lies in**: a conic
 /// states it. Any other curve's is the area vector of the polygon through
-/// points spread over the whole trim, which reads every one of them, and is
-/// `None` where they stand off a line by no more than the file's band tells,
-/// so that they fix no plane.
+/// points spread over the whole trim, which reads every one of them. Where
+/// they stand off a line by no more than the file's band tells, they fix no
+/// plane, and a spline is read over all of it: the file states a short arc
+/// on the whole curve that it is cut from. `None` where that fixes none either.
+/// It only proposes the plane: the edge is read against the section it cuts.
 fn printed_normal(spec: &EdgeSpec, file: FileBand) -> Option<geom_core::UnitVec3<f64>> {
     match &spec.carrier {
         Curve3::Circle(circle) => return Some(circle.axis_unit()),
         Curve3::Ellipse(ellipse) => return Some(ellipse.axis_unit()),
         _ => {}
     }
+    let whole = match &spec.carrier {
+        Curve3::Nurbs(n) => Some(n.domain()),
+        _ => None,
+    };
+    let mut stretches = [Some((spec.t0, spec.t1)), whole].into_iter().flatten();
+    stretches.find_map(|stretch| normal_over(&spec.carrier, stretch, file))
+}
+
+/// [`printed_normal`] of `carrier` between `t0` and `t1`.
+fn normal_over(
+    carrier: &Curve3<f64>,
+    (t0, t1): (f64, f64),
+    file: FileBand,
+) -> Option<geom_core::UnitVec3<f64>> {
     const PIECES: u32 = 16;
-    let start = spec.carrier.eval(spec.t0);
+    let start = carrier.eval(t0);
     let spread: Vec<Vec3<f64>> = (1..=PIECES)
         .map(|i| {
             let part = f64::from(i) / f64::from(PIECES);
-            spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * part) - start
+            carrier.eval(t0 + (t1 - t0) * part) - start
         })
         .collect();
     let farthest = spread
