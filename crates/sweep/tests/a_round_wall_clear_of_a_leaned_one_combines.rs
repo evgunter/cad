@@ -23,11 +23,11 @@ use topo::{AtRestBody, AtRestPolicy, BooleanResult};
 
 pub(crate) type Loop = Vec<(f64, f64, f64)>;
 
-fn disc(x: f64, y: f64, r: f64) -> Loop {
+pub(crate) fn disc(x: f64, y: f64, r: f64) -> Loop {
     vec![(x + r, y, 1.0), (x - r, y, 1.0)]
 }
 
-fn slab() -> Loop {
+pub(crate) fn slab() -> Loop {
     vec![
         (-5.0, -5.0, 0.0),
         (5.0, -5.0, 0.0),
@@ -103,7 +103,7 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-fn leaned<T: Decide + AtRestPolicy>(bore: bool) -> Arc<T::Finished> {
+pub(crate) fn leaned<T: Decide + AtRestPolicy>(bore: bool) -> Arc<T::Finished> {
     let one = disc(0.0, 0.0, 1.0);
     let loops = if bore { vec![slab(), one] } else { vec![one] };
     solid::<T>(&loops, 0.0, LEAN)
