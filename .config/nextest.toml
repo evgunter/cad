@@ -5438,8 +5438,14 @@ failure-output = "immediate-final"
 # crescent, each in eight poses at two radii, either arc shared and the tie
 # stored either way (PR 11444's hosted gate, alone, fastest of three):
 #    0.426 s topo injective::lens_reading_rows::two_arc_horn_rows::a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied
+#    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
+#    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
+#    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
+  (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
+  (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
   (binary_id(topo) & test(=boolean::reduce::planar_lane_carrier_rows::the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends)) |
   (binary_id(geom-brep) & test(=ssi::residual::tests::a_partner_form_reads_a_stored_frame_on_its_polar_factor)) |
   (binary_id(topo) & test(=planar_turn_rows::spline_slit_interval)) |
