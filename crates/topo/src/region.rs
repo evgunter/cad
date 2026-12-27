@@ -40,7 +40,7 @@ use std::sync::OnceLock;
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
-use geom_core::k_stats::decide_whether_positive;
+use geom_core::k_stats::{Kept, decide_bound_reaching};
 use geom_core::solved::{Reach, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
@@ -1442,12 +1442,16 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         };
         let image = image.map(Reach::of);
         let row = geom_core::Handed(end.row);
-        let short = end.place - s;
-        // At an open end `Zero` and `Negative` answer alike, off the leg.
+        // At an open end `Zero` and `Negative` answer alike, off the leg. So
+        // the question is the claim that the place is no short of the end,
+        // `s ≥ end`: it holds up to the band's zero short of it, and fails,
+        // on the leg, from the band's escalation short.
         if end.open {
-            return decide_whether_positive(row, Margin::of(short), image, band).map_err(in_band);
+            return decide_bound_reaching(row, Margin::of(s - end.place), image, band)
+                .map(|kept| kept == Kept::Fails)
+                .map_err(in_band);
         }
-        match decide_reaching_signed(row, short, image, band).map_err(in_band)? {
+        match decide_reaching_signed(row, end.place - s, image, band).map_err(in_band)? {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero => Err(RayFault::Graze),
@@ -3125,9 +3129,10 @@ mod tests {
     /// **A landing by an open end is split for its reach where it stands past
     /// the end, and is a sliver where it stands short of it**: 3 nm past,
     /// within 4.5 nm, it may be on the leg or off it, and within 3 nm it is
-    /// off or at the end, which are alike there. 3 nm short, no reach tells it
-    /// from the end. Red where the first is final, as it is where the question
-    /// is taken to tell the end from what is past it.
+    /// off or at the end, which are alike there. 3 nm short, within 1.5 nm, it
+    /// is in the band wherever it is drawn, and within 4.5 nm it may be drawn at
+    /// the end. Red where the first is final, as it is where the question is
+    /// taken to tell the end from what is past it.
     #[test]
     fn a_landing_past_an_open_end_is_split_and_one_short_of_it_is_a_sliver() {
         use geom_core::{Interval, Real as _};
@@ -3153,8 +3158,8 @@ mod tests {
         };
         assert_eq!(read(3e-9, 4.5e-9), Err(false));
         assert_eq!(read(3e-9, 3e-9), Ok(false));
-        assert_eq!(read(-3e-9, 4.5e-9), Err(true));
-        assert_eq!(read(-3e-9, 3e-9), Err(true));
+        assert_eq!(read(-3e-9, 4.5e-9), Err(false));
+        assert_eq!(read(-3e-9, 1.5e-9), Err(true));
     }
 
     /// **A landing whose reach shares its parameter is split, and decided
