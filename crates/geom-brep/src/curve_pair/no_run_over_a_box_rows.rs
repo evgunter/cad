@@ -15,7 +15,7 @@ use geom_core::{Band, Interval, Point3};
 use test_utils::fuzz;
 
 use super::lines_beside_rows::on_spans;
-use super::meet;
+use super::{SpanEnd, meet};
 
 type V = [f64; 3];
 
@@ -62,12 +62,12 @@ fn tilted(stop: f64, (from, off): (f64, f64), tilt: f64, len: f64) -> [V; 4] {
     [[0.0; 3], [stop, 0.0, 0.0], [from, off, 0.0], end]
 }
 
-/// **An overlap that some member has past the band leaves a run open**,
-/// whatever the tilt reads: two lines 0.09 apart in angle over an overlap of
-/// about the escalation, where the first's start moves by a quarter of the
-/// zero.
+/// **A run is read along the line that does not move**: two lines 0.09 apart in
+/// angle over an overlap of about the escalation, where the first's start moves
+/// by a quarter of the zero. Along the first the overlap is open, and along the
+/// second it is past the band: the box says what every member does.
 #[test]
-fn an_overlap_open_over_the_box_leaves_a_run_open() {
+fn a_run_that_a_moving_start_leaves_open_is_read_along_the_other_line() {
     let from = (0.499_999_994_950_749_76, -6.065_953_415_215_277e-10);
     let ends = tilted(
         1.0,
@@ -81,8 +81,59 @@ fn an_overlap_open_over_the_box_leaves_a_run_open() {
     pair[0] = ([-reach, 0.0, 0.0], [2.0 * reach, 0.0, 0.0]);
     let band = band(1e-9);
     for pair in [pair, turned(pair)] {
-        assert_eq!(runs(member(&pair, 0.0), band), Some(true));
-        assert_eq!(runs(over(&pair), band), None);
+        for at in [0.0, 0.5, 1.0] {
+            assert_eq!(runs(member(&pair, at), band), Some(true));
+        }
+        assert_eq!(runs(over(&pair), band), Some(true));
+    }
+}
+
+/// **Two edges that leave one stored vertex opposite ways share no run**, though
+/// they part by a millionth and their far ends each move by a tenth of the zero
+/// up to a millimetre, which leaves either length of the overlap as wide as the
+/// move. It lies between the two ends on the vertex, which are one point.
+/// Whichever way either edge is stated, the box says what its members do.
+#[test]
+fn two_ends_on_one_vertex_bound_the_overlap_between_them() {
+    fn at_a_vertex<T: geom::StoresFoot>(pair: [Point3<T>; 4], ways: [bool; 2]) -> Option<bool> {
+        let band = band(1e-9);
+        let [a0, a1, b0, b1] = pair;
+        on_spans(((a0, a1), (b0, b1)), |a, b| {
+            // An edge stated the other way starts at the vertex, or stops there.
+            let end = |starts: bool| {
+                if starts {
+                    SpanEnd::Start
+                } else {
+                    SpanEnd::Stop
+                }
+            };
+            let vertex = Point3::origin();
+            let a = a.joined(end(ways[0]), vertex, band);
+            let b = b.joined(end(ways[1]), vertex, band);
+            let met = [meet(&a, &b, band), meet(&b, &a, band)];
+            let [one, other] = met.map(|met| Some(met.ok()?.shares_a_run()));
+            assert_eq!(one, other, "{ways:?}: the two orders");
+            one
+        })
+    }
+    let (origin, still, rise) = ([0.0; 3], [0.0; 3], 1e-6);
+    for go in [1e-10, 1e-8, 1e-3] {
+        let first = ([-1.0, 0.0, 0.0], [go, 0.0, 0.0]);
+        let second = ([1.0, rise, 0.0], [go, go * rise, 0.0]);
+        for ways in [[false, false], [false, true], [true, false], [true, true]] {
+            let edge = |far, starts| {
+                if starts {
+                    [(origin, still), far]
+                } else {
+                    [far, (origin, still)]
+                }
+            };
+            let ([a0, a1], [b0, b1]) = (edge(first, ways[0]), edge(second, ways[1]));
+            let pair = [a0, a1, b0, b1];
+            let what = format!("{ways:?}, moving by {go}");
+            assert_eq!(at_a_vertex(member(&pair, 0.5), ways), Some(false), "{what}");
+            assert_eq!(at_a_vertex(over(&pair), ways), Some(false), "{what}");
+        }
     }
 }
 
@@ -149,6 +200,25 @@ fn two_tilted_lines_run_in_either_order() {
     let ends = tilted(1.0 - 0.078_32e-9, from, tilt, len).map(Point3::from_array);
     for pair in [ends, turned(ends)] {
         assert_eq!(runs(pair, band(1e-9)), Some(true));
+    }
+}
+
+/// **"No run" is asked along both lines**: the pair above, whose second line
+/// stops up to 0.06 of the zero sooner. Along the first the overlap is short of
+/// the escalation at every member, and along the second a member has it past
+/// and another short, so one runs and the other does not.
+#[test]
+fn an_overlap_open_along_one_line_alone_leaves_a_run_open() {
+    let from = (0.999_999_989_813_265_9, 5.352_621_274_951_981e-10);
+    let (tilt, len) = (-0.117_574_690_014_554_42_f64, 1.004_039_250_917_483_1e-8);
+    let mut pair = tilted(1.0 - 0.078_32e-9, from, tilt, len).map(|p| (p, [0.0; 3]));
+    let sooner = -0.06e-9;
+    pair[3].1 = [sooner * tilt.cos(), sooner * tilt.sin(), 0.0];
+    let band = band(1e-9);
+    for pair in [pair, turned(pair)] {
+        assert_eq!(runs(member(&pair, 0.0), band), Some(true));
+        assert_ne!(runs(member(&pair, 1.0), band), Some(true));
+        assert_eq!(runs(over(&pair), band), None);
     }
 }
 
