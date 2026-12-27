@@ -10,6 +10,7 @@ use super::*;
 use crate::real::Real as _;
 use crate::test_support::RawEnds as _;
 use Side::{Above, Below};
+use core::f64::consts::FRAC_PI_4;
 
 /// Which side of the nearest `f64` a value lies on.
 enum Side {
@@ -46,8 +47,8 @@ const VALUES: &[At] = &[
     (SymOp::Tan, &[(5, 1)], -3.380515006246586, Above),
     (SymOp::Tan, &[(22, 7)], 0.0012644899412946342, Below),
     (SymOp::Tan, &[(-1000, 1)], -1.4703241557027185, Above),
-    (SymOp::Atan, &[(1, 1)], 0.7853981633974483, Above),
-    (SymOp::Atan, &[(-1, 1)], -0.7853981633974483, Below),
+    (SymOp::Atan, &[(1, 1)], FRAC_PI_4, Above),
+    (SymOp::Atan, &[(-1, 1)], -FRAC_PI_4, Below),
     (SymOp::Atan, &[(1, 3)], 0.3217505543966422, Above),
     (SymOp::Atan, &[(-7, 10)], -0.6107259643892086, Below),
     (SymOp::Atan, &[(1, 1000)], 0.0009999996666668666, Above),
@@ -62,10 +63,10 @@ const VALUES: &[At] = &[
     (SymOp::Acos, &[(-7, 10)], 2.34619382340565, Below),
     (SymOp::Acos, &[(1, 1000)], 1.56979632662823, Below),
     (SymOp::Acos, &[(999, 1000)], 0.044725087168733434, Below),
-    (SymOp::Atan2, &[(1, 1), (1, 1)], 0.7853981633974483, Above),
+    (SymOp::Atan2, &[(1, 1), (1, 1)], FRAC_PI_4, Above),
     (SymOp::Atan2, &[(1, 1), (-1, 1)], 2.356194490192345, Above),
     (SymOp::Atan2, &[(-1, 1), (-1, 1)], -2.356194490192345, Below),
-    (SymOp::Atan2, &[(-1, 1), (1, 1)], -0.7853981633974483, Below),
+    (SymOp::Atan2, &[(-1, 1), (1, 1)], -FRAC_PI_4, Below),
     (
         SymOp::Atan2,
         &[(1, 1000), (-3, 1)],
