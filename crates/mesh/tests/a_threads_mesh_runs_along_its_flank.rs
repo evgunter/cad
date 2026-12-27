@@ -150,7 +150,8 @@ fn shape(wall: &[[u32; 3]], mesh: &Mesh) -> (f64, f64) {
         }
     }
     let most = (across.values())
-        .filter_map(|v| (v.len() == 2).then(|| v[0] + v[1]))
+        .filter(|v| v.len() == 2)
+        .map(|v| v[0] + v[1])
         .fold(0.0, f64::max);
     (least, most)
 }
