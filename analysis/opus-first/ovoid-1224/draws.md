@@ -177,3 +177,7 @@ PR 11690: R1 (w5, Opus) reported 21:54Z: APPROVE-WITH-FIXES 2/5/6; report 6ef84c
 PR 11690: blind coding done 21:59Z. Tally 3: A-M1, A-M2 (R1), B-M1 (R2). Fair pair: held.
 
 PR 11541: author's last change (the nearer axis, 69253b5a3d) and the merge of main read by the orchestrator at 6fa20fb18, accepted, 22:44Z. Merged by mistake into its old base, ovoid/ellipse-pairs; PR 11753 brought the same head to main (44d334ab7a). PR 11690 now has main for its base.
+
+PR 11769 (a span's end is not read against its own span): letter H, as its tracker row says since 26 December, so tier **dual**. Written here AFTER the draw, 2026-12-27T00:26Z, against the order of the protocol; the letter itself stood in the row before. Frozen head fa42f40839, base main.
+
+PR 11769: byte 207, 2026-12-27T00:24Z, arm OF. Protocol 1a8bbd3642. Both run as local agents of the orchestrator, on the same words, each in a worktree of its own: r3 (R1, Opus), c6 (R2, Fable).
