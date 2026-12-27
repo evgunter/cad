@@ -6,9 +6,9 @@ The body was read again before this was written, and the head had not moved.
 
 **APPROVE-WITH-FIXES**: 0 MAJOR, 3 MINOR, 6 NOTE.
 
-J1 is mended by its cause. Of some 21,400 boxes that I read by the old window and by the
+J1 is mended by its cause. Of 18,400 boxes that I read by the old window and by the
 new, no box that the new one closes is contradicted by a member, on the count, the names,
-the kinds, the places or the verdicts. Over the same pairs the old window gave 320 closed
+the kinds, the places or the verdicts. Over the same pairs the old window gave 317 closed
 "no meeting"s that a member crosses or refuses. The three fixes are to what the body says
 of the callers, and to where the rows run.
 
@@ -23,8 +23,8 @@ eight members (43 where the two windows part) on names, kinds, places and verdic
 
 **My pair and its neighbours** (`rev2_hand`): lengths 0.003 to 0.1, half widths 1e-3 to
 0.15, both orders, at `Interval`, `Dual<Interval>` with the box as its variable, and
-`Sym<Interval>`: 32 boxes at three scalars. The old window closes most of them as "none";
-the new one closes none, and refuses each on `EdgePairPose::Basin` with
+`Sym<Interval>`: 32 boxes at three scalars. The old window closes most of them as "none"
+(25, 25 and 18 of the 32); the new one closes none, and refuses each on `EdgePairPose::Basin` with
 `MeetRead::Meets` open.
 
 **A population** (`rev2_population`). "Crossing" is two conics put through one point or
@@ -79,6 +79,9 @@ one about (2, 0, 0) in y = 0 over π ± 1; d in ±w, for (len, w) = (0.01, 0.02)
 - `BoundaryEdge::meets` is `Some(false)`, where the member is `Some(true)`;
 - the boundary pass has no meeting and nothing undecided, where the member has one.
 
+With the new window `meet` refuses the same two edges of the body at (0.01, 0.02), so each of
+the four is then undecided by its code. I could not watch the doors themselves say so: see N1.
+
 So a body does show it, in four readers, at the scalar that the drive uses. I did not get
 it through to a wrong solid either: the census of these two flat pieces refuses for
 other reasons at every scalar. The fault is mended, so this is about the body: the table
@@ -108,7 +111,17 @@ takes the time. Split in two, the first half can stand in `ci`.
 
 ## NOTE
 
-@@N1@@
+**N1. At the drive's scalar the mended pair costs seconds and a gigabyte to refuse, and in
+the census's door it runs out of memory.** DEMONSTRATED (`rev2_cost`, `topo` at opt-level 0,
+one pair of edges of M1's body in one session at the drive's budget, 4,096 terms and degree
+128). For len 0.01, w 0.02 the old window's wrong "none" took 0.18 s and 0.12 GB; the refusal
+takes 21 s and 0.96 GB, since the other way is read too. `meet_off_joints` then asks
+`apart_past_ends`, which alone passed a limit of 9.5 GB; without a limit the kernel killed the
+process at 12.4 GB. **It is not this PR's fault**: at w 0.001, which the old window refuses too,
+the door dies in the same way with the old line. The row is
+`work/boxfinish/a-loops-edges-left-unread-over-a-box-start-a-search-that-takes-gigabytes.md`
+(P1, open). But the mend sends pairs there that main answered, wrongly or rightly, at once.
+That row should have this pose, and the body a sentence.
 
 **N2. The clause for the box's way could ask more, for nothing.** DEMONSTRATED.
 `either_way_rows.rs`, `Boxes::draw`: a passed member is held to `(shared, count)` alone, where
@@ -182,4 +195,6 @@ The fixed row's 2,000 pairs took 33 s so.
 Did not run: the `ci` profile or the slow set of any whole crate, clippy, the doc gate, the
 other two ε, and the row's 200 s in a plain dev build, for which I take the
 author's word. `misses`, the one production caller of `BoundaryEdge::meets`, was not driven
-through a boolean. No loft was built. @@CUT@@
+through a boolean. No loft was built. One `topo` build and two
+runs of the body probe with the new window ended for lack of memory, the build on a shared
+machine, the runs as N1 says. The build was repeated.
