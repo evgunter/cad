@@ -1959,9 +1959,11 @@ fn lay<T: Decide>(
 /// vertex on it, so that a corner of the one stands inside an edge of the
 /// other, divided off first.
 ///
-/// The division crosses none of these, since each edge and the division
+/// The division crosses none of these. A fate cut's edges and the division
 /// itself run along the kept copy's edges, and two edges of one valid body
-/// never cross. **Under that premise no ring is given a wrong home**, and
+/// never cross; a parting divides the face along an edge that the join left
+/// lying in it, which meets the face's loops at its ends alone
+/// ([`super::slit::divide`]). **Under that premise no ring is given a wrong home**, and
 /// without it a completed ring put on the wrong piece is not always loud. A
 /// vertex that several kept corners share can hold chords on both sides, and
 /// no one piece is then the ring's ([`Limit::RingUnplaced`]).
@@ -2042,7 +2044,8 @@ fn rehome<T: geom_brep::ScalarLanes>(
 /// **Moves each ring of `old` that `new`, a piece divided off it, holds into
 /// it** ([`rehome`]), where nothing is still to be cut from any: a hole of the
 /// face, or a slit that an edge parted before left ([`super::slit`]).
-/// `remainder`, a loop of `old` that the division left there, stays.
+/// `remainder`, the loop of `old` that the division left there, stays unread:
+/// the circle round a disc, or the outline that a line divided.
 ///
 /// # Errors
 ///

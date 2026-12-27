@@ -260,6 +260,36 @@ fn a_rim_on_a_sphere_divides_its_face() {
     }
 }
 
+/// **A closed rim on a sphere divides a face that has a hole**: the ball bored
+/// through its centre, along the rim's own axis, inside the rim, and along one
+/// turned from it, beside the rim, less the keel. Each builds at the ball less
+/// what the bore and the keel take of it, clear of each other.
+///
+/// *Breaks if* a face with a ring is left whole by the rim: `CurvedFace`.
+#[test]
+fn a_rim_on_a_sphere_divides_a_face_with_a_hole() {
+    let apex = (SQRT_2 * 0.4f64.sin(), SQRT_2 * 0.4f64.cos());
+    let (b, c) = ((0.45, 1.15), (0.7, 1.05));
+    let keel = revolved("the keel", &[apex, b, c], Revolution::Full);
+    let area = ((b.0 - apex.0) * (c.1 - apex.1) - (c.0 - apex.0) * (b.1 - apex.1)).abs() / 2.0;
+    let kept = 4.0 / 3.0 * PI * (2.0_f64 - 0.01).powf(1.5);
+    let volume = kept - area * 2.0 * PI * (apex.0 + b.0 + c.0) / 3.0;
+    let ball = finished("the ball", ball_poled_z(SQRT_2, Vec3::zero(), tol()), tol());
+    let bore = revolved(
+        "the bore",
+        &[(0.0, -2.0), (0.1, -2.0), (0.1, 2.0), (0.0, 2.0)],
+        Revolution::Full,
+    );
+    for (what, angle) in [("inside the rim", 0.0), ("beside it", 1.1)] {
+        let bore = turned("the bore", &bore, Vec3::unit_x(), angle);
+        let bored = match subtract(&ball, &bore, tol()) {
+            Ok(BooleanResult::Body(cut)) => cut.body,
+            other => panic!("bored {what}: {:?}", other.map(drop)),
+        };
+        divides(&format!("the ball bored {what}"), &bored, &keel, volume, 1);
+    }
+}
+
 /// **A rim whose vertex lies on a wrap edge divides its face** (module
 /// docs): the bore and the torus's top parallel build, each the solid
 /// less the keel's Pappus volume with the rim's two arcs recorded; the
@@ -572,9 +602,7 @@ fn both(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
 /// solids of their own, each with its own top.
 ///
 /// *Breaks if* a closed rim leaves a face with rings whole: the block and the
-/// disc inside the rim are then one solid that touches itself along the rim. Or
-/// if a line that divides a face leaves a ring on the piece with the face's
-/// key, where the other holds it: the pieces then overlap.
+/// disc inside the rim are then one solid that touches itself along the rim.
 #[test]
 fn a_closed_rim_parted_second_divides_its_face() {
     let v_ring = |r: f64| {
@@ -624,10 +652,26 @@ fn a_closed_rim_parted_second_divides_its_face() {
         );
         let count = sites.unwrap().unwrap().1.len();
         assert!(count > 1, "{what}: nothing to turn");
-        for &by in turns {
+        for by in 0..count {
             topo::join_segments_in_order(Some((0..count).map(|i| (i + by) % count).collect()));
             let cut = subtract(&block(), &tool, tol());
             topo::join_segments_in_order(None);
+            // *Not yet* in the other turns: a record names the wrong half
+            // (`work/boxfinish/an-edge-in-a-face-is-parted-or-refused-by-the-order-of-the-joins-segments.md`).
+            if !turns.contains(&by) {
+                assert!(
+                    matches!(
+                        cut,
+                        Err(BooleanError::EdgeInFace {
+                            gap: EdgeInFaceGap::Shared,
+                            ..
+                        })
+                    ),
+                    "{what} turned by {by}: {:?}",
+                    cut.map(drop)
+                );
+                continue;
+            }
             let Ok(BooleanResult::Body(cut)) = cut else {
                 panic!("{what} turned by {by}: {:?}", cut.map(drop));
             };
@@ -647,6 +691,97 @@ fn a_closed_rim_parted_second_divides_its_face() {
                 2,
                 "{what} turned by {by}"
             );
+            let got = topo::test_support::pinned_volume(what, body, tol()).volume;
+            assert!(
+                (got - volume).abs() < 1e-9 * volume,
+                "{what} by {by}: {got}"
+            );
+        }
+    }
+}
+
+/// **A line divides a face with a hole, and the hole goes to its piece**: a
+/// block with a V-groove from below, bored beside the groove on either side and
+/// on both, trimmed to the height of the groove's apex. The new top is two
+/// halves that touch along the apex, and each hole is a ring of its own half, in
+/// every turn of the join's list.
+///
+/// *Breaks if* the hole stays on the half that keeps the face's key:
+/// `RingOutsideOuter`.
+#[test]
+fn a_line_divides_a_face_with_holes_and_each_goes_to_its_piece() {
+    let bar = |outline: &[(f64, f64)], (x0, x1): (f64, f64)| {
+        prism(
+            Point3::new(x0, 0.0, 0.0),
+            [Vec3::unit_y(), Vec3::unit_z()],
+            outline.iter().copied(),
+            x1 - x0,
+        )
+    };
+    let grooved = [
+        (0.0, 0.0),
+        (1.5, 0.0),
+        (2.0, 1.0),
+        (2.5, 0.0),
+        (4.0, 0.0),
+        (4.0, 1.5),
+        (0.0, 1.5),
+    ];
+    let square = |y: f64| [(y, -1.0), (y + 0.5, -1.0), (y + 0.5, 3.0), (y, 3.0)];
+    let above = bar(
+        &[(-1.0, 1.0), (5.0, 1.0), (5.0, 3.0), (-1.0, 3.0)],
+        (-1.0, 3.0),
+    );
+    for (what, holes, want) in [
+        ("below the groove", &[0.5][..], [0, 1]),
+        ("above it", &[3.0], [0, 1]),
+        ("on each side", &[0.5, 3.0], [1, 1]),
+    ] {
+        let bored = holes.iter().fold(bar(&grooved, (0.0, 2.0)), |b, &y| {
+            match subtract(&b, &bar(&square(y), (0.5, 1.0)), tol()) {
+                Ok(BooleanResult::Body(cut)) => cut.body,
+                other => panic!("{what}: {:?}", other.map(drop)),
+            }
+        });
+        let sites = topo::test_support::boolean_segment_sites(
+            topo::BooleanOp::Subtract,
+            &bored,
+            &above,
+            tol(),
+        );
+        let count = sites.unwrap().unwrap().1.len();
+        assert!(count > 1, "{what}: nothing to turn");
+        for by in 0..count {
+            topo::join_segments_in_order(Some((0..count).map(|i| (i + by) % count).collect()));
+            let cut = subtract(&bored, &above, tol());
+            topo::join_segments_in_order(None);
+            let Ok(BooleanResult::Body(cut)) = cut else {
+                panic!("{what} turned by {by}: {:?}", cut.map(drop));
+            };
+            let body = &cut.body;
+            assert_eq!(
+                topo::validate_geometric(body, tol()),
+                Ok(()),
+                "{what} by {by}"
+            );
+            assert_eq!(
+                topo::validate_pseudomanifold(body, cut.contacts(), tol()),
+                Ok(()),
+                "{what} by {by}"
+            );
+            assert_eq!(body.solids().count(), 2, "{what} by {by}: its solids");
+            let on_top = |v| {
+                let point = body.get_vertex(v).unwrap().point;
+                (body.get_point(point).unwrap().z - 1.0).abs() < 1e-9
+            };
+            let mut rings: Vec<_> = body
+                .faces()
+                .filter(|(_, f)| body.loop_vertices(f.outer).unwrap().into_iter().all(on_top))
+                .map(|(_, f)| f.rings.len())
+                .collect();
+            rings.sort_unstable();
+            assert_eq!(rings, want, "{what} by {by}: the rings of the top's halves");
+            let volume = 7.0 - 0.25 * holes.len() as f64;
             let got = topo::test_support::pinned_volume(what, body, tol()).volume;
             assert!(
                 (got - volume).abs() < 1e-9 * volume,

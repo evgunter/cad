@@ -5,6 +5,7 @@ title: A closed rider inside a face with rings keeps the zero-area ring rather t
 status: closed
 opened: 2026-11-25
 closed: 2026-12-27
+pr: 11920
 priority: P0
 cost: M
 ---

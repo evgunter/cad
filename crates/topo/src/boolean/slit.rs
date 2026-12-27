@@ -37,8 +37,10 @@
 //!
 //! Where the face is parted in two, each ring of it goes to the piece that
 //! holds it ([`super::fate::home_whole_rings`]): a hole of the operand's, or the slit that
-//! an edge parted earlier left. So the body does not depend on which edge is
-//! parted first.
+//! an edge parted earlier left. The body is to be one whichever edge is parted
+//! first. *Not yet*: a record that names a divided face still names the piece
+//! that kept the key
+//! (`work/boxfinish/a-groove-inside-a-ring-parted-after-it-refuses-ring-inside-ring.md`).
 //!
 //! An end joins rather than parts where it is not the face's own vertex
 //! but another on its point, a vertex-vertex record between them. That
@@ -3480,14 +3482,15 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         divided = sides.into_iter().find(|&f| f != face);
     }
     if let Some(piece) = divided {
-        let own = match remainder {
+        let remainder = match remainder {
             Some(around) => around,
-            // A line divides the outline alone: one with both ends on a ring
-            // refuses `Pocket` before this, at `close_strut` or at the joint
-            // above. Whoever builds that hands in the loop that stays here.
+            // A line divides the outline alone, and the outline is what it
+            // leaves here: one with both ends on a ring refuses `Pocket` before
+            // this, at `close_strut` or at the joint above. Whoever builds that
+            // hands in the ring's loop that stays.
             None => body.get_face(face).ok_or_else(desync)?.outer,
         };
-        super::fate::home_whole_rings(body, (face, own), piece, (band, tol))?;
+        super::fate::home_whole_rings(body, (face, remainder), piece, (band, tol))?;
     }
     Ok(Parting {
         parted: Parted {
