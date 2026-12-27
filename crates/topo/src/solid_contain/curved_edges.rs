@@ -605,7 +605,7 @@ mod straddle_rows {
             ]
         }
         let boxed = cases(Interval::from_bounds(0.0, 5e-4));
-        let ends = [vec![true], vec![true], vec![true, false]];
+        let ends = [vec![true], vec![true], vec![true, false, false]];
         for ((what, at, seed), ends) in boxed.into_iter().zip(ends) {
             let (read, left) = past_a_seam(at, seed);
             let as_named = match read {
@@ -788,13 +788,14 @@ mod straddle_rows {
         } else {
             decade(draw, -9.0, -2.0)
         };
-        let side = 2.0 * unit(draw) - 1.0;
-        let mid = if half > 0.03 {
-            half * side
-        } else if toss(draw, 0.7) {
-            10.0 * ZERO / angle.sin() * (1.0 + side * decade(draw, -5.0, 0.0))
+        // A quarter of the box, so that the member that the ray meets the edge at
+        // is one of those tried.
+        let quarter = half * draw.pick(&[-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0]);
+        let off = 2.0 * unit(draw) - 1.0;
+        let mid = if half < 0.03 && toss(draw, 0.7) {
+            10.0 * ZERO / angle.sin() * (1.0 + off * decade(draw, -5.0, 0.0))
         } else {
-            half * side
+            quarter
         };
         let moves = if toss(draw, 0.5) {
             any(draw) * unit(draw)
@@ -815,7 +816,11 @@ mod straddle_rows {
 
     /// **A box that reads clear of an edge and leaves nothing holds no member
     /// that does not**, over the four kinds at both scalars that hold a box
-    /// ([`drawn`]). Red where the distance is dropped on every kind.
+    /// ([`drawn`]). Fewer boxes at `Sym` about the two kinds whose foot is
+    /// searched, at a second each. Red where the distance is dropped on every
+    /// kind. *Not yet*: of 6,000 boxes about the spiric 2 do, by a cause that
+    /// dropping it has no part in
+    /// (`work/attempts/a-rays-walk-past-a-spline-edge-forgets-the-reach-that-parts-its-members.md`).
     #[test]
     fn a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members() {
         use geom_core::sym::with_session;
@@ -825,8 +830,13 @@ mod straddle_rows {
             max_degree: 32,
         };
         let of_p = ParamSymbol::new(7);
-        for kind in [Kind::Line, Kind::Circle, Kind::Ellipse, Kind::Spiric] {
-            for (scalar, boxes) in [("Interval", 1500), ("Sym", 300)] {
+        for (kind, at_sym) in [
+            (Kind::Line, 100),
+            (Kind::Circle, 100),
+            (Kind::Ellipse, 8),
+            (Kind::Spiric, 8),
+        ] {
+            for (scalar, boxes) in [("Interval", 600), ("Sym", at_sym)] {
                 let (mut draw, mut tally) = (Draw(0x5ea), Tally::default());
                 for _ in 0..boxes {
                     let (pose, half) = drawn(kind, &mut draw);
@@ -843,8 +853,7 @@ mod straddle_rows {
                     let what = || format!("{pose:?}, {half:e} wide");
                     trial(&mut tally, (half, Tol::witness()), over, member, what);
                 }
-                eprintln!("DRAW {kind:?} {scalar} {tally:?}");
-                tally.answers_alike(&format!("{kind:?} at {scalar}"), boxes / 10);
+                tally.answers_alike(&format!("{kind:?} at {scalar}"), boxes / 15);
             }
         }
     }

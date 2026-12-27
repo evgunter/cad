@@ -183,9 +183,10 @@ fn a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open() {
         geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, read).0
     };
     let nominal = over(0.0, 0.0);
-    let names: std::collections::BTreeSet<_> =
-        nominal.0.iter().map(|(p, ..)| p.to_string()).collect();
-    eprintln!("NAMES {names:?}");
+    // The rays are cast to say on which side of the ring the pin stands.
+    let side = topo::ShellWitnessRead::Side.erased();
+    let read = nominal.0.iter().any(|(read, ..)| *read == side);
+    assert!(read, "no side read");
     for (lo, hi) in [(-1e-4, -1e-4), (1e-4, 1e-4), (5e-5, 1e-4)] {
         assert_eq!(over(lo, hi), nominal, "aside by {lo:e} to {hi:e}");
     }

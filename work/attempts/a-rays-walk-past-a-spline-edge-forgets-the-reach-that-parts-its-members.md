@@ -43,4 +43,5 @@ On a copy of `passes` with main's form, 6 of 20,000 boxes about a spiric's edge 
 nothing over a member that is not clear. Both feet are one number, searched from the
 box's middle. Why the first reading leaves nothing there was not looked into. The draw is
 `straddle_rows::a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members`
-in `curved_edges.rs`.
+in `curved_edges.rs`,
+which at 6,000 boxes a kind finds 2 more about a spiric and none about the other three.

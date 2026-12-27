@@ -998,7 +998,7 @@ mod tests {
         for read in zeros {
             assert!(
                 read.as_ref()
-                    .is_ok_and(|read| read.sign == Sign::Zero && read.margin.proven()),
+                    .is_ok_and(|read| read.sign == Sign::Zero && read.margin.marked_proven()),
                 "{read:?}"
             );
         }
