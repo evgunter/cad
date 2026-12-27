@@ -1,0 +1,57 @@
+## 3 turns hand 1 crest, made in 990.74ms: faces {"Cylinder": 1, "Approx": 3, "Plane": 2} edges 24
+   valid: yes 114.24ms
+   volume RIGHT [6.784998928301269e-8, 6.786462272284674e-8] want 6.785730609122145e-8; area off by 2.69e-8 of it; 89.13ms
+   mesh: 60452 triangles, open 0, volume off -1.18e-3, area off 1.88e-2, 79.76ms
+## 3 turns hand 1 seat in a bore over all of it (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand 1 seat in a bore over all of it (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand 1 seat in a bore past its end (apart): Ok(Empty) | other way Ok(Empty)
+## 3 turns hand 1 seat in a bore past its end (apart): Ok(Empty) | other way Ok(Empty)
+## 3 turns hand 1 seat in a bore on its end (touches): Ok(Empty) | other way Ok(Empty)
+## 3 turns hand 1 seat in a bore on its end (touches): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand 1 seat beside a bar over one turn (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand 1 seat beside a bar over one turn (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand 1 seat on a longer crest of its own (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand 1 seat on the crest half a climb on (apart): Ok(Empty) | other way Ok(Empty)
+## 3 turns hand -1 crest, made in 999.63ms: faces {"Plane": 2, "Cylinder": 1, "Approx": 3} edges 24
+   valid: yes 113.63ms
+   volume RIGHT [6.78499880560829e-8, 6.78646239497766e-8] want 6.785730609122145e-8; area off by 2.69e-8 of it; 89.34ms
+   mesh: 60452 triangles, open 0, volume off -1.18e-3, area off 1.88e-2, 83.72ms
+## 3 turns hand -1 seat in a bore over all of it (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand -1 seat in a bore over all of it (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand -1 seat in a bore past its end (apart): Ok(Empty) | other way Ok(Empty)
+## 3 turns hand -1 seat in a bore past its end (apart): Ok(Empty) | other way Ok(Empty)
+## 3 turns hand -1 seat in a bore on its end (touches): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand -1 seat in a bore on its end (touches): Ok(Empty) | other way Ok(Empty)
+## 3 turns hand -1 seat beside a bar over one turn (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand -1 seat beside a bar over one turn (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand -1 seat on a longer crest of its own (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 3 turns hand -1 seat on the crest half a climb on (apart): Ok(Empty) | other way Ok(Empty)
+## 20 turns hand 1 crest, made in 11.09s: faces {"Plane": 2, "Cylinder": 1, "Approx": 3} edges 92
+   valid: yes 2.85s
+   volume RIGHT [4.5210505673988143e-7, 4.526590232991947e-7] want 4.5238204060814294e-7; area off by 3.25e-8 of it; 2.38s
+   mesh: 401992 triangles, open 0, volume off -9.20e-4, area off 3.06e-2, 565.09ms
+## 20 turns hand 1 seat in a bore over all of it (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand 1 seat in a bore over all of it (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand 1 seat in a bore past its end (apart): Ok(Empty) | other way Ok(Empty)
+## 20 turns hand 1 seat in a bore past its end (apart): Ok(Empty) | other way Ok(Empty)
+## 20 turns hand 1 seat in a bore on its end (touches): Ok(Empty) | other way Ok(Empty)
+## 20 turns hand 1 seat in a bore on its end (touches): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand 1 seat beside a bar over one turn (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand 1 seat beside a bar over one turn (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand 1 seat on a longer crest of its own (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand 1 seat on the crest half a climb on (apart): Ok(Empty) | other way Ok(Empty)
+## 20 turns hand -1 crest, made in 10.70s: faces {"Cylinder": 1, "Approx": 3, "Plane": 2} edges 92
+   valid: yes 2.34s
+   volume RIGHT [4.521050485486509e-7, 4.526590314904251e-7] want 4.5238204060814294e-7; area off by 3.25e-8 of it; 2.52s
+   mesh: 401992 triangles, open 0, volume off -9.20e-4, area off 3.06e-2, 559.34ms
+## 20 turns hand -1 seat in a bore over all of it (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand -1 seat in a bore over all of it (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand -1 seat in a bore past its end (apart): Ok(Empty) | other way Ok(Empty)
+## 20 turns hand -1 seat in a bore past its end (apart): Ok(Empty) | other way Ok(Empty)
+## 20 turns hand -1 seat in a bore on its end (touches): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand -1 seat in a bore on its end (touches): Ok(Empty) | other way Ok(Empty)
+## 20 turns hand -1 seat beside a bar over one turn (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand -1 seat beside a bar over one turn (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand -1 seat on a longer crest of its own (shares): Err(TouchingBoundary) | other way Err(TouchingBoundary)
+## 20 turns hand -1 seat on the crest half a climb on (apart): Ok(Empty) | other way Ok(Empty)
+ran 0

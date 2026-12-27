@@ -1,0 +1,109 @@
+## 3 turns hand 1 crest, made in 312.60ms: faces {"Approx": 2, "Plane": 2, "Cylinder": 2} edges 32
+   valid: yes 187.32ms
+   volume RIGHT [6.885836900546143e-8, 6.888485499100291e-8] want 6.887161215414886e-8; area off by 1.80e-8 of it; 87.35ms
+   mesh: 51784 triangles, open 0, volume off -1.16e-3, area off 4.59e-3, 91.52ms
+## 3 turns hand 1 shank on the end: made in 395.54ms
+## 3 turns hand 1 shank on the end: faces {"Approx": 2, "Cylinder": 4, "Plane": 3} edges 39
+   valid: yes 184.21ms
+   volume RIGHT [1.254070367700777e-7, 1.2543352275561937e-7] want 1.2542027991876512e-7; area off by 9.87e-9 of it; 107.71ms
+   mesh: 51840 triangles, open 0, volume off -1.40e-2, area off -4.82e-3, 132.59ms
+## 3 turns hand 1 shank over a turn: REFUSED 13.06ms a screw's wall of the first operand has a corner of its section on the second operand's cylinder face, and the Boolean can only cut such a wall where it passes clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+   CurvedPairUnsupported { op: None, site: ScrewStand(Corner), operand: A, face: FaceKey(3v1), kind: Approx, other_face: FaceKey(3v1), other_kind: Cylinder }
+## 3 turns hand 1 census: yes 273.74ms
+## 3 turns hand 1 bored: made in 359.95ms
+## 3 turns hand 1 bored: faces {"Plane": 2, "Cylinder": 4, "Approx": 2} edges 38
+   valid: yes 224.68ms
+   volume RIGHT [4.7652618593730306e-8, 4.7679104579271803e-8] want 4.766586174241776e-8; area off by 1.62e-8 of it; 101.68ms
+   mesh: 51828 triangles, open 0, volume off 2.70e-2, area off 7.27e-3, 97.08ms
+## 3 turns hand 1 cut at 1.29e-3: made in 282.36ms
+## 3 turns hand 1 cut at 1.29e-3: faces {"Cylinder": 2, "Approx": 2, "Plane": 2} edges 20
+   valid: yes 137.81ms
+   volume RIGHT [2.9611767454569323e-8, 2.9617818843240045e-8] want 2.9614793226284006e-8; area off by 1.60e-8 of it; 51.62ms
+   mesh: 22386 triangles, open 0, volume off -1.64e-3, area off 3.72e-4, 54.54ms
+## 3 turns hand 1 cut at 1.5e-3: made in 250.17ms
+## 3 turns hand 1 cut at 1.5e-3: faces {"Approx": 2, "Plane": 2, "Cylinder": 2} edges 20
+   valid: yes 99.16ms
+   volume RIGHT [3.4431913309435094e-8, 3.4439698688796915e-8] want 3.443580607707443e-8; area off by 1.66e-8 of it; 39.54ms
+   mesh: 25970 triangles, open 0, volume off -1.60e-3, area off 8.58e-4, 53.01ms
+## 3 turns hand -1 crest, made in 306.45ms: faces {"Cylinder": 2, "Approx": 2, "Plane": 2} edges 32
+   valid: yes 174.52ms
+   volume RIGHT [6.885836213477662e-8, 6.888486186168935e-8] want 6.887161215414886e-8; area off by 1.80e-8 of it; 75.28ms
+   mesh: 51784 triangles, open 0, volume off -1.16e-3, area off 4.59e-3, 89.58ms
+## 3 turns hand -1 shank on the end: made in 424.10ms
+## 3 turns hand -1 shank on the end: faces {"Plane": 3, "Cylinder": 4, "Approx": 2} edges 39
+   valid: yes 191.78ms
+   volume RIGHT [1.254070298993929e-7, 1.2543352962630577e-7] want 1.2542027991876512e-7; area off by 9.87e-9 of it; 102.87ms
+   mesh: 51840 triangles, open 0, volume off -1.40e-2, area off -4.80e-3, 131.29ms
+## 3 turns hand -1 shank over a turn: REFUSED 17.05ms a screw's wall of the first operand has a corner of its section on the second operand's cylinder face, and the Boolean can only cut such a wall where it passes clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+   CurvedPairUnsupported { op: None, site: ScrewStand(Corner), operand: A, face: FaceKey(4v1), kind: Approx, other_face: FaceKey(3v1), other_kind: Cylinder }
+## 3 turns hand -1 census: yes 276.02ms
+## 3 turns hand -1 bored: made in 330.38ms
+## 3 turns hand -1 bored: faces {"Plane": 2, "Approx": 2, "Cylinder": 4} edges 38
+   valid: yes 180.31ms
+   volume RIGHT [4.765261172304551e-8, 4.767911144995823e-8] want 4.766586174241776e-8; area off by 1.62e-8 of it; 95.75ms
+   mesh: 51828 triangles, open 0, volume off 2.70e-2, area off 7.27e-3, 90.32ms
+## 3 turns hand -1 cut at 1.29e-3: made in 274.97ms
+## 3 turns hand -1 cut at 1.29e-3: faces {"Approx": 2, "Plane": 2, "Cylinder": 2} edges 20
+   valid: yes 87.34ms
+   volume RIGHT [2.961176437108771e-8, 2.9617821926722274e-8] want 2.9614793226284006e-8; area off by 1.60e-8 of it; 51.98ms
+   mesh: 22386 triangles, open 0, volume off -1.65e-3, area off 3.99e-4, 49.93ms
+## 3 turns hand -1 cut at 1.5e-3: made in 293.86ms
+## 3 turns hand -1 cut at 1.5e-3: faces {"Plane": 2, "Cylinder": 2, "Approx": 2} edges 20
+   valid: yes 125.56ms
+   volume RIGHT [3.4431906676262056e-8, 3.443970532197079e-8] want 3.443580607707443e-8; area off by 1.66e-8 of it; 41.21ms
+   mesh: 25970 triangles, open 0, volume off -1.60e-3, area off 8.85e-4, 63.46ms
+## 20 turns hand 1 crest, made in 10.88s: faces {"Approx": 2, "Cylinder": 2, "Plane": 2} edges 168
+   valid: yes 5.15s
+   volume RIGHT [4.589469345006204e-7, 4.593412260678647e-7] want 4.59144081027659e-7; area off by 2.09e-8 of it; 5.90s
+   mesh: 344320 triangles, open 0, volume off -8.48e-4, area off 1.03e-2, 753.61ms
+## 20 turns hand 1 shank on the end: made in 11.41s
+## 20 turns hand 1 shank on the end: faces {"Cylinder": 4, "Plane": 3, "Approx": 2} edges 175
+   valid: yes 6.48s
+   volume RIGHT [5.154956022652364e-7, 5.1588989383248e-7] want 5.156927487922753e-7; area off by 1.85e-8 of it; 6.17s
+   mesh: 344376 triangles, open 0, volume off -4.01e-3, area off 7.27e-3, 1.23s
+## 20 turns hand 1 shank over a turn: REFUSED 107.41ms a screw's wall of the first operand has a corner of its section on the second operand's cylinder face, and the Boolean can only cut such a wall where it passes clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+   CurvedPairUnsupported { op: None, site: ScrewStand(Corner), operand: A, face: FaceKey(3v1), kind: Approx, other_face: FaceKey(3v1), other_kind: Cylinder }
+## 20 turns hand 1 census: yes 10.59s
+## 20 turns hand 1 bored: made in 8.41s
+## 20 turns hand 1 bored: faces {"Cylinder": 4, "Plane": 2, "Approx": 2} edges 174
+   valid: yes 6.09s
+   volume RIGHT [3.1757526508907964e-7, 3.17969556656324e-7] want 3.1777241161611835e-7; area off by 1.62e-8 of it; 6.59s
+   mesh: 344364 triangles, open 0, volume off 2.75e-2, area off 5.15e-3, 774.29ms
+## 20 turns hand 1 cut at 8.6e-3: made in 6.00s
+## 20 turns hand 1 cut at 8.6e-3: faces {"Cylinder": 2, "Approx": 2, "Plane": 2} edges 80
+   valid: yes 2.79s
+   volume RIGHT [1.9733520454090808e-7, 1.9752870419844836e-7] want 1.9743195484189337e-7; area off by 1.76e-8 of it; 1.32s
+   mesh: 148150 triangles, open 0, volume off -9.34e-4, area off 8.46e-3, 328.21ms
+## 20 turns hand 1 cut at 1e-2: made in 8.15s
+## 20 turns hand 1 cut at 1e-2: faces {"Plane": 2, "Cylinder": 2, "Approx": 2} edges 88
+   valid: yes 2.84s
+   volume RIGHT [2.294428359926683e-7, 2.2970124399554359e-7] want 2.295720405138295e-7; area off by 1.99e-8 of it; 1.35s
+   mesh: 172240 triangles, open 0, volume off -9.03e-4, area off 8.93e-3, 416.08ms
+## 20 turns hand -1 crest, made in 10.68s: faces {"Plane": 2, "Cylinder": 2, "Approx": 2} edges 168
+   valid: yes 7.48s
+   volume RIGHT [4.5894687849554013e-7, 4.5934128207303867e-7] want 4.59144081027659e-7; area off by 2.09e-8 of it; 7.32s
+   mesh: 344320 triangles, open 0, volume off -8.48e-4, area off 1.03e-2, 957.51ms
+## 20 turns hand -1 shank on the end: made in 9.06s
+## 20 turns hand -1 shank on the end: faces {"Cylinder": 4, "Plane": 3, "Approx": 2} edges 175
+   valid: yes 6.80s
+   volume RIGHT [5.154955462601549e-7, 5.158899498376562e-7] want 5.156927487922753e-7; area off by 1.85e-8 of it; 5.93s
+   mesh: 344376 triangles, open 0, volume off -4.02e-3, area off 7.28e-3, 1.08s
+## 20 turns hand -1 shank over a turn: REFUSED 97.31ms a screw's wall of the first operand has a corner of its section on the second operand's cylinder face, and the Boolean can only cut such a wall where it passes clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+   CurvedPairUnsupported { op: None, site: ScrewStand(Corner), operand: A, face: FaceKey(4v1), kind: Approx, other_face: FaceKey(3v1), other_kind: Cylinder }
+## 20 turns hand -1 census: yes 8.48s
+## 20 turns hand -1 bored: made in 7.17s
+## 20 turns hand -1 bored: faces {"Plane": 2, "Cylinder": 4, "Approx": 2} edges 174
+   valid: yes 5.83s
+   volume RIGHT [3.175752090839994e-7, 3.1796961266149795e-7] want 3.1777241161611835e-7; area off by 1.62e-8 of it; 6.75s
+   mesh: 344364 triangles, open 0, volume off 2.75e-2, area off 5.15e-3, 778.12ms
+## 20 turns hand -1 cut at 8.6e-3: made in 6.93s
+## 20 turns hand -1 cut at 8.6e-3: faces {"Plane": 2, "Cylinder": 2, "Approx": 2} edges 80
+   valid: yes 2.50s
+   volume RIGHT [1.9733524242662695e-7, 1.9752866631274897e-7] want 1.9743195484189337e-7; area off by 1.76e-8 of it; 1.28s
+   mesh: 148150 triangles, open 0, volume off -9.34e-4, area off 8.47e-3, 293.17ms
+## 20 turns hand -1 cut at 1e-2: made in 8.80s
+## 20 turns hand -1 cut at 1e-2: faces {"Approx": 2, "Plane": 2, "Cylinder": 2} edges 88
+   valid: yes 3.57s
+   volume RIGHT [2.29442807984067e-7, 2.2970127200416897e-7] want 2.295720405138295e-7; area off by 1.99e-8 of it; 1.29s
+   mesh: 172240 triangles, open 0, volume off -9.03e-4, area off 8.94e-3, 432.69ms
+ran 0

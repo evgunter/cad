@@ -1,0 +1,149 @@
+## 3 turns hand 1 crest: made in 919.65ms
+## 3 turns hand 1 crest: faces {"Cylinder": 1, "Approx": 3, "Plane": 2} edges 24
+   valid: yes 116.51ms
+   volume RIGHT [6.784998928301269e-8, 6.786462272284674e-8] want 6.785730609122145e-8; area off by 2.69e-8 of it; 89.56ms
+   mesh: 60452 triangles, open 0, volume off -1.18e-3, area off 1.88e-2, 83.63ms
+## 3 turns hand 1 uncut: faces {"Plane": 2, "Approx": 4} edges 12
+   valid: yes 22.19ms
+   volume RIGHT [6.887161192534797e-8, 6.88716121031693e-8] want 6.887161215414886e-8; area off by 1.95e-8 of it; 1.73ms
+   mesh: 79214 triangles, open 0, volume off -1.00e-3, area off 3.28e-2, 89.08ms
+## 3 turns hand 1 uncut: STEP out 434 kB 2.88ms
+   STEP in: step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than shipping the failure downstream. 2 verdicts:
+  1. a face's boundary could not be mapped onto its surface: the stored boundary does not match the face
+  2. a fac // TierInvalid { solid: None, errors: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(20v1), error: AzimuthPeriodExceeded } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(24v1), error: AzimuthPeriodExceeded } }], file: FileCoincidence { eps_in: 1e-9 } }
+## 3 turns hand 1: STEP out 466 kB 3.31ms
+   STEP in: step import: edge #1155: an edge between its nurbs and its cylinder, whose section the kernel builds only against a plane or a second spline wall, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: a section construction for this pair (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`) // NotYetSupported { entity: Edge, id: 1155, what: "an edge between its nurbs and its cylinder, whose section the kernel builds only against a plane or a second spline wall", lane: "a section construction for this pair (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`)", file: FileCoincidence { eps_in: 1e-9 } }
+## 3 turns hand 1 shank on the end: made in 468.38ms
+## 3 turns hand 1 shank on the end: faces {"Approx": 3, "Plane": 3, "Cylinder": 3} edges 31
+   valid: yes 114.84ms
+   volume RIGHT [1.206915750540304e-7, 1.2070621381858971e-7] want 1.2069889452460176e-7; area off by 1.57e-8 of it; 117.70ms
+   mesh: 60498 triangles, open 0, volume off -1.80e-2, area off 1.24e-3, 93.22ms
+## 3 turns hand 1 shank over a turn: REFUSED 459.89ms an edge of the first operand is a spiric or spline (NURBS) curve, and the Boolean cannot yet join the two solids along such an edge. Recourse: rebuild that solid so its edges are lines, circles or ellipses
+   EdgeCarrierUnsupported { operand: A, edge: EdgeKey(35v1), face: FaceKey(7v13), face_of: A, site: GermFrame }
+## 3 turns hand 1 bored: made in 230.81ms
+## 3 turns hand 1 bored: faces {"Cylinder": 3, "Plane": 2, "Approx": 3} edges 30
+   valid: yes 152.29ms
+   volume RIGHT [4.6644238871281595e-8, 4.665887231111564e-8] want 4.6651555679490347e-8; area off by 2.41e-8 of it; 89.04ms
+   mesh: 60496 triangles, open 0, volume off 2.76e-2, area off 2.01e-2, 96.23ms
+## 3 turns hand 1 cut at 1.29e-3: made in 194.34ms
+## 3 turns hand 1 cut at 1.29e-3: faces {"Approx": 3, "Cylinder": 1, "Plane": 2} edges 18
+   valid: yes 85.81ms
+   volume RIGHT [2.91769777667838e-8, 2.9180305392031526e-8] want 2.917864161922522e-8; area off by 2.27e-8 of it; 50.07ms
+   mesh: 26126 triangles, open 0, volume off -1.65e-3, area off 1.01e-2, 40.29ms
+## 3 turns hand 1 cut at 1.5e-3: made in 220.12ms
+## 3 turns hand 1 cut at 1.5e-3: faces {"Plane": 2, "Cylinder": 1, "Approx": 3} edges 18
+   valid: yes 100.07ms
+   volume RIGHT [3.392649855422102e-8, 3.393080744964882e-8] want 3.392865304561072e-8; area off by 2.36e-8 of it; 49.59ms
+   mesh: 30316 triangles, open 0, volume off -1.48e-3, area off 1.18e-2, 66.15ms
+## 3 turns hand -1 crest: made in 953.42ms
+## 3 turns hand -1 crest: faces {"Cylinder": 1, "Plane": 2, "Approx": 3} edges 24
+   valid: yes 112.92ms
+   volume RIGHT [6.78499880560829e-8, 6.78646239497766e-8] want 6.785730609122145e-8; area off by 2.69e-8 of it; 88.96ms
+   mesh: 60452 triangles, open 0, volume off -1.18e-3, area off 1.88e-2, 84.22ms
+## 3 turns hand -1 uncut: faces {"Plane": 2, "Approx": 4} edges 12
+   valid: yes 23.68ms
+   volume RIGHT [6.887161191994565e-8, 6.887161210857164e-8] want 6.887161215414886e-8; area off by 1.95e-8 of it; 2.00ms
+   mesh: 79214 triangles, open 0, volume off -1.00e-3, area off 3.28e-2, 92.07ms
+## 3 turns hand -1 uncut: STEP out 434 kB 2.90ms
+   STEP in: step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than shipping the failure downstream. 2 verdicts:
+  1. a face's boundary could not be mapped onto its surface: the stored boundary does not match the face
+  2. a fac // TierInvalid { solid: None, errors: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(22v1), error: AzimuthPeriodExceeded } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(18v1), error: AzimuthPeriodExceeded } }], file: FileCoincidence { eps_in: 1e-9 } }
+## 3 turns hand -1: STEP out 464 kB 3.13ms
+   STEP in: step import: edge #1155: an edge between its nurbs and its cylinder, whose section the kernel builds only against a plane or a second spline wall, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: a section construction for this pair (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`) // NotYetSupported { entity: Edge, id: 1155, what: "an edge between its nurbs and its cylinder, whose section the kernel builds only against a plane or a second spline wall", lane: "a section construction for this pair (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`)", file: FileCoincidence { eps_in: 1e-9 } }
+## 3 turns hand -1 shank on the end: made in 404.66ms
+## 3 turns hand -1 shank on the end: faces {"Cylinder": 3, "Approx": 3, "Plane": 3} edges 31
+   valid: yes 117.43ms
+   volume RIGHT [1.2069157505404713e-7, 1.2070621381857304e-7] want 1.2069889452460176e-7; area off by 1.57e-8 of it; 83.02ms
+   mesh: 60498 triangles, open 0, volume off -1.79e-2, area off 1.26e-3, 86.10ms
+## 3 turns hand -1 shank over a turn: REFUSED 473.82ms an edge of the first operand is a spiric or spline (NURBS) curve, and the Boolean cannot yet join the two solids along such an edge. Recourse: rebuild that solid so its edges are lines, circles or ellipses
+   EdgeCarrierUnsupported { operand: A, edge: EdgeKey(17v3), face: FaceKey(8v13), face_of: A, site: GermFrame }
+## 3 turns hand -1 bored: made in 220.73ms
+## 3 turns hand -1 bored: faces {"Plane": 2, "Approx": 3, "Cylinder": 3} edges 30
+   valid: yes 120.51ms
+   volume RIGHT [4.6644237644351803e-8, 4.6658873538045496e-8] want 4.6651555679490347e-8; area off by 2.41e-8 of it; 91.33ms
+   mesh: 60496 triangles, open 0, volume off 2.76e-2, area off 2.01e-2, 72.09ms
+## 3 turns hand -1 cut at 1.29e-3: made in 196.31ms
+## 3 turns hand -1 cut at 1.29e-3: faces {"Plane": 2, "Approx": 3, "Cylinder": 1} edges 18
+   valid: yes 86.27ms
+   volume RIGHT [2.9176977766789545e-8, 2.918030539202575e-8] want 2.917864161922522e-8; area off by 2.27e-8 of it; 48.12ms
+   mesh: 26126 triangles, open 0, volume off -1.65e-3, area off 1.01e-2, 42.38ms
+## 3 turns hand -1 cut at 1.5e-3: made in 343.08ms
+## 3 turns hand -1 cut at 1.5e-3: faces {"Approx": 3, "Plane": 2, "Cylinder": 1} edges 18
+   valid: yes 219.97ms
+   volume RIGHT [3.392649855422682e-8, 3.393080744964295e-8] want 3.392865304561072e-8; area off by 2.36e-8 of it; 49.71ms
+   mesh: 30316 triangles, open 0, volume off -1.48e-3, area off 1.19e-2, 70.86ms
+## 20 turns hand 1 crest: made in 11.17s
+## 20 turns hand 1 crest: faces {"Plane": 2, "Cylinder": 1, "Approx": 3} edges 92
+   valid: yes 3.23s
+   volume RIGHT [4.5210505673988143e-7, 4.526590232991947e-7] want 4.5238204060814294e-7; area off by 3.25e-8 of it; 2.62s
+   mesh: 401992 triangles, open 0, volume off -9.20e-4, area off 3.06e-2, 553.85ms
+## 20 turns hand 1 uncut: faces {"Approx": 4, "Plane": 2} edges 12
+   valid: yes 175.39ms
+   volume RIGHT [4.5914407634441247e-7, 4.591440838457153e-7] want 4.59144081027659e-7; area off by 1.92e-8 of it; 3.10ms
+   mesh: 526834 triangles, open 0, volume off -1.00e-3, area off 4.73e-2, 509.56ms
+## 20 turns hand 1 uncut: STEP out 2709 kB 17.63ms
+   STEP in: step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than shipping the failure downstream. 2 verdicts:
+  1. a face's boundary could not be mapped onto its surface: the stored boundary does not match the face
+  2. a fac // TierInvalid { solid: None, errors: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(20v1), error: AzimuthPeriodExceeded } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(24v1), error: AzimuthPeriodExceeded } }], file: FileCoincidence { eps_in: 1e-9 } }
+## 20 turns hand 1: STEP out 6942 kB 43.91ms
+   STEP in: step import: edge #6867: an edge between its nurbs and its cylinder, whose section the kernel builds only against a plane or a second spline wall, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: a section construction for this pair (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`) // NotYetSupported { entity: Edge, id: 6867, what: "an edge between its nurbs and its cylinder, whose section the kernel builds only against a plane or a second spline wall", lane: "a section construction for this pair (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`)", file: FileCoincidence { eps_in: 1e-9 } }
+## 20 turns hand 1 shank on the end: made in 5.36s
+## 20 turns hand 1 shank on the end: faces {"Approx": 3, "Cylinder": 3, "Plane": 3} edges 99
+   valid: yes 2.68s
+   volume RIGHT [5.049466274233461e-7, 5.055006294824909e-7] want 5.052236290415233e-7; area off by 2.90e-8 of it; 2.47s
+   mesh: 402038 triangles, open 0, volume off -4.96e-3, area off 2.49e-2, 678.70ms
+## 20 turns hand 1 shank over a turn: REFUSED 3.18s an edge of the first operand is a spiric or spline (NURBS) curve, and the Boolean cannot yet join the two solids along such an edge. Recourse: rebuild that solid so its edges are lines, circles or ellipses
+   EdgeCarrierUnsupported { operand: A, edge: EdgeKey(103v1), face: FaceKey(7v81), face_of: A, site: GermFrame }
+## 20 turns hand 1 bored: made in 3.94s
+## 20 turns hand 1 bored: faces {"Approx": 3, "Cylinder": 3, "Plane": 2} edges 98
+   valid: yes 2.84s
+   volume RIGHT [3.107333873283407e-7, 3.1128735388765396e-7] want 3.110103711966023e-7; area off by 2.47e-8 of it; 2.52s
+   mesh: 402036 triangles, open 0, volume off 2.80e-2, area off 2.03e-2, 576.34ms
+## 20 turns hand 1 cut at 8.6e-3: made in 3.13s
+## 20 turns hand 1 cut at 8.6e-3: faces {"Approx": 3, "Cylinder": 1, "Plane": 2} edges 47
+   valid: yes 1.32s
+   volume RIGHT [1.9447078620577796e-7, 1.9457776803813148e-7] want 1.9452427746150146e-7; area off by 2.80e-8 of it; 1.14s
+   mesh: 172960 triangles, open 0, volume off -9.87e-4, area off 2.69e-2, 228.22ms
+## 20 turns hand 1 cut at 1e-2: made in 3.32s
+## 20 turns hand 1 cut at 1e-2: faces {"Approx": 3, "Cylinder": 1, "Plane": 2} edges 52
+   valid: yes 1.52s
+   volume RIGHT [2.2611963852240603e-7, 2.262624014971298e-7] want 2.2619102030407147e-7; area off by 3.12e-8 of it; 1.30s
+   mesh: 201086 triangles, open 0, volume off -9.66e-4, area off 2.78e-2, 250.71ms
+## 20 turns hand -1 crest: made in 10.87s
+## 20 turns hand -1 crest: faces {"Cylinder": 1, "Plane": 2, "Approx": 3} edges 92
+   valid: yes 2.80s
+   volume RIGHT [4.521050485486509e-7, 4.526590314904251e-7] want 4.5238204060814294e-7; area off by 3.25e-8 of it; 2.58s
+   mesh: 401992 triangles, open 0, volume off -9.20e-4, area off 3.06e-2, 586.69ms
+## 20 turns hand -1 uncut: faces {"Plane": 2, "Approx": 4} edges 12
+   valid: yes 133.11ms
+   volume RIGHT [4.591440762690688e-7, 4.5914408392106046e-7] want 4.59144081027659e-7; area off by 1.92e-8 of it; 3.31ms
+   mesh: 526834 triangles, open 0, volume off -1.00e-3, area off 4.73e-2, 499.10ms
+## 20 turns hand -1 uncut: STEP out 2710 kB 18.31ms
+   STEP in: step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than shipping the failure downstream. 2 verdicts:
+  1. a face's boundary could not be mapped onto its surface: the stored boundary does not match the face
+  2. a fac // TierInvalid { solid: None, errors: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(22v1), error: AzimuthPeriodExceeded } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(18v1), error: AzimuthPeriodExceeded } }], file: FileCoincidence { eps_in: 1e-9 } }
+## 20 turns hand -1: STEP out 6918 kB 41.86ms
+   STEP in: step import: edge #6867: an edge between its nurbs and its cylinder, whose section the kernel builds only against a plane or a second spline wall, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: a section construction for this pair (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`) // NotYetSupported { entity: Edge, id: 6867, what: "an edge between its nurbs and its cylinder, whose section the kernel builds only against a plane or a second spline wall", lane: "a section construction for this pair (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`)", file: FileCoincidence { eps_in: 1e-9 } }
+## 20 turns hand -1 shank on the end: made in 5.24s
+## 20 turns hand -1 shank on the end: faces {"Cylinder": 3, "Plane": 3, "Approx": 3} edges 99
+   valid: yes 2.74s
+   volume RIGHT [5.049466274245368e-7, 5.055006294813001e-7] want 5.052236290415233e-7; area off by 2.90e-8 of it; 2.50s
+   mesh: 402038 triangles, open 0, volume off -4.93e-3, area off 2.49e-2, 608.59ms
+## 20 turns hand -1 shank over a turn: REFUSED 2.97s an edge of the first operand is a spiric or spline (NURBS) curve, and the Boolean cannot yet join the two solids along such an edge. Recourse: rebuild that solid so its edges are lines, circles or ellipses
+   EdgeCarrierUnsupported { operand: A, edge: EdgeKey(17v3), face: FaceKey(8v81), face_of: A, site: GermFrame }
+## 20 turns hand -1 bored: made in 3.66s
+## 20 turns hand -1 bored: faces {"Approx": 3, "Plane": 2, "Cylinder": 3} edges 98
+   valid: yes 2.62s
+   volume RIGHT [3.1073337913711023e-7, 3.1128736207888443e-7] want 3.110103711966023e-7; area off by 2.47e-8 of it; 2.38s
+   mesh: 402036 triangles, open 0, volume off 2.80e-2, area off 2.03e-2, 517.66ms
+## 20 turns hand -1 cut at 8.6e-3: made in 3.20s
+## 20 turns hand -1 cut at 8.6e-3: faces {"Approx": 3, "Plane": 2, "Cylinder": 1} edges 47
+   valid: yes 1.41s
+   volume RIGHT [1.9447078620605457e-7, 1.9457776803785508e-7] want 1.9452427746150146e-7; area off by 2.80e-8 of it; 1.13s
+   mesh: 172960 triangles, open 0, volume off -9.87e-4, area off 2.69e-2, 223.97ms
+## 20 turns hand -1 cut at 1e-2: made in 3.47s
+## 20 turns hand -1 cut at 1e-2: faces {"Plane": 2, "Cylinder": 1, "Approx": 3} edges 52
+   valid: yes 1.88s
+   volume RIGHT [2.2611963852277672e-7, 2.2626240149676e-7] want 2.2619102030407147e-7; area off by 3.12e-8 of it; 1.40s
+   mesh: 201086 triangles, open 0, volume off -9.66e-4, area off 2.78e-2, 256.54ms
+ran

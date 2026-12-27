@@ -1,0 +1,41 @@
+## 8 turns hand 1 crest, made in 1.54s: faces {"Approx": 2, "Cylinder": 2, "Plane": 2} edges 72
+   valid: yes 914.01ms
+   volume RIGHT [1.8357487742950794e-7, 1.8374038625891947e-7] want 1.836576324110636e-7; area off by 1.90e-8 of it; 670.29ms
+   mesh: 137884 triangles, open 0, volume off -9.61e-4, area off 8.29e-3, 254.71ms
+## 8 turns hand 1: STEP out 2050 kB 14.00ms
+   STEP in 106.41s
+## 8 turns hand 1 back: faces {"Cylinder": 2, "Nurbs": 2, "Plane": 2} edges 72
+   valid: yes 40.79s
+   volume: Ok(Err(Unmet { stop: Wall }))
+   mesh: 153558 triangles, open 0, volume off -8.85e-4, area off 7.24e-3, 2.41s
+## 8 turns hand -1 crest, made in 1.53s: faces {"Approx": 2, "Plane": 2, "Cylinder": 2} edges 72
+   valid: yes 929.69ms
+   volume RIGHT [1.835748676728324e-7, 1.8374039601559495e-7] want 1.836576324110636e-7; area off by 1.90e-8 of it; 439.08ms
+   mesh: 137884 triangles, open 0, volume off -9.61e-4, area off 8.29e-3, 207.69ms
+## 8 turns hand -1: STEP out 2050 kB 13.55ms
+   STEP in 100.01s
+## 8 turns hand -1 back: faces {"Nurbs": 2, "Plane": 2, "Cylinder": 2} edges 72
+   valid: yes 39.11s
+   volume: Ok(Err(Unmet { stop: Wall }))
+   mesh: 153558 triangles, open 0, volume off -8.85e-4, area off 7.24e-3, 2.08s
+## 20 turns hand 1 crest, made in 8.33s: faces {"Plane": 2, "Cylinder": 2, "Approx": 2} edges 168
+   valid: yes 5.30s
+   volume RIGHT [4.5893182253724466e-7, 4.593563380307892e-7] want 4.59144081027659e-7; area off by 2.09e-8 of it; 5.20s
+   mesh: 344476 triangles, open 0, volume off -8.77e-4, area off 1.03e-2, 650.16ms
+## 20 turns hand 1: STEP out 10720 kB 63.08ms
+   STEP in 245.55s
+## 20 turns hand 1 back: faces {"Plane": 2, "Cylinder": 2, "Nurbs": 2} edges 168
+   valid: yes 199.24s
+   volume: Ok(Err(Unmet { stop: Wall }))
+   mesh: 383766 triangles, open 0, volume off -8.01e-4, area off 9.08e-3, 6.14s
+## 20 turns hand -1 crest, made in 8.54s: faces {"Plane": 2, "Approx": 2, "Cylinder": 2} edges 168
+   valid: yes 5.02s
+   volume RIGHT [4.589317981236565e-7, 4.5935636244438053e-7] want 4.59144081027659e-7; area off by 2.09e-8 of it; 5.02s
+   mesh: 344476 triangles, open 0, volume off -8.77e-4, area off 1.03e-2, 655.67ms
+## 20 turns hand -1: STEP out 10721 kB 73.05ms
+   STEP in 269.46s
+## 20 turns hand -1 back: faces {"Plane": 2, "Nurbs": 2, "Cylinder": 2} edges 168
+   valid: yes 251.65s
+   volume: Ok(Err(Unmet { stop: Wall }))
+   mesh: 383766 triangles, open 0, volume off -8.01e-4, area off 9.08e-3, 7.10s
+ran 0

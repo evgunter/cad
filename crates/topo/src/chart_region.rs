@@ -2243,7 +2243,11 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
         let (from, to) = (((a0 - b1) / turn).floor() as i32, ((a1 - b0) / turn).ceil() as i32);
         let mut left = Ok(ChartOverlap::Empty);
         for k in from..=to {
-            match overlap_at(geom_brep::Period::angle().times(k)) {
+            let read = overlap_at(geom_brep::Period::angle().times(k));
+            if std::env::var_os("SHOW").is_some() {
+                eprintln!("   shift {k} of {a0:.3}..{a1:.3} and {b0:.3}..{b1:.3}: {read:?}");
+            }
+            match read {
                 Ok(ChartOverlap::Empty) => {}
                 Ok(met) => return Ok(met),
                 Err(e) => left = Err(e),
