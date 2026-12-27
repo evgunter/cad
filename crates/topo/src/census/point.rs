@@ -559,7 +559,7 @@ fn refused(what: &'static str, reach: crate::contact::ContactReach) -> CensusUns
 /// Whether `face` holds `p`, a touch point on its carrier, strictly
 /// inside it. The touch is the closed form of a point of both carriers
 /// (a plane's foot, or a sphere's point the touch's own reading decided
-/// on it, [`on_sphere`], [`sphere_sphere`]), on each to within the band
+/// on it, [`on_plane`], [`sphere_sphere`]), on each to within the band
 /// ([`super::placed`]).
 fn in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1186,6 +1186,8 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use geom_core::Vec3;
+
     use super::*;
 
     /// How far the touch point the curve × face pose reads stands off
@@ -1246,6 +1248,88 @@ mod tests {
             off <= 1e-15,
             "the touch point stands {off:e} off the circle's"
         );
+    }
+
+    /// **A ball's point toward a plane is its farthest that way, and what
+    /// stands under a height over the plane is inside the cap stated**, for
+    /// spheroids from a hundredth to a hundred and a sphere, by the ball's
+    /// own points. The cap is no wider than twice what is needed.
+    ///
+    /// Mutants: either radius for the other in the support; the cap's
+    /// section `a·c/h` or its lean dropped.
+    #[test]
+    fn a_ball_toward_a_plane_reaches_its_farthest_and_holds_its_cap() {
+        let c = Point3::new(0.3, -0.2, 0.1);
+        let axis = Vec3::new(0.6, 0.0, 0.8);
+        let (u, v) = (Vec3::new(0.8, 0.0, -0.6), Vec3::new(0.0, 1.0, 0.0));
+        for (a, p) in [
+            (1.0, 1.5),
+            (1.5, 1.0),
+            (1.0, 100.0),
+            (100.0, 1.0),
+            (2.0, 2.0),
+        ] {
+            let radii = geom::SpheroidRadii::fixture(a, p, geom_core::Tol::witness());
+            for lat in [
+                0.0_f64,
+                0.02,
+                0.4,
+                0.8,
+                1.2,
+                1.55,
+                core::f64::consts::FRAC_PI_2,
+            ] {
+                let n = u * lat.cos() + axis * lat.sin();
+                let foot = c + n * (3.0 * a.max(p));
+                let ball = if a == p {
+                    Toward::of(c, a, foot)
+                } else {
+                    let frame = geom::Frame::new(c, axis, u);
+                    let Some(Surface::Spheroid(of)) =
+                        Surface::of(&geom::Surface::Spheroid { frame, radii })
+                    else {
+                        panic!("a spheroid is on the lane")
+                    };
+                    Toward::of_spheroid(&of, foot)
+                };
+                let (h, at) = (ball.reach(), ball.at());
+                let most = a.max(p);
+                assert!(
+                    (n.dot(at - c) - h).abs() < 1e-12 * most,
+                    "({a}, {p}) at {lat}"
+                );
+                assert!((ball.gap() - (3.0 * most - h)).abs() < 1e-12 * most);
+                let (r, lean) = ball.cap();
+                // About the touch on the unit ball the spheroid is a
+                // stretch of, a circle of points at each height.
+                let stretched = |q: Vec3<f64>| {
+                    u * (a * q.dot(u)) + v * (a * q.dot(v)) + axis * (p * q.dot(axis))
+                };
+                let on = {
+                    let d = at - c;
+                    Vec3::new(d.dot(u) / a, d.dot(v) / a, d.dot(axis) / p)
+                };
+                let on = u * on.x + v * on.y + axis * on.z;
+                assert!((on.norm() - 1.0).abs() < 1e-12, "({a}, {p}) at {lat}");
+                for share in [1e-6, 1e-3, 0.1] {
+                    let m = share * h;
+                    let (up, wide) = (1.0 - share, (2.0 * share - share * share).sqrt());
+                    let bound = (2.0 * r * m).sqrt() + lean.unwrap_or(0.0) * m;
+                    let mut widest = 0.0_f64;
+                    for k in 0..64 {
+                        let (s, t) = (f64::from(k) * core::f64::consts::TAU / 64.0).sin_cos();
+                        let q = on * up + (v * s + on.cross(v) * t) * wide;
+                        let d = c + stretched(q) - at;
+                        assert!((n.dot(d) + m).abs() < 1e-11 * most, "({a}, {p}) at {lat}");
+                        widest = widest.max((d + n * m).norm());
+                    }
+                    assert!(
+                        widest <= bound * (1.0 + 1e-9) && bound <= 2.0 * widest,
+                        "({a}, {p}) at {lat}: {widest} against {bound}"
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -1406,88 +1490,6 @@ mod line_rows {
                 for m in [-1.0, -0.5, 0.0, 0.5, 1.0] {
                     let member = read::<f64>(m * half, slope, top);
                     assert_eq!(member, over, "{pose}, the member at {m}");
-                }
-            }
-        }
-    }
-
-    /// **A ball's point toward a plane is its farthest that way, and what
-    /// stands under a height over the plane is inside the cap stated**, for
-    /// spheroids from a hundredth to a hundred and a sphere, by the ball's
-    /// own points. The cap is no wider than twice what is needed.
-    ///
-    /// Mutants: either radius for the other in the support; the cap's
-    /// section `a·c/h` or its lean dropped.
-    #[test]
-    fn a_ball_toward_a_plane_reaches_its_farthest_and_holds_its_cap() {
-        let c = Point3::new(0.3, -0.2, 0.1);
-        let axis = Vec3::new(0.6, 0.0, 0.8);
-        let (u, v) = (Vec3::new(0.8, 0.0, -0.6), Vec3::new(0.0, 1.0, 0.0));
-        for (a, p) in [
-            (1.0, 1.5),
-            (1.5, 1.0),
-            (1.0, 100.0),
-            (100.0, 1.0),
-            (2.0, 2.0),
-        ] {
-            let radii = geom::SpheroidRadii::fixture(a, p, geom_core::Tol::witness());
-            for lat in [
-                0.0_f64,
-                0.02,
-                0.4,
-                0.8,
-                1.2,
-                1.55,
-                core::f64::consts::FRAC_PI_2,
-            ] {
-                let n = u * lat.cos() + axis * lat.sin();
-                let foot = c + n * (3.0 * a.max(p));
-                let ball = if a == p {
-                    Toward::of(c, a, foot)
-                } else {
-                    let frame = geom::Frame::new(c, axis, u);
-                    let Some(Surface::Spheroid(of)) =
-                        Surface::of(&geom::Surface::Spheroid { frame, radii })
-                    else {
-                        panic!("a spheroid is on the lane")
-                    };
-                    Toward::of_spheroid(&of, foot)
-                };
-                let (h, at) = (ball.reach(), ball.at());
-                let most = a.max(p);
-                assert!(
-                    (n.dot(at - c) - h).abs() < 1e-12 * most,
-                    "({a}, {p}) at {lat}"
-                );
-                assert!((ball.gap() - (3.0 * most - h)).abs() < 1e-12 * most);
-                let (r, lean) = ball.cap();
-                // About the touch on the unit ball the spheroid is a
-                // stretch of, a circle of points at each height.
-                let stretched = |q: Vec3<f64>| {
-                    u * (a * q.dot(u)) + v * (a * q.dot(v)) + axis * (p * q.dot(axis))
-                };
-                let on = {
-                    let d = at - c;
-                    Vec3::new(d.dot(u) / a, d.dot(v) / a, d.dot(axis) / p)
-                };
-                let on = u * on.x + v * on.y + axis * on.z;
-                assert!((on.norm() - 1.0).abs() < 1e-12, "({a}, {p}) at {lat}");
-                for share in [1e-6, 1e-3, 0.1] {
-                    let m = share * h;
-                    let (up, wide) = (1.0 - share, (2.0 * share - share * share).sqrt());
-                    let bound = (2.0 * r * m).sqrt() + lean.unwrap_or(0.0) * m;
-                    let mut widest = 0.0_f64;
-                    for k in 0..64 {
-                        let (s, t) = (f64::from(k) * core::f64::consts::TAU / 64.0).sin_cos();
-                        let q = on * up + (v * s + on.cross(v) * t) * wide;
-                        let d = c + stretched(q) - at;
-                        assert!((n.dot(d) + m).abs() < 1e-11 * most, "({a}, {p}) at {lat}");
-                        widest = widest.max((d + n * m).norm());
-                    }
-                    assert!(
-                        widest <= bound * (1.0 + 1e-9) && bound <= 2.0 * widest,
-                        "({a}, {p}) at {lat}: {widest} against {bound}"
-                    );
                 }
             }
         }
