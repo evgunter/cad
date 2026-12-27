@@ -245,18 +245,21 @@ fn span_in<T: Decide>(pose: &PlaneConePose<T>, line: geom::Line<T>, band: Band) 
 }
 
 /// **A line's span inside the pose's region, as a component**: its line
-/// `line`, a generator through an apex the region does not hold, carried
-/// by `carrier` over the span ([`span_in`]), cut at both ends. `None`
-/// where the line is clear of the region.
+/// `line`, a generator through the apex with no node there (the line pair
+/// where the region does not hold the apex, or the tangent generator),
+/// carried by `carrier` over the span ([`span_in`]), cut at both ends.
+/// `None` where the line is clear of the region.
 ///
 /// # Errors
 ///
-/// [`SectionError::RoutesToGeneralRung`] where the span runs past the
-/// apex either way by more than the band: a cover that reaches both
-/// nappes and stands clear of the apex between them (faces on both, the
-/// apex cut out), whose ranges along the line and the axis are one
-/// interval each and do not part the generator at the apex. Listed, the
-/// span would cross the apex with no node.
+/// [`SectionError::RoutesToGeneralRung`] where the region does not hold
+/// the apex ([`holds`]) and the span runs past it either way by more than
+/// the band: a cover that reaches both nappes and stands clear of the apex
+/// between them (faces on both, the apex cut out), whose ranges along the
+/// line and the axis are one interval each and do not part the generator
+/// at the apex. Listed, the span would cross an apex no face holds. A
+/// tangent generator across an apex the region holds is listed whole, one
+/// line of classification data.
 fn cut_line<T: Decide>(
     pose: &PlaneConePose<T>,
     line: &Curve3<T>,
@@ -269,9 +272,10 @@ fn cut_line<T: Decide>(
     let Some(span) = span_in(pose, l, band) else {
         return Ok(None);
     };
-    let at = l.param(pose.apex());
+    let apex = pose.apex();
+    let at = l.param(apex);
     let past = |m: T| SectionChoice::Listing.by_length(m, band) == Pick::Positive;
-    if past(at - span.0) && past(span.1 - at) {
+    if past(at - span.0) && past(span.1 - at) && !holds(pose, apex, band) {
         return Err(SectionError::RoutesToGeneralRung {
             pair: "plane×cone",
             why: "a generator the region holds on both nappes, across an apex it stands clear of",
