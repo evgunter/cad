@@ -388,22 +388,16 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 ///
 /// | draws | ring attempt | certify | operations that succeed over the box | time |
 /// | --- | --- | --- | --- | --- |
-/// | the first set | none | 1,279 | 1,379 | 431 s |
-/// | | 1024 bits | 1,392 | 1,478 | 625 s |
-/// | the second | none | 1,262 | 1,377 | 435 s |
-/// | | 1024 bits | 1,391 | 1,491 | 681 s |
+/// | the first set | none | 1,346 | 1,397 | 482 s |
+/// | | 1024 bits | 1,460 | 1,497 | 664 s |
+/// | the second | none | 1,338 | 1,394 | 505 s |
+/// | | 1024 bits | 1,472 | 1,509 | 666 s |
 ///
-/// None is lost. In each draw gained in the first set, the `f64` builds at
-/// eight points of the box succeed with the nominal's record whole. Most of
-/// the time goes to the draws whose answer changed, which now run on to their
-/// end.
-///
-/// **Its price has a tail.** The draws whose answer does not change take 5 %
-/// more together in the first set and 11 % in the second, and about one in a
-/// hundred takes two to four times as long: the leaf then has some 280 samples
-/// of its edges' certificates proved, up to 10 ms each in a dev build, that it
-/// certifies without
-/// (`work/boxfinish/a-leaf-proves-hundreds-of-certificate-samples-that-it-did-not-need`).
+/// None is lost. In each draw gained, the `f64` builds at eight points of the
+/// box succeed with the nominal's record whole. The time goes to the draws
+/// whose answer changed, which now run on to their end. The others take what
+/// they took, but for about one in two hundred that takes two to four times as
+/// long (`work/boxfinish/a-leaf-proves-hundreds-of-certificate-samples-that-it-did-not-need`).
 ///
 /// **The width is where the reach ends.** On an earlier main, where none
 /// certified 1,350 of the draws and 1024 bits 1,462, 384 bits certified

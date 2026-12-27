@@ -29,12 +29,19 @@ expression costs nothing, as the attempt's memo answers it. In 7102 #55 the time
 `CertifyRead::EndpointEnd` (24, 0.9 s) and `ChartIncidence::Line` (22, 0.6 s): the samples of an edge's
 certificate against its two surfaces.
 
-**Why they are not needed.** Without the ring attempt each of these stays with the numbers, which read it
-inside the band, and the leaf certifies on that. The proof changes the receipt and not the verdict.
+**Why they are not needed.** Without the ring attempt each of these is settled all the same, and the leaf
+certifies on that. The proof changes the receipt and not the verdict.
 
-**The question.** Whether an edge's certificate has to put each sample to the whole ladder. A line on a plane
-is on it everywhere where its start and its direction are, so two identities say what the samples say; and a
-sample that its number already answers may not need the retries at all, which holds of the kept atoms' as well.
+**It is not the zero of a number.** The ring is asked of a zero that the number has decided only for a caller
+that keeps the proof (PR 11227), and the asks are as many as before that rule: these numbers are open. Over
+the box, `Sym`'s decision asks the identity test first, the ring attempt at its end, and then the read door,
+which reads the expression to first order (`sym.rs`, `decide_sign`). So the read door settles them (read, not
+measured) after the dear attempt has been made.
+
+**The question.** Whether the ring attempt can come after the read door: asked only where neither the number
+nor the expression's first-order reading decides, and by a caller that keeps the proof. Or whether an edge's
+certificate has to put each sample at all: a line on a plane is on it everywhere where its start and its
+direction are, so two identities say what the samples say.
 
 **Done** when the draws above take no more than twice what they take with no ring attempt, or this row says why
 each sample has to be proved.
