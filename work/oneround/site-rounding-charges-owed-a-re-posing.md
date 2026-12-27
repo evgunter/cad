@@ -2,11 +2,12 @@
 id: site-rounding-charges-owed-a-re-posing
 kind: issue
 title: The rounding charges the run-owns-rounding lane could not re-pose: each a quotient by a vanishing quantity or a squared form, owed a pose or a distance form
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P1
 cost: H
 refs: [8299, 6329, 7523]
+branch: oneround/charges-census-2
 ---
 
 
