@@ -3252,7 +3252,7 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::own_pairs_rows::the_gates_log_is_one_at_f64_and_interval`,
   its twin at `Sym`, and
-  `editor-core/tests/onehome_switch_parity_interval.rs`.
+  `editor-core/tests/a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval.rs`.
 
   **Kind: answer.** That an arrival is clean is the answer, and it is given
   only where every pair in it is decided clear, which holds at each
