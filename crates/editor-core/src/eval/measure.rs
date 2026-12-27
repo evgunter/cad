@@ -109,6 +109,12 @@ use crate::names::{EntityKey, EntityRef};
 
 /// A measure this unit has no closed form for, named by what it was
 /// asked about (E3's honest refusal, never a guess).
+///
+/// The façade carries the refusal that holds it
+/// ([`super::NodeErrorKind::MeasureUnsupported`]) and not this type: each
+/// arm ends on the one recourse of its verb, and its fields are words the
+/// sentence already says. A caller who has to act otherwise on a pair
+/// than on a diameter is what would earn it a carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeasureUnsupported {
     /// A measure between two carriers with no row for the pair.
