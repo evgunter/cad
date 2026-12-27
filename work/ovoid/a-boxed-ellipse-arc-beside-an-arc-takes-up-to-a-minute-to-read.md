@@ -29,3 +29,9 @@ and 3 in a foot's search. So it is mostly not the cause of
 `a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up`, and curing
 that one leaves most of this. Over a box, nearly every step of the subdivision near the
 vertex is undecided, which is a guess and not measured.
+
+- 2026-12-27 — **It takes memory too.** One pass over the pairs of a slot whose ends
+  are half ellipses, 1.4 m by 0.6 m, each size known to a millimetre and the whole
+  turned by 0.4 rad, takes 6.7 s and 1 GB in a release build, held until the symbolic session
+  ends. Three passes in one session hold 3 GB. Along the axes a pass takes 1.6 s
+  and 0.16 GB.
