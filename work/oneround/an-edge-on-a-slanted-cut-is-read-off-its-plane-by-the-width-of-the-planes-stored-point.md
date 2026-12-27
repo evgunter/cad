@@ -31,7 +31,7 @@ Not traced: which limit stops the symbolic form.
 
 **The rows** are `probe_oblique` in `crates/editor-core/tests/a_body_cut_twice_certifies_over_its_box.rs` on `oneround/a-splits-plane-in-the-box-wip`, a scratch branch.
 
-**Not this**: the same block on main with the tied corner, cut by a plane of normal (0.6, 0, 0.8), certifies on no leaf either. That is `EntersRead::Enters`, which reads zero at the nominal and takes a side beside it. Which directions it reads there was not traced.
+**Not this**: the same block on main cut by a plane tilted against two axes is refused at another reading (`a-tilted-cut-of-a-square-block-with-a-toleranced-corner-certifies-over-no-range`).
 
 ## Done when
 

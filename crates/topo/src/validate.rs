@@ -9867,6 +9867,7 @@ pub(crate) fn tier3_local_checks_marked<
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
@@ -10427,6 +10428,15 @@ pub(crate) fn tier3_local_checks_marked<
             }
             (None, None) => match crate::spline_trim::chart_side(body, face_key, band) {
                 Ok(side) => side,
+                // The kind has no chart there, so nothing after this reads
+                // which side the loops encode.
+                Err(crate::spline_trim::ChartSideUnread::NoChart)
+                    if surface.kind() == geom::SurfaceKind::EllipticCylinder =>
+                {
+                    let kind = surface.kind();
+                    errors.extend(crate::one_region::region_unbuilt(face_key, kind, &errors));
+                    continue;
+                }
                 Err(unread) => {
                     sides_unread.extend(unread.refused().map(|why| (face_key, why)));
                     continue;
@@ -10563,7 +10573,7 @@ pub(crate) fn tier3_local_checks_marked<
                     }
                 }
                 Ok(Some(_)) => {}
-                Ok(None) => match crate::one_region::door_region(body, face).map(|door| {
+                Ok(None) => match crate::one_region::door_region(body, face, band).map(|door| {
                     door.map_or(Ok(None), |mut door| {
                         crate::one_region::door_side(&mut door, x, band)
                     })

@@ -146,6 +146,7 @@ mod bracket;
 mod closure;
 mod cone_shape;
 mod curved;
+mod elliptic;
 mod loop_area;
 mod planar;
 pub mod quad;
