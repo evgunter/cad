@@ -1,0 +1,81 @@
+recorded, 0.1 ms or a sampled one: scene, framed, first reading, refining, rederive
+  projectbox                   392 s     169 s     222 s   44.6 ms
+  budfillet                    173 s    42.9 s    85.7 s    141 ms
+  teapot                       107 s    21.6 s    2.98 s   63.1 ms
+  after the last              93.6 s    4.72 s    6.78 s    6.75 s
+  tiltedcut                     73 s    27.1 s    104 ms     95 ms
+  impeller6                   27.5 s    26.1 s   70.7 ms   70.5 ms
+  klein                       20.1 s    2.81 s   15.2 ms   15.2 ms
+  torusvessel                 12.5 s    7.78 s     3.3 s   21.1 ms
+  lily                        7.23 s    6.99 s   35.2 ms   35.2 ms
+  lofts                       2.94 s    2.59 s   5.94 ms   5.85 ms
+  diefillet                   1.11 s   43.6 ms    166 ms    165 ms
+  tube_along_arc              1.06 s    1.01 s    968 us    953 us
+  twisted_duct_shadow_z       1.05 s    1.01 s    288 us    274 us
+  twisted_duct_shadow_y       1.04 s       1 s    313 us    298 us
+volume.reading
+    46.6 s    1,410,560 units  33.1 us each, cap 0, - [f64] projectbox {'faces': 6}
+       face 12.4 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+       face 11.6 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+       face 11.3 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+      44 s    1,410,560 units  31.2 us each, cap 0, - [f64] projectbox {'faces': 6}
+       face 11.1 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+       face 11 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+       face 11 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+    43.1 s    1,410,560 units  30.5 us each, cap 0, - [f64] projectbox {'faces': 6}
+       face 11 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+       face 11 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+       face 10.6 s 352,640 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 13511900, 'coeff': 80207192}
+    7.13 s            0 units   7.13 s each, cap 0, - [f64] projectbox {'faces': 6}
+       face 1.82 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.78 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.77 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+    7.07 s            0 units   7.07 s each, cap 0, - [f64] impeller6 {'faces': 6}
+       face 2.11 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.66 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.65 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       7 s            0 units      7 s each, cap 0, - [f64] projectbox {'faces': 6}
+       face 1.85 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.74 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.73 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+    6.98 s            0 units   6.98 s each, cap 0, - [f64] projectbox {'faces': 6}
+       face 1.84 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.84 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.71 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+    6.86 s            0 units   6.86 s each, cap 0, - [f64] projectbox {'faces': 6}
+       face 1.76 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.72 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+       face 1.7 s 0 units, inside other frames 0 ns {'k': 6, 'controls': 386, 'edges': 4} {'spline': 3123852, 'coeff': 5618172}
+volume.refine
+     222 s   49,829,888 units  4.45 us each, cap 92,442,460,160, answer [f64] projectbox {'faces': 6, 'steps': 5}
+       face 29.2 s 7,156,736 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 42578300, 'coeff': 134276888}
+       face 28.5 s 6,993,408 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 41888828, 'coeff': 132990488}
+       face 27.5 s 6,503,424 units, inside other frames 0 ns {'k': 6, 'controls': 579, 'edges': 4} {'spline': 39830780, 'coeff': 129145112}
+      71 s  126,384,540 units   562 ns each, cap 90,949,943,296, answer [f64] budfillet {'faces': 9, 'steps': 7}
+       face 39.9 s 65,413,120 units, inside other frames 39.6 s {'k': 6, 'controls': 75, 'edges': 7} {'spline': 80370671, 'coeff': 115560485}
+       face 10.5 s 19,599,360 units, inside other frames 10.2 s {'k': 6, 'controls': 75, 'edges': 7} {'spline': 20769395, 'coeff': 32210385}
+       face 10.4 s 19,602,630 units, inside other frames 10.1 s {'k': 6, 'controls': 75, 'edges': 7} {'spline': 20777042, 'coeff': 32225293}
+    7.56 s    1,832,960 units  4.12 us each, cap 1,845,493,760, answer [f64] budfillet {'faces': 4, 'steps': 9}
+       face 1.44 s 573,440 units, inside other frames 0 ns {'k': 6, 'controls': 75, 'edges': 4} {'spline': 1957230, 'coeff': 6167008}
+       face 1.06 s 399,360 units, inside other frames 0 ns {'k': 6, 'controls': 75, 'edges': 4} {'spline': 1378830, 'coeff': 5064640}
+       face 722 ms 256,000 units, inside other frames 0 ns {'k': 6, 'controls': 75, 'edges': 4} {'spline': 892206, 'coeff': 4142176}
+    3.28 s    4,608,000 units   711 ns each, cap 771,149,529,088, answer [f64] torusvessel {'faces': 29, 'steps': 5}
+       face 161 ms 288,000 units, inside other frames 101 ms {'k': 6, 'controls': 21, 'edges': 4} {'decide': 1, 'spline': 202101, 'coeff': 1043417}
+       face 138 ms 288,000 units, inside other frames 85.8 ms {'k': 6, 'controls': 21, 'edges': 4} {'spline': 202067, 'coeff': 1043371}
+       face 131 ms 144,000 units, inside other frames 71.5 ms {'k': 6, 'controls': 21, 'edges': 4} {'spline': 145348, 'coeff': 943081}
+    2.92 s      445,440 units  6.55 us each, cap 3,892,314,112, answer [f64] teapot {'faces': 10, 'steps': 7}
+       face 318 ms 37,120 units, inside other frames 0 ns {'k': 6, 'controls': 21, 'edges': 4} {'spline': 420542, 'coeff': 1911368}
+       face 317 ms 37,120 units, inside other frames 0 ns {'k': 6, 'controls': 21, 'edges': 4} {'spline': 420542, 'coeff': 1911368}
+       face 121 ms 29,696 units, inside other frames 0 ns {'k': 6, 'controls': 21, 'edges': 4} {'spline': 137294, 'coeff': 696440}
+    1.66 s      245,760 units  6.76 us each, cap 838,860,800, answer [f64] budfillet {'faces': 4, 'steps': 7}
+       face 291 ms 92,160 units, inside other frames 0 ns {'k': 6, 'controls': 39, 'edges': 4} {'spline': 329430, 'coeff': 1731376}
+       face 185 ms 40,960 units, inside other frames 0 ns {'k': 6, 'controls': 39, 'edges': 4} {'spline': 155046, 'coeff': 1401088}
+       face 162 ms 30,720 units, inside other frames 0 ns {'k': 6, 'controls': 39, 'edges': 4} {'spline': 119958, 'coeff': 1334704}
+    1.65 s    1,796,740 units   916 ns each, cap 65,387,786, answer [f64] budfillet {'faces': 9, 'steps': 2}
+       face 368 ms 456,960 units, inside other frames 82.6 ms {'k': 6, 'controls': 75, 'edges': 7} {'spline': 248083, 'coeff': 3352173}
+       face 364 ms 460,230 units, inside other frames 84.1 ms {'k': 6, 'controls': 75, 'edges': 7} {'spline': 255724, 'coeff': 3366751}
+       face 319 ms 218,950 units, inside other frames 33.8 ms {'k': 6, 'controls': 75, 'edges': 7} {'spline': 160928, 'coeff': 3225925}
+    1.55 s      245,760 units  6.32 us each, cap 838,860,800, answer [f64] budfillet {'faces': 4, 'steps': 7}
+       face 258 ms 92,160 units, inside other frames 0 ns {'k': 6, 'controls': 39, 'edges': 4} {'spline': 329430, 'coeff': 1731376}
+       face 161 ms 40,960 units, inside other frames 0 ns {'k': 6, 'controls': 39, 'edges': 4} {'spline': 155046, 'coeff': 1401088}
+       face 159 ms 28,160 units, inside other frames 0 ns {'k': 6, 'controls': 39, 'edges': 4} {'spline': 111462, 'coeff': 1318528}

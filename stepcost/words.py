@@ -2,9 +2,9 @@
 
 words.py <suite>=<log dir> ...   markdown; `whole cap` is the cap times p50, p90
 """
-import sys
+import glob, os, sys
 from collections import Counter, defaultdict
-from read import load, t, wq
+from read import HZ, t, wq
 
 Q = 'one evaluation of the surface at one sample of a volume integral, weighted by how dear that kind of face is said to be'
 WORDS = {  # recorded name: (the cap, where, one step)
@@ -73,6 +73,10 @@ WORDS = {  # recorded name: (the cap, where, one step)
  'bisect@chart_singularity.rs:1098': ('implied by the cap above', 'geom-brep `chart_singularity.rs`', 'one piece of that edge is read'),
  'bisect@intersect/section_bounds.rs:725': ('`PIECE_BUDGET`', 'geom-brep `intersect/section_bounds.rs`', 'one piece of a section curve is read for the least angle between the two surfaces'),
  'counter@blend/reach.rs:2772': ('cells of a reach', 'sweep `blend/reach.rs` `clearance`', "one cell of a neighbouring face is asked whether a fillet's reach clears it"),
+ 'counter@stand_off.rs:99': ('`TUBES`', 'step-import `stand_off.rs`', 'one short tube along an imported curve is read for how far the printed curve stands off it'),
+ 'counter@stand_off.rs:167': ('`PIECES`', 'step-import `stand_off.rs`', 'one piece of a printed trim is cut, to bring that distance closer'),
+ 'FLOOR_READS': ('`FLOOR_READS`', 'sweep `blend/reach.rs`', "one reading of how small a fillet's reach may get"),
+ 'WITNESS_CELL_CAP': ('`WITNESS_CELL_CAP`', 'topo `chart_region.rs`', 'one cell between the edges of two trims is tried for a point that lies in both faces'),
  'FIT_REMOVAL_BUDGET': ('`FIT_REMOVAL_BUDGET`', 'geom `curves/fit.rs`', "one try at taking a knot out of a fitted curve"),
 }
 WORDS['bisect@pair_section/gap.rs:749'] = None  # the walk of `GAP_CELLS`, counted above
@@ -85,32 +89,40 @@ if __name__ == '__main__':
     by, sizes, free = defaultdict(list), defaultdict(Counter), defaultdict(lambda: [0, 0.0])
     for a in sys.argv[1:]:
         suite, d = a.split('=')
-        for q in load(d, kinds='Q')[0]:
-            if q.spent:
-                by[q.name].append((suite, q))
-                sizes[q.name][q.cap] += q.w
-            else:
-                free[q.name][0] += q.w
-                free[q.name][1] += q.ns * q.w
+        # A log at a time, and seven numbers a question: all of them at once pass 8 GB.
+        for f in glob.glob(os.path.join(d, '*.tsv')):
+            for line in open(f, errors='replace'):
+                if line.startswith('T\t'):
+                    test = line.rstrip('\n').split('\t')[-1].split(' ')[-1]
+                    who = sys.intern(f'({suite}' if suite in ('tour', 'loft') else f'`{test}` ({suite}')
+                if not line.startswith('Q\t'):
+                    continue
+                p = line.split('\t', 13)
+                name, cap, spent, ns, w = sys.intern(p[4]), int(p[6]), int(p[7]), int(p[9]) / HZ, int(p[12])
+                if spent:
+                    by[name].append((ns / spent, w, ns, spent, p[8] == 'cap', who))
+                    sizes[name][cap] += w
+                else:
+                    free[name][0] += w
+                    free[name][1] += ns * w
     print('| cap | one step | cap | questions, reached | time | a step p10 | p50 | p90 | most | p90/p10 | whole cap | cheapest body | dearest body |')
     print('|' + '---|' * 13)
     unknown = []
-    def test(s, q):
-        return f'`{q.test.split(" ")[-1]}` ({s}, {q.spent} steps, {t(q.ns / q.spent)})'
-    for k, g in sorted(by.items(), key=lambda x: -sum(q.ns * q.w for _, q in x[1])):
+    def test(q):
+        return f'{q[5]}, {q[3]} steps, {t(q[0])})'
+    for k, g in sorted(by.items(), key=lambda x: -sum(q[2] * q[1] for q in x[1])):
         if k not in WORDS:
             unknown.append(k)
         if WORDS.get(k) is None:
             continue
         cap, where, step = WORDS[k]
-        x, w = [q.ns / q.spent for _, q in g], [q.w for _, q in g]
+        x, w = [q[0] for q in g], [q[1] for q in g]
         a, b, c = wq(x, w, (.1, .5, .9))
         top = [n for n, _ in sizes[k].most_common(3) if 0 < n < 1 << 40]
         # The commonest size; a cap that its caller or the body sets has more than one.
         size = f'{top[0]:,}' + (' (varies)' if len(sizes[k]) > 1 else '') if top else 'none'
         whole = f'{t(b * top[0])}, {t(c * top[0])}' if top else '–'
-        lo, hi = min(g, key=lambda s: s[1].ns / s[1].spent), max(g, key=lambda s: s[1].ns / s[1].spent)
-        print(f'| {cap}, {where} | {step} | {size} | {sum(w):,}, {sum(q.w for _, q in g if q.end == "cap"):,} | {t(sum(q.ns * q.w for _, q in g))} | {t(a)} | {t(b)} | {t(c)} | {t(max(x))} | {c / a:.3g} | {whole} | {test(*lo)} | {test(*hi)} |')
+        print(f'| {cap}, {where} | {step} | {size} | {sum(w):,}, {sum(q[1] for q in g if q[4]):,} | {t(sum(q[2] * q[1] for q in g))} | {t(a)} | {t(b)} | {t(c)} | {t(max(x))} | {c / a:.3g} | {whole} | {test(min(g))} | {test(max(g))} |')
     print('\nAsked, and ended with nothing charged:')
     for k, (n, ns) in sorted(free.items(), key=lambda x: -x[1][1]):
         if ns > 1e8 and WORDS.get(k):
