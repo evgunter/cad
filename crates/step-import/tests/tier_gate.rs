@@ -560,6 +560,76 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/promotion/a_half_cyl_T.step",
         Pass(1, 1, 4, 6, 4),
     ),
+    (
+        "tests/fixtures/elliptic-wall/bore_oval.stp",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/bore_round.stp",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    // The oval's void stands 30 ε clear of its post, as the round one's does
+    // (`work/lathe/two-ovals-clear-by-tens-of-eps-refuse-as-undecided.md`).
+    (
+        "tests/fixtures/elliptic-wall/clear_by_30nm_oval.stp",
+        Refused("could not decide it"),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/clear_by_30nm_round.stp",
+        Pass(1, 2, 8, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/four_arcs_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/four_arcs_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/leaned_cap_round.stp",
+        Pass(1, 1, 4, 6, 4),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_flush_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_flush_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_past_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_past_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/s_curve_oval.stp",
+        Pass(1, 1, 7, 15, 10),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/s_curve_round.stp",
+        Pass(1, 1, 7, 15, 10),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/slot_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/slot_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/void_tangent_oval.stp",
+        Refused("pinched together"),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/void_tangent_round.stp",
+        Refused("pinched together"),
+    ),
     ("tests/fixtures/freecad/box.step", Pass(1, 1, 6, 12, 8)),
     (
         "tests/fixtures/freecad/box_fillet_corner.step",
@@ -1022,7 +1092,9 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
-        Refused("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
+        Refused(
+            "(SURFACE_OF_LINEAR_EXTRUSION of a B_SPLINE_CURVE_WITH_KNOTS) is outside the imported subset",
+        ),
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",
