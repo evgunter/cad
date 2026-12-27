@@ -1120,7 +1120,7 @@ impl ChartArmCells {
         let distance = |cell: &PatchCell| (cell_distance(net, cell, p) - slack).max(0.0);
         let mut finer = None;
         let mut near = Vec::new();
-        for cell in self.cells.iter() {
+        for (k, cell) in self.cells.iter().enumerate() {
             let d = distance(cell);
             if d > reach {
                 continue;
@@ -1154,7 +1154,7 @@ impl ChartArmCells {
             let pieces = finer
                 .get_or_insert_with(|| FinerCells::of(net))
                 .as_ref()
-                .and_then(|finer| finer.pieces(cell))
+                .and_then(|finer| finer.pieces(k, cell))
                 .ok_or(ChartArmRefusal::Unbounded)?;
             for piece in pieces.iter() {
                 // A piece lies in its cell, and bends no more.
@@ -1210,32 +1210,20 @@ fn turns_whole(cell: &PatchCell, kappa: f64) -> bool {
 /// cell whose curvature its whole does not bound, or bounds too loosely to
 /// say anything of it (one holding a collapsed side, or too coarse for a
 /// twisted wall), bounds it on the pieces clear of what stops it.
-struct FinerCells<'n> {
-    chart: SpanCells<'n>,
-    /// Each span cell by its extents' bits.
-    at: std::collections::HashMap<[u64; 4], (usize, usize)>,
-}
+struct FinerCells<'n>(SpanCells<'n>);
 
 impl<'n> FinerCells<'n> {
     /// `None` where the patch bound refuses the chart's span cells.
     fn of(net: &'n geom::surfaces::NurbsSurface<Interval>) -> Option<Self> {
-        let chart = SpanCells::of(net).ok()?;
-        let at = chart
-            .cells()
-            .iter()
-            .map(|&(at, u, v)| (Self::extents(u, v), at))
-            .collect();
-        Some(Self { chart, at })
+        SpanCells::of(net).ok().map(Self)
     }
 
-    fn extents(u: (f64, f64), v: (f64, f64)) -> [u64; 4] {
-        [u.0, u.1, v.0, v.1].map(f64::to_bits)
-    }
-
-    /// The pieces of the span cell `cell` is, `None` where it is none.
-    fn pieces(&self, cell: &PatchCell) -> Option<std::rc::Rc<Vec<PatchCell>>> {
-        let &at = self.at.get(&Self::extents(cell.u, cell.v))?;
-        Some(span_cell_cells(&self.chart, CellResolution::Quarters, at))
+    /// The pieces of `cell`, the `k`th of an integral chart's cells read
+    /// whole: its `k`th span cell, both lists in ascending `(u, v)` with one
+    /// cell a pair of nonempty spans. `None` where it is another's.
+    fn pieces(&self, k: usize, cell: &PatchCell) -> Option<std::rc::Rc<Vec<PatchCell>>> {
+        let &(at, u, v) = self.0.cells().get(k)?;
+        ((u, v) == (cell.u, cell.v)).then(|| span_cell_cells(&self.0, CellResolution::Quarters, at))
     }
 }
 
@@ -1347,10 +1335,7 @@ fn crease_points(knots: &geom_core::spline::Knots<Interval>) -> Vec<f64> {
 /// both, whatever its ends.
 fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
     let (ku, kv) = (net.knot_values_u(), net.knot_values_v());
-    let ends = |x: Interval| {
-        let (lo, hi) = x.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
-        [lo.to_bits(), hi.to_bits()]
-    };
+    let ends = crate::memo::ends_bits;
     let mut key = vec![
         ku.degree() as u64,
         kv.degree() as u64,
@@ -2163,6 +2148,44 @@ mod tests {
             });
         }
         walls
+    }
+
+    /// **Each cell of an integral chart is cut into its own pieces.** A wall
+    /// of three by two span cells, no two alike: the pieces that
+    /// [`FinerCells`] gives for a cell tile that cell, and are its cut; asked
+    /// for a cell by another's place, it gives none.
+    #[test]
+    fn a_span_cell_is_cut_into_its_own_pieces() {
+        use geom_core::{Point3, spline::KnotVector};
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.5, 3.0, 3.0, 3.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 3.0, 3.0, 3.0], 2).unwrap();
+        let points = (0..20u32).map(|k| {
+            let (i, j) = (f64::from(k / 4), f64::from(k % 4));
+            Point3::new(i, j, (i * i * 0.3 + j * j * j * 0.1).sin())
+        });
+        let net = NurbsSurface::new(ku, kv, points.collect(), vec![1.0; 20])
+            .unwrap()
+            .included();
+        let whole = chart_arm_cells(&net, ArmCells::OwnCount).unwrap();
+        let chart = SpanCells::of(&net).unwrap();
+        let finer = FinerCells::of(&net).unwrap();
+        assert_eq!(whole.len(), 6);
+        for (k, cell) in whole.iter().enumerate() {
+            let pieces = finer.pieces(k, cell).unwrap();
+            assert_eq!(pieces.len(), 16, "cell {k}");
+            let hull = |side: fn(&PatchCell) -> (f64, f64)| {
+                pieces
+                    .iter()
+                    .map(side)
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |hull, s| {
+                        (hull.0.min(s.0), hull.1.max(s.1))
+                    })
+            };
+            assert_eq!((hull(|c| c.u), hull(|c| c.v)), (cell.u, cell.v), "cell {k}");
+            let cut = chart.cut(CellResolution::Quarters.splits(), chart.cells()[k].0);
+            assert_eq!(format!("{pieces:?}"), format!("{cut:?}"), "cell {k}");
+            assert!(finer.pieces((k + 1) % 6, cell).is_none(), "cell {k}");
+        }
     }
 
     /// **A ruled wall's collapsed corner bounds its curvature.** Each

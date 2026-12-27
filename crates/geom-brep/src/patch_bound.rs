@@ -1319,10 +1319,7 @@ impl<'n> SpanCells<'n> {
         let (su, sv) = self.spans(at);
         let nv = knots_of(self.net).1.control_count();
         let mut key = vec![splits as u64, su.degree() as u64, sv.degree() as u64];
-        let ends = |x: Interval| {
-            let (lo, hi) = x.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
-            [lo.to_bits(), hi.to_bits()]
-        };
+        let ends = crate::memo::ends_bits;
         // A span's window reads the `2p` knots that its basis stands on,
         // and one more at each end says whether the chart ends there.
         for (span, held) in [(su, &self.held.0), (sv, &self.held.1)] {

@@ -110,9 +110,9 @@ geom_core::decisions! {
         /// a chord): Zero determines no candidate; in band and apart go on to
         /// the certificate, which does not rest on the answer.
         RecognizedConditioning,
-        /// How far a patch's side runs round a candidate past one whole turn, in
-        /// metres along it: Zero keeps the candidate, whose chart has one period
-        /// to image the side on.
+        /// How far an edge runs round a recognized kind past one whole turn, in
+        /// metres along it: Zero keeps the kind, whose chart has one period to
+        /// image the edge on.
         RecognizedPeriod,
         /// A recognized kind's certified residual against the file's statement
         /// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.

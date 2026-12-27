@@ -43,9 +43,12 @@
 //! does not; it keeps a freeform patch from paying for four algebraic
 //! certificates.
 //!
-//! A patch that goes round its kind more than once stays NURBS, whatever
-//! its certificate: the kind's chart has one period, and the patch's side
-//! no image on it ([`runs_past_a_period`]).
+//! A patch is recognized by where it lies, and not by how far round its
+//! kind it goes. A face is what needs an image on the kind's chart, which
+//! has one period: a record is read as its kind only where no edge of the
+//! faces that cite it runs further round ([`runs_past_a_period`], asked at
+//! `entities::Resolver::shell`). A record stated longer than its face is
+//! read as its kind.
 //!
 //! # Estimators (D9-clean: closed form, fixed evaluation order)
 //!
@@ -116,9 +119,9 @@
 //! can pose ([`geom::Radius`]), so its estimator declines at that radius:
 //! the same class, under its own kind.
 
-use geom::{NurbsSurface, Surface};
+use geom::{NurbsSurface, Surface, SurfaceJet};
 use geom_core::interval::max_bound;
-use geom_core::{Band, LengthOutOfFormat, NoDirection, Point3, RigidMotion, Vec3};
+use geom_core::{Band, LengthOutOfFormat, NoDirection, Point2, Point3, RigidMotion, Vec3};
 
 use crate::interpret::{FileBand, Read};
 use crate::interpret::{Frame, Reading};
@@ -262,77 +265,47 @@ fn certify_curved(
         return None;
     }
     let residual = geom_brep::patch_distance_sup(patch, &candidate);
-    (file.read(Reading::RecognizedResidual, residual) == Read::Zero
-        && !runs_past_a_period(patch, &candidate, file))
-    .then_some((candidate, residual))
+    (file.read(Reading::RecognizedResidual, residual) == Read::Zero)
+        .then_some((candidate, residual))
 }
 
-/// **Whether a side of `patch` runs round `candidate` past one whole
-/// turn**, by more than the file's band reads as nothing. An analytic chart
-/// has one period in each angle, so an edge that runs further round has no
-/// image on it, and the face would be refused for its promotion: a thread's
-/// crest, two turns of one helical band, lies on a cylinder everywhere and
-/// is no face of one.
+/// **Whether the edge that `carrier` takes over `(t0, t1)` runs round
+/// `surface` past one whole turn**, by more than the file's band reads as
+/// nothing. An analytic chart has one period in each angle, so an edge that
+/// runs further round has no image on it: a thread's crest, two turns of
+/// one helical band, lies on a cylinder everywhere and is no face of one.
 ///
-/// Each side is walked by its lifted chart angles. A rational curve of
-/// degree `p` meets a plane through the axis at most `p` times in a knot
-/// span, so it runs at most `p + 1` half turns round there, and the walk
-/// steps `8(p + 1)` times a span. The walk is a reading, and no
-/// certificate: a side it reads short is still refused at the kernel's own
-/// period gate.
-fn runs_past_a_period(patch: &NurbsSurface<f64>, candidate: &Surface<f64>, file: FileBand) -> bool {
-    let (periodic_u, periodic_v) = crate::chart::periodic(candidate);
-    let (ku, kv) = (patch.knot_values_u(), patch.knot_values_v());
-    let ((u0, u1), (v0, v1)) = (ku.domain(), kv.domain());
-    let period = geom_core::period::Period::<f64>::angle();
-    let past = |side: &dyn Fn(f64) -> Point3<f64>, breaks: &[f64], degree: usize| {
-        let steps = u32::try_from(8 * (degree + 1)).unwrap_or(u32::MAX);
-        let mut last: Option<geom_core::Point2<f64>> = None;
-        // Per chart angle: its least and greatest lifted value, and the
-        // most metres a unit of it is on the side.
-        let mut run = [(f64::INFINITY, f64::NEG_INFINITY, 0.0_f64); 2];
-        for span in breaks.windows(2) {
-            for k in 0..=steps {
-                let t = span[0] + (span[1] - span[0]) * f64::from(k) / f64::from(steps);
-                // A pole has no azimuth, and the side's angles are read on
-                // either side of it.
-                let Some(mut uv) = crate::chart::uv_of(candidate, side(t), Some(file.band()))
-                else {
-                    continue;
-                };
-                if let Some(last) = last {
-                    if periodic_u {
-                        uv.x = period.near(uv.x, last.x);
-                    }
-                    if periodic_v {
-                        uv.y = period.near(uv.y, last.y);
-                    }
-                }
-                last = Some(uv);
-                let jet = candidate.jet(uv.x, uv.y);
-                for ((lo, hi, metres), (x, d)) in
-                    run.iter_mut().zip([(uv.x, jet.du), (uv.y, jet.dv)])
-                {
-                    *lo = lo.min(x);
-                    *hi = hi.max(x);
-                    *metres = metres.max(d.norm());
-                }
-            }
-        }
-        run.into_iter()
-            .zip([periodic_u, periodic_v])
-            .any(|((lo, hi, metres), periodic)| {
-                let over = (hi - lo - period.length()).max(0.0) * metres;
-                periodic && file.read(Reading::RecognizedPeriod, over) != Read::Zero
-            })
+/// The excess is in metres where the edge is furthest round. The walk
+/// ([`crate::chart::lifted_runs`]) is a reading, and no certificate: an edge
+/// it reads short is still refused at the kernel's own period gate.
+pub(crate) fn runs_past_a_period(
+    surface: &Surface<f64>,
+    carrier: &geom::Curve3<f64>,
+    (t0, t1): (f64, f64),
+    file: FileBand,
+) -> bool {
+    let (periodic_u, periodic_v) = crate::chart::periodic(surface);
+    let turn = geom_core::period::Period::<f64>::angle().length();
+    let past = |run: &[Point2<f64>],
+                angle: fn(&Point2<f64>) -> f64,
+                metres: fn(&SurfaceJet<f64>) -> f64| {
+        let ends = run
+            .iter()
+            .min_by(|a, b| angle(a).total_cmp(&angle(b)))
+            .zip(run.iter().max_by(|a, b| angle(a).total_cmp(&angle(b))));
+        ends.is_some_and(|(least, greatest)| {
+            let over = (angle(greatest) - angle(least) - turn).max(0.0);
+            let a_unit = metres(&surface.jet(least.x, least.y))
+                .max(metres(&surface.jet(greatest.x, greatest.y)));
+            file.read(Reading::RecognizedPeriod, over * a_unit) != Read::Zero
+        })
     };
-    let (bu, bv): (Vec<f64>, Vec<f64>) = (ku.breakpoints().collect(), kv.breakpoints().collect());
-    [v0, v1]
-        .into_iter()
-        .any(|v| past(&|u| patch.eval(u, v), &bu, ku.degree()))
-        || [u0, u1]
-            .into_iter()
-            .any(|u| past(&|v| patch.eval(u, v), &bv, kv.degree()))
+    crate::chart::lifted_runs(surface, carrier, (t0, t1), file.band())
+        .iter()
+        .any(|run| {
+            (periodic_u && past(run, |p| p.x, |jet| jet.du.norm()))
+                || (periodic_v && past(run, |p| p.y, |jet| jet.dv.norm()))
+        })
 }
 
 /// Whether some point of a fixed 3×3 grid per knot-span cell (the cell's
@@ -1722,13 +1695,11 @@ mod review_probes {
         NurbsSurface::new(ku, kv, control, weights).unwrap()
     }
 
-    /// **A band that goes round more than once is promoted to no surface of
-    /// revolution.** Exact bands on a cylinder, climbing as a thread's crest
-    /// does and not, and on a cone: one whole turn is promoted, and a quarter
-    /// more, two and three are not, whichever way the net runs, since the
-    /// kind's chart has one period to image their sides on.
+    /// **A band is recognized by where it lies, however far round it goes.**
+    /// Exact bands on a cylinder, climbing as a thread's crest does and not,
+    /// and on a cone, from half a turn to three, whichever way the net runs.
     #[test]
-    fn a_band_wound_more_than_once_stays_nurbs() {
+    fn a_band_is_recognized_however_far_round_it_goes() {
         let file = crate::interpret::FileBand::test(EPS_IN);
         for (what, climb, r1, want) in [
             ("a helical band", 3.0, 1.0, PromotedKind::Cylinder),
@@ -1738,19 +1709,192 @@ mod review_probes {
             for quarters in [2, 4, 5, 8, 12] {
                 let band = wound_band(quarters, climb, r1);
                 for (way, net) in [("as wound", band.clone()), ("turned", band.transposed())] {
-                    let got = recognize(&net, file);
-                    let promoted = match &got {
-                        Recognition::Promoted { kind, .. } => Some(*kind),
-                        _ => None,
-                    };
-                    let want = (quarters <= 4).then_some(want);
-                    assert_eq!(
-                        promoted, want,
-                        "{what}, {quarters} quarters, {way}: {got:?}"
-                    );
+                    match recognize(&net, file) {
+                        Recognition::Promoted { kind, .. } if kind == want => {}
+                        got => panic!("{what}, {quarters} quarters, {way}: {got:?}"),
+                    }
                 }
             }
         }
+    }
+
+    /// A rational arc of `sweep` radians in spans of a quarter turn or less,
+    /// which `place` puts in space from its angle and its distance out.
+    fn wound(sweep: f64, place: impl Fn(f64, f64) -> Point3<f64>) -> geom::Curve3<f64> {
+        let spans = (sweep / core::f64::consts::FRAC_PI_2).ceil();
+        let half = sweep / spans / 2.0;
+        let n = (0..).take_while(|&k| f64::from(k) < spans).count();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..=2 * n {
+            let odd = i % 2 == 1;
+            control.push(place(
+                half * i as f64,
+                if odd { 1.0 / half.cos() } else { 1.0 },
+            ));
+            weights.push(if odd { half.cos() } else { 1.0 });
+        }
+        let inner = (1..n).flat_map(|k| [k as f64; 2]);
+        let knots = [0.0; 3].into_iter().chain(inner).chain([n as f64; 3]);
+        let knots = KnotVector::clamped(knots.collect(), 2).unwrap();
+        let net = geom::NurbsCurve3::new(knots, control, weights).unwrap();
+        geom::Curve3::Nurbs(std::sync::Arc::new(net))
+    }
+
+    fn whole(carrier: &geom::Curve3<f64>) -> (f64, f64) {
+        match carrier {
+            geom::Curve3::Nurbs(net) => net.knot_values().domain(),
+            _ => (0.0, core::f64::consts::TAU),
+        }
+    }
+
+    /// **An edge has an image on a chart up to one whole turn of each of its
+    /// angles, by the file's band in metres.** Helices on a cylinder, whose
+    /// excess over a turn is read at its radius: nothing, in band and past
+    /// it; a cone's rim, and a line round a torus each way. An edge over part
+    /// of a carrier wound further is asked for that part.
+    #[test]
+    fn an_edge_past_a_turn_of_an_angle_has_no_image() {
+        let turn = core::f64::consts::TAU;
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        let (zero, escalate) = (file.band().zero(), file.band().escalate());
+        let up = geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let past = |surface: &Surface<f64>, edge: &geom::Curve3<f64>| {
+            runs_past_a_period(surface, edge, whole(edge), file)
+        };
+        for radius in [0.01, 1.0, 100.0] {
+            let cylinder = Surface::Cylinder {
+                frame: up,
+                radius: file.derived_radius(radius).unwrap(),
+            };
+            let helix = |sweep: f64| {
+                wound(sweep, |a, out| {
+                    let r = radius * out;
+                    Point3::new(r * a.cos(), r * a.sin(), 0.2 * a)
+                })
+            };
+            for (over, want) in [
+                (-0.25 * turn, false),
+                (0.0, false),
+                (0.5 * zero / radius, false),
+                (0.5 * (zero + escalate) / radius, true),
+                (2.0 * escalate / radius, true),
+                (0.02, true),
+                (0.25 * turn, true),
+                (turn, true),
+            ] {
+                let edge = helix(turn + over);
+                assert_eq!(
+                    past(&cylinder, &edge),
+                    want,
+                    "radius {radius}, {over:e} over"
+                );
+            }
+            let long = helix(2.0 * turn);
+            assert!(!runs_past_a_period(&cylinder, &long, (2.0, 6.0), file));
+            assert!(runs_past_a_period(&cylinder, &long, (2.0, 7.0), file));
+        }
+        let cone = Surface::Cone {
+            frame: up,
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
+        };
+        let torus = Surface::Torus {
+            frame: up,
+            ring: file.derived_ring(3.0, 1.0).unwrap(),
+        };
+        for (sweep, want) in [(0.75 * turn, false), (turn, false), (1.1 * turn, true)] {
+            let rim = wound(sweep, |a, out| {
+                let r = 0.5_f64.tan() * out;
+                Point3::new(r * a.cos(), r * a.sin(), 1.0)
+            });
+            assert_eq!(past(&cone, &rim), want, "a cone's rim of {sweep}");
+            let round = wound(sweep, |a, out| {
+                let r = 4.0 * out;
+                Point3::new(r * a.cos(), r * a.sin(), 0.0)
+            });
+            assert_eq!(past(&torus, &round), want, "round the torus, {sweep}");
+            let tube = wound(sweep, |a, out| {
+                Point3::new(3.0 + out * a.cos(), 0.0, out * a.sin())
+            });
+            assert_eq!(past(&torus, &tube), want, "round the tube, {sweep}");
+        }
+    }
+
+    /// **A knot span is stepped finely enough to follow it round.** One
+    /// polynomial piece of degree 24 that goes round a cylinder faster than
+    /// three quarters of a turn in half its span, which two steps read as
+    /// going back.
+    #[test]
+    fn a_span_that_winds_is_followed_round() {
+        let degree = 24;
+        let points = (0..=degree).map(|k| {
+            let a = 0.9 * f64::from(k);
+            Point3::new(a.cos(), a.sin(), 0.0)
+        });
+        let ends = |x: f64| core::iter::repeat_n(x, degree as usize + 1);
+        let knots = KnotVector::clamped(ends(0.0).chain(ends(1.0)).collect(), degree as usize);
+        let weights = vec![1.0; degree as usize + 1];
+        let net = geom::NurbsCurve3::new(knots.unwrap(), points.collect(), weights).unwrap();
+        // The lifted azimuth, by a walk of its own a hundred times finer.
+        let (mut round, mut last) = (0.0, net.eval(0.0));
+        for k in 1..=20_000 {
+            let p = net.eval(f64::from(k) / 20_000.0);
+            round += (last.x * p.y - last.y * p.x).atan2(last.x * p.x + last.y * p.y);
+            last = p;
+        }
+        let turn = core::f64::consts::TAU;
+        assert!(round > 1.55 * turn, "{} turns", round / turn);
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: file.derived_radius(1.0).unwrap(),
+        };
+        let edge = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+        let runs = crate::chart::lifted_runs(&cylinder, &edge, (0.0, 1.0), file.band());
+        let [run] = &runs[..] else {
+            panic!("{} runs", runs.len())
+        };
+        let read = run.last().unwrap().x - run[0].x;
+        assert!((read - round).abs() < 1e-6, "{read} against {round}");
+        assert!(runs_past_a_period(&cylinder, &edge, (0.0, 1.0), file));
+    }
+
+    /// **An edge through a pole is read on either side of it**, where its
+    /// azimuth jumps by half a turn: a meridian all the way round a ball is
+    /// two runs of one azimuth each, and past no turn.
+    #[test]
+    fn a_meridian_through_the_poles_is_read_beside_them() {
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: file.derived_radius(1.0).unwrap(),
+        };
+        let meridian = wound(core::f64::consts::TAU, |a, out| {
+            Point3::new(out * a.sin(), 0.0, out * a.cos())
+        });
+        let runs = crate::chart::lifted_runs(&ball, &meridian, whole(&meridian), file.band());
+        let read: Vec<_> = runs.iter().filter(|run| !run.is_empty()).collect();
+        assert_eq!(read.len(), 2, "{runs:?}");
+        for run in read {
+            assert!(run.iter().all(|p| (p.x - run[0].x).abs() < 1e-9), "{run:?}");
+        }
+        assert!(!runs_past_a_period(
+            &ball,
+            &meridian,
+            whole(&meridian),
+            file
+        ));
     }
 
     /// **P9 — the cylinder arm executes at every budget an exact
