@@ -75,10 +75,9 @@ pub use classify::SplitClassifyRead;
 pub use join::SplitJoinRead;
 #[cfg(any(test, feature = "test-support"))]
 pub use levers::SplitLeverRead;
-pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
-pub(crate) use passed::{EdgeSide, Stand, passed, width_of};
+pub(crate) use passed::{Stand, passed, width_of};
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod gap_end_rows;
@@ -105,6 +104,7 @@ use geom_brep::curve_face::CrossWhy;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::{Band, BandError, Indeterminate, MarginDiag, Point3, Real, UnitVec3, Vec3};
 
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
@@ -300,75 +300,6 @@ pub enum SectionGermFault {
     /// The corners as read cross as chords of the vertex's orbit. Argued
     /// as `Alternation` is; not reached.
     Crossing,
-}
-
-/// A trilean side verdict against the split plane (the classification
-/// currency of the whole reduction; `comp`'s −1/0/+1 as a typed enum).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlaneSide {
-    /// Definitely on the negative side of the plane.
-    Below,
-    /// Coincident with the plane (|margin| ≤ ε — structural/declared
-    /// coincidence lands here; near-misses escalate instead, F6).
-    On,
-    /// Definitely on the positive side.
-    Above,
-}
-
-impl geom_core::k_stats::Answer for PlaneSide {
-    /// The sign [`PlaneSide::of_sign`] reads it from.
-    fn says(self) -> geom_core::k_stats::Says {
-        match self {
-            Self::Below => geom_core::Sign::Negative,
-            Self::On => geom_core::Sign::Zero,
-            Self::Above => geom_core::Sign::Positive,
-        }
-        .says()
-    }
-}
-
-impl PlaneSide {
-    /// The side a decided offset's sign names: the one reading of a
-    /// sign as a side of a plane.
-    #[must_use]
-    pub const fn of_sign(sign: geom_core::Sign) -> Self {
-        match sign {
-            geom_core::Sign::Negative => Self::Below,
-            geom_core::Sign::Zero => Self::On,
-            geom_core::Sign::Positive => Self::Above,
-        }
-    }
-
-    /// The side as the star's cut reads it ([`crate::star::apart`]):
-    /// `Some(true)` above, `Some(false)` below, `None` on the plane.
-    #[must_use]
-    pub const fn strict(self) -> Option<bool> {
-        match self {
-            Self::Below => Some(false),
-            Self::On => None,
-            Self::Above => Some(true),
-        }
-    }
-
-    /// The side as a refusal names it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Below => "below",
-            Self::On => "on",
-            Self::Above => "above",
-        }
-    }
-
-    /// The side across the plane; `On` stays `On`.
-    #[must_use]
-    pub(crate) fn opposite(self) -> Self {
-        match self {
-            Self::Below => Self::Above,
-            Self::On => Self::On,
-            Self::Above => Self::Below,
-        }
-    }
 }
 
 /// One minted null edge, with its F9 orientation attribute and birth
@@ -1880,11 +1811,7 @@ mod gate_reads_carried_records {
                     ref findings,
                 },
             )) => {
-                assert_eq!(
-                    side,
-                    crate::splitting::PlaneSide::Above,
-                    "the side: {err:?}"
-                );
+                assert_eq!(side, crate::PlaneSide::Above, "the side: {err:?}");
                 let margin = escalation
                     .cause
                     .margin

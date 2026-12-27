@@ -55,6 +55,47 @@ traced.
 - **`Star::refine`** cuts sectors at a datum's extremum too. Those cuts are
   derived from the two solids and not chosen: this step says whether they stay.
 
+## Who still reads a corner's span at a face that touches itself
+
+There a corner spans directions that its face does not hold
+(`boolean::pinch`). Read off the code on 2026-12-27, one line each:
+
+| Reader | At such a face |
+|---|---|
+| `sectors::sector_overlap`, of a glued pair, and `runs_into` | held to the arcs after (`Pinches::overlap`, `runs_inside`): a record is made and then filtered, and the `&&` in `recl_sectors` asks two readers where one ray stands. An undivided corner is asked its arcs once, in their place |
+| `sector_overlap`, of two unglued parallel planes | the corner's span: it can refuse for directions that the face does not hold. No document drawn does |
+| `sectors::within`, `rays_within`, in `insert`'s germs | right: asked of a record that the arcs have kept |
+| `fate::place` | wrong: two corners of the dropped face hold one direction, and it ends in an invariant's error (below) |
+| `fate::beside`, along an edge of a division | right: a straight corner at one edge |
+| `vtxfac::cone_classes` | wrong until its own step; PR 11904 |
+| `vtxfac`'s `FateEdge`s, where a vertex pierces a face | right: the edges are the corner's own, over a face that holds every direction at the point |
+| `FateCuts::is_substituted` | asks no direction: a set of whole faces |
+| `overlap::corners_meet` | the corner's span, of a body at rest whose edge passes a corner of its own face: it can find two corners to meet that do not. Not traced |
+| `reduce::germ_in_corner` | one corner's span: the same. Not traced |
+| `slit`'s reading of a face's passes, `star::corner::corner_holds` | right of the corners at one vertex, which lie clear of each other |
+| the `within` of `edge_join`, `nary` and `solid_pairs` | another function: no corner |
+
+**`fate::place` ends in an invariant's error, on main too**: "a fate cut's end
+lies in several corners of the dropped face". Least: `a` as in
+[the closed row](a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md),
+`b` the prism x 0.5–1 over (y, z) = (1.25, 0.75), (0.75, 0.5), (1.5, 0.5),
+`b ∩ a`.
+
+**What `boolean::pinch` leaves here**:
+
+- An overlap of two arcs in two parts is read as the first. It takes a sector
+  over half a turn, which no divided corner is.
+- A corner is held to its arcs at first order. Where the two sectors share only
+  a tied ray, or a kept edge leaves along the corner's own edge, the second
+  order that the caller read stands. Not read: two sectors that overlap over
+  directions the face does not hold and, beside a tied edge of the face, one
+  order down as well. The first order then says that they do not overlap. No
+  drawn document is one.
+- A plane face against a cone's apex is not held to its arcs. Of 24 drawn
+  documents, a cone standing with its apex where a flat face touches itself, all
+  144 operations refuse (`JoinDesync`, an invariant's error or loose ends).
+  None builds, and so none builds wrongly.
+
 ## What it is measured on
 
 - The tie poses and hunts of the review of PR 11794

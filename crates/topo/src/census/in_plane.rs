@@ -16,7 +16,7 @@
 //!
 //! - **`B` on `P`**: the carrier reading decides the two planes one
 //!   carrier, a margin decided Zero, either sense (the planar face-pair
-//!   arm's Door 1, [`crate::boolean::carrier_pair_decided`]),
+//!   arm's Door 1, [`crate::carrier_pair::carrier_pair_decided`]),
 //!   which the census reads as one plane wherever it decides it. The two
 //!   are apart where every edge pair is, and one point of every loop of
 //!   either face is placed `Out` of the other: the boundary argument of
@@ -59,6 +59,7 @@
 //! placement in band, a door's refusal) leaves the pair to arm 1's
 //! refusal.
 
+use geom_core::k_stats::{step, undecided_in};
 use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3};
 
 use crate::body::Body;
@@ -67,7 +68,7 @@ use crate::contain::{CurvedPlacement, FaceContainment, face_placement};
 use crate::cover::{edge_cover, edge_end_point};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey};
 use crate::live::{BoundaryMember, proven};
-use crate::separating::{Item, every, parted, planar_axis, world_axes};
+use crate::separating::{Item, any_parts, every, parted, planar_axis, world_axes};
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -148,25 +149,35 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
             band,
         )
     };
-    let one_plane = crate::boolean::carrier_pair_decided(x, a, y, b, band)
-        .is_ok_and(|reading| reading.is_ok_and(|verdict| verdict.one().is_some()));
-    if one_plane {
+    let on_one = || {
+        crate::carrier_pair::carrier_pair_decided(x, a, y, b, band)
+            .is_ok_and(|reading| reading.is_ok_and(|verdict| verdict.one().is_some()))
+    };
+    // Off one plane, or not known to be on it, either role proves the two apart
+    // by itself, and what is left of this reading stands only where neither does.
+    let why =
+        "whether the two faces are on one plane picks the argument, and each decides for itself";
+    let (one_plane, left) = step(why, || undecided_in(on_one), |_| true);
+    let parts = if one_plane {
         let points = (la.iter().map(|l| outside(y, b, l.point, band)))
             .chain(lb.iter().map(|l| outside(x, a, l.point, band)));
         let edges = la.iter().flat_map(|l| &l.edges).flat_map(|&ea| {
             let of_b = lb.iter().flat_map(|l| &l.edges);
             of_b.map(move |&eb| (ea, eb))
         });
-        return every(points.chain(edges.map(|(ea, eb)| edges_apart((x, ea), (y, eb)))));
+        every(points.chain(edges.map(|(ea, eb)| edges_apart((x, ea), (y, eb)))))
+    } else {
+        let (a, b) = ((x, a, &la[..]), (y, b, &lb[..]));
+        any_parts([(a, b), (b, a)], |(plane, face)| {
+            standing(plane, face, &edges_apart, band)
+        })
+    };
+    if parts != Some(true)
+        && let Some(left) = left
+    {
+        left.stand();
     }
-    let one = standing((x, a, &la), (y, b, &lb), &edges_apart, band);
-    if one == Some(true) {
-        return one;
-    }
-    match standing((y, b, &lb), (x, a, &la), &edges_apart, band) {
-        Some(false) => one,
-        other => other,
-    }
+    parts
 }
 
 /// An edge of its body.

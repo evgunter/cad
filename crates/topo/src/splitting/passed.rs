@@ -22,17 +22,9 @@
 use geom_brep::sector_shape::CornerTurn;
 use geom_core::Sign;
 
-use super::PlaneSide;
+use crate::PlaneSide;
 use crate::link::arc::{End, On, Way, Width, ends_by};
-
-/// An edge's side of the plane at the vertex.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct EdgeSide {
-    /// The side it leaves to, by its bend where it leaves along the plane.
-    pub class: PlaneSide,
-    /// Whether it leaves along the plane, its tangent in it.
-    pub along: bool,
-}
+use crate::plane_side::EdgeSide;
 
 impl EdgeSide {
     /// The side its tangent is on.
@@ -221,6 +213,32 @@ mod tests {
             }
         }
         assert!(seen.iter().all(|&n| n > 0), "{seen:?}");
+    }
+
+    /// **How far a corner turns, for edges on one side of the plane**, is its
+    /// own turn, and one in a straight line to the band is over half a turn
+    /// where it goes to the other side past its first edge.
+    #[test]
+    fn a_straight_corner_is_as_wide_as_the_side_it_goes_to_says() {
+        use PlaneSide::{Above, Below};
+        let straight = CornerTurn::Straight;
+        for (side, way, want) in [
+            (Above, Way::Rises, Width::Under),
+            (Above, Way::Falls, Width::Over),
+            (Below, Way::Falls, Width::Under),
+            (Below, Way::Rises, Width::Over),
+        ] {
+            let got = width_of::<()>(straight, side, || Ok(way));
+            assert_eq!(got, Ok(want), "{side:?}, {way:?}");
+        }
+        for (turn, want) in [
+            (CornerTurn::Convex, Width::Under),
+            (CornerTurn::Reflex, Width::Over),
+            (CornerTurn::Whole, Width::Over),
+        ] {
+            let got = width_of(turn, Above, || Err("a turn that says it asks no side"));
+            assert_eq!(got, Ok(want), "{turn:?}");
+        }
     }
 
     /// **A corner whose face lies along the plane** passes the one side that

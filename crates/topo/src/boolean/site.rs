@@ -23,11 +23,9 @@
 //! the null key, which names nothing in any body: the site says it
 //! cannot name it rather than naming one of the cells it holds.
 
-use super::{
-    AskedReading, BooleanError, CarryRefusal, EndAtFace, NaryRefusal, Operand, RefusedRow,
-    SectorRead,
-};
+use super::{AskedReading, BooleanError, EndAtFace, NaryRefusal, Operand, RefusedRow, SectorRead};
 use super::{CarveStep, EdgeInBand, SharedStarts};
+use crate::CarryRefusal;
 use crate::carve::CarveError;
 use crate::entity::EntityId;
 use crate::keys_back::KeysBack;
@@ -297,6 +295,12 @@ macro_rules! each_cited {
                 operand,
                 face,
                 vertices: [v, w],
+            }
+            | BooleanError::SelfTouchUnread {
+                operand,
+                face,
+                vertices: [v, w],
+                ..
             } => {
                 $c!(*operand, Face, *face);
                 $c!(*operand, Vertex, *v);
@@ -409,9 +413,20 @@ macro_rules! each_cited {
                 $c!(Operand::A, HalfEdge, *half_edge);
             }
             BooleanError::TornComponent { operand, shell }
-            | BooleanError::ShellWitnessExhausted { operand, shell, .. }
             | BooleanError::CoincidentShell { operand, shell, .. } => {
                 $c!(*operand, Shell, *shell)
+            }
+            BooleanError::ShellWitnessExhausted {
+                operand,
+                shell,
+                open,
+                ..
+            } => {
+                $c!(*operand, Shell, *shell);
+                if let crate::boolean::ShellOpen::Parted([(x, e), (y, f)]) = open {
+                    $c!(*x, Edge, *e);
+                    $c!(*y, Edge, *f);
+                }
             }
             BooleanError::Revert { operand, source } => match source {
                 crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. }
@@ -475,7 +490,6 @@ macro_rules! each_cited {
             BooleanError::Band(_)
             | BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::SeamUnspanned { .. }
-            | BooleanError::SeamKindUnbuilt { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }
             | BooleanError::JoinPartnersTied

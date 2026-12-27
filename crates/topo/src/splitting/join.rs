@@ -633,7 +633,9 @@ fn crossing_reach<T: Decide>(crossings: &[Crossing<T>], from: Point3<T>) -> geom
 /// asked as rule (a) asks it, over the face
 /// ([`super::parallel_face::face_alignment`]), and not over how far apart the
 /// crossings stand: a face can be crossed along a short side of it and stand
-/// off the plane only far from there.
+/// off the plane only far from there. **Unpinned**: rule (a) reads each corner
+/// of such a face by this same question, so none of `topo`'s rows hands one
+/// here.
 ///
 /// # Errors
 ///
@@ -1719,10 +1721,10 @@ mod open_conic_rows {
         at: Point3<f64>,
         n: Vec3<f64>,
     ) -> (geom::Surface<f64>, geom_brep::OpenConicSection<f64>) {
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let n = n.normalize();
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(at, n, n.orthonormal_basis().0),

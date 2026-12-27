@@ -17,7 +17,7 @@
 //!
 //! Which faces a section enters from the vertex is the neighbourhood
 //! star's reading of the vertex's bounds and sectors ([`crate::star`],
-//! each bound's side as [`crate::splitting::bound_side`] reads it): a
+//! each bound's side as [`crate::plane_side::bound_side`] reads it): a
 //! face's corner holds the plane's trace where its two edges leave on
 //! opposite sides of the plane, or where the corner passes the other side
 //! between them ([`crate::splitting::passed`]). A corner with an edge
@@ -45,6 +45,7 @@ use geom_core::{
     Vec3,
 };
 
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::bound_side::FaceBend;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
@@ -53,10 +54,9 @@ use crate::link::Dir;
 use crate::link::arc::{End, On, Tie, Way, place_in};
 use crate::link::forms::{Parting, parting};
 use crate::live::Proven;
+use crate::plane_side::{EdgeSide, EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::splitting::{
-    EdgeSide, EntryFault, PlaneSide, SplitReduceError, Stand, bound_side, passed, width_of,
-};
+use crate::splitting::{SplitReduceError, Stand, passed, width_of};
 use crate::star::{Bound, Orbit, StarFace, StarFault};
 use crate::validate::decide_reported;
 
@@ -424,20 +424,10 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
         return false;
     };
     match *surface {
-        geom::Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            !matches!(
-                crate::face_normal::cone_point(
-                    geom::Line {
-                        origin: apex,
-                        dir: axis
-                    },
-                    at,
-                    band
-                ),
-                Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
-            )
-        }
+        geom::Surface::Cone(cone) => !matches!(
+            crate::face_normal::cone_point(&cone, at, band),
+            Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
+        ),
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
         | geom::Surface::Torus { .. } => true,
@@ -641,7 +631,6 @@ fn section_sine<T: geom_brep::ScalarLanes>(
 mod tests {
     use super::*;
     use crate::construction::{FaceSurface, MevSite};
-    use crate::star::StarFault;
     use geom_core::Tol;
 
     /// A needle cone's one face, of half-angle 0.01 about `+z` from the
@@ -655,10 +644,10 @@ mod tests {
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -863,24 +852,6 @@ mod tests {
         assert_eq!(both.divide(1.0), 10.0, "the least of the two sines");
     }
 
-    /// **A corner refusal keeps its kind through the split**: a star fault
-    /// the section reading raises reaches the split as its own walk names
-    /// it (the Boolean's half is
-    /// `boolean::reduce::tests::a_star_fault_in_the_section_reading_is_the_booleans_own`).
-    #[test]
-    fn a_star_fault_in_the_section_reading_is_the_splits_own() {
-        let (_, vertex, _, face) = near_axis_strut();
-        let band = Band::new(1e-6, 1e-5).unwrap();
-        let split = StarFault::NearAxis(face).split_refusal(vertex, band);
-        assert!(
-            matches!(
-                split,
-                SplitReduceError::VertexNearConeAxis { vertex: v, face: f, .. } if v == vertex && f == face
-            ),
-            "the split's: {split:?}"
-        );
-    }
-
     /// `surface`'s one face, holding one edge: the arc of the circle about
     /// `about`, along `axis` of its plane, from the point `(2, 0, 0)` over a
     /// half radian. The corner there is a whole turn. Whether the plane through
@@ -994,6 +965,78 @@ mod tests {
                 for n in [x + y, x + z, x - z, y + z] {
                     assert!(read(n).unwrap(), "{name}, across along {n:?}, {sign}");
                 }
+            }
+        }
+    }
+
+    /// **A corner of two edges on one side of the plane, one of them along it,
+    /// is entered where its face goes over the plane between them.** On a rod
+    /// of radius 2 about `z`, at `(2, 0, 0)`, one edge goes round it and bends
+    /// under the plane through that edge's tangent, and the other goes straight
+    /// down. The quarter turn between them stays under the plane and the three
+    /// quarters pass over it, by either normal of the plane. Red where the side
+    /// that a face goes to past an edge along the plane is taken the other way.
+    #[test]
+    fn a_corner_beside_an_edge_along_the_plane_is_entered_where_it_goes_over() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let at = Point3::new(2.0, 0.0, 0.0);
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(at, geom_brep::FaceSense::ALONG).unwrap();
+        let surface = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), z, x),
+            radius: geom::Radius::fixture(2.0, tol),
+        };
+        let sense = geom_brep::FaceSense::ALONG;
+        body.set_face_surface(seed.face, FaceSurface::New { surface, sense })
+            .unwrap();
+        let circle = geom::Curve3::circle(Point3::origin(), z, geom_core::Size::fixture(2.0), x);
+        let arc = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle.clone()),
+            0.0,
+            0.5,
+        )
+        .unwrap();
+        let lone = MevSite::Lone {
+            r#loop: seed.r#loop,
+        };
+        let round = body.mev(lone, circle.eval(0.5), arc, tol).unwrap();
+        let down = at - z;
+        let line = geom_brep::EdgeCurveSpec::line_between(at, down);
+        let beside = MevSite::Fan {
+            he1: round.he_plus,
+            he2: round.he_plus,
+        };
+        body.mev(beside, down, line, tol).unwrap();
+        let orbit = Orbit::of(&body, seed.vertex).unwrap();
+        assert_eq!(orbit.edges.len(), 2, "the two edges");
+        let tips = SlitTips::of(&body);
+        for sign in [1.0, -1.0] {
+            let n = (x + z).normalize() * sign;
+            let class = if sign > 0.0 {
+                PlaneSide::Below
+            } else {
+                PlaneSide::Above
+            };
+            for i in 0..2 {
+                let edge = |k: usize| {
+                    let along = orbit.edges[k % 2].dir.get().dot(z).abs() < 0.5;
+                    EdgeSide { class, along }
+                };
+                let edges = [edge(i), edge(i + 1)];
+                let corner = CornerAt {
+                    orbit: &orbit,
+                    i,
+                    edges,
+                };
+                let over = corner
+                    .passes_across::<VertexSectionRead>((&body, &tips), n, band)
+                    .unwrap();
+                // The face runs counterclockwise from the next edge to the
+                // corner's own, so from the round edge to the one down it is
+                // three quarters.
+                assert_eq!(over, edges[1].along, "corner {i}, {sign}");
             }
         }
     }

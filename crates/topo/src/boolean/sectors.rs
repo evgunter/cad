@@ -678,11 +678,15 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
     /// The stars of `pairs`' vertices, each an A vertex and a B vertex of
     /// `bodies`. A vertex whose walk refuses is kept as its refusal, which
     /// the first pair to read it hands on.
+    ///
+    /// # Errors
+    ///
+    /// [`super::pinch::Pinches::read_point`]'s, a kernel's fault.
     pub(super) fn of(
         bodies: [(&Body<T>, &SlitTips); 2],
         pairs: &[(VertexKey, VertexKey)],
         band: Band,
-    ) -> Self {
+    ) -> Result<Self, BooleanError> {
         let mut stars = BTreeMap::new();
         let mut pinches = super::pinch::Pinches::default();
         // The points: the vertices joined by pairs, in the pairs' order.
@@ -711,10 +715,10 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
                 })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
-            pinches.read_point(bodies, &walked, band);
+            pinches.read_point(bodies, &walked, band)?;
             stars.extend(walked);
         }
-        Self(stars, pinches)
+        Ok(Self(stars, pinches))
     }
 
     /// **A vertex–vertex pair's sectors**: each vertex's star refined
@@ -1292,7 +1296,7 @@ impl<T: Decide> PierceLever<T> {
     pub(super) fn of(surface: &geom::Surface<T>, p: Point3<T>) -> Self {
         let at_p = geom_brep::min_radius_of_curvature(surface, p);
         match surface {
-            geom::Surface::Cone { .. } => Self::ConeAt(at_p),
+            geom::Surface::Cone(_) => Self::ConeAt(at_p),
             _ => Self::Everywhere(at_p),
         }
     }
@@ -1941,10 +1945,9 @@ pub(super) struct PairRecord {
     /// germ read from the record's codes after reclassification is held
     /// to it (`insert::germ_dir`). `None` for any other record.
     pub ray: Option<bool>,
-    /// Where that ray lies inside an arc of a face whose two ends are at two
-    /// vertices of its operand ([`super::pinch`]): the operand, the face and
-    /// the two.
-    pub between: Option<(Operand, FaceKey, [VertexKey; 2])>,
+    /// Where that ray is at no one vertex of an operand whose face passes the
+    /// point at two ([`super::pinch`]): a crossing that survives so refuses.
+    pub unplaced: Option<super::pinch::Unplaced>,
 }
 
 impl PairRecord {
@@ -1964,7 +1967,7 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
             ray: None,
-            between: None,
+            unplaced: None,
         }
     }
 
@@ -4537,10 +4540,6 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
         sector,
     };
     let site = |k: usize| Some((bodies[k], vertices[k]));
-    let in_band = |why: super::pinch::ArcInBand, sa: &BoolSector<T>, sb: &BoolSector<T>| {
-        let k = why.operand.other().index();
-        why.refusal(vertices[k], [sa.he, sb.he][k])
-    };
     for (i, sa) in sectors[0].iter().enumerate() {
         for (j, sb) in sectors[1].iter().enumerate() {
             // Parallel normals at the shorter arm make the pair a
@@ -4572,9 +4571,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     let part = match by {
                         super::fan::Coincident::Glued(verdict) if overlap => {
                             let aligned = verdict.on(sa.face, sb.face).aligned();
-                            pinches
-                                .overlap(vertices, [sa, sb], aligned, band)
-                                .map_err(|why| in_band(why, sa, sb))?
+                            pinches.overlap(vertices, [sa, sb], aligned, band)?
                         }
                         _ => super::pinch::Overlap::AsRead,
                     };
@@ -4627,21 +4624,18 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             } else {
                 None
             };
-            let mut between = None;
+            let mut unplaced = None;
             if let Some(along) = ray {
                 use super::pinch::{Holds, falls};
                 let mut elsewhere = false;
                 for (operand, s, other) in [(Operand::A, sa, sb), (Operand::B, sb, sa)] {
                     let site = (operand, vertices[operand.index()]);
                     let n = other.tangent().vec();
-                    match pinches
-                        .crossing(site, s, n, falls(operand, along), band)
-                        .map_err(|why| in_band(why, sa, sb))?
-                    {
+                    match pinches.crossing(site, s, n, falls(operand, along), band)? {
                         Holds::Here => {}
                         Holds::Elsewhere => elsewhere = true,
-                        Holds::Between(vertices) => {
-                            between.get_or_insert((operand, s.face, vertices));
+                        Holds::Unplaced(why) => {
+                            unplaced.get_or_insert(why);
                         }
                     }
                 }
@@ -4657,7 +4651,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 intersect: true,
                 coincident: None,
                 ray,
-                between,
+                unplaced,
             });
         }
     }
@@ -6119,7 +6113,7 @@ mod tests {
             ),
             (
                 Cone,
-                geom::Surface::Cone { frame, slope },
+                geom::Surface::Cone(geom::Cone::at_apex(frame, slope)),
                 Point3::new(half.tan(), 0.0, 1.0),
                 slant,
             ),
@@ -6155,7 +6149,7 @@ mod tests {
 
     /// **The split and the boolean read one edge's side of a plane
     /// alike**, each through its own door on one star bound: the split's
-    /// [`crate::splitting::bound_side`] and the vertex-on-face pass's
+    /// [`crate::plane_side::bound_side`] and the vertex-on-face pass's
     /// [`pierce_side`]. The rim is the oblique wall's closed
     /// ellipse ([`crate::test_support_fixtures::oblique_rim_wall`]), its
     /// two departures along `±y` at the vertex `(1, 0, tan φ)`. Planes
@@ -6173,11 +6167,11 @@ mod tests {
             for lift in [0.0, 0.3, -0.3] {
                 let n = Vec3::new(a.cos(), lift, a.sin()).normalize();
                 for edge in star.bounds.iter().filter(|e| e.real()) {
-                    let split = crate::splitting::bound_side(
+                    let split = crate::plane_side::bound_side(
                         &body,
                         edge,
                         geom_brep::ReferenceNormal::of_split_plane(n),
-                        |_| Err::<crate::splitting::PlaneSide, ()>(()),
+                        |_| Err::<crate::PlaneSide, ()>(()),
                         b,
                     )
                     .unwrap()
@@ -6193,9 +6187,9 @@ mod tests {
                     )
                     .unwrap();
                     let want = match split {
-                        crate::splitting::PlaneSide::Below => SideCode::In,
-                        crate::splitting::PlaneSide::Above => SideCode::Out,
-                        crate::splitting::PlaneSide::On => SideCode::On,
+                        crate::PlaneSide::Below => SideCode::In,
+                        crate::PlaneSide::Above => SideCode::Out,
+                        crate::PlaneSide::On => SideCode::On,
                     };
                     assert_eq!(
                         boolean.0, want,
@@ -7641,10 +7635,10 @@ mod tests {
         body.set_face_surface(
             face,
             crate::construction::FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    slope: geom::ConeSlope::fixture_half_angle(0.5),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(apex, axis, edge.normalize()),
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -7675,14 +7669,14 @@ mod tests {
     fn a_cone_lever_is_the_bend_nearest_the_axis_within_reach() {
         let b = band();
         let alpha = 0.5_f64;
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());
         let chart = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
@@ -9162,6 +9156,7 @@ mod edge_on_carrier_rows {
         let read = |one: &dyn Fn(FaceKey, FaceKey) -> bool| {
             let pair = (corner(&lower), corner(&upper));
             PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band())
+                .unwrap()
                 .sectors([&lower, &upper], pair, one, |_, _, _| None, band())
                 .unwrap()
         };
@@ -9237,7 +9232,7 @@ mod edge_on_carrier_rows {
         let tips = SlitTips::of_pairs([]);
         let read = |glued: Option<(FaceKey, FaceKey)>| {
             let pair = (corner(&lower), corner(&upper));
-            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band());
+            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band()).unwrap();
             let beside = |whose, own, partner| {
                 (whose == Operand::A && Some((own, partner)) == glued)
                     .then(|| (rim_at(0.0), Sign::Positive))
