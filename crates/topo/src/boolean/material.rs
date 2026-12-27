@@ -1207,7 +1207,7 @@ impl<T: geom_core::Real> Through<T> {
             crate::FinishedBody::records(&body),
             |records| P::census_at_rest(&body, records, tol),
             &|solid| solids.get(&solid).copied(),
-            geom_core::Band::linear(tol)?,
+            Band::linear(tol)?,
         );
         for row in read.records.rows() {
             let [x, y] = row
@@ -1898,7 +1898,6 @@ mod tests {
 
     use std::collections::BTreeMap;
 
-    use geom_core::Band;
     use geom_core::{Point3, Tol};
     use slotmap::Key;
 

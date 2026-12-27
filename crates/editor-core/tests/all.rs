@@ -89,6 +89,8 @@ mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
 mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
+#[path = "a_cut_by_an_assembly_names_each_box_where_it_cut.rs"]
+mod a_cut_by_an_assembly_names_each_box_where_it_cut;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
 #[path = "a_document_sweeps_along_a_screw.rs"]
