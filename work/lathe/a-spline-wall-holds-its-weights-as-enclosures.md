@@ -2,10 +2,12 @@
 id: a-spline-wall-holds-its-weights-as-enclosures
 kind: unit
 title: A spline wall holds weights that are intervals, so a loft with an arc in it builds over a parameter box
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: H
+closed: 2026-12-27
+pr: 11808
 parent: an-enclosure-carrier-holds-point-weights-and-knots
 ---
 
@@ -49,11 +51,11 @@ Main's walls, the door open for weights, on `86366678bd` and never pushed. Secon
 - **A chart cell's size** (`spline_trim.rs`) counts both ends of a coordinate. It read none off an interval, so a point beside a wall over a box was never placed.
 - The rows that pinned `CarrierWeightNotAPoint` ask what they name again, and the refusal is deleted.
 
-## Still refused after it
+## Still refused after it, each on a row of its own
 
-A lune's tip where its pose rounds: `work/embedsmooth/a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds.md`. A section of a spline wall that needs the march, which runs at `f64` alone, whatever the weights.
-
-More than v-degree + 1 sections at v-degree 2 or above: an averaged knot is a rounding wide, and knots stay points. A straight loft refuses there too.
+- **A lune's tip** where its pose rounds: `work/embedsmooth/a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds.md`.
+- **A section of a spline wall that needs the march**, which runs at `f64` alone, whatever the weights: `work/boxfinish/a-plane-does-not-march-against-a-curved-spline-wall-over-a-box.md`.
+- **More than v-degree + 1 sections at v-degree 2 or above**, spaced by their measured chords: an averaged knot is a rounding wide, and knots stay points. A straight loft refuses there too: `work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`.
 
 ## Done when
 

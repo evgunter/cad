@@ -53,3 +53,12 @@ The other two are rational curves with weights that move with the variable, whic
   ±6.25e-5: the vertex holds a searched parameter, and the row the same height in closed form.
 
 **What PR 11731 gives:** the wall's edge above and below a level cut certifies on its column. It gives nothing of the section.
+
+## 2026-12-27: a carrier holds a weight that is an interval (LATHE, PR 11808)
+
+So the rational row that a level cut or a flush face reads, above, has a carrier over a box now. Its knots are
+still points. Two rows pin this refusal over a wall with an arc in it, and go red when it lifts
+(`crates/sweep/tests/a_wall_over_wide_weights_is_read.rs`):
+`a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it`, and
+`a_block_within_the_control_points_reach_is_left_to_the_march`, a block beside the wall that the wall's hull
+reaches and the wall does not.
