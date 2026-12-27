@@ -3321,9 +3321,9 @@ failure-output = "immediate-final"
 # A rounded 45° corner extruded and driven over its radius' box (hosted):
 #   14.9 s   editor-core::all a_corner_rounded_to_a_tolerance_certifies_over_its_box::a_round_a_millimetre_either_way_certifies_whole
 # The same beside walls no longer than its radius (this box, opt-level 1, alone):
-#   @@.@ s   editor-core::all a_corner_rounded_to_a_tolerance_certifies_over_its_box::a_round_beside_walls_half_its_radius_long_certifies_whole
-#   @@.@ s   editor-core::all a_corner_rounded_to_a_tolerance_certifies_over_its_box::a_round_beside_walls_just_short_of_its_radius_certifies_whole
-#   @@.@ s   editor-core::all a_corner_rounded_to_a_tolerance_certifies_over_its_box::a_round_beside_walls_as_long_as_its_radius_certifies_whole
+#   28.6 s   editor-core::all a_corner_rounded_to_a_tolerance_certifies_over_its_box::a_round_beside_walls_half_its_radius_long_certifies_whole
+#   28.6 s   editor-core::all a_corner_rounded_to_a_tolerance_certifies_over_its_box::a_round_beside_walls_just_short_of_its_radius_certifies_whole
+#   28.8 s   editor-core::all a_corner_rounded_to_a_tolerance_certifies_over_its_box::a_round_beside_walls_as_long_as_its_radius_certifies_whole
 # The same corner square and typed as a tangent arc, evaluated and driven (this
 # box, opt-level 1, alone):
 #    0.77 s  editor-core::all a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box::a_tangent_arc_a_millimetre_either_way_certifies_whole
