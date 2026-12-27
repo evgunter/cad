@@ -280,7 +280,9 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
         .flat_map(|read| axis_profiles(doc, read).map(|profile| (read.seat, profile)))
         .map(|(seat, profile)| {
             let Some(stands) = beneath(profile) else {
-                unreachable!("what turns a section stands on it, so the results hold it")
+                unreachable!(
+                    "a node with an axis is evaluated after its section, so the results hold it"
+                )
             };
             (seat, profile, stands)
         })
@@ -292,16 +294,15 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
 }
 
 /// **The sections under a read of the axis a revolve or a screw turns
-/// about** (its port 1), which
-/// the axis is read off ([`super::pose`]'s `output`): the one it turns,
-/// and the one its line is of where that is another on the same frame.
-/// None for any other read.
+/// about** ([`crate::Node::axis_port`]), which the axis is read off
+/// ([`super::pose`]'s `output`): the one it turns, and the one its line is
+/// of where that is another on the same frame. None for any other read.
 fn axis_profiles<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     read: &SeenRead<'_, T>,
 ) -> impl Iterator<Item = RecipeNodeId> {
     let (turned, drawing) = match doc.node(read.at) {
-        Some(node) if read.port == 1 && node.axis_section().is_some() => (
+        Some(node) if node.axis_port() == Some(read.port) => (
             node.axis_section()
                 .and_then(|(seat, section)| crate::eval::read_at(doc, seat, *section).ok()),
             doc.axis_line(node)
@@ -384,7 +385,7 @@ fn whole<T: topo::AtRestPolicy + Decide>(stands: Stand<'_, T>) -> Stand<'_, T> {
 /// its op reads its operands through. Built by [`seen_reads`] alone.
 pub(crate) struct Reads<'v, T: topo::AtRestPolicy + Decide> {
     list: Vec<SeenRead<'v, T>>,
-    /// **The profile under each read of a revolve's axis**, by the
+    /// **The section under each read of a revolve's or a screw's axis**, by the
     /// read's seat: the axis is the lift of a line through its profile's
     /// plane, read off the profile, and the revolve's keys hash its
     /// profile's, so the reader's keys, which hash the revolve's, fix it.

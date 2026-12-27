@@ -386,7 +386,7 @@ fn place_of(
 #[must_use]
 pub fn body_of(doc: &ProfileDoc, node: RecipeNodeId) -> crate::Operand {
     match doc.node(node) {
-        Some(at) if at.axis_section().is_some() => crate::Operand::output(node, 0),
+        Some(at) if at.axis_port().is_some() => crate::Operand::output(node, 0),
         _ => crate::Operand::Node(node),
     }
 }
