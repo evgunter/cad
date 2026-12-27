@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-26
 priority: P1
 cost: C
-branch: oneround/shared-run-members
+branch: boxfinish/a-bound-is-read-at-its-number
 closed: 2026-12-27
 ---
 
