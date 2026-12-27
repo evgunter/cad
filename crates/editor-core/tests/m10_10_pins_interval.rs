@@ -69,6 +69,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
     let off = SymRules::without_the_algebra();
     assert!(
         !off.trig_of_atan
+            && !off.trig_of_asin
             && !off.early_ab
             && !off.sqrt_square
             && !off.pythagoras
@@ -108,6 +109,9 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
     // argument and the product rewrite over it, form-level algebra in
     // the early walk like rule D.
     //
+    // **`trig_of_asin` is the thirteenth**: rule D's folds of an arcsine
+    // and of a direction's angle, a conjunction with `trig_of_atan`.
+    //
     // **Both sets are written out WHOLE, field by field**, with no
     // rest pattern: a dial added to `SymRules` is then a compile error
     // here until this row says which side it is on, and a dial left
@@ -122,6 +126,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             early: true,
             early_ab: false,
             trig_of_atan: false,
+            trig_of_asin: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -144,6 +149,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             early: true,
             early_ab: true,
             trig_of_atan: true,
+            trig_of_asin: true,
             angle_sum: true,
             manifest_sign: true,
             canonical_root: true,
@@ -154,7 +160,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             registered: true,
             read_door: true,
         },
-        "`shipped` is `without_the_algebra` with the twelve algebra dials on, and nothing else"
+        "`shipped` is `without_the_algebra` with the thirteen algebra dials on, and nothing else"
     );
 }
 
