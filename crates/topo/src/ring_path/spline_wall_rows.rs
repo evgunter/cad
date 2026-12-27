@@ -484,7 +484,9 @@ const RIM_PATCH: ((f64, f64), f64) = ((-0.5, 0.9), 0.6);
 /// so its carriers stand up to nine tenths of ε off, to either side. Between
 /// points in the patch and out of it, on the rim among them, no path that
 /// decides disagrees with the patch, and wherever both ends stand off the
-/// rim one does decide.
+/// rim one does decide. An edge farther off, at the band's edge or between its
+/// two thresholds, leaves a path that meets it open: none reads as if the edge
+/// were not there.
 ///
 /// Over a box of every offset at once a path says what it says at each of
 /// them, or is open.
@@ -508,6 +510,12 @@ fn a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall() {
     let shares = [-0.9, -0.3, 0.0, 0.3, 0.9];
     let patches = shares.map(|share| rim_patch(share * eps));
     let patch_boxed = rim_patch(Interval::from_bounds(-0.9 * eps, 0.9 * eps));
+    // Edges no certificate puts on the wall: at the band's edge, and between
+    // its two thresholds.
+    let off = [1.0, 0.5 * (1.0 + band.escalate() / eps), 3.0]
+        .into_iter()
+        .flat_map(|share| [share, -share]);
+    let patches_off: Vec<_> = off.map(|share| rim_patch(share * eps)).collect();
     let (mut said, mut said_boxed) = (0, 0);
     for (i, a) in points.iter().enumerate() {
         for b in &points[i + 1..] {
@@ -527,6 +535,11 @@ fn a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall() {
                         assert_eq!(odd, a.1 != b.1, "{:?} → {:?}", a.0, b.0);
                         *decided = true;
                         said += 1;
+                    }
+                }
+                for arcs in &patches_off {
+                    if let Ok(Some(odd)) = path.parity(arcs, None, band) {
+                        assert_eq!(odd, a.1 != b.1, "{:?} → {:?}, off the wall", a.0, b.0);
                     }
                 }
                 let Some(path) = paths_boxed
