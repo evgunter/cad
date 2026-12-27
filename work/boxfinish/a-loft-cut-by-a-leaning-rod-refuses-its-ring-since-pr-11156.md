@@ -71,7 +71,8 @@ both, for an undecided coincidence.
   ε = 1e-6 nothing was lost there.
 
 `SURVEY_SEED`, `SURVEY_FAMILY=pair-sweep`, `SURVEY_ONLY` and `SURVEY_N` (60 for
-seed 1, 40 for seed 2) name one to `survey_round_trips` on that branch.
+seed 1, 40 for seed 2) name one to `survey_round_trips`, a test
+that commit 12cff1c1a54 of that branch holds.
 
 ## One went the other way
 
