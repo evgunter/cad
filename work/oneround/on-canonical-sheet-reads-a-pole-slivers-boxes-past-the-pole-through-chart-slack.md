@@ -36,3 +36,26 @@ principle (`crates/geom-core/README.md`, "Float rounding") it is owed a
 re-posing. Not measured: what quantity the decision needs posed, and
 whether the seven rows' slivers are decided by any reading without a
 charge.
+
+## 2026-12-24: every reader of `chart_slack` at a pole, an apex or a meridian
+
+The geom-core README ("What an enclosure lets a reader claim") lists this
+row as *Not yet*. In `crates/topo/src/injective.rs` the same count of
+roundings is read:
+
+- by `on_canonical_sheet`, on a sphere at a pole's latitude and on a
+  spindle's sheet at an apex's: a box past it is read as short of it;
+- by `pole_band`: a box that stops short of a pole within it is read as at
+  the pole, and the band between the poles ends at that box. Its readers
+  are `sphere_pole_slivers`, the sphere chain's `places_off` and
+  `one_sphere_meets_on_shared`;
+- by `meridian_of`: a row whose boxes lie within it of one another is read
+  as one meridian;
+- by the clusters of `one_sphere_meets_on_shared`: copies of a shared
+  meridian within it of each other merge.
+
+What `one_sphere_meets_on_shared` concedes is also decided within the band
+in metres (PRs 10055 and 10135). `sphere_pole_slivers` and `places_off` are
+not: by their docs each answers for what lies past the band itself, the
+first by naming it a sliver, the second by placing nothing in it. No false
+claim is known to follow from any of these, so the row stays P2.
