@@ -299,9 +299,8 @@ fn way_apart<T: geom::StoresFoot>(
     // Within `m` zeros of one point and within `n` of it, neither is past the other by
     // more than `m + n`.
     let over = match (a.own_within(on_a), b.own_within(on_b)) {
-        (OwnEnd::Within(m), OwnEnd::Within(n)) => {
-            over.max(band.zero_width().at::<T>() * T::from_f64(-(f64::from(m) + f64::from(n))))
-        }
+        (OwnEnd::Within(m), OwnEnd::Within(n)) => over
+            .max(T::zero() - band.zero_width().at::<T>() * T::integer(i64::from(m) + i64::from(n))),
         _ => over,
     };
     (d, over)
@@ -318,7 +317,7 @@ fn held_still<T: geom::StoresFoot>(d: Vec3<T>) -> Vec3<T> {
     let [Some(x), Some(y), Some(z)] = [d.x, d.y, d.z].map(|x| x.middle()) else {
         return d;
     };
-    let long = (x * x + y * y + z * z).sqrt();
+    let long = x.hypot(y).hypot(z);
     let at = |x: f64| T::from_place(x / long);
     Vec3::new(at(x), at(y), at(z))
 }
