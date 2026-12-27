@@ -2011,6 +2011,8 @@ mod shell_rounded_box;
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
 mod two_curved_rims_tangent_at_a_vertex_alone;
+#[path = "two_faces_on_carriers_that_touch_glue_only_where_they_meet.rs"]
+mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 
