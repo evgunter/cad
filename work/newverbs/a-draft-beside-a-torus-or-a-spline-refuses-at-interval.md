@@ -19,9 +19,10 @@ form, so the section is traced (`section_marches`,
 
 **At `f64` a torus is not always decided.** The review of PR 11527 drafted a
 wall across a torus in 22 sound poses, and 5 refused as
-`DraftError::InterferenceUncertified`: a turned plane meets a torus in no
-one closed conic, so the pairs beside it are asked of the clearance engine
-(`stood_apart`, `crates/topo/src/draft.rs`).
+`DraftError::InterferenceUncertified`: the wall and the torus's face, which
+meet along the new rim, are asked of the clearance engine
+(`faces_stand_apart`, `crates/topo/src/draft.rs`), and it runs out of
+pieces.
 
 It is P3 since a document drafts at `f64`, where most poses are served.
 Done when `Interval` traces the two, and `f64` decides those poses.

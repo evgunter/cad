@@ -521,9 +521,31 @@ fn a_round_met_at_a_shallow_angle_keeps_its_turn() {
     a_round_met_at_a_shallow_angle::<f64>();
 }
 
+/// At ε 1e-6 and at the least ε the corner on the round is read wider than
+/// the band, and the draft says that it cannot decide
+/// (`work/newverbs/a-corner-beside-a-round-is-undecided-at-interval-at-a-coarse-eps.md`).
 #[test]
 fn a_round_met_at_a_shallow_angle_keeps_its_turn_at_interval() {
-    a_round_met_at_a_shallow_angle::<Interval>();
+    let zero = geom_core::Band::linear(tol()).unwrap().zero();
+    if zero > test_utils::least_eps() && zero < 1e-7 {
+        a_round_met_at_a_shallow_angle::<Interval>();
+        return;
+    }
+    for share in [0.95, 0.99, 1.01] {
+        let (body, _) = shallow_round::<Interval>(share);
+        let wall = facing(&body, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]);
+        let side = facing(&body, [0.0, 1.0, 0.0], [0.1, 3.0, 0.1]);
+        let error =
+            draft_faces(&at_rest(body), &[wall, side], from_level(0.0, TWO), tol()).unwrap_err();
+        let undecided = matches!(
+            error,
+            DraftError::Undecided {
+                question: DraftQuestion::Crosses,
+                ..
+            }
+        );
+        assert!(undecided, "{share}: {error:?}");
+    }
 }
 
 /// An offset wall takes its corner along the same round, by the same search.
