@@ -686,10 +686,49 @@ fn smooth(tol: Tol) {
     }
 }
 
+/// A twisted square prism (four spline walls of straight sections) less a
+/// brick at the scalar `T`: every stored row's text, hashed.
+fn twisted<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy>(name: &str, tol: Tol) {
+    use std::hash::{Hash, Hasher};
+    use topo::FinishedBody as _;
+    let f = |x: f64| T::from_f64(x);
+    let sq = |r: f64, t: f64| vec![bulge_loop((0..4).map(|k| { let a = t + PI / 4.0 + FRAC_PI_2 * k as f64; (Point2::new(f(r * a.cos()), f(r * a.sin())), T::zero()) }).collect())];
+    let places = [profile::SketchPlane::xy(), profile::SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one()))];
+    let l = match sweep::test_support::loft_body_construction::<T>(&[sq(1.4, 0.0), sq(1.1, 0.3)], &places, &LoftMatch::InOrder, 1, tol) { Ok(l) => l, Err(e) => return println!("TWISTED {name} noloft {:.160}", format!("{e:?}")) };
+    let a = sweep::test_support::at_rest(&l.body, tol);
+    for (what, x, y, z) in [("in the wall", (0.5, 3.0), (-0.21, 0.17), (0.31, 0.77)), ("across the rim", (0.5, 3.0), (-0.21, 0.17), (0.6, 1.5)), ("over a strut", (0.2, 3.0), (0.2, 3.0), (0.3, 0.7))] {
+        let t = sweep::test_support::at_rest(&brick::<T>(x, y, z, tol), tol);
+        println!("TWISTED {name} {what}: {}", match topo::boolean::subtract(&a, &t, tol) {
+            Ok(topo::boolean::BooleanResult::Body(b)) => { let b = b.body.into_body(); let mut h = std::hash::DefaultHasher::new(); let mut n = 0; for (he, _) in b.half_edges() { if let Some(r) = b.pcurve(he) { format!("{he:?} {:?} {:?}", r.pcurve(), b.joint(he)).hash(&mut h); n += 1 } } format!("builds f {} rows {n} {:016x}", b.faces().count(), h.finish()) }
+            Ok(_) => "empty".into(), Err(e) => format!("ERR {:.200}", format!("{e:?}")) });
+    }
+}
+/// A cut body cut again, twice, and joined to its own piece.
+fn again(tol: Tol) {
+    for seed in 0..12u64 {
+        let mut d = Draw(seed + 77);
+        let l = Loft { sides: (0..3).map(|_| vec![circle(d.of(0.8, 1.3), (0.0, 0.0), 0.0, 2)]).collect(), zs: vec![0.0, 1.0, 2.0], deg: 2, text: String::new() };
+        let a = l.build(tol).unwrap().body;
+        let mut body = a;
+        for step in 0..3 {
+            let (z, h) = (d.of(0.0, 1.9), d.of(0.1, 0.4));
+            let (t, w) = (d.of(-0.6, 0.6), d.of(0.1, 0.5));
+            let x = if d.pick(2) == 0 { (d.of(0.2, 0.7), 3.0) } else { (-3.0, -d.of(0.2, 0.7)) };
+            let tool = finished("tool", brick::<f64>(x, (t - w, t + w), (z, z + h), tol), tol);
+            match topo::subtract(&body, &tool, tol) {
+                Ok(r) => { let o = r.body().unwrap().body.clone(); println!("AGAIN {seed} {step}: {:?}", volume(&o, tol)); rows(1000 + seed, &format!("U{step}"), &o, tol); body = o }
+                Err(e) => println!("AGAIN {seed} {step}: ERR {:.200}", format!("{e:?}")),
+            }
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (from, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
     let tol = Tol::witness();
+    if a[0] == "again" { return again(tol) }
+    if a[0] == "twisted" { twisted::<f64>("f64", tol); twisted::<geom_core::Interval>("Interval", tol); twisted::<geom_core::dual::Dual64>("Dual64", tol); return }
     if a[0] == "smooth" { return smooth(tol) }
     if a[0] == "corners" { return corners(tol) }
     if a[0] == "hidden_any" { return hidden_any(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
