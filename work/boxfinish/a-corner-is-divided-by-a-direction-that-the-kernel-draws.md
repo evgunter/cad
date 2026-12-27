@@ -66,6 +66,9 @@ traced.
 - Two wide upright prisms, three pairs over nine widths, as a comparison of
   records; the first is
   [this red row](main-red-an-edge-face-search-over-a-wide-box-reads-an-edge-enter-where-its-nominal-does-not.md).
+- A square block with one corner toleranced, under a tilted cut
+  (`a-tilted-cut-of-a-square-block-with-a-toleranced-corner-certifies-over-no-range`):
+  ten of sixty cuts are refused, and the block's outline and the plane say which.
 - Documents that a changed place loses, so that no cure may:
   `a_block_flush_on_one_whose_side_moves_certifies`,
   `a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it`,

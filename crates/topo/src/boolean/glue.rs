@@ -556,7 +556,8 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// Whether two carriers' kinds are the witness lane's line pairs
-/// ([`geom_brep::CurveKind::Ruling`]).
+/// ([`geom_brep::CurveKind::Ruling`]): a pair with an elliptic cylinder is
+/// glued nothing here, and refused at its operand gate.
 fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
     geom_brep::curve_kinds(kinds.0, kinds.1).contains(&geom_brep::CurveKind::Ruling)
 }
