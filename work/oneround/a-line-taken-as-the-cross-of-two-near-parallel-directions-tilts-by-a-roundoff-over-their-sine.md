@@ -4,7 +4,7 @@ kind: issue
 title: A line taken as the cross of two directions tilts by a roundoff over their sine, in readers other than the two-line gap
 status: open
 opened: 2026-12-27
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -14,18 +14,33 @@ length is tilted by a roundoff over their sine. Two lines' gap along it is
 `two-crossing-cylinders-gap-rounds-over-their-axes-sine`, now read by
 `UnitVec3::cross`. A search of `crates/*/src` for a cross that is normalised,
 or divided by its length, within the same function (2026-12-27) found these
-readers besides. Each takes a different quantity, so none was converted. No
-wrong answer is known at any of them.
+readers besides. Each takes a different quantity, so none was converted.
 
-| Site | What is crossed | What it decides or places |
-|---|---|---|
-| `boolean/vtxfac.rs`, two rims' caps | two caps' normals, decided apart first (`NodeCapsParallel`) | `NodeCapLine`: the sign of their line against the node's normal, over the arm |
-| `boolean/insert.rs`, `moved_ray` | two sector planes' normals, for two pairs | `MovedRay`: whether the two pairs' lines point one way |
-| `intersect.rs`, `plane_plane_section` | two planes' normals, decided apart first | places the section line, and the point on it by a determinant over the sine |
-| `curve_pair/polish.rs`, `Along::two_sided` | two curves' derivatives, not of unit length, at a near pair | the pair's height and slack, for `PolishRead::Placed` and the walk's bound |
-| `curve_pair/pose.rs`, `line_line` | two lines' unit directions | places a crossing: `the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged` |
-| `pair_section/ruling.rs`, `axis_distance` | a cone's ruling and a cylinder's axis | the distance between the two lines, over a cell. It charges its rounding: `site-rounding-charges-owed-a-re-posing` |
-| `sweep` `blend/build.rs`, the corner's score | two supports' normals | which edge's chart a corner takes |
+| Site | What is crossed | What it decides or places | Can it take a side wrongly past the band? |
+|---|---|---|---|
+| `boolean/vtxfac.rs`, two rims' caps | two caps' normals, decided apart first (`NodeCapsParallel`) | `NodeCapLine`: the sign of their line against the node's normal, over the arm | **Yes, by the arithmetic below** (P1) |
+| `intersect.rs`, `plane_plane_section` | two planes' normals, decided apart first | places the section line. Its caller is the offset door (`offset_derive.rs`), which restates an edge on it | **Its line leaves both planes past the band, by the arithmetic below** (P1). Whether a later reading refuses that edge was not traced |
+| `boolean/insert.rs`, `moved_ray` | two sector planes' normals, for two pairs | `MovedRay`: whether the two pairs' lines point one way | Not where the planes are apart past the band: the cosine is near ±1 there and the tilt under 0.1. That the planes are decided apart before it was not traced (P3) |
+| `curve_pair/polish.rs`, `Along::two_sided` | two curves' derivatives, not of unit length, at a near pair | the pair's height and slack, for the window's floor and `PolishRead::Placed` | No: the tilt acts on the pair's own gap alone, so the height is off by that gap's roundoff over the sine (P3) |
+| `curve_pair/pose.rs`, `line_line` | two lines' unit directions | places a crossing that is read again: `the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged` | Its own row (P3) |
+| `pair_section/ruling.rs`, `axis_distance` | a cone's ruling and a cylinder's axis | the distance between the two lines, over a cell | No: it charges its rounding, so it costs refusals. `site-rounding-charges-owed-a-re-posing` (P3) |
+| `sweep` `blend/build.rs`, the corner's score | two supports' normals | which edge's chart a corner takes | No side: it picks one of three charts (P3) |
+
+**The two that can.** Unit normals `12ε/arm` apart, just past the parallel band,
+against exact arithmetic, 1,500 draws a line. The cap line is read against a
+normal within the band of square to it.
+
+| ε | arm | cap line's margin off by, at most | opposite side past the band | the line leaves its plane over the arm by |
+|---|---|---|---|---|
+| 1e-6 | 100 m | 0.05ε | 0 | 0.05ε |
+| 1e-6 | 1800 m | 16ε | 0 | 16ε |
+| 1e-9 | 1 m | 5.6ε | 0 | 6ε |
+| 1e-9 | 100 m | 5e4 ε | 745 | 4e4 ε |
+| least | 1 m | 3e6 ε | 763 | 3e6 ε |
+
+That is the reading alone. No body was found that reaches either site there, and
+none was looked for. Both take unit normals, so `UnitVec3::cross` serves them as
+it stands.
 
 Not listed: a cross of directions that stand square or are read only for the
 cross's length (a tilt, whose rounding is a roundoff and no quotient), and test

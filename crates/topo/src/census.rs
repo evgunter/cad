@@ -17558,9 +17558,13 @@ impl<T: Real> RayPass<T> {
     }
 
     /// **The advance before which the ray lies farther than `width` from the
-    /// span's line.** Whatever the ray meets within `width` of that line it
-    /// meets from here on, though [`along`](Self::along) and the place where
-    /// it meets that each move by the rounding over the sine.
+    /// span's line**: a point of the ray at `t` stands `(along − t)·sine` off
+    /// it, so `t` before this is that distance past `width`, and the quotient
+    /// moves the answer by a roundoff of the coordinates across the ray, which
+    /// a band's zero is some 32 times (`geom_core::tolerance::admissible`). A
+    /// crossing of a face of the span's edge past `width` from the line lies
+    /// across the edge as it lies along the ray, where nearer than its own
+    /// rounding the two can disagree.
     pub(crate) fn within(&self, width: T) -> T {
         self.along - width / self.sine
     }

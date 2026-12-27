@@ -404,8 +404,9 @@ fn least_band() -> Band {
 }
 
 /// **A ray along an edge is not counted before the end that it is in band
-/// of**: through an edge's line at 5 to 5000 ε to it, 1 to 10 ε short of the
-/// end that it runs toward, across the ray. The crossings of the edge's faces
+/// of**: through an edge's line at 5 to 5000 ε to it, 1 to 20 ε short of the
+/// end that it runs toward, across the ray: in band of that end, or inside it,
+/// where the edge is met and stands for its faces' crossings. The crossings of the edge's faces
 /// and the place where the ray passes the edge each move along the ray by a
 /// rounding over that angle, which can put a face's crossing first.
 ///
@@ -440,7 +441,7 @@ fn a_ray_along_an_edge_counts_no_face_before_the_end_it_is_in_band_of() {
         let lean = rng.log_uniform(5.0, 5000.0) * eps;
         let ray = (along + across * lean).normalize();
         // The end stands `short` off the ray's line.
-        let short = rng.range(1.0, 10.0) * eps;
+        let short = rng.range(1.0, 20.0) * eps;
         let at = vector(to) - along * (short / lean);
         let start = at - ray * rng.log_uniform(1e-2, 1e2);
         let q = [start.x, start.y, start.z];
