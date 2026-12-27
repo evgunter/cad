@@ -17,12 +17,12 @@ from a pose.
 - `rv_parted`: the notch cut into `v` or into `u`, on three cylinders, three tori,
   three spheres and three cones, down to 1e-6 from a pole or an apex. One corner
   read apart: 0 of 816 EMPTY at each of 0, 1.2e-16, 1e-12, ε and 3.99ε; 504 at
-  4.01ε, where the rule lets go. The same at ε = 1.37e-12. Two planted faults, any
+  4.01ε, where the rule lets go. At ε = 1.37e-12 also 0 up to 3.99ε, and 524 at 4.01ε. Two planted faults, any
   length and a length in the chart alone, are both caught.
 
 ## 2. The length in metres
 
-`rv_metre`: about 490,000 stretches on the same twelve surfaces, two seeds, two
+`rv_metre`: 460,317 stretches on the same twelve surfaces, two seeds, two
 values of ε: from 1e-10.5 to a whole turn long, the way across from nothing to a
 turn, with lines on the pole and the apex and near them. Each is compared with
 the least, over nine lines across, of the greatest distance between 13 places on
