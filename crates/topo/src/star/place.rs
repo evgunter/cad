@@ -852,16 +852,22 @@ mod tests {
             let (doubt, _) = geom_core::sym::with_session(budget, || {
                 let by = ParamSymbol::new(test_utils::symbol_id("turn"));
                 let by = Sym::param_over(by, Interval::from_bounds(-half, half), -half, half);
-                let (sin, cos) = (Boxed::from_f64(0.545) + by).sin_cos();
-                let none = Boxed::from_f64(0.0);
+                let k = Boxed::from_f64;
+                let (sin, cos) = (k(0.545) + by).sin_cos();
+                let at = |x: f64, y: f64| {
+                    let (x, y) = (k(x), k(y));
+                    Vec3::new(x * cos - y * sin, x * sin + y * cos, k(0.0))
+                };
+                // An edge's direction, and the normal of the face along it.
+                let along = (at(0.273, 0.65) - at(0.273, 0.389)).normalize();
+                let across = (at(1.226, 0.389) - at(0.273, 0.389)).normalize();
                 let around = Around {
                     planes: vec![beside(
-                        Vec3::new(cos, sin, none),
-                        geom_core::test_support::fixture_lever(Boxed::from_f64(1.0)),
+                        across,
+                        geom_core::test_support::fixture_lever(k(1.0)),
                     )],
                     ..Around::default()
                 };
-                let along = Vec3::new(none - sin, cos, none);
                 around.doubts(along, None, Boxed::from_f64(1.0), band())
             });
             assert!(!doubt, "turned within {half:e}");
