@@ -481,6 +481,51 @@ fn pulled<T: Lane>(p: P) -> UnitVec3<T> {
     }
 }
 
+/// Whether the wall that the line goes into at `end` is still gone into `far`
+/// aside: `into` is the way into the material. It is followed out from `end`,
+/// since the material behind it can be as thin there as it likes.
+fn wall_goes_on<T: Lane>(
+    part: &Part<T>,
+    (end, into): (P, P),
+    (aside, far): (P, f64),
+    gap: f64,
+) -> bool {
+    const STEPS: u32 = 64;
+    let (mut height, mut climb) = (0.0, 0.0);
+    for k in 1..=STEPS {
+        let foot = plus(end, aside, far * f64::from(k) / f64::from(STEPS));
+        let solid = |height: f64| (part.holds)(plus(foot, into, height));
+        // Where it would be if it went on straight, and from there the way
+        // that the wall is, each step a hundredth of how far it has come.
+        let guess = height + climb;
+        let inside = solid(guess);
+        let (way, most) = if inside {
+            (-1.0, gap / 2.0)
+        } else {
+            (1.0, 2.0 * gap)
+        };
+        let (mut near, mut off) = (guess, 1e-9 * gap);
+        while solid(guess + way * off) == inside {
+            near = guess + way * off;
+            off *= 1.01;
+            if off > most {
+                return false;
+            }
+        }
+        let mut beyond = guess + way * off;
+        for _ in 0..40 {
+            let half = 0.5 * (near + beyond);
+            if solid(half) == inside {
+                near = half;
+            } else {
+                beyond = half;
+            }
+        }
+        (height, climb) = (near, near - height);
+    }
+    true
+}
+
 /// The witness is what it says, by the material alone.
 fn holds_up<T: Lane>(name: &str, part: &Part<T>, p: P, found: &Undercut<T>) {
     let (from, to) = (at(found.from), at(found.to));
@@ -516,18 +561,16 @@ fn holds_up<T: Lane>(name: &str, part: &Part<T>, p: P, found: &Undercut<T>) {
     for k in 0..12 {
         let turn = f64::from(k) * core::f64::consts::TAU / 12.0;
         let aside = plus(plus([0.0; 3], u, turn.cos()), v, turn.sin());
-        // Followed out from the middle for the air, and out from either end
-        // for the material, which can be as thin there as it likes: each
-        // step is a hundredth of how far it has come.
         let middle = plus(plus(from, p, gap / 2.0), aside, reach * 0.99);
         let open = (-20..=20).any(|k| !(part.holds)(plus(middle, p, gap * f64::from(k) / 41.0)));
         let solid = |way: f64| {
-            let end = plus(middle, p, way * gap / 2.0);
-            (0..1800).any(|k| {
-                let off = 2.0 * gap * 0.99_f64.powi(k);
-                (part.holds)(plus(end, p, way * off))
-                    || off < gap / 2.0 && (part.holds)(plus(end, p, -way * off))
-            })
+            let end = plus(plus(from, p, gap / 2.0), p, way * gap / 2.0);
+            wall_goes_on(
+                part,
+                (end, plus([0.0; 3], p, way)),
+                (aside, reach * 0.99),
+                gap,
+            )
         };
         assert!(
             open && solid(-1.0) && solid(1.0),
@@ -844,8 +887,8 @@ fn nearly_upright<T: Lane>() {
 
     let askew = |by: f64| [by * eps(), 0.0, 1.0];
     // A shelf that starts so far in over the block below it, along a line and
-    // round an axis: a strip `d` wide is `(2/π)·d` of what may pass, and a
-    // ring `2d`.
+    // round an axis far off: either way what is `d` wide is `(2/π)·d` of what
+    // may pass.
     let shelf = |over: f64| {
         let over = over * eps();
         let left = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (-0.3, -1.0)];
@@ -864,8 +907,12 @@ fn nearly_upright<T: Lane>() {
         let name = format!("a shelf {over} of ε over its block");
         row(&name, &shelf(over), Y, true, says);
     }
-    for (over, says) in [(0.45, Says::Proven), (0.55, Says::Open)] {
+    for (over, says) in [(0.45, Says::Proven), (1.2, Says::Proven), (1.7, Says::Open)] {
         let name = format!("a collar {over} of ε over its rod");
+        if over == 1.2 && !T::turns_are_sharp() {
+            never_refuted(&name, &collar(over), Y);
+            continue;
+        }
         row(&name, &collar(over), Y, true, says);
     }
 
@@ -1211,6 +1258,24 @@ fn rings<T: Lane>() {
         let name = format!("a disc with a round rim, off its axis by {by} of ε");
         row(&name, &part, [by * eps(), 1.0, 0.0], true, Says::Proven);
     }
+
+    // A wall that swells past both its ends comes over a hole that is wider
+    // than either: the edges of its shadow are where it turns over.
+    let barrel = vec![
+        (0.0, -0.3, 0.0),
+        (0.7, -0.3, 0.8),
+        (0.5, 0.3, 0.0),
+        (0.0, 0.3, 0.0),
+    ];
+    let under = vec![
+        (0.78, -1.2, 0.0),
+        (1.3, -1.2, 0.0),
+        (1.3, -0.9, 0.0),
+        (0.78, -0.9, 0.0),
+    ];
+    let made = |outline| round_part::<T>(outline, None).expect("it turns");
+    let part = beside(made(&barrel), made(&under));
+    as_drawn("a barrel over a hole", &part, Y, false, Says::Refuted);
 
     tube_halves::<T>();
     let two = |major: f64| beside(ring::<T>(1.0, 0.3, 0.0), ring::<T>(major, 0.2, 0.8));
@@ -1672,6 +1737,16 @@ fn hollow_steps<T: Lane>() {
         (-0.6, 0.6 - r, 0.0),
         (-0.6, -0.6 + r, q),
     ];
+    // A bay of half a disc, and the middle of a side marked.
+    let bay = vec![
+        (-0.5, -0.5, 0.0),
+        (0.0, -0.5, 0.0),
+        (0.5, -0.5, 0.0),
+        (0.5, 0.5, 0.0),
+        (0.2, 0.5, -1.0),
+        (-0.2, 0.5, 0.0),
+        (-0.5, 0.5, 0.0),
+    ];
     let mut comb = vec![(0.8, -0.5), (0.8, -0.2)];
     for k in (0..8).rev() {
         let x = 0.2 * f64::from(k) - 0.8;
@@ -1693,7 +1768,7 @@ fn hollow_steps<T: Lane>() {
     let spiral: Vec<(f64, f64)> = arm(0.3).chain(arm(0.12).rev()).collect();
     for (name, outline, turns) in [
         ("an L", l.clone(), T::TURNS),
-        ("a rounded L", round_l, T::TURNS),
+        ("a rounded L", round_l.clone(), T::TURNS),
         (
             "a T",
             sharp(&[
@@ -1740,20 +1815,7 @@ fn hollow_steps<T: Lane>() {
             ]),
             1,
         ),
-        // A bay of half a disc, and the middle of a side marked.
-        (
-            "a square with a bay",
-            vec![
-                (-0.5, -0.5, 0.0),
-                (0.0, -0.5, 0.0),
-                (0.5, -0.5, 0.0),
-                (0.5, 0.5, 0.0),
-                (0.2, 0.5, -1.0),
-                (-0.2, 0.5, 0.0),
-                (-0.5, 0.5, 0.0),
-            ],
-            1,
-        ),
+        ("a square with a bay", bay.clone(), 1),
         ("a comb", sharp(&comb), 1),
         ("a spiral", sharp(&spiral), 1),
     ] {
@@ -1767,10 +1829,11 @@ fn hollow_steps<T: Lane>() {
     // A post over the hole of its shape, off it to one side: it goes over
     // two sides of the hole, by as much.
     let post = |outline: &Bulged| whole::<T>(bar::<T>(outline, (0.7, 1.0)));
-    let holed = || {
+    let hole = |outline: &Bulged| {
         let plate = block::<T>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.3)]);
-        whole::<T>(less::<T>(plate, bar::<T>(&l, (-0.5, 0.7))))
+        whole::<T>(less::<T>(plate, bar::<T>(outline, (-0.5, 0.7))))
     };
+    let holed = || hole(&l);
     for (by, says) in [
         (0.1, Says::Proven),
         (0.3, Says::Proven),
@@ -1786,6 +1849,21 @@ fn hollow_steps<T: Lane>() {
             continue;
         }
         as_drawn(&name, &part, Z, true, says);
+    }
+    // Round corners and bays are read as near as sharp ones.
+    for (name, outline) in [("a rounded L", &round_l), ("a square with a bay", &bay)] {
+        for (by, says) in [(0.01, Says::Proven), (0.3, Says::Proven), (1.5, Says::Open)] {
+            let aside =
+                |&(x, y, b): &(f64, f64, f64)| (x + 0.8 * by * eps(), y + 0.6 * by * eps(), b);
+            let to: Bulged = outline.iter().map(aside).collect();
+            let name = format!("{name} over its hole, off it by {by} of ε");
+            let part = beside(hole(outline), post(&to));
+            if T::turns_are_sharp() {
+                as_drawn(&name, &part, Z, true, says);
+            } else {
+                never_refuted(&name, &part, Z);
+            }
+        }
     }
     // Turned half round, it stands on the plate.
     let half: Bulged = l.iter().map(|&(x, y, b)| (-x, -y, b)).collect();

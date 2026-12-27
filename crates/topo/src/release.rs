@@ -94,8 +94,7 @@
 //! bounds together cover it:
 //! `πρ² ≤ Σ 2ρ·dₛ + Σ 2πρ·dᵣ + Σ 2πρ·w`, over the pairs parted by a strip,
 //! those parted by a ring or a rim, and the faces near upright, a torus
-//! twice. A pair parted by its sides has a term of the first kind for each
-//! straight side and one of the second for each arc. So
+//! twice. What a pair parted by its sides adds is below ("By its sides"). So
 //! `ρ ≤ (2/π)·Σ dₛ + 2·Σ dᵣ + 2·Σ w`, and every doubled line is within that
 //! of one that is not. The body releases where it is within ε. A line that
 //! touches an edge or runs in a face is beside lines that do neither, and
@@ -130,11 +129,11 @@
 //! planes alone: the edge of a round face's shadow may be where it turns
 //! over, which is no edge of the face ([`Scene::sides`]).
 //!
-//! About each side `b` of `B` stands a **box**: of a straight one the
-//! rectangle from `s` outside its line to `D_b` inside it, run on past both
-//! ends, and of an arc the same piece of a ring. `s` is a small length, one
-//! for all, and `D_b ≥ s`. Let `R` be all the boxes together. The edge of
-//! `B` is inside `R`, clear of its edge.
+//! About each side `b` of `B` that is not out of `A` and well clear of its
+//! edge stands a **box**: of a straight one the rectangle from `s` outside its
+//! line to `D_b` inside it, run on past both ends, and of an arc the same piece
+//! of a ring. `s` is a small length, one for all, and `D_b ≥ s`. Let `R` be all
+//! the boxes together. Each of those sides is inside `R`, clear of its edge.
 //!
 //! 1. Every stretch of `A`'s edge is out of `B` or in a box, so none of it
 //!    is in `B∖R`. Each connected part of `B∖R` is then in `A` or out of
@@ -142,21 +141,31 @@
 //! 2. Every stretch of the four sides of every box is out of `B`, or in the
 //!    inside of another box, or clear of `A`'s edge with a point of its own
 //!    out of `A`.
-//! 3. The edge of a part of `B∖R` is made of the boxes' sides, and of none
-//!    of `B`'s edge, which is inside `R`. A point of it is not outside `B`,
-//!    and not in the inside of a box, or the part would reach into `R`. So
-//!    it is out of `A` and clear of `A`'s edge, by 2, and the part has
-//!    points out of `A`. By 1 all of it is.
+//! 3. The edge of a part of `B∖R` is made of the boxes' sides and of the
+//!    sides of `B` that have no box, for the others are inside `R`. A point of
+//!    it on a side with no box is out of `A` and clear of `A`'s edge. One on a
+//!    box's side is not outside `B`, and not in the inside of a box, or the
+//!    part would reach into `R`. So by 2 it is out of `A` and clear of `A`'s
+//!    edge too, and the part has points out of `A`. By 1 all of it is.
 //!
-//! **So what is in both `A` and `B` is in `R`.** In a disc of radius `ρ` a
-//! straight box is in a strip, and covers no more than `2ρ·(D_b + s)`: the
-//! strip is counted whole, so running a box on past its ends costs nothing.
-//! The arcs about one centre through a round box are each the edge of a
-//! convex set within the disc, so it covers no more than `2πρ·(D_b + s)`.
-//! Hence where a disc is in both
+//! **So what is in both `A` and `B` is in `R`.** Take a disc in both, of a
+//! radius `ρ ≤ ε`. A straight box is in a strip, and covers no more of it than
+//! `2ρ·(D_b + s)`: the strip is counted whole, so running a box on past its
+//! ends costs nothing. An arc about the centre of a round box, of a radius
+//! `r ≥ ρ`, meets the disc in one arc whose chord is no longer than `2ρ`, so
+//! in no more than `2r·asin(ρ/r)`, which is `2ρ` and next to nothing more. An
+//! arc of a smaller radius meets it in the edge of a convex set at most, so
+//! in no more than `2πρ`. With `w_b` for the greatest of these over `πρ`, by
+//! `ε` for `ρ`, the disc has no more in the box than `πρ·w_b·(D_b + s)`.
 //!
-//! `πρ² ≤ Σ 2ρ·(D_b + s) + Σ 2πρ·(D_b + s)`, over the straight sides and
-//! over the arcs, and `ρ ≤ (2/π)·Σ (D_b + s) + 2·Σ (D_b + s)`.
+//! **A disc meets few of them.** Any two boxes that it meets are within `2ρ`
+//! of one another. So all those are among the boxes near any one of them, and
+//!
+//! `ρ ≤ max_k Σ w_b·(D_b + s)`, over the boxes `b` that are near the box `k`,
+//! and an arc's pieces once.
+//!
+//! That is of a disc with `ρ ≤ ε`, and that is enough: a wider one that is
+//! doubled has such a one in it, wider than any bound that is within `ε`.
 //!
 //! **Several pairs add up.** A doubled line is in both shadows of one of the
 //! pairs, so it is in that pair's strip, ring, rim or boxes, and a disc of
@@ -176,8 +185,11 @@
 //! wrong. A circle that leans is in the ring between its least and its
 //! greatest distance from its middle, which is as much deeper.
 //!
-//! *Not yet:* a side is charged whole however little of it is come into, so
-//! a step off by much of ε on many sides is left undecided.
+//! *Not yet:* a side is charged whole however little of it is come into, and
+//! so are those within some ε of it. So a step that is off by more than about
+//! half of ε at a corner is left undecided, and so is one round sides that
+//! are themselves no longer than a few ε. No box is deeper than ε, though a
+//! step off by up to twice that along one side holds no disc of ε.
 //!
 //! # A torus about the pull
 //!
@@ -325,10 +337,10 @@ const CROSSINGS_EACH: usize = 8;
 // work-bound: construction — where a line is sought, and how finely an arc is read: each is its own proof
 const PIECES: u32 = 4;
 
-/// How many pieces an arc is cut into where it is a side of a shadow: a
-/// quarter turn or less each.
-// work-bound: unspendable — it always runs in full: a whole turn in five is under a quarter each, and the bound counts an arc once
-const BENDS: u32 = 5;
+/// The middle of a circle: half way between two points half a turn apart.
+fn middle_of<T: geom_core::SpanLocate>(circle: &Curve3<T>, t: T) -> Point3<T> {
+    circle.eval(t).mid(circle.eval(t + T::pi()))
+}
 
 /// The search for the shadows that may overlap a face's.
 const SHADOWS: SearchSite = SearchSite::new(
@@ -924,7 +936,7 @@ struct Scene<'a, T: Real> {
     outlines: Vec<OnceCell<Outline<T>>>,
     ranges: Vec<OnceCell<Option<Ranges<T>>>>,
     /// The edge of each plane face's shadow.
-    sides: Vec<OnceCell<Option<shadow::Outline<T>>>>,
+    sides: Vec<OnceCell<Option<shadow::Region<T>>>>,
     /// Each plane face's boundary.
     boundaries: Vec<OnceCell<Option<Cover<T>>>>,
     /// The boxes of the chords of each face's edges, and their tree.
@@ -1126,11 +1138,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     Curve3::Line(_) => 1,
                     _ => PIECES,
                 };
-                let centre = match carrier {
-                    // Half way between two points half a turn apart.
-                    Curve3::Circle(_) => Some(carrier.eval(t0).mid(carrier.eval(t0 + T::pi()))),
-                    _ => None,
-                };
+                let centre = matches!(carrier, Curve3::Circle(_)).then(|| middle_of(carrier, t0));
                 outline.middles.extend(centre);
                 let arc = |centre: Point3<T>, k: u32| {
                     let [a, b] = [k, k + 1].map(|k| T::station(t0, t1, k, pieces));
@@ -1189,7 +1197,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// docs, "By its sides"). `None` where the face is no plane, whose
     /// shadow's edge can be where it turns over, or an edge is no line and
     /// no circle.
-    fn sides(&self, i: usize) -> Option<&shadow::Outline<T>> {
+    fn sides(&self, i: usize) -> Option<&shadow::Region<T>> {
         let read = || {
             let at = &self.faces[i];
             let Some(Shape::Flat { normal, .. }) = &at.shape else {
@@ -1211,7 +1219,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                 }
                 loops.push(sides);
             }
-            Some(shadow::Outline::new(loops))
+            Some(shadow::Region::new(loops))
         };
         self.sides[i].get_or_init(read).as_ref()
     }
@@ -1225,7 +1233,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         let ((t0, t1), carrier) = (curve.params(), curve.carrier());
         let centre = match carrier {
             Curve3::Line(_) => None,
-            Curve3::Circle(_) => Some(carrier.eval(t0).mid(carrier.eval(t0 + T::pi()))),
+            Curve3::Circle(_) => Some(middle_of(carrier, t0)),
             _ => return None,
         };
         let Some(centre) = centre else {
@@ -1247,14 +1255,14 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         let span = carrier.cover_over(ParamWindow::new(t0, t1)).ok()?;
         let radii = span.distance_range(&through);
         let out = |k: u32| {
-            let at = carrier.eval(T::station(t0, t1, k, BENDS));
+            let at = carrier.eval(T::station(t0, t1, k, PIECES));
             Square::of(self.pull.get(), at - centre).map(|way| flat(way.along()))
         };
         // Which way its parameter goes about the pull.
         let (a, b) = (out(0)?, out(1)?);
         let turn = a.x * b.y - a.y * b.x;
         let left = turn.structure_positive() || (-turn).structure_positive().then_some(false)?;
-        let mut pieces = (0..BENDS)
+        let mut pieces = (0..PIECES)
             .map(|k| {
                 let mut out = [out(k)?, out(k + 1)?];
                 if !left {
@@ -1272,30 +1280,11 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         })
     }
 
-    /// [`shadow::covered`] of the two, by the sides of either.
+    /// [`shadow::Pair::reach`] of the two.
     fn reach_by_sides(&self, i: usize, j: usize, enough: T) -> Option<T> {
         let (a, b) = (self.sides(i)?, self.sides(j)?);
         let cap = self.band.zero_width().at::<T>();
-        let mut best = None::<T>;
-        for (a, b) in [(a, b), (b, a)] {
-            // Of the pair's share the boxes of two outlines along one line
-            // take half, and at the widest 3/8 of ε, so that a step on both
-            // sides of a part is within it.
-            let least = enough / (b.weight() * T::from_f64(4.0));
-            let most = cap * T::from_f64(3.0 / 16.0) / b.weight();
-            let wider = [1, 16, 256].map(|more| least * T::integer(more));
-            let wider = (wider.into_iter())
-                .filter(|&out| (most - out).structure_positive())
-                .chain([most]);
-            let read = |out| shadow::covered(a, b, (cap, out));
-            if let Some(reach) = wider.into_iter().find_map(read) {
-                best = Some(best.map_or(reach, |best| best.min(reach)));
-            }
-            if best.is_some_and(|best| (enough - best).structure_positive()) {
-                break;
-            }
-        }
-        best
+        shadow::Pair::new(a, b, cap)?.reach(enough)
     }
 
     /// `None` where the face has no cover.
