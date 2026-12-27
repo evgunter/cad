@@ -6863,8 +6863,9 @@ mod tests {
     #[test]
     fn two_walls_do_not_cross_at_an_edge_whose_corners_stand_off_them() {
         use geom_core::{Point3, Vec3};
-        let eps = Tol::witness().eps();
         let band = Band::linear(Tol::witness()).unwrap();
+        // A body holds its corners on their planes to the band's own zero.
+        let eps = band.zero();
         let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
         let ekey = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
         for bend in [40.0 * eps, 0.05, 0.1, 0.2, 0.4] {
