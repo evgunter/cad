@@ -36,9 +36,17 @@ fn pad() -> f64 {
 /// one's name, and whether it is final.
 type Left = (Option<bool>, Vec<(String, Sign)>, Vec<(String, bool)>);
 
-/// The pair with the pin's radius `pin`: what it answers and what it leaves.
+/// A pin's wall: its radius, and the turn it covers.
+type Pin = (f64, (f64, f64));
+
+/// The half wall of radius `radius` that faces away from the bore's.
+fn half(radius: f64) -> Pin {
+    (radius, (0.0, PI))
+}
+
+/// The pair with the wall `pin`: what it answers and what it leaves.
 fn read<T: Decide + crate::props::AtRestPolicy + geom_brep::ScalarLanes>(
-    pin: f64,
+    (pin, turn): Pin,
     [aside, up]: [T; 2],
 ) -> Left {
     let tol = Tol::witness();
@@ -46,13 +54,7 @@ fn read<T: Decide + crate::props::AtRestPolicy + geom_brep::ScalarLanes>(
     let below = CylFrame::canonical(BORE);
     let bore_wall = cyl_wall_sheet(&mut bore, below, (PI, 2.0 * PI), (0.0, LONG), tol);
     let mut moved = Body::<T>::new();
-    let pin_wall = cyl_wall_sheet(
-        &mut moved,
-        CylFrame::canonical(pin),
-        (0.0, PI),
-        (0.0, LONG),
-        tol,
-    );
+    let pin_wall = cyl_wall_sheet(&mut moved, CylFrame::canonical(pin), turn, (0.0, LONG), tol);
     let by = RigidMotion::translation(Vec3::new(T::zero(), aside, up)).unwrap();
     let moved = crate::transform::transform_rigid(&moved, &by).unwrap();
     let bracket = Bracket::open();
@@ -68,7 +70,7 @@ fn read<T: Decide + crate::props::AtRestPolicy + geom_brep::ScalarLanes>(
 }
 
 /// [`read`] over a box on how far the pin's half stands aside and up.
-fn over(pin: f64, aside: (f64, f64), up: (f64, f64)) -> Left {
+fn over(pin: Pin, aside: (f64, f64), up: (f64, f64)) -> Left {
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
@@ -94,7 +96,7 @@ fn apart(sign: Sign) -> Vec<(String, Sign)> {
 /// direction and the axes' offset undecided, and refuses for good.
 #[test]
 fn a_pair_that_its_depth_clears_leaves_no_direction_open() {
-    let pin = BORE - 5e-4;
+    let pin = half(BORE - 5e-4);
     let one = (Some(true), apart(Sign::Positive), Vec::new());
     let in_band = 2.0 * pad() + 5.0 * band().zero();
     for aside in [1e-4, -1e-4, in_band, 0.0, 5.0 * band().zero()] {
@@ -111,8 +113,8 @@ fn a_pair_that_its_depth_clears_leaves_no_direction_open() {
 #[test]
 fn a_pair_that_nothing_parts_leaves_one_answer() {
     let one = (Some(false), apart(Sign::Negative), Vec::new());
-    assert_eq!(read(BORE, [0.0, 0.0]), one);
-    assert_eq!(over(BORE, (-1e-3, -1e-4), (0.0, 0.0)), one);
+    assert_eq!(read(half(BORE), [0.0, 0.0]), one);
+    assert_eq!(over(half(BORE), (-1e-3, -1e-4), (0.0, 0.0)), one);
 }
 
 /// **What a pair not shown apart rests on is final only where every test is.**
@@ -131,10 +133,30 @@ fn a_final_offset_beside_a_wide_gap_asks_for_a_smaller_box() {
             vec![(apart(Sign::Zero).remove(0).0, last)],
         )
     };
-    assert_eq!(over(BORE, (aside, aside), (0.0, 0.0)), left(true), "level");
+    assert_eq!(
+        over(half(BORE), (aside, aside), (0.0, 0.0)),
+        left(true),
+        "level"
+    );
     let top = LONG + 2.0 * pad();
-    let lifted = over(BORE, (aside, aside), (top - 1e-3, top + 1e-3));
+    let lifted = over(half(BORE), (aside, aside), (top - 1e-3, top + 1e-3));
     assert_eq!(lifted, left(false), "over the bore's top");
-    let clear = over(BORE, (aside, aside), (top + 1e-4, top + 1e-3));
+    let clear = over(half(BORE), (aside, aside), (top + 1e-4, top + 1e-3));
     assert_eq!(clear, (Some(true), apart(Sign::Positive), Vec::new()));
+}
+
+/// **A pair that one aimed direction clears leaves no other aim open.** The
+/// pin's wall is as wide as the bore and covers a little less than the half
+/// turn, so its sides stand 39 mm over the bore's half: along the normal of
+/// its arcs' chord the two part. Its axis moves a tenth of a millimetre either
+/// way of the bore's, so the box does not say whether the axes propose a
+/// direction. Red where the directions are asked for in the attempt that reads along them.
+#[test]
+fn a_pair_that_one_aim_clears_leaves_no_other_aim_open() {
+    let pin = (BORE, (0.05 * PI, 0.95 * PI));
+    let one = (Some(true), apart(Sign::Positive), Vec::new());
+    for aside in [-1e-4, 0.0, 1e-4] {
+        assert_eq!(read(pin, [aside, 0.0]), one, "aside by {aside:e}");
+    }
+    assert_eq!(over(pin, (-1e-4, 1e-4), (0.0, 0.0)), one);
 }
