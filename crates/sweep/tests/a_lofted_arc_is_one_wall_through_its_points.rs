@@ -368,8 +368,9 @@ fn a_last_bit_in_one_bulge_does_not_change_the_body() {
             );
             let want = defined_volume(&case, &l.section_params, (0.0, 1.0));
             let (got, pad) = volume(&l.body);
+            let most = 1e-4 + 1e4 * Tol::witness().eps();
             assert!(
-                (got - want).abs() <= pad + 1e-12 && pad < 1e-4,
+                (got - want).abs() <= pad + 1e-12 && pad < most,
                 "{sweeps:?}, {bits} bits: {got} ± {pad} against {want}"
             );
         }

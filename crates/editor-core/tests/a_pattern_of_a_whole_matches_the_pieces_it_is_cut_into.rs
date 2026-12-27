@@ -15,19 +15,19 @@ use editor_core::{
 };
 use geom_core::Tol;
 
-/// Four half discs at v-degree 2, their bulges a rounding apart, so that no
-/// one row holds them all exactly at a low degree and the half turn's wall
-/// is cut at the joint between its two sub-arcs. With `split`, a strut also
-/// ends that fraction along every arc.
+/// Four half discs at v-degree 3, their bulges a five-hundredth apart, so that
+/// no one row holds them all at a low degree and the half turn's wall is cut
+/// at the joint between its two sub-arcs, in a crease of one sense all the way
+/// up. With `split`, a strut also ends that fraction along every arc.
 fn half_discs(split: Option<f64>) -> (ProfileDoc, RecipeNodeId) {
     let mut doc = ProfileDoc::empty_derived("cut-half-discs", Tol::witness());
     let mut profiles = Vec::new();
-    for (r, k) in [(1.0, 0.0), (0.9, 1.0), (1.1, 2.0), (0.8, 3.0)] {
+    for bulge in [1.0, 0.998, 0.996, 0.994] {
         let half_disc = LoopProgram::Chain(vec![
-            ProgramStep::Start(len2([r, 0.0])),
+            ProgramStep::Start(len2([1.0, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([-r, 0.0])),
-                b: scl(1.0 + k * 1e-14),
+                target: ProgramTarget::Point(len2([-1.0, 0.0])),
+                b: scl(bulge),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
@@ -90,7 +90,7 @@ fn half_discs(split: Option<f64>) -> (ProfileDoc, RecipeNodeId) {
                 })
                 .collect(),
             matching,
-            v_degree: Formula::count(2),
+            v_degree: Formula::count(3),
         },
     )
 }

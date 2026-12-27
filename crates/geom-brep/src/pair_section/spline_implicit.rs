@@ -945,6 +945,13 @@ fn section_read(
         sweep::Sweep::Declined(sweep::Declined::InBand(_, why)) => {
             return Err(SectionError::undecided_on(why));
         }
+        // The reading whole halves the chart until each cell is off the plane
+        // by its box, which a wall bulged just clear of it spends the search's
+        // cells on. Its height is one function, and a few dozen cells say it.
+        sweep::Sweep::Declined(_) if stands_clear(&pose, band) => {
+            drop(reading);
+            return Ok(pose.section(Components::Counted(Vec::new())));
+        }
         sweep::Sweep::Declined(declined) => {
             let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))
                 .inspect_err(|_| declined.rests())?;
@@ -980,6 +987,23 @@ fn section_read(
     drop(reading);
     pose.pass = Some(pass);
     Ok(loop_free(pose, reach, &decided, &witnesses))
+}
+
+/// Whether the pose's wall is certified clear of its plane all over, past the
+/// band ([`crate::wall_touch::stands_clear`]).
+fn stands_clear(pose: &SplineImplicitPose<f64>, band: Band) -> bool {
+    use geom_core::scalar_map::Reads;
+    let read = || {
+        let frame = pose.partner.frame().filter(|_| pose.is_plane())?;
+        Some((
+            pose.net().read_brackets_whole()?,
+            frame.origin().read_brackets_whole()?,
+            frame.axis().read_brackets_whole()?,
+        ))
+    };
+    read().is_some_and(|(wall, origin, axis)| {
+        crate::wall_touch::stands_clear(&wall, origin, axis, band)
+    })
 }
 
 /// **A crossing section read whole with its decided points handed in**

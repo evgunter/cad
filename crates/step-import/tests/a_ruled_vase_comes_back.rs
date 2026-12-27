@@ -121,12 +121,16 @@ fn a_ruled_vase_whose_ring_turns_comes_back() {
 
 /// **The sides turn the other way, and on more rings than one**: the vase
 /// upside down, where each side runs from concave to convex, and one whose
-/// rings turn below and above a square.
+/// rings turn below and above a square. A side of the hexagon comes back as
+/// the ring's wall's own row, straight and unevenly weighted, and is cut where
+/// a rim turns.
 #[test]
 fn a_vase_whose_rings_turn_the_other_way_or_twice_comes_back() {
     let ring = || circle(6, 1.0, START);
     let down = comes_back("upside down", vec![square(), hexagon(1.0), ring()]);
     assert!(down > 0, "its sides turn");
+    let nearer = comes_back("a nearer ring", vec![square(), hexagon(0.95), ring()]);
+    assert!(nearer > 0, "its sides turn");
     let twice = comes_back(
         "two rings",
         vec![ring(), hexagon(1.0), square(), hexagon(1.0), ring()],

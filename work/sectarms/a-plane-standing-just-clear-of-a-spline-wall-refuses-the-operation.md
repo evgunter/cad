@@ -2,8 +2,9 @@
 id: a-plane-standing-just-clear-of-a-spline-wall-refuses-the-operation
 kind: issue
 title: A plane that stands a few to a thousand ε clear of a bulged spline wall refuses every operation, though the wall is certified off it
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-27
 priority: P2
 cost: E
 ---
@@ -38,3 +39,14 @@ is answered as `ops::Evidence` answers the pairs the point-touch door glued.
 The height that `geom_brep::wall_touch` halves the chart on gives that bound,
 in 0.2 ms at every d tried: the certificate finds the lowest point and then
 returns nothing for a wall that is clear.
+
+## Closed
+
+By PR 10996. Where the sweep of the section stops short, and before the wall
+is read whole, `geom_brep::wall_touch::stands_clear` walks the wall's height
+over the plane and answers an empty section where all of it is past twice the
+band's far edge, on one side. So a slab that stands 30, 1000 or 1e6 ε clear
+builds, apart, at each of the three ε (the poses named above, where a clear
+one that refuses is now red). At 0.3 ε it is the touch, and at 1.1 and 3 ε it
+refuses, as it should. Between one and two of the band's far edges (10 to 20 ε)
+a clear wall is still left to the search.

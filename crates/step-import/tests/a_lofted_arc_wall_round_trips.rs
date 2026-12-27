@@ -1,7 +1,6 @@
 //! **A loft whose arcs are one wall each comes back through STEP as it was
 //! written**: its rims on a wall above degree 2, which the importer carries
-//! on the wall's own rows, and a one-arc circle's wall, whose seam the file
-//! writes as the wall's own column run back.
+//! on the wall's own rows, and a one-arc circle's, which the loft halves.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
@@ -69,9 +68,9 @@ fn a_wall_of_three_angles_comes_back() {
     round_trips("three angles", &sections, (6, 12));
 }
 
-/// A circle of one arc: one wall closed in `u`, its strut the wrap edge.
+/// A circle of one arc: a wall for each half turn, and the two seams.
 #[test]
-fn a_closed_wall_comes_back() {
+fn a_one_arc_circle_comes_back() {
     let sections: Vec<Section> = [1.0, 1.3, 0.9]
         .iter()
         .map(|&r| {
@@ -83,5 +82,5 @@ fn a_closed_wall_comes_back() {
             vec![RawLoop::new([(Point2::new(r, 0.0), Segment::Arc(arc))])]
         })
         .collect();
-    round_trips("a closed wall", &sections, (3, 3));
+    round_trips("a one-arc circle", &sections, (4, 6));
 }

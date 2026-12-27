@@ -25,6 +25,7 @@ The second is a typed limit with a row of its own
 (`a-brick-near-the-band-off-a-cut-loft-has-an-edge-not-shown-to-be-one-arc`).
 **The first is a body that was built and then failed its check**, which says to
 the user that the kernel is at fault. No wrong body comes out.
+At ε 1e-6 and 1.37e-12 both are `Escalated`, as on main.
 
 The wall's joint is closed by the chart's stretch where the step lies
 (`JointStep::decide`, `crates/topo/src/pcurves/decision.rs`). A half turn has

@@ -84,6 +84,70 @@ fn is_a_run<T: StoresFoot>(met: &Met<T>, label: &str) {
     );
 }
 
+/// **Two pieces of one straight row meet at their joint and nowhere else.**
+/// The row is a hexagon's side as a ruled loft's wall holds it: a cubic whose
+/// weights are uneven and whose control points lie on one line to a rounding.
+/// Its curvature is that rounding, which stops the walk at the two pieces
+/// whole, and they have one tangent, so no polish moves off their middles. Red
+/// where such a stop is read as it stands: `Window`, a floor of none against a
+/// gap of half a metre. So do two rows that go on in one line, each its own,
+/// and set apart along that line they do not meet.
+#[test]
+fn two_pieces_of_a_straight_uneven_row_meet_at_their_joint() {
+    let w = 0.910_683_602_522_959_2;
+    let row = |points: [[f64; 2]; 4]| {
+        let points = points.map(|[x, y]| at::<f64>([x, y, 1.0])).to_vec();
+        spline(3, points, &[1.0, w, w, 1.0])
+    };
+    let first = row([
+        [-0.258_819_045_102_521_24, 0.965_925_826_289_068_2],
+        [-0.517_638_090_205_041_9, 0.5_f64.sqrt()],
+        [-0.707_106_781_186_547_7, 0.517_638_090_205_040_8],
+        [-0.965_925_826_289_068_5, 0.258_819_045_102_519_74],
+    ]);
+    let second = row([
+        [0.917_629_534_974_614_9, -0.245_878_092_847_394_42],
+        [0.827_631_906_758_399_4, 0.089_997_628_216_215_6],
+        [0.761_749_070_343_435_3, 0.335_875_721_063_610_24],
+        [0.671_751_442_127_219_8, 0.671_751_442_127_220_4],
+    ]);
+    let joined = |a: &Span<'_, f64>, b: &Span<'_, f64>, label: &str| {
+        let met = meet(a, b, band()).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let [m] = met.points[..] else {
+            panic!("{label}: one meeting, {met:?}")
+        };
+        assert_eq!(
+            (m.on_a, m.on_b),
+            (Hit::End(SpanEnd::Stop), Hit::End(SpanEnd::Start)),
+            "{label}: at the joint"
+        );
+    };
+    for (row, cuts) in [
+        (&first, [0.137_910_056_963_940_5, 0.5, 0.8]),
+        (
+            &second,
+            [0.073_070_954_055_888_62, 0.5, 0.926_929_045_944_111_4],
+        ),
+    ] {
+        for cut in cuts {
+            let pieces = (Span::new(row, (0.0, cut)), Span::new(row, (cut, 1.0)));
+            joined(&pieces.0, &pieces.1, &format!("cut at {cut}"));
+        }
+        let ends = (Span::new(row, (0.0, 0.3)), Span::new(row, (0.4, 1.0)));
+        let met = meet(&ends.0, &ends.1, band());
+        assert!(
+            met.as_ref().is_ok_and(|met| met.points.is_empty()),
+            "apart along the line: {met:?}"
+        );
+    }
+    let on = |from: f64| {
+        let t = 3f64.sqrt() / 2.0;
+        row([0.0, 0.4, 0.6, 1.0].map(|s| [t * (from + s), 0.5 * (from + s)]))
+    };
+    let (one, next) = (on(-0.7), on(0.3));
+    joined(&whole(&one), &whole(&next), "two rows in one line");
+}
+
 /// **Two copies of one rail share a run**, at `f64` and with the rail's
 /// foot boxed `± 0.01` m. The box decides it by the net's differences,
 /// each identically zero in the parameter; no reading of the values

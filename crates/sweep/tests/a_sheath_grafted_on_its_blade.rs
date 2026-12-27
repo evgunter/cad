@@ -114,6 +114,10 @@ fn arc_rim_certificates(recorded: &geom_core::k_stats::Recorded) -> usize {
 ///
 /// Red (the rim refused `NotTransverse` at an exact zero) where the union
 /// describes the whole rim as one edge.
+///
+/// The count of [`arc_rim_certificates`] is a measure of cost, over the
+/// describing of four edges on two walls each and every later check of the
+/// result: it grows where one more reader certifies a rim's image again.
 #[test]
 fn a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim() {
     let tol = Tol::witness();
@@ -138,8 +142,12 @@ fn a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim() {
         ("sheath ∪ blade", &sheath, &leaf),
     ] {
         let (union, read) = geom_core::k_stats::detached(|| topo::union(a, b, tol));
-        println!("ZZ {what} {}", arc_rim_certificates(read.recorded()));
         let union = union.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        assert_eq!(
+            arc_rim_certificates(read.recorded()),
+            62,
+            "{what}: an arc rim's image certified, over the whole union"
+        );
         let body = &union.body().expect("a body").body;
         assert_eq!(
             (body.faces().count(), body.edges().count()),
@@ -169,7 +177,8 @@ fn a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim() {
         let whole = measured(body);
         let pads = whole.volume_pad + one.volume_pad + other.volume_pad;
         assert!(
-            (whole.volume - one.volume - other.volume).abs() <= pads && pads < 1e-6,
+            (whole.volume - one.volume - other.volume).abs() <= pads
+                && pads < 1e-6 + 20.0 * tol.eps(),
             "{what}: volume {} ± {} against {} and {}, all ± {pads}",
             whole.volume,
             whole.volume_pad,

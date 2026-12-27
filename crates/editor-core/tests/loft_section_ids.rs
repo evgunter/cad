@@ -654,7 +654,7 @@ fn a_lofted_half_turn_is_named_whole_whatever_its_arc() {
 }
 
 /// **A half turn that is still cut names its pieces after the whole.** Four
-/// half discs at v-degree 2, their bulges a rounding apart, so that the
+/// half discs at v-degree 2, their bulges a hundredth apart, so that the
 /// exact wall would pass the limit of degree and the loft keeps the wall it
 /// cuts at the joint between the arc's two pieces: two `SubArc` walls and
 /// one `SubArcJoint` seam, two `SubArc` rims and one `SubArcJoint` cap vertex
@@ -664,13 +664,7 @@ fn a_lofted_half_turn_is_named_whole_whatever_its_arc() {
 #[test]
 fn a_cut_half_turn_names_its_pieces_after_the_whole() {
     use editor_core::{CapEnd, EntityKind};
-    let near = |k: f64| 1.0 + k * 1e-14;
-    let discs = [
-        (1.0, near(0.0)),
-        (0.9, near(1.0)),
-        (1.1, near(2.0)),
-        (0.8, near(3.0)),
-    ];
+    let discs = [1.0, 0.99, 0.98, 0.97].map(|bulge| (1.0, bulge));
     let (doc, _, loft) = half_disc_loft(&discs, 2);
     let all = names(&doc, loft);
     let count = |kind: EntityKind, head: fn(&RoleSeg) -> bool, part: fn(&RoleSeg) -> bool| {

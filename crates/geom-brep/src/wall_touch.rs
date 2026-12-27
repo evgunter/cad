@@ -474,6 +474,48 @@ fn lowest(height: &Height, w: Rect) -> Option<(f64, f64)> {
     Some(at)
 }
 
+/// **Whether `wall` stands clear of a plane all over**: all of its height
+/// over the plane through `origin` with unit normal `normal` lies past `m`
+/// ([`near_height`]), on one side or the other, by the walk the touch is found
+/// by. So the two have no point within the band of each other. `false` says
+/// nothing: the wall may cross, touch, or stand so near along so long a stretch
+/// that the walk spends [`CELLS`], and the pair goes to the reading that it
+/// would have had.
+pub(crate) fn stands_clear(
+    wall: &NurbsSurface<Interval>,
+    origin: Point3<Interval>,
+    normal: Vec3<Interval>,
+    band: Band,
+) -> bool {
+    let m = near_height(band);
+    let over = |outward: Vec3<Interval>| -> Option<()> {
+        let height = Height::of(wall, origin, outward)?;
+        let (mut near, mut read) = (height.whole(), 0);
+        while !near.is_empty() {
+            let mut kept = Vec::new();
+            for (k, part) in near {
+                let (is_near, through) = height.cells[k].near(part, m)?;
+                if through {
+                    return None;
+                }
+                if is_near {
+                    kept.push((k, part));
+                }
+            }
+            let Some(&(_, part)) = kept.first() else {
+                break;
+            };
+            near = halved(kept, speeds(wall, part))?;
+            read += near.len();
+            if read > CELLS {
+                return None;
+            }
+        }
+        Some(())
+    };
+    over(normal).or_else(|| over(-normal)).is_some()
+}
+
 /// **The one point `wall` stands on the plane at** (module docs), the
 /// plane through `origin` with outward unit normal `outward`, and
 /// `same_sense` the wall's face's sense against its chart normal. The

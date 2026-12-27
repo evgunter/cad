@@ -548,6 +548,11 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Whether the run's `ε` is the nanometre, to a factor of ten.
+fn at_a_nanometre(tol: Tol) -> bool {
+    (1e-10..1e-8).contains(&tol.eps())
+}
+
 /// **A brick within the band off the round loft's cut face joins it.** Its
 /// upright edge stands in the wall's rim, off the rim's own line by less
 /// than the band, and the wall's joint there is closed by the chart's stretch
@@ -556,19 +561,28 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
 /// loft first that is before any joint is read, by how far the rim's vertex
 /// stands off the curve that the brick's face cuts in the wall
 /// (`work/sectarms/a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result.md`).
-/// With the brick first it is late, one of the two at the result's own check
+/// With the brick first it is late at a nanometre, one of the two at the
+/// result's own check, and at the other tolerances a containment read refuses
+/// in band before that
 /// (`work/lathe/a-brick-at-the-bands-edge-off-a-cut-half-turn-wall-ends-in-an-invalid-result.md`).
 #[test]
 fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
     let tol = Tol::witness();
     let mut wrong = Vec::new();
     let body = CUT.of(&loft(true, tol), tol).unwrap();
+    let late = |word| {
+        if at_a_nanometre(tol) {
+            word
+        } else {
+            "Escalated"
+        }
+    };
     for (zeros, want) in [
         (0.9, None),
         (-0.9, None),
         (0.95, None),
-        (0.99, Some(["Join", "ResultInvalid"])),
-        (-0.99, Some(["Join", "OneRecordUncertified"])),
+        (0.99, Some(["Join", late("ResultInvalid")])),
+        (-0.99, Some(["Join", late("OneRecordUncertified")])),
     ] {
         let shape = Shape {
             round: true,
@@ -593,8 +607,8 @@ fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
 /// cut's plane, and the proof that the side's edge along the wall is one arc
 /// stops short of the edge's end there. The class reading held the edge on
 /// that plane and does not read the wall with it, so the refusal is no
-/// defect. Under a nanometre a containment read refuses in band before the
-/// gate is reached. *Red* where it is typed as a defect, and where the pose
+/// defect. At other tolerances than a nanometre a containment read refuses in
+/// band before the gate is reached. *Red* where it is typed as a defect, and where the pose
 /// builds: then hold it to its shape above.
 #[test]
 fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
@@ -602,7 +616,7 @@ fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
     let body = CUT.of(&loft(true, tol), tol).unwrap();
     let brick = [(0.3 - 0.97 * tol.eps(), 1.3), (0.5, 2.0), (0.5, 1.5)];
     let refused = topo::union(&a_brick(brick, tol), &body, tol).unwrap_err();
-    if tol.eps() < 1e-9 {
+    if !at_a_nanometre(tol) {
         assert!(matches!(refused, BooleanError::Escalated(_)), "{refused:?}");
         return;
     }

@@ -59,8 +59,9 @@
 //! [`Curve3::foot`]. Where the two-sided reading bounds no reach (its basin,
 //! `PairWalkRead::Basin`, or its move not proved), a pair held at an end of
 //! each span reads the one-sided window (`PairWalkRead::BasinHeld`,
-//! [`window`]); where neither bounds a reach the window is undecided and the
-//! Off escalates. Every piece the walk does not clear ends at such a pair, so
+//! [`window`]); where neither bounds a reach the window is undecided. There a
+//! pair that stands surely apart is halved on, down to the band
+//! ([`reads_nothing`]), and any other Off escalates. Every piece the walk does not clear ends at such a pair, so
 //! no meeting is left unread; an escalated clearing keeps its piece. Every
 //! point read is read under the reader's stretch rule (the parent module's
 //! docs). A walk past [`geom_core::bisect::PIECE_BUDGET`] refuses typed
@@ -1692,6 +1693,24 @@ fn runs_on<T: Decide>(
     (ends.iter().enumerate()).any(|(k, &x)| ends[k + 1..].iter().any(|&y| runs(x, y)))
 }
 
+/// **Whether a stopped pair of pieces is one that no reading of it settles**:
+/// its polished pair stands surely apart, and its window bounds no reach, so
+/// its floor is none. Two pieces of one straight line are so. Their curvature
+/// is a rounding, which stops them at the length of the spans, and with no
+/// angle between them the polish takes no step from their middles. An exactly
+/// straight spline has no such stop, its curvature being zero, and the walk
+/// halves it to the band ([`stops`]): so are these halved.
+fn reads_nothing<T: Decide>(
+    (ra, pa): (&Read<'_, '_, T>, Piece<T>),
+    (rb, pb): (&Read<'_, '_, T>, Piece<T>),
+    [s, t]: [T; 2],
+    band: Band,
+) -> bool {
+    let gap = (ra.curve().eval(s) - rb.curve().eval(t)).norm();
+    surely(PairWalkRead::Clear, gap, band)
+        && !geom_core::is_finite_length(window((ra, pa, s), (rb, pb, t), band).reach)
+}
+
 /// [`meet`] for two spans that share no run of one spline: the ends, the
 /// witnesses and the bisection (module docs).
 ///
@@ -1783,6 +1802,16 @@ fn walked<T: geom::StoresFoot>(
                     (hold(a), hold(b)),
                 );
                 let polished = super::tangent::placed(polished);
+                let past = [reach_a, reach_b].map(|r| surely(PairWalkRead::Piece, r, band));
+                if past != [false; 2] && reads_nothing((&ra, pa), (&rb, pb), polished, band) {
+                    let shorter = super::compare(PairWalkRead::Piece, reach_a, reach_b);
+                    let first = past[0] && (!past[1] || shorter != Some(Sign::Negative));
+                    return Step::Halve(if first {
+                        pa.halves().map(|h| (h, pb))
+                    } else {
+                        pb.halves().map(|h| (pa, h))
+                    });
+                }
                 #[cfg(test)]
                 stop_log::record(pa, pb, polished);
                 read_polished(&mut found, (&ra, pa), (&rb, pb), polished, band);
