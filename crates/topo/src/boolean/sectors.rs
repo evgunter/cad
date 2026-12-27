@@ -6100,7 +6100,7 @@ mod tests {
 
     /// **The split and the boolean read one edge's side of a plane
     /// alike**, each through its own door on one star bound: the split's
-    /// [`crate::splitting::bound_side`] and the vertex-on-face pass's
+    /// [`crate::plane_side_of::bound_side`] and the vertex-on-face pass's
     /// [`pierce_side`]. The rim is the oblique wall's closed
     /// ellipse ([`crate::test_support_fixtures::oblique_rim_wall`]), its
     /// two departures along `±y` at the vertex `(1, 0, tan φ)`. Planes
@@ -6118,7 +6118,7 @@ mod tests {
             for lift in [0.0, 0.3, -0.3] {
                 let n = Vec3::new(a.cos(), lift, a.sin()).normalize();
                 for edge in star.bounds.iter().filter(|e| e.real()) {
-                    let split = crate::splitting::bound_side(
+                    let split = crate::plane_side_of::bound_side(
                         &body,
                         edge,
                         geom_brep::ReferenceNormal::of_split_plane(n),

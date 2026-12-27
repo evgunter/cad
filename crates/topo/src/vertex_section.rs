@@ -17,7 +17,7 @@
 //!
 //! Which faces a section enters from the vertex is the neighbourhood
 //! star's reading of the vertex's bounds and sectors ([`crate::star`],
-//! each bound's side as [`crate::splitting::bound_side`] reads it): a
+//! each bound's side as [`crate::plane_side_of::bound_side`] reads it): a
 //! face's corner holds the plane's trace where its two edges leave on
 //! opposite sides of the plane, or where a divider inside it leaves on
 //! the side its edges do not. A sector with a bound
@@ -44,8 +44,9 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, Unit
 use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
+use crate::plane_side_of::{EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::splitting::{EntryFault, PlaneSide, SplitReduceError, bound_side};
+use crate::splitting::{PlaneSide, SplitReduceError};
 use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
@@ -758,23 +759,5 @@ mod tests {
         .unwrap()
         .expect("two faces read");
         assert_eq!(both.divide(1.0), 10.0, "the least of the two sines");
-    }
-
-    /// **A corner refusal keeps its kind through the split**: a star fault
-    /// the section reading raises reaches the split as its own walk names
-    /// it (the Boolean's half is
-    /// `boolean::reduce::tests::a_star_fault_in_the_section_reading_is_the_booleans_own`).
-    #[test]
-    fn a_star_fault_in_the_section_reading_is_the_splits_own() {
-        let (_, vertex, _, face) = near_axis_strut();
-        let band = Band::new(1e-6, 1e-5).unwrap();
-        let split = StarFault::NearAxis(face).split_refusal(vertex, band);
-        assert!(
-            matches!(
-                split,
-                SplitReduceError::VertexNearConeAxis { vertex: v, face: f, .. } if v == vertex && f == face
-            ),
-            "the split's: {split:?}"
-        );
     }
 }

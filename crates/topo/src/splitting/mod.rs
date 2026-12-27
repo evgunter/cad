@@ -75,7 +75,6 @@ pub use classify::SplitClassifyRead;
 pub use join::SplitJoinRead;
 #[cfg(any(test, feature = "test-support"))]
 pub use levers::SplitLeverRead;
-pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
 #[cfg(test)]

@@ -236,6 +236,7 @@ pub(crate) mod fixtures;
 pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
+pub(crate) mod graft;
 pub(crate) mod injective;
 #[cfg(test)]
 mod near_run_bodies;
@@ -1966,7 +1967,10 @@ mod crease_run;
 mod wedge_reach;
 pub use crease_run::{EdgeRun, PartingRefusal, PartingStopped, RunTurn};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
+pub(crate) mod plane_side_of;
+pub(crate) mod union_find;
 pub(crate) mod vertex_section;
+pub mod voids;
 
 pub use body::Body;
 pub use boolean::{
@@ -1987,11 +1991,10 @@ pub use boolean::{
     SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
     ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread,
-    UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
-    VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,
-    decision_words, flush_pair_relation, insert_void, insert_voids, intersect, join_covers,
-    joinable_vertices, joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed,
-    region_meeting, subtract, tangent_pair_relation, union,
+    UncutFace, UnreadPartner, VfContact, VvContact, WallRung, boolean_op_with, boolean_placed,
+    boolean_reduce, decision_words, flush_pair_relation, intersect, join_covers, joinable_vertices,
+    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, region_meeting,
+    subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -2196,6 +2199,7 @@ pub use finish::{finishes_on_this_thread, gates_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_core::Reflection;
+pub use graft::PlacedGraftError;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use least_draft::{
@@ -2282,6 +2286,9 @@ pub use validate::{
     validate_pseudomanifold_certificate_structural, validate_pseudomanifold_structural,
 };
 pub use vertex_section::VertexSectionRead;
+pub use voids::{
+    VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, insert_void, insert_voids,
+};
 #[cfg(test)]
 mod loop_crossing_rows;
 #[cfg(test)]

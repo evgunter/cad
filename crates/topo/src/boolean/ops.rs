@@ -26,7 +26,7 @@
 //! - [`Voided`](BooleanResultKind::Voided): **legitimate voids** —
 //!   A∖B with B strictly inside A yields the outer shell plus the
 //!   reverted inner shell, a tier-2-legal multi-shell body. The
-//!   insertion itself is [`super::voids::insert_void`] — the shared
+//!   insertion itself is [`crate::voids::insert_void`] — the shared
 //!   void-insertion door every cavity is born through (this fallback,
 //!   the holed full revolve, and `shell`'s sealed hollow), with this
 //!   fallback's probe verdicts as the door's containment evidence. A
@@ -120,7 +120,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::SphereQuestion;
-use super::combine::{GraftMap, graft_solids_disjoint};
 use super::edge_join::join_stage;
 use super::finish::setopfinish;
 use super::holdings::Holdings;
@@ -132,10 +131,11 @@ use super::section_cert::Sheet;
 use super::shell_witness::{
     ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
 };
-use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 use crate::face_boxes::Indexed;
+use crate::graft::{GraftMap, graft_solids_disjoint};
 use crate::separating::PairHolds;
+use crate::voids;
 
 pub(super) mod interior_cuts;
 use super::{BooleanDecision, LineWedgeFault};
@@ -6343,7 +6343,7 @@ impl<'b, T: geom_brep::ScalarLanes> Clones<'b, T> {
             return Ok(joint);
         }
         let mut body = self.bodies[0].clone();
-        let (map, _) = super::combine::graft_solids_minted(&mut body, self.bodies[1])?;
+        let (map, _) = crate::graft::graft_solids_minted(&mut body, self.bodies[1])?;
         Ok(self.joint.get_or_init(|| (body, map)))
     }
 }
@@ -6796,7 +6796,7 @@ fn record_classes<T: Decide>(
                 what: "a vertex-vertex record names a vertex the result does not hold",
             })
     };
-    let mut roots = super::zip::Roots::new();
+    let mut roots = crate::union_find::Roots::new();
     for row in contacts.rows() {
         let crate::ContactKind::VertexVertex(a, b) = row.kind() else {
             continue;
@@ -6827,7 +6827,7 @@ fn record_classes<T: Decide>(
         roots.union(ka, kb);
     }
     #[cfg_attr(not(feature = "sweep-testing"), allow(unused_mut))]
-    let mut classes = roots.classes();
+    let mut classes = super::zip::classes(&roots);
     // The margins each class's records cite, for the test witness
     // (`take_shared_points`).
     #[cfg(feature = "sweep-testing")]
@@ -13938,7 +13938,7 @@ mod found_on_a_divided_face {
             tol,
         );
         let solid = body.solids().next().unwrap().0;
-        crate::boolean::combine::graft_solids_disjoint(&mut body, &[solid], &stand.body).unwrap();
+        crate::graft::graft_solids_disjoint(&mut body, &[solid], &stand.body).unwrap();
         let at = |p: Point3<f64>, x: f64, y: f64| (p.x, p.y, p.z) == (x, y, 1.0);
         let edge = body
             .edges()

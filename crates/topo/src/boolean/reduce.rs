@@ -13011,7 +13011,7 @@ mod vertex_refusal_tests {
     /// fault the section reading raises at a vertex near a cone's axis is
     /// the Boolean's own [`BooleanError::VertexNearConeAxis`], naming the
     /// operand and the face, never a broken invariant (the split's half is
-    /// `vertex_section::tests::a_star_fault_in_the_section_reading_is_the_splits_own`).
+    /// `splitting::neighborhood::star_refusal_rows::a_star_fault_in_the_section_reading_is_the_splits_own`).
     #[test]
     fn a_star_fault_in_the_section_reading_is_the_booleans_own() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();

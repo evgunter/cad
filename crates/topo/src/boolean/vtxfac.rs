@@ -2001,7 +2001,7 @@ pub(super) fn ring_groups<T: Decide>(
     plans: &[&RingPlan<T>],
     band: Band,
 ) -> Result<(Vec<Vec<usize>>, Vec<(usize, usize, geom_core::MarginDiag)>), BooleanError> {
-    let mut roots = super::zip::Roots::new();
+    let mut roots = crate::union_find::Roots::new();
     let mut ties = Vec::new();
     for (i, a) in plans.iter().enumerate() {
         for (j, b) in plans.iter().enumerate().skip(i + 1) {
