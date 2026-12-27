@@ -51,3 +51,21 @@ by a prototype. Main with that same prototype certifies none of the six, and
 each stops at `CensusRead::EdgesParallel`. Without the prototype all six stop at
 `PlaneEqRead::Parallel`, which is
 `faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open`'s.
+
+## Three lofts stop at this alone (2026-12-27, main `86874631adc`)
+
+A loft whose section has two sides parallel at the nominal alone: a corner square there (2 documents), and a spin about zero. The
+harness is the loft survey's. Each leaves `CensusRead::EdgesParallel` open 4 to 8 times on the leaf that holds the nominal, and nothing else.
+
+**Where.** Two edges of one cap, so on one plane record: `ee_meeting` and `parallel_overlap` (`crates/topo/src/census.rs`). Whether the two
+share a run is a question recorded as its answer (`EdgesShareRun`). It stands right behind the screen, and answers "nowhere" in both lanes.
+
+**A trial**, in a throwaway tree: where either answers "nowhere", the screen's reading is dropped, verdict and escalation. All three then
+certify in one leaf at ±1e-3 and ±1e-7. Dropping the escalation alone parts them, since the nominal keeps a "parallel".
+
+**What the cure must not do.** `settle_in_band`'s argument holds where the screen is in band at every member. Over a box it is only
+undecided, and a member may be tilted enough to cross. "Nowhere" is a proof at any tilt where the two projections stand clear, or where
+the gap over the run is definite. Where the projections share only a point it is none: two edges that cross square read so too.
+
+That main is from before PR 11208, whose question gives this answer: a definite gap says "nowhere" and leaves nothing of the screen.
+With it the three certify in one leaf at ±0.05, ±1e-3 and ±1e-7.

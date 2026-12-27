@@ -133,7 +133,7 @@ fn by_the_gap<T: geom_core::Decide>(a: &Surface<T>, b: &Surface<T>) -> Said {
     }
 }
 
-fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
+fn said<T: geom::StoresFoot>(pair: Pair, x: T) -> Said {
     let (zero, one) = (T::zero(), T::one());
     let line = |a: &Surface<T>, b: &Surface<T>| {
         let reach = ExtentBall::fixture(Point3::origin(), lit(2.0));
@@ -143,8 +143,13 @@ fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
                 crossed: Some(Crossed::Tilted(_) | Crossed::Skew),
                 ..
             })
-            | Err(TangentLocusError::NotTangent { .. }) => Said::None,
-            Err(TangentLocusError::Unsupported { crossed: None, .. }) => Said::Unread,
+            | Err(TangentLocusError::NotTangent { .. } | TangentLocusError::NoMeeting) => {
+                Said::None
+            }
+            Err(
+                TangentLocusError::Unsupported { crossed: None, .. }
+                | TangentLocusError::Unread { .. },
+            ) => Said::Unread,
             Err(TangentLocusError::Escalated(_)) => Said::Undecided,
         }
     };

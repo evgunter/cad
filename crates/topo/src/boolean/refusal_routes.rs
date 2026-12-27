@@ -1614,6 +1614,7 @@ impl AskedReading {
         let which = match on {
             geom::SurfaceKind::Plane => Coincide::EdgeOnPlane,
             geom::SurfaceKind::Cylinder
+            | geom::SurfaceKind::EllipticCylinder
             | geom::SurfaceKind::Cone
             | geom::SurfaceKind::Sphere
             | geom::SurfaceKind::Spheroid
