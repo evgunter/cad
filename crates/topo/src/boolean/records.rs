@@ -1785,7 +1785,7 @@ mod tests {
         let carry = |other: (f64, f64), (p, q): ([f64; 3], [f64; 3])| {
             let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
             let second = brick::<f64>(other, (0.5, 1.5), (1.0, 2.0), tol);
-            super::super::combine::graft_solids_minted(&mut body, &second).unwrap();
+            crate::graft::graft_solids_minted(&mut body, &second).unwrap();
             let ea = edge(&body, [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
             let eb = edge(&body, p, q);
             let [fa, fb] = [ea, eb].map(|e| Cell::Face(face_of(&body, e)));
