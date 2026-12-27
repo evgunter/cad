@@ -1222,10 +1222,10 @@ mod line_rows {
     /// tangent along the ruling at azimuth `0.4 + p`, which the rim crosses
     /// at the height `slope·p`.
     fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> (Option<Read>, bool) {
-        let ((mut body, edge, inner), (round, outer)) =
-            steep_rim_beside_a_walls_end(p, slope, top, false, Tol::witness());
-        let keys = crate::graft_disjoint_all_keyed(&mut body, &round).unwrap();
-        let outer = keys.face(outer).unwrap();
+        let walls = steep_rim_beside_a_walls_end(p, slope, top, false, Tol::witness());
+        let (mut body, edge, inner) = (walls.inner, walls.rim, walls.wall);
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &walls.outer).unwrap();
+        let outer = keys.face(walls.face).unwrap();
         let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(outer));
         let bracket = geom_core::k_stats::Bracket::open();
         let read = edge_on_tangent_line(&body, edge, (inner, outer), band(), &mut errors);

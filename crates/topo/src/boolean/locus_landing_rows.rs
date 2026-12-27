@@ -28,7 +28,9 @@ enum Lands {
 fn lands<T: Decide + Bounds + AtRestPolicy>(p: T, slope: f64, top: f64) -> (Lands, bool) {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let ((a, edge, inner), (mut b, outer)) = steep_rim_beside_a_walls_end(p, slope, top, true, tol);
+    let walls = steep_rim_beside_a_walls_end(p, slope, top, true, tol);
+    let (a, edge, inner) = (walls.inner, walls.rim, walls.wall);
+    let (mut b, outer) = (walls.outer, walls.face);
     let mut glue = GluedPairs::default();
     glue.one_sided.insert(
         (tagged(Operand::A, inner), tagged(Operand::B, outer)),
