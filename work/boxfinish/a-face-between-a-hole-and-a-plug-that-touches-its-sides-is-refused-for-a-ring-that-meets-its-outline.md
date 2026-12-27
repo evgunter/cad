@@ -1,11 +1,13 @@
 ---
 id: a-face-between-a-hole-and-a-plug-that-touches-its-sides-is-refused-for-a-ring-that-meets-its-outline
 kind: issue
-title: A plate united with a plug and a frame that touch along lines refuses, since the floor between them keeps the plug's outline as a ring that meets its own outer loop
-status: open
+title: A boss that touches a wall of its pocket along one line refuses, since the floor between them keeps the boss's outline as a ring that meets the pocket's
+status: closed
 opened: 2026-12-25
 priority: P1
-cost: H
+cost: M
+closed: 2026-12-27
+branch: boxfinish/a-face-whose-loops-touch-is-divided-there
 ---
 
 **Found** by the review of PR 11167, whose generator puts frames and plugs
@@ -47,3 +49,11 @@ lines.
 touches its outline: at the vertex where both have one, and at one put into
 the outer edge where it has none. The volumes are 41.75 and 48.25.
 
+**Closed.** One touch is enough to refuse, with no other to divide the floor: the two loops meet. The result's touches
+are taken one by one after the partings (`crates/topo/src/boolean/loop_touch.rs`): two loops that touch are joined at
+the point, and a loop that touches itself divides the face where it falls apart. All four refusals build, 41.75 and
+48.25 among them, and so do bosses that touch each other, three loops at one point, and a plug cut through the plate.
+
+What stays refused has rows: a round boss, and a flat one whose touch lies on a round floor's seam
+(`a-round-boss-that-touches-a-wall-of-its-pocket-along-a-line-refuses`), and two parts that touch corner to corner and are
+cut from a plate (`a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges`).

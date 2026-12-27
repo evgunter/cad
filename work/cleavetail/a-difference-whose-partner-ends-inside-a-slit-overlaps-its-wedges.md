@@ -139,3 +139,18 @@ their volumes. Pinned as the refusal it is by
 `union_flush_onto_edge_contact::two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op`.
 
 Priced H on 2026-12-24, when the two rows above were merged in: one re-pairing in the join has to build all three families of witnesses.
+
+### Two parts that touch corner to corner, cut from a plate (2026-12-27)
+
+The plainest document of this row: two bosses, or two pockets cut one after the other, whose corners meet on one
+upright line. The plate is `[-3, 3]²`, `z` in [0.5, 2] (a pocket) or [1, 2] (through); the parts stand over `z` in
+[1, 2].
+
+- `[-0.5, 0] × [-0.25, 0.25]` and `[0, 0.5] × [0.25, 0.75]`: the plate less their union refuses
+  `LineWedges { fault: Overlap }` on the line `x = 0, y = 0.25`, and so does the plate less one and then the other.
+- So do two or three wedges with one edge in common, a wedge whose edge is a corner of a pocket's wall, and two
+  wedges that touch one side of a pocket along one line where they are cut through the plate. Cut as a pocket, those
+  last refuse `EdgeInFace { gap: Shared }`.
+
+Drawn at random, 600 lumps: each of the 192 with such a touch refuses so, whichever way it is cut, and no other lump
+with flat sides does. Each of the 192 builds where it stands on the plate.

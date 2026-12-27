@@ -253,6 +253,37 @@ fn a_lump_whose_parts_touch_stands_on_a_plate_and_is_cut_from_it() {
     }
 }
 
+/// **A hole that the plate has goes to the region that it is in**: one in each
+/// of two regions between the frame and a plug that touches all four sides, and
+/// one beside the frame. Red where the step is not taken, and where the piece
+/// divided off takes no hole.
+#[test]
+fn a_plates_holes_go_to_the_regions_they_are_in() {
+    let pose = Pose { turned: true };
+    let lump = Lump {
+        name: "a plug among holes",
+        framed: true,
+        parts: vec![plug(4)],
+        regions: 5,
+    };
+    let drill = |plate: Solid, (x, y): At| {
+        let square = [(x, y), (x + 0.1, y), (x + 0.1, y + 0.1), (x, y + 0.1)];
+        let tool = pose.prism(&square, (-1.0, 4.0));
+        made(BooleanOp::Subtract, &plate, &tool, lump.name).body
+    };
+    let holes = [(1.0, -0.05), (-0.05, 1.0), (2.4, 2.4)];
+    let low = pose.prism(&PLATE, (0.0, 1.0));
+    let low = holes.into_iter().fold(low, drill);
+    let built = made(BooleanOp::Union, &lump.build(pose), &low, lump.name).body;
+    let got = pinned_volume("the solid", &built, tol()).volume;
+    let want = area(&PLATE) + lump.areas()[0] - 0.03;
+    assert!((got - want).abs() < 1e-9, "{got} is not {want}");
+    assert_eq!(faces_up_at(&built, 1.0), 5, "the floor");
+    // Each hole, and the frame, is a ring of the region about it.
+    let rings: Vec<_> = built.faces().map(|(_, face)| face.rings.len()).collect();
+    assert_eq!(rings.iter().sum::<usize>(), 8, "{rings:?}");
+}
+
 /// **A plug that is set in a pocket it touches, or cut beside one**, is the lump
 /// on the plate, or cut from it.
 #[test]

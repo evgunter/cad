@@ -441,6 +441,10 @@ fn overlap<T: Decide>(
 /// one's, one of a vertex that parted is its copy's too, one that the link made
 /// structure is dropped, and one naming a face that came apart is read again on
 /// its two pieces ([`super::slit::read_on_pieces`]).
+///
+/// A touch's own record goes, as its two cells are one vertex. The decisions that
+/// it cites have no reader after it: a parting reads what put a vertex on a loop
+/// (`super::slit`'s `Settled`), and every parting is made before this.
 fn over_touch<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     records: &ContactRecords,
