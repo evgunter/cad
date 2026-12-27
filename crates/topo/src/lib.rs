@@ -2016,7 +2016,7 @@ pub use boolean::{
     CarriedMinted, PlantedDegradation, SharedClass, StagePoints, arm_carried_minted,
     arm_output_stage_points, forget_branches, join_segments_in_order, swap_split_roles,
     sweep_records, sweep_split, sweep_traces, sweep_traces_with_pad, take_carried_minted,
-    take_output_stage_points, take_shared_points,
+    take_output_stage_points, take_shared_points, touch_records_from,
 };
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.

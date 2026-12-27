@@ -175,6 +175,8 @@ mod a_face_off_the_tangent_ruling;
 mod a_face_reads_its_chart_image;
 #[path = "a_face_the_lane_sides_is_assembled_once.rs"]
 mod a_face_the_lane_sides_is_assembled_once;
+#[path = "a_face_whose_loops_touch_is_divided_there.rs"]
+mod a_face_whose_loops_touch_is_divided_there;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
 #[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]

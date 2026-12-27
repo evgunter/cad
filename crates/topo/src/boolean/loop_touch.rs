@@ -56,6 +56,34 @@ use crate::lineage::{Fusions, LineageRows};
 use crate::loop_winding::{LoopWinding, RunClosing};
 use crate::star::corner::Holds;
 
+#[cfg(feature = "sweep-testing")]
+std::thread_local! {
+    /// How far the next readings of the records start along their list
+    /// ([`touch_records_from`]).
+    static RECORDS_FROM: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// Makes every boolean on this thread read the records that name the touches of
+/// its result's loops from the `at`-th on, round their list, until called with
+/// 0. The list says what touches, and the body may not rest on its order: a row
+/// that arms this asks that. `sweep-testing` only.
+#[cfg(feature = "sweep-testing")]
+pub fn touch_records_from(at: usize) {
+    RECORDS_FROM.with(|from| from.set(at));
+}
+
+/// The rows of `records`, from where this thread is armed to read them
+/// ([`touch_records_from`]).
+fn rows(records: &ContactRecords) -> impl Iterator<Item = &Cited<Contact>> {
+    #[cfg(feature = "sweep-testing")]
+    let from = RECORDS_FROM.with(core::cell::Cell::get);
+    #[cfg(not(feature = "sweep-testing"))]
+    let from = 0;
+    let rows = records.rows();
+    let (before, after) = rows.split_at(from.checked_rem(rows.len()).unwrap_or(0));
+    after.iter().chain(before)
+}
+
 /// What the touches of the result's loops made of it ([`divide_at_touches`]).
 #[derive(Clone, Debug)]
 pub(super) struct Touches {
@@ -268,7 +296,7 @@ fn next_touch<T: Decide>(
             geom::Surface::Plane { .. }
         )
     };
-    let recorded = records.rows().iter().find_map(|row| {
+    let recorded = rows(records).find_map(|row| {
         let cells = row.record.cells();
         let on = |cell: Cell, face| match cell {
             Cell::Vertex(v) => on_face_loops(body, face, v),

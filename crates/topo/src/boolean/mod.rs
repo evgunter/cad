@@ -352,6 +352,8 @@ pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 #[cfg(feature = "sweep-testing")]
 pub use join::join_segments_in_order;
+#[cfg(feature = "sweep-testing")]
+pub use loop_touch::touch_records_from;
 pub use nary::{
     Apart, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
     NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
