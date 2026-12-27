@@ -5038,7 +5038,7 @@ impl<T: SpanLocate> EdgeCurve<T> {
     /// re-minted as its own mid-parameter carrier point (the witness
     /// contract, bitwise the certification schedule's middle sample),
     /// a chart image keeps its chart, its parent's image and its wrap flag.
-    /// A shared row is the parent's too, which the caller places over the
+    /// A shared row is the parent's too. The caller places both over the
     /// child's own interval ([`EdgeCurveSpec::placed`]).
     ///
     /// A `TangentIntersection` child is the restriction, not yet its
@@ -5084,10 +5084,11 @@ impl<T: SpanLocate> EdgeCurve<T> {
                 // A chart image is a function of the CARRIER's own
                 // parameter, and splitting an edge changes the
                 // interval, not the carrier — so the child's image is
-                // the parent's image, verbatim. Stating it exactly is
-                // what keeps the sub-arc's description the restriction
-                // of its parent's rather than a re-derivation that can
-                // land a few ulps away from it.
+                // the parent's image, verbatim, up to the turn that a
+                // projected one names (`EdgeCurveSpec::placed`).
+                // Stating it exactly is what keeps the sub-arc's
+                // description the restriction of its parent's rather
+                // than a re-derivation that can land a few ulps away.
                 EdgeDescription::Chart(ref c) => EdgeDescriptionSpec::Chart {
                     surface: c.surface,
                     image: Some(c.pcurve.clone()),
@@ -5107,27 +5108,35 @@ impl<T: SpanLocate> EdgeCurve<T> {
 }
 
 impl<T: Decide> EdgeCurveSpec<T> {
-    /// **This spec with its shared row placed over its own interval**
+    /// **This spec with the images it states placed over its own interval**
     /// (C4), for a spec restated from an edge over another interval of its
     /// carrier.
     ///
-    /// A shared row is certified on each wall as that wall's row is, against
-    /// the placement over the edge's own span. The row of the edge it was cut
+    /// An image that names a turn is certified against the placement over
+    /// the edge's own span: a shared row on each wall, as that wall's row is,
+    /// and a chart image that is projected
+    /// ([`crate::Pcurve::names_a_turn`]). The image of the edge it was cut
     /// from is a whole turn off that wherever this span's middle lies past
     /// the chart's window, which is a lifted copy, and the certificate
-    /// refuses it. A door that moves an edge's interval has to place the row
-    /// before it certifies: the split, the join and the re-anchor do. An iso
-    /// row has no turn to choose and stands.
+    /// refuses it. A door that moves an edge's interval has to place the
+    /// images before it certifies: the split, the join and the re-anchors do.
+    /// The image is derived from the carrier the edge was certified on, and
+    /// its turn is the one [`Placement`](crate::pcurve_cache) decides for
+    /// every stored row.
     ///
-    /// Every other description comes back as it is: a chart image names a
-    /// curve on its surface, which every copy of the image names, and the
-    /// other forms state no image. A wall that `surface` does not resolve
+    /// Every other image comes back as it is: an iso row has no turn to
+    /// choose, a chart image in closed form is read by its miss in space
+    /// alone, and a net's is named again by the certificate
+    /// ([`crate::placed_on_net`]). A wall that `surface` does not resolve
     /// leaves its image for the certificate to refuse.
     ///
     /// # Errors
     ///
     /// [`CertifyError::Row`] naming the wall whose chart gives the carrier
-    /// no image over the interval, as its certificate would.
+    /// no image over the interval, as its certificate would; for a chart
+    /// image, the refusal of the derivation, as a derived image's; and
+    /// [`CertifyError::PeriodicView`] where a loop has no view of the
+    /// interval.
     pub fn placed<'s>(
         mut self,
         surface: impl Fn(SurfaceKey) -> Option<&'s Surface<T>>,
@@ -5137,21 +5146,43 @@ impl<T: Decide> EdgeCurveSpec<T> {
         T: 's,
     {
         let span = (self.param_start, self.param_end);
-        if let EdgeDescriptionSpec::Intersection { pair, selector } = &mut self.description {
-            let refused = |key| CertifyError::Row {
+        // An image on a loop is drawn on the view its certificate reads.
+        let place = |image: &Pcurve<T>, wall| {
+            let view = reading_of(&self.carrier, span)?;
+            let carrier = view.as_ref().unwrap_or(&self.carrier);
+            Ok(image.placed_again(carrier, span, wall, band))
+        };
+        match &mut self.description {
+            EdgeDescriptionSpec::Intersection { pair, selector } => {
+                let refused = |key| CertifyError::Row {
+                    surface: key,
+                    refusal: RowRefusal::Image(None),
+                };
+                *selector = selector.try_map_images(
+                    *pair,
+                    |key, image| match surface(key) {
+                        Some(wall) if image.is_placed() => {
+                            place(image, wall)?.map_err(|e| Judged::of_image(key, e).refused)
+                        }
+                        _ => Ok(image.clone()),
+                    },
+                    || refused(pair.keys()[0]),
+                )?;
+            }
+            EdgeDescriptionSpec::Chart {
                 surface: key,
-                refusal: RowRefusal::Image(None),
-            };
-            *selector = selector.try_map_images(
-                *pair,
-                |key, image| match surface(key) {
-                    Some(wall) if image.is_placed() => image
-                        .placed_again(&self.carrier, span, wall, band)
-                        .map_err(|e| Judged::of_image(key, e).refused),
-                    _ => Ok(image.clone()),
-                },
-                || refused(pair.keys()[0]),
-            )?;
+                image: Some(image),
+                ..
+            } if image.names_a_turn() => {
+                if let Some(chart) = surface(*key) {
+                    **image =
+                        place(image, chart)?.map_err(|e| mint_refusal(e, chart, &self.carrier))?;
+                }
+            }
+            EdgeDescriptionSpec::Chart { .. }
+            | EdgeDescriptionSpec::TangentIntersection { .. }
+            | EdgeDescriptionSpec::OnPair { .. }
+            | EdgeDescriptionSpec::Scaffold(_) => {}
         }
         Ok(self)
     }
