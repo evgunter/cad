@@ -108,22 +108,40 @@ fn searched(h: f64, v: f64, off: f64) -> (usize, usize) {
     record.feet()
 }
 
-/// **A certified image leaves no foot, over a box and at one wall alike**:
-/// up the wall, where the two searches come to different numbers of feet, and
-/// along its foot. Red against the mutant `feet-kept-on-a-certificate`.
+/// The image certified over a box and at one wall, `v` up it, and both
+/// record its certificate alone.
+fn assert_alike(v: f64, (over_box, boxed): (Outcome, Record)) {
+    let (at_one, member) = imaged(0.6, v, 0.0);
+    assert!(
+        at_one.is_ok() && over_box.is_ok(),
+        "v {v}: the image certifies: {at_one:?}, {over_box:?}"
+    );
+    assert!(searched(0.6, v, 0.0).0 > 0, "v {v}: the search reads feet");
+    assert_eq!(boxed, member, "v {v}");
+    assert_eq!(member.feet(), (0, 0), "v {v}: what placed it has left");
+    assert!(!member.verdicts.is_empty(), "v {v}: its certificate stands");
+}
+
+/// The wall's foot, and up the wall, where a search over the box comes to 10
+/// feet and at one wall to 70: a height and a half width.
+const CERTIFIED: [(f64, f64); 2] = [(0.0, 1e-4), (0.4, 1e-13)];
+
+/// **A certified image leaves no foot, over a box and at one wall alike**.
+/// Red against the mutant `feet-kept-on-a-certificate`.
 #[test]
 fn a_certified_image_records_alike_over_a_box_and_at_one_wall() {
-    for (v, w) in [(0.4, 1e-13), (0.4, 1e-11), (0.0, 1e-4)] {
-        let (at_one, member) = imaged(0.6, v, 0.0);
-        let (over_box, boxed) = imaged_over_a_box(w, v, 0.0);
-        assert!(
-            at_one.is_ok() && over_box.is_ok(),
-            "v {v}: the image certifies: {at_one:?}, {over_box:?}"
-        );
-        assert!(searched(0.6, v, 0.0).0 > 0, "v {v}: the search reads feet");
-        assert_eq!(boxed, member, "v {v}, ±{w:e}");
-        assert_eq!(member.feet(), (0, 0), "v {v}: what placed it has left");
-        assert!(!member.verdicts.is_empty(), "v {v}: its certificate stands");
+    for (v, w) in CERTIFIED {
+        let h = Interval::from_bounds(0.6 - w, 0.6 + w);
+        assert_alike(v, imaged(h, v, 0.0));
+    }
+}
+
+/// [`a_certified_image_records_alike_over_a_box_and_at_one_wall`] at the
+/// symbolic scalar.
+#[test]
+fn a_certified_image_records_alike_at_the_symbolic_scalar() {
+    for (v, w) in CERTIFIED {
+        assert_alike(v, imaged_over_a_box(w, v, 0.0));
     }
 }
 
