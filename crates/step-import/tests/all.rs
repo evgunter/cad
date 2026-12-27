@@ -129,6 +129,8 @@ mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_slotted_from_its_side_reads_back.rs"]
+mod a_wall_slotted_from_its_side_reads_back;
 #[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
 mod a_wall_torn_by_its_weights_does_not_import;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]

@@ -714,15 +714,17 @@ fn seam_vertex_on_loop(
 /// chart rectangle traverses its low-`v` rim in `+u` (the high-`v` one
 /// in `−u`). `sense == ccw` is right-side-out; both ISO encodings
 /// (`.T.` CCW / `.F.` CW) adopt, the two inverted ones refuse. Scope
-/// is bounded to the shape the reading is exact on — a single-loop
-/// cylinder/cone face with exactly two distinct rims, opposite rim
-/// `u`-directions, distinct levels; anything else (one-rim caps,
+/// is bounded to the shape the reading is exact on, a chart rectangle:
+/// a cylinder/cone face whose outer loop is generators and exactly two
+/// distinct rims, at distinct levels, with opposite `u`-directions. Two
+/// arcs beside any other edge may be the floor and ceiling of a slot
+/// between obliquely cut ends, which run the opposite way to a lower and
+/// an upper rim. Anything but a rectangle (that wall, one-rim caps,
 /// unreadable charts, partial walls whose rims agree in direction) is
 /// left for the kernel's own ladder — which catches the CIRCLE-rimmed
-/// analytic class from below (executed on a three-rim wall). An
-/// ellipse-trimmed wall has no circle-rim pair to read here; the
-/// kernel's curved arm reads its side instead through the rotational
-/// quadrature lane's signed chart area, and refuses its flips
+/// analytic class from below (executed on a three-rim wall), and reads
+/// an ellipse-trimmed cylinder's side through the rotational quadrature
+/// lane's signed chart area, refusing its flips
 /// (`CurvedSenseInverted`; `step-export`'s `m6_6_sense_gate` rows).
 #[expect(
     clippy::disallowed_methods,
@@ -743,18 +745,19 @@ fn wall_inversion(
             continue;
         };
         // The rims: circle uses whose carrier axis is the surface axis
-        // (the torus check's `> 0.5` structural classifier).
+        // (the torus check's `> 0.5` structural classifier). A line on the
+        // wall is a generator, the rectangle's other two sides.
         let mut rims: Vec<(EdgeUse, f64, bool)> = Vec::new(); // (use, v, raises u)
         let mut readable = true;
         for use_ in &lp.uses {
             let spec = &solid.edges[&use_.edge];
-            let Curve3::Circle(the_circle @ geom::Circle { .. }) = spec.carrier else {
-                continue;
-            };
-            let frame = the_circle.frame();
-            let n_c = frame.axis();
-            if n_c.dot(axis).abs() <= 0.5 {
-                continue;
+            match &spec.carrier {
+                Curve3::Line(_) => continue,
+                Curve3::Circle(circle) if circle.frame().axis().dot(axis).abs() > 0.5 => {}
+                _ => {
+                    readable = false;
+                    break;
+                }
             }
             let Some(p) = chart_direction(
                 solid.surface_of(face),
@@ -780,9 +783,9 @@ fn wall_inversion(
             continue;
         };
         // Exact-shape gates: two DISTINCT rims at distinct levels,
-        // traversed in opposite chart-u directions (every coherent
-        // wall rectangle's property — a face outside it is not a clean
-        // reading and is left to the kernel gate).
+        // traversed in opposite chart-u directions, and generators alone
+        // beside them. A face outside them is not a clean reading and is
+        // left to the kernel gate.
         if !readable || ra.edge == rb.edge || va == vb || ru_a == ru_b {
             continue;
         }
