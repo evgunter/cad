@@ -6,7 +6,7 @@ The fixes are a wrong cause stated in three places, and a missing test.
 
 "Ran" is a build at optimisation level 1, "read" is the source alone. My
 hand-written files have R = 10 mm, state an uncertainty of 1e-5 mm, and were
-read at ε 1e-9. The three findings that matter most come first.
+read at ε 1e-9. The findings that matter most are 1, 2 and 6.
 
 ## MINOR
 
@@ -117,8 +117,7 @@ The print has to be cut at its vertices and still held to the file's band.
 3. **Ends in one band:** finding 7. 4. **`printed_normal`:** 1 above, finding 8.
 5. **Cost: no concern** (ran). Tubes cut 4, 8, 16 and 32 times, two ellipses to a
    cut, import whole in 0.04, 0.09, 0.20 and 0.63 s.
-6. **Rows:** P1, finding 1. P3 is true as far as tested. The closed row omits
-   spheres.
+6. **Rows:** P1, finding 1. P3 is true as tested. The closed one omits spheres.
 
 ## Mutants
 
@@ -138,16 +137,13 @@ The print has to be cut at its vertices and still held to the file's band.
 ## Style
 
 Exercised: Q1 to Q7.
-
-- **`build.rs:2277` `open_conic`** (Q1, sure). It runs `plane_cone_section` again
-  after `section_near` has answered `OpenConic` from it. Its ladder of
-  `branch_at` and `arc_spline` is `topo::chord_join::open_conic_arc`, which is
-  `pub(crate)`. `ConicBranch::arc` returns the `Curve3::Nurbs` wrapped by hand.
+- **`build.rs:2277` `open_conic`** (Q1, sure). It cuts the section a second time, and
+  repeats `topo::chord_join::open_conic_arc`, which is `pub(crate)`.
+  `ConicBranch::arc` returns the `Curve3::Nurbs` that is wrapped by hand here.
 - **`build.rs:2283`, its error type** (Q7, likely). `Result<Indeterminate,
   String>` as an error holds a refusal in an `Ok`.
-- **`build.rs:2264`, `:2271`** (Q7, sure). Two measures of one print against one
-  curve. The generator path has the pair because it chooses among candidates.
-  Here there is one candidate.
+- **`build.rs:2264`, `:2271`** (Q7, sure). One print is measured twice
+  against one curve. The generator path chooses among candidates; this does not.
 - **`build.rs:2209`** (Q2, Q5, sure). Finding 7's comment describes no check here.
 - **`bands_of_one_round_wall_come_back.rs:186`** (Q3, Q4, sure). The test skips
   the windowed hyperbola for finding 1's wrong cause, so nothing covers a
