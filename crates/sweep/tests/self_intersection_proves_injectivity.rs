@@ -9068,7 +9068,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                             ..
                         }) if {
                             let kinds = [a, b].map(|f| posed.face_surface(f).unwrap().clone());
-                            kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
+                            kinds.iter().any(|s| matches!(s, Surface::Cone(_)))
                                 && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
                         }
                     )
@@ -10205,9 +10205,9 @@ fn affine_coordinates(surface: &Surface<f64>, p: Point3<f64>) -> [Option<f64>; 2
             let a = frame.axis();
             [None, Some((p - frame.origin()).dot(a) / a.norm_squared())]
         }
-        Surface::Cone { frame, slope, .. } => [
+        Surface::Cone(cone) => [
             None,
-            Some((p - frame.origin()).dot(frame.axis()) / slope.cos()),
+            Some((p - cone.apex()).dot(cone.axis()) / cone.slope().cos()),
         ],
         _ => [None, None],
     }
@@ -10375,7 +10375,7 @@ fn a_turned_cones_window_runs_from_its_apex_to_its_rim() {
             for (face, _, v) in window_rects(what, &cone) {
                 if !matches!(
                     cone.face(face).unwrap().surface().unwrap(),
-                    Surface::Cone { .. }
+                    Surface::Cone(_)
                 ) {
                     continue;
                 }
@@ -11471,7 +11471,7 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
         let wall = body
             .faces()
             .map(|(k, _)| k)
-            .find(|&f| matches!(surface(&body, f), Surface::Cone { .. }))
+            .find(|&f| matches!(surface(&body, f), Surface::Cone(_)))
             .unwrap();
         // The wall's wrap edge: its one edge both of whose uses are the
         // wall's, its upper end the vertex the two section arcs meet at.
@@ -11610,7 +11610,7 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
     use topo::clearance::Embedding;
     fn cone_faces<T: Scalar>(body: &Body<T>) -> usize {
         body.faces()
-            .filter(|&(f, _)| matches!(surface(body, f), Surface::Cone { .. }))
+            .filter(|&(f, _)| matches!(surface(body, f), Surface::Cone(_)))
             .count()
     }
     fn holds<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
@@ -11812,7 +11812,7 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
     }
     fn asked<T: Scalar>(scalar: &str, angle: f64, turned: bool) -> bool {
         let (body, base) = tipped::<T>(angle, turned);
-        let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
+        let wall = |f| matches!(surface(&body, f), Surface::Cone(_));
         // A cell the base and the wall share: their rim, or one of its ends.
         let report = injective_on(&sheet(&body, "Certification"), None, BUDGET);
         println!(

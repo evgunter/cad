@@ -516,10 +516,10 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
         ),
         (
             "sphere",

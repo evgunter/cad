@@ -68,6 +68,7 @@ pub mod certify;
 pub(crate) mod chart_cover;
 pub mod chart_image;
 pub mod chart_singularity;
+mod circle_distance;
 pub mod coaxial_cones;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
@@ -245,11 +246,11 @@ pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, MeasuredLine, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, analytic_tube_radius,
-    arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic,
-    kind_unbuilt, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    CarrierDomainRefusal, MeasuredLine, NoFartherThan, PlaneNurbsIncidence, PlaneNurbsLimbs,
+    PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
+    analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
+    is_analytic, kind_unbuilt, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
+    plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
     unbuilt_kind,
 };
@@ -357,7 +358,7 @@ pub use pair_section::{
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding,
     WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_kinds,
     coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
-    square_part, tori_coincide,
+    square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -367,6 +368,8 @@ pub use pair_section::{
     CellRead, ConeDecision, ConeTorusRead, CurvedPartnerRead, GapSweepRead, NurbsSectionRead,
     PlaneTorusRead, RulingRead, SectionSiteRead, TorusArmRead, TorusPairRead,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use pair_section::{shown_off_every_tube_circle, tangent_nowhere};
 pub use patch_carrier::patch_distance_sup;
 pub use pcurve::{
     PCURVE_FIT_SAMPLES, PcurveError, ellipse_pcurve_on_cylinder, ellipse_pcurve_on_plane,

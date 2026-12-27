@@ -572,7 +572,7 @@ fn a_point_on_a_full_turn_walls_seam_is_on_its_edge() {
     ]);
     let cones: Vec<FaceKey> = frustum
         .faces()
-        .filter(|(fk, _)| matches!(frustum.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(frustum.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect();
     assert_eq!(cones.len(), 1, "one full-turn cone wall");

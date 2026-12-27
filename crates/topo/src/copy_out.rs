@@ -481,7 +481,7 @@ fn payload_of<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<usize> {
         geom::Surface::Approx(a) => Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize),
         geom::Surface::Plane { .. }
         | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. }
+        | geom::Surface::Cone(_)
         | geom::Surface::Sphere { .. }
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }

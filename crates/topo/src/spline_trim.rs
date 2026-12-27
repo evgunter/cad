@@ -986,7 +986,7 @@ impl<T: Decide> TrimChart<T> {
         let round = surface.angle_periods()?.0?.length();
         let turn: f64 = geom_core::period::Period::angle().length();
         let along = match surface {
-            Surface::Cylinder { .. } | Surface::Cone { .. } => f64::INFINITY,
+            Surface::Cylinder { .. } | Surface::Cone(_) => f64::INFINITY,
             Surface::Sphere { .. } => core::f64::consts::FRAC_PI_2,
             Surface::Spindle { sheet, .. } => {
                 let (major, minor) = sheet.radii();
