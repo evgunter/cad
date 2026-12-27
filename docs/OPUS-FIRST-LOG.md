@@ -107,3 +107,12 @@ Rule 10's lines for single-reviewed units.
   raise it, nor did the PR's body say that whole records were not compared. The
   review of PR 11788, which used the same reading at a second place, found it
   the next day.
+- **2026-12-27, PR 11705** (BOXFINISH, M). It named two solids clear over a
+  finding of its own about them, where the gate separates their boxes: two
+  blocks that cross at a corner, their tops in the band of one plane and their
+  undersides in the band of another. The finding still refused the body, so
+  nothing certified on it. The review asked that a pair left open be unread,
+  and the fix pass after it wrote that for the probe's side alone. The
+  orchestrator read the fix and did not raise it. The author's own count over
+  topo's fast set, run after the merge, found it the same day: 4 readings of
+  1,049.

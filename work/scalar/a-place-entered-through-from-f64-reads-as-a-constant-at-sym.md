@@ -80,3 +80,9 @@ what lets the identity test prove a zero through the number.
 **2026-12-25 (PR 10418):** one more site, `geom::NurbsCurve3::cut_to`
 (which `topo`'s chords and STEP import cut by): the shift of an end onto a knot a rounding away, a
 difference of two `f64` parameters.
+
+**2026-12-27:** `Sector::divided` writes its turn as a share of the whole
+turn, `T::tau()` times the literal. The share is still a place entered as
+a literal, and the site stays on this row. What it mends is a quarter or
+an eighth of a turn, whose sine and cosine the symbolic tier knows and
+which was `f64`'s π/2 or π/4, whose it does not.
