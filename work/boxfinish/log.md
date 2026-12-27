@@ -7788,3 +7788,56 @@ answers at `f64` at the least tolerance, against main.
 - **A plane and a curved wall along a conic edge** (339 chords of sweep's fast
   suite) read their section for each chord, though the operation holds it. The
   unit starts with the question which statement ought to win along an edge.
+
+2026-12-27, 02:40Z
+
+- **PR 11779 is merged** (4af55431ce0): records held for a later answer have one
+  holder, `k_stats::OpenRuns`. **PR 11705 is merged** (e12c7d20774): two solids
+  shown apart leave no name. Each was tested with today's main merged in, and the
+  reds that were left are main's, or rows over the time bar.
+- **PR 11784** (a face's search for a point is a rung of its own) is under its
+  review. No measured document reaches a face in that ladder, so the reviewer is
+  asked to build one that does.
+- **The shared run's red row is cured by the tilted lines' branch**: 926 wrong
+  boxes of 400,000 draws on main, none at its head, and the six readers of the
+  pose take its refusal as no answer. That PR closes the row, and carries a P3
+  for `meetings_of`, which can still hand on "no overlap" beside an open reading.
+- **An open question on a node that reads nothing of the box** need not stop a
+  certificate, since the node is one build at every member; the same is true of a
+  part. The drive's half of `an-unread-candidate-certifies-nothing` takes that as
+  one rule, if the drive already knows which nodes those are.
+- **Not placed:** a ring and a cone side by side over ± 1e-3 refuse after 0.17 s
+  at f082b1826d4 and after 16 s at deb9561035e, with another refusal.
+- `a-substitution-row-names-a-kept-face-the-dropped-one-does-not-meet` is
+  dispatched, findings first.
+
+2026-12-27, 03:25Z
+
+- **PR 11795 is merged** (8a9ecd91dc8): main's two red source checks are green,
+  and eight rows that were over the time bar are in the slow set.
+- **Whether a corner's cut is in doubt** was read off the middles of enclosures,
+  so a box could move a cut that its nominal kept. PR 11794 asks it at the scalar.
+  It turns two of main's rows green: the edge-face search over a wide box, and the
+  slab cut level and then upright. It is under review.
+- **What a record leaves open is worked out in nine places that differ**
+  (`a-records-open-questions-are-worked-out-in-many-places-that-differ`). The form
+  is settled there: one function reads all three ways of being open. Its first step
+  waits for the drive's `open_question` and for PR 11247.
+- **PR 11208 and the ring stack** (11156, 11167, 11263) are reviewed and read, and
+  wait for their runs on today's main.
+
+2026-12-27, 03:35Z
+
+- **PR 11800 is merged** (51db659b9fc): one function asks an edge's faces about
+  their rims, and its two callers keep their own rules. **PR 11801 is merged**
+  (9f4704fbe63): a gather's drive takes two leaves where four were pinned, since a
+  direction made over a box is narrower (PR 11713), and two are right.
+- **The false substitution row has a face that touches itself at a point**: an edge
+  of the kept face runs through one of its own corners. Beside such a point four of
+  the six operations refuse, 45 of 45 drawn. That is traced first
+  (`a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations`),
+  since both may be one belief: that a site reads one corner for the whole point.
+- **An end's run left open at every member** is one reading that its answer does
+  not rest on (`recorded_run` in `carrier_distance.rs`). Dropped, 176 open boxes of
+  2,500 become 0. Whether the box and its members then leave one record is being
+  counted before the form is chosen.

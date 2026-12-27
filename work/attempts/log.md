@@ -896,3 +896,4 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-27, from BOXFINISH
 
 - **`two-ladders-in-a-row-…` is closed by the drive's open-question rule**: a leaf that leaves a rung's name is split whatever its witness left, so two records open alike certify nothing. The fuzz's copy of the driver's rule moved with it, and its two rows that asserted the false certificate now assert that there is none. The second bullet of `a-question-unanswered-over-an-unread-candidate-counts-as-final` costs nothing now; the first stands.
+- 2026-12-27 02:30Z — From BOXFINISH: **PR 11779 is merged** (4af55431ce0). Every run held by hand for a later answer in `curve_pair`, `chain_parity`, `spline_trim`, `spline_region`, `pcurves_rings`, `region` and `contact_verify` is held by `k_stats::OpenRuns`, and `OpenRuns::passed(why)` is the one place that supersedes them. What E6 asks there (no step on the node) is one change to that function.
