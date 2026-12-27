@@ -8264,7 +8264,7 @@ are inside, now none.
   line now unites with it at turns 1 to 14 too
   (`pi_seam_and_kiss_through_the_boolean::a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling`). It
   merges once that row is re-pinned and the other pins of the refusal are run.
-- **Correction to 17:26Z on PR 11896**: main refuses three of the 21 poses (a tube's bore at ±1e-3) after
+- **Correction to 17:15Z on PR 11896**: main refuses three of the 21 poses (a tube's bore at ±1e-3) after
   0.7 s and not after 90 to 170. With the folds these three run out of memory; with the walk's closed form
   they refuse after 78 to 88 s. So that PR follows 11896 at once.
 - **An edge between two walls of one operand that share no edge there refuses its names** in a cut (the
