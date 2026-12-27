@@ -867,3 +867,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: PR 11837 (rounds at both ends release) has its nine review items in at 13071f8d7c3, with no decision changed; I read the diff, merged main and marked it ready.
 
 - 2026-12-27: PR 11837 had a green gate with nothing run, since I pushed and marked it ready in one second (IMPORTGATE saw the same on 11836). It went through draft again, and the real run is 52098322776. After a push, wait before marking ready, and look for a CI run whose title does not say draft. PR 11786 and IMPORTGATE's 11562 each read a spline edge's part off its vertices; the second to land joins them.
+
+- 2026-12-27: PR 11837 is on main, its gate green in every job. Parts rounded at both ends release along their axis.
