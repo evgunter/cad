@@ -64,7 +64,8 @@ leaf's at 1e-3.
 | two ellipse arcs that share corners, one's factor `0.6 + s` | 1 | none of 8 | not run to its end | \* |
 | an ellipse as a hole | refused at `f64` | | | |
 
-\* Measured with the guess of the first row below, without which they did not end.
+\* Measured with the guess of the first row below, without which they did not end at
+every width. The last two were counted with PR 11796 in too.
 
 1. **Time**: a foot's search,
    `a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up` (`work/scalar`).
