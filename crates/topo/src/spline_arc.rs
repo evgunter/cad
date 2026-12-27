@@ -684,14 +684,14 @@ mod tests {
     struct Counted<T: Decide>(SplineArc<T>, core::cell::Cell<usize>);
 
     impl<T: Decide> Counted<T> {
-        fn read(arc: SplineArc<T>, q: Point3<T>, band: Band) -> (Contact, usize) {
+        fn read(arc: SplineArc<T>, q: Point3<T>, band: Band) -> (Walked, usize) {
             let counted = Self(arc, core::cell::Cell::new(0));
             let read = counted.contact(q, ROWS, band);
             (read, counted.1.get())
         }
     }
 
-    type Contact = Result<ArcHit, crate::pieced_arc::ArcRefusal>;
+    type Walked = Result<ArcHit, crate::pieced_arc::ArcRefusal>;
 
     impl<T: Decide> PiecedArc<T> for Counted<T> {
         type Piece = Piece;
