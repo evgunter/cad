@@ -1,9 +1,8 @@
 //! **The one reading of a face pair behind a box overlap**
-//! ([`faces_apart`]): whether two faces, each of its own body and both in
-//! one frame, are certainly apart. Arm 1 of the census's cross-solid
-//! backstop, the separation doors ([`crate::Separation`],
-//! [`crate::SolidSeparation`]) and the boolean's operand gate read it;
-//! it reads the census's depth and in-plane gaps ([`super::depth_gap`],
+//! ([`faces_stand_apart`], [`faces_apart`]): whether two faces, each of its
+//! own body and both in one frame, are certainly apart. The census, the
+//! separation doors ([`crate::Separation`], [`crate::SolidSeparation`]) and
+//! the boolean's operand gate read it; it reads the census's depth and in-plane gaps ([`super::depth_gap`],
 //! [`super::in_plane`]) and the narrow phase's directions
 //! ([`crate::separating`]). What a gap is less is its reader's: the reach
 //! boxes' pad, or for the census and the separation doors the faces' own error ([`faces_stand_apart`]).
@@ -16,9 +15,9 @@ use crate::entity::FaceKey;
 
 /// **Whether two faces, each of its own body and both in one frame, are
 /// certainly apart** behind a box overlap: the one reading of a face
-/// pair that arm 1 of [`super::sweep_cross_solid_backstop`], the
-/// separation doors ([`crate::Separation`], [`crate::SolidSeparation`])
-/// and the boolean's operand gate share. It proves two faces' LOCI
+/// pair that the census and the separation doors ([`crate::Separation`],
+/// [`crate::SolidSeparation`]), by [`faces_stand_apart`], and the boolean's
+/// operand gate share. It proves two faces' LOCI
 /// disjoint, and nothing about the material either bounds: a door that
 /// grants two solids disjoint reads their containment besides. Each step
 /// is read only where the one before it leaves the pair:

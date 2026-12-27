@@ -171,7 +171,7 @@ fn a_face_along_the_rim_in_the_gap_is_left_undecided() {
 
 /// **Two faces beside each other are clear from a band and their own error,
 /// 2ε each** (`docs/DESIGN.md` `[verdicts.apart]`), and left to Door 1 under
-/// it. Red at 16ε where the sweep's pad is taken off, and at 13ε where nothing
+/// it. Red at 16ε where the sweep's pad is taken off, and at 12ε where nothing
 /// is.
 #[test]
 fn a_face_beside_another_is_clear_from_a_band_and_their_own_error() {
@@ -180,7 +180,7 @@ fn a_face_beside_another_is_clear_from_a_band_and_their_own_error() {
         both_orders(&SQUARE, [along, (0.25, 0.75)], [5.0 * EPS; 2])
     };
     assert_clear(beside(16.0));
-    assert_left_to_door_one(beside(13.0));
+    assert_left_to_door_one(beside(12.0));
 }
 
 /// **A corner on the plane or in the gap over it is no corner past the
