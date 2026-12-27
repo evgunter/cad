@@ -1450,7 +1450,10 @@ fn link_reads<T: geom_brep::ScalarLanes>(
         .map_err(LinkRefusal::from)
         .and_then(|link| match read {
             Cell::Vertex(at, _) => link.offset(at, band),
-            Cell::Edge(ends, _) => link.lowest_on((ends[0], ends[1]), band),
+            Cell::Edge(ends, _) => {
+                assert!(!matches!(reading, Cell::Vertex(..)), "PROBE: a vertex's link asked lowest_on");
+                link.lowest_on((ends[0], ends[1]), band)
+            }
         });
     got.or_else(|why| {
         let class = match why {
