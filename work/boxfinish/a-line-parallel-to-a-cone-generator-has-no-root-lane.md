@@ -2,7 +2,7 @@
 id: a-line-parallel-to-a-cone-generator-has-no-root-lane
 kind: issue
 title: A line edge parallel to a cone's generator, a generator lying on the cone included, is not answered by the line x cone lane: its quadratic degenerates and the lead rung keeps the frontier
-status: open
+status: dispatched
 opened: 2026-10-06
 priority: P0
 cost: M
@@ -145,3 +145,14 @@ of them here: 13 of 24 at 1e-9, 12 of 24 at 1e-6 and 5 of 10 at 1.37e-12. All
 
 P0 from P2, by the README's own words: a normal verb broken on normal geometry
 (a union of two halves of a funnel, level cut included).
+
+Moved from GERM to BOXFINISH on 2026-12-27, by `git mv`: a lane of ours builds it.
+
+## 2026-12-27: a disc cut free by a ring, and what is cut from it next (BOXFINISH)
+
+The first pose again. A plate `[0, 4]² × [0, 1]` less a V-ring that is as steep inside as
+outside, tip in the plate's top, is two solids that touch along the tip's circle. Any next
+operation that reaches both refuses: a seam ruling of the disc's cone runs parallel to a
+generator of the plate's, on its far side. With the two slopes different (0.15 and 0.2 of a
+radius over 1.5 of height, say) all four of the next cuts tried build, over the same circle.
+Run at main 19e6194f885, `f64`, ε 1e-9.
