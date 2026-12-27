@@ -92,3 +92,12 @@ The sign at the bound from below loses a right answer: a small circle on a large
 and ε = 1e-9, and about 2 mm at 1e-6. Not accepted. `disc_loop` reads which way round the ring runs, `a·((p − c) × h)`, a length never
 under the conic's lesser half axis, turned by the face's sense bit. It reads no cover and no reach. The derivation is the orchestrator's
 and is for the reviewer to try to break, with the cone hunt; the lever probe is moot.
+
+## 18:38Z: the same reviewer, on wedges, cones and the derivation (at 4f2f9ee3e9a)
+
+No MAJOR. 870 wedges: 248 boxes part from a member under the old rule, 0 now; 86 newly certify, 15 newly open (12 seen: vertices 1.4 ε to
+8.8 ε off their wall). Cone hunt: 573 draws, 0 boxes closed with a member that differs; with the cover's verdicts put back, 26 of the first
+150 part. The derivation of `disc_side` holds: a proof (`w = h × a` is the conic's normal in its plane) and 600,000 draws, 0 disagreements.
+N1 on 9e410979710 is a NOTE: the argument was wrong, and no pose was found where it bites. Left: `turn_over` takes a Zero with no bound at
+all (before this PR; a row); the new `disc_loop` is still to be driven once its sha is known. The proof needs the conic to be a section of
+that surface, so a torus and a spline face stay refused.
