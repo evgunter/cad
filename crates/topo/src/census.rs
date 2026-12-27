@@ -75,15 +75,18 @@
 //!   vertices all lie outside-or-on clearing only under the arm's
 //!   stated conditions (its header); what the backstop still refuses
 //!   there is a witness the door cannot answer, or a touch the local
-//!   touch analysis cannot certify. The extent gate clears only a pair
-//!   with nothing on record between it and no outer shell of either
-//!   inside the other's reach; a pair that meets is probed and its
-//!   findings read, so half-overlapping cubes whose boundaries meet
-//!   only in touches refuse on the touch analysis, a touch it decides
-//!   the materials meet at as [`ValidationError::TouchInterference`],
-//!   and a pair a standing finding already decides interferes is read
-//!   no further. Why that decides a pair, and on what premises, is
-//!   stated once, at arm 2's loop in [`sweep_cross_solid_backstop`].
+//!   touch analysis cannot certify. The extent gate clears a pair with
+//!   nothing on record between it and no outer shell of either inside
+//!   the other's reach, and the probe one with nothing on record and
+//!   every vertex of each outside the other: such a pair is shown
+//!   apart, and leaves nothing on the drive's record. A pair that meets
+//!   is probed and its findings read, so half-overlapping cubes whose
+//!   boundaries meet only in touches refuse on the touch analysis, a
+//!   touch it decides the materials meet at as
+//!   [`ValidationError::TouchInterference`], and a pair a standing
+//!   finding already decides interferes is read no further. Why that
+//!   decides a pair, and on what premises, is stated once, at arm 2's
+//!   loop in [`sweep_cross_solid_backstop`].
 //! - **Discovered within one solid**: two faces on distinct carriers
 //!   touching along their closed-form tangent line through both
 //!   interiors ([`sweep_same_solid_tangent_lines`]); a line edge lying in
@@ -1873,6 +1876,17 @@ impl Declared {
             }
         }
         out
+    }
+
+    /// Whether a contact record of any kind names two cells `between` holds of.
+    fn names_two_that(&self, between: impl Fn(EntityId, EntityId) -> bool) -> bool {
+        use EntityId::{Edge, Face, Vertex};
+        (self.vv.iter()).any(|&(a, b)| between(Vertex(a), Vertex(b)))
+            || (self.ve.iter()).any(|&(v, e)| between(Vertex(v), Edge(e)))
+            || (self.vf.iter()).any(|&(v, f)| between(Vertex(v), Face(f)))
+            || (self.ee.iter()).any(|&(a, b)| between(Edge(a), Edge(b)))
+            || (self.ef.iter()).any(|&(e, f)| between(Edge(e), Face(f)))
+            || (self.faces.iter()).any(|&(a, b)| between(Face(a), Face(b)))
     }
 
     /// Confirms the recorded face pairs, once per unordered pair, and
@@ -12589,6 +12603,8 @@ mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
 #[cfg(test)]
+mod solids_apart_rows;
+#[cfg(test)]
 mod stand_clear_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
@@ -15021,8 +15037,11 @@ pub(crate) enum Probe {
     Refused(Undecided),
     /// Every vertex on `outer`'s boundary.
     AllOn,
-    /// Every vertex outside or on the boundary, at least one outside.
-    Clear,
+    /// No vertex inside and at least one outside, but not all: another is on
+    /// the boundary, or was passed unplaced.
+    NoneIn,
+    /// Every vertex decided outside, and at least one read.
+    AllOut,
     /// `inner` has no vertex to probe.
     NoVertex,
 }
@@ -15041,8 +15060,8 @@ pub(crate) enum Probe {
 ///   lies outside: it may be inside itself. A refusal of the whole query stops
 ///   the probe with its reason;
 /// - **whether one lies outside** ([`CensusRead::VertexOutside`]), which parts
-///   [`Probe::Clear`] from [`Probe::AllOn`]. Every vertex is placed by then, so
-///   it reads nothing more.
+///   [`Probe::NoneIn`] and [`Probe::AllOut`] from [`Probe::AllOn`]. Every
+///   vertex is placed by then, so it reads nothing more.
 ///
 /// A vertex `exempt` names is passed where it is not placed, on the word of
 /// the finding that stands for it. A member may yet read it inside. Its
@@ -15056,7 +15075,7 @@ pub(crate) fn probe_vertices<P: Copy>(
     if vertices.is_empty() {
         return Probe::NoVertex;
     }
-    let (mut inside, mut outside) = (None, false);
+    let (mut inside, mut outside, mut all_out) = (None, false, true);
     // any-climb: pin — an_abort_stops_the_probe_and_a_limit_outranks_in_band
     let read = climb_any(
         CensusRead::VertexInside,
@@ -15068,9 +15087,11 @@ pub(crate) fn probe_vertices<P: Copy>(
             }
             Ok(placed) => {
                 outside |= placed == SolidContainment::Out;
+                all_out &= placed == SolidContainment::Out;
                 Ok(false)
             }
             Err(why) if exempt(v) => {
+                all_out = false;
                 if !matches!(why.refusal(), Ok(Refusal::Margin(_))) {
                     read_candidate(PASSED_VERTICES, [at, 0], || (CandidateRead::Unread, ()));
                 }
@@ -15091,7 +15112,11 @@ pub(crate) fn probe_vertices<P: Copy>(
     let Ok(outside) = k_stats::asked_bare(CensusRead::VertexOutside, || {
         Ok::<_, core::convert::Infallible>(outside)
     });
-    if outside { Probe::Clear } else { Probe::AllOn }
+    match outside {
+        true if all_out => Probe::AllOut,
+        true => Probe::NoneIn,
+        false => Probe::AllOn,
+    }
 }
 
 /// **Whether vertex `v`'s touch against `outer` was answered in band**:
@@ -15788,6 +15813,10 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     }
 }
 
+/// Why a pair of solids that is shown apart leaves nothing
+/// ([`backstop_instance_containment`], "Two solids shown apart").
+const SHOWN_APART: &str = "two solids shown apart are apart whatever the gate or the probe left";
+
 /// **Arm 2 of [`sweep_cross_solid_backstop`]: instance containment** —
 /// the contained side's vertex hull against the containing side's reach
 /// box, then every vertex against the other's material.
@@ -15956,11 +15985,15 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // ---- Whether the two boundaries MEET on record: a standing
     // finding naming one entity of each solid, or a contact record
     // naming one of each (a recorded event leaves no finding, so its
-    // record is the only trace of it).
-    let meets_found = |standing_errors: &[ValidationError], sa: SolidKey, sb: SolidKey| -> bool {
+    // record is the only trace of it). A finding is asked by what it
+    // says: a pair of cells left unexamined sends the two solids to the
+    // probe, and is no finding that they meet.
+    let finds = |standing_errors: &[ValidationError],
+                 (sa, sb): (SolidKey, SolidKey),
+                 meeting: fn(Said) -> bool|
+     -> bool {
         standing_errors.iter().any(|e| match Named::of(e) {
-            Named::Two(_, _, Said::Unread) => false,
-            Named::Two(x, y, _) => straddles(sa, sb, x, y),
+            Named::Two(x, y, said) => meeting(said) && straddles(sa, sb, x, y),
             Named::One(_) | Named::Nothing => false,
         })
     };
@@ -15991,6 +16024,14 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             .filter(|&&(a, b)| a < b && straddles(sa, sb, EntityId::Face(a), EntityId::Face(b)))
             .map(|_| Recorded::FacePair);
         sites.chain(pairs).collect()
+    };
+    // ---- Whether a contact record of any kind, or a shared key, says that
+    // the two touch: what keeps them from being shown apart. It is wider than
+    // `recorded`, which holds what the analysis reads: a touch at a crossing
+    // of two edges, or along an edge, has no corner and no reading there.
+    let touch_on_record = |sa: SolidKey, sb: SolidKey| -> bool {
+        let between = |x: EntityId, y: EntityId| straddles(sa, sb, x, y);
+        declared.names_two_that(between) || !shared(sa, sb).is_empty()
     };
     // ---- The clear's condition: every finding about the pair is a
     // rest, unless one already decides the pair interferes
@@ -16164,30 +16205,40 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             // sound box claims refuses the ordering, unless a same-side
             // face pair has decided the pair already: the gate could only
             // have cleared it, and a decided overlap needs no clearing.
-            let found = meets_found(&errors[..standing], sa, sb);
+            let found = finds(&errors[..standing], (sa, sb), |said| {
+                !matches!(said, Said::Unread)
+            });
             let declared_only =
                 !found && (!recorded(sa, sb).is_empty() || !shared(sa, sb).is_empty());
-            // A pair the gate alone separates, with nothing on record of it,
-            // is clear. **One the gate does not part is named, whatever the
-            // probe reads** (unread where a margin of the gate's is in band,
-            // or a container has no extent to read, and nothing on record says
-            // the two meet): the search asks whether the gate parts them. The
-            // probe follows from that answer and is read inside the candidate,
-            // so that no verdict of it lies between two pairs
-            // ([`read_candidate`]). Every pair it probes holds what it rests
-            // on: a
-            // container's side at infinity is held once (`selections`) and
-            // replays its record for each asker
+            // **The search asks whether the two are shown apart** ("Two
+            // solids shown apart", below). A pair that is shown apart is clear,
+            // and what the gate and the probe read of it goes with it, a gate's
+            // margin in band included: the answer does not rest on it. So a
+            // member whose gate answers the other way than its leaf's, or whose
+            // boxes pass the pair by, leaves nothing as the leaf does. Any
+            // other pair is named. It stands where something on record says
+            // that the two meet, or where the gate and the probe both decided.
+            // It is unread where either left something open, and a smaller box
+            // may then show it apart.
+            //
+            // The probe is read inside the candidate, so that no verdict of it
+            // lies between two pairs ([`read_candidate`]). Every pair it probes
+            // holds what it rests on: a container's side at infinity is held
+            // once (`selections`) and replays its record for each asker
             // ([`geom_core::k_stats::replay_or_derive`]), and a touch held
             // once ([`read_touch`]) is one pair of solids' own.
-            read_candidate(BACKSTOP_SOLIDS, [i, j], || {
+            //
+            // What this arm finds of the pair, handed to `errors` after it.
+            let mut own: Vec<ValidationError> = Vec::new();
+            let read_pair = || {
+                let mut all_out = true;
                 let mut unclaimable = false;
                 let mut reaches = false;
                 let mut decided = false;
                 for (outer, inner) in [(sa, sb), (sb, sa)] {
                     let Some((olo, ohi)) = solid_reach.get(&outer).copied().flatten() else {
                         if coincident.is_none() {
-                            errors.push(ValidationError::CensusUndecidable {
+                            own.push(ValidationError::CensusUndecidable {
                                 a: EntityId::Solid(outer),
                                 b: EntityId::Solid(inner),
                                 what: Undecided::Unclaimable.what(),
@@ -16217,14 +16268,10 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         decided |= !separated && within;
                     }
                 }
-                let stands = decided || found || declared_only || coincident.is_some();
-                let read = if stands {
-                    CandidateRead::Stands
-                } else if unclaimable || reaches {
-                    CandidateRead::Unread
-                } else {
-                    CandidateRead::Clear
-                };
+                let meets = finds(&errors[..standing], (sa, sb), |said| {
+                    !matches!(said, Said::Unread | Said::Unexamined)
+                });
+                let on_record = meets || coincident.is_some() || touch_on_record(sa, sb);
                 // **Why arm 2 decides the pair** — the one statement of the
                 // argument; the module and arm docs point here.
                 //
@@ -16299,6 +16346,23 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // "No point of `U` is near a rest" above holds in exactly
                 // that sense: `U` near a rest is confined to that slab.
                 //
+                // **Two solids shown apart** are disjoint, and not only free of
+                // interference, at every member of a box whose body is
+                // certified: a finding refuses it. No contact record
+                // names the two and no key is shared (`touch_on_record`), no
+                // finding says that they meet, and either the gate separates
+                // every outer shell from the other's reach, or every corner of
+                // each is decided outside the other ([`Probe::AllOut`] both
+                // ways) and this arm has found nothing. That last says that
+                // arm 1 and the exact sweeps left no meeting of the two
+                // boundaries open, nor either solid unexamined or crossing
+                // itself: `blocks` would refuse. So the boundaries do not meet,
+                // each shell lies wholly inside the other's material or wholly
+                // outside, and its corners, which it has by premise (4), say
+                // which. Each ordering excludes one containment. A corner ON
+                // the other solid is no such proof, and nor is an empty list
+                // of corners.
+                //
                 // What it cannot see: a pair whose ONLY meetings are
                 // declared. It is probed, and a declared v-on-f or v-v touch
                 // that decidedly crosses refuses, but a declared touch the
@@ -16315,17 +16379,19 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                     // `In` is the decided interference whatever else stands.
                     let mut undecided = Vec::new();
                     for (outer, inner) in [(sa, sb), (sb, sa)] {
-                        let why = match probe(outer, inner) {
+                        let placed = probe(outer, inner);
+                        all_out &= placed == Probe::AllOut;
+                        let why = match placed {
                             Probe::In(witness) => {
                                 interfered = true;
-                                errors.push(ValidationError::InstanceInterference {
+                                own.push(ValidationError::InstanceInterference {
                                     outer,
                                     inner,
                                     witness,
                                 });
                                 continue;
                             }
-                            Probe::Clear => continue,
+                            Probe::AllOut | Probe::NoneIn => continue,
                             Probe::Refused(why) => why,
                             Probe::AllOn => Undecided::AllOn,
                             Probe::NoVertex => Undecided::NoVertex,
@@ -16351,14 +16417,14 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                             Some(Blocked::Stands) => {}
                             Some(Blocked::Crossing(site, at)) => {
                                 let (a, b) = site.cells();
-                                errors.push(ValidationError::TouchInterference {
+                                own.push(ValidationError::TouchInterference {
                                     a,
                                     b,
                                     witness: witness(at),
                                 });
                             }
                             Some(Blocked::Undecided(why)) => {
-                                errors.push(ValidationError::CensusUndecidable {
+                                own.push(ValidationError::CensusUndecidable {
                                     a: EntityId::Solid(sa),
                                     b: EntityId::Solid(sb),
                                     what: why.what(),
@@ -16366,17 +16432,34 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                                     reason: Undecidable::MayOverlap,
                                 });
                             }
-                            None => errors.extend(undecided),
+                            None => own.extend(undecided),
                         }
                     }
                 }
                 // The face pair witnesses the overlap where no vertex does:
                 // coincident copies, or one nested flush in another.
                 if !interfered && let Some((a, b)) = coincident {
-                    errors.push(ValidationError::SameSideInterference { a, b });
+                    own.push(ValidationError::SameSideInterference { a, b });
                 }
-                (read, ())
+                let open = own
+                    .iter()
+                    .any(|e| matches!(e, ValidationError::CensusUndecidable { .. }));
+                let by_gate = !reaches && !unclaimable;
+                if on_record {
+                    CandidateRead::Stands
+                } else if by_gate || all_out && own.is_empty() {
+                    CandidateRead::Clear
+                } else if decided && !open {
+                    CandidateRead::Stands
+                } else {
+                    CandidateRead::Unread
+                }
+            };
+            let apart = |read: &CandidateRead| *read == CandidateRead::Clear;
+            read_candidate(BACKSTOP_SOLIDS, [i, j], || {
+                (k_stats::step(SHOWN_APART, read_pair, apart), ())
             });
+            errors.extend(own);
             if let Some(t) = trace.as_deref_mut() {
                 t.backstop.note(
                     (EntityId::Solid(sa), EntityId::Solid(sb)),
