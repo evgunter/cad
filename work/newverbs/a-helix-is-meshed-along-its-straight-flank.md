@@ -2,7 +2,8 @@
 id: a-helix-is-meshed-along-its-straight-flank
 kind: unit
 title: A thread is meshed along its straight flank, and not at 25,000 triangles a turn
-status: open
+status: closed
+closed: 2026-12-27
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P1
@@ -15,3 +16,28 @@ fills the viewer's budget of a million at about three 15-turn bolts. The
 flank is straight along a diagonal that the lattice never uses.
 
 **Review: single, full; letter M.**
+
+## Closed
+
+A wall that a straight section sweeps along a screw is laid on the chart
+that it is straight along (`crates/mesh/README.md`, `[mesh.sizing]`, "A wall
+may name the chart that it is laid on"). Whole bodies, before and after, the
+least angle over the walls beside each count:
+
+| thread | δ | before | after |
+|---|---|---|---|
+| M6 x 1, 1 turn | 0.1 mm | 26,310, 1.7° | 1,780, 2.9° |
+| M6 x 1, 1 turn | 0.01 mm | 243,738, 1.5° | 10,080, 2.3° |
+| M6 x 1, 20 turns | 0.1 mm | 522,002, 1.6° | 28,744, 3.0° |
+| M6 x 1, 20 turns | 0.01 mm | 4,861,734, 1.5° | 180,640, 2.3° |
+| the section, climbing 12 mm, 1 turn | 0.1 mm | 26,310, 15.2° | 2,152, 13.7° |
+| the same | 0.01 mm | 243,738, 15.1° | 15,666, 12.7° |
+
+- **The steep thread's least angle is 1.5 to 2.4 degrees less** than it was.
+- **Not tested, since no such body builds yet:** a thread beside a shank or a
+  chamfer (`a-screw-wall-cut-square-keeps-its-screw`,
+  `a-screw-wall-meets-a-cylinder-or-cone-on-its-axis`). It closes against
+  square ends and against a rounded root, whose wall is laid on its fit's
+  chart.
+- **A wall with a curved section, and an imported thread, keep the count that
+  they had.**
