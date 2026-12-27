@@ -96,11 +96,14 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   from its witness and still certify. Every caller of
   `splice_superseded` in the crates' `src` was read (2026-12-23, none of
   these reproduced):
-  - whichever way it answers: `topo` `cover::holds_points`,
+  - whichever way it answers: `topo`
     `boolean/reduce.rs`'s read at the corners, `contact_verify`'s
     `contact_tangent_second_order_at`; `geom-brep` `locus`'s section
-    reading, `certify`'s `named_by_parallelism`, `reach`'s
-    `REACH_FOLD_BINDS`. Each says so at its site;
+    reading, `certify`'s `named_by_parallelism`. Each says so at
+    its site (`cover::holds_points` and `reach`'s `REACH_FOLD_BINDS` were
+    listed here and are not such: each picks between bounds that are sound
+    either way, what is decided at the one taken is on the record, and an
+    open point stands. Neither leaves a verdict since PR 11871);
   - on one arm: the Zero arm of `boolean/join.rs`'s nearest-sign check
     (which says so); `cover`'s `constraint` and `sphere_window` where
     they answer `None`; `boolean/point_touch.rs` where nothing touches;
@@ -332,3 +335,9 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   (`at_both_ends`): where the two ends answer and record alike the near one is dropped (F99). Where
   they answer alike and record apart, as two refusals in band can, it is still
   spliced superseded, so the site keeps its citation of this row. (BOXFINISH)
+- 2026-12-27 — **a run's walk within the band is one question** (`EndRunRead::Throughout`,
+  `curve_face::carrier_distance::recorded_run`), for its three readers: the end rule, `between` and
+  `run_on_curve`. A definite answer leaves one verdict and none of the bounds that were halved on the way.
+  An undecided run is no answer, so its readings are still spliced, superseded where the reader refuses on
+  what it is handed, and the site keeps its citation of this row. (BOXFINISH,
+  `boxfinish/an-ends-run-is-one-question`)
