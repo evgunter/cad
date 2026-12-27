@@ -2,8 +2,11 @@
 id: a-retimed-straight-row-in-a-cap-plane-refuses-at-the-section
 kind: issue
 title: a spline wall's re-timed straight boundary row in a cap plane refuses at the plane x wall section's limb 2
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-27
+pr: 11760
+branch: importgate/two-bands
 priority: P3
 cost: M
 ---

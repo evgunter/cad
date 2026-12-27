@@ -2,8 +2,11 @@
 id: a-lofts-corner-edge-does-not-certify-on-re-import
 kind: issue
 title: A loft's straight cap rim does not certify when its STEP file comes back
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
+pr: 11760
+branch: importgate/two-bands
 priority: P1
 cost: M
 ---
