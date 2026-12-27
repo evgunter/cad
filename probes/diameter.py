@@ -7,11 +7,12 @@ from measuring import pinned
 from placing import placed, plane_on
 F=Selector.of(NamePat.of_kind(EntityKind.Face)); E=Selector.of(NamePat.of_kind(EntityKind.Edge))
 def ask(doc,n,cell,**k):
-    at=doc.output(n,0) if doc.output(n,2) is not None else n
-    x=doc.insert(Node.measure(MeasurePrimitive.diameter((n,cell))) if at is n else Node.measure(MeasurePrimitive.diameter(select(at,cell))))
+    x=doc.insert(Node.measure(MeasurePrimitive.diameter((n,cell))))
     try: return evaluate(doc,**k).value(x).measure().length.meters
     except EvaluationError as e: return re.sub(r"Measure [0-9a-f]{12} failed: ","",f"{e.kind}: {e}")
 def sweep_all(what,doc,n,**k):
+    try: ask(doc,n,evaluate(doc).all_faces(n)[0])
+    except EditError as e: print("  (",what,"named alone:",str(e)[:60],") read through a copy"); n=doc.place(doc.output(n,0),doc.world)
     ev=evaluate(doc,**k); seen={}
     for f in ev.all_faces(n):
         r=ask(doc,n,f,**k); seen.setdefault(("face",str(r)),0); seen[("face",str(r))]+=1
@@ -45,6 +46,7 @@ half=d.insert(Node.path(start((0*mm,0*mm)).line_to((1*mm,0*mm)).end()))
 # ellipse edge: cylinder cut by a leaning plane through a tilted block
 d=Doc(); pin=world(d,cyl(d,0,3,20)); 
 blk=d.insert(Node.extrude(rect(d,-20,20,-20,20),Formula.length_in(20,mm)))
+S=0
 tilt=placed(d,blk,Frame.point_at((0*mm,0*mm,10*mm),(3*mm,0*mm,20*mm),(0.,1.,0.)))
 try: sweep_all("leaning cut",d,d.insert(Node.subtract(pin,tilt)))
 except Exception as e: print("lean",e)

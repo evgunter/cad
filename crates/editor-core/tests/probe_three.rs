@@ -190,9 +190,11 @@ fn p3_members_and_copies_are_told_apart() {
     let (doc, fam) = insert(doc, node);
     let doc = fixture::yielded(doc, fam);
     let ev = eval(&doc);
-    show_all("family", &doc, &ev, fam);
+    let whole = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ev.named_outputs(fam).len()));
+    eprintln!("a family of screws read whole: {:?}", whole.map_err(|_| "PANICS"));
     let (doc, copies) = fixture::place_each(doc, fam);
-    show_all("family placed", &doc, &eval(&doc), copies);
+    let ev = eval(&doc);
+    if fixture::own_failure(&ev, copies).is_none() { show_all("family placed", &doc, &ev, copies); }
     // a row of one rod, and its mirror
     let (doc, rod) = thread(empty());
     let (doc, _k, row) = fixture::linear(doc, rod, [1.0, 0.0, 0.0], 9e-3, 2);
@@ -231,7 +233,7 @@ fn p4_on_a_turned_and_moved_frame() {
             let corners: Vec<StableName> = fixture::table(&ev, w).iter().map(|(n, _)| n.clone()).filter(|n| matches!(n.path.as_slice(), [RoleSeg::CapVertex(..)])).collect();
             let mut d = doc; let mut ms = vec![];
             for c in &corners {
-                let (n, r) = fixture::step(d, DocEdit::InsertNode { node: Box::new(Node::Measure { primitive: MeasurePrimitive::Distance { a: axis.clone(), b: SitedRef::new(w, c.clone()).into() } }), fresh: Vec::new() });
+                let (n, r) = fixture::step(d, DocEdit::InsertNode { node: Box::new(Node::Measure { primitive: MeasurePrimitive::Distance { a: axis.clone(), b: Operand::select(Operand::output(w, 0), vec![c.clone()]) } }), fresh: Vec::new() });
                 d = n; ms.push((c.clone(), r.unwrap()));
             }
             let ev = eval(&d);
@@ -330,7 +332,7 @@ fn p6_false_rows_of_one_axis() {
     let (doc, k, row) = fixture::linear(doc, rod, [1.0, 0.0, 0.0], 9e-3, 2);
     let ev = eval(&doc);
     let w = wall(&ev, rod)[0].clone();
-    let (doc, un) = insert(doc, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(Operand::from(row))]) });
+    let (doc, un) = insert(doc, Node::Union { members: Bodies::Spelled(vec![editor_core::Spell::all(BodyRead::plain(Operand::Var(fixture::out(&doc, row))))]) });
     let input = fixture::out(&doc, row);
     let at = |i| (input, fixture::in_copy(row, k, i, w.clone()));
     let p = crate::coincidence_door::proofs(&doc, un, &[coax(at(0), at(1)), coax(at(0), at(0))]);
