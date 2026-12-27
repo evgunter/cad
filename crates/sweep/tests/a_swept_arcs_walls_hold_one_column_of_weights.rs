@@ -9,7 +9,7 @@
 use crate::common::{chain, normal_start_place};
 use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{CertifiedBounds, Interval, PlaneUnitTarget, Point3, Tol, WorkAllowance};
+use geom_core::{CertifiedBounds, Interval, Point3, Tol, WorkAllowance};
 use profile::SketchPlane;
 use sweep::Lofted;
 use sweep::test_support::{
@@ -84,8 +84,9 @@ fn a_swept_arcs_walls_say_that_their_weights_are_one_column() {
     }
 }
 
-/// The top cap moved by `d`, tier 3 asked of what it leaves.
-fn moved<T: AtRestPolicy + PlaneUnitTarget + topo::CertifiedPolicy + CertifiedBounds>(
+/// The top cap moved by `d`, tier 3 asked of what it leaves with its rows
+/// completed.
+fn moved<T: AtRestPolicy + topo::CertifiedPolicy + CertifiedBounds>(
     of: Lofted<T, Body<T>>,
     d: f64,
 ) -> Result<(), String> {
@@ -93,6 +94,7 @@ fn moved<T: AtRestPolicy + PlaneUnitTarget + topo::CertifiedPolicy + CertifiedBo
     let d = T::from_f64(d);
     topo::replace_face_offset(&mut body, top, d, tol(), WorkAllowance::ONE)
         .map_err(|e| format!("{e:?}"))?;
+    let body = topo::test_support::completed(body, tol()).map_err(|e| format!("rows: {e:?}"))?;
     topo::validate_geometric(&body, tol()).map_err(|e| format!("tier 3: {e:?}"))
 }
 

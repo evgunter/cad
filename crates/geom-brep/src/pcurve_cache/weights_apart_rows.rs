@@ -169,7 +169,7 @@ fn an_arc_rims_certificate_holds_every_member_of_its_end_weights() {
         };
         let circle = geom::Circle::new(
             geom::Frame::new(Point3::origin(), axis, from),
-            geom::Radius::fixture(1.0, Tol::witness()),
+            geom_core::Size::fixture(1.0),
         );
         let ends = ends.map(|e| (e, e + wide));
         let quarter = Interval::tau() / Interval::from_f64(4.0);

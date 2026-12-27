@@ -556,7 +556,7 @@ fn a_seam_of_equal_weight_brackets_is_open_and_of_one_symbol_closed() {
             (false, true) => each[k + 4 - last],
             _ => Sym::one(),
         });
-        let closes = crate::pcurve_cache::spline_net_closes(&of_each, ChartAxis::U, band());
+        let closes = crate::pcurve_cache::spline_net_closes(&of_each, crate::ChartAxis::U, band());
         assert!(closes, "the brackets are what is asked, not the net");
         [read(&of_one), read(&of_each)]
     });
