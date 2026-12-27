@@ -846,3 +846,5 @@ both ends (built, `newverbs/release-rounds`), and a step on both sides whose
 outline is not convex (design agreed: a box along each edge of one shadow, with
 every side of the boxes tested or paid for). PR 11577 has its last fixes in at
 34dec28ae85, with its long runs going.
+
+- 2026-12-27: PR 11799 (square cut, was 10724) accepted, its record written and marked ready; merges on its gate. PR 11837 (a torus about the pull) is in review, frozen at eb38306e88f. The square-cut lane designs `a-thread-is-written-by-its-standard-size` next.
