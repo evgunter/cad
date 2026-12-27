@@ -8,7 +8,7 @@ priority: P1
 cost: M
 ---
 
-**By reading, 2026-12-25; no pose reaches it yet.** `Link::lowest_on`
+**By reading, 2026-12-25; a pose reaches it (below, 2026-12-27).** `Link::lowest_on`
 (`crates/topo/src/link.rs`) reads the least offset along a segment as the least
 over candidate roots, and skips (`continue`) a root that is poison or
 unbounded. A quotient is poison only where its denominator is zero at every
@@ -52,3 +52,21 @@ function's body, so a cure that rewrites that line has to look at that test too.
 
 **Next step:** a row at the measure's edge cell, with a segment nearly parallel to a face of the link (likely the
 cheapest pose, since it needs one quotient).
+
+## A pose, 2026-12-27 (run on main 86874631adc)
+
+The block `[-10, 0]³`, `Link::at_point` at its vertex `(0, 0, 0)`. The segment runs from `(-1, -1 - h, -5)`, exact, to
+`(-1 + [-h/2, 3h/2], -1, -4)`: one coordinate of one end moves. At h = 0.01 the `Interval` answer is `[-1, -1]`, and the
+member whose end is at `-1 - h/2` reads `-1.003333333` at `f64`. It is missed by h/3 at h = 1e-2, 1e-3, 1e-4 and 1e-6.
+The low end is too high, so the gap is less than the least that the box answers.
+
+The root lost is the tie of the planes x and y, `-(a0 - b0) / (a1 - b1)`, whose denominator straddles zero over the box
+and which is the member's deepest point.
+
+**What hides it.** Where both ends move, the end `t = 1` is read as `x0 + (x1 - x0)`, which widens `x1` by `x0`'s own
+width and covers the lost root. The point nearest the block's edge covers others. 57,864 random boxes at a square block's
+edge link missed nothing. Vertex links and other wedges were not searched at random. No document is known to reach the
+pose: it needs a slanted edge with one end moving, measured against a vertex.
+
+**Not a cure to take without measuring:** reading the whole segment where a root is lost, as `Round::lowest_on` does.
+An edge parallel to a face of a turned body has a denominator of zero but for rounding, so it would be read that way too.
