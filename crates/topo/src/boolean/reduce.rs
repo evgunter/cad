@@ -730,10 +730,7 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
 ///
 /// **An elliptic cylinder is armed against a plane, a cylinder of either
 /// kind, a cone, a sphere and a torus.** Those sections are section values, and a straight edge
-/// meets the wall by certified roots. A cylinder on a parallel axis that
-/// touches it has no section with it yet
-/// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`),
-/// which the section table says of the pair. Its section with any other
+/// meets the wall by certified roots. Its section with any other
 /// curved surface
 /// (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`)
 /// is not built, so that pair refuses here and no later door is asked of

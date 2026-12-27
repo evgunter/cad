@@ -1,13 +1,13 @@
 //! **Two cylinders on parallel axes, either of them elliptic, on the section
 //! value**: they meet in the rulings through the common points of their
-//! sections, none, two or four, and a pair that touches refuses by name.
+//! sections, none, two or four, and in a tangent one where they touch.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{PI, TAU};
 
 use geom::Surface;
-use geom_brep::{ClassCarrier, ExtentBall, PairSection, SectionError, SectionRead};
+use geom_brep::{ClassCarrier, ExtentBall, NoCarrier, PairSection, SectionError, SectionRead};
 use geom_core::test_support::RawEnds;
 use geom_core::{Band, Decide, Dual, Interval, Point3, Real, Tol, Vec3};
 
@@ -225,6 +225,12 @@ fn parallel_walls_meet_where_their_sections_cross() {
     }
 }
 
+/// **Whether an enclosure refuses at the least ε alone**: its own width there is
+/// of the band's, so that a margin of nothing reads across an end of it.
+fn too_fine(e: &SectionError) -> bool {
+    Tol::witness().eps() < 1e-11 && matches!(e, SectionError::Escalated(_))
+}
+
 /// **At the enclosure scalar the count is the same and each ruling's place
 /// holds the crossing.**
 #[test]
@@ -232,8 +238,13 @@ fn parallel_walls_meet_alike_at_an_enclosure() {
     for (what, one, two, count) in pairs() {
         let zero = Interval::from_f64(0.0);
         let (a, b) = (one.at(0.0, false, zero), two.at(0.4, false, zero));
-        let got = read_pair::<Interval>(&a, &b).unwrap_or_else(|e| panic!("{what}: {e}"));
-        let got = places(&got);
+        let got = match read_pair::<Interval>(&a, &b) {
+            Ok(got) => places(&got),
+            Err(e) => {
+                assert!(too_fine(&e), "{what}: {e}");
+                continue;
+            }
+        };
         assert_eq!(got.len(), count, "{what}");
         for w in one.crossings(two) {
             let held = got.iter().any(|p| {
@@ -289,60 +300,238 @@ fn a_parallel_walls_ruling_moves_with_the_walls() {
     }
 }
 
-/// **Walls that touch are told by the band, and never counted wrong**: slid
-/// along the line of their centres through a touch from outside, one from
-/// inside, and one beside two crossings, by `gap`. A thousand ε off it the count
-/// is the sections' own; on it the pose refuses as a tangency; and nothing
-/// between counts what the sections do not have.
-///
-/// Mutant: the stretches that the walk leaves unread passed over.
-#[test]
-fn parallel_walls_that_touch_refuse_by_name() {
-    let slim = wall([0.0, 0.0], 0.0, [0.5, 0.2]);
-    let round = |x: f64, r: f64| wall([x, 0.0], 0.0, [r, r]);
-    let eps = Tol::witness().eps();
-    for (what, at, r, counts) in [
-        ("from outside", 0.7, 0.2, [2, 0]),
-        ("from inside", 0.45, 0.05, [0, 2]),
+/// The rulings that `a` and `b` touch along, their places in the plane, and how
+/// many they cross along.
+fn touches<T: Decide>(section: &PairSection<T>) -> (Vec<[T; 2]>, usize) {
+    let [_, x, y] = axes::<T>();
+    let foot = Point3::new(T::from_f64(0.05), T::from_f64(-0.02), T::from_f64(0.1));
+    let listed = section.counted().expect("counted");
+    let tangent: Vec<_> = listed
+        .iter()
+        .filter(|c| matches!(c.carrier, ClassCarrier::Unminted(NoCarrier::Tangent)))
+        .map(|c| {
+            let w = c.witness.expect("a tangent ruling's witness") - foot;
+            [w.dot(x), w.dot(y)]
+        })
+        .collect();
+    let crossed = listed.len() - tangent.len();
+    (tangent, crossed)
+}
+
+/// An oval along the first direction, and a round one slid along the line of
+/// their centres: how they touch, where, its centre and radius there, and how
+/// many rulings they cross along at the touch, with it slid back, and slid on.
+fn touching() -> [(&'static str, f64, f64, Vec<f64>, [usize; 3]); 4] {
+    [
+        ("from outside", 0.7, 0.2, vec![0.5], [0, 2, 0]),
+        ("from inside", 0.45, 0.05, vec![0.5], [0, 0, 2]),
         // The round one holds the slim one's end and touches it at `x = 0.5`.
-        ("beside two crossings", 0.2, 0.3, [4, 2]),
-    ] {
-        let one = slim.at::<f64>(0.0, false, 0.0);
-        let read = |gap: f64| read_pair(&one, &round(at + gap, r).at::<f64>(0.0, false, 0.0));
-        for gap in [0.0, 1.0, 3.0, 10.0, 30.0, 100.0, 1e3] {
-            for (side, count) in [-1.0, 1.0].into_iter().zip(counts) {
+        ("beside two crossings", 0.2, 0.3, vec![0.5], [2, 4, 2]),
+        (
+            "about it, at both ends",
+            0.0,
+            0.5,
+            vec![-0.5, 0.5],
+            [0, 2, 2],
+        ),
+    ]
+}
+
+fn slim() -> Wall {
+    wall([0.0, 0.0], 0.0, [0.5, 0.2])
+}
+
+fn round(x: f64, r: f64) -> Wall {
+    wall([x, 0.0], 0.0, [r, r])
+}
+
+/// **Walls that touch are told by the band, and never counted wrong**: slid
+/// along the line of their centres through a touch by `gap`. Within half an `ε`
+/// of it the tangent rulings are listed where they are, beside the crossings;
+/// between the band's two ends the pose escalates, and past twelve `ε` off it
+/// the count is the sections' own.
+///
+/// Mutant, red: the stretches that the walk leaves unread passed over.
+#[test]
+fn parallel_walls_that_touch_are_told_by_the_band() {
+    let eps = Tol::witness().eps();
+    for (what, at, r, places, [level, back, on]) in touching() {
+        let one = slim().at::<f64>(0.0, false, 0.0);
+        for gap in [0.0, 0.5, 1.5, 3.0, 7.0, 12.0, 30.0, 100.0, 1e3] {
+            for (side, count) in [(-1.0, back), (1.0, on)] {
                 let by = side * gap * eps;
-                match read(by) {
-                    Ok(section) => {
-                        assert!(gap > 0.0, "{what}: a touch is counted");
-                        let got = section.counted().unwrap().len();
-                        assert_eq!(got, count, "{what}, {by:e}");
+                let two = round(at + by, r).at::<f64>(0.0, false, 0.0);
+                for (a, b) in [(&one, &two), (&two, &one)] {
+                    let what = format!("{what}, {:e}", by);
+                    let got = read_pair(a, b);
+                    if gap > 1.0 && gap < 10.0 {
+                        let e = got.expect_err("in the band's gap");
+                        assert!(matches!(e, SectionError::Escalated(_)), "{what}: {e}");
+                        continue;
                     }
-                    Err(e) => {
-                        assert!(gap < 1e3, "{what}, {by:e}: {e}");
-                        let named = matches!(e, SectionError::Pinched { .. });
-                        let band = matches!(e, SectionError::Escalated(_));
-                        assert!(named || (band && gap > 0.0), "{what}, {by:e}: {e}");
+                    let section = got.unwrap_or_else(|e| panic!("{what}: {e}"));
+                    let (tangent, crossed) = touches(&section);
+                    if gap > 1.0 {
+                        assert_eq!((tangent.len(), crossed), (0, count), "{what}");
+                        assert!(section.tangency().is_none(), "{what}");
+                        continue;
+                    }
+                    assert!(section.tangency().is_some(), "{what}");
+                    assert_eq!((tangent.len(), crossed), (places.len(), level), "{what}");
+                    for x in &places {
+                        let near = tangent
+                            .iter()
+                            .map(|p| (p[0] - x).hypot(p[1]))
+                            .fold(f64::INFINITY, f64::min);
+                        assert!(near <= 2.0 * eps + 1e-14, "{what}: {x} is {near:e} off");
                     }
                 }
             }
         }
-        // At the enclosure scalar alike.
-        let of = |gap: f64| {
-            let zero = Interval::from_f64(0.0);
-            let two = round(at + gap, r).at(0.0, false, zero);
-            read_pair(&slim.at(0.0, false, zero), &two)
-        };
-        let touching = of(0.0);
-        assert!(
-            touching.is_err(),
-            "{what}: an enclosure of a touch is counted"
-        );
-        for (side, count) in [-1.0, 1.0].into_iter().zip(counts) {
-            let section = of(side * 1e3 * eps).unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(section.counted().unwrap().len(), count, "{what}, {side}");
+    }
+}
+
+/// **A touch where the walk cuts the turn is one touch**: the round wall's frame
+/// turned so that the touch stands at a half, a quarter, an eighth and three
+/// eighths of its turn, or a hair beside.
+#[test]
+fn a_touch_on_a_cut_of_the_walk_is_listed_once() {
+    let two = slim().at::<f64>(0.0, false, 0.0);
+    for part in [0.5, 0.25, 0.125, 0.375] {
+        for by in [0.0, 1e-7, -1e-7, 1e-5, -1e-5] {
+            // The touch is at `π` round from the first direction.
+            let turned = Wall {
+                turn: PI - TAU * part + by,
+                ..round(0.7, 0.2)
+            };
+            let section = read_pair(&turned.at(0.0, false, 0.0), &two).unwrap();
+            assert_eq!(touches(&section).0.len(), 1, "{part} and {by:e}");
         }
     }
+}
+
+/// **Two crossings nearer each other than the band sees are one touch**, as they
+/// are for two round walls with the same overlap.
+#[test]
+fn an_overlap_under_the_band_is_one_touch_as_a_round_pairs_is() {
+    let by = 0.5 * Tol::witness().eps();
+    let two = round(0.7 - by, 0.2);
+    // The oval's end is inside it, and a point of the oval a little round from
+    // the end is not, either way: they cross twice.
+    assert!(two.form([0.5, 0.0]) < 0.0, "the end is inside");
+    for t in [-0.01, 0.01] {
+        assert!(two.form(slim().point(t)) > 0.0, "{t} round it is out");
+    }
+    for one in [slim(), round(0.0, 0.5)] {
+        let section = read_pair(&one.at::<f64>(0.0, false, 0.0), &two.at(0.0, false, 0.0));
+        let (tangent, crossed) = touches(&section.unwrap());
+        assert_eq!((tangent.len(), crossed), (1, 0), "{one:?}");
+    }
+}
+
+/// **A touch of a higher order refuses by name, and one near it is told right or
+/// refused**: a round wall in the oval's end, of the end's own bend or a little
+/// under or over it, and an oval nearly the same slid to touch there. Over it the
+/// round one pokes out either side of the touch.
+///
+/// Mutant, red: the bend not shown to keep its sign.
+#[test]
+fn a_touch_that_all_but_osculates_refuses_or_is_right() {
+    let (bend, eps) = (0.2 * 0.2 / 0.5, Tol::witness().eps());
+    // How near the end's own bend a pose may refuse: a wide band sees less.
+    let near = if eps > 1e-7 { 0.2 } else { 0.05 };
+    let mut read = 0;
+    for part in [0.0, 1e-9, 1e-7, 1e-5, 1e-3, 1e-2, 0.1, 0.3] {
+        for side in [-1.0, 1.0] {
+            let r = bend * (1.0 + side * part);
+            let oval = wall(
+                [0.5 * part, 0.0],
+                0.0,
+                [0.5 * (1.0 - part), 0.2 * (1.0 - part)],
+            );
+            for two in [round(0.5 - r, r), oval] {
+                let what = format!("{part:e} {side}: {two:?}");
+                let (a, b) = (slim().at::<f64>(0.0, false, 0.0), two.at(0.0, false, 0.0));
+                match read_pair(&a, &b) {
+                    Ok(section) => {
+                        read += 1;
+                        let (tangent, crossed) = touches(&section);
+                        assert_eq!(tangent.len(), 1, "{what}");
+                        let off = (tangent[0][0] - 0.5).hypot(tangent[0][1]);
+                        assert!(off < 1e-6, "{what}: {off:e} off");
+                        let beside = if two.semi[0] == two.semi[1] && side > 0.0 {
+                            2
+                        } else {
+                            0
+                        };
+                        assert_eq!(crossed, beside, "{what}");
+                    }
+                    Err(SectionError::CoincidentSurfaces) => {
+                        assert!(part < 1e-7_f64.max(eps), "{what}");
+                    }
+                    Err(e) => {
+                        let named =
+                            matches!(e, SectionError::Pinched { .. } | SectionError::Escalated(_));
+                        assert!(named && part < near, "{what}: {e}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(read >= 4, "too few read: {read}");
+}
+
+/// **At the enclosure scalar a touch is listed, and holds the one at `f64`**, or
+/// refuses by name.
+#[test]
+fn parallel_walls_that_touch_are_told_alike_at_an_enclosure() {
+    let (zero, wide) = (
+        Interval::from_f64(0.0),
+        1e-6_f64.max(1e2 * Tol::witness().eps()),
+    );
+    for (what, at, r, places, [level, ..]) in touching() {
+        let two = round(at, r).at(0.0, false, zero);
+        let section = match read_pair(&slim().at(0.0, false, zero), &two) {
+            Ok(section) => section,
+            Err(e) => {
+                assert!(too_fine(&e), "{what}: {e}");
+                continue;
+            }
+        };
+        let (tangent, crossed) = touches(&section);
+        assert_eq!((tangent.len(), crossed), (places.len(), level), "{what}");
+        for x in places {
+            let held = tangent.iter().any(|p| {
+                p.iter().zip([x, 0.0]).all(|(p, w)| {
+                    p.lo() - 1e-13 <= w && w <= p.hi() + 1e-13 && p.hi() - p.lo() < wide
+                })
+            });
+            assert!(held, "{what}: {x} in none of {tangent:?}");
+        }
+    }
+}
+
+/// **A tangent ruling moves with the walls**: the round one slid square to the
+/// line of centres, the touch turns with it. From outside at the ends' bends
+/// `k` and `1/r` it moves by `κ₂/(κ₁ + κ₂)` of the slide.
+///
+/// Mutant: the place read at the window's middle.
+#[test]
+fn a_tangent_ruling_moves_with_the_walls() {
+    let zero = Dual::<f64, f64>::from_f64(0.0);
+    let turned = |w: Wall| Wall {
+        // The slide is along the first direction, so the walls are turned.
+        at: [w.at[1], w.at[0]],
+        turn: 0.5 * PI,
+        ..w
+    };
+    let one = turned(slim()).at(0.0, false, zero);
+    let two = turned(round(0.7, 0.2)).at(0.0, false, Dual::new(0.0, 1.0));
+    let (tangent, _) = touches(&read_pair(&one, &two).unwrap());
+    let (mine, theirs) = (0.5 / (0.2 * 0.2), 1.0 / 0.2);
+    let want = theirs / (mine + theirs);
+    let got = tangent[0][0].deriv;
+    assert!((got - want).abs() < 1e-6, "{got} for {want}");
 }
 
 /// **One wall stated twice is one surface**: from another origin on its axis,

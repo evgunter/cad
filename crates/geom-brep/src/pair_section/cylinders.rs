@@ -70,7 +70,9 @@ geom_core::decisions! {
         /// surface.
         ParallelOval,
         /// So too, how far one section stands from the other wall: at a point
-        /// of the turn, and on the arc between two meetings.
+        /// of the turn, on the arc between two meetings, and where it turns in a
+        /// stretch the walk left, whose `Zero` is a touch; and how far the
+        /// section bends off the wall there.
         ParallelTurn,
         /// [`CcDecision::ParallelTurn`]'s reading across the
         /// swing, from below.
@@ -315,6 +317,9 @@ pub enum CcStance<T: Real> {
     Abreast {
         /// [`CcDecision::Parallel`], as [`CcStance::Parallel`]'s.
         parallel: Decided,
+        /// `CcDecision::ParallelTurn`, where the walls touch along a ruling:
+        /// the first of [`CylinderCylinderPose::touching`].
+        touch: Option<Decided>,
     },
     /// Crossing axes.
     Crossing {
@@ -351,13 +356,16 @@ pub struct CylinderCylinderPose<T: Real> {
     region: ExtentBall<T>,
     stance: CcStance<T>,
     placed: RegionPlacement,
-    /// A point of each ruling of [`CcStance::Abreast`].
+    /// A point of each ruling the walls cross along at [`CcStance::Abreast`].
     rulings: Vec<Point3<T>>,
+    /// A point of each ruling they touch along there.
+    touching: Vec<Point3<T>>,
 }
 
 /// A decided stance, where the pair's ball stands against the region, and the
-/// points of [`CylinderCylinderPose::rulings`].
-type Stood<T> = (CcStance<T>, RegionPlacement, Vec<Point3<T>>);
+/// points of [`CylinderCylinderPose::rulings`] and of
+/// [`CylinderCylinderPose::touching`].
+type Stood<T> = (CcStance<T>, RegionPlacement, [Vec<Point3<T>>; 2]);
 
 /// `Ok` where the margin decides, the predicate named.
 fn read<T: Decide>(decision: CcDecision, value: T, band: Band) -> Result<Decided, SectionError> {
@@ -403,7 +411,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         let region = reach.ball();
         Some(
             Self::decide_stance([a, b], (lines, sections), reach, band).map(|stood| {
-                let (stance, placed, rulings) = stood;
+                let (stance, placed, [rulings, touching]) = stood;
                 Self {
                     first: a.clone(),
                     second: b.clone(),
@@ -413,6 +421,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                     stance,
                     placed,
                     rulings,
+                    touching,
                 }
             }),
         )
@@ -434,12 +443,14 @@ impl<T: Decide> CylinderCylinderPose<T> {
                 let feet = [at.foot1, at.foot1 + at.d_vec];
                 let [one, two] = [(walls[0], feet[0]), (walls[1], feet[1])]
                     .map(|(wall, foot)| Section::cut(wall, foot));
-                let rulings =
+                let common =
                     super::abreast::rulings((&*one, walls[0]), (&*two, walls[1]), swing, band)?;
+                let touch = common.touches.first().map(|&(_, gap)| gap);
+                let touching = common.touches.into_iter().map(|(p, _)| p).collect();
                 return Ok((
-                    CcStance::Abreast { parallel },
+                    CcStance::Abreast { parallel, touch },
                     RegionPlacement::Straddles,
-                    rulings,
+                    [common.crossings, touching],
                 ));
             };
             let (r1, r2) = (r1.get(), r2.get());
@@ -484,7 +495,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                 gap,
                 nest,
             };
-            return Ok((stance, RegionPlacement::Straddles, Vec::new()));
+            return Ok((stance, RegionPlacement::Straddles, [Vec::new(), Vec::new()]));
         }
         // The common perpendicular and the pair's ball, read together.
         let (
@@ -553,7 +564,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
             thinner,
         };
         let placed = placement(Occupant::ball(ball), reach.ball(), band);
-        Ok((stance, placed, Vec::new()))
+        Ok((stance, placed, [Vec::new(), Vec::new()]))
     }
 
     /// **A point of each ruling the walls meet in**, an elliptic wall among
@@ -561,6 +572,13 @@ impl<T: Decide> CylinderCylinderPose<T> {
     #[must_use]
     pub fn rulings(&self) -> &[Point3<T>] {
         &self.rulings
+    }
+
+    /// **A point of each ruling two parallel walls touch along**, one of them
+    /// elliptic ([`CcStance::Abreast`]). Two round ones' is
+    /// [`Self::tangency`]'s own pose.
+    pub fn touching(&self) -> &[Point3<T>] {
+        &self.touching
     }
 
     /// The two surfaces in the order the pose was asked of.
@@ -719,7 +737,9 @@ impl<T: Decide> CylinderCylinderPose<T> {
         match self.stance {
             CcStance::Parallel { gap, nest, .. } => zero(CcDecision::ParallelGap, gap)
                 .or_else(|| nest.and_then(|n| zero(CcDecision::ParallelNest, n))),
-            CcStance::Abreast { .. } => None,
+            CcStance::Abreast { touch, .. } => {
+                touch.and_then(|t| zero(CcDecision::ParallelTurn, t))
+            }
             CcStance::Crossing { reach, nest, .. } => zero(CcDecision::CrossingGap, reach)
                 .or_else(|| nest.and_then(|n| zero(CcDecision::CrossingNest, n))),
         }
@@ -1145,29 +1165,36 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             )
         })
     };
+    let touching = |p: Point3<T>, parallel: MarginDiag| {
+        ruling(p, parallel).map(|(_, _, witness)| {
+            component(
+                cut,
+                [false, false],
+                Some(witness),
+                ClassCarrier::Unminted(super::NoCarrier::Tangent),
+            )
+        })
+    };
     let components = match pose.stance {
-        CcStance::Abreast { parallel } => Components::Counted(
-            pose.rulings
+        CcStance::Abreast { parallel, .. } => {
+            let crossed = pose
+                .rulings
                 .iter()
-                .filter_map(|&p| along(p, parallel.margin))
-                .collect(),
-        ),
+                .filter_map(|&p| along(p, parallel.margin));
+            let touched = pose
+                .touching
+                .iter()
+                .filter_map(|&p| touching(p, parallel.margin));
+            Components::Counted(crossed.chain(touched).collect())
+        }
         CcStance::Parallel { .. } => Components::Counted(match pose.parallel_section() {
             Some((ParallelSection::Rulings(points), parallel)) => points
                 .into_iter()
                 .filter_map(|p| along(p, parallel))
                 .collect(),
-            Some((ParallelSection::Tangent(p), parallel)) => ruling(p, parallel)
-                .map(|(_, _, witness)| {
-                    component(
-                        cut,
-                        [false, false],
-                        Some(witness),
-                        ClassCarrier::Unminted(super::NoCarrier::Tangent),
-                    )
-                })
-                .into_iter()
-                .collect(),
+            Some((ParallelSection::Tangent(p), parallel)) => {
+                touching(p, parallel).into_iter().collect()
+            }
             Some((ParallelSection::Empty, _)) | None => Vec::new(),
         }),
         CcStance::Crossing {

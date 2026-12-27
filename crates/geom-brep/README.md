@@ -426,9 +426,7 @@ kinds its rung, and the pose then says whether a closed form serves.
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
   an elliptic cylinder with a spline
   (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`),
-  with a cylinder of either kind on a parallel axis that it touches
-  (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`),
-  or with one of its own width across axes that meet
+  or with a cylinder of its own width across axes that meet
   (`work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`);
   and two cones through one apex, and a cone whose apex touches a torus
   that it is not coaxial with

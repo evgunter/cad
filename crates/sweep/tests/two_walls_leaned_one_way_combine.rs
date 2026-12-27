@@ -9,9 +9,11 @@ use core::f64::consts::PI;
 use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{
     OPS, combine, encloses, four, held, same,
 };
-use crate::a_plane_splits_a_leaned_wall::{LEAN, volume};
+use crate::a_plane_splits_a_leaned_wall::{LEAN, tol, volume};
 use crate::a_round_wall_clear_of_a_leaned_one_combines::{Loop, disc, slab, solid};
-use geom_core::Interval;
+use geom_core::test_support::rigid;
+use geom_core::{Affine3, Interval, Mat3, Vec3};
+use sweep::test_support::finished;
 use topo::BooleanError;
 
 /// The area that circles of radii `r` and `s`, `d` apart, share.
@@ -137,20 +139,18 @@ fn two_leaned_posts_combine_at_the_enclosure_scalar() {
     }
 }
 
-/// **Two that touch along a ruling combine as they must or refuse**: from
-/// outside, where they refuse, and from inside, where the tool that runs past
-/// both the post's caps is united with it and cut by it, and the one that ends
-/// inside it refuses. Two round posts combine in every one of these
-/// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`).
+/// **Two that touch along a ruling combine**, from outside and from inside, the
+/// tool past both the post's caps and ending between them, as two round posts do
+/// that touch so.
 #[test]
-fn two_leaned_posts_that_touch_combine_right_or_refuse() {
+fn two_leaned_posts_that_touch_combine() {
     let post = leaned::<f64>(&[disc(0.0, 0.0, 1.0)], (0.0, 2.0));
     let (r, of) = (0.5, 2.0 * PI);
-    for (x, heights, inside, built) in [
-        (1.5, HEIGHTS[0], 0.0, false),
-        (1.5, HEIGHTS[1], 0.0, false),
-        (0.5, HEIGHTS[0], 2.0, true),
-        (0.5, HEIGHTS[1], 0.8, false),
+    for (x, heights, inside) in [
+        (1.5, HEIGHTS[0], 0.0),
+        (1.5, HEIGHTS[1], 0.0),
+        (0.5, HEIGHTS[0], 2.0),
+        (0.5, HEIGHTS[1], 0.8),
     ] {
         let tool = leaned::<f64>(&[disc(x, 0.0, r)], heights);
         let area = PI * r * r;
@@ -158,16 +158,39 @@ fn two_leaned_posts_that_touch_combine_right_or_refuse() {
         let want = [of + whole - shared, shared, of - shared, whole - shared];
         for (op, want) in want.into_iter().enumerate() {
             let what = format!("at {x} over {heights:?}, {}", OPS[op]);
-            match combine(op, &post, &tool) {
-                Ok(got) => {
-                    assert!(built, "{what}: built");
-                    same(&what, held(&what, got).volume, (want, 0.0));
-                }
-                Err(e) => {
-                    let named = matches!(e, BooleanError::FallbackExtentUnsupported { .. });
-                    assert!(named && !built, "{what}: {e:?}");
-                }
-            }
+            let got = combine(op, &post, &tool).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            same(&what, held(&what, got).volume, (want, 0.0));
         }
+    }
+}
+
+/// **A round rod along a leaned post's own lean, in its flat end, refuses by
+/// name**: the post's section square to it is an ellipse of semi-axes 1 and `c`,
+/// whose end bends at `c² = 0.86`, and the rod of radius 0.95 touches it there
+/// from inside and comes out on either side. The walls touch along one ruling and
+/// cross along two, which no two round ones do, and the door that states a
+/// tangent line states none beside a crossing. *Not yet*:
+/// `work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`.
+#[test]
+fn a_rod_that_touches_a_leaned_post_beside_two_crossings_refuses() {
+    let lean = Vec3::new(LEAN[0], LEAN[1], LEAN[2]);
+    let along = lean.normalize();
+    let level = Vec3::unit_z().cross(lean).normalize();
+    let axes = Mat3::from_cols(level, along.cross(level), along);
+    let r = 0.95;
+    let upright = solid::<f64>(&[disc(0.0, 0.0, r)], -4.0, [0.0, 0.0, 8.0]);
+    let to = rigid(&Affine3::from_parts(axes, level * (1.0 - r)), tol());
+    let rod = finished(
+        "the rod",
+        topo::transform_rigid(&upright, &to).unwrap(),
+        tol(),
+    );
+    let post = leaned::<f64>(&[disc(0.0, 0.0, 1.0)], (0.0, 2.0));
+    for (op, name) in OPS.iter().enumerate() {
+        let got = combine(op, &post, &rod);
+        assert!(
+            matches!(got, Err(BooleanError::TangencyUnsupported)),
+            "{name}: {got:?}"
+        );
     }
 }

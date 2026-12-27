@@ -12,10 +12,10 @@ refs: [a-general-curve-on-an-elliptic-cylinder-has-no-lane, two-elliptic-cylinde
 Two cylinders whose axes cross, either of them elliptic, are built
 (`CylinderCylinderPose`, `crates/geom-brep/src/pair_section/cylinders.rs`),
 and a round drill through a leaned post holds its volume
-(`crates/sweep/tests/a_round_drill_crosses_a_leaned_post.rs`). Two of their
-poses have rows of their own: parallel axes that touch
-(`two-elliptic-cylinders-on-parallel-axes-have-no-section`), and walls as wide
-as each other across axes that meet
+(`crates/sweep/tests/a_round_drill_crosses_a_leaned_post.rs`). So are
+parallel axes, touching or not
+(`two-elliptic-cylinders-on-parallel-axes-have-no-section`). One pose has a row
+of its own, walls as wide as each other across axes that meet
 (`an-elliptic-wall-of-its-partners-width-has-no-bisector`).
 
 **A sphere and a torus are marched** over the ball that holds them
