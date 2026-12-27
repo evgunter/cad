@@ -45,9 +45,12 @@ pub(crate) const MAX_DEPTH: u32 = 60;
 /// within ε is left in band. The points shown stand within `ε/1024` of every
 /// point of their pieces, so an arc whose nearest point stands under ε by more
 /// than a part in two million shows one of them within ε, and only one nearer
-/// ε than that is refused for want of halving. The worst arc runs straight at
-/// ε itself: some `√(2·1024)` pieces are open at the last halving, and about
-/// 150 are read past the band, a small part of the walk's budget.
+/// ε than that is refused for want of halving.
+///
+/// Counted at the three ε, a straight run or an arc of radius 1 mm up asks at
+/// most 439 pieces of the walk's 4096, worst at ε itself. An arc that turns
+/// about `q` just past ε and then runs far off can spend them all, and is
+/// refused.
 const FINEST: f64 = 1.0 / 1024.0;
 
 /// A walk that stopped on a piece past [`MAX_DEPTH`]: no answer.
