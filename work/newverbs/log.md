@@ -797,3 +797,11 @@ three commits of the STEP import that no one has reviewed. Its author found it
 before the merge. The work goes on from 2d032e827e0 plus main on
 `newverbs/screw-cut-square-clean`, in a new PR; the review's row stays
 `PR-10724`. PR 11577's head is free of those commits, and its base moves too.
+
+**2026-12-27, a cylinder about a thread's axis, fixed** (PR 11577, at
+2353b066c18). All eleven items of the two reviews are answered; one of the two
+reviewers reads what changed, first of all that a list of known crossings is
+complete. Its author tries a crest that is a true cylinder on a branch that is
+never merged: one face wound round many times, its helix edges split at each
+turn. What is known to refuse it today is `seam_gate`, which would refuse a
+shank flush with the crest.
