@@ -6186,6 +6186,36 @@ fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
     );
 }
 
+/// MEASUREMENT ONLY: the rod less the foot at a right angle, at `Interval`,
+/// each solid's verdict with and without the fold-back past a curved edge.
+#[test]
+fn measure_the_rod_less_the_foot() {
+    let twins = one_arc_node_bodies::<Interval>(1.0, core::f64::consts::FRAC_PI_2);
+    let (op, twin) = twins.into_iter().next().unwrap();
+    let mut poses: Vec<(String, Body<Interval>)> = turned_and_far()
+        .into_iter()
+        .map(|(pose, m)| (format!("{op}, {pose}"), in_pose(twin.clone(), m.as_ref())))
+        .collect();
+    poses.push((
+        format!("{op}, mirrored"),
+        mirrored_generically(&twin.clone().into_body()),
+    ));
+    for (no_fold, old_clip) in [(false, false), (true, false), (true, true), (false, true)] {
+        topo::MEASURE_NO_CURVED_FOLD.store(no_fold, core::sync::atomic::Ordering::Relaxed);
+        topo::MEASURE_OLD_STRAIGHT_CLIP.store(old_clip, core::sync::atomic::Ordering::Relaxed);
+        for (what, body) in &poses {
+            for (solid, _) in body.solids() {
+                let faces = body.faces_of_solid(solid).unwrap();
+                let report = injective(body, Some(faces.clone()), BUDGET);
+                println!(
+                    "[measure] no_fold={no_fold} old_clip={old_clip} {what} solid {solid:?} {faces:?}: {:?}",
+                    report.verdict
+                );
+            }
+        }
+    }
+}
+
 /// The bodies of [`one_arc_node_bodies`] that refuse at `Interval` across
 /// the edge of their plane face and the wall beside it
 /// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`).

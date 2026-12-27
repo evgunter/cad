@@ -22360,10 +22360,26 @@ fn graph_read(
                 if !within(column.of((vertex[0], vertex[1])), (a0, a1)) {
                     return None;
                 }
+                let old =
+                    crate::MEASURE_OLD_STRAIGHT_CLIP.load(core::sync::atomic::Ordering::Relaxed);
                 let clipped = if onward {
-                    (a0, certified_hi(stop).min(a1))
+                    (
+                        a0,
+                        if old {
+                            certified_hi(stop)
+                        } else {
+                            certified_hi(stop).min(a1)
+                        },
+                    )
                 } else {
-                    (certified_lo(stop).max(a0), a1)
+                    (
+                        if old {
+                            certified_lo(stop)
+                        } else {
+                            certified_lo(stop).max(a0)
+                        },
+                        a1,
+                    )
                 };
                 to_vertex(
                     match column {
@@ -22494,6 +22510,9 @@ fn graph_read(
                 // The fold-back past a curved `O`, where it is not read on as
                 // one run; this function's doc argues it.
                 let fold_back = |jet: RectJet| {
+                    if crate::MEASURE_NO_CURVED_FOLD.load(core::sync::atomic::Ordering::Relaxed) {
+                        return None;
+                    }
                     if !(th.stops
                         && th.corner.on == OnShared::Read
                         && beside.is_empty()

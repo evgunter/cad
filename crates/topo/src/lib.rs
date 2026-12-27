@@ -2194,6 +2194,14 @@ pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
+/// MEASUREMENT ONLY: drops the fold-back past a curved edge.
+#[doc(hidden)]
+pub static MEASURE_NO_CURVED_FOLD: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+/// MEASUREMENT ONLY: the straight fold-back's clip as before the fix pass.
+#[doc(hidden)]
+pub static MEASURE_OLD_STRAIGHT_CLIP: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
 pub use least_draft::{
     AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, least_draft,
 };

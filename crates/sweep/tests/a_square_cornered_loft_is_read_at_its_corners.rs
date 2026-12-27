@@ -402,3 +402,78 @@ fn a_square_cornered_loft_refuses_each_boolean_at_its_door_at_interval() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// MEASUREMENT ONLY: the bite's edges and verdicts.
+#[test]
+fn measure_the_bite() {
+    let (what, r) = booleans::<f64>().pop().unwrap();
+    let body = built(what, r);
+    let b = body.clone().into_body();
+    let points: std::collections::HashMap<_, _> = b.vertex_points().collect();
+    let fmt = |p: Point3<f64>| format!("({:.4}, {:.4}, {:.4})", p.x / Z, p.y / Z, p.z / Z);
+    for (f, _) in b.faces() {
+        let kind = topo::query::face_surface_kind(&b, f);
+        let plane = topo::face_normal::face_plane(&b, f).map(|pl| {
+            format!(
+                "n=({:.3},{:.3},{:.3}) o=({:.4},{:.4},{:.4})",
+                pl.normal.x,
+                pl.normal.y,
+                pl.normal.z,
+                pl.origin.x / Z,
+                pl.origin.y / Z,
+                pl.origin.z / Z
+            )
+        });
+        println!("[measure] face {f:?}: {kind:?} {plane:?}");
+    }
+    for (e, _) in b.edges() {
+        let (p, q) = b.edge_vertices(e).unwrap();
+        let fp = b.faces_of_vertex(p).unwrap();
+        let fq = b.faces_of_vertex(q).unwrap();
+        let faces: Vec<_> = fp.into_iter().filter(|f| fq.contains(f)).collect();
+        println!(
+            "[measure] edge {e:?}: {:?} {} -> {:?} {} faces {faces:?}",
+            p,
+            fmt(points[&p]),
+            q,
+            fmt(points[&q])
+        );
+    }
+    for (_, ends, plane) in BITE {
+        let (e, fs) = bite_edge(&b, ends, plane);
+        println!("[measure] BITE {ends:?} -> {e:?} {fs:?}");
+    }
+    let of = topo::geometric(&b, tol()).unwrap();
+    for no_fold in [false, true] {
+        topo::MEASURE_NO_CURVED_FOLD.store(no_fold, core::sync::atomic::Ordering::Relaxed);
+        for (e, _) in b.edges() {
+            let (p, q) = b.edge_vertices(e).unwrap();
+            let fq = b.faces_of_vertex(q).unwrap();
+            let faces: Vec<_> = b
+                .faces_of_vertex(p)
+                .unwrap()
+                .into_iter()
+                .filter(|f| fq.contains(f))
+                .collect();
+            let got = topo::clearance::embedded(
+                &of,
+                faces.clone(),
+                geom_core::Band::linear(tol()).unwrap(),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: BUDGET,
+                },
+            )
+            .verdict;
+            println!("[measure] no_fold={no_fold} pair across {e:?} {faces:?}: {got:?}");
+        }
+    }
+    for (no_fold, old_clip) in [(false, false), (true, false), (true, true)] {
+        topo::MEASURE_NO_CURVED_FOLD.store(no_fold, core::sync::atomic::Ordering::Relaxed);
+        topo::MEASURE_OLD_STRAIGHT_CLIP.store(old_clip, core::sync::atomic::Ordering::Relaxed);
+        for (pose, posed) in poses(&body) {
+            let got = verdict(what, &posed);
+            println!("[measure] no_fold={no_fold} old_clip={old_clip} {pose}: {got:?}");
+        }
+    }
+}
