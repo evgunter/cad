@@ -99,7 +99,7 @@ pub enum Door {
     Spiric,
     /// Any span against a spindle sheet's face: no lane yet.
     Sheet,
-    /// Any span against a spheroid's face: no lane yet.
+    /// Any span but a line's against a spheroid's face: no lane yet.
     Spheroid,
     /// A span on any carrier but a line against an elliptic cylinder's
     /// face: no lane yet.
@@ -141,7 +141,7 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::PlaneCrossing,
             "the roots of the plane's residual along the carrier",
         ),
-        (Line, Cylinder | EllipticCylinder | Cone | Sphere | Torus) => built(
+        (Line, Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus) => built(
             Door::LineRoots,
             "the certified roots of the surface's residual along the line",
         ),
@@ -188,9 +188,9 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::EllipticCylinder,
             "a curved span against an elliptic cylinder's face, which has no lane yet",
         ),
-        (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
+        (Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
             Door::Spheroid,
-            "a span against a spheroid's face, which has no lane yet",
+            "a curved span against a spheroid's face, which has no lane yet",
         ),
         (Periodic, Plane | Cylinder | Cone | Sphere | Torus) => {
             unbuilt(Door::SplineComposite, PERIODIC_READS_ITS_VIEW)
@@ -988,6 +988,8 @@ mod pose_rows;
 mod review_rows;
 #[cfg(test)]
 mod rows;
+#[cfg(test)]
+pub(crate) mod run_question_rows;
 #[cfg(test)]
 mod slack_end_rows;
 pub mod spiric_plane;
