@@ -308,3 +308,15 @@ proved to be that branch. Dispatched. Tier: single, full.
 - **11743** (rings in spline walls) and **11562** (marched results) wait on
   `ssi/region-bounds-the-search`, which has no PR and has not moved since
   2026-12-26. Whether SSI or this program finishes it is asked of Ev.
+
+## 2026-12-27, 02:35Z — 11760 and 11739 merged
+
+- **11760** (a loft's cap rim is its wall's row where the cap holds it at
+  the run's band). Its first version lost 96 of 96 rounded files that main
+  read, which only a draw of shifted files showed. A form that import picks
+  is chosen at the band that the edge is built at.
+- **11739** (which curves two walls share is read in one place). Merged
+  after its gate: every red there has a row on main, four in the slow set,
+  one at 1e-6.
+- **11709**'s second look: one MAJOR left, an arc whose closed printed
+  spline starts inside it.
