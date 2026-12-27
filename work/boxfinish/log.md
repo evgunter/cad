@@ -8115,3 +8115,31 @@ are inside, now none.
   topo's root, and about 900 lines of `boolean/mod.rs` to `touch_at_rest.rs`. Our
   open PRs merge with it without a text conflict; each is compiled before it is
   marked ready.
+
+## 2026-12-27 15:10Z — two reviews in, a cure parked for its price, three forms agreed
+
+- **PR 11896** (the sine and cosine of an arcsine): first review, no MAJOR, so
+  the unit has no second one. **PR 11902** (a face pair is apart by any one
+  test): no MAJOR. One finding is taken as more than its label: the depth
+  attempt reads its own sites as steps of one attempt, so which face is handed
+  in first decides whether a pin in a cradle certifies. The same shape in
+  `edges_apart` and `shell::boxes_apart` is to be run.
+- **A closed edge that divides a face with rings lands by itself**, before
+  PR 11874, though 36 drawn cuts that main builds then refuse. Main's body is
+  one solid short in each, counted from the drawings with no kernel, and all
+  36 build with PR 11874 on top. The alternative was to land the two together,
+  which would have kept the silent wrong bodies on main for longer.
+- **The bore's rim is not landed** (a constant's arctangent enclosed in a
+  decision): 8 to 15% on drives with extruded bores, and no document turns on
+  it. It keeps its branch and its row, with what would bring it back.
+- **Two wedges that touch along a line in a slab's top**: collinear overlapping
+  edges of one operand in one face of the other are parted at each other's ends,
+  in the reduction. A prototype cures that row and the run on one line with no
+  tie. Bar: nothing lost and nothing changed.
+- **A boss that touches a pocket's wall**: one touch is enough to refuse. The
+  README's "a face is one region" already decides it, so nothing goes to Ev:
+  the output stage joins two loops that touch, and divides a face that falls
+  apart there. The records name every touch.
+- PR 11747's sweep slow set: 40 reds, all main's.
+- PRs 11907 (a tangent glue asked where the faces meet) and 11908 (an end's run)
+  are open and in review.
