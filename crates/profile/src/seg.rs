@@ -5596,6 +5596,34 @@ mod clear_of_circle_tests {
         Band::new(eps, 10.0 * eps).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
+    /// **A full turn that a construction made is held to the bound on its
+    /// radius too**, as a table's is (`an_arc_past_the_rounding_reach_is_refused`).
+    /// No door constructs one yet, so it is asked here.
+    ///
+    /// Red with a constructed full turn's radius unasked.
+    #[test]
+    fn a_constructed_full_turn_is_held_to_the_bound() {
+        let band = least_band();
+        let bound = band.stored_extent_width().get();
+        for (part, past) in [(0.999, false), (1.001, true)] {
+            let r = part * bound;
+            let turn = Segment::Arc(Arc2 {
+                centre: Point2::new(0.0, 0.0),
+                radius: r,
+                sweep: core::f64::consts::TAU,
+            });
+            for consistency in [Consistency::ByConstruction, Consistency::Decide] {
+                let read = build_loop_seg(&[Point2::new(r, 0.0)], &[turn], 0, consistency, band);
+                let refused = matches!(read, Err(SegIssue::PastRoundingReach(_)));
+                assert_eq!(
+                    (refused, read.is_err()),
+                    (past, past),
+                    "{part} of the bound"
+                );
+            }
+        }
+    }
+
     /// **A cap beside a near-full arc's gap is not certified away.** The
     /// radius is 900 m, inside the least band's bound, and the gap 0.9 m; the
     /// line cuts a cap a tenth of a millimetre deep, 1 m along from the arc's
