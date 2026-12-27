@@ -790,3 +790,10 @@ steep dome from 2.5 degrees, both of which the PR's table served. No row had a
 round wall that touches anything; one mutant there ships a body that crosses
 itself. It also found that a plate with held holes takes 370 s at 286 faces,
 which is PR 11527's, and is to be profiled before that merge.
+
+**2026-12-27, the square cut moves to a clean branch.** `newverbs/screw-cut-square`
+(PR 10724) had merged `newverbs/screw-sweep` after PR 10374 landed, and so held
+three commits of the STEP import that no one has reviewed. Its author found it
+before the merge. The work goes on from 2d032e827e0 plus main on
+`newverbs/screw-cut-square-clean`, in a new PR; the review's row stays
+`PR-10724`. PR 11577's head is free of those commits, and its base moves too.
