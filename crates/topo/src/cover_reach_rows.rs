@@ -348,7 +348,7 @@ fn a_covers_distance_and_its_surfaces_residual_never_decide_opposite_ways() {
         // Each kind's surface, its cover, and a point of it with its normal.
         let ends = |a: Point3<f64>, b: Point3<f64>| Cover::points(vec![a, b]).unwrap();
         let slope = geom::ConeSlope::fixture(rng.range(0.2, 3.0));
-        let (sin, cos) = slope.slope_sin_cos();
+        let (sin, cos) = slope.sin_cos();
         let big = r * rng.range(2.0, 6.0);
         let ring = geom::RingTorus::fixture(big, r, tol);
         let round_way = out * tilt.cos() + axis * tilt.sin();
