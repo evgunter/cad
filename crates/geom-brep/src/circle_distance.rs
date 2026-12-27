@@ -96,8 +96,10 @@ pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Optio
             from_core.radius_gap(ring.minor_radius()).abs() + at.off_coaxial()
         }
         // A spindle is one sheet of its revolved circle, and the nearest point
-        // of the whole circle may be on the other.
+        // of the whole circle may be on the other. The distance from an ellipse
+        // has no closed form, whether it is turned or swept along.
         Surface::Spindle { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => return None,
