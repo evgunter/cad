@@ -685,7 +685,14 @@ fn no_member_is_outside_the_least_about_a_lost_nearest_point() {
         let unit = 10f64.powf(r.range(-5.0, -2.0));
         let (long, off) = (r.range(2.0, 4.0), r.range(2.0, 6.0));
         let from = -(long + off);
-        let (z, run) = (r.range(-7.0, -5.0), r.range(0.0, 2.0));
+        // Across the edge in half of them, where every other piece's nearest
+        // point is lost with the edge's.
+        let run = if r.unit() < 0.5 {
+            0.0
+        } else {
+            r.range(0.0, 2.0)
+        };
+        let z = r.range(-7.0, -5.0);
         let span = |to: f64| (unit * from, unit * (from + to));
         let (x0, x1) = (
             [span(1.0), span(long), (z, z)],
