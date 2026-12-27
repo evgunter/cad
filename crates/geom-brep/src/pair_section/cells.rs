@@ -842,6 +842,7 @@ impl<W: Walls> Enclosure<W> {
             })
             .collect::<Result<Vec<_>, CarryError>>()?;
         Ok(CarriedComponent {
+            line: None,
             carrier: crate::StatedCurve::new(b.carrier().clone()),
             span: b.params(),
             shape,

@@ -210,7 +210,7 @@ fn a_threads_mesh_is_within_delta_where_it_is_measured() {
 /// **A tolerance finer than the fit is refused before any work.** A wall is
 /// charged twice what its fit is off its screw, so at that much no lattice
 /// certifies, and the refusal names the charge. *Red where* the two are not
-/// compared: the face is then refined until its rounds are spent.
+/// compared: the lattice then grows until memory or time runs out.
 #[test]
 fn a_tolerance_under_what_the_fit_is_off_by_is_refused() {
     let rod = rod(P, 1.0);
