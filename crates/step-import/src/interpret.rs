@@ -110,6 +110,10 @@ geom_core::decisions! {
         /// a chord): Zero determines no candidate; in band and apart go on to
         /// the certificate, which does not rest on the answer.
         RecognizedConditioning,
+        /// Whether an edge's printed points fix a plane: the farthest that any
+        /// stands off the line from its start to the farthest,
+        /// read at the file's band. Only apart fixes one.
+        PrintedPlane,
         /// A recognized kind's certified residual against the file's statement
         /// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.
         RecognizedResidual,
@@ -322,6 +326,13 @@ impl FileBand {
     /// The run's ε, which floors the band.
     pub(crate) fn run_eps(self) -> f64 {
         self.run_eps
+    }
+
+    /// Whether healing that moved a surface by at most `by` metres may have
+    /// moved it past the run's ε, so that the surface no longer reads at the
+    /// run's band as the file's own numbers do.
+    pub(crate) fn moves(self, by: f64) -> bool {
+        by.is_nan() || by > self.run_eps
     }
 
     /// The band itself, for a kernel reading that takes one.

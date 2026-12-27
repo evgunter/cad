@@ -1,7 +1,7 @@
-//! **Two bands of one round wall come back with the circle between them**:
+//! **Two bands of one round wall come back with the curve between them**:
 //! a cylinder's or a cone's wall that stands as two faces on one surface,
-//! whose shared edge is a parallel of it, whole or in arcs (DESIGN
-//! `[edges]`, `Chart(ChartCurve)`).
+//! whose shared edge is a parallel of it or the section of it by a leaning
+//! plane, whole or in arcs (DESIGN `[edges]`, `Chart(ChartCurve)`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
@@ -29,16 +29,15 @@ fn import(what: &str, text: &str) -> AtRestBody<f64> {
     }
 }
 
-/// How many edges of `body` two faces of one round surface share along a
-/// circle, each described as a curve of that surface's chart.
-fn parallels(what: &str, body: &AtRestBody<f64>) -> usize {
+/// How many edges of `body` two faces of one round surface share along no
+/// ruling, each described as a curve of that surface's chart.
+fn crossings(what: &str, body: &AtRestBody<f64>) -> usize {
     let mut found = 0;
     for (key, _) in body.edges() {
         let [a, b] = topo::edge_faces(body, key);
         let surface = |f| body.get_face(f).unwrap().surface;
         let curve = body.stored_curve(key).unwrap();
-        if a == b || surface(a) != surface(b) || !matches!(curve.carrier(), geom::Curve3::Circle(_))
-        {
+        if a == b || surface(a) != surface(b) || matches!(curve.carrier(), geom::Curve3::Line(_)) {
             continue;
         }
         assert!(
@@ -124,13 +123,145 @@ fn a_wall_of_ours_in_two_bands_round_trips() {
     }
 }
 
+/// The extrusion of `corners`, in the plane `z = −9`, to `z = 9`.
+fn bar(corners: &[(f64, f64)]) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let outline = ProfileLoop::polygon(corners.iter().map(|&(x, y)| Point2::new(x, y)));
+    let back = SketchPlane::from_frame(
+        RigidMotion::world_at(geom_core::Point3::new(0.0, 0.0, -9.0)).unwrap(),
+    );
+    let through = sweep::Extrusion::Distance {
+        depth: 18.0,
+        side: sweep::ExtrudeSide::Along,
+        slide: Vec2::new(0.0, 0.0),
+    };
+    let profile = Profile::new(back, vec![outline]).validate(tol).unwrap();
+    sweep::extrude(&profile, through, tol).unwrap().body
+}
+
+/// A tube `0 ≤ y ≤ 2` of walls `0.3 + slope y` and `0.6 + slope y`, cut
+/// through its middle by a plane leaning `lean` and united again.
+fn slant_cut_tube(what: &str, slope: f64, lean: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let tube = turned(
+        &[
+            (0.3, 0.0),
+            (0.6, 0.0),
+            (0.6 + 2.0 * slope, 2.0),
+            (0.3 + 2.0 * slope, 2.0),
+        ],
+        0.0,
+    );
+    let (s, c) = lean.sin_cos();
+    let above = [(-9.0, 0.0), (9.0, 0.0), (9.0, 9.0), (-9.0, 9.0)]
+        .map(|(x, y)| (c * x - s * y, 1.0 + s * x + c * y));
+    let tool = bar(&above);
+    let below = body(what, topo::subtract(&tube, &tool, tol));
+    let above = body(what, topo::intersect(&tube, &tool, tol));
+    body(what, topo::union(&below, &above, tol))
+}
+
+/// The slant cuts: an ellipse on a cylinder and on a cone, and a hyperbola
+/// on a cone, by the wall's slope and the cut's lean.
+const SLANTS: [(&str, f64, f64); 5] = [
+    ("cylinder", 0.0, 0.05),
+    ("cylinder", 0.0, 1.0),
+    ("cone in an ellipse", 0.25, 1.0),
+    ("steep cone in an ellipse", 1.0, 0.7),
+    ("steep cone in a hyperbola", 1.0, 1.0),
+];
+
+/// Bodies of ours whose bands meet in a plane section of their wall, whole
+/// and in the arcs that a window leaves.
+#[test]
+fn a_wall_of_ours_cut_on_a_slant_round_trips() {
+    let tol = Tol::witness();
+    for (kind, slope, lean) in SLANTS {
+        let whole = slant_cut_tube(kind, slope, lean);
+        there_and_back(kind, &whole, None);
+        // Import reads no face of a cone round whose axis such a window's
+        // hyperbolas wind.
+        if kind.ends_with("hyperbola") {
+            continue;
+        }
+        let window = bar(&[(0.0, 0.8), (3.0, 0.8), (3.0, 1.2), (0.0, 1.2)]);
+        let cut = body(kind, topo::subtract(&whole, &window, tol));
+        there_and_back(&format!("{kind}, windowed"), &cut, None);
+    }
+}
+
+/// `text` with each real number printed to `digits` significant digits, as a
+/// tool that rounds prints it.
+fn rounded(text: &str, digits: usize) -> String {
+    let mut out = String::new();
+    let mut number = String::new();
+    let flush = |number: &mut String, out: &mut String| {
+        match number.parse::<f64>() {
+            Ok(v) if number.contains('.') => {
+                let v: f64 = format!("{v:.*e}", digits - 1).parse().unwrap();
+                *out += &format!("{v:?}").replace('e', "E");
+            }
+            _ => *out += number,
+        }
+        number.clear();
+    };
+    for c in text.chars() {
+        let goes_on = c.is_ascii_digit()
+            || c == '.'
+            || (matches!(c, '-' | '+') && (number.is_empty() || number.ends_with('E')))
+            || (c == 'E' && number.contains('.'));
+        if !goes_on || (c == '-' && !number.is_empty() && !number.ends_with('E')) {
+            flush(&mut number, &mut out);
+        }
+        if goes_on {
+            number.push(c);
+        } else {
+            out.push(c);
+        }
+    }
+    flush(&mut number, &mut out);
+    out
+}
+
+/// The same bodies from files that round.
+#[test]
+fn a_wall_cut_on_a_slant_comes_in_from_a_file_that_rounds() {
+    let tol = Tol::witness();
+    for (kind, slope, lean) in SLANTS {
+        let native = slant_cut_tube(kind, slope, lean);
+        let options = step_export::StepOptions::default();
+        let text = step_export::step_string(&native, &options, tol).unwrap();
+        for (digits, uncertainty) in [(7, 1e-5), (8, 1e-6)] {
+            let what = format!("{kind}, {digits} digits");
+            let coarse = rounded(&text, digits);
+            let options = ImportOptions {
+                eps_in: Some(uncertainty),
+                ..ImportOptions::default()
+            };
+            let import = import_step(&coarse, &options, tol);
+            let back = match import {
+                Ok(StepImport::Solid { body, .. }) => body,
+                Ok(_) => panic!("{what}: one solid"),
+                Err(e) => panic!("{what}: imports: {}", e.render()),
+            };
+            assert_eq!(
+                crossings(&what, &back),
+                crossings(&what, &native),
+                "{what}: curves inside one wall"
+            );
+            let ((was, _), (is, _)) = (volume(&native), volume(&back));
+            assert!((was - is).abs() <= 1e-5 * was, "{what}: {is} is {was}");
+        }
+    }
+}
+
 fn there_and_back(what: &str, native: &AtRestBody<f64>, circles: Option<usize>) {
     let tol = Tol::witness();
     let print = |body: &AtRestBody<f64>| {
         step_export::step_string(body, &step_export::StepOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{what}: exports: {e:?}"))
     };
-    let shared = parallels(what, native);
+    let shared = crossings(what, native);
     match circles {
         Some(circles) => assert_eq!(shared, circles, "{what}: the native wall's circles"),
         None => assert!(shared > 0, "{what}: the native wall is two bands"),
@@ -142,7 +273,7 @@ fn there_and_back(what: &str, native: &AtRestBody<f64>, circles: Option<usize>) 
         crate::common::arena_census(native),
         "{what}: cells"
     );
-    assert_eq!(parallels(what, &back), shared, "{what}: circles");
+    assert_eq!(crossings(what, &back), shared, "{what}: circles");
     let ((was, pad), (is, wide)) = (volume(native), volume(&back));
     assert!(
         (was - is).abs() <= pad + wide + 1e-12 * was,
@@ -159,6 +290,12 @@ fn there_and_back(what: &str, native: &AtRestBody<f64>, circles: Option<usize>) 
 /// How a file states the shaft of [`shaft`].
 #[derive(Clone, Copy, Debug)]
 struct Spelling {
+    /// The lower band's seam, round from the point where the file's curves
+    /// begin.
+    from: f64,
+    /// How far the plane of the curve between the bands leans on the axis,
+    /// on a cylinder.
+    lean: f64,
     /// The upper band's seam, round from the lower's: apart, they cut the
     /// circle in two arcs.
     seam: f64,
@@ -199,16 +336,25 @@ fn shaft(taper: f64, how: Spelling) -> String {
         let circle = t.circle([0.0, 0.0, z], up, x, radius(z));
         (v, t.edge(v, v, circle))
     };
-    let (v0, foot) = rim(&mut t, 0.0, 0.0);
-    let (v3, top) = rim(&mut t, how.seam, 40.0);
-    let v1 = t.vertex(at(0.0, 20.0));
+    let (first, second) = (how.from, how.from + how.seam);
+    // The height of the curve between the bands.
+    let tilt = how.lean.tan();
+    let height = |a: f64| 20.0 + 10.0 * tilt * a.cos();
+    let (v0, foot) = rim(&mut t, first, 0.0);
+    let (v3, top) = rim(&mut t, second, 40.0);
+    let v1 = t.vertex(at(first, height(first)));
     let v2 = if how.seam == 0.0 {
         v1
     } else {
-        t.vertex(at(how.seam, 20.0))
+        t.vertex(at(second, height(second)))
     };
     let middle = if how.spline {
-        nine_point_circle(&mut t, radius(20.0), 20.0, how.downward)
+        nine_point_section(&mut t, radius(20.0), 20.0, tilt, how.downward)
+    } else if how.lean != 0.0 {
+        let (s, c) = how.lean.sin_cos();
+        let side = if how.downward { -1.0 } else { 1.0 };
+        let frame = t.frame([0.0, 0.0, 20.0], [-s * side, 0.0, c * side], [c, 0.0, s]);
+        t.add(format!("ELLIPSE('',#{frame},{:?},10.)", 10.0 / c))
     } else {
         let axis = if how.downward { [0.0, 0.0, -1.0] } else { up };
         t.circle([0.0, 0.0, 20.0], axis, x, radius(20.0))
@@ -232,13 +378,14 @@ fn shaft(taper: f64, how: Spelling) -> String {
         let (first, second) = (arc(v1, v2), arc(v2, v1));
         (vec![first, second], vec![second, first])
     };
-    let mut seam = |a: usize, b: usize, angle: f64, z: f64| {
-        let (p, q) = (at(angle, z), at(angle, z + 20.0));
-        let long = (400.0 * (1.0 + taper * taper)).sqrt();
+    let mut seam = |a: usize, b: usize, angle: f64, z: (f64, f64)| {
+        let (p, q) = (at(angle, z.0), at(angle, z.1));
+        let long = (z.1 - z.0) * (1.0 + taper * taper).sqrt();
         let line = t.line(p, [0, 1, 2].map(|i| (q[i] - p[i]) / long));
         t.edge(a, b, line)
     };
-    let (lower, upper) = (seam(v0, v1, 0.0, 0.0), seam(v2, v3, how.seam, 20.0));
+    let lower = seam(v0, v1, first, (0.0, height(first)));
+    let upper = seam(v2, v3, second, (height(second), 40.0));
     let band = |t: &mut Text, on, below: &[(usize, bool)], up, above: &[(usize, bool)], out| {
         let mut uses = below.to_vec();
         uses.push((up, true));
@@ -260,8 +407,9 @@ fn shaft(taper: f64, how: Spelling) -> String {
     t.solid(&[one, two, base, lid], "1.E-6")
 }
 
-/// The circle of radius `r` at `z` in four rational quarters.
-fn nine_point_circle(t: &mut Text, r: f64, z: f64, downward: bool) -> usize {
+/// The section of the cylinder of radius `r` by the plane through its axis at
+/// `z` that climbs `tilt` along `x`, in four rational quarters.
+fn nine_point_section(t: &mut Text, r: f64, z: f64, tilt: f64, downward: bool) -> usize {
     let square = [
         (1.0, 0.0),
         (1.0, 1.0),
@@ -274,7 +422,7 @@ fn nine_point_circle(t: &mut Text, r: f64, z: f64, downward: bool) -> usize {
         (1.0, 0.0),
     ];
     let side = if downward { -1.0 } else { 1.0 };
-    let points = square.map(|(x, y)| t.point([r * x, side * r * y, z]));
+    let points = square.map(|(x, y)| t.point([r * x, side * r * y, z + tilt * r * x]));
     let refs = crate::common::step_text::refs(&points);
     let c = core::f64::consts::FRAC_1_SQRT_2;
     let weights = (0..9)
@@ -302,6 +450,8 @@ fn a_wall_in_two_bands_comes_in_however_it_is_stated() {
         for case in 0..16_u32 {
             let on = |bit: u32| case >> bit & 1 == 1;
             let how = Spelling {
+                from: 0.0,
+                lean: 0.0,
                 seam: if on(0) { 0.7 } else { 0.0 },
                 two_records: on(1),
                 downward: on(2),
@@ -310,7 +460,7 @@ fn a_wall_in_two_bands_comes_in_however_it_is_stated() {
             let what = format!("taper {taper}, {how:?}");
             let body = import(&what, &shaft(taper, how));
             let circles = if on(0) { 2 } else { 1 };
-            assert_eq!(parallels(&what, &body), circles, "{what}: circles");
+            assert_eq!(crossings(&what, &body), circles, "{what}: circles");
             assert_eq!(body.faces().count(), 4, "{what}: faces");
             let (r, s) = (0.01, 0.01 + taper * 0.04);
             let want = PI * 0.04 * (r * r + r * s + s * s) / 3.0;
@@ -319,6 +469,43 @@ fn a_wall_in_two_bands_comes_in_however_it_is_stated() {
                 (is - want).abs() <= pad + 1e-9 * want,
                 "{what}: {is} ± {pad} is {want}"
             );
+        }
+    }
+}
+
+/// The shaft whose bands meet in an ellipse, stated as other tools state it:
+/// split where neither end is the file's curve's own start, so that one arc
+/// runs over it, split so close that an arc is a hundredth of its radius,
+/// and not split.
+#[test]
+fn a_wall_cut_on_a_slant_comes_in_however_it_is_stated() {
+    for lean in [0.05, 0.6] {
+        for (from, seam) in [(0.0, 0.0), (0.4, 0.0), (0.0, 0.7), (0.5, 2.0), (1.0, 0.01)] {
+            for case in 0..8_u32 {
+                let on = |bit: u32| case >> bit & 1 == 1;
+                let how = Spelling {
+                    from,
+                    lean,
+                    seam,
+                    two_records: on(0),
+                    downward: on(1),
+                    spline: on(2),
+                };
+                // A whole closed curve begins where its edge does.
+                if from != 0.0 && seam == 0.0 && how.spline {
+                    continue;
+                }
+                let what = format!("{how:?}");
+                let body = import(&what, &shaft(0.0, how));
+                let curves = if seam == 0.0 { 1 } else { 2 };
+                assert_eq!(crossings(&what, &body), curves, "{what}: curves");
+                let want = PI * 0.04 * 0.01 * 0.01;
+                let (is, pad) = volume(&body);
+                assert!(
+                    (is - want).abs() <= pad + 1e-9 * want,
+                    "{what}: {is} ± {pad} is {want}"
+                );
+            }
         }
     }
 }
