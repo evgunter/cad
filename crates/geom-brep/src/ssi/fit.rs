@@ -451,7 +451,7 @@ mod tests {
 
     /// **A fit does not follow its samples' rounding** ([`MISS_FALL`]): the
     /// circle as it is stored 2.2e6 m along `x`, on a grid of 2⁻³¹ m there,
-    /// which is seven times [`FIT_MISS`] of ε. Red where a span is halved
+    /// which is thirty times [`FIT_MISS`] of ε. Red where a span is halved
     /// while it misses by more than that share, whatever halving gained:
     /// the fit then stands on nearly a span a sample.
     #[test]
