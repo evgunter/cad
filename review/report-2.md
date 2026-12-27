@@ -83,9 +83,10 @@ in that form. It costs a second reading, so I would not ask for it here. Two
 simpler forms do not do: `p × q` alone refuses 139 as well, and the image's
 normal without its lean breaks the quadrature.
 
-**2. Consecutive edges.** 1500 sound faces with joints of eleven kinds (thin
+**2. Consecutive edges.** 1500 faces with joints of ten kinds (thin
 tips, fillets, S-bends, splits, sectors at a pole, faces round a pole, seams,
-edges that share both vertices). None is refused that read before, but for
+edges that share both vertices). 162 S-bends that come to a cusp and 57 others
+are refused by the earlier head as well, for their turn or area. None is refused that read before, but for
 four. Three have a far end truly 2.9, 8.7 and 9.6 ε from the other edge, and
 are refused rightly. The fourth is R1. Seams could not be compared with the
 earlier head, where my harness gave them two tags. All 101 read.
@@ -129,7 +130,7 @@ read these.
 
 **R2. No row holds that one far end is enough.** DEMONSTRATED.
 `apart.rs:332`, `by_q.max(by_p)`. With `by_q` alone all 57 rows stay green, and
-524 of my 1500 sound joints are refused. It is the rule's main step. One face
+524 of my 1500 joints that read are refused. It is the rule's main step. One face
 where only the second edge's far end is clear would pin it.
 
 ### NOTE
@@ -169,7 +170,7 @@ where only the second edge's far end is clear would pin it.
 
 Ran, from `review/`: the first round's populations again; new ones by
 `joints.py`, `halfturn.py`, `kin.py`, `curls2.py`, and `gen.py` at seeds 41 to
-43; widths by `widths.py`; 31 mutants behind a switch (`mutants2.py`). The rows
+43; widths by `widths.py`; 30 mutants behind a switch (`mutants2.py`). The rows
 were the two spheroid test files in release, built as a test target of their
 own, and the unit rows that match `spheroid`.
 
