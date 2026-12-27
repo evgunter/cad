@@ -1001,7 +1001,7 @@ mod wedge_reach_rows {
         use geom_core::{Interval, Lever, k_stats::detached};
         fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
             less: T,
-        ) -> (geom_core::Sign, Vec<geom_core::Predicate>, usize) {
+        ) -> (geom_core::Sign, geom_core::k_stats::Recorded) {
             let (body, face) = cone_cap_in::<T>(0.5, 1.0, Tol::witness());
             let edge = (body.proven_face(face).half_edges().into_iter())
                 .map(|he| body.half_edges[he].edge)
@@ -1015,14 +1015,14 @@ mod wedge_reach_rows {
                 let bounds = reach.bounds().folded(arm);
                 geom_brep::decide_at_reach(geom_brep::DIHEDRAL_WEDGE_ROWS, on, bounds, band())
             });
-            let log = log.recorded();
-            let said = log.verdicts.iter().map(|v| v.predicate).collect();
-            (sign.unwrap().sign, said, log.escalations.len())
+            (sign.unwrap().sign, log.recorded().clone())
         }
-        let member = read(1e-4_f64);
-        assert_eq!((member.0, member.2), (geom_core::Sign::Zero, 0));
-        assert_eq!(read(Interval::from_bounds(-1e-3, 1e-3)), member, "the box");
-        assert_eq!(read(-1e-4_f64), member, "a member past the arm");
+        let boxed = read(Interval::from_bounds(-1e-3, 1e-3));
+        assert_eq!(boxed.0, geom_core::Sign::Zero);
+        assert_eq!(boxed.1.escalations, []);
+        for less in [-1e-4_f64, 1e-4, 1e-3] {
+            assert_eq!(read(less), boxed, "{less}");
+        }
     }
 
     /// **A cone's cover that keeps the apex turns a Zero into a straddle and
