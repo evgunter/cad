@@ -2,8 +2,9 @@
 id: a-die-corners-box-asks-one-carrier-question-more-than-the-f64-build
 kind: issue
 title: Over a box on a corner of the die the pip's subtract records one CarrierRead::On that the f64 build never asks, with nothing left open
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-27
 priority: P1
 cost: M
 ---
@@ -40,3 +41,17 @@ one answer for both.
   and 2 decide is not known. The document's one leaf that parts is variable 15
   at ±1e-3, for another reason:
   `an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing`.
+
+- 2026-12-27 — **Closed: no corner of the die parts any more.** One leaf for each coordinate boxed alone, ε 1e-9, on
+  main 8acf6b67f9c, and alike at c3f40d6e51d (PR 11247, which takes four `SeparatingRead::Apart` out of both records):
+
+  | corner coordinate | ±1e-6 | ±1e-4 |
+  |---|---|---|
+  | (1,1) and (0,1), x and y; (1,0) x | certifies, records equal | certifies, records equal |
+  | (0,0) y; (1,0) y | certifies, records equal | the subtract refuses, undecided on `ClosedBoundRead::Bound`, up to 3.5e-9 |
+  | (0,0) x | undecided, four `SpanRead::EndChord` | the same refusal, up to 7.1e-8 |
+
+  What is left is undecided and not parted, and is
+  `the-dies-pip-refuses-past-ten-micrometres-on-second-order-readings`. Main is clean, so no row can be red on it
+  for this. Whether a box can still leave a verdict of a pair that a member is never offered was drawn: it can, at the
+  glue door alone (`the-glue-door-glues-two-tangent-carriers-faces-that-stand-apart`).

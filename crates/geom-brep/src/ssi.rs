@@ -115,6 +115,7 @@ pub(crate) mod four;
 mod handle;
 mod implicit_chart;
 pub mod jet;
+pub(crate) mod known_line;
 pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
@@ -123,7 +124,6 @@ pub(crate) mod pose;
 mod refine;
 pub(crate) mod residual;
 pub mod section;
-pub(crate) mod square_row;
 pub mod system;
 
 pub use boundary::BoundaryRead;

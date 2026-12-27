@@ -95,3 +95,12 @@ ladder's receipt reads `SymCounts { symbolic: 1597, numeric: 2592, retried: 4,
 frozen: 38 }` against a pin of 1593. The PR's branch reads the same. Not
 bisected. PR 11768's lane read the same numbers the same day, with its change in
 the tree and with it switched off.
+
+**2026-12-27, main `6526a75adc`, both red again, upward** (release, ε 1e-9, `boxfinish/the-sine-and-cosine-of-an-arcsine`'s
+measuring run; the branch reads the same figures, so its folds are not the cause):
+
+- `sym_9_the_drive_writes_the_ladders_receipt`: symbolic **1598** against the pin 1593 (numeric 2587, retried 4, frozen 38);
+- `sym_9_the_brackets_leaf_needs_no_rung`: `[1464, 2270, 0, 4]` against `[1462, 2272, 0, 4]`.
+
+Both passed on the nightly of 2026-12-26 (`8ac85a28f1`), and both read these figures on main `bc19e36a7b`. Not re-pinned: the
+merge that moved them is not named.
