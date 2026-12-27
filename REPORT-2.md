@@ -43,7 +43,7 @@ Each was switched off and run against the 13 tests of the new file that are not 
 
 ### MINOR C. `rim_meetings` is held by one pose of one test. DEMONSTRATED
 
-This is the run that the author had not made. Switched off, only `threads_of_fine_iso_sizes_are_cut` goes red, at "M8 x 1 from 0.3, flush", on a margin of 1.145e-9 in a band that starts at 1e-9. `a_tool_flush_with_the_threads_ends…`, whose "Red where" describes this very fault, stays green.
+This is the run that the author had not made. Switched off, of the new file's 13 tests that are not 20-turn only `threads_of_fine_iso_sizes_are_cut` goes red, at "M8 x 1 from 0.3, flush", on a margin of 1.145e-9 in a band that starts at 1e-9. `a_tool_flush_with_the_threads_ends…`, whose "Red where" describes this very fault, stays green.
 
 ### NOTES
 
