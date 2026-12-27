@@ -197,6 +197,7 @@ fn a_crease_in_band_leaves_a_direction_between_its_faces_open() {
 /// What a slab's top, on the creased solid from `x = 0.5` to the crease, is to
 /// that solid: every point of it tried is on the solid's top. `Some(None)` for
 /// no side, `None` undecided.
+// bounds: driver — a row that calls `Indexed::fresh`, which carries the bound
 fn beside_the_crease<T: Decide + Bounds + crate::props::AtRestPolicy>(
     slope: T,
     slotted: bool,
