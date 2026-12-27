@@ -8,7 +8,7 @@ directory into a checkout of the tree to measure, copy that tree's
 - `subst_hunt six 0 4000`: 3,782 documents of boxes and wedges, 194 of them with
   such a face (`SELF`). `cmp6.py old new` compares two trees' output.
 - `hunt <cone|shear|pair|three|twice|spin> 0 300` and
-  `curved <horn|through|thrice|layer|wall|wall2> 0 400` (review A's families):
+  `curved <horn|along|horns|through|thrice|layer|wall|wall2> 0 400` (the first three to 1500) (review A's families):
   sort the output into `<tag>-<family>.txt`, and `cmpA.py <old tag> <new tag>
   <family>..` compares.
 - `boxes`: review A's boxes of poses against their members.
