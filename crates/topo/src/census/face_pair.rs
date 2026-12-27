@@ -131,7 +131,8 @@ pub(crate) fn pair_own_error<T: geom_brep::ScalarLanes>(
 ///
 /// **Whose ε.** The run's, which is one number: [`geom_core::Tol`] has one
 /// inhabitant, every certificate is decided on `Band::linear` of it, and so is
-/// the band that both separation doors build from the `Tol` they are handed. The
+/// the band that each reader (the separation doors, the split) builds from the
+/// `Tol` it is handed. The
 /// allowance is that band's zero, so `band` here is such a band and no other. A
 /// caller with a band of its own must not read this
 /// (`work/scalar/the-band-a-face-cover-is-handed-is-the-rows-band-by-convention-only.md`).
@@ -227,7 +228,8 @@ pub(crate) fn pair_own_error<T: geom_brep::ScalarLanes>(
 /// (`depth_gap`'s `least_on`), which is no `m`, and only a cone proposes them.
 ///
 /// **`None`** for a cone, whose region near its apex this does not bound, for a
-/// spindle, a spheroid and a net, for which no one has argued it, and for a
+/// spindle, a spheroid, an elliptic cylinder and a net, for which no one has
+/// argued it, and for a
 /// fit, which stands a further ε off what it describes
 /// (`work/ciw/the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds.md`).
 pub(crate) fn face_own_error<T: geom_brep::ScalarLanes>(
@@ -241,7 +243,8 @@ pub(crate) fn face_own_error<T: geom_brep::ScalarLanes>(
         | geom::SurfaceKind::Cylinder
         | geom::SurfaceKind::Sphere
         | geom::SurfaceKind::Torus => Some(band.zero_width().times(geom_core::lit!(2.0))),
-        geom::SurfaceKind::Cone
+        geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone
         | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs

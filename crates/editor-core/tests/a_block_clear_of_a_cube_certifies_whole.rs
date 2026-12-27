@@ -328,14 +328,16 @@ fn slid_beside(up: f64, (lo, hi): (f64, f64)) -> Recorder {
 
 /// **A box is divided where a smaller one shows the two faces clear**, though
 /// their planes' own reading is in the band at every member: a block that
-/// slides beside the cut in the gap over the plane of the top certifies whole
-/// in parts, and one leaning over the cube from where it is clear. Red where
-/// the proof that did not close leaves nothing, so that the planes' reading
-/// refuses the box for good.
+/// leans over the cube, from where it is clear, certifies over the parts that are.
+/// Red where the proof that did not close leaves nothing, so that the planes'
+/// reading refuses the box for good. One that slides beside the cut, in the
+/// gap over the plane of the top, is clear at every member, and is shown so over the
+/// whole box in one leaf. Without the read door's early form (`geom_core`'s
+/// `sym::read`, its third method) it takes two.
 #[test]
 fn a_box_is_divided_where_a_part_shows_the_faces_clear() {
     let r = slid_beside(5.0, (0.6, 0.8));
-    assert_eq!(certifies_whole("the slide", &r), 2);
+    assert_eq!(certifies_whole("the slide", &r), 1);
 
     let mut r = Recorder::new();
     let both = assembled(&mut r, ([Some(5.0), None], (18.0, 24.0)));

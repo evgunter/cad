@@ -933,10 +933,26 @@ how a touch is kept.
   two surfaces is no answer by itself, since the two may stay within the
   band of each other over all of one face: it parts them only where a known
   point of each face is past the band from the other's surface
-  (`census/off_surface.rs`). Pieces that share a point or a line are
-  joined, and pieces that stay two solids are not
-  asked about. *Not yet*: two pieces that overlap
+  (`census/off_surface.rs`). Pieces that stay two solids are not asked
+  about. *Not yet*: two pieces that overlap
   (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
+- **An op settles how the pieces it joins meet, or refuses.** Two solids
+  of one operand that end in one solid are joined where the op can show
+  that they meet nowhere, or where a tie says where they do: a record, or
+  a point that both hold. Otherwise it refuses `JoinedTouchUnsettled` and
+  names the two (`boolean/ops.rs`, `settles_the_pieces_it_joins`). Inside
+  one solid the census reads no two curved faces against each other, so
+  what it says of the result is no answer. Today the op asks, in turn,
+  whether each two faces of theirs are parted in the result, then what
+  the operand's own census leaves open between the two solids, and then,
+  where that is no more than that it could not look, whether a union of
+  the two alone reads them to meet nowhere. Two pieces within the band of
+  each other refuse as well, since that cannot be told from a touch. The
+  split joins no two solids of its operand, and the other operations keep
+  each solid's shells in a solid of its own. *Not yet*: two curved faces
+  that a tie says meet at one place may touch at another
+  that the census could not read
+  (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is
   recorded. It is reported unless it is structural.
@@ -945,7 +961,11 @@ how a touch is kept.
   `merge_coplanar_faces` removes them, and merging is never silent. A
   boolean merges its own output as its last step, since the seam makes
   such pairs. A planar group that it cannot merge refuses, so that its
-  output can always be an operand.
+  output can always be an operand. A curved face with a hole keeps one
+  edge as a bridge to it where the seam crossed the face more than once.
+  *Not yet*: which piece stays is a fact of the document. It follows the
+  order in which the join made the cells
+  (`work/boxfinish/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`)
 - **Edges at rest are maximal.** A vertex is *joinable* where exactly
   two edges meet, between the same two faces, and are one curve: they
   lie on one curve of one pair of surfaces, or on one row of one chart,
