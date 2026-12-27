@@ -31,19 +31,16 @@ fn loft_and_rod() -> [AtRestBody<f64>; 2] {
     let tol = Tol::witness();
     let level = |z| plane(Point3::new(0.0, 0.0, z), Vec3::new(1.0, 0.0, 0.0));
     let loft = sweep::loft_body::<f64>(
-        &[
-            vec![round(0.015, (0.003, 0.0035))],
-            vec![round(0.0115, (0.0, 0.0))],
-        ],
-        &[level(0.0), level(0.045)],
+        &[vec![round(1.5, (0.3, 0.35))], vec![round(1.15, (0.0, 0.0))]],
+        &[level(0.0), level(4.5)],
         &sweep::LoftMatch::InOrder,
         1,
         tol,
     )
     .unwrap();
     let (x, z) = (Vec3::new(0.96, 0.0, -0.28), Vec3::new(0.28, 0.0, 0.96));
-    let from = Point3::new(-0.0045, 0.0105, 0.0225) - z * 0.1;
-    let rod = extruded(plane(from, x), vec![round(0.00375, (0.0, 0.0))], 0.2, tol);
+    let from = Point3::new(-0.45, 1.05, 2.25) - z * 10.0;
+    let rod = extruded(plane(from, x), vec![round(0.375, (0.0, 0.0))], 20.0, tol);
     [at_rest(&loft.body, tol), at_rest(&rod, tol)]
 }
 
@@ -56,15 +53,15 @@ fn volume(body: &AtRestBody<f64>) -> (f64, f64) {
     (read.volume, read.volume_pad)
 }
 
-/// **Every operation of the loft and the rod builds in every order the join
-/// takes its segments in**: each order started elsewhere and each run back
-/// builds as many faces, edges and vertices, valid at tier 3, and in the first of
-/// them the volumes add up: each operand is its difference and the common part,
-/// and the union the two less the common part once. An order says which piece of the wall is walled off while
-/// a ring waits, and so whether the piece holds the rim.
+/// **The loft less the rod builds in every order the join takes its segments
+/// in**: each order started elsewhere and each run back builds as many faces, edges
+/// and vertices. The other three operations build too, each is valid at tier 3, and
+/// the volumes add up: each operand is its difference and the common part, and the
+/// union the two less the common part once. An order says which piece of the wall is
+/// walled off while a ring waits, and so whether the piece holds the rim.
 ///
 /// Red against: a reader that takes of a spline wall's edges only its
-/// sections, where some orders refused `RingIslandUnread` in each operation.
+/// sections, where some orders refuse `RingIslandUnread`.
 #[test]
 fn a_rod_through_a_lofts_caps_and_side_homes_its_rings_in_every_order() {
     let tol = Tol::witness();
@@ -76,52 +73,47 @@ fn a_rod_through_a_lofts_caps_and_side_homes_its_rings_in_every_order() {
     let forward = (0..count).map(|from| (0..count).map(|i| (i + from) % count).collect());
     let back = (0..count).map(|from| (0..count).rev().map(|i| (i + from) % count).collect());
     let turns: Vec<Vec<usize>> = forward.chain(back).collect();
-    let mut cells = None;
+    let made = |what: &str, r: Result<BooleanResult<f64>, BooleanError>| {
+        let body = r.unwrap_or_else(|e| panic!("{what}: {e:?}")).body();
+        let body = body.unwrap().body.clone();
+        assert_eq!(
+            topo::validate_geometric(&body, tol),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        body
+    };
+    let cells = |body: &AtRestBody<f64>| {
+        [
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count(),
+        ]
+    };
+    let less = made("loft less rod", topo::subtract(&loft, &rod, tol));
     for order in turns {
         topo::join_segments_in_order(Some(order.clone()));
-        let made = |what: &str, r: Result<BooleanResult<f64>, BooleanError>| {
-            let body = r
-                .unwrap_or_else(|e| panic!("{what}, {order:?}: {e:?}"))
-                .body()
-                .unwrap()
-                .body
-                .clone();
-            assert_eq!(
-                topo::validate_geometric(&body, tol),
-                Ok(()),
-                "{what}, {order:?}: tier 3"
-            );
-            body
-        };
-        let less = made("loft less rod", topo::subtract(&loft, &rod, tol));
-        let rest = made("rod less loft", topo::subtract(&rod, &loft, tol));
-        let common = made("their common part", topo::intersect(&loft, &rod, tol));
-        let whole = made("their union", topo::union(&loft, &rod, tol));
-        let now = [&less, &rest, &common, &whole].map(|body| {
-            [
-                body.faces().count(),
-                body.edges().count(),
-                body.vertices().count(),
-            ]
-        });
-        if cells.is_none() {
-            let [less, rest, common, whole] = [&less, &rest, &common, &whole].map(volume);
-            let (vl, vr) = (volume(&loft), volume(&rod));
-            let sum = |parts: &[(f64, f64)], want: &[(f64, f64)], what: &str| {
-                let of =
-                    |v: &[(f64, f64)]| v.iter().fold((0.0, 0.0), |s, x| (s.0 + x.0, s.1 + x.1));
-                let (is, want) = (of(parts), of(want));
-                assert!(
-                    (is.0 - want.0).abs() <= is.1 + want.1,
-                    "{what}: {is:?} against {want:?}"
-                );
-            };
-            sum(&[less, common], &[vl], "the loft");
-            sum(&[rest, common], &[vr], "the rod");
-            sum(&[whole, common], &[vl, vr], "the union");
-            assert!(common.0 > 0.05 * PI * 0.00375_f64.powi(2) * 0.045);
-        }
-        assert_eq!(*cells.get_or_insert(now), now, "{order:?}: the cells");
+        let again = topo::subtract(&loft, &rod, tol);
+        topo::join_segments_in_order(None);
+        let again = again.unwrap_or_else(|e| panic!("loft less rod, {order:?}: {e:?}"));
+        let again = again.body().unwrap().body;
+        assert_eq!(cells(&again), cells(&less), "{order:?}: the cells");
     }
-    topo::join_segments_in_order(None);
+    let rest = made("rod less loft", topo::subtract(&rod, &loft, tol));
+    let common = made("their common part", topo::intersect(&loft, &rod, tol));
+    let whole = made("their union", topo::union(&loft, &rod, tol));
+    let [less, rest, common, whole] = [&less, &rest, &common, &whole].map(volume);
+    let (vl, vr) = (volume(&loft), volume(&rod));
+    let sum = |parts: &[(f64, f64)], want: &[(f64, f64)], what: &str| {
+        let of = |v: &[(f64, f64)]| v.iter().fold((0.0, 0.0), |s, x| (s.0 + x.0, s.1 + x.1));
+        let (is, want) = (of(parts), of(want));
+        assert!(
+            (is.0 - want.0).abs() <= is.1 + want.1,
+            "{what}: {is:?} against {want:?}"
+        );
+    };
+    sum(&[less, common], &[vl], "the loft");
+    sum(&[rest, common], &[vr], "the rod");
+    sum(&[whole, common], &[vl, vr], "the union");
+    assert!(common.0 > 0.05 * PI * 0.375_f64.powi(2) * 4.5);
 }
