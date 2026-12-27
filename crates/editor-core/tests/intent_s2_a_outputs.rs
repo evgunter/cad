@@ -481,7 +481,7 @@ fn every_node_shape_states_its_signature() {
         // Along a path, then a screw in each of its stances and of its
         // extents.
         "Sweep -> [body:Body, space:Space]",
-        "Sweep -> [body:Body, space:Space]",
+        "Sweep -> [body:Body, axis:Axis, space:Space]",
         "Sweep -> [body:Body, axis:Axis, space:Space]",
         "Sweep -> [body:Body, axis:Axis, space:Space]",
         "Sweep -> [body:Body, axis:Axis, space:Space]",
