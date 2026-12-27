@@ -370,6 +370,13 @@ impl<T: Real> ConeSlope<T> {
         self.0.slope_sin_cos()
     }
 
+    /// **`(cos α, sin α)` as the unit pair it is**: the generator's
+    /// direction in its meridian plane, the axis first.
+    #[must_use]
+    pub fn heading(self) -> geom_core::UnitVec2<T> {
+        geom_core::UnitVec2::of_slope(self.0)
+    }
+
     /// `sin α = k/√(1 + k²)`.
     #[must_use]
     pub fn sin(self) -> T {
