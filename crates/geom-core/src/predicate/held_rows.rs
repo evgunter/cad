@@ -220,7 +220,10 @@ fn over_a_box_a_bound_is_read_at_its_number() {
         assert_eq!(less(0.125).unwrap().sign, Sign::Positive);
         assert_eq!(less(0.5).unwrap().sign, Sign::Negative);
         let zero = less(0.25).unwrap();
-        assert_eq!((zero.sign, zero.margin.proven()), (Sign::Zero, false));
+        assert_eq!(
+            (zero.sign, zero.margin.marked_proven()),
+            (Sign::Zero, false)
+        );
         let unknown = (settled - S::from_computed(0.125)) * two;
         assert!(read(Margin::of(unknown)).is_err(), "an iterate");
     });

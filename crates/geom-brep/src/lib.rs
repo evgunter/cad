@@ -68,6 +68,7 @@ pub mod certify;
 pub(crate) mod chart_cover;
 pub mod chart_image;
 pub mod chart_singularity;
+mod circle_distance;
 pub mod coaxial_cones;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
@@ -82,6 +83,7 @@ mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;
 pub mod edge_wedge;
+pub mod elliptic_wall;
 pub mod enters;
 #[cfg(test)]
 mod exact_dyadic;
@@ -159,6 +161,7 @@ pub mod roots;
 pub mod row_contact;
 pub mod rows;
 pub(crate) mod screw_contact;
+pub mod screw_stand;
 pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
@@ -241,11 +244,11 @@ pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, MeasuredLine, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, analytic_tube_radius,
-    arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic,
-    kind_unbuilt, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    CarrierDomainRefusal, MeasuredLine, NoFartherThan, PlaneNurbsIncidence, PlaneNurbsLimbs,
+    PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
+    analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
+    is_analytic, kind_unbuilt, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
+    plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
     unbuilt_kind,
 };
@@ -253,6 +256,7 @@ pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
     WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge, touches_throughout,
 };
+pub use elliptic_wall::{PlaneEllipticSection, RoundWall, plane_elliptic_section};
 pub use enters::EntersRead;
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
@@ -281,11 +285,11 @@ pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
     cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
-    conic_quadric_residual, conic_sphere_form, conic_torus_form, graph_acceleration,
-    implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
-    implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
-    implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
-    one_sheet_radius,
+    conic_quadric_residual, conic_sphere_form, conic_torus_form, elliptic_stand_off,
+    graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
+    implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
+    implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
+    min_radius_of_curvature_toward, one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -295,18 +299,18 @@ pub use intersect::{
     ParallelAxes, PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite,
     PlaneSphereSection, PlaneTorusSection, Rung, SectionError, SectionMargin, SectionPlane,
     SectionQuestion, SphereSphereSection, cone_cone_apex_meeting, cone_cylinder_section,
-    cone_plane_apex_extrema, cone_sphere_section, cone_torus_section, cylinder_axes_coplanar,
-    cylinder_axes_parallel, cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema,
-    plane_cone_section, plane_cylinder_section, plane_cylinder_section_read, plane_plane_section,
-    plane_sphere_section, plane_torus_axis_normal, plane_torus_section, route, route_pose,
-    sphere_sphere_section, tilted_section_major,
+    cone_plane_apex_extrema, cone_sphere_section, cone_torus_section, cylinder_axes_parallel,
+    cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema, plane_cone_section,
+    plane_cylinder_section, plane_cylinder_section_read, plane_plane_section, plane_sphere_section,
+    plane_torus_axis_normal, plane_torus_section, route, route_pose, sphere_sphere_section,
+    tilted_section_major,
 };
 pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::LocusRead;
 pub use locus::{
-    Crossed, LocusMargin, TangentLocus, TangentLocusError, tangent_locus, tangent_locus_kinds,
-    tangent_locus_of_faces,
+    Crossed, LocusGap, LocusKinds, LocusMargin, TangentLocus, TangentLocusError, tangent_locus,
+    tangent_locus_kinds, tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{
@@ -352,7 +356,7 @@ pub use pair_section::{
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding,
     WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_kinds,
     coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
-    square_part, tori_coincide,
+    square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -362,6 +366,8 @@ pub use pair_section::{
     CellRead, ConeDecision, ConeTorusRead, CurvedPartnerRead, GapSweepRead, NurbsSectionRead,
     PlaneTorusRead, RulingRead, SectionSiteRead, TorusArmRead, TorusPairRead,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use pair_section::{shown_off_every_tube_circle, tangent_nowhere};
 pub use patch_carrier::patch_distance_sup;
 pub use pcurve::{
     PCURVE_FIT_SAMPLES, PcurveError, ellipse_pcurve_on_cylinder, ellipse_pcurve_on_plane,
@@ -392,8 +398,8 @@ pub use plane_eq::PlaneEqRead;
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;
 pub use props::{
-    ChartLoopRead, ConeFaceRead, CylinderFaceRead, FaceRead, MeridianRead, QuadRead, RimRead,
-    SphereFaceRead, TorusFaceRead,
+    ChartLoopRead, ConeFaceRead, CylinderFaceRead, FaceRead, MeridianRead, QuadRead,
+    RegionClaimRead, RimRead, SphereFaceRead, TorusFaceRead,
 };
 pub use props::{
     FaceContribution, LoopEdge, PropsError, curved_face, planar_face, require_iso_rectangle,
