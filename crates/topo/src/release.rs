@@ -476,10 +476,12 @@ where
 /// How many times its run a near upright face counts, whose shadow is one
 /// sheet over the plane square to the pull: `2πρ·w` of a disc of area `πρ²`
 /// (module docs, "What proves it").
+// work-bound: unspendable — no loop: what a run is multiplied by
 const ONE_SHEET: i32 = 2;
 
 /// The same for a torus, which leans one way in two sheets, on either side
 /// of where its tube is square to the pull.
+// work-bound: unspendable — no loop: what a run is multiplied by
 const TWO_SHEETS: i32 = 2 * ONE_SHEET;
 
 /// Every face with its lean.
