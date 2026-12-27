@@ -185,6 +185,8 @@ mod cylinder_pair_section;
 mod d290_r2_e2e;
 #[path = "decoration_plane_mint.rs"]
 mod decoration_plane_mint;
+#[path = "each_pair_of_kinds_lists_the_curves_it_shares.rs"]
+mod each_pair_of_kinds_lists_the_curves_it_shares;
 #[path = "edge_extent_bounds.rs"]
 mod edge_extent_bounds;
 #[path = "ellipse_semi_axis_order_gate.rs"]

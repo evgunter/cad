@@ -257,8 +257,8 @@ fn lap<T: Decide>(l: &Lap, from: T, length: T, g: (T, T), band: Band) -> Option<
     let s = span_along(at(from), unit, length);
     let (b0, b1) = (at(from + g.0), at(from + length + g.1));
     let side = segment(if l.turned { (b1, b0) } else { (b0, b1) });
-    collinear_overlap(&s, &side, band, &mut Vec::<Indeterminate>::new())
-        .map(|o| o.map(|(span, _)| span))
+    let read = collinear_run(&s.span(), &side.span(), band).ok()?;
+    Some(read.answered().value.map(|(span, _)| span))
 }
 
 fn draw_lap(r: &mut test_utils::fuzz::Rng, eps: f64) -> Lap {

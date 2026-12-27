@@ -2770,6 +2770,84 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     s2: &Surface<T>,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
+    let piece = rung3_incidence(carrier, params, s1, s2, band)?;
+    // The tube is owed unless the pair's section states, for this pose,
+    // the crossing angle's floor and the tube's clearance (C2).
+    if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
+        return Ok(());
+    }
+    rung3_tube(piece, s1, s2, band).map(|_| ())
+}
+
+/// **The radius of the uniqueness tube of a printed edge between two
+/// analytic surfaces**, metres: all of [`analytic_rung3`]'s claim at
+/// `band`, its tube always searched for, and how wide the tube proved is.
+/// Every point of the two surfaces' section within the radius of
+/// `carrier` over `params` lies on one arc, which runs beside the carrier
+/// from end to end.
+///
+/// It answers a number and mints no certificate: an edge of this kernel
+/// is certified by [`crate::LocusCertificate`], at the run's own band.
+///
+/// # Errors
+///
+/// [`analytic_rung3`]'s; and
+/// [`AnalyticRung3Refusal::Unsupported`] where the edge ends at a node of
+/// the section, about which the tube is narrower than its radius.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: analytic_rung3's body and its bound
+pub fn analytic_tube_radius<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &NurbsCurve3<T>,
+    params: (T, T),
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    band: Band,
+) -> Result<f64, AnalyticRung3Refusal> {
+    let piece = rung3_incidence(carrier, params, s1, s2, band)?;
+    rung3_tube(piece, s1, s2, band)?
+        .tube
+        .radius()
+        .ok_or(AnalyticRung3Refusal::Unsupported {
+            what: "a tube narrowed at a node of the section has no one radius",
+        })
+}
+
+/// **Whether a point of two analytic surfaces' section is proved within
+/// `reach` of `p`**, metres: a solution on the boundary of a cube about `p`
+/// inside that ball, by the reader that limb 3 reads its boxes with. Two
+/// curves whose tubes ([`analytic_tube_radius`]) both hold the ball run
+/// beside one piece of the section, the one through that point.
+///
+/// `false` proves nothing: no solution there, or none isolated.
+// bounds: edge-lane — M7-8, limb 3's own box reader and its bound
+pub fn section_point_within<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    p: Point3<T>,
+    reach: f64,
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+) -> bool {
+    use crate::ssi::enclose::{Box3, has_implicit_enclosure};
+    let at = Box3::point_of(p);
+    // A cube of half-width `reach/2` about a box no wider than `reach/16`
+    // stands within `√3·(1/2 + 1/16)·reach` of its every point.
+    let small = reach > 0.0 && at.width() <= reach / 16.0;
+    if !small || [s1, s2].iter().any(|s| !has_implicit_enclosure(s.kind())) {
+        return false;
+    }
+    crate::ssi::one_arc::face_roots(s1, s2, at.pad(0.5 * reach))
+        .is_some_and(|found| !found.is_empty())
+}
+
+/// **[`analytic_rung3`]'s limbs 1 and 2**: `carrier` over `params` within
+/// `band` of each operand. Answers the carrier cut to `params`, which its
+/// limb 3 reads ([`rung3_tube`]).
+// bounds: edge-lane — M7-8, analytic_rung3's body and its bound
+fn rung3_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &NurbsCurve3<T>,
+    params: (T, T),
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    band: Band,
+) -> Result<NurbsCurve3<T>, AnalyticRung3Refusal> {
     if !(is_analytic(s1) && is_analytic(s2)) {
         return Err(AnalyticRung3Refusal::Unsupported {
             what: "the analytic rung-3 certificate reads two analytic operands",
@@ -2784,11 +2862,18 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             crate::within_band::edge_operand(&curve, params, operand, band),
         )?;
     }
-    // The tube is owed unless the pair's section states, for this pose,
-    // the crossing angle's floor and the tube's clearance (C2).
-    if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
-        return Ok(());
-    }
+    Ok(piece)
+}
+
+/// **[`analytic_rung3`]'s limb 3, its tube searched for** around `piece`,
+/// the carrier cut to its edge.
+// bounds: edge-lane — M7-8, analytic_rung3's body and its bound
+fn rung3_tube<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    piece: NurbsCurve3<T>,
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    band: Band,
+) -> Result<crate::ssi::certify::SsiCertificate, AnalyticRung3Refusal> {
     if let Some(operand) = [s1, s2]
         .into_iter()
         .find(|s| !crate::ssi::enclose::has_implicit_enclosure(s.kind()))
@@ -2797,8 +2882,8 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             operand: operand.kind(),
         });
     }
-    let carrier = Curve3::Nurbs(std::sync::Arc::new(piece.clone()));
     let (p0, p1) = piece.knot_values().domain();
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(piece));
     crate::ssi::certify::certify_branch(
         &carrier,
         (p0, p1),
@@ -2816,7 +2901,6 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         crate::ssi::certify::Limbs::Tube,
         &mut crate::ssi::certify::Refused::default(),
     )
-    .map(|_| ())
     .map_err(AnalyticRung3Refusal::of_tube)
 }
 
@@ -5364,14 +5448,31 @@ mod tests {
         Result<(), AnalyticRung3Refusal>,
         Vec<geom_core::sym::revalue::Decision>,
     ) {
+        let asked = [
+            SectionLimbRead::HullSup.erased(),
+            SectionLimbRead::HullValue.erased(),
+            crate::WithinBandRead::LineEnd.erased(),
+        ];
+        decided_over_the_box(geom_core::sym::SymRules::shipped(), &asked, edge)
+    }
+
+    /// [`over_the_box`] under `rules`, with the decisions on `asked`.
+    fn decided_over_the_box(
+        rules: geom_core::sym::SymRules,
+        asked: &[geom_core::decision::Predicate],
+        edge: impl FnOnce(SymI) -> Result<(), AnalyticRung3Refusal>,
+    ) -> (
+        Result<(), AnalyticRung3Refusal>,
+        Vec<geom_core::sym::revalue::Decision>,
+    ) {
         use geom_core::sym::revalue::record;
-        use geom_core::sym::with_session;
+        use geom_core::sym::with_session_rules;
         use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
         let budget = SymBudget {
             max_terms: 4096,
             max_degree: 128,
         };
-        let ((result, decisions), _) = with_session(budget, || {
+        let ((result, decisions), _) = with_session_rules(budget, rules, || {
             let a = Sym::param_over(
                 ParamSymbol::new(1),
                 Interval::from_bounds(0.5, 1.5),
@@ -5380,18 +5481,11 @@ mod tests {
             );
             record(|| edge(a))
         });
-        let limb2 = decisions
+        let decided = decisions
             .into_iter()
-            .filter(|d| {
-                [
-                    SectionLimbRead::HullSup.erased(),
-                    SectionLimbRead::HullValue.erased(),
-                    crate::WithinBandRead::LineEnd.erased(),
-                ]
-                .contains(&d.predicate)
-            })
+            .filter(|d| asked.contains(&d.predicate))
             .collect();
-        (result, limb2)
+        (result, decided)
     }
 
     type SymI = geom_core::Sym<geom_core::Interval>;
@@ -5467,12 +5561,18 @@ mod tests {
 
     /// The same over a curved carrier, where no end rule applies: a
     /// circle of radius `a` about the axis of a cylinder of radius `a`
-    /// certifies the box on the residual `(ρ² − a²)/2a`, which is
-    /// `a²(cos² t + sin² t) − a²` over `2a` — the zero form.
+    /// certifies the box, by one of two readings. The closed form ahead
+    /// of limb 2 asks for the residual's constant, `a` in two spellings
+    /// one less the other, under a bound on the frame's rounding, so no
+    /// identity is asked of it. The read door finds it zero over the whole
+    /// box ([`crate::WithinBandRead::Constant`], a measured zero). With the door
+    /// shut it is left undecided, and limb 2 answers on the residual
+    /// `(ρ² − a²)/2a`, which is `a²(cos² t + sin² t) − a²` over `2a` — the
+    /// zero form, a theorem.
     #[test]
     fn a_parameter_derived_circle_on_its_cylinder_certifies_the_box_in_one_leaf() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let (result, limb2) = over_the_box(|a| {
+        let edge = |a: SymI| {
             let wall = geom::Surface::Cylinder {
                 frame: geom::Frame::new(
                     point(0.0, 0.0, lit(0.0)),
@@ -5495,14 +5595,26 @@ mod tests {
                 direction(1.0, 0.0, 0.0),
             );
             analytic_edge_limbs(&rim, (lit(0.0), lit(1.0)), &wall, &floor, band)
-        });
-        assert_eq!(result, Ok(()));
-        assert!(
-            limb2
+        };
+        let limb2 = SectionLimbRead::HullSup.erased();
+        let constant = crate::WithinBandRead::Constant.erased();
+        for read_door in [false, true] {
+            let rules = geom_core::sym::SymRules {
+                read_door,
+                ..geom_core::sym::SymRules::shipped()
+            };
+            let (result, decided) = decided_over_the_box(rules, &[limb2, constant], edge);
+            assert_eq!(result, Ok(()), "the door open: {read_door}");
+            let theorem = decided.iter().any(|d| d.predicate == limb2 && d.proven);
+            let measured = decided
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
-            "the cylinder's decision is a theorem: {limb2:?}"
-        );
+                .any(|d| d.predicate == constant && d.sign == Some(Sign::Zero) && !d.proven);
+            assert_eq!(
+                (theorem, measured),
+                (!read_door, read_door),
+                "the door open: {read_door}: {decided:?}"
+            );
+        }
     }
 
     /// **The control: a coincidence at the nominal is not an identity.**
