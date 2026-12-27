@@ -1444,29 +1444,7 @@ pub(crate) fn cone_region_reach<T: Real>(
 /// then a ring. A loop whose lift is not decided, one that winds
 /// otherwise, and a vertex whose incidence on the apex is undecided may
 /// leave it outside.
-///
-/// **It leaves nothing on the record.** `true` adds the apex to the hull, which
-/// holds the face either way. `false` rests on each loop's lift, on no vertex
-/// at the apex and on the windings, each decided for every member of a box, so
-/// the hull without the apex holds the face at every member too. What is read
-/// here is how a cover was built, and whoever reads one goes by the cover: one
-/// run may build it where another does not (`geom_brep`'s `ReachBounds::above`).
 pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    cone: &Surface<T>,
-    band: Band,
-) -> bool {
-    geom_core::k_stats::step(
-        "the hull holds the face at every member, with the apex and, where it is left out, \
-         without it",
-        || hull_may_miss_apex(body, face, cone, band),
-        |_| true,
-    )
-}
-
-/// [`cone_hull_may_miss_apex`], read.
-fn hull_may_miss_apex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cone: &Surface<T>,

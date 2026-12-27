@@ -233,8 +233,9 @@ impl<T: Decide> ReachBounds<'_, T> {
         };
         // Both are sound bounds from above, and what is decided at the one taken
         // is on the record, so the weighing leaves nothing there, decided or not.
-        // A run that weighs the arm open reads the cover where another does not:
-        // the cover's reader owes that a decided cover leaves nothing either.
+        // A run that weighs the arm open reads the cover where another does not,
+        // so whoever reads the cover for a reach owes that it leaves nothing
+        // decided there either (`topo`'s `WedgeReach`).
         let binds = geom_core::k_stats::step(
             "the nearer of two sound bounds is taken either way, and its reader's decision is on \
              the record",

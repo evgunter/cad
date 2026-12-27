@@ -501,8 +501,21 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// [`Self::cover`], read.
     fn cover_read(&self, face: FaceKey) -> Option<Rc<Cover<T>>> {
         let body = self.points.body;
-        // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-        let built = crate::cover::face_cover_built(body, face, self.band, self.lifts);
+        // A cone's cover decides whether its face may hold the apex, and a run
+        // that leaves that open keeps it, for a longer bound. That holds here and
+        // not for every reader of a cover: a definite sign is taken at the bound
+        // from below, which reads none, and a longer bound from above only turns a
+        // Zero into a straddle. So the longer bound never answers where the
+        // shorter answers otherwise.
+        let built = geom_core::k_stats::step(
+            "a definite sign is taken at the bound from below, and a looser cover turns a Zero \
+             into a straddle",
+            || {
+                // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
+                crate::cover::face_cover_built(body, face, self.band, self.lifts)
+            },
+            |_| true,
+        );
         let surface = body.proven_face(face).surface().ok();
         let points = self.points.points(face);
         built
@@ -1010,6 +1023,49 @@ mod wedge_reach_rows {
         assert_eq!((member.0, member.2), (geom_core::Sign::Zero, 0));
         assert_eq!(read(Interval::from_bounds(-1e-3, 1e-3)), member, "the box");
         assert_eq!(read(-1e-4_f64), member, "a member past the arm");
+    }
+
+    /// **A cone's cover that keeps the apex turns a Zero into a straddle and
+    /// never into another sign**: a slender band far from its apex, read as a
+    /// member whose lift leaves the apex out, and as a box that leaves the lift
+    /// open keeps it (by the reader that asks no lift, whose cover is that one).
+    /// Where the member reads Zero the other is Zero or open, and a definite sign
+    /// is both's. Red where a sign is read at the bound from above alone.
+    #[test]
+    fn a_cones_cover_that_keeps_the_apex_never_answers_otherwise() {
+        use crate::test_support_fixtures::seamless_cone_band_on;
+        use geom_core::Sign;
+        let tol = Tol::witness();
+        let (body, face) = seamless_cone_band_on((0.0, 0.01), 100.0, 101.0, tol);
+        let edge = (body.proven_face(face).half_edges().into_iter())
+            .map(|he| body.half_edges[he].edge)
+            .find(|&e| body.proven_edge(e).certified().is_some())
+            .unwrap();
+        let [member, open] = [
+            super::WedgeReach::new(&body, band()),
+            super::WedgeReach::unlifted(&body, band()),
+        ];
+        let length = |r: &super::WedgeReach<'_, f64>| {
+            let reach = r.edge(edge).unwrap();
+            reach.above_now().unwrap().length()
+        };
+        let (short, long) = (length(&member), length(&open));
+        assert!(short < 5.0 && long > 50.0, "{short} and {long}");
+        let mut straddled = 0;
+        for tilt in [0.0, 0.005, 0.02, 0.1, 0.19, 30.0, -0.1, -30.0] {
+            let read = |r: &super::WedgeReach<'_, f64>| {
+                let on = geom_brep::Levered::first(tilt * band().zero());
+                let reach = r.edge(edge).unwrap();
+                let rows = geom_brep::DIHEDRAL_WEDGE_ROWS;
+                geom_brep::decide_at_reach(rows, on, reach.bounds(), band()).map(|d| d.sign)
+            };
+            match (read(&member).unwrap(), read(&open)) {
+                (Sign::Zero, Ok(sign)) => assert_eq!(sign, Sign::Zero, "{tilt}"),
+                (Sign::Zero, Err(_)) => straddled += 1,
+                (sign, other) => assert_eq!(other.unwrap(), sign, "{tilt}"),
+            }
+        }
+        assert!(straddled > 0, "the longer bound leaves one of them open");
     }
 
     /// **The farther of two reaches is the farther at both bounds**: two

@@ -53,8 +53,8 @@ a row.
 **The documents certify whole at ± 1e-3** for `k` = 0.5, 0.9 and 1.0
 (`crates/editor-core/tests/a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs`,
 the three rows beside short walls, in the slow set). A wedge's reading is not one question:
-what bounds its reach from above leaves the record where it is taken, so every reader of
-such a bound is cured with it.
+what bounds its reach from above leaves the record where it is taken, so every reader of a
+reach through `ReachBounds` is cured with it.
 
 - **The weighing of the arm leaves nothing.** `ReachBounds::above` takes the nearer of two
   sound bounds either way, and what is decided at it is on the record.
@@ -64,7 +64,16 @@ such a bound is cured with it.
   radius. Past an open distance the surface's own residual is asked, which decides every one
   of them (`topo` `cover::holds_points`). A point that neither decides is taken as held, and
   its escalation stands on every reading that rests on the cover, the ones that find it kept
-  among them (`wedge_reach.rs`, `Kept`).
+  among them (`wedge_reach.rs`, `HeldBound`).
+- **Whoever builds a cover says whether the residual may speak for it** (`cover::Built`): for a
+  wall and a frustum, cut off at the feet of a boundary that holds the stored points, and for a
+  whole sphere or torus. A sphere's or a torus's window is read off its pcurves, so a point of
+  the surface may stand past it, and there the open distance stands. A frustum's distance is
+  its slab's, so a vertex well off a cone may be off by the residual over a box and held by the
+  distance at a member. That loses a bound and grants nothing.
+- **What a cone's cover decides about its apex leaves nothing on a reach's record**, since a run
+  whose arm is the nearer builds no cover. Five other readers of a cone's cover still part by
+  it: `a-boxs-lever-off-a-cones-cover-parts-by-what-the-cover-decided-about-the-apex`.
 
 `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node` lists both
 sites among those whose verdict is the answer's only trace. It is not one: a point decided held
