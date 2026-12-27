@@ -89,6 +89,7 @@
 //! a bound says that without an impl to write.
 
 use crate::carrier_image::{Proposed, WallFoot};
+use crate::chart_cover::laps::NetClosure;
 use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
 use crate::ssi::certify::SectionLimbRead;
@@ -2249,7 +2250,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
                 params,
                 &[
                     IncidenceOperand::Analytic(plane),
-                    IncidenceOperand::chart(chart, pcurve, band),
+                    IncidenceOperand::Chart(chart, NetClosure::of(chart, band), pcurve),
                 ],
                 band,
                 &mut crate::ssi::certify::Refused::default(),

@@ -764,10 +764,6 @@ struct Placed(Option<geom_core::k_stats::Sealed<()>>);
 
 impl Placed {
     /// The image's certificate holds at every member: what placed it leaves.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F100): what placed an image leaves where its certificate holds, which asks again whether the wall closes"
-    )]
     fn left(mut self) {
         if let Some(run) = self.0.take() {
             run.dropped_under("F100");

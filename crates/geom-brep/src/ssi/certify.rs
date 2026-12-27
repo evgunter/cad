@@ -4480,15 +4480,6 @@ pub(crate) enum IncidenceOperand<'a, T: geom_core::CertifiedBounds> {
     Chart(&'a NurbsSurface<T>, NetClosure, &'a NurbsCurve2<T>),
 }
 
-impl<'a, T: geom_core::CertifiedBounds + Decide> IncidenceOperand<'a, T> {
-    /// The spline chart `wall` with the carrier's `image` on it, its closure
-    /// decided at `band`: one reading for the certificate, taken at every
-    /// member, whatever placed the image and wherever it lies.
-    pub(crate) fn chart(wall: &'a NurbsSurface<T>, image: &'a NurbsCurve2<T>, band: Band) -> Self {
-        Self::Chart(wall, NetClosure::of(wall, band), image)
-    }
-}
-
 /// **Limbs 1 and 2 against each of `operands`**: the carrier's largest
 /// sampled on-locus residual and its certified sup-norm distance over
 /// `params`, the worst over the operands. An analytic operand reads its

@@ -331,6 +331,8 @@ fn an_open_foot_goes_with_its_images_certificate() {
 /// The edge at 0.4 up the wall between it and the level plane there, read by
 /// the two doors that certify it beside a plane: incidence alone, and the
 /// three limbs.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a row's generic caller of plane_nurbs_limbs and
+// plane_nurbs_incidence, at their bound; it reads no bracket
 fn at_rest<T>(h: T) -> [(Result<(), String>, Record); 2]
 where
     T: Decide<Value = T> + geom_core::CertifiedBounds,
