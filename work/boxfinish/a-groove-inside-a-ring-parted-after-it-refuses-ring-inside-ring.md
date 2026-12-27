@@ -29,10 +29,10 @@ along the circle where they only touch. Counted from the drawing by a flood fill
 its level sections, the answer is two in each. The circle did not divide a face with a
 ring, and so the groove's slit could go to no wrong half.
 
-**The cause, read and not yet run**: the circle, parted first, divides the top, and the
-one half keeps the face's key. The groove's record still names the key, so its slit is
-made a ring of the half outside, inside the circle. PR 11874 carries the records
-over each parting, and this closes with it once its merge with this cure is seen to
-build the 36.
+**The cause**: the circle, parted first, divides the top, and the one half keeps the
+face's key. The groove's record still names the key, so its slit is made a ring of the
+half outside, inside the circle. PR 11874 carries the records over each parting: on its
+head merged with this cure all 36 build two solids, at main's volume. This closes
+with it.
 
 **Done when** the least document builds two solids in every turn, with a row.
