@@ -3742,6 +3742,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SplineImplicit(_)
             | P::SplinePair(_)
             | P::PlaneSphere(_)
+            | P::PlaneSpheroid(_)
             | P::SphereSphere(_)
             | P::PlaneCylinder(_)
             | P::PlaneElliptic(_)

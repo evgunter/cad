@@ -308,10 +308,9 @@ fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
 /// it, however alike they bend, so they are here only where they come near each
 /// other again farther along. The words ask for both, since the reader does not
 /// say which it was.
-const SMOOTH_JOINT_ENDING: &str = "They are on one tangent at their corner, and come too close \
-     to be told apart, beside it or farther along. Recourse: where one folds back along the \
-     other, change the radius that one has at the corner by a per cent or more; else keep them \
-     from meeting again past it";
+const SMOOTH_JOINT_ENDING: &str = "They share a tangent at their corner, and come too close to \
+     be told apart there or farther along. Recourse: where one folds back along the other, \
+     change its radius at the corner by at least a per cent; else keep them from meeting again";
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in

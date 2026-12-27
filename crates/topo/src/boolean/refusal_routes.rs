@@ -205,6 +205,13 @@ pub enum BooleanDecision {
     /// residual and for either end of the range; otherwise the
     /// half-angle quartic's rows.
     ArcSphereRoots,
+    /// Where a straight edge crosses a spheroid: the depth of the line
+    /// below the tangent plane beside it, and a touch's distance from the
+    /// spheroid (`geom_brep::curve_face::pose`'s `line_spheroid_read`,
+    /// `geom_brep::EdgeFacePose::Disc` and `SpheroidGraze`).
+    SpheroidRoots,
+    /// Where an arc crosses a spheroid.
+    ArcSpheroidRoots,
     /// Where an arc crosses a cylinder wall: the conic × quadric door's
     /// certified roots (`conic_quadric`), by the same two arms — the
     /// first-harmonic arm's extremes on a circle square to the wall's
@@ -2504,7 +2511,7 @@ const fn roots(
     use geom::SurfaceKind;
     use geom_brep::curve_face::PoseRung;
     match (line, on) {
-        (true, SurfaceKind::Cylinder) => {
+        (true, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
             BooleanDecision::WallRoots(if matches!(rung, Some(PoseRung::AxisParallel)) {
                 WallRung::AxisParallel
             } else {
@@ -2512,12 +2519,20 @@ const fn roots(
             })
         }
         (true, SurfaceKind::Sphere) => BooleanDecision::SphereRoots,
+        (true, SurfaceKind::Spheroid) => BooleanDecision::SpheroidRoots,
         (true, SurfaceKind::Torus) => BooleanDecision::TorusRoots,
-        (true, _) => BooleanDecision::ConeRoots,
+        (true, SurfaceKind::Cone) => BooleanDecision::ConeRoots,
         (false, SurfaceKind::Sphere) => BooleanDecision::ArcSphereRoots,
         (false, SurfaceKind::Cylinder) => BooleanDecision::ArcCylinderRoots,
+        (false, SurfaceKind::Spheroid) => BooleanDecision::ArcSpheroidRoots,
         (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
-        (false, _) => BooleanDecision::ArcConeRoots,
+        (false, SurfaceKind::Cone) => BooleanDecision::ArcConeRoots,
+        // No closed form's roots: the question without a kind's name.
+        (false, SurfaceKind::EllipticCylinder)
+        | (
+            _,
+            SurfaceKind::Plane | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx,
+        ) => BooleanDecision::CurveMeeting,
     }
 }
 
@@ -2608,6 +2623,8 @@ impl BooleanDecision {
             Self::BoundaryMeeting => BOUNDARY_MEETING,
             Self::SphereRoots => "whether an edge crosses a sphere, grazes it or misses it",
             Self::ArcSphereRoots => "whether an arc crosses a sphere, grazes it or misses it",
+            Self::SpheroidRoots => "whether an edge crosses a spheroid, grazes it or misses it",
+            Self::ArcSpheroidRoots => "whether an arc crosses a spheroid, grazes it or misses it",
             Self::ArcCylinderRoots => {
                 "whether an arc crosses a cylinder wall, grazes it or misses it"
             }
@@ -2832,6 +2849,13 @@ impl BooleanDecision {
             // escalation does not say which refused.
             Self::ArcSphereRoots => Ending::Lever(
                 "move the parts so the arc clearly crosses the sphere or clearly misses it",
+            ),
+            // As the sphere's, on the readings of the spheroid's image.
+            Self::SpheroidRoots => Ending::Lever(
+                "move the parts so the edge clearly crosses the spheroid or clearly misses it",
+            ),
+            Self::ArcSpheroidRoots => Ending::Lever(
+                "move the parts so the arc clearly crosses the spheroid or clearly misses it",
             ),
             // The two lanes' rungs together: the extremes' sets, and the
             // quartic's rows, which are not all lengths.
@@ -3239,6 +3263,8 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::BoundaryMeeting => vec![BooleanDecision::BoundaryMeeting],
                 BooleanDecisionKind::SphereRoots => vec![BooleanDecision::SphereRoots],
                 BooleanDecisionKind::ArcSphereRoots => vec![BooleanDecision::ArcSphereRoots],
+                BooleanDecisionKind::SpheroidRoots => vec![BooleanDecision::SpheroidRoots],
+                BooleanDecisionKind::ArcSpheroidRoots => vec![BooleanDecision::ArcSpheroidRoots],
                 BooleanDecisionKind::ArcCylinderRoots => vec![BooleanDecision::ArcCylinderRoots],
                 BooleanDecisionKind::JunctionEndOrder => vec![BooleanDecision::JunctionEndOrder],
                 BooleanDecisionKind::JunctionEndOnRim => vec![BooleanDecision::JunctionEndOnRim],
@@ -3594,6 +3620,20 @@ pub(in crate::boolean) mod tests {
                 "whether an arc crosses a sphere, grazes it or misses it",
                 Ending::Lever(
                     "Recourse: move the parts so the arc clearly crosses the sphere or clearly \
+                     misses it",
+                ),
+            ),
+            BooleanDecision::SpheroidRoots => (
+                "whether an edge crosses a spheroid, grazes it or misses it",
+                Ending::Lever(
+                    "Recourse: move the parts so the edge clearly crosses the spheroid or clearly \
+                     misses it",
+                ),
+            ),
+            BooleanDecision::ArcSpheroidRoots => (
+                "whether an arc crosses a spheroid, grazes it or misses it",
+                Ending::Lever(
+                    "Recourse: move the parts so the arc clearly crosses the spheroid or clearly \
                      misses it",
                 ),
             ),

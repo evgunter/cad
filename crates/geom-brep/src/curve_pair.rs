@@ -2483,6 +2483,8 @@ mod either_way_rows;
 #[cfg(test)]
 mod end_rule_rows;
 #[cfg(test)]
+mod end_run_rows;
+#[cfg(test)]
 pub(crate) mod far_graze_rows;
 #[cfg(test)]
 mod far_pass_rows;
