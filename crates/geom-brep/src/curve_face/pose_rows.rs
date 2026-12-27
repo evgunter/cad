@@ -954,16 +954,25 @@ fn a_near_tangent_line_trimmed_beside_its_touch_meets_the_wall_at_that_end() {
 /// The clamped cubic on uneven knots through a control net at the heights
 /// `z`, winding in `x` and `y`, with the weights `w`.
 fn winding(z: [f64; 5], w: [f64; 5]) -> Curve3<f64> {
+    winding_at(z, w)
+}
+
+/// [`winding`] at the scalar `T`.
+fn winding_at<T: geom_core::Real>(z: [f64; 5], w: [f64; 5]) -> Curve3<T> {
     let knots = vec![0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0];
     let at = [[0.0, 0.0], [0.5, 1.0], [1.0, -0.4], [1.5, 0.8], [2.0, 0.1]];
-    let control = at.iter().zip(z).map(|(&[x, y], z)| Point3::new(x, y, z));
+    let lit = T::from_f64;
+    let control = at
+        .iter()
+        .zip(z)
+        .map(|(&[x, y], z)| Point3::new(lit(x), lit(y), lit(z)));
     Curve3::Nurbs(std::sync::Arc::new(
         geom::NurbsCurve3::new(
             geom_core::spline::Knots::from(
                 geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
             ),
             control.collect(),
-            w.to_vec(),
+            w.map(lit).to_vec(),
         )
         .unwrap(),
     ))
@@ -1043,6 +1052,39 @@ fn a_spline_lies_in_a_plane_over_its_own_span() {
     assert!(lies(0.0, 0.4), "up to the knot");
     assert!(!lies(0.0, 1.0), "the whole of it");
     assert!(!lies(0.4, 1.0), "past the knot");
+}
+
+/// **A spline that crosses a plane leaves no question open**: its cover is
+/// decided off the plane, which is an answer, and its pieces read where it
+/// crosses. Over a box of heights as at each member, with one record. A drive
+/// refuses a witness that leaves a question without an answer. Red where a
+/// cover off the plane ends unanswered.
+#[test]
+fn a_spline_across_a_plane_leaves_no_question_open() {
+    fn read<T: crate::ScalarLanes>(up: T) -> geom_core::k_stats::Recorded {
+        let c = winding_at::<T>([-0.5, -0.3, 0.1, 0.3, 0.5], [1.0; 5]);
+        let floor = geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(T::zero(), T::zero(), up),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = cross(&Span::new(&c, (T::zero(), T::one())), &floor, band());
+        assert!(
+            matches!(&got, Ok(met) if met.meetings.len() == 1),
+            "{got:?}"
+        );
+        bracket.finish()
+    }
+    let over = read(geom_core::Interval::from_bounds(-1e-6, 1e-6));
+    assert_eq!(over.escalations, []);
+    let open = geom_core::k_stats::DoorRead::Unanswered.erased();
+    assert!(over.verdicts.iter().all(|v| v.predicate != open));
+    for up in [-1e-6, 0.0, 1e-6] {
+        assert_eq!(read(up), over, "at {up:e}");
+    }
 }
 
 /// The line from height `h0` to height `h1` over the plane `z = 0`, a metre
