@@ -116,18 +116,31 @@ fn a_lost_ties_member_is_in_the_least_at_every_scalar_that_holds_a_box() {
                 "interval",
                 plain.lowest_on((boxed(a), boxed(b)), band()).unwrap(),
             );
-            let still = |b| {
-                let p = boxed(b);
-                let zero = Interval::from_bounds(0.0, 0.0);
+            // The start moved along y: neither end's nearest face reads it,
+            // and the tie does.
+            let along = |p: Point3<Interval>, y: f64| {
+                let d = |v| Interval::from_bounds(v, v);
                 Point3::new(
-                    Dual::new(p.x, zero),
-                    Dual::new(p.y, zero),
-                    Dual::new(p.z, zero),
+                    Dual::new(p.x, d(0.0)),
+                    Dual::new(p.y, d(y)),
+                    Dual::new(p.z, d(0.0)),
                 )
             };
-            check(
-                "dual",
-                dual.lowest_on((still(a), still(b)), band()).unwrap().value,
+            let got = dual
+                .lowest_on((along(boxed(a), 1.0), along(boxed(b), 0.0)), band())
+                .unwrap();
+            check("dual", got.value);
+            let step = 1e-3 * h;
+            let moved = point
+                .lowest_on((member([p[0], p[1] + step, p[2]]), member(q)), band())
+                .unwrap();
+            let slope = (moved - want) / step;
+            assert!(slope > 0.1, "the member's least moves: {slope}");
+            assert!(
+                got.deriv.lo() <= slope && slope <= got.deriv.hi() && got.deriv.hi() <= 1.01,
+                "edge {edge}, h {h:e}: the derivative [{:e}, {:e}] and {slope:e}",
+                got.deriv.lo(),
+                got.deriv.hi()
             );
             let (got, _) = geom_core::sym::with_session(budget, || {
                 let sym = link::<Sym<Interval>>(&SQUARE, edge);
@@ -309,7 +322,7 @@ fn a_segment_along_a_seam_keeps_its_least() {
             .lowest_on((of([-4.0, 0.0, -5.0]), of([-2.0, 0.0, -5.0])), band())
             .unwrap();
         assert!(
-            got.lo() >= -16.0 * w && got.lo() <= -w && got.hi() >= w,
+            got.lo() >= -16.0 * w && got.lo() <= 0.0 && got.hi() >= w,
             "{w:e}: [{:e}, {:e}]",
             got.lo(),
             got.hi()

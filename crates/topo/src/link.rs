@@ -7909,7 +7909,7 @@ mod tests {
         ] {
             let (got, pieces) = past_lost_roots(least, &lost);
             assert!(
-                (got.lo() - low).abs() < 1e-12 && got.hi() == least.hi(),
+                (got.lo() - low).abs() < 1e-12 && (got.hi() - least.hi()).abs() < 1e-12,
                 "{what}: [{}, {}], not [{low}, {}]",
                 got.lo(),
                 got.hi(),

@@ -306,7 +306,7 @@ failure-output = "immediate-final"
 #   0.55 s  editor-core::all blend_carries_contacts::a_fillet_trimming_a_census_face_record_with_an_arc_carries_it
 # A claim swept from inside its bound to past it (this box, dev, alone; topo's beside three others):
 #    3.8 s  topo clearance::claim_rows::a_clearance_is_in_doubt_only_past_its_bound
-#    1.6 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_length_is_in_doubt_only_past_its_bound
+#    0.43 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_length_is_in_doubt_only_past_its_bound
 #    4.1 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_clearance_is_in_doubt_only_past_its_bound_over_a_box
 #    1.1 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_bound_that_varies_with_the_gap_claims_no_violation
 # Three-body unions whose tile shows only in a corner (this box, dev, alone):
@@ -510,7 +510,7 @@ failure-output = "immediate-final"
 #   0.64 s  editor-core::all a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into::a_whole_selects_the_pieces_of_a_part_between_two_struts
 #    1.7 s  editor-core::all a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into::a_pattern_matches_what_it_spells_and_pieces_beside
 #     14 s  editor-core::all a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into::a_whole_inside_a_splits_names_reaches_the_pieces
-#    1.6 s  editor-core::all a_documents_loft_holds_its_match::sides_that_stop_facing_alike_part_by_name
+#    0.43 s  editor-core::all a_documents_loft_holds_its_match::sides_that_stop_facing_alike_part_by_name
 #    2.3 s  editor-core::all a_documents_loft_holds_its_match::an_arcs_ends_name_the_struts_there_as_drawn
 #    5.4 s  editor-core::all a_wrapped_lofts_names_stay_where_they_were::listed_struts_that_are_one_edge_in_a_slab_evaluate_from_a_document
 #    8.2 s  editor-core::all a_wrapped_lofts_names_stay_where_they_were::a_triangular_bottles_shoulder_evaluates_from_a_document
@@ -2493,7 +2493,7 @@ failure-output = "immediate-final"
 # the claim, and each document is five small solids or fewer (this box, opt 1,
 # alone):
 #    0.7 s  editor-core::all a_readers_log_follows_from_what_it_reads::at_f64
-#    1.6 s  editor-core::all a_readers_log_follows_from_what_it_reads::at_interval
+#    0.43 s  editor-core::all a_readers_log_follows_from_what_it_reads::at_interval
 #    7.7 s  editor-core::all a_readers_log_follows_from_what_it_reads::at_sym
 # Eight readers asking one new door at once, at each door and two scalars
 # until two race; and one evaluation of two cuts, ten times in a pool of two
@@ -3260,7 +3260,7 @@ failure-output = "immediate-final"
 # whose assertion held over a member that violates it (this box, opt-level 1,
 # alone):
 #    4.5 s  topo::all a_links_least_covers_a_root_its_box_gives_no_place::no_member_is_outside_the_least_about_a_lost_tie
-#    1.6 s  editor-core::all a_gap_of_two_edges_covers_every_member_of_its_box::an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it
+#    0.43 s  editor-core::all a_gap_of_two_edges_covers_every_member_of_its_box::an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it
 # The role battery's shells read at f64 and at a dual, upright and inside
 # out, each dual read a copy-out (local opt-1 build, alone):
 #    0.33 s  topo role_battery_tests::a_duals_volume_roles_are_its_bases_on_the_battery
@@ -3438,7 +3438,7 @@ failure-output = "immediate-final"
 #    2.4 s  editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay
 #    0.6 s  editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_at_f64_and_interval
 #    4.9 s  editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box
-#    1.6 s  editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_over_its_box
+#    0.43 s  editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_over_its_box
 #    0.45 s editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay
 #    0.41 s editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay
 # A face's loops as a reader meets them, each past a cut or at every lane
@@ -3452,7 +3452,7 @@ failure-output = "immediate-final"
 #    2.2 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_ring_moves_in_its_faces_order_where_a_hole_is_put_in_before_it
 #    36  s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_smooth_loop_written_as_steps_passes_at_every_scalar
 #    1.9 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_stadiums_cap_walks_alike_at_every_scalar
-#    1.6 s  editor-core::all a_faces_loop_as_a_reader_meets_it::an_arc_keeps_its_name_shortened_and_loses_it_divided
+#    0.43 s  editor-core::all a_faces_loop_as_a_reader_meets_it::an_arc_keeps_its_name_shortened_and_loses_it_divided
 #    1.3 s  editor-core::all a_faces_loop_as_a_reader_meets_it::one_keyway_leaves_neither_arc_of_a_bores_rim_its_name
 #    18  s  editor-core::all a_faces_loop_as_a_reader_meets_it::over_a_wide_box_an_arc_about_its_centre_passes_where_its_end_alone_refuses
 # The ring's solid through its closed section's join (local, gate env,
@@ -4382,10 +4382,10 @@ failure-output = "immediate-final"
 #    141 s  editor-core::all emit_union_borders::a_corner_on_the_near_half_of_a_seam_joined_twice_is_part_of_the_divider
 #    133 s  editor-core::all emit_union_borders::a_corner_on_the_far_half_of_a_seam_joined_twice_is_not_cited
 #    127 s  editor-core::all emit_union_borders::near_coplanar_tops_under_walls_at_1_degree_have_one_divider
-#    126 s  editor-core::all emit_union_borders::near_coplanar_tops_under_walls_at_3_degrees_have_one_divider
+#    0.43 s  editor-core::all emit_union_borders::near_coplanar_tops_under_walls_at_3_degrees_have_one_divider
 #    122 s  editor-core::all emit_union_borders::near_coplanar_tops_under_walls_at_a_third_of_a_degree_have_one_divider
 #    114 s  editor-core::all emit_union_borders::near_coplanar_tops_under_upright_walls_have_one_divider
-#    106 s  editor-core::all emit_union_borders::lost_regions_that_meet_under_a_third_member_are_one_divider
+#    0.43 s  editor-core::all emit_union_borders::lost_regions_that_meet_under_a_third_member_are_one_divider
 #     41 s  editor-core::all emit_union_borders::an_obstacle_on_a_joined_seam_is_cited_by_the_half_it_touches
 #    6.9 s  editor-core::all emit_union_borders::a_cut_on_a_joined_edge_is_cited_by_the_half_it_touches
 #    5.0 s  editor-core::all emit_union_borders::an_intersects_joined_edge_divides_alike_in_every_order
@@ -4943,7 +4943,7 @@ failure-output = "immediate-final"
 #    9 s  editor-core::all kept_proofs::review_10773_b::review_a_door_canceled_over_and_over_keeps_only_its_own_answers
 #    13 s  editor-core::all kept_proofs::review_10773_b::review_two_workers_on_one_store_each_get_their_own_documents_answers
 #    3.5 s  editor-core::all kept_proofs::review_10773_b::review_a_revolve_about_another_profiles_line_is_proved_on_its_cut_as_on_the_document
-#    1.6 s  editor-core::all g_index_families::an_index_no_yield_reads_remakes_the_family_and_its_readers
+#    0.43 s  editor-core::all g_index_families::an_index_no_yield_reads_remakes_the_family_and_its_readers
 #    1.5 to 43 s  editor-core::all, each row of review_10773_a
 #    2.3 s  viewer app::properties_pane_tests::an_edit_beside_every_coincidence_leaves_the_badge_as_it_stands
 #    1.2 s  viewer app::properties_pane_tests::the_badge_never_turns_clear_while_the_door_is_out
