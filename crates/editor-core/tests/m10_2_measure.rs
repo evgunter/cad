@@ -1173,7 +1173,7 @@ fn a_ball_has_a_diameter_and_a_cone_a_ring_and_an_ellipse_have_none() {
         loops: vec![
             LoopProgram::Ellipse {
                 centre: len2([0.0, 0.0]),
-                along: len2([1.0, 0.0]),
+                along: [scl(1.0), scl(0.0)],
                 a: len(2.0),
                 b: len(1.0),
             }
