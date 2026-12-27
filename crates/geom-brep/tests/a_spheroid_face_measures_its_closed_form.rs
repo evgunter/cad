@@ -1203,6 +1203,112 @@ fn a_face_of_parallels_and_meridians_is_the_sum_of_its_rectangles() {
     }
 }
 
+/// Faces whose edges come within `long` of meeting, along the spheroid, or
+/// are that far past it where it is positive: a window at its zone's rim, a
+/// notch in one loop at its band's other end, and two windows of one height,
+/// one beside the other.
+fn nearly_met<T: Decide>(s: &Spheroid<T>, polar: f64, long: f64) -> [Vec<Vec<LoopEdge<T>>>; 3] {
+    // The angle along the meridian that `long` is at `v`.
+    let past = |v: f64| long / v.sin().hypot(polar * v.cos());
+    let (top, low) = (At(1.1 + past(1.1)), At(0.4 - past(0.4)));
+    let beside = 1.0 - long / 0.8_f64.cos();
+    let window = |(lo, hi): (Lat, Lat), (u0, u1): (f64, f64)| {
+        s.polygon(&[(u0, lo), (u0, hi), (u1, hi), (u1, lo)])
+    };
+    let zone = || [s.rim(At(0.4), true), s.rim(At(1.1), false)];
+    let two = [(0.3, 1.0), (beside, 1.7)].map(|turn| window((At(0.6), At(0.8)), turn));
+    [
+        zone()
+            .into_iter()
+            .chain([window((At(0.7), top), (0.5, 1.4))])
+            .collect(),
+        vec![s.polygon(&[
+            (0.0, At(0.4)),
+            (2.0, At(0.4)),
+            (2.0, At(1.1)),
+            (1.4, At(1.1)),
+            (1.4, low),
+            (0.5, low),
+            (0.5, At(1.1)),
+            (0.0, At(1.1)),
+        ])],
+        zone().into_iter().chain(two).collect(),
+    ]
+}
+
+/// **A face whose edges meet away from their vertices has no measure**, by
+/// either method and at either scalar, though its sums are numbers
+/// ([`nearly_met`]). From 12 to a thousand ε past each other they are
+/// refused, and as far short the face is measured: in the spheroid's own
+/// metres, where a flat one's height is as little as a hundredth of that.
+///
+/// Mutants: the question not asked, or by one method; asked of two loops'
+/// edges alone; of a height over a plane and not of a distance; an arc
+/// halved into one half; two arcs of one circle asked their own circles'
+/// planes alone.
+#[test]
+fn a_face_whose_edges_meet_has_no_measure() {
+    fn read<T: Decide>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> Result<(), PropsError> {
+        s.measure(loops, FaceSense::ALONG).map(|_| ())
+    }
+    for polar in [0.01, 0.1, 1.0, 1.5, 10.0, 100.0] {
+        for at in places() {
+            let (s, boxed) = (f64_at((1.0, polar), at), interval_at((1.0, polar), at));
+            for far in [12.0, 30.0, 300.0, 1000.0] {
+                for over in [-1.0, 1.0] {
+                    let long = over * far * 1e-9;
+                    let faces = nearly_met(&s, polar, long);
+                    for (k, (loops, wide)) in faces
+                        .iter()
+                        .zip(nearly_met(&boxed, polar, long))
+                        .enumerate()
+                    {
+                        let slices: Vec<&[LoopEdge<Interval>]> =
+                            wide.iter().map(Vec::as_slice).collect();
+                        let mut reads =
+                            vec![("closed", read(&s, loops)), ("boxed", read(&boxed, &wide))];
+                        // The nearest alone, since it is the row's cost.
+                        if far == 12.0 {
+                            let run = spheroid_face_rounds::<f64>(
+                                &boxed.surface(),
+                                &slices,
+                                &[],
+                                FaceSense::ALONG,
+                                geom_core::Point3::origin(),
+                                band(),
+                                RoundWindow::at(0),
+                                &mut |_, _| Ok(true),
+                            );
+                            reads.push(("quadrature", run.map(|_| ())));
+                        }
+                        for (how, got) in reads {
+                            let name = format!("{polar} face {k} at {long:e}, {how}");
+                            let met = match got {
+                                Ok(()) => false,
+                                Err(PropsError::SphereLoop { what }) => {
+                                    assert_eq!(
+                                        what,
+                                        geom_brep::SphereFaceRead::EdgesApart.key(),
+                                        "{name}"
+                                    );
+                                    true
+                                }
+                                Err(PropsError::Escalated { cause, .. }) => {
+                                    let asked = geom_brep::SphereFaceRead::EdgesApart.erased();
+                                    assert_eq!(cause.predicate, asked, "{name}");
+                                    true
+                                }
+                                Err(e) => panic!("{name}: {e}"),
+                            };
+                            assert_eq!(met, over > 0.0, "{name}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// **A face with an edge aslant refuses by its kind**: a whole cap cut by a
 /// plane that is square to no axis.
 #[test]

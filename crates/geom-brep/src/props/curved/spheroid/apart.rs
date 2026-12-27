@@ -1,20 +1,23 @@
-//! **No loop of a spheroid's face meets another**, which its measure asks
-//! before it sums over them: the sum over a hole that crosses its face's
-//! outline is a number, and the measure of nothing.
+//! **No edge of a spheroid's face meets another but at a vertex**, which its
+//! measure asks: the sum over a hole that crosses its face's outline is a
+//! number, and the measure of nothing.
 //!
-//! **What it shows and what it leaves.** Two loops that meet nowhere are
-//! nested or beside each other, whole. Which of the two they are is the
+//! **What it shows and what it leaves.** Loops that meet nowhere are nested
+//! or beside each other, whole. Which of the two they are is the
 //! validator's to read, at a vertex of each (`topo`'s `one_region`), and
-//! with this one vertex tells it. That a loop does not meet itself is not
-//! asked here.
+//! with this one vertex tells it. Edges of one loop are asked alike, since
+//! a face of one loop has nothing else to be read against. Two that share a
+//! vertex are not: past it they part or not as [`super::sphere_loops`]
+//! reads their turn.
 //!
 //! **How.** Each edge is a circle's arc on the sphere ([`super::carried`]).
 //! Two arcs are apart where a plane has them on its two sides, or one of
 //! them in it and the other on a side. The planes asked are the two arcs'
-//! own circles' and the two that cut an arc off by its chord. Where none
-//! does it, the longer arc is halved. Arcs apart come to such planes by
-//! halves, and arcs that meet never do, so those run out of the pairs that
-//! are given them and refuse.
+//! own circles', and those that stand square to an arc at its two ends, which
+//! part two arcs of one circle. Where none does it, the arcs are halved in turn.
+//! Arcs that are apart are straighter by halves and come to such a plane.
+//! Arcs that meet never do, so those run out of the pairs that are given them
+//! and refuse.
 //!
 //! **In whose metres.** The least height of an arc over a plane is read on
 //! the sphere, exactly, so its sign is the arc's side. Over the rate at
@@ -29,13 +32,13 @@ use super::super::{SphereFaceRead, classify_as};
 use super::{OnSphere, Stretch};
 use crate::props::{LoopEdge, PropsCheck, PropsError};
 
-/// The pairs of pieces that two edges are read by at most. Two that do not
-/// come within the band of each other take some dozens.
+/// The pairs of pieces that two edges are read by at most. Nearly all take
+/// the sixteen that they start as, and two at twelve ε some hundred.
 // work-bound: cap — two edges that these do not show apart refuse the face's measure
 const PAIRS: usize = 256;
 
 /// The pieces that every edge is read in at least: none is over a quarter
-/// turn, so its middle's side of its chord is its own.
+/// turn, so each is on one side of a plane square to it at an end.
 // work-bound: construction — how finely an edge is first cut
 const PIECES: u32 = 4;
 
@@ -93,13 +96,14 @@ impl<T: Real> Arc<T> {
         }
     }
 
-    /// The plane along its circle's axis through its two ends, which has it
-    /// above.
-    fn chord(&self) -> Plane<T> {
-        Plane {
-            n: self.out,
-            at: self.radius * self.half.cos(),
-        }
+    /// The planes along its circle's axis that are square to it at its two
+    /// ends, each with it below.
+    fn ends(&self) -> [Plane<T>; 2] {
+        let (cos, sin) = (self.half.cos(), self.half.sin());
+        [self.on, -self.on].map(|on| Plane {
+            n: on * cos - self.out * sin,
+            at: T::zero(),
+        })
     }
 
     /// Its least height over `plane`, and its least depth under it. Over
@@ -151,22 +155,20 @@ impl<T: Decide> Stretch<T> {
             .map(move |i| whole.over(from + half * T::from_f64(f64::from(2 * i + 1)), half)))
     }
 
-    /// Whether `arc` is shown on one side of `plane` (the lower one, where
-    /// `above` is not asked), its distance on the spheroid read
-    /// at its middle's rate.
+    /// Whether `arc`, which clears a plane of this normal by `clear`, is on
+    /// one side of it: by a distance on the spheroid, the rate read at the
+    /// arc's middle.
     fn beside(
         self,
         arc: &Arc<T>,
-        plane: Plane<T>,
-        above: bool,
+        normal: Vec3<T>,
+        clear: T,
         band: Band,
     ) -> Result<bool, PropsError> {
-        let [over, under] = arc.clear_of(plane);
-        let clear = if above { over.max(under) } else { under };
-        let (normal, at) = (self.back(plane.n), self.back(arc.middle()));
+        let (normal, at) = (self.back(normal), self.back(arc.middle()));
         let rate = normal.cross(at).norm() / at.norm();
         let sign = classify_as(
-            SphereFaceRead::LoopsApart,
+            SphereFaceRead::EdgesApart,
             Margin::of(clear * self.radius.get() / rate),
             band,
             PropsCheck::Inventory,
@@ -177,22 +179,22 @@ impl<T: Decide> Stretch<T> {
     /// Whether a plane shows the two apart. An escalation is kept in
     /// `banded`, since another plane, or a half, may decide.
     fn parted(self, p: &Arc<T>, q: &Arc<T>, band: Band, banded: &mut Option<PropsError>) -> bool {
-        let asks = [
-            (p, q.plane(), true),
-            (q, p.plane(), true),
-            (p, q.chord(), false),
-            (q, p.chord(), false),
-        ];
-        asks.into_iter().any(|(arc, plane, above)| {
-            self.beside(arc, plane, above, band).unwrap_or_else(|e| {
+        let mut shown = |arc: &Arc<T>, plane: Plane<T>, clear: T| {
+            self.beside(arc, plane.n, clear, band).unwrap_or_else(|e| {
                 *banded = Some(e);
                 false
             })
+        };
+        [(p, q), (q, p)].into_iter().any(|(arc, other)| {
+            let plane = other.plane();
+            let [over, under] = arc.clear_of(plane);
+            shown(arc, plane, over.max(under))
+                || (other.ends().into_iter()).any(|end| shown(arc, end, arc.clear_of(end)[0]))
         })
     }
 
     /// The two edges shown apart, or the refusal.
-    fn edges_apart(self, p: &LoopEdge<T>, q: &LoopEdge<T>, band: Band) -> Result<(), PropsError> {
+    fn pair_apart(self, p: &LoopEdge<T>, q: &LoopEdge<T>, band: Band) -> Result<(), PropsError> {
         let others: Vec<_> = self.arcs(q)?.collect();
         let mut left: Vec<_> = self
             .arcs(p)?
@@ -206,29 +208,34 @@ impl<T: Decide> Stretch<T> {
             if self.parted(&p, &q, band, &mut banded) {
                 continue;
             }
-            // Their spans are halved in turn, the first the longer.
+            // In turn: the pair comes back with the other one first.
             left.extend(q.halves().map(|q| (q, p)));
         }
         Err(banded.unwrap_or(PropsError::SphereLoop {
-            what: SphereFaceRead::LoopsApart.key(),
+            what: SphereFaceRead::EdgesApart.key(),
         }))
     }
 }
 
 impl<T: Decide> OnSphere<T> {
-    /// **Every loop shown apart from every other** (the module docs).
+    /// **Every two edges that share no vertex shown apart** (the module
+    /// docs).
     ///
     /// # Errors
     ///
     /// [`PropsError::SphereLoop`] for two that are not, and
     /// [`PropsError::Escalated`] for two within the band of each other.
-    pub(super) fn loops_apart(&self, band: Band) -> Result<(), PropsError> {
-        for (i, lp) in self.loops.iter().enumerate() {
-            for other in &self.loops[..i] {
-                for p in lp {
-                    for q in other {
-                        self.by.edges_apart(p, q, band)?;
-                    }
+    pub(super) fn edges_apart(&self, band: Band) -> Result<(), PropsError> {
+        let edges: Vec<_> = (self.loops.iter().enumerate())
+            .flat_map(|(i, lp)| lp.iter().map(move |e| (i, e)))
+            .collect();
+        for (k, &(i, p)) in edges.iter().enumerate() {
+            for &(j, q) in &edges[..k] {
+                let joined = [q.start, q.end]
+                    .iter()
+                    .any(|v| [p.start, p.end].contains(v));
+                if i != j || !joined {
+                    self.by.pair_apart(p, q, band)?;
                 }
             }
         }

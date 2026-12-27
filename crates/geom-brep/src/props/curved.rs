@@ -121,8 +121,8 @@ geom_core::decisions! {
         PoleTurning,
         /// An arc is a whole circle.
         PoleArcFull,
-        /// Two arcs of a spheroid face's loops stand apart.
-        LoopsApart,
+        /// Two arcs of a spheroid face that share no vertex stand apart.
+        EdgesApart,
     }
 }
 

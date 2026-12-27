@@ -270,6 +270,7 @@ pub fn spheroid_face_rounds<T: Decide>(
     let carried = |lp: Vec<Section>| lp.into_iter().map(|s| s.carried).collect();
     let image = by.on_sphere(sections.into_iter().map(carried).collect(), held);
     let region = image.region(sense, band)?;
+    image.edges_apart(band)?;
     let sum = sum + image.joins(&region).sum;
     let slack = by.slack(image.strips);
     let area =

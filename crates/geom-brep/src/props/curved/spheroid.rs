@@ -452,14 +452,12 @@ impl<T: Decide> OnSphere<T> {
         })
     }
 
-    /// The sphere's face that the loops bound, none of them meeting another
-    /// ([`apart`]).
+    /// The sphere's face that the loops bound.
     fn region(
         &self,
         sense: crate::FaceSense,
         band: Band,
     ) -> Result<super::SphereRegion<T>, PropsError> {
-        self.loops_apart(band)?;
         let by = self.by;
         sphere_region(
             by.center,
@@ -664,6 +662,7 @@ impl<T: Decide> IsoFace<T> {
         {
             return Err(PropsError::DegenerateFace);
         }
+        self.on.edges_apart(band)?;
         let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
         let vector_area = loops_vector_area(loops, anchor.lever)?;
         let slack = by.slack(self.on.strips);
