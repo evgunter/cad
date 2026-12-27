@@ -21,6 +21,18 @@ has radius 1, its centre at the origin. What passes through it lies along x, 3 l
 | the ball and a rod of radius 0.25, its height boxed about 0.3; −, ∩ and ∪ | main `6526a75adc7` | ±1e-3 | out of memory after 36 s |
 | the same | with the closed forms | ±1e-3 | out of memory after 37 to 38 s |
 
+**At ±1e-6 the tube's walk is most of what main spends** (the same main and limits, 120 s allowed a case). Six families, the tube's axis at 0.3
+off the ball's seam, through its middle, and 0.3 over it, the height boxed or the bore; −, ∩ and ∪ alike, and all refused on main:
+
+| | off seam, height | off seam, bore | mid, height | mid, bore | high, height | high, bore |
+|---|---|---|---|---|---|---|
+| main, one drive | 27 s | 58 s | 96 s | 38 s | 57 s | 58 s |
+| with the closed forms | past 120 s | past 120 s | past 120 s | past 120 s | past 120 s | past 120 s |
+
+Samples of five of the six on each side (not the bore off the seam), 3 to 7 a run, are in `cross::place_by_runs` under the island reading, all but one, most
+of them in `between_ends`. With the closed forms the same steps carry longer forms, and the samples stand in the ring's `gcd` and in the
+minting of roots.
+
 **Where each goes**, by stack samples, five of the tube's and three of the rod's:
 
 - **The tube, all five**: `ChordJoiner::rehome_rings` → `side_by_paths` → `IslandReading::read` → `path_parity` → `plane_roots` →
@@ -38,4 +50,4 @@ tube past `SiteFootAlong` to a walk main never starts is inferred from the two e
 over the box; and to drop a piece's forms with the piece. The first has been done for two others
 (`a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box`, `an-edge-refused-on-its-spline-wall-is-then-walked-for-gigabytes-over-a-box`).
 
-**Done** when both poses end at ±1e-3 in seconds within 1 GB, refused or not, and no pair that either walk settles today is lost.
+**Done** when both poses end at ±1e-3, and the tube's six at ±1e-6, in seconds within 1 GB, refused or not, and no pair that either walk settles today is lost.
