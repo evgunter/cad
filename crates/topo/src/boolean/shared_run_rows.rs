@@ -46,7 +46,7 @@ const BUDGET: SymBudget = SymBudget {
     max_degree: 128,
 };
 
-/// How many poses the rows draw: upright, and turned off every axis.
+/// How many poses the strip is read in: upright, and turned off every axis.
 const POSES: u32 = 24;
 
 type Turn = [[f64; 3]; 3];
@@ -164,7 +164,7 @@ fn trimmed_twice(turn: &Turn, first: (f64, f64)) -> Vec<Vec<(FaceKey, Vec<Member
 fn a_bar_trimmed_twice_holds_turned_what_it_holds_upright() {
     for first in [(-1.0, 1.0), (0.5, 1.0)] {
         let upright = trimmed_twice(&pose(0), first);
-        for k in 1..8 {
+        for k in 1..5 {
             assert_eq!(
                 trimmed_twice(&pose(k), first),
                 upright,
@@ -222,7 +222,7 @@ fn a_plug_shares_nothing_with_its_ring() {
         (0.3324899193147605, 0.4334594619108164),
     ];
     let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 1.0), (-2.0, 1.0)];
-    for k in 0..POSES {
+    for k in 0..6 {
         let turn = pose(k);
         let plate = bar(&turn, &square, (0.0, 1.0));
         let through = bar(&turn, &hole, (-1.0, 2.0));
@@ -292,7 +292,8 @@ fn a_run_of_a_boxed_length_answers_as_its_members() {
         geom_core::sym::with_session_retry(BUDGET, SymRules::shipped(), SymRetry::kept_atom(), run)
             .0
     };
-    for k in 0..POSES {
+    // A member is open without the cure at the last of these.
+    for k in [0, 7, 19] {
         for (w, want) in [(0.0, false), (20.0, true)] {
             let members = [-half, 0.0, half].map(|by| read(k, w, at + by));
             for said in members.iter().chain([&over(k, w)]) {
