@@ -299,8 +299,8 @@ use crate::entity::{EdgeKey, FaceKey};
 /// that). At `Separation`'s and at `boolean::ops`'s fallback it can
 /// only make a certificate harder to obtain, never wrongly grant one
 /// — the same direction, but a cost rather than a free one. The depth
-/// gap (`census::depth_gap`) takes it off each face too, and through it
-/// the census's arm 1 and the clearance engine's root reading
+/// gap (`census::depth_gap`) takes it off each face of the clearance engine's
+/// root reading too
 /// (`clearance`'s `parted_in_depth`, so the embedding certificate):
 /// there a smaller pad parts faces a larger one would not.
 pub(crate) fn sweep_pad(band: Band) -> f64 {

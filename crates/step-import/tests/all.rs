@@ -67,6 +67,8 @@ mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 mod a_drilled_rod_read_back_shells;
 #[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
 mod a_far_plane_or_axis_is_held_in_the_box;
+#[path = "a_files_solids_are_the_operands_of_an_assemble.rs"]
+mod a_files_solids_are_the_operands_of_an_assemble;
 #[path = "a_folded_printed_edge_reads_back.rs"]
 mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
