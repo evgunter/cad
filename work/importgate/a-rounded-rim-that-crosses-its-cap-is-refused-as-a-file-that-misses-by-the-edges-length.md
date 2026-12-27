@@ -92,6 +92,9 @@ nothing else was. That is at most 7.4e-7 m in the first line below.
 | lofts and sweeps told the false miss | 25 refused | 25 refused, none for its cap |
 | every rounded loft and sweep that refuses with such a row | 201 refused | **76 come back**, at the native volume to 1e-6 of it, and 125 refuse |
 
+Only files whose unrounded print comes back were tried, so that there is a volume
+to compare: 25 of the 31 lofts and sweeps among the 33.
+
 Of those 125, 98 pass every edge and refuse at the gate for a seam between two
 walls: `SliverDihedral` or `MixedDihedral`. Those walls are smooth across the
 seam in the native body, and the rounding leaves an angle that reads between
