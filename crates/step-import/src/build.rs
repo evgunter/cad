@@ -2284,9 +2284,7 @@ fn plane_section(
             let ends = arc.domain();
             let arc = Curve3::Nurbs(std::sync::Arc::new(arc));
             let mut print = spec.clone();
-            if let [((t0, t1), _)] =
-                between_vertices(spec, (&arc, ends), file.band().escalate())[..]
-            {
+            if let [((t0, t1), _)] = between_vertices(spec, (&arc, ends), file.band().zero())[..] {
                 (print.t0, print.t1) = (t0, t1);
             }
             (arc, print)
