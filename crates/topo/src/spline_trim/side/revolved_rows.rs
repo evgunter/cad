@@ -742,6 +742,68 @@ fn a_horns_band_is_read_with_its_cusp_off_it() {
     assert_eq!(named(&turned.unwrap(), band), (true, false));
 }
 
+/// The horn's cap on one end of its chart: the meridian at the azimuth 0 from
+/// the cusp to the parallel at `rim`, and that whole parallel. The second is
+/// the cap.
+fn horn_cap(rim: f64) -> (Body<f64>, FaceKey) {
+    let (tol, sense) = (Tol::witness(), FaceSense::ALONG);
+    let on = horn();
+    let end = pole_of(&on).copysign(rim);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(Point3::origin(), sense).unwrap();
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let seam = meridian(&on, key, 0.0, (end, rim));
+    let seam = body.mev(lone, on.eval(0.0, rim), seam, tol).unwrap();
+    let site = MefSite::Chords {
+        he1: seam.he_minus,
+        he2: seam.he_minus,
+    };
+    // The other way round below, so that the cap is on the left of it there too.
+    let round = parallel(&on, key, rim, (0.0, core::f64::consts::TAU.copysign(rim)));
+    let shared = FaceSurface::Shared { key, sense };
+    body.mef(site, round, shared, tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    let on_seam = |face: &FaceKey| {
+        let mut cycles = body.face(*face).unwrap().cycles();
+        cycles.any(|(_, cycle)| cycle.contains(&seam.he_plus))
+    };
+    let cap = faces(&body).into_iter().find(on_seam).unwrap();
+    (body, cap)
+}
+
+/// **A horn's cap is read, from above and from below, and one whose loop does
+/// not lift is refused for that**, before a corner that is not told from a
+/// pole. The stored image tells which end of the chart the cusp is, and the
+/// turned cap has none: its images do not close, so none is stored.
+///
+/// *Breaks if* a corner not told from a pole is refused before the face's loops
+/// are read: check 6 then names the turned cap beside what the pcurves say.
+#[test]
+fn a_horns_cap_turned_is_refused_for_its_loop_and_not_for_its_cusp() {
+    for rim in [1.0, -1.0] {
+        let (body, cap) = horn_cap(rim);
+        let band = Band::linear(Tol::witness()).unwrap();
+        assert_eq!(chart_side(&body, cap, band), Ok(Sign::Positive), "{rim}");
+        let found = crate::validate_geometric(&body, Tol::witness()).unwrap_err();
+        let side = |e: &ValidationError| {
+            matches!(e, ValidationError::CurvedSideUnread { face, .. }
+                | ValidationError::CurvedSenseInverted { face } if *face == cap)
+        };
+        assert!(!found.iter().any(side), "{rim}: {found:?}");
+        let turned = body.flipped_face_sense_for_tests(cap, Tol::witness());
+        let turned = turned.unwrap();
+        let refused = Err(ChartSideUnread::Refused(CurvedSideWhy::Unlifted));
+        assert_eq!(chart_side(&turned, cap, band), refused, "{rim}, turned");
+    }
+}
+
 /// The holes tried: one wide, and one 12ε square.
 fn holes() -> [[f64; 2]; 2] {
     [[0.3; 2], [12.0 * Tol::witness().get().eps; 2]]

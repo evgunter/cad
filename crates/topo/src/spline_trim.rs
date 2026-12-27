@@ -1620,7 +1620,13 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
         let lifts = area.cycles().map(|(lp, _)| Lift::read(body, lp.key()));
         lifts.map(read).collect::<Result<Vec<_>, _>>()
     };
-    let refused = |why| Err(ChartSideUnread::Refused(why));
+    // What a pole leaves unread is said of loops that are read and close: one
+    // that does not is refused for that, as with no pole on it.
+    let refused = |why| {
+        let decks: Vec<_> = whole()?.iter().map(|(wound, _)| wound.deck).collect();
+        strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
+        Err(ChartSideUnread::Refused(why))
+    };
     let chains = match poles {
         // Not both poles: nothing turns by the face's bit at two of them.
         None => return Ok(chains_side(sheet, on(), &whole()?, band)?.1),
