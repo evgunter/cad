@@ -328,7 +328,7 @@ fn a_run_inside_the_face_between_the_two_vertices_is_a_limit() {
 
 /// A corner at the origin between two edges, each an arc that turns by `turns`
 /// degrees and leaves along `tangents`, as a loop of points and bulges, cut off
-/// at `reach`.
+/// at `reach`, a wide one with a point between.
 fn corner(tangents: [f64; 2], turns: [f64; 2], reach: f64) -> Vec<(Point2<f64>, f64)> {
     let at = |degrees: f64, r: f64| {
         let (sin, cos) = degrees.to_radians().sin_cos();
@@ -336,12 +336,16 @@ fn corner(tangents: [f64; 2], turns: [f64; 2], reach: f64) -> Vec<(Point2<f64>, 
     };
     let bulge = |turn: f64| (turn.to_radians() / 4.0).tan();
     let ends = [tangents[0] + turns[0] / 2.0, tangents[1] - turns[1] / 2.0];
-    vec![
+    let mut out = vec![
         (at(0.0, 0.0), bulge(turns[0])),
         (at(ends[0], reach), 0.0),
         (at(0.5 * (ends[0] + ends[1]), 1.1 * reach), 0.0),
         (at(ends[1], reach), bulge(turns[1])),
-    ]
+    ];
+    if ends[1] - ends[0] < 80.0 {
+        out.remove(2);
+    }
+    out
 }
 
 /// A slab under a piece whose edge is an arc of curvature 0.3 through the
@@ -407,7 +411,7 @@ fn a_union_beside_a_horn_keeps_its_names() {
 /// **What meets the ray that a horn's two edges leave by refuses where it
 /// survives**: `b`'s edge leaves by that ray too, and first order does not say
 /// whether it passes between the two. A crossing refuses, and so does the kept
-/// edge of `b ∩ a`. In `b − a` neither is left, and it builds. So does `a ∪ b`,
+/// edge of `b ∩ a`, which does not bend in between them. In `b − a` neither is left, and it builds. So does `a ∪ b`,
 /// with a face unnamed, which is wrong
 /// (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`).
 /// Red where the crossing is kept at each vertex, which leaves one an odd
@@ -427,7 +431,7 @@ fn what_meets_a_horns_own_ray_refuses_where_it_survives() {
             corner([180.0, 315.0], [0.0, 0.0], 0.5),
             corner([180.0, 225.0], [20.0, 20.0], 0.45),
             // Summed over `a`'s three pieces.
-            Some(0.025_641_211_852_592_594),
+            Some(0.024_802_498_974_631_69),
         ),
     ];
     for (other, own, both) in poses {

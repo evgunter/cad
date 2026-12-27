@@ -50,11 +50,13 @@ ray goes with it, and the fate names a direction at 45° that the face does not
 hold. `b`'s edge bends more than either of the horn's, so in truth the two share
 nothing.
 
-*What a cure takes.* That a horn holds no direction is not enough, by reading:
-the crossing would then stay, and refuse `b − a` as well, which is right today
-and on main before. `b`'s edge has to be read against the horn's two by their
-bends, for the overlap and for the crossing alike. `link::tied` orders two edges
-so.
+*What a cure takes.* To refuse wherever a kept piece would be named at a horn was
+tried: 43 answers in the 1,100 documents that are right on main then refuse. That
+a horn holds no direction is not enough either, by reading: the crossing would
+then stay, and refuse `b − a` as well, which is right. `b`'s edge has to be read
+against the horn's two by their bends, for the overlap and for the crossing.
+`link::tied` orders two edges so, and `Pinches::runs_inside` reads a kept edge by
+it already.
 
 **To take the counts again**: the branch `probe/self-touching-faces` holds the
 drawn families and the comparison (`probe/self-touch/README.md`).

@@ -34,9 +34,10 @@
 //!
 //! *Not yet*:
 //!
-//! - a crossing, or a kept edge, along the ray of two edges that bend apart, at
-//!   two corners, is refused ([`BooleanError::SelfTouchUnread`]): whether it
-//!   passes between them is read one order down;
+//! - a crossing along the ray of two edges that bend apart, at two corners, is
+//!   refused ([`BooleanError::SelfTouchUnread`]): whether it passes between
+//!   them is read one order down. So is a kept edge there that does not bend in
+//!   between the two;
 //! - an overlap over such a horn is read as over the whole corner: whether the
 //!   other solid's face reaches between its two edges is read one order down
 //!   too (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`);
@@ -638,7 +639,8 @@ impl<T: Decide> Pinches<T> {
     /// inside an arc that the corner starts or ends, or along the corner's own
     /// edge there, where the caller has read which way it bends off that edge
     /// ([`super::sectors::runs_into`]). Along a ray that the corner's edge and
-    /// another's bend apart off, it refuses as a crossing there does. `true` of a corner that is an arc by
+    /// another's bend apart off, it does where it bends in between the two, and
+    /// refuses where it does not. `true` of a corner that is an arc by
     /// itself, which the caller has read whole.
     ///
     /// # Errors
@@ -662,7 +664,7 @@ impl<T: Decide> Pinches<T> {
                 why,
                 predicate: None,
             };
-            let ray = dir(ray).map_err(unread)?;
+            let (support, ray) = (ray.1, dir(ray).map_err(unread)?);
             let Some(ends) = pinched.cell(arc).map_err(unread)?.arc else {
                 continue;
             };
@@ -672,8 +674,34 @@ impl<T: Decide> Pinches<T> {
             match pinched.stands(arc, k, on) {
                 Stands::Off | Stands::Other => {}
                 Stands::Inside | Stands::Own => return Ok(true),
+                // The caller has read it bend in off the corner's own edge. It
+                // runs in where it bends in off the other's too; where it does
+                // not, the kept piece beside it lies over the horn or clear of
+                // it, which is not read.
                 Stands::Tied => {
-                    return Err(unread(TouchUnread::Curved(CurvedUnread::Unreadable)));
+                    let off = TouchUnread::Curved(CurvedUnread::Unreadable);
+                    let bend = super::sectors::bound_bend(support).ok_or_else(|| unread(off))?;
+                    let own = (ray, bend.0);
+                    let edge = if arc.out == k {
+                        pinched.passes[arc.back].ends[1]
+                    } else {
+                        pinched.passes[arc.out].ends[0]
+                    };
+                    let other = (
+                        dir(edge.ray).map_err(unread)?,
+                        edge.bend.ok_or_else(|| unread(off))?,
+                    );
+                    let (leaves, comes) = if arc.out == k {
+                        (own, other)
+                    } else {
+                        (other, own)
+                    };
+                    // question-mark: which — as the arc's ends above.
+                    let between = crate::link::tied(m, leaves, comes, band).map_err(unread)?;
+                    if between != Tie::AtStart {
+                        return Err(unread(off));
+                    }
+                    return Ok(true);
                 }
             }
         }
