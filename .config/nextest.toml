@@ -5361,7 +5361,7 @@ failure-output = "immediate-final"
 #    2.41 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_disc_less_one_that_touches_it_certifies (a 4-core cloud box, alone)
 # Pairs of segments at the longest radius a profile admits, each in eight
 # orders (this box, opt 0, alone):
-#    BOUNDTIME  profile bound_radius_fuzz::no_crossing_at_the_longest_radius_is_read_clear
+#    7.2 s  profile bound_radius_fuzz::no_crossing_at_the_longest_radius_is_read_clear
 default-filter = """
 not (
   (binary_id(profile) & test(=bound_radius_fuzz::no_crossing_at_the_longest_radius_is_read_clear)) |
