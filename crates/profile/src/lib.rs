@@ -176,6 +176,9 @@ mod pair_question_fuzz;
 // The pairs at the longest radius that a profile admits, likewise.
 #[cfg(test)]
 mod bound_radius_fuzz;
+// The pairs that the planar reader is spared, against what it would say.
+#[cfg(test)]
+mod passed_over_rows;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]
