@@ -5998,7 +5998,6 @@ not (
   (binary_id(topo) & test(=torus_region::crest_leg_rows::by_the_crests_every_station_reads_its_side)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::by_the_crests_every_station_reads_its_side_at_interval)) |
   (binary_id(topo) & test(=boolean::slit::marched_rider::a_marched_edge_reads_off_a_crossed_surface_and_never_off_its_own)) |
-  (binary_id(topo) & test(=live::tests::every_door_that_hands_out_a_live_looks_up_first)) |
   (binary_id(topo) & test(=live::tests::production_reads_an_edges_curve_only_through_the_view)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::spline_incidence::rows::a_samples_floor_is_below_a_chart_points_distance) | test(=pcurve_cache::spline_incidence::rows::the_door_reads_a_circle_against_a_ring_wall_at_interval))) |
   (binary_id(geom-brep::all) & (test(=patch_distance_sup_fuzz::near_locus_patches_of_every_kind_are_bounded) | test(=pcurve_general::a_knot_crossing_anywhere_certifies_at_f64) | test(=pcurve_general::a_knot_crossing_anywhere_certifies_at_interval))) |
@@ -6030,8 +6029,6 @@ not (
   (binary_id(topo) & test(=clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam)) |
   (binary_id(sweep::all) & test(=a_conical_ended_football_revolves::the_near_horn_band_pair_is_embedded_within_a_small_budget)) |
   (binary_id(geom::all) & test(=depth_gap_rounding::a_nested_tori_depth_gap_at_f64_is_never_over_the_true_gap)) |
-  (binary_id(topo) & test(=live::tests::the_unchecked_cycles_are_read_only_where_a_miss_is_reported)) |
-  (binary_id(topo) & test(=live::tests::the_public_surface_door_is_read_only_outside_the_crate)) |
   (binary_id(topo) & test(=boolean::cone_fuzz::a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle)) |
   (binary_id(topo) & test(=boolean::holdings_rows::a_unions_holdings_read_alike_in_every_member_order)) |
   (binary_id(topo) & test(=boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane)) |
