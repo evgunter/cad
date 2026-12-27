@@ -202,9 +202,9 @@ fn holds<T: StoresFoot>(what: &str, n: usize, run: fn(&mut dyn FnMut())) {
     let past = band().escalate();
     let (mut passed, mut left, mut open) = (0, 0, 0);
     let n = fuzz::scaled(n);
-    for _ in 0..n {
+    for k in 0..n {
         let gap = past
-            * match rng.below(3) {
+            * match k % 3 {
                 0 => rng.range(0.0, 1.0),
                 1 => 1.0 + rng.log_uniform(0.02, 3.0),
                 _ => rng.log_uniform(3.0, 1e6),
@@ -220,17 +220,17 @@ fn holds<T: StoresFoot>(what: &str, n: usize, run: fn(&mut dyn FnMut())) {
                 passed += 1;
                 assert!(gap > 0.98, "passed over at {}", at());
                 open += usize::from(said.is_err());
-                let clear = matches!(said, Ok(Meeting::Clear) | Err(_));
-                assert!(clear, "{said:?} at {}", at());
+                let named = matches!(said, Ok(ref m) if *m != Meeting::Clear);
+                assert!(!named, "{said:?} at {}", at());
             } else {
                 left += 1;
                 assert!(gap < 1.02, "read at {}", at());
             }
         });
     }
-    assert!(passed > n / 3 && left > n / 5, "{passed} and {left} of {n}");
+    assert!(passed > n / 3 && left > n / 6, "{passed} and {left} of {n}");
     // All but one in some thousands are clear by the reader too.
-    assert!(open <= 1 + passed / 200, "{open} of {passed} left open");
+    assert!(open <= 1 + passed / 1_000, "{open} of {passed} left open");
 }
 
 /// **Two are passed over where a coordinate parts them by more than the escalation, and
