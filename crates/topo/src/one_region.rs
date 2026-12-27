@@ -94,9 +94,10 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         };
         let torus = match surface {
             geom::Surface::Sphere { .. }
+            | geom::Surface::EllipticCylinder { .. }
             | geom::Surface::Spheroid { .. }
             | geom::Surface::Cylinder { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Spindle { .. } => false,
             geom::Surface::Torus { .. } => true,
             geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
@@ -126,7 +127,7 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         if readings.is_empty() {
             continue;
         }
-        let region = match door_region(body, face) {
+        let region = match door_region(body, face, band) {
             Ok(Some(region)) => region,
             Ok(None) => continue, // no door reads the face: exempt
             Err(kind) => {
@@ -458,8 +459,9 @@ enum Read {
 pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
+    band: Band,
 ) -> Result<Option<CycleSides<T>>, geom::SurfaceKind> {
-    match CycleSides::of(body, face) {
+    match CycleSides::of(body, face, band) {
         Ok(region) => Ok(region),
         Err(ContainError::Curved(PointInSolidError::CorruptFace { .. })) => Ok(None),
         Err(ContainError::Curved(PointInSolidError::KindUnsupported { kind, .. })) => Err(kind),
@@ -848,7 +850,7 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..cycles.len() {
             for k in (0..cycles.len()).filter(|&k| k != i) {
-                let mut cut = door_region(body, face)
+                let mut cut = door_region(body, face, band)
                     .expect("the kind has one")
                     .expect("a door")
                     .cut(&[k]);
@@ -918,7 +920,10 @@ mod tests {
             let sides = [x.he_plus, x.he_minus];
             let of_triangle = |c: &(Vec<HalfEdgeKey>, _)| sides.iter().any(|he| c.0.contains(he));
             let inner = cycles.iter().position(of_triangle).unwrap();
-            let mut cut = door_region(&body, face).unwrap().unwrap().cut(&[1 - inner]);
+            let mut cut = door_region(&body, face, band(tol))
+                .unwrap()
+                .unwrap()
+                .cut(&[1 - inner]);
             match read_cycle(&body, &cycles[inner].0, &mut cut, band(tol)) {
                 Read::Face => Some("face"),
                 Read::Off(_) => Some("off"),
@@ -1024,10 +1029,10 @@ mod tests {
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
-                    surface: geom::Surface::Cone {
-                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        slope: geom::ConeSlope::fixture_half_angle(alpha),
-                    },
+                    surface: geom::Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        geom::ConeSlope::fixture_half_angle(alpha),
+                    )),
                     sense: geom_brep::FaceSense::ALONG,
                 },
             )

@@ -271,8 +271,9 @@ pub(crate) fn implicit_path_jet(
             w2.sub(Poly3::constant(radius.get() * radius.get()))
                 .scale(1.0 / (2.0 * radius.get()))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (h, w) = axial_radial(r, apex, axis);
             let rho = w.dot(w).sqrt();
             // `implicit_residual`'s own form.
@@ -295,7 +296,8 @@ pub(crate) fn implicit_path_jet(
         // No implicit form for a spline stand-in, so no univariate
         // restriction of one — `Approx` yields the same poison.
         // A spheroid's restriction is not built.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Poly3 { c: [f64::NAN; 4] },
@@ -355,14 +357,14 @@ mod tests {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        }
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ))
     }
 
     /// The series' constant term must be the implicit residual itself:

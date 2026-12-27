@@ -280,9 +280,11 @@ impl<T: Decide> FaceRun<T> {
 
     /// **A curved face's first exit from a locus on a circle of its
     /// chart**, read off its boundary's boxes ([`ChartBoundary`]): the
-    /// locus at `at` in the chart parameter across it, on a circle of
-    /// `radius`, `toward` the chart's direction of increasing `at` there.
-    /// On each side the run is an enclosure `(lo, hi)`, times `radius`, of
+    /// locus at `at` in the chart parameter across it, `toward` the chart's
+    /// direction of increasing `at` there, on a curve whose rate in that
+    /// parameter lies in `rates`, least and greatest: a circle's radius
+    /// twice, an ellipse's two semi-axes.
+    /// On each side the run is an enclosure `(lo, hi)`, each end times its rate, of
     /// the chart distance from the locus to the first boundary crossed,
     /// over the locus's runs ([`ChartBoundary::locus_runs`]) or, with none,
     /// where the face stands along it. The rules:
@@ -333,11 +335,11 @@ impl<T: Decide> FaceRun<T> {
     pub fn of_chart(
         toward: Vec3<T>,
         boundary: &ChartBoundary<T>,
-        (at, radius): (T, T),
+        (at, rates): (T, (T, T)),
         band: Band,
     ) -> Result<Self, SharedRun<T>> {
         // cover-reader: namesake — the token is geom_brep's own chord_slack, the window widening's one spelling, which topo's cover door of that name wraps; this reads no cover of topo's
-        let slack = chord_slack(band.zero_width().at::<T>(), radius)
+        let slack = chord_slack(band.zero_width().at::<T>(), rates.0)
             .ok_or(SharedRun::Unread(RunUnread::Allowance))?;
         let quarter = T::pi() * T::from_f64(0.5);
         let steps = || boundary.loops.iter().flatten();
@@ -464,7 +466,7 @@ impl<T: Decide> FaceRun<T> {
             return Ok(Self {
                 toward,
                 runs: ((T::zero(), T::zero()), (T::zero(), T::zero())),
-                pad: radius * slack,
+                pad: rates.1 * slack,
             });
         }
         let read = |side: SideRead<T>| -> (T, T) {
@@ -479,12 +481,12 @@ impl<T: Decide> FaceRun<T> {
                 Some(hi) if covers_all(&side.along) => hi.min(quarter),
                 _ => quarter,
             };
-            (radius * lo, radius * hi)
+            (rates.0 * lo, rates.1 * hi)
         };
         Ok(Self {
             toward,
             runs: (read(sides.plus), read(sides.minus)),
-            pad: radius * slack,
+            pad: rates.1 * slack,
         })
     }
 }
@@ -1300,10 +1302,10 @@ mod tests {
         let (sin, cos) = half.sin_cos();
         let axis = Vec3::new(0.0, 0.6, 0.8);
         let apex = Point3::new(1.0, 2.0, 3.0);
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
         // Slants from the apex, signed by nappe: the rims, and the circle.
         for (rims, s) in [((1.0, 4.0), 1.5), ((-4.0, -1.0), -1.5), ((0.0, 4.0), 1.5)] {
             let at = apex + axis * (s * cos) + Vec3::unit_x() * (s.abs() * sin);
@@ -1394,7 +1396,7 @@ mod tests {
     fn a_faces_first_exit_reads_the_side_its_step_on_the_locus_leaves_it_on() {
         let band = band();
         let read = |b: &ChartBoundary<f64>| {
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band)
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band)
                 .unwrap()
                 .runs()
         };
@@ -1461,7 +1463,7 @@ mod tests {
     fn a_step_meeting_the_locus_only_at_its_end_is_read_away_from_it() {
         let band = band();
         let read = |b: &ChartBoundary<f64>| {
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band)
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band)
                 .unwrap()
                 .runs()
         };
@@ -1508,7 +1510,7 @@ mod tests {
     fn inside_a_run_a_boundary_along_or_touching_the_locus_reads_zero() {
         let band = band();
         let read = |b: &ChartBoundary<f64>| {
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band)
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band)
                 .unwrap()
                 .runs()
         };
@@ -1559,7 +1561,7 @@ mod tests {
     fn a_notch_along_part_of_the_locus_does_not_hide_the_run_beside_it() {
         let band = band();
         let read = |b: &ChartBoundary<f64>| {
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band).unwrap()
         };
         let step = |across, along, travel| chart_step(across, along, travel, Vec::new());
         let mut notched = wall_boundary((-0.5, 0.5), false);
@@ -1628,7 +1630,7 @@ mod tests {
         use core::f64::consts::TAU;
         let band = band();
         let read = |b: &ChartBoundary<f64>| {
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band)
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band)
                 .unwrap()
                 .runs()
         };
@@ -1669,7 +1671,7 @@ mod tests {
             step((-0.5, -0.5), (0.0, 0.3), -0.3),
         ]];
         b.locus_runs = vec![(0.0, 1.0)];
-        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, (1.0, 1.0)), band).unwrap();
         let ((_, plus_hi), _) = run.runs();
         {
             assert!(
@@ -1705,7 +1707,7 @@ mod tests {
             step((-0.8, -0.8), (0.0, 0.8), -0.8, vec![]),
         ]];
         b.locus_runs = vec![(0.0, 1.0)];
-        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, (1.0, 1.0)), band).unwrap();
         let ((_, plus_hi), _) = run.runs();
         {
             assert!(
@@ -1741,7 +1743,7 @@ mod tests {
             step((-0.05, TAU - 0.78), (0.4, 1.05), -0.5, winding),
         ]];
         b.locus_runs = vec![(0.0, 1.0)];
-        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, (1.0, 1.0)), band).unwrap();
         let (_, (minus_lo, _)) = run.runs();
         {
             assert!(
@@ -1771,7 +1773,7 @@ mod tests {
         ]];
         touched.locus_runs = vec![(0.0, 1.0)];
         let read = |b: &ChartBoundary<f64>| {
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band).unwrap()
         };
         let b = read(&touched);
         let ((plus_lo, plus_hi), _) = b.runs();
@@ -1814,7 +1816,7 @@ mod tests {
             .push(vec![step((PI - 2.0, PI + 2.0), (0.4, 0.6), 0.0)]);
         back.locus_runs = vec![(0.0, 1.0)];
         let ((plus_lo, _), (minus_lo, _)) =
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &back, (0.0, 1.0), band)
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &back, (0.0, (1.0, 1.0)), band)
                 .unwrap()
                 .runs();
         let want = PI - 2.0;
@@ -1834,7 +1836,7 @@ mod tests {
         let run = FaceRun::of_chart(
             Vec3::new(0.0, 1.0, 0.0),
             &wall_boundary((0.0, core::f64::consts::TAU), true),
-            (1.0, radius),
+            (1.0, (radius, radius)),
             band,
         )
         .unwrap();
@@ -1883,7 +1885,8 @@ mod tests {
 
     /// The minus side's `hi` of a [`strip_cut`] band.
     fn strip_cut_minus_hi(b: &ChartBoundary<f64>) -> f64 {
-        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band()).unwrap();
+        let run =
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band()).unwrap();
         let (_, (_, minus_hi)) = run.runs();
         minus_hi
     }
@@ -1956,7 +1959,8 @@ mod tests {
             left_is_plus: false,
             locus_runs: vec![(0.0, 1.0)],
         };
-        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band()).unwrap();
+        let run =
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, (1.0, 1.0)), band()).unwrap();
         let ((plus_lo, _), (minus_lo, _)) = run.runs();
         assert!(
             plus_lo <= 0.04 + 1e-9 && minus_lo <= 0.04 + 1e-9,
@@ -2063,7 +2067,7 @@ mod tests {
         use core::f64::consts::FRAC_PI_2;
         let band = band();
         let read = |b: &ChartBoundary<f64>| {
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band).unwrap()
         };
         let (top, peak) = nurbs_step(&[(-0.3, 0.5), (-0.35, 0.56), (-0.4, 0.5)]);
         assert!(top.along.1 > peak + 0.02, "the box over-states the curve");
@@ -2126,7 +2130,7 @@ mod tests {
         matched.locus_runs = vec![(0.0, 1.0)];
         for (what, b) in [("unmatched", b), ("matched", matched)] {
             let ((_, plus_hi), (_, minus_hi)) =
-                FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band)
+                FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, (1.0, 1.0)), band)
                     .unwrap()
                     .runs();
             assert!(
@@ -2148,7 +2152,7 @@ mod tests {
         let band = band();
         let mut b = wall_boundary((-0.5, 0.5), false);
         b.locus_runs = vec![(0.0, 1.0)];
-        let plain = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band)
+        let plain = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, (1.0, 1.0)), band)
             .unwrap()
             .runs();
         b.loops.push(vec![chart_step(
@@ -2157,7 +2161,7 @@ mod tests {
             1.0,
             Vec::new(),
         )]);
-        let read = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band);
+        let read = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, (1.0, 1.0)), band);
         // Its `hi` is the wall's. Its `lo` may read nearer: the helix
         // moves the boundary's hull along the locus, so the wall's top rim
         // is no longer a point at the hull's end, and reaching the locus,
@@ -2225,7 +2229,8 @@ mod tests {
             ("straight", s((-0.1, -0.1), (-1.0, 1.05), -2.05)),
         ] {
             let run =
-                FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &face(e1), (0.0, 1.0), band).unwrap();
+                FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &face(e1), (0.0, (1.0, 1.0)), band)
+                    .unwrap();
             let (_, (minus_lo, _)) = run.runs();
             assert!(
                 minus_lo <= 0.1 + 1e-9,
@@ -2248,7 +2253,7 @@ mod tests {
             ..face(s((-0.1, -0.1), (-1.0, 1.05), -2.05))
         };
         let (_, (minus_lo, _)) =
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &partly, (0.0, 1.0), band)
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &partly, (0.0, (1.0, 1.0)), band)
                 .unwrap()
                 .runs();
         assert!(
@@ -2271,7 +2276,7 @@ mod tests {
         use core::f64::consts::{FRAC_PI_2, TAU};
         let band = band();
         let read = |b: &ChartBoundary<f64>| {
-            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band)
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, (1.0, 1.0)), band)
                 .unwrap()
                 .runs()
         };
@@ -2454,14 +2459,14 @@ mod tests {
         let lower = FaceRun::of_chart(
             Vec3::new(-small, 0.0, 0.0),
             &patch_boundary((FRAC_PI_2, PI)),
-            (FRAC_PI_2, small),
+            (FRAC_PI_2, (small, small)),
             band,
         )
         .unwrap();
         let upper = FaceRun::of_chart(
             Vec3::new(small, 0.0, 0.0),
             &patch_boundary((-FRAC_PI_2, 0.0)),
-            (-FRAC_PI_2, small),
+            (-FRAC_PI_2, (small, small)),
             band,
         )
         .unwrap();

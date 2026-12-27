@@ -357,7 +357,7 @@ fn census_record(body: &Body<f64>) -> (Vec<crate::ValidationError>, [usize; 2], 
 /// caps read by the region door alone.
 #[test]
 fn two_solids_apart_leave_the_census_nothing() {
-    let gap = 1.1 * band().escalate();
+    let gap = 1.5 * band().escalate();
     assert!(gap < 2.0 * super::sweep_pad(band()), "the boxes meet");
     let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, Tol::witness());
     let near = (1.0 + gap, 2.0);
@@ -433,7 +433,8 @@ fn a_recorded_touch_with_heights_in_band_is_one_question_and_one_finding() {
     let body = beside(&block((-0.5, 0.5), (-0.5, 0.5), (-1.0, 0.0)), &drum);
     let face = |is: &dyn Fn(&geom::Surface<f64>) -> bool| {
         let mut of = body.faces().map(|(f, _)| f);
-        of.find(|&f| is(body.face_surface(f).unwrap())).unwrap()
+        of.find(|&f| is(body.proven_face(f).surface().unwrap()))
+            .unwrap()
     };
     let wall = face(&|s| matches!(s, geom::Surface::Cylinder { .. }));
     let top = face(&|s| {

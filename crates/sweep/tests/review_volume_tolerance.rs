@@ -1,42 +1,36 @@
 //! **What an undetermined claim on a volume is told it would hold with is
 //! the least that it would, or close to it** (`docs/DESIGN.md`
 //! `[tolerance.measure]`), on a body whose volume is read by quadrature: a
-//! rod lofted between two circles, sized by the run's ε.
+//! bar lofted between two bows, sized by the run's ε.
 //!
-//! Slow: each ask walks the rod's wall.
+//! Slow: each ask walks the bar's walls.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::PI;
-
-use geom_core::{Point2, Tol};
-use profile::test_support::bulge_loop;
+use crate::common::moving_strip_sections;
+use geom_core::Tol;
 use sweep::test_support::stacked_at;
 use topo::{Body, Budget, HoldsAt, MassPropsError, Settle, SettleVerdict, Stop};
 
 const HOLDS: Result<Stop, MassPropsError> = Ok(Stop::Settled(SettleVerdict::Holds(true)));
 
-/// A rod `r` in radius and `h` long, in units of ε, and its volume.
-fn rod(r: f64, h: f64) -> (Body<f64>, f64) {
+/// A bar `2r` wide, `r` thick and `h` long, in units of ε, and its volume:
+/// bowed one way across, by other bulges at its two ends, so that its walls'
+/// weights move along `v` and its measure takes rounds.
+fn bar(r: f64, h: f64) -> (Body<f64>, f64) {
     let tol = Tol::witness();
     let (r, h) = (r * tol.eps(), h * tol.eps());
-    let circle = |s: f64| {
-        bulge_loop(vec![
-            (Point2::new(s, 0.0), 1.0),
-            (Point2::new(-s, 0.0), 1.0),
-        ])
-    };
     let body = sweep::loft_body::<f64>(
-        &[vec![circle(r)], vec![circle(r)]],
+        &moving_strip_sections(r, r, false),
         &stacked_at(&[0.0, h]),
         &sweep::LoftMatch::InOrder,
         1,
         tol,
     )
-    .expect("the circle lofts")
+    .expect("the bar lofts")
     .body
     .into_body();
-    (body, PI * r * r * h)
+    (body, 2.0 * r * r * h)
 }
 
 fn asked(body: &Body<f64>, settle: Settle<f64>, budget: Budget) -> Result<Stop, MassPropsError> {
@@ -66,7 +60,7 @@ fn contains(lo: f64, hi: f64) -> Settle<f64> {
 /// that `HoldsAt` allows itself).
 #[test]
 fn an_eighth_of_the_change_under_what_it_was_told_the_claim_does_not_hold() {
-    let (body, volume) = rod(4e8, 6e8);
+    let (body, volume) = bar(3e6, 4.5e6);
     let budget = topo::test_support::pinned_budget();
     let began = std::time::Instant::now();
     let (width, change, least) = match asked(&body, at_most(volume, 0.0), budget) {
@@ -97,8 +91,8 @@ fn an_eighth_of_the_change_under_what_it_was_told_the_claim_does_not_hold() {
 /// same budget holds with what it was told.**
 #[test]
 fn told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget() {
-    let (body, volume) = rod(1e7, 5e7);
-    let budget = Budget::readings(128.0);
+    let (body, volume) = bar(1e5, 5e5);
+    let budget = Budget::readings(512.0);
     let (width, change, least) = match asked(&body, at_most(volume, 0.0), budget) {
         Err(MassPropsError::Undetermined {
             volume: (lo, hi),
@@ -124,7 +118,7 @@ fn told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget() {
 /// eighth of the change narrower at either end.**
 #[test]
 fn a_containment_holds_with_the_range_it_is_told_and_no_narrower() {
-    let (body, volume) = rod(4e8, 6e8);
+    let (body, volume) = bar(3e6, 4.5e6);
     let budget = topo::test_support::pinned_budget();
     let (change, lo, hi) = match asked(&body, contains(volume, volume), budget) {
         Err(MassPropsError::Undetermined {

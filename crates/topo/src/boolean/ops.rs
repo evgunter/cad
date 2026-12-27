@@ -135,6 +135,7 @@ use super::shell_witness::{
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 use crate::face_boxes::Indexed;
+use crate::separating::PairHolds;
 
 pub(super) mod interior_cuts;
 use super::{BooleanDecision, LineWedgeFault};
@@ -271,9 +272,29 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// other operand there all the same, so its
     /// [`BooleanNaming::edge_classes`] rows hold at the point.
     pub dissolved: BTreeMap<VertexKey, Point3<T>>,
-    /// **The solids of an operand that the operation joined**: each two of one
-    /// operand, in its keys, that one solid of the result holds faces of.
-    pub joined: Vec<(Operand, [crate::SolidKey; 2])>,
+    /// **The solids of an operand that the operation joined**, once each two.
+    pub joined: Vec<JoinedPieces>,
+}
+
+/// **Two solids of one operand that one solid of the result holds faces of**.
+#[derive(Clone, Debug)]
+pub struct JoinedPieces {
+    /// The operand.
+    pub operand: Operand,
+    /// The two, in its keys.
+    pub solids: [crate::SolidKey; 2],
+    /// Each two faces of theirs that end in one solid and that nothing parts
+    /// there, for [`settles_the_pieces_it_joins`].
+    unparted: Vec<UnpartedFaces>,
+}
+
+/// A face of each of a [`JoinedPieces`]' solids, in their order and the
+/// operand's keys.
+#[derive(Clone, Copy, Debug)]
+struct UnpartedFaces {
+    faces: [FaceKey; 2],
+    /// [`crate::census::UnpartedPair::stated`].
+    stated: bool,
 }
 
 impl<T: AtRestPolicy> BooleanBody<T> {
@@ -1259,7 +1280,101 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if op == BooleanOp::Union {
         fuses_no_overlap::<T>([a, b], inputs, &result, strategy, tol)?;
     }
+    if let Ok(BooleanResult::Body(out)) = &result {
+        settles_the_pieces_it_joins::<T>([a, b], inputs, &out.joined, strategy, tol)?;
+    }
     result
+}
+
+/// **An op answers for how the pieces it joins meet** (`docs/DESIGN.md`,
+/// `[topology.tiers]`): what the operand left open between two of its solids is
+/// harmless while they are two, and is inside one solid once an op has made one
+/// of them.
+///
+/// Two joined solids are settled by the first of these that says so:
+///
+/// 1. every two faces of theirs in one solid of the result are parted there,
+///    or meet where a tie states it. The op may have taken in the place
+///    that the operand left open;
+/// 2. the operand's own census leaves nothing open between the two. It reads
+///    some pairs apart that the faces' own reading does not;
+/// 3. where the census says no more than that it could not look, a union of
+///    the two alone reads them to meet nowhere
+///    ([`super::solid_pairs::SolidPairs::a_union_reads_apart`]): a rod's end
+///    coped to a rod that it clears.
+///
+/// Each is asked only where the one before does not settle the two, and the
+/// third not where the census names a cell of each: a union of the two finds
+/// what it found.
+///
+/// A finding at a cell of two such faces is open whatever else states that they
+/// meet. One that says only that the two faces were not read is closed by any
+/// tie of theirs. *Not yet*: such a pair may touch again elsewhere
+/// (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
+///
+/// # Errors
+///
+/// [`BooleanError::JoinedTouchUnsettled`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
+// no bracket of its own
+fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    operands: [&T::Finished; 2],
+    inputs: &BooleanInputs,
+    joined: &[JoinedPieces],
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<(), BooleanError> {
+    use super::solid_pairs::SolidPairs;
+    use crate::census::LeftOpen;
+    for operand in Operand::BOTH {
+        let asked = |of: &&JoinedPieces| of.operand == operand && !of.unparted.is_empty();
+        let mut asked = joined.iter().filter(asked).peekable();
+        if asked.peek().is_none() {
+            continue;
+        }
+        let body = operands[operand.index()];
+        let records = [&inputs.records_a, &inputs.records_b][operand.index()];
+        let findings = T::census_at_rest(body, crate::FinishedBody::records(body), tol);
+        let mut pairs = None;
+        for pieces in asked {
+            // What is open, a finding at cells of the two faces first.
+            let mut open = None;
+            for finding in &findings {
+                let Some(left) = crate::census::left_open(body, pieces.solids, finding) else {
+                    continue;
+                };
+                let at = |pair: &&UnpartedFaces| match left {
+                    LeftOpen::At(cells) => crate::census::cells_on_faces(body, cells, pair.faces),
+                    LeftOpen::Unread => false,
+                };
+                if let Some(pair) = pieces.unparted.iter().find(at) {
+                    open = Some((finding, pair, true));
+                    break;
+                }
+                let unstated = pieces.unparted.iter().find(|pair| !pair.stated);
+                open = open.or(unstated.map(|pair| (finding, pair, false)));
+            }
+            let Some((finding, pair, at_cells)) = open else {
+                continue;
+            };
+            if !at_cells {
+                let of = match &pairs {
+                    Some(of) => of,
+                    None => pairs.insert(SolidPairs::<T>::of(body, records, strategy, tol)?),
+                };
+                if of.a_union_reads_apart(pieces.solids)? {
+                    continue;
+                }
+            }
+            return Err(BooleanError::JoinedTouchUnsettled {
+                operand,
+                solids: pieces.solids,
+                faces: pair.faces,
+                finding: Box::new(finding.clone()),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// **A `∪` makes one solid of no two solids of an operand that overlap**: the
@@ -1311,8 +1426,8 @@ fn fuses_no_overlap<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 let pairs = (0..solids.len()).flat_map(|j| (0..j).map(move |i| [i, j]));
                 let pairs = pairs.map(|at| at.map(|k| solids[k]));
                 let joined = |pair: &[crate::SolidKey; 2]| {
-                    out.joined.iter().any(|(side, of)| {
-                        *side == operand && of.iter().all(|solid| pair.contains(solid))
+                    out.joined.iter().any(|of| {
+                        of.operand == operand && of.solids.iter().all(|solid| pair.contains(solid))
                     })
                 };
                 let one = |pair: &[crate::SolidKey; 2]| {
@@ -1829,7 +1944,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     body.sweep_and_close();
     let held = Held::of((&contacts, &coincidences), decls, joined);
     let body = gate(finished, &held, band, tol)?;
-    let joined = held.joined.joined(&body);
+    let joined = held.pieces(&body, band);
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
@@ -1950,6 +2065,7 @@ fn name_parted(
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
+                reaches: (true, true),
             }],
             bordered_through: Vec::new(),
             boundary_chains: Vec::new(),
@@ -2663,7 +2779,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
 ) -> Result<Sheet, BooleanError> {
     use geom::Surface as S;
     match surface {
-        S::Cylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
+        S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone(_) | S::Torus { .. } => {}
         S::Plane { .. }
         | S::Sphere { .. }
         | S::Spheroid { .. }
@@ -2698,7 +2814,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
     if !loops_lift(&loops) {
         return Ok(Sheet::Not);
     }
-    if matches!(surface, S::Cone { .. }) {
+    if matches!(surface, S::Cone(_)) {
         use crate::offset_nappe::NappeRefusal;
         match crate::offset_nappe::face_nappe_reading(body, face, band) {
             Ok(_) => {}
@@ -2838,9 +2954,10 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
+        S::Cylinder { .. } | S::Torus { .. } | S::Cone(_) | S::Nurbs(_) => true,
         S::Plane { .. }
         | S::Sphere { .. }
+        | S::EllipticCylinder { .. }
         | S::Spheroid { .. }
         | S::Spindle { .. }
         | S::Approx(_) => false,
@@ -3361,31 +3478,39 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
         let verdict = read_candidate(WALK_PAIRS, place, || {
             // The overlap is a world-axis one; a pair apart along a
             // direction that turns with the operands has no section.
-            if crate::separating::apart(
-                (a, crate::separating::Item::Face(fa.face)),
-                (b, crate::separating::Item::Face(fb.face)),
-                axes.of(a, b, band),
-                pad,
-                band,
-            ) {
-                return (CandidateRead::Clear, Ok(None));
-            }
-            let verdict = pair_verdict(
-                (a, fa),
-                (b, fb),
-                sections,
-                settled,
-                band,
-                evented(fa.face, fb.face),
-                charts,
-            );
-            let read = match &verdict {
-                Ok(Ok(_)) => CandidateRead::Clear,
-                Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
-                // The certificate stopped short of an answer.
-                Ok(Err(_)) | Err(_) => CandidateRead::Unread,
+            let apart = |axes: &[geom_core::UnitVec3<T>]| {
+                crate::separating::apart(
+                    (a, crate::separating::Item::Face(fa.face)),
+                    (b, crate::separating::Item::Face(fb.face)),
+                    axes,
+                    pad,
+                    band,
+                )
             };
-            (read, verdict.map(Some))
+            let Some(pair) = crate::separating::unparted(axes, (a, b), band, apart) else {
+                return (CandidateRead::Clear, Ok(None));
+            };
+            let certify = || {
+                let verdict = pair_verdict(
+                    (a, fa),
+                    (b, fb),
+                    sections,
+                    settled,
+                    band,
+                    evented(fa.face, fb.face),
+                    charts,
+                );
+                let holds = match &verdict {
+                    Ok(Ok(_)) => PairHolds::Clear,
+                    // A loop that the two faces share.
+                    Ok(Err(SectionRefusal::Loop)) => PairHolds::SharesAPoint,
+                    // The certificate stopped short of an answer.
+                    Ok(Err(_)) | Err(_) => PairHolds::Unanswered,
+                };
+                (holds, verdict.map(Some))
+            };
+            let (holds, verdict) = pair.read(certify, |(holds, _)| *holds);
+            (holds.read(), verdict)
         })?;
         let Some(verdict) = verdict else { continue };
         let refused = verdict.is_err();
@@ -4580,9 +4705,81 @@ fn of_attachment(
     }
 }
 
+/// What an edge of a screw's wall states of itself, where its two faces
+/// lie on the surfaces that it is read against ([`screw_statement`]).
+enum ScrewStatement<T: Real> {
+    /// It is no such edge, or states nothing that carries.
+    None,
+    /// Its statement names the walls that its faces lie on.
+    Stands,
+    /// The same statement of the same walls, each in the slot that its
+    /// face lies on now.
+    Moved {
+        /// The statement.
+        description: geom_brep::EdgeDescriptionSpec<T>,
+        /// The edge's carrier's kind.
+        kind: geom::CurveKind,
+    },
+}
+
+/// **What a rim of a screw's wall states of itself, a row of that wall's
+/// chart**, kept. An operation that copies a wall into a slot of its own
+/// changes neither the wall nor the row, so the statement moves with the
+/// wall, and nothing is read along the turns. The door that a moved one is
+/// stated through certifies it against the wall named. A strut lies between
+/// two walls that no square cut parts, keeps both of them, and is not
+/// described again: an edge between two is [`ScrewStatement::None`] here,
+/// and reported.
+fn screw_statement<T: Decide>(
+    body: &Body<T>,
+    existing: Option<&geom_brep::EdgeCurve<T>>,
+    sides: [(crate::geometry::SurfaceKey, &geom::Surface<T>); 2],
+) -> ScrewStatement<T> {
+    use geom_brep::{EdgeDescription, EdgeDescriptionSpec};
+    let Some((curve, stated)) = existing.and_then(|curve| match curve.description() {
+        EdgeDescription::Chart(c) if !c.wrap => Some((curve, c.surface)),
+        _ => None,
+    }) else {
+        return ScrewStatement::None;
+    };
+    let Some(wall) = home_of(body, stated, sides) else {
+        return ScrewStatement::None;
+    };
+    if wall == stated {
+        return ScrewStatement::Stands;
+    }
+    let mut description = curve.restated_description();
+    if let EdgeDescriptionSpec::Chart { surface, .. } = &mut description {
+        *surface = wall;
+    }
+    ScrewStatement::Moved {
+        description,
+        kind: curve.carrier().kind(),
+    }
+}
+
+/// The slot of the one screw's wall of `sides`, where it is `stated` or
+/// holds the wall that `stated` holds.
+fn home_of<T: Decide>(
+    body: &Body<T>,
+    stated: crate::geometry::SurfaceKey,
+    sides: [(crate::geometry::SurfaceKey, &geom::Surface<T>); 2],
+) -> Option<crate::geometry::SurfaceKey> {
+    let mut walls = sides.into_iter().filter(|(_, s)| s.screw().is_some());
+    let (Some((key, wall)), None) = (walls.next(), walls.next()) else {
+        return None;
+    };
+    let same = || {
+        body.get_surface(stated)
+            .is_ok_and(|was| wall.shares_content_by(was, T::same_value))
+    };
+    (key == stated || same()).then_some(key)
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
-/// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
+/// the chord-midpoint witness; definitely smooth ⇒ a shared row of the
+/// two surfaces stands, and any other edge takes the must-carry rule
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split); an undecided reading,
@@ -4632,6 +4829,24 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
+        match screw_statement(body, existing.as_ref(), [(s1, surf1), (s2, surf2)]) {
+            ScrewStatement::Stands => continue,
+            ScrewStatement::Moved { description, kind } => {
+                pass.restate_edge(
+                    crate::policy_lane::KernelSite::SeamAtRest,
+                    edge,
+                    description,
+                    tol,
+                )
+                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e))?;
+                continue;
+            }
+            ScrewStatement::None => {
+                for wall in [surf1, surf2] {
+                    geom::surfaces::screw::screw_took_general_route(wall, "an edge described");
+                }
+            }
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read =
@@ -4712,6 +4927,19 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     // other scaffold stays one, and tier 3 refuses it.
                     geom_brep::EdgeDescription::Scaffold(_) => recorded_skip(sides.faces()),
                 };
+                // A shared row of the two walls the edge lies between
+                // states its locus on each wall's chart, and is certified
+                // there: it stands. A tangency there can have no certificate:
+                // a torus's meridian joint has none.
+                if !stale
+                    && let Some(geom_brep::EdgeDescription::Intersection {
+                        selector:
+                            geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)),
+                        ..
+                    }) = existing.as_ref().map(geom_brep::EdgeCurve::description)
+                {
+                    continue;
+                }
                 // The D6 smooth ladder (M9-3): a definitely-smooth
                 // seam descends one order through the must-carry rule
                 // over the edge, at the stations tier 3's must-carry arm
@@ -8246,11 +8474,21 @@ impl CameFrom {
     /// Two faces of one operand, of two of its solids, that `x` and `y`
     /// came from.
     fn two_pieces(&self, x: FaceKey, y: FaceKey) -> Option<(Operand, [FaceKey; 2])> {
-        let (xs, ys) = (self.from.get(&x)?, self.from.get(&y)?);
-        xs.iter().find_map(|&(side, solid, f)| {
-            ys.iter()
-                .find(|&&(other, s, _)| other == side && s != solid)
-                .map(|&(_, _, g)| (side, [f, g]))
+        (self.every_two_pieces(x, y).next()).map(|(side, _, faces)| (side, faces))
+    }
+
+    /// Each two faces of one operand, of two of its solids, that `x` and `y`
+    /// came from, with those solids.
+    fn every_two_pieces(
+        &self,
+        x: FaceKey,
+        y: FaceKey,
+    ) -> impl Iterator<Item = (Operand, [crate::SolidKey; 2], [FaceKey; 2])> {
+        let of = |face| self.from.get(&face).into_iter().flatten();
+        of(x).flat_map(move |&(side, solid, f)| {
+            of(y)
+                .filter(move |&&(other, s, _)| other == side && s != solid)
+                .map(move |&(_, s, g)| (side, [solid, s], [f, g]))
         })
     }
 
@@ -8350,11 +8588,7 @@ impl<'a> Held<'a> {
         if self.joined.joined(body).is_empty() {
             return Ok(());
         }
-        let asked = |x: FaceKey, y: FaceKey| {
-            body.solid_of_face(x).is_some()
-                && body.solid_of_face(x) == body.solid_of_face(y)
-                && self.joined.two_pieces(x, y).is_some()
-        };
+        let asked = |x, y| self.joins(body, x, y);
         let Ok(Some(([x, y], found))) = crate::census::joined_rest(body, asked, band, tol) else {
             return Ok(());
         };
@@ -8376,6 +8610,51 @@ impl<'a> Held<'a> {
                 why,
             },
         })
+    }
+
+    /// Whether one solid of `body` holds `x` and `y`, of two pieces of one
+    /// operand.
+    fn joins<T: Real>(&self, body: &Body<T>, x: FaceKey, y: FaceKey) -> bool {
+        let solid = body.solid_of_face(x);
+        solid.is_some() && solid == body.solid_of_face(y) && self.joined.two_pieces(x, y).is_some()
+    }
+
+    /// **The pieces that `body` joins**, each two with the faces of theirs
+    /// that nothing parts in it ([`crate::census::unparted`]).
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+    // certified face boxes the sweep built; forwards and reads no bracket of its own
+    fn pieces<T: Decide + Bounds + AtRestPolicy>(
+        &self,
+        body: &Body<T>,
+        band: Band,
+    ) -> Vec<JoinedPieces> {
+        let mut joined: Vec<JoinedPieces> = (self.joined.joined(body).into_iter())
+            .map(|(operand, solids)| JoinedPieces {
+                operand,
+                solids,
+                unparted: Vec::new(),
+            })
+            .collect();
+        if joined.is_empty() {
+            return joined;
+        }
+        let asked = |x, y| self.joins(body, x, y);
+        for pair in crate::census::unparted(body, self.contacts, asked, band) {
+            let [x, y] = pair.faces;
+            for (operand, solids, faces) in self.joined.every_two_pieces(x, y) {
+                let of = (joined.iter_mut())
+                    .find(|p| p.operand == operand && solids.iter().all(|s| p.solids.contains(s)));
+                let Some(of) = of else {
+                    unreachable!("two faces of one solid came from two pieces that it joins")
+                };
+                let [f, g] = faces;
+                of.unparted.push(UnpartedFaces {
+                    faces: if solids == of.solids { [f, g] } else { [g, f] },
+                    stated: pair.stated,
+                });
+            }
+        }
+        joined
     }
 
     /// **No shell holds both faces of a carried area record**
@@ -10385,7 +10664,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             )?;
             let held = Held::of((&contacts, &coincidences), decls, joined);
             let body = gate(body, &held, band, tol)?;
-            let joined = held.joined.joined(&body);
+            let joined = held.pieces(&body, band);
             let FallbackFates {
                 substituted,
                 uncut,
@@ -10580,8 +10859,17 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
         match (got, before) {
             (Ok(c), _) => {
                 red.b.leave_surgery_and_sweep();
-                cuts.substituted.extend(c.substituted);
-                cuts.chords.extend(c.chords);
+                let super::fate::FateCuts {
+                    substituted,
+                    chords,
+                    broken,
+                } = c;
+                cuts.substituted.extend(substituted);
+                cuts.chords.extend(chords);
+                // One solid lies clear of the other's boundary here, and no section
+                // runs: the face is whole when it is cut. So a broken edge is a
+                // chord of the cut's own, and none is across a section.
+                cuts.broken.extend(broken);
             }
             (
                 Err(super::fate::CutError::Limit(limit) | super::fate::CutError::Open(limit, _)),
@@ -10615,10 +10903,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
     cuts.substituted.dedup();
     uncut.sort_by_key(|u: &super::UncutFace| (u.operand, u.face, u.by));
     uncut.dedup();
-    let refuse = |_: crate::entity::HalfEdgeKey,
-                  _: VertexKey,
-                  _: VertexKey|
-     -> Result<(VertexKey, VertexKey), BooleanError> {
+    let refuse = |_, _| {
         Err(BooleanError::JoinDesync {
             what: "a containment fallback's discard borders a kept face of its own operand",
         })
@@ -10762,7 +11047,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let joined = CameFrom::of(decls, [&a_view, &b_view], &desc, (&[], None));
     let held = Held::of((&contacts, &coincidences), decls, joined);
     let body = gate(body, &held, band, tol)?;
-    let joined = held.joined.joined(&body);
+    let joined = held.pieces(&body, band);
     let own = |v: VertexKey| carved.contains(&v).then_some(v);
     let absent = |_: VertexKey| None;
     let kept: [super::discard::InResult<'_>; 2] = match kind {
@@ -14707,5 +14992,37 @@ mod span_ending_rows {
                 assert!(text.ends_with(ending), "{spent:?}: {text}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod screw_home_rows {
+    use geom_core::{Point3, Tol};
+
+    use super::home_of;
+    use crate::body::Body;
+    use crate::test_support_fixtures::screw_wall;
+
+    /// **A row's statement follows the wall that it names, and no other**:
+    /// to the slot that holds that wall's copy, and nowhere where the wall
+    /// beside the edge is another, or where two walls are. *Red where* the
+    /// first screw's wall beside the edge is taken for the one stated.
+    #[test]
+    fn a_rows_statement_goes_where_its_own_wall_went() {
+        let mut body = Body::<f64>::new();
+        let plane =
+            crate::fixtures::patch_spanning(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0));
+        let tol = Tol::witness();
+        let (own, other) = (screw_wall(0.125, tol), screw_wall(0.1875, tol));
+        let flat = body.add_surface(plane.clone());
+        let [stated, moved, beside] = [&own, &own, &other].map(|s| body.add_slot(s.clone()));
+        let [own, other] = [&own, &other].map(|s| s.described().unwrap());
+        let home = |sides| home_of(&body, stated, sides);
+        assert_eq!(home([(flat, &plane), (stated, own)]), Some(stated));
+        assert_eq!(home([(moved, own), (flat, &plane)]), Some(moved));
+        assert_eq!(home([(flat, &plane), (beside, other)]), None);
+        assert_eq!(home([(moved, own), (beside, other)]), None);
+        assert_eq!(home([(flat, &plane), (flat, &plane)]), None);
     }
 }

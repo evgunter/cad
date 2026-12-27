@@ -124,12 +124,12 @@ mod tests {
                 let r = Q::of(radius.get());
                 (dd.sub(&r.mul(&r)), (p - center).norm() + radius.get())
             }
-            Surface::Cone { frame, slope, .. } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
+            Surface::Cone(cone) => {
+                let (apex, axis) = (cone.apex(), cone.axis());
                 // ρ⊥²·cos²α − h²·sin²α = (ρ⊥ cos α − h sin α)(ρ⊥ cos α + h sin α),
                 // its first factor the distance to the nappe.
                 let (dd, hh) = split(p, apex, axis);
-                let (s, c) = slope.sin_cos();
+                let (s, c) = cone.slope().sin_cos();
                 let (cc, ss) = (Q::of(c).mul(&Q::of(c)), Q::of(s).mul(&Q::of(s)));
                 let perp = (p - apex).cross(axis).norm() / axis.norm();
                 let h = (p - apex).dot(axis) / axis.norm();
@@ -296,14 +296,14 @@ mod tests {
         }
         worst.push(("cylinder", w));
 
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 2.0),
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::unit_x(),
             ),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        };
+            geom::ConeSlope::fixture(0.5_f64),
+        ));
         let mut w = 0.0_f64;
         let parabolic = core::f64::consts::FRAC_PI_2 - 0.5_f64.atan();
         for f in [0.0, 0.3, 0.9, 0.999, 0.99999] {
@@ -485,10 +485,10 @@ mod tests {
         let half = 0.4_f64;
         let axis = Vec3::new(0.1, -0.2, -1.0).normalize();
         let apex = Point3::new(0.2, 0.1, 2.0);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
         let parabolic = core::f64::consts::FRAC_PI_2 - half;
         for off in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
             for _ in 0..12 {
