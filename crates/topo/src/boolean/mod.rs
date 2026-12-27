@@ -239,6 +239,7 @@ pub(crate) mod insert;
 mod join;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
+mod loop_touch;
 mod nary;
 mod node;
 #[cfg(test)]

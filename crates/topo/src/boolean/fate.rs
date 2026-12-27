@@ -1537,7 +1537,7 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
 
 /// A chord the cut has still to draw, as [`rehome`] reads it.
 #[derive(Clone)]
-struct Owed<T: geom_core::Real> {
+pub(super) struct Owed<T: geom_core::Real> {
     /// The vertices of the dropped face that may hold each end.
     ends: [Vec<VertexKey>; 2],
     /// A point inside it: the middle of what it runs along.
@@ -1969,7 +1969,7 @@ fn lay<T: Decide>(
 /// One that nothing decides refuses, as the reading's escalation where one
 /// read in band. A ring moves through `ring_move_minting`, which mints the
 /// rows `new` owes where the ring's own rows do not stand on it.
-fn rehome<T: geom_brep::ScalarLanes>(
+pub(super) fn rehome<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     (old, remainder): (FaceKey, LoopKey),
     new: FaceKey,

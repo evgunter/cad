@@ -1069,7 +1069,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
 /// record the carry refuses, a stale one among them.
-fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     records: &ContactRecords,
     (cell, pieces, minted): (Cell, Vec<Cell>, Vec<Cell>),
@@ -4246,7 +4246,7 @@ fn touches_boundary_between<T: Decide>(
 /// [`EdgeInFaceGap::AtACrossing`] where that vertex lies at `v`'s point;
 /// [`read_on_pieces`]'s; [`BooleanError::Escalated`] where a place or an
 /// order along `g` is in band; the split's refusal.
-fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     records: &mut ContactRecords,
     (v, face): (VertexKey, FaceKey),
@@ -4339,7 +4339,10 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// The vertices a vertex-vertex record puts on `v`'s point.
-fn partners(contacts: &ContactRecords, v: VertexKey) -> impl Iterator<Item = VertexKey> + '_ {
+pub(super) fn partners(
+    contacts: &ContactRecords,
+    v: VertexKey,
+) -> impl Iterator<Item = VertexKey> + '_ {
     contacts.vertex_vertex().filter_map(move |(x, y)| {
         if x == v {
             Some(y)
@@ -4366,13 +4369,17 @@ fn joins<T: Decide>(
 }
 
 /// Whether a loop of `face` passes through `v`.
-fn on_face_loops<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> bool {
+pub(super) fn on_face_loops<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> bool {
     !loop_leaving(body, face, v).is_empty()
 }
 
 /// The half-edges of `face`'s loops leaving `v`: one per pass of a loop
 /// through it.
-fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<HalfEdgeKey> {
+pub(super) fn loop_leaving<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    v: VertexKey,
+) -> Vec<HalfEdgeKey> {
     body.proven_face(face)
         .edges()
         .into_iter()
@@ -4401,7 +4408,7 @@ fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<H
 /// ([`BooleanDecision::RiderPass`]) where a sign is in band;
 /// [`BooleanError::JoinDesync`] where a half-edge does not resolve; the
 /// normal's reading otherwise ([`normal_read`]).
-fn pass_into<T: Decide>(
+pub(super) fn pass_into<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     x: VertexKey,
@@ -4416,10 +4423,37 @@ fn pass_into<T: Decide>(
     };
     let unread = || refused(EdgeInFaceGap::Shared);
     let aim = aim.ok_or_else(unread)?;
+    let mut holding = None;
+    for out in passes {
+        match corner_at(body, face, out, aim, refused, band)? {
+            Holds::In if holding.is_none() => holding = Some(out),
+            Holds::Out => {}
+            _ => return Err(unread()),
+        }
+    }
+    holding.map(Some).ok_or_else(unread)
+}
+
+/// **How `face`'s corner at the half-edge `out`, one of its loops', holds the
+/// way `aim` that an edge leaves its start**, read as [`pass_into`] says.
+///
+/// # Errors
+///
+/// [`pass_into`]'s, of the one corner.
+pub(super) fn corner_at<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    out: HalfEdgeKey,
+    aim: crate::star::corner::Aim<T>,
+    refused: &dyn Fn(EdgeInFaceGap) -> BooleanError,
+    band: Band,
+) -> Result<crate::star::corner::Holds, BooleanError> {
+    let unread = || refused(EdgeInFaceGap::Shared);
     let desync = || BooleanError::JoinDesync {
         what: "a pass of a face's loops through a vertex does not resolve",
     };
-    let p = crate::readback::vertex_point(body, x).map_err(|_| desync())?;
+    let half = body.get_half_edge(out).ok_or_else(desync)?;
+    let p = crate::readback::vertex_point(body, half.start).map_err(|_| desync())?;
     let n = normal_read(
         crate::face_normal::face_outward_normal_at(body, face, p, band),
         (
@@ -4428,28 +4462,18 @@ fn pass_into<T: Decide>(
         ),
         "a vertex of a face's loops reads off the face's surface",
     )?;
-    let mut holding = None;
-    for out in passes {
-        let back = body.get_half_edge(out).map(|h| h.prev).ok_or_else(desync)?;
-        let mate = body.mate(back).ok_or_else(desync)?;
-        let bounds = super::fate::departure(body, out).zip(super::fate::departure(body, mate));
-        let bounds = bounds.ok_or_else(unread)?;
-        let holds = crate::star::corner::corner_holds(
-            &crate::rows::RIDER_PASS,
-            aim.placed_at(p),
-            bounds,
-            || Err(unread()),
-            BooleanError::from,
-            n,
-            band,
-        )?;
-        match holds {
-            Holds::In if holding.is_none() => holding = Some(out),
-            Holds::Out => {}
-            _ => return Err(unread()),
-        }
-    }
-    holding.map(Some).ok_or_else(unread)
+    let mate = body.mate(half.prev).ok_or_else(desync)?;
+    let bounds = super::fate::departure(body, out).zip(super::fate::departure(body, mate));
+    let bounds = bounds.ok_or_else(unread)?;
+    crate::star::corner::corner_holds(
+        &crate::rows::RIDER_PASS,
+        aim.placed_at(p),
+        bounds,
+        || Err(unread()),
+        BooleanError::from,
+        n,
+        band,
+    )
 }
 
 /// **A face's outward normal as the parting reads it**: an escalation
@@ -4487,7 +4511,7 @@ fn normal_read<T: Real>(
 ///
 /// `None` where the strut lies on one hole; `Some` of the Euler
 /// operators' refusals.
-fn close_strut<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn close_strut<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     outer: crate::entity::LoopKey,
     made: crate::euler::MevCreated,

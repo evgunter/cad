@@ -1683,6 +1683,15 @@ impl SeamEdges {
         }
     }
 
+    /// Lists each piece of a listed edge, `(piece, edge)` in the order divided.
+    fn divided(&mut self, pieces: &[(EdgeKey, EdgeKey)]) {
+        for &(piece, of) in pieces {
+            if self.held.contains(&of) {
+                self.extend([piece]);
+            }
+        }
+    }
+
     fn retain(&mut self, keep: impl Fn(&EdgeKey) -> bool) {
         self.listed.retain(&keep);
         self.held.retain(keep);
@@ -1922,9 +1931,18 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
+    let (touches, contacts) = super::loop_touch::divide_at_touches(&mut body, contacts, band, tol)?;
+    for &row in &touches.pieces {
+        read_back.minted_edge(row)?;
+    }
+    for &row in &touches.divided {
+        read_back.minted_face(row)?;
+    }
     let lines = parted_body(&parted, &body);
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
+    // As does each piece of a seam divided where a face's loops touch.
+    seam_edges.divided(&touches.pieces);
     let (contacts, remerge) = merge_after_parting(
         &mut body,
         &parted,
@@ -1934,7 +1952,12 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
-    let joined = CameFrom::of(decls, views, &desc, (&parted, remerge.as_ref()));
+    let joined = CameFrom::of(
+        decls,
+        views,
+        &desc,
+        (&parted, &touches.divided, remerge.as_ref()),
+    );
     let (merged, output, edge_joins) = Remerge::fold(
         remerge,
         (merged, output, edge_joins),
@@ -1952,7 +1975,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         pass.face_divisions([&connected.a_fragments, &connected.b_fragments])?;
     let mut discards = fin.discards;
     name_parted(
-        &parted,
+        (&parted, Some(&touches)),
         &mut graft_faces,
         &mut face_fragments_a,
         &mut cone_splits,
@@ -1976,7 +1999,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         seam_edges: seam_edges.listed,
         vertex_merges,
         merge_groups: merge_rows(&merged, &output)?,
-        parted: divisions_of(&parted),
+        parted: divisions_of(&parted, &touches.divided),
         substitutions: output.clone(),
         merge_skipped: merged.skipped.clone(),
         face_fragments_a,
@@ -2024,6 +2047,9 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// face's side (`graft_faces` for B's, `face_fragments_a` for A's). Which
 /// operand faces the piece and the line lie in is [`super::PartedRegions`]'.
 ///
+/// A face divided off where a face's loops touch (`touches`), and a corner
+/// joined there, are named the same way. Such a division takes no region.
+///
 /// Every parting's line is region that the face it lay in lost, whether or
 /// not it divided the face: a discard row whose stretch is the line. A line
 /// that leaves the face whole is a slit in it. Which parting of several
@@ -2034,29 +2060,33 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ///
 /// [`BooleanError::LineageRow`] where a row would make a list cycle.
 fn name_parted(
-    parted: &[super::slit::Parted],
+    (parted, touches): (&[super::slit::Parted], Option<&super::loop_touch::Touches>),
     graft_faces: &mut Vec<(FaceKey, FaceKey)>,
     face_fragments_a: &mut crate::lineage::FaceDivisions,
     cone_splits: &mut crate::lineage::ConeCopies,
     vertex_merges: &mut Fusions,
     discards: &mut Vec<super::DiscardRow>,
 ) -> Result<(), BooleanError> {
-    for p in parted {
-        for &row in &p.copies {
-            cone_splits.push(row)?;
-        }
-        vertex_merges.extend(&p.fused)?;
-        let grafted = graft_faces.iter().find(|&&(_, r)| r == p.face);
+    let mut divided_off = |piece: Option<FaceKey>, of: FaceKey| {
+        let grafted = graft_faces.iter().find(|&&(_, r)| r == of);
         let (operand, face) = match grafted {
             Some(&(from, _)) => (Operand::B, from),
-            None => (Operand::A, p.face),
+            None => (Operand::A, of),
         };
-        if let Some(piece) = p.divided {
+        if let Some(piece) = piece {
             match operand {
                 Operand::A => face_fragments_a.push((piece, face))?,
                 Operand::B => graft_faces.push((face, piece)),
             }
         }
+        Ok::<_, BooleanError>((operand, face))
+    };
+    for p in parted {
+        for &row in &p.copies {
+            cone_splits.push(row)?;
+        }
+        vertex_merges.extend(&p.fused)?;
+        let (operand, face) = divided_off(p.divided, p.face)?;
         discards.push(super::DiscardRow {
             operand,
             face,
@@ -2071,17 +2101,26 @@ fn name_parted(
             boundary_chains: Vec::new(),
         });
     }
+    if let Some(touches) = touches {
+        for &row in &touches.copies {
+            cone_splits.push(row)?;
+        }
+        vertex_merges.extend(&touches.fused)?;
+        for &(piece, of) in &touches.divided {
+            divided_off(Some(piece), of)?;
+        }
+    }
     Ok(())
 }
 
-/// The faces the partings divided off, for the reading of what each holds.
-fn divisions_of(parted: &[super::slit::Parted]) -> super::PartedRegions {
-    super::PartedRegions::of_divisions(
-        parted
-            .iter()
-            .filter_map(|p| p.divided.map(|piece| (piece, p.face)))
-            .collect(),
-    )
+/// The faces divided off by the partings, and then where a face's loops touch
+/// (`touched`), for the reading of what each holds.
+fn divisions_of(
+    parted: &[super::slit::Parted],
+    touched: &[(FaceKey, FaceKey)],
+) -> super::PartedRegions {
+    let parted = parted.iter().filter_map(|p| Some((p.divided?, p.face)));
+    super::PartedRegions::of_divisions(parted.chain(touched.iter().copied()).collect())
 }
 
 /// `body` as the partings left it, where there were any: the body the lines
@@ -8432,7 +8471,11 @@ impl CameFrom {
         decls: &Glue<T>,
         views: [&KeyView<'_>; 2],
         desc: &Descendants,
-        (parted, remerge): (&[super::slit::Parted], Option<&Remerge>),
+        (parted, touched, remerge): (
+            &[super::slit::Parted],
+            &[(FaceKey, FaceKey)],
+            Option<&Remerge>,
+        ),
     ) -> Self {
         let merged_later: BTreeMap<FaceKey, FaceKey> = remerge
             .iter()
@@ -8451,9 +8494,10 @@ impl CameFrom {
                         Cell::Edge(_) | Cell::Vertex(_) => None,
                     })
                     .collect();
-                for p in parted {
-                    if held.contains(&p.face) {
-                        held.extend(p.divided);
+                let parted = parted.iter().filter_map(|p| Some((p.divided?, p.face)));
+                for (piece, of) in parted.chain(touched.iter().copied()) {
+                    if held.contains(&of) {
+                        held.insert(piece);
                     }
                 }
                 for mut g in held {
@@ -10655,7 +10699,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?;
-            let joined = CameFrom::of(decls, views, &desc, (&parted, remerge.as_ref()));
+            let joined = CameFrom::of(decls, views, &desc, (&parted, &[], remerge.as_ref()));
             let (merged, output, edge_joins) = Remerge::fold(
                 remerge,
                 (merged, output, edge_joins),
@@ -10687,7 +10731,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies);
             let mut vertex_merges = Fusions::new(crate::lineage::LineageRows::Fusions);
             name_parted(
-                &parted,
+                (&parted, None),
                 &mut graft_faces,
                 &mut face_fragments_a,
                 &mut cone_splits,
@@ -10703,7 +10747,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 graft_dead_edges,
                 graft_faces,
                 merge_groups: merge_rows(&merged, &output)?,
-                parted: divisions_of(&parted),
+                parted: divisions_of(&parted, &[]),
                 substitutions: output.clone(),
                 merge_skipped: merged.skipped.clone(),
                 reduction_contacts: red.contacts.clone(),
@@ -11044,7 +11088,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&a_view, &b_view],
         tol,
     )?;
-    let joined = CameFrom::of(decls, [&a_view, &b_view], &desc, (&[], None));
+    let joined = CameFrom::of(decls, [&a_view, &b_view], &desc, (&[], &[], None));
     let held = Held::of((&contacts, &coincidences), decls, joined);
     let body = gate(body, &held, band, tol)?;
     let joined = held.pieces(&body, band);
