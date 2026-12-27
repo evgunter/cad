@@ -6718,6 +6718,12 @@ class ImportReport:
     def passed_over(self) -> list[PassedOver]:
         """What the file states beside its shape that the import did not
         read, and why `body` was returned without it."""
+    @property
+    def findings(self) -> list[ValidationFinding]:
+        """What the at-rest census found between two solids of `body` and
+        did not record: an overlap, or a pair it could not read, with
+        every touch between those two. Reported and never raised; empty
+        where each meeting of two solids is recorded."""
 
 class Mesh:
     """A tessellated body: one shared position buffer, and one
