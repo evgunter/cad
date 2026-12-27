@@ -338,6 +338,8 @@ geom_core::decisions! {
         Domain,
         /// The image runs the column forward or back.
         SeamSense,
+        /// A gap past an end is closed.
+        Inside,
     }
 }
 
@@ -11538,8 +11540,29 @@ fn largest_sampled_miss<T: Decide>(
 /// overflows, or a weight a refinement rounded to zero), a contained
 /// gap is `0·∞ = NaN` and refuses, fail-loud
 /// (`escape_tests::a_contained_gap_through_an_infinite_arm_refuses`).
-fn escape<T: Real>(gap: T) -> T {
-    gap.max(T::zero())
+///
+/// **An escape is a term of a bound only where the gap is not shown to be
+/// closed.** Shown below zero it is zero at every member of a box, and is
+/// written so: `max(gap, 0)` of a gap that holds a solved parameter (where a
+/// plane cuts an edge) is zero by its value alone, and beside a hull that is
+/// zero by its expression alone the sum would be shown zero by neither. The
+/// pick is off the record, since both are the one number (ledger row F98).
+fn escape<T: Decide>(gap: T) -> T {
+    use geom_core::k_stats::{Pick, respell};
+    match respell(IsoImageRead::Inside, Margin::of(gap), "F98") {
+        Pick::Negative => T::zero(),
+        Pick::Positive | Pick::Tie => gap.max(T::zero()),
+    }
+}
+
+/// How far the farthest of `points` leaves `[lo, hi]`, each end's gap an
+/// [`escape`] of its own: a point at one end ties there, and must not keep
+/// the room at the other from being shown.
+fn leaves<T: Decide>((lo, hi): (T, T), points: [T; 2]) -> T {
+    points
+        .into_iter()
+        .flat_map(|p| [lo - p, p - hi])
+        .fold(T::zero(), |far, gap| far.max(escape(gap)))
 }
 
 /// **The fitted lane's four checks** (M6-2), in the same fixed order as
@@ -12646,7 +12669,7 @@ fn collapsed_column<T: Decide>(
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
 ) -> Result<NurbsCurve3<T>, PcurveCertifyError> {
     let (cu0, cu1) = payload.knot_values_u().domain();
-    let outside = escape((cu0 - u_start).max(u_start - cu1));
+    let outside = leaves((cu0, cu1), [u_start; 2]);
     match decide(
         IsoImageRead::Domain,
         Margin::metered_sup_between(outside, stretch_u),
@@ -12752,8 +12775,7 @@ fn seam_envelope<T: Decide>(
         // the column's own knot domain only.
         let v_at_0 = v0 + rate * t0;
         let v_at_1 = v0 + rate * t1;
-        let (d0, d1) = b.knot_values().domain();
-        let over = escape((d0 - v_at_0.min(v_at_1)).max(v_at_0.max(v_at_1) - d1));
+        let over = leaves(b.knot_values().domain(), [v_at_0, v_at_1]);
         match decide(
             IsoImageRead::Domain,
             Margin::metered_sup_between(over, stretch_v),
@@ -12889,14 +12911,8 @@ fn seam_envelope<T: Decide>(
     // Domain containment: the hull and rate bounds hold on the knot
     // domains only — the image's `v` on the row's, the span on the
     // carrier's (one domain, unless the carrier is reflected).
-    let (r0, r1) = b.knot_values().domain();
-    let (d0, d1) = c.knot_values().domain();
-    let over = escape(
-        (r0 - v_at_0.min(v_at_1))
-            .max(v_at_0.max(v_at_1) - r1)
-            .max(d0 - t0)
-            .max(t1 - d1),
-    );
+    let over = leaves(b.knot_values().domain(), [v_at_0, v_at_1])
+        .max(leaves(c.knot_values().domain(), [t0, t1]));
     match decide(
         IsoImageRead::Domain,
         Margin::metered_sup_between(over, stretch_v),
@@ -17457,6 +17473,9 @@ pub(crate) mod closed_seam_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod cone_line_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod cut_column_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod cylinder_line_rows;

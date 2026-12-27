@@ -976,8 +976,8 @@ pub enum ConeRoots<T> {
     /// The run reaches the apex, where the cone has no tangent plane: the
     /// line's one root, a double one, at the end the apex is decided at,
     /// else at the line's foot from it. An edge reads it as its incidence
-    /// with the apex vertex; a ray, which needs an outward side at every
-    /// crossing, as a graze.
+    /// with the apex vertex; a ray as a root with no side, and so no
+    /// crossing of a face that does not hold the apex.
     Apex(T),
     /// A definite miss.
     Miss,

@@ -282,6 +282,23 @@ pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> Option<T> {
+    let boundary = || boundary_cover(body, body.proven_face(face)).ok();
+    boundary_nearest_by(body, face, site, band, boundary)
+}
+
+/// [`boundary_nearest`] with the face's [`boundary_cover`] from `boundary`,
+/// for a caller that asks of many sites and keeps it.
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn boundary_nearest_by<T: geom_brep::ScalarLanes, C: std::borrow::Borrow<Cover<T>>>(
+    body: &Body<T>,
+    face: FaceKey,
+    site: &geom::cover::Site<T>,
+    band: Band,
+    boundary: impl FnOnce() -> Option<C>,
+) -> Option<T> {
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
         return None;
@@ -307,10 +324,8 @@ pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
             (on_face(&read) == Some(false)).then_some(()).ok_or(())
         })
         .is_some();
-    match boundary_cover(body, f) {
-        Ok(boundary) if out => Some(boundary.nearest_from(site)),
-        _ => None,
-    }
+    let boundary = out.then(boundary).flatten()?;
+    Some(boundary.borrow().nearest_from(site))
 }
 
 /// **The ball where two faces' covers meet, within `tolerance`**: the
@@ -2810,8 +2825,10 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
                 band,
             )
         })
-        // This verdict is the answer's only record: a splice that dropped
-        // it would let two runs answer differently unseen.
+        // For a caller that keeps what it reads (a wedge) this verdict is
+        // the answer's only record: a splice that dropped it would let two
+        // runs answer differently unseen. A contact's touch is one question,
+        // and records its own answer (`geom_brep`'s `contact::touch`).
         .superseded();
         !matches!(
             read,

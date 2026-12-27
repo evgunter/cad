@@ -222,3 +222,4 @@
   - Ruled: the hole is closed first, as `a-vertex-on-edge-record-alone-is-never-read-as-a-touch` (moved here from ATREST, P2 to P1 by the band of what waits on it), for all kinds of record that name an edge. **Dual**, M: it is what the gate accepts. The pierce row is parked on it, and stacks on its branch.
   - Not taken: landing the pierce step alone, or leaving `w60` pinned until ATREST does the gate.
   - `UNREAD` at 1e-6 is 9 where 2 is pinned, and 7 of those are main's: the earlier assertion hid the count. (SPLITDOOR orchestrator)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11586 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.

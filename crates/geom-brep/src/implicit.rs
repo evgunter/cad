@@ -1078,10 +1078,6 @@ pub struct CircleSphereHarmonic<T> {
     pub lo: Rounded<T>,
     /// The upper extreme `c₀ + A₁`, with the same bound.
     pub hi: Rounded<T>,
-    /// The same bound on the vector `(e_u, e_v)`, as the sum of its two
-    /// components' (metres): the phase `φ` is off by at most this over
-    /// `|(e_u, e_v)|`, to first order.
-    pub phase_error: T,
 }
 
 impl<T: Real> CircleSphereHarmonic<T> {
@@ -1131,12 +1127,10 @@ pub fn circle_sphere_harmonic<T: Real>(
     let lo = extreme((offset - rho).hypot(e_n));
     let hi = extreme((offset + rho).hypot(e_n));
     CircleSphereHarmonic {
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         e_u: e_u.value,
         e_v: e_v.value,
         lo,
         hi,
-        phase_error: geom_core::running::summed_bound([e_u, e_v]),
     }
 }
 
@@ -1270,14 +1264,6 @@ mod tests {
                 h.hi.value,
                 h.hi.error
             );
-            for (v, exact) in [(h.e_u, &eu), (h.e_v, &ev)] {
-                let (lo, hi) = (d(v - h.phase_error), d(v + h.phase_error));
-                assert!(
-                    lo.le(exact) && exact.le(&hi),
-                    "pose {k}: phase component {v} ± {} misses the exact projection",
-                    h.phase_error
-                );
-            }
             let l = (Point3::from_array(c) - Point3::from_array(sc)).norm() + rho + r;
             for (name, v, err) in [
                 ("lo", h.lo.value, h.lo.error),
@@ -1292,38 +1278,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    /// **The phase's bound is its two components' bounds summed.** On a
-    /// tilted frame both `e_u` and `e_v` round, by different amounts: the
-    /// phase vector's error is held by the sum of the two, which the
-    /// larger alone falls short of.
-    #[test]
-    fn the_phase_bound_sums_its_two_components() {
-        use geom_core::running::{cross, dot, exact_vec};
-        let frame = geom::Frame::new(
-            Point3::new(0.3, -0.2, 0.1),
-            Vec3::new(0.3, -0.7, 1.1),
-            Vec3::new(1.0, 0.4, 0.0),
-        );
-        let circle = geom::Circle::new(frame, geom_core::Size::fixture(1.3));
-        let sc = Point3::new(1.1, 0.4, -0.7);
-        let h = circle_sphere_harmonic(&circle, sc, 0.9);
-        let f = circle.frame();
-        let c = exact_vec(f.origin() - Point3::origin());
-        let o = exact_vec(sc - Point3::origin());
-        let e = [c[0] - o[0], c[1] - o[1], c[2] - o[2]];
-        let (n, u) = (exact_vec(f.axis()), exact_vec(f.u_ref()));
-        let (e_u, e_v) = (dot(e, u), dot(e, cross(n, u)));
-        assert!(
-            e_u.error > 0.0 && e_v.error > 0.0,
-            "both components round: {e_u:?}, {e_v:?}"
-        );
-        assert_eq!(
-            h.phase_error,
-            e_u.error + e_v.error,
-            "the phase's bound is the two components' summed"
-        );
     }
 
     /// **The torus's smallest radius of curvature bounds every bend, on

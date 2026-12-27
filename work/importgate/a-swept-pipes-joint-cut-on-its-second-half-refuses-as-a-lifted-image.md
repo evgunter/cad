@@ -2,8 +2,9 @@
 id: a-swept-pipes-joint-cut-on-its-second-half-refuses-as-a-lifted-image
 kind: issue
 title: A pipe swept as a straight and a bend refuses any cut that crosses the second half of its joint: the child edge keeps its parent's row image, and the certificate places that image by the child's own middle, a whole turn away
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P0
 cost: E
 ---
@@ -107,3 +108,40 @@ its own sub-interval, derived as the mint derives it (C4; `split_cache`,
 **Done when** the elbow above answers the five cuts, on either half and at three
 ε, with the volumes of the two sides summing to the whole, and its re-import
 answers them alike.
+
+## Closed
+
+The split places the row where the child's interval is known: each image is
+derived again over the child's own span, by the derivation that the certificate
+compares it with (`EdgeCurveSpec::placed`, `crates/geom-brep/src/certify.rs`).
+The certificate is unchanged and still refuses a lifted copy.
+
+**A second cause stood behind it.** A Boolean describes the edges on its seams
+again. Where a joint's own row was among them, a smooth reading replaced it with
+a tangency, which a meridian joint of a torus cannot certify
+(`TangentDriftUnargued`, TANG's row above). A box that stops a little short of
+the joint's vertex met it. A shared row of the edge's own two walls now stands
+(`describe_edges`, `crates/topo/src/boolean/ops.rs`).
+
+**The doors that state an edge's row over another interval:**
+
+| door | |
+|---|---|
+| `Body::split_edge`, and through it the Boolean's crossings, sectioning and the blends' splits | places both children |
+| a Boolean's join of two pieces into one edge (`joined_spec`) | places the kept piece's row over the whole |
+| a moved face's re-anchored neighbours (`plan_reanchors`, `replace_face.rs`) | places it over the new ends |
+| the shell's rim (`re_anchored`, `shell.rs`) | no shared row reaches it: every edge there is a seam, with both faces on one chart |
+| the offsets' and the draft's moved boundaries (`Redescription::TakesCurve`) | not changed: no shared row with a moved end was found to reach it |
+| a rigid move, a mirror, a graft, a Boolean's combine | the interval does not move |
+| an import | states each row over the edge's own span |
+
+**What answers**, in `crates/step-import/tests/a_pipe_is_cut_across_its_joint.rs`:
+eight sizes of elbow, the bend first and last, at rest and turned, each cut by
+and met with eight tools, natively and read back, the volumes against integrals
+over the section. The suite holds a part of that table and the whole was run
+once. All 256 pairs of an elbow and a tool answer at 1e-9 and at the least ε. At
+1e-6, 255 do; the other is a drill through a pipe of 12.3 mm, whose section with
+the torus is undecided there. Tools a sixth of the tube radius long are undecided
+at 1e-6 on small pipes, and equally on a pipe united from a bar and a bend, whose
+joint is no row: over so short a stretch the bend leaves the bar by less than the
+band.

@@ -541,7 +541,13 @@ pub(crate) struct Finishing<'f, T: Real> {
 
 impl<T: Real> core::fmt::Debug for Finishing<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_tuple("Finishing").field(self.held).finish()
+        let Self {
+            held,
+            reads: _,
+            caller: _,
+            made: _,
+        } = self;
+        f.debug_tuple("Finishing").field(held).finish()
     }
 }
 
