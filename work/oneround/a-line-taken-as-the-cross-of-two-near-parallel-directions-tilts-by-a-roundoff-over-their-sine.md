@@ -26,6 +26,18 @@ readers besides. Each takes a different quantity, so none was converted.
 | `pair_section/ruling.rs`, `axis_distance` | a cone's ruling and a cylinder's axis | the distance between the two lines, over a cell | No: it charges its rounding, so it costs refusals. `site-rounding-charges-owed-a-re-posing` (P3) |
 | `sweep` `blend/build.rs`, the corner's score | two supports' normals | which edge's chart a corner takes | No side: it picks one of three charts (P3) |
 
+**First to trace: what each of the two comes to for a body, and whether a later
+reading refuses it.**
+
+- `NodeCapLine` says which way the caps' line runs at a node where two rims meet,
+  and so which side of each cap the partner's rim starts on: the order of the
+  germs about the node, and the direction of the edge minted on that line. On
+  the wrong side, does `mint_ring` or a check on the finished body refuse, or is
+  a body built with the wrong pieces?
+- `plane_plane_section` gives the offset door the line on which it restates an
+  edge between two planes. Off its planes by more than the band, does the edge's
+  certification refuse it, or is it stored?
+
 **The two that can.** Unit normals `12ε/arm` apart, just past the parallel band,
 against exact arithmetic, 1,500 draws a line. The cap line is read against a
 normal within the band of square to it.
