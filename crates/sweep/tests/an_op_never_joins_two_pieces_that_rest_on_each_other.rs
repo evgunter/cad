@@ -852,20 +852,21 @@ fn a_seated_pin_that_stays_a_second_solid_builds() {
     }
 }
 
-/// **A spline wall in a round bore is refused, seated or loose**: no door
-/// reads a spline against another kind, and the loose peg's wall crosses the
-/// plane of the block's top, so nothing proves the two apart. The loose one
-/// is sound, and joins with one piece at a time.
+/// **A spline wall seated in a round bore is refused, and a loose one joins
+/// where its net stands clear of the bore.** No door reads a spline against
+/// another kind, so what parts the two is the wall's control net alone. A
+/// lofted half circle's net of radius 0.3 lies inside the bore's 0.4; one of
+/// 0.39 is as loose and is refused, and joins with one piece at a time.
 /// *Not yet*: `work/atrest/a-loose-spline-peg-in-a-round-bore-is-not-certified-apart.md`.
 #[test]
-fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
+fn a_spline_peg_in_its_bored_block_joins_where_its_net_stands_clear() {
     let circle = |r: f64| {
         bulge_loop(vec![
             (Point2::new(1.0 + r, 1.0), 1.0),
             (Point2::new(1.0 - r, 1.0), 1.0),
         ])
     };
-    for r in [0.4, 0.3] {
+    for r in [0.4, 0.39, 0.3] {
         let peg = sweep::loft_body::<f64>(
             &[vec![circle(r)], vec![circle(r)]],
             &stacked_at(&[-0.5, 1.0]),
@@ -876,10 +877,22 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
         .unwrap()
         .body
         .into_body();
-        if r < 0.4 {
-            builds_in_turn("loose", BooleanOp::Union, &clamp(), [bored(), peg.clone()]);
+        let two = assembled([bored(), peg.clone()]);
+        if r < 0.35 {
+            let shared = volume(&built("loose", op(BooleanOp::Intersect, &two, &clamp())));
+            let out = built("loose", op(BooleanOp::Union, &two, &clamp()));
+            assert_eq!(
+                (out.solids().count(), findings(&out).len()),
+                (1, 0),
+                "loose"
+            );
+            let (got, want) = (volume(&out), volume(&two) + volume(&clamp()) - shared);
+            assert!((got - want).abs() < 1e-5, "loose: {got} for {want}");
+            continue;
         }
-        let two = assembled([bored(), peg]);
+        if r < 0.4 {
+            builds_in_turn("loose", BooleanOp::Union, &clamp(), [bored(), peg]);
+        }
         let refused = op(BooleanOp::Union, &two, &clamp())
             .map(|_| ())
             .unwrap_err();

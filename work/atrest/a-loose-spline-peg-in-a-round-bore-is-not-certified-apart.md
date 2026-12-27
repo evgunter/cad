@@ -28,6 +28,11 @@ one operand read `CensusUndecidable` at rest, and an op that joins the two
 refuses `JoinedRestUnread`. The pin of the same radius with a cylinder's wall
 validates and joins.
 
+**2026-12-26, with a lofted half circle as one wall (PR 10996).** The wall's net
+is nearer its circle than the quarter walls' was, and the peg of 0.3 is parted
+from the bore by it: it validates and joins. One of 0.39 is not. The two
+readings above are as they were.
+
 ## An idea, not measured
 
 Cut the wall's net at the parameter lines a few times. A piece of a circle's
@@ -38,7 +43,7 @@ hole's boundary, which the in-plane reading already reads for a planar face.
 
 ## Done when
 
-The loose peg in its bore validates, and an op that joins the two builds: the
+The loose peg of 0.39 in its bore validates, and an op that joins the two builds: the
 second half of the row
 `crates/sweep/tests/an_op_never_joins_two_pieces_that_rest_on_each_other.rs`
-(`a_spline_peg_joined_to_its_bored_block_refuses_as_unread`) turns over.
+(`a_spline_peg_in_its_bored_block_joins_where_its_net_stands_clear`) turns over.

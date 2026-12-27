@@ -371,8 +371,10 @@ fn at_rest(
             let Ok(geom::Surface::Nurbs(net)) = body.face_surface(k) else {
                 return false;
             };
-            let p = net.eval(0.5, 0.5);
-            Vec3::new(p.x, p.y, 0.0).normalize().dot(toward) > 0.9
+            (0..=8).any(|k| {
+                let p = net.eval(f64::from(k) / 8.0, 0.5);
+                Vec3::new(p.x, p.y, 0.0).normalize().dot(toward) > 0.95
+            })
         })
         .expect("a wall faces the touch");
     let keys = topo::graft_disjoint_all_keyed(&mut body, slab).unwrap();

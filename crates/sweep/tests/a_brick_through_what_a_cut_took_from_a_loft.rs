@@ -215,9 +215,9 @@ impl Shape {
 const READ_AT: f64 = 1e-6;
 
 /// The most a union's volume may read off its integral (m³): just above
-/// `4.5e-6`, the most a row reads at [`READ_AT`]. That is the reading's own
+/// `5.8e-6`, the most a row reads at [`READ_AT`]. That is the reading's own
 /// error: the same body reads `2.8e-7` off at a tenth of the width.
-const OFF_BY: f64 = 5e-6;
+const OFF_BY: f64 = 6.5e-6;
 
 /// The poses a row runs: `all`, or the one called `one` where `ε` is so
 /// small that each takes minutes.
@@ -552,10 +552,12 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
 /// upright edge stands in the wall's rim, off the rim's own line by less
 /// than the band, and the wall's joint there is closed by the chart's stretch
 /// where the step lies (`topo`'s `decision::JointStep`): at the whole net's,
-/// a sixth more, it is open from 0.85 zeros. At 0.99 the pose refuses before
-/// any joint is read, by how far the rim's vertex stands off the curve that
-/// the brick's face cuts in the wall
+/// a sixth more, it is open from 0.85 zeros. At 0.99 the pose refuses. With the
+/// loft first that is before any joint is read, by how far the rim's vertex
+/// stands off the curve that the brick's face cuts in the wall
 /// (`work/sectarms/a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result.md`).
+/// With the brick first it is late, one of the two at the result's own check
+/// (`work/lathe/a-brick-at-the-bands-edge-off-a-cut-half-turn-wall-ends-in-an-invalid-result.md`).
 #[test]
 fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
     let tol = Tol::witness();
@@ -565,8 +567,8 @@ fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
         (0.9, None),
         (-0.9, None),
         (0.95, None),
-        (0.99, Some(["Join", BAND])),
-        (-0.99, Some(["Join", BAND])),
+        (0.99, Some(["Join", "ResultInvalid"])),
+        (-0.99, Some(["Join", "OneRecordUncertified"])),
     ] {
         let shape = Shape {
             round: true,

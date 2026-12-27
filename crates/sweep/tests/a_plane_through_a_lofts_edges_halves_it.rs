@@ -167,11 +167,15 @@ const Y: Vec3<f64> = Vec3::new(0.0, 1.0, 0.0);
 /// The turn of the plane that holds one edge of a turned loft.
 const TURN: f64 = 0.4;
 /// Vertices, edges and faces of half a four-walled loft, the plane through
-/// two of its edges: two spline walls, two caps and the cut. (A round loft of
-/// two half circles has four: the loft halves them.)
+/// two of its edges: two spline walls, two caps and the cut.
 const SMOOTH_HALF: [usize; 3] = [6, 9, 5];
 /// The same at degree 1, whose walls are two faces each.
 const STRAIGHT_HALF: [usize; 3] = [9, 14, 7];
+/// Half a round loft of two half circles, one wall each, the plane through its
+/// two edges: one wall, two caps and the cut.
+const ONE_WALL_HALF: [usize; 3] = [4, 6, 4];
+/// The same at degree 1, whose wall is two faces.
+const ONE_STRAIGHT_WALL_HALF: [usize; 3] = [6, 9, 5];
 /// One side of a plane that holds one edge of a five-walled loft: two walls
 /// and half of the one across from that edge.
 const ONE_EDGE_HALF: [usize; 3] = [8, 12, 6];
@@ -182,10 +186,16 @@ const ONE_EDGE_HALF: [usize; 3] = [8, 12, 6];
 fn a_round_loft_is_halved_through_its_axis() {
     let x = Vec3::new(1.0, 0.0, 0.0);
     let smooth = round(2, 0.0, 2);
-    halved("round, y = 0", &smooth, Y, PI * SMOOTH, SMOOTH_HALF);
+    halved("round, y = 0", &smooth, Y, PI * SMOOTH, ONE_WALL_HALF);
     halved("round, x = 0", &smooth, x, PI * SMOOTH, SMOOTH_HALF);
     let straight = round(2, 0.0, 1);
-    halved("frusta, y = 0", &straight, Y, PI * STRAIGHT, STRAIGHT_HALF);
+    halved(
+        "frusta, y = 0",
+        &straight,
+        Y,
+        PI * STRAIGHT,
+        ONE_STRAIGHT_WALL_HALF,
+    );
 }
 
 /// **One edge in the plane, and a wall crossed at its middle across from
@@ -212,14 +222,14 @@ fn a_square_loft_is_halved_through_its_corners() {
 /// The round loft and the box beside its seam edges' plane.
 #[test]
 fn the_booleans_halve_a_round_loft_through_its_axis() {
-    booled("round", &round(2, 0.0, 2), 0.0, PI * SMOOTH, SMOOTH_HALF);
+    booled("round", &round(2, 0.0, 2), 0.0, PI * SMOOTH, ONE_WALL_HALF);
 }
 
 /// The same at degree 1.
 #[test]
 fn the_booleans_halve_two_round_frusta_through_their_axis() {
     let body = round(2, 0.0, 1);
-    booled("frusta", &body, 0.0, PI * STRAIGHT, STRAIGHT_HALF);
+    booled("frusta", &body, 0.0, PI * STRAIGHT, ONE_STRAIGHT_WALL_HALF);
 }
 
 /// The loft with one edge in the plane, turned off the axes.
