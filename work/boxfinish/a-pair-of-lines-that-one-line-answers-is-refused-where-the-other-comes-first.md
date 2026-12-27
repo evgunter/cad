@@ -2,12 +2,14 @@
 id: a-pair-of-lines-that-one-line-answers-is-refused-where-the-other-comes-first
 kind: issue
 title: Whether two lines are answered or refused hangs on which edge comes first, where one line reads the pair and the other leaves it open
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
 branch: boxfinish/an-on-carrier-gap-over-a-box
 refs: [two-lines-tilted-over-an-overlap-of-about-the-escalation-meet-over-a-box-where-a-member-runs]
+closed: 2026-12-27
+pr: 11827
 ---
 
 An answer about two edges must not depend on which comes first. After PR 11827
@@ -42,3 +44,11 @@ lines' closest pair, a point on each, each edge asked with its own.
 
 What is left after it is a meeting's ring, for every kind of pair:
 `a-meetings-ring-is-centred-on-the-first-edges-end-so-an-open-end-is-answered-for-in-one-order`.
+
+## Closed (2026-12-27)
+
+Each line is asked, in one place (`either` in `pose.rs`), and how the two lie is
+one question with its answer alone on the record (`EdgePairPose::LinesLie`). The
+crossing carries a point on each line. The rows are
+`no_run_over_a_box_rows::either_order_gives_one_pose_and_one_record` and
+`two_lines_that_pass_at_an_end_meet_there_in_either_order`.

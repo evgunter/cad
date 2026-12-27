@@ -8,6 +8,7 @@ priority: P1
 cost: M
 refs: [a-meeting-over-a-box-decides-no-run-where-a-member-shares-one]
 closed: 2026-12-26
+pr: 11827
 ---
 
 Found by the review of PR 11235, whose two readers of the overlap leave it

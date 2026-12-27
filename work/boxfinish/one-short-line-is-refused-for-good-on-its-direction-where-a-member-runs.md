@@ -2,10 +2,12 @@
 id: one-short-line-is-refused-for-good-on-its-direction-where-a-member-runs
 kind: issue
 title: Two short spans read as one line are refused for good on their direction, where a member of the box runs
-status: open
+status: closed
 opened: 2026-12-27
 priority: P3
 cost: E
+closed: 2026-12-27
+pr: 11827
 ---
 
 `line_line` (`crates/geom-brep/src/curve_pair/pose.rs`) reads two lines that
@@ -27,3 +29,13 @@ No wrong answer comes of it: it refuses. An edge of 10 ε or less is refused its
 description, so what can meet it is an edge between that and about 20 ε.
 
 **To do.** Read both directions by one margin, the longer of the two lengths.
+
+## Closed (2026-12-27)
+
+"So on main too" was read and not run, and it was wrong in one order: PR 11827
+had made a new road into that arm. The direction is now one reading for the pair,
+by a run and by one line alike: how far each span runs along the other, the two
+together (`Laid::runs`). The review's pair (13 zeros along a longer span, over a
+symbol) is a row,
+`no_run_over_a_box_rows::a_short_run_over_a_box_is_not_refused_on_its_direction`,
+and the row above leaves no pair out for its direction.

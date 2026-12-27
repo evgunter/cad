@@ -8,6 +8,7 @@ priority: P1
 cost: C
 branch: boxfinish/a-bound-is-read-at-its-number
 closed: 2026-12-27
+pr: 11827
 ---
 
 
