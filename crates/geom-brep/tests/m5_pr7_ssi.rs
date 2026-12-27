@@ -5166,6 +5166,10 @@ fn rounds_at_the_wall(
 /// and the refusal names none. A branch never grows
 /// past the wall, and the refusal is the resource limit, not a verdict on
 /// the carrier.
+///
+/// This ε is near that rounding too, so some settles hold their residual
+/// within it and never reach the target on their place. Each of them spends
+/// its count.
 #[test]
 fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let d = 1.0;

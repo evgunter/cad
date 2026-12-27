@@ -532,6 +532,23 @@ fn a_sound_arc_is_never_called_inconsistent() {
     assert!(read > 1_000, "{read} read, {unresolved} unresolved");
 }
 
+/// **A slender arc far out is its chord's neighbour at two corners and crosses it
+/// nowhere else**. A point of the scene rounds by some 1e-14 m here, which over the
+/// shorter semi-axis is 330 zeros along the arc at the finest band, so an angle read
+/// back from one names a crossing that is not there.
+#[test]
+fn a_slender_arc_far_out_crosses_its_chord_at_its_corners_alone() {
+    let ellipse = Ellipse2 {
+        centre: Point2::new(-37.54336805477557, 14.054130446521205),
+        principal: UnitVec2::of_angle((-0.8704058996535494_f64).atan2(-0.4923348147838982)),
+        semi_u: 1.0,
+        semi_v: 1.3886147763244883e-5,
+        sweep: 2.1847910170093825,
+    };
+    let got = validate(vec![chorded(ellipse, 2.051645407901536, ellipse.sweep)]);
+    assert!(got.is_ok(), "{got:?}");
+}
+
 /// **From a slender ellipse's slow end to its fast one a vertex's
 /// rounding grows by the aspect**, so a sound quarter far out can miss
 /// its landing by many ε though its coordinates round far within it. It
@@ -594,22 +611,16 @@ fn a_vertex_off_every_ellipse_of_a_box_is_inconsistent() {
     });
 }
 
-/// The magnitude a difference is resolved at counts the semi-axes, which
-/// no coordinate need show: beside a vast flat ellipse's middle every
-/// coordinate is small.
+/// A vast ellipse is refused for its longer semi-axis, though no coordinate
+/// need show it: beside a flat one's middle every coordinate is small, and a
+/// vertex a metre off it is not said to contradict it.
 #[test]
-fn a_vast_ellipse_is_unresolved_however_near_its_coordinates() {
+fn a_vast_ellipse_is_refused_for_its_length_however_near_its_coordinates() {
     let vast = along_x(0.0, (1e15, 1.0), TAU);
     let vertex = Point2::new(0.0, 2.0);
     let got = validate(vec![RawLoop::new([(vertex, Segment::Ellipse(vast))])]).map(|_| ());
     assert!(
-        matches!(
-            got,
-            Err(ProfileError::EllipseBelowSceneResolution {
-                check: EllipseCheck::OnCarrier,
-                ..
-            })
-        ),
+        matches!(got, Err(ProfileError::ArcPastRoundingReach { .. })),
         "{got:?}"
     );
 }
