@@ -27,7 +27,7 @@ use crate::fixture;
 
 use editor_core::test_support::cap_role;
 use editor_core::{
-    Applied, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopEntry, LoopProgram,
+    Applied, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, LoopEntry, LoopProgram,
     Maintenance, MeridianEnd, Node, NodeErrorKind, PathSweepRefusal, PersistError, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RegionRef, RoleSeg,
     StableName, StepId, apply, load, save,
@@ -171,9 +171,13 @@ fn volume(doc: &ProfileDoc, node: RecipeNodeId) -> f64 {
 
 /// The least x of the face `name` denotes: which letter it is on.
 fn left_edge(doc: &ProfileDoc, node: RecipeNodeId, name: &StableName) -> f64 {
-    let ev = fixture::run(doc, &EvalOptions::default());
-    let body = corpus::body_of(&ev, node);
-    fixture::face_vertices(&body, fixture::face_of(table(&ev, node), "cap", name))
+    left_edge_in(&fixture::run(doc, &EvalOptions::default()), node, name)
+}
+
+/// [`left_edge`], of a document evaluated already.
+fn left_edge_in(ev: &Evaluation<f64>, node: RecipeNodeId, name: &StableName) -> f64 {
+    let body = corpus::body_of(ev, node);
+    fixture::face_vertices(&body, fixture::face_of(table(ev, node), "cap", name))
         .into_iter()
         .map(|v| fixture::point(&body, v).x)
         .fold(f64::INFINITY, f64::min)
@@ -409,17 +413,15 @@ fn a_document_whose_cap_names_no_region_refuses_typed() {
 /// The faces of `role` in `node`'s table, each with the least x of its
 /// corners.
 fn capped(
-    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
     node: RecipeNodeId,
     role: impl Fn(&RoleSeg) -> bool,
 ) -> Vec<(StableName, f64)> {
-    names(doc, node)
-        .into_iter()
+    table(ev, node)
+        .iter()
+        .map(|(n, _)| n)
         .filter(|n| n.kind == EntityKind::Face && matches!(&n.path[..], [seg] if role(seg)))
-        .map(|n| {
-            let at = left_edge(doc, node, &n);
-            (n, at)
-        })
+        .map(|n| (n.clone(), left_edge_in(ev, node, n)))
         .collect()
 }
 
@@ -454,6 +456,8 @@ fn a_revolved_word_names_each_letters_caps() {
     let (doc, revolve) = turned(doc, profile, 0.5);
     let ids = ids(&doc, profile);
     let ev = fixture::run(&doc, &EvalOptions::default());
+    let bad = corpus::failures(&ev);
+    assert!(bad.is_empty(), "the document evaluates: {bad:?}");
     assert_eq!(corpus::body_of(&ev, revolve).solids().count(), 3);
     for end in [MeridianEnd::Start, MeridianEnd::End] {
         // The start caps stand in the sketch, the end caps a turn on.
@@ -468,7 +472,7 @@ fn a_revolved_word_names_each_letters_caps() {
                 member: Vec::new(),
             };
             let of = capped(
-                &doc,
+                &ev,
                 revolve,
                 |seg| matches!(seg, RoleSeg::RevolveCap(e, r) if *e == end && *r == want),
             );
@@ -478,7 +482,7 @@ fn a_revolved_word_names_each_letters_caps() {
             assert!((at - x * nearer).abs() < 1e-12, "loop {l}, {end:?}: {at}");
         }
     }
-    let all = capped(&doc, revolve, |seg| matches!(seg, RoleSeg::RevolveCap(..)));
+    let all = capped(&ev, revolve, |seg| matches!(seg, RoleSeg::RevolveCap(..)));
     assert_eq!(all.len(), 6);
 }
 
