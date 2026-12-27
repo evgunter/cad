@@ -266,10 +266,8 @@ on which way the loop is walked
   apart, one stands to one side of the other, their carriers miss) turns
   as two walls draw level, with nothing meeting. The readings that may
   show a pair clear are asked first, and where they show nothing the pair is
-  read in full. Those that the full reading does not ask, the gap between two
-  projections and one segment's clearance of the other's whole carrier, are
-  each charged for their rounding. Whether two carriers miss is not: the full
-  reading asks the same margin and decides by it alike. A box that answers clear
+  read in full. None is charged for its rounding, which the bound on an arc's
+  radius (below) and the session box keep inside the band. A box that answers clear
   does so for every member, of two lines or circular arcs
   (`validate::judge_pair`). An undecided reading
   that an arc's pair answers past stays beside the answer.
