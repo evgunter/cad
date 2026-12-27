@@ -48,6 +48,15 @@ about 408,000 of 18 other families, at 1e-9, 1e-6 and 1.37e-12, over `Interval`
 and `Sym<Interval>`. No box decided against a member. That compares runs, and
 neither the number of the meetings nor their kind.
 
+**The records differ there too**, though no meeting does. Where the box passes
+an open distance off its log, a member decides it and records
+`MeetRead::Same` Positive, which the box has nowhere. In the hunt of PR 11827's
+review, at `Sym<Interval>`: two drawn pairs, each two edges near one line whose
+one end is about 9.8 ε from the other's start and moves by about 0.3 ε, 20 readings
+of the 88,103 of closed boxes of no run. Main has the same two pairs at 10, in
+the one order that it answers. A reader that logs `meet` at a node refuses such
+a leaf and never splits it (`RefusalReason::Parted`).
+
 ## Done when
 
 Each of the three has a row that goes red without its argument, or refuses

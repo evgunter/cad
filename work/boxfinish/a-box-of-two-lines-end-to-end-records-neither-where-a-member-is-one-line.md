@@ -26,8 +26,14 @@ Zero and `Sense` Positive. With y to 0.9 ε all agree.
 **How often.** The hunt of PR 11827's review
 (`probe/briefs/11827/rv_hunt.rs.txt` on `boxfinish/an-on-carrier-gap-over-a-box`),
 two seeds, six settings of ε and K, closed boxes of no run against nine members
-each: 354 of 47,781 readings at `Interval` and 272 of 80,613 at `Sym<Interval>`,
-all of this kind. Main before that PR had 1,384 and 2,113, of six kinds.
+each, with main of 2026-12-27 merged: 596 of 58,410 readings at `Interval` and
+286 of 88,103 at `Sym<Interval>`, all of this kind. Main had 3,275 of 57,799
+and 2,236 of 87,225, of six kinds.
+
+Six more at `Sym<Interval>`, all of one drawn pair, go the other way: the box
+records one line and three members at `f64` record Negative. Main has the same
+six, as meetings that differ. The pair has an edge of about 6e-9 m at 20 m from
+the origin, so it may be the members' own rounding; that was not looked into.
 
 The box that answers `Ends` is true of every member as a claim (nothing but the
 ends can be a meeting), so refusing it where the question is open would give up
