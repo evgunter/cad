@@ -34136,8 +34136,8 @@ mod decided_meeting_rows {
     /// **Over a box of gaps from 8ε to 20ε two flat faces are left unparted, with an
     /// escalation that a smaller box may answer.** A drive reads a node's first one
     /// to split its box, so the refusal behind an unparted pair does not stand as
-    /// final there. Red where the gap is read less the boxes' pads, 24ε a pair,
-    /// which says "not apart" of every member.
+    /// final there. Red where the pair leaves none, or one that no smaller box
+    /// decides.
     #[test]
     fn joined_faces_over_a_box_across_the_bound_say_a_smaller_box_may_part_them() {
         use geom_core::{Interval, Vec3, test_support::RawEnds as _};
@@ -34150,7 +34150,7 @@ mod decided_meeting_rows {
         let by = geom_core::RigidMotion::translation(Vec3::new(away, still, still)).unwrap();
         let other = crate::transform_rigid(&brick((1.0, 2.0), (0.3, 1.3)), &by).unwrap();
         crate::graft_disjoint_all_keyed(&mut body, &other).unwrap();
-        // The second stands along the wall too, so that the gap alone is undecided.
+        // The second stands along the wall too, so that their anchors are not in band.
         // The two walls that face each other, by where their corners stand.
         let square_on = |lo: f64, hi: f64| {
             let of = |&f: &FaceKey| {
