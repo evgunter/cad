@@ -179,12 +179,17 @@ pairs of the draws are read whole within 1 ms at 1e-6 and 5 ms at 1.37e-12, and 
 of 250,000 took 33 ms.
 
 **The census shares the reading of a corner** (`apart_past_ends`), which asks since here
-that two legs have run past what their starts are off by. Where a plane is given it then
-falls to its walk. Where none is, the walk has no side to read, and the pair is not shown
-apart: of 14,693 drawn corners at 1e-6 with no plane, 60 went so, and of the 58 of those
-that a review judged 26 do cross, and 32 part for good. In `topo` only
-`edges_apart` can give no plane, for two edges on a curved face. **On bodies none moved**:
-@@CENSUS@@
+that two legs have run past what their starts are off by. Where a plane is given it falls
+to its walk. Where none is, the walk has no side to read, and the pair is not shown apart:
+of 14,693 drawn corners at 1e-6 with no plane, 60 went so. A review judged 58 like them: 26
+do cross, and 32 part for good. In `topo` only `edges_apart` can give no plane, for two edges
+on a curved face, and no body of the suites or the tour gives such a pair with a shared end.
+
+Over a box the carriers say how far their ends are off only to the box's width, so a wide box
+lost corners too: 37 readings, all in one drawn row of `topo`'s slow set. Those are read
+again. An edge's certificate puts its end within the zero of the vertex at every member, so
+the census takes two zeros there at the most (`OwnEnds`, `beside.rs`). The plane's reader has
+no such certificate, and still reads the box's width.
 
 ## Closed (2026-12-27)
 
