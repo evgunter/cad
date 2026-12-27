@@ -356,7 +356,7 @@ fn an_end_is_offered_at_its_own_parameter_and_its_foot() {
                 (a, b, e.at.ta, e.at.tb)
             };
             let (t, point) = own.end(e.end);
-            assert!(at == t && (e.at.point - point).norm() == 0.0, "{e:?}");
+            assert!(at == t && e.at.point.equals_exactly(point), "{e:?}");
             let off = point - other.carrier().eval(foot);
             let along = off.dot(other.carrier().deriv(foot));
             assert!(along.abs() < 1e-12, "no foot: {e:?}");
