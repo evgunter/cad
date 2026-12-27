@@ -164,6 +164,8 @@ geom_core::decisions! {
         PlanePole,
         /// The partner's residual at a critical point.
         CriticalValue,
+        /// A chain's end at a side of the wall stands apart from any node.
+        NodeApart,
         /// The components beside a decided node or touch were all read.
         ///
         /// **The pinch a crossing section refuses as where its whole
