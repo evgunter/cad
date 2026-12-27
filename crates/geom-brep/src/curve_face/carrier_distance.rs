@@ -1532,6 +1532,12 @@ pub enum DepartureRefusal<E> {
 /// What an undecided side asks is the caller's: the side of a face, or of
 /// a wall standing for one of its bounds.
 ///
+/// **The record holds the side, under `name`, and not how it was read.** The
+/// crossing reading goes over the whole span, and past the stretch a member
+/// places a crossing where a box holds it in a window. The side rests on
+/// neither: the stretch stops short of both, and no meeting lies in it at any
+/// member. A side that rests on anything undecided leaves its whole reading.
+///
 /// # Errors
 ///
 /// [`DepartureRefusal`].
@@ -1542,10 +1548,36 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
-    use super::cross::Past;
     if reach(surface).is_none() {
         return Err(DepartureRefusal::Unread);
     }
+    let (read, undecided) = k_stats::step(
+        "the side is one of the stretch up to the next meeting, and nothing past it is asked",
+        || k_stats::rests_undecided(|| side_left(name, span, from, surface, band)),
+        |(read, undecided)| read.is_ok() && !undecided,
+    );
+    if let (Ok(leaves), false) = (&read, undecided) {
+        k_stats::answered(
+            name,
+            match leaves {
+                Leaves::Above => Sign::Positive,
+                Leaves::Below => Sign::Negative,
+                Leaves::On => Sign::Zero,
+            },
+        );
+    }
+    read
+}
+
+/// [`departure`]'s reading.
+fn side_left<N: geom_core::Names, T: crate::ScalarLanes>(
+    name: N,
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+    use super::cross::Past;
     match super::cross::unrested(span, surface, band) {
         Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => Ok(Leaves::On),
         Ok(crossings) => {

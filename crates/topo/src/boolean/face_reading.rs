@@ -79,7 +79,10 @@ geom_core::decisions! {
         /// The ball's radius is within the carrier's reach.
         BallInReach,
         /// The face may hold a stretch of an edge that nothing placed on
-        /// its surface or off it, asked of all of them together.
+        /// its surface or off it, asked of all of them together. Of an edge
+        /// against a curved face, whether the face may hold any crossing
+        /// strictly inside the edge, read off a stretch or placed
+        /// (`super::reduce`, `wall_crossing`).
         WindowHeld,
     }
 }
