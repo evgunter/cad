@@ -142,7 +142,7 @@ impl Draw {
             let length = v.iter().map(|x| x * x).sum::<f64>().sqrt();
             v.map(|x| x / length)
         };
-        let sine = least.powf(self.cs.0.abs());
+        let sine = libm::pow(least, self.cs.0.abs());
         let off = along(cross(self.a, self.b));
         let b = along(core::array::from_fn(|i| {
             self.a[i] * self.cs.1.signum() + off[i] * sine
