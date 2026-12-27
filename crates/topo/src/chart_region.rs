@@ -1648,6 +1648,7 @@ fn overlap_of_uv<T: Decide + Bounds>(
 /// copy's: `inf` its least over the pair's window ([`certified_arms`]),
 /// which meters the reading, and `sup` its greatest, which decides the
 /// period ([`whole_wall`]).
+// bounds: chart-region — M9-2 PR-1, carries the bound to the chart-region overlap predicate
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, two-faces-that-each-wrap-a-whole-period-share-their-seam-edges-and-refuse-as-touching: a face read as a band: spliced where it is decided a band or not, superseded where the turn rule leaves it undecided and the general walk reads the pair"
