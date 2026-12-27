@@ -519,7 +519,7 @@ fn a_wedge_with_a_thin_rim_is_read_as_its_spheres() {
 ///
 /// Mutants: the distance asked before containment read as zero; that distance
 /// read by the bound from below, which calls a point twenty bands inside a
-/// hundred to one spheroid on it at a coarse ε.
+/// hundred to one spheroid on it, and which this row holds at ε = 1e-6 alone.
 #[test]
 fn a_point_off_a_spheroid_is_not_on_its_face() {
     let band = geom_core::Band::linear(tol()).unwrap();

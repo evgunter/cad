@@ -6177,6 +6177,36 @@ const AT_INFINITY: geom_core::Predicate = SolidPointRead::AtInfinityEnclosure.er
 /// face holds the point, and the pre-pass answers. Main's first-refusal
 /// loop refused the point at the bottom's escalation.
 #[cfg(test)]
+mod spheroid_elevation_rows {
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **How far a point is off a spheroid is no less than its distance**, on
+    /// a flat one a hundred to one, to half its least radius of curvature
+    /// either way: so no point is read on it from farther than the band.
+    ///
+    /// Mutant: the distance from below, which at a coarse ε reads a point
+    /// twenty bands off as on it.
+    #[test]
+    fn a_spheroids_elevation_is_no_less_than_the_distance() {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let radii = geom::SpheroidRadii::fixture(1.0, 0.01, Tol::witness());
+        let (flat, surface) = (
+            super::Ball::Spheroid { frame, radii },
+            geom::Surface::Spheroid { frame, radii },
+        );
+        for v in [-1.5, -0.7, 0.0, 0.4, 1.2] {
+            let (p, n) = (surface.eval(2.0, v), surface.normal(2.0, v));
+            for off in [1e-5, 2e-5, 5e-5] {
+                for side in [1.0, -1.0] {
+                    let read = flat.elevation(p + n * (side * off));
+                    assert!(read >= off * (1.0 - 1e-6), "{v}, {off}, {side}: {read}");
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::expect_used)]
 mod boundary_pre_pass_climbs {
     use geom_core::ladder::{Answering, Climb, Rung, climb};
