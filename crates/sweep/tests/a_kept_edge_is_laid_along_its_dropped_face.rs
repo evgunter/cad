@@ -14,8 +14,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::a_join_builds_one_body_in_every_order::{prism, tol};
+use geom_core::Point3;
 use topo::test_support as fixtures;
-use topo::{AtRestBody, BooleanOp, BooleanResult};
+use topo::{AtRestBody, Body, BooleanBody, BooleanOp, BooleanResult, Cell, FaceKey, VertexKey};
 
 /// Prisms along `x`, each a triangle from the line `y = 2, z = 1`, over a range
 /// of `x`.
@@ -30,14 +31,73 @@ const FLUSH_BACK: [(f64, f64); 2] = [(1.25, 1.0), (1.5, 0.5)];
 /// Through the slab's top on `FLUSH`'s side.
 const CROSS_AHEAD: [(f64, f64); 2] = [(2.75, 0.5), (2.75, 1.25)];
 
-/// The solid that `op` builds, or nothing.
+/// What `op` builds, or nothing.
 #[track_caller]
-fn built(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
+fn done(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Option<BooleanBody<f64>> {
     match topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol()) {
-        Ok(BooleanResult::Body(built)) => Some(built.body),
+        Ok(BooleanResult::Body(built)) => {
+            stretches_run_as_they_say(&built);
+            Some(built)
+        }
         Ok(BooleanResult::Empty) => None,
         other => panic!("{op:?}: {other:?}"),
     }
+}
+
+/// The solid that `op` builds, or nothing.
+#[track_caller]
+fn built(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
+    done(op, a, b).map(|built| built.body)
+}
+
+fn point(body: &Body<f64>, v: VertexKey) -> Point3<f64> {
+    *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
+}
+
+/// Each stretch along which a region that the operation lost bordered what it
+/// kept runs to those of its ends that it says it runs to, and to no other, and
+/// lies between them.
+#[track_caller]
+fn stretches_run_as_they_say(built: &BooleanBody<f64>) {
+    let settler = built.naming.settler(&built.body);
+    let near = 2.0 * tol().eps();
+    for row in &built.naming.discards {
+        let lost = built.lost.of(row);
+        for s in row.bordered.iter().chain(&row.bordered_through) {
+            // An end that a later stage of the operation took is on no vertex.
+            let ends = [s.ends.0, s.ends.1].map(|v| match settler.settle(v) {
+                Ok(Cell::Vertex(v)) => Some(point(&built.body, v)),
+                _ => None,
+            });
+            let [Some(p), Some(q)] = ends else { continue };
+            let (u, w) = lost.body().edge_vertices(s.edge).unwrap();
+            let [u, w] = [u, w].map(|v| point(lost.body(), v));
+            let at = |p: Point3<f64>| (u - p).norm() < near || (w - p).norm() < near;
+            assert_eq!((at(p), at(q)), s.reaches, "{u:?} {w:?} between {p:?} {q:?}");
+            let length = (q - p).norm();
+            for x in [u, w] {
+                let off = (x - p).norm() + (q - x).norm() - length;
+                assert!(off < near, "{x:?} between {p:?} and {q:?}");
+            }
+        }
+    }
+}
+
+/// Which faces of the operands each face of the result holds, sorted; the
+/// operands the other way round where `swapped`.
+fn held(built: &BooleanBody<f64>, swapped: bool) -> Vec<Vec<(usize, FaceKey)>> {
+    let of = |f| {
+        let faces = built.holdings.of(f).and_then(|held| held.faces());
+        let faces = faces.expect("the face's holding is read").iter();
+        let mut faces: Vec<_> = faces
+            .map(|&(operand, face)| (if swapped { 1 - operand } else { operand }, face))
+            .collect();
+        faces.sort();
+        faces
+    };
+    let mut faces: Vec<_> = built.body.faces().map(|(f, _)| of(f)).collect();
+    faces.sort();
+    faces
 }
 
 fn volume(body: &AtRestBody<f64>) -> f64 {
@@ -68,13 +128,15 @@ fn makes(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>, owed: f64) {
     assert!((got - owed).abs() < 1e-9, "{op:?}: {got}, owed {owed}");
 }
 
-/// `a`'s part inside `b` is `inside` in both orders, and its part outside is
-/// the rest of it.
+/// `a`'s part inside `b` is `inside` in both orders, its faces holding the same
+/// faces of the two, and its part outside is the rest of it.
 #[track_caller]
 fn parts(a: &AtRestBody<f64>, b: &AtRestBody<f64>, inside: f64) {
     makes(BooleanOp::Intersect, a, b, inside);
     makes(BooleanOp::Intersect, b, a, inside);
     makes(BooleanOp::Subtract, a, b, volume(a) - inside);
+    let [one, other] = [(a, b), (b, a)].map(|(x, y)| done(BooleanOp::Intersect, x, y).unwrap());
+    assert_eq!(held(&one, false), held(&other, true));
 }
 
 /// **An edge that ends inside an edge of the division breaks it there**, on the
@@ -250,4 +312,150 @@ fn an_edge_that_ends_inside_a_divisions_edge_breaks_it_there_at_interval() {
         .volume_bracket();
     assert!(volume.lo() <= 0.1875 && 0.1875 <= volume.hi(), "{volume:?}");
     assert!(volume.hi() - volume.lo() < 1e-9, "{volume:?}");
+}
+
+/// The boxes `[x, y, z]` as the solids of one body.
+fn solids(boxes: &[[(f64, f64); 3]]) -> AtRestBody<f64> {
+    let pose = fixtures::meeting::Pose::rest();
+    fixtures::meeting::posed_boxes("the solids", boxes, &pose, tol())
+}
+
+/// A slab that the solids below stand on.
+fn floor() -> AtRestBody<f64> {
+    solids(&[[(-2.0, 2.0), (-2.0, 2.0), (-0.5, 0.0)]])
+}
+
+/// How high they stand.
+const UP: (f64, f64) = (0.0, 0.5);
+
+/// **Two blocks side by side on a slab, their ends even at one corner, or within
+/// the band's zero of it**, are what they were once the slab is cut away. They are
+/// one body of two solids, so the corner is two vertices with a point each, and
+/// one place on the slab. Whichever end is even, along either axis, and whichever
+/// block is written first.
+///
+/// Red where vertices are at one place by their point's record alone, or by equal
+/// numbers.
+#[test]
+fn two_blocks_even_at_one_end_less_the_slab_that_they_stand_on() {
+    let slab = floor();
+    for off in [0.0, 0.3 * tol().eps()] {
+        for [long, short] in [[(0.0, 1.0), (off, 0.5)], [(0.0, 1.0), (0.5, 1.0 + off)]] {
+            for blocks in [
+                [[long, (0.0, 0.6), UP], [short, (-0.6, 0.0), UP]],
+                [[(0.0, 0.6), short, UP], [(-0.6, 0.0), long, UP]],
+            ] {
+                for blocks in [blocks, [blocks[1], blocks[0]]] {
+                    makes(BooleanOp::Subtract, &solids(&blocks), &slab, 0.45);
+                }
+            }
+        }
+    }
+}
+
+/// **Three blocks with a corner each in a row** stand at one place where each two
+/// of the corners are within the band's zero of one another. Where the two end ones
+/// are in band of each other there is no telling, and the operation refuses, in
+/// whichever order the blocks are written.
+#[test]
+fn three_corners_in_a_row_are_one_place_or_refuse() {
+    let slab = floor();
+    let row = |step: f64| {
+        let step = step * tol().eps();
+        [
+            [(0.0, 1.0), (0.0, 0.6), UP],
+            [(0.5, 1.0 + step), (-0.6, 0.0), UP],
+            [(1.0 + 2.0 * step, 1.5), (-0.6, 0.0), UP],
+        ]
+    };
+    for order in [[0, 1, 2], [1, 2, 0], [2, 1, 0]] {
+        let near = order.map(|i| row(0.45)[i]);
+        makes(BooleanOp::Subtract, &solids(&near), &slab, 0.6);
+        let far = solids(&order.map(|i| row(0.8)[i]));
+        let sweep = topo::SweepStrategy::Realized;
+        let refused = topo::boolean_op_with(BooleanOp::Subtract, &far, &slab, sweep, tol());
+        assert!(
+            matches!(refused, Err(topo::BooleanError::Escalated(_))),
+            "{order:?}: {refused:?}"
+        );
+    }
+}
+
+/// **A broken edge's own copy is found by the edges that were not broken.** Three
+/// wedges on a line of a plate's top, met with a prism that has the line in its
+/// own: the section face passes an end of a broken edge more than once, so the kept
+/// side is read off the edge's place in the loop.
+///
+/// Red where the loop is read with the broken vertices in it.
+#[test]
+fn a_broken_edge_is_paired_by_its_place_in_the_loop() {
+    let upright = |outline: &[(f64, f64)], (from, to)| {
+        let body = fixtures::prism_z::<f64>(outline, from, to, tol()).body;
+        sweep::test_support::finished("a prism", body, tol())
+    };
+    let lump = united([
+        prism(&[(0.0, 0.0), (0.0, -0.4), (0.2, -0.34)], (0.0, 0.75)),
+        prism(&[(0.0, 0.0), (-0.4, 0.72), (-0.64, 0.56)], (0.25, 2.0)),
+        prism(&[(0.0, 0.0), (-0.48, 0.42), (-0.6, 0.0)], (1.25, 1.5)),
+        upright(&[(0.0, -2.0), (3.0, 2.0), (0.0, 2.0)], (-0.5, 0.0)),
+    ]);
+    let tool = upright(&[(0.25, -0.5), (1.75, -0.5), (0.25, 0.5)], (-0.25, 0.25));
+    let inside = volume(&built(BooleanOp::Intersect, &tool, &lump).unwrap());
+    parts(&lump, &tool, inside);
+}
+
+/// **Two blocks on a slab at `Interval`, the end of one moving**: at one place with
+/// the other's at every member, clear of it at every member, or open where some
+/// members are at it and some in band.
+#[test]
+fn a_block_whose_end_moves_past_the_others_is_told_apart_at_interval() {
+    use geom_core::{Interval, Real as _};
+    let eps = tol().eps();
+    let blocks = |end: Interval| {
+        let mut body = Body::<Interval>::new();
+        for (x, y) in [
+            (
+                [Interval::from_f64(0.0), Interval::from_f64(1.0)],
+                (0.0, 0.6),
+            ),
+            ([Interval::from_f64(0.5), end], (-0.6, 0.0)),
+        ] {
+            let place = |u: f64, v, w| {
+                let [v, w] = [v, w].map(Interval::from_f64);
+                Point3::new(x[usize::from(u > 0.5)], v, w)
+            };
+            let outline = [(0.0, y.0), (1.0, y.0), (1.0, y.1), (0.0, y.1)];
+            let certified = fixtures::FaceGeometry::Certified;
+            fixtures::prism_ops(&mut body, &outline, UP, place, certified, tol());
+        }
+        fixtures::describe_as_intersections(&mut body, tol());
+        sweep::test_support::finished("the blocks", body, tol())
+    };
+    let slab = fixtures::prism_z::<Interval>(
+        &[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)],
+        -0.5,
+        0.0,
+        tol(),
+    )
+    .body;
+    let slab = sweep::test_support::finished("the slab", slab, tol());
+    let less = |lo: f64, hi: f64| {
+        let end = Interval::from_bounds(1.0 + lo * eps, 1.0 + hi * eps);
+        topo::subtract(&blocks(end), &slab, tol())
+    };
+    for (lo, hi) in [(-0.2, 0.2), (20.0, 20.4)] {
+        let kept = less(lo, hi);
+        assert!(
+            matches!(kept, Ok(BooleanResult::Body(_))),
+            "{lo} {hi}: {kept:?}"
+        );
+    }
+    let open = less(0.8, 1.2);
+    let Err(topo::BooleanError::Escalated(asked)) = &open else {
+        panic!("{open:?}");
+    };
+    assert!(
+        !asked.reading().terminal_sliver,
+        "a split may decide it: {asked:?}"
+    );
 }

@@ -1371,7 +1371,7 @@ mod tests {
     use super::{Answers, Obstacles};
     use crate::names::NamingError;
     use geom_core::{Band, Tol};
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use topo::test_support::{brick, finished, prism_z};
     use topo::{EdgeKey, FaceKey};
 
@@ -1456,6 +1456,94 @@ mod tests {
         assert_eq!(walls_of(3, Ok(false), open()).unwrap(), apart);
         assert_eq!(walls_of(2, Ok(true), open()).unwrap(), apart);
         assert_eq!(walls_of(2, Err(in_band()), Ok(true)).unwrap(), apart);
+    }
+
+    /// **Two regions that border far parts of one kept edge are two obstacles.** A
+    /// wedge stands under a block's top and another through it, on one line of the
+    /// top from end to end of the block, the first over its middle half. The block's
+    /// top loses a piece at either end of that one, and both border the edge that the
+    /// other drew. Were they one obstacle, it would part the two ends of the wedge.
+    #[test]
+    fn two_regions_on_far_parts_of_one_kept_edge_are_two_obstacles() {
+        let tol = Tol::witness();
+        let wedge = |profile: &[(f64, f64)], (from, to)| {
+            finished("a wedge", prism_z::<f64>(profile, from, to, tol).body, tol)
+        };
+        let through = wedge(&[(2.0, 1.0), (1.5, 1.5), (1.5, 0.5)], (0.0, 1.0));
+        let under = wedge(&[(2.0, 1.0), (2.5, 0.5), (2.5, 1.0)], (0.25, 0.75));
+        let block = brick::<f64>((1.0, 2.5), (0.0, 1.0), (0.0, 1.0), tol);
+        let block = finished("a block", block, tol);
+        let built = |built| match built {
+            Ok(topo::BooleanResult::Body(built)) => built,
+            other => panic!("{other:?}"),
+        };
+        let lump = built(topo::union(&through, &under, tol)).body;
+        let met = built(topo::intersect(&lump, &block, tol));
+        let body: &topo::Body<f64> = &met.body;
+        let on = |body: &topo::Body<f64>, v, at: [Option<f64>; 3]| {
+            let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let near = |(x, at): (f64, Option<f64>)| at.is_none_or(|at| (x - at).abs() < 1e-9);
+            [p.x, p.y, p.z].into_iter().zip(at).all(near)
+        };
+        let in_top = |body: &topo::Body<f64>, f| {
+            let outline = body.loop_vertices(body.get_face(f).unwrap().outer).unwrap();
+            outline
+                .into_iter()
+                .all(|v| on(body, v, [None, Some(1.0), None]))
+        };
+        // The regions that the block's top lost beside the wedge under it.
+        let top = block
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| in_top(&block, f))
+            .unwrap();
+        let of_top = |i: usize| {
+            let row = &met.naming.discards[i];
+            row.operand == topo::Operand::B && met.naming.face_fragments_b.root(row.face) == top
+        };
+        let mut obstacles = Obstacles::<FaceKey, f64>::new();
+        let parents = |i| {
+            Ok((
+                BTreeSet::from([if of_top(i) { top } else { face(1) }]),
+                BTreeMap::new(),
+            ))
+        };
+        obstacles
+            .record(&met.naming, &met.lost, body, parents)
+            .unwrap();
+        // The top's edge at each end of that wedge, from the wedge's side.
+        let ends = [0.25, 0.75].map(|z| {
+            let at = [None, Some(1.0), Some(z)];
+            let edge = body.edges().map(|(e, _)| e).find(|&e| {
+                let (u, w) = body.edge_vertices(e).unwrap();
+                on(body, u, at) && on(body, w, at)
+            });
+            let edge = body.get_edge(edge.unwrap()).unwrap();
+            let on_top =
+                |he: &topo::HalfEdgeKey| in_top(body, body.face_of_half_edge(*he).unwrap());
+            vec![
+                [edge.he_plus, edge.he_minus]
+                    .into_iter()
+                    .find(on_top)
+                    .unwrap(),
+            ]
+        });
+        let walls = |obstacles: &Obstacles<_, _>, ends: &[Vec<topo::HalfEdgeKey>]| {
+            let mine = BTreeSet::from([top]);
+            obstacles
+                .walls(body, &mine, ends, ends.len(), None, Ok)
+                .unwrap()
+        };
+        assert_eq!(
+            walls(&obstacles, &ends),
+            [BTreeSet::new(), BTreeSet::new()],
+            "neither end's region reaches the other"
+        );
+        let again = [ends[0].clone(), ends[0].clone()];
+        assert!(
+            walls(&obstacles, &again).iter().all(|w| !w.is_empty()),
+            "each end has a region that borders it"
+        );
     }
 
     type Run = topo::NaryRun<f64>;
