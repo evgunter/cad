@@ -5374,7 +5374,7 @@ impl Ledger {
     /// `refusal` of a row of `side`'s carried list, whose index it holds,
     /// as the op states it. A carried record cites the operand's record it
     /// is; a ring tie, listed after them, cites the reduction's decision.
-    fn refused(&self, side: Operand, refusal: super::CarryRefusal) -> BooleanError {
+    fn refused(&self, side: Operand, refusal: crate::CarryRefusal) -> BooleanError {
         let rows = &self.carried[side.index()];
         let k = refusal.record() as usize;
         match rows.get(k).and_then(|(_, cites)| operand_record(cites)) {
@@ -5442,7 +5442,7 @@ pub(super) struct Incidence {
 /// **Whether a section edge is a copy of an edge between its two points
 /// did not read**, so whether the face its cut divided holds it inside is
 /// not known. The record that asked refuses
-/// ([`super::CarryRefusal::DivisionUnread`]).
+/// ([`crate::CarryRefusal::DivisionUnread`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PathUnread;
 
@@ -6009,7 +6009,7 @@ struct Back {
 ///
 /// # Errors
 ///
-/// [`BooleanError::CarryRefused`] ([`super::CarryRefusal::DivisionUnread`])
+/// [`BooleanError::CarryRefused`] ([`crate::CarryRefusal::DivisionUnread`])
 /// for a face whose division does not read ([`Interior::chords`]);
 /// [`BooleanError::JoinDesync`] for a clone cell the result does not hold
 /// and the op did not discard, or a division minting a face
@@ -6038,7 +6038,7 @@ fn operand_fate<T: geom::StoresFoot>(
             let record = crate::coincidence::index(row);
             ledger.refused(
                 side,
-                super::CarryRefusal::DivisionUnread { record, cell: x },
+                crate::CarryRefusal::DivisionUnread { record, cell: x },
             )
         },
     )?;
@@ -6390,7 +6390,7 @@ impl PointOwners {
 ///
 /// # Errors
 ///
-/// [`BooleanError::CarryRefused`] ([`super::CarryRefusal::Stale`]) for a
+/// [`BooleanError::CarryRefused`] ([`crate::CarryRefusal::Stale`]) for a
 /// carried pair whose two points are apart, and
 /// [`BooleanError::JoinDesync`] for a decided one;
 /// [`BooleanError::Escalated`] (`VertexOnVertex`) where a gap is in
@@ -6430,7 +6430,7 @@ fn record_classes<T: Decide>(
                             )
                         },
                     )),
-                    refusal: super::CarryRefusal::Stale { record },
+                    refusal: crate::CarryRefusal::Stale { record },
                 },
                 None => BooleanError::JoinDesync {
                     what: "a decided vertex-vertex record names two points apart",
@@ -7351,7 +7351,7 @@ struct FoundDivision {
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::Found`]) for a
 /// row the carry refuses, or whose face's division does not read
-/// ([`super::CarryRefusal::DivisionUnread`]); [`BooleanError::JoinDesync`] for a piece the
+/// ([`crate::CarryRefusal::DivisionUnread`]); [`BooleanError::JoinDesync`] for a piece the
 /// result does not hold whose removal is not stated, or a division
 /// minting a face ([`fate_of`]); as [`Descendants::live`].
 fn place_found<'b, T: Decide + AtRestPolicy>(
@@ -7372,7 +7372,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         clone: sources[at(side)],
         band,
     };
-    let refused = |refusal: super::CarryRefusal| match found {
+    let refused = |refusal: crate::CarryRefusal| match found {
         Some(row) => BooleanError::CarryRefused {
             row: super::RefusedRow::Found,
             refusal: refusal.renumbered(crate::coincidence::index(row)),
@@ -7381,7 +7381,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             what: "the carry refused a row it places by lineage",
         },
     };
-    let unread = |cell| refused(super::CarryRefusal::DivisionUnread { record: 0, cell });
+    let unread = |cell| refused(crate::CarryRefusal::DivisionUnread { record: 0, cell });
     let mut divided: Option<FoundDivision> = None;
     if found.is_some() {
         for (i, &(side, cell)) in ends.iter().enumerate() {
@@ -11846,7 +11846,7 @@ mod tests {
                 [&KeyView::Direct; 2],
                 [(Operand::B, vertex), (Operand::A, Cell::Face(piece))],
                 (Some(0), Some(clones)),
-                &mut crate::boolean::records::Confirms::new(1),
+                &mut crate::contact_records::Confirms::new(1),
                 band(),
             );
             (landed.ok(), joint.get().is_some())
@@ -14276,7 +14276,7 @@ mod join_row_rows {
             [&KeyView::Direct; 2],
             [(Operand::B, v), (Operand::A, Cell::Face(f))],
             (Some(2), None),
-            &mut crate::boolean::records::Confirms::new(1),
+            &mut crate::contact_records::Confirms::new(1),
             band(),
         );
         assert!(

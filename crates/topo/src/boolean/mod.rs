@@ -2240,7 +2240,7 @@ impl crate::ContactRecords {
     /// with its index here.
     #[must_use]
     pub fn carried(&self) -> OperandRecords {
-        self.rows
+        self.rows()
             .iter()
             .enumerate()
             .map(|(k, c)| CarriedRecord {
@@ -2319,7 +2319,7 @@ impl OperandRecords {
 
     /// Files `row` after the records of its kind.
     pub(in crate::boolean) fn push(&mut self, row: CarriedRecord) {
-        records::file_by_kind(&mut self.rows, row, |r| r.contact);
+        crate::contact_records::file_by_kind(&mut self.rows, row, |r| r.contact);
     }
 }
 
@@ -9119,14 +9119,14 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             &mut pending,
             reduce::PendingRow::tangent(touch.a, touch.b, touch.margin),
         );
-        glued.push((reduce::index(k), touch.row));
+        glued.push((crate::coincidence::index(k), touch.row));
         contacts.push(Cited::new(
             TangentFaces {
                 a: touch.a,
                 b: touch.b,
             }
             .cells(),
-            Cites::decided(reduce::index(k)),
+            Cites::decided(crate::coincidence::index(k)),
         ));
     }
 
@@ -9778,7 +9778,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         .into_iter()
         .map(|(k, row)| {
             kept.binary_search(&row)
-                .map(|at| (k, reduce::index(at)))
+                .map(|at| (k, crate::coincidence::index(at)))
                 .map_err(|_| BooleanError::JoinDesync {
                     what: "a face–face record's tangency row is not among the op's coincidences",
                 })

@@ -208,8 +208,8 @@ use super::refusal_routes::AskedReading;
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
-use crate::boolean::records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::coincidence::{Cited, Cites};
+use crate::contact_records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::contain::ContainError;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -1012,7 +1012,7 @@ fn line_backing(
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
 /// record the carry refuses, a stale one among them, and, as
-/// [`super::CarryRefusal::MintedMeeting`], for a landing on two cells
+/// [`crate::CarryRefusal::MintedMeeting`], for a landing on two cells
 /// partings minted that meet at a point (each rode face's kept edge and
 /// its twin, or an end): the re-read decides no meeting, and no one cut
 /// made both.
@@ -1086,7 +1086,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
             if l.minted {
                 return Err(BooleanError::CarryRefused {
                     row: super::RefusedRow::PartingReread,
-                    refusal: super::CarryRefusal::MintedMeeting {
+                    refusal: crate::CarryRefusal::MintedMeeting {
                         record: crate::coincidence::index(index),
                         cells: l.pair.cells(),
                     },
@@ -6774,8 +6774,8 @@ mod parting_order_rows {
 mod line_backing_rows {
     use super::{LineBacking, line_backing};
     use crate::Cell;
-    use crate::boolean::records::{Contact, ContactRecords};
     use crate::coincidence::{Cited, Cites};
+    use crate::contact_records::{Contact, ContactRecords};
     use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
     fn key(n: u64) -> slotmap::KeyData {

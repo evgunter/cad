@@ -1124,7 +1124,7 @@ impl<T: geom_core::Real> Through<T> {
         for c in carried.rows() {
             let [x, y] = c.contact.cells();
             records.push(super::CarriedRecord {
-                contact: super::Contact::of(cell(x)?, cell(y)?).map_err(|_| unread())?,
+                contact: crate::Contact::of(cell(x)?, cell(y)?).map_err(|_| unread())?,
                 record: at(c.record),
             });
         }
@@ -1167,7 +1167,7 @@ impl<T: geom_core::Real> Through<T> {
                 let image = cell(c)?;
                 self.whole((tool, c), (fused, image)).then_some(image)
             });
-            match x.zip(y).and_then(|(a, b)| super::Contact::of(a, b).ok()) {
+            match x.zip(y).and_then(|(a, b)| crate::Contact::of(a, b).ok()) {
                 Some(contact) => out.push(self.cited(contact, vec![row.record])),
                 None => moved.push(row),
             }
@@ -1205,7 +1205,7 @@ impl<T: geom_core::Real> Through<T> {
     }
 
     /// A record of the material that carries the tool's records `tool`.
-    fn cited(&mut self, contact: super::Contact, tool: Vec<u32>) -> super::CarriedRecord {
+    fn cited(&mut self, contact: crate::Contact, tool: Vec<u32>) -> super::CarriedRecord {
         self.records.push(tool);
         super::CarriedRecord {
             contact,
