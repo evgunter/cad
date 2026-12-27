@@ -9,7 +9,7 @@ branch: boxfinish/a-lost-root-is-bounded
 cost: M
 ---
 
-**By reading, 2026-12-25; no pose reaches it yet.** `Link::lowest_on`
+**By reading, 2026-12-25** (poses and a document that reach it: last section). `Link::lowest_on`
 (`crates/topo/src/link.rs`) reads the least offset along a segment as the least
 over candidate roots, and skips (`continue`) a root that is poison or
 unbounded. A quotient is poison only where its denominator is zero at every
@@ -61,7 +61,7 @@ cheapest pose, since it needs one quotient).
 edge x = y = 0, read at (0, 0, -5). The segment runs from (-0.1, -0.1-h, -4) to (-0.1+[-h/2, 3h/2], -0.1, -3). The answer
 over the box misses a member's by h/3, for h from 1e-2 to 1e-5. In an aimed search 56 of 38,190 boxes miss at the edge
 link and 590 of 31,208 at a vertex link, by up to h/2. It took a segment that runs partly along the block's edge, away
-from the point that the link is read at. 
+from the point that the link is read at.
 
 **A document whose assertion holds falsely** (same main). A block, `[-2, 0]²` by 10, and an extruded triangle turned
 249/1000 about x and placed at (0, -0.1-h, 6), h = sin(2π/1000). One parameter s moves one sketch vertex, to
