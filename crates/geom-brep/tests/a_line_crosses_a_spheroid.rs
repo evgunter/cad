@@ -179,25 +179,26 @@ fn a_line_touches_a_spheroid_within_the_band_at_interval() {
 }
 
 /// **A line past `ε` outside is no touch where its depth alone reads
-/// within it**: across the steepest slope of a spheroid so far from round
-/// that the depth, exact at first order, is an eighth short of the distance.
+/// within it**: beside the edge of a spheroid whose least radius of
+/// curvature is twice `ε`, where the depth, exact at first order, is a
+/// twelfth short of the distance.
 ///
 /// Mutant: the touch's vertex not read on the spheroid.
 #[test]
 fn a_line_past_the_band_is_no_touch_where_its_depth_reads_within_it() {
     let zero = band().zero();
-    // At a finer band the ratio asked for is past what the coordinates hold.
-    if zero < 1e-10 {
-        return;
-    }
-    let ratio = zero.cbrt().recip();
-    for radii in [(ratio, 1.0), (1.0, ratio)] {
+    let least = (2.0 * zero).sqrt();
+    // The latitude, on the chart, that the shortfall is greatest at.
+    let beside = (core::f64::consts::SQRT_2 * least).asin();
+    for (radii, v) in [
+        ((1.0, least), beside),
+        ((least, 1.0), core::f64::consts::FRAC_PI_2 - beside),
+    ] {
         let s = spheroid(radii);
-        let at = core::f64::consts::FRAC_PI_4;
-        let (p, n) = (s.eval(0.7, at), s.normal(0.7, at));
+        let (p, n) = (s.eval(0.7, v), s.normal(0.7, v));
         let across = frame().axis().cross(n).normalize();
         for (off, want) in [(0.8, Read::Touch), (1.05, Read::Refused)] {
-            let (line, span) = moved((p, n, across), off * zero, ratio);
+            let (line, span) = moved((p, n, across), off * zero, 1.0);
             assert_eq!(
                 read::<f64>(line, span, &s),
                 want,
