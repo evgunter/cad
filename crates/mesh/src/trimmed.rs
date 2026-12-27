@@ -372,7 +372,7 @@ use crate::cert;
 use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_singular_point};
 use crate::chords::ChordPass;
 use crate::division::FaceDivision;
-use crate::nurbs_cert::{FaceBounds, Lean, NurbsCellGrid};
+use crate::nurbs_cert::{FaceBounds, Lean, NurbsCellGrid, Rolled};
 use crate::planar::{Pinches, Walk};
 use crate::region::{Sides, classify_faces};
 use crate::sizing::{SizingTols, ceil_count};
@@ -674,7 +674,10 @@ pub(crate) fn tessellate_trimmed(
         },
         ChartRow::Analytic(_) => None,
     };
-    let spline = matches!(row, ChartRow::Spline { .. });
+    let spline = match row {
+        ChartRow::Spline { .. } => Some(row.lean()),
+        ChartRow::Analytic(_) => None,
+    };
     let (row, singular, polygon) = face_polygon(PolygonOf {
         body,
         fk,
@@ -687,7 +690,7 @@ pub(crate) fn tessellate_trimmed(
         band: tol.band,
         delta: tol.delta,
     })?;
-    let orientation = trim_orientation(fk, face.sense, spline, &polygon)?;
+    let orientation = trim_orientation(fk, face.sense, spline.is_some(), &polygon)?;
     // THE TWO EMITTERS: a cylinder or cone face whose lift is two rows is
     // walked, and every other face takes the lattice.
     let straight = straight_sides(body, lift)?;
@@ -1114,9 +1117,7 @@ impl TrimmedFace<'_> {
         apex: [bool; 3],
     ) -> (f64, f64) {
         match plane {
-            CdtPlane::Lattice { .. } | CdtPlane::True { .. } => {
-                crate::correction::chart_centroid(uv)
-            }
+            CdtPlane::Lattice { .. } | CdtPlane::Rolled(_) => crate::correction::chart_centroid(uv),
             CdtPlane::Development {
                 sin_alpha,
                 nappe,
@@ -1161,7 +1162,7 @@ impl TrimmedFace<'_> {
         let middle = |k: usize| {
             let j = (k + 1) % 3;
             match plane {
-                CdtPlane::Lattice { .. } | CdtPlane::True { .. } => {
+                CdtPlane::Lattice { .. } | CdtPlane::Rolled(_) => {
                     crate::correction::chart_middle(uv, k)
                 }
                 CdtPlane::Development { .. } => {
@@ -1963,7 +1964,7 @@ impl Corner {
 /// - **The chart** ([`CdtPlane::Lattice`]): in the lattice metric
 ///   ([`crate::cdt::lattice_point`]; module docs, "The lattice metric",
 ///   on what that scale does and does not leave unchanged).
-/// - **A leaning chart** ([`CdtPlane::True`]): on the wall rolled flat, then
+/// - **A leaning chart** ([`CdtPlane::Rolled`]): on the wall rolled flat, then
 ///   floored. That rounds, and polygon points that it puts at one place
 ///   refuse the face ([`developed_runs`]).
 /// - **The cone's development** ([`CdtPlane::Development`], module
@@ -1977,7 +1978,9 @@ impl Corner {
 fn cdt_point(plane: CdtPlane, u: f64, v: f64, singular: bool) -> SpadePoint<f64> {
     match plane {
         CdtPlane::Lattice { metric } => crate::cdt::lattice_point(u, v, metric),
-        CdtPlane::True { metric, lean } => crate::cdt::spade_point(u / metric + lean * v, v),
+        CdtPlane::Rolled(Rolled { metric, shear }) => {
+            crate::cdt::spade_point(u / metric + shear * v, v)
+        }
         CdtPlane::Development { .. } if singular => crate::cdt::spade_point(0.0, 0.0),
         CdtPlane::Development {
             sin_alpha,
@@ -2283,7 +2286,7 @@ impl Side {
         singular: &HashSet<u32>,
     ) -> Self {
         match plane {
-            CdtPlane::Lattice { .. } | CdtPlane::True { .. } => Self::Chart {
+            CdtPlane::Lattice { .. } | CdtPlane::Rolled(_) => Self::Chart {
                 a: (a.0, a.1),
                 b: (b.0, b.1),
             },
@@ -2423,9 +2426,9 @@ enum CdtPlane {
     /// The chart in the lattice metric `k` (module docs, "The lattice
     /// metric").
     Lattice { metric: f64 },
-    /// A leaning chart in the plane that shows its wall in its true shape
+    /// A leaning chart in the plane that shows its wall rolled flat
     /// ([`Lean::plane`]).
-    True { metric: f64, lean: f64 },
+    Rolled(Rolled),
     /// The cone's development (module docs, "The development"):
     /// `sin α`, the face's nappe `σ = ±1` ([`nappe`]), and the `v` of the
     /// apex, from which the slant length is measured: zero on a cone, the
@@ -2469,7 +2472,7 @@ impl CdtPlane {
                     }
                 }
                 None => match row.lean().plane() {
-                    Some((metric, lean)) => Self::True { metric, lean },
+                    Some(plane) => Self::Rolled(plane),
                     None => Self::Lattice { metric },
                 },
             },
@@ -2618,7 +2621,7 @@ fn developed_runs(
             merged.push(i);
         }
     }
-    if let CdtPlane::True { .. } = plane {
+    if let CdtPlane::Rolled(_) = plane {
         // It opens about no apex, so no points of it are a run.
         return merged.first().map_or(Ok(Vec::new()), |&i| Err(i));
     }
@@ -2922,16 +2925,11 @@ fn face_polygon(
         }
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => SidePoints::default(),
     };
-    let spline = matches!(row, ChartRow::Spline { .. });
-    let mut polygon = trim_polygon(
-        body,
-        fk,
-        lift,
-        chords,
-        (spline, row.lean()),
-        creases,
-        (&singular, &walk),
-    )?;
+    let spline = match row {
+        ChartRow::Spline { .. } => Some(row.lean()),
+        ChartRow::Analytic(_) => None,
+    };
+    let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
     if let ChartRow::Analytic(ref a) = row {
         on_their_rows(&mut polygon, &singular, a.singular_points());
     }
@@ -3473,16 +3471,16 @@ pub(crate) fn every_loop(lift: &FaceLift<f64>) -> impl Iterator<Item = &Lift<f64
 /// latitude, a collapsed side) is a side of the polygon
 /// — [`singular_row_shape`]; a spline chart's collapsed side is then
 /// walked through its vertex, [`SidePoints::along`]).
-/// `nurbs_chart` widens the accepted image forms to `IsoLine`,
-/// `IsoArc`, `General` and `Fitted` (a fit read through its held net,
-/// module docs). It is the SPLINE-chart flag, not a `Surface::Nurbs`
-/// test: the caller sets it from [`ChartRow::Spline`], which an
+/// `spline` is the chart that a spline face is laid on, `None` on an
+/// analytic one. A spline chart widens the accepted image forms to
+/// `IsoLine`, `IsoArc`, `General` and `Fitted` (a fit read through its held
+/// net, module docs). It is not a `Surface::Nurbs` test: the caller sets it
+/// from [`ChartRow::Spline`], which an
 /// approximating surface takes too (it meshes on its fit, and the fit
 /// is a NURBS chart), so every "NURBS chart" below means "NURBS or
 /// approximating chart".
 ///
-/// Every point is on the chart the face is laid on, `lean`
-/// ([`Lean::laid`]).
+/// Every point is on the chart the face is laid on ([`Lean::laid`]).
 ///
 /// Beside each point, the edge its traversal walks: a refusal of the
 /// polygon's shape names the edge that shows it.
@@ -3491,19 +3489,13 @@ fn trim_polygon(
     fk: FaceKey,
     lift: &FaceLift<f64>,
     chords: &ChordPass,
-    (nurbs_chart, lean): (bool, Lean),
+    spline: Option<Lean>,
     creases: Option<&Creases>,
     (singular, walk): (&HashSet<u32>, &SidePoints),
 ) -> Result<TrimPolygon, TessellateError> {
     let read = |lift: &Lift<f64>| {
         walk.along(loop_polygon(
-            body,
-            fk,
-            lift,
-            chords,
-            (nurbs_chart, lean),
-            creases,
-            singular,
+            body, fk, lift, chords, spline, creases, singular,
         )?)
     };
     let (outer, rings) = domain_loops(lift);
@@ -3520,7 +3512,7 @@ fn loop_polygon(
     fk: FaceKey,
     lift: &Lift<f64>,
     chords: &ChordPass,
-    (nurbs_chart, lean): (bool, Lean),
+    spline: Option<Lean>,
     creases: Option<&Creases>,
     singular: &HashSet<u32>,
 ) -> Result<LoopPoints, TessellateError> {
@@ -3563,11 +3555,11 @@ fn loop_polygon(
             // A projected image is the chart's inverse of the carrier,
             // read exactly at the chord pass's parameters too.
             Pcurve::Projected(_) => {}
-            Pcurve::IsoLine { .. } if nurbs_chart => {}
+            Pcurve::IsoLine { .. } if spline.is_some() => {}
             // The arc rim is the NURBS chart's other minted closed
             // form (M8-3) — same boundary line, rational-quadratic
             // parameter. It has no meaning on an analytic chart.
-            Pcurve::IsoArc { .. } if nurbs_chart => {}
+            Pcurve::IsoArc { .. } if spline.is_some() => {}
             Pcurve::IsoArc { .. } => {
                 return Err(TessellateError::UnsupportedCurve {
                     edge: he.edge,
@@ -3606,9 +3598,11 @@ fn loop_polygon(
             // admissible fit could lie, so the corner reads for every one
             // (DL5.2).
             net @ (Pcurve::General(_) | Pcurve::Fitted(_)) => {
-                net_walks(net, nurbs_chart).map_err(|note| TessellateError::UnsupportedCurve {
-                    edge: he.edge,
-                    note,
+                net_walks(net, spline.is_some()).map_err(|note| {
+                    TessellateError::UnsupportedCurve {
+                        edge: he.edge,
+                        note,
+                    }
                 })?;
             }
         }
@@ -3640,7 +3634,7 @@ fn loop_polygon(
                 } else {
                     image.eval(ts[if forward { k } else { n - 1 - k }])
                 };
-                let uv = lean.laid((uv.x, uv.y));
+                let uv = spline.unwrap_or_default().laid((uv.x, uv.y));
                 creases.map_or(uv, |c| c.snap(uv))
             })
             .collect();
@@ -6389,7 +6383,7 @@ pub(super) mod tests {
                 fk,
                 &lift,
                 &chords,
-                (false, crate::nurbs_cert::Lean::default()),
+                None,
                 None,
                 (&singular, &super::SidePoints::default()),
             )
@@ -8414,7 +8408,7 @@ pub(super) mod tests {
                     fk,
                     &lift,
                     &chords,
-                    (false, crate::nurbs_cert::Lean::default()),
+                    None,
                     None,
                     (&singular, &super::super::SidePoints::default()),
                 )

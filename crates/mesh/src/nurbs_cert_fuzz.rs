@@ -20,7 +20,7 @@ test_utils::gated_to![
 ];
 
 use crate::nurbs_cert::tests::{
-    Domination, fold_bound, nurbs_face_bound, sample_worst, whole_net_bound,
+    Domination, fold_bound, nurbs_face_bound, sample_worst, straight_wall, whole_net_bound,
 };
 use crate::nurbs_cert::*;
 use geom::NurbsSurface;
@@ -129,32 +129,10 @@ fn leaning_steps_stay_on_the_ellipse_and_inside_the_chart() {
 /// distance is not charged, or either door of the chart leans the wrong way.
 #[test]
 fn a_leaning_charts_certificate_is_of_its_screw() {
-    use geom::surfaces::screw_fit::{fit_section, turn_spans, wall};
-    use geom_core::{Point3, UnitVec3, Vec3};
+    use geom_core::Point3;
     let mut rng = fuzz::start("nurbs_cert::leaning_cert");
-    let tol = geom_core::Tol::witness();
     for climb in [1.0e-3, -1.0e-3, 12.0e-3] {
-        let (a, b) = (
-            Point3::new(3.0e-3, 0.0, 0.0),
-            Point3::new(2.4e-3, 0.0, 0.4e-3),
-        );
-        let swept = geom::surfaces::screw::SweptByScrew {
-            screw: geom::surfaces::screw::Screw {
-                frame: geom::Frame::new(
-                    Point3::origin(),
-                    Vec3::new(0.0, 0.0, 1.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                ),
-                climb,
-            },
-            curve: geom::Curve3::line(a, UnitVec3::along(b - a)),
-            span: (0.0, (b - a).norm()),
-            rise: 1.6 * climb.abs(),
-        };
-        let section = fit_section(&swept, tol).expect("fits");
-        let spans = turn_spans(&swept.screw, swept.rise, section.reach(), tol).expect("turns");
-        let spec = wall(&swept, &section, spans).expect("stands");
-        let surface = geom::Surface::Approx(std::sync::Arc::new(geom::ApproxSurface::new(spec)));
+        let (swept, surface) = straight_wall(climb);
         let grid = straight_grid(&surface).expect("a straight wall");
         let (lean, end) = (grid.lean(), surface.approx().unwrap().window().v.1);
         let on = |uw: (f64, f64)| {

@@ -894,6 +894,16 @@ impl FaceLattice {
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
             row @ ChartRow::Spline { .. } => {
+                // What a triangle too small to sag is charged: a δ no greater
+                // is met by no lattice, however fine.
+                let least = row.lean().charged(0.0);
+                if delta <= least {
+                    return Err(TessellateError::CertificateExceeded {
+                        face: fk,
+                        bound: least,
+                        requested: delta,
+                    });
+                }
                 let steps = row.steps(delta);
                 Some(Self {
                     widths: steps,
@@ -2219,7 +2229,10 @@ pub(crate) mod tests {
     /// laid on.** An image straight along the way that the chart leans moves
     /// along `u` alone there, a tenth of it a step, however fine the step
     /// across: ten chords. On the surface's own chart it would ask three
-    /// thousand, which a partition need not.
+    /// thousand, which a partition need not. What it asks is bounded by its
+    /// speed on that chart too, `s_v + |slope|·s_u` along `w`: 6 a unit here,
+    /// where its own chart's is 3. *Red where* a piece's floor or its speed is
+    /// read on the surface's chart.
     #[test]
     fn a_leaning_faces_floor_is_read_on_its_own_chart() {
         let slope = 3.0;
@@ -2244,7 +2257,8 @@ pub(crate) mod tests {
         for (a, b, floor) in [(0.0, 1.0, 10.0), (0.25, 0.5, 2.5)] {
             let (ask, read) = side.over(a, b).unwrap();
             assert!((read - floor).abs() < 1e-9, "[{a}, {b}]: {read}");
-            assert!(read <= ask, "[{a}, {b}]: {read} over {ask}");
+            let want = 6.0 * (b - a) / 1e-3;
+            assert!((ask - want).abs() <= 1.0, "[{a}, {b}]: {ask} for {want}");
         }
     }
 

@@ -254,7 +254,7 @@ one.
 | Kind | Constants |
 |---|---|
 | **structural** | `MAX_ANGULAR_TURNS` (9/64 of a turn): the widest piece of an angle, so that a closed rim has at least eight chords, chosen so that the turns bodies have lie furthest from a count's edge. `LINE_MERGE`, `LINE_RESOLUTION`: when two lines of a run are one, as a share of a step and as a number of rounding allowances, since each covers where the other fails. `MAX_COUNT` caps allocation: an axis's count, an edge's chords, and the points of a spline wall's lattice, read before they are made |
-| **quality** | `ASPECT_CAP`: keeps the NURBS split from choosing long strips |
+| **quality** | `ASPECT_CAP`: keeps the NURBS split from choosing long strips. A leaning wall's cells are held to `nurbs_cert::true_aspect` instead, `√8`, computed from `MAX_RESIDUAL_SQ` |
 | **quality, and a debt** | `BOUNDARY_CLEARANCE` (1/16): its own value is 1/2, a node not laid where the boundary crosses its cell, and it goes there once the cost is measured. The rows laid on a cone face, which no bound asks for and which let its correction end in budget: without them about four such faces in ten refuse, and they go when a cone meshes without them |
 | **termination** | `MAX_FOLD_ROUNDS`, `MAX_CORRECTION_ROUNDS`: budgets and not proofs. Spent, the face refuses. The first is twice the most rounds a face was measured to take (12, beside a sphere's pole), rounded up to a power of two |
 | **work** | `MAX_PIECE_ASKS`: bounds the chord schedule's search, which past it is finer than need be |

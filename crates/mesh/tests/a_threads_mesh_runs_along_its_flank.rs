@@ -166,7 +166,7 @@ fn count(mesh: &Mesh) -> usize {
 /// 26,000. *Red where* a wall is laid on that chart, or its step along the
 /// flank is longer than the flank.
 #[test]
-fn a_thread_takes_a_thousand_triangles_a_turn() {
+fn a_threads_triangles_are_few_for_each_turn() {
     for (turns, ceiling) in [(1.0, 2_700), (3.0, 6_900)] {
         for climb in [P, -P] {
             let n = count(&meshed(&rod(climb, turns), DELTA));
@@ -186,13 +186,14 @@ fn a_rod_of_twenty_turns_is_meshed_at_a_viewers_cost() {
 }
 
 /// **The mesh is within δ of the thread, and no finer for that than it need
-/// be**: its corners are as far off as the walls' fits and no further, and
-/// between them it reaches a fair part of δ. The steep thread's reaches
+/// be**, at the corners of its triangles and at the middles of their sides and
+/// of themselves: a corner is as far off as the walls' fits and no further, and
+/// between them the mesh reaches a fair part of δ. The steep thread's reaches
 /// more, since its walls bend more along their cells. *Red where* a corner
 /// is put back on the wrong chart, a wall leans the wrong way or its bound
 /// is too small.
 #[test]
-fn a_threads_mesh_is_within_delta_of_the_thread() {
+fn a_threads_mesh_is_within_delta_where_it_is_measured() {
     for (climb, turns, part) in [(P, 1.0, 25.0), (-P, 1.37, 25.0), (12.0 * P, 1.37, 5.0)] {
         for delta in [DELTA, 0.1 * DELTA] {
             let rod = rod(climb, turns);
@@ -203,6 +204,27 @@ fn a_threads_mesh_is_within_delta_of_the_thread() {
             assert!(corner <= tol().eps() / 2.0, "{what}");
             assert!(inside <= delta && delta <= part * inside, "{what}");
         }
+    }
+}
+
+/// **A tolerance finer than the fit is refused before any work.** A wall is
+/// charged twice what its fit is off its screw, so at that much no lattice
+/// certifies, and the refusal names the charge. *Red where* the two are not
+/// compared: the face is then refined until its rounds are spent.
+#[test]
+fn a_tolerance_under_what_the_fit_is_off_by_is_refused() {
+    let rod = rod(P, 1.0);
+    let strays = rod.walls.iter().flatten().flatten().map(|&face| {
+        let surface = rod.body.face_surface(face).unwrap();
+        let net = surface.approx().unwrap().screw_net().unwrap();
+        net.straight().unwrap().stray
+    });
+    let delta = 2.0 * strays.fold(f64::MAX, f64::min);
+    match mesh::tessellate(&rod.body, delta, tol()) {
+        Err(mesh::TessellateError::CertificateExceeded {
+            bound, requested, ..
+        }) => assert!(bound >= delta && requested.to_bits() == delta.to_bits()),
+        other => panic!("{delta:e}: {:?}", other.map(|_| ())),
     }
 }
 
