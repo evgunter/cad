@@ -12,8 +12,8 @@
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
-use topo::boolean::contact_verify::tangent_locus_relation;
 use topo::contact::{TangentRow, TangentRuling, TangentVerdict, Uncertified};
+use topo::contact_verify::tangent_locus_relation;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
