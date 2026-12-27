@@ -76,6 +76,8 @@ const TURN: f64 = 0.3;
 /// against `z = 0` is a node's, and the record: `φ`'s critical point stands
 /// at `x = −tilt/TURN` on the row through the corner, and the step's floor is
 /// half its distance.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a row's generic caller of node_end, at its
+// bound; it reads no bracket
 fn leaning<T: Decide<Value = T> + geom_core::CertifiedBounds>(tilt: T) -> (bool, Record) {
     let (zero, one) = (T::zero(), T::one());
     let wall = wall([
@@ -158,6 +160,8 @@ fn an_end_that_only_some_members_have_apart_is_left_open() {
 /// The upright edge at `(1, 0)` between a slab's face `y = 0` and the wall
 /// beside it, which goes from the side of a unit square to the top whose far
 /// corner stands at `(h, h)`: the certificate of its limbs.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a row's generic caller of plane_nurbs_limbs, at its
+// bound; it reads no bracket
 fn upright<T: Decide<Value = T> + geom_core::CertifiedBounds>(
     h: T,
 ) -> (Result<(), String>, Record) {
