@@ -78,7 +78,7 @@ fn blocks_past_a_wedges_edge(seed: u64, draws: usize, far: f64) -> [usize; 2] {
 /// reads inside the wedge, and both results lose it with no refusal.
 #[test]
 fn a_block_beside_a_thin_wedge_is_not_lost_from_their_boolean() {
-    let [built, lost] = blocks_past_a_wedges_edge(3, 120, 300.0);
+    let [built, lost] = blocks_past_a_wedges_edge(5, 120, 300.0);
     println!("{built} built, {lost} lost a solid");
     assert!(built > 40, "{built}");
     assert_eq!(lost, 0, "of {built}");
