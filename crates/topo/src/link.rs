@@ -4636,18 +4636,15 @@ impl<T: Decide> Link<T> {
                     }
                 }
         };
-        let nears = core::iter::once((None, -apex[1] / (two * apex[0]), apex)).chain(
-            every.iter().map(|&piece| {
-                let square = match piece {
-                    TiePiece::TiedPlane(j) => squared(planes[j]),
-                    TiePiece::TiedRay(k) => rays[k].0,
-                };
-                (Some(piece), nearest_t(piece), square)
-            }),
-        );
-        for (piece, t, square) in nears {
+        for piece in core::iter::once(None).chain(every.iter().copied().map(Some)) {
+            let t = piece.map_or_else(|| -apex[1] / (two * apex[0]), nearest_t);
             ts.push(t);
-            if counted(piece) && placeless(&[t]) {
+            if placeless(&[t]) && counted(piece) {
+                let square = match piece {
+                    Some(TiePiece::TiedPlane(j)) => squared(planes[j]),
+                    Some(TiePiece::TiedRay(k)) => rays[k].0,
+                    None => apex,
+                };
                 lost.push(LostRoot::Nearest {
                     piece,
                     bend: square[0],
@@ -4667,14 +4664,16 @@ impl<T: Decide> Link<T> {
                 // The planes nearest a point of the material each have it on
                 // their inner side, so of the two roots only this one is a
                 // tie there.
-                let apart = a0 - b0 + span * (a1 - b1);
-                if placeless(&[tie]) && !geom_core::structure_nonzero(apart) {
-                    let sum = a0 + b0;
-                    lost.push(LostRoot::Tie {
-                        pieces: (TiePiece::TiedPlane(i), TiePiece::TiedPlane(j)),
-                        drop: (a1 - b1).abs() * sum.abs().max((sum + a1 + b1).abs()),
-                        top: top([a1, a0]).min(top([b1, b0])),
-                    });
+                if placeless(&[tie]) {
+                    let apart = a0 - b0 + span * (a1 - b1);
+                    if !geom_core::structure_nonzero(apart) {
+                        let sum = a0 + b0;
+                        lost.push(LostRoot::Tie {
+                            pieces: (TiePiece::TiedPlane(i), TiePiece::TiedPlane(j)),
+                            drop: (a1 - b1).abs() * sum.abs().max((sum + a1 + b1).abs()),
+                            top: top([a1, a0]).min(top([b1, b0])),
+                        });
+                    }
                 }
                 pairs.push((TiePiece::TiedPlane(i), TiePiece::TiedPlane(j), false));
             }
@@ -4719,12 +4718,14 @@ impl<T: Decide> Link<T> {
                 ts.extend([other[1], other[0]]);
                 // The two squares' difference runs along the segment at `r`
                 // where it meets its first root, and at `-r` at its second.
-                let run = two * a * span + b;
-                for (forms, run) in [([roots[0], other[0]], run), ([roots[1], other[1]], -run)] {
-                    if tied(p)
-                        && tied(q)
-                        && placeless(&forms)
-                        && !geom_core::structure_nonzero(over([a, b, c]))
+                for (first, forms) in [(true, [roots[0], other[0]]), (false, [roots[1], other[1]])]
+                {
+                    if !placeless(&forms) || !tied(p) || !tied(q) {
+                        continue;
+                    }
+                    let run = two * a * span + b;
+                    let run = if first { run } else { -run };
+                    if !geom_core::structure_nonzero(over([a, b, c]))
                         && !(-run).structure_positive()
                     {
                         let end = |[a, b, c]: [T; 3]| c.max(a + b + c);
