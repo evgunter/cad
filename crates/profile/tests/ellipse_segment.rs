@@ -532,6 +532,26 @@ fn a_sound_arc_is_never_called_inconsistent() {
     assert!(read > 1_000, "{read} read, {unresolved} unresolved");
 }
 
+/// **A slender arc far out is its chord's neighbour at two corners and crosses it
+/// nowhere else**: where the two cross is read as an angle off the carriers, and not
+/// back from a point of the scene, which rounds by some 1e-14 m here and turns the
+/// angle by that over the shorter semi-axis, 330 zeros along the arc at the finest band.
+#[test]
+fn a_slender_arc_far_out_crosses_its_chord_at_its_corners_alone() {
+    let ellipse = Ellipse2 {
+        centre: Point2::new(-37.54336805477557, 14.054130446521205),
+        principal: UnitVec2::of_angle((-0.8704058996535494_f64).atan2(-0.4923348147838982)),
+        semi_u: 1.0,
+        semi_v: 1.3886147763244883e-5,
+        sweep: 2.1847910170093825,
+    };
+    let got = validate(vec![chorded(ellipse, 2.051645407901536, ellipse.sweep)]);
+    assert!(
+        got.is_ok() || !matches!(got, Err(ProfileError::NonSimple { .. })),
+        "{got:?}"
+    );
+}
+
 /// **From a slender ellipse's slow end to its fast one a vertex's
 /// rounding grows by the aspect**, so a sound quarter far out can miss
 /// its landing by many ε though its coordinates round far within it. It

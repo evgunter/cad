@@ -2,11 +2,11 @@
 id: profile-validation-reads-its-pairs-through-the-plane-instance
 kind: unit
 title: profile validation's pair pass reads the plane instance, and seg's pair reader is deleted
-status: parked
+status: open
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [the-plane-reader-refuses-corners-and-pairs-that-seg-answers]
+refs: [the-plane-reader-refuses-corners-and-pairs-that-seg-answers]
 ---
 
 
@@ -76,10 +76,13 @@ turn at an authored vertex) and the fillet constructions.
 
 ## Pairs that would stop validating
 
-The reader refuses corners and clear pairs that `seg` answers, 9% of the corners that
-the reach fuzz draws near the band
-([`the-plane-reader-refuses-corners-and-pairs-that-seg-answers`](the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
-That is settled before `seg`'s reader goes.
+At `f64`, none that a closed profile can hold but pairs within a part in a thousand of the
+band's edge, and a fold along one tangent whose legs lean apart by less than they bend.
+Over a box, a shallow corner whose own root is not decided near it
+([`the-plane-reader-refuses-corners-and-pairs-that-seg-answers`](the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)
+has the counts, and
+[`a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe`](a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md)
+the way to win those back).
 
 ## First check, and what to do if it fails
 

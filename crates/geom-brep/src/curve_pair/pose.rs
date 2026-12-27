@@ -3041,7 +3041,10 @@ fn line_beside_conic<T: geom::StoresFoot>(
                     let about = theta.middle().map_or(*theta, |m| T::from_place(m));
                     let seen = k.azimuth(point).near(about);
                     if one_turn(seen, *theta) {
-                        *theta = T::meet_readings(seen, || *theta);
+                        // The carriers' own first, which a point scalar keeps: `seen`
+                        // went through a point of the scene, whose rounding a thin
+                        // ellipse's angle takes over its shorter semi-axis.
+                        *theta = T::meet_readings(*theta, || seen);
                     }
                 }
             }

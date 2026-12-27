@@ -48,6 +48,10 @@
 //! less than the escalation deep, and a return into the band on the side it
 //! left on, neither a crossing by the band.
 //!
+//! **Two spans in one plane that must meet at their shared ends and nowhere
+//! else** are read without the walk beside an end ([`parted_past_ends`]), since
+//! it allows that pass: by the line through the end, and by nets.
+//!
 //! **One span against itself** is two spans of one curve: the parts of it
 //! that run on ([`parts_that_run_on`]), none of which meets itself, read
 //! against each other. Two parts beside each other share the cut between

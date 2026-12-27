@@ -1157,6 +1157,64 @@ fn a_joint_whose_bends_agree_validates_and_a_fold_says_to_change_a_radius() {
     }
 }
 
+/// **However near the two bends are, and at any size, a smooth joint is a joint**:
+/// the ellipse's quarter 1 by `q` and the circle of a share of its end radius, from
+/// 1 cm to 10 m. An end radius of about a hundred zeros is left out: such a joint
+/// is still refused. A circle that runs round to cross the quarter again is refused.
+#[test]
+fn a_smooth_joint_of_any_two_bends_validates_unless_its_arcs_cross_again() {
+    let quarter = -core::f64::consts::FRAC_PI_2;
+    for size in [1e-2, 0.1, 1.0, 10.0] {
+        for q in [0.9, 0.75, 0.5, 0.25, 0.1] {
+            if size * q * q < 200.0 * Tol::witness().eps() {
+                continue;
+            }
+            let ellipse = Segment::Ellipse(ellipse((0.0, 0.0), (size, size * q), quarter));
+            let first = (p(0.0, size * q), ellipse);
+            for share in [0.5, 0.9, 0.99, 0.999, 1.0, 1.001, 1.01, 1.1] {
+                let radius = size * q * q * share;
+                let centre = p(size - radius, 0.0);
+                let arc = |sweep| {
+                    Segment::Arc(Arc2 {
+                        centre,
+                        radius,
+                        sweep,
+                    })
+                };
+                let on = RawLoop::new([
+                    first,
+                    (p(size, 0.0), arc(quarter)),
+                    (p(size - radius, -radius), Segment::Line),
+                    (p(size - radius, -2.0 * size), Segment::Line),
+                    (p(-size, -2.0 * size), Segment::Line),
+                    (p(-size, size * q), Segment::Line),
+                ]);
+                for (lane, got) in numeric_lanes(&[on]) {
+                    assert!(got.is_ok(), "{lane}, {size}, {q}, {share}: {got:?}");
+                }
+            }
+        }
+    }
+    let arc = Arc2 {
+        centre: p(0.55, 0.0),
+        radius: 0.45,
+        sweep: 3.0 * quarter - 0.2,
+    };
+    let end = (0.55 + 0.45 * arc.sweep.cos(), 0.45 * arc.sweep.sin());
+    let again = RawLoop::new([
+        (
+            p(0.0, 0.5),
+            Segment::Ellipse(ellipse((0.0, 0.0), (1.0, 0.5), quarter)),
+        ),
+        (p(1.0, 0.0), Segment::Arc(arc)),
+        (p(end.0, end.1), Segment::Line),
+        (p(0.6, 1.0), Segment::Line),
+    ]);
+    for (lane, got) in numeric_lanes(&[again]) {
+        assert!(got.is_err(), "{lane}");
+    }
+}
+
 /// **An undecided pair elsewhere in a loop with a smooth joint keeps the
 /// words of its own.** The quarter arc runs smoothly into a line, and the tip
 /// of another line stops three zeros short of it.

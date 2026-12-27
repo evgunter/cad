@@ -2,8 +2,9 @@
 id: the-plane-reader-refuses-corners-and-pairs-that-seg-answers
 kind: issue
 title: The plane reader refuses corners and clear pairs that seg answers
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P0
 cost: H
 branch: ovoid/reader-answers-corners
@@ -30,9 +31,6 @@ fuzz, seed 1, ε 1e-9, `f64`. The predicate is the one that the reader left in i
 The draws are made to be near the band, so the shares are no measure of real sketches.
 Whether each corner is sound was not judged: some are slivers
 ([`a-meeting-does-not-say-how-far-its-stretch-runs`](a-meeting-does-not-say-how-far-its-stretch-runs.md)).
-
-P0, as what waits on it is: `profile-validation-reads-its-pairs-through-the-plane-instance` deletes `seg`'s
-reader, and these profiles would stop validating with it.
 
 ## Over a box, a sound corner near a tangent refuses
 
@@ -93,8 +91,7 @@ the centre or the far end alone, about 700 more are excused a tolerance and none
 None of them crosses past 10 ε from its corner at any of 384 members tried. The same
 reading for two circles won back about 0.1% of the draws, and was not kept.
 
-At `f64` no root is left open: 1.7% to 3.4% of 40,000 refuse, at `CarrierRead::Gap`,
-`MeetRead::Stretch` and `EdgePairPose::Centres`.
+At `f64` no root is left open. What refuses there is the next section's.
 
 **No row holds the refusal for two ellipses, or an ellipse and a circle.** The old rule,
 which dropped such a root unsaid, turns a row red when it is put back for a line and a
@@ -107,13 +104,77 @@ The depth of the lobe beside a corner would win back most of what is left. It ch
 so it has a row of its own:
 [`a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe`](a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md).
 
-**Lines and arcs do not move onto this reader before that is built, or measured to be not
-worth it.**
+## Two carriers in the band of each other, where the segments are not
 
-## Owed
+**A refusal is read again from the two spans** (`InOnePlane::meet`,
+`crates/geom-brep/src/curve_pair/plane.rs`), by the census's own reading of whether two
+spans stand apart (`parted_past_ends`, `beside.rs`). It is asked only where the refusal
+found no meeting but the shared vertices, and it says "apart past those" or nothing. So no
+answer moves. It parts two legs at their corner by a line through it, and allows no pass
+over the other leg there, however shallow, so C5 is as it was.
 
-A carrier reading left in the band is read again from the two segments, as `seg` does,
-before the pair refuses.
+**Most refused corners ought to be refused.** Where a leg's far end is within the
+escalation, 10 ε, of the other leg, the segment after it starts there, and has no vertex of
+that other leg to share. So the pair of those two is in the band, and no closed profile
+holds such a corner. Of 40,000 drawn a tolerance, `f64`, seed 1, those that `seg` clears
+and the reader refuses, before the spans were read and after:
 
-**Closes when** the reader answers the clear pairs, and each corner that it still refuses
-is one that ought to be, by a judge that is neither reader.
+| the two legs | 1e-6 | 1e-9 | 1.37e-12 |
+|---|---|---|---|
+| never leave the band of each other | 672, 672 | 714, 714 | 397, 397 |
+| leave it, and come back into it | 64, 64 | 130, 130 | 1, 1 |
+| **leave it for good** | **51, 9** | **1, 0** | **1, 0** |
+| of `seg`'s clear | 24,835 | 25,819 | 24,663 |
+
+- **None of the first two rows is answered now**, and all that is newly answered is of the
+  third: `what_the_spans_answer_parts_for_good` (`in_one_plane_rows.rs`) judges that of
+  each.
+- **The nine left are at the band's edge**: past the corner their legs come to 10.0001 ε to
+  10.0013 ε of each other. All are at `EdgePairPose::Centres`, two arcs that run on through
+  the corner on nearly one circle.
+- By cause at 1e-6, after: `CarrierRead::Gap` 440, `EdgePairPose::Centres` 110,
+  `MeetRead::Stretch` 195.
+- So the share that this row opened with, 9% of the corners drawn, was the draws': they are
+  made to be near the band.
+- Another 157 at 1e-6 that `seg` itself leaves undecided are answered, and all of them part
+  for good.
+
+**One kind that parts is still refused**: a fold whose legs leave along one tangent and
+lean apart by less than they bend. No line stands between them. Three turned up in some
+150,000 corners at 1e-6, their far ends 10.1 ε to 14.3 ε off, and
+`a_corner_that_is_refused_has_a_far_end_in_the_band` (`plane_differential.rs`) sets it
+apart by name.
+
+**Pairs that share no vertex.** Those that `seg` clears, 40,000 a source, seed 1:
+
+| | 1e-6 | 1e-9 | 1.37e-12 |
+|---|---|---|---|
+| `f64`: now answered, still refused | 195, 28 | 130, 11 | 112, 4 |
+| `Interval`, no width: still refused, of 6,000 | 3 | 3 | 2 |
+| `Interval`, 1e-3 ε each side: still refused, of 6,000 | 11 | 19 | 12 |
+
+- **What is left at `f64` stands 10.0000 ε to 10.0004 ε apart**, a hair past the edge.
+  The differential holds every such pair past 1.1 of the escalation to an answer.
+- Over a box most are within 10.01 ε. A few are long arcs almost parallel to each other,
+  up to 1e7 ε apart, that take more readings than the cap allows
+  (`EdgePairPose::TouchSpread`).
+- Of 386,653 pairs at the three tolerances, none that was answered before is answered
+  otherwise, at `f64` or `Interval`.
+
+**Corners over a box.** 3,000 drawn, over the boxes of the first table and at the corner,
+the centre or the far end alone: up to 79 more are answered a kind of box and tolerance,
+and every one of them parts for good. What is left that parts is at
+`MeetRead::PairGap`, the corner's own root above.
+
+**What it costs.** Only a refused pair pays. An end that is certainly in the band settles
+it with one reading. Else the spans' nets are read, at most 4,096 pairs of pieces a time
+(`PARTED_VISITS`), and past that the first refusal stands. In an optimised build 99 in 100
+pairs of the draws are read whole within 1 ms at 1e-6 and 5 ms at 1.37e-12, and the worst
+of 250,000 took 33 ms.
+
+## Closed (2026-12-27)
+
+The reader answers the clear pairs, and each corner at `f64` that it still refuses has a
+leg that ends in the band of the other, but for those at the band's edge and the fold
+above. Over a box what is left is
+[`a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe`](a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md).
