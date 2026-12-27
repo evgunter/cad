@@ -8416,3 +8416,19 @@ are inside, now none.
   root is a closed form, and stops later, on the section ellipse's limb. So the designers' question is of the
   searched roots alone, and the ellipse's limb may be a unit of its own ahead of it.
 - **The parked rim of two half circles** gets no document from the press fit: it certifies in one leaf without it.
+
+## 2026-12-27 21:03Z — PR 11946 merged; PRs 11855 and 11920 are ready
+
+- **PR 11946 merged**: one row for the doubled sine of an arcsine, which one planted fault of PR 11896's
+  author had passed. The code was right.
+- **PR 11855** (the pole) and **PR 11920** (a closed edge divides a face with rings) compile on main together,
+  and their full checks run. The doc gate on that tree found a link in PR 11920 to a private function, which
+  clippy does not see.
+- **PR 11827**: the lint cure is written and its gate passes with the base given. Its author compares whole
+  records, old form against new, before the push.
+- **PR 11914**: its first hosted run at three ε found three refusals of its own that were too long, or did not
+  say what was undecided. They have new words, and their tests run.
+- **Whether PR 11874 loses a body that main builds** (an imported solid that rests on itself) is still open. It
+  holds that PR's merge.
+- **A review pair's brief has to ask for the rubric's three scores by name**: PR 11877's did not get them, and
+  both reviewers were asked afterwards.
