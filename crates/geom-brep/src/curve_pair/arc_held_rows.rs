@@ -24,7 +24,6 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::curve_pair::MeetRead;
 use crate::curve_pair::pose::EdgePairPose;
 use geom::{Conic, Curve3, Ellipse};
 use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
@@ -567,32 +566,6 @@ const REFUSING: &[(Listed, &str)] = &[
     (
         (
             "least",
-            "line through",
-            1e6,
-            true,
-            5.0,
-            "Interval",
-            false,
-            MeetRead::PairGap.key(),
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            "least",
-            "line through",
-            1e9,
-            true,
-            5.0,
-            "Interval",
-            false,
-            MeetRead::PairGap.key(),
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            "least",
             "piercing line",
             1e6,
             true,
@@ -2062,58 +2035,6 @@ const REFUSING: &[(Listed, &str)] = &[
     (
         (
             "1e-9",
-            "vertex line",
-            1e9,
-            true,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            "1e-6",
-            "vertex line",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            "1e-6",
-            "vertex line",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            "1e-6",
-            "vertex line",
-            1e9,
-            true,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            "1e-6",
             "vertex line",
             1e9,
             true,
