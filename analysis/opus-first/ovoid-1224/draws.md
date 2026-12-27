@@ -181,3 +181,5 @@ PR 11541: author's last change (the nearer axis, 69253b5a3d) and the merge of ma
 PR 11769 (a span's end is not read against its own span): letter H, as its tracker row says since 26 December, so tier **dual**. Written here AFTER the draw, 2026-12-27T00:26Z, against the order of the protocol; the letter itself stood in the row before. Frozen head fa42f40839, base main.
 
 PR 11769: byte 207, 2026-12-27T00:24Z, arm OF. Protocol 1a8bbd3642. Both run as local agents of the orchestrator, on the same words, each in a worktree of its own: r3 (R1, Opus), c6 (R2, Fable).
+
+PR 11774 (a spheroid face of any loops, volume and area): letter H, tier **dual**, as its dispatch said (2026-12-26T22:10Z); logged 2026-12-27T01:11:42Z, before any draw. Frozen head 68ea8f08d9, base main.
