@@ -3,6 +3,9 @@
 //! top, whose apex runs a circle in that top: the top is parted there and the
 //! ring's two cones meet there. A half ball stands on that circle.
 //!
+//! **And one that is cut by the wall that two solids of the other share** reads
+//! which side of the one solid's wall it is on, since both sides are in material.
+//!
 //! The ball's wall reads what the cylinder holds above the circle, and its
 //! flat face what it holds beside it, off all four sheets.
 
@@ -11,7 +14,7 @@
 use core::f64::consts::PI;
 use geom_core::{Point2, Tol};
 use sweep::Revolution;
-use sweep::test_support::{brick, finished, revolved_about_y};
+use sweep::test_support::{brick, finished, prism_at, revolved_about_y};
 use topo::{AtRestBody, BooleanError, BooleanOp, BooleanResult};
 
 // Gated to the reader and to its two callers.
@@ -145,6 +148,61 @@ fn a_dome_on_a_ring_void_that_touches_a_whole_face_refuses_typed() {
                         | BooleanError::PartnerAlongFace { .. })
                 ),
                 "{verb:?}: {out:?}"
+            );
+        }
+    }
+}
+
+/// **Two cubes flush along a wall, and a prism that lies in the one and bows
+/// through the wall into the other.** The prism is cut at the wall, and both of
+/// its pieces are in material, one in each cube. Red where the seam's side is
+/// read off the two cubes at once: both pieces read inside, in no order.
+#[test]
+fn a_prism_through_the_wall_of_two_flush_cubes_builds_in_every_operation() {
+    let cube = |y: (f64, f64)| {
+        let body = brick::<f64>((2.0, 3.0), y, (0.0, 1.0), tol());
+        finished("a cube", body, tol())
+    };
+    let bulge = 0.1_f64;
+    let corners = [(2.0, 1.0, bulge), (3.0, 1.0, 0.0), (2.0, 2.0, 0.0)];
+    let at = |(x, y, bulge)| (Point2::new(x, y), bulge);
+    let prism = prism_at(corners.map(at).to_vec(), 0.0, 1.0, tol());
+    let prism = finished("the prism", prism, tol());
+    // Half a square, and the segment that the bulged side cuts off.
+    let turn = 4.0 * bulge.atan();
+    let r = (1.0 + bulge * bulge) / (4.0 * bulge);
+    let v = 0.5 + 0.5 * r * r * (turn - turn.sin());
+    let [low, high] = [(0.0, 1.0), (1.0, 2.0)];
+    for order in [[low, high], [high, low]] {
+        let mut both = topo::Assembled::<f64>::new();
+        for y in order {
+            both.graft_finished(&cube(y), None, tol()).unwrap();
+        }
+        let both = topo::finish_assembled(both, tol()).unwrap().body;
+        for (what, a, b, verb, want) in [
+            ("union", &both, &prism, BooleanOp::Union, 2.0),
+            ("union turned", &prism, &both, BooleanOp::Union, 2.0),
+            ("meet", &both, &prism, BooleanOp::Intersect, v),
+            ("meet turned", &prism, &both, BooleanOp::Intersect, v),
+            (
+                "less the prism",
+                &both,
+                &prism,
+                BooleanOp::Subtract,
+                2.0 - v,
+            ),
+            (
+                "the prism less them",
+                &prism,
+                &both,
+                BooleanOp::Subtract,
+                0.0,
+            ),
+        ] {
+            let got = op(verb, a, b).unwrap_or_else(|e| panic!("{order:?}, {what}: {e:?}"));
+            assert!(
+                (got - want).abs() < 1e-9,
+                "{order:?}, {what}: {got} for {want}"
             );
         }
     }
