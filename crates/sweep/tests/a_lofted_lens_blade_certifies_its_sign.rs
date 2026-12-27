@@ -101,17 +101,17 @@ fn blade(tol: Tol) -> topo::Body<f64> {
 /// is `None`. Its 64 km form at 1e-9 is `pncad-py`'s
 /// `oversized_round_loft_refusal`, refused by the box.
 fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
-    let circle = |r: f64| {
+    let arcs = |r: f64, bulge: f64| {
         vec![bulge_loop(vec![
-            (Point2::new(r, 0.0), -1.0),
-            (Point2::new(-r, 0.0), -1.0),
+            (Point2::new(r, 0.0), bulge),
+            (Point2::new(-r, 0.0), bulge),
         ])]
     };
     let reach = 125.0 * TUBE;
     let unit = crate::common::box_unit(reach, crate::common::FAR_END, tol.eps() / 1024.0);
     let s = TUBE * unit;
     let tube = loft_body::<f64>(
-        &[circle(23.4 * s), circle(11.7 * s)],
+        &[arcs(23.4 * s, -1.0), arcs(11.7 * s, -0.8)],
         &sweep::test_support::stacked_at(&[0.0, 125.0 * s]),
         &sweep::LoftMatch::InOrder,
         1,
