@@ -1424,7 +1424,7 @@ fn beside<T: Decide>(
                 (start, end),
                 run.ray(),
             );
-            let holds = corner_holds(d, straight, || Ok(false), normal, band)?;
+            let holds = corner_holds(d.placed_at(p), straight, || Ok(false), normal, band)?;
             out.push(((f, e), holds));
         }
     }

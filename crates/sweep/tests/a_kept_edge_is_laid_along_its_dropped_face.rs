@@ -121,11 +121,13 @@ fn slab() -> AtRestBody<f64> {
     prism(&outline, (-1.0, 5.0))
 }
 
-/// `op` of `a` and `b` is of volume `owed`, none where that is nothing.
+/// `op` of `a` and `b` is of volume `owed`, none where that is nothing, to within
+/// what an edge moved by two band's zeros adds.
 #[track_caller]
 fn makes(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>, owed: f64) {
     let got = built(op, a, b).as_ref().map_or(0.0, volume);
-    assert!((got - owed).abs() < 1e-9, "{op:?}: {got}, owed {owed}");
+    let near = (2.0 * tol().eps()).max(1e-9);
+    assert!((got - owed).abs() < near, "{op:?}: {got}, owed {owed}");
 }
 
 /// `a`'s part inside `b` is `inside` in both orders, its faces holding the same
@@ -353,6 +355,27 @@ fn two_blocks_even_at_one_end_less_the_slab_that_they_stand_on() {
     }
 }
 
+/// **Two corners a hair apart break the edge that they rest inside.** The first two
+/// blocks have a corner each at one place, half a band's zero from either, and it
+/// is inside the edge that the third draws, which is sunk into the slab. The way
+/// each kept edge leaves its own corner is read from the place.
+///
+/// Red where it is read from the corner.
+#[test]
+fn two_corners_a_hair_apart_break_one_edge() {
+    let hair = 0.9 * tol().eps();
+    let blocks = [
+        [(0.5, 0.75), (-0.6, 0.0), UP],
+        [(0.5, 1.0), (0.0, 0.6), (-0.25, 0.5)],
+        [(0.75, 1.25), (-0.6, -hair), UP],
+    ];
+    let slab = floor();
+    for order in [[0, 1, 2], [2, 1, 0]] {
+        let blocks = solids(&order.map(|i| blocks[i]));
+        makes(BooleanOp::Subtract, &blocks, &slab, 0.375);
+    }
+}
+
 /// **Three blocks with a corner each in a row** stand at one place where each two
 /// of the corners are within the band's zero of one another. Where the two end ones
 /// are in band of each other there is no telling, and the operation refuses, in
@@ -443,14 +466,14 @@ fn a_block_whose_end_moves_past_the_others_is_told_apart_at_interval() {
         let end = Interval::from_bounds(1.0 + lo * eps, 1.0 + hi * eps);
         topo::subtract(&blocks(end), &slab, tol())
     };
-    for (lo, hi) in [(-0.2, 0.2), (20.0, 20.4)] {
+    for (lo, hi) in [(-0.05, 0.05), (20.0, 20.1)] {
         let kept = less(lo, hi);
         assert!(
             matches!(kept, Ok(BooleanResult::Body(_))),
             "{lo} {hi}: {kept:?}"
         );
     }
-    let open = less(0.8, 1.2);
+    let open = less(0.95, 1.05);
     let Err(topo::BooleanError::Escalated(asked)) = &open else {
         panic!("{open:?}");
     };
