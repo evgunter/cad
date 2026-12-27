@@ -607,7 +607,6 @@ fn on_verdict<T: Decide + crate::props::AtRestPolicy>(
                 },
                 Uncovered::Contradicts(what) => BooleanError::JoinDesync { what },
             });
-            // question-mark: not-a-search — every pair of the shell is part of the answer.
             if covered? {
                 pairs.push((f, theirs, p.verdict));
             }
