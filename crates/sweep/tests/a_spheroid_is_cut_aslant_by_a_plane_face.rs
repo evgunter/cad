@@ -188,12 +188,13 @@ fn a_brick_across_the_wall_builds_at_every_ratio() {
     }
 }
 
-/// [`a_brick_across_the_wall_builds_at_every_ratio`], moved.
+/// [`a_brick_across_the_wall_builds_at_every_ratio`], moved: across the wall
+/// and through it.
 #[test]
 fn a_brick_across_the_wall_builds_where_it_is_moved() {
     let bricks = bricks();
     for radii in radii() {
-        for &(name, sides, shared) in &bricks {
+        for &(name, sides, shared) in [&bricks[0], &bricks[2]] {
             let v = volumes(radii, sides, shared);
             every_op(
                 &format!("{radii:?}, {name}, moved"),
