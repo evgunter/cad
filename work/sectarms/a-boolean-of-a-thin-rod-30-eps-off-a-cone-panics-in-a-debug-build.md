@@ -2,10 +2,11 @@
 id: a-boolean-of-a-thin-rod-30-eps-off-a-cone-panics-in-a-debug-build
 kind: issue
 title: A boolean of a thin rod 30 ε off tangency with a cone panics in a debug build: the march's coverage check stops short and calls it a missed meeting
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2026-12-27
 ---
 
 `ssi::march_cone_ruled`'s debug assertion on `ruling::coverage`
@@ -56,31 +57,21 @@ This is the shape of
 which raised the budget to 1024 cells a box. A larger budget does not
 reach the depth stop.
 
-## Where it stands
+## What closed it
 
-The false alarm is gone. A walk that stops short says so
-(`ruling::Uncovered::Short`, `crates/geom-brep/src/pair_section/ruling.rs`) and
-the assertion fires only on a meeting that is proved to lie in no tube
-(`Uncovered::Missed`). A pair that can be read on either wall's rulings is read
-on the narrower one first and on the other where that stops short
-(`coverage_of_either`); beside a cone the narrower is the rod. **On this pose
-both stop short**, each with its cells spent (1024 for each of 1253 tube
-boxes). The section carries, and the union, the intersection and the
-difference build in a debug build, pass tier 3 and measure within four times
-the chord oracle's error.
-
-What is left:
-
-- **A check that stops short on both walls is silent.** Nothing tells a debug
-  run that its section went unchecked, or how often that happens.
-- **It is slow.** The pose spends both walks' cells at every march: 209 s for
-  one section unoptimised, and 34 min for the three Booleans at `opt-level` 1,
-  too long for a row.
-
-## Done when
-
-- This pose's coverage closes, or one that stops short on both walls is
-  counted or reported somewhere that a run of the suites reads.
-- The three Booleans above are a row. The section alone is one
-  (`a_thin_rod_beside_a_cones_tangency_carries`,
-  `crates/geom-brep/src/pair_section.rs`).
+- **The walk's cells.** The check reads the discriminant `B² − AC` of a cell's
+  rulings. Beside the tangency its two terms are all but equal, and their hulls
+  part by the cell's width: 94 % of 1.28 million cells lay in one of the first
+  64, each cut to 1e-8 rad. Met with the discriminant's mean-value form over the
+  cell (`ruling::coverage`, `crates/geom-brep/src/pair_section/ruling.rs`), the
+  pose's coverage closes in 20 550 cells, on the rod's rulings.
+- **What a walk that stops short says.** `Uncovered::Short`, and the assertion
+  fires on `Uncovered::Missed` alone, a meeting proved to lie in no tube. A pair
+  with two ruled walls is read on the narrower first and on the other where that
+  stops short (`coverage_of_either`). A walk that stops short on both says
+  nothing; no pose is known that does.
+- **Rows.** The section, its coverage closed:
+  `a_thin_rod_beside_a_cones_tangency_carries`
+  (`crates/geom-brep/src/pair_section.rs`). The three Booleans, past tier 3 and
+  of the chord oracle's volume: `a_thin_rod_beside_the_tangency_builds`
+  (`crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`).
