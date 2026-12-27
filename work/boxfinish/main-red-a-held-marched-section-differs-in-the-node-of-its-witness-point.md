@@ -2,10 +2,12 @@
 id: main-red-a-held-marched-section-differs-in-the-node-of-its-witness-point
 kind: issue
 title: Main red: a test-build Boolean over a box panics 'a held value differs from the one derived again' on a marched section, whose witness point is a new node at each derivation
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: E
+pr: 11700
 ---
 
 
@@ -30,3 +32,34 @@ a deferred zero). A release build has no comparison, so for this cause no reader
 
 **Owed**: nodes that a derivation makes afresh are left out of what the two are compared by, or are the
 same at each derivation, and a row runs this pose.
+
+## The cause, and the cure (2026-12-25)
+
+**Cause.** The inference above holds. A value with no expression is named by
+the mint scope it is made in and its ordinal there (`geom_core::sym::mint`).
+The check derived again in a scope of its own, so every such value got
+another name, and so did every expression over one. It is not marched points
+alone: every value that `Sym` mints without an expression is named so. The pose panics on
+main `694a6dc3d38`, which holds PR 11182, in 47 s.
+
+**Cure.** `geom_core::k_stats::replay_or_derive` owns the whole check. In a
+symbolic session a test build derives a second value beside the held one, in
+a scope that gives its names back, and a later ask derives a third in the same
+scope. The two are then compared name for name, so no name is left out of the
+comparison and none is matched to another. The decisions are still held to the
+held value's own. Outside a session nothing is named by a scope, and the held
+value is compared itself, as before.
+
+**What it does not see**: a held value that already differed from the one
+derived beside it.
+
+**Rows.** `two_crossing_rods_are_cut_over_a_box_with_the_check_on`
+(`editor-core`, slow set, 33 s) runs the pose. In `topo::kept_reading`,
+`a_held_reading_with_a_minted_unknown_is_the_one_derived_again` and
+`a_held_reading_whose_unknowns_stand_otherwise_is_refused`.
+`two_crossing_rods_subtract_and_intersect_at_sym` (`sweep`) runs two rods with
+no box.
+
+**Cost**, in test builds alone: the second derivation took 0.6 % of the time of
+`topo`'s fast set and 0.8 % of `sweep`'s, measured while it was made outside a
+session too.

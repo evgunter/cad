@@ -15,10 +15,12 @@
 
 use std::collections::BTreeMap;
 
+mod said;
+
 use geom::{Curve3, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Point3, Vec3};
+use geom_core::{Affine3, Point3, Vec3, stored_point};
 
 use crate::chart;
 use crate::error::StepImportError;
@@ -32,7 +34,7 @@ use crate::recognize;
 use crate::recognize_curve;
 use crate::signed_zero;
 use crate::units::{self, Scale, UnitKind};
-use crate::{CurvePromotion, FaceCensus, NormalizationKind, StructureNormalization};
+use crate::{CurvePromotion, FaceCensus, NormalizationKind, PassedOver, StructureNormalization};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 
 /// A resolved model: the shape content plus the ε_in each part of it was
@@ -52,6 +54,9 @@ pub(crate) struct Model {
     /// carrier shared by several edges is read once per edge and is
     /// ONE promotion.
     pub(crate) curve_promotions: Vec<CurvePromotion>,
+    /// What the file states beside its shape that was not read
+    /// ([`PassedOver`]).
+    pub(crate) passed_over: Vec<PassedOver>,
     /// **What the file asks to be MATERIALIZED**, in resolution order:
     /// one entry per placed instance of a solid or of a wireframe's curve
     /// (M8 instancing), or — for a file whose assembly places nothing —
@@ -366,6 +371,8 @@ pub(crate) struct Resolver<'a> {
     /// so a carrier read once per incident edge records once
     /// ([`crate::CurvePromotion`]) — never silent.
     curve_promotions: std::cell::RefCell<BTreeMap<u64, CurvePromotion>>,
+    /// What was passed over so far ([`said`]).
+    passed_over: std::cell::RefCell<Vec<PassedOver>>,
 }
 
 /// **A representation being read**: the one place a length or an angle is
@@ -516,6 +523,11 @@ impl<'a> Resolver<'a> {
         });
         self.representations.borrow_mut().insert(id, read.clone());
         Ok(read)
+    }
+
+    /// Puts `what` on the report of what was not read.
+    fn pass_over(&self, what: PassedOver) {
+        self.passed_over.borrow_mut().push(what);
     }
 
     /// Records one move that reading the pair `id` made, as the row that
@@ -864,7 +876,9 @@ impl Within<'_, '_> {
 
     /// An `ADVANCED_FACE`'s surface reference → the kernel surface, its
     /// placement built ([`Self::placement`]) and its lengths read as
-    /// positive ([`Self::root_length`]). Covers
+    /// positive ([`Self::root_length`]). A plane's and a cylinder's point
+    /// is the file's only where the session box holds it, and is otherwise
+    /// brought into the box ([`geom_core::stored_point`]). Covers
     /// the five elementary kinds plus the writer's two NURBS arms
     /// (M7-3): the non-rational simple `B_SPLINE_SURFACE_WITH_KNOTS`
     /// and the `RATIONAL_B_SPLINE_SURFACE` complex instance — the
@@ -888,8 +902,9 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 Ok(Surface::Plane {
-                    frame: carrier_frame,
+                    frame: carrier_frame.with_origin(stored_point::of_plane(location, axis)),
                 })
             }
             "CYLINDRICAL_SURFACE" => {
@@ -898,8 +913,9 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 Ok(Surface::Cylinder {
-                    frame: carrier_frame,
+                    frame: carrier_frame.with_origin(stored_point::of_line(location, axis)),
                     radius: self.root_radius(id, radius, expected, CYLINDER_RADIUS)?,
                 })
             }
@@ -960,8 +976,7 @@ impl Within<'_, '_> {
                 } else {
                     location - axis * (radius / slope.get())
                 };
-                // The placement's own frame, moved to the apex: its axes
-                // as adopted, not squared again.
+                // The placement's own frame, moved to the apex.
                 Ok(Surface::Cone {
                     frame: carrier_frame.with_origin(apex),
                     slope,
@@ -1239,7 +1254,7 @@ impl Within<'_, '_> {
                 // What the magnitude must not do is silently survive
                 // into a non-unit `dir`, which would make the kernel's
                 // t neither arc length nor the file's parameter — so
-                // the direction is normalized here, and the wild's
+                // the direction is made a unit vector, and the wild's
                 // non-unit `DIRECTION` ratios (an inch file's
                 // `(0.0393700787402, 0., 0.)`) come out right by the
                 // same division.
@@ -1253,7 +1268,7 @@ impl Within<'_, '_> {
                     });
                 }
                 let ratios = self.direction(vec_id, as_ref(vec_id, dir_ref, vexpected)?)?;
-                let dir = unit_line_direction(ratios).ok_or(StepImportError::MalformedRecord {
+                let dir = line_direction(ratios).ok_or(StepImportError::MalformedRecord {
                     id: vec_id,
                     expected: vexpected,
                 })?;
@@ -2961,21 +2976,7 @@ impl Resolver<'_> {
                  placement is stated in",
             ));
         }
-        // The motion that takes the frame `a`, an item of the representation
-        // placed, onto `b`, an item of its holder: `B ∘ A⁻¹`, composed as
-        // motions. `A⁻¹` is `A`'s transpose, and the product is `Affine3`'s
-        // own, bit for bit.
-        let between = |a: u64, b: u64| {
-            let ma = self.read_in(from, rep, band)?.placement_motion(id, a)?;
-            let mb = self.read_in(from, into, band)?.placement_motion(id, b)?;
-            ma.inverse().and_then(|ai| mb.compose(ai)).map_err(|_| {
-                refuse(
-                    "an assembly transform whose composed origin is not a finite number — \
-                     its placements stand too far from the origin to compose",
-                )
-            })
-        };
-        let motion = between(one, two)?;
+        let motion = self.placed_pair(id, (rep, one), (into, two), band)?;
         // **The record and the lists say two things** where the lists have
         // the pair crosswise. The two are one motion where no point of the
         // session box, so no point of any part, is told apart between them
@@ -2984,7 +2985,7 @@ impl Resolver<'_> {
         // is reported where any point tells them apart.
         match listed {
             PairListed::Crosswise => {
-                let other = between(two, one)?;
+                let other = self.placed_pair(id, (rep, two), (into, one), band)?;
                 let apart = in_box_displacement(&motion.to_affine(), &other.to_affine());
                 if band.read(Reading::PlacementReadings, apart) != interpret::Read::Zero {
                     return Err(StepImportError::PlacementsCrossed {
@@ -3006,13 +3007,8 @@ impl Resolver<'_> {
             }
             PairListed::AsStated | PairListed::Neither => {}
         }
-        // **Whether the pair places anything** — a lane choice: the
-        // farthest a point of the session box moves under the motion,
-        // read at the file's band. Zero takes the identity (no motion),
-        // in band and apart the motion itself. The snap is reported where
-        // it moves any point.
-        let displacement = in_box_displacement(&motion.to_affine(), &Affine3::identity());
-        let identity = band.read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
+        let (identity, displacement) = as_identity(&motion, band);
+        // The snap is reported where it moves any point.
         if identity && displacement != 0.0 {
             self.report_placement(id, displacement, |transform, moved_by| {
                 NormalizationKind::PlacementSnappedToIdentity {
@@ -3023,6 +3019,39 @@ impl Resolver<'_> {
         }
         Ok((!identity).then_some(motion))
     }
+
+    /// The motion that carries placement `one`, an item of representation
+    /// `rep`, onto placement `two` of `into`, each read in its own one's
+    /// unit. `id` states the pair.
+    fn placed_pair(
+        &self,
+        id: u64,
+        (rep, one): (u64, u64),
+        (into, two): (u64, u64),
+        band: interpret::FileBand,
+    ) -> Result<geom_core::RigidMotion<f64>, StepImportError> {
+        let ma = self.read_in(id, rep, band)?.placement_motion(id, one)?;
+        let mb = self.read_in(id, into, band)?.placement_motion(id, two)?;
+        // B ∘ A⁻¹, composed as motions: `A⁻¹` is `A`'s transpose, and
+        // the product is `Affine3`'s own, bit for bit.
+        ma.inverse()
+            .and_then(|ai| mb.compose(ai))
+            .map_err(|_| StepImportError::Structure {
+                id,
+                what: "an assembly transform whose composed origin is not a finite number — \
+                       its placements stand too far from the origin to compose",
+            })
+    }
+}
+
+/// **Whether `motion` places anything** — a lane choice: the farthest a
+/// point of the session box moves under it, read at the file's band. Zero
+/// takes the identity (no motion), in band and apart the motion itself. With
+/// it, that farthest move (metres).
+fn as_identity(motion: &geom_core::RigidMotion<f64>, band: interpret::FileBand) -> (bool, f64) {
+    let displacement = in_box_displacement(&motion.to_affine(), &Affine3::identity());
+    let identity = band.read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
+    (identity, displacement)
 }
 
 /// How the two representations of an assembly transform list its pair of
@@ -3083,25 +3112,11 @@ fn first_proj_axis(axis: Vec3<f64>) -> Vec3<f64> {
     }
 }
 
-/// **A line's unit direction from the file's ratio triple**: the triple
-/// itself where it is unit within its own rounding, so a unit direction
-/// the writer printed is kept bit for bit; otherwise the triple
-/// normalized, the axis of the frame `build_axes` decides about it. Unit
-/// within its rounding is [`geom_core::UnitVec3::stated`]'s test. `None`
-/// for a triple that names no direction.
-fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
-    let reference = first_proj_axis(ratios);
-    let built = geom_core::RigidMotion::from_axis_and_reference(
-        Point3::origin(),
-        ratios,
-        reference,
-        Frame::LineDirectionUnit,
-        geom_core::Band::least(),
-    )
-    .ok()?;
-    // The stated ratios where they are a unit direction to rounding, the
-    // built frame's axis otherwise.
-    Some(geom_core::UnitVec3::stated(ratios).unwrap_or_else(|| built.w()))
+/// **A line's direction from the file's ratio triple**, of any length:
+/// decided to have one, on the least band.
+/// `None` for a triple that names no direction.
+fn line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
+    geom_core::UnitVec3::new(ratios, Frame::LineDirectionUnit, geom_core::Band::least()).ok()
 }
 
 /// **The farthest a point of the session box moves between two maps**:
@@ -3384,6 +3399,67 @@ impl<'a> Resolver<'a> {
     }
 }
 
+/// The file's placements: the edges of its assembly graph.
+fn placements(
+    r: &Resolver<'_>,
+    file: &StepFile,
+    bands: &PartBands<'_>,
+) -> Result<Vec<Edge>, StepImportError> {
+    // One edge of the assembly graph, in relationship-entity-id order:
+    // (relationship id, rep_1 = the placed representation, rep_2 = the
+    // representation it is placed INTO, transform id, the map).
+    let mut relationships: Vec<Edge> = Vec::new();
+    for (&id, instance) in &file.data {
+        let mut related: Option<(u64, u64)> = None;
+        let mut transform: Option<u64> = None;
+        for (kw, args) in &instance.records {
+            match kw.as_str() {
+                "REPRESENTATION_RELATIONSHIP" => {
+                    let expected = "REPRESENTATION_RELATIONSHIP(name, description, \
+                                    #rep_1, #rep_2)";
+                    let [_, _, rep_1, rep_2] = args.as_slice() else {
+                        return Err(StepImportError::MalformedRecord { id, expected });
+                    };
+                    // BOTH ends. `rep_2` is what makes the chain
+                    // visible: a nested assembly's inner relationship
+                    // places a component into a SUB-ASSEMBLY, and only
+                    // `rep_2` says so.
+                    related = Some((as_ref(id, rep_1, expected)?, as_ref(id, rep_2, expected)?));
+                }
+                "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION" => {
+                    let expected = "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(\
+                                    #item_defined_transformation)";
+                    let [t] = args.as_slice() else {
+                        return Err(StepImportError::MalformedRecord { id, expected });
+                    };
+                    transform = Some(as_ref(id, t, expected)?);
+                }
+                _ => {}
+            }
+        }
+        let Some(tid) = transform else { continue };
+        // A transform that relates nothing places nothing, and reading
+        // it as "the whole file" is the guess this pass exists to stop.
+        let Some((rep, into)) = related else {
+            return Err(StepImportError::MalformedRecord {
+                id,
+                expected: "a REPRESENTATION_RELATIONSHIP beside the \
+                           _WITH_TRANSFORMATION half (the transform names no \
+                           representation to place)",
+            });
+        };
+        let map = r.item_defined_transformation(id, tid, [rep, into], bands.of_placed(rep)?)?;
+        relationships.push(Edge {
+            id,
+            rep,
+            into,
+            tid,
+            map,
+        });
+    }
+    Ok(relationships)
+}
+
 /// The **assembly layer** — resolved into the instance list the
 /// materializer works from (M7-2 Leg D → M7-4 Leg D → M8 instancing).
 ///
@@ -3441,71 +3517,13 @@ impl<'a> Resolver<'a> {
 /// resolution) cannot be placed independently: its map would have
 /// nowhere to land, so it refuses rather than being dropped.
 fn resolve_instances(
-    r: &Resolver<'_>,
     file: &StepFile,
     roots: &ContentRoots,
-    bands: &PartBands<'_>,
+    relationships: &[Edge],
     owners: &std::collections::BTreeMap<u64, Vec<usize>>,
     copied: &Copied,
 ) -> Result<Vec<Instanced>, StepImportError> {
-    // One edge of the assembly graph, in relationship-entity-id order:
-    // (relationship id, rep_1 = the placed representation, rep_2 = the
-    // representation it is placed INTO, transform id, the map).
-    let mut relationships: Vec<Edge> = Vec::new();
-    let mut placed_reps = std::collections::BTreeSet::new();
-    for (&id, instance) in &file.data {
-        let mut related: Option<(u64, u64)> = None;
-        let mut transform: Option<u64> = None;
-        for (kw, args) in &instance.records {
-            match kw.as_str() {
-                "REPRESENTATION_RELATIONSHIP" => {
-                    let expected = "REPRESENTATION_RELATIONSHIP(name, description, \
-                                    #rep_1, #rep_2)";
-                    let [_, _, rep_1, rep_2] = args.as_slice() else {
-                        return Err(StepImportError::MalformedRecord { id, expected });
-                    };
-                    // BOTH ends. `rep_2` is what makes the chain
-                    // visible: a nested assembly's inner relationship
-                    // places a component into a SUB-ASSEMBLY, and only
-                    // `rep_2` says so.
-                    related = Some((as_ref(id, rep_1, expected)?, as_ref(id, rep_2, expected)?));
-                }
-                "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION" => {
-                    let expected = "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(\
-                                    #item_defined_transformation)";
-                    let [t] = args.as_slice() else {
-                        return Err(StepImportError::MalformedRecord { id, expected });
-                    };
-                    transform = Some(as_ref(id, t, expected)?);
-                }
-                _ => {}
-            }
-        }
-        let Some(tid) = transform else { continue };
-        // A transform that relates nothing places nothing, and reading
-        // it as "the whole file" is the guess this pass exists to stop.
-        let Some((rep, into)) = related else {
-            return Err(StepImportError::MalformedRecord {
-                id,
-                expected: "a REPRESENTATION_RELATIONSHIP beside the \
-                           _WITH_TRANSFORMATION half (the transform names no \
-                           representation to place)",
-            });
-        };
-        let map = r.item_defined_transformation(id, tid, [rep, into], bands.of_placed(rep)?)?;
-        // BEFORE the identity test, not after: an identity-placed
-        // component IS covered by the assembly, and recording that is
-        // what the stray check below reads.
-        placed_reps.insert(rep);
-        relationships.push(Edge {
-            id,
-            rep,
-            into,
-            tid,
-            map,
-        });
-    }
-
+    let occurrences = said::linked(file);
     // A file whose assembly places nothing — no relationship carries a
     // transform at all — materializes exactly its solids, unplaced, in
     // the order they resolved. This is every own-corpus and most wild
@@ -3532,51 +3550,9 @@ fn resolve_instances(
         );
         return Ok(out);
     }
-    // `NEXT_ASSEMBLY_USAGE_OCCURRENCE` by relationship, for the A7
-    // record: `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#rr, #pds)` and
-    // `PRODUCT_DEFINITION_SHAPE(name, description, #pd)` link the
-    // transform-carrying relationship to the product OCCURRENCE it
-    // places. This is descriptive metadata — which occurrence, for a
-    // later re-adoption as an assembly document — so a file that omits
-    // or reshapes the link records `None` rather than refusing: it
-    // must never turn an importing file into a refusing one.
-    let mut occurrences: std::collections::BTreeMap<u64, u64> = std::collections::BTreeMap::new();
-    for (&id, instance) in &file.data {
-        let [(kw, args)] = instance.records.as_slice() else {
-            continue;
-        };
-        if kw != "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION" {
-            continue;
-        }
-        let [rr, pds] = args.as_slice() else { continue };
-        let expected = "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#rr, #pds)";
-        let (Ok(rr), Ok(pds)) = (as_ref(id, rr, expected), as_ref(id, pds, expected)) else {
-            continue;
-        };
-        let Ok(pds) = r.instance(id, pds) else {
-            continue;
-        };
-        let [(kw, args)] = pds.records.as_slice() else {
-            continue;
-        };
-        if kw != "PRODUCT_DEFINITION_SHAPE" {
-            continue;
-        }
-        let [_, _, pd] = args.as_slice() else {
-            continue;
-        };
-        let Ok(pd) = as_ref(id, pd, expected) else {
-            continue;
-        };
-        if r.instance(id, pd).is_ok_and(|i| {
-            i.records
-                .iter()
-                .any(|(kw, _)| kw == "NEXT_ASSEMBLY_USAGE_OCCURRENCE")
-        }) {
-            occurrences.insert(rr, pd);
-        }
-    }
-
+    // An identity-placed component is covered by the assembly too.
+    let placed_reps: std::collections::BTreeSet<u64> =
+        relationships.iter().map(|e| e.rep).collect();
     // Every representation that carries model content must be placed by
     // the assembly; one it never names would ride along at its stated
     // coordinates while its neighbours move.
@@ -3608,7 +3584,7 @@ fn resolve_instances(
     // One path is one instance, and a representation placed twice into its
     // holder doubles the paths, so the file could ask for any number of
     // them. They are counted before one is walked.
-    count_walks(&relationships, &from, owners, copied)?;
+    count_walks(relationships, &from, owners, copied)?;
     let mut out = Vec::new();
     let mut used = vec![false; relationships.len()];
     for (start, e) in relationships.iter().enumerate() {
@@ -3925,9 +3901,37 @@ fn walk_above(
     Ok(last)
 }
 
-/// What [`resolve_shape`] reads: the content, which solids each
-/// representation owns, and the ε_in each was read at.
-type ResolvedShape = (Shape, BTreeMap<u64, Vec<usize>>, Vec<f64>);
+/// What [`resolve_shape`] reads.
+struct ResolvedShape {
+    shape: Shape,
+    /// The solids that each representation owns.
+    owners: BTreeMap<u64, Vec<usize>>,
+    /// The ε_in that each solid was read at.
+    eps_in: Vec<f64>,
+    /// The solid and curve-set records that the shape is of.
+    records: Vec<u64>,
+}
+
+/// A representation whose items [`resolve_shape`] reads, or refuses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReadAs {
+    Solids,
+    Wireframe,
+}
+
+impl ReadAs {
+    /// How the representation `instance` is read, if it is one of these.
+    fn of(instance: &Instance) -> Option<Self> {
+        let [(kw, _)] = instance.records.as_slice() else {
+            return None;
+        };
+        match kw.as_str() {
+            "ADVANCED_BREP_SHAPE_REPRESENTATION" | "SHAPE_REPRESENTATION" => Some(Self::Solids),
+            "GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION" => Some(Self::Wireframe),
+            _ => None,
+        }
+    }
+}
 
 /// Shape content **by resolution** (M7-1 review MINOR-4): solids come
 /// from `ADVANCED_BREP_SHAPE_REPRESENTATION` items and the wireframe
@@ -3937,6 +3941,9 @@ type ResolvedShape = (Shape, BTreeMap<u64, Vec<usize>>, Vec<f64>);
 /// one of them (an orphan is refused rather than guessed to be model
 /// content or silently dropped). Mixed solid+wireframe content and a
 /// second curve set are outside the subset, refused typed.
+///
+/// What the rest of the file states of a shape refuses or is reported, once
+/// the assembly's placements are known ([`said::unread`]).
 fn resolve_shape(
     r: &Resolver<'_>,
     file: &StepFile,
@@ -3957,10 +3964,11 @@ fn resolve_shape(
     let mut wireframe: Option<(u64, Vec<crate::WireframeCurve>)> = None;
     let mut referenced: BTreeMap<u64, u64> = BTreeMap::new();
     for (&id, instance) in &file.data {
-        let [(kw, args)] = instance.records.as_slice() else {
+        let ([(_, args)], Some(read_as)) = (instance.records.as_slice(), ReadAs::of(instance))
+        else {
             continue;
         };
-        match kw.as_str() {
+        match read_as {
             // Solid roots. `ADVANCED_BREP_SHAPE_REPRESENTATION` is the
             // AP214 form for a B-rep, and the only one the kernel's own
             // writer emits. Plain `SHAPE_REPRESENTATION` is what Open
@@ -3969,7 +3977,7 @@ fn resolve_shape(
             // directly. M7-1 refused those solids as orphans; M7-2
             // narrows that refusal deliberately — it still fires for a
             // genuinely unreferenced solid, which is what it was for.
-            "ADVANCED_BREP_SHAPE_REPRESENTATION" | "SHAPE_REPRESENTATION" => {
+            ReadAs::Solids => {
                 let expected = "a shape representation (name, (items), #context)";
                 let [_, items, _] = args.as_slice() else {
                     return Err(StepImportError::MalformedRecord { id, expected });
@@ -4017,7 +4025,7 @@ fn resolve_shape(
                     }
                 }
             }
-            "GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION" => {
+            ReadAs::Wireframe => {
                 let expected = "GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION(\
                                 name, (items), #context)";
                 let [_, items, _] = args.as_slice() else {
@@ -4052,15 +4060,22 @@ fn resolve_shape(
                     }
                 }
             }
-            _ => {}
         }
     }
     // Orphan check (fail-loud: a shape item no representation
     // references would otherwise vanish or be guessed into the model).
+    // Beside a shape that was read, one that a representation of another
+    // kind holds is [`said::unread`]'s to judge.
+    let elsewhere = if referenced.is_empty() {
+        std::collections::BTreeSet::new()
+    } else {
+        said::stated(file)
+    };
     for (&id, instance) in &file.data {
         if let [(kw, _)] = instance.records.as_slice()
             && (SolidKeyword::of(kw).is_some() || kw == "GEOMETRIC_CURVE_SET")
             && !referenced.contains_key(&id)
+            && !elsewhere.contains(&id)
         {
             return Err(StepImportError::Structure {
                 id,
@@ -4069,7 +4084,7 @@ fn resolve_shape(
             });
         }
     }
-    match (solids.is_empty(), wireframe) {
+    let (shape, owners, eps_in) = match (solids.is_empty(), wireframe) {
         (false, None) => Ok((Shape::Solids(solids), owners, eps_in)),
         (true, Some((_, curves))) => Ok((Shape::Wireframe(curves), owners, eps_in)),
         (true, None) => Err(StepImportError::NothingToImport),
@@ -4077,7 +4092,13 @@ fn resolve_shape(
             id: wid,
             what: "solid and wireframe content in one file is outside the subset",
         }),
-    }
+    }?;
+    Ok(ResolvedShape {
+        shape,
+        owners,
+        eps_in,
+        records: referenced.into_keys().collect(),
+    })
 }
 
 /// A resolver over `file`, its minted ids
@@ -4093,6 +4114,7 @@ fn resolver(file: &StepFile, tol: geom_core::Tol, next_id: u64) -> Resolver<'_> 
         first_minted: next_id,
         normalizations: std::cell::RefCell::new(Vec::new()),
         curve_promotions: std::cell::RefCell::new(BTreeMap::new()),
+        passed_over: std::cell::RefCell::default(),
     }
 }
 
@@ -4206,8 +4228,22 @@ pub(crate) fn resolve(
         contexts: &roots.reps,
         tol,
     };
-    let (shape, owners, eps_in) = resolve_shape(&r, file, &bands)?;
-    let instances = resolve_instances(&r, file, &roots, &bands, &owners, &Copied::of(&shape))?;
+    let ResolvedShape {
+        shape,
+        owners,
+        eps_in,
+        records,
+    } = resolve_shape(&r, file, &bands)?;
+    let edges = placements(&r, file, &bands)?;
+    let instances = resolve_instances(file, &roots, &edges, &owners, &Copied::of(&shape))?;
+    said::unread(&said::Read {
+        r: &r,
+        file,
+        roots: &roots,
+        bands: &bands,
+        shapes: &records,
+        edges: &edges,
+    })?;
     if declared.is_empty() {
         return Err(StepImportError::MissingUncertainty);
     }
@@ -4217,6 +4253,7 @@ pub(crate) fn resolve(
         shape,
         normalizations: r.normalizations.into_inner(),
         curve_promotions: r.curve_promotions.into_inner().into_values().collect(),
+        passed_over: r.passed_over.into_inner(),
     })
 }
 

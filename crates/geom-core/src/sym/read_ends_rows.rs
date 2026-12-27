@@ -155,6 +155,124 @@ fn a_value_with_an_undefined_member_refuses_every_certified_read() {
     });
 }
 
+/// **A selection's arm is read where its value is** (ERROR-DESIGN E12).
+/// `t = (x + ½) − x` over `[0, 1]` is `½` at every member and `[−½, 3/2]`
+/// on its number, so each selection below takes one arm at every member
+/// and is made of both, `100` or an undefined root among them (`max`, `min`
+/// and `abs` less `x`, which cancels in the one arm alone). The one arm is
+/// what every certified read answers, the value is valid, and a number ¼
+/// above the arm decides above the value. Red where the walk takes a
+/// selection's arm from the number, or reads both.
+#[test]
+fn a_selections_arm_is_read_where_its_value_is() {
+    session(|| {
+        let x = bound("arm_x", 0.0, 1.0);
+        let t = (x + lit(0.5)) - x;
+        let own = t.value();
+        assert!(own.lo() < 0.0 && own.hi() > 1.0, "open on its number");
+        let nowhere = (-x - lit(1.0)).sqrt();
+        for (what, value, arm) in [
+            (
+                "at most zero",
+                (t - lit(1.0)).select_le_zero(x, lit(100.0)),
+                (0.0, 1.0),
+            ),
+            ("above zero", t.select_le_zero(lit(100.0), x), (0.0, 1.0)),
+            (
+                "beside an undefined arm",
+                t.select_le_zero(nowhere, x),
+                (0.0, 1.0),
+            ),
+            ("the larger", Real::max(x, x + t) - x, (0.5, 0.5)),
+            ("the larger, first", Real::max(x + t, x) - x, (0.5, 0.5)),
+            ("the smaller", Real::min(x, x + t) - x, (0.0, 0.0)),
+            ("abs", (x + t).abs() - x, (0.5, 0.5)),
+            ("abs, negated", (-x - t).abs() - x, (0.5, 0.5)),
+            ("copysign", (x + lit(1.0)).copysign(t), (1.0, 2.0)),
+            (
+                "copysign, negated",
+                (x + lit(1.0)).copysign(-t),
+                (-2.0, -1.0),
+            ),
+        ] {
+            let made = value.value();
+            assert!(
+                !made.is_certified() || made.lo() < arm.0 - 0.25 || made.hi() > arm.1 + 0.25,
+                "{what}: made of both arms, {made:?}"
+            );
+            assert!(!value.is_poison(), "{what}: every member has a value");
+            for read in certified_reads(value) {
+                let (lo, hi) = read.expect("the arm certifies");
+                let (lo, hi) = (f64::from_bits(lo), f64::from_bits(hi));
+                assert!(
+                    lo <= arm.0 && arm.1 <= hi && lo > arm.0 - 1e-12 && hi < arm.1 + 1e-12,
+                    "{what}: [{lo}, {hi}] is not the arm {arm:?}"
+                );
+            }
+            let band = Band::linear(Tol::witness()).expect("a linear band");
+            let above = (lit(arm.1 + 0.25) - value).sign_within(band);
+            assert_eq!(above.map(|d| d.sign), Ok(Sign::Positive), "{what}");
+        }
+    });
+}
+
+/// **What a rule leaves out is bounded by the arm every member takes.**
+/// `t = (x + ½) − x` over `[0, 1]` picks `x` at every member, and the
+/// number of the selection holds `100` besides. A remainder is opaque, so
+/// no later read narrows it: its ends are `[−1, 1]`, which hold it at every
+/// member. A bound with no value at any member is still refused. Red where
+/// the remainder is made from the bound's own number.
+#[test]
+fn a_remainder_is_bounded_by_the_arm_every_member_takes() {
+    session(|| {
+        let x = bound("rest_x", 0.0, 1.0);
+        let t = (x + lit(0.5)) - x;
+        let most = t.select_le_zero(lit(100.0), x);
+        assert!(most.value().hi() >= 100.0, "made of both arms");
+        for read in certified_reads(most.left_out()) {
+            let (lo, hi) = read.expect("a bounded remainder certifies");
+            let (lo, hi) = (f64::from_bits(lo), f64::from_bits(hi));
+            assert!(lo <= -1.0 && 1.0 <= hi, "[{lo}, {hi}] holds each member's");
+            assert!(lo > -1.0 - 1e-12 && hi < 1.0 + 1e-12, "[{lo}, {hi}]");
+        }
+        let nowhere = (-x - lit(1.0)).sqrt();
+        assert_eq!(certified_reads(nowhere.left_out()), [None; 4]);
+    });
+}
+
+/// **A run round a period takes the way every member takes**, where the
+/// numbers of its two ends leave open which comes first: `to` half a radian
+/// ahead of `from` runs that, and half a radian behind runs the rest of the
+/// turn. The choice leaves the value world ([`crate::period::Period`]
+/// branches on it) and is a pick, which reads the door in full and is on no
+/// record. Red where the pick reads its margin's number alone: both ways are
+/// then joined.
+#[test]
+fn a_run_takes_the_way_every_member_takes() {
+    use crate::period::Period;
+    use core::f64::consts::TAU;
+    let (runs, log) = crate::k_stats::detached(|| {
+        session(|| {
+            let from = bound("run_from", 0.0, 1.0);
+            [0.5, -0.5].map(|by| {
+                let to = from + lit(by);
+                let ahead = (to - from).value();
+                assert!(ahead.lo() < 0.0 && ahead.hi() > 0.0, "open on the numbers");
+                let run = Period::<S>::angle().run_from(from, to);
+                run.ends().expect("a run certifies").pair()
+            })
+        })
+    });
+    for ((lo, hi), run) in runs.into_iter().zip([0.5, TAU - 0.5]) {
+        assert!(
+            lo <= run && run <= hi && hi - lo < 1e-12,
+            "[{lo}, {hi}] for a run of {run}"
+        );
+    }
+    let recorded = log.recorded();
+    assert!(recorded.verdicts.is_empty() && recorded.escalations.is_empty());
+}
+
 /// **Whether two values are one is read off their expressions** (the
 /// contract on `Real::same_number`), each pair both ways. Over a box a
 /// value is itself, and neither what shares its ends (`(x + x) − x`) nor

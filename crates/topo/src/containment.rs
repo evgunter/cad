@@ -2092,15 +2092,14 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
 /// normal `normal` and the ray's direction `d`, which the walk's
 /// schedule decided in the loop's plane, levered over its extent
 /// (`LoopRead::ArcArm`, [`walk_schedule`]): the frame they state
-/// about the normal held as the caller's unit
-/// ([`geom_core::UnitVec3::held`],
-/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// about the normal
+/// ([`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the schedule's, so
 /// nothing is decided again here.
 fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> geom::Frame<T> {
     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         q,
-        geom_core::UnitVec3::held(normal),
+        geom_core::UnitVec3::along(normal),
         d,
     ))
 }
@@ -2339,9 +2338,9 @@ mod tests {
 
     /// **A straight edge over a box holds the points on its line**
     /// ([`LoopEdge::contact`]): an edge along x a metre and a half long, its
-    /// far vertex a box 1e-4 wide, read at a point 0.7 m along it. The stated
-    /// direction reads it on the edge. The chord of the two vertices, as wide
-    /// in direction as that box over the length, leaves it undecided.
+    /// far vertex a box 1e-4 wide, read at a point 0.7 m along it: on the
+    /// edge, with a direction stated for it and by the chord of its two
+    /// vertices alone, which runs along x over the whole box.
     #[test]
     fn a_straight_edge_over_a_box_holds_the_points_on_its_line() {
         use geom_core::{Interval, Real};
@@ -2359,7 +2358,10 @@ mod tests {
             )))),
             Ok(EdgeContact::On(_))
         ));
-        assert!(read(LoopEdge::Straight(None)).is_err(), "the premise");
+        assert!(matches!(
+            read(LoopEdge::Straight(None)),
+            Ok(EdgeContact::On(_))
+        ));
     }
 
     /// **A ball in a short arc's annulus that the cover cannot clear is

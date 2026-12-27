@@ -3861,6 +3861,26 @@ impl Aside {
 /// node's. The k_stats channels have their own frame
 /// (`k_stats::trial` holds both).
 pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    trial_in(mint::MintScope::current().child(words), work)
+}
+
+/// **A trial in `scope` that gives back the names it took**: [`trial`]'s
+/// run, after which every scope mints on from where it stood before. So two
+/// of them in one scope mint the same names in the same order, where they do
+/// the same work, and what they give can be compared name for name.
+///
+/// One name is then minted twice, against [`mint`]'s rule, and may stand for
+/// two numbers. No form meets the two: what the run gives is compared and
+/// dropped, and no table of the session keeps an unknown's number under its
+/// name (a place's node is named by its number too).
+#[cfg(any(test, feature = "read-pins-testing"))]
+pub(crate) fn trial_anew<R>(scope: MintScope, work: impl FnOnce() -> R) -> R {
+    let _names = mint::GivenBack::taken();
+    trial_in(scope, work)
+}
+
+/// [`trial`]'s run, in `scope`.
+fn trial_in<R>(scope: MintScope, work: impl FnOnce() -> R) -> R {
     /// Closes a trial's node state on every way out, unwinding included.
     struct Close(Option<usize>);
     impl Drop for Close {
@@ -3882,7 +3902,7 @@ pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
             });
         }
     }
-    let _named = mint::MintScope::current().child(words).enter();
+    let _named = scope.enter();
     let opened = SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -5890,6 +5910,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_nearest_unit(v)
     }
 
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        Self::posed_unit_along(v)
+    }
+
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         Self::posed_quartic(p, q_hat, s)
     }
@@ -5969,9 +5993,22 @@ impl<T: Real> Real for Sym<T> {
         self.sin_cos_pair()
     }
 
-    /// Opaque: a remainder is no function of its bound.
+    /// Opaque: a remainder is no function of its bound. So the read door
+    /// cannot narrow it afterwards, and the bound is read through the door
+    /// here ([`Sym::door_ends`]): the greatest size of its ends, and its own
+    /// number where that is its read.
     fn left_out(self) -> Self {
-        Self::opaque(self.own_number().left_out())
+        let most = self
+            .door_ends()
+            .and_then(Bounds::ends)
+            .map(|e| Real::max(e.lo().abs(), e.hi().abs()))
+            .filter(|most| most.is_finite());
+        Self::opaque(match most {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a bound on the
+            // value at every member, read off its ends and held in the opaque remainder's number
+            Some(most) => T::from_f64(most).left_out(),
+            None => self.own_number().left_out(),
+        })
     }
 
     fn less_sin(self) -> Self {
@@ -8990,6 +9027,13 @@ mod reading_rows {
                         .into_iter()
                         .flatten()
                         .zip(turn.into_iter().flatten())
+                        .all(|(r, m)| proven_zero(r - m)),
+                ),
+                (
+                    "unit_along",
+                    Sym::unit_along(q)
+                        .into_iter()
+                        .zip(crate::real::plain_unit_along(q))
                         .all(|(r, m)| proven_zero(r - m)),
                 ),
                 (
