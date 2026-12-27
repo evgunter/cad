@@ -285,31 +285,43 @@ pub(crate) fn plain_meet_of_planes<T: Real>(normals: [[T; 3]; 3], sides: [T; 3])
     [x.x, x.y, x.z]
 }
 
-/// **[`Real::meet_of_planes`] at `f64`**: from the two planes at the widest
-/// angle, and then along their line to the third.
-fn meet_from_the_widest_pair(normals: [[f64; 3]; 3], sides: [f64; 3]) -> [f64; 3] {
+/// **[`Real::meet_of_planes`] at `f64`**: from the point of one plane nearest
+/// the origin, one of the two at the narrowest angle, along that plane to the
+/// other two.
+///
+/// Each of those is read against the first: with `w` the sign of their
+/// normals' product, `e = n − w·a` is a short vector where they are near
+/// parallel, and what the plane still asks of the first one's point `s_a·a` is
+/// `s − (n·a)·s_a = (s − w·s_a) + w·s_a·|e|²/2`, the normals being unit. So a
+/// product near 1 is never subtracted from 1, and two planes alike in normal
+/// and side slide the point by their short difference alone.
+fn meet_from_the_narrowest_pair(normals: [[f64; 3]; 3], sides: [f64; 3]) -> [f64; 3] {
     let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-    let along = |p: [f64; 3], q: [f64; 3], t: f64| core::array::from_fn(|i| p[i] + q[i] * t);
-    let lines = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| f64::cross_of_units(normals[i], normals[j]));
-    let sines = lines.map(|m| dot(m, m));
+    let sines = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| {
+        let m = f64::cross_of_units(normals[i], normals[j]);
+        dot(m, m)
+    });
     // A pick between forms of one point, and no decision about the planes.
-    let first = if sines[0] >= sines[1] && sines[0] >= sines[2] {
+    let first = if sines[0] <= sines[1] && sines[0] <= sines[2] {
         0
-    } else if sines[1] >= sines[2] {
+    } else if sines[1] <= sines[2] {
         1
     } else {
         2
     };
-    let [a, b, c] = [0, 1, 2].map(|k| (first + k) % 3);
-    let sine = sines[first].sqrt();
-    let line = lines[first].map(|x| x / sine);
-    // On the first plane, moved in it onto the second. What rounds here moves
-    // the point along the two planes, and the last step reads it as it stands.
-    let across = plain_cross(line, normals[a]);
-    let slide = (sides[b] - dot(normals[a], normals[b]) * sides[a]) / sine;
-    let on_two = along(normals[a].map(|x| x * sides[a]), across, slide);
-    let rise = (sides[c] - dot(normals[c], on_two)) / dot(normals[c], line);
-    along(on_two, line, rise)
+    let [a, b, c] = [0, 1, 2].map(|k| normals[(first + k) % 3]);
+    let [side, of_b, of_c] = [0, 1, 2].map(|k| sides[(first + k) % 3]);
+    let against = |n: [f64; 3], s: f64| {
+        let way = if dot(a, n) < 0.0 { -1.0 } else { 1.0 };
+        let e: [f64; 3] = core::array::from_fn(|i| n[i] - a[i] * way);
+        let from = side * way;
+        (e, (s - from) + from * dot(e, e) * 0.5)
+    };
+    let ((_, to_b), (off_c, to_c)) = (against(b, of_b), against(c, of_c));
+    let (ab, ca) = (f64::cross_of_units(a, b), f64::cross_of_units(c, a));
+    // `c · (a × b)`, and `a` is square to its own cross.
+    let det = dot(off_c, ab);
+    core::array::from_fn(|i| a[i] * side + (ca[i] * to_b + ab[i] * to_c) / det)
 }
 
 /// **The unit vector along `v` at `f64`, stored so that it stays**: `v`
@@ -1229,11 +1241,10 @@ pub trait Real:
     /// divided by the determinant, so between two near-parallel planes the
     /// point leaves them by a roundoff over their sine.
     ///
-    /// At a value scalar it is found on the two planes at the widest angle,
-    /// and then along their line to the third, each step reading the point
-    /// that the one before it left. So it is on each plane to a few roundoffs
-    /// of its own distance and of the sides. Along the line that two
-    /// near-parallel planes share it is placed no better than they place it.
+    /// At a value scalar the two planes at the narrowest angle are read one
+    /// against the other, by the short vector between their normals. So the
+    /// point is on each plane, and is placed along them, to some roundoffs of
+    /// its own distance and of the sides.
     /// At an enclosure it is Cramer's rule as written, which encloses it. A
     /// scalar that carries `T`'s value channel computes it through `T`'s own,
     /// and its derivative or form is the plain formula's. There is no
@@ -3752,10 +3763,10 @@ impl Real for f64 {
         plain_cross(sum, apart).map(|x| x * 0.5)
     }
 
-    /// From the two planes at the widest angle, and along their line to the
-    /// third.
+    /// From one of the two planes at the narrowest angle, the others read
+    /// against it.
     fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
-        meet_from_the_widest_pair(normals, sides)
+        meet_from_the_narrowest_pair(normals, sides)
     }
 
     /// The double-double reading where it already holds the belly

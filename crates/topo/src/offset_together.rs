@@ -9,7 +9,7 @@
 //! junction, and the reason is arithmetic rather than a posture:
 //!
 //! The corner an offset body needs where planes `n₁, n₂, n₃` meet is
-//! the point satisfying `nᵢ·x = nᵢ·oᵢ + dᵢ` for every `i` at once. A
+//! the old one moved by the `x` with `nᵢ·x = dᵢ` for every `i` at once. A
 //! rigid transport of it by each chart's own `d·nᵢ` accumulates
 //! `Σ dᵢ·nᵢ`, which agrees exactly when the normals are mutually
 //! perpendicular and diverges otherwise: on a regular hexagonal prism
@@ -57,8 +57,8 @@
 //! and translates too — every motion here is a rigid translation, and
 //! that is what keeps the door closed-form:
 //!
-//! 1. **the corner** — `nᵢ·x = cᵢ` over the distinct moved planes at
-//!    the vertex, solved by Cramer on the first well-conditioned
+//! 1. **the corner** — its move `x`, `nᵢ·x = dᵢ` over the distinct moved
+//!    planes at the vertex, solved on the first well-conditioned
 //!    triple in ORBIT order — the order the vertex's own fan is walked,
 //!    which is what makes the choice reproducible, not the face
 //!    arena's; any further plane is VERIFIED against the
@@ -68,7 +68,9 @@
 //! 2. **the edge** — its own line, translated perpendicular to itself
 //!    by however far the two moved planes carried it, with the
 //!    endpoints re-read because the third plane at each corner is
-//!    moving too and slides them ALONG it. The old carrier's
+//!    moving too and slides them ALONG it; or, where the end corner is not
+//!    on that line, the line between the two corners
+//!    (`line_of_two_planes`). The old carrier's
 //!    conventional data survives that (a `t = 0` anchor on a line is
 //!    conventional, D2), which is what keeps an unmoved corner's edge
 //!    carrier bit-identical; a seam between two faces of ONE chart is
@@ -105,7 +107,7 @@
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, UnitVec3, Vec3};
 
 use slotmap::SecondaryMap;
 
@@ -120,13 +122,13 @@ use crate::replace_face::ReplaceFaceError;
 geom_core::decisions! {
     /// What an offset of planes together reads of its corners.
     pub enum OffsetTogetherRead {
-        /// An edge's end is at its corner.
+        /// A moved edge's end is on the line its old one is carried to.
         EdgeAgreement,
         /// A plane is asked to move.
         Request,
         /// Three planes meet at an angle at the corner.
         Corner,
-        /// A corner is on every plane that meets there.
+        /// A corner is on a plane past the three that placed it.
         Concurrence,
     }
 }
@@ -154,9 +156,7 @@ pub struct ChartMove<T: Real> {
 /// A moved plane, resolved once and read many times.
 struct MovedPlane<T: Real> {
     old_key: SurfaceKey,
-    normal: Vec3<T>,
-    /// A point of the MOVED plane: its stored origin, displaced.
-    at: Point3<T>,
+    normal: UnitVec3<T>,
     /// The rigid displacement the plane itself underwent.
     delta: Vec3<T>,
     /// The signed offset along the stored normal — the caller's number.
@@ -243,14 +243,13 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                     kind: surface.kind(),
                 });
             };
-            let (origin, normal) = (frame.origin(), frame.axis());
-            let delta = normal * m.distance;
+            let normal = frame.axis_unit();
+            let delta = normal.get() * m.distance;
             planes.push((
                 face,
                 MovedPlane {
                     old_key: data.record().surface,
                     normal,
-                    at: origin + delta,
                     delta,
                     distance: m.distance,
                     of_move,
@@ -332,7 +331,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                 }
             })?);
         }
-        let planes: Vec<(Vec3<T>, Point3<T>)> = at.iter().map(|p| (p.normal, p.at)).collect();
+        let planes: Vec<(UnitVec3<T>, T)> = at.iter().map(|p| (p.normal, p.distance)).collect();
         let anchor = anchor.unwrap_or_else(|| {
             unreachable!("a group `group_by_point` answers holds the vertex it was asked about")
         });
@@ -409,45 +408,14 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                 t1_old,
             )
         } else {
-            // The new line is the old one TRANSLATED. Two planes
-            // translate, so the line they meet in keeps its direction
-            // and moves PERPENDICULAR to it — which means the old
-            // carrier's conventional data (its `t = 0` anchor, its
-            // direction, signed zeros and all) is still valid data, and
-            // carrying it rather than re-deriving an origin from a
-            // cross product is what keeps a body whose corners did not
-            // move bit-identical. The endpoints still SLIDE along the
-            // line, because the third plane at each corner is moving
-            // too, so the parameters are read afresh.
-            let Some(geom::Line { origin, dir }) = old_carrier.as_line() else {
+            let Some(old) = old_carrier.as_line() else {
                 return Err(ReplaceFaceError::CarrierLaneUnsupported {
                     edge,
                     what: "it joins two flat faces but is not straight",
                 });
             };
-            // The start's move, less its slide along the line.
-            let slide = geom::Line {
-                origin: old_start,
-                dir,
-            }
-            .param(p_start);
-            let origin = origin + ((p_start - old_start) - dir.get() * slide);
-            // The other endpoint is VERIFIED onto that line rather than
-            // assumed onto it: it is a different corner solve, and two
-            // solves agreeing is the claim being made.
-            let moved = geom::Line { origin, dir };
-            let t1 = moved.param(p_end);
-            let gap = moved.foot(p_end).distance(p_end);
-            match decide(OffsetTogetherRead::EdgeAgreement, Margin::of(gap), band) {
-                Ok(Sign::Zero) => {}
-                Ok(_) => return Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    });
-                }
-            }
-            (Curve3::Line(moved), moved.param(p_start), t1)
+            let line = line_of_two_planes(old, old_start, (p_start, p_end), band);
+            (Curve3::Line(line), line.param(p_start), line.param(p_end))
         };
         crate::replace_face::corners_in_order(body, edge, (&carrier, (t0, t1)), point_at, band)?;
 
@@ -579,6 +547,45 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     Ok(joins)
 }
 
+/// **The line of a moved edge between two planes**, whose corners moved
+/// `from..to`: the `old` line, through its point `at`, moved square to itself
+/// onto the start corner, where the end corner is on that too.
+///
+/// Two planes translate, so the line they meet in keeps its direction, and
+/// the old line's anchor and direction are still valid data. Carrying them
+/// keeps the edge of corners that did not move bit-identical.
+///
+/// Two near-parallel planes hold their line's direction only as closely as a
+/// corner's stand-off over their sine. The stored direction is one of those,
+/// and the corners were placed by the planes' normals, which hold another. So
+/// where the end corner is off the carried line, the edge runs from corner to
+/// corner instead, the way the old one ran. Each corner is on both planes
+/// ([`solve_planar_corner`]), so this line is too. It is a pick between two
+/// lines of the same planes: in the band either serves.
+pub(crate) fn line_of_two_planes<T: Decide>(
+    old: geom::Line<T>,
+    at: Point3<T>,
+    (from, to): (Point3<T>, Point3<T>),
+    band: Band,
+) -> geom::Line<T> {
+    let through = geom::Line {
+        origin: at,
+        dir: old.dir,
+    };
+    let carried = geom::Line {
+        origin: old.origin + through.offset(from),
+        dir: old.dir,
+    };
+    let gap = carried.foot(to).distance(to);
+    if let Ok(Sign::Zero) = decide(OffsetTogetherRead::EdgeAgreement, Margin::of(gap), band) {
+        return carried;
+    }
+    geom::Line {
+        origin: from,
+        dir: UnitVec3::along((to - from).turned_toward(old.dir.get())),
+    }
+}
+
 /// Whether the moves ask the corner on `at`'s planes to move —
 /// decided from the request (how far its planes are offset), before
 /// any meter runs on the corner. Metering a motion of zero would call
@@ -644,22 +651,38 @@ impl CornerMiss {
     }
 }
 
-/// The corner solve itself, over planes given as `(n̂, a point of the
-/// plane)` — shared with the axial door, whose all-planar corners are
+/// The corner solve itself — shared with the axial door, whose all-planar corners are
 /// exactly this problem, and with the draft door ([`crate::draft`]),
 /// whose planes turn rather than translate.
 ///
-/// The system is solved for the corner's offset from `anchor` (the
-/// corner before the move), so each right-hand side `n · (q − anchor)`
-/// carries rounding on the distance from the anchor to the plane's
-/// given point `q`, not on either's distance from the world origin.
+/// **`at` is each plane's normal and how far the move asks the corner to
+/// go along it**, and the answer is `anchor`, the corner before, moved by the
+/// one vector that goes so far along each. What the corner stood off its
+/// planes before is no part of that: a body holds its corners on their planes
+/// to ε, and between two planes whose sine is `s` that much on one side
+/// would slide the corner by `ε/s`, however short the move. So a corner stands
+/// off its planes after the move as it did before it.
+///
+/// **What the answer claims is that the corner is on its planes**, and not
+/// where along two near-parallel ones it is. Those hold their line only to
+/// their stand-off over their sine, and a point slid along them by that leaves
+/// neither by more than the stand-off. So the slide is no lever on the body's
+/// surfaces, and the reach of a quotient does not apply (`crates/geom-core/README.md`,
+/// "Re-posing, never charging"). What does read the place is the edges that
+/// end there: whether one still runs its own way
+/// ([`crate::replace_face::corners_in_order`]), and the line it runs on
+/// ([`line_of_two_planes`]).
+///
+/// The first three planes that resolve the corner place it
+/// ([`UnitVec3::meet`]) and are asked nothing more, since three such planes
+/// meet in a point. Whether the planes concur is asked of each one past those.
 ///
 /// The zero-move short-circuit is the CALLER's: only the caller knows
 /// what motion was asked for, and metering a motion of zero here would
 /// call a stationary body's every corner singular.
 pub(crate) fn solve_planar_corner<T: Decide>(
     anchor: Point3<T>,
-    at: &[(Vec3<T>, Point3<T>)],
+    at: &[(UnitVec3<T>, T)],
     arms: &[geom_core::Lever<T>],
     band: Band,
 ) -> Result<Point3<T>, CornerMiss> {
@@ -684,8 +707,8 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     let mut solved = None;
     'triples: for (i, a) in at.iter().enumerate() {
         for (j, b) in at.iter().enumerate().skip(i + 1) {
-            for c in at.iter().skip(j + 1) {
-                let det = a.0.dot(b.0.cross(c.0));
+            for (k, c) in at.iter().enumerate().skip(j + 1) {
+                let det = a.0.get().dot(b.0.cross(c.0));
                 let mut resolvable = true;
                 for &arm in arms {
                     match decide(
@@ -702,32 +725,26 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                     }
                 }
                 if resolvable {
-                    let rhs = |p: &(Vec3<T>, Point3<T>)| (p.0, p.0.dot(p.1 - anchor));
-                    solved = Some(anchor + cramer(&rhs(a), &rhs(b), &rhs(c), det));
+                    let moved = UnitVec3::meet([a.0, b.0, c.0], [a.1, b.1, c.1]);
+                    solved = Some((moved, [i, j, k]));
                     break 'triples;
                 }
             }
         }
     }
-    let point = solved.ok_or(CornerMiss::Unresolved)?;
-    // Any further plane is VERIFIED, never assumed: a valence-past-3
+    let (moved, three) = solved.ok_or(CornerMiss::Unresolved)?;
+    // Any plane past those three is VERIFIED, never assumed: a valence-past-3
     // corner whose planes do not concur has no offset point at all,
     // and guessing one is how a wrong body gets built.
-    for p in at {
-        let residual = p.0.dot(point - p.1);
+    for (_, p) in at.iter().enumerate().filter(|(i, _)| !three.contains(i)) {
+        let residual = p.0.get().dot(moved) - p.1;
         match decide(OffsetTogetherRead::Concurrence, Margin::of(residual), band) {
             Ok(Sign::Zero) => {}
             Ok(_) => return Err(CornerMiss::NotConcurrent),
             Err(source) => return Err(CornerMiss::Undecided(source.erased())),
         }
     }
-    Ok(point)
-}
-
-/// Cramer's rule on three plane equations `n · x = c` with a known
-/// determinant.
-fn cramer<T: Real>(a: &(Vec3<T>, T), b: &(Vec3<T>, T), c: &(Vec3<T>, T), det: T) -> Vec3<T> {
-    (b.0.cross(c.0) * a.1 + c.0.cross(a.0) * b.1 + a.0.cross(b.0) * c.1) / det
+    Ok(anchor + moved)
 }
 
 /// How far every edge ending at a vertex reaches from it — the lengths
@@ -1420,35 +1437,53 @@ mod scope_walks {
 mod corner_solve {
     #![allow(clippy::expect_used)]
 
-    use super::solve_planar_corner;
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use super::{CornerMiss, solve_planar_corner};
+    use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
-    /// **A corner far from the origin is solved to its own size.** Three
-    /// planes through `want`, two kilometres out, with near-dependent
-    /// normals (`det = 1e-4`), anchored at the corner before a move of a
-    /// tenth. Read from the world origin, each right-hand side carries
-    /// `u·|want|` and the point lands about `u·|want|/det ≈ 6e-9` off;
-    /// read from the anchor, the right-hand sides are a tenth long and
-    /// the point stands within the last add's rounding of `want`.
+    /// Two walls bent by `lean`, turned off the axes, and a cap: their unit
+    /// normals, and a unit direction square to neither.
+    fn bend(lean: f64) -> ([UnitVec3<f64>; 3], UnitVec3<f64>) {
+        let wall = UnitVec3::along(Vec3::new(0.3, -0.5, 0.7)).get();
+        let (along, up) = wall.orthonormal_basis();
+        let unit = UnitVec3::along;
+        (
+            [unit(wall), unit(wall + along * lean), unit(up)],
+            unit(wall + along * 0.7 + up * 0.2),
+        )
+    }
+
+    /// **Three planes place a corner, and a fourth is asked whether it holds
+    /// it**, between walls just past parallel as at a right angle, whichever
+    /// is walked first. Moved alike, the three place it, and a fourth plane
+    /// that asks what that corner gives concurs; one that asks twenty bands
+    /// more does not. Red where the three are asked too, or the corner is
+    /// placed along the walls by a quotient by their sine.
     #[test]
-    fn a_far_corner_with_near_dependent_normals_is_solved_from_its_anchor() {
+    fn a_fourth_plane_is_asked_and_the_three_are_not() {
+        let eps = Tol::witness().eps();
         let band = Band::linear(Tol::witness()).expect("the witness band");
-        let before = Point3::new(1000.0, -2000.0, 1500.0);
-        let want = before + Vec3::new(0.0, 0.0, 0.1);
-        let planes = [
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1e-2, 0.0, 1.0),
-            Vec3::new(0.0, 1e-2, 1.0),
-        ]
-        .map(|n| (n, want));
         let arms = [geom_core::test_support::fixture_lever(1.0)];
-        let got = solve_planar_corner(before, &planes, &arms, band)
-            .ok()
-            .expect("three transversal planes meet in a point");
-        let off = (got - want).norm();
-        assert!(
-            off <= 1e-11,
-            "the corner stands {off:e} from the planes' common point"
-        );
+        let before = Point3::new(10.0, -20.0, 15.0);
+        for lean in [40.0 * eps, 1e4 * eps, 1.0] {
+            let (three, fourth) = bend(lean);
+            for turn in 0..3 {
+                let mut planes: Vec<_> = (0..3).map(|i| (three[(i + turn) % 3], 0.1)).collect();
+                let solve = |planes: &[_]| solve_planar_corner(before, planes, &arms, band);
+                let Ok(placed) = solve(&planes) else {
+                    panic!("lean {lean:e}, turn {turn}: three planes place a corner");
+                };
+                let asks = fourth.get().dot(placed - before);
+                planes.push((fourth, asks));
+                assert!(
+                    solve(&planes).is_ok(),
+                    "lean {lean:e}, turn {turn}: it concurs"
+                );
+                planes[3].1 = asks + 200.0 * eps;
+                assert!(
+                    matches!(solve(&planes), Err(CornerMiss::NotConcurrent)),
+                    "lean {lean:e}, turn {turn}: it does not"
+                );
+            }
+        }
     }
 }

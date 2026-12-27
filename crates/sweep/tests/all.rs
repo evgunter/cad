@@ -1968,6 +1968,7 @@ mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
+mod a_wall_bent_by_a_little_moves_with_its_solid;
 mod a_wrap_is_held_to_a_minkowski_oracle;
 #[path = "a_wrapped_loft_over_random_outlines.rs"]
 mod a_wrapped_loft_over_random_outlines;

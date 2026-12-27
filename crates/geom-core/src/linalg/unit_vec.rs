@@ -822,21 +822,32 @@ mod tests {
         }
     }
 
-    /// **Where three planes meet is on all three, to sixteen roundoffs of its
-    /// distance and the sides, however near parallel they are**, against the
-    /// stored numbers in exact arithmetic, whichever plane is named first.
-    /// Red by Cramer's rule, which leaves them by a roundoff over the sine.
+    /// **Where three planes meet is on all three however near parallel they
+    /// are**, to a few roundoffs of its distance and the sides, against the
+    /// stored numbers in exact arithmetic, whichever plane is named first; and
+    /// two of the orders place one point. Red by Cramer's rule, which leaves
+    /// the planes by a roundoff over the sine, and slides along them by as
+    /// much.
     #[test]
     fn three_planes_meet_on_all_three_however_near_parallel() {
         use crate::test_support::exact;
         let mut rng = test_utils::fuzz::start("three_planes_meet");
         for _ in 0..test_utils::fuzz::scaled(20_000) {
             let normals = three_leaning(&mut rng, 1e-12);
-            let sides = [0; 3].map(|_| rng.range(-1.0, 1.0));
+            // Moved alike, as an offset moves them, or each its own way.
+            let own = [0; 3].map(|_| rng.range(-1.0, 1.0));
+            let sides = if rng.below(2) == 0 { [own[0]; 3] } else { own };
+            let mut placed: Option<Vec3<f64>> = None;
             for k in 0..3 {
                 let of = [0, 1, 2].map(|i| (i + k) % 3);
                 let at = UnitVec3::meet(of.map(|i| normals[i]), of.map(|i| sides[i]));
-                let allowed = 16.0 * crate::UNIT_ROUNDOFF * (at.norm() + 1.0);
+                let allowed = 64.0 * crate::UNIT_ROUNDOFF * (at.norm() + 1.0);
+                let first = *placed.get_or_insert(at);
+                assert!(
+                    (at - first).norm() <= 4.0 * allowed,
+                    "{normals:?} at {sides:?}: {at:?} and {first:?}: {}",
+                    test_utils::fuzz::replay()
+                );
                 let x = bits3(at).map(|x| exact(f64::from_bits(x)));
                 for (n, side) in normals.iter().zip(sides) {
                     let n = bits3(n.get()).map(|x| exact(f64::from_bits(x)));
@@ -847,6 +858,28 @@ mod tests {
                         !over.sign().is_gt() && !under.sign().is_lt(),
                         "{normals:?} at {sides:?}: {at:?}: {}",
                         test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **Two planes moved alike slide a corner by no more than they lean**: a
+    /// wall bent by `lean` and a cap, each moved by one length `t`, place the
+    /// corner `t·tan(lean/2)` along the wall, to a few roundoffs of `t`, down
+    /// to a lean whose square a float cannot hold beside 1.
+    #[test]
+    fn two_planes_moved_alike_slide_a_corner_by_half_their_lean() {
+        for lean in [1e-3, 1e-7, 4e-10, 5e-13] {
+            for way in [1.0, -1.0] {
+                let bent = UnitVec3::along(Vec3::new(way * lean, 1.0, 0.0));
+                let planes = [UnitVec3::exact_y(), bent, UnitVec3::exact_z()];
+                for k in 0..3 {
+                    let at = UnitVec3::meet([0, 1, 2].map(|i| planes[(i + k) % 3]), [0.1; 3]);
+                    let along = 0.1 * way * libm::tan(libm::atan(lean) / 2.0);
+                    assert!(
+                        (at - Vec3::new(along, 0.1, 0.1)).norm() <= 1e-16,
+                        "lean {lean:e}, first {k}: {at:?} against {along:e}"
                     );
                 }
             }

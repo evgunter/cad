@@ -5638,18 +5638,37 @@ pub(crate) fn walls_cross<T: Decide>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(None),
     }
-    // The point of `L` nearest `a`'s box centre, so every side
-    // and position below is a short difference.
     let d = UnitVec3::along(cross);
-    let k = a.normal.dot(b.normal);
-    let q = a.lo.mid(a.hi);
-    let r_a = a.normal.dot(a.origin - q);
-    let r_b = b.normal.dot(b.origin - q);
-    let det = cross.norm_squared();
-    let p0 = q + a.normal * ((r_a - k * r_b) / det) + b.normal * ((r_b - k * r_a) / det);
-    let line = geom::Line { origin: p0, dir: d };
-    let on_a = a.cut(line, band)?;
-    let on_b = b.cut(line, band)?;
+    // A corner of both faces is on both planes, and so on `L`, which is run
+    // through one where there is one. Read off the planes instead, `L` runs
+    // beside it by the corner's stand-off over the planes' sine.
+    let shared: Vec<VertexKey> = a
+        .vertices
+        .iter()
+        .copied()
+        .filter(|v| b.vertices.contains(v))
+        .collect();
+    let corner = a
+        .edges
+        .iter()
+        .map(|e| e.start)
+        .find(|(v, _)| shared.contains(v));
+    let through = corner.map_or_else(
+        || {
+            // The point of `L` nearest `a`'s box centre, so every side
+            // and position below is a short difference.
+            let q = a.lo.mid(a.hi);
+            let off = |w: &MovedWall<T>| w.normal.get().dot(w.origin - q);
+            q + UnitVec3::meet([a.normal, b.normal, d], [off(a), off(b), T::zero()])
+        },
+        |(_, at)| at,
+    );
+    let line = geom::Line {
+        origin: through,
+        dir: d,
+    };
+    let on_a = a.cut(line, &shared, band)?;
+    let on_b = b.cut(line, &shared, band)?;
     let along = |p: geom_core::Point3<T>| line.height(p);
     // Where the two faces are joined: every moved common edge, which
     // lies on `L`, and every shared vertex, widened to twice the
@@ -5728,7 +5747,7 @@ pub(crate) struct MovedWall<T: Real> {
     pub(crate) face: FaceKey,
     solid: SolidKey,
     origin: geom_core::Point3<T>,
-    normal: geom_core::Vec3<T>,
+    normal: UnitVec3<T>,
     /// Every boundary edge as its two ends and its carrier: a line, a
     /// conic cut at its roots, or any other arc, cut on its own carrier.
     edges: Vec<BoundaryEdge<T>>,
@@ -5846,9 +5865,17 @@ impl<T: Decide> MovedWall<T> {
     /// lying on the other side, so the union holds them whichever side
     /// the face lies on, and swapping the pair (which turns `L.dir`, and
     /// so both sides, around) reads the same.
-    fn cut(&self, line: geom::Line<T>, band: Band) -> Result<Vec<(T, T)>, Indeterminate> {
-        let mut out = self.cut_counting(line, band, true)?;
-        out.extend(self.cut_counting(line, band, false)?);
+    ///
+    /// `held` is the corners known to be on `L`: they are at no distance from
+    /// it, and none is read.
+    fn cut(
+        &self,
+        line: geom::Line<T>,
+        held: &[VertexKey],
+        band: Band,
+    ) -> Result<Vec<(T, T)>, Indeterminate> {
+        let mut out = self.cut_counting(line, held, band, true)?;
+        out.extend(self.cut_counting(line, held, band, false)?);
         Ok(out)
     }
 
@@ -5857,6 +5884,7 @@ impl<T: Decide> MovedWall<T> {
     fn cut_counting(
         &self,
         line: geom::Line<T>,
+        held: &[VertexKey],
         band: Band,
         zero_up: bool,
     ) -> Result<Vec<(T, T)>, Indeterminate> {
@@ -5865,8 +5893,16 @@ impl<T: Decide> MovedWall<T> {
             Sign::Zero => zero_up,
             Sign::Negative => false,
         };
-        let m = self.normal.cross(line.dir.get());
-        let mut sides: Vec<(VertexKey, bool)> = Vec::new();
+        let m = self.normal.cross(line.dir);
+        // How far a point stands beside `L` in this face's plane.
+        let beside = |(v, p): (Option<VertexKey>, geom_core::Point3<T>)| {
+            if v.is_some_and(|v| held.contains(&v)) {
+                T::zero()
+            } else {
+                (p - line.origin).dot(m)
+            }
+        };
+        let mut sides: Vec<(VertexKey, bool)> = held.iter().map(|&v| (v, up(Sign::Zero))).collect();
         // A vertex is decided once, so every edge meeting it reads the
         // same side, and an undecided vertex escalates. A point inside an
         // arc is a sample of the refinement's own choosing: one the band
@@ -5877,11 +5913,7 @@ impl<T: Decide> MovedWall<T> {
             if let Some(&(_, s)) = sides.iter().find(|(w, _)| Some(*w) == v) {
                 return Ok(s);
             }
-            let read = decide(
-                ShellRead::MovedWallSide,
-                Margin::of((p - line.origin).dot(m)),
-                band,
-            );
+            let read = decide(ShellRead::MovedWallSide, Margin::of(beside((v, p))), band);
             let Some(v) = v else {
                 return Ok(read.map_or(zero_up, up));
             };
@@ -6005,7 +6037,7 @@ impl<T: Decide> MovedWall<T> {
                         out.push((along - half, along + half));
                     }
                     if side_of(a)? != side_of(b)? {
-                        let (sp, sq) = ((a.1 - line.origin).dot(m), (b.1 - line.origin).dot(m));
+                        let (sp, sq) = (beside(a), beside(b));
                         let x = a.1 + (b.1 - a.1) * (sp / (sp - sq));
                         crossings.push(line.height(x));
                     }
@@ -6014,7 +6046,7 @@ impl<T: Decide> MovedWall<T> {
             }
             let (p, q) = (edge.start.1, edge.end.1);
             if side_of(key(edge.start))? != side_of(key(edge.end))? {
-                let (sp, sq) = ((p - line.origin).dot(m), (q - line.origin).dot(m));
+                let (sp, sq) = (beside(key(edge.start)), beside(key(edge.end)));
                 let x = p + (q - p) * (sp / (sp - sq));
                 crossings.push(line.height(x));
             }
@@ -6064,8 +6096,7 @@ pub(crate) fn moved_walls<T: Decide>(
         let geom::Surface::Plane { frame, .. } = view.expect_described() else {
             continue;
         };
-        let (origin, normal) = (frame.origin(), frame.axis());
-        let (origin, normal) = (origin, normal);
+        let (origin, normal) = (frame.origin(), frame.axis_unit());
         let mut edges = Vec::new();
         let mut vertices = Vec::new();
         let mut points = Vec::new();
@@ -6494,7 +6525,7 @@ mod tests {
                 face: FaceKey::default(),
                 solid: SolidKey::default(),
                 origin: c,
-                normal: z,
+                normal: geom::stated_direction(z),
                 edges: vec![BoundaryEdge {
                     edge: EdgeKey::default(),
                     start: east,
@@ -6525,6 +6556,7 @@ mod tests {
                             origin: Point3::new(c.x, 7.5 - delta, 0.0),
                             dir: geom::stated_direction(x),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
@@ -6565,7 +6597,7 @@ mod tests {
             face: FaceKey::default(),
             solid: SolidKey::default(),
             origin: o,
-            normal: z,
+            normal: geom::stated_direction(z),
             edges,
             vertices: Vec::new(),
             lo: o,
@@ -6595,6 +6627,7 @@ mod tests {
                     origin: Point3::new(0.0, 0.6, 0.0),
                     dir: geom::stated_direction(x),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6607,6 +6640,7 @@ mod tests {
                     origin: Point3::new(0.0, 1.5, 0.0),
                     dir: geom::stated_direction(x),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6636,6 +6670,7 @@ mod tests {
                     origin: Point3::new(0.3, 0.0, 0.0),
                     dir: geom::stated_direction(y),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6648,6 +6683,7 @@ mod tests {
                     origin: Point3::new(0.3, 0.0, 0.0),
                     dir: geom::stated_direction(-y),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6678,6 +6714,7 @@ mod tests {
                         origin: Point3::new(1.0, 0.0, 0.0),
                         dir: geom::stated_direction(y),
                     },
+                    &[],
                     band,
                 )
                 .unwrap(),
@@ -6811,7 +6848,7 @@ mod tests {
                 face: FaceKey::default(),
                 solid: SolidKey::default(),
                 origin: Point3::new(0.0, 0.0, 0.0),
-                normal,
+                normal: geom::stated_direction(normal),
                 edges,
                 vertices: ring.iter().map(|r| r.0).collect(),
                 lo: fold(f64::min),
@@ -6978,7 +7015,7 @@ mod tests {
             face: FaceKey::default(),
             solid: SolidKey::default(),
             origin: a.1,
-            normal,
+            normal: geom::stated_direction(normal),
             edges: vec![
                 BoundaryEdge {
                     edge: EdgeKey::default(),
@@ -7193,6 +7230,7 @@ mod tests {
                             origin: Point3::new(c, 0.0, 0.0),
                             dir: geom::stated_direction(up),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
@@ -7209,6 +7247,7 @@ mod tests {
                         origin: Point3::new(1.5, 0.0, 0.0),
                         dir: geom::stated_direction(up),
                     },
+                    &[],
                     band,
                 )
                 .unwrap();
@@ -7256,7 +7295,7 @@ mod tests {
             face: FaceKey::default(),
             solid: SolidKey::default(),
             origin: corners[0],
-            normal: Vec3::new(1.0, 0.0, 0.0),
+            normal: UnitVec3::exact_x(),
             edges: (0..4)
                 .map(|i| BoundaryEdge {
                     edge: EdgeKey::default(),
@@ -7324,6 +7363,7 @@ mod tests {
                             origin: Point3::new(d, c, 0.0),
                             dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
