@@ -252,6 +252,11 @@ impl<T: Decide> Radius<T> {
 }
 
 impl<T: Real> Radius<T> {
+    /// MUTANT.
+    pub(crate) fn mutant(r: T) -> Option<Self> {
+        Size::new(r).ok().map(Self)
+    }
+
     /// **A fixture's radius at any scalar**: [`Radius::fixture`] at
     /// `f64`, embedded ([`geom_core::lift::Embed`]).
     ///

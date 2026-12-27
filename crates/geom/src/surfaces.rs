@@ -86,7 +86,7 @@ pub use approx::{
     ApproxSurface, ApproxWindow, DescribedKind, OffsetCertificate, OffsetClassification,
     ScrewCertificate, SurfaceDescription, SurfaceSpec,
 };
-pub use cone::{Cone, ConeHold};
+pub use cone::{Cone, ConeHold, mutant as cone_mutant};
 pub use cone_slope::{ConeSlope, ConeSlopeRefusal, HalfAngleRefusal};
 pub use inversion::{
     INVERT_DEPTH, INVERT_FLOOR, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion,
