@@ -236,6 +236,11 @@ fn a_seat_in_the_band_of_a_towers_wall_refuses_and_one_clear_of_it_names() {
                 .unwrap_or_else(|| panic!("assembled {assembled}, {off} ε: it builds"));
             let said = refused.kind.to_string();
             assert_eq!(test_utils::refusal::recourse_markers(&said), 1, "{said}");
+            let words = said.split_whitespace().count();
+            assert!(
+                words <= test_utils::refusal::BUDGET,
+                "{words} words: {said}"
+            );
             for never in [geom_core::NOT_YET_ENDING, "no naming rule"] {
                 assert!(!said.contains(never), "{said}");
             }
