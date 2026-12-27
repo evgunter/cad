@@ -180,30 +180,41 @@ fn a_wall_slotted_from_its_side_reads_back() {
     }
 }
 
-/// The step's two rims stand at different levels, the apex below both, and
-/// run the same way round, so neither is the wall's lower rim nor its
-/// upper one.
+/// The step's two rims stand at different levels and run the same way
+/// round, so neither is the wall's lower rim nor its upper one: the wall
+/// is above both where the tip points up its axis, and below both where
+/// it points down.
 #[test]
 fn a_cone_tip_with_a_stepped_base_reads_back() {
-    let tip = turned(&[(0.0, 0.0), (1.0, 0.0), (0.0, 3.0)], 0.0, Revolution::Full);
-    let step = turned(
-        &[(0.0, -0.5), (2.0, -0.5), (2.0, 0.5), (0.0, 0.5)],
-        0.4,
-        Revolution::Partial(2.8),
-    );
-    let native = match topo::subtract(&tip, &step, tol()).unwrap() {
-        BooleanResult::Body(r) => (*r.body).clone(),
-        other => panic!("a step leaves a body: {other:?}"),
-    };
-    let text = comes_back("a stepped tip", &native);
-    for inverted in one_wall_inverted(&text, "CONICAL_SURFACE(") {
-        let e = read(&inverted).expect_err("a wall stated inside out");
-        assert!(
-            e.render().contains("a curved face is inside-out")
-                || e.render().contains("ORIENTATION-INVERTED"),
-            "{}",
-            e.render()
-        );
+    for (what, tip, (low, high)) in [
+        (
+            "a stepped tip, up",
+            [(0.0, 0.0), (1.0, 0.0), (0.0, 3.0)],
+            (-0.5, 0.5),
+        ),
+        (
+            "a stepped tip, down",
+            [(0.0, 0.0), (1.0, 3.0), (0.0, 3.0)],
+            (2.5, 3.5),
+        ),
+    ] {
+        let tip = turned(&tip, 0.0, Revolution::Full);
+        let slab = [(0.0, low), (2.0, low), (2.0, high), (0.0, high)];
+        let step = turned(&slab, 0.4, Revolution::Partial(2.8));
+        let native = match topo::subtract(&tip, &step, tol()).unwrap() {
+            BooleanResult::Body(r) => (*r.body).clone(),
+            other => panic!("{what}: a step leaves a body: {other:?}"),
+        };
+        let text = comes_back(what, &native);
+        let inverted = one_wall_inverted(&text, "CONICAL_SURFACE(");
+        assert!(!inverted.is_empty(), "{what}: a cone wall to turn over");
+        for text in inverted {
+            let e = read(&text).expect_err("a wall stated inside out").render();
+            assert!(
+                e.contains("a curved face is inside-out") || e.contains("ORIENTATION-INVERTED"),
+                "{what}: {e}"
+            );
+        }
     }
 }
 
