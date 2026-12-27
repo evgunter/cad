@@ -2213,8 +2213,8 @@ mod tests {
     /// is cut on the bulge, off the wall, and settles there, so it meets first
     /// where the circle comes back in, which is no exit, and nothing is
     /// matched. The certificate refuses the branch ended there, and where the
-    /// circle next leaves. Red under `SSI_MARCH_MUTANT=settle-ends-at-a-rise`:
-    /// the settle on the bulge ends short, and the next exit is matched.
+    /// circle next leaves. Red
+    /// where the settle on the bulge ends short: the next exit is matched.
     #[test]
     fn what_passes_the_filter_is_refused_by_the_certificate() {
         use geom_core::spline::KnotVector;
