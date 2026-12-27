@@ -1305,3 +1305,5 @@ mod review_10701_b;
 mod review_10701_b_time;
 #[path = "two_bodies_on_one_plane_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
+#[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]
+mod two_walls_of_one_tool_that_meet_are_named_as_a_seam;
