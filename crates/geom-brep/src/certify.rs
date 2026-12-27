@@ -5375,7 +5375,7 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
 ///
 /// Public because the contact vocabulary's tangency verification runs
 /// the SAME schedule over a locus that is not an edge yet
-/// (`topo::boolean::contact_verify`): two samplers over one schedule
+/// (`topo::contact_verify`): two samplers over one schedule
 /// is the twin this export exists to prevent.
 pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
     schedule_param(t0, t1, i, CERT_SAMPLES)

@@ -21,7 +21,9 @@
 
 use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
-use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
+use geom_core::k_stats::{
+    self, AttemptEnd, Ended, Unanswered, Wanting, decide, rests_on_the_last, search_step,
+};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
@@ -1320,15 +1322,24 @@ fn walk_pieces<T: Decide>(
     let mut budget = Budget::new(most);
     let mut level = vec![run];
     let mut widest_gap = None;
+    // The bounds in the gap on the last level read, which a run given up
+    // rests on.
+    let mut wanting = Wanting::default();
     loop {
         if level.is_empty() {
             return widest_gap.map_or(Between::Stays, |gap| Between::Undecided(Some(gap)));
         }
         if budget.left() < level.len() {
+            if wanting.undecided().is_some() {
+                wanting.rests_in_samples();
+            } else {
+                rests_on_the_last(EndRunRead::Run);
+            }
             return Between::Undecided(widest_gap);
         }
         let mut next = Vec::with_capacity(2 * level.len());
         let mut level_gap = None;
+        wanting = Wanting::default();
         let walk = bisect_within(level, &mut budget, |(a, b): (T, T)| {
             let mid = geom::mid_param(a, b);
             let Some((at, normal)) = dist(carrier.eval(mid)) else {
@@ -1342,11 +1353,18 @@ fn walk_pieces<T: Decide>(
             level_gap = level_gap.or(gap);
             let ell = geom_core::bisect::reach(speed, (a, b));
             let bound = run_piece_bound(rho, bend, (at, normal), carrier.deriv(mid), ell, band);
-            let settles = match gap {
-                None => run_piece_within(bound, band),
-                Some(_) => run_piece_within(bound * to_zero, band),
+            let most = match gap {
+                None => bound,
+                Some(_) => bound * to_zero,
             };
-            if !settles {
+            // The bound is an upper one: past the zero it says nothing of the
+            // piece, which is halved.
+            let settles = search_step(EndRunRead::Run, || {
+                let read = run_piece(most, band);
+                wanting.note_undecided(&read);
+                matches!(read, Ok(Sign::Zero)).then_some(())
+            });
+            if settles.is_none() {
                 next.extend([(a, mid), (mid, b)]);
             }
             Step::Settled
@@ -2095,5 +2113,56 @@ mod end_window_rows {
             assert!(matches!(read(again), Err(DepartureRefusal::Cross(_))));
             assert!(read((0.0, 0.1)).is_ok(), "one at the start is stepped over");
         }
+    }
+}
+
+/// **A run's piece that is halved is no judged sample** ([`search_step`]),
+/// and a run given up on one in the band's gap is judged on it.
+#[cfg(all(test, feature = "probe"))]
+#[allow(clippy::unwrap_used)]
+mod step_rows {
+    use super::{Between, EndRunRead, MedialDistance, walk_pieces};
+    use geom_core::decision::Decision as _;
+    use geom_core::k_stats::{Probe, SampleOutcome, start_recording, take_samples};
+    use geom_core::{Band, Point3, Real as _, Sign, Vec3};
+
+    /// A run whose pieces reach as far from the surface as they are long, read
+    /// at `6`, `3`, `1.5` and `0.75` zeros. Red where the halved ones are
+    /// judged, where the last ones are not, or where the walk that one piece
+    /// ends leaves its reading set aside.
+    #[test]
+    fn a_runs_halvings_are_not_shown_and_a_run_given_up_is_judged() {
+        let zero = 1e-9;
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let p = Probe::from_f64;
+        let x = Vec3::new(p(1.0), p(0.0), p(0.0));
+        let line = geom::Curve3::line(
+            Point3::new(p(0.0), p(0.0), p(0.0)),
+            geom_core::UnitVec3::along(x),
+        );
+        let read = |zeros, most| {
+            start_recording();
+            let run = (p(0.0), p(zeros * zero));
+            let on = |_| Some((p(0.0), x));
+            let got = walk_pieces(on, MedialDistance::Unbounded, &line, run, most, band);
+            let outcomes: Vec<_> = take_samples()
+                .into_iter()
+                .filter(|s| EndRunRead::of(s.predicate) == Some(EndRunRead::Run))
+                .map(|s| s.outcome)
+                .collect();
+            (got, outcomes)
+        };
+        let (got, outcomes) = read(12.0, 64);
+        assert!(matches!(got, Between::Stays));
+        let halved = [SampleOutcome::NotShown; 7];
+        let settled = [SampleOutcome::Definite(Sign::Zero); 8];
+        assert_eq!(outcomes, [&halved[..], &settled[..]].concat());
+        let (got, outcomes) = read(12.0, 1);
+        assert!(matches!(got, Between::Undecided(None)));
+        assert_eq!(outcomes, [SampleOutcome::Indeterminate]);
+        // One piece at a hundred zeros, and nothing in the gap.
+        let (got, outcomes) = read(200.0, 1);
+        assert!(matches!(got, Between::Undecided(None)));
+        assert_eq!(outcomes, [SampleOutcome::Definite(Sign::Positive)]);
     }
 }

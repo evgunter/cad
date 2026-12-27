@@ -832,7 +832,7 @@ mod rows {
         let mut gather = crate::Assembled::<T>::new();
         let grafted = match gather.graft_finished(&finished, Some(far), tol()) {
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            Err(crate::AssembleError::Graft(crate::boolean::PlacedGraftError::Move(
+            Err(crate::AssembleError::Graft(crate::graft::PlacedGraftError::Move(
                 crate::MoveError::NotFinished(found),
             ))) => found.into_findings(),
             other => panic!("the graft refuses in the box: {:?}", other.map(drop)),

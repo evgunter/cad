@@ -315,7 +315,10 @@ fn a_carrier_on_the_extension_past_the_seam_is_refused() {
     let bound = super::fitted_lane(
         &carrier,
         &image,
-        super::FittedChart::Spline(&surface),
+        super::FittedChart::Spline(
+            &surface,
+            crate::chart_cover::laps::NetClosure::of_surface(&surface, band()),
+        ),
         (0.0, 1.0),
         band(),
     );

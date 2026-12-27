@@ -1391,7 +1391,7 @@ fn spline_composite<T: Decide>(
 geom_core::decisions! {
     /// Whether a spline's span lies in a plane, read off its cover
     /// ([`lies_in_plane`]).
-    enum SplinePlaneRead {
+    pub(super) enum SplinePlaneRead {
         /// The question.
         InPlane,
         /// Its one reading: the cover's farthest support stands off the
@@ -1400,21 +1400,29 @@ geom_core::decisions! {
     }
 }
 
-/// The answer of [`lies_in_plane`]'s question, the one it has.
+/// The answer of [`lies_in_plane`]'s question: where the cover stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct InPlane;
+enum CoverStands {
+    /// Within the band's zero of the plane, all of it.
+    InPlane,
+    /// Past the band off it, somewhere. It says nothing of the curve.
+    Off,
+}
 
-impl Answer for InPlane {
+impl Answer for CoverStands {
     fn says(self) -> Says {
         Says {
-            sign: Sign::Zero,
+            sign: match self {
+                Self::InPlane => Sign::Zero,
+                Self::Off => Sign::Positive,
+            },
             beside: [None, None],
         }
     }
 
-    /// The margin it was decided by.
+    /// The margin the cover lies in the plane by.
     fn carries(self) -> bool {
-        true
+        self == Self::InPlane
     }
 }
 
@@ -1426,7 +1434,10 @@ impl Answer for InPlane {
 /// so none stands off the plane by more than the cover's farthest support
 /// does. The converse does not hold (a net may stand off a plane its curve
 /// comes near), so a cover that is not decided within the band's zero
-/// claims nothing, and refuses nothing of its own.
+/// claims nothing, and refuses nothing of its own. One decided off the plane
+/// is an answer of the cover at every member of a box, so the record holds it
+/// as one: a question left without an answer there would be one that every
+/// spline across a plane leaves.
 fn lies_in_plane<T: Decide>(
     span: &Span<'_, T>,
     (origin, n): (Point3<T>, geom_core::Vec3<T>),
@@ -1444,10 +1455,10 @@ fn lies_in_plane<T: Decide>(
         || {
             let read = k_stats::decide_reported(SplinePlaneRead::Cover, Margin::of(farthest), band)
                 .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
-            match read.sign {
-                Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
-                Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
-            }
+            Ok::<_, AttemptEnd>(match read.sign {
+                Sign::Zero => Answered::with(CoverStands::InPlane, read.margin),
+                Sign::Positive | Sign::Negative => Answered::bare(CoverStands::Off),
+            })
         },
         |&ending| ending,
     )

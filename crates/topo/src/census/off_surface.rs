@@ -4,7 +4,7 @@
 //!
 //! That answer is of the carriers. Two carriers of one kind read apart by a
 //! sign levered over a ball round both faces, and two of two kinds compare
-//! nothing ([`crate::boolean::PairVerdict`]), so both hold of two faces that
+//! nothing ([`crate::carrier_pair::PairVerdict`]), so both hold of two faces that
 //! stay within the band of each other over all they span: a short coin
 //! turned a few `ε` in its bore, or a washer in a slow taper, whose apex is
 //! far off and moves by the rounding of its radii. Two faces that rest so

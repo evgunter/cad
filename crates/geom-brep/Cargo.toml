@@ -40,6 +40,8 @@ libm = { workspace = true }
 # `curve_face::composite::test_support_end_window`).
 strum = { version = "0.28", features = ["derive"], optional = true }
 num-bigint = { workspace = true, optional = true }
+# The box that a sketch's span is passed over by (C10); below the geometry crates.
+bvh = { path = "../bvh" }
 geom-core = { path = "../geom-core" }
 geom = { path = "../geom" }
 # The geometry-arena key types live here (typed slotmap keys): the

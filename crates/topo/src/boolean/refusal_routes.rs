@@ -1745,6 +1745,12 @@ impl AskedReading {
         }
     }
 
+    /// Where on an edge its touch with a glued curve is, read in band over a
+    /// box ([`geom_brep::curve_pair::own_meeting`]).
+    pub(super) const fn of_touch_place(diag: Indeterminate) -> Self {
+        Self::on_edge(diag)
+    }
+
     /// Two edges' meeting read in band where one is divided: where it lands
     /// on its edge, a sign and a touch alike.
     pub(super) const fn of_division(kind: geom_brep::curve_pair::MeetKind) -> Option<Self> {
@@ -4596,14 +4602,14 @@ pub(in crate::boolean) mod tests {
         };
         let (flat, half) = split(0.0, 0.0);
         let [f1, f2] = pair_of(&flat, half);
-        let reach = crate::boolean::carrier_pair::pair_extent(&flat, f1, &flat, f2, b)
+        let reach = crate::carrier_pair::pair_extent(&flat, f1, &flat, f2, b)
             .expect("the split top's extent reads")
             .reach
             .radius();
         let share = 0.6 * b.zero();
         let (body, half) = split(share, share / reach);
         let [f1, f2] = pair_of(&body, half);
-        let extent = crate::boolean::carrier_pair::pair_extent(&body, f1, &body, f2, b)
+        let extent = crate::carrier_pair::pair_extent(&body, f1, &body, f2, b)
             .expect("the split top's extent reads");
         let plane = |f| crate::face_normal::face_plane(&body, f).expect("a planar half");
         assert_eq!(
