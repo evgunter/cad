@@ -93,14 +93,10 @@ the split on a divider of the wall's corner and now builds. Its sliver
 stops at its floor as well, 2.4911e-7 m³ wide, the brackets holding π. The
 census pins these four beside the first four (`FLOOR_STOPS`).
 
-## None of the eight stops now (2026-12-27, ONEROUND, PR 11767)
+## No pose stops at its floor now (2026-12-27, IMPORTGATE)
 
-On main `ac545d3f15`, at ε 1e-9,
-`an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out`
-is red because no pose stops its measure at the floor: of 384, 260 build, 24
-refuse a side on the ellipse's rounding, 100 refuse the split, and none stops.
-`FLOOR_STOPS` pins eight: the second azimuth at `ψ = 5e-7` and `1e-6`, at offsets
-0 and 0.1 and either normal. All eight now read `Built`, the resolution met,
-which is what this row wants. The branch of PR 11767 reads the same counts. Which
-merge brought it was not looked for. What is left is to take the pin out and
-close this row.
+On main `221dbb2a461` at ε 1e-9 the census is red the other way: 260 of the 384
+poses build and none stops a measure at its floor, where the test pins eight
+(`FLOOR_STOPS`). No side reads inside out. That is what "Wanted" asks for, so
+what is left is to empty the pinned list, once someone has read what cured it.
+Not bisected.
