@@ -366,14 +366,14 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
     if let Some(held) = sess
         .trig_closed
         .get(&key)
-        .and_then(|held| held.iter().find(|h| h.rules == rules && h.bits == bits))
+        .and_then(|held| held.iter().find(|h| h.rules == rules && (h.bits == bits || super::mutant(13))))
     {
         held.since.note();
         return held.forms.clone();
     }
     let before = super::form::Mark::now();
     let built = build_closed_forms(arg, sess).map(Rc::new);
-    if super::form::spent_out() {
+    if super::form::spent_out() && !super::mutant(5) {
         return None;
     }
     sess.trig_closed.entry(key).or_default().push(Held {

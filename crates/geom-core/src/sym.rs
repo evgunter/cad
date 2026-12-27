@@ -2965,7 +2965,9 @@ impl Session {
         self.node.node_forms.forms_door.clear();
         self.node.node_forms.lost_door.clear();
         self.node.node_forms.ring_door.clear();
-        self.node.node_forms.ring_past.clear();
+        if !mutant(19) {
+            self.node.node_forms.ring_past.clear();
+        }
         for r in &mut self.node.node_forms.retries {
             r.door.clear();
         }
@@ -4527,7 +4529,9 @@ fn form_in(
                 && let Some(work) = sess.ring_work(kind).get(&id).copied()
                 && counted.insert(id, ()).is_none()
             {
-                form::spend(work);
+                if !mutant(8) {
+                    form::spend(work);
+                }
                 let to = if registry { sess.alias(id) } else { id };
                 if to != id {
                     stack.push((to, false));
@@ -4543,9 +4547,9 @@ fn form_in(
         // any other: whole, it would freeze what stands over it, where
         // frozen itself it is one indeterminate wherever it stands.
         if wider
-            && !sess.lost_at(kind, id).stopped
+            && (mutant(15) || !sess.lost_at(kind, id).stopped)
             && let Some(f) = sess.first_form(kind, id)
-            && within(sess.budget, &f)
+            && (mutant(17) || within(sess.budget, &f))
         {
             memo.insert(id, f);
             continue;
@@ -4560,7 +4564,7 @@ fn form_in(
             let to = sess.alias(id);
             if to != id {
                 if let Some(f) = memo.get(&to).cloned() {
-                    if first {
+                    if first && !mutant(10) {
                         sess.note_lost(kind, id, sess.lost_at(kind, to));
                     }
                     if wider {
@@ -4738,12 +4742,17 @@ fn form_in(
                 let lost = node
                     .kids()
                     .iter()
-                    .fold(before.lost(), |lost, k| lost.or(sess.lost_at(kind, *k)));
+                    .fold(before.lost(), |lost, k| if mutant(16) { lost } else { lost.or(sess.lost_at(kind, *k)) });
                 sess.note_lost(kind, id, lost);
             }
             if wider {
                 // Given up inside the node: what it holds is half done.
                 if form::spent_out() {
+                    if mutant(4) {
+                        let f = combined.filter(|f| within(budget, f)).unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(id.bits()))));
+                        sess.ring_built(kind, id, before.since().spent);
+                        memo.insert(id, f);
+                    }
                     return frozen(sess, root);
                 }
                 sess.ring_built(kind, id, before.since().spent);
@@ -4866,7 +4875,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
     if let Some(bucket) = sess.reductions.get_mut(&key)
         && let Some(at) = bucket
             .iter()
-            .position(|r| r.rules == session_rules && r.bits == bits && *r.input == **f)
+            .position(|r| r.rules == session_rules && (r.bits == bits || mutant(14)) && *r.input == **f)
     {
         let atoms = &sess.atoms;
         if bucket[at].absent.iter().all(|id| !atoms.contains_key(id)) {
@@ -4903,7 +4912,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         absent.retain(|a| *a != id);
         mint_atom(sess, id, true, || info);
     }
-    if sess.reductions_held < REDUCTION_FORMS && !form::spent_out() {
+    if sess.reductions_held < REDUCTION_FORMS && (mutant(6) || !form::spent_out()) {
         absent.sort_unstable();
         absent.dedup();
         sess.reductions.entry(key).or_default().push(Reduction {
@@ -5179,6 +5188,38 @@ fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
 // work-bound: construction — a root whose work is past it is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const RING_WORK: u64 = 1 << 23;
 
+#[cfg(test)]
+std::thread_local! {
+    static RING_WORK_PROBE: core::cell::Cell<u64> = const { core::cell::Cell::new(RING_WORK) };
+}
+
+/// Whether the review's mutant `n` is on (`RV_MUT`, test builds only).
+#[inline]
+pub(super) fn mutant(n: u32) -> bool {
+    #[cfg(test)]
+    {
+        static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var("RV_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == n
+    }
+    #[cfg(not(test))]
+    {
+        let _ = n;
+        false
+    }
+}
+
+/// [`RING_WORK`], or what a probe row put in its place.
+fn ring_work() -> u64 {
+    #[cfg(test)]
+    {
+        RING_WORK_PROBE.get()
+    }
+    #[cfg(not(test))]
+    {
+        RING_WORK
+    }
+}
+
 /// **The one walk door**: `kind`'s form of `root` on `attempt` (0 the
 /// first, `k` the `k`th retry), under `rules` at the ring bound `bits`,
 /// in that attempt's memo.
@@ -5234,7 +5275,7 @@ fn walk(
     let out = if kind != WalkKind::Plain && rules.angle_sum && !(wider && form::spent_out()) {
         let before = form::Mark::now();
         let out = turn::settle(&out, sess).map_or(out, Arc::new);
-        if first {
+        if first && !mutant(1) {
             let stopped = before.lost().stopped;
             sess.note_lost(
                 kind,
@@ -5567,7 +5608,7 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
         return Some((rung, 0));
     }
     for (attempt, rules, bits) in sess.retry.attempts(sess.rules) {
-        if path == Path::Mark && bits > rational::COEFF_BITS {
+        if path == Path::Mark && !mutant(18) && bits > rational::COEFF_BITS {
             continue;
         }
         // **The GROWTH GUARD** (`SymRetry::max_forms`), checked BEFORE
@@ -5621,9 +5662,13 @@ fn rungs(
     if wider && sess.node.node_forms.ring_past.contains_key(&id) {
         return None;
     }
-    let _allowed = wider.then(|| form::Allowance::of(RING_WORK));
-    let asks =
-        |sess: &Session, kind| !wider || (sess.lost_at(kind, id).stopped && !form::spent_out());
+    let _allowed = wider.then(|| form::Allowance::of(ring_work()));
+    let asks = |sess: &Session, kind| {
+        if mutant(11) && wider && kind == WalkKind::Door {
+            core::mem::forget(form::Allowance::of(ring_work()));
+        }
+        !wider || (sess.lost_at(kind, id).stopped && !form::spent_out())
+    };
     if rules.early
         && asks(sess, WalkKind::Early)
         && walk(sess, id, WalkKind::Early, attempt, (rules, bits)).is_zero()
@@ -5660,7 +5705,7 @@ fn rungs(
     {
         return Some(Rung::Door);
     }
-    if wider && form::spent_out() {
+    if wider && form::spent_out() && !mutant(9) {
         sess.node.node_forms.ring_past.insert(id, ());
     }
     None
@@ -9711,3 +9756,7 @@ mod reading_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod ring_stop_rows;
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod ring_review_probe;

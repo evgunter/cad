@@ -1415,7 +1415,7 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
         num.digest(),
         k.digest(),
         budget.max_work(),
-        super::rational::coeff_bound(),
+        if super::mutant(12) { 0 } else { super::rational::coeff_bound() },
     );
     let SettledGcd { g, since } = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
         Some(hit) => hit,
@@ -1438,7 +1438,7 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
                     spent,
                 },
             };
-            if half_done {
+            if half_done && !super::mutant(7) {
                 entry.since.note();
                 return None;
             }
