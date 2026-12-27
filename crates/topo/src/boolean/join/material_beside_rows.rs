@@ -22,6 +22,9 @@ use geom_core::{
 
 type Plan = Vec<(f64, f64)>;
 
+/// A scene's name, its solids, its voids, and the line.
+type Scene = (&'static str, Vec<Plan>, Vec<Plan>, (f64, f64));
+
 /// The upright line through `(x, y)` at half the height, read as far out as `len`.
 fn upright<T: Decide>((x, y): (f64, f64), len: f64) -> LineAt<T> {
     let at = |z| Point3::new(x, y, z).map(T::from_f64);
@@ -121,7 +124,7 @@ fn each_direction_round_a_line_reads_the_material_there() {
     // An apex at `(1, 1)`, opening down.
     let vee = |half: f64| vec![(1.0, 1.0), (1.0 - half, 0.5), (1.0 + half, 0.5)];
     let wide = block((0.0, 2.0), (0.0, 1.0));
-    let rows: [(&str, Vec<Plan>, Vec<Plan>, (f64, f64)); 8] = [
+    let rows: [Scene; 8] = [
         ("a convex edge", vec![ell()], vec![], (2.0, 0.0)),
         ("a concave edge", vec![ell()], vec![], (1.0, 1.0)),
         (
