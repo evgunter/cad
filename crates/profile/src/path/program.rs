@@ -1463,8 +1463,10 @@ transition_table! {
             /// **An end that this accepts may still refuse at validation.** It
             /// may stand up to ε off the ellipse, and where the next leg
             /// leaves the arc at a shallow angle the two then cross past the
-            /// band of the corner. An end on the ellipse does not (*Not yet*
-            /// settled here:
+            /// band of the corner. Validation takes that for the corner's own
+            /// where the end is no more than `ε/√2` off and the next leg is no
+            /// ellipse arc. An end on the ellipse is accepted (*Not yet* every
+            /// end that is accepted here:
             /// `work/ovoid/an-end-that-ellipse-to-accepts-is-refused-at-a-shallow-corner.md`).
             ///
             /// Refusals: a centre within ε_input of either end

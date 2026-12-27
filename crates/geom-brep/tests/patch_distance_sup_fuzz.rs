@@ -126,19 +126,13 @@ impl Motion {
                     radius,
                 }
             }
-            Surface::Cone {
-                frame: carrier_frame,
-                slope,
-            } => {
-                let (apex, axis, u_ref) = (
-                    carrier_frame.origin(),
-                    carrier_frame.axis(),
-                    carrier_frame.u_ref(),
-                );
-                Surface::Cone {
-                    frame: geom::Frame::new(self.point(apex), self.rot(axis), self.rot(u_ref)),
-                    slope,
-                }
+            Surface::Cone(cone) => {
+                let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
+                Surface::Cone(cone.placed(geom::Frame::new(
+                    self.point(held),
+                    self.rot(axis),
+                    self.rot(u_ref),
+                )))
             }
             Surface::Torus {
                 frame: carrier_frame,
@@ -185,10 +179,10 @@ fn true_distance(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             ((p - center).norm() - radius.get()).abs()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (rho, h) = rho_h(p, apex, axis);
-            let (s, c) = slope.sin_cos();
+            let (s, c) = cone.slope().sin_cos();
             let ray = |dir: (f64, f64)| {
                 let t = rho * dir.0 + h * dir.1;
                 if t <= 0.0 {
@@ -408,10 +402,10 @@ fn kinds(r: &mut Rng) -> Vec<(&'static str, Surface<f64>)> {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                slope: geom::ConeSlope::fixture_half_angle(r.range(0.02, 1.5)),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(r.range(0.02, 1.5)),
+            )),
         ),
         ("torus", {
             let minor = r.range(0.05, 1.0);
@@ -513,10 +507,10 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                         turns,
                         start,
                     ),
-                    Surface::Cone {
-                        frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        slope: geom::ConeSlope::fixture_half_angle(a),
-                    },
+                    Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(Point3::origin(), axis, u_ref),
+                        geom::ConeSlope::fixture_half_angle(a),
+                    )),
                 )
             }
             2 => {
@@ -627,21 +621,15 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                     ),
                 }
             }
-            Surface::Cone {
-                frame: carrier_frame,
-                slope,
-            } => {
-                let (apex, axis, u_ref) = (
-                    carrier_frame.origin(),
-                    carrier_frame.axis(),
-                    carrier_frame.u_ref(),
-                );
-                Surface::Cone {
-                    frame: geom::Frame::new(apex, axis, u_ref),
-                    slope: geom::ConeSlope::fixture_half_angle(
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(apex, axis, u_ref),
+                    geom::ConeSlope::fixture_half_angle(
                         slope.half_angle() * (1.0 + r.range(-0.05, 0.05)),
                     ),
-                }
+                ))
             }
             Surface::Sphere {
                 frame: carrier_frame,

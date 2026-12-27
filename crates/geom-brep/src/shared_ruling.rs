@@ -67,10 +67,10 @@ impl<T: Real> Wall<T> {
                 axis: frame.axis_line(),
                 radius: radius.get(),
             }),
-            Surface::Cone { frame, slope } => Some(Self::Cone {
-                apex: frame.origin(),
-                axis: frame.axis(),
-                sin_cos: slope.sin_cos(),
+            Surface::Cone(cone) => Some(Self::Cone {
+                apex: cone.apex(),
+                axis: cone.axis(),
+                sin_cos: cone.slope().sin_cos(),
             }),
             _ => None,
         }
@@ -333,10 +333,10 @@ mod tests {
                 radius: Radius::fixture(at.x.abs(), Tol::witness()),
             };
         }
-        Surface::Cone {
-            frame: frame(at - axis * (at.x / axis.x), axis),
-            slope: ConeSlope::fixture_half_angle(axis.x.abs().atan2(axis.z.abs())),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            frame(at - axis * (at.x / axis.x), axis),
+            ConeSlope::fixture_half_angle(axis.x.abs().atan2(axis.z.abs())),
+        ))
     }
 
     fn flat(at: f64, lean: f64) -> Surface<f64> {
@@ -412,9 +412,11 @@ mod tests {
     /// rulings, and the point says which.
     #[test]
     fn the_point_chooses_between_two_shared_rulings() {
-        let cone = |axis| Surface::Cone {
-            frame: frame(v(0.0, 0.0, 0.0), axis),
-            slope: ConeSlope::fixture_half_angle(FRAC_PI_4),
+        let cone = |axis| {
+            Surface::Cone(geom::Cone::at_apex(
+                frame(v(0.0, 0.0, 0.0), axis),
+                ConeSlope::fixture_half_angle(FRAC_PI_4),
+            ))
         };
         let (a, b) = (cone(Vec3::unit_x()), cone(Vec3::unit_z()));
         for side in [1.0, -1.0] {
@@ -444,10 +446,7 @@ mod tests {
             let placed =
                 |f: Frame<f64>| frame(turned(f.origin() - Point3::origin()), turned(f.axis()));
             match s {
-                Surface::Cone { frame, slope } => Surface::Cone {
-                    frame: placed(frame),
-                    slope,
-                },
+                Surface::Cone(cone) => Surface::Cone(cone.placed(placed(cone.held_frame()))),
                 Surface::Cylinder { frame, radius } => Surface::Cylinder {
                     frame: placed(frame),
                     radius,
@@ -472,13 +471,14 @@ mod tests {
             ("a plane beside it", first(), flat(1e3 * band().zero(), 0.0)),
             ("a plane through the axis", first(), flat(0.0, FRAC_PI_2)),
             ("cones of one apex on one axis", first(), {
-                let Surface::Cone { frame, .. } = first() else {
+                let Surface::Cone(cone) = first() else {
                     panic!("a cone")
                 };
-                Surface::Cone {
+                let frame = cone.held_frame();
+                Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: ConeSlope::fixture_half_angle(0.7),
-                }
+                    ConeSlope::fixture_half_angle(0.7),
+                ))
             }),
             ("a cylinder and a plane", rod(), flat(0.0, 0.0)),
             (
@@ -506,15 +506,11 @@ mod tests {
                 }
             }),
             ("a cone moved", {
-                let Surface::Cone { frame, slope } = wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0))
-                else {
+                let Surface::Cone(cone) = wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0)) else {
                     panic!("a cone")
                 };
-                let origin = frame.origin() + Vec3::unit_x() * e;
-                Surface::Cone {
-                    frame: frame.with_origin(origin),
-                    slope,
-                }
+                let moved = cone.held_point() + Vec3::unit_x() * e;
+                Surface::Cone(cone.placed(cone.held_frame().with_origin(moved)))
             }),
         ] {
             for line in both_ways(&first(), &b) {
@@ -536,10 +532,10 @@ mod tests {
     #[test]
     fn walls_cross_on_a_ruling_through_an_apex_alone() {
         let one = first();
-        let Surface::Cone { frame: at, .. } = one else {
+        let Surface::Cone(cone) = one else {
             panic!("a cone")
         };
-        let apex = at.origin() - Point3::origin();
+        let apex = cone.apex() - Point3::origin();
         let through = |off: f64| Surface::Plane {
             frame: frame(apex + Vec3::unit_y() * off, Vec3::unit_y()),
         };
@@ -547,14 +543,14 @@ mod tests {
             frame: frame(apex + Vec3::unit_x() * (0.5 + off), Vec3::unit_z()),
             radius: Radius::fixture(0.5, Tol::witness()),
         };
-        let next = Surface::Cone {
-            frame: frame(apex, Vec3::unit_z()),
-            slope: ConeSlope::fixture_half_angle(0.3),
-        };
-        let aside = Surface::Cone {
-            frame: frame(apex + Vec3::unit_y() * 0.3, Vec3::unit_z()),
-            slope: ConeSlope::fixture_half_angle(0.3),
-        };
+        let next = Surface::Cone(geom::Cone::at_apex(
+            frame(apex, Vec3::unit_z()),
+            ConeSlope::fixture_half_angle(0.3),
+        ));
+        let aside = Surface::Cone(geom::Cone::at_apex(
+            frame(apex + Vec3::unit_y() * 0.3, Vec3::unit_z()),
+            ConeSlope::fixture_half_angle(0.3),
+        ));
         let e = 3.0 * band().zero();
         for (name, other, want) in [
             ("a plane through it", through(0.0), Some(true)),
