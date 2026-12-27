@@ -39,7 +39,7 @@
 //! touch on a curved face, one of a loop whose turn has no reader, and one of
 //! several corners no two of which are read to overlap.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Band, Decide, NonzeroSign, Tol};
 
@@ -95,8 +95,65 @@ pub(super) struct Touches {
     /// Each face divided off, with the face it was divided off, in the order
     /// made.
     pub(super) divided: Vec<(FaceKey, FaceKey)>,
+    /// Each edge divided at a touch, in the order divided.
+    pub(super) edges: Vec<EdgeDivided>,
+}
+
+/// An edge that a touch divided.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct EdgeDivided {
+    /// The piece minted, and the edge.
+    piece: (EdgeKey, EdgeKey),
+    /// The edge's two ends as it was.
+    ends: (VertexKey, VertexKey),
+    /// The vertex put on it.
+    at: VertexKey,
+}
+
+impl Touches {
     /// Each piece of an edge divided at a touch, with the edge.
-    pub(super) pieces: Vec<(EdgeKey, EdgeKey)>,
+    pub(super) fn pieces(&self) -> impl Iterator<Item = (EdgeKey, EdgeKey)> + '_ {
+        self.edges.iter().map(|divided| divided.piece)
+    }
+
+    /// **`stretches` along the edges divided**: a stretch names a kept edge by its
+    /// two ends, so of one that a touch divided each half is a stretch too, which
+    /// the lost region's own edge runs along as it did along the whole. The whole
+    /// stays, for another edge between its ends. `fused` and `copies` are every
+    /// two vertices that the output stage made one or parted from one: such are at
+    /// one point, and one stands for the other here.
+    pub(super) fn along_the_halves(
+        &self,
+        stretches: &mut Vec<super::LostStretch>,
+        fused: &[(VertexKey, VertexKey)],
+        copies: &[(VertexKey, VertexKey)],
+    ) {
+        if self.edges.is_empty() {
+            return;
+        }
+        let mut place: BTreeMap<VertexKey, VertexKey> = BTreeMap::new();
+        for &(a, b) in fused.iter().chain(copies) {
+            let [a, b] = [a, b].map(|v| *place.entry(v).or_insert(v));
+            for at in place.values_mut().filter(|at| **at == b) {
+                *at = a;
+            }
+        }
+        let place = |v| place.get(&v).copied().unwrap_or(v);
+        for &EdgeDivided { ends, at, .. } in &self.edges {
+            let ends = [ends.0, ends.1].map(place);
+            let halves = |s: &super::LostStretch| {
+                let whole = [s.ends.0, s.ends.1].map(place);
+                let along = whole == ends || whole == [ends[1], ends[0]];
+                let half = |ends, reaches| super::LostStretch { ends, reaches, ..*s };
+                along.then_some([
+                    half((s.ends.0, at), (s.reaches.0, true)),
+                    half((at, s.ends.1), (true, s.reaches.1)),
+                ])
+            };
+            let more: Vec<_> = stretches.iter().filter_map(halves).flatten().collect();
+            stretches.extend(more);
+        }
+    }
 }
 
 /// **A touch of one face's loops**: the face, and what meets on them. A vertex
@@ -151,7 +208,7 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
         fused: Fusions::new(LineageRows::Fusions),
         copies: Vec::new(),
         divided: Vec::new(),
-        pieces: Vec::new(),
+        edges: Vec::new(),
     };
     let mut records = contacts;
     // The touches read since the last link: a link moves the passes that a
@@ -184,8 +241,9 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
                 };
                 // The body tried is the body with the edge divided, key for
                 // key, so the vertex found on it is this one's.
+                let ends = crate::query::edge_ends(body, edge);
                 let piece = rest_on_boundary(body, &mut records, site, &none, refused, band, tol)?;
-                all.pieces.push(piece);
+                all.edges.push(EdgeDivided { piece, ends, at: w });
                 minted.insert(w);
                 [v, w]
             }

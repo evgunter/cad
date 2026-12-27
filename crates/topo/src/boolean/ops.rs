@@ -1687,8 +1687,8 @@ impl SeamEdges {
     }
 
     /// Lists each piece of a listed edge, `(piece, edge)` in the order divided.
-    fn divided(&mut self, pieces: &[(EdgeKey, EdgeKey)]) {
-        for &(piece, of) in pieces {
+    fn divided(&mut self, pieces: impl Iterator<Item = (EdgeKey, EdgeKey)>) {
+        for (piece, of) in pieces {
             if self.held.contains(&of) {
                 self.extend([piece]);
             }
@@ -1939,7 +1939,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     // As does each piece of a seam divided where a face's loops touch.
-    seam_edges.divided(&touches.pieces);
+    seam_edges.divided(touches.pieces());
     let (contacts, remerge) = merge_after_parting(
         &mut body,
         &parted,
@@ -2049,7 +2049,7 @@ where
     F: Fn(Cell) -> Result<End, Unspelled>,
 {
     let (touches, contacts) = super::loop_touch::divide_at_touches(body, contacts, band, tol)?;
-    for &row in &touches.pieces {
+    for row in touches.pieces() {
         read_back.minted_edge(row)?;
     }
     for &row in &touches.divided {
@@ -2068,7 +2068,8 @@ where
 /// operand faces the piece and the line lie in is [`super::PartedRegions`]'.
 ///
 /// A face divided off where a face's loops touch (`touches`), and a corner
-/// joined there, are named the same way. Such a division takes no region.
+/// joined there, are named the same way. Such a division takes no region, and the
+/// stretches of the edges that it divided follow their halves.
 ///
 /// Every parting's line is region that the face it lay in lost, whether or
 /// not it divided the face: a discard row whose stretch is the line. A line
@@ -2127,6 +2128,11 @@ fn name_parted(
     vertex_merges.extend(&touches.fused)?;
     for &(piece, of) in &touches.divided {
         divided_off(Some(piece), of)?;
+    }
+    for row in discards {
+        for stretches in [&mut row.bordered, &mut row.bordered_through] {
+            touches.along_the_halves(stretches, vertex_merges.rows(), cone_splits.rows());
+        }
     }
     Ok(())
 }
@@ -10317,7 +10323,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let lines = parted_body(&parted, &body);
             let mut seam_edges = SeamEdges::default();
             seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
-            seam_edges.divided(&touches.pieces);
+            seam_edges.divided(touches.pieces());
             let (contacts, remerge) = merge_after_parting(
                 &mut body,
                 &parted,
