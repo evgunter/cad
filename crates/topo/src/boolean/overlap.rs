@@ -248,7 +248,7 @@ impl OverlapRefusal {
     ///
     /// [`geom_core::ladder::Aborts`] for a refusal of the whole query (the
     /// variants' docs), and each payload's own aborts.
-    pub(super) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+    fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::Aborts;
         match self {
             Self::SplineCarrier { .. }
@@ -262,6 +262,13 @@ impl OverlapRefusal {
             Self::Boundary(e) | Self::Corner(e) => e.refusal(),
             Self::Unread(u) => u.refusal(),
         }
+    }
+
+    /// Whether this is a margin in band, which the tolerance cannot decide and
+    /// whose text ends in its own way out.
+    #[must_use]
+    pub fn in_band(&self) -> bool {
+        matches!(self.refusal(), Ok(geom_core::ladder::Refusal::Margin(_)))
     }
 
     fn write(

@@ -235,7 +235,6 @@ fn a_seat_in_the_band_of_a_towers_wall_refuses_and_one_clear_of_it_names() {
                 .node_error(made.cut)
                 .unwrap_or_else(|| panic!("assembled {assembled}, {off} ε: it builds"));
             let said = refused.kind.to_string();
-            println!("{assembled} {off}: {said}");
             assert_eq!(test_utils::refusal::recourse_markers(&said), 1, "{said}");
             for never in [geom_core::NOT_YET_ENDING, "no naming rule"] {
                 assert!(!said.contains(never), "{said}");

@@ -471,8 +471,6 @@ mod a_vertex_piercing_a_lens_wall;
 mod a_wall_against_itself_at_its_collapsed_side;
 #[path = "a_wall_beside_a_pinched_cap.rs"]
 mod a_wall_beside_a_pinched_cap;
-#[path = "a_wall_that_two_solids_of_a_tool_made_is_not_told_apart.rs"]
-mod a_wall_that_two_solids_of_a_tool_made_is_not_told_apart;
 #[path = "a_wall_drilled_through_its_seam.rs"]
 mod a_wall_drilled_through_its_seam;
 #[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
@@ -483,6 +481,8 @@ mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 mod a_wall_seam_takes_the_column_it_lies_on;
 #[path = "a_wall_stands_on_a_plane_by_its_least_points.rs"]
 mod a_wall_stands_on_a_plane_by_its_least_points;
+#[path = "a_wall_that_two_solids_of_a_tool_made_is_not_told_apart.rs"]
+mod a_wall_that_two_solids_of_a_tool_made_is_not_told_apart;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]

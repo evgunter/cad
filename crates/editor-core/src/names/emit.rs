@@ -36,16 +36,16 @@ use crate::node::RecipeNodeId;
 ///    [`Self::MissingUpstream`], [`Self::Emission`],
 ///    [`Self::SplitLineage`], [`Self::Settle`].
 /// 2. An honest in-band escalation: [`Self::Escalated`], and
-///    [`Self::HoldingsUnread`] where a reading in band is what left them
-///    unread.
+///    [`Self::HoldingsUnread`] and [`Self::LostRegionsUnread`] where a
+///    reading in band is what left them unread.
 /// 3. An ambient tolerance no discriminator can be built from:
 ///    [`Self::Band`], whose own doc draws the line the category below
 ///    stands on — *nothing about the result body is wrong here*.
 /// 4. A MISSING RULE: [`Self::UnsupportedSeamVertex`],
 ///    [`Self::UnsupportedCrossingSenses`], [`Self::UnsupportedSeamSides`],
 ///    [`Self::UnsupportedJoin`], [`Self::UnsupportedUnionName`],
-///    [`Self::HoldingsUnread`] for any other reason,
-///    [`Self::LostRegionsUnread`],
+///    [`Self::HoldingsUnread`] and [`Self::LostRegionsUnread`] for any
+///    other reason,
 ///    [`Self::SeamVertexPartners`], [`Self::SharedRim`],
 ///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`] and
 ///    [`Self::CarrierUnplaced`], reached from recipes nothing is wrong
@@ -915,6 +915,13 @@ impl crate::spoken::Say for NamingError {
                     ),
                 }
             }
+            Self::LostRegionsUnread(refusal) if refusal.in_band() => write!(
+                f,
+                "whether two regions the boolean discarded from one face touch is undecided, and \
+                 it decides which walls a piece of the face is named by: {}",
+                // reads-at: build — the regions are the Boolean's, read at the build that names it
+                refusal.render(geom_brep::recourse::Reading::Build)
+            ),
             Self::LostRegionsUnread(refusal) => write!(
                 f,
                 "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
@@ -1026,8 +1033,8 @@ impl NamingError {
             | Self::UnsupportedCrossingSenses { .. }
             | Self::UnsupportedSeamSides { .. }
             | Self::UnsupportedJoin { .. }
-            | Self::UnsupportedUnionName { .. }
-            | Self::LostRegionsUnread(_) => Some(Category::Unruled),
+            | Self::UnsupportedUnionName { .. } => Some(Category::Unruled),
+            Self::LostRegionsUnread(refusal) => (!refusal.in_band()).then_some(Category::Unruled),
             Self::HoldingsUnread { refusal, .. } => {
                 refusal.in_band().is_none().then_some(Category::Unruled)
             }
@@ -2575,6 +2582,31 @@ mod display_tests {
             let err = NamingError::BandVerdictsDisagree { vertex: vtx, shape };
             every_shape.push((err, format!("{shape}. Recourse: {}", shape.lever())));
         }
+        // What the Boolean could not read is a missing rule for most reasons,
+        // whose rows are above, and an undecided pose where a margin in band
+        // is the reason.
+        let in_band = || {
+            topo::OverlapRefusal::Meeting(geom_brep::curve_face::BoundaryRefusal::Escalated(
+                escalation(),
+            ))
+        };
+        let refusal = topo::HeldRefusal::Overlap {
+            member_face: (1, pair.0),
+            refusal: in_band(),
+        };
+        every_shape.extend([
+            (
+                NamingError::HoldingsUnread {
+                    face: Some(pair.0),
+                    refusal,
+                },
+                "a face of the boolean meets a member face in area is undecided".to_owned(),
+            ),
+            (
+                NamingError::LostRegionsUnread(in_band()),
+                "discarded from one face touch is undecided".to_owned(),
+            ),
+        ]);
         for (err, _) in &every_shape {
             let shown = err.to_string();
             assert!(

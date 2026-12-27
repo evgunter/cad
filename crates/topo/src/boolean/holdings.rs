@@ -189,8 +189,7 @@ impl HeldRefusal {
         let (Self::Overlap { refusal, .. } | Self::Accumulation { refusal, .. }) = self else {
             return None;
         };
-        let margin = matches!(refusal.refusal(), Ok(geom_core::ladder::Refusal::Margin(_)));
-        margin.then_some(refusal)
+        refusal.in_band().then_some(refusal)
     }
 
     /// It with the member face it names, if any, read by `read`.
