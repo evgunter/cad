@@ -946,7 +946,7 @@ impl<T: Real> Ruled<T> for RuledCylinderSphere<T> {
 /// `β = 0`, `γ = −R²`). An elliptic cylinder of semi-axes `a` along `û` and
 /// `b` along `v̂`, the lesser `m`, about the axis through `P` is
 /// `q(X) = (m/a)²(û·w)² + (m/b)²(v̂·w)² − m²` (`κ = β = 0`, `γ = −m²`, the two
-/// squares the [`Oval`]'s): the round cylinder of radius `m` about that axis,
+/// squares the [`OvalForm`]'s): the round cylinder of radius `m` about that axis,
 /// of `X` carried by the shrink `S = (m/a)ûûᵀ + (m/b)v̂v̂ᵀ + ddᵀ`, which
 /// lengthens nothing. The form's matrix has norm at most
 /// one in all four, which the clearance ceiling reads.
@@ -960,7 +960,7 @@ pub(crate) struct Form<T: Real> {
     gamma: T,
     /// How far `P` may stand off the point it names, in metres: its own
     /// rounding where it was computed (a foot on the axis).
-    slack: T,
+    pub(super) slack: T,
 }
 
 /// **Which partner a [`Form`] states**, with the number its own readings
@@ -974,12 +974,13 @@ pub(crate) enum FormKind<T: Real> {
     /// A sphere, its radius: a ruling's clearance is read exactly.
     Sphere(T),
     /// An elliptic cylinder, its section.
-    Elliptic(Oval<T>),
+    Elliptic(OvalForm<T>),
 }
 
-/// **An elliptic cylinder's section, as a [`Form`] reads it.**
+/// **An elliptic cylinder's section, as a [`Form`] reads it**: the shares that
+/// shrink it to a round one.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
-pub(crate) struct Oval<T: Real> {
+pub(crate) struct OvalForm<T: Real> {
     /// `û` and `v̂`.
     dirs: (Vec3<T>, Vec3<T>),
     /// `a` and `b`.
@@ -990,7 +991,7 @@ pub(crate) struct Oval<T: Real> {
     least: T,
 }
 
-impl<T: Real> Oval<T> {
+impl<T: Real> OvalForm<T> {
     /// The section's two directions, each with its share.
     fn axes(&self) -> [(Vec3<T>, T); 2] {
         [(self.dirs.0, self.share.0), (self.dirs.1, self.share.1)]
@@ -1086,7 +1087,7 @@ impl<T: Real> Form<T> {
             kappa: T::zero(),
             beta: T::zero(),
             gamma: T::zero() - least.powi(2),
-            kind: FormKind::Elliptic(Oval {
+            kind: FormKind::Elliptic(OvalForm {
                 dirs: (frame.u_ref(), frame.v_ref()),
                 semi: (a, b),
                 share: (least / a, least / b),
@@ -1097,7 +1098,7 @@ impl<T: Real> Form<T> {
     }
 
     /// The section of an elliptic wall.
-    fn oval(&self) -> Option<Oval<T>> {
+    fn oval(&self) -> Option<OvalForm<T>> {
         match self.kind {
             FormKind::Elliptic(oval) => Some(oval),
             FormKind::Cylinder(_) | FormKind::Cone(_) | FormKind::Sphere(_) => None,
@@ -1408,7 +1409,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
                 let (delta, _) = self.centre_distance(cell);
                 delta.from(r)
             }
-            FormKind::Cylinder(r) | FormKind::Elliptic(Oval { least: r, .. }) => {
+            FormKind::Cylinder(r) | FormKind::Elliptic(OvalForm { least: r, .. }) => {
                 let (delta, _) = self.axis_distance(cell);
                 delta.from(r)
             }
@@ -4233,6 +4234,87 @@ mod tests {
         let ball = ExtentBall::fixture(Point3::origin(), 2.0);
         let got = super::coverage(&ruled, &partner, ball, &ring);
         assert!(matches!(got, Err(super::Uncovered::Short(_))), "{got:?}");
+    }
+
+    /// **A meeting that one wall's walk stops short of is told missed by the
+    /// other's** ([`super::coverage_of_either`]): the ring of
+    /// `a_coverage_that_stops_short_is_no_missed_meeting`, its boxes on the half
+    /// that the wall's walk comes to first and none on the half that the cone's
+    /// does.
+    ///
+    /// Mutant, red: the pair told short where the first wall's walk is, whatever
+    /// the second says.
+    #[test]
+    fn a_loss_that_one_wall_stops_short_of_is_proved_on_the_other() {
+        use crate::ssi::enclose::Box3;
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), -Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        let wall = wall((0.0, 0.0, 0.0), Vec3::unit_z(), 0.5);
+        let half: Vec<Box3> = (0..2048)
+            .map(|k| core::f64::consts::TAU * f64::from(k) / 2048.0)
+            .filter(|theta| theta.cos() > 0.0)
+            .flat_map(|theta| {
+                let (sn, cs) = theta.sin_cos();
+                [1.0, -1.0]
+                    .map(|side| Box3::around(Point3::new(0.5 * cs, 0.5 * sn, side * 0.51), 0.01))
+            })
+            .collect();
+        let ball = ExtentBall::fixture(Point3::origin(), 2.0);
+        let [on_wall, on_cone] = [(&wall, &cone), (&cone, &wall)]
+            .map(|(ruled, partner)| super::coverage(ruled, partner, ball, &half));
+        assert!(
+            matches!(on_wall, Err(super::Uncovered::Short(_))),
+            "{on_wall:?}"
+        );
+        assert!(
+            matches!(on_cone, Err(super::Uncovered::Missed(_))),
+            "{on_cone:?}"
+        );
+        for pair in [(&wall, &cone), (&cone, &wall)] {
+            let got = super::coverage_of_either(pair, ball, &half);
+            assert!(matches!(got, Err(super::Uncovered::Missed(_))), "{got:?}");
+        }
+    }
+
+    /// **An elliptic wall's residual is signed, and a floor on the distance that
+    /// is all but the distance near the wall**: on each semi-axis of a wall ten
+    /// times as wide as thick, in and out, and never more than the distance to
+    /// the nearest of its points.
+    ///
+    /// Mutants, each red: the sign lost inside, and twice the form read four
+    /// times too long.
+    #[test]
+    fn an_elliptic_walls_residual_is_its_signed_distance_floor() {
+        let (a, b) = (1.0, 0.1);
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let section = geom::SectionAxes::fixture(a, b, Tol::witness());
+        let form = super::Form::elliptic(Point3::origin(), &frame, section);
+        let super::FormKind::Elliptic(oval) = form.kind else {
+            panic!("elliptic")
+        };
+        let distance = |x: f64, y: f64| {
+            (0..100_000)
+                .map(|k| (core::f64::consts::TAU * f64::from(k) / 1e5).sin_cos())
+                .map(|(s, c)| (x - a * c).hypot(y - b * s))
+                .fold(f64::INFINITY, f64::min)
+        };
+        for (x, y) in [(1.0, 0.0), (0.0, 0.1), (0.8, 0.06), (-0.6, 0.08)] {
+            for share in [0.5, 0.9, 0.99, 1.01, 1.1, 2.0] {
+                let (x, y) = (x * share, y * share);
+                let got = oval.residual(Vec3::new(x, y, 0.3));
+                let away = distance(x, y);
+                assert_eq!(got > 0.0, share > 1.0, "({x}, {y}): {got}");
+                assert!(
+                    got.abs() <= away * (1.0 + 1e-3),
+                    "({x}, {y}): {got} of {away}"
+                );
+                if (0.9..1.1).contains(&share) {
+                    assert!(got.abs() > 0.5 * away, "({x}, {y}): {got} of {away}");
+                }
+            }
+        }
     }
 
     /// **A meeting's velocity is its slope along the angle** on a pair with an

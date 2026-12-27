@@ -279,10 +279,10 @@ impl<T: Real> Section<T> {
     /// The lever a turn of the wall's rulings is read at: the least its
     /// chart moves, a round wall's radius.
     fn lever(self) -> geom_core::Lever<T> {
-        geom_core::Lever::curvature_radius(match self {
-            Self::Round(r) => r.get(),
-            Self::Oval(_, section) => section.least(),
-        })
+        match self {
+            Self::Round(r) => geom_core::Lever::curvature_radius(r.get()),
+            Self::Oval(_, section) => crate::curvature_arm::section_arm(section),
+        }
     }
 }
 

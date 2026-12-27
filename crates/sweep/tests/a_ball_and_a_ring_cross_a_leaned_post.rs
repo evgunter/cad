@@ -11,7 +11,7 @@ use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{OPS, four, same};
 use crate::a_plane_splits_a_leaned_wall::{LEAN, tol, volume};
 use crate::a_round_wall_clear_of_a_leaned_one_combines::{leaned, turned};
 use geom_core::{RigidMotion, Vec3};
-use sweep::test_support::{ball_poled_z, finished};
+use sweep::test_support::{ball_poled, ball_poled_z, finished};
 use topo::AtRestBody;
 
 /// The area that a circle of radius `r` about `(x, y)` shares with the unit
@@ -82,6 +82,38 @@ fn ball(bored: bool) {
     holds("a ball", bored, &ball, 4.0 / 3.0 * PI * r.powi(3), shared);
 }
 
+/// A small ball let into the wall off every edge, its chart turned: at some
+/// of the turns the ball's own seam meets the wall, and at the others no edge
+/// of either solid meets a face of the other, and the ball is cut in along a
+/// meridian that does.
+///
+/// Mutants: the elliptic wall left out of the kinds that a sphere is cut in
+/// against, and out of those that the section pass takes.
+fn ball_let_in(bored: bool, turns: impl Iterator<Item = u8>) {
+    let (r, z) = (0.15, 0.5 * LEAN[2]);
+    let (s, c) = 4.0_f64.sin_cos();
+    let at = (LEAN[0] / LEAN[2] * z + c, LEAN[1] / LEAN[2] * z + s);
+    let shared = over(z, r, |h| {
+        lens(at, (r * r - (h - z).powi(2)).max(0.0).sqrt(), h)
+    });
+    for turn in turns {
+        let (s, c) = (0.2 + PI / 6.0 * f64::from(turn)).sin_cos();
+        let ball = finished(
+            "the ball",
+            ball_poled(r, Vec3::new(at.0, at.1, z), Vec3::new(c, s, 0.3), tol()),
+            tol(),
+        );
+        let whole = 4.0 / 3.0 * PI * r.powi(3);
+        holds(
+            &format!("a ball let in at turn {turn}"),
+            bored,
+            &ball,
+            whole,
+            shared,
+        );
+    }
+}
+
 /// A ring whose tube runs through the wall twice.
 fn ring(bored: bool) {
     let (at, big, r) = ((2.35, -0.2), 2.0, 0.25);
@@ -119,6 +151,16 @@ fn a_ball_combines_with_a_leaned_post() {
 #[test]
 fn a_ball_combines_with_a_leaned_bore() {
     ball(true);
+}
+
+#[test]
+fn a_ball_let_into_a_leaned_post_combines_however_it_is_turned() {
+    ball_let_in(false, 0..12);
+}
+
+#[test]
+fn a_ball_let_into_a_leaned_bore_combines_however_it_is_turned() {
+    ball_let_in(true, (0..12).step_by(3));
 }
 
 #[test]

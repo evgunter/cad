@@ -2378,9 +2378,8 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
             carrier_pose(carrier, (t0, t1), surface, band)
         }
-        // The roots of a conic that meets this wall are not built, and are not
-        // what is asked: the conic lies along no piece of it where a point of
-        // it is off.
+        // Where a conic meets this wall is not what is asked: it lies along no
+        // piece of the wall where a point of it is off.
         (
             geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::EllipticCylinder { .. },

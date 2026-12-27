@@ -2928,8 +2928,8 @@ pub(crate) enum SectionPath {
     /// does not take (a plane, a sphere, a spindle or an approximated
     /// face) — those are the extent scan's ([`sphere_extent_scan`]),
     /// which runs first and keeps its cut-in. A sphere against a
-    /// cylinder, a torus, a cone or a NURBS face is certified here:
-    /// none is ever an escape face, so the
+    /// cylinder, an elliptic cylinder, a torus, a cone or a NURBS face is
+    /// certified here: none is ever an escape face, so the
     /// scan's only question of the pair is disjointness, and with no
     /// event anywhere "every component cleared" is disjointness.
     Fallback,
@@ -2959,10 +2959,13 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone(_) | S::Nurbs(_) => true,
+        S::Cylinder { .. }
+        | S::EllipticCylinder { .. }
+        | S::Torus { .. }
+        | S::Cone(_)
+        | S::Nurbs(_) => true,
         S::Plane { .. }
         | S::Sphere { .. }
-        | S::EllipticCylinder { .. }
         | S::Spheroid { .. }
         | S::Spindle { .. }
         | S::Approx(_) => false,
@@ -8960,19 +8963,10 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // every kind, so a new one is placed there or does not
                     // compile.
                     other if section_pass_takes(other) => {}
-                    // No arm of the section pass takes an elliptic
-                    // cylinder against a sphere, and faces certified apart
-                    // from it pose no escape through it, as through a
-                    // plane. The walk skips a pair of kinds with no arm
-                    // where the shared proof parts it.
-                    other
-                        if other.kind() == geom::SurfaceKind::EllipticCylinder
-                            && faces()?.is_empty() => {}
                     // Neither the scan nor the section pass has a section
                     // for the rest: an approximated face (the pair-scoped
                     // operand gate refuses it by kind before this scan
-                    // runs), a spindle, and an elliptic cylinder that the
-                    // sphere's faces are not shown clear of.
+                    // runs), a spindle and a spheroid.
                     _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;
@@ -13277,48 +13271,6 @@ mod torn_hop_rows {
                 let (a, b) = (Indexed::fresh(a, band), Indexed::fresh(&b, band));
                 sphere_extent_scan(&a, &b, &Evidence::NONE, band).map(|(r, _)| r.len())
             },
-        );
-    }
-
-    /// **A ball that crosses an elliptic wall escapes past it**: the scan
-    /// refuses the wall, and lets by one that goes round the ball. The operand
-    /// gate refuses such a pair first, so the scan is asked itself.
-    ///
-    /// Mutant: the wall let by unasked.
-    #[test]
-    fn the_extent_scan_asks_an_elliptic_wall_whether_the_ball_is_clear() {
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        // The unit ball, short of its top, and a brick whose side at `x` is
-        // held as an elliptic wall through it.
-        let (ball, _) = crate::test_support_fixtures::sphere_cap(0.9, tol);
-        let scan = |x: f64| {
-            let far = (-9.0, 9.0);
-            let mut brick = crate::test_support_fixtures::brick::<f64>((-9.0, x), far, far, tol);
-            let side = brick
-                .faces()
-                .find(|&(f, _)| {
-                    let n = crate::face_normal::face_outward_normal(&brick, f).unwrap();
-                    n.vec().x > 0.5
-                })
-                .map(|(_, f)| f.surface)
-                .unwrap();
-            let frame = geom::Frame::new(
-                Point3::new(x - 4.0, 0.0, 0.0),
-                Vec3::unit_z(),
-                Vec3::unit_x(),
-            );
-            let section = geom::SectionAxes::fixture(4.0, 3.2, tol);
-            let wall = geom::Surface::EllipticCylinder { frame, section };
-            assert!(brick.describe_slot_for_tests(side, wall));
-            let (ball, brick) = (Indexed::fresh(&ball, band), Indexed::fresh(&brick, band));
-            sphere_extent_scan(&ball, &brick, &Evidence::NONE, band).map(|(cut, _)| cut.len())
-        };
-        assert_eq!(scan(2.0).unwrap(), 0, "the wall goes round the ball");
-        let crossed = scan(0.5);
-        assert!(
-            matches!(crossed, Err(BooleanError::CurvedBooleanUnsupported { .. })),
-            "the ball crosses the wall: {crossed:?}"
         );
     }
 

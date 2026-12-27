@@ -257,6 +257,43 @@ fn parallel_walls_meet_alike_at_an_enclosure() {
     }
 }
 
+/// **Two walls of one section stand apart by their centres alone**: moved a
+/// clear distance, they are no one surface, and meet where the sections do.
+///
+/// Mutant, red: the distance between the centres left out of how far apart two
+/// sections stand, which tells the two one surface.
+#[test]
+fn one_section_moved_is_another_wall() {
+    for semi in [[0.5, 0.2], [0.5, 0.02], [0.5, 0.499]] {
+        for (at, count) in [
+            ([0.3, 0.0], 2),
+            ([0.0, 0.01], 2),
+            ([1e-3, 1e-3], 2),
+            ([-0.2, 0.004], 2),
+            ([1.1, 0.0], 0),
+            ([0.9, 0.9], 0),
+        ] {
+            for turn in [0.0, 0.7, 2.0] {
+                let what = format!("{semi:?} by {at:?} at {turn}");
+                let (s, c) = f64::sin_cos(turn);
+                let moved = [at[0] * c - at[1] * s, at[0] * s + at[1] * c];
+                let (one, two) = (wall([0.0; 2], turn, semi), wall(moved, turn, semi));
+                let (a, b) = (one.at::<f64>(0.0, false, 0.0), two.at(0.3, true, 0.0));
+                for (a, b) in [(&a, &b), (&b, &a)] {
+                    let got = read_pair(a, b).unwrap_or_else(|e| panic!("{what}: {e}"));
+                    let got = places(&got);
+                    assert_eq!(got.len(), count, "{what}");
+                    for p in got {
+                        for w in [one, two] {
+                            assert!(w.form(p).abs() < 1e-9, "{what}: {p:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// **A ruling moves as the crossing does** when one wall slides across the
 /// other: its derivative against the crossings a hair either way.
 ///

@@ -647,7 +647,7 @@ impl<T: Decide> ConeRuledPose<T> {
     ) -> Result<(RuledCone<T>, Decided), SectionError> {
         let frame = match wall {
             Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. } => *frame,
-            _ => unreachable!("`decide` pairs a cone with a cylinder or a cone"),
+            _ => unreachable!("`decide` pairs a cone with a cylinder of either section or a cone"),
         };
         let d = frame.axis();
         let along = d.dot(cone.axis).abs() - cone.sc.1;
@@ -1100,9 +1100,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     };
     let partner_arm = match partner {
         Surface::Cylinder { .. } | Surface::Sphere { .. } => crate::uniform_curvature_arm(partner),
-        Surface::EllipticCylinder { section, .. } => {
-            geom_core::Lever::curvature_radius(section.least())
-        }
+        Surface::EllipticCylinder { section, .. } => crate::curvature_arm::section_arm(*section),
         _ => region.lever_from(pose.ruled.partner.at),
     };
     let lever = pose.ruled.lever.min(partner_arm);
@@ -1679,6 +1677,49 @@ mod crossing_rows {
                     sign * form
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod wall_rows {
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::ConeRuledPose;
+    use crate::ExtentBall;
+
+    /// **A wall framed far along its axis is charged its foot's rounding**, an
+    /// elliptic one as a round one is.
+    ///
+    /// Mutant, red: the elliptic wall's form left with no slack.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_far_frame_is_charged_on_either_wall() {
+        let tol = Tol::witness();
+        let axis = Vec3::new(0.3, 0.1, 1.0).normalize();
+        let far = Point3::origin() + axis * 1e6;
+        let frame = geom::Frame::new(far, axis, Vec3::new(1.0, 0.4, 0.0));
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.1, -1.5, 0.1), Vec3::unit_y(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.1),
+        ));
+        let region = ExtentBall::fixture(Point3::origin(), 2.5);
+        let band = Band::linear(tol).unwrap();
+        let cone = super::carrier(&cone, region, band).unwrap().unwrap();
+        for wall in [
+            Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(0.3, tol),
+            },
+            Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::fixture(0.5, 0.3, tol),
+            },
+        ] {
+            let (ruled, _) = ConeRuledPose::against_wall(cone, &wall, region, band).unwrap();
+            let charged = ruled.partner.slack;
+            assert!(charged > 1e-10, "{wall:?}: {charged:e}");
         }
     }
 }

@@ -7,23 +7,28 @@
 //! walk's** (`crate::conic_distance::walk`), which shows each stretch of the
 //! turn clear of the second wall, or monotone with one meeting. It never tells
 //! two near meetings from a touch by their distance: a stretch it settles
-//! neither way is a touch or refuses the pose. And between two meetings that follow each other the first section
-//! is decided past the band from the second wall, on some point of the arc, so
-//! that no two are one crossing's reading twice.
+//! neither way is a touch or refuses the pose. The walk cuts the turn only where
+//! the first section is decided off the second wall, past the band's escalation,
+//! and reads one meeting at the most between two cuts: so a cut stands between
+//! any two meetings, on one side or the other of the wall in turn, and no two are
+//! one crossing's reading twice.
 //!
 //! **The axes are parallel across the region to within the band's zero**, so
 //! at another station the sections stand by as much off where the plane has
-//! them. An arc's margin and a touch's are read across that swing, and the walk
-//! shows a stretch clear past the band's escalation alone, which is wider.
+//! them. A cut and a clear stretch are past the band's escalation, which is
+//! wider, so the count is every station's; a touch's margin is read across that
+//! swing.
 //!
 //! **A touch is a stretch that the walk leaves, at whose turn the first section
 //! stands on the second wall**: where the residual along the section is
 //! stationary, decided `Zero` there. The stretch is first shown to turn at one
 //! place alone: two sections that all but osculate turn at more, and refuse by
-//! name. That is the round pair's rule, a gap of
-//! nothing within the band, and it is decided before anything divides by the
-//! distance between the two meetings that a hair's overlap has there. The
-//! ruling is listed as a tangent one, beside whatever crossings there are.
+//! name. That is the round pair's rule, a gap of nothing within the band, and it
+//! is decided before anything divides by the distance between the two meetings
+//! that a hair's overlap has there. The ruling is listed as a tangent one, beside
+//! whatever crossings there are. The stretch's two ends are cuts, so no touch is
+//! at the end of two stretches, and with the wall touched between them they are
+//! on one side of it: the crossings are even in number, as without the touch.
 //!
 //! A meeting's place is read again at the caller's scalar: one step of the
 //! residual over its slope along the section, from a point of the bracket that
@@ -39,12 +44,6 @@ use geom_core::{Band, Decide, Decided, Margin, Point3, Real, Sign, SizedPass, Ve
 use super::cylinders::CcDecision;
 use crate::intersect::SectionError;
 use crate::roots::{RootRefusal, Unsettled};
-
-/// How many points of the turn are asked for one that is off the second wall,
-/// where the walk starts, and of an arc for one past the band. Four meetings
-/// leave one of nine off.
-// work-bound: cap — the pair is refused as a touch where none of them stands off the wall
-const STATIONS: u8 = 9;
 
 /// A wall's section in the plane square to the axes, and the wall.
 pub(super) type Cut<'a, T> = (&'a dyn Conic<T>, &'a Surface<T>);
@@ -93,50 +92,22 @@ pub(super) fn rulings<T: Decide>(
     let touch = || SectionError::Pinched {
         predicate: CcDecision::ParallelTurn.erased(),
     };
-    let tau = T::tau();
-    let station = |k: u8| T::station(T::zero(), tau, k, STATIONS);
-    let shown = |theta: T| {
-        const WHY: &str = "a point that is not shown off the wall leaves the next to be asked";
-        let off = Margin::of(residual(theta).abs() - swing);
-        one_sided(CcDecision::ParallelTurn, off, band, WHY)
-            .prunes(SizedPass::Positive)
-            .is_some()
-    };
-    let Some(start) = (0..STATIONS).map(station).find(|&theta| shown(theta)) else {
-        return Err(touch());
-    };
     let walked = crate::conic_distance::walk(
         first,
         crate::conic_distance::Surface::of(two).unwrap_or_else(|| {
             unreachable!("a cylinder of either kind is a surface that the walk reads")
         }),
         &residual,
-        (start, start + tau),
+        (T::zero(), T::tau()),
         (2, crate::rows::CONIC_QUADRIC_LADDER.verify()),
         band,
     )
     .map_err(|why| unread(why, touch()))?;
-    // Two stretches with no clear run between them that the band sees are one:
-    // a touch on their common end is one touch.
-    let mut stretches: Vec<((T, T), RootRefusal)> = Vec::new();
+    let along = Along::of(first, two);
+    let mut touches = Vec::new();
     for left in walked.refused {
         let (window, why) = (left.window, left.why);
         left.left().rests();
-        const WHY: &str = "stretches that are not shown apart are read as one";
-        let parted = |last: &((T, T), RootRefusal)| {
-            let between = Margin::of((window.0 - last.0.1) * first.speed_hi());
-            one_sided(CcDecision::ParallelTurn, between, band, WHY)
-                .prunes(SizedPass::Positive)
-                .is_some()
-        };
-        match stretches.last_mut() {
-            Some(last) if !parted(last) => last.0.1 = window.1,
-            _ => stretches.push((window, why)),
-        }
-    }
-    let along = Along::of(first, two);
-    let mut touches = Vec::new();
-    for (window, why) in stretches {
         const WHY: &str = "a stretch not shown to turn once is no touch, and refuses";
         let bend = Margin::of(along.least_bend(window));
         if !one_sided(CcDecision::ParallelTurn, bend, band, WHY)
@@ -155,37 +126,15 @@ pub(super) fn rulings<T: Decide>(
         }
         touches.push((p, Decided { sign, margin }));
     }
-    // In the walk's order, which is the turn's from its start.
-    let brackets: Vec<(T, T)> = walked.brackets.iter().map(|b| b.ends()).collect();
-    if brackets.len() % 2 == 1 {
-        return Err(SectionError::Unaccounted {
-            cause: format!(
-                "a closed section crosses the other wall {} times",
-                brackets.len()
-            ),
-        });
-    }
-    for (i, &(_, from)) in brackets.iter().enumerate() {
-        let to = match brackets.get(i + 1) {
-            Some(next) => next.0,
-            None => brackets[0].0 + tau,
-        };
-        let inner = |k: u8| T::station(from, to, k, STATIONS);
-        if (1..STATIONS).map(inner).any(shown) {
-            continue;
-        }
-        let top = residual(geom::mid_param(from, to)).abs();
-        let turn = CcDecision::ParallelTurn;
-        // question-mark: not-a-search — every arc between two meetings must stand off the wall.
-        let (sign, _) = decide_across_reported([turn, turn.floor()], top, swing, band)
-            .map_err(SectionError::undecided)?;
-        if sign != Sign::Positive {
-            return Err(touch());
-        }
-    }
-    let crossings = brackets
+    debug_assert!(
+        walked.brackets.len().is_multiple_of(2),
+        "a closed section crosses the other wall an even number of times"
+    );
+    let crossings = walked
+        .brackets
         .into_iter()
-        .map(|(lo, hi)| {
+        .map(|bracket| {
+            let (lo, hi) = bracket.ends();
             let slope = |theta: T| {
                 crate::implicit_gradient(two, first.point_at(theta)).dot(first.derivative_at(theta))
             };
