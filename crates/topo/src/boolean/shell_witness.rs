@@ -689,9 +689,9 @@ fn covers<T: crate::props::AtRestPolicy>(
                 "two faces settled one carrier read as on two, or no longer resolve",
             ))
         }
-        OverlapRefusal::SplineCarrier { .. }
-        | OverlapRefusal::KindUnbuilt { .. }
-        | OverlapRefusal::Unread(U::NoBoundaryEdge) => Ok(true),
+        OverlapRefusal::SplineCarrier { .. } | OverlapRefusal::Unread(U::NoBoundaryEdge) => {
+            Ok(true)
+        }
         why => match why.refusal() {
             Ok(Refusal::Limit) => Ok(true),
             Err(_) if !matches!(why, OverlapRefusal::Senses(_)) => Err(Uncovered::Contradicts(
