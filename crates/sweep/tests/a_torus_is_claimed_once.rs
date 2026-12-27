@@ -766,7 +766,8 @@ fn with_a_torus_face(turn: Revolution<f64>, tol: Tol) -> [(&'static str, Body<f6
 /// what is left outside them. Nothing else sees it but tier 3's edge into a
 /// corner: turned, the face's corner at a vertex is the sector a neighbour's
 /// edge leaves into tangent, and a face of that edge passes through it there
-/// (`EdgeIntoCornerUnparted`, `Cross`, at the turned face).
+/// (`EdgeIntoCornerUnparted`, `Cross`, at the turned face), at least once
+/// on each fixture.
 #[test]
 fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
     let tol = Tol::witness();
@@ -786,8 +787,11 @@ fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
                 } if *f == face
             )
         };
-        let mut rest = found.iter().filter(|e| **e != outside);
-        assert!(rest.all(crossed), "{what}: {found:?}");
+        let rest: Vec<_> = found.iter().filter(|e| **e != outside).collect();
+        assert!(
+            !rest.is_empty() && rest.iter().all(|e| crossed(e)),
+            "{what}: {found:?}"
+        );
     }
 }
 
