@@ -34,7 +34,7 @@ re-export the file or to import at a larger ε_in; the file is sound, and the
 review found it refused again with the file declaring uncertainties up to 1e-4 mm.
 
 It is no regression: none of them imported before
-`geom_brep::joint_section_circles` read a ball. No taper of ours was found that
+the section circles of a bend and a ball were read. No taper of ours was found that
 reaches it, since the native union refuses one 0.3 to 0.9 ε off at half-angle
 0.29.
 
