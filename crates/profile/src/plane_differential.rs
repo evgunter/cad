@@ -722,6 +722,11 @@ fn what_seg_calls_a_crossing_and_the_instance_excuses_is_the_corner_or_rounding(
 /// Where the two differ on the pairs that `seg`'s own rows read, today
 /// ([`Difference`], which says who is right).
 const KNOWN: Known = &[
+    // Their ends stand 10.0016 zeros apart, which the instance decides.
+    (
+        "a_collinear_pair_a_hair_inside_the_band_edge_escalates",
+        Shows::These(&["SegEscalates"]),
+    ),
     (
         "a_crossing_read_in_band_settles_on_the_ends_inside_its_stretch",
         Shows::These(&["SegEscalates"]),
@@ -729,6 +734,10 @@ const KNOWN: Known = &[
     (
         "a_straight_continuation_straddling_its_overlaps_charge_still_escalates",
         Shows::These(&["SegEscalates"]),
+    ),
+    (
+        "a_tangency_reads_at_the_midpoint_of_the_nearest_points",
+        Shows::These(&["InstanceRefuses geom::CarrierRead::Gap"]),
     ),
     (
         "every_pair_the_shared_end_touch_rescues_escalates_at_its_joint",

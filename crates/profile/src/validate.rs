@@ -299,13 +299,15 @@ fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
     }
 }
 
-/// **How the refusal of an undecided pair ends where the two are smooth at
-/// the corner they share.** Curves that bend alike there part so slowly that
-/// they stay in the band of each other, at any size and any tolerance, and
-/// wherever the corner stands. So it offers neither.
-const SMOOTH_JOINT_ENDING: &str = "They join smoothly, and may run too close there to be told \
-     apart. Recourse: change the radius that one has there by a per cent or more, or draw the \
-     two as one arc";
+/// **How the refusal of an undecided pair ends where the two are on one
+/// tangent at the corner they share.** Curves folded back along each other
+/// that bend alike there part so slowly that they stay in the band of each
+/// other, at any size and any tolerance, and wherever the corner stands. So it
+/// offers neither. Two that run on through the corner are parted by a line
+/// across it, however alike they bend.
+const SMOOTH_JOINT_ENDING: &str = "They are on one tangent at their corner, and may run too \
+     close there to be told apart. Recourse: change the radius that one has there by a per \
+     cent or more";
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in

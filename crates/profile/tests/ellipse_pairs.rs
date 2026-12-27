@@ -1091,48 +1091,69 @@ fn a_crossing_near_the_start_of_a_wide_ellipse_arc_does_not_validate() {
     }
 }
 
-/// **A smooth joint whose two bends agree is undecided, and says what helps.**
-/// A quarter of an ellipse runs into a circle of its own end radius. The two
-/// part too slowly to be told apart at any tolerance, and the corner is on
-/// both, so the refusal offers neither a tolerance nor a move of the corner.
-/// With a circle a tenth smaller the loop validates.
+/// **A smooth joint whose two bends agree is a joint.** A quarter of an ellipse
+/// runs into a circle of its own end radius. The two curves stay in the band of
+/// each other for long at any tolerance, and the two legs are on either side of a
+/// line across the corner, so the loop validates.
+///
+/// **A fold whose two bends agree is undecided, and says what helps.** The circle
+/// turns back along the ellipse instead. The corner is on both, so the refusal
+/// offers neither a tolerance nor a move of the corner. With a circle a tenth
+/// smaller the loop validates.
 #[test]
-fn a_smooth_joint_whose_bends_agree_says_to_change_a_radius() {
-    let run_on = |share: f64| {
-        let r = 0.25 * share;
-        let quarter = -core::f64::consts::FRAC_PI_2;
+fn a_joint_whose_bends_agree_validates_and_a_fold_says_to_change_a_radius() {
+    let quarter = -core::f64::consts::FRAC_PI_2;
+    let ellipse = (
+        p(0.0, 0.5),
+        Segment::Ellipse(ellipse((0.0, 0.0), (1.0, 0.5), quarter)),
+    );
+    let circle = |share: f64, sweep| {
+        let radius = 0.25 * share;
+        let centre = p(1.0 - radius, 0.0);
         let arc = Arc2 {
-            centre: p(1.0 - r, 0.0),
-            radius: r,
-            sweep: quarter,
+            centre,
+            radius,
+            sweep,
         };
+        (radius, (p(1.0, 0.0), Segment::Arc(arc)))
+    };
+    let on = |share: f64| {
+        let (r, circle) = circle(share, quarter);
         RawLoop::new([
-            (
-                p(0.0, 0.5),
-                Segment::Ellipse(ellipse((0.0, 0.0), (1.0, 0.5), quarter)),
-            ),
-            (p(1.0, 0.0), Segment::Arc(arc)),
+            ellipse,
+            circle,
             (p(1.0 - r, -r), Segment::Line),
             (p(1.0 - r, -1.0), Segment::Line),
             (p(-1.0, -1.0), Segment::Line),
             (p(-1.0, 0.5), Segment::Line),
         ])
     };
-    for (lane, got) in numeric_lanes(&[run_on(1.0)]) {
+    let back = |share: f64| {
+        let (r, circle) = circle(share, -quarter);
+        RawLoop::new([
+            ellipse,
+            circle,
+            (p(1.0 - r, r), Segment::Line),
+            (p(0.0, 0.0), Segment::Line),
+        ])
+    };
+    for lp in [on(1.0), on(0.9), back(0.9)] {
+        for (lane, got) in numeric_lanes(&[lp]) {
+            assert!(got.is_ok(), "{lane}: {got:?}");
+        }
+    }
+    for (lane, got) in numeric_lanes(&[back(1.0)]) {
         let Err(refused @ ProfileError::MeetingUndecided { smooth: true, .. }) = got else {
             panic!("{lane}: {got:?}");
         };
         let said = refused.to_string();
         assert!(
-            said.ends_with("or draw the two as one arc") && said.contains("join smoothly"),
+            said.ends_with("by a per cent or more") && said.contains("on one tangent"),
             "{said}"
         );
         for not in ["tighten", "both"] {
             assert!(!said.contains(not), "{said}");
         }
-    }
-    for (lane, got) in numeric_lanes(&[run_on(0.9)]) {
-        assert!(got.is_ok(), "{lane}: {got:?}");
     }
 }
 
@@ -1157,7 +1178,7 @@ fn a_smooth_joint_speaks_for_its_own_pair_alone() {
             panic!("{lane}: {got:?}");
         };
         let said = refused.to_string();
-        assert!(!said.contains("join smoothly"), "{said}");
+        assert!(!said.contains("on one tangent"), "{said}");
     }
 }
 
