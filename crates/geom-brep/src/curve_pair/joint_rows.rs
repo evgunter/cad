@@ -832,6 +832,29 @@ fn a_joint_is_crossed_once_while_its_bend_is_short_of_the_angle() {
     }
 }
 
+/// **A crossing at a joint is proved over all the way that its jump leaves the two
+/// curves near each other** ([`super::walk::crosses`]): `4e/(g − 2J)`, here 164 zeros,
+/// and a second corner on the way there leaves it unproved. Red where the way is read
+/// off the sine alone, `4e/g` or 48 zeros: the corner at 100 zeros is then past it.
+#[test]
+fn a_second_corner_before_the_curves_part_leaves_a_crossing_unproved() {
+    let line = leaning(0.0, 1.0);
+    let line = Span::new(&line, (0.0, 0.1));
+    for (next, proved) in [(30.0, false), (100.0, false), (400.0, true)] {
+        let at = [next * Z * f64::cos(0.3), next * Z * f64::sin(0.3)];
+        let net = [[-0.04, 0.0], [0.0, 0.0], at, [at[0] + 0.05, at[1] + 0.02]];
+        let knots = vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0];
+        let bent = spline(1, knots, &net, vec![1.0; 4]);
+        let read = super::walk::crosses(
+            &line,
+            &Span::new(&bent, (0.0, 3.0)),
+            (0.0473, 1.0),
+            Band::new(Z, E).unwrap(),
+        );
+        assert_eq!(read, proved, "a corner {next} zeros on");
+    }
+}
+
 /// The names of the readings that `meet` left on its record of the leaning line
 /// against `round`, each with its sign, those left open, and how many meetings it
 /// lists.
