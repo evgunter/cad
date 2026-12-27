@@ -312,11 +312,11 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                 cos: T::one(),
                 cone: false,
             }),
-            Surface::Cone { frame, slope } => {
-                let (sin, cos) = slope.sin_cos();
+            Surface::Cone(held_cone) => {
+                let (sin, cos) = held_cone.slope().sin_cos();
                 Self::Ruled(Ruled {
-                    base: frame.origin(),
-                    axis: frame.axis(),
+                    base: held_cone.apex(),
+                    axis: held_cone.axis(),
                     radius: T::zero(),
                     sin,
                     cos,
@@ -332,7 +332,8 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                 major: ring.major_radius(),
                 minor: ring.minor_radius(),
             },
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,

@@ -73,8 +73,8 @@ enum Chart {
     },
     /// A cone: the apex.
     Cone {
-        /// The stored frame, carried back by [`Chart::surface`].
-        frame: geom::Frame<f64>,
+        /// The stored cone, carried back by [`Chart::surface`].
+        cone: geom::Cone<f64>,
         apex: Point3<f64>,
         axis: UnitVec3<f64>,
         slope: geom::ConeSlope<f64>,
@@ -95,16 +95,13 @@ impl Chart {
                     u_ref,
                 })
             }
-            Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
-                Some(Self::Cone {
-                    frame,
-                    apex,
-                    axis,
-                    slope,
-                    u_ref,
-                })
-            }
+            Surface::Cone(cone) => Some(Self::Cone {
+                cone,
+                apex: cone.apex(),
+                axis: cone.axis_unit(),
+                slope: cone.slope(),
+                u_ref: cone.u_ref(),
+            }),
             _ => None,
         }
     }
@@ -124,7 +121,8 @@ impl Chart {
     /// The surface's own frame.
     fn frame(self) -> geom::Frame<f64> {
         match self {
-            Self::Sphere { frame, .. } | Self::Cone { frame, .. } => frame,
+            Self::Sphere { frame, .. } => frame,
+            Self::Cone { cone, .. } => cone.held_frame(),
         }
     }
 
@@ -141,7 +139,7 @@ impl Chart {
     fn surface(self) -> Surface<f64> {
         match self {
             Self::Sphere { frame, radius, .. } => Surface::Sphere { frame, radius },
-            Self::Cone { frame, slope, .. } => Surface::Cone { frame, slope },
+            Self::Cone { cone, .. } => Surface::Cone(cone),
         }
     }
 
@@ -1585,10 +1583,10 @@ mod meetings_are_the_kernels {
             Vec3::new(0.0, 1.0, 0.0),
         );
         let half_angle = core::f64::consts::FRAC_PI_4;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ));
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
         };
@@ -1724,10 +1722,10 @@ mod meetings_are_the_kernels {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
         };

@@ -1245,14 +1245,14 @@ mod tests {
             "near",
             "a sliver thinner than the band"
         );
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
         let wedge = chain(
             &cone,
             &[(0.0, 0.0), (TAU, 0.0), (TAU, 1.0), (0.0, 1.0)],

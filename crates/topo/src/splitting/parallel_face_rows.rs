@@ -270,10 +270,10 @@ fn stepped_cone_sector(tol: Tol) -> (Body<f64>, VertexKey) {
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: geom::Surface::Cone {
-                frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-            },
+            surface: geom::Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+            )),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
