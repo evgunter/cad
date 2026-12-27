@@ -478,6 +478,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                         return Read::On;
                     }
                     Ok(_) => {}
+                    // The cell that holds this foot never clears, so no walk
+                    // shows the sample off.
                     Err(cause) if self.middles_meet(at, q, band) => {
                         return Read::Unsettled(cause.erased());
                     }
