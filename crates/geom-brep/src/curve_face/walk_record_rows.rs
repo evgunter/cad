@@ -413,3 +413,71 @@ fn a_refusal_of_the_turn_leaves_the_walk_open() {
     assert!(matches!(got, Err(RootRefusal::Touch(_))), "{got:?}");
     assert_eq!(open(&log).len(), 1, "{log:?}");
 }
+
+/// **What a crossing's bracket left undecided is handed out beside the refusal,
+/// and a touch's is not**: the box of crossings leaves nothing on the record and
+/// says so beside it, where the window about the touch, whose ends are read on
+/// one side, rests on its walk as `cross` does, at a point box too. A member's
+/// crossing is placed, and has neither. Red where every window is taken for a
+/// bracket.
+#[test]
+fn only_a_brackets_readings_are_handed_out() {
+    fn read<T: crate::ScalarLanes>(d: T) -> (bool, usize, bool) {
+        let ((got, held), log) = of_flare(d, (0.0, FRAC_PI_3), |span, wall| {
+            super::cross_beside_brackets(span, wall, band())
+        });
+        (got.is_ok(), walks(&log).len(), held.undecided().is_some())
+    }
+    let about = |d: f64, by: f64| Interval::from_bounds(d - by, d + by);
+    assert_eq!(read(about(0.1, 1e-6)), (false, 0, true), "crossings");
+    assert_eq!(read(0.1), (true, 0, false), "a member's crossing");
+    assert_eq!(read(about(0.0, 0.0)), (false, 1, false), "a touch");
+    assert_eq!(read(0.0), (false, 1, false), "a member's touch");
+}
+
+/// **A departure is one answer on the record, whatever it stops short of.** An
+/// ellipse leaves a point of the wall inward, and crosses the wall again farther
+/// on, at a place that moves with its second semi-axis, `1` or a box about it. A
+/// member places that crossing and a box holds it in a window. Red where what was
+/// read of the crossing stays.
+#[test]
+fn a_departure_does_not_say_how_a_far_crossing_was_read() {
+    fn read<T: crate::ScalarLanes>(semi: T) -> (Leaves, usize, Recorded) {
+        let k = T::from_f64;
+        let v = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
+        let edge = Curve3::ellipse(
+            Point3::new(k(2.6), k(0.8), k(0.0)),
+            v(0.0, 0.8, 0.6),
+            Size::fixture(k(2.0)),
+            Size::fixture(semi),
+            v(-1.0, 0.0, 0.0),
+        )
+        .unwrap();
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(k(1.0), Tol::witness()),
+        };
+        let span = Span::new(&edge, (k(0.0), k(1.2)));
+        let windows = cross(&span, &wall, band()).map_or_else(|r| r.windows.len(), |_| 0);
+        let log = Bracket::open();
+        let got = departure(
+            super::CrossRead::Apart,
+            &span,
+            SpanEnd::Start,
+            &wall,
+            band(),
+        );
+        (got.unwrap(), windows, log.finish())
+    }
+    let half = 1e3 * band().zero();
+    let (side, windows, said) = read(Interval::from_bounds(1.0 - half, 1.0 + half));
+    assert_eq!((side, windows), (Leaves::Below, 1), "the box's crossing");
+    assert!(open(&said).is_empty(), "{:?}", open(&said));
+    assert_eq!(said.verdicts.len(), 1, "{:?}", said.verdicts);
+    for semi in [1.0 - half, 1.0, 1.0 + half] {
+        let (member, windows, log) = read(semi);
+        assert_eq!((member, windows), (side, 0), "semi-axis {semi}");
+        assert_eq!(log.verdicts, said.verdicts, "semi-axis {semi}");
+        assert!(open(&log).is_empty(), "semi-axis {semi}");
+    }
+}

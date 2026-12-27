@@ -3245,7 +3245,7 @@ mod standing_rows {
     use crate::curve_pair::{MeetFault, Span};
     use crate::roots::Unsettled;
     use geom::Curve3;
-    use geom_core::k_stats::{Bracket, decide};
+    use geom_core::k_stats::{Bracket, Wanting, decide};
     use geom_core::{Band, Margin, Point3, Sign, Vec3};
 
     fn band() -> Band {

@@ -9628,6 +9628,9 @@ mod curved_lane_spline_rows;
 #[path = "gap_end_lever_rows.rs"]
 mod gap_end_lever_rows;
 #[cfg(test)]
+#[path = "off_face_crossing_rows.rs"]
+mod off_face_crossing_rows;
+#[cfg(test)]
 #[path = "planar_lane_carrier_rows.rs"]
 mod planar_lane_carrier_rows;
 #[cfg(test)]
