@@ -20,7 +20,9 @@
 //!    circle in closed form that the two share, tangent along it or not
 //!    ([`geom_brep::shared_curves()`], [`SharedBeside`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
-//!    seam generator. The printed carrier is then read on the built one
+//!    seam generator, or, between two faces of one round surface, a generator
+//!    of it or its section by a plane through the built ends
+//!    ([`plane_section`]). The printed carrier is then read on the built one
 //!    over its trim, certified by locus for every pair of kinds
 //!    ([`crate::on_built::printed_on`]). A
 //!    printed carrier the file band reads off the built one
@@ -673,7 +675,7 @@ const ROOT_LANE: &str = "a root of a spline wall along a carrier, or of any surf
 
 /// The lane a curve inside one surface, no generator of it, waits on.
 const ONE_SURFACE_LANE: &str = "a construction of a curve inside one surface \
-                                (`work/importgate/an-ellipse-between-two-bands-of-one-wall-refuses-at-import.md`)";
+                                (`work/importgate/a-curve-inside-one-wall-that-no-plane-cuts-refuses-at-import.md`)";
 
 /// The lane a tangency with no closed-form locus waits on.
 const TANGENT_LANE: &str = "a C7 tangent-locus construction for this pose \
