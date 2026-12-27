@@ -2778,7 +2778,7 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
 ) -> Result<Sheet, BooleanError> {
     use geom::Surface as S;
     match surface {
-        S::Cylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
+        S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
         S::Plane { .. }
         | S::Sphere { .. }
         | S::Spheroid { .. }
@@ -2956,6 +2956,7 @@ fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
         S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
         S::Plane { .. }
         | S::Sphere { .. }
+        | S::EllipticCylinder { .. }
         | S::Spheroid { .. }
         | S::Spindle { .. }
         | S::Approx(_) => false,

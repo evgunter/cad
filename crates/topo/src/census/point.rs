@@ -33,7 +33,7 @@
 //! ray roots `solid_contain` reads: neither answers the point
 //! where the carriers come nearest.
 
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use super::curved::{self, decided_as};
 use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
@@ -933,10 +933,10 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
 #[derive(Clone, Copy)]
 pub(crate) struct Skew<T: Real> {
     o1: Point3<T>,
-    a1: Vec3<T>,
+    a1: UnitVec3<T>,
     r: (T, T),
-    /// `sin²φ`.
-    sin2: T,
+    /// `sin φ`.
+    sin: T,
     /// The unit common perpendicular, either way.
     n: Vec3<T>,
     /// The second axis's offset from the first along `n`.
@@ -944,29 +944,27 @@ pub(crate) struct Skew<T: Real> {
     /// The axes' distance.
     pub(crate) dist: T,
     w: Vec3<T>,
-    c: T,
-    a2: Vec3<T>,
+    a2: UnitVec3<T>,
 }
 
 impl<T: Real> Skew<T> {
     /// Axes `oᵢ + s·aᵢ`, `aᵢ` unit, radii `rᵢ`.
     pub(crate) fn of(
-        (o1, a1, r1): (Point3<T>, Vec3<T>, T),
-        (o2, a2, r2): (Point3<T>, Vec3<T>, T),
+        (o1, a1, r1): (Point3<T>, UnitVec3<T>, T),
+        (o2, a2, r2): (Point3<T>, UnitVec3<T>, T),
     ) -> Self {
-        let (c, w) = (a1.dot(a2), o2 - o1);
-        let (n, _) = a1.cross(a2).direction_and_length();
+        let w = o2 - o1;
+        let (n, sin) = a1.cross(a2).direction_and_length();
         let along = w.dot(n);
         Self {
             o1,
             a1,
             r: (r1, r2),
-            sin2: T::one() - c.powi(2),
+            sin,
             n,
             along,
             dist: along.abs(),
             w,
-            c,
             a2,
         }
     }
@@ -981,14 +979,13 @@ impl<T: Real> Skew<T> {
     /// read once `sin²φ` is decided positive and the gap Zero, which puts
     /// the axes' distance within the band of `r₁ + r₂`, positive.
     pub(crate) fn at(&self) -> Point3<T> {
-        let (d1, e) = (-self.a1.dot(self.w), -self.a2.dot(self.w));
-        let s = (self.c * e - d1) / self.sin2;
-        self.o1 + self.a1 * s + self.n * (self.r.0 * self.along / self.dist)
+        let s = self.w.dot(self.a2.get().cross(self.n)) / self.sin;
+        self.o1 + self.a1.get() * s + self.n * (self.r.0 * self.along / self.dist)
     }
 
     /// The least `κ_rel` across the touch.
     pub(crate) fn kappa(&self) -> T {
-        self.sin2 / (self.r.0 + self.r.1)
+        self.sin.powi(2) / (self.r.0 + self.r.1)
     }
 }
 
@@ -1017,7 +1014,7 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
 ) -> SkewRead {
     let cylinder = |f: FaceKey| match body.face(f).and_then(|face| face.surface().ok()) {
         Some(carrier @ &geom::Surface::Cylinder { frame, radius, .. }) => Some((
-            (frame.origin(), frame.axis_unit().get(), radius.get()),
+            (frame.origin(), frame.axis_unit(), radius.get()),
             geom_brep::uniform_curvature_arm(carrier),
         )),
         _ => None,
