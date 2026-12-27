@@ -688,6 +688,9 @@ BOUND_AS = {
     # The pose module's authoring door: a pose defined at the seat that
     # reads it, as Python's `PoseDef` constructors write it (D10).
     "pose": "PoseDef",
+    # How far a screw goes, by its turns or by its length: the motion's
+    # constructor takes one of the two by keyword.
+    "ScrewExtent": "SweepMotion.screw",
     # An interference finding's copies and site, flattened: a copy is
     # its placement's variable beside its member index, and the overlap
     # is the bounding faces or, where the kernel could not bound it, the

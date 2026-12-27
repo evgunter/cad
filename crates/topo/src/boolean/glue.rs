@@ -575,10 +575,14 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// Whether two carriers' kinds are the witness lane's line pairs
-/// ([`geom_brep::CurveKind::Ruling`]): a pair with an elliptic cylinder is
-/// glued nothing here, and refused at its operand gate.
-fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-    geom_brep::curve_kinds(kinds.0, kinds.1).contains(&geom_brep::CurveKind::Ruling)
+/// ([`geom_brep::tangent_locus_kinds`]) and the Boolean's own: a pair it
+/// has no arm for ([`super::reduce::boolean_arm_exists`]) is glued nothing
+/// here and refused at its operand gate.
+pub(super) fn ruled((a, b): (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
+    match geom_brep::tangent_locus_kinds(a, b) {
+        geom_brep::LocusKinds::ClosedForm => super::reduce::boolean_arm_exists(a, b),
+        geom_brep::LocusKinds::NoLine | geom_brep::LocusKinds::Unread(_) => false,
+    }
 }
 
 /// **The cross pairs whose face boxes overlap**, each face's carrier one
