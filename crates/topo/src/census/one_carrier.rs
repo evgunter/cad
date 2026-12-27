@@ -30,11 +30,16 @@
 //! boundaries part no two spline faces ([`may_cross_itself`]). *Not yet*: two
 //! of them that no direction parts are left undecided.
 //!
+//! **Two faces on two carriers that touch along a curve** are asked by
+//! another reading ([`stand_along`]), since the argument by the boundaries
+//! needs one surface: a point of the curve that both faces hold shows that
+//! they meet, and a direction that parts them that they do not.
+//!
 //! Each reading is the band's: a gap within its zero is a touch, and a gap
 //! that no reading decides leaves the question undecided, and on the record
 //! as undecided, whether it stopped on a margin or on a limit.
 
-use geom_core::k_stats::{AttemptEnd, Earlier, Ended, read_in_turn_after, step};
+use geom_core::k_stats::{AttemptEnd, Earlier, Ended, read_in_turn_after, rests_undecided, step};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Sign};
 
 use crate::body::Body;
@@ -47,15 +52,19 @@ use crate::separating::{Item, apart};
 use super::curved::{EdgeSpan, MeetingAsked, edge_span, meet_unlogged};
 
 geom_core::decisions! {
-    /// How two faces on one carrier stand to each other.
+    /// How two faces on one carrier, or on two that touch along a curve,
+    /// stand to each other.
     pub enum OneCarrierRead {
         /// The two faces are apart: Positive where they are, Zero where they
         /// meet.
         Apart,
+        /// The same of two faces whose carriers touch along a curve.
+        ApartAlong,
     }
 }
 
-/// How two faces on one carrier stand to each other.
+/// How two faces on one carrier, or on two that touch along a curve, stand to
+/// each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stand {
     /// They share a point.
@@ -171,7 +180,11 @@ fn parted_by_boundaries(loops: [usize; 2], earlier: &Earlier<'_, Report>) -> boo
 /// one is for a question whose caller then refuses. Here the pair is glued
 /// all the same, so a witness and a leaf that both said "unanswered" would
 /// hold one record, and the leaf would certify over a member whose boxes miss.
-fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report> {
+fn stopped_on_a_limit(
+    asked: OneCarrierRead,
+    earlier: &Earlier<'_, Report>,
+    band: Band,
+) -> Ended<Report> {
     let stopped = earlier.any(|end, _| *end == AttemptEnd::Unsettled);
     if !stopped || earlier.any(|end, _| matches!(end, AttemptEnd::Undecided(_))) {
         return clear(Report::Nothing);
@@ -180,7 +193,7 @@ fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report
         ending: AttemptEnd::Undecided(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: OneCarrierRead::Apart.erased(),
+            predicate: asked.erased(),
             terminal_sliver: false,
         }),
         report: Report::Nothing,
@@ -305,7 +318,84 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                     Err(clear(Report::Nothing))
                 }
             }
-            Probe::Limit => Err(stopped_on_a_limit(&earlier, band)),
+            Probe::Limit => Err(stopped_on_a_limit(OneCarrierRead::Apart, &earlier, band)),
+        })
+    });
+    match read {
+        Ok(Ok(Sign::Positive)) => Stand::Parted,
+        Ok(Ok(Sign::Zero | Sign::Negative)) => Stand::Meet,
+        Ok(Err(_)) => Stand::Unread,
+        Err(never) => match never {},
+    }
+}
+
+/// The points of a curve's stretch that [`stand_along`] places in both faces,
+/// in quarters of it: its middle, its ends, and halfway to each.
+// work-bound: cap — no point asked is in both, so a direction is asked to part the faces, and where none does the pair is unread and stays glued
+const STATIONS: [u32; 5] = [2, 0, 4, 1, 3];
+
+/// **Whether the faces `fa` and `fb` meet, whose carriers touch along
+/// `curve`**, over the stretch `(t0, t1)` of it that both faces' extents along
+/// it hold. One question, read in turn and recorded once.
+///
+/// - *They meet* where a point of the stretch is placed in both, or on the
+///   boundary of either ([`placement_unheld`]), with nothing left undecided on
+///   the way. This is asked first: of two
+///   faces that do meet, no direction parts them, and one that a box leaves
+///   undecided would say nothing of them.
+/// - *They are apart* where a direction parts them ([`super::faces_apart`]).
+///
+/// The extents say nothing across the curve, so a stretch can be there and lie
+/// on neither face. *Not yet*: two faces that no direction parts, and that hold
+/// none of the points asked, are left unread, though the whole stretch may lie
+/// off one of them.
+pub(crate) fn stand_along<T: geom_brep::ScalarLanes>(
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    curve: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> Stand {
+    enum Along {
+        Station(u32),
+        Directions,
+        Limit,
+    }
+    let asked = OneCarrierRead::ApartAlong;
+    let readings = STATIONS
+        .map(Along::Station)
+        .into_iter()
+        .chain([Along::Directions, Along::Limit]);
+    let read = read_in_turn_after(asked, readings, |reading, earlier| {
+        Ok::<_, core::convert::Infallible>(match reading {
+            Along::Station(quarter) => {
+                let p = curve.eval(T::station(t0, t1, quarter, 4_u32));
+                let placed = || {
+                    [(a, fa), (b, fb)].map(|(body, face)| {
+                        match placement_unheld(body, face, p, band) {
+                            Ok((CurvedPlacement::Trim(held), ..)) => held,
+                            Ok((CurvedPlacement::OffCarrier, ..)) | Err(_) => None,
+                        }
+                    })
+                };
+                // A placement can answer and leave a reading of its own open.
+                // The next point may answer with none.
+                match rests_undecided(placed) {
+                    (at, false) if at.contains(&Some(FaceContainment::Out)) => {
+                        Err(clear(Report::Nothing))
+                    }
+                    ([Some(_), Some(_)], false) => Ok(Sign::Zero),
+                    _ => Err(open(Report::Nothing)),
+                }
+            }
+            Along::Directions => {
+                if super::faces_apart((a, fa), (b, fb), &[], sweep_pad(band), band) {
+                    Ok(Sign::Positive)
+                } else {
+                    Err(clear(Report::Nothing))
+                }
+            }
+            Along::Limit => Err(stopped_on_a_limit(asked, &earlier, band)),
         })
     });
     match read {
@@ -406,7 +496,9 @@ mod rows {
     /// and one whose readings all decided says nothing.
     #[test]
     fn a_question_that_stops_on_a_limit_is_undecided_on_the_record() {
-        let limit = |earlier: &super::Earlier<'_, Report>| Err(stopped_on_a_limit(earlier, band()));
+        let limit = |earlier: &super::Earlier<'_, Report>| {
+            Err(stopped_on_a_limit(OneCarrierRead::Apart, earlier, band()))
+        };
         let (read, escalations) = asked([(open(Report::Edges), false)], limit);
         let Err(Unanswered::Escalated { escalation, .. }) = read else {
             panic!("a limit is undecided: {escalations} escalations");

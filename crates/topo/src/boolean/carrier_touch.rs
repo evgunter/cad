@@ -120,12 +120,24 @@ const CLUSTER_BUDGET: usize = 8;
 /// the face's boundary, which is the end's. `false` keeps the caller's
 /// door.
 ///
+/// **A window shown off the face leaves nothing undecided.** The walk goes
+/// one way with a piece shown clear, and takes any other for one that may
+/// meet the carrier: it is halved, and at the floor it goes into a cluster.
+/// So the clusters hold every meeting, whatever the pieces read in band, and
+/// the answer rests on the readings that show each cluster off. Beside a
+/// tangency the last pieces always read in band. A window not shown off rests
+/// on them, and keeps them.
+///
 /// # Errors
 ///
 /// The placement's escalation, a stale face, and an edge of the face
 /// with no certified carrier.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading;
 // the bound is not a certifying one, its reads prune and stop a bisection
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a window's walk, whose undecided pieces a window shown off the face does not rest on"
+)]
 pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -159,10 +171,13 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         }
     };
     let walk = Walk::over(span, surface, rho, band);
-    let Some(clusters) = walk.clusters((t0, t1), off)? else {
-        return Ok(false);
-    };
-    every_cluster_off(y, (face, surface), span, (clusters, rho), band)
+    geom_core::k_stats::sealed(|| {
+        let Some(clusters) = walk.clusters((t0, t1), off)? else {
+            return Ok(false);
+        };
+        every_cluster_off(y, (face, surface), span, (clusters, rho), band)
+    })
+    .splice_where(|off| !matches!(off, Ok(true)))
 }
 
 /// **Whether every one of `clusters`, runs of `span` about its meetings
