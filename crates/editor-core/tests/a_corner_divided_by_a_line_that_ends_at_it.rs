@@ -87,7 +87,7 @@ fn copies(doc: &ProfileDoc, node: RecipeNodeId, turn: Turn) -> Vec<(f64, Vec<usi
     let run = evaluate::<f64>(doc, None, &CancelToken::new(), &options, Tol::witness());
     let value = run
         .value(node)
-        .unwrap_or_else(|| panic!("{turn:?}: the node builds: {:?}", run.stand(node)));
+        .unwrap_or_else(|| panic!("{turn:?}: the node builds: {:?}", run.node_error(node)));
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("a body, not {:?}", value.payload)
     };
