@@ -8373,3 +8373,24 @@ are inside, now none.
 - **Spans given backwards**: no caller of `Span::new` that was followed can make one. The row stays P2.
 - **PR 11877** (what a point holds, second step): the source of its fix pass is read. It takes main once more
   and is then frozen.
+
+## 2026-12-27 20:09Z — PRs 11907 and 11935 merged; the deletion waits for one PR
+
+- **PR 11907 merged**: whether two faces meet whose carriers touch along a curve is asked, so a rod in a bore
+  that it touches along a ruling unites at every turn. A pair of kinds with no reader stays glued; the next unit
+  answers most of those kinds, by the rank of the two quadrics' forms or by a cone's apex off its partner.
+- **PR 11935 merged** (P0): two faces that only touch no longer count as one covering the other, when a shell is
+  asked on which side of a boundary it lies.
+- **The tour's `certified` is no blocker of the deletion.** Main's one leaf covers members that are built
+  differently: at the nominal the target is the pin at the chain's tip, off it the two cross. The cell
+  drives the study without its product from then on. **This goes into the price put to Ev**: an assembly whose
+  parts coincide or run into each other no longer certifies over a box that holds the coincidence.
+- **PR 11827, the one that the deletion waits for**, had a third look: every claim holds, and one record was
+  written in the other order when a crossing was read from the second line. It is being mended.
+- **PR 11931** (a smooth spline's seam): its review found no MAJOR, so it is the unit's only one. The choice
+  between two ways to settle a found place becomes one question.
+- **PR 11877** (what a point holds, second step) is frozen, and its first reviewer reads the delta.
+- **PR 11940 opened** (a solid that reaches for two others is a search, whose clear pairs leave nothing), and the
+  shell's cavity gate is read. My read is the review of both, since each is provable by reading.
+- **A moved corner on a round wall**: it takes its place from the crossing table where that is a closed form.
+- PR 11941 re-pins the post beside a cut: six eighths certify since PR 11902.
