@@ -2048,12 +2048,14 @@ fn deferred_carrier(
 /// is a step of the construction and no datum of the model.
 ///
 /// It goes through the built ends, which the curve has to hold, and leans as
-/// the printed curve does ([`printed_normal`]): the printed normal with its
+/// the printed curve does ([`printed_plane`]): the printed normal with its
 /// part along the chord of the ends removed. So the curve's lean does not
 /// hang on how far a short arc bows. Where the ends are one point, or the
 /// file's band does not tell them apart, the chord has no direction to give,
 /// and the plane is the printed one through the first; the certificate then
-/// reads whether the second lies on it.
+/// reads whether the second lies on it. A printed plane that holds both ends
+/// to their rounding is taken as it stands, so that no trip through a file
+/// turns it.
 fn plane_section(
     solid: &SolidSpec,
     (id, spec): (u64, &EdgeSpec),
@@ -2067,22 +2069,34 @@ fn plane_section(
         let what = format!("a curve inside one {} {what}", surface.kind().name());
         unbuilt(file, id, what, ONE_SURFACE_LANE)
     };
-    let Some(printed) = printed_normal(spec, file) else {
+    let Some((at, printed)) = printed_plane(spec, file) else {
         return Err(within(
             "that is no generator of it, and whose printed points lie in no one plane \
              that the file's band tells",
         ));
     };
-    let chord = p_end - p_start;
-    let along = match file.read(Reading::RecognizedClosure, chord.norm()) {
-        Read::Apart => chord * (printed.dot(chord) / chord.dot(chord)),
-        Read::Zero | Read::InBand => chord * 0.0,
+    // How far an end strays from the printed plane that holds it: its own
+    // rounding.
+    let from_origin = |p: Point3<f64>| (p - Point3::origin()).norm();
+    let holds = |p: Point3<f64>| {
+        let strays = 8.0 * f64::EPSILON * (from_origin(p) + from_origin(at));
+        printed.dot(p - at).abs() <= strays
     };
-    let Ok((normal, _)) = (printed - along).checked_direction() else {
-        return Err(within("whose ends stand across its printed plane"));
+    let (origin, normal) = if holds(p_start) && holds(p_end) {
+        (at, printed)
+    } else {
+        let chord = p_end - p_start;
+        let along = match file.read(Reading::RecognizedClosure, chord.norm()) {
+            Read::Apart => chord * (printed.dot(chord) / chord.dot(chord)),
+            Read::Zero | Read::InBand => chord * 0.0,
+        };
+        let Ok((normal, _)) = (printed - along).checked_direction() else {
+            return Err(within("whose ends stand across its printed plane"));
+        };
+        (p_start, normal)
     };
     let plane = Surface::Plane {
-        frame: geom::Frame::new(p_start, normal, normal.orthonormal_basis().0),
+        frame: geom::Frame::new(origin, normal, normal.orthonormal_basis().0),
     };
     let (region, extent) = posed(solid, id, spec, faces)?;
     let section = match read_section(spec, (surface, &plane), &region, extent.below(), eps_band)
@@ -2138,15 +2152,15 @@ fn open_conic(
         })
 }
 
-/// **The normal of the plane an edge's printed curve lies in**: a conic
-/// states it. Any other curve's is the area vector of the polygon through
+/// **The plane an edge's printed curve lies in**, by a point and its
+/// normal: a conic states it. Any other curve's normal is the area vector of the polygon through
 /// points spread over the whole trim, which reads every one of them, and is
 /// `None` where they stand off a line by no more than the file's band tells,
 /// so that they fix no plane.
-fn printed_normal(spec: &EdgeSpec, file: FileBand) -> Option<Vec3<f64>> {
+fn printed_plane(spec: &EdgeSpec, file: FileBand) -> Option<(Point3<f64>, Vec3<f64>)> {
     match &spec.carrier {
-        Curve3::Circle(circle) => return Some(circle.frame().axis()),
-        Curve3::Ellipse(ellipse) => return Some(ellipse.frame().axis()),
+        Curve3::Circle(c) => return Some((c.frame().origin(), c.frame().axis())),
+        Curve3::Ellipse(e) => return Some((e.frame().origin(), e.frame().axis())),
         _ => {}
     }
     const PIECES: u32 = 16;
@@ -2174,7 +2188,9 @@ fn printed_normal(spec: &EdgeSpec, file: FileBand) -> Option<Vec3<f64>> {
         .fold(Vec3::new(0.0, 0.0, 0.0), |sum, two| {
             sum + two[0].cross(two[1])
         });
-    area.checked_direction().ok().map(|(normal, _)| normal)
+    area.checked_direction()
+        .ok()
+        .map(|(normal, _)| (start, normal))
 }
 
 /// **A round surface's own generators through `p`**: its chart's two isos
