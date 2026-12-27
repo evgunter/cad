@@ -117,7 +117,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q8. Q6 and Q7 only in passing. **The ones that ma
 
 ---
 
-# Decisions of the orchestrator (2026-12-27, 12:58Z)
+# Decisions of the orchestrator (2026-12-27, 12:53Z)
 
 **Mergeable once M1 is cured.** The review stands as it is. Nothing is argued down.
 
