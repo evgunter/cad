@@ -1216,8 +1216,29 @@ impl<T: Decide> Tie<T> {
     /// [`ReadFault::Charge`]: a tie the charge made whose bend is not
     /// certified, whose parting lies within the zero band or is not
     /// decided off it, or whose jet lies in the gap or within the slack.
+    #[track_caller]
     pub(crate) fn descend(self) -> Result<Descent, ReadFault<T>> {
-        let read = self.read_down()?;
+        let at = core::panic::Location::caller();
+        let down = self.read_down();
+        if let BoundSupport::Bisector { bend, .. } = self.reach {
+            let zero = |v: Vec3<T>| v.norm().middle().is_some_and(|n| n < 1e-12);
+            let own = match bend { None => "own-uncertified", Some(b) if zero(b) => "own-flat", Some(_) => "own-bent" };
+            let face = match self.face.bend { FaceBend::Plane => "plane", FaceBend::Fitted => "fitted", FaceBend::Implicit { .. } => "curved" };
+            let got = match &down { Err(_) => "refused".to_owned(), Ok(d) => format!("{d:?}") };
+            if let Some(f) = std::env::var_os("DIVLOG") {
+                use std::io::Write as _;
+                let line = format!("{}|{}|{}:{}|{face}|{own}|{:?}|{got}\n", std::process::id(), std::thread::current().name().unwrap_or("?"), at.file().rsplit('/').next().unwrap_or(""), at.line(), match self.by { TiedBy::Band => "band", TiedBy::Slack(_) => "slack", TiedBy::Charge => "charge" });
+                let _ = std::fs::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(line.as_bytes()));
+            }
+            let refuse = match Ok::<&str, ()>("all") {
+                Ok("leaves") => matches!(down, Ok(Descent::Leaves(_))),
+                Ok("bent") => own != "own-flat" || face != "plane",
+                Ok("all") => true,
+                _ => false,
+            };
+            if refuse { return Err(self.charge_refusal()); }
+        }
+        let read = down?;
         match (self.by, read) {
             (TiedBy::Charge, Descent::Unresolved(why)) if why != Unresolved::Returned => {
                 Err(self.charge_refusal())
