@@ -907,8 +907,8 @@ mod tests {
     /// direction out to the point**, for points, radii and axes that move, from
     /// a millionth of the radius off the axis to a million of them; and at
     /// `f64` it stands off the axis by the radius, to rounding. Red where the
-    /// foot is the point less its offset past the wall, which far from the wall
-    /// keeps the point's own rounding.
+    /// foot is the point less its offset past the wall, which is wider over a
+    /// box, and at `f64` keeps the point's own rounding far from the wall.
     #[test]
     fn a_walls_foot_is_no_wider_and_no_less_near_than_along_its_direction() {
         use geom_core::{Bounds as _, Interval};
