@@ -104,9 +104,8 @@
 //!   ([`Pose::Coincident`]); or neither, a crossing, no point at all or
 //!   [`Pose::Apart`]. The record holds that answer, which way the two run beside
 //!   the first two, and none of the readings that gave it.
-//!   **Each line is asked how the pair stands along it** (`Laid::stand`), **and
-//!   one that answers speaks for the pair** (`either`): it is left open only
-//!   where neither answers, and which edge comes first chooses nothing.
+//!   **Each line is asked how the pair stands along it** (`Laid::stand`,
+//!   `either`), and which edge comes first chooses nothing.
 //!
 //!   Along one line the two are read where they lie beside each other. Their
 //!   distance is the norm of an affine function of the parameter, so its values
@@ -157,8 +156,8 @@
 //!   box runs**. It is asked by itself (`Laid::run_left_open`), ahead of any
 //!   refusal, and the pair is left open where a member may run.
 //!
-//!   **The crossing is the closest pair of the two lines, a point on each**, and
-//!   each edge is asked with its own (`super::Found::read_placed`).
+//!   **The crossing is a point of one line and its foot on the other**, the
+//!   closest pair of the two, read from either line (`super::Found::read_crossing`).
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
 //!   and the candidate is the closest pair polished from there (below).
 //!   Level, the line lies in the plane where it can meet, and there the
@@ -1000,11 +999,10 @@
 //! within the escalation of it at each, and is named where it is past it at each.
 //! Between, the pair refuses, unless the root is decided off a span.
 //!
-//! *Not yet*: over a box a root comes out as wide as the rounding over the angle that
-//! the curves cross at, and beside a short line as its direction's width over the
-//! arc's radius. So a sound corner near a tangent refuses, and one of a short line at
-//! any angle, most of all at a fine tolerance
-//! (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+//! *Not yet*: over a box a root comes out as wide as the box over the angle that the
+//! curves cross at, so a sound corner near a tangent refuses, most of all at a fine
+//! tolerance
+//! (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
 //!
 //! **All of this is of a pair given in one plane.** One read as in one plane
 //! ([`Coplanarity::Read`]) has its roots by the reflection of the found one, and is
@@ -2505,8 +2503,7 @@ fn one_line<T: Decide>(
         .map_err(geom_core::Escalation::erased)
 }
 
-/// How two lines stand, as they read along one of them ([`Laid::stand`]). The
-/// order is which one speaks where the two lines say different ones ([`either`]).
+/// How two lines stand, as they read along one of them ([`Laid::stand`]).
 #[derive(Clone, Copy, Debug)]
 enum Stand {
     /// Within the zero of each other over the whole of an overlap that is
@@ -2528,7 +2525,9 @@ enum Stand {
 }
 
 impl Stand {
-    /// Where it stands in the order: the least speaks.
+    /// Which speaks where the two lines say different ones ([`either`]): the
+    /// least. A run is ahead of the rest. Of those either answer will do, and
+    /// they are ranked only so that the pair's two orders say the same one.
     fn rank(self) -> u8 {
         match self {
             Self::Run(_) => 0,
@@ -2628,8 +2627,8 @@ fn either(
 
 /// **Whether two lines stay past the band of each other over their
 /// overlap**, from their offsets at its two ends (`EdgePairPose::Parallel`).
-/// The offset is affine along the overlap, so its part along any one
-/// direction is least at an end, and is no longer than the offset: read
+/// Its part along any one direction is least at an end, and is no longer than
+/// the offset: read
 /// along the middle's, it holds apart two lines whose drift is across that
 /// direction, where the offset at the middle less the tilt's whole drift
 /// does not. It claims nothing else: a yes is two lines apart, and a no is
@@ -2654,6 +2653,8 @@ struct Laid<T: geom_core::Real> {
     units: [UnitVec3<T>; 2],
     /// Each span's end points, start first.
     ends: [Ends<T>; 2],
+    /// Each span's first parameter.
+    starts: [T; 2],
     /// The second's ends on the first's line.
     at: OnOneLine<T>,
     /// The metres that the four ends were evaluated at.
@@ -2676,7 +2677,8 @@ impl<T: Decide> Laid<T> {
                 + d.get().norm() * (t0.abs() + t1.abs())
         };
         let made = produced(la, a) + produced(lb, b);
-        Ok(Self::on_the_first([la, lb], units, ends, made))
+        let starts = [a.params().0, b.params().0];
+        Ok(Self::on_the_first([la, lb], units, (ends, starts), made))
     }
 
     /// The overlap read on the first line, from its span's start and never from
@@ -2685,7 +2687,7 @@ impl<T: Decide> Laid<T> {
     fn on_the_first(
         lines: [geom::Line<T>; 2],
         units: [UnitVec3<T>; 2],
-        ends: [Ends<T>; 2],
+        (ends, starts): ([Ends<T>; 2], [T; 2]),
         made: T,
     ) -> Self {
         let [(a0, a1), (b0, b1)] = ends;
@@ -2694,6 +2696,7 @@ impl<T: Decide> Laid<T> {
             lines,
             units,
             ends,
+            starts,
             at: on_one_line(units[0].get(), ends[0], ends[1]),
             made,
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -2703,8 +2706,9 @@ impl<T: Decide> Laid<T> {
 
     /// The same two lines, the second first.
     fn turned(&self) -> Self {
-        let ([la, lb], [ua, ub], [a, b]) = (self.lines, self.units, self.ends);
-        Self::on_the_first([lb, la], [ub, ua], [b, a], self.made)
+        let ([la, lb], [ua, ub]) = (self.lines, self.units);
+        let ([a, b], [ta0, tb0]) = (self.ends, self.starts);
+        Self::on_the_first([lb, la], [ub, ua], ([b, a], [tb0, ta0]), self.made)
     }
 
     /// The two lines, by their unit directions.
@@ -2713,6 +2717,35 @@ impl<T: Decide> Laid<T> {
             origin: self.lines[k].origin,
             dir: self.units[k],
         })
+    }
+
+    /// The first line's point closest to the second, with its foot there.
+    ///
+    /// It is placed from the first span's start. The offset from the one start
+    /// to the other is the two stored origins' difference first, then the two
+    /// parameter terms, so its rounding is the carriers' separation and the
+    /// spans' own, never the coordinates'.
+    ///
+    /// **Its place along the lines rounds over the sine of their angle**, which
+    /// two shallow lines make far larger than the band. The foot carries that
+    /// along, so the two places are one place on two lines. The second line's
+    /// own point rounds by itself: the place that the pair's two orders name is
+    /// on both lines within the zero, and along shallow lines the two can stand
+    /// further apart than that.
+    fn crossing(&self) -> Candidate<T> {
+        let ([la, lb], [u1, u2]) = (self.lines, self.units);
+        let [ta0, tb0] = self.starts;
+        let n = u1.get().cross(u2.get());
+        let w = (lb.origin - la.origin) + (lb.dir.get() * tb0 - la.dir.get() * ta0);
+        let along = w.cross(u2.get()).dot(n) / n.norm().powi(2);
+        let point = la.origin + (la.dir.get() * ta0 + u1.get() * along);
+        Candidate {
+            point,
+            ta: la.param(point),
+            tb: lb.param(point),
+            bound: None,
+            root: Root::Crossing,
+        }
     }
 
     /// The first line's point at the overlap's middle.
@@ -3010,6 +3043,18 @@ impl<T: Decide> Laid<T> {
     }
 }
 
+/// The crossing of two lines as a point of the first ([`Laid::crossing`]).
+///
+/// # Errors
+///
+/// A span of no line, or an end that its carrier does not evaluate.
+pub(super) fn crossing_on_the_first<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+) -> Result<Candidate<T>, MeetFault> {
+    Laid::of(a, b).map(|laid| laid.crossing())
+}
+
 /// [`Laid::run_left_open`] of two spans.
 ///
 /// # Panics
@@ -3034,41 +3079,12 @@ fn line_line<T: Decide>(
 ) -> Result<Pose<T>, MeetFault> {
     let laid = Laid::of(a, b)?;
     let [la, lb] = laid.lines;
-    let (
-        geom::Line {
-            origin: o1,
-            dir: d1,
-        },
-        geom::Line {
-            origin: o2,
-            dir: d2,
-        },
-    ) = (la, lb);
     let [u1, u2] = laid.units;
-    let n = u1.get().cross(u2.get());
-    let s = n.norm();
+    let s = u1.get().cross(u2.get()).norm();
     let mid = laid.middle();
-    // The closest pair, each of its points placed from its own span's start along
-    // its own carrier and by one form, so the two orders place the same two. The
-    // offset from the one start to the other is the two stored origins'
-    // difference first, then the two parameter terms, so its rounding is the
-    // carriers' separation and the spans' own, never the coordinates'.
     let crossing = || {
-        if !known.is_empty() {
-            return Pose::Generic(Vec::new());
-        }
-        let ((ta0, _), (tb0, _)) = (a.params(), b.params());
-        let w = (o2 - o1) + (d2.get() * tb0 - d1.get() * ta0);
-        let along = |u: UnitVec3<T>| w.cross(u.get()).dot(n) / s.powi(2);
-        let point = o1 + (d1.get() * ta0 + u1.get() * along(u2));
-        let other = o2 + (d2.get() * tb0 + u2.get() * along(u1));
-        Pose::Generic(vec![Candidate {
-            point,
-            ta: la.param(point),
-            tb: lb.param(other),
-            bound: None,
-            root: Root::Crossing,
-        }])
+        let owed = known.is_empty();
+        Pose::Generic(owed.then(|| laid.crossing()).into_iter().collect())
     };
     let middle = || Candidate {
         point: mid,
@@ -3086,7 +3102,7 @@ fn line_line<T: Decide>(
     // The screens' question may stay open beside an answer, which holds for both
     // sides of it: a run or one line is no pair apart, and of the others a
     // crossing is a candidate, a meeting only where it is read on both spans.
-    let why = "a line that answers speaks for the pair, and what the other left open holds of no answer (`either`)";
+    let why = "what one line left open holds of no answer that the other gives (`either`)";
     let answered = ask(
         EdgePairPose::LinesLie,
         || step(why, || laid.lie(end_to_end, &reaches, band), Result::is_ok),

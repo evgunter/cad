@@ -11,6 +11,7 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_pair/lines_beside_rows.rs",
 ];
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Real as _};
 use test_utils::fuzz;
 
@@ -784,8 +785,34 @@ fn a_boxed_crossing_is_read_at_each_lines_own_point_and_by_either_gap() {
     for pair in pairs {
         for pair in [pair, turned(pair)] {
             let [a0, a1, b0, b1] = over(&pair);
-            let met = on_spans(((a0, a1), (b0, b1)), |a, b| meet(a, b, band));
-            assert_eq!(met.unwrap().points.len(), 1, "{pair:?}");
+            let (met, at, off) = on_spans(((a0, a1), (b0, b1)), |a, b| {
+                let met = meet(a, b, band).unwrap().points;
+                let on = met.first().map(|m| [a.at(m.on_a), b.at(m.on_b)]);
+                let off = met.first().map(|m| {
+                    [a, b].map(|s| match s.carrier() {
+                        geom::Curve3::Line(line) => line.distance(m.point),
+                        _ => unreachable!("two lines"),
+                    })
+                });
+                (met.len(), on.unwrap(), off.unwrap())
+            });
+            assert_eq!(met, 1, "{pair:?}");
+            // The point is within the zero of both lines at every member, and
+            // each edge's parameter holds each member's own.
+            assert!(off.iter().all(|d| d.hi() <= 1e-9), "{pair:?}: {off:?}");
+            for t in [0.0, 0.5, 1.0] {
+                let [a0, a1, b0, b1] = member(&pair, t);
+                let own = on_spans(((a0, a1), (b0, b1)), |a, b| {
+                    let met = meet(a, b, band).unwrap().points;
+                    met.first().map(|m| [a.at(m.on_a), b.at(m.on_b)])
+                });
+                let held = own
+                    .unwrap()
+                    .iter()
+                    .zip(&at)
+                    .all(|(t, boxed)| (boxed.lo()..=boxed.hi()).contains(t));
+                assert!(held, "{pair:?}: {own:?} in {at:?}");
+            }
         }
     }
 }
@@ -839,5 +866,141 @@ fn one_whole_line_runs_past_an_offset_that_its_box_leaves_open() {
     ];
     for pair in [pair, turned(pair)] {
         assert_eq!(runs(over(&pair), band(1e-9)), Some(true));
+    }
+}
+
+/// **A run left open is what the pose refuses by, ahead of a refusal that is
+/// final**: along both lines an offset lies wholly in the band, which no split
+/// answers, and a smaller box holds members that all run.
+#[test]
+fn a_run_left_open_speaks_before_a_refusal_that_no_split_answers() {
+    use super::{MeetFault, pose};
+
+    let pair: Moving = [
+        (
+            [
+                16.631_792_557_121_145,
+                23.298_608_218_568_738,
+                8.975_429_313_377_9,
+            ],
+            [
+                1.429_426_154_772_689_6e-11,
+                5.207_043_248_902_834e-11,
+                3.504_724_225_710_929_5e-11,
+            ],
+        ),
+        (
+            [
+                16.631_792_557_081_702,
+                23.298_608_219_918_986,
+                8.975_429_315_084_21,
+            ],
+            [0.0; 3],
+        ),
+        (
+            [
+                16.631_792_556_250_517,
+                23.298_608_230_676_006,
+                8.975_429_332_948_138,
+            ],
+            [0.0; 3],
+        ),
+        (
+            [
+                16.631_792_659_785_55,
+                23.298_606_624_243_71,
+                8.975_426_988_465_024,
+            ],
+            [0.0; 3],
+        ),
+    ];
+    let band = band_at(1e-9, 2.1);
+    for pair in [pair, turned(pair)] {
+        let [a0, a1, b0, b1] = over(&pair);
+        let posed = on_spans(((a0, a1), (b0, b1)), |a, b| {
+            assert!(pose::run_left_open(a, b, band).is_some());
+            pose::pose(a, b, band)
+        });
+        let Err(pose::PoseRefusal::Closed(MeetFault::Escalated(open))) = posed else {
+            panic!("{posed:?}");
+        };
+        assert!(!open.terminal_sliver, "{open:?}");
+    }
+}
+
+/// **A crossing of two shallow lines is one place on both.** Its place along
+/// them rounds over the sine of their angle, here to many times the zero, so two
+/// points each placed along its own line stand far apart and each inside its own
+/// edge.
+///
+/// The first pair is `7.05` zeros apart, the lines crossing past an end of
+/// each edge: no meeting in either order. The second's crossing is inside both
+/// edges: one meeting, whose place on each stands within the zero of the
+/// other's.
+#[test]
+fn a_shallow_crossing_is_one_place_on_both_lines() {
+    let past: [V; 4] = [
+        [
+            -6.767_672_340_629_273e-12,
+            2.452_273_561_986_004_2e-12,
+            3.100_996_473_971_356e-12,
+        ],
+        [
+            -0.514_350_677_844_835_2,
+            0.186_375_537_316_747_33,
+            0.235_679_205_213_014_83,
+        ],
+        [
+            0.076_416_183_300_370_88,
+            -0.027_689_488_586_726_08,
+            -0.035_014_448_551_146_49,
+        ],
+        [
+            1.568_728_527_494_043_7e-12,
+            -5.684_305_180_092_28e-13,
+            -7.188_027_711_453_29e-13,
+        ],
+    ];
+    let inside: [V; 4] = [
+        [
+            3.452_387_635_953_791_7,
+            -2.952_010_429_956_173_4,
+            0.681_992_229_875_927_6,
+        ],
+        [
+            -1.040_735_977_502_113_2,
+            0.784_029_699_223_311_8,
+            0.923_661_727_043_917_6,
+        ],
+        [
+            -0.055_622_399_660_647_82,
+            -0.035_093_944_176_199_515,
+            0.870_675_886_461_305_1,
+        ],
+        [
+            -1.152_612_689_604_922_2,
+            0.877_055_345_130_894_1,
+            0.929_679_203_675_199_6,
+        ],
+    ];
+    for (pair, eps, meets) in [(past, 1.37e-12, false), (inside, 1e-9, true)] {
+        for pair in [pair, turned(pair)] {
+            let [a0, a1, b0, b1] = pair.map(Point3::from_array);
+            let apart = on_spans(((a0, a1), (b0, b1)), |a, b| {
+                let met = meet(a, b, band(eps)).ok()?;
+                let places = met.points.iter().map(|m| {
+                    let [on_a, on_b] =
+                        [(a, m.on_a), (b, m.on_b)].map(|(s, hit)| s.carrier().eval(s.at(hit)));
+                    (on_b - on_a).norm()
+                });
+                Some(places.collect::<Vec<_>>())
+            });
+            if meets {
+                let apart = apart.unwrap();
+                assert!(matches!(apart[..], [gap] if gap <= eps), "{apart:?}");
+            } else {
+                assert!(apart.is_none_or(|p| p.is_empty()), "{pair:?}");
+            }
+        }
     }
 }
