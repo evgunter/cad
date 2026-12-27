@@ -1293,13 +1293,18 @@ fn ends_then<T: Decide>(
 /// the plane with its normal, `semi` the conic's conjugate semi-diameters.
 ///
 /// Along the conic the distance is one wave, `g + s·cos(θ − φ)`. At the
-/// run's middle it reads `at`; there the wave is `C` and its rate `D`, so
-/// `g = at − C`, and a quarter turn apart they make its swing
-/// `s = √(C² + D²)`. Over a run that goes `h ≤ π` to either side the
-/// greatest is the crest's, `g + s`, where that is within the run, and at the
-/// end nearer the crest, `g + C·cos h + |D|·sin h`, where not. The crest is
-/// within it where `C ≥ s·cos h`. The least is the greatest of the wave
-/// turned over.
+/// run's middle it reads `at`; there the wave is `C` and its rate `D`, a
+/// quarter turn apart, so its swing is `s = √(C² + D²)`. Over a run that goes
+/// `h ≤ π` to either side the greatest is `s − C` over the middle, the crest's,
+/// where that is within the run, and `2·sin(h/2)·(|D|·cos(h/2) − C·sin(h/2))`,
+/// the end's nearer the crest, where not. The crest is within it where the
+/// tangent of its half angle from the middle, `|D|/(s + C)` or `(s − C)/|D|`, is
+/// no more than `tan(h/2)`. The least is the greatest of the wave turned over.
+///
+/// **A far centre costs no digits**: `s` and `C` may be as large as the conic
+/// and their difference as small as the run, so it is read by
+/// [`over_anchor`](geom::curves::conic::over_anchor), which forms it without
+/// one, and each angle is taken at its half.
 ///
 /// **Each is a point of the run at every member of a box.** Which of its two
 /// spellings stands is a choice of value and no verdict
@@ -1322,7 +1327,10 @@ pub(super) fn at_the_crests<T: Decide>(
     band: Band,
 ) -> Between {
     let whole = Pieces::over(&dist, MedialDistance::Unbounded, carrier, run, band);
-    // A run that is not settled by its bound rests on its crests instead.
+    // A bound that does not hold the run is asked of nothing further: the
+    // crests answer without it. Where they are in the gap at every member, so
+    // is the run's farthest point, and the bound, which is no less, is within
+    // the zero at none: no smaller box would have been settled by the bound.
     let middle = match whole.read(run, &mut Wanting::default()) {
         Piece::Off => return Between::Leaves,
         Piece::Unread => return Between::Undecided(None),
@@ -1342,13 +1350,20 @@ pub(super) fn at_the_crests<T: Decide>(
     let wave = along_u * cos + along_v * sin;
     let rate = (along_v * cos - along_u * sin).abs();
     let half = ((run.1 - run.0) * T::from_f64(0.5)).min(T::pi());
-    let (sin_half, cos_half) = half.sin_cos();
+    let (sin_half, cos_half) = (half * T::from_f64(0.5)).sin_cos();
     // The greatest of a distance that is `at` at the middle, its wave `here`
-    // there, each spelling as its rise from the middle.
+    // there. Each candidate is its rise from the middle, and no term is a
+    // difference of two as large as the conic.
     let greatest = |at: T, here: T| {
-        let crest = at + (swing - here);
-        let end = at + here * (cos_half - T::one()) + rate * sin_half;
-        (swing * cos_half - here).select_le_zero(crest, end)
+        let crest = geom::curves::conic::over_anchor(swing, here, rate);
+        let end = T::from_f64(2.0) * sin_half * (rate * cos_half - here * sin_half);
+        // The crest's half angle from the middle less the end's, by their
+        // tangents: `rate/(swing + here)`, or `(swing − here)/rate` where the
+        // middle is nearer the trough, so that neither sum cancels.
+        let near = rate * cos_half - (swing + here) * sin_half;
+        let far = (swing - here) * cos_half - rate * sin_half;
+        let past = here.select_le_zero(far, near);
+        at + past.select_le_zero(crest, end)
     };
     let none = T::zero();
     let highest = run_point(greatest(at, wave), band);

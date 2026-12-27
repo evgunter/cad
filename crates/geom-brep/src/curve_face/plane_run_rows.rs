@@ -204,6 +204,137 @@ fn a_conics_run_over_a_box_answers_for_every_member() {
     assert!(answered > 0);
 }
 
+/// An arc held on a point of its own, its centre as far as a semi-axis: its
+/// height over a plane is `rise + p·(cos θ − 1) + q·sin θ`, `θ` from the anchor.
+#[derive(Clone, Copy, Debug)]
+struct FarArc {
+    semi: (f64, f64),
+    /// The anchor's anomaly from the principal direction.
+    phase: f64,
+    /// The plane's normal in the arc's frame, principal direction first.
+    normal: [f64; 3],
+    rise: f64,
+    wave: (f64, f64),
+    run: (f64, f64),
+    /// The run's length in metres, about.
+    long: f64,
+}
+
+impl FarArc {
+    /// A run of a millimetre to a metre on an arc of a radius from 1e2 to 1e9,
+    /// which bends away from the plane by a few bands, its crest or its trough
+    /// within the run or beside it, and one point of it set off the plane.
+    fn drawn(rng: &mut Rng) -> Self {
+        let a = rng.log_uniform(1e2, 1e9);
+        let b = a * [1.0, rng.range(0.1, 1.0)][rng.below(2)];
+        let phase = [0.0, rng.range(-3.0, 3.0)][rng.below(2)];
+        let (s0, c0) = f64::sin_cos(phase);
+        let long = rng.log_uniform(1e-3, 1.0);
+        let half = 0.5 * long / f64::hypot(a * s0, b * c0);
+        let mid = half * rng.range(-4.0, 4.0);
+        let crest = mid + half * [0.0, rng.range(-1.0, 1.0), rng.range(-3.0, 3.0)][rng.below(3)];
+        let near = |rng: &mut Rng| {
+            rng.log_uniform(band().zero() * 1e-2, band().escalate() * 10.0)
+                * [-1.0, 1.0][rng.below(2)]
+        };
+        // The bend over the half run, as far as a unit normal reaches.
+        let bend = near(rng) / (0.5 * half * half);
+        let turned = |p: f64| {
+            let q = p * f64::tan(crest);
+            (q, [(p * c0 - q * s0) / a, (p * s0 + q * c0) / b])
+        };
+        let (_, [x, y]) = turned(bend);
+        let p = bend / f64::hypot(x, y).max(1.0);
+        let (q, [x, y]) = turned(p);
+        let normal = [x, y, (1.0 - x * x - y * y).max(0.0).sqrt()];
+        let run = (mid - half, mid + half);
+        let at = [run.0, run.1, crest, mid][rng.below(4)];
+        let mut arc = Self {
+            semi: (a, b),
+            phase,
+            normal,
+            rise: 0.0,
+            wave: (p, q),
+            run,
+            long,
+        };
+        arc.rise = near(rng) - arc.height(at);
+        arc
+    }
+
+    /// The height at `t`, no term of it of the radius's size.
+    fn height(&self, t: f64) -> f64 {
+        let (p, q) = self.wave;
+        self.rise - 2.0 * p * f64::sin(0.5 * t).powi(2) + q * f64::sin(t)
+    }
+
+    /// The farthest off the plane that the run goes.
+    fn farthest(&self) -> f64 {
+        let (lo, hi) = self.run;
+        let crest = f64::atan(self.wave.1 / self.wave.0);
+        (0..=64)
+            .map(|k| lo + (hi - lo) * f64::from(k) / 64.0)
+            .chain([crest].into_iter().filter(|t| (lo..=hi).contains(t)))
+            .map(|t| self.height(t).abs())
+            .fold(0.0, f64::max)
+    }
+
+    /// The run at its crests, and by its pieces.
+    fn read(&self) -> [Between; 2] {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let semi = (Size::fixture(self.semi.0), Size::fixture(self.semi.1));
+        let phase = (self.phase.cos(), self.phase.sin());
+        let c = Curve3::Ellipse(geom::Ellipse::anchored_at(frame, semi, phase));
+        let [x, y, z] = self.normal;
+        let n = Vec3::new(x, y, z);
+        let dist = |at: Point3<f64>| Some(((at - Point3::origin()).dot(n) + self.rise, n));
+        let semi = c.conic().unwrap().semi_diameters();
+        [
+            at_the_crests(dist, &c, semi, self.run, band()),
+            walk_pieces(dist, MedialDistance::Unbounded, &c, self.run, 64, band()),
+        ]
+    }
+}
+
+/// **A far centre costs a run no digits**: an arc held on its own point, of a
+/// radius up to 1e9, reads as its points do, to a rounding of the run's length
+/// and not of the radius. Every definite answer of the walk stands.
+///
+/// Mutants: the crest's height over the middle as a difference of the swing and
+/// the wave, and the end's as `here·(cos h − 1)`, each red.
+#[test]
+fn a_far_arcs_run_reads_as_its_points_do() {
+    let mut rng = fuzz::start("a far arc's run on a plane");
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let mut wrong = Vec::new();
+    let mut decided = 0;
+    for case in 0..fuzz::scaled(20_000) {
+        let arc = FarArc::drawn(&mut rng);
+        let slack = 2e-15 * arc.long + 1e-3 * zero;
+        let (far, [read, before]) = (arc.farthest(), arc.read());
+        let holds = match read {
+            Between::Stays => far <= zero + slack,
+            Between::Leaves => far >= escalate - slack,
+            Between::Undecided(_) => far >= zero - slack && far <= escalate + slack,
+        };
+        let stands = matches!(before, Between::Undecided(_)) || before == read;
+        decided += usize::from(!matches!(read, Between::Undecided(_)));
+        if !(holds && stands) {
+            wrong.push(format!(
+                "case {case}: {arc:?}, {far:e} off: {read:?}, by pieces {before:?}"
+            ));
+        }
+    }
+    let shown = &wrong[..wrong.len().min(4)];
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {shown:#?}; {}",
+        wrong.len(),
+        fuzz::replay()
+    );
+    assert!(decided > 0);
+}
+
 type Boxed = geom_core::Sym<Interval>;
 
 /// `read`, of a length `p` about 0.3, `w` either way.
@@ -421,5 +552,35 @@ fn an_open_bound_stands_beside_no_answer() {
             let member = recorded(|| between(&plane, &circle, run, Root::Read, band));
             assert_eq!(member, over, "{label}, the member at {x}");
         }
+    }
+}
+
+/// **An undecided run leaves all that it read open**: its middle on the plane and
+/// its ends in the band's gap, so that the one piece's bound is in the gap and the
+/// highest and lowest points are.
+///
+/// Mutant: what the bound leaves open is dropped from the record, red.
+#[test]
+fn an_undecided_run_on_a_plane_leaves_its_bound_open() {
+    let circle = Curve3::circle(
+        Point3::origin(),
+        Vec3::new(1e-4, 0.0, 1.0),
+        Size::fixture(1.0),
+        Vec3::new(1.0, 0.0, -1e-4),
+    );
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let middle = core::f64::consts::FRAC_PI_2;
+    let (read, (_, open)) = recorded(|| {
+        between(
+            &geom::Surface::Plane { frame },
+            &circle,
+            (middle - 2e-5, middle + 2e-5),
+            Root::Read,
+            super::run_question_rows::band(),
+        )
+    });
+    assert!(matches!(read, Between::Undecided(Some(_))), "{read:?}");
+    for name in [EndRunRead::At, EndRunRead::Run] {
+        assert!(open.contains(&name.erased()), "{name:?} in {open:?}");
     }
 }
