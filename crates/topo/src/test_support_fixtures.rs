@@ -4036,17 +4036,18 @@ pub fn steep_rim_beside_a_walls_end<T: geom_core::Decide + crate::props::AtRestP
     set_sheet_sense(&mut round, outer, geom_brep::FaceSense::AGAINST, tol);
     if vertex {
         crate::pcurves::mint_pcurves(&mut round, tol).expect("the outer wall's images");
-        // The same way along the two walls is half the azimuth on the outer.
-        let azimuth = T::from_f64(0.4 + 0.5 * top / slope);
+        // The same way along the two walls is half the azimuth on the outer,
+        // whose end's parameter runs back from its last azimuth, 0.8.
+        let along = T::from_f64(0.8 - (0.4 + 0.5 * top / slope));
         let ends = |e: EdgeKey| {
             let curve = round.proven_edge(e).certified().expect("a sheet's edge");
-            let at = curve.carrier().eval(azimuth);
+            let at = curve.carrier().eval(along);
             let high = (at.z - T::from_f64(top)).middle();
             curve.carrier().is_curved() && high.is_some_and(|off| off.abs() < 1.0)
         };
         let end = (round.edges().map(|(e, _)| e)).find(|&e| ends(e));
         round
-            .split_edge(end.expect("the outer wall's end"), azimuth, tol)
+            .split_edge(end.expect("the outer wall's end"), along, tol)
             .expect("the end takes a vertex");
     }
     let at = T::from_f64(0.4) + p;
