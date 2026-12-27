@@ -249,3 +249,5 @@ PR 11910: R2 (y5) delivered 19:00Z, APPROVE-WITH-FIXES 0/8/9, 8b7542ca7f. Sent t
 PR 11910: R1 (v8) delivered 19:38Z, APPROVE-WITH-FIXES 1/5/5, 079f880435. Coding byte 230: A = v8, B = y5.
 
 PR 11910: coded blind 19:42Z; one tally candidate, R1 MAJOR, counted (row).
+
+PR 11943 (outlines over a box: the ends certified by the caller, a smooth joint's two roots as the joint): letter H, tier **dual**, as the dispatch said; logged 2026-12-27T20:28:05Z, before any draw. Frozen head 5016b6549a, base main.
