@@ -48,7 +48,6 @@ pub(crate) const MAX_DEPTH: u32 = 60;
 /// ε than that is refused for want of halving. The worst arc runs straight at
 /// ε itself: some `√(2·1024)` pieces are open at the last halving, and about
 /// 150 are read past the band, a small part of the walk's budget.
-// work-bound: cap — the walk refuses in band
 const FINEST: f64 = 1.0 / 1024.0;
 
 /// A walk that stopped on a piece past [`MAX_DEPTH`]: no answer.
