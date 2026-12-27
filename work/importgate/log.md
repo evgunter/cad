@@ -285,3 +285,76 @@ proved to be that branch. Dispatched. Tier: single, full.
 - 2026-12-26 — **Main did not compile for about 14 minutes** (PRs 11713 and 11177, each green alone, met on `UnitVec3::squared`). The cone lane saw it; cured by PR 11755, compiled before the merge. BOXFINISH opened the same change as 11754 at the same time, so that one is empty now.
 - 2026-12-27 — **State.** Reviews in, no MAJOR in any, fixes out: 11739 (shared curves; my ruling: a relation the file's band leaves undecided and the run's band decides, with nothing moved, is not `[import]`'s ambiguity), 11743 (rings in a spline wall). 11709 (rods of nearly one radius) has its fixes in, second look to come. In review: 11758 (a cone's missing apex in point-in-solid). 11760 (a loft's cap rim) read by me, held for a measurement on rounded files. 11562 waits on its surveys and on `ssi/region-bounds-the-search`, which has not moved since 26 December 17:00Z; Ev is asked whether SSI is running.
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11739 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+## 2026-12-27, 01:45Z — state of the open units
+
+- **11770** (the joining rule, `importgate/joining-rule`, code made on
+  `importgate/touching-pieces`): in full review. The rule did not count a
+  shared point key as a stated touch, so it refused halves that main joins
+  soundly. The fix is coming. Import's own change for touching solids
+  follows it.
+- **11639** (elbow joints): the second look found that lofts whose seam
+  turns from convex to concave refuse. A definite crease anywhere on the
+  edge now settles it. The new head goes to the reviewer.
+- **11709** (rods of nearly one radius): every built edge is read against
+  the printed one, both ways, lines and circles in closed form. Still to
+  do: an arc printed as its whole closed curve, started inside the arc.
+- **11739** (shared curves): approved, and its fixes are read. A wall that
+  import itself moved is not the file's word, so a curve of such a wall has
+  to hold at the file's band too. It merges after one small fix.
+- **11758** (a cone's apex in point-in-solid): approved with fixes.
+- **11760** (a loft's cap rim): rounded files were lost and are back. It
+  merges once its suites are in and the delta is read.
+- **11743** (rings in spline walls) and **11562** (marched results) wait on
+  `ssi/region-bounds-the-search`, which has no PR and has not moved since
+  2026-12-26. Whether SSI or this program finishes it is asked of Ev.
+
+## 2026-12-27, 02:35Z — 11760 and 11739 merged
+
+- **11760** (a loft's cap rim is its wall's row where the cap holds it at
+  the run's band). Its first version lost 96 of 96 rounded files that main
+  read, which only a draw of shifted files showed. A form that import picks
+  is chosen at the band that the edge is built at.
+- **11739** (which curves two walls share is read in one place). Merged
+  after its gate: every red there has a row on main, four in the slow set,
+  one at 1e-6.
+- **11709**'s second look: one MAJOR left, an arc whose closed printed
+  spline starts inside it.
+
+## 2026-12-27, 05:10Z — 11758 and 11709 merged; the joining rule is at its gate
+
+- **11758** (a ray through a cone's apex) and **11709** (rods and bends of
+  nearly equal radii, and the two-way cover check of a built edge) are on
+  main. A closed printed curve that starts inside its arc is read across
+  its own start.
+- **11770** (an op settles how the pieces it joins meet): reviewed. Its
+  one MAJOR was a tie by shared point that was not counted. A finding that
+  `census_finding_solids` places nowhere is skipped by the rule: a fix of
+  its own follows, and then the import change (a file's findings between
+  two solids are reported and not refused).
+- **11639** (a pipe cut across its joint): approved. All of its sweep reds
+  are main's; two were filed for GREEN.
+
+## 2026-12-27, 09:00Z — the joining rule and its import half are on main
+
+- **11770**, **11835** and **11836** merged, each after a full review. An op
+  refuses to join two pieces whose touch nothing states, and import reports
+  what lies between a file's solids. 11828 moved one slow test to the more
+  definite refusal that main now gives.
+- **11770 turned a slow `sweep` test red**
+  (`a_cut_by_round_pieces_that_kiss_leaves_a_cavity_each`): its refusal is
+  the rule's, and the test is being re-pinned. The slow sets were not run
+  before the merge. The slow tests on operands of several solids are being
+  run now.
+- **11836's hosted gate never ran**: a push and an undraft in one second
+  left the draft run, whose `gate ok` is green with every job skipped.
+  Read the lint job before you believe a green gate. It merged on its
+  lane's runs.
+- **The 1e-6 survey** (753f9419a53 against eb0950bb039, about 2,600 parts a
+  side): none of 11639, 11709, 11758, 11739 and 11760 lost a file. Its 1e-9
+  half is running.
+- **11824** (slant cuts): reviewed, fixes in, last checks running. **11743**
+  (holes in spline walls, 51 of 51 back at 1e-9): in full review.
+- **11562** has main's lofted-wall losses left, and then its fold. It and
+  11743 wait for `ssi/region-bounds-the-search`; Ev is asked on 11562 who
+  finishes that branch.

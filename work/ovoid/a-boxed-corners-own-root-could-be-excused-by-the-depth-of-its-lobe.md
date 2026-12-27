@@ -66,6 +66,9 @@ it, if the lobe between is within the zero at every member?** Form 2 needs a yes
   that way, form 2 brings C5 into line with it, and is no new decision. That reading is an
   argument and not the clause's words, so whoever takes this up settles it first.
 
+- Profile's pass already takes it so for a crossing that the reader names and certifies
+  within the zero of the other curve all the way (`crates/profile/src/meeting.rs`, `read`).
+
 With a yes these change: C5's sentence, the module docs above, the judge
 `a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`
 (`crates/profile/src/plane_differential.rs`), and the rows of boxed corners off their arc

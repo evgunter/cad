@@ -36,14 +36,41 @@ the allowance to it. The tests that grant a certificate (`Separation`,
 of ε a pair" is a reading of the docs and no derivation. A test whose error
 cannot be derived keeps today's allowance and gets a row.
 
-**An error that is a solved place's reach** needs more than
-`DistanceFloor::less`. A floor held in `T` that is short and past the band's
-zero is told as final (`OpenSign::of_a_short_floor`), and one with a reach taken
-off can rise on a smaller box. No caller builds one today: every reader of
-`ShortFloor::escalate_past_zero` holds an `f64` bound, which is never final. The
-one floor in `T`, `within_band`'s, is an `f64` lifted to a point, and its
-"not shown" is dropped. The first test that takes a reach off brings a door that
-says so (PR 11677).
+**Done**, for a pair of faces on a plane, a cylinder, a sphere or a torus: 2ε a
+face (`census/face_pair.rs`, `face_own_error`).
+
+| test | what it decides | PR |
+|---|---|---|
+| `SolidSeparation` | whether two solids of one operand stand apart, the first rung of `SolidPairs::read` | 11734 |
+| `Separation::apart` | which repeated members of a union cannot meet | 11746 |
+| the census's cross-solid backstop, `backstop_face_proximity`, both of its readings | whether two solids of a body with a curved face near each other are read apart | 11797 |
+| the split's gate and its finish's half-space check, `reach_clears`, `reach_clears_on` | whether the plane misses a face | 11798 |
+| the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | whether two faces that Door 1 leaves undecided, or whose shared area no door reads, stand clear | 11805 |
+
+A pair with a face of any other kind keeps the sweep's pad there
+(`the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds`).
+
+**Left**, each with why it stays, but 9, which is to be taken. Each takes off
+`sweep_pad`, 12ε a face. Read again on main `6392ca01cdc` (2026-12-27) from every
+call of `sweep_pad` and `sweep_pad_width` in the kernel; the calls not listed here
+or below size a box that picks candidates.
+
+| | test | "not shown apart" then | worth it |
+|---|---|---|---|
+| 4 | the Boolean's operand gate, `reduce.rs`, `first_unsupported_pair` | refuses the operation for a face kind with no arm | not yet: those kinds (a spheroid, a spindle, a fit) are the ones with no derived error |
+| 5 | the Boolean's edge sweep and section walk, `reduce.rs`, `ops.rs`, `walk_pairs` | reads the pair exactly | only for a pair whose exact reading refuses; needs an edge's own error too |
+| 6 | the glue's `one_carrier::stand`, `census/in_plane.rs`, `point.rs`, `lies_in_face` | asks further readings | with 5: they read edges, and `in_plane` needs its pad past 2ε |
+| 7 | the clearance walk's depth gap, `depth_gap::swept` | divides the cells further | cost only, as far as read; `work/embedwalk/the-depth-gap-lives-in-the-census-and-its-pad-is-not-derived-for-the-clearance-engine.md` |
+| 8 | the draft's `faces_apart`, `draft.rs`; `FaceReach::past`, `solid_contain.rs` | runs the full pair reading; casts rays | cost only: stays |
+| 9 | whether two pieces that an operation joined are parted, `census::unparted`, asked by `boolean/ops.rs` | the operation refuses: a joined pair of faces from two pieces within 34ε of each other is not shown apart | yes: a refusal. It landed on 2026-12-27, after the count above. It asks before tier 3 finishes the body, as `joined_rest` does, so it can take the faces' own error by the argument at that site |
+
+`confirm_only.rs`, `decided_apart`, takes off nothing: it calls a recorded
+contact stale where the gap is past the band. A contact within ε whose faces are
+each read up to 2ε off reads as at most 5ε, inside the band, so no true contact
+is called stale. It owes that sentence at the site, and no change.
+
+None of the tests in geom-brep takes off `sweep_pad`: `EdgePairPose::Parallel`
+takes off its own drift, and the fit pads their fit's error.
 
 **Not in it**: `part_no_deeper` and `reach_not_across`, which are not of
 this shape (the log says why), and the choice of which pairs to look at,

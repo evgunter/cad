@@ -102,6 +102,9 @@ and does not show it.
 The depth of the lobe beside a corner would win back most of what is left. It changes C5,
 so it has a row of its own:
 [`a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe`](a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md).
+**Profile's pass has made that choice for a root that the reader names**: a crossing that
+closes a lobe within the zero is the corner's own (`crates/profile/src/meeting.rs`,
+`read`). What is left is the root that a box leaves undecided.
 
 ## Two carriers in the band of each other, where the segments are not
 
