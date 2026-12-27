@@ -7318,18 +7318,21 @@ mod tests {
         );
     }
 
-    /// A solid of these surfaces, a face to each, whose edges `1..` start at
-    /// vertex 1, printed at `at`, on these carriers over these spans, each
-    /// between two of the faces: what [`Corner`] reads.
-    fn one_corner(
-        surfaces: &[Surface<f64>],
-        at: Point3<f64>,
-        edges: Vec<(Curve3<f64>, (f64, f64), (usize, usize))>,
-    ) -> (
+    /// An edge of [`one_corner`]: its carrier, its span and its two faces.
+    type CornerEdge = (Curve3<f64>, (f64, f64), (usize, usize));
+
+    /// What [`one_corner`] makes: the solid, its edges' faces, and what each
+    /// edge is built as.
+    type OneCorner = (
         SolidSpec,
         BTreeMap<u64, (usize, usize)>,
         BTreeMap<u64, Chosen>,
-    ) {
+    );
+
+    /// A solid of these surfaces, a face to each, whose edges `1..` start at
+    /// vertex 1, printed at `at`, on these carriers over these spans, each
+    /// between two of the faces: what [`Corner`] reads.
+    fn one_corner(surfaces: &[Surface<f64>], at: Point3<f64>, edges: Vec<CornerEdge>) -> OneCorner {
         let faces = (0..surfaces.len() as u64).map(|k| FaceSpec {
             id: 10 + k,
             record: 20 + k,
