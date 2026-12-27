@@ -12,11 +12,12 @@ use geom_core::k_stats::{Bracket, Verdict};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::with_session_rules;
 use geom_core::{
-    Band, Bounds, CertifiedEnclosure, Certifies, Decide, Interval, ParamSymbol, Point3, Predicate,
-    Sym, SymBudget, SymRules, Vec3,
+    Band, Certifies, Decide, Interval, ParamSymbol, Point3, Predicate, Sym, SymBudget, SymRules,
+    Vec3,
 };
 
 use super::PcurveCertifyError;
+use crate::FittedLane;
 use crate::carrier_image::{WallFoot, WallImageStop, carrier_image};
 
 fn band() -> Band {
@@ -71,22 +72,24 @@ fn wall_and_edge<T: Decide<Value = T>>(h: T, v: f64, off: f64) -> (NurbsSurface<
 
 type Outcome = Result<(), PcurveCertifyError>;
 
-/// The edge's image on the wall through its door, and the door's record.
-fn imaged<T>(h: T, v: f64, off: f64) -> (Outcome, Record)
+/// The edge's image on the wall through its door at `lane`, and the door's
+/// record.
+fn imaged_by<T>(lane: FittedLane<T>, h: T, v: f64, off: f64) -> (Outcome, Record)
 where
-    T: Decide<Value = T> + Bounds + CertifiedEnclosure + Certifies,
+    T: Decide<Value = T> + Certifies,
 {
     let (wall, edge) = wall_and_edge(h, v, off);
     let wall = Surface::Nurbs(Arc::new(wall));
     let span = (T::zero(), T::one());
-    Record::of(|| {
-        crate::FittedLane::<T>::certified()
-            .general_image(&edge, span, &wall, band())
-            .map(drop)
-    })
+    Record::of(|| lane.general_image(&edge, span, &wall, band()).map(drop))
 }
 
-/// [`imaged`] of the wall whose top is `0.6 ± w`.
+/// [`imaged_by`] at one wall.
+fn imaged(h: f64, v: f64, off: f64) -> (Outcome, Record) {
+    imaged_by(FittedLane::certified(), h, v, off)
+}
+
+/// [`imaged_by`] of the wall whose top is `0.6 ± w`.
 fn imaged_over_a_box(w: f64, v: f64, off: f64) -> (Outcome, Record) {
     let budget = SymBudget {
         max_terms: 4096,
@@ -95,7 +98,7 @@ fn imaged_over_a_box(w: f64, v: f64, off: f64) -> (Outcome, Record) {
     let (lo, hi) = (0.6 - w, 0.6 + w);
     with_session_rules(budget, SymRules::shipped(), || {
         let h = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
-        imaged(h, v, off)
+        imaged_by(FittedLane::certified(), h, v, off)
     })
     .0
 }
@@ -132,7 +135,7 @@ const CERTIFIED: [(f64, f64); 2] = [(0.0, 1e-4), (0.4, 1e-13)];
 fn a_certified_image_records_alike_over_a_box_and_at_one_wall() {
     for (v, w) in CERTIFIED {
         let h = Interval::from_bounds(0.6 - w, 0.6 + w);
-        assert_alike(v, imaged(h, v, 0.0));
+        assert_alike(v, imaged_by(FittedLane::certified(), h, v, 0.0));
     }
 }
 

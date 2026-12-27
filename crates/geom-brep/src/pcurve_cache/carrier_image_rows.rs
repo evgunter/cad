@@ -1036,12 +1036,13 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
         let at_f64 =
             crate::carrier_image::alone::carrier_image(&carrier, span, &wall, band()).unwrap();
         let lift = |x: f64| <Interval as geom_core::Real>::from_f64(x);
-        let at_interval = crate::carrier_image::alone::carrier_image(
+        let at_interval = crate::carrier_image::carrier_image(
             &carrier.fixture_at(geom_core::lift::Stated(lift)),
             (lift(span.0), lift(span.1)),
             &wall.fixture_at(lift),
             band(),
         )
+        .map(crate::carrier_image::alone::image)
         .unwrap();
         let apart = (0..=64)
             .map(|i| {

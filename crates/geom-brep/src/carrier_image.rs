@@ -835,25 +835,25 @@ impl<I> Proposed<I> {
 /// The images alone, for rows that read their structure and certify nothing.
 #[cfg(test)]
 pub(crate) mod alone {
-    use super::{Band, Bounds, Curve3, Decide, ImageRefusal, NurbsCurve2, NurbsSurface, Proposed};
+    use super::{Band, Curve3, ImageRefusal, Images, NurbsCurve2, NurbsSurface, Proposed};
 
     /// [`super::carrier_image`]'s image.
-    pub(crate) fn carrier_image<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
-        carrier: &Curve3<T>,
-        params: (T, T),
-        wall: &NurbsSurface<T>,
+    pub(crate) fn carrier_image(
+        carrier: &Curve3<f64>,
+        params: (f64, f64),
+        wall: &NurbsSurface<f64>,
         band: Band,
     ) -> Result<NurbsCurve2<f64>, ImageRefusal> {
         super::carrier_image(carrier, params, wall, band).map(image)
     }
 
     /// [`super::carrier_images`]' images.
-    pub(crate) fn carrier_images<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
-        carrier: &Curve3<T>,
-        params: (T, T),
-        walls: (&NurbsSurface<T>, &NurbsSurface<T>),
+    pub(crate) fn carrier_images(
+        carrier: &Curve3<f64>,
+        params: (f64, f64),
+        walls: (&NurbsSurface<f64>, &NurbsSurface<f64>),
         band: Band,
-    ) -> Result<(NurbsCurve2<f64>, NurbsCurve2<f64>), ImageRefusal> {
+    ) -> Result<Images, ImageRefusal> {
         super::carrier_images(carrier, params, walls, band).map(image)
     }
 
@@ -892,6 +892,9 @@ where
     })
 }
 
+/// A curve's images on two walls, in the walls' order.
+type Images = (NurbsCurve2<f64>, NurbsCurve2<f64>);
+
 /// **The images of `carrier` on two walls**, each [`carrier_image`]'s
 /// and then written on the union of the two's knots (evaluation-invariant
 /// in ℝ), so the two-chart tube reads them span for span.
@@ -907,7 +910,7 @@ pub(crate) fn carrier_images<T>(
     params: (T, T),
     (a, b): (&NurbsSurface<T>, &NurbsSurface<T>),
     band: Band,
-) -> Result<Proposed<(NurbsCurve2<f64>, NurbsCurve2<f64>)>, ImageRefusal>
+) -> Result<Proposed<Images>, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
