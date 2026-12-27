@@ -209,7 +209,7 @@ impl Oracle {
                 [o[0] + r * f.cos(), o[1] + r * f.sin()]
             };
             x = [x[0] - z * self.d[0], x[1] - z * self.d[1]];
-            let w = e * [1.5, 4.0, 40.0, 400.0, 1e5][rng.k(5)];
+            let w = e * [0.1, 0.3, 0.7, 1.5, 5.0, 60.0, 1e4][rng.k(7)];
             x = [x[0] + rng.r(-w, w), x[1] + rng.r(-w, w)];
             if !self.doubled(x) {
                 continue;
@@ -547,7 +547,7 @@ fn many<T: Lane>() {
         }
         match said {
             Release::Proven => {
-                let w = oracle.widest(&mut rng, 160);
+                let w = oracle.widest(&mut rng, 1500);
                 near_all.push((w, was.said == 2));
                 nearest = nearest.max(w);
                 if w > 1.0 {
@@ -557,7 +557,7 @@ fn many<T: Lane>() {
             }
             Release::Refuted(u) => {
                 let (gap, reach) = (mid(u.gap), mid(u.reach));
-                let w = oracle.widest(&mut rng, 400);
+                let w = oracle.widest(&mut rng, 800);
                 if gap <= 9.99 * e || reach <= 9.99 * e || w <= 1.0 {
                     println!("REFUTED, LOOK {id}: gap {gap:e} reach {reach:e}, widest found {w}");
                     wrong += 1;
@@ -692,7 +692,7 @@ fn probe_round_off() {
                     let pull = UnitVec3::along(Vec3::new(f(d[0]), f(d[1]), f(1.0)));
                     let (was, _) = ask::<T>(&body, pull, true);
                     let (now, _) = ask::<T>(&body, pull, false);
-                    let w = Oracle { solids, d }.widest(&mut R(9), 60);
+                    let w = Oracle { solids, d }.widest(&mut R(9), 1500);
                     let s = ["proven", "refuted", "open"];
                     println!("{} {name}, {how}, off by {by} eps: {} in {:.3} s, without the sides {} in {:.3} s; widest disc found {w:.4} eps", T::LANE, s[now.said], now.secs, s[was.said], was.secs);
                 }
