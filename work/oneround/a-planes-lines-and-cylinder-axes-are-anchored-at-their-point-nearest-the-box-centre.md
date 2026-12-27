@@ -6,7 +6,8 @@ status: open
 opened: 2026-12-19
 priority: P3
 cost: M
-refs: [a-cone-is-stored-in-steps-form-with-its-apex-derived]
+design: true
+refs: [a-cone-is-stored-in-steps-form-with-its-apex-derived, plane-distance-reads-a-face-at-its-carrier-origin-a-contingent-point, an-edge-on-a-slanted-cut-is-read-off-its-plane-by-the-width-of-the-planes-stored-point]
 ---
 
 **The rule** is `crates/geom-core/README.md`, "Where a carrier is held". The kernel's own constructions keep it already for planes, lines and cylinders (an extruded wall is held at the middle of its segment, a revolved one at the foot of its vertex, a section line at the point that its caller hands it). Two doors do not:
@@ -24,4 +25,30 @@ Neither is seen at the default ε, where a stored point is refused past 731 km o
 
 An import stores a plane, a cylinder's axis and a line by one rule, `crates/geom-core/src/stored_point.rs`. A cylinder whose two end planes are stated 1,000 km off, and one whose axis point is, each refused at the default ε and import now. Topo's slab rows 5 km out say why their refusal at the least ε is right.
 
-**The split is still to do**, on `oneround/a-splits-plane-in-the-box`, and not beside the body, as the second point above asks. A point read off a vertex of the body was built and taken back (PR 11736): the cut face's stored point is what a `PlaneDistance` selection answers from, so the same cut answered "on" or "inside" by the corner that the sketch starts at. The plane's pose fixes a point by itself, the one at its distance from the origin. That point stays where the box holds it, and otherwise moves in the plane. So nothing in it depends on the body.
+## The split is open, and is a question (2026-12-27)
+
+**The rule** is the README's: a carrier is held at "the point that the author stated, where there is one", and otherwise "one beside the piece that the carrier is made for". A split's plane is held at its point nearest the world's origin, so the README's *Not yet* line stays.
+
+**What was tried, and what each cost.** Four points were built and none landed.
+
+| The plane is held at | What it cost |
+|---|---|
+| the foot of the body's first vertex (PR 11736, taken out there) | a cut face's `PlaneDistance` answer followed the corner that the sketch starts at |
+| a point on one of nine lines of the session box, where the origin's foot is outside it (PR 11787, closed at `cdee0c71e6c`) | it is a point of the world and not beside the piece, against the rule. It jumps by up to 1,414 m as the cut is dragged or turned a little, and a selection's answer with it. Half of the brick at 980 to 990 m, moved by 3 m, refuses at the least ε |
+| the point nearest the middle of the body's extent (`oneround/a-splits-plane-in-the-box-wip`) | certificates that main gets on a 10 m block, below |
+| the point nearest the mean of the body's vertices (the same branch) | the same, on both corner bodies at ±1e-3 |
+
+The middle has to be a value of the run. Read at `f64` and put back as a constant it is against DL5.2, since the body holds the point: a face asked over a range where it stands would be answered for the middle of the range alone.
+
+**The certificates lost.** A 10 m block, cut near its middle and run over the range of one toleranced size, at ε 1e-9 with one leaf allowed. "Skew" is the normal (0.48, 0.6, 0.64):
+
+| Toleranced | The cut | At the origin's foot (main) | At the middle of the extent |
+|---|---|---|---|
+| one corner's x, where another corner ties with it for the block's side, ±1e-6 and ±1e-3 | skew | certifies | refused |
+| the same corner standing 1 m out alone, ±1e-3 | skew | certifies | refused |
+| the whole side, or the height, ±1e-3 | skew | certifies | certifies |
+| the tied corner, up to ±0.1 | upright at 30°, or square | certifies | certifies |
+
+The refused reading is `CertifyRead::OnSurface2` (`an-edge-on-a-slanted-cut-is-read-off-its-plane-by-the-width-of-the-planes-stored-point`). A skew cut that does certify took 41 s to 410 s, by how the point is written, against 14 s (unoptimised).
+
+**The question.** The author usually states a point of a split's plane, since the pose is built through one, and the pose drops it: `PoseValue::plane_through` (`crates/editor-core/src/pose.rs`) keeps the normal and the offset. Should a plane's pose keep the point that it was stated through? `PoseValue::Plane` says that it holds what is known of a plane up to motion in it, and that no reader sees a point in it. So it has to be said what two poses of one plane at different points are to whoever compares them: the readers of `PoseValue::Plane` in `pose.rs`, `mate/value.rs` and `names/geompred.rs`. What such a point costs over a range is not measured.

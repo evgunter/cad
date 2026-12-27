@@ -198,7 +198,7 @@ use std::collections::BTreeMap;
 
 use bvh::{Aabb, Bvh};
 use geom::cover::{BoxAxes, Cover, ParamWindow, Site, padded_box};
-use geom::{Conic as _, Curve3, Line};
+use geom::{Curve3, Line};
 use geom_brep::curve_face::line_quadric::line_torus_roots;
 use geom_brep::quartic::quadratic_roots;
 use geom_brep::roots::Roots;
@@ -501,6 +501,8 @@ fn leanings<T: crate::props::AtRestPolicy>(
             };
             let tube = match (&shape, crossed) {
                 (Some(Shape::Ring { frame, .. }), Crossed::Once(..)) => {
+                    // cover-reader: refuses — a wider span holds more of the
+                    // tube that leans, and what leans is parted by less.
                     let span = torus_face_span(body, face);
                     let axis = frame.axis() * outward;
                     [pull, -pull].map(|pull| {
@@ -508,11 +510,6 @@ fn leanings<T: crate::props::AtRestPolicy>(
                     })
                 }
                 _ => [Vec::new(), Vec::new()],
-            };
-            let outward = if sense.same_sense() {
-                T::one()
-            } else {
-                -T::one()
             };
             let lean = face_lean(body, face, pull, band);
             let past_edges = (shape.as_ref()).zip(lean.as_ref().ok()).and_then(|read| {
@@ -1023,30 +1020,32 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     Curve3::Line(_) => 1,
                     _ => PIECES,
                 };
-                let mut arcs = Vec::new();
-                if let Curve3::Circle(circle) = carrier {
+                let centre = match carrier {
                     // Half way between two points half a turn apart.
-                    let centre = carrier.eval(t0).mid(carrier.eval(t0 + T::pi()));
-                    outline.middles.push(centre);
-                    let least = circle.semi_axes().0 * circle.axis().dot(pull).abs();
-                    arcs.extend((0..pieces).filter_map(|k| {
-                        let [a, b] = [k, k + 1].map(|k| T::station(t0, t1, k, pieces));
-                        let out = |t| Square::of(pull, carrier.eval(t) - centre);
-                        let ends = [out(a)?, out(b)?];
-                        // Where a piece of an edge is bounds how far its
-                        // shadow goes, and a looser cover parts less.
-                        let cover = carrier.cover_over(ParamWindow::new(a, b)).ok()?;
-                        let arc = Arc {
-                            centre,
-                            least,
-                            ends,
-                        };
-                        Some((arc, cover))
-                    }));
-                    if arcs.len() < pieces as usize {
-                        arcs.clear();
-                    }
-                }
+                    Curve3::Circle(_) => Some(carrier.eval(t0).mid(carrier.eval(t0 + T::pi()))),
+                    _ => None,
+                };
+                outline.middles.extend(centre);
+                let arc = |centre: Point3<T>, k: u32| {
+                    let [a, b] = [k, k + 1].map(|k| T::station(t0, t1, k, pieces));
+                    let out = |t| Square::of(pull, carrier.eval(t) - centre);
+                    // Where a piece of an edge is bounds how far its shadow
+                    // goes, and a looser cover parts less.
+                    let cover = carrier.cover_over(ParamWindow::new(a, b)).ok()?;
+                    let through = Site::Line(Line {
+                        origin: centre,
+                        dir: self.pull,
+                    });
+                    let arc = Arc {
+                        centre,
+                        least: cover.nearest_from(&through),
+                        ends: [out(a)?, out(b)?],
+                    };
+                    Some((arc, cover))
+                };
+                let arcs = centre
+                    .and_then(|centre| (0..pieces).map(|k| arc(centre, k)).collect())
+                    .unwrap_or_default();
                 let station = |k| carrier.eval(T::station(t0, t1, k, pieces));
                 let ends = [station(0), station(pieces)];
                 let aside = Square::of(pull, ends[1] - ends[0]).map(Square::aside);
@@ -1585,11 +1584,10 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
             below.push((from, over));
             found
         });
-        if inside.is_some() {
+        // Either way along the pull a crossing is the same.
+        if inside.is_some() || !self.up {
             return inside;
         }
-        // Tried both ways along the pull too: a line is started from the
-        // face that it leaves, and which of the two is found from can differ.
         let each = (CROSSINGS / below.len().max(1)).max(CROSSINGS_EACH);
         below.iter().find_map(|(from, over)| {
             let mut left = each;

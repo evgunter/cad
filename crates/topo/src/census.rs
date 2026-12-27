@@ -10124,7 +10124,9 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 /// notch or hole) are not shown so
 /// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
 ///
-/// It leaves nothing on the record: what rests on it is the caller's.
+/// It leaves nothing on the record: what rests on it is the caller's. It is asked
+/// behind Door 1 and not ahead of it (`separating::unparted`'s order), since only a
+/// pair that Door 1 does not decide has to pay for it.
 ///
 /// # Errors
 ///
@@ -11100,9 +11102,9 @@ fn opposed_area<T: crate::props::AtRestPolicy>(
 /// (`work/sectarms/a-point-query-on-a-spline-chart-closed-both-ways-stops-on-its-work-cap.md`).
 /// So the faces' own reading certifies no such face apart from another.
 fn spline_closed_both_ways<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> bool {
-    let net = match body.face_surface(face) {
-        Ok(geom::Surface::Nurbs(net)) => &**net,
-        Ok(geom::Surface::Approx(approx)) => approx.fit(),
+    let net = match body.face(face).and_then(|f| f.surface().ok()) {
+        Some(geom::Surface::Nurbs(net)) => &**net,
+        Some(geom::Surface::Approx(approx)) => approx.fit(),
         _ => return false,
     };
     [geom_brep::ChartAxis::U, geom_brep::ChartAxis::V]
@@ -22403,7 +22405,12 @@ mod tests {
             crate::graft_disjoint_all_keyed(&mut body, &drum).unwrap();
             let geo = snapshot(&body);
             let wall = (body.faces().map(|(f, _)| f))
-                .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+                .find(|&f| {
+                    matches!(
+                        body.proven_face(f).surface(),
+                        Ok(geom::Surface::Cylinder { .. })
+                    )
+                })
                 .unwrap();
             let faces_the_drum = |&f: &FaceKey| {
                 let out = crate::face_normal::face_outward_normal(&body, f)
