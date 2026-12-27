@@ -581,6 +581,61 @@ mod rows {
         })
     }
 
+    /// **A composite over its gradient is a distance, or there is none**: a
+    /// ruling's length off each analytic surface by a ten-thousandth, square to
+    /// it, reads that length to first order. An elliptic wall has no composite
+    /// here, since the form its chart is read by is another wall's.
+    ///
+    /// Mutant: the elliptic wall's arm left out, which reads its round image's
+    /// form in the wall's own frame.
+    #[test]
+    fn a_composite_over_its_gradient_is_a_distance_or_there_is_none() {
+        let frame = geom::Frame::new(
+            Point3::new(0.1, -0.2, 0.3),
+            Vec3::new(1.0, 2.0, 2.0) / 3.0,
+            Vec3::new(2.0, 1.0, -2.0) / 3.0,
+        );
+        let tol = geom_core::Tol::witness();
+        let radius = |r| geom::Radius::fixture(r, tol);
+        let mut read = Vec::new();
+        for surface in [
+            Surface::Plane { frame },
+            Surface::Cylinder {
+                frame,
+                radius: radius(0.7),
+            },
+            Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::new(radius(0.7), radius(0.3)),
+            },
+            Surface::Sphere {
+                frame,
+                radius: radius(0.7),
+            },
+            Surface::Cone {
+                frame,
+                slope: geom::ConeSlope::fixture_half_angle(0.4),
+            },
+        ] {
+            let (on, n) = (surface.eval(0.6, 0.5), surface.normal(0.6, 0.5));
+            let off = 1e-4;
+            let across = n.orthonormal_basis().0;
+            let line = Curve3::Line(geom::Line {
+                origin: on + n * off,
+                dir: geom_core::UnitVec3::squared(across),
+            });
+            let at_end = super::local(&line, (0.0, 1.0), SpanEnd::Start).unwrap();
+            let Some((form, gradient)) = super::composite(&surface, &at_end) else {
+                continue;
+            };
+            let d = form.at(0).abs() / gradient;
+            assert!((d - off).abs() < 1e-3 * off, "{:?}: {d:e}", surface.kind());
+            read.push(surface.kind());
+        }
+        use geom::SurfaceKind as K;
+        assert_eq!(read, [K::Plane, K::Cylinder, K::Sphere, K::Cone]);
+    }
+
     /// A ruling ending on the rim away from the bend's neutral points is
     /// a double root: the junction's contact, and its curvature apart.
     #[test]

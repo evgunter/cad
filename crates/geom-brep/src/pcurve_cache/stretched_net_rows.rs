@@ -119,7 +119,9 @@ const RATIOS: [f64; 5] = [1.0, 1.3, 3.0, 10.0, 40.0];
 /// walls of any size and pose and curves that stray by up to the section's
 /// sharpest bend, the image's point on the wall is never farther from the curve
 /// than the incidence read, and the reading is no more than a quarter over the
-/// farthest.
+/// farthest, at 256 parts to a span: across a part the most that a miss
+/// comes back as is read off the part's hull, so what the reading is over by
+/// falls with a part's length.
 ///
 /// Mutants: the parts' miss kept at the round image's fails the second half,
 /// ten times over at 10 to 1; every part's share read as the ratio of the
@@ -136,7 +138,7 @@ fn the_incidence_read_bounds_the_wall_and_is_tight() {
         let from = g.range(-TAU, TAU);
         let off = parts(&on).1.sharpest() * 10_f64.powf(g.range(-6.0, 0.0));
         let curve = along(&mut g, &on, (from, turn), off);
-        let (image, read, whole) = incidence(&curve, &on, 64);
+        let (image, read, whole) = incidence(&curve, &on, 256);
         let far = (0..=2048)
             .map(|i| {
                 let t = f64::from(i) / 2048.0;
@@ -151,6 +153,129 @@ fn the_incidence_read_bounds_the_wall_and_is_tight() {
         assert!(whole >= read, "{what}");
         assert!(read <= 1.25 * far + rounding, "loose: {what}");
     }
+}
+
+/// **A curve on the wall may stand nearer the image's axis than its miss**:
+/// off the flat side by `w` it is `w` times the stretch off the image. At
+/// points strayed inward by `w` all round a section, none has its image nearer
+/// the axis than [`projected::least_radial`] says, and the one off the end of
+/// the shorter axis has it just there.
+///
+/// Mutant: the miss taken for the image's own.
+#[test]
+fn the_least_radial_holds_a_miss_across_the_flat_side() {
+    let mut g = fuzz::start("pcurve_cache::stretched_net::radial");
+    for case in 0..fuzz::scaled(60) {
+        let ratio = RATIOS[g.below(5)];
+        let on = wall(&mut g, 1.0, ratio);
+        let (_, section) = parts(&on);
+        let round = crate::RoundWall::of(&on).unwrap();
+        let radius = section.greatest();
+        let held = geom_core::Held::read;
+        let w = section.least() * g.range(0.01, 0.9);
+        let floor = projected::least_radial(
+            (held(radius), Some(held(radius / section.least()))),
+            held(w),
+            held(0.0),
+        );
+        let floor = floor.ends().unwrap().lo();
+        let least = (0..64)
+            .map(|k| {
+                let u = TAU * f64::from(k) / 64.0;
+                let p = round.point(on.eval(u, 0.2) - on.normal(u, 0.2) * w);
+                p.x.hypot(p.y)
+            })
+            .fold(f64::INFINITY, f64::min);
+        let what = format!("case {case}: {ratio} to 1, {w} in: {least} against {floor}");
+        assert!(floor <= least + 1e-12 * radius, "{what}");
+        assert!(least - floor < 1e-9 * radius, "nowhere near: {what}");
+    }
+}
+
+/// **A line beside a ruling is held by its image**, as a spline is: a line
+/// that leans off a ruling and strays from it, by up to a hundredth of the
+/// section's sharpest bend. Its image lies on the wall no farther from it than
+/// the certificate's envelope says.
+///
+/// Mutant: the line's lane read at the lesser semi-axis, which no longer finds
+/// the line beside the wall.
+#[test]
+fn a_line_beside_a_ruling_is_held_by_its_image() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut g = fuzz::start("pcurve_cache::stretched_net::line");
+    for case in 0..fuzz::scaled(60) {
+        let ratio = RATIOS[g.below(5)];
+        let on = wall(&mut g, 1.0, ratio);
+        let u = g.range(-TAU, TAU);
+        let off = parts(&on).1.sharpest() * 10_f64.powf(g.range(-6.0, -2.0));
+        let (from, to) = (on.eval(u, 0.0), on.eval(u, 1.5));
+        let (n, along) = (on.normal(u, 0.0), on.deriv_u(u, 0.0).normalize());
+        let stray = |g: &mut fuzz::Rng| n * g.range(-off, off) + along * g.range(-off, off);
+        let (from, to) = (from + stray(&mut g), to + stray(&mut g));
+        let line = Curve3::line(from, geom_core::UnitVec3::squared(to - from));
+        let span = (0.0, (to - from).norm());
+        let image = project(&line, Some(span), &on, band).unwrap();
+        let pcurve = Pcurve::Projected(Box::new(image.clone()));
+        let (terms, _) = projected_envelope(
+            &image,
+            span.0,
+            span.1,
+            &pcurve.chart_box(span.0, span.1),
+            &line,
+            &on,
+            band,
+            Some(crate::FittedLane::<f64>::certified()),
+            Parts::Each(1),
+        )
+        .unwrap();
+        let far = (0..=64)
+            .map(|i| {
+                let t = span.1 * f64::from(i) / 64.0;
+                let at = pcurve.eval(t);
+                on.eval(at.x, at.y).distance(line.eval(t))
+            })
+            .fold(0.0, f64::max);
+        let read = terms.total().hi();
+        let what = format!("case {case}: {ratio} to 1, off {off:e}: {read:e} for {far:e}");
+        assert!(read + 1e-13 * ratio >= far, "unsound: {what}");
+        assert!(read <= 4.0 * ratio * off, "loose: {what}");
+    }
+}
+
+/// **Two walls whose round images are one hold their own incidences**: one
+/// image curve taken back to a wall of 10 to 1 and to one of 3 to 1 of the same
+/// longer axis. The second is read after the first, on the thread that keeps
+/// the first's parts, and as it is read on a thread that keeps none.
+///
+/// Mutant: the parts' memo keyed without the second semi-axis
+/// (`span_memo::key`), which hands the second wall the first's.
+#[test]
+fn walls_of_one_image_do_not_share_their_parts() {
+    fn read(least: f64) -> f64 {
+        let radius = |r| geom::Radius::fixture(r, Tol::witness());
+        let on = Surface::EllipticCylinder {
+            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: SectionAxes::new(radius(1.0), radius(least)),
+        };
+        // Off the wall on the image, across the flat side.
+        let controls = (0..4)
+            .map(|i| {
+                let u = 1.2 + 0.2 * f64::from(i);
+                let r = 1.0 + 0.01 * f64::from(i % 2);
+                Point3::new(r * u.cos(), r * u.sin() * least, 0.1 * f64::from(i))
+            })
+            .collect();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let curve = Curve3::Nurbs(Arc::new(
+            geom::NurbsCurve3::new(knots, controls, vec![1.0; 4]).unwrap(),
+        ));
+        incidence(&curve, &on, 16).1
+    }
+    let alone = std::thread::spawn(|| read(1.0 / 3.0)).join().unwrap();
+    let slender = read(0.1);
+    let after = read(1.0 / 3.0);
+    assert!(slender < 0.8 * alone, "{slender} and {alone}: one share");
+    assert_eq!(after.to_bits(), alone.to_bits(), "{after} for {alone}");
 }
 
 /// **A plane section written as a spline images as the closed form does**:

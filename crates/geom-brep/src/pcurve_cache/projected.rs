@@ -4453,6 +4453,19 @@ fn net_incidence_past<T: Decide>(
     Ok((incidence, rho_floor))
 }
 
+/// **How near a cylinder's axis a carrier comes that strays from the wall by
+/// at most `missed`**, less a fidelity `d`: `radius − missed − d`. An elliptic
+/// cylinder is read on its round image, `stretch` times across at the most, and
+/// a miss on the wall is up to that much longer there.
+pub(super) fn least_radial<T: Real>(
+    (radius, stretch): (Held<T>, Option<Held<T>>),
+    missed: Held<T>,
+    d: Held<T>,
+) -> Held<T> {
+    let missed = stretch.map_or(missed, |stretch| missed * stretch);
+    radius - missed - d
+}
+
 /// An elliptic cylinder's round image and the most that its section is
 /// stretched to it; `None` for any other surface.
 fn stretched_image<T: Real>(surface: &Surface<T>) -> Option<(Surface<T>, T)> {
@@ -5193,13 +5206,8 @@ pub(super) fn projected_envelope<T: Decide>(
     let lipschitz = match *surface {
         Surface::Cylinder { radius, .. } => {
             let radius = Held::read(radius.get());
-            // A miss on the wall is at most the stretch longer on the image.
-            let missed = if image_wall.is_some() {
-                incidence * stretch
-            } else {
-                incidence
-            };
-            (radius / reach(radius - missed - d)?).max(one)
+            let stretch = image_wall.as_ref().map(|_| stretch);
+            (radius / reach(least_radial((radius, stretch), incidence, d))?).max(one)
         }
         Surface::Sphere { radius, .. } => {
             let radius = Held::read(radius.get());

@@ -165,8 +165,8 @@ impl ProjectedEdgeQ {
     ///
     /// The lane reads the section's projection from the axis and not the
     /// stored image, and on a wall a point's foot from the axis may be farther
-    /// than its nearest, by the greater semi-axis over the lesser at most: so
-    /// much is `env` taken larger.
+    /// than its nearest, `(a/b + b/a)/2` times at the most. `env` is taken
+    /// larger by the greater semi-axis over the lesser, which is over that.
     pub fn of_section<T: geom_core::CertifiedBounds>(
         (wall, section): (&geom::Surface<T>, &geom::Curve3<T>),
         (t0, t1): (T, T),

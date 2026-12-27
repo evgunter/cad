@@ -298,8 +298,10 @@ returns. A curve that no route can image refuses where the body is made.
   each stay in one sector of the angle. An elliptic cylinder's is the
   round cylinder's that its section stretches to, where the angle, the
   sides and the incidence are the wall's own; no length on the wall is
-  longer than its image, so the bounds read there hold, and a miss comes
-  back to the wall part by part. **On a spline surface** it
+  longer than its image, so the bounds read there hold. A spline's miss
+  comes back to the wall part by part; a conic's and a line's is kept at
+  the image's length, which is over the wall's own by the ratio of the
+  semi-axes at the most. **On a spline surface** it
   stores the image of C2, with a bound between its samples.
 - **The closed form is a faster lane and not a different answer** (D3).
   It is taken only where the curve is shown to have it, such as a line

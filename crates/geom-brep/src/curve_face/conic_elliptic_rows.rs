@@ -503,7 +503,7 @@ fn a_conic_on_the_wall_lies_on_it() {
 /// semi-axis for the shorter in the ceiling.
 #[test]
 fn the_walks_step_and_its_bounds_hold_along_a_conic() {
-    use crate::conic_distance::{ConicDistance, Step, Surface as On};
+    use crate::conic_distance::{ConicDistance, Surface as On};
     let mut rng = test_utils::fuzz::start("round-span-elliptic-step");
     let mut tightest = 0.0_f64;
     for case in 0..test_utils::fuzz::scaled(300) {
@@ -567,7 +567,7 @@ fn the_walks_step_and_its_bounds_hold_along_a_conic() {
         assert!(most <= bound * (1.0 + 1e-9), "{what}: {most} over {bound}");
         tightest = tightest.max(most / bound);
         let w = rng.log_uniform(1e-3, 0.5);
-        let ceiling = walked.step_per_metre(Step::Oval(semi[0].min(semi[1])), t, w);
+        let ceiling = walked.step_per_metre(wall.step().unwrap(), t, w);
         for k in 0..=16 {
             let at = t - w + w * f64::from(k) / 8.0;
             let (f, d) = (form(at).abs(), post.distance(carrier.eval(at)).abs());

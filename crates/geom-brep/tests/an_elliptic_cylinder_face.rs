@@ -430,3 +430,56 @@ fn a_nearly_round_wall_measures_as_a_round_one() {
     close(got.flux, flux, "flux");
     close(got.area, area, "area");
 }
+
+/// **An edge too small for its class is measured the way it runs**: a patch
+/// whose lower boundary ends in half a circle five ε in radius, laid on the
+/// wall across the section's last ten ε, and whose upper one, run backwards,
+/// begins in one. A circle that small is not told from a ruling's point, so it
+/// has a projected image, whose turn is read off its ends along the carrier.
+/// The patch measures as the one whose sections are whole.
+///
+/// Mutant: a projected image's turn taken along the carrier whichever way the
+/// edge runs (`props::elliptic::boundary`), which leaves the loop open by twice
+/// each half circle.
+#[test]
+fn an_edge_too_small_for_its_class_is_measured_the_way_it_runs() {
+    let wall = Wall { a: 2.0, b: 0.7 };
+    let surface = wall.surface();
+    let r = 5.0 * band().zero();
+    let (u0, u1) = (0.3, 1.1);
+    let near = u1 - 2.0 * r / surface.deriv_u(u1, 0.0).norm();
+    let bump = |v: f64, forward: bool| {
+        let (from, to) = (surface.eval(near, v), surface.eval(u1, v));
+        let back = (from - to).normalize();
+        let circle = geom::Circle::new(
+            geom::Frame::new(from.mid(to), surface.normal(near, v), back),
+            geom_core::Size::fixture(r),
+        );
+        LoopEdge::hand_built(Curve3::Circle(circle), 0.0, PI, forward, 0, 1)
+    };
+    let (low, high) = (level(0.0), level(2.0));
+    for (edge, v) in [(bump(low.h, true), low.h), (bump(high.h, false), high.h)] {
+        let image = geom_brep::chart_pcurve_over(&edge.carrier, 0.0, PI, &surface, band());
+        assert!(
+            matches!(image, Ok(geom_brep::Pcurve::Projected(_))),
+            "at {v}: {image:?}"
+        );
+    }
+    let whole = wall.measure(&[wall.patch((low, high), (u0, u1))]).unwrap();
+    let got = wall
+        .measure(&[vec![
+            wall.along(low, (u0, near)),
+            bump(low.h, true),
+            wall.up(u1, (low.h, high.h)),
+            bump(high.h, false),
+            wall.along(high, (near, u0)),
+            wall.up(u0, (high.h, low.h)),
+        ]])
+        .unwrap();
+    for (what, got, want) in [
+        ("flux", got.flux, whole.flux),
+        ("area", got.area, whole.area),
+    ] {
+        assert!((got - want).abs() < 1e-12, "{what}: {got} for {want}");
+    }
+}

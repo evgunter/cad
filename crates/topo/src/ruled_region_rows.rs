@@ -2608,6 +2608,79 @@ fn an_elliptic_walls_edge_is_read_on_the_wall() {
     }
 }
 
+/// **A point placed on an elliptic wall stands for its image's place**: a
+/// patch from 0.3 to 1.2 round a wall ten times as long as wide, asked at
+/// points inside it, past either ruling, under and over it, each beside each
+/// other placed one, answers as it does alone. The stretch moves an azimuth off
+/// the axes, so a placed point read where it stands is over a ruling it is not
+/// over.
+///
+/// Mutant: the placed points not taken to the round image
+/// (`RuledFaceRegion::contains_beside`).
+#[test]
+fn a_placed_point_of_an_elliptic_wall_is_read_on_its_image() {
+    let band = b;
+    for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+            section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+        };
+        let us = (0.3, 1.2);
+        let rim = |k, h: f64, forward| {
+            let ellipse = geom::Ellipse::new(
+                geom::Frame::new(Point3::new(0.0, 0.0, h), z_axis(), x_axis()),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            );
+            edge(k, geom::Curve3::Ellipse(ellipse), us, forward)
+        };
+        let end = |u: f64, v: f64| wall.eval(u, v);
+        let mut edges = admitted(vec![
+            rim(1, 0.0, true),
+            segment(2, end(us.1, 0.0), end(us.1, 3.0)),
+            rim(3, 3.0, false),
+            segment(4, end(us.0, 3.0), end(us.0, 0.0)),
+        ]);
+        let round = geom_brep::RoundWall::of(&wall).unwrap();
+        let (charted, surface) = on(&round.cylinder());
+        let stretched = Stretched::of(round, &mut edges, band()).expect("each has an image");
+        let region = RuledFaceRegion {
+            reach: reach_of(&surface, a.max(b)),
+            stretched: Some(stretched),
+            charted,
+            surface,
+            sense: geom_brep::FaceSense::ALONG,
+            edges,
+        };
+        let points: Vec<_> = [0.1, 0.35, 0.8, 1.15, 1.4]
+            .into_iter()
+            .flat_map(|u| [-1.0, 1.0, 2.5, 4.0].map(|v| end(u, v)))
+            .collect();
+        let place = |&at: &Point3<f64>| {
+            let got = region.contains(at, band());
+            let Ok(Some(inside)) = got else {
+                panic!("({a}, {b}): {at:?} alone: {got:?}")
+            };
+            crate::region::Placed {
+                at,
+                side: crate::stands::Strict::of_inside(inside),
+            }
+        };
+        let alone: Vec<_> = points.iter().map(place).collect();
+        for own in &alone {
+            for &placed in &alone {
+                let beside = region.contains_beside(own.at, &[placed], band());
+                let want = Ok(Some(own.side == crate::stands::Strict::In));
+                assert_eq!(
+                    beside, want,
+                    "({a}, {b}): {:?} beside {:?}",
+                    own.at, placed.at
+                );
+            }
+        }
+    }
+}
+
 /// **A spline edge is called clear of a leg only past twice the band.** A
 /// parallel on a spline `k` tops of the band over a round leg, past the end
 /// of a ruling leg, and behind a ruling leg's start. Within the band the
