@@ -8081,7 +8081,7 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11002 lands before the endless spline's seam**: a found meeting that
   answers for its stretch is what the seam's cure lacks at 421 of 6,000 crossings.
 
-## 2026-12-27 14:30Z — an audit of the fallbacks, by reading
+## 2026-12-27 14:21Z — an audit of the fallbacks, by reading
 
 An agent read the about 140 callers on main of the doors that ask in turn
 (`read_in_turn*`, `ask_in_turn`, `climb*`), and about 80 hand-written drops, for
