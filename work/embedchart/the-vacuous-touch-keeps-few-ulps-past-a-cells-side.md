@@ -41,8 +41,8 @@ Each taken out alone, on ONEROUND's `bcc8ae5d8b`.
   `a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose`.
 
 The first five are lost at 1e-6 and at the least ε, `1.37e-12`, too, and there
-`the_vertex_on_the_box_face_at_interval` with them. (The sixth was not asked at
-those.)
+`the_vertex_on_the_box_face_at_interval` with them. The sixth is
+lost at the least ε as well, and was not asked at 1e-6.
 
 **The roundings.** One body, at the least ε:
 `the_notched_half_donut_is_embedded_at_f64`, mirrored across a generic plane. It

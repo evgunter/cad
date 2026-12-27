@@ -234,18 +234,21 @@ its crown, which main refuses with the same words.
 
 Main is merged at `e75c82f958` (and before that at `8199263fc2`, main below).
 
-On `bcc8ae5d8b`, the last head that changes code:
+On `506a08b1b5`, the last head that changes code:
 
-- Fast sets of `geom-core`, `topo`, `sweep` and `editor-core`, default ε:
-  15,987 of 15,987.
 - The unit's rows (`presentation_rows`, the reflex-corner bodies, the cone
   top, the node bodies) at the default ε, 1e-6 and the least ε
   (`1.37e-12`): 711 of 711 at each.
 - The slow rows of `clearance`, `injective` and
   `self_intersection_proves_injectivity`, default ε: 245 of 245. At the
-  least ε: 232 of 245. The 13 that fail there fail on that main too, with the
-  same messages. Main fails 14: the fourteenth is the cone top's row, whose
-  pin of a refusal is gone here.
+  least ε: 232 of 245. The 13 that fail there fail on main `e75c82f958` too.
+  Main fails 14: the fourteenth is the cone top's row, whose pin of a refusal
+  is gone here.
+
+On `bcc8ae5d8b`, before a side inside a line's enclosure stopped being open:
+
+- Fast sets of `geom-core`, `topo`, `sweep` and `editor-core`, default ε:
+  15,987 of 15,987.
 - The two soundness rows, random rods through a tube and every poked
   crown, default ε: both pass.
 - Clippy with `-D warnings`: the four crates with all targets and features,
