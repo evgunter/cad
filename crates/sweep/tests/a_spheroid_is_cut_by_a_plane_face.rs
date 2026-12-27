@@ -65,8 +65,10 @@ fn moved(body: &AtRestBody<f64>) -> AtRestBody<f64> {
 type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
 
 /// `op` of the two at rest, measured: its volume is `want` within the
-/// measure's own bound, and the rounding of the `parts` that it is summed
-/// from, which no bound at `f64` charges.
+/// measure's own bound, and rounding that no bound at `f64` charges, a part
+/// of the `parts` that it is summed from. A slab here is up to sixty times
+/// as long as it is wide, and its corners round at its length, which over
+/// its side faces is some hundreds of roundings of its volume.
 #[track_caller]
 fn measures(
     at: &str,
@@ -80,7 +82,7 @@ fn measures(
     let read = topo::mass_properties(&made, tol(), topo::test_support::pinned_resolution(tol()))
         .unwrap_or_else(|e| panic!("{at}: {e:?}"))
         .enclosure;
-    let slack = read.volume_pad + 4e-14 * parts;
+    let slack = read.volume_pad + 1e-13 * parts;
     assert!(
         (read.volume - want).abs() <= slack,
         "{at}: {} against {want}, bound {}",
