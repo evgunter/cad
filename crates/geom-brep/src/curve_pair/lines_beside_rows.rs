@@ -795,3 +795,30 @@ fn an_offset_no_member_meets_leaves_no_run_open() {
     assert!(beside_by(length, Interval::from_bounds(0.5e-9, 0.5e-9)).is_some());
     assert!(beside_by(length, Interval::from_bounds(5e-9, 5e-9)).is_none());
 }
+
+/// **One end of the overlap off the other line at every member leaves no run
+/// open**, where the lines meet at the other end, their tilt is slighter than
+/// the one that keeps every pair from a run, and the overlap's length is open.
+#[test]
+fn an_overlap_off_the_line_at_one_end_leaves_no_run_open() {
+    let f = <Interval as geom_core::Real>::from_f64;
+    let zero = f(0.0);
+    let first = Curve3::line(
+        Point3::new(zero, zero, zero),
+        UnitVec3::along(Vec3::unit_x()),
+    );
+    let open = |tilt: f64| {
+        let start = f(1.0) - Interval::from_bounds(8e-9, 12e-9);
+        let along = UnitVec3::along(Vec3::new(f(1.0), f(tilt), zero));
+        let second = Curve3::line(Point3::new(start, zero, zero), along);
+        let whole = (zero, f(1.0));
+        super::pose::run_left_open(
+            &Span::new(&first, whole),
+            &Span::new(&second, whole),
+            band(1e-9),
+        )
+    };
+    // At the first's stop the second stands off by the tilt over 8 to 12 zeros.
+    assert!(open(0.16).is_none(), "1.3 to 1.9 zeros off");
+    assert!(open(0.01).is_some(), "within the zero at both ends");
+}
