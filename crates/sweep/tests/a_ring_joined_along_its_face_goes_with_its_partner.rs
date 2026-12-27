@@ -43,6 +43,46 @@ fn built(
     built
 }
 
+/// The prism on `corners`, each with the bulge of the side after it.
+fn arcs(corners: &[((f64, f64), f64)], z: (f64, f64)) -> AtRestBody<f64> {
+    let profile = corners.iter();
+    let profile = profile
+        .map(|&((x, y), bulge)| (geom_core::Point2::new(x, y), bulge))
+        .collect();
+    let body = sweep::test_support::prism_at(profile, z.0, z.1 - z.0, tol());
+    finished("a prism", body, tol())
+}
+
+/// The point at `t` of the way round the side from `p` to `q` of this bulge.
+fn along((p, q): ((f64, f64), (f64, f64)), bulge: f64, t: f64) -> (f64, f64) {
+    let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+    let half = 2.0 * bulge.atan();
+    if half == 0.0 {
+        return (p.0 + t * dx, p.1 + t * dy);
+    }
+    // The chord to it, of the side's own, turned from it by what is left of
+    // the half angle.
+    let (far, turn) = ((half * t).sin() / half.sin(), half * (t - 1.0));
+    let (s, c) = turn.sin_cos();
+    (p.0 + far * (dx * c - dy * s), p.1 + far * (dx * s + dy * c))
+}
+
+/// The area that `corners`' sides bound.
+fn area(corners: &[((f64, f64), f64)]) -> f64 {
+    let next = corners.iter().cycle().skip(1);
+    let side = |(&((x0, y0), bulge), &((x1, y1), _)): (&((f64, f64), f64), &((f64, f64), f64))| {
+        let turn = 4.0 * bulge.atan();
+        let chord = (x1 - x0).hypot(y1 - y0);
+        let radius = if turn == 0.0 {
+            0.0
+        } else {
+            chord / 2.0 / (turn / 2.0).sin()
+        };
+        (x0 * y1 - x1 * y0) / 2.0 + radius * radius * (turn - turn.sin()) / 2.0
+    };
+    corners.iter().zip(next).map(side).sum()
+}
+
 /// [`built`] gives one shape with the join's segments taken in its own order,
 /// and from each of them round, both ways: the count of its segments.
 fn one_body_in_every_order(
@@ -139,6 +179,68 @@ fn a_plug_in_a_frames_hole_meets_the_plate_in_every_order() {
     }
 }
 
+/// **A plug of arcs in a frame's hole, and the plate they are sunk in**, its top
+/// flush with theirs or through the middle of them, in every turn of the join's
+/// list, both ways. Every segment of the plug's outline is an arc, and every
+/// site of it is on the hole's: on the flush plane each segment is an edge of
+/// the plug, and through the middle a section of its wall.
+///
+/// The last plug has two corners on one side of the hole, an arc that bends into
+/// it, and between them a side that bends further in: the middle of the chord
+/// between those two is outside the hole, and the arc's inside.
+///
+/// Red where an arc's middle is not asked, and where its chord's is.
+#[test]
+fn a_plug_of_arcs_in_a_frames_hole_meets_the_plate_in_every_order() {
+    let corners = [(1.5, 0.0), (0.0, 1.5), (-1.5, 0.0), (0.0, -1.5)];
+    let straight = [0.0; 4];
+    let bent = [-0.15, 0.0, 0.0, 0.0];
+    // The hole's sides, and the plug's corners, each by the side of the hole
+    // that it stands on and how far along, with the bulge after it.
+    let four = |b: [f64; 4]| [0, 1, 2, 3].map(|i| (i, 0.5, b[i])).to_vec();
+    let cases = [
+        (straight, four([0.1; 4])),
+        (straight, four([-0.1; 4])),
+        (straight, four([0.1, -0.1, 0.05, -0.2])),
+        (bent, vec![(0, 0.2, -0.3), (0, 0.8, 0.0), (2, 0.5, 0.0)]),
+        (bent, vec![(0, 0.2, -0.3), (0, 0.8, 0.1), (2, 0.5, 0.1)]),
+    ];
+    let outer = [(2.0, 0.0), (0.0, 2.0), (-2.0, 0.0), (0.0, -2.0)];
+    for (bulges, plug) in cases {
+        let hole: Vec<_> = corners.into_iter().zip(bulges).collect();
+        let plug: Vec<_> = (plug.iter())
+            .map(|&(i, t, bulge)| {
+                let side = (corners[i], corners[(i + 1) % 4]);
+                (along(side, bulges[i], t), bulge)
+            })
+            .collect();
+        let section = 8.0 - area(&hole) + area(&plug);
+        let frame = topo::subtract(
+            &upright(&outer, (1.0, 2.0)),
+            &arcs(&hole, (0.0, 3.0)),
+            tol(),
+        );
+        let Ok(BooleanResult::Body(frame)) = frame else {
+            panic!("the frame: {frame:?}");
+        };
+        let lump = united(&frame.body, &arcs(&plug, (1.0, 2.0))).body;
+        for top in [2.0, 1.5] {
+            let square = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
+            let plate = upright(&square, (0.5, top));
+            for (op, volume) in [
+                (
+                    topo::BooleanOp::Union,
+                    36.0 * (top - 0.5) + section * (2.0 - top),
+                ),
+                (topo::BooleanOp::Intersect, section * (top - 1.0)),
+            ] {
+                let joined = one_body_in_every_order(op, (&lump, &plate), Some(volume));
+                println!("{plug:?} top {top} {op:?}: {joined} segments");
+            }
+        }
+    }
+}
+
 /// **Six wedges along one line, united with the slab they stand on.** A ring
 /// of the slab's top is joined to a second strut along the line and has every
 /// vertex and every middle on the run. The segments still to be joined to it
@@ -198,12 +300,7 @@ fn a_strut_goes_with_its_partner_before_a_run_passes_through_the_partner() {
         })
     };
     let arcs = |at: [(f64, f64); 5], bulges: [f64; 5], z: (f64, f64)| {
-        let profile = at.iter().zip(bulges);
-        let profile = profile
-            .map(|(&(x, y), bulge)| (geom_core::Point2::new(x, y), bulge))
-            .collect();
-        let body = sweep::test_support::prism_at(profile, z.0, z.1 - z.0, tol());
-        finished("a prism", body, tol())
+        arcs(&at.into_iter().zip(bulges).collect::<Vec<_>>(), z)
     };
     let turn = 0.3;
     let corners = around(1.5, turn);

@@ -267,7 +267,8 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         if let Some(curve) = curve {
             // A ring of a split is placed by its own vertices, and refuses
             // where they do not say.
-            joiner.join(&mut red.body, &plan, &curve, &[], tol)?;
+            let none = crate::chord_join::StillToJoin::none();
+            joiner.join(&mut red.body, &plan, &curve, &none, tol)?;
         }
         st.open.remove(end);
         st.open.remove(half);
