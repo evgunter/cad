@@ -8094,3 +8094,68 @@ with no reading at all.
 
 PR 11904 (step 2b) is up, stacked on 11877: 480 edges read on the boundary that
 are inside, now none.
+
+## 2026-12-27 14:37Z — a vertex's gap from an edge covers its members; the shell's gate gets its cure
+
+- **PR 11903 is on main** (`a57d7ce9862`, P0): over a box, a link's wedge keeps
+  its plane where the side of a ray is open. Read by the orchestrator, no
+  reviewer; the gate's slow set held every slow `link::` row.
+- **The wall kind of a loft needs no design** (PR 11433): a revolve picks its
+  kinds by value too, and an undecided pick over a box escalates there. Run on
+  main: no false certificate. SECTARMS has the rule. A wall that is flat by value
+  at the nominal alone stays open, as a revolve's does.
+- **Every shell over a box parts from its nominal**, by reading:
+  `shell::CavityGate` asks at box scalars alone. It was left to EMBEDGATE's `f64`
+  switch. A gate that builds nothing and only refuses may leave nothing on the
+  record where it passes, which waits on none of that. #59's lane has it.
+- **The endless spline's seam**: PR 11002 does not help it, against what the last
+  entry says. A polish over a crease stands where its window across it is proved:
+  8 right answers lost of 6,000, from 421.
+- CIW's PR 11889 moved `boolean/carrier_pair` and `boolean/contact_verify` to
+  topo's root, and about 900 lines of `boolean/mod.rs` to `touch_at_rest.rs`. Our
+  open PRs merge with it without a text conflict; each is compiled before it is
+  marked ready.
+
+## 2026-12-27 15:10Z — two reviews in, a cure parked for its price, three forms agreed
+
+- **PR 11896** (the sine and cosine of an arcsine): first review, no MAJOR, so
+  the unit has no second one. **PR 11902** (a face pair is apart by any one
+  test): no MAJOR. One finding is taken as more than its label: the depth
+  attempt reads its own sites as steps of one attempt, so which face is handed
+  in first decides whether a pin in a cradle certifies. The same shape in
+  `edges_apart` and `shell::boxes_apart` is to be run.
+- **A closed edge that divides a face with rings lands by itself**, before
+  PR 11874, though 36 drawn cuts that main builds then refuse. Main's body is
+  one solid short in each, counted from the drawings with no kernel, and all
+  36 build with PR 11874 on top. The alternative was to land the two together,
+  which would have kept the silent wrong bodies on main for longer.
+- **The bore's rim is not landed** (a constant's arctangent enclosed in a
+  decision): 8 to 15% on drives with extruded bores, and no document turns on
+  it. It keeps its branch and its row, with what would bring it back.
+- **Two wedges that touch along a line in a slab's top**: collinear overlapping
+  edges of one operand in one face of the other are parted at each other's ends,
+  in the reduction. A prototype cures that row and the run on one line with no
+  tie. Bar: nothing lost and nothing changed.
+- **A boss that touches a pocket's wall**: one touch is enough to refuse. The
+  README's "a face is one region" already decides it, so nothing goes to Ev:
+  the output stage joins two loops that touch, and divides a face that falls
+  apart there. The records name every touch.
+- PR 11747's sweep slow set: 40 reds, all main's.
+- PRs 11907 (a tangent glue asked where the faces meet) and 11908 (an end's run)
+  are open and in review.
+
+## 2026-12-27 15:50Z — a seam ties nothing, and what the hosted runs found
+
+- **PR 11868 merged** (f3edc2c5cfb): a link's least over a box ties a line once and a seam not at all.
+- **PR 11827's fix pass read.** How two lines lie is one answer on the record. Its delta review is
+  running. Its counts name one kind that rose: `MeetRead::Same` on the member's record alone, 10 to 20,
+  on the two drawn pairs that main has it on, since both orders now answer. In the row (P2).
+- **PR 11902 decides two balls 20 ε apart**, which a slow sweep row had as its open pose. The row gets a
+  new pose past what the reader proves. Found only by sweep's slow set: a reader's change has the slow
+  sets of the crates above it run before its merge.
+- **PR 11907 has a red at 1e-6** in a drawn row of its own (547 answers where the row wants 580, and
+  97 s in the fast set), found by the hosted run of the unit stacked on it. The unit's own gate runs
+  1e-6 only once the PR is ready, so new rows are run at the three ε before the head is frozen.
+- **The shell's cavity gate**: over a box, a shelled block certifies nothing on main at any width from
+  ±1e-7 to ±1e-3, and is one leaf with the gate's readings in one step. Behind the gate stand two more:
+  its search passes 7 GB where a rod's wall moves, and an offset's edge agreement is open at ±1e-3.
