@@ -8080,3 +8080,17 @@ answers at `f64` at the least tolerance, against main.
   and wrong for a void whose edge lies in the outer face.
 - **PR 11002 lands before the endless spline's seam**: a found meeting that
   answers for its stretch is what the seam's cure lacks at 421 of 6,000 crossings.
+
+## 2026-12-27 14:30Z — an audit of the fallbacks, by reading
+
+An agent read the about 140 callers on main of the doors that ask in turn
+(`read_in_turn*`, `ask_in_turn`, `climb*`), and about 80 hand-written drops, for
+the shape of the false certificate on PR 11433. Most are sound: several proofs
+of one fact, or an escalation that is kept. Two rows filed: an offset's corner
+(P1, two readings, confirmed in the code by the orchestrator, not run) and three
+milder places (P2). Not covered: the reader-door drops whose bodies were judged
+by their stated reason only (about 85 of 137), and choices made on a box's width
+with no reading at all.
+
+PR 11904 (step 2b) is up, stacked on 11877: 480 edges read on the boundary that
+are inside, now none.
