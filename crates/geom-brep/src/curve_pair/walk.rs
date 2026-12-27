@@ -3364,3 +3364,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod member_rows;
