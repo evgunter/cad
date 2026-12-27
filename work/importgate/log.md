@@ -334,3 +334,45 @@ proved to be that branch. Dispatched. Tier: single, full.
   two solids are reported and not refused).
 - **11639** (a pipe cut across its joint): approved. All of its sweep reds
   are main's; two were filed for GREEN.
+
+## 2026-12-27, 09:00Z — the joining rule and its import half are on main
+
+- **11770**, **11835** and **11836** merged, each after a full review. An op
+  refuses to join two pieces whose touch nothing states, and import reports
+  what lies between a file's solids. 11828 moved one slow test to the more
+  definite refusal that main now gives.
+- **11770 turned a slow `sweep` test red**
+  (`a_cut_by_round_pieces_that_kiss_leaves_a_cavity_each`): its refusal is
+  the rule's, and the test is being re-pinned. The slow sets were not run
+  before the merge. The slow tests on operands of several solids are being
+  run now.
+- **11836's hosted gate never ran**: a push and an undraft in one second
+  left the draft run, whose `gate ok` is green with every job skipped.
+  Read the lint job before you believe a green gate. It merged on its
+  lane's runs.
+- **The 1e-6 survey** (753f9419a53 against eb0950bb039, about 2,600 parts a
+  side): none of 11639, 11709, 11758, 11739 and 11760 lost a file. Its 1e-9
+  half is running.
+- **11824** (slant cuts): reviewed, fixes in, last checks running. **11743**
+  (holes in spline walls, 51 of 51 back at 1e-9): in full review.
+- **11562** has main's lofted-wall losses left, and then its fold. It and
+  11743 wait for `ssi/region-bounds-the-search`; Ev is asked on 11562 who
+  finishes that branch.
+
+## 2026-12-27, 12:05Z — slant cuts merged; 11562 is whole and in its second look
+
+- **11824** merged (slant cuts inside one wall). Its follow-up: a hyperbola
+  that overruns by 1 to 10 uncertainties refuses where a longer one comes in.
+- **11862** re-pinned the kissing balls. A search of 721 slow tests on
+  operands of several solids found no other test that the joining rule breaks.
+- **The survey of main is done**: no file lost at 1e-9 or 1e-6 by five of our
+  merges. Four loft cuts were lost at BOXFINISH's 11156 (row on their folder).
+  The pad's rule for a volume that moved by what the import reports is on
+  `importgate/survey-pad-rule`.
+- **11562** holds `importgate/section-past-the-edge` now. Against main: 7536
+  readings back for 7226 at 1e-9, 7256 for 6751 at 1e-6, none wrong, seven
+  lost, each named in its body. **When it lands**: main merged again, SSI's
+  branch in first, and `geometry::taken` of 11786 joined with `spline_trim`
+  if that is on main (agreed with NEWVERBS).
+- **11743**: reviewed, one MAJOR (the printed curve is not asked for a whole
+  loop), being mended.

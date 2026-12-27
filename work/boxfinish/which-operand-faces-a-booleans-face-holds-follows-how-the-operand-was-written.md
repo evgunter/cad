@@ -8,6 +8,7 @@ closed: 2026-12-26
 priority: P0
 cost: M
 branch: boxfinish/a-parted-piece-holds-what-it-meets
+pr: 11693
 ---
 
 **Found** in the review of PR 11156 (`review/join-order` at 405ff28b82, `REVIEW_FULL` and `probe/review-11156/holdings_share.py`), by comparing main at 838908d89d with PR 11167's head 3877f5d207. **Three documents whose results have the same faces on both and other `holdings`.** Main is wrong in each, and the

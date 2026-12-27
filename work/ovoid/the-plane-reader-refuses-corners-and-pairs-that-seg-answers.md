@@ -106,7 +106,10 @@ It is another rule than this reader's today, by which a root more than 10 ε fro
 corner is a place of its own at any depth. So it comes with a choice of which holds, and
 with it change C5's sentence on what cannot be told from a meeting, the judge
 `a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`, and the rows of corners
-off their arc in `in_one_plane_rows.rs`.
+off their arc in `in_one_plane_rows.rs`. **Profile's pass has made that choice for a root
+that the reader names**: a crossing that closes a lobe within the zero is the corner's own
+(`crates/profile/src/meeting.rs`, `read`). What is left here is the root that a box leaves
+undecided.
 
 **Else the crossing angle.** The corner is within a known `h` of both curves. Where they
 cross at an angle of `φ` or more all along the stretch about it, at every member, a root

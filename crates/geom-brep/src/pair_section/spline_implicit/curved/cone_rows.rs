@@ -39,10 +39,10 @@ fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, half: f64) -> Surface<f64> {
     } else {
         Vec3::unit_y()
     };
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, seam),
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, seam),
+        geom::ConeSlope::fixture_half_angle(half),
+    ))
 }
 
 /// The rows' cone: half-angle [`ALPHA`] about `z`, its apex the origin.
