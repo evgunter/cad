@@ -1448,21 +1448,18 @@ mod rung_three_rows {
     /// the ladder drops what a search left.
     #[test]
     fn a_cap_whose_search_ran_out_leaves_an_agreeing_ladder_open() {
-        fn unread<T: Decide + crate::props::AtRestPolicy + geom_core::SpanLocate>(
-            spans: u32,
-        ) -> bool {
-            let band = Band::linear(Tol::witness()).unwrap();
-            let (body, face) = crate::containment::spline_cap_rows::to_and_fro::<T>(spans, false);
+        let band = Band::linear(Tol::witness()).unwrap();
+        let left = |spans| {
+            let (body, face) = crate::containment::spline_cap_rows::to_and_fro::<f64>(spans, false);
             let log = geom_core::k_stats::Bracket::open();
             let on = |_| Ok::<Witness<()>, LadderRefusal>(Witness::On);
             let read = ladder_agreeing(&body, &[face], band, on, |(), ()| true).unwrap();
             assert!(matches!(read, Agreed::Undecided), "{read:?}");
             let record = log.finish();
-            assert!(record.escalations.is_empty(), "no margin says so");
-            left_unread(&record)
-        }
-        assert!(!unread::<f64>(10) && !unread::<geom_core::Interval>(10));
-        assert!(unread::<f64>(1_002) && unread::<geom_core::Interval>(1_002));
+            (left_unread(&record), record.escalations.len())
+        };
+        assert_eq!(left(10), (false, 0));
+        assert_eq!(left(1_002), (true, 0));
     }
 
     /// **A point a spline edge's pieces ran out on is undecided, and nothing

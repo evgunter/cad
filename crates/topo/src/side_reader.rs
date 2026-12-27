@@ -412,8 +412,8 @@ type Aim<T> = (Point3<T>, Vec3<T>);
 /// ([`crate::stands::planar_interior_point`]), and offers none where no
 /// candidate certifies. **A face with no aim says how its ray ends**: with
 /// nothing to read at any member ([`AttemptEnd::Unread`]), or, where the search
-/// left a point undecided, unsettled, since a smaller box may find the aim. A cylinder or cone face aims at its region's own
-/// aim (its boundary's middle points carried onto the surface), a
+/// left a point undecided, unsettled, since a smaller box may find the aim.
+/// A cylinder or cone face aims at its region's own aim (its boundary's middle points carried onto the surface), a
 /// trimmed sphere at its region's own (its first arc's golden-section
 /// point stepped toward the face), a torus and a closed sphere at a
 /// fixed point of their charts; none of these needs to lie inside the
