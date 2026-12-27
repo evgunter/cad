@@ -4024,10 +4024,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// deduplicated. The whole-shell `On` verdict reads these
     /// (`shell_witness::on_verdict`).
     pub(crate) coincident: Vec<SettledPair>,
-    /// **Each piece of an edge that bounds a face settled one carrier with a
-    /// face of the other operand, and that face**, the edge's operand
-    /// first ([`riding_edges`]).
-    pub(in crate::boolean) riding: Vec<(Operand, EfContact)>,
+    /// Each edge that bounds a face settled one carrier with a face of the
+    /// other operand ([`riding_edges`]).
+    pub(in crate::boolean) riding: Vec<RidingEdge>,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
     pub(crate) mints: Mints,
@@ -4078,6 +4077,19 @@ pub(crate) struct SettledPair {
     pub(crate) b: FaceKey,
     /// A use of the one-carrier verdict the pair was glued on.
     pub(in crate::boolean) verdict: CarrierUse,
+}
+
+/// An edge that lies on the carrier of a face of the other operand, since it
+/// bounds a face settled one carrier with it. Whether it lies in that face is
+/// not read ([`riding_edges`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::boolean) struct RidingEdge {
+    /// The operand the edge is of.
+    pub(in crate::boolean) of: Operand,
+    /// The edge, in its operand's working copy.
+    pub(in crate::boolean) edge: EdgeKey,
+    /// The other operand's face.
+    pub(in crate::boolean) face: FaceKey,
 }
 
 impl<T: crate::props::AtRestPolicy> BooleanReduction<T> {
@@ -6179,8 +6191,8 @@ pub enum BooleanError {
     /// module docs). A shell whose every witness lies ON the other
     /// boundary is asked the `On` question instead, and answers or
     /// refuses [`BooleanError::CoincidentShell`]; this is the in-band
-    /// arm, and the arm where edges of the other operand lying in the shell's
-    /// faces were asked in the witnesses' place and settle no side.
+    /// arm, and the arm where the lines along which the shell can leave that
+    /// boundary were asked in the witnesses' place and settle no side.
     ///
     /// As its first in-band witness states it (`PointInSolidError::refusal`); in band where it
     /// carries none (row 1(b)).
@@ -8346,6 +8358,19 @@ impl BooleanError {
             Self::ShellWitnessExhausted {
                 operand,
                 on_boundary,
+                open: ShellOpen::Witnesses(None),
+                ..
+            } => write!(
+                f,
+                "the solids do not cross, all {on_boundary} points tried on the {} \
+                 solid lie on the other's boundary, and one of the edges along which \
+                 they touch is too near lying in it to tell the side. Recourse: if \
+                 they nearly touch, move them clearly together or apart",
+                operand_word(*operand)
+            ),
+            Self::ShellWitnessExhausted {
+                operand,
+                on_boundary,
                 in_band,
                 ..
             } => write!(
@@ -9833,14 +9858,9 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
 /// in the pairs' order. Read once the sweep has split the edges, so each
 /// leaves the other face at its ends alone.
 ///
-/// An edge here lies on the other face's carrier, and whether in the face is
-/// not read. It is no contact of its own, since the two faces' overlap holds it:
-/// these say where that overlap can end, which an uncut shell on the other
-/// boundary is asked ([`shell_witness`]).
-fn riding_edges<T: Decide>(
-    [a, b]: [&Body<T>; 2],
-    settled: &[SettledPair],
-) -> Vec<(Operand, EfContact)> {
+/// They say where the two faces' overlap can end, which an uncut shell on the
+/// other boundary is asked ([`shell_witness`]).
+fn riding_edges<T: Decide>([a, b]: [&Body<T>; 2], settled: &[SettledPair]) -> Vec<RidingEdge> {
     let of = |x_is: Operand, x: &Body<T>, bounded: FaceKey, face: FaceKey| {
         let edges: std::collections::BTreeSet<_> = (x.proven_face(bounded).boundary())
             .filter_map(|member| match member {
@@ -9848,9 +9868,11 @@ fn riding_edges<T: Decide>(
                 crate::live::BoundaryMember::Isolated { .. } => None,
             })
             .collect();
-        edges
-            .into_iter()
-            .map(move |edge| (x_is, EfContact { edge, face }))
+        edges.into_iter().map(move |edge| RidingEdge {
+            of: x_is,
+            edge,
+            face,
+        })
     };
     (settled.iter())
         .flat_map(|p| of(Operand::A, a, p.a, p.b).chain(of(Operand::B, b, p.b, p.a)))

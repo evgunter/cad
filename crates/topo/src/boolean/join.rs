@@ -254,9 +254,10 @@ geom_core::decisions! {
         /// Which side of a face a seam's germ is on: undecided, the
         /// chord says no side.
         SeamGermSide,
-        /// A seam's germ is in a face's plane: undecided, the face's
+        /// A face holds the point of a line at which the material beside it is
+        /// read, a section chord's or an edge's: undecided, the face's
         /// placement is carried unread.
-        SeamGermOnPlane,
+        HoldsPoint,
         /// A corner of a ring run is on the segment between two others.
         ///
         /// Its distance from it, asked only of a run whose turn is not read
@@ -5706,9 +5707,11 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     //
     // No lines are handed in: a cut region leaves the other boundary along
     // the chords it was cut by, and those are read below, where no point of
-    // either loop's regions finds a side ([`seam_germ_side`]). Regions flush
-    // along every chord of both loops that part from the boundary further on
-    // refuse [`JoinError::SectionLoopUndecided`].
+    // either loop's regions finds a side ([`seam_germ_side`]). Two cases are
+    // left and refuse [`JoinError::SectionLoopUndecided`]: regions flush
+    // along every chord of both loops that part from the boundary further on,
+    // and chords that two sheets of the other hold
+    // (`work/boxfinish/a-union-on-a-rim-that-two-sheets-hold-refuses-at-the-role-read.md`).
     let read = |l: LoopKey| -> Result<Against, BooleanError> {
         complex_side(
             body,
@@ -6037,7 +6040,7 @@ fn held_side<T: crate::props::AtRestPolicy>(
 
 /// The side read beside a line, and the line, an edge of its operand's
 /// ([`beside_line`]).
-pub(super) type BesideLine = (SideCode, (Operand, EdgeKey));
+pub(super) type BesideLine = (Strict, (Operand, EdgeKey));
 
 /// Which way across a line a face is read ([`beside_line`]): to the left of
 /// the line's own carrier about the face's outward normal, or to its right.
@@ -6049,11 +6052,19 @@ pub(super) enum Across {
     Right,
 }
 
+/// A line along which a face can leave the other operand's boundary.
+#[derive(Clone, Copy)]
+pub(super) enum Line<'a, T: Real> {
+    /// One of the edges that bound the face.
+    Own(EdgeKey),
+    /// An edge of the other operand's working copy that rides the face
+    /// ([`super::BooleanReduction::riding`]).
+    Riding(&'a Body<T>, EdgeKey),
+}
+
 /// **The side of `other` that `face` leaves a line on its boundary to**, as a
 /// rung: `way` across `line`, in the face, from `line`'s midpoint, levered by
-/// its extent along its carrier. `line` is an edge of `holder`: one that
-/// bounds `face`, or one of `other`'s own that rides it
-/// ([`super::BooleanReduction::riding`]), which is read only where the face
+/// its extent along its carrier. A riding edge is read only where the face
 /// holds it.
 ///
 /// It is read against each sheet of `other` that holds the point
@@ -6063,6 +6074,14 @@ pub(super) enum Across {
 /// with none entered is along the boundary, which passes. So does a line that
 /// no sheet holds. The answer names `line`, so that two lines that differ are
 /// both named.
+///
+/// **The premise: the sheets' wedges of material are disjoint.** Two of a
+/// solid's own along one line are. A void's edge that lies in the outer face
+/// from within breaks it, since the face's inside holds the void's wedge. No
+/// answer rests on such a body today: a boolean builds none (it parts the face
+/// at the edge, or refuses [`BooleanError::LineWedges`]), and one that is
+/// handed in was seen to refuse before this is asked
+/// ([`BooleanError::PartnerAlongFace`], [`BooleanError::VertexReadTwice`]).
 ///
 /// **The midpoint speaks for the line.** The sweep split each edge of either
 /// operand wherever it enters or leaves a face of the other, so between its
@@ -6080,7 +6099,7 @@ pub(super) enum Across {
 /// `other` at the point.
 pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
     (other, other_is): (&Indexed<'_, T>, Operand),
-    (holder, line): (&Body<T>, EdgeKey),
+    line: Line<'_, T>,
     (body, face): (&Body<T>, FaceKey),
     way: Across,
     band: Band,
@@ -6093,20 +6112,18 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
             rung => rung,
         }
     };
-    let Some(curve) = holder.edge(line).and_then(|e| e.certified()) else {
+    let (holder, edge, of) = match line {
+        Line::Own(edge) => (body, edge, other_is.other()),
+        Line::Riding(working, edge) => (working, edge, other_is),
+    };
+    let Some(curve) = holder.edge(edge).and_then(|e| e.certified()) else {
         return Rung::Aborts(Err(BooleanError::JoinDesync { what: GONE }));
     };
     let (t0, t1) = curve.params();
     let tm = geom::mid_param(t0, t1);
     let (mid, d) = (curve.carrier().eval(tm), curve.carrier().deriv(tm));
     let len = (d.norm() * (t1 - t0).abs()).without_tangent();
-    let own = core::ptr::eq(holder, body);
-    let named = if own {
-        (other_is.other(), line)
-    } else {
-        (other_is, line)
-    };
-    if !own {
+    if matches!(line, Line::Riding(..)) {
         match placed_in((body, other_is.other()), face, mid, band) {
             Ok(true) => {}
             Ok(false) => return Rung::Passes,
@@ -6124,8 +6141,8 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
         Across::Right => -left,
     };
     match out_of_boundary((other, other_is), mid, (into, len), band) {
-        Ok(Rung::Answers(side)) => Rung::Answers(side.map(|side| (side, named))),
-        Ok(Rung::Aborts(side)) => Rung::Aborts(side.map(|side| (side, named))),
+        Ok(Rung::Answers(side)) => Rung::Answers(side.map(|side| (side, (of, edge)))),
+        Ok(Rung::Aborts(side)) => Rung::Aborts(side.map(|side| (side, (of, edge)))),
         Ok(Rung::InBand(())) => Rung::InBand(()),
         Ok(Rung::Unsettled(())) => Rung::Unsettled(()),
         Ok(Rung::Passes | Rung::Blocked(()) | Rung::Capped(())) => Rung::Passes,
@@ -6145,7 +6162,7 @@ pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
     q: Point3<T>,
     (into, len): (Vec3<T>, T::Value),
     band: Band,
-) -> Result<Rung<Result<SideCode, BooleanError>, ()>, HoldingUnread> {
+) -> Result<Rung<Result<Strict, BooleanError>, ()>, HoldingUnread> {
     let sheets = match sheets_at(
         (other, other_is),
         other.near().holding(q),
@@ -6167,11 +6184,11 @@ pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
     };
     let sides: Vec<_> = sheets.into_iter().map(read).collect();
     Ok(if sides.contains(&Ok(Some(SideCode::In))) {
-        Rung::Answers(Ok(SideCode::In))
+        Rung::Answers(Ok(Strict::In))
     } else if sides.contains(&Err(())) {
         Rung::InBand(())
     } else if !sides.is_empty() && sides.iter().all(|s| *s == Ok(Some(SideCode::Out))) {
-        Rung::Answers(Ok(SideCode::Out))
+        Rung::Answers(Ok(Strict::Out))
     } else {
         Rung::Passes
     })
@@ -6265,7 +6282,7 @@ fn placed_in<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, HoldingUnread> {
     use crate::contain::{CurvedPlacement, FaceContainment};
-    let name = GermJoinUnraisedRead::SeamGermOnPlane;
+    let name = GermJoinUnraisedRead::HoldsPoint;
     match crate::contain::face_placement_charted(body, face, q, band, name) {
         Ok((CurvedPlacement::Trim(Some(at)), _)) => Ok(matches!(at, FaceContainment::In)),
         Ok((CurvedPlacement::OffCarrier, _)) => Ok(false),
@@ -6322,7 +6339,7 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
             f,
             q,
             band,
-            GermJoinUnraisedRead::SeamGermOnPlane,
+            GermJoinUnraisedRead::HoldsPoint,
         ) {
             Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), uv)) => faces.push((f, uv)),
             Ok((
@@ -6419,7 +6436,7 @@ fn spline_held_normal<T: Decide>(
 }
 
 /// [`held_normal`]'s desync where a holding face does not resolve.
-const HOLDER_GONE: &str = "the face holding a section chord no longer resolves";
+const HOLDER_GONE: &str = "the face holding a point of a line no longer resolves";
 /// [`held_normal`]'s desync where a chord's region does not resolve.
 const REGION_GONE: &str = "a section chord's region no longer resolves";
 
@@ -6453,7 +6470,7 @@ fn held_normal<T: Decide>(
 
 /// [`HoldingUnread::aborted`]'s kernel-defect answer.
 const HOLDING_OFF_SURFACE: &str =
-    "a section chord's holding face reads it off the surface it was placed on";
+    "a face reads a point it holds off the surface the point was placed on";
 
 /// **Why [`holding_side`] read no holding face's normal**: a
 /// placement of the point in a face of the other operand, or that

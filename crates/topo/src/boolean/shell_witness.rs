@@ -1,11 +1,13 @@
 //! **What an uncut cell complex is to the other operand** — a set of
 //! faces of one operand that the other operand's boundary does not
-//! cut. Two answers come from two sources, and they are asked in order:
+//! cut. Two answers come from three sources, and they are asked in order:
 //!
 //! 1. **a side**, In or Out, from the complex's own points
 //!    (the cell-dimension witness ladder, [`complex_side`]);
-//! 2. for a whole shell of which no witness finds a side
-//!    ([`Against::NoSide`]), **`On`** — the shell lies on a shell of
+//! 2. for a whole shell of which no point finds one, **a side** from the
+//!    lines along which it can leave the other boundary ([`beside_edges`]);
+//! 3. for one of which no line does either ([`Against::NoSide`]),
+//!    **`On`** — the shell lies on a shell of
 //!    the other operand — from the coincidences the reduction settled
 //!    ([`on_verdict`], [`check_mutual`]).
 //!
@@ -58,16 +60,13 @@
 //! **A witness of each cell on the boundary is no proof that the cell
 //! is.** Two unit squares side by side, one half a side up, share half a
 //! side, and the middle of either's is a corner of their union. So a shell
-//! none of whose witnesses finds a side is asked beside the lines along which
-//! it can leave the other boundary ([`beside_edges`]): the edges of the other
-//! solid's faces that rest on the shell's, and the shell's own. From such
-//! a line the face runs into the other solid's material or out of it. A line
-//! is read against every sheet of the other that holds it, so no point is
-//! chosen inside a face, and a box reads what its members do. **Two lines
-//! that read two sides refuse**, both named
-//! ([`BooleanError::ShellWitnessExhausted`]): each is a decided reading, and
-//! with no crossing found between them, what tells them apart is below what a
-//! crossing is read at.
+//! none of whose witnesses finds a side is asked beside lines: the edges of
+//! the other solid's faces that rest on the shell's, and the shell's own.
+//! From such a line the face runs into the other solid's material or out of
+//! it, and no point is chosen inside a face, so a box reads what its members
+//! do. **Two lines that read two sides refuse**, both named
+//! ([`ShellOpen::Parted`]): with no crossing found between them, what tells
+//! them apart is below what a crossing is read at. No drawn body reaches it.
 //!
 //! *Not yet*: a face that leaves the other boundary tangent to it
 //! (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
@@ -121,9 +120,9 @@ use geom_core::{Band, Decide, Tol};
 use std::collections::BTreeSet;
 
 use super::CarrierUse;
-use super::join::{Across, BesideLine};
+use super::join::{Across, BesideLine, Line};
 use super::{
-    BooleanError, BooleanOp, EfContact, Operand, ReductionContacts, SettledPair, SideCode,
+    BooleanError, BooleanOp, Operand, ReductionContacts, RidingEdge, SettledPair, SideCode,
 };
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, ShellKey, VertexKey};
@@ -151,7 +150,8 @@ geom_core::decisions! {
 /// ([`complex_side`]).
 #[derive(Debug)]
 pub(super) enum Against {
-    /// Off it, on this side: a witness of the complex reads it.
+    /// Off it, on this side: a point of the complex, or a line that it leaves
+    /// the boundary by, reads it.
     Off(Strict),
     /// No witness found a side, and none was refused. Each point the
     /// complex offers lies on the boundary; it may offer none (a closed
@@ -186,7 +186,10 @@ impl From<LadderRefusal> for BooleanError {
 }
 
 /// What the cell complex `faces` of `body` is to `other`'s boundary, read
-/// off its first decisive witness ([`crate::stands::ladder`]).
+/// off its first decisive witness ([`crate::stands::ladder`]), and where none
+/// decides off the lines it can leave that boundary by ([`beside_edges`]).
+/// Those are asked of a whole shell, which `settled` hands in with its key:
+/// where it is `None`, no line is.
 ///
 /// **The premise is the caller's**: the complex crosses no part of the
 /// boundary. Each caller says at its call what proves it, or what refuses
@@ -281,7 +284,7 @@ pub(super) struct Settled<'a, T: geom_core::Real> {
     pub pairs: &'a [SettledPair],
     /// The other operand's edges that ride a face of such a pair, and the
     /// face ([`super::BooleanReduction::riding`]).
-    pub riding: &'a [(Operand, EfContact)],
+    pub riding: &'a [RidingEdge],
     /// The other operand's working copy, whose edges they name.
     pub working: &'a Body<T>,
 }
@@ -327,9 +330,9 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
     } = settled;
     let of_shell: BTreeSet<FaceKey> = faces.iter().copied().collect();
     let ridden = (riding.iter())
-        .filter(|(of, piece)| *of == other_operand && of_shell.contains(&piece.face))
-        .flat_map(|&(_, EfContact { edge, face })| {
-            [Across::Left, Across::Right].map(|way| (working, edge, face, way))
+        .filter(|line| line.of == other_operand && of_shell.contains(&line.face))
+        .flat_map(|&RidingEdge { edge, face, .. }| {
+            [Across::Left, Across::Right].map(|way| (Line::Riding(working, edge), face, way))
         });
     let own = faces.iter().flat_map(|&face| {
         let members = body.proven_face(face).boundary();
@@ -340,28 +343,20 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
                 } else {
                     Across::Right
                 };
-                Some((body, half.edge, face, way))
+                Some((Line::Own(half.edge), face, way))
             }
             crate::live::BoundaryMember::Isolated { .. } => None,
         })
     });
-    let read = |(holder, edge, face, way)| {
-        super::join::beside_line(
-            (other, other_operand),
-            (holder, edge),
-            (body, face),
-            way,
-            band,
-        )
+    let read = |(line, face, way)| {
+        super::join::beside_line((other, other_operand), line, (body, face), way, band)
     };
     let sides = ridden.chain(own);
     let same = |a: &Result<BesideLine, _>, b: &Result<_, _>| matches!((a, b), (Ok((x, _)), Ok((y, _))) if x == y);
     // any-climb: pin — two_squares_half_a_side_apart_meet_their_operand_again
     Ok(match climb_agreeing::<T, _, _, _>(sides, read, same) {
         Ok(Climb::Answered { answer, .. }) => match answer? {
-            (SideCode::In, _) => Beside::Side(Strict::In),
-            (SideCode::Out, _) => Beside::Side(Strict::Out),
-            (SideCode::On, _) => unreachable!("a direction reads a side or none"),
+            (side, _) => Beside::Side(side),
         },
         Ok(Climb::Passed) => Beside::Along,
         Ok(Climb::Undecided(())) => Beside::Undecided,
@@ -409,7 +404,7 @@ pub(super) fn inside_out_operand<T: Decide + crate::props::AtRestPolicy>(
 /// side of its boundary, or `On` it (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ShellVerdict {
-    /// The ladder's first decisive witness: `In` or `Out`.
+    /// The side a point of the shell or a line of it reads: `In` or `Out`.
     Side(SideCode),
     /// The shell lies on `partner`, a shell of the other operand, and
     /// `partner` lies on it.
@@ -426,23 +421,15 @@ pub(super) enum ShellVerdict {
 /// What left a shell's side open
 /// ([`BooleanError::ShellWitnessExhausted`]).
 ///
-/// **The façade does not carry this rung, and that is a decision rather
-/// than an omission** (`scripts/payload-rung-sweep.py` names this rung; the
-/// disposition table cites this paragraph as its home). Either case ends in
-/// one recourse, moving the two solids clearly together or apart, and the
-/// refusal's sentence says which case it is. A Rust caller can already name
-/// and match it, since `pncad` re-exports `topo` whole.
-///
-/// **The falsifier is a caller that acts on the case by itself**: one that
-/// shows the two edges of [`ShellOpen::Parted`], which the refusal's site
-/// names already. Then carry it and delete this paragraph and the
-/// disposition row with it.
+/// The façade does not carry this rung (`scripts/payload-rung-sweep.py` cites
+/// this paragraph): either case ends in one recourse, and the sentence says
+/// which case it is. The falsifier is a caller that acts on the case.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShellOpen {
     /// No point of the shell reads a side: the first reading in band,
     /// evidence about one witness and not the cause, which is that none
-    /// decided. `None` where what was left open is beside an edge of the
-    /// other operand.
+    /// decided. `None` where every point lies on the other's boundary and what
+    /// was left open is beside a line, an edge of either operand.
     Witnesses(Option<PointInSolidError>),
     /// Two lines that read it on two sides ([`beside_edges`]). Nothing was
     /// found to cross the shell, so the two differ by less than a crossing
