@@ -2,10 +2,11 @@
 id: a-sketch-with-an-ellipse-arc-certifies-over-no-box
 kind: issue
 title: A sketch with an ellipse arc certifies over no box, however narrow: its one leaf is refused as parted, after a minute
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: H
+branch: ovoid/plane-instance
 ---
 
 **The document.** One sketch of one loop. Its roof is the upper half of the 2:1 ellipse from `(2, 0)` to

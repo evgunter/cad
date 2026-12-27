@@ -3548,6 +3548,25 @@ citation cannot be resolved is a row nobody re-derives.
 this document's rows are about what is recorded, and all audited probe
 suites are green:
 
+- **F103** (added by OVOID's sketches over a box) whether a circle's arc stands
+  in for a profile's ellipse arc, where none does, in `profile/src/validate.rs`
+  `round_legs`: `Gate::EllipseRound`, `EllipseRoundEnds`, `EllipseRoundCorner`
+  and what those read of the joints beside the leg. Every row keeps its own
+  dimension.
+
+  **Kind: answer.** The choice is a lane choice (DESIGN
+  `[verdicts.consumers]`), and the ellipse arc's lane does not rest on it: the
+  arc is exact at every ratio of its semi-axes. The form is in the validation's
+  structure record, and a replay keeps an ellipse arc with nothing asked. A
+  replay that logged the question would be refused over a box that holds a
+  nearly round member, for a form that is right at each. Where the circle's arc
+  is taken its form rests on the answer: the readings are spliced whole, and
+  the replay asks them again.
+
+  **Carried as `k_stats::Sealed::dropped_under("F103")`.** Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
+  `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
+
 - **sphere `props_rim_level_group`**: two decides per comparison became
   **one**. The pair was then `(sin v, 0)` (it has carried `cos v` since
   the issue-893 fix — N7's retirement), so the old second component was

@@ -3062,6 +3062,11 @@ fn judge_joints<T: Decide>(
 /// has to stand in over the whole box, or the replay refuses
 /// ([`Decision::SegmentShape`]).
 ///
+/// **What was asked is on the log where the circle's arc was taken, and only
+/// there** (audit row F103). Its form rests on that answer, and a replay asks
+/// it again. An ellipse arc's does not: it is exact at every ratio of its
+/// semi-axes. So a choice made here and its replay log alike.
+///
 /// A joint between two arcs of one circle, where the form of one of them
 /// is chosen here, is one carrier continuing, as it is between any two.
 fn round_legs<T: Decide>(
@@ -3093,7 +3098,13 @@ fn round_legs<T: Decide>(
             beside
         };
         let Some(rec) = recorded else {
-            round.push(circle_for(leg, &beside, band).unwrap_or(None));
+            let chosen = geom_core::k_stats::sealed(|| circle_for(leg, &beside, band));
+            round.push(if matches!(chosen.look(), Ok(Some(_))) {
+                chosen.splice().unwrap_or(None)
+            } else {
+                let _kept = chosen.dropped_under("F103");
+                None
+            });
             continue;
         };
         let canonical = if rec.reversed { n - 1 - k } else { k };

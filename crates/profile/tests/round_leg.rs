@@ -592,6 +592,37 @@ fn a_replay_keeps_the_recorded_form() {
     assert!(point.is_ok_and(|v| is_circle(&v)));
 }
 
+/// **A choice of form and its replay log alike**: at every distance of an
+/// ellipse from a circle, in band included, what a replay of the record asks at
+/// one point is what the choice left on the log, less what guidance pins. The
+/// circle's readings are on both, and an ellipse arc's on neither.
+#[test]
+fn a_choice_and_its_replay_log_alike() {
+    use geom_core::k_stats::Bracket;
+    for gap in [0.0, 0.3, 0.8, 3.0, 30.0, 1e6] {
+        let a = 1.0 + gap * tol().eps();
+        let bracket = Bracket::open();
+        let (_, structure) = whole(a).validate_recording(tol()).expect("records");
+        let chosen = bracket.finish();
+        let bracket = Bracket::open();
+        let v = whole(a).validate_guided(tol(), &structure).expect("replays");
+        let replayed = bracket.finish();
+        let pinned = |p| profile::validate::PINNED_UNDER_GUIDANCE.contains(&p);
+        let kept: Vec<_> = (chosen.verdicts.iter().copied())
+            .filter(|v| !pinned(v.predicate))
+            .collect();
+        assert_eq!(kept, replayed.verdicts, "{gap} from round");
+        assert_eq!(
+            chosen.escalations.len(),
+            replayed.escalations.len(),
+            "{gap} from round: {:?}",
+            chosen.escalations
+        );
+        let round = profile::Gate::EllipseRound.erased();
+        assert_eq!(kept.iter().any(|v| v.predicate == round), is_circle(&v));
+    }
+}
+
 /// **A derivative that parts the semi-axes has no circle to run along**: the
 /// recorded form holds at a dual, whose value is a circle's, and the arc's
 /// slopes along a parameter that stretches one semi-axis alone are unknown,
