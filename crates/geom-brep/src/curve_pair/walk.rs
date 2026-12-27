@@ -129,7 +129,7 @@
 //! - **It leaves neither span.** The meeting's parameters and the pieces' are
 //!   the spans' own, and a span is an interval, so it holds every parameter
 //!   between them. On a closed carrier the meeting is named on the span's own
-//!   turn ([`Span::branch`]).
+//!   turn ([`Span::turn_about_middle`]).
 //! - **A meeting named outside its span answers for nothing in it.** One can be
 //!   named at another foot of its point
 //!   (`work/cpair/a-point-inside-a-span-is-reported-at-a-parameter-outside-it.md`).
