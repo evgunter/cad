@@ -195,7 +195,7 @@
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
 //!   refuses its pair (`PairUnread::Extent`). Two splines' nets are
 //!   compared whole, over no ball.
-//! - the tangent witness's span (`boolean::witness_span`, each face's
+//! - the tangent witness's span (`touch_at_rest::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a
 //!   pair to the exact line reading (more exact work), and lengthens
@@ -292,6 +292,11 @@ use crate::entity::{EdgeKey, FaceKey};
 ///
 /// Each term is a geometric tolerance of the run's band; none charges
 /// float rounding (`[simple.conditioned]`).
+///
+/// **For proposing pairs, and not for showing two things apart.** A new test of
+/// whether two faces are apart takes off what the faces themselves can be off by
+/// ([`crate::census::face_own_error`]) and not this pad, which makes it refuse
+/// two that are clear (`docs/DESIGN.md`, `[verdicts.apart]`).
 ///
 /// The sum is deliberately generous, and what that buys differs by
 /// door (module docs). At the sweep's it only admits more candidate
@@ -1585,10 +1590,10 @@ pub(crate) mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
@@ -1937,10 +1942,10 @@ pub(crate) mod tests {
         z1: f64,
     ) -> (Body<f64>, FaceKey) {
         let (mut body, face) = revolved_wall(&|z| z * alpha.tan(), u0, u1, z0, z1);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         relabel(&mut body, face, cone);
         // The cone arm reads the wall's stored lift.
         crate::pcurves::mint_pcurves_of(&mut body, &[face], Tol::witness()).unwrap();

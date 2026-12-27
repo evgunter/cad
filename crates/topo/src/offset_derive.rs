@@ -909,14 +909,12 @@ pub(crate) fn holds_the_move<T: Decide>(
             zero_as(OffsetDeriveRead::SphereCentre, through(q, m, center))
         }
         (
-            Surface::Cone {
-                frame: cone_frame, ..
-            },
+            Surface::Cone(cone),
             Surface::Plane {
                 frame: plane_frame, ..
             },
         ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (q, m) = (plane_frame.origin(), plane_frame.axis());
             let along = zero_as(OffsetDeriveRead::ConeAlong, m.dot(axis) * reach)?;
             Some(along.jointly(zero_as(OffsetDeriveRead::ConeAxis, through(q, m, apex))?))
@@ -3491,10 +3489,10 @@ mod square {
             ),
             (
                 "cone beside a plane holding its axis",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+                )),
                 plane(o, x, y),
                 line(o, geom::stated_direction(Vec3::new(0.0, s, s))),
                 (0.5, 1.5),
@@ -4439,10 +4437,10 @@ mod graze_reach {
     #[test]
     fn a_sine_read_at_a_cones_apex_is_unsupported() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::origin(),
             dir: UnitVec3::along(Vec3::new(0.3, 0.2, 1.0)),

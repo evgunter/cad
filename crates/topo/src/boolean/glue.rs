@@ -444,7 +444,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 fa,
                 b,
                 fb,
-                (census.moving(), &census.moved),
+                (census.moving().of_pair(), &census.moved),
                 band,
             ) {
                 Ok(Ok(read)) => read.one(),

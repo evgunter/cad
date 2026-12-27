@@ -6,9 +6,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{HeldRead, PlannedRun, RingPlan, held_reads};
-use crate::boolean::carrier_pair::carrier_pair_decided;
 use crate::boolean::sectors::Leaned;
 use crate::boolean::{BooleanError, Locus, Operand, VfContact};
+use crate::carrier_pair::carrier_pair_decided;
 use crate::entity::FaceKey;
 use crate::euler::FaceSurface;
 use crate::null::NewVertexSide;

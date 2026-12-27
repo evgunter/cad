@@ -534,7 +534,7 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                         round,
                     }
                 }
-                (Surface::Cone { .. }, _) => Carrier::Other("a cone face"),
+                (Surface::Cone(_), _) => Carrier::Other("a cone face"),
                 (Surface::EllipticCylinder { .. }, _) => {
                     Carrier::Other("an elliptic cylinder face")
                 }

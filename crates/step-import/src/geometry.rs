@@ -62,6 +62,16 @@ pub(crate) fn trim_within(
     Ok((t0, t1))
 }
 
+/// The part of its spline that a stated edge covers ([`spline_trim`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Covered {
+    /// The edge's own stretch, or the whole curve where no one stretch is.
+    pub(crate) trim: (f64, f64),
+    /// The stretch the edge runs once: `trim`, but on a curve that goes over
+    /// itself one run of it.
+    pub(crate) once: (f64, f64),
+}
+
 /// **The part of its spline carrier an edge from `p_start` to `p_end`
 /// runs along**, in the carrier `n`'s own parameter. STEP states no trim,
 /// and an edge may cover any part of its curve (our own writer states a
@@ -79,8 +89,15 @@ pub(crate) fn trim_within(
 /// Two edges are answered the whole curve, which the built edge is then read
 /// against (`crate::build::cover_each_other`): one that runs through a closed
 /// curve's own start, which covers no one stretch of its parameters, and one
-/// whose curve runs the stretch again outside it, as a print that goes round
-/// its circle twice, which names no one stretch.
+/// whose curve goes over itself, as a print that goes round its circle twice,
+/// which names no one stretch.
+///
+/// **A curve goes over itself where it runs once more outside the shortest run
+/// from a [pass](passes) of the start to a pass of the end**, and that run is
+/// then the edge's once ([`Covered::once`]). A curve that only passes a vertex
+/// and comes back to it does not: a helix of two turns between its own ends is
+/// taken twice round. An edge on one vertex, `closed`, is the whole of its curve
+/// unless that goes over itself; its vertex is not read against the curve here.
 ///
 /// # Errors
 ///
@@ -95,9 +112,9 @@ pub(crate) fn trim_within(
 pub(crate) fn spline_trim(
     id: u64,
     n: &std::sync::Arc<geom::NurbsCurve3<f64>>,
-    (p_start, p_end): (Point3<f64>, Point3<f64>),
+    (p_start, p_end, closed): (Point3<f64>, Point3<f64>, bool),
     file: FileBand,
-) -> Result<(f64, f64), StepImportError> {
+) -> Result<Covered, StepImportError> {
     let (lo, hi) = n.domain();
     let at_end = |a: Point3<f64>, b: Point3<f64>| {
         file.read(Reading::AtPrintedDomainEnd, a.distance(b)) == Read::Zero
@@ -109,15 +126,33 @@ pub(crate) fn spline_trim(
             nearest_param(id, n, p, file)
         }
     };
-    let (t0, t1) = (place(p_start, lo)?, place(p_end, hi)?);
+    let (t0, t1) = if closed {
+        (lo, hi)
+    } else {
+        (place(p_start, lo)?, place(p_end, hi)?)
+    };
+    let printed = Curve3::Nurbs(std::sync::Arc::clone(n));
+    let ends = passes(n, p_end, file);
+    let run = passes(n, p_start, file)
+        .into_iter()
+        .flat_map(|a| ends.iter().map(move |&b| (a, b)))
+        .chain([(t0, t1)])
+        .filter(|(a, b)| a < b)
+        .min_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)));
+    let again = run.filter(|&(a, b)| {
+        let left = [(lo, a), (b, hi)];
+        crate::build::runs_again(&printed, &left, (&printed, (a, b)), file.band().escalate())
+    });
+    if let Some(once) = again {
+        let trim = (lo, hi);
+        return Ok(Covered { trim, once });
+    }
+    let all_of = |trim| Covered { trim, once: trim };
     if t0 < t1 {
-        let printed = Curve3::Nurbs(std::sync::Arc::clone(n));
-        let (left, own) = ([(lo, t0), (t1, hi)], (&printed, (t0, t1)));
-        let again = crate::build::runs_again(&printed, &left, own, file.band().escalate());
-        return Ok(if again { (lo, hi) } else { (t0, t1) });
+        return Ok(all_of((t0, t1)));
     }
     if at_end(n.eval(lo), n.eval(hi)) {
-        return Ok((lo, hi));
+        return Ok(all_of((lo, hi)));
     }
     Err(StepImportError::Topology {
         id,
@@ -125,6 +160,40 @@ pub(crate) fn spline_trim(
                the edge runs against its own curve, or a vertex of it stands where the curve \
                passes twice. Recourse: re-export the file",
     })
+}
+
+/// **Where `n` passes `p`** at the file's band, one parameter a pass, read
+/// from every stop of the walk ([`crate::chart::walk`]) that is no further
+/// from `p` than the stops beside it. Two of them are one pass where the curve
+/// halfway between them is at `p` too.
+///
+/// It is a reading and no certificate: a pass that the walk steps over is not
+/// found, and the edge is then its stretch between its vertices' nearest points.
+fn passes(n: &geom::NurbsCurve3<f64>, p: Point3<f64>, file: FileBand) -> Vec<f64> {
+    let on = |t| geom_brep::stopped_foot::foot_on(t, file.band(), Reading::SplineFoot);
+    let whole = Curve3::Nurbs(std::sync::Arc::new(n.clone()));
+    let walk = crate::chart::walk(&whole, n.domain());
+    let off: Vec<f64> = walk.iter().map(|&t| n.eval(t).distance(p)).collect();
+    let mut found: Vec<f64> = Vec::new();
+    for (k, &t) in walk.iter().enumerate() {
+        let beside = [k.checked_sub(1), Some(k + 1)];
+        let mut beside = beside.into_iter().flatten().filter_map(|k| off.get(k));
+        if !beside.all(|&other| off[k] <= other) {
+            continue;
+        }
+        let Ok(foot) = on(n.project_from_seed(p, t)) else {
+            continue;
+        };
+        let t = foot.iterate().t;
+        let one_pass = found.last().is_some_and(|&last| {
+            let between = n.eval(geom::mid_param(last, t)).distance(p);
+            file.read(Reading::SplineFoot, between) == Read::Zero
+        });
+        if !one_pass {
+            found.push(t);
+        }
+    }
+    found
 }
 
 /// The parameter of `p`'s nearest point on `n`, refused where `p` stands
@@ -302,6 +371,56 @@ mod tests {
     use geom::Curve3;
     use geom_core::{Point3, Vec3};
 
+    /// **A whole turn or more is told from a curve that goes over itself.**
+    /// A helix of two turns is run as far as its vertices stand, all of it
+    /// between its ends. A circle gone round twice is run once by no more than
+    /// one turn, from a point to itself or to another, and names no one stretch
+    /// of itself.
+    #[test]
+    fn a_spline_that_goes_over_itself_is_run_once() {
+        let wound = |climb: f64| {
+            let half = core::f64::consts::FRAC_PI_4;
+            let (mut control, mut weights) = (Vec::new(), Vec::new());
+            for i in 0..17_i32 {
+                let (s, c) = (half * f64::from(i)).sin_cos();
+                let w = if i % 2 == 1 { half.cos() } else { 1.0 };
+                control.push(Point3::new(c / w, s / w, climb * f64::from(i)));
+                weights.push(w);
+            }
+            let inner = (1..8_i32).flat_map(|k| [f64::from(k); 2]);
+            let knots = [0.0; 3].into_iter().chain(inner).chain([8.0; 3]).collect();
+            let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+            let net = geom::NurbsCurve3::new(knots, control, weights).unwrap();
+            std::sync::Arc::new(net)
+        };
+        let file = FileBand::test(1e-9);
+        let (helix, ring) = (wound(0.1), wound(0.0));
+        for (carrier, (from, to), closed, want) in [
+            (&helix, (0.0, 8.0), false, (0.0, 8.0)),
+            (&helix, (0.5, 7.25), false, (0.5, 7.25)),
+            (&helix, (3.0, 3.01), false, (3.0, 3.01)),
+            (&ring, (0.0, 8.0), true, (0.0, 4.0)),
+            (&ring, (1.0, 6.5), false, (1.0, 2.5)),
+            (&ring, (0.0, 7.0), false, (0.0, 3.0)),
+            (&ring, (3.0, 1.0), false, (3.0, 5.0)),
+        ] {
+            let ends = (carrier.eval(from), carrier.eval(to), closed);
+            let got = spline_trim(1, carrier, ends, file).unwrap();
+            let off = |turn: f64| {
+                let by = |got: f64, want: f64| (got - want - turn).abs();
+                by(got.once.0, want.0).max(by(got.once.1, want.1))
+            };
+            // The ring has the same run a turn on.
+            assert!(
+                off(0.0) < 1e-7 || off(4.0) < 1e-7,
+                "{from} to {to}: {got:?} for {want:?}"
+            );
+            let twice = std::ptr::eq(carrier, &raw const ring);
+            let trim = if twice { (0.0, 8.0) } else { got.once };
+            assert_eq!(got.trim, trim, "{from} to {to}");
+        }
+    }
+
     /// The refusals' text says "a coordinate, or its DIFFERENCE from
     /// the centre/origin, that overflows". The second half is what the
     /// door cannot demonstrate — a vertex far enough out to overflow a
@@ -408,7 +527,8 @@ mod tests {
     fn a_spline_edge_covers_the_part_its_vertices_stand_on() {
         let n = arc(false);
         for (t0, t1) in [(0.0, 1.0), (0.25, 0.75), (0.0, 0.5), (0.5, 1.0)] {
-            let (a, b) = spline_trim(1, &n, (n.eval(t0), n.eval(t1)), file()).unwrap();
+            let ends = (n.eval(t0), n.eval(t1), false);
+            let (a, b) = spline_trim(1, &n, ends, file()).unwrap().trim;
             assert!(
                 (a - t0).abs() < 1e-8 && (b - t1).abs() < 1e-8,
                 "({t0}, {t1}) reads ({a}, {b})"
@@ -428,7 +548,7 @@ mod tests {
     fn a_spline_edge_its_vertices_do_not_place_refuses_typed() {
         let n = arc(false);
         let off = n.eval(0.5) + Vec3::new(0.0, 0.0, 1e-3);
-        match spline_trim(7, &n, (n.eval(0.0), off), file()) {
+        match spline_trim(7, &n, (n.eval(0.0), off, false), file()) {
             Err(StepImportError::Interpretation {
                 id: 7,
                 refusal:
@@ -444,15 +564,19 @@ mod tests {
             ),
             other => panic!("a vertex off its curve: {other:?}"),
         }
-        match spline_trim(8, &n, (n.eval(0.75), n.eval(0.25)), file()) {
+        match spline_trim(8, &n, (n.eval(0.75), n.eval(0.25), false), file()) {
             Err(StepImportError::Topology { id: 8, what }) => {
                 assert!(what.contains("runs against its own curve"), "{what}");
             }
             other => panic!("an edge run backward: {other:?}"),
         }
         let ring = arc(true);
-        let across = spline_trim(9, &ring, (ring.eval(3.5), ring.eval(0.5)), file());
-        assert_eq!(across.unwrap(), ring.domain(), "across the ring's start");
+        let across = spline_trim(9, &ring, (ring.eval(3.5), ring.eval(0.5), false), file());
+        assert_eq!(
+            across.unwrap().trim,
+            ring.domain(),
+            "across the ring's start"
+        );
     }
 
     #[test]
