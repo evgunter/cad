@@ -7062,6 +7062,12 @@ impl BooleanError {
                 open: ShellOpen::Witnesses(Some(first)),
                 ..
             } => first.refusal(),
+            // The two faces' senses in band are an abort of that reader's
+            // query, and in band here.
+            Self::ShellWitnessExhausted {
+                open: ShellOpen::Pair { why, .. },
+                ..
+            } => why.refusal().or(Ok(Refusal::InBand)),
             Self::ShellWitnessExhausted { .. } => Ok(Refusal::InBand),
             Self::JoinPartnersTied | Self::JoinPairsTied => Ok(Refusal::InBand),
             Self::JoinUndecided(u) => u.refusal(),
@@ -8376,6 +8382,15 @@ impl BooleanError {
                  solid on opposite sides of the other. Recourse: if they nearly touch, \
                  move them clearly together or apart",
                 operand_word(*operand)
+            ),
+            Self::ShellWitnessExhausted {
+                open: ShellOpen::Pair { .. },
+                ..
+            } => write!(
+                f,
+                "the solids share a surface, and whether two of its faces lie on one \
+                 another or only touch is too close to tell. Recourse: move the two \
+                 clearly together or apart"
             ),
             Self::ShellWitnessExhausted {
                 operand,
