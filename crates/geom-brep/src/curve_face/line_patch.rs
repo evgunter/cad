@@ -2698,10 +2698,12 @@ mod step_rows {
             geom_core::spline::Knots::new(vec![(0.0, ends), (1.0, ends)], 2).unwrap()
         };
         let row = [(-0.5, 0.25), (0.0, -0.25), (0.5, 0.25)];
-        let control: Vec<Point3<Probe>> = (row.iter())
-            .flat_map(|x| row.map(|y| Point3::new(x.0, y.0, x.1 + y.1).map(Probe)))
+        let control: Vec<Point3<f64>> = (row.iter())
+            .flat_map(|x| row.map(|y| Point3::new(x.0, y.0, x.1 + y.1)))
             .collect();
-        NurbsSurface::new(knots(), knots(), control, vec![Probe(1.0); 9]).unwrap()
+        NurbsSurface::new(knots(), knots(), control, vec![1.0; 9])
+            .unwrap()
+            .fixture_at(Probe)
     }
 
     /// The bowl read along `x` at `y = 0.1` and height `z`: what it answers,
