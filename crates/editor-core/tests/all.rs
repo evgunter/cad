@@ -1038,6 +1038,8 @@ mod a_faces_loop_reads_each_joint_off_the_body;
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_finding_names_an_edit_it_checked.rs"]
 mod a_finding_names_an_edit_it_checked;
+#[path = "a_fit_is_shown_apart_by_its_depth_over_a_box.rs"]
+mod a_fit_is_shown_apart_by_its_depth_over_a_box;
 #[path = "a_host_reports_as_many_findings_as_its_part.rs"]
 mod a_host_reports_as_many_findings_as_its_part;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
