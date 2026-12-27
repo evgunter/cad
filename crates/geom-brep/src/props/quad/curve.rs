@@ -43,9 +43,17 @@
 //! **A panel lies in one cell of the chart**, where `H` is one polynomial. One
 //! that meets a knot line is halved. The last of them, where the arc crosses
 //! the line, is so short that `sup|G_f|` times how far `u` runs over it is a
-//! rounding of the whole, and that bounds it. An arc that runs along a knot
-//! line does not get there within the count of panels ([`PANELS`]), and has no
-//! answer: its piece takes its chord.
+//! rounding of the whole, and that bounds it.
+//!
+//! **What ends the halving is a count of panels** ([`PANELS`]). An arc that
+//! runs along a knot line, a rounding to either side, does not settle within
+//! it, nor one over weights so far apart that the panels crowd to one end.
+//! Such an arc has no answer, and its piece is read as a piece of a chart with
+//! no arcs is: along its chord, with the lune between them charged. The panels
+//! it spent are charged too. So the bracket holds, wider, and says so: the
+//! lune is of the width that a round narrows, and the walk goes on over it
+//! until it meets what was asked or its budget ends, with the stop that the
+//! measurement reports.
 
 use core::cell::OnceCell;
 
@@ -665,6 +673,26 @@ mod tests {
         let got = columns.read(&arc, 1.01 * rest.width() / SETTLED, &mut panels);
         assert_eq!(panels, 1, "FIXTURE: {what}");
         assert!(got.unwrap().width() >= rest.width(), "{got:?} of {what}");
+    }
+
+    /// **An arc that does not settle has no answer, and says what it spent**:
+    /// a line that leans across the knot `v = 0.4` by a rounding over its whole
+    /// length, and one over weights a million million to one. Red where the count of panels does not end it, and where what
+    /// it read by then is given for the whole.
+    #[test]
+    fn an_arc_that_does_not_settle_has_no_answer() {
+        let along = |weights: [f64; 2], inner: &[f64], arc: &Arc| {
+            let (ku, kv, control, weights) = bent(weights, inner);
+            let net = patch(&ku, &kv, &control, &weights);
+            Columns::of(&net).unwrap().along(arc, 1.0)
+        };
+        let spent = PANELS * W_PANEL;
+        let on_the_knot = line((0.0, 0.4f64.next_down()), (1.0, 0.4f64.next_up()));
+        let (read, work) = along([1.0, 1.0], &[0.4], &on_the_knot);
+        assert!(read.is_none() && work == spent, "{read:?} for {work}");
+        let slanted = line((0.0, 0.2), (1.0, 0.7));
+        let (read, work) = along([1.0, 1e12], &[], &slanted);
+        assert!(read.is_none() && work == spent, "{read:?} for {work}");
     }
 
     /// **The stretch across a line of the chart is charged**: a line that

@@ -225,6 +225,20 @@ fn a_cut_of_many_spans_narrows_at_fourth_order() {
     }
 }
 
+/// **A cut along a knot line, whose arcs do not settle, takes its chords and
+/// pays for the try**: a level top on the knot `v = 0.5`. Every round holds
+/// the reference, and the call spends the panels of every piece's try. Red
+/// where the try ends the call, and where it is not charged.
+#[test]
+fn a_cut_along_a_knot_line_takes_its_chords() {
+    let (name, chart) = charts().into_iter().next().unwrap();
+    let (read, _, spent) = read_under(name, &chart, top(3, vec![0.5; 4]), 1);
+    assert_eq!(read.len(), 1, "{read:?}");
+    let (.., settled) = read_under(name, &chart, top(3, vec![0.52; 4]), 1);
+    let tries = IMAGE_INIT_PIECES * 100 * crate::props::quad::series::W_PANEL;
+    assert!(spent >= settled + tries, "{spent} against {settled}");
+}
+
 /// **An image that no arc is put beside takes its chords**, and holds the
 /// reference still: a parabola stored at degree 10. Red where such a piece
 /// refuses, and where its lune is not charged.
