@@ -49,10 +49,10 @@ use geom_core::NonzeroSign;
 
 mod spheroid;
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+pub use spheroid::{EdgeRule, reads_by_quadrature, spheroid_face_rounds};
 pub(super) use spheroid::{
     mean_to_the_pole as spheroid_mean_to_the_pole, whole_mean as spheroid_whole_mean,
 };
-pub use spheroid::{reads_by_quadrature, spheroid_face_rounds};
 
 geom_core::decisions! {
     /// What a torus face's closed form reads of its boundary.
@@ -303,7 +303,7 @@ geom_core::decisions! {
 ///
 /// [`PropsError`] — unimplemented kinds, out-of-inventory boundary
 /// shapes, definite consistency failures, escalated classifications.
-pub fn curved_face<T: Decide>(
+pub fn curved_face<T: EdgeRule>(
     surface: &Surface<T>,
     outer: &[LoopEdge<T>],
     sense: crate::FaceSense,
@@ -2633,7 +2633,7 @@ pub(super) fn chart_area_side<T: Decide>(
 /// # Errors
 ///
 /// As [`curved_face`].
-pub fn curved_face_loops<T: Decide>(
+pub fn curved_face_loops<T: EdgeRule>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
     sense: crate::FaceSense,
@@ -2650,7 +2650,7 @@ pub fn curved_face_loops<T: Decide>(
 /// # Errors
 ///
 /// As [`curved_face`].
-pub fn curved_face_holding<T: Decide>(
+pub fn curved_face_holding<T: EdgeRule>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
@@ -2671,7 +2671,7 @@ pub fn curved_face_holding<T: Decide>(
 ///
 /// As [`curved_face_holding`]; [`PropsError::Defect`] for a surface that
 /// is not a sphere.
-pub fn sphere_face_at_offset<T: Decide>(
+pub fn sphere_face_at_offset<T: EdgeRule>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
@@ -2692,7 +2692,7 @@ pub fn sphere_face_at_offset<T: Decide>(
 /// flux read about `about`, every other kind's closed form about the world
 /// origin; and a sphere's anchor offset read from its record where
 /// `sphere_offset` is `None` ([`sphere_face_at_offset`]).
-fn curved_face_read<T: Decide>(
+fn curved_face_read<T: EdgeRule>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
@@ -2775,9 +2775,15 @@ fn curved_face_read<T: Decide>(
         Surface::EllipticCylinder { frame, section } => {
             super::elliptic::face(surface, &frame, section, loops, band)
         }
-        Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
-            .face(loops, held, band)?
-            .measure(loops, sense, band),
+        Surface::Spheroid { frame, radii } => {
+            let ruled = || spheroid::face_by_the_rule(surface, loops, held, sense, band);
+            match T::with_no_lane(ruled).flatten() {
+                Some(read) => read,
+                None => spheroid::Stretch::of(frame, radii)
+                    .face(loops, held, band)?
+                    .measure(loops, sense, band),
+            }
+        }
         // The volume/area inventory is closed-form per analytic kind;
         // a spline has no entry and neither does an offset description
         // over one. `Approx` refuses here rather than answer as its
@@ -2798,7 +2804,7 @@ fn curved_face_read<T: Decide>(
 /// # Errors
 ///
 /// As [`curved_face`].
-pub fn curved_face_about<T: Decide>(
+pub fn curved_face_about<T: EdgeRule>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],

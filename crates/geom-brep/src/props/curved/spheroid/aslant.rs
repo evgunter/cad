@@ -78,7 +78,7 @@ fn stretch_of<T: Decide>(surface: &Surface<T>) -> Option<Stretch<T>> {
 }
 
 /// An edge of a spheroid carried back to its sphere.
-struct Section {
+pub(super) struct Section {
     carried: Carried<Interval>,
     /// Its circle's height over `a`, and its sweep `x·y′ − y·x′` over `a²`.
     height: Wave,
@@ -95,7 +95,7 @@ impl Stretch<Interval> {
     /// The kind's refusal for an edge that is no conic;
     /// [`PropsError::OffSurface`] for one off the spheroid, and
     /// [`PropsError::Escalated`] in the band.
-    fn section(self, e: &LoopEdge<Interval>, band: Band) -> Result<Section, PropsError> {
+    pub(super) fn section(self, e: &LoopEdge<Interval>, band: Band) -> Result<Section, PropsError> {
         let conic = e.carrier.conic().ok_or_else(unbuilt)?;
         let image = self.image(conic);
         let (nearest, farthest) = self.distance(&image);

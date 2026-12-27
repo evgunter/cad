@@ -401,7 +401,7 @@ fn certification_disp<T: Decide>(t0: T, t1: T, radius: T, bd: Band) -> Disp {
 /// the expected disposition is the first edge's unless it admits, then
 /// the complement's; the branch door answers edge 0's ARC
 /// (`NotOneChartBranch`) once the span is admitted, its own question.
-fn ladder_against_certification<T: Decide>() {
+fn ladder_against_certification<T: Decide + geom_brep::props::EdgeRule>() {
     let bd = band();
     let z = bd.zero() / RS;
     let e = bd.escalate() / RS;

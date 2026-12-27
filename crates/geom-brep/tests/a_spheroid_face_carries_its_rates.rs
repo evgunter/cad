@@ -1,0 +1,428 @@
+//! **A spheroid face's area and flux carry their rates in every parameter of
+//! the planes that cut it**, to 100:1 both ways: a dual's tangent against a
+//! difference quotient of the certified measure, which reads each moved
+//! plane as the section aslant that it is. The planes are parallels,
+//! meridians and sections aslant, and each is turned off its place, turned
+//! about the axis and moved off its distance.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::{FRAC_PI_2, PI};
+use geom::{Curve3, Ellipse, Frame, SpheroidRadii, Surface};
+use geom_brep::FaceSense;
+use geom_brep::props::quad::RoundWindow;
+use geom_brep::props::{
+    EdgeRule, FaceContribution, LoopEdge, PropsError, curved_face_loops, spheroid_face_rounds,
+    state_vertex_points,
+};
+use geom_core::interval::Interval;
+use geom_core::scalar_map::Reads as _;
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Dual64, DualInterval, Point3, Real, Size, Tol, Vec3};
+
+fn band() -> Band {
+    Band::linear_at(Tol::witness(), 1e-9).expect("the default ε's linear band")
+}
+
+/// A plane `x·n = d` over the unit sphere, its normal `n` at `lean` off the
+/// polar axis and at the azimuth `about`. The face is where every plane's
+/// `x·n` is at least its `d`.
+#[derive(Clone, Copy)]
+struct Plane<T> {
+    lean: T,
+    about: T,
+    d: T,
+    /// The section is a parallel, whose carrier is a circle.
+    round: bool,
+}
+
+/// A spheroid of radii `(a, a·ratio)` about `(5, 0, −7)`, and the planes.
+#[derive(Clone)]
+struct Face<T> {
+    a: T,
+    ratio: T,
+    /// The ratio's value, by which each section's longer axis is known.
+    value: f64,
+    planes: Vec<Plane<T>>,
+}
+
+impl Face<f64> {
+    /// How many numbers it is of.
+    fn numbers(&self) -> usize {
+        2 + 3 * self.planes.len()
+    }
+
+    /// It at `T`, each number by `by`, which is told its place.
+    fn lifted<T: Real>(&self, by: impl Fn(usize, f64) -> T) -> Face<T> {
+        let plane = |(i, p): (usize, &Plane<f64>)| Plane {
+            lean: by(2 + 3 * i, p.lean),
+            about: by(3 + 3 * i, p.about),
+            d: by(4 + 3 * i, p.d),
+            round: p.round,
+        };
+        Face {
+            a: by(0, self.a),
+            ratio: by(1, self.ratio),
+            value: self.value,
+            planes: self.planes.iter().enumerate().map(plane).collect(),
+        }
+    }
+}
+
+impl<T: EdgeRule> Face<T> {
+    fn centre() -> Point3<T> {
+        Point3::new(T::from_f64(5.0), T::zero(), T::from_f64(-7.0))
+    }
+
+    fn surface(&self) -> Surface<T> {
+        let (zero, one) = (T::zero(), T::one());
+        let (z, x) = (Vec3::new(zero, zero, one), Vec3::new(one, zero, zero));
+        Surface::Spheroid {
+            frame: Frame::new(Self::centre(), z, x),
+            radii: SpheroidRadii::fixture(self.a, self.a * self.ratio, Tol::witness()),
+        }
+    }
+
+    /// A vector of the unit sphere's, stretched.
+    fn stretched(&self, v: Vec3<T>) -> Vec3<T> {
+        Vec3::new(v.x, v.y, v.z * self.ratio) * self.a
+    }
+
+    /// A plane's normal and the two axes of its circle, the first level.
+    fn axes(p: &Plane<T>) -> [Vec3<T>; 3] {
+        let ((sin, cos), (su, cu)) = (p.lean.sin_cos(), p.about.sin_cos());
+        let n = Vec3::new(sin * cu, sin * su, cos);
+        let level = Vec3::new(-su, cu, T::zero());
+        [n, level, n.cross(level)]
+    }
+
+    /// Where the circle of `p` leaves the side of `q`.
+    fn corner(p: &Plane<T>, q: &Plane<T>) -> Vec3<T> {
+        let ([m, ..], [n, ..]) = (Self::axes(p), Self::axes(q));
+        let (one, dot) = (T::one(), m.dot(n));
+        let less = one - dot.powi(2);
+        let foot = m * ((p.d - q.d * dot) / less) + n * ((q.d - p.d * dot) / less);
+        foot + m.cross(n) * ((one - foot.norm_squared()) / less).sqrt()
+    }
+
+    /// The face's loop, counterclockwise about each plane's normal. One of
+    /// `outer`'s moved planes is an ellipse however little it leans.
+    fn edges(&self, moved: bool) -> Vec<LoopEdge<T>> {
+        let n = self.planes.len();
+        let edge = |i: usize| {
+            let p = &self.planes[i];
+            let [normal, level, up] = Self::axes(p);
+            let r = (T::one() - p.d.powi(2)).sqrt();
+            let turn = |v: Vec3<T>| v.dot(up).atan2(v.dot(level));
+            let ends = if n == 1 {
+                (T::zero(), T::tau())
+            } else {
+                let from = turn(Self::corner(&self.planes[(i + n - 1) % n], p));
+                let to = turn(Self::corner(p, &self.planes[(i + 1) % n]));
+                let short = to.middle().unwrap() < from.middle().unwrap();
+                (from, if short { to + T::tau() } else { to })
+            };
+            let centre = Self::centre() + self.stretched(normal * p.d);
+            let [u, v] = [level, up].map(|axis| self.stretched(axis * r));
+            let [long, high] = [u, v].map(|v| Size::fixture(v.norm()));
+            let (carrier, from) = if p.round && !moved || self.value == 1.0 {
+                (Curve3::circle(centre, u.cross(v), long, u), T::zero())
+            } else if v.norm().middle().unwrap() < u.norm().middle().unwrap() {
+                let frame = Frame::new(centre, u.cross(v), u);
+                (Curve3::Ellipse(Ellipse::new(frame, long, high)), T::zero())
+            } else {
+                let frame = Frame::new(centre, u.cross(v), v);
+                let quarter = T::pi() * T::from_f64(0.5);
+                (Curve3::Ellipse(Ellipse::new(frame, high, long)), quarter)
+            };
+            let tag = |i: usize| u32::try_from(i % n).unwrap();
+            LoopEdge::hand_built(
+                carrier,
+                ends.0 - from,
+                ends.1 - from,
+                true,
+                tag(i),
+                tag(i + 1),
+            )
+        };
+        let edges: Vec<_> = (0..n).map(edge).collect();
+        let points = edges.iter().map(LoopEdge::traversal_start).collect();
+        state_vertex_points(edges, points).expect("a vertex per edge")
+    }
+
+    fn read(&self) -> Result<FaceContribution<T>, PropsError> {
+        curved_face_loops(
+            &self.surface(),
+            &[&self.edges(false)],
+            FaceSense::ALONG,
+            band(),
+        )
+    }
+}
+
+/// The certified area and flux, at their middles.
+fn certified(face: &Face<f64>, moved: bool) -> [f64; 2] {
+    let edges = face.edges(moved);
+    let edges: Vec<_> = edges.iter().map(LoopEdge::read_brackets).collect();
+    let run = spheroid_face_rounds::<f64>(
+        &face.surface().read_brackets(),
+        &[&edges],
+        &[],
+        FaceSense::ALONG,
+        Point3::origin(),
+        band(),
+        RoundWindow::at(0),
+        &mut |_, _| Ok(true),
+    )
+    .unwrap_or_else(|e| panic!("the certified measure: {e}"));
+    [run.bounds.area, run.bounds.flux].map(|x: Interval| 0.5 * (x.lo() + x.hi()))
+}
+
+fn plane(lean: f64, about: f64, d: f64) -> Plane<f64> {
+    Plane {
+        lean,
+        about,
+        d,
+        round: lean == 0.0 || lean == PI,
+    }
+}
+
+/// The half space east of the meridian plane at the azimuth `u`, and west.
+fn east(u: f64) -> Plane<f64> {
+    plane(FRAC_PI_2, u + FRAC_PI_2, 0.0)
+}
+fn west(u: f64) -> Plane<f64> {
+    plane(FRAC_PI_2, u - FRAC_PI_2, 0.0)
+}
+fn above(s: f64) -> Plane<f64> {
+    plane(0.0, 0.4, s)
+}
+fn below(s: f64) -> Plane<f64> {
+    plane(PI, 0.4, -s)
+}
+
+/// Each face, by its planes in the loop's order.
+fn faces() -> Vec<(&'static str, Vec<Plane<f64>>)> {
+    vec![
+        (
+            "a rectangle",
+            vec![above(-0.3), west(1.1), below(0.6), east(0.0)],
+        ),
+        (
+            "a rectangle by the pole",
+            vec![above(0.95), west(1.1), below(0.9999), east(0.0)],
+        ),
+        ("a sector", vec![above(0.2), west(2.0), east(0.3)]),
+        (
+            "a triangle to a section aslant",
+            vec![plane(0.7, 0.9, 0.3), west(1.5), east(0.1)],
+        ),
+        ("a cap", vec![plane(0.7, 0.3, 0.3)]),
+        ("a cap round a pole", vec![above(0.4)]),
+        (
+            "a lens over the pole",
+            vec![plane(0.4, 1.0, 0.6), east(-0.6)],
+        ),
+        (
+            "a triangle of sections aslant",
+            vec![
+                plane(0.5, 0.0, 0.2),
+                plane(1.3, 2.2, 0.1),
+                plane(1.4, -2.0, 0.15),
+            ],
+        ),
+    ]
+}
+
+/// The eighth-order central difference's weights.
+const WEIGHTS: [f64; 4] = [4.0 / 5.0, -1.0 / 5.0, 4.0 / 105.0, -1.0 / 280.0];
+
+/// **A dual's rates are the certified measure's**, for every number of every
+/// face: a rate `Dual64` reads against the difference quotient, and
+/// `DualInterval`'s holds `Dual64`'s to that one's rounding.
+///
+/// Mutants: the closed form's own rate kept, for a rectangle or for any
+/// face; a node of the rule held at its place; the rule's edges read about
+/// the iso circle; an edge's height taken for nothing.
+fn rates(value: f64) {
+    let mut worst = [0.0_f64; 2];
+    for (name, planes) in faces() {
+        let face = Face {
+            a: 1.3,
+            ratio: value,
+            value,
+            planes,
+        };
+        let size = 1.3 * 1.3 * value.max(1.0);
+        let sizes = [size, size * (10.0 + 1.3 * value.max(1.0))];
+        for i in 0..face.numbers() {
+            // A round spheroid's carriers are circles at one ratio alone.
+            if value == 1.0 && i == 1 {
+                continue;
+            }
+            let name = format!("{name} at {value}, number {i}");
+            let dual = face.lifted(|j, x| {
+                if i == j {
+                    Dual64::variable(x)
+                } else {
+                    Dual64::constant(x)
+                }
+            });
+            let got = dual.read().unwrap_or_else(|e| panic!("{name}: {e}"));
+            let got = [got.area, got.flux];
+            let step = 2e-3 * value.min(1.0 / value) * if i == 1 { value } else { 1.0 };
+            let at = |m: f64| {
+                let face = face.lifted(|j, x| if i == j { x + m * step } else { x });
+                certified(&face, i >= 2)
+            };
+            let mut want = [0.0; 2];
+            for (m, by) in (1..).map(f64::from).zip(WEIGHTS) {
+                let (up, down) = (at(m), at(-m));
+                for (want, (up, down)) in want.iter_mut().zip(up.into_iter().zip(down)) {
+                    *want += by * (up - down) / step;
+                }
+            }
+            // The rate in the ratio is of an oblate one's own size.
+            let per = if i == 1 { value.min(1.0) } else { 1.0 };
+            let boxed = face.lifted(|j, x| {
+                let x = Interval::from_f64(x);
+                if i == j {
+                    DualInterval::variable(x)
+                } else {
+                    DualInterval::constant(x)
+                }
+            });
+            let boxed = boxed.read().unwrap_or_else(|e| panic!("{name}: {e}"));
+            for (k, boxed) in [boxed.area, boxed.flux].into_iter().enumerate() {
+                let (value, rate) = (got[k].value, got[k].deriv);
+                let base = certified(&face, false)[k];
+                let off = (rate - want[k]).abs() / sizes[k] * per;
+                let bounds = boxed.deriv;
+                let miss = (bounds.lo() - rate).max(rate - bounds.hi()) / sizes[k] * per;
+                let wide = (bounds.hi() - bounds.lo()) / sizes[k] * per;
+                worst[k] = worst[k].max(off);
+                let near = (value - base).abs() / sizes[k];
+                if !(near <= 1e-12 && off <= 1e-8 && miss <= 1e-13 && wide <= 1e-8) {
+                    println!("BAD {name}, {k}: value {near:.1e}, rate {rate:e} against {:e}: {off:.1e}, miss {miss:.1e}, wide {wide:.1e}", want[k]);
+                }
+            }
+        }
+    }
+    println!("{value}: {worst:?}");
+}
+
+#[test]
+fn a_dual_carries_every_rate_of_a_round_face() {
+    rates(1.0);
+}
+
+#[test]
+fn a_dual_carries_every_rate_of_an_oblate_face() {
+    rates(0.1);
+}
+
+#[test]
+fn a_dual_carries_every_rate_of_a_prolate_face() {
+    rates(10.0);
+}
+
+#[test]
+fn a_dual_carries_every_rate_of_a_flat_face() {
+    rates(0.01);
+}
+
+#[test]
+fn a_dual_carries_every_rate_of_a_slender_face() {
+    rates(100.0);
+}
+
+/// **A meridian that turns off the axis moves the area by its tilt's rate
+/// times `∫G dt`**: a sector's, where `∫G` has a closed form, `sin·cos·G +
+/// V(cos) − M·cos` with `V(x) = ∫₀ˣ √(1 + (κ² − 1)x²)`. A reference that
+/// takes no difference.
+///
+/// Mutant: the closed form's own rate kept.
+#[test]
+fn a_meridians_tilt_has_its_own_rate() {
+    for value in [0.01, 0.1, 10.0, 100.0_f64] {
+        let face = Face {
+            a: 1.0,
+            ratio: value,
+            value,
+            planes: vec![above(0.2), west(2.0), east(0.3)],
+        };
+        let tilted = |ratio: f64| {
+            let face = Face {
+                ratio,
+                value: ratio,
+                ..face.clone()
+            };
+            let dual = face.lifted(|j, x| {
+                if j == 2 + 3 {
+                    Dual64::variable(x)
+                } else {
+                    Dual64::constant(x)
+                }
+            });
+            dual.read().unwrap().area.deriv
+        };
+        // `∫₀ˣ √(p + q·x²)`, and the element's mean over the sphere.
+        let integral = |p: f64, q: f64, x: f64| {
+            let e = q.abs().sqrt();
+            let turn = if q > 0.0 {
+                (e * x / p.sqrt()).asinh()
+            } else {
+                (e * x / p.sqrt()).asin()
+            };
+            0.5 * (x * (p + q * x * x).sqrt() + p * turn / e)
+        };
+        let sq = value * value;
+        let element = |s: f64| integral(sq, 1.0 - sq, s);
+        let whole = element(1.0);
+        // From the parallel up to the pole, along the angle from the equator.
+        let over = |v: f64| {
+            let (s, x) = v.sin_cos();
+            let at_pole = (x.abs() < 1e-12).then_some(0.0);
+            let form = at_pole.unwrap_or_else(|| s * (element(s) - whole * s) / x);
+            form + integral(1.0, sq - 1.0, x) - whole * x
+        };
+        let sum = over(FRAC_PI_2) - over(0.2_f64.asin());
+        // The plane leans, so the edge's tilt is `n·k`'s rate, `−1`; the
+        // sphere's own rate, and where the corner moves, `M` times the
+        // sphere's sector's: read at a round one.
+        let sphere = tilted(1.0);
+        let got = tilted(value);
+        let corner = {
+            // The parallel's end moves by the azimuth that the leaning plane
+            // meets it at, `tan v` of its lean.
+            let v = 0.2_f64.asin();
+            let turned = -v.tan();
+            turned * (element(0.2) - whole * 0.2)
+        };
+        let want = whole * sphere + sum - corner;
+        assert!(
+            (got - want).abs() <= 1e-12 * value.max(1.0),
+            "{value}: {got} against {want}"
+        );
+    }
+}
+
+/// **The values are the closed form's, bit for bit, whatever the tangent**.
+///
+/// Mutant: the rule's own value kept beside its rate.
+#[test]
+fn a_duals_value_is_the_closed_forms() {
+    for value in [0.1, 1.0, 10.0] {
+        for (name, planes) in faces().into_iter().take(3) {
+            let face = Face {
+                a: 1.3,
+                ratio: value,
+                value,
+                planes,
+            };
+            let plain = face.read().unwrap();
+            let dual = face.lifted(|_, x| Dual64::variable(x)).read().unwrap();
+            assert_eq!(plain.area.to_bits(), dual.area.value.to_bits(), "{name}");
+            assert_eq!(plain.flux.to_bits(), dual.flux.value.to_bits(), "{name}");
+        }
+    }
+}

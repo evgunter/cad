@@ -37,6 +37,7 @@ pub(super) struct Image<T: Real> {
 
 /// **The sphere's circle read for an edge**, over the sphere's radius: at
 /// `height` along its axis from the centre, with `radius² + height² = 1`.
+#[derive(Clone, Copy)]
 pub(super) struct Round<T: Real> {
     /// Its axes, about the sphere's centre.
     pub(super) frame: Frame<T>,
@@ -49,6 +50,8 @@ pub(super) struct Round<T: Real> {
 /// **An edge as the sphere reads it** and what that leaves out.
 pub(super) struct Carried<T: Real> {
     pub(super) edge: LoopEdge<T>,
+    /// The circle that it is read as, `edge`'s carrier over `a`.
+    pub(super) round: Round<T>,
     /// The strip between it and the edge's own image, over `a²`, at most.
     pub(super) strip: T,
 }
@@ -87,10 +90,17 @@ impl<T: Real> Round<T> {
         }
     }
 
-    /// **The great circle that a meridian's `image` is read as.** Its radius
-    /// is the sphere's with no rounding. Where the band leaves its plane a
-    /// height off the centre, it is on the sphere to that height's square.
-    pub(super) fn great(image: &Image<T>, frame: Frame<T>) -> Self {
+    /// **The great circle that a meridian's `image` is read as**, about
+    /// `centre`. Its radius is the sphere's with no rounding. Where the band
+    /// leaves its plane a height off the centre, it is on the sphere to that
+    /// height's square. Its axis is the image's own: the edge's leans off the
+    /// spheroid's by the ratio times as much.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the image's axes, as [`Self::of`]'s: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
+    pub(super) fn great(image: &Image<T>, centre: Point3<T>) -> Self {
+        let frame = Frame::new(centre, image.axis(), image.p);
         let height = image.c.dot(frame.axis());
         let great = Self::great_about(frame);
         Self {
@@ -214,6 +224,7 @@ impl<T: Decide> Stretch<T> {
         let share = (self.ratio() - T::one()).abs() / self.ratio().max(T::one());
         Ok(Carried {
             edge: self.placed(e, round)?,
+            round: *round,
             strip: self.strip(round.stray + share * turned, round.radius, e.t1 - e.t0),
         })
     }
@@ -308,8 +319,7 @@ mod tests {
                 };
                 let mut reads = vec![Round::of(&image, Point3::origin(), radius)];
                 if height == 0.0 {
-                    let frame = Frame::new(Point3::origin(), image.n, v(1.0, 0.0, 0.0));
-                    reads.push(Round::great(&image, frame));
+                    reads.push(Round::great(&image, Point3::origin()));
                 }
                 for (k, round) in reads.iter().enumerate() {
                     let [n, x, y] = [round.frame.axis(), round.frame.u_ref(), round.frame.v_ref()];
