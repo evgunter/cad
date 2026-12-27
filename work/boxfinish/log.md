@@ -7996,3 +7996,15 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11855 (the pole) has a MAJOR.** A box about a turn wide says that a circle's arc is off a point where a member lies on it, with nothing open. A class: a reading over a closed carrier takes "past the stop" for "off the arc", and that holds only where the foot is shown below the start plus one period. The cure belongs at the door, `Span::end_gap`, if nothing moves at f64.
 - **PR 11851: a reading asked after another one turns the order of what is left open**, and the drive acts on the first. Its sweep run found one row of ours by it; `k_stats::read_behind` is the tool.
 - **The ladder's folds (the arcsine unit) turn 21 refusals of main into no answer**: with the reading settled, a walk between two ends goes on halving a box until memory or time is gone. The walk's cure is stacked on it.
+
+## 2026-12-27 11:55Z — three reviews answered; PR 11867 on its way in
+
+- **PR 11867** (a strayed polished pair): the delta review found no major fault, the fixes are read, its row is written, and its gate runs. The P1 row `an-endless-splines-seam-that-is-a-corner-is-no-legs-end` is the lane's next unit: main answers there too, with a meeting that is not on the curve.
+- **PR 11849** (`Link::lowest_on`): the review's one major fault needs a vertex's link, and no gap asks one: a panic there leaves all of editor-core's fast tests green. So it stands in a row (`a-links-least-is-asked-of-an-edge-alone`), which may take most of the function away, and PR 11868 waits for it. **The review also found that `Link::wedge` drops a plane over a boxed body** (`a-boxed-wedge-drops-its-plane-where-a-point-may-stand-over-it`, P0, next).
+- **PR 11845** (a wall image's feet) does not land as reviewed: a box and its members certified with equal records and images a lap apart, 72 pairs. Which line of a closed channel an image lies on goes on the record.
+- **PR 11747** (the fate cut): the second review calls it mergeable. Over 307,560 operations 2,465 build that main refuses, 6 are refused that main built by the order of the solids alone, and none is otherwise. A last pass, then the merge.
+- **PR 11877** (true arcs): the hosted fast sets of topo, sweep and editor-core pass at three ε, 14,464 each. Both reviews run.
+- **PR 11851** (extruded press fit): topo's slow set, 8,220 of 8,231, the rest main's.
+- **A class, from the glue door's lane:** a window decided off a face for the whole box leaves NOTHING of its walk on the record. With the open readings gone and the verdicts kept, 50 of 600 boxes part from a member, since a last piece decides at one member and is in band at another.
+- **A class, from the open question's lane:** a reader that ends `Unread` where its answer is a decided no is recorded as a question without an answer (`lies_in_plane`). It is harmless until such questions stop a leaf.
+- **On main since:** PR 11785 (ONEROUND) stores a cone as `geom::Cone`, held at its apex or at a circle. PRs 11851 and 11871 meet it.
