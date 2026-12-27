@@ -242,7 +242,7 @@ fn chart_map(s: &Surface<f64>, (u, v): (f64, f64)) -> (f64, f64) {
     match s {
         Surface::Plane { .. } => (u, -v),
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
@@ -265,7 +265,7 @@ fn chart_gap(s: &Surface<f64>, p: (f64, f64), q: (f64, f64)) -> f64 {
         match s {
             Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => du.hypot(dv),
             Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }

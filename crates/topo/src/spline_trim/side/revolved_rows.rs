@@ -33,10 +33,10 @@ impl On {
         let radius = geom::Radius::fixture(1.0, Tol::witness());
         match self {
             Self::Cylinder => Surface::Cylinder { frame, radius },
-            Self::Cone => Surface::Cone {
+            Self::Cone => Surface::Cone(geom::Cone::at_apex(
                 frame,
-                slope: geom::ConeSlope::fixture_half_angle(SLOPE.atan()),
-            },
+                geom::ConeSlope::fixture_half_angle(SLOPE.atan()),
+            )),
             Self::Sphere => Surface::Sphere { frame, radius },
         }
     }
