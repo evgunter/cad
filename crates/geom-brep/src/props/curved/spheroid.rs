@@ -735,18 +735,16 @@ impl<T: Decide> IsoFace<T> {
         let mut read = self.on.measured(&region, loops, rectangle, band, || {
             self.area_by(&self.on, &region, &b, rectangle, sense)
         })?;
-        let second = core::cell::OnceCell::new();
-        let second = || {
-            *second.get_or_init(|| {
-                let on = &self.by_planes;
-                let region = on.region(sense, band).ok()?;
-                let flux = on.flux(&region, loops).ok()?;
-                Some([flux, self.area_by(on, &region, &b, rectangle, sense)])
-            })
-        };
+        // Read at every scalar, as `poles` is below: it mints names.
+        let on = &self.by_planes;
+        let second = on.region(sense, band).ok().and_then(|region| {
+            let flux = on.flux(&region, loops).ok()?;
+            Some([flux, self.area_by(on, &region, &b, rectangle, sense)])
+        });
         let (flux, area) = (read.flux, read.area);
-        read.flux = T::meet_readings(flux, || second().map_or(flux, |[flux, _]| flux));
-        let area = T::meet_readings(area, || second().map_or(area, |[_, area]| area));
+        let second = second.unwrap_or([flux, area]);
+        read.flux = T::meet_readings(flux, || second[0]);
+        let area = T::meet_readings(area, || second[1]);
         read.area = T::with_the_rate_of(area, || self.on.by_the_rule(&region, sense));
         Ok(read)
     }
