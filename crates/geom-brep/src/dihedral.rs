@@ -1476,7 +1476,8 @@ fn seam_face_reading<'a, T: Decide>(
     // A smooth class is one over the farther face's reach, so what turn at the
     // chart's own seam is none is read there too: else the two ends of the
     // chart, one point, could answer apart. An analytic face's arm may cap
-    // the class shorter, and the turn is then read the stricter.
+    // the class shorter, and the turn is then read the stricter. A Zero passes
+    // there and a definite turn is a crease, refused.
     let turn_over = || {
         let far = reach.above(band).unwrap_or_else(|| reach.below());
         net_reach.max(far)

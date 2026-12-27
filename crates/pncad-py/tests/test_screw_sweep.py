@@ -109,6 +109,31 @@ class TestScrewSweep(unittest.TestCase):
         self.assertHolds(doc, body, 0.5 * math.tau * 5)
         self.assertHolds(load(doc.save()), body, 0.5 * math.tau * 5)
 
+    def test_a_rod_written_by_its_length_keeps_it(self):
+        doc = Doc()
+        thread = doc.insert(Node.path(m6()))
+        around = ScrewStance.around(UPRIGHT)
+        rod = doc.insert(Node.sweep(thread, SweepMotion.screw(around, 1 * mm, length=1.5 * mm)))
+        self.assertHolds(doc, rod, 1.5 * m6_climb())
+        self.assertIsNone(doc.slot(rod, "turns"))
+        doc.apply(DocEdit.set_param(rod, "length", 1.25 * mm))
+        self.assertHolds(load(doc.save()), rod, 1.25 * m6_climb())
+        # A steeper spring of the same length makes fewer turns.
+        doc = Doc()
+        wire = rectangle(doc, (4.5, 5.5), (-0.5, 0.5))
+        body = doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(UPRIGHT), -2 * mm, length=3 * mm)))
+        self.assertHolds(doc, body, 1.5 * math.tau * 5)
+        doc.apply(DocEdit.set_param(body, "climb", 4 * mm))
+        self.assertHolds(doc, body, 0.75 * math.tau * 5)
+        for length in (0 * mm, -3 * mm):
+            doc.apply(DocEdit.set_param(body, "length", length))
+            self.assertEqual(self.refusal(doc, body).inner_kind, "no_length")
+
+    def test_a_screw_goes_so_many_turns_or_so_far(self):
+        for far in ({}, {"turns": 2, "length": 3 * mm}):
+            with self.assertRaisesRegex(TypeError, "one of turns and length"):
+                SweepMotion.screw(ScrewStance.beside(UPRIGHT), 2 * mm, **far)
+
     def test_each_refusal_is_told_apart(self):
         for slot, value, kind in (
             ("climb", 0 * mm, "no_climb"),

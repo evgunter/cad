@@ -7,7 +7,7 @@
 //! edge's interior is its chord), a curved one's through the one
 //! bound-side reading ([`crate::bound_side::read_plane_side`], with its
 //! descent), its error vocabulary, and the carriers it cuts (plane,
-//! cylinder, cone, spline).
+//! cylinder of either section, cone, spline).
 //!
 //! What a corner passes between its two edges is read off the two
 //! ([`super::passed`]), and a side that neither is on is an entry of the
@@ -131,6 +131,7 @@ pub(super) fn split_star<T: Decide>(
         let kind = match s.carrier {
             SectorCarrier::Plane
             | SectorCarrier::Cylinder
+            | SectorCarrier::EllipticCylinder
             | SectorCarrier::Cone
             | SectorCarrier::Spline(geom::SurfaceKind::Nurbs) => continue,
             SectorCarrier::Sphere => geom::SurfaceKind::Sphere,

@@ -75,8 +75,10 @@ seed), all under three questions of `topo`: `RuledRegionRead::Read` 433,
 let go of a U or an A.
 **None that was traced is wrong.** Four of the region tests were: each A there is a leg's
 crossing reading that refused over windows (`PathMet::held`, `topo/src/region.rs`), and the
-path passed it because every window is decided off the leg. The 8 of `OffFace` were not
-traced.
+path passed it because every window is decided off the leg. The 8 of `OffFace` certify
+nothing: they are at `f64`, in two rods' unions that all refuse, and each answers "not
+certified off the face", on which the span's reading refuses or a plane places the touch
+itself.
 
 **3. A run passed over** (seen). `OpenRuns::passed`, and every `splice_superseded`, takes E
 off the record and leaves U and A. So a run that its reader argued the answer does not rest

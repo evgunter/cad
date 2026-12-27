@@ -222,8 +222,8 @@ pub use names::{
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
     LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PortKind, RecipeNodeId,
-    ScrewStance, SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId,
-    StationMove, StepArg, StepId, StrutId, StrutIdFault, SweepMotion, TubeWindow, straight,
+    ScrewExtent, ScrewStance, SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension,
+    SlotId, StationMove, StepArg, StepId, StrutId, StrutIdFault, SweepMotion, TubeWindow, straight,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SeatRead, SlotKind, Spell, key_covers};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
