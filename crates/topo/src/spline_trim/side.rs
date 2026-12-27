@@ -52,6 +52,13 @@
 //! of the carrier at the same parameter, so it is one of the loops that
 //! the carrier may be moved to, and the winding is counted on it.
 //!
+//! *Not yet* for an iso image, which the chain draws between the meets of
+//! its line with its neighbours' ([`super::image_pieces`]). A meet may
+//! stand up to 4ε from the end that the image itself has, and nothing
+//! measures what is between, so a face of a few ε either way may be read
+//! wrong
+//! (`work/scalar/an-iso-images-meets-are-not-held-clear-of-the-point.md`).
+//!
 //! # How it is read
 //!
 //! - **The winding** is counted in the chart, on the chains: the signed
