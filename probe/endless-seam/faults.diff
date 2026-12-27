@@ -1,0 +1,107 @@
+diff --git a/crates/geom-brep/src/curve_pair/polish.rs b/crates/geom-brep/src/curve_pair/polish.rs
+index 3062bec6c9..7c1bcdfeef 100644
+--- a/crates/geom-brep/src/curve_pair/polish.rs
++++ b/crates/geom-brep/src/curve_pair/polish.rs
+@@ -386,7 +386,7 @@ impl<T: Decide> Along<T> {
+     /// The divisor of [`Self::beside`], times `2μ`.
+     fn left(&self, gap: T, turns: Turns<T>, span: T) -> T {
+         let (two, curvature) = (T::from_f64(2.0), turns.curvature);
+-        let jump = two.sqrt() * turns.jump * self.g;
++        let jump = if rv_fault(6) { T::zero() } else { two.sqrt() * turns.jump * self.g };
+         self.g.powi(2) - curvature * span * self.g - jump - two * gap * curvature
+     }
+ 
+@@ -468,7 +468,7 @@ pub(super) fn bound<N: geom_core::Names, T: Decide>(
+     (e, span): (T, T),
+ ) -> Option<WindowBound<T>> {
+     let (curvature, two) = (turns.curvature, T::from_f64(2.0));
+-    let sine = along.g - curvature * span - two * turns.jump;
++    let sine = along.g - curvature * span - if rv_fault(7) { T::zero() } else { two * turns.jump };
+     let basin = sine - curvature * span;
+     let basin = lever.map_or_else(|| Margin::of(basin), |lever| Margin::levered(basin, lever));
+     if !matches!(prove(row, basin), Ok(Sign::Positive)) {
+@@ -482,7 +482,7 @@ pub(super) fn bound<N: geom_core::Names, T: Decide>(
+     // `m₋ = (sin − √disc)/K`, written without the division by `K` so
+     // that a pair of lines (`K = 0`) reads `excess/sin`.
+     let reach = two * excess / (sine + disc.sqrt());
+-    let bend = curvature * reach.powi(2) / two + turns.jump * reach + turns.apart;
++    let bend = curvature * reach.powi(2) / two + if rv_fault(12) { T::zero() } else { turns.jump * reach + turns.apart };
+     Some(WindowBound {
+         floor: along
+             .across
+@@ -683,3 +683,9 @@ mod tests {
+         );
+     }
+ }
++
++/// The review's planted faults, one at a time.
++pub(super) fn rv_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("RV_FAULT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/geom-brep/src/curve_pair/walk.rs b/crates/geom-brep/src/curve_pair/walk.rs
+index 37249b67f6..e60214b1e4 100644
+--- a/crates/geom-brep/src/curve_pair/walk.rs
++++ b/crates/geom-brep/src/curve_pair/walk.rs
+@@ -299,7 +299,7 @@ struct Read<'r, 's, T: Decide> {
+ impl<'r, 's, T: Decide> Read<'r, 's, T> {
+     fn of(span: &'r Span<'s, T>) -> Self {
+         let (t0, t1) = span.params();
+-        let clamped = matches!(span.carrier(), Curve3::Nurbs(_));
++        let clamped = matches!(span.carrier(), Curve3::Nurbs(_)) && !super::polish::rv_fault(1);
+         let seam = (clamped && !span.ended()).then(|| (t0.min(t1), t0.max(t1)));
+         let mut creases = (span.carrier().whole_net())
+             .map_or_else(Vec::new, |net| net.knot_values().crease_values());
+@@ -472,7 +472,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
+         let inside = self.creases.iter().map(|&c| (c, c));
+         let seam = self.seam.map(|(lo, hi)| (hi, lo));
+         let across = |(below, above): (T, T)| {
+-            let reach = reach + self.along(u, below).min(self.along(u, above));
++            let reach = if super::polish::rv_fault(8) { reach } else { reach + self.along(u, below).min(self.along(u, above)) };
+             let side = |k: T, side| {
+                 let (p, d) = self.curve().ders1_from(k, side);
+                 (
+@@ -485,13 +485,13 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
+             let (q, e, other) = side(above, ParamSide::Above);
+             super::polish::Turns {
+                 curvature: one.max(other),
+-                jump: (e - d).norm(),
+-                apart: (q - p).norm(),
++                jump: if super::polish::rv_fault(5) { T::zero() } else { (e - d).norm() },
++                apart: if super::polish::rv_fault(9) { T::zero() } else { (q - p).norm() },
+             }
+         };
+         let bounded = |t: &super::polish::Turns<T>| geom_core::is_finite_length(t.curvature);
+         (seam.into_iter().chain(inside).map(across))
+-            .find(bounded)
++            .filter(|_| !super::polish::rv_fault(2)).find(bounded)
+             .unwrap_or(smooth)
+     }
+ 
+@@ -963,7 +963,7 @@ fn window_span<T: Decide>(
+             let over = |one: T, other: T| r.along(u, one) + r.along(other, m);
+             over(lo, hi).min(over(hi, lo))
+         };
+-        r.seam.map_or(direct, |seam| direct.min(round(seam))) + r.reach(p)
++        r.seam.filter(|_| !super::polish::rv_fault(11)).map_or(direct, |seam| direct.min(round(seam))) + r.reach(p)
+     };
+     run(ra, pa, s).max(run(rb, pb, t))
+ }
+@@ -2574,7 +2574,7 @@ fn walked<T: geom::StoresFoot>(
+                 let mut polished = polish((ma, mb), (held_to(a), held_to(b)));
+                 let on = legs(pa, pb);
+                 if !(on.0.holds(polished[0]) && on.1.holds(polished[1])) {
+-                    let [s, t] = [ra.round(polished[0]), rb.round(polished[1])];
++                    let [s, t] = if super::polish::rv_fault(10) { polished } else { [ra.round(polished[0]), rb.round(polished[1])] };
+                     // On the leg that it ends on: past a seam it ran on the last
+                     // knot span's polynomial.
+                     let past = polish(
+@@ -2589,7 +2589,7 @@ fn walked<T: geom::StoresFoot>(
+                     );
+                     // One that runs over a corner says nothing of its pieces' leg,
+                     // whose nearest place can be that corner.
+-                    polished = if one_stretch {
++                    polished = if (one_stretch && !super::polish::rv_fault(3)) || super::polish::rv_fault(4) {
+                         past
+                     } else {
+                         polish((ma, mb), held(on))
