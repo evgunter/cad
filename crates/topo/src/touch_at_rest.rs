@@ -432,7 +432,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
             // line, a surface of revolution's along a coaxial circle's),
             // before its first exit or row is read across it.
             crate::validate::decide(
-                BooleanSiteRead::TangentRunAxis,
+                crate::BooleanSiteRead::TangentRunAxis,
                 geom_core::Margin::levered(sin, whole),
                 band,
             ),

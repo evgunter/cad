@@ -681,7 +681,7 @@ fn a_spline_cap_on_a_flat_spline_is_no_merge() {
     let found = crate::validate::mergeable_at_rest_errors(&body, b, tol());
     assert_eq!(found, [], "tier 3");
     let operand = crate::boolean::Operand::A;
-    let gate = crate::boolean::reduce::gate_maximal_faces(&body, operand, b, tol());
+    let gate = crate::test_support::maximal_faces_gate(&body, operand, tol());
     assert!(gate.is_ok(), "the gate: {gate:?}");
     let merged = body.merge_coplanar_faces(tol());
     assert!(
@@ -811,7 +811,7 @@ fn a_patch_raised_in_its_faces_hole_parts_nothing() {
         "tier 3, at each outer edge: {found:?}"
     );
     let operand = crate::boolean::Operand::A;
-    let gate = crate::boolean::reduce::gate_maximal_faces(&body, operand, b, tol());
+    let gate = crate::test_support::maximal_faces_gate(&body, operand, tol());
     assert!(
         matches!(&gate, Err(crate::boolean::BooleanError::Merge(r)) if undecided(r.error())),
         "the gate: {gate:?}"
