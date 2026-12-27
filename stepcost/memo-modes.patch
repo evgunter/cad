@@ -1,13 +1,11 @@
 diff --git a/crates/geom-brep/src/memo.rs b/crates/geom-brep/src/memo.rs
-index 59670995ae..260f4c7151 100644
+index 59670995ae..12911845e0 100644
 --- a/crates/geom-brep/src/memo.rs
 +++ b/crates/geom-brep/src/memo.rs
-@@ -37,7 +37,8 @@ pub(crate) const CAPACITY: usize = 4096;
- /// A memo's entries, the room they are held to, and its hit and miss
+@@ -38,6 +38,7 @@ pub(crate) const CAPACITY: usize = 4096;
  /// counts.
  pub(crate) struct Memo<K, V> {
--    map: HashMap<K, V>,
-+    map: HashMap<K, (V, geom_core::steplog::Cost)>,
+     map: HashMap<K, V>,
 +    epoch: u64,
      /// What the entries weigh together, never past `room` but where one
      /// alone is.
@@ -20,7 +18,7 @@ index 59670995ae..260f4c7151 100644
              weight: 0,
              room,
              weigh,
-@@ -130,61 +132,90 @@ impl Words {
+@@ -130,61 +132,92 @@ impl Words {
  
  /// The memo's value at `key`, or `compute`'s, which is then kept, the
  /// memo cleared first where it has no room for it.
@@ -54,15 +52,13 @@ index 59670995ae..260f4c7151 100644
          }
          hit
 -    });
--    if let Some(hit) = hit {
 +    };
-+    if let Some((hit, cost)) = hit {
-+        if steplog::mode().1 {
-+            steplog::pay(&cost);
-+        }
++    let id = steplog::entry(core::ptr::from_ref(shared) as usize, core::any::type_name::<(K, V)>(), &key);
+     if let Some(hit) = hit {
++        steplog::read(id, true);
          return hit;
      }
-+    let from = steplog::counted();
++    let computing = steplog::computing_by(id, &compute);
      let value = compute();
 -    memo.with(|m| {
 -        let mut m = m.borrow_mut();
@@ -74,7 +70,8 @@ index 59670995ae..260f4c7151 100644
 -        m.weight = m.weight.saturating_add(weight);
 -        m.map.insert(key, value.clone());
 -    });
-+    let cost = steplog::since(from);
++    drop(computing);
++    steplog::read(id, false);
 +    let mut m = shared.borrow_mut();
 +    let weight = (m.weigh)(&key, &value);
 +    if m.weight.saturating_add(weight) > m.room {
@@ -82,7 +79,7 @@ index 59670995ae..260f4c7151 100644
 +        m.weight = 0;
 +    }
 +    m.weight = m.weight.saturating_add(weight);
-+    m.map.insert(key, (value.clone(), cost));
++    m.map.insert(key, value.clone());
      value
  }
  
@@ -93,7 +90,9 @@ index 59670995ae..260f4c7151 100644
 +    memo: &'static LocalKey<RefCell<Memo<K, V>>>,
 +) -> &'static RefCell<Memo<K, V>> {
 +    static ALL: std::sync::Mutex<Vec<(usize, usize)>> = std::sync::Mutex::new(Vec::new());
-+    let at = core::ptr::from_ref(memo) as usize;
++    // A thread-local's name is a constant, so its address is each use's own.
++    // Its value's place in the thread's block is the same on every thread.
++    let at = memo.with(|m| core::ptr::from_ref(m) as usize).wrapping_sub(geom_core::steplog::anchor());
 +    let mut all = ALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 +    if let Some(&(_, held)) = all.iter().find(|(k, _)| *k == at) {
 +        return unsafe { &*(held as *const RefCell<Memo<K, V>>) };
@@ -138,77 +137,702 @@ index 59670995ae..260f4c7151 100644
  }
  
  #[cfg(test)]
+diff --git a/crates/geom-brep/src/offset_fit.rs b/crates/geom-brep/src/offset_fit.rs
+index 2f1946ea12..1df8abd768 100644
+--- a/crates/geom-brep/src/offset_fit.rs
++++ b/crates/geom-brep/src/offset_fit.rs
+@@ -1217,6 +1217,7 @@ pub fn fit_offset_at(
+     band: Band,
+     allowance: WorkAllowance,
+ ) -> Result<(NurbsSurface<f64>, FitRecord), OffsetFitError> {
++geom_core::steplog::within_res('U', "offset fit", "", || {
+     #[allow(clippy::neg_cmp_op_on_partial_ord)]
+     if !d.is_finite() || d == 0.0 || !(tolerance > 0.0) || !tolerance.is_finite() {
+         return Err(OffsetFitError::InvalidRequest { d, tolerance });
+@@ -1279,6 +1280,7 @@ pub fn fit_offset_at(
+             need,
+         },
+     ))
++})
+ }
+ 
+ /// The refinement loop `fit_offset_at` runs from the seed schedule
+@@ -1449,6 +1451,7 @@ pub fn certify_offset_at(
+     tolerance: f64,
+     band: Band,
+ ) -> Result<OffsetCertificate, OffsetFitError> {
++geom_core::steplog::within_res('U', "offset fit", "", || {
+     let _door = geom_core::steplog::d("certify_offset_at", "");
+     // The doors are derived too, on the same ladder: the patch being
+     // fittable at all is part of what the certificate states.
+@@ -1483,6 +1486,7 @@ pub fn certify_offset_at(
+         normal_floor: reg.floor,
+         curvature_reach: coll.reach,
+     })
++})
+ }
+ 
+ /// **Where a derivation at `tol` decides**: the run's target and band,
+diff --git a/crates/geom-brep/src/pair_section.rs b/crates/geom-brep/src/pair_section.rs
+index 94fc345891..9092c6375c 100644
+--- a/crates/geom-brep/src/pair_section.rs
++++ b/crates/geom-brep/src/pair_section.rs
+@@ -1715,6 +1715,7 @@ pub fn pair_section<T: Decide>(
+     lane: Option<impl SsiLaneOf<T>>,
+     band: Band,
+ ) -> Result<SectionRead<T>, SectionError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let (ka, kb) = (a.kind(), b.kind());
+     let wrong = |expected| Err(SectionError::WrongLane { expected });
+     let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
+@@ -1809,6 +1810,7 @@ pub fn pair_section<T: Decide>(
+             why: route(ka, kb).note,
+         })),
+     }
++})
+ }
+ 
+ /// Which side of a cone pair the cone stands on, `ka` the first kind.
+@@ -1889,7 +1891,9 @@ pub fn spline_pair_section<T: Decide>(
+     lane: Option<impl SsiLaneOf<T>>,
+     band: Band,
+ ) -> Result<PairSection<T>, SectionError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     spline_pair::classified(a, b, known, lane, band)
++})
+ }
+ 
+ /// **Whether the value builds the section of kinds `a` and `b` by
+@@ -2633,6 +2637,7 @@ impl<T: Decide> PairSection<T> {
+     where
+         T: geom::StoresFoot + Decide<Value: geom::StoresFoot>,
+     {
++    geom_core::steplog::within_res('U', "section", "", || {
+         let marched = || {
+             let lane = lane.ok_or(CarryError::Refused(CarryRefusal::NoLane {
+                 scalar: T::NAME,
+@@ -2640,6 +2645,7 @@ impl<T: Decide> PairSection<T> {
+             lane.march(self, band)
+         };
+         self.listed(marched, band)
++    })
+     }
+ 
+     /// **The section read whole, where its classification lists no
+diff --git a/crates/geom-brep/src/ssi.rs b/crates/geom-brep/src/ssi.rs
+index 7849271490..5bc3521500 100644
+--- a/crates/geom-brep/src/ssi.rs
++++ b/crates/geom-brep/src/ssi.rs
+@@ -3732,6 +3732,7 @@ pub fn cylinder_sphere_ssi(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let wrong = || SsiError::WrongLane {
+         expected: "a cylinder and a sphere in ℝ³ on their implicit pair",
+     };
+@@ -3757,6 +3758,7 @@ pub fn cylinder_sphere_ssi(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// **The ℝ³ march of a decided cylinder × sphere pose**, from the
+@@ -3780,6 +3782,7 @@ pub(crate) fn march_cylinder_sphere(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<Vec<SsiBranch>, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let (a, b) = pose.operands();
+     checked(
+         [("sphere", pose.sphere()), ("cylinder", pose.cylinder())],
+@@ -3820,6 +3823,7 @@ pub(crate) fn march_cylinder_sphere(
+     #[cfg(not(debug_assertions))]
+     let _ = tubes;
+     Ok(branches)
++})
+ }
+ 
+ /// **sphere × torus** — the ℝ³ implicit-pair arm, as
+@@ -3837,6 +3841,7 @@ pub fn sphere_torus_ssi(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let wrong = || SsiError::WrongLane {
+         expected: "a sphere and a torus in ℝ³ on their implicit pair",
+     };
+@@ -3856,6 +3861,7 @@ pub fn sphere_torus_ssi(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// **The ℝ³ march of a decided sphere × torus pose** over `domain`, in
+@@ -3870,6 +3876,7 @@ pub fn march_sphere_torus(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     checked([("sphere", pose.sphere()), ("torus", pose.torus())], domain)?;
+     past_the_gap(
+         TangentPair::SphereTorus,
+@@ -3878,6 +3885,7 @@ pub fn march_sphere_torus(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// **cylinder × torus** — the ℝ³ implicit-pair arm, as
+@@ -3896,6 +3904,7 @@ pub fn cylinder_torus_ssi(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let wrong = || SsiError::WrongLane {
+         expected: "a cylinder and a torus in ℝ³ on their implicit pair",
+     };
+@@ -3915,6 +3924,7 @@ pub fn cylinder_torus_ssi(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// **The ℝ³ march of a decided cylinder × torus pose** over `domain`,
+@@ -3929,6 +3939,7 @@ pub fn march_cylinder_torus(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     checked(
+         [("cylinder", pose.cylinder()), ("torus", pose.torus())],
+         domain,
+@@ -3940,6 +3951,7 @@ pub fn march_cylinder_torus(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// The plane × torus march's lane, as its wrong-lane refusal names it.
+@@ -3964,6 +3976,7 @@ pub fn plane_torus_ssi(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let wrong = || SsiError::WrongLane {
+         expected: PLANE_TORUS_LANE,
+     };
+@@ -3971,6 +3984,7 @@ pub fn plane_torus_ssi(
+         .ok_or_else(wrong)?
+         .map_err(|e| SsiError::of_torus_pose(TorusPair::PlaneTorus, e))?;
+     march_plane_torus(&pose, domain, band)
++})
+ }
+ 
+ /// **The ℝ³ march of a decided plane × torus pose** over `domain`, in
+@@ -3986,6 +4000,7 @@ pub fn march_plane_torus(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     if matches!(pose.stance(), crate::PtStance::Closed) {
+         return Err(SsiError::WrongLane {
+             expected: PLANE_TORUS_LANE,
+@@ -3999,6 +4014,7 @@ pub fn march_plane_torus(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// **torus × torus** — the ℝ³ implicit-pair arm, as
+@@ -4018,6 +4034,7 @@ pub fn torus_torus_ssi(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let wrong = || SsiError::WrongLane {
+         expected: "two tori in ℝ³ on their implicit pair",
+     };
+@@ -4035,6 +4052,7 @@ pub fn torus_torus_ssi(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// **The ℝ³ march of a decided torus × torus pose** over `domain`, in
+@@ -4049,6 +4067,7 @@ pub fn march_torus_torus(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let (a, b) = pose.operands();
+     checked([("first torus", a), ("second torus", b)], domain)?;
+     past_the_gap(
+@@ -4058,6 +4077,7 @@ pub fn march_torus_torus(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// **cone × torus** — the ℝ³ implicit-pair arm, as
+@@ -4078,6 +4098,7 @@ pub fn cone_torus_ssi(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let wrong = || SsiError::WrongLane {
+         expected: "a cone and a torus in ℝ³ on their implicit pair",
+     };
+@@ -4091,6 +4112,7 @@ pub fn cone_torus_ssi(
+         .ok_or_else(wrong)?
+         .map_err(SsiError::of_cone_torus_pose)?;
+     march_decided_cone_torus(&pose, domain, band)
++})
+ }
+ 
+ /// **The ℝ³ march of a decided cone × torus pose** over `domain`, in the
+@@ -4109,8 +4131,10 @@ pub fn march_cone_torus(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     checked([("cone", pose.cone()), ("torus", pose.torus())], domain)?;
+     march_decided_cone_torus(pose, domain, band)
++})
+ }
+ 
+ /// [`march_cone_torus`] past the door's own checks: the pose's
+@@ -4162,6 +4186,7 @@ pub fn cone_ruled_ssi(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     use crate::pair_section::{ConeRead, ConeRuledPose, ConeStance};
+     let wrong = || SsiError::WrongLane {
+         expected: "a cone against a cylinder, a cone or a sphere in ℝ³ on their implicit pair",
+@@ -4199,6 +4224,7 @@ pub fn cone_ruled_ssi(
+         domain,
+         band,
+     )
++})
+ }
+ 
+ /// **The ℝ³ march of a decided cone pair's pose** (a cone against a
+@@ -4238,6 +4264,7 @@ pub(crate) fn march_cone_ruled(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<Vec<SsiBranch>, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let (a, b) = pose.operands();
+     checked([("first operand", a), ("second operand", b)], domain)?;
+     let wrong = SsiError::WrongLane {
+@@ -4315,6 +4342,7 @@ pub(crate) fn march_cone_ruled(
+     #[cfg(not(debug_assertions))]
+     let _ = (tubes, ball, ruled);
+     Ok(branches)
++})
+ }
+ 
+ /// **The point a march ends a crossing tangency's arcs at** (C2's node
+@@ -4382,6 +4410,7 @@ pub(crate) fn march_cylinder_cylinder(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<Vec<SsiBranch>, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     let (a, b) = pose.operands();
+     checked([("cylinder", a), ("cylinder", b)], domain)?;
+     if pose.tangency().is_some() {
+@@ -4425,6 +4454,7 @@ pub(crate) fn march_cylinder_cylinder(
+     #[cfg(not(debug_assertions))]
+     let _ = tubes;
+     Ok(branches)
++})
+ }
+ 
+ /// **The door's own checks**: the operands, by name, shown finite and
+@@ -4722,7 +4752,9 @@ pub fn plane_nurbs_ssi(
+     domain: SsiDomain,
+     band: Band,
+ ) -> Result<SsiOutcome, SsiError> {
++geom_core::steplog::within_res('U', "section", "", || {
+     plane_nurbs_ssi_within(plane, wall, domain, band, SSI_MAX_STEPS)
++})
+ }
+ 
+ /// [`plane_nurbs_ssi`] under a step budget of `max_steps` a branch.
+diff --git a/crates/geom-core/src/spline/compose.rs b/crates/geom-core/src/spline/compose.rs
+index 6eb51672a9..c571f4479d 100644
+--- a/crates/geom-core/src/spline/compose.rs
++++ b/crates/geom-core/src/spline/compose.rs
+@@ -639,7 +639,12 @@ fn bern_weights(da: usize, db: usize) -> HeldWeights {
+     static GRID: std::sync::OnceLock<Vec<std::sync::OnceLock<BernWeights>>> =
+         std::sync::OnceLock::new();
+     let grid = GRID.get_or_init(|| (0..N * N).map(|_| std::sync::OnceLock::new()).collect());
+-    HeldWeights::Kept(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
++    let slot = &grid[da * N + db];
++    crate::steplog::tabled("BernWeights", &(da, db), slot.get().is_some(), || {
++        let w = build_bern_weights(da, db);
++        let _ = slot.set(w);
++    });
++    HeldWeights::Kept(slot.get_or_init(|| build_bern_weights(da, db)))
+ }
+ 
+ /// [`bern_weights`] past the slots, through the bounded store.
+@@ -657,12 +662,16 @@ fn large_weights(da: usize, db: usize) -> Arc<BernWeights> {
+             .lock()
+             .unwrap_or_else(std::sync::PoisonError::into_inner)
+     };
+-    if let Some(held) = lock().1.get(&(da, db)) {
+-        return Arc::clone(held);
++    let held = lock().1.get(&(da, db)).cloned();
++    if let Some(held) = held {
++        crate::steplog::tabled("BernWeights", &(da, db), true, || drop(build_bern_weights(da, db)));
++        return held;
+     }
+     // Built with the store open to other threads; two that build one pair
+     // build one table.
+-    let table = Arc::new(build_bern_weights(da, db));
++    let mut table = None;
++    crate::steplog::tabled("BernWeights", &(da, db), false, || table = Some(build_bern_weights(da, db)));
++    let table = Arc::new(table.unwrap_or_else(|| build_bern_weights(da, db)));
+     let size = (da + 1) * (db + 1);
+     let mut store = lock();
+     if store.0 + size > LARGE_WEIGHTS_MAX {
 diff --git a/crates/geom-core/src/steplog.rs b/crates/geom-core/src/steplog.rs
-index 196e19696f..bd57a46c06 100644
+index 196e19696f..010d107584 100644
 --- a/crates/geom-core/src/steplog.rs
 +++ b/crates/geom-core/src/steplog.rs
-@@ -91,6 +91,65 @@ fn tsc() -> u64 {
+@@ -43,6 +43,11 @@ thread_local! {
+     static T: RefCell<Tracer> = RefCell::new(Tracer::new());
+ }
+ 
++/// A place in this thread's block, to measure others' from.
++pub fn anchor() -> usize {
++    LEAF.with(|l| l.as_ptr() as usize)
++}
++
+ /// Adds `n` to a leaf counter.
+ #[inline]
+ pub fn leaf(k: usize, n: usize) {
+@@ -91,6 +96,275 @@ fn tsc() -> u64 {
      unsafe { core::arch::x86_64::_rdtsc() }
  }
  
-+/// **What a memo's hit is taken for**, by `STEP_MEMO`: `cold` has every
-+/// memo read as empty by each question that no other holds; `charge` has a
-+/// hit counted as what the entry's computation counted.
-+pub fn mode() -> (bool, bool) {
++
++/// **Cold runs**, by `STEP_MEMO`: `cold` has every memo read as empty by each
++/// question that no other holds, `coldop` by each operation that no other holds.
++fn mode() -> (bool, bool) {
 +    static M: OnceLock<(bool, bool)> = OnceLock::new();
 +    *M.get_or_init(|| {
 +        let s = std::env::var("STEP_MEMO").unwrap_or_default();
-+        (s.contains("cold"), s.contains("charge"))
++        (s == "cold", s == "coldop")
 +    })
 +}
 +static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-+/// The question under no other that is asked now, by number; 0 where memos
-+/// are not read as empty.
++/// The scope that memos are read as empty by, by number; 0 where none is.
 +pub fn epoch() -> u64 {
-+    if mode().0 { EPOCH.load(Ordering::Relaxed) } else { 0 }
++    if mode().0 || mode().1 { EPOCH.load(Ordering::Relaxed) } else { 0 }
 +}
-+/// What a computation counted: margins, spline calls, coefficients,
-+/// symbolic operations, and the interval operations by kind.
-+pub type Cost = [u64; 8];
-+const PAID: [usize; 4] = [DECIDE, SPLINE, COEFF, SYM];
-+/// The counts so far.
++
++/// The weight counted so far on this thread: interval operations, and two a margin.
 +#[inline]
-+pub fn counted() -> Cost {
-+    let mut c = [0; 8];
-+    LEAF.with(|l| {
-+        for (c, k) in c.iter_mut().zip(PAID) {
-+            *c = l[k].get();
-+        }
-+    });
++fn raw() -> u64 {
++    let d = LEAF.with(|l| l[DECIDE].get());
 +    #[cfg(step_ops)]
-+    interval_transcendentals::steps::OPS.with(|ops| {
-+        for (c, k) in c[4..].iter_mut().zip(ops) {
-+            *c = k.get();
-+        }
-+    });
-+    c
++    let i = interval_transcendentals::steps::OPS.with(|ops| ops.iter().map(Cell::get).fold(0u64, u64::wrapping_add));
++    #[cfg(not(step_ops))]
++    let i = 0u64;
++    i.wrapping_add(2 * d)
 +}
-+/// What was counted since `from`.
-+#[inline]
-+pub fn since(from: Cost) -> Cost {
-+    let now = counted();
-+    std::array::from_fn(|i| now[i].wrapping_sub(from[i]))
++
++/// One entry of a store: what its computation counted itself, the entries that
++/// it read and how often, and its whole count by the two rules that keep one
++/// number.
++#[derive(Clone, Default)]
++struct Ent {
++    what: &'static str,
++    own: u64,
++    kids: Vec<(u32, u32)>,
++    /// Each entry it reads charged once in it, at that entry's own whole count.
++    once: u64,
++    /// Each read charged.
++    each: u64,
++    mark: [u64; 3],
++    list: [u64; 3],
++    known: bool,
++    epoch: u64,
++    by: (&'static str, &'static str),
 +}
-+/// Counts `cost` again.
-+#[inline]
-+pub fn pay(cost: &Cost) {
-+    LEAF.with(|l| {
-+        for (c, k) in cost.iter().zip(PAID) {
-+            l[k].set(l[k].get().wrapping_add(*c));
-+        }
-+    });
-+    #[cfg(step_ops)]
-+    interval_transcendentals::steps::OPS.with(|ops| {
-+        for (c, k) in cost[4..].iter().zip(ops) {
-+            k.set(k.get().wrapping_add(*c));
-+        }
-+    });
++struct Doing {
++    id: u32,
++    from: u64,
++    inner: u64,
++    kids: Vec<(u32, u32)>,
 +}
++/// Every way of counting, kept side by side: one thread at a time.
++#[derive(Default)]
++struct Reg {
++    ents: Vec<Ent>,
++    keys: HashMap<(usize, u64, u64), u32>,
++    doing: Vec<Doing>,
++    /// What was counted inside entries' computations.
++    inside: u64,
++    /// Beside the base: each hit charged; then a scope's first read charged by
++    /// one number, and by the list, for a question, a named question, an operation.
++    extra: [u64; 7],
++    scope: [u64; 3],
++    open: [u32; 3],
++    told: u32,
++}
++static REG: std::sync::LazyLock<std::sync::Mutex<Reg>> = std::sync::LazyLock::new(Default::default);
++fn reg<R>(f: impl FnOnce(&mut Reg) -> R) -> R {
++    f(&mut REG.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
++}
++fn side(name: &str, line: &str) {
++    static F: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
++    let Some(d) = dir() else { return };
++    let mut f = F.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++    let f = f.get_or_insert_with(|| {
++        std::fs::File::create(format!("{d}/{}.side", std::process::id())).expect("the log's directory")
++    });
++    let who = std::thread::current();
++    let _ = writeln!(f, "{name}\t{}\t{line}", who.name().unwrap_or("?"));
++}
++fn tracing() -> bool {
++    static T: OnceLock<Option<String>> = OnceLock::new();
++    T.get_or_init(|| std::env::var("STEP_TRACE").ok())
++        .as_deref()
++        .is_some_and(|t| std::thread::current().name().is_some_and(|n| n.contains(t)))
++}
++
++/// The entry of `key` in the store at `store`, whether or not it is held.
++pub fn entry<K: std::hash::Hash>(store: usize, what: &'static str, key: &K) -> u32 {
++    use std::hash::Hasher as _;
++    let hash = |salt: u64| {
++        let mut h = std::collections::hash_map::DefaultHasher::new();
++        h.write_u64(salt);
++        key.hash(&mut h);
++        h.finish()
++    };
++    let k = (store, hash(1), hash(2));
++    reg(|r| {
++        if let Some(&id) = r.keys.get(&k) {
++            return id;
++        }
++        let id = r.new_ent(what);
++        r.keys.insert(k, id);
++        id
++    })
++}
++/// A read of a table that the process keeps: `held` or not, and `build`, which
++/// is run where it is not, and where a cold run reads it as empty.
++pub fn tabled<K: std::hash::Hash>(what: &'static str, key: &K, held: bool, build: impl FnOnce()) {
++    let id = entry(what.as_ptr() as usize, what, key);
++    let now = epoch();
++    let hit = held && reg(|r| core::mem::replace(&mut r.ents[id as usize].epoch, now) == now);
++    if !hit {
++        let c = computing_by(id, &build);
++        build();
++        drop(c);
++        reg(|r| r.ents[id as usize].epoch = now);
++    }
++    read(id, hit);
++}
++/// A new entry, of a store that holds one value. Never 0.
++pub fn held(what: &'static str) -> u32 {
++    reg(|r| r.new_ent(what))
++}
++/// A new entry with the counts of `from`: a clone's.
++pub fn held_like(from: u32) -> u32 {
++    reg(|r| {
++        let mut e = r.ents[from as usize].clone();
++        (e.mark, e.list) = ([0; 3], [0; 3]);
++        r.ents.push(e);
++        r.ents.len() as u32 - 1
++    })
++}
++/// An entry's value being computed.
++pub struct Computing(usize);
++/// [`computing`], by which computation (its type's name).
++pub fn computing_by<F>(id: u32, _: &F) -> Computing {
++    reg(|r| r.ents[id as usize].by = (r.ents[id as usize].by.1, core::any::type_name::<F>()));
++    computing(id)
++}
++pub fn computing(id: u32) -> Computing {
++    let from = raw();
++    reg(|r| {
++        r.doing.push(Doing { id, from, inner: 0, kids: Vec::new() });
++        Computing(r.doing.len() - 1)
++    })
++}
++impl Drop for Computing {
++    fn drop(&mut self) {
++        let now = raw();
++        let mut tell = None;
++        reg(|r| {
++            while r.doing.len() > self.0 {
++                let Some(mut d) = r.doing.pop() else { break };
++                let all = now.wrapping_sub(d.from);
++                match r.doing.last_mut() {
++                    Some(up) => up.inner += all,
++                    None => r.inside += all,
++                }
++                if std::thread::panicking() {
++                    continue;
++                }
++                d.kids.sort_unstable();
++                d.kids.dedup_by(|b, a| {
++                    let same = a.0 == b.0;
++                    if same {
++                        a.1 = a.1.saturating_add(b.1);
++                    }
++                    same
++                });
++                let own = all - d.inner;
++                let (mut once, mut each) = (own, own);
++                for &(k, n) in &d.kids {
++                    let k = &r.ents[k as usize];
++                    once = once.saturating_add(k.once);
++                    each = each.saturating_add(k.each.saturating_mul(u64::from(n)));
++                }
++                let e = &mut r.ents[d.id as usize];
++                if e.known && (e.own != own || e.once != once) && r.told < 3000 {
++                    r.told += 1;
++                    tell = Some(format!(
++                        "{}\t{}\town {} -> {own}\tonce {} -> {once}\tkids {} -> {}\t{}\t-> {}",
++                        d.id, e.what, e.own, e.once, e.kids.len(), d.kids.len(), e.by.0, e.by.1
++                    ));
++                }
++                (e.own, e.once, e.each, e.kids, e.known) = (own, once, each, d.kids, true);
++            }
++        });
++        if let Some(t) = tell {
++            side("differs", &t);
++        }
++    }
++}
++impl Reg {
++    fn new_ent(&mut self, what: &'static str) -> u32 {
++        if self.ents.is_empty() {
++            self.ents.push(Ent::default());
++        }
++        self.ents.push(Ent { what, ..Ent::default() });
++        self.ents.len() as u32 - 1
++    }
++    fn scoped(&mut self, s: usize, opens: bool) {
++        if opens {
++            if self.open[s] == 0 {
++                self.scope[s] += 1;
++            }
++            self.open[s] += 1;
++        } else {
++            self.open[s] = self.open[s].saturating_sub(1);
++        }
++    }
++    fn read(&mut self, id: u32) {
++        if let Some(d) = self.doing.last_mut() {
++            match d.kids.last_mut() {
++                Some(k) if k.0 == id => k.1 = k.1.saturating_add(1),
++                _ => d.kids.push((id, 1)),
++            }
++            return;
++        }
++        let e = &self.ents[id as usize];
++        let (once, each) = (e.once, e.each);
++        self.extra[0] = self.extra[0].wrapping_add(each);
++        for s in 0..3 {
++            let now = if self.open[s] == 0 {
++                // Outside every scope each read stands alone.
++                self.scope[s] += 1;
++                self.scope[s]
++            } else {
++                self.scope[s]
++            };
++            if self.ents[id as usize].mark[s] != now {
++                self.ents[id as usize].mark[s] = now;
++                self.extra[1 + 2 * s] = self.extra[1 + 2 * s].wrapping_add(once);
++            }
++            let mut due = vec![id];
++            while let Some(k) = due.pop() {
++                let e = &mut self.ents[k as usize];
++                if e.list[s] != now {
++                    e.list[s] = now;
++                    self.extra[2 + 2 * s] = self.extra[2 + 2 * s].wrapping_add(e.own);
++                    due.extend(e.kids.iter().map(|k| k.0));
++                }
++            }
++        }
++    }
++    fn ways(&self) -> [u64; WAYS] {
++        let now = raw();
++        let base = now.wrapping_sub(self.inside);
++        std::array::from_fn(|i| if i == 0 { now } else { base.wrapping_add(self.extra[i - 1]) })
++    }
++}
++/// `id`'s value was read, computed for it or held.
++pub fn read(id: u32, hit: bool) {
++    let now = raw();
++    let t = reg(|r| {
++        r.read(id);
++        tracing().then(|| {
++            let e = &r.ents[id as usize];
++            format!("{id}\t{}\t{hit}\town {}\tonce {}\tat {}\tdepth {}", e.what, e.own, e.once, now.wrapping_sub(r.inside), r.doing.len())
++        })
++    });
++    if let Some(t) = t {
++        side("read", &t);
++    }
++}
++/// The raw count; each hit charged; and a scope's first read charged, by one
++/// number and by the list: a question, a named question, an operation.
++pub const WAYS: usize = 8;
 +
  fn dir() -> Option<&'static str> {
      static D: OnceLock<Option<String>> = OnceLock::new();
      D.get_or_init(|| std::env::var("STEP_LOG").ok()).as_deref()
-@@ -182,12 +241,19 @@ impl Tracer {
+@@ -130,10 +404,33 @@ struct Frame {
+     attrs: [(&'static str, u64); ATTRS],
+     n_attrs: usize,
+     door: bool,
++    kind: char,
++    /// No other question, named question or operation of its kind holds it.
++    outer: bool,
++    inside: bool,
+     leaf: [u64; LEAVES],
++    ways: [u64; WAYS],
++    tally: Tally,
++}
++
++/// What a frame's outermost questions came to: raw, and by the operation's list.
++#[derive(Clone, Copy, Default)]
++struct Tally {
++    n: u64,
++    sum: [u64; 2],
++    most: ([u64; 2], Option<Name>),
++    named: u64,
++    most_named: ([u64; 2], Option<Name>),
++    reading: [u64; 2],
++    refine: [u64; 2],
++    cap: Option<(Name, u64)>,
++}
++fn mix(a: [u64; 2], b: [u64; 2]) -> [u64; 2] {
++    [a[0] + b[0], a[1] + b[1]]
+ }
+ 
+ struct Rec {
++    why: Option<String>,
+     f: Frame,
+     depth: u32,
+     ticks: u64,
+@@ -182,12 +479,19 @@ impl Tracer {
                  .expect("the log's directory");
              let args: Vec<String> = std::env::args().collect();
              let test = args.iter().skip(1).find(|a| !a.starts_with('-'));
@@ -229,16 +853,205 @@ index 196e19696f..bd57a46c06 100644
              );
              f
          });
-@@ -263,6 +329,9 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
+@@ -198,16 +502,39 @@ impl Tracer {
+             let _ = write!(
+                 s,
+                 "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+-                if f.door { 'D' } else { 'Q' }, f.seq, f.parent, r.depth, f.name, f.scalar, f.cap, f.spent, f.end, r.ticks,
++                f.kind, f.seq, f.parent, r.depth, f.name, f.scalar, f.cap, f.spent, f.end, r.ticks,
+                 f.child, f.counted, r.weight
+             );
+             for l in f.leaf {
+                 let _ = write!(s, "\t{l}");
+             }
++            for w in f.ways {
++                let _ = write!(s, "\t{w}");
++            }
+             s.push('\t');
++            let x = &f.tally;
++            let _ = write!(s, "outer={};inside={};", u8::from(f.outer), u8::from(f.inside));
++            if x.n + x.named > 0 && f.kind != 'Q' {
++                let _ = write!(
++                    s,
++                    "n={};sum={};sumb={};read={};readb={};refine={};refineb={};named={};",
++                    x.n, x.sum[0], x.sum[1], x.reading[0], x.reading[1], x.refine[0], x.refine[1], x.named
++                );
++                for (tag, (w, name)) in [("most", x.most), ("mostb", (x.most.0, x.most.1)), ("usual", x.most_named), ("usualb", x.most_named)] {
++                    if let Some(name) = name {
++                        let _ = write!(s, "{tag}!{name}={};", w[usize::from(tag.ends_with('b'))]);
++                    }
++                }
++            }
++            if let Some((name, cap)) = x.cap {
++                let _ = write!(s, "cap!{name}={cap};");
++            }
+             for (k, v) in &f.attrs[..f.n_attrs] {
+                 let _ = write!(s, "{k}={v};");
+             }
++            if let Some(why) = &r.why {
++                let _ = write!(s, "\t{why}");
++            }
+             s.push('\n');
+         }
+         let _ = out.write_all(s.as_bytes());
+@@ -255,7 +582,8 @@ impl Tracer {
+ #[derive(Debug)]
+ pub struct Q(u32, u64);
+ 
+-fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
++fn open(name: Name, cap: u64, scalar: &'static str, kind: char) -> Q {
++    let door = kind != 'Q';
+     if dir().is_none() {
+         return Q(u32::MAX, 0);
+     }
+@@ -263,6 +591,16 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
      T.try_with(|t| {
          let mut t = t.borrow_mut();
          t.seq += 1;
-+        if !door && t.stack.iter().all(|f| f.door) {
++        let outer = t.stack.iter().all(|f| f.kind != kind);
++        if outer && ((kind == 'Q' && mode().0) || (kind == 'O' && mode().1)) {
 +            EPOCH.fetch_add(1, Ordering::Relaxed);
 +        }
++        let (ways, inside) = reg(|r| {
++            if let Some(s) = "QUO".find(kind) {
++                r.scoped(s, true);
++            }
++            (r.ways(), !r.doing.is_empty())
++        });
          let (seq, parent) = (t.seq, t.stack.last().map_or(0, |f| f.seq));
          let at = t.stack.len() as u32;
          t.stack.push(Frame {
+@@ -279,7 +617,12 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
+             attrs: [("", 0); ATTRS],
+             n_attrs: 0,
+             door,
++            kind,
++            outer,
++            inside,
+             leaf: leaves(),
++            ways,
++            tally: Tally::default(),
+         });
+         let now = tsc();
+         t.paused += now - into;
+@@ -294,19 +637,52 @@ fn open(name: Name, cap: u64, scalar: &'static str, door: bool) -> Q {
+ 
+ /// Opens a question of `cap`, at `scalar` (a type's name).
+ pub fn q(name: &'static str, cap: usize, scalar: &'static str) -> Q {
+-    open(Name::Is(name), cap as u64, scalar, false)
++    open(Name::Is(name), cap as u64, scalar, 'Q')
+ }
+ 
+ /// Opens a question named by the place that asks it.
+ #[track_caller]
+ pub fn q_at(what: &'static str, cap: usize, scalar: &'static str) -> Q {
+     let at = core::panic::Location::caller();
+-    open(Name::At(at.file(), at.line(), what), cap as u64, scalar, false)
++    open(Name::At(at.file(), at.line(), what), cap as u64, scalar, 'Q')
+ }
+ 
+ /// Opens a door: a frame with no cap.
+ pub fn d(name: &'static str, scalar: &'static str) -> Q {
+-    open(Name::Is(name), 0, scalar, true)
++    open(Name::Is(name), 0, scalar, 'D')
++}
++
++/// `f` as an operation (`O`) or a question that a user would name (`U`), and
++/// why it refused, as `why` reads it.
++pub fn within<R>(kind: char, name: &'static str, scalar: &'static str, f: impl FnOnce() -> R, why: impl FnOnce(&R) -> Option<String>) -> R {
++    let q = open(Name::Is(name), 0, scalar, kind);
++    let r = f();
++    if q.0 != u32::MAX && let Some(why) = why(&r) {
++        q.end("refused");
++        WHY.with(|w| *w.borrow_mut() = Some(why));
++    }
++    drop(q);
++    r
++}
++thread_local! {
++    static WHY: RefCell<Option<String>> = const { RefCell::new(None) };
++}
++/// [`within`], a refusal said by its `Debug` text's head.
++pub fn within_res<R, E: core::fmt::Debug>(kind: char, name: &'static str, scalar: &'static str, f: impl FnOnce() -> Result<R, E>) -> Result<R, E> {
++    within(kind, name, scalar, f, |r| r.as_ref().err().map(head))
++}
++/// The first characters of `x`'s `Debug` text.
++pub fn head(x: &impl core::fmt::Debug) -> String {
++    struct W(String);
++    impl core::fmt::Write for W {
++        fn write_str(&mut self, s: &str) -> core::fmt::Result {
++            self.0.extend(s.chars().map(|c| if c == '\t' || c == '\n' || c == ';' { ' ' } else { c }));
++            if self.0.len() > 240 { Err(core::fmt::Error) } else { Ok(()) }
++        }
++    }
++    let mut w = W(String::new());
++    let _ = core::fmt::write(&mut w, format_args!("{x:?}"));
++    w.0
+ }
+ 
+ /// Opens a door of a name made at run time.
+@@ -364,6 +740,45 @@ impl Drop for Q {
+                 for (a, b) in f.leaf.iter_mut().zip(l) {
+                     *a = b.wrapping_sub(*a);
+                 }
++                let ways = reg(|r| {
++                    let w = r.ways();
++                    if let Some(s) = "QUO".find(f.kind) {
++                        r.scoped(s, false);
++                    }
++                    w
++                });
++                for (a, b) in f.ways.iter_mut().zip(ways) {
++                    *a = b.wrapping_sub(*a);
++                }
++                let two = [f.ways[0], f.ways[7]];
++                let read = matches!(f.name, Name::Is("volume.reading"));
++                let refined = matches!(f.name, Name::Is("volume.refine"));
++                for up in &mut t.stack {
++                    let x = &mut up.tally;
++                    if f.kind == 'Q' && f.outer {
++                        x.n += 1;
++                        x.sum = mix(x.sum, two);
++                        if two[0] >= x.most.0[0] {
++                            x.most = (two, Some(f.name));
++                        }
++                    }
++                    if f.kind == 'U' && f.outer {
++                        x.named += 1;
++                        if two[0] >= x.most_named.0[0] {
++                            x.most_named = (two, Some(f.name));
++                        }
++                    }
++                    if read {
++                        x.reading = mix(x.reading, two);
++                    }
++                    if refined {
++                        x.refine = mix(x.refine, two);
++                    }
++                    if f.kind == 'Q' && f.end == "cap" {
++                        x.cap = Some((f.name, f.cap));
++                    }
++                }
++                let why = if f.end == "refused" { WHY.with(|w| w.borrow_mut().take()) } else { None };
+                 let own = if f.door { f.counted } else { ticks };
+                 if let Some(up) = t.stack.last_mut() {
+                     up.child += ticks;
+@@ -376,10 +791,14 @@ impl Drop for Q {
+                 sum.spent += f.spent;
+                 // All of a name's first records, and then ever fewer, each
+                 // weighing for those it stands for.
+-                let every = (sum.n / 20_000).max(1).next_power_of_two();
++                // One that weighs much, or is an operation or a named question, is
++                // always kept, and stands for itself.
++                let great = matches!(f.kind, 'O' | 'U') || (f.kind == 'Q' && f.outer && f.ways[2].max(f.ways[0]) >= 20_000);
++                let every = if great { 1 } else { (sum.n / 2_000).max(1).next_power_of_two() };
+                 if sum.n % every == 0 {
+                     let depth = t.stack.len() as u32;
+                     t.recs.push(Rec {
++                        why,
+                         f,
+                         depth,
+                         ticks,
 diff --git a/crates/geom/src/curves/nurbs.rs b/crates/geom/src/curves/nurbs.rs
 index c72f99b4f0..0dc13a72f6 100644
 --- a/crates/geom/src/curves/nurbs.rs
@@ -282,7 +1095,7 @@ index 86bc655e9a..04843c4a45 100644
  use super::fit::FitError;
  use super::nurbs::NurbsCurve3;
 diff --git a/crates/geom/src/memo.rs b/crates/geom/src/memo.rs
-index 0888d918d4..35751e9b1a 100644
+index 0888d918d4..cc28f70d0e 100644
 --- a/crates/geom/src/memo.rs
 +++ b/crates/geom/src/memo.rs
 @@ -21,7 +21,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
@@ -294,52 +1107,78 @@ index 0888d918d4..35751e9b1a 100644
      if geom_core::sym::session_installed() {
          return compute();
      }
-@@ -69,3 +69,53 @@ pub(crate) fn kept<M, K: Eq + Hash, V: Clone>(
+@@ -69,3 +69,79 @@ pub(crate) fn kept<M, K: Eq + Hash, V: Clone>(
          None => read(),
      }
  }
 +
-+/// Scratch: a cell that knows what its value's computation counted, and which
-+/// question last read it.
++/// Scratch: a cell whose value is an entry of the recorder's ([`steplog`]): a
++/// clone's is another, of the same counts.
 +pub(crate) struct Held<V> {
-+    of: OnceLock<(V, geom_core::steplog::Cost)>,
-+    epoch: std::sync::atomic::AtomicU64,
++    of: OnceLock<V>,
++    epoch: AtomicU64,
++    id: AtomicU32,
++    like: AtomicU32,
 +}
++use geom_core::steplog;
++use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 +impl<V: Clone> Clone for Held<V> {
 +    fn clone(&self) -> Self {
-+        Self { of: self.of.clone(), epoch: self.epoch.load(std::sync::atomic::Ordering::Relaxed).into() }
++        let id = self.id.load(Relaxed);
++        Self {
++            of: self.of.clone(),
++            epoch: self.epoch.load(Relaxed).into(),
++            id: 0.into(),
++            like: (if id == 0 { self.like.load(Relaxed) } else { id }).into(),
++        }
 +    }
 +}
 +impl<V> Held<V> {
 +    pub(crate) const fn new() -> Self {
-+        Self { of: OnceLock::new(), epoch: std::sync::atomic::AtomicU64::new(0) }
++        Self { of: OnceLock::new(), epoch: AtomicU64::new(0), id: AtomicU32::new(0), like: AtomicU32::new(0) }
 +    }
 +    #[allow(dead_code)]
 +    pub(crate) fn get(&self) -> Option<&V> {
-+        self.of.get().map(|(v, _)| v)
++        self.of.get()
 +    }
 +    #[allow(dead_code)]
 +    pub(crate) fn set(&self, v: V) -> Result<(), V> {
-+        self.of.set((v, [0; 8])).map_err(|(v, _)| v)
++        self.of.set(v)
++    }
++    fn id(&self) -> u32 {
++        let id = self.id.load(Relaxed);
++        if id != 0 {
++            return id;
++        }
++        let id = match self.like.load(Relaxed) {
++            0 => steplog::held(core::any::type_name::<V>()),
++            like => steplog::held_like(like),
++        };
++        self.id.store(id, Relaxed);
++        id
 +    }
 +    pub(crate) fn get_or_init(&self, compute: impl FnOnce() -> V) -> &V {
-+        use geom_core::steplog;
++        let id = self.id();
 +        let now = steplog::epoch();
-+        let before = self.epoch.swap(now, std::sync::atomic::Ordering::Relaxed);
-+        if let Some((v, cost)) = self.of.get() {
-+            if before != now {
-+                // The question's first read of it, as if nothing had been held.
++        let before = self.epoch.swap(now, Relaxed);
++        if let Some(v) = self.of.get() {
++            let again = before != now;
++            if again {
++                // The scope's first read of it, as if nothing had been held.
++                let computing = steplog::computing(id);
 +                drop(compute());
-+            } else if steplog::mode().1 {
-+                steplog::pay(cost);
++                drop(computing);
 +            }
++            steplog::read(id, !again);
 +            return v;
 +        }
-+        let (v, _) = self.of.get_or_init(|| {
-+            let from = steplog::counted();
++        let v = self.of.get_or_init(|| {
++            let computing = steplog::computing(id);
 +            let v = compute();
-+            (v, steplog::since(from))
++            drop(computing);
++            v
 +        });
++        steplog::read(id, false);
 +        v
 +    }
 +}
@@ -362,3 +1201,962 @@ index e01d965870..41e5b22d90 100644
  
  use crate::memo::{Table, kept, session_memo};
  use crate::net;
+diff --git a/crates/sweep/src/blend/build.rs b/crates/sweep/src/blend/build.rs
+index 6022ccd4a0..92b8ddb746 100644
+--- a/crates/sweep/src/blend/build.rs
++++ b/crates/sweep/src/blend/build.rs
+@@ -168,11 +168,13 @@ pub fn fillet_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
+ where
+     F::Scalar: Bounds,
+ {
++geom_core::steplog::within_res('O', "fillet_edges", "", || {
+     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
+     fillet_edges_inner(body, &meets, radius, Ask::Refusal, tol).map_err(|error| BlendRefusal {
+         verb: BlendKind::Fillet,
+         error,
+     })
++})
+ }
+ 
+ /// **What builds in a refused blend's place**: `refused`, the refusal a
+@@ -984,11 +986,13 @@ pub fn chamfer_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
+ where
+     F::Scalar: Bounds,
+ {
++geom_core::steplog::within_res('O', "chamfer_edges", "", || {
+     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
+     chamfer_edges_inner(body, &meets, distance, Ask::Refusal, tol).map_err(|error| BlendRefusal {
+         verb: BlendKind::Chamfer,
+         error,
+     })
++})
+ }
+ 
+ /// [`chamfer_edges`] behind the door: the whole request, refusing
+diff --git a/crates/sweep/src/extrude.rs b/crates/sweep/src/extrude.rs
+index e364cf61d1..6276d1dec4 100644
+--- a/crates/sweep/src/extrude.rs
++++ b/crates/sweep/src/extrude.rs
+@@ -1171,6 +1171,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
+     extrusion: Extrusion<T>,
+     tol: Tol,
+ ) -> Result<Extruded<T>, ExtrudeError> {
++geom_core::steplog::within_res('O', "extrude", "", || {
+     let band = Band::linear(tol).map_err(ExtrudeError::Band)?;
+     if profile.loops().is_empty() {
+         return Err(ExtrudeError::EmptyProfile);
+@@ -1339,6 +1340,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
+         walls,
+         reversed: reverse,
+     })
++})
+ }
+ 
+ /// Sweeps one loop of the seed face: struts, one wall per run
+diff --git a/crates/sweep/src/loft.rs b/crates/sweep/src/loft.rs
+index 2b9e115050..f88596ef3f 100644
+--- a/crates/sweep/src/loft.rs
++++ b/crates/sweep/src/loft.rs
+@@ -2298,7 +2298,9 @@ pub fn loft_body<T: Decide + topo::AtRestPolicy>(
+     v_degree: usize,
+     tol: Tol,
+ ) -> Result<Lofted<T>, LoftError> {
++geom_core::steplog::within_res('O', "loft_body", "", || {
+     loft_body_construction(sections, places, matching, v_degree, tol)?.leaf(tol)
++})
+ }
+ 
+ /// **[`loft_body`] before its finish**: the built body in construction
+@@ -2343,7 +2345,9 @@ pub fn loft_profiles<T: Decide + topo::AtRestPolicy>(
+     v_degree: usize,
+     tol: Tol,
+ ) -> Result<Lofted<T>, LoftError> {
++geom_core::steplog::within_res('O', "loft_profiles", "", || {
+     loft_profiles_construction(sections, matching, v_degree, tol)?.leaf(tol)
++})
+ }
+ 
+ /// **[`loft_body`] matched in order, before its walls' turns are read**:
+@@ -2473,7 +2477,9 @@ pub fn sweep_body<T: Decide + topo::AtRestPolicy>(
+     v_degree: usize,
+     tol: Tol,
+ ) -> Result<Lofted<T>, LoftError> {
++geom_core::steplog::within_res('O', "sweep_body", "", || {
+     sweep_body_construction(profile, plane, path, stations, v_degree, tol)?.leaf(tol)
++})
+ }
+ 
+ /// **[`sweep_body`] before its finish**: the built body in construction
+diff --git a/crates/sweep/src/path_sweep.rs b/crates/sweep/src/path_sweep.rs
+index 51a2f9b57b..5cbebba048 100644
+--- a/crates/sweep/src/path_sweep.rs
++++ b/crates/sweep/src/path_sweep.rs
+@@ -652,6 +652,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
+     legs: &[PathLeg<T>],
+     tol: Tol,
+ ) -> Result<PathSwept<T>, PathSweepError> {
++geom_core::steplog::within_res('O', "path_sweep", "", || {
+     let band = Band::linear(tol).map_err(PathSweepError::Band)?;
+     if profile.loops().is_empty() {
+         return Err(PathSweepError::EmptyProfile);
+@@ -905,6 +906,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
+         start_rims,
+         slabs,
+     })
++})
+ }
+ 
+ /// Per slab, per loop, per run: whether the slab's wall of the run is a
+diff --git a/crates/sweep/src/revolve/mod.rs b/crates/sweep/src/revolve/mod.rs
+index 937a919caa..8bf81cfab9 100644
+--- a/crates/sweep/src/revolve/mod.rs
++++ b/crates/sweep/src/revolve/mod.rs
+@@ -1303,9 +1303,11 @@ pub fn revolve<T: Decide + topo::AtRestPolicy>(
+     revolution: Revolution<T>,
+     tol: Tol,
+ ) -> Result<Revolved<T>, RevolveError> {
++geom_core::steplog::within_res('O', "revolve", "", || {
+     revolve_construction(profile, axis, revolution, tol)?
+         .leaf(tol)
+         .map_err(|findings| RevolveError::NotFinished { findings })
++})
+ }
+ 
+ /// **[`revolve`] before its finish**: the built body in construction
+diff --git a/crates/sweep/src/revolve/tube.rs b/crates/sweep/src/revolve/tube.rs
+index 1f24405ba9..5b3ff04c4e 100644
+--- a/crates/sweep/src/revolve/tube.rs
++++ b/crates/sweep/src/revolve/tube.rs
+@@ -345,7 +345,9 @@ pub fn tube_along_arc<T: Decide + topo::AtRestPolicy>(
+     minor_radius: T,
+     tol: Tol,
+ ) -> Result<Revolved<T>, TubeError> {
++geom_core::steplog::within_res('O', "tube_along_arc", "", || {
+     build(frame, major_radius, window, minor_radius, None, tol)
++})
+ }
+ 
+ /// The hollow tube body: `minor_radius` is the OUTER minor radius and
+@@ -384,7 +386,9 @@ pub fn tube_along_arc_hollow<T: Decide + topo::AtRestPolicy>(
+     wall: T,
+     tol: Tol,
+ ) -> Result<Revolved<T>, TubeError> {
++geom_core::steplog::within_res('O', "tube_along_arc_hollow", "", || {
+     build(frame, major_radius, window, minor_radius, Some(wall), tol)
++})
+ }
+ 
+ /// Both doors' body (module docs). `wall` present ⇔ hollow.
+diff --git a/crates/sweep/tests/stepcost_rows.rs b/crates/sweep/tests/stepcost_rows.rs
+index 498e91782f..22dcec3dbc 100644
+--- a/crates/sweep/tests/stepcost_rows.rs
++++ b/crates/sweep/tests/stepcost_rows.rs
+@@ -57,3 +57,62 @@ fn a_twisted_wall_is_fitted() {
+         }
+     }
+ }
++
++/// **One body, its walls whole and cut**: the volume asked at the suites'
++/// resolution and at a thousandth of it, over a cylinder, a torus, a
++/// cylinder of spline walls and a drum of them that bulges, each cut in
++/// 2, 4, 8 and 16.
++#[test]
++fn one_body_cut_into_faces_several_ways() {
++    use geom_core::Point2;
++    use profile::test_support::bulge_loop;
++    use sweep::{Revolution, test_support as ts};
++    let tol = Tol::witness();
++    let at = |heights: &[(f64, f64)], n: usize| {
++        let sections: Vec<_> = heights
++            .iter()
++            .map(|&(_, r)| vec![bulge_loop(ts::arc_polygon(n, r, Point2::new(0.0, 0.0)))])
++            .collect();
++        let places: Vec<_> = heights
++            .iter()
++            .map(|&(z, _)| profile::SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, z)))
++            .collect();
++        let degree = if heights.len() > 2 { 2 } else { 1 };
++        sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, degree, tol)
++            .map(|l| l.body.into_body())
++            .map_err(|e| format!("{e:?}").chars().take(200).collect::<String>())
++    };
++    let square = |r: f64| {
++        [(0.0, 0.0), (r, 0.0), (r, 1.0), (0.0, 1.0)].map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec()
++    };
++    let mut bodies = vec![("cylinder".to_owned(), 1, Ok(ts::revolved_about_y(square(1.0), Revolution::Full, tol)))];
++    for n in [2, 4, 8, 16] {
++        bodies.push(("cylinder".to_owned(), n, Ok(ts::disc_of_arcs(n, 1.0, 1.0, tol))));
++        let ring = ts::arc_polygon(n, 0.4, Point2::new(1.0, 0.0));
++        bodies.push(("torus".to_owned(), n, Ok(ts::revolved_about_y(ring, Revolution::Full, tol))));
++        bodies.push(("splinecylinder".to_owned(), n, at(&[(0.0, 1.0), (1.0, 1.0)], n)));
++        bodies.push(("splinedrum".to_owned(), n, at(&[(0.0, 1.0), (0.5, 1.3), (1.0, 1.0)], n)));
++    }
++    for (name, n, body) in bodies {
++        let body = match body {
++            Ok(b) => b,
++            Err(e) => {
++                println!("CUT {name} {n} not built: {e}");
++                continue;
++            }
++        };
++        let faces = body.faces().count();
++        let body = {
++            let _q = steplog::scene(&format!("cut:{name}:{n}:finish"));
++            sweep::test_support::finished("a cut body", body, tol)
++        };
++        for (what, part) in [("pinned", 1.0), ("fine", 1e-3)] {
++            let _q = steplog::scene(&format!("cut:{name}:{n}:{what}"));
++            let m = topo::mass_properties(&body, tol, topo::test_support::resolution(topo::test_support::pinned_len(tol) * part));
++            match m {
++                Ok(m) => println!("CUT {name} {n} {what} faces {faces} volume {:?} stop {:?}", m.enclosure.volume_bracket(), m.stop),
++                Err(e) => println!("CUT {name} {n} {what} faces {faces} refused {e:?}"),
++            }
++        }
++    }
++}
+diff --git a/crates/topo/src/boolean/nary.rs b/crates/topo/src/boolean/nary.rs
+index f153d540d5..bd820cde85 100644
+--- a/crates/topo/src/boolean/nary.rs
++++ b/crates/topo/src/boolean/nary.rs
+@@ -644,7 +644,9 @@ pub fn nary_boolean<T: Decide + Bounds + AtRestPolicy>(
+     sweep: SweepStrategy,
+     tol: Tol,
+ ) -> NaryRun<T> {
++geom_core::steplog::within('O', "nary_boolean", "", || {
+     nary_boolean_apart(op, members, &Apart::default(), sweep, tol)
++}, |_| None)
+ }
+ 
+ /// [`nary_boolean`] over members some pairs of which are certified
+@@ -663,6 +665,7 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
+     sweep: SweepStrategy,
+     tol: Tol,
+ ) -> NaryRun<T> {
++geom_core::steplog::within('O', "nary_boolean_apart", "", || {
+     let placed: Vec<NaryPlaced<'_, T>> = members
+         .iter()
+         .map(|m| NaryPlaced {
+@@ -673,6 +676,7 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
+     nary_placed(op, &placed, apart, sweep, tol)
+         .map(|(run, _)| run)
+         .unwrap_or_else(|_| unreachable!("a member in the computing frame is taken unmoved"))
++}, |_| None)
+ }
+ 
+ /// **The members an n-ary run read**, each in the run's computing frame
+@@ -711,6 +715,7 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
+     sweep: SweepStrategy,
+     tol: Tol,
+ ) -> NaryPlacedRun<'m, T> {
++geom_core::steplog::within('O', "nary_placed", "", || {
+     let taken = members
+         .iter()
+         .enumerate()
+@@ -738,6 +743,7 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
+     };
+     drop(read);
+     Ok((run, taken))
++}, |_| None)
+ }
+ 
+ /// [`nary_boolean`]'s body, filling `run`'s judgements and steps as it
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 74e27dab0f..3dccf61fcd 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -888,7 +888,9 @@ pub fn union<F: crate::FinishedBody>(
+ where
+     F::Scalar: Decide + Bounds,
+ {
++geom_core::steplog::within_res('O', "union", "", || {
+     boolean_op_with(BooleanOp::Union, a, b, SweepStrategy::Realized, tol)
++})
+ }
+ 
+ /// A ∩* B (module docs).
+@@ -912,7 +914,9 @@ pub fn intersect<F: crate::FinishedBody>(
+ where
+     F::Scalar: Decide + Bounds,
+ {
++geom_core::steplog::within_res('O', "intersect", "", || {
+     boolean_op_with(BooleanOp::Intersect, a, b, SweepStrategy::Realized, tol)
++})
+ }
+ 
+ /// A ∖* B (module docs).
+@@ -936,7 +940,9 @@ pub fn subtract<F: crate::FinishedBody>(
+ where
+     F::Scalar: Decide + Bounds,
+ {
++geom_core::steplog::within_res('O', "subtract", "", || {
+     boolean_op_with(BooleanOp::Subtract, a, b, SweepStrategy::Realized, tol)
++})
+ }
+ 
+ /// The shared pipeline (module docs), each operand's own records
+@@ -1006,6 +1012,7 @@ pub fn boolean_op_with<F: crate::FinishedBody>(
+ where
+     F::Scalar: Decide + Bounds,
+ {
++geom_core::steplog::within_res('O', "boolean_op_with", "", || {
+     boolean_placed(op, (Placed::own(a), Placed::own(b)), strategy, tol)
+         .map(|(result, _)| result)
+         .map_err(|refusal| match refusal {
+@@ -1014,6 +1021,7 @@ where
+                 unreachable!("an operand in the computing frame is taken unmoved")
+             }
+         })
++})
+ }
+ 
+ /// **A finished operand where it stands** (`[placement.frame]`): its
+@@ -1151,6 +1159,7 @@ pub fn boolean_placed<'p, F: crate::FinishedBody>(
+ where
+     F::Scalar: Decide + Bounds,
+ {
++geom_core::steplog::within_res('O', "boolean_placed", "", || {
+     let taken = |placed: Placed<'p, F>, operand| {
+         placed
+             .taken(tol)
+@@ -1173,6 +1182,7 @@ where
+             .map_err(PlacedBooleanError::Boolean)?,
+     };
+     Ok((result, read))
++})
+ }
+ 
+ /// [`boolean_op_with`], its coincidences `given` where they are a fold
+diff --git a/crates/topo/src/boolean/section_cert.rs b/crates/topo/src/boolean/section_cert.rs
+index b28e7795bb..938643653a 100644
+--- a/crates/topo/src/boolean/section_cert.rs
++++ b/crates/topo/src/boolean/section_cert.rs
+@@ -917,6 +917,7 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
+     known: geom_brep::KnownPair<T>,
+     cleared: &dyn Fn() -> bool,
+ ) -> Section<T> {
++geom_core::steplog::within('U', "section", "", || {
+     use geom::Surface as S;
+     let marched = move |s: &geom_brep::PairSection<T>| {
+         unless_cleared(cleared, || of_carried(s.carry(lane, band).as_ref()))
+@@ -970,6 +971,7 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
+         }
+         _ => Section::Intractable,
+     }
++}, |r| match r { Section::Components { .. } | Section::Unmarched => None, r => Some(geom_core::steplog::head(r)) })
+ }
+ 
+ /// **Two spline faces, read whole** ([`geom_brep::spline_pair_section`]
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index e3086aaf5e..d12baffd59 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -5642,6 +5642,7 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
+     band: Band,
+     budgets: Budgets,
+ ) -> Result<MinSeparation, MinSeparationRefusal> {
++geom_core::steplog::within_res('O', "min_separation", "", || {
+     k_stats::unlogged("F41", || {
+         for (side, which) in [(a, Which::First), (b, Which::Second)] {
+             if side.faces.is_empty() {
+@@ -5790,6 +5791,7 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
+             meets: None,
+         })
+     })
++})
+ }
+ 
+ /// [`min_separation`]'s root pass: every pair of a window of `a` and one
+@@ -10425,6 +10427,8 @@ pub fn embedded<
+     band: Band,
+     budgets: Budgets,
+ ) -> EmbeddingReport {
++geom_core::steplog::within('O', "embedded", "", || {
++geom_core::steplog::within('U', "embedding", "", || {
+     let door = geom_core::steplog::d("embedded", core::any::type_name::<T>());
+     door.at("faces", faces.len());
+     let lane = ClearanceLane::<T>::certified();
+@@ -10490,6 +10494,8 @@ pub fn embedded<
+         verdict,
+         receipt: report.receipt,
+     }
++}, |r| match &r.verdict { Embedding::Refused(e) => Some(geom_core::steplog::head(e)), _ => None })
++}, |r| match &r.verdict { Embedding::Refused(e) => Some(geom_core::steplog::head(e)), _ => None })
+ }
+ /// **Which point set a side of a clearance selects** (ERROR-DESIGN E3):
+ /// a body reference its material, a face reference its face alone.
+diff --git a/crates/topo/src/draft.rs b/crates/topo/src/draft.rs
+index fe8ce7a888..a9e5ce40f5 100644
+--- a/crates/topo/src/draft.rs
++++ b/crates/topo/src/draft.rs
+@@ -866,7 +866,9 @@ pub fn draft_faces<F: crate::FinishedBody>(
+ where
+     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+ {
++geom_core::steplog::within_res('O', "draft_faces", "", || {
+     draft_faces_at(body, walls, draft, tol)
++})
+ }
+ 
+ /// One wall as the plan holds it: the selected faces on one surface with
+diff --git a/crates/topo/src/finish.rs b/crates/topo/src/finish.rs
+index 6e690af16c..6b81fd36e4 100644
+--- a/crates/topo/src/finish.rs
++++ b/crates/topo/src/finish.rs
+@@ -2110,7 +2110,9 @@ pub fn take<T: AtRestPolicy>(
+     leaf: &Arc<T::Leaf>,
+     tol: Tol,
+ ) -> Result<Arc<T::Finished>, NotFinished> {
++geom_core::steplog::within_res('O', "take", "", || {
+     T::take(leaf, tol)
++})
+ }
+ 
+ #[cfg(debug_assertions)]
+@@ -2162,7 +2164,11 @@ pub fn finishes_on_this_thread() -> u64 {
+ ///
+ /// [`NotFinished`]: every finding the scalar's gate made.
+ pub fn finish<T: AtRestPolicy>(built: Built<T>, tol: Tol) -> Result<T::Finished, NotFinished> {
++geom_core::steplog::within_res('O', "finish", "", || {
++geom_core::steplog::within_res('U', "validity", "", || {
+     T::finish(built, tol)
++})
++})
+ }
+ 
+ /// **A `⊔`'s graft finished at its scalar**
+@@ -2176,7 +2182,11 @@ pub fn finish_assembled<T: AtRestPolicy>(
+     assembled: Assembled<T>,
+     tol: Tol,
+ ) -> Result<Censused<T>, NotFinished> {
++geom_core::steplog::within_res('O', "finish_assembled", "", || {
++geom_core::steplog::within_res('U', "validity", "", || {
+     T::finish_assembled(assembled, tol)
++})
++})
+ }
+ 
+ /// **Why a body is not a finished body**: the non-empty list of what
+diff --git a/crates/topo/src/merge_faces.rs b/crates/topo/src/merge_faces.rs
+index 67b7716730..a4c21d134f 100644
+--- a/crates/topo/src/merge_faces.rs
++++ b/crates/topo/src/merge_faces.rs
+@@ -2435,7 +2435,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
+     where
+         T: crate::props::AtRestPolicy,
+     {
++    geom_core::steplog::within_res('O', "merge_coplanar_faces", "", || {
+         self.merge_coplanar_faces_staged(tol, true, &[])
++    })
+     }
+ 
+     /// [`Body::merge_coplanar_faces`] over a Boolean's result, without
+diff --git a/crates/topo/src/mirror.rs b/crates/topo/src/mirror.rs
+index 9a6b4643d9..c6a88ea46c 100644
+--- a/crates/topo/src/mirror.rs
++++ b/crates/topo/src/mirror.rs
+@@ -102,12 +102,14 @@ pub fn mirror_body<T: Decide>(
+     reflection: &Reflection<T>,
+     tol: Tol,
+ ) -> Result<Body<T>, TransformError> {
++geom_core::steplog::within_res('O', "mirror_body", "", || {
+     let band = Band::linear(tol).map_err(TransformError::Band)?;
+     let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?.body;
+     inside_out.pcurves.clear();
+     inside_out.joints.clear();
+     place_stated_images(&mut inside_out, band)?;
+     Ok(inside_out.reverted())
++})
+ }
+ 
+ /// Places again every image an edge's description states that the map
+diff --git a/crates/topo/src/offset_axial.rs b/crates/topo/src/offset_axial.rs
+index 70635d838b..e42156d073 100644
+--- a/crates/topo/src/offset_axial.rs
++++ b/crates/topo/src/offset_axial.rs
+@@ -665,12 +665,14 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
+     band: Band,
+     tol: Tol,
+ ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
++geom_core::steplog::within_res('O', "offset_charts_together", "", || {
+     let source = crate::SourceGeometry::of(body);
+     let joins = offset_charts_together_staged(body, moves, band, tol, true)?;
+     Ok(crate::replace_face::OffsetOutcome::of(
+         source,
+         crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+     ))
++})
+ }
+ 
+ /// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
+diff --git a/crates/topo/src/offset_general.rs b/crates/topo/src/offset_general.rs
+index 1787936b91..17931c4cd9 100644
+--- a/crates/topo/src/offset_general.rs
++++ b/crates/topo/src/offset_general.rs
+@@ -98,9 +98,11 @@ pub fn offset_surfaces_together<T: Decide + crate::props::AtRestPolicy>(
+     tol: Tol,
+     allowance: WorkAllowance,
+ ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
++geom_core::steplog::within_res('O', "offset_surfaces_together", "", || {
+     let source = crate::SourceGeometry::of(body);
+     let moved = offset_surfaces_together_staged(body, moves, band, tol, allowance, true)?;
+     Ok(OffsetOutcome::of(source, moved))
++})
+ }
+ 
+ /// [`offset_surfaces_together`], ending with the join where `join` is
+diff --git a/crates/topo/src/offset_together.rs b/crates/topo/src/offset_together.rs
+index 93a9b88b05..1bdc9a33ee 100644
+--- a/crates/topo/src/offset_together.rs
++++ b/crates/topo/src/offset_together.rs
+@@ -204,12 +204,14 @@ pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
+     band: Band,
+     tol: Tol,
+ ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
++geom_core::steplog::within_res('O', "offset_planes_together", "", || {
+     let source = crate::SourceGeometry::of(body);
+     let joins = offset_planes_together_staged(body, moves, band, tol, true)?;
+     Ok(crate::replace_face::OffsetOutcome::of(
+         source,
+         crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+     ))
++})
+ }
+ 
+ /// [`offset_planes_together`], ending with the join where `join` is set. Unset, the
+diff --git a/crates/topo/src/props.rs b/crates/topo/src/props.rs
+index 91c2137dba..c9435eb660 100644
+--- a/crates/topo/src/props.rs
++++ b/crates/topo/src/props.rs
+@@ -670,7 +670,11 @@ pub fn mass_properties<F: crate::FinishedBody>(
+ where
+     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
+ {
++geom_core::steplog::within_res('O', "mass_properties", "", || {
++geom_core::steplog::within_res('U', "volume", "", || {
+     measure_body(body, tol, question)
++})
++})
+ }
+ 
+ pub(crate) use raw_door::{
+@@ -815,7 +819,11 @@ pub fn mass_properties_structural<F: crate::FinishedBody>(
+     body: &F,
+     tol: Tol,
+ ) -> Result<MassProperties<F::Scalar>, MassPropsError> {
++geom_core::steplog::within_res('O', "mass_properties_structural", "", || {
++geom_core::steplog::within_res('U', "volume", "", || {
+     measure_body_structural(body, tol)
++})
++})
+ }
+ 
+ /// **A resolution the model defines**: `len` meters, refused typed where
+@@ -9002,7 +9010,9 @@ pub fn classify_shells<F: crate::FinishedBody>(
+ where
+     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
+ {
++geom_core::steplog::within_res('O', "classify_shells", "", || {
+     classify_body(body, tol)
++})
+ }
+ 
+ /// [`classify_shells`] holding NO quadrature lane — the same
+@@ -9024,7 +9034,9 @@ pub fn classify_shells_structural<F: crate::FinishedBody>(
+     body: &F,
+     tol: Tol,
+ ) -> Result<Vec<ShellClassification<F::Scalar>>, ShellClassifyError> {
++geom_core::steplog::within_res('O', "classify_shells_structural", "", || {
+     classify_body_structural(body, tol)
++})
+ }
+ 
+ /// [`classify_shells`] restricted to `shells` — the same classification,
+@@ -9060,7 +9072,9 @@ pub fn classify_shells_of<F: crate::FinishedBody>(
+ where
+     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
+ {
++geom_core::steplog::within_res('O', "classify_shells_of", "", || {
+     classify_body_of(body, shells, tol)
++})
+ }
+ 
+ /// The per-shell classification through `quad` — the shared body of
+diff --git a/crates/topo/src/replace_face.rs b/crates/topo/src/replace_face.rs
+index 4f36252009..33efe75d97 100644
+--- a/crates/topo/src/replace_face.rs
++++ b/crates/topo/src/replace_face.rs
+@@ -1940,8 +1940,10 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
+     tol: Tol,
+     allowance: WorkAllowance,
+ ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
++geom_core::steplog::within_res('O', "replace_face_offset", "", || {
+     let _door = geom_core::steplog::d("replace_face_offset", "");
+     replace_faces_offset(body, &[face], d, tol, allowance)
++})
+ }
+ 
+ /// [`replace_face_offset`] for a CHART: every face carrying one surface
+@@ -1988,9 +1990,11 @@ pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
+     tol: Tol,
+     allowance: WorkAllowance,
+ ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
++geom_core::steplog::within_res('O', "replace_faces_offset", "", || {
+     let source = crate::SourceGeometry::of(body);
+     let moved = replace_faces_offset_staged(body, faces, d, tol, allowance, true)?;
+     Ok(OffsetOutcome::of(source, moved))
++})
+ }
+ 
+ /// **Each boundary edge's planned verdict** for moving one non-cone
+diff --git a/crates/topo/src/shell.rs b/crates/topo/src/shell.rs
+index 396c8c65a4..2b82544056 100644
+--- a/crates/topo/src/shell.rs
++++ b/crates/topo/src/shell.rs
+@@ -1758,7 +1758,9 @@ pub fn shell<F: crate::FinishedBody>(
+ where
+     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+ {
++geom_core::steplog::within_res('O', "shell", "", || {
+     shell_open(body, thickness, &[], tol, allowance)
++})
+ }
+ 
+ /// The opened hollow: [`shell`], then the designated faces re-authored
+@@ -1794,7 +1796,9 @@ pub fn shell_open<F: crate::FinishedBody>(
+ where
+     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+ {
++geom_core::steplog::within_res('O', "shell_open", "", || {
+     shell_open_at(body, thickness, open_faces, tol, allowance)
++})
+ }
+ 
+ /// [`shell_open`] at its scalar: the body of the door
+diff --git a/crates/topo/src/solid_contain.rs b/crates/topo/src/solid_contain.rs
+index 9720c64d5f..18e79b7d9b 100644
+--- a/crates/topo/src/solid_contain.rs
++++ b/crates/topo/src/solid_contain.rs
+@@ -1729,7 +1729,9 @@ pub fn point_in_solid<T: Decide + crate::props::AtRestPolicy>(
+     band: Band,
+     tol: Tol,
+ ) -> Result<SolidContainment, PointInSolidError> {
++geom_core::steplog::within_res('O', "point_in_solid", "", || {
+     point_in_solid_faces(&SolidFaces::of_body(body)?, q, band, tol)
++})
+ }
+ 
+ /// [`point_in_solid`]'s selection read as given ([`SolidFaces::read_as_given`]):
+@@ -1769,8 +1771,10 @@ pub fn point_in_solid_of<T: Decide + crate::props::AtRestPolicy>(
+     band: Band,
+     tol: Tol,
+ ) -> Result<SolidContainment, PointInSolidError> {
++geom_core::steplog::within_res('O', "point_in_solid_of", "", || {
+     let sel = SolidFaces::of(body, solid)?;
+     point_in_solid_faces(&sel, q, band, tol)
++})
+ }
+ 
+ /// One solid's faces, selected once and probed many times — what the
+@@ -2278,6 +2282,7 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
+     band: Band,
+     tol: Tol,
+ ) -> Result<SolidContainment, PointInSolidError> {
++geom_core::steplog::within_res('O', "point_in_solid_faces", "", || {
+     if sel.faces().is_empty() {
+         return Err(PointInSolidError::ZeroVolumeBody);
+     }
+@@ -2295,6 +2300,7 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
+             Err(refusal)
+         }
+     })
++})
+ }
+ 
+ /// **Where `q` stands to `query`'s selection before any ray**: the
+diff --git a/crates/topo/src/splitting/mod.rs b/crates/topo/src/splitting/mod.rs
+index 337e5f5571..3010a1accb 100644
+--- a/crates/topo/src/splitting/mod.rs
++++ b/crates/topo/src/splitting/mod.rs
+@@ -1209,7 +1209,9 @@ pub fn split_reduce<F: crate::FinishedBody>(
+ where
+     F::Scalar: geom_core::Decide,
+ {
++geom_core::steplog::within_res('O', "split_reduce", "", || {
+     reduce(operand, plane, tol)
++})
+ }
+ 
+ /// [`split_reduce`]'s pipeline over a body.
+@@ -1497,6 +1499,7 @@ pub fn split<F: crate::FinishedBody>(
+ where
+     F::Scalar: geom_core::Decide,
+ {
++geom_core::steplog::within_res('O', "split", "", || {
+     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
+     let records = crate::FinishedBody::records(operand);
+     // The pipeline reads the operand as one solid; its pieces are kept
+@@ -1622,6 +1625,7 @@ where
+         coincidences,
+         made: [above_made, below_made],
+     })
++})
+ }
+ 
+ /// **The operand's solids**, for an operand holding two or more: the
+diff --git a/crates/topo/src/splitting/section.rs b/crates/topo/src/splitting/section.rs
+index 4c4200dbbb..804f464f12 100644
+--- a/crates/topo/src/splitting/section.rs
++++ b/crates/topo/src/splitting/section.rs
+@@ -303,6 +303,7 @@ pub fn plane_section<F: crate::FinishedBody>(
+ where
+     F::Scalar: geom_core::Decide,
+ {
++geom_core::steplog::within_res('O', "plane_section", "", || {
+     let band = geom_core::Band::linear(tol)
+         .map_err(|e| SectionError::Split(SplitError::Reduce(SplitReduceError::from(e))))?;
+     let (red, completed, _fragments) = split_scratch(operand, plane, tol)?;
+@@ -432,6 +433,7 @@ where
+             .map(|(outline, holes)| SectionRegion { outline, holes })
+             .collect(),
+     })
++})
+ }
+ 
+ /// **Which walked below loops are a closed keel's two sides**: two loops
+diff --git a/crates/topo/src/transform.rs b/crates/topo/src/transform.rs
+index 35af58d7f3..351e5a37d4 100644
+--- a/crates/topo/src/transform.rs
++++ b/crates/topo/src/transform.rs
+@@ -520,7 +520,9 @@ pub fn transform_rigid<T: Decide>(
+     body: &Body<T>,
+     motion: &RigidMotion<T>,
+ ) -> Result<Body<T>, TransformError> {
++geom_core::steplog::within_res('O', "transform_rigid", "", || {
+     map_isometry(body, &Isometry::Proper(*motion)).map(|mapped| mapped.body)
++})
+ }
+ 
+ /// **One surface read at a rigid motion**: `motion ∘ s`, the datum a
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index f3d38469a1..2586c3ebb5 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -7372,12 +7372,14 @@ struct Tier1Report {
+ /// A non-empty vector of every [`ValidationError`] found, in the
+ /// documented deterministic order.
+ pub fn validate<T: Real>(body: &Body<T>) -> Result<(), Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate", "", || {
+     let report = tier1(body);
+     if report.errors.is_empty() {
+         Ok(())
+     } else {
+         Err(report.errors)
+     }
++})
+ }
+ 
+ /// Validates a body as a **tier-2 "closed solid"**: all of tier 1
+@@ -7399,6 +7401,7 @@ pub fn validate<T: Real>(body: &Body<T>) -> Result<(), Vec<ValidationError>> {
+ /// A non-empty vector of every [`ValidationError`] found, tier 1 first,
+ /// in the documented deterministic order.
+ pub fn validate_closed<T: Real>(body: &Body<T>) -> Result<(), Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_closed", "", || {
+     let (mut errors, scaffolding) = closed_by_tier(body);
+     errors.extend(scaffolding);
+     if errors.is_empty() {
+@@ -7406,6 +7409,7 @@ pub fn validate_closed<T: Real>(body: &Body<T>) -> Result<(), Vec<ValidationErro
+     } else {
+         Err(errors)
+     }
++})
+ }
+ 
+ /// [`validate_closed`]'s findings split by tier: `(tier 1, tier 2)`,
+@@ -7856,7 +7860,11 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
+     body: &Body<T>,
+     tol: Tol,
+ ) -> Result<(), Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_geometric", "", || {
++geom_core::steplog::within_res('U', "validity", "", || {
+     validate_geometric_certificate(body, tol).map(|_| ())
++})
++})
+ }
+ 
+ /// **[`validate_geometric`], handing back the enclosure its check 7
+@@ -7928,10 +7936,14 @@ pub fn validate_geometric_certificate<
+     body: &Body<T>,
+     tol: Tol,
+ ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_geometric_certificate", "", || {
++geom_core::steplog::within_res('U', "validity", "", || {
+     validate_composed(body, None, tol).map(|(certificate, _, handed)| {
+         handed.left_to_the_gate();
+         certificate
+     })
++})
++})
+ }
+ 
+ /// **The composed door's two halves, the one home of the pair**: the
+@@ -7947,6 +7959,7 @@ fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::Certified
+     boxes: Option<&crate::face_boxes::Finishing<'_, T>>,
+     tol: Tol,
+ ) -> Result<Composed<'b, T>, Vec<ValidationError>> {
++geom_core::steplog::within_res('U', "validity", "", || {
+     let _door = geom_core::steplog::d("validate_composed", "");
+     // This pair is the composition that
+     // `validate_geometric_certified`'s privacy exists to enforce: no
+@@ -7976,6 +7989,7 @@ fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::Certified
+         }
+         Err(errors) => Err(errors),
+     }
++})
+ }
+ 
+ /// [`validate_composed`]'s clean verdict: check 7's certificate, and the
+@@ -8013,10 +8027,12 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
+     body: &Body<T>,
+     tol: Tol,
+ ) -> Result<crate::Geometric<'_, T>, Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "geometric", "", || {
+     structural_via(body, tol, PlusVCheck::NotMade).map(|(_, facts, handed)| {
+         handed.left_to_the_gate();
+         crate::Geometric::new(body, std::sync::Arc::new(facts))
+     })
++})
+ }
+ 
+ /// **Tier 3's facts on construction state the merge alone separates
+@@ -8301,7 +8317,11 @@ pub fn validate_geometric_structural<
+     body: &Body<T>,
+     tol: Tol,
+ ) -> Result<(), Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_geometric_structural", "", || {
++geom_core::steplog::within_res('U', "validity", "", || {
+     validate_geometric_certificate_structural(body, tol).map(|_| ())
++})
++})
+ }
+ 
+ /// [`validate_geometric_certificate`] holding no certified lane —
+@@ -8323,10 +8343,14 @@ pub fn validate_geometric_certificate_structural<
+     body: &Body<T>,
+     tol: Tol,
+ ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_geometric_certificate_structural", "", || {
++geom_core::steplog::within_res('U', "validity", "", || {
+     structural_via(body, tol, PlusVCheck::Through(None)).map(|(certificate, _, handed)| {
+         handed.left_to_the_gate();
+         certificate_of_a_clean_verdict(certificate)
+     })
++})
++})
+ }
+ 
+ /// The structural battery's clean verdict: check 7's certificate,
+@@ -9161,7 +9185,9 @@ pub fn contact_marks<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
+     body: &Body<T>,
+     tol: Tol,
+ ) -> Result<slotmap::SecondaryMap<EdgeKey, ContactMark>, Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "contact_marks", "", || {
+     contact_marks_via(body, tol, Some(CertifiedLanes::<T>::held().quad))
++})
+ }
+ 
+ /// **[`contact_marks`] holding NO quadrature lane** — the same pass at
+@@ -9181,7 +9207,9 @@ pub fn contact_marks_structural<
+     body: &Body<T>,
+     tol: Tol,
+ ) -> Result<slotmap::SecondaryMap<EdgeKey, ContactMark>, Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "contact_marks_structural", "", || {
+     contact_marks_via(body, tol, None)
++})
+ }
+ 
+ /// The marks pass with its quadrature lane as an argument — the shared
+@@ -13719,7 +13747,9 @@ pub fn validate_pseudomanifold<T: geom_core::CertifiedBounds + crate::props::Cer
+     contacts: &crate::boolean::ContactRecords,
+     tol: Tol,
+ ) -> Result<(), Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_pseudomanifold", "", || {
+     validate_pseudomanifold_certificate(body, contacts, tol).map(|_| ())
++})
+ }
+ 
+ /// **[`validate_pseudomanifold`] holding neither of its two lanes** — no
+@@ -13767,7 +13797,9 @@ pub fn validate_pseudomanifold_structural<
+     contacts: &crate::boolean::ContactRecords,
+     tol: Tol,
+ ) -> Result<(), Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_pseudomanifold_structural", "", || {
+     validate_pseudomanifold_certificate_structural(body, contacts, tol).map(|_| ())
++})
+ }
+ 
+ /// **[`validate_pseudomanifold`], handing back the certificate its
+@@ -13805,8 +13837,10 @@ pub fn validate_pseudomanifold_certificate<
+     contacts: &crate::boolean::ContactRecords,
+     tol: Tol,
+ ) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_pseudomanifold_certificate", "", || {
+     let lanes = CertifiedLanes::<T>::held();
+     pseudomanifold_certificate_via(body, contacts, tol, Some(lanes.quad), Some(lanes.region))
++})
+ }
+ 
+ /// [`validate_pseudomanifold_structural`]'s certificate form — the
+@@ -13838,7 +13872,9 @@ pub fn validate_pseudomanifold_certificate_structural<
+     contacts: &crate::boolean::ContactRecords,
+     tol: Tol,
+ ) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
++geom_core::steplog::within_res('O', "validate_pseudomanifold_certificate_structural", "", || {
+     pseudomanifold_certificate_via(body, contacts, tol, None, None)
++})
+ }
+ 
+ /// **The bar a finished body's gate paid on its contact records**
+@@ -14380,6 +14416,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+     where
+         T: crate::props::AtRestPolicy,
+     {
++    geom_core::steplog::within_res('O', "moved_by", "", || {
+         // Logged, at every scalar: the finish is carried, and nothing
+         // else asks the image (`FinishedBody::MOVE_LOGS_ITS_ASK`).
+         let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
+@@ -14393,6 +14430,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+             held: self.held.clone(),
+             boxes: crate::face_boxes::HeldBoxes::default(),
+         })
++    })
+     }
+ 
+     /// **Its face boxes** ([`crate::FinishedBody::held_boxes`]).
+@@ -14467,7 +14505,11 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+     where
+         T: geom_core::Bounds,
+     {
++    geom_core::steplog::within_res('O', "measure", "", || {
++    geom_core::steplog::within_res('U', "volume", "", || {
+         self.kept.sign.of(&self.body).measure(question)
++    })
++    })
+     }
+ 
+     /// **[`validate_pseudomanifold`] over this body**, the same pass with
+@@ -14496,6 +14538,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+     where
+         T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+     {
++    geom_core::steplog::within_res('O', "validate_pseudomanifold", "", || {
+         census_verdict(
+             &self.body,
+             contacts,
+@@ -14503,6 +14546,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+             tol,
+             Some(CertifiedLanes::<T>::held().region),
+         )
++    })
+     }
+ }
+ 

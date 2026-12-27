@@ -12,9 +12,11 @@ for a in sys.argv[1:]:
             p = l.rstrip('\n').split('\t')
             if p[0] == 'T': test = p[3].split('::', 1)[-1]; continue
             if p[0] == 'D' and p[4].startswith('scene:'): marks.append((int(p[1]), p[4]))
-            if p[0] != 'U' or len(p) < 35: continue
+            body = p[0] == 'Q' and p[4] == 'embedding' and p[12] == '1' and len(p) > 34
+            if not body and (p[0] != 'U' or len(p) < 35): continue
+            if body: p[8] = 'refused' if p[8] == 'cap' else p[8]; p[4] = 'embedding, the search'; p[34] += 'cap!max_cell_pairs=%s;' % p[6] if p[8] == 'refused' and int(p[7]) >= int(p[6]) else ''
             # Frames are written as they close, so what lies deeper and earlier is held.
-            r = dict(name=p[4], seq=int(p[1]), depth=int(p[3]), end=p[8], raw=int(p[26]), lst=int(p[31]), cap=next((x[4:] for x in p[34].split(';') if x.startswith('cap!')), ''), why=p[35] if len(p) > 35 else '', test=test, suite=suite, held=False)
+            r = dict(name=p[4], seq=int(p[1]), depth=int(p[3]), end=p[8], raw=int(p[26]), lst=int(p[31]), cap=next((x[4:] for x in p[34].split(';') if x.startswith('cap!') and not x.endswith('=0')), ''), why=p[35] if len(p) > 35 else '', test=test, suite=suite, held=False)
             while below and below[-1]['depth'] > r['depth']:
                 b = below.pop()
                 if b['name'] == r['name']: b['held'] = True

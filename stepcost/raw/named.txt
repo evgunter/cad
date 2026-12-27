@@ -1,0 +1,101 @@
+
+== validity: 5016 answered, p50 p90 p99 most 1.08e+04 4.6e+05 5.16e+06 5.56e+09; 78 refused, 4.88e+05 3.29e+06 3.29e+06 3.29e+06; 0 of them after a cap ran out inside, -
+  caps that ran out in the refused: {}
+  answered
+    5.56e+09 (5.56e+09) loft06 a_twisted_loft_is_shelled  
+    2.67e+08 (2.68e+08) sweep a_moved_curved_fitted_cap_builds_where_its_fit_certifies  
+    1.92e+08 (1.92e+08) sweep shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit  
+    6.84e+07 (6.95e+07) sweep a_round_loft_cut_at_its_walls_knot_holds_its_halves  
+    2.9e+07 (2.99e+07) sweep a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form  
+    2.6e+07 (2.6e+07) sweep a_small_cross_drilled_rod_is_embedded_turned  
+  refused after a cap
+  refused, no cap
+    3.29e+06 (3.29e+06) sweep a_two_arc_lunes_hollow_holds_turned_six_ways  NotFinished { findings: [MergeableFacesAtRest { edge: EdgeKey(6v1), faces: [FaceKey(3v1), FaceKey(4v1)] }, MergeableFacesAtRest { edge: EdgeKey(12v1),
+    3.29e+06 (3.29e+06) sweep a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement  NotFinished { findings: [MergeableFacesAtRest { edge: EdgeKey(6v1), faces: [FaceKey(3v1), FaceKey(4v1)] }, MergeableFacesAtRest { edge: EdgeKey(12v1),
+    3.29e+06 (3.29e+06) sweep a_lunes_cap_pushed_through_anothers_reads_violated  NotFinished { findings: [MergeableFacesAtRest { edge: EdgeKey(6v1), faces: [FaceKey(3v1), FaceKey(4v1)] }, MergeableFacesAtRest { edge: EdgeKey(12v1),
+    3.29e+06 (3.29e+06) sweep a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated  NotFinished { findings: [MergeableFacesAtRest { edge: EdgeKey(6v1), faces: [FaceKey(3v1), FaceKey(4v1)] }, MergeableFacesAtRest { edge: EdgeKey(12v1),
+
+== embedding: 1267 answered, p50 p90 p99 most 2.85e+06 2.14e+07 1.69e+08 1.05e+09; 13 refused, 1.84e+05 2.36e+07 2.98e+07 2.98e+07; 6 of them after a cap ran out inside, 5.56e+05 2.96e+07 2.98e+07 2.98e+07
+  caps that ran out in the refused: {'embedding=1024': 2, 'embedding=5': 2, 'embedding=200': 2}
+  answered
+    1.05e+09 (1.06e+09) sweep a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end cap bisect@curves/on_carrier.rs:1057=4096 
+    3.17e+08 (3.17e+08) sweep the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose  
+    2.6e+08 (2.6e+08) sweep the_rounded_octagon_holds_at_both_scalars_in_every_pose  
+    1.89e+08 (1.89e+08) sweep a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints  
+    1.88e+08 (1.88e+08) sweep a_four_arc_barrel_holds_at_both_scalars_in_every_pose  
+    1.71e+08 (1.71e+08) sweep a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose  
+  refused after a cap
+    2.98e+07 (2.99e+07) sweep footballs_through_one_another_never_read_embedded cap embedding=1024 Budget { stop: Pairs { max_cell_pairs: 1024 }, a: FaceKey(1v3), b: FaceKey(2v1) }
+    6.18e+05 (6.18e+05) sweep a_budget_refusal_names_its_two_faces_and_ends_the_ask cap embedding=200 Budget { stop: Pairs { max_cell_pairs: 200 }, a: FaceKey(1v1), b: FaceKey(9v1) }
+  refused, no cap
+    2.08e+05 (2.08e+05) sweep a_budget_refusal_names_its_two_faces_and_ends_the_ask  Uncertified { a: FaceKey(1v1), b: FaceKey(3v1), shared: Edge(EdgeKey(9v1)), arm: Departure, spent: Some(0) }
+    1.84e+05 (1.84e+05) sweep two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask  BandGap { predicate: "topo::ClearanceRead::SelfGap", a: FaceKey(1v1), b: FaceKey(7v1), separation: (3.000000026176508e-9, 3.420526280799976e-8), near:
+    1.1e+05 (1.1e+05) sweep a_cavity_the_engine_cannot_certify_refuses_uncertified  BandGap { predicate: "topo::ClearanceRead::SelfGap", a: FaceKey(1v1), b: FaceKey(7v1), separation: (5.499999677915923e-9, 0.42193009347669264), near: 
+    7.1e+04 (7.1e+04) sweep a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval  Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Vertex(VertexKey(1v1)), arm: Departure, spent: None }
+
+== embedding, the search: 2254 answered, p50 p90 p99 most 1.84e+06 1.93e+07 1.35e+08 1.05e+09; 30 refused, 1.09e+07 1.36e+08 1.41e+08 1.43e+08; 30 of them after a cap ran out inside, 1.09e+07 1.36e+08 1.41e+08 1.43e+08
+  caps that ran out in the refused: {'max_cell_pairs=65536': 18, 'part_to_face=4096': 4, 'max_cell_pairs=1024': 2, 'embedding.walk=5': 2, 'max_cell_pairs=200': 2, 'max_cell_pairs=64': 1, 'WITHIN=4096': 1}
+  answered
+    1.05e+09 (1.06e+09) sweep a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end cap bisect@curves/on_carrier.rs:1057=4096 
+    3.17e+08 (3.17e+08) sweep the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose  
+    2.6e+08 (2.6e+08) sweep the_rounded_octagon_holds_at_both_scalars_in_every_pose  
+    2.1e+08 (5.39e+08) sweep a_long_helical_sweep_certifies_within_the_default_budget  
+    1.89e+08 (1.89e+08) sweep a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints  
+    1.88e+08 (1.88e+08) sweep a_four_arc_barrel_holds_at_both_scalars_in_every_pose  
+  refused after a cap
+    1.43e+08 (1.43e+08) sweep a_base_tipped_through_a_cut_cones_wall_never_reads_embedded cap part_to_face=4096 
+    8.22e+07 (8.26e+07) sweep the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_ cap max_cell_pairs=65536 
+    4.21e+07 (4.21e+07) sweep a_node_of_one_shared_arc_is_parted_by_its_pencil cap WITHIN=4096 
+    2.98e+07 (2.99e+07) sweep footballs_through_one_another_never_read_embedded cap max_cell_pairs=1024 
+    1.17e+07 (1.17e+07) sweep a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds cap max_cell_pairs=65536 
+    1.01e+07 (1.68e+07) sweep the_walk_reads_its_charts_and_edges_through_their_memos cap max_cell_pairs=64 
+    2.98e+06 (2.98e+06) sweep a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds cap max_cell_pairs=65536 
+    6.11e+05 (6.11e+05) sweep a_budget_refusal_names_its_two_faces_and_ends_the_ask cap max_cell_pairs=200 
+    1.76e+05 (1.76e+05) sweep two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask cap max_cell_pairs=65536 
+    1.06e+05 (1.06e+05) sweep a_cavity_the_engine_cannot_certify_refuses_uncertified cap max_cell_pairs=65536 
+  refused, no cap
+
+== offset fit: 270 answered, p50 p90 p99 most 1.81e+05 9.78e+06 1.92e+08 1.92e+08; 7 refused, 1.8e+05 1.92e+08 3.21e+08 3.35e+08; 2 of them after a cap ran out inside, 2.16e+08 3.11e+08 3.33e+08 3.35e+08
+  caps that ran out in the refused: {'offset_fit=16384': 2}
+  answered
+    1.92e+08 (1.92e+08) loft06 a_twisted_loft_is_shelled  
+    1.61e+08 (1.61e+08) sweep a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit  
+    6.71e+07 (6.71e+07) brep tests::the_sign_witness_floors_norm_e_where_the_components_straddle_zero  
+    6e+07 (6e+07) sweep a_saddle_wall_fits_at_the_runs_eps_or_stops_at_the_cap  
+    6e+07 (6e+07) sweep a_saddle_wall_certifies_on_a_grid_longer_in_one_direction_than_a_square_cap  
+    3.6e+07 (3.6e+07) brep tests::the_floor_on_norm_e_never_exceeds_a_sampled_norm_e  
+  refused after a cap
+    3.35e+08 (3.35e+08) sweep shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row cap offset_fit=16384 WallReached { capped: Capped { cap: Cap { of: Counted { name: "offset_fit_sample_cap", unit: "samples" }, size: 2304 }, factor: 1, spent: 2025 }, roun
+    9.73e+07 (9.73e+07) sweep a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit cap offset_fit=16384 WallReached { capped: Capped { cap: Cap { of: Counted { name: "offset_fit_sample_cap", unit: "samples" }, size: 2304 }, factor: 1, spent: 2170 }, roun
+  refused, no cap
+    2.4e+06 (2.4e+06) sweep a_skinned_base_approx_face_earns_the_germ_pair_refusal  Limb { limb: OnLocus, bound: 2.679618340735217e-6, tolerance: 1e-9 }
+    1.8e+05 (1.8e+05) sweep a_degraded_curved_fit_goes_red_at_tier_three  Limb { limb: OnLocus, bound: 2.170138888896167e-5, tolerance: 1e-9 }
+    1.73e+05 (1.73e+05) sweep an_approximated_cap_reads_as_its_fit_beside_and_through_a_brick  Limb { limb: OnLocus, bound: 0.010000000000000009, tolerance: 1e-9 }
+
+== volume: 637 answered, p50 p90 p99 most 747 9.09e+04 2.06e+07 1.16e+08; 0 refused, -; 0 of them after a cap ran out inside, -
+  caps that ran out in the refused: {}
+  answered
+    1.16e+08 (1.16e+08) sweep a_round_loft_cut_at_its_walls_knot_holds_its_halves  
+    1.15e+08 (1.15e+08) sweep shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit  
+    8.25e+07 (8.25e+07) sweep shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row  
+    7.63e+07 (7.63e+07) sweep a_moved_curved_fitted_cap_builds_where_its_fit_certifies  
+    2.28e+07 (2.75e+07) sweep a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form  
+    1.66e+07 (1.66e+07) sweep a_notch_in_a_loft_of_one_full_circle_holds_its_volume  
+  refused after a cap
+  refused, no cap
+
+== section: 4746 answered, p50 p90 p99 most 12 9.8e+03 3.3e+07 1.43e+08; 113 refused, 1.85e+05 3.16e+06 6.07e+07 1.09e+09; 0 of them after a cap ran out inside, -
+  caps that ran out in the refused: {}
+  answered
+    1.43e+08 (1.43e+08) brep spline_implicit::curved::cone_rows::a_classification_agrees_with_the_sampled_for  
+    8.26e+07 (8.7e+07) brep wiring::a_doubled_ring_is_caught  
+    6.8e+07 (6.8e+07) brep wiring::close_rings_carry_counted  
+    6.37e+07 (6.37e+07) brep wiring::a_count_the_march_disagrees_with_refuses  
+    6.12e+07 (6.12e+07) brep spline_implicit::node_rows::a_node_pair_carries_however_it_is_turned  
+    6.07e+07 (6.37e+07) brep wiring::a_node_sets_claimed_winding_is_held_by_its_arcs  
+  refused after a cap
+  refused, no cap
+    1.09e+09 (1.09e+09) brep spline_implicit::node_rows::a_node_the_reading_cannot_account_for_reads_as_a_tan  Pinched { predicate: "geom_brep::SectionLimbRead::TubeTransversality" }
+    6.07e+07 (6.37e+07) brep wiring::a_node_sets_claimed_winding_is_held_by_its_arcs  Desync("a node-joined set's arcs do not wind as the set claims")
+    6.07e+07 (6.37e+07) brep wiring::a_count_the_march_disagrees_with_refuses  Desync("the march found a different number of branches than the classification counts")
+    3.46e+07 (3.46e+07) brep spline_implicit::curved::cone_rows::a_wall_within_the_band_of_the_apex_is_never_  Escalated(SectionMargin { reading: Indeterminate { margin: MarginDiag(Enclosure { lo: -11.8518717168271, hi: 1.5730585149288532, tag: None, zero: Zero

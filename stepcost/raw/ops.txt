@@ -1,0 +1,50 @@
+
+== sweep: 73650 operations, 2.389e+10 (2.418e+10); first readings 3.9% (3.9%), refining 2.2% (2.2%), other questions 76.8%, under no question 17.1% (17.9%)
+  an operation p10 p50 p90 p99 most: 0 2.95e+03 1.5e+04 5.05e+06 1.05e+09 (0 2.95e+03 1.51e+04 5.14e+06 1.06e+09); questions in it 0 0 2 48 2.75e+04
+  of 1e+06 and more: 1961, 95.6% of the work; the dearest question's share p10 p50 p90 p99 most 0.00738 0.995 0.999 1 1; it is over half in 57%; questions in it 1 1 64 1.24e+03 2.75e+04
+  of 1e+08 and more: 50, 39.6% of the work; the dearest question's share p10 p50 p90 p99 most 0.0771 1 1 1 1; it is over half in 76%; questions in it 1 1 1.86e+03 4.93e+03 7.42e+03
+  embedded                                   n   1256 work  65.8% p50 p90 most 2.91e+06 2.17e+07 1.05e+09; reading 0% refining 0%; most questions 1
+  subtract                                   n    198 work   6.9% p50 p90 most 2.97e+05 1.11e+07 3.5e+08; reading 8% refining 1%; most questions 27,506
+  geometric                                  n   2022 work   4.6% p50 p90 most 2.64e+04 1.51e+06 1.78e+07; reading 0% refining 0%; most questions 340
+  intersect                                  n    113 work   3.7% p50 p90 most 3.16e+04 1.48e+07 2.31e+08; reading 12% refining 1%; most questions 1,496
+  replace_face_offset                        n     42 work   3.1% p50 p90 most 2.92e+04 4.62e+07 2.92e+08; reading 0% refining 0%; most questions 901
+  shell                                      n     47 work   3.0% p50 p90 most 7.35e+05 6.54e+06 3.35e+08; reading 16% refining 0%; most questions 1,386
+  mass_properties                            n    583 work   2.9% p50 p90 most 571 9.22e+04 1.16e+08; reading 55% refining 45%; most questions 2
+  split                                      n   1517 work   2.3% p50 p90 most 1.62e+05 3.09e+05 5.53e+06; reading 4% refining 22%; most questions 58
+  fillet_edges                               n    257 work   1.6% p50 p90 most 2.54e+05 4.28e+06 1.76e+07; reading 2% refining 4%; most questions 570
+  union                                      n    141 work   1.1% p50 p90 most 1.64e+05 3.82e+06 2.69e+07; reading 4% refining 1%; most questions 1,948
+  validate_geometric                         n    253 work   0.9% p50 p90 most 1.5e+05 3.17e+06 1.04e+07; reading 10% refining 7%; most questions 259
+  point_in_solid                             n  39223 work   0.8% p50 p90 most 4.12e+03 9.76e+03 1e+06; reading 0% refining 0%; most questions 24
+  offset_surfaces_together                   n     10 work   0.5% p50 p90 most 1.45e+06 1.28e+07 1.13e+08; reading 0% refining 0%; most questions 453
+  chamfer_edges                              n    124 work   0.5% p50 p90 most 1.68e+04 1.34e+06 1.55e+07; reading 1% refining 2%; most questions 106
+  dearest: work (by list), first reading, refining, questions, the dearest question and its share
+    1.05e+09 (1.06e+09) read 0% refine 0% n 1 embedding 100% | embedded  | a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+    3.5e+08 (3.51e+08) read 7% refine 0% n 2,193 volume.reading 7% | subtract  | a_round_loft_cut_at_its_walls_knot_holds_its_halves
+    3.35e+08 (3.35e+08) read 0% refine 0% n 1 offset_fit 99% | shell refused | shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row
+    3.17e+08 (3.17e+08) read 0% refine 0% n 1 embedding 100% | embedded  | the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose
+    3.15e+08 (3.15e+08) read 37% refine 0% n 1,386 volume.reading 37% | shell  | shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit
+    3.01e+08 (3.01e+08) read 0% refine 0% n 1 embedding 100% | embedded  | the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose
+    2.92e+08 (2.92e+08) read 0% refine 0% n 901 offset_fit 8% | replace_face_offset  | a_moved_curved_fitted_cap_builds_where_its_fit_certifies
+    2.91e+08 (2.91e+08) read 0% refine 0% n 901 offset_fit 8% | replace_face_offset  | a_moved_curved_fitted_cap_builds_where_its_fit_certifies
+    2.6e+08 (2.6e+08) read 0% refine 0% n 1 embedding 100% | embedded  | the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    2.53e+08 (2.53e+08) read 0% refine 0% n 1 embedding 100% | embedded  | the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    2.4e+08 (2.4e+08) read 0% refine 0% n 1 embedding 100% | embedded  | the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    2.38e+08 (2.38e+08) read 0% refine 0% n 1 embedding 100% | embedded  | the_rounded_octagon_holds_at_both_scalars_in_every_pose
+    2.31e+08 (2.61e+08) read 12% refine 1% n 1,402 volume.reading 12% | intersect  | a_round_loft_cut_at_its_walls_knot_holds_its_halves
+    1.89e+08 (1.89e+08) read 0% refine 0% n 1 embedding 100% | embedded  | a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints
+    1.88e+08 (1.88e+08) read 0% refine 0% n 1 embedding 100% | embedded  | a_four_arc_barrel_holds_at_both_scalars_in_every_pose
+    1.86e+08 (1.86e+08) read 0% refine 0% n 1 embedding 100% | embedded  | a_four_arc_barrel_holds_at_both_scalars_in_every_pose
+    1.72e+08 (1.72e+08) read 0% refine 0% n 1 embedding 100% | embedded  | a_four_arc_barrel_holds_at_both_scalars_in_every_pose
+    1.71e+08 (1.71e+08) read 0% refine 0% n 1 embedding 100% | embedded  | a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose
+    1.69e+08 (1.69e+08) read 0% refine 0% n 1 embedding 100% | embedded  | a_four_arc_barrel_holds_at_both_scalars_in_every_pose
+    1.69e+08 (1.69e+08) read 0% refine 0% n 1 embedding 100% | embedded  | the_rounded_octagon_holds_at_both_scalars_in_every_pose
+
+== loft06: 2 operations, 1.306e+10 (1.306e+10); first readings 14.1% (14.1%), refining 0.0% (0.0%), other questions 43.4%, under no question 42.5% (42.5%)
+  an operation p10 p50 p90 p99 most: 1.31e+09 6.53e+09 1.18e+10 1.29e+10 1.31e+10 (1.31e+09 6.53e+09 1.18e+10 1.29e+10 1.31e+10); questions in it 311 1.51e+03 2.72e+03 2.99e+03 3.02e+03
+  of 1e+06 and more: 1, 100.0% of the work; the dearest question's share p10 p50 p90 p99 most 0.141 0.141 0.141 0.141 0.141; it is over half in 0%; questions in it 3.02e+03 3.02e+03 3.02e+03 3.02e+03 3.02e+03
+  of 1e+08 and more: 1, 100.0% of the work; the dearest question's share p10 p50 p90 p99 most 0.141 0.141 0.141 0.141 0.141; it is over half in 0%; questions in it 3.02e+03 3.02e+03 3.02e+03 3.02e+03 3.02e+03
+  shell                                      n      1 work 100.0% p50 p90 most 1.31e+10 1.31e+10 1.31e+10; reading 14% refining 0%; most questions 3,018
+  loft_body                                  n      1 work   0.0% p50 p90 most 7.11e+05 7.11e+05 7.11e+05; reading 39% refining 0%; most questions 10
+  dearest: work (by list), first reading, refining, questions, the dearest question and its share
+    1.31e+10 (1.31e+10) read 14% refine 0% n 3,018 volume.reading 14% | shell  | a_twisted_loft_is_shelled
+    7.11e+05 (7.11e+05) read 39% refine 0% n 10 volume.reading 39% | loft_body  | a_twisted_loft_is_shelled

@@ -1,0 +1,39 @@
+
+== questions: 202647 joined (0 not; 0 asked inside an entry, left out); endings agree in 202647; 11073 of 40,000 and more
+  today, cold over warm p50 p90 p99 most: 1 1.002 24.21 6.241e+05; moved twice 3.86%, ten times 2.17%; sums warm 2.792e+10 cold 2.803e+10
+  each hit  : same warm and cold 11073 of 11073, else by at most 0; over cold p50 p90 p99 most: 1 1.327 7.83 34.26; least 1; sum 2.524
+        dearest 34.26: 442,758,437 over 12,922,549  embedding self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+        dearest 28.31: 29,917,834,585 over 1,056,611,156  embedding self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+  one number: same warm and cold 11073 of 11073, else by at most 0; over cold p50 p90 p99 most: 1 1 1.004 1.386; least 1; sum 1.002
+        dearest 1.386: 1,652,116 over 1,192,344  embedding self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded
+        dearest 1.362: 1,730,848 over 1,271,076  embedding self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded
+  list      : same warm and cold 11073 of 11073, else by at most 0; over cold p50 p90 p99 most: 1 1 1 1; least 1; sum 1
+        dearest 1: 981,770 over 981,770  embedding self_intersection_proves_injectivity::a_flush_union_moved_off_the_dyadic_grid_holds
+        dearest 1: 846,943 over 846,943  embedding self_intersection_proves_injectivity::a_flush_union_moved_off_the_dyadic_grid_holds
+  kiss embedding warm raw 1,050,778,771 each hit 29,917,834,585 one number 1,061,800,708 list 1,056,611,156 | cold raw 1,056,611,156 each hit 29,917,834,585 one number 1,061,800,708 list 1,056,611,156
+
+== named questions: 18218 joined (0 not; 0 asked inside an entry, left out); endings agree in 18218; 5439 of 40,000 and more
+  today, cold over warm p50 p90 p99 most: 1 1.034 1.456 168.5; moved twice 0.40%, ten times 0.11%; sums warm 2.073e+10 cold 2.089e+10
+  each hit  : same warm and cold 5439 of 5439, else by at most 0; over cold p50 p90 p99 most: 1 1.049 1.492 28.25; least 1; sum 2.738
+        dearest 28.25: 29,920,489,535 over 1,059,266,106  embedding self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+        dearest 10.82: 1,736,178,031 over 160,465,433  embedding a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned
+  one number: same warm and cold 5439 of 5439, else by at most 0; over cold p50 p90 p99 most: 1 1.007 1.055 1.522; least 0.6549; sum 1
+        dearest 1.522: 516,152 over 339,102  validity self_intersection_proves_injectivity::a_filleted_drum_certifies_across_its_fillet
+        dearest 1.506: 533,529 over 354,218  validity self_intersection_proves_injectivity::a_three_arc_discs_filleted_rim_holds_across_its_joints
+  list      : same warm and cold 5439 of 5439, else by at most 0; over cold p50 p90 p99 most: 1 1 1.032 1.519; least 0.6549; sum 0.9992
+        dearest 1.519: 514,986 over 339,102  validity self_intersection_proves_injectivity::a_filleted_drum_certifies_across_its_fillet
+        dearest 1.501: 531,829 over 354,218  validity self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated
+  kiss embedding warm raw 1,053,433,721 each hit 29,920,489,535 one number 1,064,455,658 list 1,059,266,106 | cold raw 1,059,266,106 each hit 29,920,489,535 one number 1,064,455,658 list 1,059,266,106
+
+== operations: 73650 joined (0 not; 0 asked inside an entry, left out); endings agree in 73650; 5187 of 40,000 and more
+  today, cold over warm p50 p90 p99 most: 1 1.039 2.563 146.7; moved twice 2.27%, ten times 0.33%; sums warm 2.363e+10 cold 2.392e+10
+  each hit  : same warm and cold 5187 of 5187, else by at most 0; over cold p50 p90 p99 most: 1 1.233 3.322 28.25; least 1; sum 2.587
+        dearest 28.25: 29,920,489,535 over 1,059,266,106  embedded self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end
+        dearest 18.72: 10,852,136 over 579,752  replace_face_offset encl_curved_loft_shell::at_interval_the_prism_moves_by_the_shortcut_and_a_slanted_rim_refuses_by_name
+  one number: same warm and cold 5187 of 5187, else by at most 0; over cold p50 p90 p99 most: 1 1.005 1.075 1.385; least 1; sum 1.002
+        dearest 1.385: 1,653,046 over 1,193,274  embedded self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded
+        dearest 1.361: 1,732,516 over 1,272,744  embedded self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded
+  list      : same warm and cold 5187 of 5187, else by at most 0; over cold p50 p90 p99 most: 1 1 1 1; least 1; sum 1
+        dearest 1: 486,495 over 486,495  union self_intersection_proves_injectivity::a_flush_union_moved_off_the_dyadic_grid_holds
+        dearest 1: 991,230 over 991,230  embedded self_intersection_proves_injectivity::a_flush_union_moved_off_the_dyadic_grid_holds
+  kiss embedded warm raw 1,053,433,721 each hit 29,920,489,535 one number 1,064,455,658 list 1,059,266,106 | cold raw 1,059,266,106 each hit 29,920,489,535 one number 1,064,455,658 list 1,059,266,106
