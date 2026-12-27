@@ -429,6 +429,17 @@ pub fn study(links: usize, tol: Tol) -> Chain {
     chain(links, JOINT_SIGMA, POSITION_BOUND, tol)
 }
 
+/// **The study without its product**, which [`crate::chaintol`] drives: the
+/// links, their pins, the target and the assertion between the last two. The
+/// product joins solids that stand in one another, the pins in the bars and at
+/// the nominal the target in the tip pin, so over a box that holds the nominal
+/// it is not one shape (that module's header).
+pub fn study_without_its_product(links: usize, tol: Tol) -> Chain {
+    let mut chain = study(links, tol);
+    chain.doc = crate::world::without_product(&chain.doc, tol);
+    chain
+}
+
 /// The study's document at [`LINKS`] links, as the GUI opens it.
 pub fn gallery_document(tol: Tol) -> ProfileDoc {
     study(LINKS, tol).doc

@@ -2,8 +2,8 @@
 //! can say about the picture [`crate::mcchain`] draws, measured rather
 //! than assumed.
 //!
-//! Same document as the density sheet (both take it from
-//! [`crate::chain`]), same study. That cell draws 512 built chains and
+//! The density sheet's document (both take it from [`crate::chain`]), but
+//! for its product, and the same study. That cell draws 512 built chains and
 //! summarizes them; this one asks the other question — what holds over
 //! a BOX of joint angles, with no sampling at all — and reports what
 //! it finds.
@@ -27,11 +27,20 @@
 //! joint's transform re-certifies an edge whose images it enclosed
 //! apart.
 //!
-//! **Which tier "CERTIFIES" means here.** Every node built over the box
-//! with no escalation. The bar and the pins are sweeps, each finished,
-//! tier 3, in its own frame by its door, and the product's gather
-//! carries those verdicts through the joints
-//! (`topo::Assembled::carries_its_arrivals`).
+//! **What "CERTIFIES" covers here**: the bars, the pins, the target and the
+//! tip assertion, and NOT the product. Every node of the document driven is
+//! built over the box with no escalation, and each bar and pin is finished,
+//! tier 3, in its own frame by its door.
+//!
+//! The study's own document has a product too, the `⊔` of all of them, which
+//! the density sheet and the gallery draw. It is taken out of the document here
+//! ([`crate::chain::study_without_its_product`]), since its parts do not fit, and
+//! an assembly's node asks whether they do. The pins stand inside the bars at
+//! every angle. And the target is drawn where the tip pin stands: the two are
+//! one solid at the nominal, and cross beside it. So the study's box holds
+//! members built differently, and no leaf may certify the product over it
+//! (`tests/chaintol.rs`'s `the_whole_product_is_not_one_shape_about_the_nominal`
+//! and `a_box_about_the_nominal_leaves_the_whole_product_open`).
 //!
 //! # The drive over the whole study
 //!
@@ -78,7 +87,7 @@ use pncad::document::{CancelToken, EvalOptions, Evaluation, NodeStanding, Profil
 use pncad::geom_core::interval::{certified_hi, certified_lo, max_bound};
 use pncad::geom_core::{Interval, Sym, SymCounts, Tol};
 
-use crate::chain::{CERTIFIED_PIN_BOX, Chain, LINKS, POSITION_BOUND, study};
+use crate::chain::{CERTIFIED_PIN_BOX, Chain, LINKS, POSITION_BOUND, study_without_its_product};
 
 /// Metres to millimetres, for every printed number.
 const MM: f64 = 1e3;
@@ -187,8 +196,8 @@ pub const DRIVE_AT_THE_STUDY: [(usize, usize, usize, usize); LINKS] =
 pub fn narration(tol: Tol) {
     println!(
         "   the study: {LINKS} links, each joint an independent normal at σ = {} rad, \
-         tip asserted within {:.2} mm of the target — the SAME document the density sheet \
-         replays, at the analyzed box instead of at 512 draws",
+         tip asserted within {:.2} mm of the target — the document the density sheet \
+         replays but for its product, at the analyzed box instead of at 512 draws",
         crate::chain::JOINT_SIGMA,
         POSITION_BOUND * MM
     );
@@ -197,7 +206,7 @@ pub fn narration(tol: Tol) {
          the driver's own symbolic dials:"
     );
     for links in 1..=LINKS {
-        let built: Chain = study(links, tol);
+        let built: Chain = study_without_its_product(links, tol);
         let row = sym_leaf(links, &built.doc);
         print_row(&row);
         assert_row(&row);
@@ -274,7 +283,7 @@ fn assert_pin_boxes_are_published(measured: &[(f64, f64)]) {
 /// off each certified leaf — the verdict a CI row gates on, printed, and
 /// at the default ε asserted against [`DRIVE_AT_THE_STUDY`].
 pub fn drive_and_report(links: usize, tol: Tol) {
-    let built = study(links, tol);
+    let built = study_without_its_product(links, tol);
     let analyzed = analyzed_box(&built.doc, &AnalysisPolicy::default());
     let config = DriveConfig {
         max_leaves: 64,
@@ -349,7 +358,7 @@ pub fn drive_and_report(links: usize, tol: Tol) {
 /// this is a REPORTING surface — the bracket is being drawn, not
 /// decided on.
 pub fn certified_pin_boxes(links: usize, tol: Tol) -> Vec<(f64, f64)> {
-    let built = study(links, tol);
+    let built = study_without_its_product(links, tol);
     let opts = whole_box(&built.doc);
     let dials = SymbolicDials::default();
     let (boxes, _) =

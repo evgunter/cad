@@ -89,8 +89,8 @@ pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> D
 }
 
 /// **The product said anew** as `bodies` ([`set_product`]): the `⊔` the
-/// product read before is deleted first, so the product is set anew
-/// rather than beside it.
+/// product read before is deleted first ([`without_product`]), so the product
+/// is set anew rather than beside it.
 ///
 /// # Panics
 ///
@@ -100,17 +100,27 @@ pub fn replace_product(
     bodies: &[Operand],
     tol: Tol,
 ) -> Doc<ProfileProgram> {
+    set_product(&without_product(doc, tol), bodies, tol)
+}
+
+/// **The document without the `⊔` that its product reads**: that node is
+/// deleted, and the bodies it joined stay. A document whose product is no `⊔`
+/// comes back as it is.
+///
+/// # Panics
+///
+/// If the edit refuses.
+pub fn without_product(doc: &Doc<ProfileProgram>, tol: Tol) -> Doc<ProfileProgram> {
     let held = doc
         .product()
         .and_then(|var| doc.operation_of(var))
         .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })));
-    let mut doc = doc.clone();
-    if let Some(id) = held {
-        doc = apply(&doc, &DocEdit::DeleteNode { id }, tol)
-            .unwrap_or_else(|err| panic!("the old product's `⊔` deletes: {err}"))
-            .doc;
-    }
-    set_product(&doc, bodies, tol)
+    let Some(id) = held else {
+        return doc.clone();
+    };
+    apply(doc, &DocEdit::DeleteNode { id }, tol)
+        .unwrap_or_else(|err| panic!("the old product's `⊔` deletes: {err}"))
+        .doc
 }
 
 /// **A prism**: the profile `loops` (an outline, and any holes in it)
