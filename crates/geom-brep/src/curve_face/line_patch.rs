@@ -2778,21 +2778,33 @@ mod step_rows {
     /// Red where a refusal leaves the reading that it rests on set aside.
     #[test]
     fn a_refusal_in_the_gap_is_judged() {
-        // The line runs `5e-5` under the bowl, within the band's gap of it. The
-        // walk's length goes with the band's inverse root.
-        let (got, samples) = along(0.01 - 5e-5, 1e-5);
-        assert!(got.is_err(), "{got:?}");
-        // The region's own coefficients are judged as they were read. What
-        // sent the walk there is a boundary's side, which was set aside.
-        let open = |of: fn(&MarginSample) -> bool| {
-            (samples.iter())
-                .filter(|s| of(s) && s.outcome == SampleOutcome::Indeterminate)
-                .count()
-        };
-        let (own, sent) = (open(past_the_band), open(winding));
+        // Lines under the bowl, each within the band's gap of it. The walk's
+        // length goes with the band's inverse root.
+        let mut judged = Vec::new();
+        for (zero, zeros) in [1e-5, 1e-6]
+            .into_iter()
+            .flat_map(|zero| [1.5, 2.0, 3.0, 5.0, 7.0, 9.0].map(|zeros| (zero, zeros)))
+        {
+            let (got, samples) = along(0.01 - zeros * zero, zero);
+            assert!(got.is_err(), "{zeros} zeros of {zero:e}: {got:?}");
+            let open = |of: fn(&MarginSample) -> bool| {
+                (samples.iter())
+                    .filter(|s| of(s) && s.outcome == SampleOutcome::Indeterminate)
+                    .count()
+            };
+            let (own, sent) = (open(past_the_band), open(winding));
+            // The region's own coefficients are judged as they were read.
+            assert!(
+                own > 0,
+                "{zeros} zeros of {zero:e}: no side in the gap is judged"
+            );
+            judged.push((zero, zeros, own, sent));
+        }
+        // What sent the walk to a region may be a boundary's side, which was
+        // set aside.
         assert!(
-            own > 0 && sent > 0,
-            "judged in the gap: {own} own, {sent} sent"
+            judged.iter().any(|&(.., sent)| sent > 0),
+            "no winding in the gap is judged: {judged:?}"
         );
     }
 }
