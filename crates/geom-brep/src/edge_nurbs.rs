@@ -4640,7 +4640,7 @@ mod tests {
                     band,
                 )
                 .ok()
-                .map(|d| (d.sign, d.margin.proven()))
+                .map(|d| (d.sign, d.margin.marked_proven()))
             };
             [
                 decide((-1.0, 1.0), x - x),
