@@ -77,3 +77,10 @@ cross or offers no point. At `e5a37d661cb` the pose above is refused over ± 0.0
 400,000 draws give no box that answers against a member, where main gives 926.
 The boxes refused go from 205,708 to 206,453, and those that say "run" from
 3,860 to 4,041.
+
+**Production reaches the question over a box, so this was P1.** `flush_at_rest`
+(`census.rs`) asks `shared_edge_run` of two aligned faces on one carrier, and the
+document's product check calls it at every scalar
+(`crates/editor-core/src/product.rs`). A wrong *yes* takes the pair on to
+the area readings, and a wrong *no* drops it. No document that reaches the case
+is known.

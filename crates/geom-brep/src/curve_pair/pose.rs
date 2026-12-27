@@ -2506,17 +2506,15 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
             (first, record)
         }
     };
+    let mut open = geom_core::k_stats::OpenRuns::default();
+    open.hold(|| geom_core::k_stats::splice(record));
+    if let Some(Err(first)) = read {
+        return Beside::Open(Some(OpenDistance { first, open }));
+    }
+    open.passed("the overlap and its ends' offsets answer, or the tilt does");
     match read {
-        Some(Err(first)) => Beside::Open(Some(OpenDistance {
-            first,
-            records: vec![record],
-        })),
-        Some(Ok(read)) => {
-            geom_core::k_stats::splice_superseded(record);
-            read
-        }
-        None => {
-            geom_core::k_stats::splice_superseded(record);
+        Some(Ok(read)) => read,
+        Some(Err(_)) | None => {
             if end_to_end {
                 Beside::Ends
             } else {
@@ -2707,8 +2705,8 @@ impl<T: Decide> Laid<T> {
 
     /// **What leaves open whether two lines share a run** ([`Pose::Run`]): the
     /// reading that some member of a box may stand on each side of, where
-    /// neither every member shares one nor none does; off the log until it
-    /// stands. No other answer is a box's where this is open.
+    /// neither every member shares one nor none does; its readings are on the log
+    /// where it is open, and nowhere else. No other answer is a box's there.
     ///
     /// Two lines run where three things hold along one of the two: their
     /// overlap is past the band (`EdgePairPose::Overlap`), and they lie within
@@ -2722,11 +2720,7 @@ impl<T: Decide> Laid<T> {
     /// least half of what the lines part over it, and a run's overlap is longer
     /// than the escalation's width. That reads the directions alone, and a box
     /// that moves the ends of a corner leaves them still.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether some member of a box runs, held until the pose rests on it; one that no member meets settles it, and rests on none of the others"
-    )]
-    fn run_left_open(&self, band: Band) -> Option<OpenDistance> {
+    fn run_left_open(&self, band: Band) -> Option<Indeterminate> {
         let along = || match (self.none_runs(band), self.turned().none_runs(band)) {
             (Ok(false), _) | (_, Ok(false)) => Ok(false),
             (Err(open), _) | (_, Err(open)) => Err(open),
@@ -2749,16 +2743,18 @@ impl<T: Decide> Laid<T> {
         // answer that then stands, with a record of its own; which reading
         // showed that none runs is a route to it, and the two can go by
         // different ones: a member by the length, its box by a distance.
-        let (refuted, record) = geom_core::k_stats::detached(|| {
-            // any-climb: pin — an_offset_no_member_meets_leaves_no_run_open
-            climb(Answering::Any, asked, |none| {
-                Rung::of_reading(none().map(|none| none.then_some(())))
-            })
-        });
-        refuted.into_reading().err().map(|first| OpenDistance {
-            first,
-            records: vec![record],
-        })
+        step(
+            "that no member runs is a route to the answer that stands",
+            || {
+                // any-climb: pin — an_offset_no_member_meets_leaves_no_run_open
+                climb(Answering::Any, asked, |none| {
+                    Rung::of_reading(none().map(|none| none.then_some(())))
+                })
+                .into_reading()
+            },
+            Result::is_ok,
+        )
+        .err()
     }
 
     /// Whether no member runs along the first line, by one reading that holds of
@@ -2854,7 +2850,7 @@ pub(super) fn run_left_open<T: Decide>(
     band: Band,
 ) -> Option<Indeterminate> {
     let laid = Laid::of(a, b).unwrap_or_else(|why| unreachable!("two lines, got {why:?}"));
-    laid.run_left_open(band).map(OpenDistance::stands)
+    laid.run_left_open(band)
 }
 
 /// Two lines (module docs). Two that cross are owed no crossing beside a
@@ -2939,7 +2935,7 @@ fn line_line<T: Decide>(
     // arguments of its own, and not on this one
     // (`work/boxfinish/a-decided-meeting-passes-an-open-same-by-arguments-that-no-row-holds.md`).
     let no_run = |pose: Pose<T>| match laid.run_left_open(band) {
-        Some(run) => Err(MeetFault::Escalated(run.stands())),
+        Some(run) => Err(MeetFault::Escalated(run)),
         None => Ok(pose),
     };
     // Asked beside an answer that stands without it, so only a yes is kept.
@@ -2984,28 +2980,44 @@ fn line_line<T: Decide>(
         }
         Beside::Open(held) => held,
     };
-    match (
-        route(s, (on_a.offset, Offset::Distance), (arm, over), band),
-        held,
-    ) {
-        (Ok(Route::Crossing), held) => {
-            let crossing = no_run(crossing())?;
-            if let Some(held) = held {
-                held.passed();
-            }
-            Ok(crossing)
-        }
+    let mut read = geom_core::k_stats::OpenRuns::default();
+    let routed = read.hold(|| route(s, (on_a.offset, Offset::Distance), (arm, over), band));
+    let one = match (&routed, &held) {
+        (Ok(Route::Level), None) => read.hold(whole),
         // One line over both whole spans has no offset past the zero anywhere
         // on the overlap, whatever the reading at an end of it left open: that
         // is measured from the other span's start, and is as wide as that moves.
-        (Ok(Route::Level), Some(held)) if is_whole() => {
-            held.passed();
-            one_curve()
+        (Ok(Route::Level), Some(_)) => Ok(read.hold(is_whole)),
+        (Ok(Route::Crossing) | Err(_), _) => Ok(false),
+    };
+    if one == Ok(true) {
+        read.stands();
+        if let Some(held) = held {
+            held.passed("the two are one line over both whole spans");
+        }
+        return one_curve();
+    }
+    // Asked ahead of the refusals below too. One of those can lie wholly in the
+    // band and be final, where a smaller box holds members that all run.
+    if let Some(run) = laid.run_left_open(band) {
+        let why = "the pair is refused by what leaves its run open";
+        read.passed(why);
+        if let Some(held) = held {
+            held.passed(why);
+        }
+        return Err(MeetFault::Escalated(run));
+    }
+    read.stands();
+    match (routed, held) {
+        (Ok(Route::Crossing), held) => {
+            if let Some(held) = held {
+                held.passed("the tilt crosses, whatever the offset");
+            }
+            Ok(crossing())
         }
         (_, Some(held)) => Err(MeetFault::Escalated(held.stands())),
         (Err(why), None) => Err(why),
-        (Ok(Route::Level), None) if whole()? => one_curve(),
-        (Ok(Route::Level), None) => no_run(crossing()),
+        (Ok(Route::Level), None) => one.map(|_| crossing()).map_err(Into::into),
     }
 }
 
@@ -4948,7 +4960,7 @@ fn reflected<T: Decide>(
     let ring = e / k.speed_hi();
     let angle = geom_core::k_stats::param_order(EdgePairPose::ReflectionFar, least, ring);
     match (open, angle.is_ok()) {
-        (Some(open), true) => open.passed(),
+        (Some(open), true) => open.passed("the angle says which branch the ring is on"),
         (Some(open), false) => {
             open.stands();
         }
