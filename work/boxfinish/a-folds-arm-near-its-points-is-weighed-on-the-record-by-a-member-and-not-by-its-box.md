@@ -66,7 +66,7 @@ reach through `ReachBounds` is cured with it.
   radius. Past an open distance the surface's own residual is asked, which decides every one
   of them (`topo` `cover::holds_points`). A point that neither decides is taken as held, and
   its escalation stands on every reading that rests on the cover, the ones that find it kept
-  among them (`wedge_reach.rs`, `HeldBound`).
+  among them (`wedge_reach.rs`, `KeptBound`).
 - **Whoever builds a cover says whether the residual may speak for it** (`cover::Built`): for a
   wall and a frustum, cut off at the feet of a boundary that holds the stored points, and for a
   whole sphere or torus. A sphere's or a torus's window is read off its pcurves, so a point of
@@ -74,7 +74,9 @@ reach through `ReachBounds` is cured with it.
   its slab's, so a vertex well off a cone may be off by the residual over a box and held by the
   distance at a member. That loses a bound and grants nothing.
 - **What a cone's cover decides about its apex leaves nothing on a reach's record**, since a run
-  whose arm is the nearer builds no cover. Five other readers of a cone's cover still part by
+  whose arm is the nearer builds no cover. That needs that no definite sign is taken at the
+  bound from above, and one reader took one: which side of a closed conic its disc is on
+  (`boolean/slit.rs`, `disc_loop`), now read at the bound from below. Five other readers of a cone's cover still part by
   it: `a-boxs-lever-off-a-cones-cover-parts-by-what-the-cover-decided-about-the-apex`.
 
 `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node` lists both

@@ -218,6 +218,11 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
     ///
+    /// **A Zero may be taken at it, and a definite sign may not**: how long it is
+    /// depends on what its cover decided, which need not be on the record, and a
+    /// sign definite at a longer bound may be in band at a member's. A sign is
+    /// taken at the bound from below ([`decide_at_reach`], [`gate_at_reach`]).
+    ///
     /// Only a definite `FoldBinds` is used, and any other reading reads the
     /// cover, so at `Sym` no proof of a zero is asked
     /// ([`Margin::zero_as_read`]).

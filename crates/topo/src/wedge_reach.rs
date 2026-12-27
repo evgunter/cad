@@ -280,7 +280,7 @@ pub struct WedgeReach<'a, T: Decide> {
     unfinished: bool,
     /// Each face's cover asked for so far: held by the faces asked, since
     /// most edges ask for none.
-    covers: RefCell<BTreeMap<FaceKey, HeldBound<Rc<Cover<T>>>>>,
+    covers: RefCell<BTreeMap<FaceKey, KeptBound<Rc<Cover<T>>>>>,
     stations: RefCell<SecondaryMap<FaceKey, Rc<Stations<T>>>>,
 }
 
@@ -487,12 +487,12 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// There nothing bounds the reach from above
     /// ([`crate::cover::holds_points`]). `None` where the face has no cover.
     /// A vertex left undecided stands on the record of every reading that
-    /// asks for the cover ([`HeldBound`]).
+    /// asks for the cover ([`KeptBound`]).
     fn cover(&self, face: FaceKey) -> Option<Rc<Cover<T>>> {
         if let Some(kept) = self.covers.borrow().get(&face) {
             return kept.read();
         }
-        let kept = HeldBound::of(|| self.cover_read(face));
+        let kept = KeptBound::of(|| self.cover_read(face));
         let cover = kept.first();
         self.covers.borrow_mut().insert(face, kept);
         cover
@@ -502,19 +502,21 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     fn cover_read(&self, face: FaceKey) -> Option<Rc<Cover<T>>> {
         let body = self.points.body;
         // A cone's cover decides whether its face may hold the apex, and a run
-        // that leaves that open keeps it, for a longer bound. That holds here and
-        // not for every reader of a cover: a definite sign is taken at the bound
-        // from below, which reads none, and a longer bound from above only turns a
-        // Zero into a straddle. So the longer bound never answers where the
-        // shorter answers otherwise.
-        let built = geom_core::k_stats::step(
+        // that does not decide it keeps the apex, for a longer bound. That may go
+        // unsaid here and not for every reader of a cover: nobody takes a definite
+        // sign at this bound (`ReachBounds::above`). A Zero at the longer is one at
+        // the shorter, and a sign there turns a Zero into a straddle. What the
+        // build left open stays.
+        let (built, _) = geom_core::k_stats::step(
             "a definite sign is taken at the bound from below, and a looser cover turns a Zero \
              into a straddle",
             || {
-                // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-                crate::cover::face_cover_built(body, face, self.band, self.lifts)
+                geom_core::k_stats::rests_undecided(|| {
+                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
+                    crate::cover::face_cover_built(body, face, self.band, self.lifts)
+                })
             },
-            |_| true,
+            |(_, open)| !open,
         );
         let surface = body.proven_face(face).surface().ok();
         let points = self.points.points(face);
@@ -554,12 +556,12 @@ fn held<T: geom_brep::ScalarLanes>(
 /// reading left undecided ([`crate::cover::holds_points`]). Each of them rests
 /// on that, and the first one's record may be set aside, so each records it.
 #[derive(Clone)]
-pub(crate) struct HeldBound<B> {
+pub(crate) struct KeptBound<B> {
     bound: Option<B>,
     undecided: Option<geom_core::k_stats::Undecided>,
 }
 
-impl<B: Clone> HeldBound<B> {
+impl<B: Clone> KeptBound<B> {
     /// `read`, which records as it would by itself.
     fn of(read: impl FnOnce() -> Option<B>) -> Self {
         let (bound, undecided) = geom_core::k_stats::undecided_in(read);
@@ -617,7 +619,7 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     carrier: &'c Curve3<T>,
     interval: (T, T),
     below: geom_core::Lever<T>,
-    above: OnceCell<HeldBound<geom_core::Lever<T>>>,
+    above: OnceCell<KeptBound<geom_core::Lever<T>>>,
 }
 
 impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
@@ -708,7 +710,7 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             }
             Some(above)
         };
-        self.above.get_or_init(|| HeldBound::of(read)).first()
+        self.above.get_or_init(|| KeptBound::of(read)).first()
     }
 }
 

@@ -3640,22 +3640,17 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         p + conic.second_derivative_at(mid),
         conic.axis().normalize(),
     );
-    // The axis's tilt off the face, levered at the cover's reach from
-    // above; none bounding it, the side is not read.
-    let reach_read = crate::wedge_reach(body, [face, face], curve.carrier(), (t0, t1), band);
-    let tilt = |x: T| {
-        reach_read
-            .bounds()
-            .above(band)
-            .map(|lever| Margin::levered(x, lever))
-            .ok_or_else(|| refused(EdgeInFaceGap::DiscSide))
-    };
     match body.proven_face(face).expect_described() {
         geom::Surface::Plane { .. } => {
             Ok(side(Margin::of(left.dot(centre - p)))? == Sign::Positive)
         }
         geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
-            let disc_side = side(tilt(left.dot(axis))?)?;
+            // A Zero is refused whichever bound reads it, so the bound from
+            // below decides the side ([`geom_brep::gate_at_reach`]).
+            let reach = crate::wedge_reach(body, [face, face], curve.carrier(), (t0, t1), band);
+            let disc_side = geom_brep::gate_at_reach(reach.bounds(), |lever| {
+                side(Margin::levered(left.dot(axis), lever))
+            })?;
             let outer = body
                 .get_face(face)
                 .ok_or_else(|| desync("a divided face is lost"))?
@@ -5713,6 +5708,24 @@ mod curved_carrier_rows {
     }
 
     const UNREAD: Placed = Placed::Unread(EdgeInFaceGap::CarrierUnread);
+
+    /// **Which side of a closed conic its disc is on is read at the reach's
+    /// bound from below**: a cone's cover may keep the apex over a box that a
+    /// member's leaves out, and nothing on the record says which, so a side is
+    /// not taken at it. Red where a cover is read.
+    #[test]
+    fn a_closed_conics_disc_reads_no_cover() {
+        let (body, face) =
+            crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, Tol::witness());
+        let ring = body.get_face(face).unwrap().rings[0];
+        let (covers, disc) =
+            crate::cover::face_covers_during(|| super::disc_loop(&body, face, ring, band()));
+        assert_eq!(
+            (covers, disc.unwrap()),
+            (0, false),
+            "the band is the ring's"
+        );
+    }
 
     /// The spindle sheet of datums `(R, r)` (`R < r`) on `frame`: the
     /// circle a non-ring torus would revolve, its own kind.
