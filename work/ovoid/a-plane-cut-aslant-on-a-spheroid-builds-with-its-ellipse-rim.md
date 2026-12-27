@@ -33,6 +33,8 @@ unit lands the section, and the cuts whose rim is a parallel.
   full oblate spheroid build, at rest, and measure inside their certified
   bounds, with a brick across the wall at the equator (off the seam, and
   on it), a brick through the whole wall, and an oblique half-space.
+- **A slab flush on a fresh cut's face, and wider than the cut, unites**:
+  its ring closes on the spheroid's face.
 
 ## Traps
 

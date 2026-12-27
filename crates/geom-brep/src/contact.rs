@@ -377,13 +377,13 @@ impl<T: Decide> AlongFaces<'_, T> {
         let held = cones_held || matches!(self.carrier, Curve3::Line(_));
         self.faces
             .into_iter()
-            .filter(|face| !(held && matches!(face, Surface::Cone { .. })))
+            .filter(|face| !(held && matches!(face, Surface::Cone(_))))
             .try_fold((None, None), |bounds: Bounds<T>, face| {
                 // Only a cone's and a spheroid's arm varies along the
                 // carrier; any other face's is one over every stretch,
                 // the edge's.
                 let stretch = match face {
-                    Surface::Cone { .. } | Surface::Spheroid { .. } => piece,
+                    Surface::Cone(_) | Surface::Spheroid { .. } => piece,
                     _ => self.span,
                 };
                 let arms = crate::curvature_arm::arms_along(face, self.carrier, stretch)?;
@@ -2714,10 +2714,10 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
         Surface::Plane { frame, .. } => bvec_const(frame.axis()),
         Surface::Sphere { frame, .. } => rel(frame.origin()),
         Surface::Cylinder { frame, .. } => radial(&rel(frame.origin()), frame.axis()).0,
-        Surface::Cone { frame, slope, .. } => {
-            let (s_a, c_a) = slope.sin_cos();
-            let axis = frame.axis();
-            let (w, height) = radial(&rel(frame.origin()), axis);
+        Surface::Cone(cone) => {
+            let (s_a, c_a) = cone.slope().sin_cos();
+            let axis = cone.axis();
+            let (w, height) = radial(&rel(cone.apex()), axis);
             bvec_minus(
                 &w.map(|c| c.scaled(c_a.powi(2))),
                 &bvec_along(axis, &height.scaled(s_a.powi(2))),
@@ -2871,11 +2871,11 @@ fn along<T: Decide>(
     }) else {
         return Ok(None);
     };
-    let (Surface::Cone { frame, .. }, [_]) = (surface, h.q.0.as_slice()) else {
+    let (Surface::Cone(cone), [_]) = (surface, h.q.0.as_slice()) else {
         return Ok(Some(plain(g)));
     };
     let last = h.x[0].0.len() - 1;
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     // The side of the apex plane each end of the line keeps.
     let side = |k: usize| -> Result<Sign, Indeterminate> {
         let p = geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
@@ -2940,8 +2940,8 @@ fn gradient_piece<T: Decide>(
         let mut piece = Piece::first(origin, map, sine, (Vec::new(), down), regular);
         if spline {
             for face in [plus, minus] {
-                if let Surface::Cone { frame, .. } = face {
-                    let axis = (frame.origin(), frame.axis());
+                if let Surface::Cone(cone) = face {
+                    let axis = (cone.held_point(), cone.axis());
                     piece.parallels.push(Parallel::along(axis, h)?);
                 }
             }
@@ -3043,7 +3043,7 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
                 | Surface::Spheroid { .. }
                 | Surface::Cylinder { .. }
                 | Surface::EllipticCylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::Cone(_)
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }
         )
@@ -4545,10 +4545,10 @@ mod tests {
     }
 
     fn cone<T: Decide>(apex: [f64; 3], half: f64) -> Surface<T> {
-        Surface::Cone {
-            frame: frame(apex, [0.0, 0.0, 1.0]),
-            slope: geom::ConeSlope::fixture_half_angle(c(half)),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            frame(apex, [0.0, 0.0, 1.0]),
+            geom::ConeSlope::fixture_half_angle(c(half)),
+        ))
     }
 
     fn torus<T: Decide>(o: [f64; 3], major: f64, minor: f64) -> Surface<T> {
@@ -6515,10 +6515,7 @@ mod tests {
             frame: up(z + r * sin),
             ring: geom::RingTorus::fixture(x - r * cos, r, Tol::witness()),
         };
-        let cone = Surface::Cone {
-            frame: up(c(0.0)),
-            slope,
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(up(c(0.0)), slope));
         let rim = Curve3::circle(
             Point3::new(c(0.0), c(0.0), z),
             v([0.0, 0.0, 1.0]),
@@ -6996,10 +6993,10 @@ mod tests {
                     plane::<f64>(o, u),
                     sphere(o, 0.7),
                     cylinder(o, u, 0.4),
-                    Surface::Cone {
-                        frame: frame(o, u),
-                        slope: geom::ConeSlope::fixture_half_angle(0.6),
-                    },
+                    Surface::Cone(geom::Cone::at_apex(
+                        frame(o, u),
+                        geom::ConeSlope::fixture_half_angle(0.6),
+                    )),
                     Surface::Torus {
                         frame: frame(o, u),
                         ring: geom::RingTorus::fixture(1.1, 0.3, Tol::witness()),
@@ -7019,9 +7016,7 @@ mod tests {
                         let conic = carrier.conic();
                         // A line is read against a cone as its ruling, which
                         // a drawn one is not.
-                        if conic.is_none()
-                            && [a, b].iter().any(|f| matches!(f, Surface::Cone { .. }))
-                        {
+                        if conic.is_none() && [a, b].iter().any(|f| matches!(f, Surface::Cone(_))) {
                             continue;
                         }
                         let span = if conic.is_some() {

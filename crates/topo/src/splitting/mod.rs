@@ -20,8 +20,8 @@
 //!    a face of a kind the pipeline has no `(kind × plane)` arm for
 //!    (`Sphere`, `Torus`, `Spindle`, `Approx`) refuses typed
 //!    ([`SplitReduceError::CurvedBooleanUnsupported`]) only when the
-//!    plane may meet its padded reach box; one behind a box that
-//!    clears passes through the split whole. Every edge carrier
+//!    plane may meet its reach along the plane's normal, less the face's
+//!    own error; one behind a reach that clears passes through the split whole. Every edge carrier
 //!    passes: the crossing reading (step 3) answers for each.
 //! 2. **Vertex sweep (F6)**: every vertex classified against the plane
 //!    through the Q1 trilean `SplitClassifyRead::VertexSide` — definitely-off ⇒

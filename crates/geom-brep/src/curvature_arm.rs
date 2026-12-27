@@ -89,7 +89,7 @@ pub(crate) fn chart_jet_arm<T: Real>(jet: &geom::SurfaceJet<T>, extent: Lever<T>
 #[must_use]
 pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     match s {
-        Surface::Cone { .. } => parallel_radius(s, p),
+        Surface::Cone(_) => parallel_radius(s, p),
         Surface::Spheroid { radii, .. } => spheroid_radius(*radii, parallel_radius(s, p)),
         Surface::EllipticCylinder { frame, section } => section_rate(frame, *section, p),
         _ => uniform_radius(s),
@@ -205,9 +205,9 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
             Lever::curvature_radius(section.least()),
             Lever::curvature_radius(section.greatest()),
         )),
-        Surface::Cone { frame, .. } => {
+        Surface::Cone(cone) => {
             let (lo, hi) = crate::contact::parallel_radii_along(
-                (frame.origin(), frame.axis()),
+                (cone.held_point(), cone.axis()),
                 carrier,
                 span,
             )?;
@@ -318,7 +318,7 @@ fn uniform_radius<T: Real>(s: &Surface<T>) -> T {
         }
         // A spline has no implicit form, and its stand-in no closed arm
         // to lend.
-        Surface::Cone { .. }
+        Surface::Cone(_)
         | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
