@@ -1789,6 +1789,8 @@ fn hollow_steps<T: Lane>() {
         true,
         Says::Proven,
     );
+}
+
 /// **Parts that release or not by which part of a tube leans, and by how near
 /// a ring seen askew comes**: each has two shadows that overlap, and a
 /// reading of the other half of the tube, or of one that is not askew,
