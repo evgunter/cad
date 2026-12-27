@@ -1335,6 +1335,10 @@ fn recorded_run(walk: impl FnOnce() -> Between, open: WhereOpen) -> Between {
             Between::Leaves => Sign::Positive,
             Between::Undecided(_) => return Err((read, record)),
         };
+        if let Some(open) = record.recorded().escalations.first() {
+            let what = format!("{:?}", open.source.margin);
+            panic!("ZZHALF {} {what}", if what.contains("nclosure") || what.contains("Sym") { "box" } else { "point" });
+        }
         k_stats::splice_superseded(record);
         Ok(Ok::<_, k_stats::Ended<()>>(answer))
     });
