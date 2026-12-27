@@ -1381,7 +1381,7 @@ impl FromIterator<Cited<Contact>> for ContactRecords {
 mod tests {
     use super::{Cell, Contact, ContactKind, ContactPairError, ContactRecords};
     use crate::boolean::CarriedRecord;
-    use crate::coincidence::{Backing, Cited, Cites, index};
+    use crate::coincidence::{Backing, Cited, Cites};
     use crate::test_support_fixtures::prism_z;
     use geom_core::Tol;
 
