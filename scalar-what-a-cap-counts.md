@@ -25,5 +25,15 @@
   moved** from a constant total to one in proportion to the operation's own reading, and
   holds that the limit is the operation's. All agree on the unit, on charging a kept
   result once, on tries and on absorption. The split is the scope: A and C, against B.
-- Round 3 waits for the measurements that all three name, from
-  `scalar/what-a-step-costs`.
+- **Round 3** (2026-12-27, 09:40Z; each shown the other two's second reports, the
+  measurements, and my reading of them, `round-3-question.md`): **agreed**. B moved to a
+  limit for each question. A and C crossed over on the definition of a question (A to C's
+  "what the refusal names", C to A's "outermost search") and on the caller's total (A for
+  it, C to leave it). B took "outermost search" and the total as a principle, built when
+  asked for, and so did I. The size: A and C 4e9, B 2^32. B reported twice, the
+  second time with the numbers added at 09:45Z (`round-3-B-first.md` is the first).
+- **Versions**, as the harness reports them: A Opus 5.6, B Fable 5.2, C Opus 5.6.
+- **Tokens**, first report / total: A 243,357 / 314,800; B 146,767 / 206,732;
+  C 208,742 / 273,115.
+- To Ev on PR 11000, 2026-12-27, with labels only. The token counts and the mapping go
+  in the row with Ev's decision.
