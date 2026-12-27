@@ -8017,3 +8017,14 @@ answers at `f64` at the least tolerance, against main.
 - **The loft cut by a leaning rod** (the regression of PR 11156) has its GO. `run_loop_arcs` takes an edge's certified row on the wall's own chart as the evidence that the edge lies on the wall. A trial builds 580 of 580 documents; main refuses 245. It closes two more rows, taken from SECTARMS and HONEJOIN by PR 11886.
 - **The search for a wall image over a box** (#55's unit) is written, and no document measured reaches it. It lands only if one does.
 - **Next for PR 11747's lane**: `a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges`, the trace first. It is 19,292 of the 113,350 operations of that lane's small grid.
+
+## 2026-12-27 13:00Z — two reviews find faults that single operations and an argument had hidden
+
+- **PR 11867 is on main** (94d0f5b0f40), with its row in the Opus-first log.
+- **PR 11874 (an edge in a face) does not land as reviewed.** A parting puts a cell on a face's boundary and drops the record that decided it. The next parting then takes the pair for structure and records nothing: a plate less two wedges builds, fails tier 3′, and refuses three later unions that main builds. **A class:** "main builds, refuses here: 0" over single operations says nothing of what follows. A count on a unit that carries records asks tier 3′ of each result, compares records by the cells that they name, and runs a second operation. The heldrecords row `a-face-the-parting-divides-…` closes with it.
+- **One operation, two bodies by the order of its faces** (`a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring`, now P0): main refuses there or builds one of them, and PR 11874 lets both be built. Its cure lands first.
+- **PR 11851 (extruded press fit) has a MAJOR that my own read had passed.** An undecided reading was dropped where the reading behind it was clear. **A class:** that holds only where the reading behind is an enclosure over the whole box. A foot that is searched from the box's middle is one number. Lines keep the gain; the other carriers go back to main's form.
+- **PR 11788 (the landing) was red in the lint job alone**: a new test fixture under `src` took the system's sine and cosine. A lane that adds a fixture there uses `Real::sin`. The bare gate script only checks that the census is wired; the census itself runs over clippy's output.
+- **PR 11855 (the pole)**: sweep's slow set, 5,832 of 5,872, and each of the 40 reds is main's in main's words.
+- **A pipe joined to its elbow** has its cure on the glue door's branch: a union over ±1e-6 certifies in one leaf, where the glue door's cure alone certifies none of 16.
+- **A lane sat idle for over an hour** because a message to it was stored and never started it. A lane that is answered "stored" gets a second look within the half hour.
