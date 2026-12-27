@@ -2,7 +2,8 @@
 id: a-thin-face-on-a-spline-sheet-reads-the-wrong-side-at-1e-12
 kind: issue
 title: A thin face on a spline sheet reads the wrong side at 1.37e-12, for one seed
-status: review
+status: closed
+closed: 2026-12-27
 branch: scalar/a-thin-face-reads-its-right-side
 pr: 11873
 opened: 2026-12-27
@@ -73,5 +74,12 @@ The old faces were read wrong in other ways too. At 1.37e-12, of 896 of case
 `NoOneRegion`; and of 1,120 of every family (seed 7), one was read whose widest
 disc is under 1.05 ε, and now refuses.
 
-**A true gap of the same kind in the reader** is
-`work/scalar/an-iso-images-meets-are-not-held-clear-of-the-point.md`.
+**The premise itself** has a place that is bounded and not proved: an iso image
+is drawn past its own end or short of it, by ε at the most
+(`work/scalar/an-iso-images-meets-are-not-held-clear-of-the-point.md`).
+
+## Closed (2026-12-27, PR 11873)
+
+The seed refuses as `NotFound`, for the stated reason that no point is clear in
+a strip that thin, and the case is a row of its own. The kernel gave no wrong
+answer: the row's own face did not hold what the reader is promised.
