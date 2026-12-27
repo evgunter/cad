@@ -48,5 +48,5 @@ it with no quadrature.
   elliptic. One rule reads every edge (`spheroid/rule.rs`), and that form is
   a test's reference.
 
-**True when done.** The rate is read, or the face refuses at a dual whose
-meridian's tilt or offset has one.
+**True when done.** The rate is read, by a rule that decides nothing: a dual
+over `f64` owes no certificate for it.
