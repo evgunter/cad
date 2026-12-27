@@ -25,17 +25,22 @@
 //!
 //! - a zero-area ring, where neither end lies on the face's boundary,
 //!   the face a plane;
-//! - two faces, where the edge is a closed conic inside a face with no
-//!   rings: its vertex parts into one per edge, and the circle that
-//!   bounds the disc bounds a piece of its own. A face with rings keeps
-//!   the zero-area ring, the rings inside the disc not moved to a piece
-//!   (`work/heldrecords/a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring.md`);
+//! - two faces, where the edge is a closed conic inside a face: its
+//!   vertex parts into one per edge, and the circle that bounds the disc
+//!   bounds a piece of its own;
 //! - a slit of the loop an end lies on, that end parted into one vertex
 //!   per wedge;
 //! - a slit of the loop a vertex on an end's point lies on, the two
 //!   joined ([`Parted::fused`]);
 //! - two faces, where both ends lie on one loop of the face: each end
 //!   parts or joins, and the face parts along the line.
+//!
+//! Where the face is parted in two, each ring of it goes to the piece that
+//! holds it ([`super::fate::home_whole_rings`]): a hole of the operand's, or the slit that
+//! an edge parted earlier left. The body is to be one whichever edge is parted
+//! first. *Not yet*: a record that names a divided face still names the piece
+//! that kept the key
+//! (`work/boxfinish/a-groove-inside-a-ring-parted-after-it-refuses-ring-inside-ring.md`).
 //!
 //! An end joins rather than parts where it is not the face's own vertex
 //! but another on its point, a vertex-vertex record between them. That
@@ -2301,8 +2306,8 @@ pub(super) enum Placed {
 /// **Where edge carrier `carrier`, over `(t0, t1)`, lies against face
 /// `f`'s surface** ([`Placed`]): on it, off it along every piece, or
 /// unread. A line, a circle or an ellipse against a plane, a sphere, a
-/// cylinder, a cone or a torus is read by the curve × face pose
-/// ([`geom_brep::curve_face::pose()`], the one reading of whether a span
+/// cylinder of either section, a cone or a torus is
+/// read by the curve × face pose ([`geom_brep::curve_face::pose()`], the one reading of whether a span
 /// lies on a surface): `Lies` is on; `Apart`, `Tangent`, `Through` and
 /// `Isolated` are off; a rung read in band escalates as the coincidence;
 /// a pose with no closed form (a refused meter, an arm not built) is unread
@@ -2369,9 +2374,17 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_),
         )
+        | (geom::Curve3::Line(_), geom::Surface::EllipticCylinder { .. })
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
             carrier_pose(carrier, (t0, t1), surface, band)
         }
+        // The roots of a conic that meets this wall are not built, and are not
+        // what is asked: the conic lies along no piece of it where a point of
+        // it is off.
+        (
+            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
+            geom::Surface::EllipticCylinder { .. },
+        ) => conic_on_elliptic(carrier, (t0, t1), surface, band),
         (
             &geom::Curve3::Spiric { offset, .. },
             geom::Surface::Sphere { .. }
@@ -2459,18 +2472,52 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
         Ok(Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_)) => {
             Ok(Placed::Off)
         }
-        Err(PoseRefusal::InBand { diag, .. }) => {
-            Err(AskedReading::of_lying_pose(diag, surface.kind()).raise())
-        }
         Err(PoseRefusal::Meter { rung, .. }) => {
             Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
         }
-        // The within-band reader's kernel limit: nothing decided whether
-        // the carrier lies on the surface.
-        Err(PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_)) => {
+        Err(refused) => unposed(refused, surface.kind()),
+    }
+}
+
+/// **A pose's refusal as [`Placed`]**: a rung in band is the edge's coincidence
+/// with a face of the kind `on`, escalated;
+/// an arm not built, a meter, and the within-band reader's kernel limit, where
+/// nothing decided whether the carrier lies on the surface, are unread.
+///
+/// # Errors
+///
+/// As [`carrier_pose`].
+fn unposed(
+    refused: geom_brep::curve_face::PoseRefusal,
+    on: geom::SurfaceKind,
+) -> Result<Placed, BooleanError> {
+    use geom_brep::curve_face::PoseRefusal;
+    match refused {
+        PoseRefusal::InBand { diag, .. } => Err(AskedReading::of_lying_pose(diag, on).raise()),
+        PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_) | PoseRefusal::Meter { .. } => {
             Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
         }
-        Err(PoseRefusal::Fault(what)) => Err(BooleanError::ClassificationInvariant { what }),
+        PoseRefusal::Fault(what) => Err(BooleanError::ClassificationInvariant { what }),
+    }
+}
+
+/// **A circle or an ellipse against an elliptic cylinder's wall**: on it, or
+/// off it, by [`geom_brep::curve_face::conic_elliptic::rides`].
+///
+/// # Errors
+///
+/// [`carrier_pose`]'s.
+fn conic_on_elliptic<T: geom_brep::ScalarLanes>(
+    carrier: &geom::Curve3<T>,
+    params: (T, T),
+    wall: &geom::Surface<T>,
+    band: Band,
+) -> Result<Placed, BooleanError> {
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    match geom_brep::curve_face::conic_elliptic::rides(&span, wall, band) {
+        Ok(Some(margin)) => Ok(Placed::On(margin)),
+        Ok(None) => Ok(Placed::Off),
+        Err(refused) => unposed(refused, wall.kind()),
     }
 }
 
@@ -3231,8 +3278,10 @@ fn coplanar_wall_inside<T: Decide>(
 /// perpendicular to the line, toward its centre of curvature, in inverse
 /// metres. A plane does not bend; a line on a cylinder or cone is a
 /// ruling, across which the section bends by the component, off the
-/// line, of the way to the axis over that way's length squared. `None`
-/// for a surface whose section is not read here.
+/// line, of the way to the axis over that way's length squared. On an
+/// elliptic cylinder the way to the axis is no normal, and the bend is the
+/// wall's own second-order form ([`geom_brep::implicit_hessian_form`]).
+/// `None` for a surface whose section is not read here.
 fn bend_across<T: Decide>(
     surface: &geom::Surface<T>,
     p: Point3<T>,
@@ -3241,6 +3290,12 @@ fn bend_across<T: Decide>(
     let toward = match *surface {
         geom::Surface::Plane { .. } => return Some(geom_core::Vec3::zero()),
         geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => surface.axis_line()?.foot(p) - p,
+        geom::Surface::EllipticCylinder { .. } => {
+            let out = geom_brep::implicit_gradient(surface, p);
+            let around = out.cross(t).normalize();
+            let bend = geom_brep::implicit_hessian_form(surface, p, around);
+            return Some(out * (-bend / out.dot(out)));
+        }
         _ => return None,
     };
     let off = toward - t * toward.dot(t);
@@ -3359,21 +3414,23 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut copies = Vec::new();
     let mut divided = None;
+    // The circle that bounds the face about a disc parted off it.
+    let mut remainder = None;
     match boundary.as_slice() {
-        // A closed edge inside a face with no rings separates it: the
-        // two circles bound its two pieces.
+        // A closed edge inside a face separates it: the two circles bound
+        // its two pieces.
         [] if start == end
             && joined.is_empty()
             && matches!(
                 curve.as_ref().map(|c| c.carrier()),
                 Some(geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_))
-            )
-            && body.get_face(face).ok_or_else(desync)?.rings.is_empty() =>
+            ) =>
         {
             body.kfmrh_minting(face, gusset, tol)?;
-            let (piece, copy) = divide_closed(body, face, (edge, made.edge), start, band, tol)?;
-            copies.push((copy, start));
-            divided = Some(piece);
+            let disc = divide_closed(body, face, (edge, made.edge), start, band, tol)?;
+            copies.push((disc.copy, start));
+            divided = Some(disc.piece);
+            remainder = Some(disc.around);
         }
         [] => {
             body.kfmrh_minting(face, gusset, tol)?;
@@ -3480,6 +3537,17 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     if divided.is_none() && sides[0] != sides[1] {
         divided = sides.into_iter().find(|&f| f != face);
     }
+    if let Some(piece) = divided {
+        let remainder = match remainder {
+            Some(around) => around,
+            // A line divides the outline alone, and the outline is what it
+            // leaves here: one with both ends on a ring refuses `Pocket` before
+            // this, at `close_strut` or at the joint above. Whoever builds that
+            // hands in the ring's loop that stays.
+            None => body.get_face(face).ok_or_else(desync)?.outer,
+        };
+        super::fate::home_whole_rings(body, (face, remainder), piece, (band, tol))?;
+    }
     Ok(Parting {
         parted: Parted {
             kept: edge,
@@ -3499,7 +3567,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
 /// edge (`mev_null` across the fan, the minted edge's halves and the
 /// walls between them taking the copy), the ring into the two circles
 /// (`kemr`), and the circle bounding the disc they part off `face`
-/// becomes the piece's outline (`mfkrh`). The piece and the copy.
+/// becomes the piece's outline (`mfkrh`).
 ///
 /// # Errors
 ///
@@ -3512,7 +3580,7 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
     v: VertexKey,
     band: Band,
     tol: Tol,
-) -> Result<(FaceKey, VertexKey), BooleanError> {
+) -> Result<Disc, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let halves = |e: EdgeKey| {
         let d = proven(&body.edges, e, EntityId::Edge);
@@ -3545,21 +3613,37 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
     let (he1, he2) = (orbit[first], orbit[(last + 1) % n]);
     let made = body.mev_null(MevSite::Fan { he1, he2 }, crate::null::NewVertexSide::Above)?;
     let loop_of = |body: &Body<T>, he| proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop;
-    if loop_of(body, made.he_plus) != loop_of(body, made.he_minus) {
+    let other = loop_of(body, made.he_plus);
+    if other != loop_of(body, made.he_minus) {
         return Err(desync("a closed edge's fan parts across two loops"));
     }
     let ring = body.kemr_minting(made.he_plus, made.he_minus, tol)?.ring;
-    let other = body
+    if !body
         .get_face(face)
-        .and_then(|f| f.rings.iter().copied().find(|&r| r != ring))
-        .ok_or_else(|| desync("a closed edge's ring parts into one loop"))?;
-    let disc = if disc_loop(body, face, ring, band)? {
-        ring
+        .is_some_and(|f| [ring, other].iter().all(|r| f.rings.contains(r)))
+    {
+        return Err(desync("a closed edge's ring parts into one loop"));
+    }
+    let (disc, around) = if disc_loop(body, face, ring, band)? {
+        (ring, other)
     } else {
-        other
+        (other, ring)
     };
-    let piece = body.mfkrh_piece_minting(disc, tol)?.face;
-    Ok((piece, made.vertex))
+    Ok(Disc {
+        piece: body.mfkrh_piece_minting(disc, tol)?.face,
+        around,
+        copy: made.vertex,
+    })
+}
+
+/// What [`divide_closed`] parts off a face.
+struct Disc {
+    /// The disc's own face.
+    piece: FaceKey,
+    /// The ring of the divided face about it, the other of the two circles.
+    around: crate::entity::LoopKey,
+    /// The copy of the closed edge's vertex.
+    copy: VertexKey,
 }
 
 /// **Whether ring `ring` of face `face`, one closed conic, bounds the
@@ -6417,31 +6501,77 @@ mod curved_carrier_rows {
         );
     }
 
-    /// **A carrier against an elliptic cylinder is unread**, a circle clear
-    /// of it and a line through it both. Red where a kind outside the pose's
-    /// table reads off.
+    /// **A line and a conic against an elliptic cylinder are placed**: a ruling
+    /// and the wall's own rim are on it; a parallel, and a line, a circle and an
+    /// arc that cross it or stand clear of it, are off. Red where either kind is
+    /// unread.
     #[test]
-    fn a_carrier_against_an_elliptic_cylinder_is_unread() {
+    fn a_line_and_a_conic_against_an_elliptic_cylinder_are_placed() {
         let wall = geom::Surface::EllipticCylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
         };
-        let circle = geom::Curve3::circle(
-            Point3::new(5.0, 0.0, 0.0),
-            Vec3::unit_z(),
+        let circle = |x, r| {
+            geom::Curve3::circle(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            )
+        };
+        let line = |origin, dir| geom::Curve3::Line(geom::Line { origin, dir });
+        let up = geom_core::UnitVec3::exact_z();
+        let read = |carrier: &geom::Curve3<f64>, span| {
+            conic_or_line_on(carrier, (0.0, span), &wall, band()).unwrap()
+        };
+        let ruling = read(&line(wall.eval(0.7, 0.0), up), 4.0);
+        assert!(matches!(ruling, Placed::On(_)), "a ruling: {ruling:?}");
+        for (what, origin, dir) in [
+            ("a parallel", Point3::new(0.0, 0.6, 0.0), up),
+            (
+                "a line through it",
+                Point3::new(-2.0, 0.0, 0.0),
+                geom_core::UnitVec3::exact_x(),
+            ),
+        ] {
+            let got = read(&line(origin, dir), 4.0);
+            assert!(matches!(got, Placed::Off), "{what}: {got:?}");
+        }
+        let turn = core::f64::consts::TAU;
+        for (what, conic, span) in [
+            ("a circle clear of it", circle(5.0, 1.0), turn),
+            ("a circle across it", circle(1.0, 1.0), turn),
+            ("an arc that ends on it", circle(2.0, 1.0), 0.5 * turn),
+        ] {
+            let got = read(&conic, span);
+            assert!(matches!(got, Placed::Off), "{what}: {got:?}");
+        }
+        let rim = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             geom_core::Size::fixture(1.0),
-            Vec3::unit_x(),
-        );
-        let line = geom::Curve3::Line(geom::Line {
-            origin: Point3::new(-2.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::exact_x(),
-        });
-        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
-            let read = conic_or_line_on(&carrier, (0.0, span), &wall, band());
-            assert!(
-                matches!(read, Ok(Placed::Unread(_))),
-                "{carrier:?} against an elliptic cylinder: {read:?}"
-            );
+            geom_core::Size::fixture(0.5),
+        ));
+        let got = read(&rim, turn);
+        assert!(matches!(got, Placed::On(_)), "the rim: {got:?}");
+    }
+
+    /// **The bend across an elliptic wall's ruling is its section's**: along
+    /// the inward normal, the inverse of the section's radius of curvature.
+    ///
+    /// Mutant: the way to the axis, as a circular wall's.
+    #[test]
+    fn the_bend_across_an_elliptic_walls_ruling_is_its_sections() {
+        let (a, b) = (3.0f64, 1.0f64);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+        };
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (s, c) = u.sin_cos();
+            let radius = ((a * s).powi(2) + (b * c).powi(2)).powf(1.5) / (a * b);
+            let want = wall.normal(u, 0.7) * (-1.0 / radius);
+            let got = super::bend_across(&wall, wall.eval(u, 0.7), Vec3::unit_z()).unwrap();
+            assert!((got - want).norm() < 1e-12, "at {u}: {got:?}, not {want:?}");
         }
     }
 

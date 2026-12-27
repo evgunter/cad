@@ -220,7 +220,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, &str, &str, Disposition); 39] = [
+const EPS_ROWS: [(&str, &str, &str, Disposition); 45] = [
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
@@ -369,6 +369,37 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 39] = [
         Refused(HOLE_GRAZE_MAP_RESIDUAL),
     ),
     (HOLE_GRAZING_THE_POLE, "least", "file", Pass(1, 1, 2, 4, 4)),
+    // -- tests/fixtures/elliptic-wall/clear_by_30nm_{oval,round}.stp ---
+    // The AMBIENT sweep only, at the files' own ε_in. The void's wall comes
+    // nearest its post's along one ruling and stands 30.000 nm off there: by
+    // the two ellipses' supports near (2.2514, -1.2629), and by the round
+    // twin's radii and offset near (0.8442, 2.8788). At 1e-6 that is 0.03 ε:
+    // the walls touch, with material on both sides. At the least ε it is
+    // 22 000 ε, and the void is a shell of its own. At 1e-9 it is 30 ε, which
+    // is clear too: the round one builds, and the oval one's refusal is of a
+    // reading that is not built
+    // (`work/lathe/two-ovals-clear-by-tens-of-eps-refuse-as-undecided.md`).
+    (
+        CLEAR_BY_30NM_OVAL,
+        "1e-9",
+        "file",
+        Refused("could not decide it"),
+    ),
+    (
+        CLEAR_BY_30NM_OVAL,
+        "1e-6",
+        "file",
+        Refused("pinched together"),
+    ),
+    (CLEAR_BY_30NM_OVAL, "least", "file", Pass(1, 2, 8, 12, 8)),
+    (CLEAR_BY_30NM_ROUND, "1e-9", "file", Pass(1, 2, 8, 12, 8)),
+    (
+        CLEAR_BY_30NM_ROUND,
+        "1e-6",
+        "file",
+        Refused("pinched together"),
+    ),
+    (CLEAR_BY_30NM_ROUND, "least", "file", Pass(1, 2, 8, 12, 8)),
 ];
 
 const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
@@ -392,6 +423,9 @@ const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step"
 /// of touching the sphere at its pole, so their section is undecided.
 const NEARPOLAR_RIM_IN_BAND: &str =
     "(step_import::Reading::EdgeSection) lies in the band the file is read at";
+/// A post around a void 30 nm clear of its wall, both oval, and both round.
+const CLEAR_BY_30NM_OVAL: &str = "tests/fixtures/elliptic-wall/clear_by_30nm_oval.stp";
+const CLEAR_BY_30NM_ROUND: &str = "tests/fixtures/elliptic-wall/clear_by_30nm_round.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
 /// verdict on the 1e-6 m wrap edge's pcurve, whose map residual
@@ -568,16 +602,10 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/elliptic-wall/bore_round.stp",
         Pass(1, 1, 8, 18, 12),
     ),
-    // The oval's void stands 30 ε clear of its post, as the round one's does
-    // (`work/lathe/two-ovals-clear-by-tens-of-eps-refuse-as-undecided.md`).
-    (
-        "tests/fixtures/elliptic-wall/clear_by_30nm_oval.stp",
-        Refused("could not decide it"),
-    ),
-    (
-        "tests/fixtures/elliptic-wall/clear_by_30nm_round.stp",
-        Pass(1, 2, 8, 12, 8),
-    ),
+    // A void 30 nm clear of its post at one place, oval and round (their
+    // cells in [`EPS_ROWS`]).
+    (CLEAR_BY_30NM_OVAL, EpsSensitive),
+    (CLEAR_BY_30NM_ROUND, EpsSensitive),
     (
         "tests/fixtures/elliptic-wall/four_arcs_oval.stp",
         Pass(1, 1, 6, 12, 8),
@@ -589,6 +617,10 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/elliptic-wall/leaned_cap_round.stp",
         Pass(1, 1, 4, 6, 4),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/leaned_post_on_a_round_base.stp",
+        Pass(1, 1, 7, 12, 8),
     ),
     (
         "tests/fixtures/elliptic-wall/plug_flush_oval.stp",
@@ -605,6 +637,14 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/elliptic-wall/plug_past_round.stp",
         Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_oval.stp",
+        Pass(1, 1, 9, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_round.stp",
+        Pass(1, 1, 9, 18, 12),
     ),
     (
         "tests/fixtures/elliptic-wall/s_curve_oval.stp",
