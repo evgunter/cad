@@ -53,6 +53,12 @@ fn grooves(wedges: &[Wedge], inside: f64) {
 #[test]
 fn two_grooves_of_two_lengths_leave_a_ridge() {
     grooves(&[(CROSS, (0.0, 1.0)), (FLUSH, (0.25, 0.75))], 0.1875);
+}
+
+/// The same where neither groove holds the other's length: each one's edge is parted
+/// at an end of the other's.
+#[test]
+fn two_grooves_that_overlap_in_part_leave_a_ridge() {
     grooves(&[(CROSS, (0.0, 0.75)), (FLUSH, (0.25, 1.0))], 0.1875);
 }
 
