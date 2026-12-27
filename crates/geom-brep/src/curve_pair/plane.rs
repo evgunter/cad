@@ -515,18 +515,6 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         )
     }
 
-    #[doc(hidden)]
-    pub fn zz_carriers(&self, band: Band) -> bool where T: StoresFoot {
-        let vertices = &self.vertices;
-        self.meet_by(|arm, spans| super::closed(arm, spans, Coplanarity::Given, vertices, band), band).is_ok()
-    }
-    #[doc(hidden)]
-    pub fn zz_parted(&self, band: Band) -> bool where T: StoresFoot {
-        let [a, b] = &self.spans;
-        let (Ok(a), Ok(b)) = (a.span(band), b.span(band)) else { return false };
-        parted_past_ends(&a, &b, &self.vertices, Some(Vec3::unit_z()), PARTED_VISITS, band)
-    }
-
     /// The answer that `read` has for the two spans, as their holder has it.
     fn meet_by(
         &self,

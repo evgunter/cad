@@ -10,7 +10,7 @@ use geom_brep::curve_pair::{
     SketchSpanRefusal, SpanEnd, SpanRegion,
 };
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide};
+use geom_core::{Band, Decide, Real};
 
 use crate::seg::{ArcSpan, Closed, PairRefusal, Seg, SegKind, SharedEnds, direction_of};
 use crate::validate::{Meeting, ProfileError};
@@ -88,7 +88,7 @@ impl PairUnread {
 /// lowering, by the kind the segment was classified as, with what the segment's checks
 /// showed of its own ends ([`crate::seg::Landed`]). A full turn has no
 /// ends, its vertex joining the carrier to itself.
-fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
+fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, SketchSpanRefusal> {
     let (a, b) = (seg.a, seg.b);
     let (span, whole) = match &seg.kind {
         // `Gate::VertexSeparation` decided the chord a length, so it has a
@@ -104,7 +104,7 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
         ),
         SegKind::Ellipse(g) => (SketchSpan::ellipse(a, b, g.ellipse), g.full_turn),
     };
-    let span = span.map_err(|why| PairRefusal::Unread(PairUnread::Span(why)))?;
+    let span = span?;
     if whole {
         return Ok(span.endless());
     }
@@ -114,8 +114,23 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     })
 }
 
-/// **Where each segment of a profile can lie**, read once a segment, so that the
-/// planar reader is not asked of two that stand apart.
+/// The refusal of a pair one of whose segments is no span.
+fn no_span(why: SketchSpanRefusal) -> PairRefusal {
+    PairRefusal::Unread(PairUnread::Span(why))
+}
+
+/// The spans of two segments that no profile holds ([`Regions::spans`]).
+#[cfg(test)]
+pub(crate) fn spans<T: Decide>(
+    s1: &Seg<T>,
+    s2: &Seg<T>,
+) -> Result<[SketchSpan<T>; 2], PairRefusal> {
+    Ok([span(s1).map_err(no_span)?, span(s2).map_err(no_span)?])
+}
+
+/// **Each segment of a profile as a span of its plane, and where it can lie**, read
+/// once a segment: the planar reader is not asked of two that stand apart, and of two
+/// that do not it reads the spans held here ([`Self::spans`]).
 ///
 /// Two past the escalation of each other have no meeting and nothing undecided
 /// between them, so what is passed over is [`Meeting::Clear`], also where the reader would
@@ -123,9 +138,10 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
 ///
 /// **It is a search** ([`Self::ask`]): whether two boxes stand apart turns as two walls
 /// draw level, with nothing meeting, so the record names the pairs not found clear, and
-/// says nothing of one that is, by the boxes or by the reader. Once for each ellipse arc,
-/// it also holds the readings that its frame rests on, which its box takes.
-pub(crate) struct Regions(Vec<Vec<Place>>);
+/// says nothing of one that is, by the boxes or by the reader. The readings that an
+/// ellipse arc's frame rests on are taken here, before any pair is asked, so the record
+/// holds them once an arc, whichever pairs are read and whatever they answer.
+pub(crate) struct Regions<T: Real>(Vec<Vec<Place<T>>>);
 
 /// The pairs of a profile that come to the planar reader. A pair's places are the two
 /// segments', counted through the loops in order.
@@ -134,23 +150,26 @@ const SEGMENT_PAIRS: SearchSite = SearchSite::new(
     "the pairs of segments, an ellipse arc among them, whose boxes do not stand apart",
 );
 
-/// Where one segment can lie, `None` where it is no span, and whether it is an ellipse
-/// arc, whose every pair comes to the planar reader.
-struct Place {
-    region: Option<SpanRegion>,
+/// One segment as a span and where that can lie, and whether it is an ellipse arc, whose
+/// every pair comes to the planar reader.
+struct Place<T: Real> {
+    span: Result<(SketchSpan<T>, SpanRegion), SketchSpanRefusal>,
     ellipse: bool,
 }
 
-impl Regions {
+impl<T: Decide> Regions<T> {
     /// Of a profile's segments; of none where no pair comes to the planar reader.
-    pub(crate) fn of<T: Decide>(loops: &[Vec<Seg<T>>]) -> Self {
+    pub(crate) fn of(loops: &[Vec<Seg<T>>]) -> Self {
         let ellipse = |s: &Seg<T>| Closed::of(s).is_none();
         if !loops.iter().flatten().any(ellipse) {
             return Self(Vec::new());
         }
         mark_search(SEGMENT_PAIRS);
         let place = |s: &Seg<T>| Place {
-            region: span(s).ok().map(|s| s.region()),
+            span: span(s).map(|span| {
+                let region = span.region();
+                (span, region)
+            }),
             ellipse: ellipse(s),
         };
         Self(
@@ -199,10 +218,26 @@ impl Regions {
     /// stands apart ([`SpanRegion::parts_from`]).
     pub(crate) fn part(&self, one: (usize, usize), two: (usize, usize), band: Band) -> bool {
         self.candidate(one, two)
-            && self.0[one.0][one.1]
-                .region
-                .zip(self.0[two.0][two.1].region)
-                .is_some_and(|(a, b)| a.parts_from(&b, band))
+            && match (&self.0[one.0][one.1].span, &self.0[two.0][two.1].span) {
+                (Ok((_, a)), Ok((_, b))) => a.parts_from(b, band),
+                _ => false,
+            }
+    }
+
+    /// The spans of a pair that comes to the planar reader.
+    ///
+    /// # Errors
+    ///
+    /// [`PairUnread::Span`] where one of the two is no span.
+    pub(crate) fn spans(
+        &self,
+        [one, two]: [(usize, usize); 2],
+    ) -> Result<[SketchSpan<T>; 2], PairRefusal> {
+        let held = |(l, s): (usize, usize)| match &self.0[l][s].span {
+            Ok((span, _)) => Ok(span.clone()),
+            Err(why) => Err(no_span(why.clone())),
+        };
+        Ok([held(one)?, held(two)?])
     }
 }
 
@@ -216,8 +251,8 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 }
 
 /// **How two segments meet away from a corner they share, by the planar
-/// reader** ([`crate::validate::meeting`]). `shared` names the stored
-/// vertices an adjacent pair shares.
+/// reader** ([`crate::validate::meeting`]), of their spans. `shared` names the
+/// stored vertices an adjacent pair shares.
 ///
 /// **What the reader decided outranks what it refused.** A run the two
 /// share, a crossing, a touch, or an end on the other segment is a fact
@@ -249,13 +284,12 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 ///   and a touch
 ///   ([row](../../../work/ovoid/a-corners-own-crossing-is-refused-by-the-plane-reader.md)).
 pub(crate) fn read<T: StoresFoot>(
-    s1: &Seg<T>,
-    s2: &Seg<T>,
+    [a, b]: [SketchSpan<T>; 2],
     shared: &[SharedEnds],
     band: Band,
 ) -> Result<Meeting, PairRefusal> {
     let vertices: Vec<_> = shared.iter().map(vertex).collect();
-    let pair = InOnePlane::in_sketch(span(s1)?, span(s2)?).sharing(&vertices, band);
+    let pair = InOnePlane::in_sketch(a, b).sharing(&vertices, band);
     let (met, fault) = match pair.meet(band) {
         // What it leaves undecided is beside a run, which answers.
         Ok(met) => (met, None),
@@ -341,12 +375,3 @@ fn refused(fault: MeetFault) -> PairRefusal {
 /// How the refusal of a pair whose reader escalated ends.
 pub(crate) const MEET_ENDING: geom_core::EndingKind =
     geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE);
-
-#[cfg(test)]
-pub(crate) fn zz_region<T: Decide>(s: &Seg<T>) -> SpanRegion { span(s).unwrap().region() }
-
-#[cfg(test)]
-pub(crate) fn zz_span<T: Decide>(s: &Seg<T>) -> SketchSpan<T> { match span(s) { Ok(s) => s, Err(_) => panic!() } }
-
-#[cfg(test)]
-pub(crate) fn zz_vertex(s: &SharedEnds) -> (SpanEnd, SpanEnd) { vertex(s) }

@@ -20,7 +20,7 @@ use geom_core::k_stats::{Bracket, Recorded, Verdict};
 use geom_core::{Arc2, Band, Decide, Ellipse2, Interval, Point2, Sym, Tol, UnitVec2, Vec2};
 use test_utils::fuzz;
 
-use crate::meeting::{Regions, read};
+use crate::meeting::{Regions, read, spans};
 use crate::plane_differential::in_session;
 use crate::seg::{Closed, Consistency, Seg, build_seg};
 use crate::validate::{ContactKind, Meeting, ProfileError};
@@ -188,7 +188,7 @@ fn asked<T: StoresFoot>(
     if Closed::of(&a).is_some() && Closed::of(&b).is_some() {
         return None;
     }
-    let said = read(&a, &b, &[], band());
+    let said = spans(&a, &b).and_then(|two| read(two, &[], band()));
     let regions = Regions::of(&[vec![a], vec![b]]);
     let passed = regions.part((0, 0), (1, 0), band());
     assert_eq!(passed, regions.part((1, 0), (0, 0), band()));

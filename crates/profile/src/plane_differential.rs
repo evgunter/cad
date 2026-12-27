@@ -22,6 +22,7 @@ use reads::{Difference, Known, Shows, hold, judge_pair, names_every_test, one_mo
 pub(crate) use reads::{Lane, in_session, stored_apart};
 
 use crate::Segment;
+use crate::meeting::{read, spans};
 use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
 use crate::seg_reach_fuzz::{Shape, draw, joint, rivals};
 use crate::test_support::{CarrierAsRead, PairAsRead};
@@ -1018,7 +1019,7 @@ impl FromAnEllipse {
             (make(from, corner, arc)?, make(corner, far, Segment::Line)?)
         };
         let shared = [SharedEnds::EndToStart];
-        Some(crate::meeting::read(&p, &q, &shared, band()))
+        Some(spans(&p, &q).and_then(|two| read(two, &shared, band())))
     }
 
     /// How far the arc and the line part between the corner and the first place past

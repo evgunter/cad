@@ -275,7 +275,7 @@ on which way the loop is walked
   each charged for their rounding. Whether two carriers miss is not: the full
   reading asks the same margin and decides by it alike. A box that answers clear
   does so for every member, of two lines or circular arcs
-  (`validate::judge_pair`). An undecided reading
+  (`validate::judge_held`). An undecided reading
   that an arc's pair answers past stays beside the answer. **With an ellipse
   arc among the two, a pair is a search's candidate** (`meeting::Regions`):
   two whose boxes stand apart by more than the escalation are clear unasked,

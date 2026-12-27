@@ -268,6 +268,7 @@ pub(crate) const ARC_READ_BACK_UNDECIDED_RECOURSE: &str = "move the profile near
      it as a possible kernel defect";
 
 use geom::StoresFoot;
+use geom_brep::curve_pair::SketchSpan;
 
 use crate::meeting::{MEET_ENDING, PairUnread};
 use crate::round_leg::Round;
@@ -2201,7 +2202,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 // later loops (deterministic order, first error wins).
                 for sj in (si + 1)..loop_segs[li].len() {
                     let pair = [(li, si), (li, sj)];
-                    let judge = || judge_pair(&loop_segs, pair[0], pair[1], band);
+                    let judge = || judge_held(&loop_segs, pair, || regions.spans(pair), band);
                     regions.ask(pair, band, judge).map_err(|mut refused| {
                         if let ProfileError::MeetingUndecided { smooth, .. } = &mut refused {
                             let n = loop_segs[li].len();
@@ -2215,7 +2216,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 for lj in (li + 1)..loops_in.len() {
                     for sj in 0..loop_segs[lj].len() {
                         let pair = [(li, si), (lj, sj)];
-                        let judge = || judge_pair(&loop_segs, pair[0], pair[1], band);
+                        let judge = || judge_held(&loop_segs, pair, || regions.spans(pair), band);
                         regions.ask(pair, band, judge)?;
                     }
                 }
@@ -2739,10 +2740,13 @@ impl Answer for Meeting {
 /// (`work/profile/a-near-full-arc-of-a-far-centre-reads-a-crossing-clear-one-way-round.md`).
 /// Over a box, one order may leave a reading undecided that the other does
 /// not take.
-pub(crate) fn judge_pair<T: StoresFoot>(
+///
+/// `spans` is the two as spans of their plane, asked for only where the pair goes to the
+/// planar reader.
+fn judge_held<T: StoresFoot>(
     loop_segs: &[Vec<Seg<T>>],
-    (li, si): (usize, usize),
-    (lj, sj): (usize, usize),
+    [(li, si), (lj, sj)]: [(usize, usize); 2],
+    spans: impl FnOnce() -> Result<[SketchSpan<T>; 2], PairRefusal>,
     band: Band,
 ) -> Result<(), ProfileError> {
     let first = SegmentRef {
@@ -2761,7 +2765,7 @@ pub(crate) fn judge_pair<T: StoresFoot>(
     let pair = (&loop_segs[li][si], &loop_segs[lj][sj]);
     let read = ask_of_several(
         Gate::SegmentsMeet,
-        || meeting(pair, ends, band).map(Answered::<Meeting, ()>::bare),
+        || meeting(pair, spans, ends, band).map(Answered::<Meeting, ()>::bare),
         PairRefusal::ended,
         PairRefusal::softened,
     );
@@ -2795,7 +2799,19 @@ pub(crate) fn judge_pair<T: StoresFoot>(
     }
 }
 
-/// [`judge_pair`]'s readings: how the pair meets away from a corner it
+/// [`judge_held`] of a pair whose spans no pass holds.
+#[cfg(test)]
+pub(crate) fn judge_pair<T: StoresFoot>(
+    loop_segs: &[Vec<Seg<T>>],
+    one: (usize, usize),
+    two: (usize, usize),
+    band: Band,
+) -> Result<(), ProfileError> {
+    let spans = || crate::meeting::spans(&loop_segs[one.0][one.1], &loop_segs[two.0][two.1]);
+    judge_held(loop_segs, [one, two], spans, band)
+}
+
+/// [`judge_held`]'s readings: how the pair meets away from a corner it
 /// shares (`ends`). Where it meets in several places, a crossing names it
 /// before a tangency and that before a touch, so the answer does not follow
 /// from which segment is named first.
@@ -2811,11 +2827,12 @@ pub(crate) fn judge_pair<T: StoresFoot>(
 /// (`Gate::ContactAtSharedVertex`).
 pub(crate) fn meeting<T: StoresFoot>(
     (s1, s2): (&Seg<T>, &Seg<T>),
+    spans: impl FnOnce() -> Result<[SketchSpan<T>; 2], PairRefusal>,
     ends: &[seg::SharedEnds],
     band: Band,
 ) -> Result<Meeting, PairRefusal> {
     let (Some(c1), Some(c2)) = (seg::Closed::of(s1), seg::Closed::of(s2)) else {
-        return crate::meeting::read(s1, s2, ends, band);
+        return crate::meeting::read(spans()?, ends, band);
     };
     let contacts = match seg::closed_contacts(c1, c2, ends, band).map_err(PairRefusal::from)? {
         PairOutcome::Overlap => return Ok(Meeting::Overlap),

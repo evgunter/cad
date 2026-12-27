@@ -5328,11 +5328,13 @@ mod ellipse_seg_tests {
     /// alone is there.
     #[test]
     fn a_meeting_is_excused_only_at_the_named_ends() {
+        use crate::meeting::spans;
         use crate::validate::{Meeting, meeting};
         let host = arc((2.0, 1.0), 0.0, 1.0);
         let out = host.b + (host.b - Point2::new(0.0, 0.0));
         let read = |leg: &Seg<f64>, shared: &[SharedEnds]| {
-            meeting((&host, leg), shared, band()).unwrap_or_else(|e| panic!("{shared:?}: {e:?}"))
+            meeting((&host, leg), || spans(&host, leg), shared, band())
+                .unwrap_or_else(|e| panic!("{shared:?}: {e:?}"))
         };
         let (named, other) = (SharedEnds::EndToStart, SharedEnds::StartToEnd);
         let leaving = line(host.b, out);
@@ -5352,6 +5354,7 @@ mod ellipse_seg_tests {
     /// to its end on the arc's far side.
     #[test]
     fn a_crossing_names_a_pair_that_also_touches() {
+        use crate::meeting::spans;
         use crate::validate::{Meeting, meeting};
         let host = arc((2.0, 1.0), 0.0, core::f64::consts::PI);
         let on = |t: f64| Point2::new(2.0 * t.cos(), t.sin());
@@ -5359,11 +5362,12 @@ mod ellipse_seg_tests {
         let outside = near + (near - far);
         for leg in [line(outside, far), line(far, outside)] {
             for pair in [(&host, &leg), (&leg, &host)] {
-                let read = meeting(pair, &[], band());
+                let read = meeting(pair, || spans(pair.0, pair.1), &[], band());
                 assert!(matches!(read, Ok(Meeting::Crossing)), "{read:?}");
             }
         }
-        let read = meeting((&host, &line(near.mid(far), far)), &[], band());
+        let short = line(near.mid(far), far);
+        let read = meeting((&host, &short), || spans(&host, &short), &[], band());
         assert!(matches!(read, Ok(Meeting::Touch)), "{read:?}");
     }
 
@@ -5374,6 +5378,7 @@ mod ellipse_seg_tests {
     /// (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
     #[test]
     fn a_boxed_vertex_is_excused_by_its_name() {
+        use crate::meeting::spans;
         use crate::validate::{Meeting, meeting};
         use geom_core::Interval;
         let f = |x: f64| Interval::from_bounds(x, x);
@@ -5394,7 +5399,12 @@ mod ellipse_seg_tests {
             let corner = at(-2.0, Interval::from_bounds(-wide, wide));
             let arc = built(at(2.0, f(0.0)), corner, half);
             let leg = built(corner, at(0.0, f(-3.0)), Segment::Line);
-            let read = meeting((&arc, &leg), &[SharedEnds::EndToStart], band());
+            let read = meeting(
+                (&arc, &leg),
+                || spans(&arc, &leg),
+                &[SharedEnds::EndToStart],
+                band(),
+            );
             let undecided = matches!(read, Err(PairRefusal::Undecided(_)));
             assert!(
                 matches!(read, Ok(Meeting::Clear)) || (undecided && !clear),

@@ -1497,6 +1497,3 @@ mod lowering_tests {
         }
     }
 }
-
-#[cfg(test)]
-mod zz_time;
