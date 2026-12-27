@@ -264,7 +264,7 @@ pub fn joined_cell(joins: &[EdgeJoin], cell: Cell) -> Cell {
     }
 }
 
-/// One join an output stage made ([`join_stage`]): `vertex` and `gone`
+/// One join an output stage made (the Boolean's `join_stage`): `vertex` and `gone`
 /// are dead, and `kept` holds both their interiors and its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EdgeJoin {
@@ -587,7 +587,7 @@ impl<'f> Pass<'f> {
 /// Of `recorded`, the vertices no other vertex of their own shell
 /// shares a point key with: corners of a lump touching another lump,
 /// not cones of one shell's pinch. The boolean's join frees them
-/// ([`join_stage`]).
+/// (the Boolean's `join_stage`).
 pub(crate) fn free_vertices<T: Real>(
     body: &Body<T>,
     recorded: &BTreeSet<VertexKey>,
