@@ -69,7 +69,7 @@
 
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
-use geom_core::{Decide, Margin, Point2, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Decide, Margin, Point2, Point3, Real, Sign, UnitVec3, Vec3, is_finite_length};
 
 use crate::Frame;
 use crate::azimuth::{Azimuth, Window};
@@ -505,7 +505,7 @@ impl<T: Decide> Surface<T> {
     /// | kind | foot |
     /// |---|---|
     /// | plane | `p` less its offset along the normal ([`Line::square_foot`]) |
-    /// | cylinder | the axis's foot `q` ([`Line::foot`]), then `radius` along `p − q` |
+    /// | cylinder | the axis's foot `q` ([`Line::foot`]), then `radius` along `p − q`; a point on the wall by its expression is its own |
     /// | cone | on the generator in `p`'s half-plane, on the nappe of `p`'s side of the apex plane by the raw sign of `axis · (p − apex)`, a zero's sign bit included, `apex + g·(w·g)` |
     /// | sphere | `radius` along `p − center` |
     /// | torus | the tube circle's point `m` along `p − q`, then `minor_radius` along `p − m` |
@@ -530,7 +530,7 @@ impl<T: Decide> Surface<T> {
     #[must_use]
     pub fn foot(&self, p: Point3<T>) -> Option<Point3<T>> {
         let along = |w: Vec3<T>| w.checked_direction().ok().map(|(d, _)| d);
-        // `p`'s foot on the axis and the radial direction out to `p`. The
+        // `p`'s foot on the axis and the radial offset out to `p`. The
         // offset is rejected from the axis twice: once off `p`, and once
         // more off the offset itself, whose rounding leaves a part along
         // the axis no longer than `p`'s last place. Beside the axis that
@@ -543,7 +543,7 @@ impl<T: Decide> Surface<T> {
         let about = |origin: Point3<T>, axis: UnitVec3<T>| {
             let line = Line { origin, dir: axis };
             let (t, off) = line.param_and_offset(p);
-            (line.at(t), along(off - off.project_onto(axis.get())))
+            (line.at(t), off - off.project_onto(axis.get()))
         };
         match *self {
             Self::Plane { frame, .. } => {
@@ -557,13 +557,23 @@ impl<T: Decide> Surface<T> {
                 )
             }
             Self::Cylinder { frame, radius, .. } => {
-                let (q, r) = about(frame.origin(), frame.axis_unit());
-                r.map(|r| q + r * radius.get())
+                // `√((radius/ρ)²)` along the offset, whose length is `ρ`, and
+                // not `radius` along its direction. The two are one number,
+                // rounded as near. This one is 1 by its expression for a
+                // point on the wall, whose `ρ²` is `radius²`, so the foot of
+                // a point that the wall holds at every member of a box is
+                // the point itself, and not one the box's width off it.
+                // Nearer the axis than some 1e-154 of the radius the scale
+                // leaves the format, and there is no foot.
+                let (q, w) = about(frame.origin(), frame.axis_unit());
+                let (_, rho) = w.checked_direction().ok()?;
+                let scale = (radius.get() / rho).powi(2).sqrt();
+                is_finite_length(scale).then(|| q + w * scale)
             }
             Self::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let w = p - apex;
-                about(apex, frame.axis_unit()).1.map(|r| {
+                along(about(apex, frame.axis_unit()).1).map(|r| {
                     let (sin, cos) = slope.sin_cos();
                     // copysign-mint: asked — Surface::foot on a cone, the nappe of p's side of the
                     // apex plane by the sign bit of axis·(p − apex); undecided within the apex
@@ -581,7 +591,7 @@ impl<T: Decide> Surface<T> {
                 let major_radius = ring.major_radius();
                 let minor_radius = ring.minor_radius();
                 let center = frame.origin();
-                about(center, frame.axis_unit()).1.and_then(|r| {
+                along(about(center, frame.axis_unit()).1).and_then(|r| {
                     let m = center + r * major_radius;
                     along(p - m).map(|d| m + d * minor_radius)
                 })
@@ -744,8 +754,8 @@ mod tests {
     /// `a/c` likewise.
     #[test]
     fn a_spheroid_reads_its_own_points_and_no_foot() {
-        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds as _, Interval};
         let iv = Interval::from_f64;
         for surface in &spheroids() {
             let boxed = surface.fixture_at(geom_core::lift::Embed);
@@ -851,6 +861,101 @@ mod tests {
             }
         }
         out
+    }
+
+    /// **A point that a wall holds at every member of a box is its own
+    /// foot**: a wall of radius `r` over `0.25 ± 2.5e-4`, and its point at
+    /// `(r, 0, 0.1)`. Each coordinate of the foot less the point's is a
+    /// proved zero. Red where the foot is `radius` along the direction out to
+    /// the point: `r·r/√(r²)`, as wide over the box as its square.
+    #[test]
+    fn a_point_a_wall_holds_over_a_box_is_its_own_foot() {
+        use geom_core::sym::with_session;
+        use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+        type Boxed = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (lo, hi) = (0.24975, 0.25025);
+        let (zeros, _) = with_session(budget, || {
+            let r = Boxed::param_over(
+                ParamSymbol::new(0xF007),
+                Interval::from_bounds(lo, hi),
+                lo,
+                hi,
+            );
+            let k = Boxed::from_f64;
+            let wall = Surface::Cylinder {
+                frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: crate::Radius::fixture(r, geom_core::Tol::witness()),
+            };
+            let p = Point3::new(r, k(0.0), k(0.1));
+            let off = wall.foot(p).expect("a point off the axis has a foot") - p;
+            [off.x, off.y, off.z].map(|x| x.sign_within(band()))
+        });
+        for read in zeros {
+            assert!(
+                read.as_ref()
+                    .is_ok_and(|read| read.sign == Sign::Zero && read.margin.proven()),
+                "{read:?}"
+            );
+        }
+    }
+
+    /// **A wall's foot is no wider over a box than `radius` along the
+    /// direction out to the point**, for points, radii and axes that move, from
+    /// a millionth of the radius off the axis to a million of them; and at
+    /// `f64` it stands off the axis by the radius, to rounding. Red where the
+    /// foot is the point less its offset past the wall, which far from the wall
+    /// keeps the point's own rounding.
+    #[test]
+    fn a_walls_foot_is_no_wider_and_no_less_near_than_along_its_direction() {
+        use geom_core::{Bounds as _, Interval};
+        let around = |x: f64, w: f64| Interval::from_bounds(x - w, x + w);
+        for k in [1e-6, 1e-3, 0.5, 1.0, 2.0, 1e3, 1e6] {
+            for (moving, radius, turning) in [(1e-3, 0.0, 0.0), (0.0, 1e-3, 0.0), (0.0, 0.0, 1e-3)]
+            {
+                let r = around(0.7, 0.7 * radius);
+                let (a, b) = (around(0.6, turning), around(0.8, turning));
+                let origin = Point3::new(0.2, -0.1, 0.3).map(Interval::from_f64);
+                let zero = Interval::from_f64(0.0);
+                let axis = Vec3::new(zero, a, b);
+                let u_ref = Vec3::new(Interval::from_f64(1.0), zero, zero);
+                let out = Vec3::new(0.8, -0.48, 0.36) * (0.7 * k);
+                let wide = 0.7 * k * moving;
+                let p = origin + Vec3::new(out.x, out.y, out.z).map(|x| around(x, wide));
+                let wall = Surface::Cylinder {
+                    frame: crate::Frame::new(origin, axis, u_ref),
+                    radius: crate::Radius::fixture(r, geom_core::Tol::witness()),
+                };
+                let foot = wall.foot(p).expect("a point off the axis has a foot");
+                let line = Line {
+                    origin,
+                    dir: wall.frame().unwrap().axis_unit(),
+                };
+                let (t, off) = line.param_and_offset(p);
+                let w = off - off.project_onto(line.dir.get());
+                let along = line.at(t) + w.checked_direction().unwrap().0 * r;
+                for (new, old) in [(foot.x, along.x), (foot.y, along.y), (foot.z, along.z)] {
+                    let (new, old) = (new.ends().unwrap(), old.ends().unwrap());
+                    let (new, old) = (new.hi() - new.lo(), old.hi() - old.lo());
+                    assert!(
+                        new <= old * (1.0 + 1e-6) + 1e-14,
+                        "k {k:e}: {new:e} against {old:e}"
+                    );
+                }
+            }
+            let wall = &surfaces()[1];
+            let axis = wall.frame().unwrap();
+            let p = axis.origin() + Vec3::new(0.8, -0.48, 0.36) * (0.7 * k);
+            let foot = wall.foot(p).unwrap();
+            let rho = (foot - axis.origin()).reject_from(axis.axis()).norm();
+            assert!(
+                (rho - 0.7).abs() <= 1e-15 * k.max(k.recip()),
+                "k {k:e}: {rho:e}"
+            );
+        }
     }
 
     /// **The foot is the chart's foot, on no chart.** Over a cloud of
@@ -995,8 +1100,8 @@ mod tests {
     /// `±(π − δ)`, never a turn off or across the cut.
     #[test]
     fn a_horns_cusp_and_its_neighbours_read_their_own_side_at_interval() {
-        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds as _, Interval};
         let iv = Interval::from_f64;
         let horn = Surface::Spindle {
             frame: crate::Frame::new(
@@ -1038,7 +1143,7 @@ mod tests {
     /// point); a point a millimetre off each has a foot.
     #[test]
     fn an_enclosure_that_holds_the_zero_direction_has_no_foot() {
-        use geom_core::Interval;
+        use geom_core::{Bounds as _, Interval};
         let iv = Interval::from_f64;
         let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
         let u_ref = axis.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();

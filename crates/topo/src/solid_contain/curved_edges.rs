@@ -60,7 +60,7 @@ use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
 use geom_core::k_stats::{BandSide, one_sided, step};
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, SizedPass};
 
 /// The alternate feet that carry a crossing's point to the ray's closest
 /// approach to an edge's carrier. Each foot is never farther than the one
@@ -379,19 +379,21 @@ fn passes<T: geom::StoresFoot>(
     band: Band,
 ) -> Passes<T> {
     let carrier = span.carrier();
-    let mut near = span.middle();
+    let near = span.middle();
     // The carrier's closed-form lower bound on the point's distance from
     // it, as its on-carrier reading decides off (a spline's is that
     // reading's own walk): a point far off the carrier asks no foot.
-    // One not shown clear is carried on, and may be met where the ray comes
-    // nearest, which is another answer than clear.
-    let why = "a point not shown clear is read where the ray passes nearest, which may be met; a \
-               reading that parts a box's members stays";
-    let clear = match carrier.clearance(seed) {
-        Some(lower) => {
-            let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
-            off.answers(geom_core::SizedPass::Positive).is_some()
-        }
+    // One not shown clear is carried on. Where that reads clear as well, the
+    // members shown clear here and those that are not end alike, and this
+    // reading leaves nothing. Where the edge may be met they do not, and a
+    // reading that parts them stays.
+    let why = "a point not shown clear is read where the ray passes nearest; a reading that parts \
+               a box's members stays, but where that reads clear as well";
+    let off = carrier
+        .clearance(seed)
+        .map(|lower| one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why));
+    let clear = match &off {
+        Some(off) => off.prunes(SizedPass::Positive).is_some(),
         // *Not yet*: what the walk leaves open where some members are not clear
         // goes with the step, so a box answers clear over a member that marks
         // the edge
@@ -408,6 +410,25 @@ fn passes<T: geom::StoresFoot>(
     if clear {
         return Passes::Clear;
     }
+    let passes = passes_nearest(span, ray, (seed, near), band);
+    if let Some(off) = off
+        && !matches!(passes, Passes::Clear)
+    {
+        let _ = off.answers(SizedPass::Positive);
+    }
+    passes
+}
+
+/// **[`passes`] of a point not shown clear**: `seed` carried to the ray's
+/// closest approach to the edge by alternate feet from the parameter
+/// `near`, and read there.
+fn passes_nearest<T: geom::StoresFoot>(
+    span: &crate::census::EdgeSpan<T>,
+    ray: &geom::Ray<T>,
+    (seed, mut near): (Point3<T>, T),
+    band: Band,
+) -> Passes<T> {
+    let carrier = span.carrier();
     let ray = ray.line();
     let mut r = seed;
     for _ in 0..FEET {
@@ -516,6 +537,51 @@ mod straddle_rows {
     use geom_core::{Band, Point3, Vec3};
 
     const ZERO: f64 = 1e-9;
+
+    /// What a ray along `+x` at height `z` reads of a bore's seam, the
+    /// segment over `(0, 0.2)` of the line along `z` through `x`, from its
+    /// crossing at `seed`, and how many questions it leaves undecided. What it
+    /// decides on the way is a step of its ray, which the walk leaves off the
+    /// record ([`crate::ray_walk::walk`]).
+    fn past_a_seam<T: geom::StoresFoot>(z: f64, x: T, seed: T) -> (Passes<T>, usize) {
+        let k = T::from_f64;
+        let seam = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(x, k(0.0), k(0.0)),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let seam = EdgeSpan::of(seam, (k(0.0), k(0.2)));
+        let at = |x: T| Point3::new(x, k(0.0), k(z));
+        let ray = geom::Ray::new(at(x), geom_core::UnitVec3::exact_x());
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let bracket = geom_core::k_stats::Bracket::open();
+        let read = passes(&seam, &ray, at(seed), band);
+        (read, bracket.finish().escalations.len())
+    }
+
+    /// **A ray on a seam's own line past its end is clear of it, and says no
+    /// more.** Over a box the crossing's distance from the line may be zero
+    /// and may not, and the end is a tenth away. Every member reads clear, some
+    /// by the distance and some by the end, and leaves nothing, so the box
+    /// leaves nothing. Beside the seam itself a member on the line meets it and
+    /// one off it passes, and the box leaves the distance undecided. The first
+    /// is red where the distance is left whatever the longer reading says, and
+    /// the second where it never is.
+    #[test]
+    fn a_ray_past_a_seams_end_leaves_no_distance_from_its_line() {
+        use geom_core::Interval;
+        let boxed = Interval::from_bounds(0.24975, 0.25025);
+        let (read, left) = past_a_seam(-0.1, boxed, boxed);
+        assert!(matches!(read, Passes::Clear), "past the end, over the box");
+        assert_eq!(left, 0, "past the end, over the box");
+        for off in [0.0, 5e-10, 5e-9, 5e-4] {
+            let (read, left) = past_a_seam(-0.1, 0.25, 0.25 + off);
+            assert!(matches!(read, Passes::Clear), "past the end, {off:e} off");
+            assert_eq!(left, 0, "past the end, {off:e} off");
+        }
+        let (read, left) = past_a_seam(0.1, boxed, boxed);
+        assert!(!matches!(read, Passes::Clear), "beside the seam");
+        assert!(left > 0, "beside the seam, a member may pass and one meet");
+    }
 
     /// **A straddle inside the span is unplaced, and past the span it is
     /// clear.** An ellipse bending tighter than the band (`b²/a = ε/100`)
