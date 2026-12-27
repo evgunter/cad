@@ -332,7 +332,7 @@ fn p6_false_rows_of_one_axis() {
     let (doc, k, row) = fixture::linear(doc, rod, [1.0, 0.0, 0.0], 9e-3, 2);
     let ev = eval(&doc);
     let w = wall(&ev, rod)[0].clone();
-    let (doc, un) = insert(doc, Node::Union { members: Bodies::Spelled(vec![editor_core::Spell::all(BodyRead::plain(Operand::Var(fixture::out(&doc, row))))]) });
+    let whole = fixture::out(&doc, row); let (doc, un) = insert(doc, Node::Union { members: Bodies::Spelled(vec![editor_core::Spell::all(BodyRead::plain(Operand::Var(whole)))]) });
     let input = fixture::out(&doc, row);
     let at = |i| (input, fixture::in_copy(row, k, i, w.clone()));
     let p = crate::coincidence_door::proofs(&doc, un, &[coax(at(0), at(1)), coax(at(0), at(0))]);

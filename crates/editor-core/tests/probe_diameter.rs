@@ -40,8 +40,11 @@ fn a_diameter_over_a_box() {
     }
     let analyzed = analyzed_box(&d, &AnalysisPolicy::default());
     let verdict = editor_core::drive(&d, &analyzed, &editor_core::DriveConfig { max_leaves: 32, ..Default::default() }, &Stop::default(), Tol::witness());
-    match verdict { Ok(v) => eprintln!("drive: {}", format!("{v:?}").chars().take(3500).collect::<String>()), Err(e) => eprintln!("drive err {e:?}") }
-    eprintln!("asserts {asserts:?}");
+    match verdict { Ok(v) => eprintln!("drive: {}", format!("{v:?}").chars().take(300).collect::<String>()), Err(e) => eprintln!("drive err {e:?}") }
+    for (a, bound, rel) in &asserts {
+        let v = editor_core::drive::assertion_at(&d, *a, &editor_core::analysis::ParamBox::of(&analyzed), Default::default(), &Stop::default(), Tol::witness());
+        eprintln!("ASSERT {rel:?} {bound}: {}", format!("{v:?}").chars().take(400).collect::<String>());
+    }
 }
 
 /// The far end's height is the length written, at the run's ε.
@@ -71,4 +74,19 @@ fn a_length_at_this_epsilon() {
     }
     let _ = (ang(0.0), scl(1.0), bad);
     let _: Option<Interval> = None;
+}
+
+/// Two bars whose far number is the same bits, turns in one and metres in the other:
+/// what keeps them apart in the memo is the form's tag alone.
+#[test]
+fn the_two_forms_with_one_number_have_two_keys() {
+    let key = |extent: ScrewExtent<Formula>| {
+        let doc = ProfileDoc::empty_derived("probe-key", Tol::witness());
+        let q = 4e-3;
+        let (doc, s) = insert(doc, Node::Profile(program(&[(-q, -q), (q, -q), (q, q), (-q, q)], true)));
+        let (doc, w) = insert(doc, Node::Sweep { section: s.into(), motion: SweepMotion::Screw { stance: ScrewStance::Across { at: [len(0.0), len(0.0)] }, climb: len(0.08), extent } });
+        let ev = fixture::run(&doc, &EvalOptions::default());
+        ev.value(w).expect("it builds").content_key
+    };
+    assert_ne!(key(ScrewExtent::Turns(scl(0.02))), key(ScrewExtent::Length(len(0.02))));
 }
