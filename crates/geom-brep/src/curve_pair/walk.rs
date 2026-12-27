@@ -864,13 +864,13 @@ pub(super) fn own_meeting<T: Decide>(
             pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine()
         });
     let row = super::PolishRead::Closed;
-    let most = geom_core::k_stats::decide_reported(row, Margin::of(within), band)
-        .map_err(geom_core::decision::Escalation::erased)?;
+    let settled = |distance: T| {
+        geom_core::k_stats::decide_reported(row, Margin::of(distance), band)
+            .map_err(geom_core::decision::Escalation::erased)
+    };
+    let most = settled(within)?;
     if most.sign != Sign::Zero {
-        let least = geom_core::SettledSign {
-            sign: Sign::Zero,
-            margin: geom_core::MarginDiag::value(0.0),
-        };
+        let least = settled(T::from_f64(0.0))?;
         return Err(geom_core::k_stats::straddle(row, least, most, band).erased());
     }
     let ([ds, _], _) = super::tangent::crossing(a, b, (s, t));
