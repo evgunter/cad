@@ -359,9 +359,9 @@ pub use nary::{
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
 pub use ops::{
-    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, FusedTool, KilledSplits,
-    OperandEdge, OperandKeys, PairTaken, Placed, PlacedBooleanError, SettleError, Settler,
-    boolean_op_with, boolean_placed, intersect, subtract, union,
+    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, FusedTool, JoinedPieces,
+    KilledSplits, OperandEdge, OperandKeys, PairTaken, Placed, PlacedBooleanError, SettleError,
+    Settler, boolean_op_with, boolean_placed, intersect, subtract, union,
 };
 #[cfg(feature = "sweep-testing")]
 pub use ops::{
@@ -1213,7 +1213,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "how far a wall of a straight edge lying in a face of the body parts from that face \
              before it bends back"
             }
-            R::WallBack | R::WallBackOn => {
+            R::WallBack | R::WallBackOn | R::WallBackAt => {
                 "whether a wall of a straight edge lying in a face of the body meets that face again"
             }
             R::PierceLever => {
@@ -3057,13 +3057,18 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// sphere are never tangent along a curve on distinct carriers.
 ///
 /// A tangency along a line from the witness lane is a global side by
-/// the lane's own contract, both ways, and needs no row.
+/// the lane's own contract, both ways, and needs no row, **unless one of the
+/// two is an elliptic cylinder**: two such walls may touch along one ruling
+/// and cross along others, so a pair with one has a kind of curve of its own
+/// and gives no cover.
 fn tangency_certifies_side(parent: geom::SurfaceKind, partner: geom::SurfaceKind) -> bool {
     use geom_brep::{CoaxialArm as Arm, CurveKind};
     let sided = |kind: &CurveKind| match kind {
         CurveKind::Ruling
         | CurveKind::Parallel(Arm::CylinderSphere | Arm::SphereTorus | Arm::PlaneTorus) => true,
-        CurveKind::Parallel(
+        // Two walls of which one is elliptic may cross along other rulings.
+        CurveKind::EllipticRuling
+        | CurveKind::Parallel(
             Arm::CylinderTorus | Arm::TorusTorus | Arm::ConeSphere | Arm::ConeTorus,
         )
         | CurveKind::Leg
@@ -4626,6 +4631,13 @@ const JOINED_REST_RECOURSE: &str = "Recourse: do the operation with one of those
 const UNPARTED_REST_RECOURSE: &str = "Recourse: move those faces clearly apart, or make them one \
      surface and do the operation with one piece at a time";
 
+/// The way past an operation that joins two pieces whose touch nothing states.
+/// It does not say to unite the two first, or to act on one at a time: a
+/// Boolean that meets the touch between its own operands may not build it
+/// either.
+const JOINED_TOUCH_RECOURSE: &str = "Recourse: move the two pieces clearly apart, or let the \
+     operation take in the place where they meet";
+
 /// **Why whether two faces rest on each other over an area was not read**
 /// ([`BooleanError::JoinedRestUnread`]).
 ///
@@ -5559,6 +5571,25 @@ pub enum BooleanError {
         faces: [FaceKey; 2],
         /// What did not read.
         why: RestUnread,
+    },
+    /// **The operation makes one solid of two solids of `operand` and nothing
+    /// says how they meet** (`docs/DESIGN.md`, `[topology.tiers]`): the
+    /// operand's census found them to touch where no record states it, or could
+    /// not read them apart, and nothing parts `faces` in the result. Two that
+    /// stand within the band of each other refuse too, since that cannot be
+    /// told from a touch.
+    ///
+    /// A limit where the finding is definite: a Boolean records no touch
+    /// between two solids of one operand. Else the finding's own standing.
+    JoinedTouchUnsettled {
+        /// The operand whose solids the operation joins.
+        operand: Operand,
+        /// The two, keys of that operand.
+        solids: [crate::SolidKey; 2],
+        /// A face of each, keys of that operand.
+        faces: [FaceKey; 2],
+        /// What the operand's census left open between them.
+        finding: Box<crate::ValidationError>,
     },
     /// **A cut's tool holds a meeting between two of its solids that
     /// its record does not say is an area**: the cut reads its tool as
@@ -6571,6 +6602,8 @@ pub enum BooleanErrorKind {
     SolidsOverlap,
     /// [`BooleanError::JoinedRestUnread`].
     JoinedRestUnread,
+    /// [`BooleanError::JoinedTouchUnsettled`].
+    JoinedTouchUnsettled,
     /// [`BooleanError::ToolSeatUnread`].
     ToolSeatUnread,
     /// [`BooleanError::ToolFuseRefused`].
@@ -6877,6 +6910,7 @@ impl BooleanError {
             Self::TouchesItself { .. } => BooleanErrorKind::TouchesItself,
             Self::SolidsOverlap { .. } => BooleanErrorKind::SolidsOverlap,
             Self::JoinedRestUnread { .. } => BooleanErrorKind::JoinedRestUnread,
+            Self::JoinedTouchUnsettled { .. } => BooleanErrorKind::JoinedTouchUnsettled,
             Self::ToolSeatUnread { .. } => BooleanErrorKind::ToolSeatUnread,
             Self::ToolFuseRefused { .. } => BooleanErrorKind::ToolFuseRefused,
             Self::NonManifoldResult { .. } => BooleanErrorKind::NonManifoldResult,
@@ -6989,6 +7023,9 @@ impl BooleanError {
                 }
             },
             Self::JoinedRestUnread { why, .. } => why.refusal(),
+            Self::JoinedTouchUnsettled { finding, .. } => {
+                Ok(finding.refusal().unwrap_or(Refusal::Limit))
+            }
             Self::ResultInvalid { findings } => findings.refusal(),
             Self::ShellWitnessExhausted { first_in_band, .. } => first_in_band
                 .as_ref()
@@ -7980,6 +8017,20 @@ impl BooleanError {
                     RestUnread::Carriers(_) | RestUnread::Pair(_) | RestUnread::Area(_) => {
                         JOINED_REST_RECOURSE
                     }
+                },
+            ),
+            Self::JoinedTouchUnsettled {
+                operand, finding, ..
+            } => write!(
+                f,
+                "the operation makes one solid of two pieces of the {} solid, and {}. \
+                 {JOINED_TOUCH_RECOURSE}",
+                operand_word(*operand),
+                match **finding {
+                    crate::ValidationError::UnrecordedContact { .. } => {
+                        "they touch where no contact record says so"
+                    }
+                    _ => "whether they touch could not be read",
                 },
             ),
             Self::SolidsOverlap {
@@ -10488,7 +10539,9 @@ pub(crate) enum RestTangent<T: Real> {
     /// The two faces' extents along their tangent line are definitely
     /// disjoint or meet at one point, as the glue door reads them
     /// ([`locus_through_both_faces`]): no span of the line is in both,
-    /// so their interiors do not meet along it.
+    /// so their interiors do not meet along it. Or the two carriers are
+    /// walls on parallel axes that meet nowhere
+    /// ([`geom_brep::TangentLocusError::NoMeeting`]).
     Apart,
     /// The two carriers derive no closed-form tangent line
     /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
@@ -10585,6 +10638,13 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
             return Ok(RestTangent::NotTangent(
                 crate::contact::ContactVerdict::NotTangent { apart, by: decided },
             ));
+        }
+        Err(geom_brep::TangentLocusError::NoMeeting) => return Ok(RestTangent::Apart),
+        Err(geom_brep::TangentLocusError::Unread { what }) => {
+            return Err(ContactRefusal::NotCertifiable {
+                what,
+                reach: crate::contact::ContactReach::Unread,
+            });
         }
         Err(geom_brep::TangentLocusError::Unsupported { crossed, .. }) => {
             return match coaxial_pair_at_rest((sa, sb), &faces, reach, band)? {
@@ -10825,8 +10885,8 @@ enum RunSite<T: geom_core::Real> {
 /// ([`geom_brep::FaceRun`]), read at `at` on it with `normal` the pair's
 /// common normal there:
 ///
-/// - along a tangent line, a plane's support across it, and a
-///   cylinder's first exit in `u` from the ruling the line is;
+/// - along a tangent line, a plane's support across it, and a cylinder's,
+///   round or elliptic, first exit in `u` from the ruling the line is;
 /// - round a coaxial circle, a plane's distance range from the axis, a
 ///   cylinder's support along the axis, a cone's along the ruling, and a
 ///   torus's or sphere's first exit in `v` from the circle, where its axis
@@ -10876,7 +10936,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
             let t = line.dir.get().cross(normal).normalize();
             Ok(geom_brep::FaceRun::of_support(cover, line.origin, t))
         }
-        (RunSite::Line(line), SurfaceKind::Cylinder) => {
+        (RunSite::Line(line), SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
             let Some(frame) = surface.frame() else {
                 return unread(RunUnread::NoFrame);
             };
@@ -10974,7 +11034,14 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
     let (px, py, h) = (d.dot(x), d.dot(k.cross(x)), d.dot(k));
     let (u_at, v_at, radius, along_tol) = match row {
         ChartRow::U => (
-            geom::Azimuth::of(py, px).near(T::zero()),
+            {
+                // An elliptic wall's chart angle is its unit circle's.
+                let (x, y) = match surface {
+                    geom::Surface::EllipticCylinder { section, .. } => section.unit_of(&frame, d),
+                    _ => (px, py),
+                };
+                geom::Azimuth::of(y, x).near(T::zero())
+            },
             h,
             channels.u.ok_or(unread(RunUnread::Kind))?,
             zero,
@@ -11015,7 +11082,13 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
         ChartRow::U => (surface.deriv_u(u_at, v_at), u_at),
         ChartRow::V => (surface.deriv_v(u_at, v_at), v_at),
     };
-    geom_brep::FaceRun::of_chart(toward, &boundary, (at_param, radius), band)
+    // Along an ellipse the chart's rate runs between the two semi-axes, the
+    // lesser of which is the channel's.
+    let rates = match surface {
+        geom::Surface::EllipticCylinder { section, .. } => (radius, section.greatest()),
+        _ => (radius, radius),
+    };
+    geom_brep::FaceRun::of_chart(toward, &boundary, (at_param, rates), band)
 }
 
 /// [`tangent_pair_at_rest`] of a pair outside both the line and the
@@ -11352,7 +11425,12 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         Err(geom_brep::TangentLocusError::Escalated(margin)) => {
             return Err(Refused(BooleanError::of_margin(margin, read)));
         }
-        Err(geom_brep::TangentLocusError::NotTangent { .. }) => return Err(NotTangent),
+        Err(
+            geom_brep::TangentLocusError::NotTangent { .. }
+            | geom_brep::TangentLocusError::NoMeeting,
+        ) => return Err(NotTangent),
+        // The glue door asks it of no such pair ([`glue::ruled`]).
+        Err(geom_brep::TangentLocusError::Unread { .. }) => return Err(Unsupported),
         Err(geom_brep::TangentLocusError::Unsupported { crossed, .. }) => {
             // An UNDECIDABLE rim identity escalates typed rather than
             // reading as "no rim here": only the second means the
@@ -13690,7 +13768,13 @@ mod tests {
                 left_is_plus: false,
                 locus_runs: Vec::new(),
             };
-            FaceRun::of_chart(Vec3::new(0.0, radius, 0.0), &boundary, (0.0, radius), band).unwrap()
+            FaceRun::of_chart(
+                Vec3::new(0.0, radius, 0.0),
+                &boundary,
+                (0.0, (radius, radius)),
+                band,
+            )
+            .unwrap()
         };
         let (sa, sb) = (
             a.proven_face(fa).surface().unwrap(),
@@ -13896,13 +13980,24 @@ mod tests {
     #[test]
     fn only_tangencies_that_are_a_global_side_certify_one() {
         use geom::SurfaceKind::{
-            self, Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+            self, Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid,
+            Spindle, Torus,
         };
         let all = [
-            Plane, Cylinder, Cone, Sphere, Spheroid, Torus, Spindle, Nurbs, Approx,
+            Plane,
+            Cylinder,
+            EllipticCylinder,
+            Cone,
+            Sphere,
+            Spheroid,
+            Torus,
+            Spindle,
+            Nurbs,
+            Approx,
         ];
         let visit = |k: SurfaceKind| match k {
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx => k,
+            Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle
+            | Nurbs | Approx => k,
         };
         let admitted: Vec<(SurfaceKind, SurfaceKind)> = all
             .iter()
@@ -14967,6 +15062,7 @@ mod tests {
                 BooleanErrorKind::PartnerAlongFace => "PartnerAlongFace",
                 BooleanErrorKind::TouchesItself => "TouchesItself",
                 BooleanErrorKind::SolidsOverlap => "SolidsOverlap",
+                BooleanErrorKind::JoinedTouchUnsettled => "JoinedTouchUnsettled",
                 BooleanErrorKind::JoinedRestUnread => "JoinedRestUnread",
                 BooleanErrorKind::ToolSeatUnread => "ToolSeatUnread",
                 BooleanErrorKind::ToolFuseRefused => "ToolFuseRefused",
