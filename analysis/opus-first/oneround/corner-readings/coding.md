@@ -69,3 +69,11 @@ Near misses:
 - Group 5: the mutant sets overlap only in part; coded as one test-gap and not split by mutant.
 - T3: a pre-existing failure outside the diff; kept as a finding because A lists it as one.
 - None of these choices changes the tally, since none involves a MAJOR.
+
+## The read of the delta (2026-12-26 and 27), frozen head `4f111f1a35`, one brief for both
+
+- R1 (B), `6dc60905c9`: NOT-MERGEABLE-AS-IS; 1 MAJOR, 0 MINOR, 2 NOTE. MAJOR M1, DEMONSTRATED at the departure: a side left open inside a thin line certifies crossings all along the line. TAKEN.
+- R2 (A), `3335c1ebd9`: NOT-MERGEABLE-AS-IS; 1 MAJOR, 2 MINOR, 1 NOTE. MAJOR D1, DEMONSTRATED at the departure: a clip drops face behind an edge left unread. TAKEN. D2, D3, D4 TAKEN.
+- Correspondence by the orchestrator (not blind): both MAJORs are unilateral. D1 stood in `83a679031f` too, by R2's reading, and neither review of that head raised it. On the touch of `vacuous` the two disagree: R1 reads that it hides nothing but for a line that the ball does not list, and R2 demonstrates that line (D2).
+- This round is a re-review after a fix pass, by the same two agents, and not a pair on the first head.
+- Both were sent the same correction by message during the read (the README's sentence is leaving the rule).
