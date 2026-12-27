@@ -1,11 +1,12 @@
 ---
 id: main-red-a-shared-runs-members-disagree-with-the-box
 kind: issue
-title: "main-red: a shared run's row finds one member whose verdict the box denies"
-status: open
+title: main-red: a shared run's row finds one member whose verdict the box denies
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: C
+closed: 2026-12-27
 ---
 
 
