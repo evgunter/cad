@@ -8221,3 +8221,19 @@ are inside, now none.
   on every PR whose closure holds `profile`.
 - **CIW's PR 11922** makes the engines' items private to `boolean/` and `splitting/` in about a day. Our
   open units take `pub(in crate::<engine>)` on a conflict, and move what the outside needs to the root.
+
+## 2026-12-27 17:15Z — the open-question rule is on main; a slow row that no gate runs
+
+- **PR 11919 merged** (7b8140d13b8): one reader, `drive::open_question`, says whether a run left a question
+  open, for the witness, the leaves and the range. Its 32 rows passed on the merged tree. First of the four
+  PRs that the deletion's last merge waits for; 11002 is in its gate, 11827 and 11902 in their fix passes.
+- **PR 11872 was held an hour before its merge by a slow row in a file that it does not edit**
+  (`the_nary_door_reads_a_cut_in_accumulation_through_its_pieces::a_verdict_on_a_cut_member_face_reaches_the_next_step`),
+  which pinned the refusal that the PR cures. Neither the gate nor the fast sets run it. So: a PR that turns
+  a refusal into a build searches every crate's tests, the slow set included, for the refusal's NAME, and
+  runs what it finds. (The same was learnt of retired readings from PR 11199.)
+- **PR 11896 gets no bound on the size of a fold's form**: caps from 4 to 40 terms bring none of the 21
+  slow refusals back. Main refuses all 21 too, after 90 to 170 s; so they cost time and no certificate.
+- **PRs 11871 and 11907**: both fix passes read whole, no fault.
+- **A pierce that moves with the box** (`CurvedPierceEscalated`): 86 of 91 drawn documents build at every
+  member asked and no width down to 1e-9 settles them. The elbow's lane takes it next, as a P1 row.
