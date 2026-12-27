@@ -124,6 +124,10 @@
 //!   still reads the image over the box, and it is what holds at every
 //!   member.
 //!
+//!   Whether the wall closes is asked of the box's own wall, before the
+//!   search and not at its middles, since it decides on which lap the image
+//!   lies.
+//!
 //!   The middles are no member: two numbers moved by one parameter through
 //!   a square of it have middles that belong to no value of it, and a
 //!   carrier on its wall at every member may be off it there by the square
@@ -140,7 +144,7 @@ use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3};
 
 use crate::carrier_net::{CarrierSpan, SpanParam};
-use crate::chart_cover::laps::{Laps, laps};
+use crate::chart_cover::laps::{Laps, NetClosure, laps_of_closed};
 use crate::edge_nurbs::CarrierDomainRefusal;
 use crate::ssi::ChartAxis;
 
@@ -492,6 +496,10 @@ struct Read<'a, T: geom_core::Real> {
     chain: Option<Vec<f64>>,
     /// Where the path is entered ([`entry_fraction`]).
     enter: f64,
+    /// Whether the wall closes in a channel ([`crate::spline_net_closes`]):
+    /// at one wall it is asked where the path comes to a side, and over a box
+    /// it is the caller's wall's answer, never the middles'.
+    closes: &'a dyn Fn(ChartAxis) -> bool,
 }
 
 /// A station of a carrier's span: one of its ends, or a parameter between.
@@ -560,11 +568,12 @@ impl<'a, T: Decide + Bounds> Wall<'a, T> {
         }
     }
 
-    /// The wall with every channel it closes in read in the cover.
-    fn in_cover(net: &'a NurbsSurface<T>, band: Band) -> Self {
+    /// The wall with every channel it `closes` in read in the cover.
+    fn in_cover(net: &'a NurbsSurface<T>, closes: &dyn Fn(ChartAxis) -> bool) -> Self {
         Self {
             net,
-            laps: [ChartAxis::U, ChartAxis::V].map(|axis| laps(net, axis, band)),
+            laps: [ChartAxis::U, ChartAxis::V]
+                .map(|axis| closes(axis).then(|| laps_of_closed(net, axis)).flatten()),
         }
     }
 
@@ -783,23 +792,49 @@ fn mid<T: Decide>(x: T) -> f64 {
 }
 
 /// **An image proposed, sealed with the readings that placed it**: the feet
-/// a search came to on the wall ([`WallFoot::Image`]). How many it reads is
-/// its route, and differs between a box and a member, so by ERROR-DESIGN E6
-/// ("a reader that tries several sufficient readings owns its attempts")
-/// they leave nothing where the image's certificate holds: that proof is of
-/// every member, whatever placed the image. Where it refuses, the feet stand,
-/// one left open among them: the refusal is of the image that they placed,
-/// and another placing might have certified. A search that proposes no image
-/// has left them already ([`Self::of`]), being all that its refusal rests on.
+/// that a search came to on the wall ([`WallFoot::Image`]), and whether the
+/// wall closes where its path came to a side. How many it reads is its route,
+/// and differs between a box and a member, so by ERROR-DESIGN E6 ("a reader
+/// that tries several sufficient readings owns its attempts") they leave
+/// nothing where the image's certificate holds (ledger row F100 has the
+/// argument). That the wall closes decides on which lap the image lies, and
+/// the certificate asks it of both channels at every member
+/// (`chart_cover::laps::NetClosure`), so it stands on the record whatever the
+/// search asked. Where the certificate refuses, all of it stands. A search that
+/// proposes no image has left it already ([`Self::of`]), being all that its
+/// refusal rests on.
 ///
 /// **The image comes out by [`Self::settle`]**, with its certificate, or by
-/// [`Self::uncertified`], its feet on the record: a door that chooses neither
-/// holds no image.
+/// [`Self::uncertified`], what placed it on the record. Dropped with neither,
+/// that stands too, as `geom_core::k_stats::OpenRuns` does; it is not that
+/// holder, whose runs that are passed leave their verdicts.
 #[must_use = "an image and what placed it reach no caller until its certificate settles them"]
 #[derive(Debug)]
 pub(crate) struct Proposed<I> {
     image: I,
-    placed: geom_core::k_stats::Sealed<()>,
+    placed: Placed,
+}
+
+/// The run that placed an image, `None` once it is settled. Dropped before
+/// that, it stands, as `k_stats::OpenRuns` does.
+#[derive(Debug)]
+struct Placed(Option<geom_core::k_stats::Sealed<()>>);
+
+impl Placed {
+    /// The image's certificate holds at every member: what placed it leaves.
+    fn left(mut self) {
+        if let Some(run) = self.0.take() {
+            run.dropped_under("F100");
+        }
+    }
+}
+
+impl Drop for Placed {
+    fn drop(&mut self) {
+        if let Some(run) = self.0.take() {
+            run.splice();
+        }
+    }
 }
 
 impl<I> Proposed<I> {
@@ -816,7 +851,10 @@ impl<I> Proposed<I> {
         let mut found = None;
         let placed = geom_core::k_stats::sealed(|| found = Some(search()));
         match found {
-            Some(Ok(image)) => Ok(Self { image, placed }),
+            Some(Ok(image)) => Ok(Self {
+                image,
+                placed: Placed(Some(placed)),
+            }),
             Some(Err(refusal)) => {
                 placed.splice();
                 Err(refusal)
@@ -826,14 +864,10 @@ impl<I> Proposed<I> {
     }
 
     /// An image that no search placed, or none at all: it has no readings.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door: an empty run, sealed so that every image settles one way"
-    )]
     pub(crate) fn unsearched(image: I) -> Self {
         Self {
             image,
-            placed: geom_core::k_stats::sealed(|| ()),
+            placed: Placed(None),
         }
     }
 
@@ -848,7 +882,6 @@ impl<I> Proposed<I> {
     /// The image alone, for a door that hands it on with no certificate:
     /// what placed it is on the record.
     pub(crate) fn uncertified(self) -> I {
-        self.placed.splice();
         self.image
     }
 
@@ -861,7 +894,7 @@ impl<I> Proposed<I> {
     /// `certify`'s refusal.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F100): the feet that placed an image leave where its certificate holds at every member, and are spliced where it refuses"
+        reason = "reader door: the certificate's run, held until what placed the image has gone before it or left, and spliced whole"
     )]
     pub(crate) fn settle<R, E>(
         self,
@@ -873,9 +906,9 @@ impl<I> Proposed<I> {
         #[cfg(test)]
         let holds = crate::pcurve_cache::mutants::feet_leave(holds);
         if holds {
-            placed.dropped_under("F100");
+            placed.left();
         } else {
-            placed.splice();
+            drop(placed);
         }
         certified.splice().map(|r| (image, r))
     }
@@ -906,7 +939,7 @@ pub(crate) mod alone {
         super::carrier_images(carrier, params, walls, band).map(image)
     }
 
-    /// The image of a proposal, its readings dropped.
+    /// The image of a proposal, its readings on the record.
     pub(crate) fn image<I>(proposed: Proposed<I>) -> I {
         proposed.image
     }
@@ -1014,15 +1047,18 @@ where
             degree,
             chain,
             enter,
+            closes: &|axis| crate::spline_net_closes(wall, axis, band),
         };
         return Ok((searched(&read, wall, middle, band)?, domain));
     };
+    let closure = NetClosure::of(wall, band);
     let read = Read {
         station: &|at| boxed.middle(at),
         domain,
         degree,
         chain,
         enter,
+        closes: &|axis| closure.along(axis),
     };
     match aside(|| searched(&read, &boxed.flat, middle, band)) {
         Ok(image) => Ok((image, domain)),
@@ -1051,7 +1087,7 @@ where
     match build(read, &Wall::on_rectangle(wall), band) {
         Ok(image) => Ok(image),
         Err(Halt::Seam) => {
-            let cover = Wall::in_cover(wall, band);
+            let cover = Wall::in_cover(wall, read.closes);
             let image = build(read, &cover, band).map_err(refused)?;
             Ok(placed(&image, &cover, middle))
         }
@@ -2038,7 +2074,7 @@ where
     };
     let mut dropped = vec![false; feet.len()];
     for (i, f) in feet.iter().enumerate() {
-        let Some(across) = across_seam(wall, Point2::new(f.u, f.v), band) else {
+        let Some(across) = across_seam(read, wall, Point2::new(f.u, f.v)) else {
             continue;
         };
         let Some(reached) = wall_foot(band, WallFoot::Image)(wall.project_from_seed(
@@ -2269,7 +2305,11 @@ where
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
 // chart point across a seam, read through the wall's closure rule at the bracket's middles, at
 // carrier_image's bound; decides nothing
-fn across_seam<T>(wall: &NurbsSurface<T>, uv: Point2<f64>, band: Band) -> Option<Point2<f64>>
+fn across_seam<T>(
+    read: &Read<'_, T>,
+    wall: &NurbsSurface<T>,
+    uv: Point2<f64>,
+) -> Option<Point2<f64>>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
@@ -2284,12 +2324,12 @@ where
         }
     };
     if let Some(u) = far(uv.x, (u0, u1))
-        && crate::spline_net_closes(wall, crate::ChartAxis::U, band)
+        && (read.closes)(ChartAxis::U)
     {
         return Some(Point2::new(u, uv.y));
     }
     if let Some(v) = far(uv.y, (v0, v1))
-        && crate::spline_net_closes(wall, crate::ChartAxis::V, band)
+        && (read.closes)(ChartAxis::V)
     {
         return Some(Point2::new(uv.x, v));
     }
@@ -2361,7 +2401,7 @@ where
             if lost_to_a_sheet {
                 // In the cover a seam is no side, and the path went on past it.
                 let held = wall.laps.iter().all(Option::is_none);
-                return if held && across_seam(wall.net, *uv, band).is_some() {
+                return if held && across_seam(read, wall.net, *uv).is_some() {
                     Halt::Seam
                 } else {
                     lost(*reached).into()
@@ -2417,7 +2457,7 @@ where
             // decide the foot the wall holds on the seam's other side.
             None if foot.standoff > band.zero()
                 && wall.laps.iter().all(Option::is_none)
-                && across_seam(wall.net, foot.uv, band).is_some() =>
+                && across_seam(read, wall.net, foot.uv).is_some() =>
             {
                 return Err(Stopped {
                     at,

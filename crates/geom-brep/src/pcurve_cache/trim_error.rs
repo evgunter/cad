@@ -46,7 +46,10 @@ impl<T: CertifiedBounds> PcurveCache<T> {
             fitted_lane(
                 &carrier,
                 &image.read_brackets(),
-                FittedChart::Spline(&surface),
+                FittedChart::Spline(
+                    &surface,
+                    crate::chart_cover::laps::NetClosure::of_surface(&surface, band),
+                ),
                 span,
                 band,
             )
