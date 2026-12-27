@@ -370,12 +370,16 @@ fn a_family_of_screws_is_read_whole() {
         );
         let offers = editor_core::resolve::rebind_suggestions(&ev, &lost);
         assert!(offers.is_empty(), "{what}: none is made of it: {offers:?}");
+        // A selection in one member names its cells as that member does.
+        let cap = fixture::fname(family, RoleSeg::Cap(CapEnd::Start));
+        let mut lost = cap.clone();
+        lost.path.push(RoleSeg::SubArc(7));
         let face = |name: &StableName| {
             let member = editor_core::BodyRead::member(outputs[0], &[0]);
             Operand::select(member, vec![name.clone()])
         };
         let primitive = editor_core::MeasurePrimitive::Distance {
-            a: face(held),
+            a: face(&cap),
             b: face(&lost),
         };
         let (doc, measure) = insert(doc.clone(), Node::Measure { primitive });
@@ -384,7 +388,7 @@ fn a_family_of_screws_is_read_whole() {
         let repair = DocEdit::Rebind {
             body: Some(outputs[0]),
             from: lost,
-            to: held.clone(),
+            to: cap,
         };
         let repaired = editor_core::resolve::apply_with_names(&doc, &repair, &ev, Tol::witness())
             .expect("a repair")
