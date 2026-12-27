@@ -613,7 +613,7 @@ impl Against {
         let one = |but: Sign| a != but && b != but;
         a == b
             || match self.asked {
-                Asked::Sign | Asked::Past | Asked::Pick => false,
+                Asked::Sign | Asked::Past | Asked::Pick | Asked::KeptProof => false,
                 Asked::Claim => one(Sign::Negative),
                 Asked::Apart => one(Sign::Positive),
             }
