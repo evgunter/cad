@@ -259,7 +259,9 @@ fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
 /// **A level rod let into a leaned post is never let by as clear of it**,
 /// however the two are turned: here by 0.0577, where the rod's planes run along
 /// the wall's axis but for a rounding. Clear of the wall it
-/// combines at the same attitudes, and on it it refuses.
+/// combines at the same attitudes, and on it it refuses. Let in, the two walls
+/// cross in one loop that no edge of either meets, which the kernel certifies
+/// and has no cut for, on walls of any section.
 ///
 /// Mutant: a section made without asking whether it is shorter than its face
 /// (`elliptic_gap::Wall::section`), which answers an empty meet.
@@ -335,8 +337,6 @@ fn a_level_rod_let_into_a_leaned_post_is_not_let_by() {
                 let got = combine(op, &post, &rod);
                 let what = format!("{what} at {turned:?}, {}: {got:?}", OPS[op]);
                 assert_eq!(got.is_ok(), builds, "{what}");
-                let gate = matches!(got, Err(BooleanError::CurvedPairUnsupported { .. }));
-                assert_eq!(gate, !builds, "{what}");
             }
         }
     }

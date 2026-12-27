@@ -9,7 +9,7 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{combine, held, same};
 use crate::a_plane_splits_a_leaned_wall::{DISC, LEAN, both, tol};
-use crate::a_round_wall_clear_of_a_leaned_one_combines::solid;
+use crate::a_round_wall_clear_of_a_leaned_one_combines::{Loop, solid};
 use geom_core::{RigidMotion, UnitVec3, Vec3};
 use sweep::test_support::finished;
 use topo::AtRestBody;
@@ -108,4 +108,23 @@ fn a_disc_a_hair_inside_a_wide_post_is_inside_it() {
     let got = combine(1, &post, &disc).unwrap();
     let want = PI * r * r * (z.1 - z.0);
     same("the disc", held("the disc", got).volume, (want, 0.0));
+}
+
+/// **Walls on one lean that are proved apart combine**, though walls on
+/// parallel axes have no section yet: a pin run through a leaned post along the
+/// post's own lean, and past both its ends.
+///
+/// Mutant: the interior-loop guard asking the pair's section ahead of the proof
+/// that the faces are apart (`ops::walk_pairs`), which refuses.
+#[test]
+fn a_pin_along_a_posts_own_lean_runs_through_it() {
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    let loop_: Loop = vec![(0.5, -0.1, 1.0), (0.1, -0.1, 1.0)];
+    let pin = solid::<f64>(&[loop_], -1.0, LEAN.map(|c| 2.0 * c));
+    let got = combine(1, &post, &pin).unwrap();
+    same(
+        "the pin",
+        held("the pin", got).volume,
+        (PI * 0.04 * LEAN[2], 0.0),
+    );
 }

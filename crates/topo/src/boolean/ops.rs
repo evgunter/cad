@@ -3040,8 +3040,13 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                 }
                 // Two kinds with no arm have no section to read, and the
                 // operand gate let the pair in on this proof that the two are
-                // apart ([`super::reduce::gate_operand_pairs`]).
-                if !super::reduce::boolean_arm_exists(fa.surface.kind(), fb.surface.kind())
+                // apart ([`super::reduce::gate_operand_pairs`]). An elliptic
+                // wall's is asked whatever its partner: the proof is a closed
+                // form, where the section may have no reading in the pose
+                // (parallel axes) or none at the scalar.
+                let kinds = [fa.surface.kind(), fb.surface.kind()];
+                if (!super::reduce::boolean_arm_exists(kinds[0], kinds[1])
+                    || kinds.contains(&geom::SurfaceKind::EllipticCylinder))
                     && crate::census::faces_apart(
                         (a, fa.face),
                         (b, fb.face),
