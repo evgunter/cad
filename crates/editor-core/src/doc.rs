@@ -2005,7 +2005,8 @@ impl<P> Doc<P> {
             Some(VarDef::Pose2(def)) => {
                 return def.scalars().into_iter().map(|(_, &s)| s).collect();
             }
-            Some(VarDef::Free(_) | VarDef::Output { .. }) | None => {}
+            Some(VarDef::Free(_) | VarDef::Output { .. } | VarDef::Text(_) | VarDef::Font(_))
+            | None => {}
         }
         reads.into_iter().map(|(read, _)| read).collect()
     }
@@ -3080,7 +3081,11 @@ impl<P> Doc<P> {
                 .piece()
                 .and_then(|piece| self.profile_of_step(piece.step))
                 .map(|profile| (profile, 0)),
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
+            VarDef::Free(_)
+            | VarDef::Defined(_)
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_) => None,
         };
         if let Some(at) = at
             && !out.contains(&at)
@@ -3121,7 +3126,11 @@ impl<P> Doc<P> {
                 .piece()
                 .is_some_and(|piece| self.profile_of_step(piece.step).is_none())
                 .then_some(var),
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
+            VarDef::Free(_)
+            | VarDef::Defined(_)
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_) => Some(var),
         }
     }
 
@@ -4401,7 +4410,9 @@ impl<P> Doc<P> {
                 | crate::VarDef::Pose2(_)
                 | crate::VarDef::Pick(_)
                 | crate::VarDef::Source(_)
-                | crate::VarDef::Index(_) => None,
+                | crate::VarDef::Index(_)
+                | crate::VarDef::Text(_)
+                | crate::VarDef::Font(_) => None,
             }
         })
     }
@@ -5162,7 +5173,12 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // A pose is in the first space it reaches.
             VarDef::Pose(_) => self.reached_all([var]).first().copied(),
             // A line stands in its profile's coordinates, in no space.
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_) => None,
+            VarDef::Free(_)
+            | VarDef::Defined(_)
+            | VarDef::Pose2(_)
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_) => None,
         }
     }
 

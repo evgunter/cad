@@ -1064,14 +1064,16 @@ impl Lowering {
         let mut minted = Self::none();
         for FreshEntry { name, decl } in fresh {
             let Some(dim) = decl.dim() else {
-                return Err(EditError::SourceRead {
+                return Err(EditError::FreshUnreadable {
                     var: SpokenVar::new(new.mint.would_declare(decl.kind()), name.clone()),
-                    fault: SourceFault::Fresh,
+                    kind: decl.kind(),
                 });
             };
             let def = match decl {
                 VarDecl::Free(free) => WrittenDef::Free(free.clone()),
-                VarDecl::Source(_) => unreachable!("a source has no dimension, refused above"),
+                VarDecl::Source(_) | VarDecl::Text(_) | VarDecl::Font(_) => {
+                    unreachable!("it has no dimension, refused above")
+                }
                 VarDecl::Defined(_) | VarDecl::Index { .. } => {
                     // A definition that does not lower draws no id (the
                     // anonymous draw reads what it holds), so a refusal
@@ -2484,9 +2486,6 @@ pub enum SourceFault {
         /// Its dimension.
         found: Dimension,
     },
-    /// It is an entry of an edit's fresh table, which a formula reads:
-    /// a source is no scalar, so it is declared or read in place.
-    Fresh,
 }
 
 /// **Why a binder's yields are refused** ([`EditError::Yields`]).
@@ -2598,6 +2597,16 @@ fn lower_decl<P: crate::program::ProfilePayload>(
             Ok(WrittenDef::Index(crate::Index { count, seat }))
         }
         VarDecl::Source(body) => lower_source_decl(doc, lowering, var, body),
+        VarDecl::Text(text) => {
+            let held = doc.var(var.id()).and_then(|held| held.def().text());
+            let kept = text.kept(held).map_err(|fault| EditError::TextIdsRefused {
+                var: var.clone(),
+                fault,
+            })?;
+            let ids = doc.mint.write_text(var.id(), &text.chars, &kept);
+            Ok(WrittenDef::Text(crate::Text::new(text.chars.clone(), ids)))
+        }
+        VarDecl::Font(font) => Ok(WrittenDef::Font(font.clone())),
     }
 }
 
@@ -3521,6 +3530,22 @@ pub enum EditError {
         held: Dimension,
         /// The dimension the formula reads it at.
         referenced: Dimension,
+    },
+    /// An entry of the edit's fresh table of a kind that no formula reads
+    /// (a source, a text, a font), which is declared under a name or
+    /// written at its slot.
+    FreshUnreadable {
+        /// The entry, by the id its declaration would have minted.
+        var: SpokenVar,
+        /// Its kind.
+        kind: VarKind,
+    },
+    /// The identities stated for a text's characters were refused.
+    TextIdsRefused {
+        /// The text's variable.
+        var: SpokenVar,
+        /// What is wrong with them.
+        fault: crate::TextIdFault,
     },
     /// An entry of the edit's fresh table that nothing the edit writes
     /// reads: the variable it would mint has no reader (VR7).
@@ -4535,6 +4560,8 @@ impl EditError {
             }
             | Self::Index { var, fault: _ }
             | Self::SourceRead { var, fault: _ }
+            | Self::FreshUnreadable { var, kind: _ }
+            | Self::TextIdsRefused { var, fault: _ }
             | Self::VarCountHasNoUnit { var }
             | Self::VarCountHasNoDistribution { var }
             | Self::VarUnitMismatch {
@@ -5627,6 +5654,28 @@ impl EditError {
                     ),
                 )
             }
+            Self::FreshUnreadable { var, kind } => {
+                say!(
+                    f,
+                    by.var(var),
+                    format_args!(
+                        " is a {kind} in an edit's fresh table, and a fresh entry is a scalar \
+                         a formula reads"
+                    )
+                )?;
+                tail.recourse(f, format_args!("declare it as a variable of its own first"))
+            }
+            Self::TextIdsRefused { var, fault } => {
+                say!(f, by.var(var), format_args!(" is not written: {fault}"))?;
+                tail.recourse(
+                    f,
+                    format_args!(
+                        "give each character the identity that it has in the text now, or none \
+                         for a new one, or give no identities, which keeps those of the \
+                         beginning and the end that the two strings share"
+                    ),
+                )
+            }
             Self::SourceRead { var, fault } => {
                 match fault {
                     SourceFault::Unresolved { read } => say!(
@@ -5668,12 +5717,6 @@ impl EditError {
                             k + 1,
                             found.article()
                         )
-                    )?,
-                    SourceFault::Fresh => say!(
-                        f,
-                        by.var(var),
-                        " is a source in an edit's fresh table, and a fresh entry is a \
-                         scalar a formula reads"
                     )?,
                 }
                 tail.recourse(
@@ -8110,6 +8153,16 @@ fn check_var_def(var: &SpokenVar, def: &WrittenDef) -> Result<(), EditError> {
     Ok(())
 }
 
+/// Whether a definition of `kind` is structure: a count is how many values
+/// there are, a source what body its placements copy, and a text and a font
+/// what letters there are and what outlines they have.
+fn is_structural(kind: VarKind) -> bool {
+    matches!(
+        kind,
+        VarKind::Count | VarKind::Body | VarKind::Text | VarKind::Font
+    )
+}
+
 /// Write `value` as the definition of the standing variable `id`: the
 /// shared tail of the carry-forward doors. The kind cannot move here —
 /// each door carries the variable's own kind forward — so no reader is
@@ -8183,7 +8236,9 @@ fn standing_var<P>(
         | VarDef::Pose2(_)
         | VarDef::Pick(_)
         | VarDef::Source(_)
-        | VarDef::Index(_) => Err(EditError::NotAFreeVar {
+        | VarDef::Index(_)
+        | VarDef::Text(_)
+        | VarDef::Font(_) => Err(EditError::NotAFreeVar {
             var: doc.spoken_var(id),
             door,
         }),
@@ -11340,9 +11395,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 minted: None,
                 minted_constraints: Vec::new(),
                 minted_var: Some(id),
-                // A count changes how many values exist, a source what body
-                // its placements copy.
-                structural: matches!(def.kind(), VarKind::Count | VarKind::Body),
+                structural: is_structural(def.kind()),
                 fresh: Vec::new(),
                 outputs: Vec::new(),
             }
@@ -11370,7 +11423,11 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let def = lower_decl(new, &lowering, &spoken, def)?;
             let record = match def {
                 WrittenDef::Free(value) => write_free(new, id, &spoken, value)?,
-                WrittenDef::Defined(_) | WrittenDef::Index(_) | WrittenDef::Source(_) => {
+                WrittenDef::Defined(_)
+                | WrittenDef::Index(_)
+                | WrittenDef::Source(_)
+                | WrittenDef::Text(_)
+                | WrittenDef::Font(_) => {
                     check_var_def(&spoken, &def)?;
                     // A binder's first index declared after another index
                     // joins that index's binder, which yields what it
@@ -11407,7 +11464,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         minted: None,
                         minted_constraints: Vec::new(),
                         minted_var: None,
-                        structural: matches!(kind, VarKind::Count | VarKind::Body),
+                        structural: is_structural(kind),
                         fresh: Vec::new(),
                         outputs: Vec::new(),
                     }

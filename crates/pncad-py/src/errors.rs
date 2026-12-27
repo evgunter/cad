@@ -124,6 +124,8 @@ pub const fn var_kind_tag(kind: pncad::document::VarKind) -> &'static str {
         VarKind::Profile => "profile",
         VarKind::Path => "path",
         VarKind::Space => "space",
+        VarKind::Text => "text",
+        VarKind::Font => "font",
         VarKind::Face => "face",
         VarKind::Edge => "edge",
         VarKind::Vertex => "vertex",

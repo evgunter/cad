@@ -2465,6 +2465,8 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::FreshUnheld { .. }
             | EditError::FreshKind { .. }
             | EditError::FreshUnread { .. }
+            | EditError::FreshUnreadable { .. }
+            | EditError::TextIdsRefused { .. }
             | EditError::VarKindFixed { .. }
             | EditError::Index { .. }
             | EditError::Yields { .. }
@@ -3310,6 +3312,8 @@ impl<'s> VarCarry<'s> {
                     after: index.after().map(read),
                 }
             }
+            VarDef::Text(text) => VarDecl::text(text.as_str()),
+            VarDef::Font(font) => VarDecl::Font(font.clone()),
             VarDef::Output { .. } => {
                 unreachable!("an output crosses with its node, minted by the target's insert")
             }

@@ -957,7 +957,7 @@ impl Doc {
                     && held.kind().dimension().is_none()
                 {
                     return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                        "{} is an operation's output of kind {}, which no expression reads",
+                        "{} is of kind {}, which no expression reads",
                         pncad::document::sentence!(
                             pncad::document::Speaker::TAG.var(&self.inner.spoken_var(var))
                         ),
@@ -973,7 +973,9 @@ impl Doc {
                     | d::VarDef::Pose(_)
                     | d::VarDef::Pose2(_)
                     | d::VarDef::Pick(_)
-                    | d::VarDef::Source(_) => held.kind().dimension(),
+                    | d::VarDef::Source(_)
+                    | d::VarDef::Text(_)
+                    | d::VarDef::Font(_) => held.kind().dimension(),
                 });
                 let Some(dim) = dim else {
                     let unheld = d::EvalError::UnresolvedVar { var };
@@ -4544,7 +4546,11 @@ impl VarDecl {
     #[getter]
     fn expr(&self) -> Option<super::expr::Formula> {
         match &self.0 {
-            d::VarDecl::Free(_) | d::VarDecl::Index { .. } | d::VarDecl::Source(_) => None,
+            d::VarDecl::Free(_)
+            | d::VarDecl::Index { .. }
+            | d::VarDecl::Source(_)
+            | d::VarDecl::Text(_)
+            | d::VarDecl::Font(_) => None,
             d::VarDecl::Defined(expr) => Some(super::expr::Formula(expr.clone())),
         }
     }
@@ -4554,7 +4560,11 @@ impl VarDecl {
     fn value(&self) -> Option<FreeVar> {
         match &self.0 {
             d::VarDecl::Free(free) => Some(FreeVar(free.clone())),
-            d::VarDecl::Defined(_) | d::VarDecl::Index { .. } | d::VarDecl::Source(_) => None,
+            d::VarDecl::Defined(_)
+            | d::VarDecl::Index { .. }
+            | d::VarDecl::Source(_)
+            | d::VarDecl::Text(_)
+            | d::VarDecl::Font(_) => None,
         }
     }
 
@@ -4563,7 +4573,11 @@ impl VarDecl {
     fn count(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { count, .. } => Some(super::expr::Formula(count.clone())),
-            d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
+            d::VarDecl::Free(_)
+            | d::VarDecl::Defined(_)
+            | d::VarDecl::Source(_)
+            | d::VarDecl::Text(_)
+            | d::VarDecl::Font(_) => None,
         }
     }
 
@@ -4574,7 +4588,11 @@ impl VarDecl {
     fn after(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { after, .. } => after.clone().map(super::expr::Formula),
-            d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
+            d::VarDecl::Free(_)
+            | d::VarDecl::Defined(_)
+            | d::VarDecl::Source(_)
+            | d::VarDecl::Text(_)
+            | d::VarDecl::Font(_) => None,
         }
     }
 
@@ -4595,6 +4613,8 @@ impl VarDecl {
                     }
                 }
             }
+            d::VarDecl::Text(text) => format!("VarDecl.text({:?})", text.chars),
+            d::VarDecl::Font(font) => format!("VarDecl.font({})", font.file.hash()),
             d::VarDecl::Source(body) => match body.at.len() {
                 0 => format!("VarDecl.source({})", body.read),
                 _ => format!("VarDecl.source(a member of {})", body.read),

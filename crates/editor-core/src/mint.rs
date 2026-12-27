@@ -46,6 +46,7 @@ use sha2::{Digest, Sha256};
 
 use crate::node::{Node, RecipeNodeId, SectionId, StepId, StrutId};
 use crate::program::LoopEntry;
+use crate::text::CharId;
 use crate::var::{VarId, VarKind};
 
 /// The document's mint: the chain the next minting edit extends and
@@ -174,6 +175,8 @@ pub enum Minted {
     Section(SectionId),
     /// The id of a strut of a loft's match, minted by the same two.
     Strut(StrutId),
+    /// The id of a character of a text, minted by the edit that writes it.
+    Char(CharId),
 }
 
 impl Minted {
@@ -187,6 +190,7 @@ impl Minted {
             Self::Constraint(c) => c.0,
             Self::Section(section) => section.0,
             Self::Strut(strut) => strut.0,
+            Self::Char(id) => id.0,
         }
     }
 }
@@ -202,6 +206,7 @@ impl core::fmt::Display for Minted {
             Self::Constraint(c) => write!(f, "constraint {c}"),
             Self::Section(section) => write!(f, "section {section}"),
             Self::Strut(strut) => write!(f, "strut {strut}"),
+            Self::Char(id) => write!(f, "character {}", id.0),
         }
     }
 }
@@ -274,6 +279,16 @@ pub(crate) enum MintingEdit<'a, P, S: crate::Slot = crate::VarId> {
         /// What it states.
         constraint: crate::mate::ConstraintKind,
     },
+    /// The characters of a text written: the variable, the string, and the
+    /// identities that it keeps.
+    WriteText {
+        /// The text's variable.
+        var: VarId,
+        /// The string.
+        chars: &'a str,
+        /// The kept ids.
+        ids: &'a [Option<CharId>],
+    },
 }
 
 /// **What an anonymous variable holds, as its mint reads it**
@@ -306,6 +321,10 @@ pub(crate) enum Held {
     Source(crate::BodyRead<crate::var::VarId>),
     /// An index: its count and what it is within.
     Index(crate::var::Index),
+    /// A string.
+    Text(String),
+    /// A font, by its hashes.
+    Font(crate::Font),
 }
 
 impl Held {
@@ -327,6 +346,8 @@ impl Held {
             WrittenDef::Pick(pick) => Self::Pick(pick.clone()),
             WrittenDef::Source(read) => Self::Source(read.clone()),
             WrittenDef::Index(index) => Self::Index(index.clone()),
+            WrittenDef::Text(text) => Self::Text(text.as_str().to_owned()),
+            WrittenDef::Font(font) => Self::Font(font.clone()),
         }
     }
 }
@@ -417,6 +438,7 @@ const OUTPUT_TAG: &[u8] = b"mint/output\0";
 const CONSTRAINT_TAG: &[u8] = b"mint/constraint\0";
 const SECTION_TAG: &[u8] = b"mint/section\0";
 const STRUT_TAG: &[u8] = b"mint/strut\0";
+const CHAR_TAG: &[u8] = b"mint/char\0";
 
 impl Mint {
     /// A document's mint before anything is inserted: the zero chain
@@ -474,7 +496,8 @@ impl Mint {
             | Minted::Var(_)
             | Minted::Constraint(_)
             | Minted::Section(_)
-            | Minted::Strut(_) => None,
+            | Minted::Strut(_)
+            | Minted::Char(_) => None,
         })
     }
 
@@ -486,7 +509,8 @@ impl Mint {
             | Minted::Step(_)
             | Minted::Var(_)
             | Minted::Constraint(_)
-            | Minted::Strut(_) => None,
+            | Minted::Strut(_)
+            | Minted::Char(_) => None,
         })
     }
 
@@ -499,7 +523,8 @@ impl Mint {
             | Minted::Var(_)
             | Minted::Constraint(_)
             | Minted::Section(_)
-            | Minted::Strut(_) => None,
+            | Minted::Strut(_)
+            | Minted::Char(_) => None,
         })
     }
 
@@ -554,6 +579,28 @@ impl Mint {
         self.holds(Minted::Strut(strut))
     }
 
+    /// Whether the document minted `id` as a character's.
+    #[must_use]
+    pub fn has_char(&self, id: CharId) -> bool {
+        self.holds(Minted::Char(id))
+    }
+
+    /// **The ids for the characters of `chars`, written as the text
+    /// `var`**: each that `ids` keeps, and one minted for each that it does
+    /// not, along the chain extended by the write. Where every one is kept
+    /// nothing moves.
+    pub(crate) fn write_text(
+        &mut self,
+        var: VarId,
+        chars: &str,
+        ids: &[Option<CharId>],
+    ) -> Vec<CharId> {
+        self.keep_or_fill(
+            |mint| mint.extended(&MintingEdit::<'_, ()>::WriteText { var, chars, ids }),
+            ids,
+        )
+    }
+
     /// Whether the document minted `section` as a loft section's id.
     #[must_use]
     pub fn has_section(&self, section: SectionId) -> bool {
@@ -574,7 +621,8 @@ impl Mint {
             | Minted::Step(_)
             | Minted::Constraint(_)
             | Minted::Section(_)
-            | Minted::Strut(_) => None,
+            | Minted::Strut(_)
+            | Minted::Char(_) => None,
         })
     }
 
@@ -890,6 +938,16 @@ impl MintedKind for StrutId {
     }
     fn minted(self) -> Minted {
         Minted::Strut(self)
+    }
+}
+
+impl MintedKind for CharId {
+    const TAG: &'static [u8] = CHAR_TAG;
+    fn from_mint(id: MintId) -> Self {
+        Self(id)
+    }
+    fn minted(self) -> Minted {
+        Minted::Char(self)
     }
 }
 

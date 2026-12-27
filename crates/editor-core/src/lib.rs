@@ -97,6 +97,7 @@ pub mod take_over;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_support;
+pub mod text;
 pub mod trace;
 mod tree;
 pub mod update;
@@ -275,6 +276,7 @@ pub use step_handle::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
+pub use text::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
 pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,

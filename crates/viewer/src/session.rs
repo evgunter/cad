@@ -493,9 +493,9 @@ impl pncad::workspace::VersionSource for HeldParts {
         &self,
         doc_ref: &DocRef,
         tol: Tol,
-    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+    ) -> Result<Option<pncad::workspace::Version>, pncad::workspace::WorkspaceError> {
         Ok(match self.held(doc_ref, tol) {
-            Some(HeldVersion::Version(bytes)) => Some(bytes),
+            Some(HeldVersion::Version(version)) => Some(version),
             Some(HeldVersion::OffPin) | None => None,
         })
     }
@@ -7757,7 +7757,7 @@ impl DocSession {
     /// commit makes, and dropped.
     fn landing(&self, each: EachMember) -> Result<EachMember, Refusal> {
         let staged = self.rehearsed(self.each_member(each.clone()))?;
-        pncad::workspace::Version::of(&staged.doc, self.tol)?;
+        pncad::workspace::version_of(&staged.doc, self.tol)?;
         Ok(each)
     }
 
@@ -10854,7 +10854,7 @@ fn loft_stands(
 ///
 /// The history's refusal.
 fn savable(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<(), BundleRefusal> {
-    pncad::workspace::history::Version::of(doc, tol)
+    pncad::workspace::version_of(doc, tol)
         .map(drop)
         .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))
 }

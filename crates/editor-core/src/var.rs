@@ -45,7 +45,8 @@ impl VarId {
 ///
 /// The scalars are read by expressions at their dimension. The poses,
 /// the shapes and the selections are reference kinds: no expression
-/// reads one, and none has a free arm, a unit or a distribution. Only an
+/// reads one, and none has a unit or a distribution. A text and a font are
+/// free ([`VarDef::Text`], [`VarDef::Font`]). Only an
 /// operation defines a shape ([`VarDef::Output`]); a pose is an
 /// operation's output or a pose definition ([`VarDef::Pose`]), never
 /// free; a selection is defined by naming entities of one body
@@ -107,6 +108,12 @@ pub enum VarKind {
     /// ([`crate::Node::Space`]) or a construction's own. A placement's
     /// target is the one slot that reads one.
     Space,
+    /// **A string**, and an identity for each of its characters
+    /// ([`crate::Text`]).
+    Text,
+    /// **A font**: a font file and the version of the library that reads it
+    /// ([`crate::Font`]).
+    Font,
 }
 
 impl VarKind {
@@ -136,7 +143,9 @@ impl VarKind {
             | Self::Vertex
             | Self::Faces
             | Self::Edges
-            | Self::Space => return None,
+            | Self::Space
+            | Self::Text
+            | Self::Font => return None,
         })
     }
 
@@ -169,7 +178,9 @@ impl VarKind {
             | Self::Bodies
             | Self::Profile
             | Self::Path
-            | Self::Space => None,
+            | Self::Space
+            | Self::Text
+            | Self::Font => None,
         }
     }
 
@@ -204,7 +215,9 @@ impl VarKind {
             | Self::Vertex
             | Self::Faces
             | Self::Edges
-            | Self::Space => None,
+            | Self::Space
+            | Self::Text
+            | Self::Font => None,
         }
     }
 }
@@ -245,6 +258,8 @@ impl core::fmt::Display for VarKind {
                 Self::Faces => "set of faces",
                 Self::Edges => "set of edges",
                 Self::Space => "space",
+                Self::Text => "text",
+                Self::Font => "font",
                 Self::Length | Self::Angle | Self::Scalar | Self::Count => {
                     unreachable!("a scalar kind reads at a dimension")
                 }
@@ -305,6 +320,11 @@ pub enum VarDef {
     /// operation whose reads reach it is evaluated once per value, and
     /// the binder's yields are families.
     Index(Index),
+    /// **A text**, free.
+    Text(crate::Text),
+    /// **A font**, free. Spelled by its hashes alone, so a document spelled
+    /// is its canonical bytes.
+    Font(crate::Font),
 }
 
 /// **What an index ranges over** ([`VarDef::Index`]): `0..count`, the
@@ -694,6 +714,26 @@ impl VarDef {
             Self::Output { .. } | Self::Select(_) => None,
             Self::Pick(_) | Self::Source(_) => Some(VarKind::Body),
             Self::Index(_) => Some(VarKind::Count),
+            Self::Text(_) => Some(VarKind::Text),
+            Self::Font(_) => Some(VarKind::Font),
+        }
+    }
+
+    /// The text, when the definition is one.
+    #[must_use]
+    pub fn text(&self) -> Option<&crate::Text> {
+        match self {
+            Self::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The font, when the definition is one.
+    #[must_use]
+    pub fn font(&self) -> Option<&crate::Font> {
+        match self {
+            Self::Font(font) => Some(font),
+            _ => None,
         }
     }
 
@@ -781,7 +821,9 @@ impl VarDef {
             | Self::Pose2(_)
             | Self::Pick(_)
             | Self::Source(_)
-            | Self::Index(_) => None,
+            | Self::Index(_)
+            | Self::Text(_)
+            | Self::Font(_) => None,
         }
     }
 
@@ -797,7 +839,9 @@ impl VarDef {
             | (Self::Pose(_), Self::Pose(_))
             | (Self::Pose2(_), Self::Pose2(_))
             | (Self::Pick(_), Self::Pick(_))
-            | (Self::Source(_), Self::Source(_)) => self == other,
+            | (Self::Source(_), Self::Source(_))
+            | (Self::Text(_), Self::Text(_))
+            | (Self::Font(_), Self::Font(_)) => self == other,
             (
                 Self::Free(_)
                 | Self::Defined(_)
@@ -807,7 +851,9 @@ impl VarDef {
                 | Self::Pose2(_)
                 | Self::Pick(_)
                 | Self::Source(_)
-                | Self::Index(_),
+                | Self::Index(_)
+                | Self::Text(_)
+                | Self::Font(_),
                 _,
             ) => false,
         }
@@ -836,6 +882,10 @@ pub enum WrittenDef {
     Source(crate::BodyRead<VarId>),
     /// An index, a `Count`.
     Index(Index),
+    /// A text.
+    Text(crate::Text),
+    /// A font.
+    Font(crate::Font),
 }
 
 impl WrittenDef {
@@ -849,6 +899,8 @@ impl WrittenDef {
             Self::Pose2(def) => def.kind(),
             Self::Pick(_) | Self::Source(_) => VarKind::Body,
             Self::Index(_) => VarKind::Count,
+            Self::Text(_) => VarKind::Text,
+            Self::Font(_) => VarKind::Font,
         }
     }
 }
@@ -864,6 +916,8 @@ impl From<WrittenDef> for VarDef {
             WrittenDef::Pick(pick) => Self::Pick(pick),
             WrittenDef::Source(read) => Self::Source(read),
             WrittenDef::Index(index) => Self::Index(index),
+            WrittenDef::Text(text) => Self::Text(text),
+            WrittenDef::Font(font) => Self::Font(font),
         }
     }
 }
@@ -892,6 +946,10 @@ pub enum VarDecl {
     },
     /// **A source** ([`VarDef::Source`]): a read of one body.
     Source(crate::BodyRead<crate::Formula>),
+    /// **A text** ([`VarDef::Text`]).
+    Text(crate::TextDecl),
+    /// **A font** ([`VarDef::Font`]), its file's bytes included.
+    Font(#[serde(with = "crate::text::whole")] crate::Font),
 }
 
 impl VarDecl {
@@ -907,23 +965,30 @@ impl VarDecl {
         Self::Source(body.into())
     }
 
-    /// The kind this definition holds: a scalar's [`Self::dim`], or a
-    /// source's `Body`.
+    /// The text `text`.
     #[must_use]
-    pub fn kind(&self) -> VarKind {
-        self.dim().map_or(VarKind::Body, VarKind::from)
+    pub fn text(text: impl Into<crate::TextDecl>) -> Self {
+        Self::Text(text.into())
     }
 
-    /// The dimension this definition holds; `None` for a source, which
-    /// is no scalar.
+    /// The kind this definition holds.
+    #[must_use]
+    pub fn kind(&self) -> VarKind {
+        match self {
+            Self::Free(free) => free.dim().into(),
+            Self::Defined(expr) => expr.dim().into(),
+            Self::Index { .. } => VarKind::Count,
+            Self::Source(_) => VarKind::Body,
+            Self::Text(_) => VarKind::Text,
+            Self::Font(_) => VarKind::Font,
+        }
+    }
+
+    /// The dimension this definition holds; `None` for a kind that no
+    /// formula reads.
     #[must_use]
     pub fn dim(&self) -> Option<Dimension> {
-        match self {
-            Self::Free(free) => Some(free.dim()),
-            Self::Defined(expr) => Some(expr.dim()),
-            Self::Index { .. } => Some(Dimension::Count),
-            Self::Source(_) => None,
-        }
+        self.kind().dimension()
     }
 }
 
@@ -994,6 +1059,9 @@ impl VarDecl {
                     .map(|at| crate::Formula::var(at, Dimension::Count))
                     .collect(),
             })),
+            // Written over the text it was, it keeps every identity.
+            VarDef::Text(text) => Some(Self::text(text.as_str())),
+            VarDef::Font(font) => Some(Self::Font(font)),
             VarDef::Output { .. }
             | VarDef::Select(_)
             | VarDef::Pose(_)
@@ -1071,7 +1139,17 @@ impl Var {
             | VarDef::Pose2(_)
             | VarDef::Pick(_)
             | VarDef::Source(_)
-            | VarDef::Index(_) => None,
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_) => None,
+        }
+    }
+
+    /// The font, writable, for a load to put its file in.
+    pub(crate) fn font_mut(&mut self) -> Option<&mut crate::Font> {
+        match &mut self.def {
+            VarDef::Font(font) => Some(font),
+            _ => None,
         }
     }
 

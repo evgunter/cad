@@ -140,6 +140,7 @@
 //! ([`PersistError::ToleranceConflict`]) — one process, one ε.
 //! [`crate::eval::evaluate`] enforces the same invariant per run.
 
+pub mod base64;
 mod canon;
 pub(crate) mod check;
 pub mod hexbytes;
@@ -151,6 +152,7 @@ pub(crate) mod pairs;
 /// this module, and the module's own docs name every recorder.
 pub(crate) mod refusal;
 pub(crate) mod strict;
+mod version;
 pub(crate) mod wire;
 
 use crate::Said;
@@ -163,6 +165,7 @@ use crate::ident::DocumentId;
 use crate::node::{Node, RecipeNodeId};
 use crate::program::{ProfileDoc, ProfileProgram};
 use crate::sentence::{Labelled, Labels, Staged};
+use crate::text::{File, FileHash};
 use crate::var::{Var, VarId};
 use geom_core::Tol;
 
@@ -171,6 +174,7 @@ pub use check::{
     IndexSeatFault, NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError,
     StrutIdBreak,
 };
+pub use version::{Version, files_named};
 
 /// The serialized body under the header (D1).
 #[derive(serde::Deserialize)]
@@ -179,6 +183,33 @@ struct FileBody {
     /// The document snapshot, as parsed: a [`ProfileDoc`] only once
     /// [`load`] has run the shared validator over it.
     snapshot: SnapshotWire,
+    /// The bytes of each file that the snapshot spells by its hash.
+    #[serde(default, with = "strict::files")]
+    files: BTreeMap<FileHash, File>,
+}
+
+impl FileBody {
+    /// The document with its files in it, which no check has judged yet.
+    fn into_unchecked(self) -> Result<ProfileDoc, PersistError> {
+        let mut doc = self.snapshot.into_unchecked();
+        fill(&mut doc, &self.files)?;
+        Ok(doc)
+    }
+}
+
+/// Puts `files` in `doc`, which has them by their hashes alone: every one it
+/// names, and no other.
+fn fill(doc: &mut ProfileDoc, files: &BTreeMap<FileHash, File>) -> Result<(), PersistError> {
+    let mut named = std::collections::BTreeSet::new();
+    for font in doc.vars_mut().values_mut().filter_map(Var::font_mut) {
+        font.fill(files)
+            .map_err(|file| PersistError::FileMissing { file })?;
+        named.insert(font.file.hash());
+    }
+    match files.keys().find(|file| !named.contains(file)) {
+        Some(&file) => Err(PersistError::FileUnnamed { file }),
+        None => Ok(()),
+    }
 }
 
 /// **The reading half of [`crate::Doc`]'s wire**, and the one
@@ -345,6 +376,18 @@ pub enum PersistError {
         header: DocumentId,
         /// The id the snapshot carries.
         snapshot: DocumentId,
+    },
+    /// The document names a file whose bytes are not with it: not in the
+    /// saved file, or not in the store that keeps the version.
+    FileMissing {
+        /// The file.
+        file: FileHash,
+    },
+    /// A saved file carries a file that its document does not name, which no
+    /// save writes.
+    FileUnnamed {
+        /// The file.
+        file: FileHash,
     },
     /// The body was rejected by the JSON reader BEFORE this build's
     /// types were consulted — serde_json's `Syntax`/`Eof` classes: a
@@ -560,6 +603,14 @@ impl PersistError {
                 )
             ),
             Self::Snapshot(e) => say!(f, "invalid snapshot: ", Said(&e, by)),
+            Self::FileMissing { file } => write!(
+                f,
+                "the document names the file {file}, and its bytes are not with the document"
+            ),
+            Self::FileUnnamed { file } => write!(
+                f,
+                "the file carries the bytes of {file}, which its document does not name"
+            ),
             Self::ToleranceConflict { process, document } => write!(
                 f,
                 "document ε {document:e} conflicts with the process ε {process:e} \
@@ -591,7 +642,10 @@ impl core::error::Error for PersistError {}
 /// fails.
 pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
     check::validate_document(doc)?;
-    let body = SerBody { snapshot: doc };
+    let body = SerBody {
+        snapshot: doc,
+        files: doc.files(),
+    };
     // Written compact inside the writing door, so a stable name of any
     // depth writes one level at a time (`names::nest`), then laid out
     // as `to_string_pretty` lays it out, compact past the load door's
@@ -613,6 +667,8 @@ pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
 #[derive(serde::Serialize)]
 struct SerBody<'a> {
     snapshot: &'a ProfileDoc,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "strict::files")]
+    files: BTreeMap<FileHash, File>,
 }
 
 /// Parses, validates and ε-reconciles a saved document. See the module
@@ -629,7 +685,13 @@ pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
     // before the body so a malformed header refuses in header terms,
     // then verified against the snapshot below.
     let (header_id, body_text) = parse_id_line(text)?;
-    let doc = parse_body(body_text)?.snapshot.into_unchecked();
+    let doc = parse_body(body_text)?.into_unchecked()?;
+    loaded(header_id, doc)
+}
+
+/// The checks of [`load`] after the parse, of the document `doc` in a file
+/// or a store that names it `header_id`.
+fn loaded(header_id: DocumentId, doc: ProfileDoc) -> Result<ProfileDoc, PersistError> {
     // Header/snapshot id agreement (ASM-1 D-6): the save door writes
     // the snapshot's own id, so disagreement is tampering, refused.
     if header_id != doc.id() {
@@ -646,36 +708,13 @@ pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
     Ok(doc)
 }
 
-/// Loads a version from its canonical bytes ([`canonical_bytes`]) as
-/// document `id`: the bytes leave the id out, so whoever holds them
-/// says whose version they are. The same door sequence as [`load`],
-/// over the save text those bytes and that id spell.
-///
-/// The bytes are not checked against any pin here: a store that names
-/// a version by its pin checks that itself.
-///
-/// # Errors
-///
-/// [`load`]'s; bytes that are not a JSON object refuse as the body
-/// they spell does.
-pub fn load_canonical(bytes: &[u8], id: DocumentId, tol: Tol) -> Result<ProfileDoc, PersistError> {
-    let text = String::from_utf8_lossy(bytes);
-    // Canonical bytes are a compact object with its keys sorted and the
-    // `id` key removed; key order is no part of what a reader takes.
-    let fields = text.strip_prefix('{').unwrap_or(&text);
-    load(
-        &format!("id: {id}\n{{\"snapshot\":{{\"id\":\"{id}\",{fields}}}\n"),
-        tol,
-    )
-}
-
 /// The snapshot `text` spells, parsed and NOT validated — the test
 /// fixture [`crate::test_support::past_the_load_door`]'s, and nothing
 /// else's.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn snapshot_unchecked(text: &str) -> Result<ProfileDoc, PersistError> {
     let (_header_id, body_text) = parse_id_line(text)?;
-    Ok(parse_body(body_text)?.snapshot.into_unchecked())
+    parse_body(body_text)?.into_unchecked()
 }
 
 /// D4's ε wiring: commit the document's recorded ε as the process
