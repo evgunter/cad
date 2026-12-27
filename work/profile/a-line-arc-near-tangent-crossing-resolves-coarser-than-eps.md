@@ -41,7 +41,7 @@ not traced; the shape is this row's.
 ## Up to the longest radius that a profile admits (2026-12-27, ONEROUND)
 
 A profile's arc is refused past the radius that the run reads
-(`seg::radius_within_reach`: 1.0 km at the least ε, 731 km at 1e-9), so
+(`seg::length_within_reach`: 1.0 km at the least ε, 731 km at 1e-9), so
 this row's ground ends there. Inside it:
 
 - **A lens of an arc and its own chord**, 10.5 to 11.9ε wide at 0.5 to 0.9 of

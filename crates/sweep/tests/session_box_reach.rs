@@ -65,7 +65,7 @@ fn bar_cut_torus(tol: Tol) -> Option<topo::Body<f64>> {
             refused.iter().all(|e| matches!(
                 e,
                 topo::ValidationError::PastRoundingReach { past, .. }
-                    if past.what == geom::StoredPoint::Centre
+                    if past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::Centre)
             )),
             "the torus is refused by its stored extent alone: {refused:?}"
         );

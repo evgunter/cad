@@ -303,19 +303,24 @@ where the loop came from, and its type says that.
 
   A miss is called a kernel defect (`ArcMissesAuthoredPoint`) only where
   the magnitude it was read at, the data's or the stored carrier's, is
-  inside the run's rounding reach. Any other is
+  inside the run's rounding reach (`geom_core::Tol::rounding_reach`, 2,533 km
+  at 1e-9, a longer length than the bound on a radius below). Any other is
   `ArcMissBelowSceneResolution`, with its recourse, so a sound arc is never
   called a defect. Where an inline
   decision already admitted a distance, the read-back leaves it out.
 
 **An arc's radius is one that the kernel reads at this tolerance**, or
-validation refuses it by name (`ArcPastRoundingReach`), wherever the loop
-came from and before anything reads its circle. The bound is the
+validation refuses it by name (`ArcPastRoundingReach`). It is asked where a
+segment is made an arc (`seg::length_within_reach`), so wherever the loop
+came from, a nearly round ellipse arc stored as a circle's included, and
+before anything reads its circle. An ellipse arc's longer semi-axis is asked
+the same. The bound is the
 half-extent that the body's own carriers are held to (`crates/geom-core`'s
 README, "Stored lengths"), asked of the radius alone: no placement mends a
 radius, and nothing builds from one past it. It is 1.0 km at the least ε
-and 731 km at 1e-9, so a 1 m chord bowed by under 0.2 µm is past it at
-1e-9, and an arc whose bow is within ε is read as a line first.
+and 731 km at 1e-9. So at 1e-9 a 1 m chord is past it with a bow under
+0.2 µm, a 10 m one under 17 µm and a 100 m one under 1.7 mm. An arc whose
+bow is within ε is read as a line first.
 
 - **Within the bound a circle is read from its centre**, and a distance
   off it rounds inside the band's headroom, so no reading here charges for
@@ -325,11 +330,15 @@ and 731 km at 1e-9, so a 1 m chord bowed by under 0.2 µm is past it at
   the distance's rounding over that angle. So validation may refuse, as
   crossing its own neighbour, a loop that does not
   ([the row](../../work/profile/a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md)).
-  It never admits one that crosses itself by more than the band for it.
-- **Which side of an arc's end a nearest point lies on is read from how
-  the distance changes at the two ends** (`seg::misses_nearest`), with no
-  division, since an arc's middle is read ever worse from its chord as the
-  arc nears a full turn.
+  Inside the session box it never admits one that crosses itself by more
+  than the band for it. Past the box, where a sketch may still lie, nothing
+  here is promised (`crates/geom-core`'s README, "Float rounding").
+- **Which side of an arc's end a nearest point lies on is read from the way
+  the arc heads at its two ends** (`seg::misses_nearest`), as a length along
+  the arc, and not from the arc's middle, which is read ever worse from its
+  chord as the arc nears a full turn. So two arcs drawn on one circle, whose
+  centres rounding their points moved some tens of ε apart, are read clear of
+  one another where they stand apart round it.
 
 **An ellipse arc's facts are decided all at once, before anything reads
 its shape** (`seg::check_ellipse`): how flat it is says nothing of where

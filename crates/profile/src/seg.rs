@@ -35,10 +35,10 @@ use geom_core::one_line::{OnOneLine, on_one_line_2d};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRate, TurnRows};
 use geom_core::{
     Arc2, ArcSweep, Band, Circles2, Decide, Decided, Ellipse2, Expression, InfSpeed, Line2, Margin,
-    MarginDiag, Point2, Point3, Real, Sign, SupSpeed, UnitVec2, Vec2,
+    MarginDiag, Point2, Real, Sign, SupSpeed, UnitVec2, Vec2,
 };
 
-use geom_brep::session_box::{PastReach, stored_past_reach};
+use geom_brep::session_box::{Kept, PastReach, kept_past_reach};
 
 use crate::meeting::PairUnread;
 use crate::validate::{ArcCheck, EllipseCheck, SegmentKind};
@@ -151,20 +151,24 @@ pub(crate) enum ShapeIssue<T: Real> {
         /// The diameter clearance 2r − |a − apex|, meters.
         margin: T,
     },
+    /// The arc's radius, or an ellipse arc's longer semi-axis, is past what
+    /// the kernel reads at this tolerance ([`length_within_reach`]).
+    PastRoundingReach(PastReach),
     /// A classification landed in the ambiguity band or was poisoned.
     Escalated(Escalation),
 }
 
+#[cfg(test)]
 impl<T: Real> ShapeIssue<T> {
-    /// The gate that refused the segment — the one the run's own funnel
-    /// recorded, so a caller reporting the refusal names what the
-    /// classification named.
-    pub(crate) fn gate(&self) -> Gate {
+    /// The decision that refused the segment, as the run's own funnel
+    /// recorded it.
+    pub(crate) fn decision(&self) -> geom_core::Predicate {
         match self {
-            Self::Degenerate { .. } => Gate::VertexSeparation,
-            Self::DegenerateTurn { .. } => Gate::FullTurnReach,
-            Self::NearFull { .. } => Gate::ArcDiameterClearance,
-            Self::Escalated(e) => e.decision(),
+            Self::Degenerate { .. } => Gate::VertexSeparation.erased(),
+            Self::DegenerateTurn { .. } => Gate::FullTurnReach.erased(),
+            Self::NearFull { .. } => Gate::ArcDiameterClearance.erased(),
+            Self::PastRoundingReach(_) => geom_brep::SessionBoxRead::StoredReach.erased(),
+            Self::Escalated(e) => e.decision().erased(),
         }
     }
 }
@@ -174,9 +178,6 @@ impl<T: Real> ShapeIssue<T> {
 pub(crate) enum SegIssue<T: Real> {
     /// The segment's shape ([`ShapeIssue`]).
     Shape(ShapeIssue<T>),
-    /// The arc's radius is past what the kernel reads at this tolerance
-    /// ([`radius_within_reach`]).
-    PastRoundingReach(PastReach),
     /// The stored arc disagrees with its vertices: one of validation's
     /// three consistency checks classified the stored carrier or sweep
     /// definitely off (`Gate::ArcStartOnCarrier`, `Gate::ArcLanding`,
@@ -230,16 +231,15 @@ impl<T: Real> SegIssue<T> {
         Self::Shape(ShapeIssue::Escalated(source))
     }
 
-    /// The gate that refused the segment ([`ShapeIssue::gate`]).
+    /// The decision that refused the segment ([`ShapeIssue::decision`]).
     #[cfg(test)]
-    pub(crate) fn gate(&self) -> Gate {
+    pub(crate) fn decision(&self) -> geom_core::Predicate {
         match self {
-            Self::Shape(issue) => issue.gate(),
-            Self::PastRoundingReach(_) => Gate::ArcCarrierResolution,
-            Self::Inconsistent { check } => check.gate(),
-            Self::BelowSceneResolution { .. } => Gate::ArcCarrierResolution,
-            Self::InconsistentEllipse { check } => check.gate(),
-            Self::EllipseBelowSceneResolution { .. } => Gate::EllipseCarrierResolution,
+            Self::Shape(issue) => issue.decision(),
+            Self::Inconsistent { check } => check.gate().erased(),
+            Self::BelowSceneResolution { .. } => Gate::ArcCarrierResolution.erased(),
+            Self::InconsistentEllipse { check } => check.gate().erased(),
+            Self::EllipseBelowSceneResolution { .. } => Gate::EllipseCarrierResolution.erased(),
         }
     }
 }
@@ -330,10 +330,10 @@ pub(crate) enum Consistency {
 ///   not carried); a definite sign ⇒ arc with that turn sense, which is
 ///   the sweep's own sign over the range just asked; in-band ⇒ a sliver
 ///   arc, escalated.
-/// - **The rounding reach** (arcs read as arcs, [`radius_within_reach`]):
+/// - **The rounding reach** (arcs read as arcs, [`length_within_reach`]):
 ///   the radius against the longest that the kernel reads at this tolerance,
-///   refused typed ([`SegIssue::PastRoundingReach`]) ahead of every check
-///   that reads the circle.
+///   refused typed ([`ShapeIssue::PastRoundingReach`]) ahead of every check
+///   that reads the circle, whoever builds the segment.
 /// - **The difference checks** (arcs read as arcs, and only under
 ///   [`Consistency::Decide`]; with `Gate::ArcSweepRange`, D1's table arcs
 ///   "verified at validate as ε-decisions"), each refused typed
@@ -377,24 +377,13 @@ pub(crate) fn build_seg<T: Decide>(
             band,
             ArcChecks {
                 range: |arc| sweep_range(arc, Range::Chord, band),
-                carrier: |arc| {
-                    radius_within_reach(arc, band)?;
-                    check_carrier(arc, a, b, band)
-                },
+                carrier: |arc| check_carrier(arc, a, b, band),
             },
             |ellipse| check_ellipse(ellipse, a, b, Range::Chord, band),
         ),
-        Consistency::ByConstruction => classify(
-            a,
-            b,
-            segment,
-            band,
-            ArcChecks {
-                range: |_| Ok(()),
-                carrier: |arc| radius_within_reach(arc, band),
-            },
-            |_| Ok(()),
-        ),
+        Consistency::ByConstruction => {
+            build_constructed_seg(a, b, segment, band).map_err(SegIssue::Shape)
+        }
     }
 }
 
@@ -442,7 +431,6 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
     match segments[k].segment() {
         Segment::Arc(arc) if crate::validate::is_full_turn(segments) => match consistency {
             Consistency::Decide => full_turn(a, arc, band, |arc| {
-                radius_within_reach(arc, band)?;
                 check_carrier(arc, a, a, band)?;
                 sweep_range(arc, Range::FullTurn, band)
             }),
@@ -452,9 +440,7 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
             // reach and sense and trusts the rest, like every
             // constructed arc. `circle-lowers-to-one-segment` owns that
             // construction and its proof.
-            Consistency::ByConstruction => {
-                full_turn(a, arc, band, |arc| radius_within_reach(arc, band))
-            }
+            Consistency::ByConstruction => full_turn(a, arc, band, |_| Ok(())),
         },
         Segment::Ellipse(ellipse) if crate::validate::is_full_turn(segments) => match consistency {
             Consistency::Decide => {
@@ -493,6 +479,7 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
 ///   chord arc's (L/2)·tan(Δθ/4) is). Its sign is the turn; its
 ///   magnitude was just decided Positive, so Zero is unreachable and
 ///   is refused as degenerate rather than read as a line.
+/// - **The rounding reach**, as [`build_seg`] states it.
 /// - **The consistency checks** (under [`Consistency::Decide`]), as
 ///   [`build_seg`] states them with `b = a`, except that
 ///   **`Gate::ArcSweepLength`** and **`Gate::ArcSweepRange`** read the same
@@ -512,6 +499,7 @@ pub(crate) fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
 ) -> Result<Seg<T>, E> {
     let turn = full_turn_sense(arc.sweep, arc.radius, band)?;
     arc.debug_assert_turn(turn);
+    length_within_reach(Kept::Radius, arc.radius, &[], band)?;
     check(arc)?;
     Ok(full_turn_seg(
         a,
@@ -534,6 +522,7 @@ fn full_turn_ellipse<T: Decide>(
 ) -> Result<Seg<T>, ShapeIssue<T>> {
     let turn = full_turn_sense(ellipse.sweep, ellipse.semi_min(), band)?;
     ellipse.debug_assert_turn(turn);
+    length_within_reach(Kept::SemiAxis, ellipse.semi_max(), &[], band)?;
     Ok(full_turn_seg(
         a,
         SegKind::Ellipse(EllipseGeom {
@@ -586,8 +575,7 @@ pub(crate) enum Range {
 
 /// [`build_seg`] of a constructed arc's segment
 /// ([`Consistency::ByConstruction`]), its shape alone: no consistency check
-/// is decided and its radius is not asked against the rounding reach, which
-/// validation asks, so the error type has no arm for either.
+/// is decided, so the error type has no arm for one.
 pub(crate) fn build_constructed_seg<T: Decide>(
     a: Point2<T>,
     b: Point2<T>,
@@ -646,21 +634,18 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
         }
         Segment::Ellipse(ellipse) => {
             ellipse_check(ellipse)?;
-            let kind = classify_ellipse(a, ellipse, band)?;
+            let kind = classify_ellipse(a, len, ellipse, band)?;
             return Ok(frame.seg(a, b, kind));
         }
     };
-    let straightness =
-        decide(Gate::SegmentStraightness, sagitta(bow, len), band).map_err(escalated)?;
+    let bow = sagitta(bow, len);
+    let straightness = decide(Gate::SegmentStraightness, bow, band).map_err(escalated)?;
     // A stored arc whose straightness reads Zero is a line.
     let turn = crate::sugar::turn_sense(straightness);
     let kind = match (arc, turn) {
         (None, _) | (Some(_), None) => SegKind::Line,
         (Some(arc), Some(turn)) => {
             let span = arc.angle_swept(turn);
-            (checks.carrier)(arc)?;
-            let apex = arc.apex(a, b);
-            let span_chord = a.distance(apex);
             // 2r − |a − apex| with |a − apex| = 2r·sin(|Δθ|/4), spelled
             // on the carrier as 2r·cos²(|Δθ|/4)/(1 + sin(|Δθ|/4)): the
             // chord-scale apex carries tan(|Δθ|/4), whose relative error
@@ -669,6 +654,15 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
             let quarter = span * T::from_f64(0.25);
             let clearance =
                 (arc.radius + arc.radius) * quarter.cos().powi(2) / (T::one() + quarter.sin());
+            let shape = [
+                (Gate::VertexSeparation, len),
+                (Gate::SegmentStraightness, bow.value()),
+                (Gate::ArcDiameterClearance, clearance),
+            ];
+            length_within_reach(Kept::Radius, arc.radius, &shape, band)?;
+            (checks.carrier)(arc)?;
+            let apex = arc.apex(a, b);
+            let span_chord = a.distance(apex);
             match decide(Gate::ArcDiameterClearance, Margin::of(clearance), band)
                 .map_err(escalated)?
             {
@@ -717,6 +711,7 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
 /// segment is read against it like any other.
 fn classify_ellipse<T: Decide>(
     a: Point2<T>,
+    len: T,
     ellipse: Ellipse2<T>,
     band: Band,
 ) -> Result<SegKind<T>, ShapeIssue<T>> {
@@ -732,6 +727,11 @@ fn classify_ellipse<T: Decide>(
         return Ok(SegKind::Line);
     };
     ellipse.debug_assert_turn(turn);
+    let shape = [
+        (Gate::VertexSeparation, len),
+        (Gate::SegmentStraightness, deviation),
+    ];
+    length_within_reach(Kept::SemiAxis, ellipse.semi_max(), &shape, band)?;
     Ok(SegKind::Ellipse(EllipseGeom {
         ellipse,
         turn,
@@ -739,19 +739,43 @@ fn classify_ellipse<T: Decide>(
     }))
 }
 
-/// **An arc's radius is one that the kernel reads at this tolerance**
-/// (`geom_brep::SessionBoxRead::StoredReach`, the geom-core README, "Stored
-/// lengths"): the radius alone against the half-extent that a stored carrier
-/// may reach.
+/// **An arc's radius, or an ellipse arc's longer semi-axis, is one that the
+/// kernel reads at this tolerance** (`geom_brep::SessionBoxRead::StoredReach`,
+/// the geom-core README, "Stored lengths"): the length alone against the
+/// half-extent that a stored carrier may reach.
 ///
-/// A swept wall or a cap's edge keeps the arc's circle, and the certification
+/// A swept wall or a cap's edge keeps the arc's carrier, and the certification
 /// of either refuses one that reaches past this wherever it is placed. So the
-/// profile says it, before any reading of the arc. Within the bound a circle
-/// read from its stored centre rounds inside the band's headroom, and nothing
-/// that reads one here asks how large it is.
-fn radius_within_reach<T: Decide>(arc: Arc2<T>, band: Band) -> Result<(), SegIssue<T>> {
-    let centred = geom::StoredExtent::one(geom::StoredPoint::Radius, Point3::origin(), arc.radius);
-    stored_past_reach(centred, band).map_or(Ok(()), |past| Err(SegIssue::PastRoundingReach(past)))
+/// profile says it, before any reading of the arc against another. Within the
+/// bound a carrier read from its stored centre rounds inside the band's
+/// headroom, and nothing that reads one here asks how large it is.
+///
+/// **It is asked where a segment is made an arc** ([`classify`],
+/// [`full_turn`] and their ellipses), so there is no other way to hold one.
+///
+/// `shape` holds the lengths that made it one, each by its gate, for the
+/// refusal alone: the tolerance at which the length would be read is named
+/// only where they would all still be definite.
+fn length_within_reach<T: Decide>(
+    what: Kept,
+    length: T,
+    shape: &[(Gate, T)],
+    band: Band,
+) -> Result<(), ShapeIssue<T>> {
+    let Some(past) = kept_past_reach(what, length, band) else {
+        return Ok(());
+    };
+    let read: Result<Vec<MarginDiag>, Escalation> = (shape.iter())
+        .map(|&(gate, m)| decide_reported(gate, Margin::of(m), band).map(|read| read.margin))
+        .collect();
+    Err(ShapeIssue::PastRoundingReach(match read {
+        Ok(margins) => past.beside(margins, band.k()),
+        // Not a segment here, nor at any wider band.
+        Err(_) => PastReach {
+            admitted_from: None,
+            ..past
+        },
+    }))
 }
 
 /// **`Gate::ArcCarrierResolution`** — whether a difference a consistency
@@ -1793,13 +1817,10 @@ pub(crate) struct JointReading<T: Real> {
     pub diag: MarginDiag,
     /// The largest magnitude the margin's arithmetic passes through —
     /// the carrier radii, and the COORDINATES the centres and anchors
-    /// are given in. Both matter and for the same reason: a coordinate
-    /// of size `M` is stored to about `M·2^-52`, and a difference of
-    /// such coordinates inherits that however small the difference is,
-    /// so the margin resolves only to about `scale·2^-52` whatever its
-    /// own size. A band finer than that is reading rounding rather than
-    /// geometry, and a refusal built on this reading says so with this
-    /// number.
+    /// are given in. A difference of them is read to the rounding of that
+    /// magnitude however small it is, so past the run's rounding reach
+    /// ([`Band::rounding_reach`]) the margin is no statement about the
+    /// geometry, and a refusal built on this reading names this length.
     pub scale: T,
 }
 
@@ -2139,9 +2160,8 @@ pub(crate) fn joint_tangency<T: Decide>(
 /// documents), so the magnitude it is. Returned with the SCALE its arithmetic passes through — the
 /// radius and the two points' own coordinate magnitudes — because both
 /// the subtraction and the `C − a` inside `h` cancel first-order in
-/// that magnitude, and the clearance therefore resolves only to about
-/// `scale·2^-52` however small it is. A caller reporting a refusal can
-/// then say how finely this margin could have been read at all.
+/// that magnitude, and a joint's refusal names it
+/// ([`JointReading::scale`]).
 ///
 /// Every reader of this clearance goes through here — the pair contact
 /// and the ray cast — and both place their crossings by
@@ -2826,9 +2846,9 @@ fn arc_clear_of_carrier<T: Decide>(
     let along = line.chord_line();
     let up = perp(line.unit);
     [T::one(), -T::one()].into_iter().any(|sense| {
-        let rises = |p| arc.heading_at(p).dot(up) * sense;
+        let away = |p| arc.heading_at(p).dot(up) * sense;
         let past = |q| shows(Gate::ChordSide, along.side(q) * sense, Sign::Positive, band);
-        misses_nearest(g, (rises(arc.a), rises(arc.b)), band) && past(arc.a) && past(arc.b)
+        misses_nearest(g, (away(arc.a), away(arc.b)), band) && past(arc.a) && past(arc.b)
     })
 }
 
@@ -2840,39 +2860,41 @@ fn shows<T: Decide>(gate: Gate, margin: T, sign: Sign, band: Band) -> bool {
 
 /// **Whether an arc definitely misses its circle's point nearest a line or
 /// another circle's centre** (**`Gate::CircleExtremePastArc`**), read from
-/// how the distance rises along the arc at its two ends, each a number no
-/// greater than one: metres risen for a metre along.
+/// which way the arc heads at its two ends: each number is the heading there
+/// along a unit direction, away from the line or from the other centre.
 ///
-/// Along the whole circle the distance has one minimum and one maximum, so
-/// its rise from the minimum has the sign of the sine of the turn from
-/// there. An arc of up to a half turn holds the minimum exactly where the
-/// distance falls at its start and rises at its end; one of more misses it
-/// exactly where the distance rises at its start and falls at its end. At a
-/// half turn the two ends' rises are opposite, and the rules are one. No
-/// angle is taken and nothing is divided by, so an arc a sliver short of a
-/// turn is read as any other, and a full turn misses nothing.
+/// That is the sine of the turn from the nearest point to the end. An arc of
+/// up to a half turn holds the nearest point exactly where the distance falls
+/// at its start and rises at its end; one of more misses it exactly where the
+/// distance rises at its start and falls at its end. At a half turn the two
+/// ends' sines are opposite, and the rules are one. No angle is taken, so an
+/// arc a sliver short of a turn is read as any other, and a full turn misses
+/// nothing.
 ///
-/// The margin is over the arc's reach from its apex, `span_chord`: how far
-/// the distance would fall over it at that rise.
+/// **The margin is a length along the arc**, the sine over the radius: how
+/// far round the circle an end stands from the nearest point. It is the same
+/// length whichever carrier the arc is read against, however long the arc is,
+/// and however near one another two circles' centres stand.
 ///
 /// **An end read on the wrong side of the nearest point is harmless.** A
 /// heading good to a rounding `u` places an end only to about `δ = r·u`
 /// along the arc. At the nearest point the distance is stationary, so an end
-/// that far to its wrong side changes the least distance by about `δ²/r`:
-/// `r·u²`, nothing at any radius. That holds for the distance to a line and
-/// to a centre alike, and it is why nothing is charged for `δ`. It says
-/// nothing of **where** the nearest point is, so a reader that wants the
-/// place may not use this.
+/// that far to its wrong side changes the least distance by about `δ²/2r`
+/// where it is a line's. Where it is a centre's, `d` from the arc's own and
+/// `|r − d|` from the arc, that is `(d/|r − d|)·δ²/2r`, and never more than
+/// `δ`: nothing at any radius that a profile admits. So nothing is charged
+/// for `δ`. It says nothing of **where** the nearest point is, so a reader
+/// that wants the place may not use this.
 fn misses_nearest<T: Decide>(g: &ArcGeom<T>, (start, end): (T, T), band: Band) -> bool {
-    let ArcSpan::Chord { span_chord, .. } = g.span else {
+    if matches!(g.span, ArcSpan::FullTurn) {
         return false;
-    };
+    }
     let (falls, rises) = (-start, end);
     let within_half = (g.arc.sweep * T::from_f64(0.5)).cos();
     let held = within_half.select_le_zero(falls.max(rises), falls.min(rises));
     shows(
         Gate::CircleExtremePastArc,
-        held * span_chord,
+        held * g.arc.radius,
         Sign::Negative,
         band,
     )
@@ -2923,7 +2945,8 @@ fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, b
 }
 
 /// Whether an arc certainly keeps off another circle, read from the
-/// arc's span rather than the carriers' clearances. Along a circle the
+/// arc's span rather than the carriers' clearances; `toward` is the unit
+/// from the arc's centre to the other's. Along a circle the
 /// distance to another centre has one local minimum, at the point facing
 /// it, and one maximum, opposite. An arc that definitely misses the nearest
 /// ([`misses_nearest`]) is nearest the other centre at an end, so with both
@@ -2931,24 +2954,23 @@ fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, b
 /// point of it reaches that circle; one missing the farthest is farthest at
 /// an end, so with both ends definitely inside, no point of it does either.
 ///
-/// **The rise at an end `p`** is the arc's heading there along `p − c`, `c`
-/// the other centre, over the other's radius and the arc's own reach
-/// together: the unit direction from `c` would do as well, and divides by a
-/// length that vanishes at `c`. It is a sine times the centres' distance
-/// over that sum. So where the circles are nearly concentric it reads zero
-/// at both ends, nothing is shown, and the pair goes on to its carriers.
+/// The distance rises along the arc as the arc heads away from the other
+/// centre. The end's own radius is square to its heading, so only the way
+/// between the centres is left of that, and `toward` is read once for both
+/// ends. Two arcs of nearly one circle are read as any others are: arcs drawn
+/// on one circle with their points rounded have centres some tens of ε apart,
+/// and stand clear of one another round it. Where the centres are one point
+/// `toward` is no direction, nothing is shown, and the pair goes on to its
+/// carriers.
 fn arc_clear_of_circle<T: Decide>(
     arc: &Seg<T>,
     g: &ArcGeom<T>,
+    toward: Vec2<T>,
     other: &ArcGeom<T>,
     band: Band,
 ) -> bool {
-    let ArcSpan::Chord { span_chord, .. } = g.span else {
-        return false;
-    };
-    let over = other.arc.radius + span_chord;
-    let rise = |p: Point2<T>| arc.heading_at(p).dot((p - other.arc.centre) / over);
-    let (start, end) = (rise(arc.a), rise(arc.b));
+    let away = |p: Point2<T>| -arc.heading_at(p).dot(toward);
+    let (start, end) = (away(arc.a), away(arc.b));
     let ends = |outside: bool| {
         [arc.a, arc.b]
             .into_iter()
@@ -3095,8 +3117,8 @@ fn arc_arc<T: Decide>(
                     pair.internal(),
                     Sign::Negative,
                     band,
-                ) || arc_clear_of_circle(&s1, g1, g2, band)
-                    || arc_clear_of_circle(&s2, g2, g1, band)
+                ) || arc_clear_of_circle(&s1, g1, circles.direction(), g2, band)
+                    || arc_clear_of_circle(&s2, g2, -circles.direction(), g1, band)
             });
             screen.before(|| arc_arc_carriers((s1, g1), (s2, g2), &circles, band))
         }
@@ -3741,7 +3763,7 @@ pub(crate) mod pair_contact_tests {
         band: Band,
     ) -> Seg<T> {
         build_seg(pt(a), pt(b), Segment::Line, Consistency::Decide, band)
-            .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.gate().erased()))
+            .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.decision()))
     }
 
     /// Whether a point stands in the session box.
@@ -3823,7 +3845,7 @@ pub(crate) mod pair_contact_tests {
                     sweep: Interval::pi(),
                 });
                 build_seg(at(from), at(to), turn, Consistency::ByConstruction, band)
-                    .unwrap_or_else(|e| panic!("±{half_width}: {}", e.gate().key()))
+                    .unwrap_or_else(|e| panic!("±{half_width}: {}", e.decision()))
             };
             let (one, two) = (half(-radius, radius), half(radius, -radius));
             let read = arcs_lie_along(&one, &two, band);
@@ -4157,7 +4179,7 @@ pub(crate) mod pair_contact_tests {
                 continue;
             };
             let s1: Seg<f64> = build_seg(f(p0), f(p1), Segment::Line, Consistency::Decide, band)
-                .unwrap_or_else(|e| panic!("s1: {}", e.gate().erased()));
+                .unwrap_or_else(|e| panic!("s1: {}", e.decision()));
             if !touches_only_near_the_shared_end(&s1, &s2, band) {
                 continue;
             }
@@ -4340,7 +4362,7 @@ pub(crate) mod pair_contact_tests {
             Consistency::Decide,
             band,
         )
-        .unwrap_or_else(|e| panic!("arc at {centre:?}, r = {radius}: {}", e.gate().erased()))
+        .unwrap_or_else(|e| panic!("arc at {centre:?}, r = {radius}: {}", e.decision()))
     }
 
     fn read<T: crate::plane_differential::Lane>(line: &Seg<T>, arc: &Seg<T>, band: Band) -> Read {
@@ -4801,7 +4823,7 @@ pub(crate) mod pair_contact_tests {
                 Consistency::Decide,
                 band,
             )
-            .map_err(|e| Some(e.gate().erased()))
+            .map_err(|e| Some(e.decision()))
         };
         let mut reads = Vec::new();
         for (name, [first, second]) in UNEQUAL_RADII {
@@ -5090,13 +5112,13 @@ mod ellipse_seg_tests {
             Consistency::Decide,
             band(),
         )
-        .unwrap_or_else(|e| panic!("({semi_u}, {semi_v}): {}", e.gate().key()))
+        .unwrap_or_else(|e| panic!("({semi_u}, {semi_v}): {}", e.decision()))
     }
 
     /// The straight segment from `a` to `b`.
     fn line(a: Point2<f64>, b: Point2<f64>) -> Seg<f64> {
         build_seg(a, b, Segment::Line, Consistency::Decide, band())
-            .unwrap_or_else(|e| panic!("line: {}", e.gate().key()))
+            .unwrap_or_else(|e| panic!("line: {}", e.decision()))
     }
 
     /// **A meeting is excused by the names of the ends that meet**: where
@@ -5164,7 +5186,7 @@ mod ellipse_seg_tests {
         });
         let built = |a, b, segment| {
             build_seg(a, b, segment, Consistency::ByConstruction, band())
-                .unwrap_or_else(|e| panic!("{}", e.gate().key()))
+                .unwrap_or_else(|e| panic!("{}", e.decision()))
         };
         for (zeros, clear) in [(0.0, true), (0.1, true), (0.3, true), (5.0, false)] {
             let wide = zeros * band().zero();
@@ -5240,7 +5262,7 @@ mod ellipse_seg_tests {
     fn a_full_turn_is_metered_where_it_is_narrow() {
         let quarter = core::f64::consts::FRAC_PI_2;
         for (from, want) in [(0.0, 0.1), (quarter, 1.0)] {
-            let seg = whole(0.1, from).unwrap_or_else(|e| panic!("{}", e.gate().key()));
+            let seg = whole(0.1, from).unwrap_or_else(|e| panic!("{}", e.decision()));
             assert!((seg.arm(seg.a) - want).abs() < 1e-12, "from {from}");
         }
         assert!(matches!(
@@ -5278,7 +5300,7 @@ mod ellipse_seg_tests {
                 let arriving = Vec2::new(h.x + h.y * turn, h.y - h.x * turn);
                 let before = leg.a - arriving * (2.0 / arriving.norm());
                 let line = build_seg(before, leg.a, Segment::Line, Consistency::Decide, band)
-                    .unwrap_or_else(|e| panic!("a line: {}", e.gate().key()));
+                    .unwrap_or_else(|e| panic!("a line: {}", e.decision()));
                 joint_tangency(&line, &leg, Gate::PathJunctionTurn, band).map(|j| j.class)
             };
             let mid = 0.5 * (band.zero() + band.escalate());
@@ -5368,7 +5390,7 @@ mod sweep_range_tests {
                 kind: SegKind::Ellipse(..),
                 ..
             }) => panic!("an arc read as an ellipse arc"),
-            Err(issue) => Err(issue.gate().erased()),
+            Err(issue) => Err(issue.decision()),
         }
     }
 
@@ -5614,7 +5636,8 @@ mod clear_of_circle_tests {
             });
             for consistency in [Consistency::ByConstruction, Consistency::Decide] {
                 let read = build_loop_seg(&[Point2::new(r, 0.0)], &[turn], 0, consistency, band);
-                let refused = matches!(read, Err(SegIssue::PastRoundingReach(_)));
+                let refused =
+                    matches!(read, Err(SegIssue::Shape(ShapeIssue::PastRoundingReach(_))));
                 assert_eq!(
                     (refused, read.is_err()),
                     (past, past),
@@ -5664,6 +5687,51 @@ mod clear_of_circle_tests {
         assert!(!arc_clear_of_carrier(&line, &arc, g, band));
     }
 
+    /// **An arc over a box of sweeps about a half turn is read by both rules**
+    /// ([`misses_nearest`]), which agree there: the upper half of a circle, its
+    /// sweep a thousandth either way of a half turn, is clear of a line a radius
+    /// below its centre and not of one that cuts its top.
+    ///
+    /// Red with either rule taken alone over the whole box, on the side that it
+    /// does not serve.
+    #[test]
+    fn a_half_turn_over_a_box_is_read_by_both_rules() {
+        let band = Band::linear(geom_core::Tol::witness())
+            .unwrap_or_else(|e| panic!("the run's band: {e}"));
+        let (r, half, wide) = (3.0, core::f64::consts::PI, 1e-3);
+        let k = Interval::from_f64;
+        let on = |t: Interval| Point2::new(t.cos() * k(r), t.sin() * k(r));
+        let read = |sweep: Interval| {
+            let from = k(0.5 * half) - sweep * k(0.5);
+            let arc = Arc2 {
+                centre: pt((0.0, 0.0)),
+                radius: k(r),
+                sweep,
+            };
+            let made = |a, b, kind| {
+                build_seg(a, b, kind, Consistency::ByConstruction, band)
+                    .ok()
+                    .unwrap_or_else(|| panic!("the segment builds"))
+            };
+            let arc = made(on(from), on(from + sweep), Segment::Arc(arc));
+            let SegKind::Arc(g) = &arc.kind else {
+                panic!("an arc")
+            };
+            [-r, 0.9 * r].map(|y| {
+                let line = made(pt((-9.0, y)), pt((9.0, y)), Segment::Line);
+                arc_clear_of_carrier(&line, &arc, g, band)
+            })
+        };
+        let sweeps = [
+            k(half) + Interval::from_bounds(-wide, wide),
+            k(half - wide),
+            k(half + wide),
+        ];
+        for sweep in sweeps {
+            assert_eq!(read(sweep), [true, false], "{sweep:?}");
+        }
+    }
+
     /// A draw's scale: `10^lo … 10^hi`, log-uniform.
     fn decades(rng: &mut test_utils::fuzz::Rng, lo: f64, hi: f64) -> f64 {
         10f64.powf(rng.range(lo, hi))
@@ -5675,7 +5743,7 @@ mod clear_of_circle_tests {
     }
 
     /// The arcs' reach at the fine band: no arc builds whose radius is past
-    /// 731 m ([`radius_within_reach`]), so the sweeps draw a radius, and a
+    /// 731 m ([`length_within_reach`]), so the sweeps draw a radius, and a
     /// distance from the origin, up to `10^REACH` m.
     const REACH: f64 = 2.86;
 
@@ -5873,7 +5941,8 @@ mod clear_of_circle_tests {
         let (SegKind::Arc(g1), SegKind::Arc(g2)) = (&s1.kind, &s2.kind) else {
             return None;
         };
-        if !arc_clear_of_circle(&s1, g1, g2, band) {
+        let toward = carrier_pair(g1, g2).direction();
+        if !arc_clear_of_circle(&s1, g1, toward, g2, band) {
             return Some((false, true));
         }
         let p = pt::<Interval>;
@@ -5956,7 +6025,7 @@ mod clear_of_circle_tests {
     /// of radius 5 m externally `10⁻⁶` m clear of it along the direction
     /// `0.65`, and an arc of the first turning one radian away from its point
     /// facing the second, starting `step` along the circle past it. The
-    /// margin there is `0.99·step`: past `Kε` it reads clear, and its
+    /// margin there is the step: past `Kε` it reads clear, and its
     /// premises hold in ℝ, and short of it it does not. Red with a rounding of
     /// the circle's size taken off the miss.
     #[test]

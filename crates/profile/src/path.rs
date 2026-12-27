@@ -1769,9 +1769,8 @@ pub enum PathError<T: Real> {
     /// difference over the length it is taken across (an arc's radius
     /// `ρ`, a line's length), so levered by the joint's arm — the
     /// shorter leg's, never longer than the fillet's own `min(ρ, chord)`
-    /// — the turn resolves only to about `scale · 2⁻⁵² · arm/ρ`, at most
-    /// about `scale · 2⁻⁵²`. Past the distance from the
-    /// origin where that floor is coarser than ε the joint cannot be
+    /// — the turn is read to no better than the rounding of `scale`. Where
+    /// that is coarser than ε the joint cannot be
     /// classified whatever the turn is, and the lever is the magnitude,
     /// not the turn: see
     /// [`FilletArcFlattenedInStorage`](Self::FilletArcFlattenedInStorage)
@@ -5766,12 +5765,17 @@ impl<T: Decide> Core<T> {
             Err(seg::ShapeIssue::Escalated(source)) => {
                 return Err(PathError::stored_form(source));
             }
-            Err(
-                issue @ (seg::ShapeIssue::Degenerate { margin }
-                | seg::ShapeIssue::DegenerateTurn { margin }
-                | seg::ShapeIssue::NearFull { margin }),
-            ) => {
-                return Err(flattened(issue.gate(), margin));
+            // Too long a radius is refused by name where the loop is
+            // validated, and where a body is swept along an open path.
+            Err(seg::ShapeIssue::PastRoundingReach(_)) => return Ok(()),
+            Err(seg::ShapeIssue::Degenerate { margin }) => {
+                return Err(flattened(Gate::VertexSeparation, margin));
+            }
+            Err(seg::ShapeIssue::DegenerateTurn { margin }) => {
+                return Err(flattened(Gate::FullTurnReach, margin));
+            }
+            Err(seg::ShapeIssue::NearFull { margin }) => {
+                return Err(flattened(Gate::ArcDiameterClearance, margin));
             }
         };
         // The stored segment came back an arc, or it did not: that
@@ -9185,7 +9189,7 @@ mod fillet_stored_form {
                     ..
                 }) => "line".to_string(),
                 Ok(_) => "arc".to_string(),
-                Err(e) => format!("refused: {}", e.gate().erased()),
+                Err(e) => format!("refused: {}", e.decision()),
             };
             return (
                 format!(

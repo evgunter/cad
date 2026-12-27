@@ -293,7 +293,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// `profile::Gate::CircleFootPastSegment` 0/2, new.
 ///
 /// **An arc's radius is asked its reach, and its pairs charge nothing**
-/// (`profile::seg`'s `radius_within_reach` and `misses_nearest`): 6 more of
+/// (`profile::seg`'s `length_within_reach` and `misses_nearest`): 6 more of
 /// `geom_brep::SessionBoxRead::StoredReach`, one for each time that an arc is
 /// read. Whether an arc misses its nearest point is asked first and its ends'
 /// sides only where it does, so `profile::Gate::CircleExtremePastArc` 0/2 ->

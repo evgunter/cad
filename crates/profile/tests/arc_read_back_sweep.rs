@@ -4,8 +4,8 @@
 //! its carrier, its landing on its end vertex, a `Via` arc's carrier
 //! against its through-point, and its branch against the turn it was
 //! authored to. A sound construction misses only by its arithmetic's
-//! rounding, which the reads bound at 16 ulps of the read's magnitude,
-//! so on a scene where that rounding stays under ε every read is Zero
+//! rounding, at most 16 ulps of the read's magnitude by this suite's own
+//! oracle, so on a scene where that rounding stays under ε every read is Zero
 //! and none refuses; and past that, a sound arc may refuse as the
 //! scene's but never as a kernel defect. A counterexample search over
 //! the arc modes, from tiny turns to near-full ones, at magnitudes from
@@ -310,7 +310,8 @@ fn read_back(kind: &ReplayErrorKind<f64>) -> Option<bool> {
 }
 
 /// What a sound landing read rounds to, in ulps of its magnitude: this
-/// row's oracle. The rounding reach is where that many reach `(K − 1)·ε`.
+/// row's own oracle, and no constant of the crate's. The crate's rule is the
+/// rounding reach, `K − 1` times as far out as the row holds it to.
 const LANDING_ULPS: f64 = 16.0;
 
 /// **No arc mode's sound arc is refused by the read-back where the

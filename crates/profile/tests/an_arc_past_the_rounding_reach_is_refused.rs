@@ -2,8 +2,9 @@
 //! run's tolerance** (`ProfileError::ArcPastRoundingReach`), in the words of
 //! the body's own bound: a radius just under the bound validates and one just
 //! past it is refused, by each verb that lowers an arc, by a table, and for a
-//! full turn. The bound is on the radius alone, so where the arc stands does
-//! not enter, and an arc whose bow is within ε is a line whatever its radius.
+//! full turn. An ellipse arc is held to it by its longer semi-axis, one that is
+//! round and would be stored as a circle's arc included. The bound is on the
+//! length alone, so where the arc stands does not enter, and an arc whose bow is within ε is a line whatever its radius.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 test_utils::gated_to![
@@ -15,11 +16,12 @@ test_utils::gated_to![
 ];
 
 use crate::common::tol;
-use geom_core::{Arc2, Band, Decide, Interval, Point2};
+use geom_brep::session_box::Kept;
+use geom_core::{Arc2, Band, Decide, Ellipse2, Interval, Point2, UnitVec2, Vec2};
 use profile::test_support::bulge_loop;
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
-    RawLoop, Segment, SketchPlane, Start, Via, start,
+    RawLoop, Segment, SketchPlane, Start, Stretched, Via, start,
 };
 
 /// The longest radius read at the run's ε, and the chord every arc here is
@@ -49,9 +51,14 @@ fn made(lp: ConstructedLoop<f64>) -> Result<(), ProfileError> {
         .map(|_| ())
 }
 
-/// Read at `under` of the bound, refused past it, naming the radius and an ε at which
-/// it would be read.
-fn read_up_to_the_bound(what: &str, under: f64, read: impl Fn(f64) -> Result<(), ProfileError>) {
+/// Read at `under` of the bound, refused past it, naming the length `kept` and
+/// an ε at which it would be read.
+fn read_up_to_the_bound(
+    what: &str,
+    kept: Kept,
+    under: f64,
+    read: impl Fn(f64) -> Result<(), ProfileError>,
+) {
     let (bound, _) = bound();
     let under = read(under * bound);
     assert!(under.is_ok(), "{what}, under the bound: {under:?}");
@@ -60,15 +67,19 @@ fn read_up_to_the_bound(what: &str, under: f64, read: impl Fn(f64) -> Result<(),
         let Err(ProfileError::ArcPastRoundingReach { past: by, .. }) = &got else {
             panic!("{what}, {past} of the bound: {got:?}");
         };
-        assert_eq!(by.what, geom::StoredPoint::Radius);
+        assert_eq!(by.what, kept);
         let least = tol().eps() * past;
         assert!(
-            by.admitted_from >= 0.999 * least && by.admitted_from <= 1.1 * least,
-            "{what}, {past} of the bound: reads from {:e}",
+            (by.admitted_from).is_some_and(|eps| eps >= 0.999 * least && eps <= 1.1 * least),
+            "{what}, {past} of the bound: reads from {:?}",
             by.admitted_from
         );
         let words = got.unwrap_err().to_string();
-        assert!(words.contains("shorter radius"), "{words}");
+        let shorter = match kept {
+            Kept::SemiAxis => "shorter semi-axes",
+            Kept::Radius | Kept::Extent(_) => "shorter radius",
+        };
+        assert!(words.contains(shorter), "{words}");
         assert!(
             !words.contains("move the"),
             "no placement mends it: {words}"
@@ -83,6 +94,17 @@ fn by_verb(r: f64, verb: &str) -> Result<(), ProfileError> {
     let half = turn(r, chord) / 2.0;
     // `r(1 − cos)`, with no difference of near numbers.
     let bow = 2.0 * r * (half / 2.0).sin().powi(2);
+    // An ellipse arc over the right-hand end of its axis along x, `r` long.
+    let stretched = |factor: f64| Stretched {
+        c: Point2::new(
+            1.0 - r * (chord * factor / (2.0 * r)).asin().cos(),
+            chord / 2.0,
+        ),
+        along: Vec2::new(1.0, 0.0),
+        factor,
+        winding: ArcSweep::Ccw,
+        p: b,
+    };
     let tip = start(Point2::new(0.0, 0.0)).line_to(a, tol()).unwrap();
     let bent = match verb {
         "bulge" => tip.arc_to(
@@ -99,6 +121,8 @@ fn by_verb(r: f64, verb: &str) -> Result<(), ProfileError> {
             },
             tol(),
         ),
+        "round ellipse" => tip.ellipse_to(stretched(1.0), tol()),
+        "ellipse" => tip.ellipse_to(stretched(3.0), tol()),
         _ => tip.arc_to(
             Center {
                 c: Point2::new(1.0 - r * half.cos(), chord / 2.0),
@@ -120,8 +144,12 @@ fn by_verb(r: f64, verb: &str) -> Result<(), ProfileError> {
 
 #[test]
 fn each_verbs_arc_is_read_up_to_the_bound() {
-    for verb in ["bulge", "via", "center"] {
-        read_up_to_the_bound(verb, 0.999, |r| by_verb(r, verb));
+    for verb in ["bulge", "via", "center", "round ellipse", "ellipse"] {
+        let what = match verb {
+            "round ellipse" | "ellipse" => Kept::SemiAxis,
+            _ => Kept::Radius,
+        };
+        read_up_to_the_bound(verb, what, 0.999, |r| by_verb(r, verb));
     }
 }
 
@@ -140,14 +168,14 @@ fn a_tables_arc_is_read_up_to_the_bound() {
             (p(0.0, chord), k(0.0)),
         ]))
     }
-    read_up_to_the_bound("a table at f64", 0.999, bowed::<f64>);
-    read_up_to_the_bound("a table over a box", 0.5, bowed::<Interval>);
+    read_up_to_the_bound("a table at f64", Kept::Radius, 0.999, bowed::<f64>);
+    read_up_to_the_bound("a table over a box", Kept::Radius, 0.5, bowed::<Interval>);
 }
 
 /// One arc at one vertex, its centre at the origin.
 #[test]
 fn a_full_turn_is_read_up_to_the_bound() {
-    read_up_to_the_bound("a full turn", 0.999, |r| {
+    read_up_to_the_bound("a full turn", Kept::Radius, 0.999, |r| {
         let arc = Arc2 {
             centre: Point2::new(0.0, 0.0),
             radius: r,
@@ -158,6 +186,52 @@ fn a_full_turn_is_read_up_to_the_bound() {
             Segment::Arc(arc),
         )]))
     });
+}
+
+/// One ellipse arc at one vertex.
+#[test]
+fn a_full_turn_of_an_ellipse_is_read_up_to_the_bound() {
+    read_up_to_the_bound("an ellipse's full turn", Kept::SemiAxis, 0.999, |r| {
+        let ellipse = Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u: r / 2.0,
+            semi_v: r,
+            sweep: core::f64::consts::TAU,
+        };
+        table(<ProfileLoop<f64> as RawLoop<f64>>::new([(
+            Point2::new(r / 2.0, 0.0),
+            Segment::Ellipse(ellipse),
+        )]))
+    });
+}
+
+/// **A tolerance is named only where the arc would be read at it.** Two arcs
+/// seven times past the bound: one bows by 13ε, which is inside the band at
+/// seven times ε, so it would be neither straight nor bent there, and one by
+/// 200ε, which is read. The words that name a tolerance and the ones that offer
+/// a looser one go together.
+#[test]
+fn a_tolerance_is_named_only_where_it_would_read_the_arc() {
+    let (bound, _) = bound();
+    let r = 7.0 * bound;
+    for (bow, named) in [(13.0, false), (200.0, true)] {
+        let chord = (8.0 * r * bow * tol().eps()).sqrt();
+        let p = |x: f64, y: f64| Point2::new(chord * x, chord * y);
+        let got = table(bulge_loop(vec![
+            (p(0.0, 0.0), 0.0),
+            (p(1.0, 0.0), (turn(r, chord) / 4.0).tan()),
+            (p(1.0, 1.0), 0.0),
+            (p(0.0, 1.0), 0.0),
+        ]));
+        let Err(ProfileError::ArcPastRoundingReach { past, .. }) = &got else {
+            panic!("a bow of {bow} ε: {got:?}");
+        };
+        assert_eq!(past.admitted_from.is_some(), named, "{bow}: {past:?}");
+        let words = got.as_ref().unwrap_err().to_string();
+        assert_eq!(words.contains("would read it"), named, "{words}");
+        assert_eq!(words.contains("loosen the tolerance"), named, "{words}");
+    }
 }
 
 /// **An arc whose bow is within ε is a line, whatever its radius**: the

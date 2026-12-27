@@ -37,7 +37,7 @@ radius, or such an arc refuses by name.
 ## Closed 2026-12-27
 
 An arc whose radius is past what the run's tolerance reads refuses by name
-(`ProfileError::ArcPastRoundingReach`, `seg::radius_within_reach`): 1,002 m at
+(`ProfileError::ArcPastRoundingReach`, `seg::length_within_reach`): 1,002 m at
 the least ε, so this pair's 2.1e5 m arc is refused, and so is every arc of
 2.8e4 m or more. Inside the bound, 400,000 pairs were read in eight orders
 each, near-full arcs of radii at the bound among them, against a 40-digit

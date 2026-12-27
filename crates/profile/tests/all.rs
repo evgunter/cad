@@ -91,6 +91,8 @@ mod arc_read_back_sweep;
 mod arc_spec_census;
 #[path = "arc_to_end.rs"]
 mod arc_to_end;
+#[path = "arcs_drawn_on_one_circle_in_rounded_points_validate.rs"]
+mod arcs_drawn_on_one_circle_in_rounded_points_validate;
 #[path = "blend7_review_probes.rs"]
 mod blend7_review_probes;
 #[path = "bool11_probes.rs"]

@@ -1,9 +1,10 @@
 //! **No pair whose arcs reach the longest radius that a profile admits is
 //! read clear where it crosses** (`validate::judge_pair`,
-//! `seg::radius_within_reach`): a counterexample search at the bound itself.
+//! `seg::length_within_reach`): a counterexample search at the bound itself.
 //! Two segments are drawn through one place near the origin, lines, arcs of
 //! half the bound to all of it, and ordinary arcs, a third of the arcs a
-//! sliver short of a full turn. A pair is known to cross where each segment
+//! sliver short of a full turn. A second search draws two arcs of nearly one
+//! circle, their centres some tens of ε apart. A pair is known to cross where each segment
 //! holds points well past the band on either side of the other's carrier,
 //! facing it inside its ends, read off the stored circles.
 //!
@@ -135,6 +136,43 @@ impl Drawn {
     }
 }
 
+/// The arc of radius `radius` through `p` along `heading`, bending `way`, from
+/// `before` metres short of `p` to `after` metres past it.
+fn arc_through(
+    p: P,
+    heading: f64,
+    (radius, way): (f64, f64),
+    (before, after): (f64, f64),
+) -> Drawn {
+    // The chord of `s` metres from `p`: `2r·sin(s/2r)` long, turned half of it.
+    let at = |s: f64| {
+        let half = s / (2.0 * radius);
+        let (l, h) = (2.0 * radius * half.sin(), heading + way * half);
+        (p.0 + l * h.cos(), p.1 + l * h.sin())
+    };
+    let (a, b) = (at(-before), at(after));
+    let bulge = way * ((before + after) / (4.0 * radius)).tan();
+    let pt = |(x, y)| Point2::new(x, y);
+    let arc = Arc2::from_chord(pt(a), pt(b), bulge, ArcSweep::of_constant(bulge));
+    Drawn {
+        a,
+        b,
+        arc: Some(arc),
+    }
+}
+
+/// What [`judge_pair`] says of the two in both orders, each segment run
+/// either way; `None` where one of them is no segment.
+fn said_of(s: &Drawn, t: &Drawn, band: Band) -> Option<Vec<Result<(), ProfileError>>> {
+    let mut said = Vec::new();
+    for (s_back, t_back) in [(false, false), (true, false), (false, true), (true, true)] {
+        let pair = [vec![s.built(s_back, band)?], vec![t.built(t_back, band)?]];
+        said.push(judge_pair(&pair, (0, 0), (1, 0), band));
+        said.push(judge_pair(&pair, (1, 0), (0, 0), band));
+    }
+    Some(said)
+}
+
 /// A segment through `p` along `heading`, and whether it is an arc of at
 /// least half the bound that stops a sliver short of a full turn.
 fn draw(rng: &mut fuzz::Rng, p: P, heading: f64, bound: f64, eps: f64) -> (Drawn, bool) {
@@ -178,27 +216,12 @@ fn draw(rng: &mut fuzz::Rng, p: P, heading: f64, bound: f64, eps: f64) -> (Drawn
         )
     };
     let way = sign(rng);
-    // The chord of `s` metres from `p`: `2r·sin(s/2r)` long, turned half of it.
-    let at = |s: f64| {
-        let half = s / (2.0 * radius);
-        let (l, h) = (2.0 * radius * half.sin(), heading + way * half);
-        (p.0 + l * h.cos(), p.1 + l * h.sin())
-    };
-    let (a, b) = (at(-before), at(after));
-    let bulge = way * ((before + after) / (4.0 * radius)).tan();
-    let pt = |(x, y)| Point2::new(x, y);
-    let arc = Arc2::from_chord(pt(a), pt(b), bulge, ArcSweep::of_constant(bulge));
-    (
-        Drawn {
-            a,
-            b,
-            arc: Some(arc),
-        },
-        far && nearly_full,
-    )
+    let arc = arc_through(p, heading, (radius, way), (before, after));
+    (arc, far && nearly_full)
 }
 
-/// Red with an arc's radius unasked, and read at 300 times the bound.
+/// Red with an arc's radius unasked, and read at 30 times the bound: at 3 times it no draw
+/// is read wrong.
 #[test]
 fn no_crossing_at_the_longest_radius_is_read_clear() {
     let mut rng = fuzz::start("no_crossing_at_the_longest_radius_is_read_clear");
@@ -215,18 +238,9 @@ fn no_crossing_at_the_longest_radius_is_read_clear() {
         let q = (p.0 - off * heading.sin(), p.1 + off * heading.cos());
         let (s, sliver) = draw(&mut rng, p, heading, bound, eps);
         let (t, other_sliver) = draw(&mut rng, q, heading + turned, bound, eps);
-        let mut said = Vec::new();
-        for (s_back, t_back) in [(false, false), (true, false), (false, true), (true, true)] {
-            let (Some(one), Some(two)) = (s.built(s_back, band), t.built(t_back, band)) else {
-                break;
-            };
-            let pair = [vec![one], vec![two]];
-            said.push(judge_pair(&pair, (0, 0), (1, 0), band));
-            said.push(judge_pair(&pair, (1, 0), (0, 0), band));
-        }
-        if said.len() < 8 {
+        let Some(said) = said_of(&s, &t, band) else {
             continue;
-        }
+        };
         built += 1;
         let clear = said.iter().any(Result::is_ok);
         let meets = |e: &Result<(), ProfileError>| {
@@ -247,6 +261,53 @@ fn no_crossing_at_the_longest_radius_is_read_clear() {
     assert!(
         crossing * 20 > draws && slivers * 200 > draws,
         "{built} built, {crossing} crossing, {slivers} by a sliver — {}",
+        fuzz::replay()
+    );
+}
+
+/// **No crossing of two arcs of nearly one circle is read clear**: arcs of one
+/// radius to within some ε, through one place at headings that part their
+/// centres by 1 to 10,000ε, each a hundredth of a turn to nearly all of one.
+///
+/// Red with the nearest point's side read backwards (`seg::misses_nearest`).
+#[test]
+fn no_crossing_of_arcs_of_nearly_one_circle_is_read_clear() {
+    let mut rng = fuzz::start("no_crossing_of_arcs_of_nearly_one_circle_is_read_clear");
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (eps, bound) = (band.zero(), band.stored_extent_width().get());
+    let deep = 1.1 * band.escalate();
+    let (mut built, mut crossing, mut clear_ones) = (0_usize, 0_usize, 0_usize);
+    let draws = fuzz::scaled(100_000);
+    for _ in 0..draws {
+        let p = (rng.range(-900.0, 900.0), rng.range(-900.0, 900.0));
+        let heading = rng.range(0.0, TAU);
+        let radius = rng.log_uniform(1e6 * eps, 1e12 * eps).min(0.99 * bound);
+        let way = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let mut piece = || {
+            let of = rng.range(0.01, 0.98) * TAU * radius;
+            let before = rng.range(-0.1, 1.0) * of;
+            (before, of - before)
+        };
+        let (one, two) = (piece(), piece());
+        let parted = eps * rng.log_uniform(1.0, 1e4) / radius;
+        let other = radius + eps * rng.range(-30.0, 30.0);
+        let s = arc_through(p, heading, (radius, way), one);
+        let t = arc_through(p, heading + parted, (other, way), two);
+        let Some(said) = said_of(&s, &t, band) else {
+            continue;
+        };
+        built += 1;
+        let clear = said.iter().any(Result::is_ok);
+        clear_ones += usize::from(clear);
+        if s.passes_through(&t, p, deep) && t.passes_through(&s, p, deep) {
+            crossing += 1;
+            assert!(!clear, "{s:?} crosses {t:?}: {said:?} — {}", fuzz::replay());
+        }
+    }
+    eprintln!("one-circle: {built} of {draws} built, {crossing} crossing, {clear_ones} clear");
+    assert!(
+        crossing * 20 > draws && clear_ones * 200 > draws,
+        "{built} built, {crossing} crossing, {clear_ones} clear — {}",
         fuzz::replay()
     );
 }

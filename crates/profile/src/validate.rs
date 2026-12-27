@@ -165,8 +165,8 @@
 //! | `Gate::ArcApexIdentity` | apex distance | direct |
 //! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis (`geom_core::one_line`) | direct |
 //! | `Gate::CircleFootPastSegment` | min(t, L−t) at the foot of a circle's centre on a line | direct |
-//! | `Gate::CircleEndClear` | ‖q − c‖ − r at a segment's end, past its rounding | direct |
-//! | `Gate::CircleExtremePastArc` | chordal defect from the apex, at the point of an arc's circle nearest or farthest from another carrier, plus its rounding | ×1/cos(θ/4) near full arcs |
+//! | `Gate::CircleEndClear` | ‖q − c‖ − r at a segment's end | direct |
+//! | `Gate::CircleExtremePastArc` | r·sin of the turn from the point of an arc's circle nearest or farthest from another carrier to the arc's end | the radius |
 //! | `Gate::SegmentsMeet` / `Gate::SegmentsMeetHow` | none: the pair's question, and how it meets where it does | — |
 //! | `Gate::CollinearOverlap` | overlap length along the host's axis (`geom_core::one_line`) | direct |
 //! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
@@ -640,13 +640,14 @@ pub enum ProfileError {
     /// review fix). Split the arc at another vertex, or close it as a
     /// full circle: one arc at one vertex (D1's full turn).
     NearFullArc(SegmentRef),
-    /// An arc's radius is past what the kernel reads at this tolerance: no
-    /// placement of the profile brings its circle within the bound that a
-    /// body's faces and edges are held to, so nothing would build from it.
+    /// An arc's radius, or an ellipse arc's longer semi-axis, is past what the
+    /// kernel reads at this tolerance: no placement of the profile brings its
+    /// carrier within the bound that a body's faces and edges are held to, so
+    /// nothing would build from it.
     ArcPastRoundingReach {
         /// The offending segment.
         at: SegmentRef,
-        /// How far past, and the ε that would read it.
+        /// How far past, and the ε that would read it where one would.
         past: PastReach,
     },
     /// A stored arc disagrees with its own vertices: one of the three
@@ -661,7 +662,8 @@ pub enum ProfileError {
     },
     /// A consistency check read a stored arc off its vertices, but at a
     /// magnitude where `f64` rounding alone is past the band
-    /// (`Gate::ArcCarrierResolution`): the reading is the scene's
+    /// (`Gate::ArcCarrierResolution`), which is past the run's rounding
+    /// reach: the reading is the scene's
     /// resolution, not a statement about the input, so the arc is
     /// refused as unreadable here rather than as inconsistent.
     ArcBelowSceneResolution {
@@ -671,11 +673,10 @@ pub enum ProfileError {
         check: ArcCheck,
         /// What that check classified.
         margin: MarginDiag,
-        /// What `Gate::ArcCarrierResolution` classified: K·ε/(n·2⁻⁵²) less
-        /// the check's magnitude, meters, for the check's stated
-        /// rounding bound of n ulps — how far the magnitude sits below
-        /// the one where that rounding reaches the escalation band (not
-        /// positive here).
+        /// What `Gate::ArcCarrierResolution` classified: the run's rounding
+        /// reach (`geom_core::Tol::rounding_reach`), one length for every
+        /// check, less the magnitude that the check was read at, meters
+        /// (not positive here).
         headroom: MarginDiag,
     },
     /// A stored ellipse arc has no carrier, or disagrees with its own
@@ -1052,9 +1053,8 @@ impl fmt::Display for ProfileError {
             } => write!(
                 f,
                 "{at} stores an arc whose {check} reads {margin} off its vertices, a difference \
-                 this scene's magnitude cannot resolve (the largest magnitude at which the \
-                 check's f64 rounding stays inside the tolerance band, less the one it was read at: \
-                 {headroom}). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}"
+                 this scene's magnitude cannot resolve (the largest magnitude that the tolerance \
+                 reads, less the one it was read at: {headroom}). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}"
             ),
             Self::InconsistentArc { at, check } => write!(
                 f,
@@ -2637,7 +2637,9 @@ fn seg_refusal<T: Real>(
         }
         SegIssue::Shape(ShapeIssue::NearFull { .. }) => ProfileError::NearFullArc(at),
         SegIssue::Shape(ShapeIssue::Escalated(source)) => escalated(source),
-        SegIssue::PastRoundingReach(past) => ProfileError::ArcPastRoundingReach { at, past },
+        SegIssue::Shape(ShapeIssue::PastRoundingReach(past)) => {
+            ProfileError::ArcPastRoundingReach { at, past }
+        }
         SegIssue::Inconsistent { check } => ProfileError::InconsistentArc { at, check },
         SegIssue::BelowSceneResolution {
             check,
@@ -2731,9 +2733,11 @@ impl Answer for Meeting {
 /// line may overlap along the one and touch along the other, and a member
 /// may read the other. Both refuse.
 ///
-/// Neither order of the two segments reads clear what the other reads a
-/// meeting: an arc whose carrier would round apart by more than the band is
-/// refused before it comes here (`seg::radius_within_reach`). At the band's
+/// **Inside the session box**, neither order of the two segments reads clear
+/// what the other reads a meeting: every carrier here is one that the kernel
+/// reads at this tolerance (`seg::length_within_reach`), so it rounds apart by
+/// less than the band. A profile may lie past the box, and there this promises
+/// nothing (the geom-core README, "Float rounding"). At the band's
 /// very edge the two orders may name the kind of a meeting differently, and
 /// one may leave undecided what the other answers, as over a box.
 pub(crate) fn judge_pair<T: StoresFoot>(
@@ -3665,7 +3669,7 @@ mod ellipse_containment_tests {
         let a = Point2::new(2.0, 0.0);
         let segment = Segment::Ellipse(ellipse);
         let arc = build_seg(a, ellipse.landing(a), segment, Consistency::Decide, band)
-            .unwrap_or_else(|e| panic!("a sound arc: {}", e.gate().key()));
+            .unwrap_or_else(|e| panic!("a sound arc: {}", e.decision()));
         let got = point_in_loop(Point2::new(0.0, 0.0), &[arc], band, 3, 7);
         assert_eq!(
             got,
@@ -3972,7 +3976,8 @@ mod pair_question_rows {
     /// difference; where it is the less they cross twice, both times on these
     /// arcs, each of which turns nearly all the way round.
     ///
-    /// Read both ways round and with either arc turned back.
+    /// Read both ways round and with either arc turned back. Arcs that stand
+    /// apart round the circle are the next row's.
     #[test]
     fn nearly_concentric_arcs_are_told_apart_by_a_few_eps() {
         let (band, eps) = (least_band(), least_band().zero());
@@ -4022,6 +4027,74 @@ mod pair_question_rows {
                 }
             }
         }
+    }
+
+    /// **Two arcs of nearly one circle are clear of each other where they stand
+    /// apart round it**, whatever parts the circles: the centres by `apart` and
+    /// the radii by `wider`, both in ε, as arcs drawn on one circle with their
+    /// points rounded are. The second starts 0.7 radians past the first's end,
+    /// and one of them has both its ends past the band on one side of the
+    /// other's circle.
+    ///
+    /// **And they are never clear where they meet**: the second starts before
+    /// the first ends, the centres part square to where they cross, and the
+    /// radii are one.
+    ///
+    /// Red with the miss measured over a length that counts the radius, so that
+    /// it shrinks with the centres' distance.
+    #[test]
+    fn arcs_of_nearly_one_circle_are_clear_where_they_stand_apart_round_it() {
+        let (band, eps) = (least_band(), least_band().zero());
+        let arc = |c: (f64, f64), r: f64, from: f64| {
+            let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
+            let kind = Segment::Arc(Arc2 {
+                centre: Point2::new(c.0, c.1),
+                radius: r,
+                sweep: 1.0,
+            });
+            seg(at(from), at(from + 1.0), kind, band)
+        };
+        let both = |r: f64, (apart, wider): (f64, f64), toward: f64, from: f64| {
+            let c = (0.3, -0.2);
+            let (x, y) = (toward.cos(), toward.sin());
+            let off = (c.0 + apart * eps * x, c.1 + apart * eps * y);
+            let other = r + wider * eps;
+            [
+                judged(arc(c, r, 0.3), arc(off, other, from), band).0,
+                judged(arc(off, other, from), arc(c, r, 0.3), band).0,
+            ]
+        };
+        let mut read = 0;
+        for r in [3e7 * eps, 1.0, 100.0, 1000.0] {
+            for apart in [15.0, 50.0, 300.0] {
+                for wider in [0.0, apart - 3.0, apart, apart + 3.0, 3.0 - apart, -apart] {
+                    for k in 0..12 {
+                        let toward = f64::from(k) * 0.52;
+                        // How far off the other circle an arc's ends stand,
+                        // in ε: past the band, on one side of it.
+                        let off = |t: f64| wider + apart * (t - toward).cos();
+                        let apart_from = |[one, two]: [f64; 2]| {
+                            one.abs().min(two.abs()) > 11.0 && one * two > 0.0
+                        };
+                        if !apart_from([off(0.3), off(1.3)]) && !apart_from([off(2.0), off(3.0)]) {
+                            continue;
+                        }
+                        read += 1;
+                        let got = both(r, (apart, wider), toward, 2.0);
+                        assert!(
+                            got.iter().all(Result::is_ok),
+                            "{r} {apart} {wider} {toward}: {got:?}"
+                        );
+                    }
+                }
+                let across = 1.2 + core::f64::consts::FRAC_PI_2;
+                for toward in [across, across + core::f64::consts::PI] {
+                    let got = both(r, (apart, 0.0), toward, 1.1);
+                    assert!(got.iter().all(Result::is_err), "{r} {apart}: {got:?}");
+                }
+            }
+        }
+        assert!(read > 500, "{read} read");
     }
 
     /// **What a pair leaves open is kept, or a box answers for a member that

@@ -5358,10 +5358,10 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::ArcPastRoundingReach {
                 at: a,
                 past: geom_brep::session_box::PastReach {
-                    what: geom::StoredPoint::Radius,
+                    what: geom_brep::session_box::Kept::Radius,
                     margin: geom_core::MarginDiag::value(-1.0e5),
                     bound: 7.31e5,
-                    admitted_from: 1.14e-9,
+                    admitted_from: Some(1.14e-9),
                 },
             },
         ),

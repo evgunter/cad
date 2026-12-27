@@ -121,10 +121,14 @@
 //! recipe, deliberately.
 //!
 //! **An arc's radius is bounded; where a profile lies is not (D4 ¶4).** An
-//! arc whose radius is past what the kernel reads at the run's tolerance is
-//! refused ([`ProfileError::ArcPastRoundingReach`]), since no placement of
-//! it builds. Coordinates past the session box are not asked here: a sketch
-//! plane may bring them inside, and the box is asked of the body.
+//! arc whose radius, or longer semi-axis, is past what the kernel reads at the
+//! run's tolerance is refused ([`ProfileError::ArcPastRoundingReach`]), since
+//! no placement of it builds: it is the bound that a body's carriers are held
+//! to, asked by the one predicate that asks it of them. Coordinates past the
+//! session box are not asked here: a sketch plane may bring them inside, and
+//! the box is asked of the body. **What validation promises, it promises
+//! inside the box**: past it a reading's rounding may pass the band, and a
+//! profile that crosses itself by a few ε may validate there.
 //!
 //! # Totality
 //!
