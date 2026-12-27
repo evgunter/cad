@@ -116,3 +116,10 @@ Rule 10's lines for single-reviewed units.
   orchestrator read the fix and did not raise it. The author's own count over
   topo's fast set, run after the merge, found it the same day: 4 readings of
   1,049.
+- **2026-12-27, PR 11693** (BOXFINISH, M). It newly refused `wlong/41`, which
+  main built under a wrong name, and refused `wlong/1405`, which its own head
+  had built before the fix pass. The review asked that a parted line belong to
+  the faces that it runs in or along, and not to those that it only touches,
+  and nobody asked what that says at a corner where the line ends: the corner's
+  copies had nothing left to divide them. Another lane's run of the 2,100 wedge
+  documents saw it the same day.
