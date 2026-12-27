@@ -1,5 +1,5 @@
 //! Rows of a face's arcs at a point and of how two of them meet
-//! ([`super::arc::arcs`], [`super::arc::meet`]), each held to the angles that
+//! ([`super::arc::arcs`], [`super::arc::line_on`]), each held to the angles that
 //! it was drawn from.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -10,10 +10,22 @@ use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Band, Decide, Interval, Point3, UnitVec3, Vec3};
 
-use super::arc::{Arc, ArcsUnread, Cell, Meeting, On, Tie, arcs, meet};
+use super::arc::{Arc, ArcsUnread, Cell, On, Tie, arcs, line_on};
 use super::arc_rows::{Draw, DrawnFace, bands, dir, drawn_face};
 use super::metric::Reading;
-use super::{Dir, LinkRead, second_order};
+use super::{Dir, LinkRead, Unsettled, second_order};
+
+/// Where the two rays of two faces' line stand on each one's arc, along
+/// `m_a × m_b` first: it falls through `a`'s sweep and rises through `b`'s.
+fn meet<T: Decide>(
+    p: Point3<T>,
+    [a, b]: [&Cell<T>; 2],
+    band: Band,
+) -> Result<[[On; 2]; 2], Unsettled<T>> {
+    let on_a = line_on(p, a, b.normal.get(), band)?;
+    let on_b = line_on(p, b, a.normal.get(), band)?;
+    Ok([[on_a.falls, on_b.rises], [on_a.rises, on_b.falls]])
+}
 
 fn apart(_: usize, _: usize) -> Result<Tie, ArcsUnread> {
     panic!("no two rays lie along each other")
@@ -134,14 +146,8 @@ fn a_face_that_touches_itself_holds_what_all_its_edges_bound() {
             meet(Point3::origin(), [&a, &b], band).unwrap()
         };
         // The line of the two planes is ±y: `m_a × m_b` is −y.
-        assert_eq!(
-            on(&read[0]),
-            Meeting::Line([[On::Off, On::Off], [On::Back, On::Out]])
-        );
-        assert_eq!(
-            on(&read[1]),
-            Meeting::Line([[On::Out, On::Off], [On::Off, On::Out]])
-        );
+        assert_eq!(on(&read[0]), [[On::Off, On::Off], [On::Back, On::Out]]);
+        assert_eq!(on(&read[1]), [[On::Out, On::Off], [On::Off, On::Out]]);
     }
 }
 
@@ -153,7 +159,6 @@ fn cell<T: Decide>(frame: [Vec3<f64>; 3], arc: Option<(Dir<T>, Dir<T>, Option<Ti
             T::from_f64(m.y),
             T::from_f64(m.z),
         )),
-        reach: LeverBounds::Exact(fixture_lever(T::from_f64(1.0))),
         arc,
     }
 }
@@ -358,7 +363,7 @@ fn two_arcs_meet_as_their_angles_say() {
                     })
                 })
             };
-            let want = Meeting::Line([on(true), on(false)]);
+            let want = [on(true), on(false)];
             assert_eq!(
                 meet(Point3::origin(), [&a, &b], band).unwrap(),
                 want,
@@ -373,31 +378,6 @@ fn two_arcs_meet_as_their_angles_say() {
         reached.len() == 5 && reached.values().all(|&n| n > 100),
         "{reached:?}"
     );
-}
-
-/// **One tangent plane to the band is an answer of its own**, faces alike or
-/// opposed, whatever their arcs. Red where the line of two such planes is
-/// placed.
-#[test]
-fn two_tangent_planes_that_are_one_have_no_line() {
-    let [u, v, m] = wall();
-    for band in bands() {
-        for (n, w) in [
-            (m, v),
-            (-m, -v),
-            ((m + v * (0.5 * band.zero())).normalize(), v),
-        ] {
-            let a = cell(
-                [u, v, m],
-                Some((dir([u, v, m], 0.0, 1.0), dir([u, v, m], 2.0, 1.0), None)),
-            );
-            let b = cell([u, w, n], None);
-            assert_eq!(
-                meet(Point3::origin(), [&a, &b], band).unwrap(),
-                Meeting::Tangent
-            );
-        }
-    }
 }
 
 /// **A corner of half a turn, and two thousandths of a millionth more, reads
@@ -422,10 +402,7 @@ fn a_corner_in_band_of_half_a_turn_reads_where_its_ends_are_opposite() {
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
         // `a`'s ends lie below `b`'s plane and above it, so its sweep rises
         // through the plane once, at 30°, opposite `m_a × m_b`.
-        assert_eq!(
-            got,
-            Meeting::Line([[On::Off, On::Inside], [On::Inside, On::Inside]])
-        );
+        assert_eq!(got, [[On::Off, On::Inside], [On::Inside, On::Inside]]);
         assert!(
             log.verdicts
                 .iter()
@@ -436,11 +413,10 @@ fn a_corner_in_band_of_half_a_turn_reads_where_its_ends_are_opposite() {
     }
 }
 
-/// **An end in band of the other's plane refuses**, named by its margin, and
-/// so does a pair of planes in band of one. Red where either is taken for a
-/// side, or for one plane.
+/// **An end in band of the other's plane refuses**, named by its margin. Red
+/// where it is taken for a side.
 #[test]
-fn an_end_or_a_plane_in_band_refuses() {
+fn an_end_in_band_of_the_plane_refuses() {
     let [u, v, m] = wall();
     for band in bands() {
         let off = 3.0 * band.zero();
@@ -450,13 +426,10 @@ fn an_end_or_a_plane_in_band_refuses() {
             frame,
             Some((dir(frame, off, 1.0), dir(frame, 2.0, 1.0), None)),
         );
-        let leaning = cell([u, v, (m + v * off).normalize()], None);
-        for pair in [[&a, &b], [&a, &leaning]] {
-            let log = Bracket::open();
-            let got = meet(Point3::origin(), pair, band);
-            assert!(got.is_err(), "{got:?}");
-            assert_eq!(log.finish().escalations.len(), 1);
-        }
+        let log = Bracket::open();
+        let got = meet(Point3::origin(), [&a, &b], band);
+        assert!(got.is_err(), "{got:?}");
+        assert_eq!(log.finish().escalations.len(), 1);
     }
 }
 

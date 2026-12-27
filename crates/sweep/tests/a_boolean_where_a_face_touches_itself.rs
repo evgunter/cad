@@ -9,41 +9,41 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point3, Tol};
-use sweep::test_support::finished;
-use topo::test_support as fx;
+use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::sym::with_session;
+use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol};
+use topo::test_support::{self as fx, finished};
 use topo::{AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanResult};
 
-type Rest = AtRestBody<f64>;
-type Out = Result<BooleanResult<f64>, BooleanError>;
+type Out<T> = Result<BooleanResult<T>, BooleanError>;
+
+/// The scalars that the rows build at.
+trait Scalar: topo::AtRestPolicy<Finished = AtRestBody<Self>> + Decide + Bounds {}
+impl<T: topo::AtRestPolicy<Finished = AtRestBody<T>> + Decide + Bounds> Scalar for T {}
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
 /// A prism over a `(y, z)` profile, along `x`, all in quarters.
-fn along_x(profile: &[(f64, f64)], x: (f64, f64)) -> Rest {
-    let mut body = Body::<f64>::new();
-    let quarters: Vec<_> = profile.iter().map(|&(y, z)| (y / 4.0, z / 4.0)).collect();
-    let at = |y, z, x| Point3::new(x, y, z);
-    let span = (x.0 / 4.0, x.1 / 4.0);
-    fx::prism_ops(
-        &mut body,
-        &quarters,
-        span,
-        at,
-        fx::FaceGeometry::Certified,
-        tol(),
-    );
+fn along_x<T: Scalar>(profile: &[(f64, f64)], x: (T, T)) -> AtRestBody<T> {
+    let mut body = Body::<T>::new();
+    let quarter = |v: T| v * T::from_f64(0.25);
+    let at = |y, z, end| {
+        let x = if end == 0.0 { x.0 } else { x.1 };
+        Point3::new(quarter(x), quarter(T::from_f64(y)), quarter(T::from_f64(z)))
+    };
+    let faces = fx::FaceGeometry::Certified;
+    fx::prism_ops(&mut body, profile, (0.0, 1.0), at, faces, tol());
     fx::describe_as_intersections(&mut body, tol());
     finished("a prism along x", body, tol())
 }
 
-fn boxed(x: (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)) -> Rest {
+fn boxed<T: Scalar>(x: (T, T), (y0, y1): (f64, f64), (z0, z1): (f64, f64)) -> AtRestBody<T> {
     along_x(&[(y0, z0), (y1, z0), (y1, z1), (y0, z1)], x)
 }
 
-fn volume(body: &Rest) -> f64 {
+fn volume(body: &AtRestBody<f64>) -> f64 {
     topo::mass_properties_structural(body, tol())
         .unwrap()
         .volume
@@ -53,15 +53,16 @@ fn volume(body: &Rest) -> f64 {
 /// `y = top / 4`. The narrow wedge's top edge comes up from below to the box's
 /// bottom edge at `(1, 1.25, 0.75)`, so the wall at `x = 1` has a corner there
 /// that stands on its own edge.
-fn touching(top: f64, foot: f64) -> Rest {
-    let unite = |a: &Rest, b: &Rest| match topo::union(a, b, tol()) {
+fn touching<T: Scalar>(top: f64, foot: f64) -> AtRestBody<T> {
+    let k = T::from_f64;
+    let unite = |a: &AtRestBody<T>, b: &AtRestBody<T>| match topo::union(a, b, tol()) {
         Ok(BooleanResult::Body(r)) => r.body,
         other => panic!("the operand builds: {other:?}"),
     };
-    let narrow = along_x(&[(foot, 2.0), (5.0, 2.0), (5.0, 3.0)], (4.0, 5.0));
-    let wide = along_x(&[(1.0, 0.0), (6.0, 0.0), (6.0, 4.0)], (3.0, 4.0));
+    let narrow = along_x(&[(foot, 2.0), (5.0, 2.0), (5.0, 3.0)], (k(4.0), k(5.0)));
+    let wide = along_x(&[(1.0, 0.0), (6.0, 0.0), (6.0, 4.0)], (k(3.0), k(4.0)));
     unite(
-        &unite(&boxed((4.0, 5.0), (4.0, top), (3.0, 4.0)), &narrow),
+        &unite(&boxed((k(4.0), k(5.0)), (4.0, top), (3.0, 4.0)), &narrow),
         &wide,
     )
 }
@@ -75,7 +76,7 @@ enum Said {
 }
 use Said::{Builds, Refuses};
 
-fn said(out: Out) -> Said {
+fn said(out: Out<f64>) -> Said {
     match out {
         Ok(BooleanResult::Empty) => Builds(0.0),
         Ok(BooleanResult::Body(r)) => {
@@ -89,20 +90,31 @@ fn said(out: Out) -> Said {
     }
 }
 
+/// The six operations, and whether each takes `b` first.
+const OPS: [(&str, bool); 6] = [
+    ("a ∪ b", false),
+    ("b ∪ a", true),
+    ("a ∩ b", false),
+    ("b ∩ a", true),
+    ("a − b", false),
+    ("b − a", true),
+];
+
+/// Operation `k` of [`OPS`].
+fn operate<T: Scalar>(k: usize, a: &AtRestBody<T>, b: &AtRestBody<T>) -> Out<T> {
+    let (x, y) = if OPS[k].1 { (b, a) } else { (a, b) };
+    match k / 2 {
+        0 => topo::union(x, y, tol()),
+        1 => topo::intersect(x, y, tol()),
+        _ => topo::subtract(x, y, tol()),
+    }
+}
+
 /// Each operation of `a` and `b`, in the order `a ∪ b`, `b ∪ a`, `a ∩ b`,
 /// `b ∩ a`, `a − b`, `b − a`, against `want`.
-fn check(what: &str, (a, b): (&Rest, &Rest), want: [Said; 6]) {
-    let got = [
-        topo::union(a, b, tol()),
-        topo::union(b, a, tol()),
-        topo::intersect(a, b, tol()),
-        topo::intersect(b, a, tol()),
-        topo::subtract(a, b, tol()),
-        topo::subtract(b, a, tol()),
-    ];
-    let names = ["a ∪ b", "b ∪ a", "a ∩ b", "b ∩ a", "a − b", "b − a"];
-    for ((name, got), want) in names.into_iter().zip(got).zip(want) {
-        let got = said(got);
+fn check(what: &str, (a, b): (&AtRestBody<f64>, &AtRestBody<f64>), want: [Said; 6]) {
+    for (((name, _), k), want) in OPS.into_iter().zip(0..).zip(want) {
+        let got = said(operate(k, a, b));
         let same = match (&got, &want) {
             (Builds(x), Builds(y)) => (x - y).abs() < 1e-9,
             _ => got == want,
@@ -166,10 +178,11 @@ fn a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray() {
 
 /// **A crossing that runs from an edge at one vertex to an edge at the other**
 /// refuses as the limit that it is, where the result keeps the touching face's
-/// own copy. A box stands with an edge through the point, its wall at `x = 1`
-/// on the face between the two edges. `b ∩ a` meets the same run as a cut in
-/// the face that it drops, and refuses there. Red where a pair of vertices
-/// left with one crossing is a broken invariant.
+/// own copy: each vertex is left with one crossing. A box stands with an edge
+/// through the point, its wall at `x = 1` on the face between the two edges.
+/// `b ∩ a` keeps the box's copy, which nothing crosses, and builds. Red where
+/// a vertex left with one crossing is a broken invariant, and where an edge of
+/// the box is taken to cut the face over directions that it does not hold.
 #[test]
 fn a_run_between_the_two_vertices_is_a_limit() {
     let a = touching(6.0, 3.0);
@@ -182,9 +195,61 @@ fn a_run_between_the_two_vertices_is_a_limit() {
             Builds(87.0 / 320.0),
             run(),
             run(),
-            Refuses(BooleanErrorKind::ClassificationInvariant),
+            Builds(1.0 / 40.0),
             run(),
             Builds(87.0 / 320.0 - 13.0 / 64.0),
         ],
     );
+}
+
+/// Each operation on a box that reaches `by` quarters past `x = 0.625`, its
+/// corner at the touching point (`y0 = 5`) or clear of it, with what it put on
+/// the record.
+fn recorded<T: Scalar>(y0: f64, by: T) -> Vec<(Option<BooleanErrorKind>, Recorded)> {
+    let a = touching::<T>(6.0, 3.0);
+    let k = T::from_f64;
+    let b = boxed((k(2.5) + by, k(4.0)), (y0, 6.0), (3.0, 4.0));
+    (0..OPS.len())
+        .map(|op| {
+            let bracket = Bracket::open();
+            let refused = operate(op, &a, &b).err().map(|why| why.kind());
+            (refused, bracket.finish())
+        })
+        .collect()
+}
+
+/// **A box of poses records what its members do**, at the touching point and
+/// clear of it: the box's far wall moves, which touches nothing. A record that
+/// a pair of vertices does not keep leaves its readings on the log, at a box
+/// and at each member alike. Red where a pair is held to the face's arcs by a
+/// reading that a box makes and a member does not.
+#[test]
+fn a_box_of_poses_records_what_its_members_do() {
+    let half = 1e-3;
+    for y0 in [5.0, 5.5] {
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (over, _) = with_session(budget, || {
+            let by = ParamSymbol::new(test_utils::symbol_id("far_wall"));
+            let range = Interval::from_bounds(-half, half);
+            recorded(y0, Sym::param_over(by, range, -half, half))
+        });
+        let mut closed = 0;
+        for at in [-half, 0.0, half] {
+            for ((k, over), member) in OPS.iter().zip(&over).zip(recorded(y0, at)) {
+                if !over.1.escalations.is_empty() {
+                    continue;
+                }
+                closed += 1;
+                assert_eq!(over.0, member.0, "{k:?} from {y0} at {at}");
+                assert_eq!(
+                    over.1.verdicts, member.1.verdicts,
+                    "{k:?} from {y0} at {at}"
+                );
+            }
+        }
+        assert_eq!(closed, 3 * OPS.len(), "from {y0}: every operation closes");
+    }
 }

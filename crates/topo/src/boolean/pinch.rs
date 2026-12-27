@@ -11,9 +11,19 @@
 //! the face nor crosses it.
 //!
 //! A pair of vertices is still read by itself. What it reads is held to the
-//! face's arcs ([`Pinches::crossing`], [`Pinches::overlap`]), and the ray of
+//! face's arcs ([`Pinches::crossing`], [`Pinches::overlap`],
+//! [`Pinches::runs_inside`]), and the ray of
 //! a crossing belongs to one vertex: the one whose edge it runs along, or
 //! the one that both of its arc's ends are at.
+//!
+//! *No crossing is recorded twice.* An edge is at one vertex, so a ray along
+//! one is one vertex's; an arc with both ends at one vertex is that vertex's;
+//! and a ray inside any other arc is minted at neither. None of this looks at
+//! which operand is first, or at the order of the keys. A *coincidence* over
+//! an arc between two vertices is read at both, and has to be: each pair
+//! gives the codes of its own vertex's edges. What the two write in common,
+//! the covered pair of faces and the kept edges that run into the dropped
+//! face, is a set.
 //!
 //! *Not yet*: a crossing inside an arc whose two ends are at two vertices
 //! belongs to neither, and refuses ([`super::BooleanError::RunBetweenVertices`]):
@@ -37,6 +47,27 @@ use crate::star::{Star, StarFace, StarFault};
 
 /// A bound as a star holds it: its direction and what stands behind it.
 type Ray<T> = (Vec3<T>, BoundSupport<T>);
+
+/// Where two sectors on one plane overlap ([`Pinches::overlap`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Overlap<T: Decide> {
+    /// Where the two sectors do: both faces pass the point once.
+    AsRead,
+    /// Nowhere that both faces are.
+    None,
+    /// Between these two rays, counterclockwise about `a`'s normal.
+    Over(Dir<T>, Dir<T>),
+}
+
+impl<T: Decide> Overlap<T> {
+    /// A direction inside the overlap, where it is not the two sectors' own.
+    pub(super) fn inside(self) -> Option<Vec3<T>> {
+        match self {
+            Self::Over(from, to) => Some((from.unit().get() + to.unit().get()).normalize()),
+            Self::AsRead | Self::None => None,
+        }
+    }
+}
 
 /// A vertex at the point, and its star as the walk read it.
 type Walked<T> = ((Operand, VertexKey), Result<Star<T>, StarFault>);
@@ -171,7 +202,6 @@ impl<T: Decide> Pinched<T> {
         let back = dir(self.passes[arc.back].ends[1])?;
         Ok(Cell {
             normal: self.normal,
-            reach: out.arm().max(back.arm()),
             arc: Some((out, back, arc.tie)),
         })
     }
@@ -250,7 +280,7 @@ fn overlap_read<T: Decide>(
     [pa, pb]: [Option<&Pinched<T>>; 2],
     aligned: bool,
     band: Band,
-) -> Result<bool, TouchUnread> {
+) -> Result<Option<[Dir<T>; 2]>, TouchUnread> {
     let sector = |s: &BoolSector<T>| {
         Ok::<_, TouchUnread>((
             dir((s.start, s.start_reach))?,
@@ -281,8 +311,8 @@ fn overlap_read<T: Decide>(
             asked.push(all);
         }
     }
-    // Where intervals share more than a ray, one of them starts inside
-    // every other, or where it starts.
+    // Where arcs share more than a ray, one of them starts inside every
+    // other, or where it starts.
     let p = pa
         .or(pb)
         .map_or_else(Point3::origin, |pinched| pinched.passes[0].at);
@@ -291,23 +321,15 @@ fn overlap_read<T: Decide>(
         .iter()
         .flat_map(|all| (0..all.len()).map(move |k| (all, k)));
     let read = climb(Answering::Any, starts, |(all, k)| {
-        for (j, &(out, back, tie)) in all.iter().enumerate() {
-            if j == k {
-                continue;
-            }
-            match arc::starts_in(p, m, (out, back, tie), all[k].0, band) {
-                Ok(true) => {}
-                Ok(false) => return Rung::Passes,
-                Err(why) => {
-                    return Rung::refused(why, |w| w.refusal(), core::convert::identity);
-                }
-            }
+        match arc::common_from(p, m, all, k, band) {
+            Ok(Some(end)) => Rung::Answers(Ok([all[k].0, end])),
+            Ok(None) => Rung::Passes,
+            Err(why) => Rung::refused(why, |w| w.refusal(), Err),
         }
-        Rung::Answers(TouchUnread::InBand)
     });
     match read {
-        Climb::Answered { .. } => Ok(true),
-        Climb::Passed => Ok(false),
+        Climb::Answered { answer, .. } => answer.map(Some),
+        Climb::Passed => Ok(None),
         Climb::Undecided(why) => Err(why),
     }
 }
@@ -378,42 +400,78 @@ impl<T: Decide> Pinches<T> {
         Ok(Holds::Elsewhere)
     }
 
-    /// **Whether two sectors on one plane, one of each operand, overlap where
+    /// **Whether the ray `dir`, in the plane of `operand`'s `face`, runs inside
+    /// the face** at `vertex`: strictly inside one of its arcs that has an end
+    /// there. `true` of a face that passes the point once, whose corner the
+    /// caller has read.
+    pub(super) fn runs_inside(
+        &self,
+        (operand, vertex, face): (Operand, VertexKey, FaceKey),
+        ray: Ray<T>,
+        band: Band,
+    ) -> Result<bool, ArcInBand> {
+        let Some(pinched) = self.get(operand, vertex, face) else {
+            return Ok(true);
+        };
+        for arc in pinched.at(vertex) {
+            let read = || {
+                let ends = pinched.cell(arc)?.arc;
+                let (p, m) = (pinched.passes[arc.out].at, pinched.normal.get());
+                ends.map(|ends| arc::place_in(p, m, ends, dir(ray)?, band))
+                    .transpose()
+            };
+            let on = read().map_err(|_| ArcInBand {
+                operand,
+                face,
+                vertices: pinched.vertices(arc),
+                predicate: None,
+            })?;
+            if on == Some(On::Inside) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// **Where two sectors on one plane, one of each operand, overlap that
     /// both faces are**: over an arc of each that has an end at its vertex.
     /// `aligned` is whether the two faces' outward normals agree. The caller
-    /// has read the two sectors overlapping.
+    /// has read the two sectors overlapping, and that is the answer where
+    /// both faces pass the point once.
     pub(super) fn overlap(
         &self,
         vertices: [VertexKey; 2],
         [a, b]: [&BoolSector<T>; 2],
         aligned: bool,
         band: Band,
-    ) -> Result<bool, ArcInBand> {
+    ) -> Result<Overlap<T>, ArcInBand> {
         let [pa, pb] = [
             self.get(Operand::A, vertices[0], a.face),
             self.get(Operand::B, vertices[1], b.face),
         ];
         if pa.is_none() && pb.is_none() {
-            return Ok(true);
+            return Ok(Overlap::AsRead);
         }
-        overlap_read(vertices, [a, b], [pa, pb], aligned, band).map_err(|_| {
-            let (operand, face, vertex, pinched) = match (pa, pb) {
-                (Some(p), _) => (Operand::A, a.face, vertices[0], p),
-                (None, Some(p)) => (Operand::B, b.face, vertices[1], p),
-                (None, None) => unreachable!("two faces that pass the point once are not read"),
-            };
-            let ends = pinched
-                .at(vertex)
-                .map(|arc| pinched.vertices(arc))
-                .find(|[v, w]| v != w)
-                .unwrap_or([vertex; 2]);
-            ArcInBand {
-                operand,
-                face,
-                vertices: ends,
-                predicate: None,
-            }
-        })
+        overlap_read(vertices, [a, b], [pa, pb], aligned, band)
+            .map(|part| part.map_or(Overlap::None, |[from, to]| Overlap::Over(from, to)))
+            .map_err(|_| {
+                let (operand, face, vertex, pinched) = match (pa, pb) {
+                    (Some(p), _) => (Operand::A, a.face, vertices[0], p),
+                    (None, Some(p)) => (Operand::B, b.face, vertices[1], p),
+                    (None, None) => unreachable!("two faces that pass the point once are not read"),
+                };
+                let ends = pinched
+                    .at(vertex)
+                    .map(|arc| pinched.vertices(arc))
+                    .find(|[v, w]| v != w)
+                    .unwrap_or([vertex; 2]);
+                ArcInBand {
+                    operand,
+                    face,
+                    vertices: ends,
+                    predicate: None,
+                }
+            })
     }
 }
 

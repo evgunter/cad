@@ -4559,18 +4559,16 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     };
                     // Over directions that both faces hold, and not over
                     // what a corner spans past its face.
-                    let held = match by {
-                        super::fan::Coincident::Glued(verdict) if overlap => pinches
-                            .overlap(
-                                vertices,
-                                [sa, sb],
-                                verdict.on(sa.face, sb.face).aligned(),
-                                band,
-                            )
-                            .map_err(|why| in_band(why, sa, sb))?,
-                        _ => overlap,
+                    let part = match by {
+                        super::fan::Coincident::Glued(verdict) if overlap => {
+                            let aligned = verdict.on(sa.face, sb.face).aligned();
+                            pinches
+                                .overlap(vertices, [sa, sb], aligned, band)
+                                .map_err(|why| in_band(why, sa, sb))?
+                        }
+                        _ => super::pinch::Overlap::AsRead,
                     };
-                    if held {
+                    if overlap && !matches!(part, super::pinch::Overlap::None) {
                         records.push(PairRecord::coincident(i, j, by));
                     }
                     continue;
@@ -5132,6 +5130,7 @@ mod tests {
             &contacts,
             glued,
             |_, _| None,
+            &super::super::pinch::Pinches::default(),
             band,
         )
     }
@@ -5169,6 +5168,7 @@ mod tests {
                 &contacts,
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 band(),
             )
         };
@@ -9287,6 +9287,7 @@ mod edge_on_carrier_rows {
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 b,
             )
         };

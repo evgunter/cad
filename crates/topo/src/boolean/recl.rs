@@ -150,8 +150,14 @@ fn cancel_uniform(r: &mut PairRecord) {
 /// as first read, parallel to `records`, which the germ loci are derived
 /// from ([`super::sectors::germ_locus`]); a declared-`Tangent` record's
 /// is overwritten with its second-order reading.
+///
+/// `pinches` holds the fates to what a face that passes the point at two of
+/// its operand's `vertices` holds there ([`super::pinch`]): a kept edge cuts
+/// the dropped face only where it runs inside it, and a corner is named by a
+/// direction that both faces hold.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
+    (pinches, vertices): (&super::pinch::Pinches<T>, [crate::VertexKey; 2]),
     records: &mut [PairRecord],
     first_read: &mut [PairRecord],
     a_sectors: &[BoolSector<T>],
@@ -165,6 +171,10 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
     fates: &mut super::fate::Fates<T>,
 ) -> Result<(), BooleanError> {
     let (n_a, n_b) = (a_sectors.len(), b_sectors.len());
+    let in_band = |why: super::pinch::ArcInBand, sa: &BoolSector<T>, sb: &BoolSector<T>| {
+        let k = why.operand.other().index();
+        why.refusal(vertices[k], [sa.he, sb.he][k])
+    };
     for i in 0..records.len() {
         let r = records[i];
         // Only the meeting's coincidence is lumped: a record of a pair it
@@ -381,7 +391,13 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .zip(curves)
             {
-                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)? {
+                let dropped = keeper.other();
+                let site = (dropped, vertices[dropped.index()], other.face);
+                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)?
+                    && pinches
+                        .runs_inside(site, (dir, reach), band)
+                        .map_err(|why| in_band(why, sa, sb))?
+                {
                     runs = true;
                     fates.edges.push(super::fate::FateEdge {
                         holder: keeper,
@@ -398,7 +414,16 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 // dropped sector names the piece of the kept face over it,
                 // wherever the join divides that face after; the kept
                 // sector's own may lie in another piece.
-                let inside = super::fate::inside(other, Some(own), band)?;
+                // Where one of the two faces passes the point more than once, it
+                // is a direction that both hold.
+                let inside = match pinches
+                    .overlap(vertices, [sa, sb], rel.aligned(), band)
+                    .map_err(|why| in_band(why, sa, sb))?
+                    .inside()
+                {
+                    Some(inside) => inside,
+                    None => super::fate::inside(other, Some(own), band)?,
+                };
                 fates.corners.push(super::fate::FateCorner {
                     holder: keeper,
                     dropped: super::fate::SectorAt {
@@ -5728,6 +5753,10 @@ mod tests {
         );
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let _ = recl_sectors(
+            (
+                &super::super::pinch::Pinches::default(),
+                [crate::VertexKey::default(); 2],
+            ),
             &mut records,
             &mut first,
             &a_sectors,
