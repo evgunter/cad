@@ -8,9 +8,10 @@ HollowTube 6:bd3e05f7869f2b5c
 Loft 3:a6a07b018d714d98
 Loft 4:8c263ebc5087c240
 Sweep 2:5401ea672b413e9b
-Sweep 7:21442dd79ba5d3f1
-Sweep 7:b8507400f97892e9
-Sweep 5:b8bc9d4adc4490f0
+Sweep 7:4912c7681cb71492
+Sweep 7:e73854a422532e1a
+Sweep 7:c19b93c4596080a3
+Sweep 5:e3b6fa92799d7db2
 Fillet 3:0e2ded6ce073357a
 Chamfer 3:5acb8221e82f6652
 Shell 3:f5f9ee44d7ae3357
