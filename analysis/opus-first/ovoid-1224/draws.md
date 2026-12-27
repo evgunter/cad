@@ -229,3 +229,5 @@ PR 11796: R2 (q9) delivered 09:32Z, APPROVE-WITH-FIXES 0/5/9, d2fa6c4fb0. Coding
 PR 11789: fix pass frozen at 753b6c5804; R2 (h7) reads the fixes from 11:54Z.
 
 PR 11796 stays in its fix pass.
+
+PR 11789: R2 second reading delivered 13:06Z, 0/2/5, dcf1c9d2b8.
