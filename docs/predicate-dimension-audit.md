@@ -4069,3 +4069,39 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F99")`**; the dropped run's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
+
+- **F100** (added by BOXFINISH's reading of a wall image's feet)
+  `geom-brep/src/carrier_image.rs` `Proposed::settle`: what the search for a
+  curve's image on a spline wall read, where the image's certificate holds. It
+  is two things:
+  - **the feet that the image is placed at** (`WallFoot::Image`). How many are
+    read is the search's route, and a box takes another than its members.
+    Logged, a leaf would part from its nominal with every answer the same.
+  - **whether the wall closes** (`ChartClosure::UClosed`, `VClosed`), where the
+    path came to a side. An image may then lie past that side, so it has to
+    stand. It does: the certificate asks it of both channels, first, at
+    every member and whatever image it is handed
+    (`chart_cover::laps::NetClosure`), of the same net at the same band, so
+    what leaves here is a copy.
+
+  **A foot also picks the image's line on a seam.** A point on the seam of a
+  closed wall has a foot at each end of the channel, a rounding decides which
+  is kept, and both images certify. So the certificate says which end its image
+  stands at, for each closed channel (`PlacementRead::ImageAtU`, `ImageAtV`,
+  answered and not decided: the image is `f64` structure). A box and a member
+  whose images are a lap apart then record apart.
+
+  **Kind: search.** The certificate reads the image against the curve and the
+  wall over the whole span, and says what it says however the image was placed.
+  The image's lap, its joints and its reach in the chart are read off the
+  image, each under a decision of its own. A foot left in band beside a
+  certificate that holds goes too. Where the certificate or the search refuses,
+  or a caller asks for no certificate, all of it stands.
+
+  The symbolic session's own lists (the shape report, and the re-valuation
+  recorder under `sym-revalue-testing`) keep the search's decisions, since the
+  certificate's follow them there.
+
+  **Carried as `k_stats::Sealed::dropped_under("F100")`**; the search's K
+  samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move.
