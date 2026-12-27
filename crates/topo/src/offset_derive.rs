@@ -2168,6 +2168,12 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
         },
         |read| !turned(read),
     );
+    #[cfg(test)]
+    SEEN.with(|c| c.set((c.get().0, if sense.is_err() { 1 } else { 2 })));
+    if std::env::var_os("ZZ").is_some() {
+        let b = |x: T| x.middle();
+        eprintln!("ZZK {} root {:?} seed {:?} was {:?} sine {:?} arm {:?} sense {}", if T::WITNESS == geom_core::Witness::Exact { "box" } else { "point" }, b(found), b(seed), b(was), b(sine), b(arm_at(p).length()), match &sense { Ok(s) => format!("{s:?}"), Err(e) => format!("UNDECIDED {e:?}") });
+    }
     if !turned(&sense) {
         return Ok(Ok(found));
     }
@@ -2250,8 +2256,16 @@ fn touches_about<T: geom_brep::ScalarLanes>(
         || geom_brep::curve_face::pose(&about, surface, band),
         |read| !touch(read),
     );
+    #[cfg(test)]
+    SEEN.with(|c| c.set((if read.is_err() { 1 } else { 2 }, c.get().1)));
+    if std::env::var_os("ZZ").is_some() {
+        eprintln!("ZZT {} touch {}", if T::WITNESS == geom_core::Witness::Exact { "box" } else { "point" }, if read.is_err() { "UNDECIDED" } else if touch(&read) { "yes" } else { "no" });
+    }
     touch(&read)
 }
+
+#[cfg(test)]
+thread_local! { static SEEN: core::cell::Cell<(u8, u8)> = const { core::cell::Cell::new((0, 0)) }; }
 
 /// **Where a carrier crosses a line**, nearest `seed`: the root along the
 /// carrier of the plane that holds the line and stands square to the two
@@ -4876,5 +4890,120 @@ mod nearer_rows {
         }
         tally.holds("the nearer branch", 5);
         assert!(tally.open > 0, "{tally:?}");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::unwrap_used, clippy::panic)]
+mod zz_probe {
+    use super::*;
+    use geom_core::test_support::members::{Draw, band};
+    use geom_core::{Interval, Tol, k_stats::Bracket};
+    use std::collections::BTreeMap;
+
+    #[derive(Clone, Copy, Debug)]
+    struct Pose { r: f64, grow: f64, theta: f64, tilt: f64, along: f64, up: f64, long: f64, moves: u8 }
+
+    /// 1 out of the wall, -1 into it, 0 a graze, 9 no root, 8 another verdict, None an error.
+    fn read<T: geom_brep::ScalarLanes + geom_core::Bounds>(p: T, q: Pose) -> (Option<i8>, (u8, u8), Vec<String>, (f64, f64)) {
+        let f = T::from_f64;
+        let at = |x: f64, n: u8| if q.moves == n { f(x) + p } else { f(x) };
+        let wall = |r: T| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let (c, s) = (q.tilt.cos(), q.tilt.sin());
+        let theta = at(q.theta, 0);
+        let r = f(q.r);
+        let old = Point3::new(r * theta.sin(), f(0.0), r * theta.cos());
+        let e = Vec3::new(f(c), f(s), f(0.0));
+        let (along, up) = (at(q.along, 1), at(q.up, 2));
+        let origin = old + Vec3::new(f(-s) * along, f(c) * along, up);
+        let line = Curve3::Line(geom::Line { origin, dir: geom_core::UnitVec3::along(e) });
+        let was = sine_between(&wall(r), old, e);
+        let span = if q.long > 0.0 { (f(0.0), f(q.long)) } else { (f(q.long), f(0.0)) };
+        SEEN.with(|c| c.set((0, 0)));
+        let bracket = Bracket::open();
+        let moved = wall(at(q.r + q.grow, 3));
+        let got = kept_root(&moved, &line, (f(0.0), was), span, band(Tol::witness()));
+        let open: Vec<String> = bracket.finish().escalations.iter().map(|e| { let e = format!("{e:?}"); e.split("predicate: Some(\"").nth(1).map_or_else(|| e.chars().take(80).collect(), |r| r.split('"').next().unwrap().to_string()) }).collect();
+        let mut root = f(0.0);
+        let kind = match got {
+            Ok(Ok(t)) => {
+                root = t;
+                let (p, d) = line.ders1(t);
+                sine_between(&moved, p, d).middle().map(|m| if m > 0.0 { 1 } else { -1 })
+            }
+            Ok(Err(CornerVerdict::Graze { .. })) => Some(0),
+            Ok(Err(CornerVerdict::NoRoot)) => Some(9),
+            Ok(Err(_)) => Some(8),
+            Err(_) => None,
+        };
+        let root = geom_core::Bounds::ends(root).map_or((f64::NAN, f64::NAN), |e| (e.lo(), e.hi()));
+        (kind, SEEN.with(|c| c.get()), open, root)
+    }
+
+    #[test]
+    fn zz_draws() {
+        use geom_core::{ParamSymbol, Sym};
+        let mut draw = Draw(7);
+        let mut tally: BTreeMap<String, (usize, String)> = BTreeMap::new();
+        let mut far = [(0.0f64, String::new()), (0.0, String::new())];
+        for n in 0..240_000usize {
+            let r = draw.pick(&[1.0, 0.01]);
+            let theta = draw.pick(&[0.0, 1e-9, 6e-5, 1.5e-4, 3e-4, 1e-3, 1e-2, 0.1, 0.3, 0.8]) * draw.pick(&[-1.0, 1.0]);
+            let grow = draw.pick(&[0.0, 1e-7, 1e-5, 1e-3, 0.1, -1e-5, -1e-3]) * r;
+            let depth = draw.pick(&[-5e-9, 5e-10, 2e-9, 5e-9, 1.2e-8, 2e-8, 1e-7, 1e-5, 1e-3, 0.1]);
+            let up = if draw.pick(&[true, false]) { r + grow - depth - r * f64::cos(theta) } else { draw.pick(&[0.0, -grow, grow]) };
+            let q = Pose {
+                r, grow, theta, up,
+                tilt: draw.pick(&[0.0, 0.4, 0.8]),
+                along: draw.pick(&[0.0, 1e-4, 1e-3, 1e-2, 0.1]) * r * draw.pick(&[-1.0, 1.0]),
+                long: draw.pick(&[1e-3, 0.03, 0.3, 3.0]) * draw.pick(&[-1.0, 1.0]),
+                moves: draw.pick(&[0, 1, 2, 3]),
+            };
+            let old_depth = |p: f64| { let t = q.theta + if q.moves == 0 { p } else { 0.0 }; (t.signum(), r * (1.0 - t.cos()) > 1.1e-8) };
+            let mut put = |key: String, one: String| { let e = tally.entry(key).or_default(); e.0 += 1; if e.1.is_empty() { e.1 = one; } };
+            let (one, seen, open, root) = read(0.0f64, q);
+            if old_depth(0.0).1 && matches!(one, Some(1 | -1)) {
+                let wrong = f64::from(one.unwrap()) * q.theta < 0.0;
+                put(format!("POINT {} | touch,sense {seen:?} | open {open:?}", if wrong { "OTHER CROSSING" } else { "own crossing" }), format!("{q:?} root {}", root.0));
+                if wrong {
+                    let (a, h) = (q.r + q.grow, q.r * q.theta.cos() + q.up);
+                    let apart = 2.0 * (a * a - h * h).max(0.0).sqrt() / q.tilt.cos();
+                    let k = usize::from(seen.1 == 2);
+                    if apart > far[k].0 { far[k] = (apart, format!("{q:?}")); }
+                }
+            }
+            let half = draw.pick(&[1e-11, 1e-10, 1e-9, 1e-8, 1e-6, 1e-4]);
+            let over = Interval::from_bounds(-half, half);
+            let mut check = |name: &str, (boxed, seen, open, root): (Option<i8>, (u8, u8), Vec<String>, (f64, f64))| {
+                let kind = |k: Option<i8>| match k { None => "refuses", Some(1 | -1) => "root", Some(0) => "graze", Some(9) => "none", _ => "else" };
+                if boxed.is_none() || !open.is_empty() {
+                    put(format!("{name} {half:e} open | {} | first {:?}", kind(boxed), open.first()), format!("{q:?}"));
+                    return;
+                }
+                let (mut other, mut refuse, mut out) = (None, None, None);
+                for p in (-4..=4).map(|k| half * f64::from(k) / 4.0) {
+                    let (one, _, _, t) = read(p, q);
+                    if one == boxed { if kind(one) == "root" && !(root.0 <= t.0 + 1e-12 && t.0 - 1e-12 <= root.1) { out = Some(p) } }
+                    else if kind(one) == "root" && kind(boxed) == "root" { other = Some(p) } else { refuse = Some((p, kind(one))) }
+                }
+                let (a, b, m) = (old_depth(-half), old_depth(half), old_depth(0.0));
+                let was = if a.0 != b.0 { "old sense turns" } else if a.1 && b.1 && m.1 { "old corner clear" } else { "old corner at a touch" };
+                let what = if other.is_some() { "BOX OTHER CROSSING" } else if refuse.is_some() { "BOX member refuses" } else if out.is_some() { "BOX root outside" } else { "BOX ok" };
+                put(format!("{what} | {name} | {} | {was} | touch,sense {seen:?}", kind(boxed)), format!("{q:?} ±{half:e} at {other:?} {refuse:?} {out:?}"));
+            };
+            check("interval", read(over, q));
+            if n % 6 == 0 {
+                let budget = geom_core::SymBudget { max_terms: 4096, max_degree: 128 };
+                let got = geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), || {
+                    read(Sym::param_over(ParamSymbol::new(1), over, -half, half), q)
+                });
+                check("sym", got.0);
+            }
+        }
+        for (k, (n, one)) in &tally { println!("ZZ {n:7} {k}\n        {one}"); }
+        println!("ZZ      0 farthest apart, sense undecided {:?}\nZZ      0 sense decided {:?}", far[0], far[1]);
     }
 }
