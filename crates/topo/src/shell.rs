@@ -5249,10 +5249,6 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// findings: the assembled body holds these faces and would not finish.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: asks the clearance verdict door of
 // the moved clone; the bound is the door's own and reads no bracket
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, spliced: the run goes whole to the step round it, which keeps it where a reading is open"
-)]
 fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
@@ -5264,10 +5260,21 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         CavityGate::Asks => {}
         CavityGate::WaitsOnTheEngineRows => return Ok(()),
     }
+    passing_leaves_nothing(|| cavity_read(cavity, scope, solids, tol, band))
+}
+
+/// `ask`'s answer, whose record goes where it passes with nothing undecided,
+/// and stays whole where it refuses, or passes over a reading left open
+/// ([`cavity_embedded`] says why).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, spliced: the run goes whole to the step round it, which keeps it where a reading is open"
+)]
+fn passing_leaves_nothing<E>(ask: impl FnOnce() -> Result<(), E>) -> Result<(), E> {
     let (read, _) = geom_core::k_stats::step(
         "a cavity that passes builds nothing and chooses nothing",
         || {
-            let asked = geom_core::k_stats::sealed(|| cavity_read(cavity, scope, solids, tol, band));
+            let asked = geom_core::k_stats::sealed(ask);
             let open = !asked.recorded().escalations.is_empty();
             (asked.splice(), open)
         },
@@ -5312,6 +5319,45 @@ fn cavity_read<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod passing_rows {
+    use super::{ShellRead, passing_leaves_nothing};
+    use geom_core::k_stats::{Bracket, decide};
+    use geom_core::{Band, Interval, Margin, Tol};
+
+    /// What a question that answers `passes`, after a reading decided and one
+    /// that is undecided where `open`, leaves on the record: how many
+    /// verdicts and how many escalations.
+    fn left(passes: bool, open: bool) -> (usize, usize) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |lo, hi| {
+            let margin = Margin::of(Interval::from_bounds(lo, hi));
+            decide(ShellRead::Thickness, margin, band).is_ok()
+        };
+        let bracket = Bracket::open();
+        let answer = passing_leaves_nothing(|| {
+            assert!(read(1.0, 1.0));
+            assert_eq!(open, !read(if open { -1.0 } else { 1.0 }, 1.0));
+            if passes { Ok(()) } else { Err(()) }
+        });
+        assert_eq!(answer.is_ok(), passes);
+        let recorded = bracket.finish();
+        (recorded.verdicts.len(), recorded.escalations.len())
+    }
+
+    /// A pass with nothing undecided leaves nothing. A refusal leaves what it
+    /// read, and so does a pass over a reading left open, which is what a
+    /// smaller box may settle: red where a pass drops its escalation, and
+    /// the leaf then certifies over a reading that nothing decided.
+    #[test]
+    fn a_pass_leaves_nothing_unless_a_reading_is_open() {
+        assert_eq!(left(true, false), (0, 0));
+        assert_eq!(left(true, true), (1, 1));
+        assert_eq!(left(false, false), (2, 0));
+        assert_eq!(left(false, true), (1, 1));
+    }
 }
 
 /// **Whether the shell asks its cavity the verdict door at a scalar.**
