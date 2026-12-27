@@ -7754,3 +7754,28 @@ answers at `f64` at the least tolerance, against main.
   (`green/main-red-a-shared-runs-members-disagree-with-the-box`). Its lane
   looks next at whether that box's answer is false at a member.
 - **The ring stack** has main `7c4146d9eb2` merged on its three side branches.
+
+## 2026-12-27 01:50Z
+
+- **Merged:** PR 11301 (3e1411ad6f3, a tangent arc's quarter turn), PR 11677
+  (e89bcab3980, a margin says by its door whether its refusal is final),
+  PR 11780 (two of main's rows into the slow set, both over the time bar) and
+  PR 11777 (main's two broken doc links).
+- **PR 11677 was merged with a red step that had not been read**, since the
+  merge stood in the same command as the look at the jobs. It was the time bar
+  of a row that PR 11780 had moved meanwhile. The merge cancelled the rest of
+  that job, so editor-core's fast set runs on main at 1e-6 and at the least ε.
+  A merge is a command of its own, after the jobs have been read.
+- **PR 11779** (one holder for open records) waits for one more merge of main.
+  Its hosted run found that the ledger census took `OpenRuns::passed` for a
+  door that cites a row. The other red row there,
+  `two_arc_held_ellipses_through_one_point_meet`, is red on plain main.
+- **`green/main-red-a-shared-runs-members-disagree-with-the-box` had the box
+  and its members swapped.** Every member runs and the box says "no run", in
+  926 of 400,000 drawn pairs. The branch
+  `boxfinish/a-bound-is-read-at-its-number` has `pose` ask `run_left_open`
+  itself; whether it cures this row is being run.
+- **Lofts, first table:** 3 of the 28 certify. The 25 others stop on weights or
+  breakpoints wider than a point (8), on a march that is not made (7), on a
+  crossing held at one parameter while each member's slides (5), on edges
+  parallel at the nominal alone (3), and at f64 (2).
