@@ -51,7 +51,7 @@ pub(super) fn face<T: Decide>(
     (p, m): (Point3<T>, Vec3<T>),
     corners: &[[Vec3<T>; 2]],
     vertices: &[VertexKey],
-    read: Result<Option<Vec<[usize; 2]>>, String>,
+    read: Result<Option<Vec<([usize; 2], Option<bool>)>>, String>,
     missing: usize,
 ) {
     use core::f64::consts::TAU;
@@ -92,8 +92,12 @@ pub(super) fn face<T: Decide>(
         let d = v(d);
         dot(d, w).atan2(dot(d, u))
     };
+    let horns = match &read {
+        Ok(Some(arcs)) => arcs.iter().filter(|a| a.1 == Some(true)).count(),
+        _ => 0,
+    };
     let held: Vec<[f64; 2]> = match &read {
-        Ok(Some(arcs)) => arcs.iter().map(|&[out, back]| [angle(corners[out][0]), angle(corners[back][1])]).collect(),
+        Ok(Some(arcs)) => arcs.iter().filter(|a| a.1 != Some(true)).map(|&([out, back], _)| [angle(corners[out][0]), angle(corners[back][1])]).collect(),
         _ => corners.iter().map(|c| [angle(c[0]), angle(c[1])]).collect(),
     };
     let what = match &read {
@@ -102,7 +106,7 @@ pub(super) fn face<T: Decide>(
         Err(why) => format!("UNREAD {why}"),
     };
     let distinct: std::collections::BTreeSet<_> = vertices.iter().collect();
-    let head = format!("{what} passes={} vertices={} missing={missing}", corners.len(), distinct.len());
+    let head = format!("{what} horns={horns} passes={} vertices={} missing={missing}", corners.len(), distinct.len());
     if !flat {
         say(format!("{head} oracle=curved-face"));
         return;

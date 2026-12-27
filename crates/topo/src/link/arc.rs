@@ -529,8 +529,23 @@ pub(crate) fn place_in<T: Decide>(
 /// One arc by its rays, as [`Cell::arc`] holds it.
 pub(crate) type Ends<T> = (Dir<T>, Dir<T>, Option<Tie>);
 
-/// **Where some arcs of one plane about `m` all lie over each other**: the
-/// two rays of a part that every one of them holds, counterclockwise. `None`
+/// **The direction midway round an arc**, whatever its width; `None` of a
+/// horn, which holds none. With `w` the arc's width and `m × d₀` a quarter
+/// turn on from its leaving ray `d₀`, it is `sin w · d₀ + (1 − cos w) · m × d₀`
+/// to a positive factor, which no width between nothing and a whole turn
+/// brings to zero.
+pub(crate) fn middle<T: Decide>(m: Vec3<T>, (out, back, tie): Ends<T>) -> Option<Vec3<T>> {
+    let (from, to) = (out.unit().get(), back.unit().get());
+    let on = m.cross(from);
+    match tie {
+        Some(Tie::AtStart) => None,
+        Some(Tie::FullTurn) => Some(-from),
+        None => Some((from * on.dot(to) + on * (T::one() - from.dot(to))).normalize()),
+    }
+}
+
+/// **Where some arcs of one plane about `m` all lie over each other**: a part
+/// that every one of them holds, as an arc of its own. `None`
 /// where they share no more than rays. Where arcs share more, one of them
 /// starts inside every other or where it starts, so each start is asked in
 /// turn, over each list of `lists`, and any answers.
@@ -543,7 +558,7 @@ pub(crate) fn common<T: Decide>(
     m: Vec3<T>,
     lists: &[Vec<Ends<T>>],
     band: Band,
-) -> Result<Option<[Dir<T>; 2]>, TouchUnread> {
+) -> Result<Option<Ends<T>>, TouchUnread> {
     let starts = lists
         .iter()
         .flat_map(|arcs| (0..arcs.len()).map(move |k| (arcs, k)));
@@ -570,7 +585,7 @@ fn common_from<T: Decide>(
     arcs: &[Ends<T>],
     start: usize,
     band: Band,
-) -> Result<Option<[Dir<T>; 2]>, TouchUnread> {
+) -> Result<Option<Ends<T>>, TouchUnread> {
     let from = arcs[start].0;
     let others = arcs.iter().enumerate().filter(|&(j, _)| j != start);
     // One that does not hold it answers, whatever an earlier one left open.
@@ -591,9 +606,8 @@ fn common_from<T: Decide>(
     let backs = arcs.iter().map(|arc| Coming::Along(arc.1));
     let full = |_| Ok::<_, TouchUnread>(Tie::FullTurn);
     let rd = Reading::plain(band).into();
-    let to = match first_back(p, m, from, backs, full, rd)? {
-        Back::At(k, _) => arcs[k].1,
-        Back::FullTurn => from,
-    };
-    Ok(Some([from, to]))
+    Ok(Some(match first_back(p, m, from, backs, full, rd)? {
+        Back::At(k, _) => (from, arcs[k].1, None),
+        Back::FullTurn => (from, from, Some(Tie::FullTurn)),
+    }))
 }

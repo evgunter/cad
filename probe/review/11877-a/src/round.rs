@@ -75,7 +75,7 @@ pub fn case(fam: &str, seed: u64) -> Option<(B, B, Vec<B>, String)> {
         // arc, and one or two whose corners stand on that edge. The slab's top
         // passes the point once for each. In `horn` a corner's edge leaves
         // along the first piece's, bent otherwise.
-        "through" | "horn" | "thrice" => {
+        "through" | "horn" | "thrice" | "horns" | "along" => {
             let half = 0.9f64;
             let bend = [0., 0.3, -0.3][r.below(3) as usize];
             let theta = 2. * f64::asin(half * bend);
@@ -86,6 +86,8 @@ pub fn case(fam: &str, seed: u64) -> Option<(B, B, Vec<B>, String)> {
             let turn = |r: &mut Rng| [0., 30., 60., -30., -60.][r.below(5) as usize];
             let spans: Vec<(f64, f64)> = match fam {
                 "horn" => vec![[(180., 270.), (270., 360.), (225., 360.), (180., 315.)][r.below(4) as usize]],
+                "horns" => vec![(180., [225., 247.5][r.below(2) as usize]), ([292.5, 315.][r.below(2) as usize], 360.)],
+                "along" => vec![[(180., 270.), (270., 360.), (225., 360.), (180., 315.), (225., 315.)][r.below(5) as usize]],
                 "through" => vec![[(225., 270.), (270., 315.), (225., 315.)][r.below(3) as usize]],
                 _ => vec![(202.5, 247.5), (292.5, 337.5)],
             };
@@ -102,8 +104,15 @@ pub fn case(fam: &str, seed: u64) -> Option<(B, B, Vec<B>, String)> {
             let slab = put(vec![(at(-0.6, -0.15), 0.), (at(0.6, -0.15), 0.), (at(0.6, 0.6), 0.), (at(-0.6, 0.6), 0.)], (0., 1.));
             parts.push(slab.clone());
             let a = bod(topo::union(&up, &slab, tol()))??;
-            let (bl, bw) = (45. * r.int(0, 7), 45. * r.int(1, 5));
-            let bt = (turn(&mut r), turn(&mut r));
+            let (mut bl, mut bw) = (45. * r.int(0, 7), 45. * r.int(1, 5));
+            let fine = |r: &mut Rng| [0., 10., 20., -10., -20., 45., -45.][r.below(7) as usize];
+            let bt = if fam == "along" { (fine(&mut r), fine(&mut r)) } else { (turn(&mut r), turn(&mut r)) };
+            // One edge of `b` leaves along the first piece's own.
+            if fam == "along" {
+                let on = 180. * r.int(0, 1);
+                bw = 45. * r.int(1, 4);
+                bl = if r.below(2) == 0 { on } else { (on - bw).rem_euclid(360.) };
+            }
             let b = sector((bl, bl + bw), bt, 0.45);
             let z = [(0.4, 1.6), (1., 1.6), (0.4, 1.)][r.below(3) as usize];
             Some((a, put(b, z), parts, format!("{what} b ({bl},{},{bt:?}) {z:?}", bl + bw)))

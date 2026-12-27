@@ -18,7 +18,9 @@
 //! K), `pcurve_conic.rs` (twice — a fixed 1e-9 .. 1e-8) and
 //! `pcurve_spiric.rs` (`wide_band`, `100·ε` through `Band::linear_at`)
 //! and `a_cylinder_face_reads_no_datum_at_a_lever.rs` (the default
-//! `1e-9` through `Band::linear_at`, so a strip 200 km out still parses).
+//! `1e-9` through `Band::linear_at`, so a strip 200 km out still parses)
+//! and one row of `no_tangent_curve_is_an_answer_only_where_a_pose_is_decided.rs`
+//! (the same, for a pair 11 nm off a tangency).
 //! Each says at its own site why
 //! it is pinned to the row's scale rather than to ε, and a shared home
 //! must not make them follow ε by accident. `pcurve_p1b_r2_probes.rs`

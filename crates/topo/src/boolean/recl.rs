@@ -171,10 +171,6 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
     fates: &mut super::fate::Fates<T>,
 ) -> Result<(), BooleanError> {
     let (n_a, n_b) = (a_sectors.len(), b_sectors.len());
-    let in_band = |why: super::pinch::ArcInBand, sa: &BoolSector<T>, sb: &BoolSector<T>| {
-        let k = why.operand.other().index();
-        why.refusal(vertices[k], [sa.he, sb.he][k])
-    };
     for i in 0..records.len() {
         let r = records[i];
         // Only the meeting's coincidence is lumped: a record of a pair it
@@ -392,11 +388,9 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 .zip(curves)
             {
                 let dropped = keeper.other();
-                let site = (dropped, vertices[dropped.index()], other.face);
+                let site = (dropped, vertices[dropped.index()]);
                 if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)?
-                    && pinches
-                        .runs_inside(site, (dir, reach), band)
-                        .map_err(|why| in_band(why, sa, sb))?
+                    && pinches.runs_inside(site, other, (dir, reach), band)?
                 {
                     runs = true;
                     fates.edges.push(super::fate::FateEdge {
@@ -414,15 +408,12 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 // dropped sector names the piece of the kept face over it,
                 // wherever the join divides that face after; the kept
                 // sector's own may lie in another piece.
-                // Where one of the two faces passes the point more than once, it
-                // is a direction that both hold.
-                let inside = match pinches
-                    .overlap(vertices, [sa, sb], rel.aligned(), band)
-                    .map_err(|why| in_band(why, sa, sb))?
-                    .inside()
-                {
-                    Some(inside) => inside,
-                    None => super::fate::inside(other, Some(own), band)?,
+                // Where a corner spans more than its face, it is a direction
+                // that both faces hold.
+                let part = pinches.overlap(vertices, [sa, sb], rel.aligned(), band)?;
+                let inside = match part {
+                    super::pinch::Overlap::At(inside) => inside,
+                    _ => super::fate::inside(other, Some(own), band)?,
                 };
                 fates.corners.push(super::fate::FateCorner {
                     holder: keeper,
@@ -2222,7 +2213,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
-        between: None,
+        unplaced: None,
     };
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
@@ -2454,7 +2445,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
-        between: None,
+        unplaced: None,
     })))
 }
 
@@ -4045,7 +4036,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
-            between: None,
+            unplaced: None,
         }
     }
 
