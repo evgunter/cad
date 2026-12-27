@@ -235,3 +235,5 @@ PR 11789: R2 second reading delivered 13:06Z, 0/2/5, dcf1c9d2b8.
 PR 11774: second fix pass frozen at 092923ff2f; k6 reads the delta from 13:43Z.
 
 PR 11774: k6 delta reading delivered 14:23Z, 0/2/6, 23ed3fd7e5.
+
+PR 11796: fix pass frozen at 3dcc0edfa1; R1 lane (d2) reads the fixes from 15:08Z.
