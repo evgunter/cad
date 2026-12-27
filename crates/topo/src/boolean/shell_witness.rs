@@ -331,7 +331,7 @@ fn beside_edges<T: Decide + crate::props::AtRestPolicy>(
         let members = body.proven_face(face).boundary();
         members.filter_map(move |member| match member {
             crate::live::BoundaryMember::Edge { he, half, edge } => {
-                let way = if edge.record().he_plus == he {
+                let way = if edge.record().he_plus != he {
                     Across::Left
                 } else {
                     Across::Right
