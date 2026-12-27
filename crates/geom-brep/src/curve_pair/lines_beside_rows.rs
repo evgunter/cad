@@ -96,10 +96,15 @@ fn word<T: geom_core::Real>(m: &Meetings<T>) -> Said {
 }
 
 /// `pair` reads as `want` in both orders, at `f64` and at `Interval`.
-fn reads(what: &str, (a, b): (Seg, Seg), eps: f64, want: Said) {
+fn reads(what: &str, pair: (Seg, Seg), eps: f64, want: Said) {
+    reads_in(what, pair, band(eps), want);
+}
+
+/// [`reads`], against `band`.
+fn reads_in(what: &str, (a, b): (Seg, Seg), band: Band, want: Said) {
     for (order, (a, b)) in [("as given", (a, b)), ("swapped", (b, a))] {
-        assert_eq!(said::<f64>(a, b, band(eps)), want, "{what}, {order}");
-        let boxed = said::<Interval>(a, b, band(eps));
+        assert_eq!(said::<f64>(a, b, band), want, "{what}, {order}");
+        let boxed = said::<Interval>(a, b, band);
         assert_eq!(boxed, want, "{what}, {order}, at Interval");
     }
 }
@@ -242,10 +247,8 @@ fn a_shallow_crossing_is_no_run() {
 /// to end are answered by their ends alone: the end reads in the band and
 /// the pair refuses.
 ///
-/// Swapped, the point is on the other line, past the zero from the end by
-/// its chord, so the pair answers only where the end itself is within the
-/// zero of that line
-/// (`work/onecopy/two-lines-meeting-beside-an-end-answer-in-one-order-and-refuse-in-the-other.md`).
+/// Whichever comes first: the point of the other line can stand past the zero
+/// from the end by its chord, and each line is asked with its own point.
 #[test]
 fn a_skew_meeting_beside_an_end_is_that_ends() {
     let eps = 1e-9;
@@ -265,19 +268,7 @@ fn a_skew_meeting_beside_an_end_is_that_ends() {
                 let along = [cos, sin, 0.0];
                 let b = (add(at, along, -0.5), add(at, along, 0.5));
                 let what = format!("{inside} ε inside, {above} ε above, {degrees}°, K {k}");
-                let swapped = if (inside * sin).hypot(above) < 1.0 {
-                    Said::Ends
-                } else {
-                    Said::Refused
-                };
-                for (order, (x, y), want) in [
-                    ("as given", (a, b), Said::Ends),
-                    ("swapped", (b, a), swapped),
-                ] {
-                    assert_eq!(said::<f64>(x, y, band), want, "{what}, {order}");
-                    let boxed = said::<Interval>(x, y, band);
-                    assert_eq!(boxed, want, "{what}, {order}, at Interval");
-                }
+                reads_in(&what, (a, b), band, Said::Ends);
             }
         }
     }
@@ -358,10 +349,9 @@ fn spans_of_one_line_end_to_end_are_one_curve() {
 }
 
 /// **Two lines in band of each other at one end of their overlap refuse by
-/// that end's offset**, which stands on the log with the refusal: `0.5ε`
-/// apart at one end and `5ε` at the other, their tilt in band too. Red
-/// where the pair refuses by the tilt, or the offset is dropped from the
-/// log.
+/// that end's offset**, which stands on the log as what leaves the question
+/// open: `0.5ε` apart at one end and `5ε` at the other, their tilt in band too.
+/// Red where the pair refuses by the tilt, or the log does not say so.
 #[test]
 fn a_pair_refused_by_an_offset_logs_it() {
     let eps = 1e-9;
@@ -385,10 +375,19 @@ fn a_pair_refused_by_an_offset_logs_it() {
         (margin_at(why.margin) - 5.0 * eps).abs() < 1e-3 * eps,
         "{why:?}"
     );
-    assert!(log.iter().any(|e| e.predicate() == offset), "{log:?}");
+    let asked = EdgePairPose::LinesLie.erased();
+    let [open] = log
+        .iter()
+        .filter(|e| e.predicate() == asked)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("{log:?}")
+    };
+    assert_eq!(margin_at(open.source.margin), margin_at(why.margin));
 }
 
-/// **An offset in band that the tilt answers past leaves no escalation**:
+/// **An offset in band that the tilt answers past leaves nothing**, no
+/// escalation and no verdict of the other end's:
 /// `5ε` below at one end of the overlap and `100ε` above at the other, the
 /// pose is the crossing.
 #[test]
@@ -412,8 +411,8 @@ fn an_offset_the_tilt_answers_past_is_off_the_log() {
         log.escalations
     );
     assert!(
-        log.verdicts.iter().any(|v| v.predicate == offset),
-        "the other end's offset was decided, and stands"
+        log.verdicts.iter().all(|v| v.predicate != offset),
+        "the tilt crosses the pair however far off either end stands"
     );
 }
 
@@ -794,4 +793,31 @@ fn an_offset_no_member_meets_leaves_no_run_open() {
     let length = Interval::from_bounds(8e-9, 12e-9);
     assert!(beside_by(length, Interval::from_bounds(0.5e-9, 0.5e-9)).is_some());
     assert!(beside_by(length, Interval::from_bounds(5e-9, 5e-9)).is_none());
+}
+
+/// **One end of the overlap off the other line at every member leaves no run
+/// open**, where the lines meet at the other end, their tilt is slighter than
+/// the one that keeps every pair from a run, and the overlap's length is open.
+#[test]
+fn an_overlap_off_the_line_at_one_end_leaves_no_run_open() {
+    let f = <Interval as geom_core::Real>::from_f64;
+    let zero = f(0.0);
+    let first = Curve3::line(
+        Point3::new(zero, zero, zero),
+        UnitVec3::along(Vec3::unit_x()),
+    );
+    let open = |tilt: f64| {
+        let start = f(1.0) - Interval::from_bounds(8e-9, 12e-9);
+        let along = UnitVec3::along(Vec3::new(f(1.0), f(tilt), zero));
+        let second = Curve3::line(Point3::new(start, zero, zero), along);
+        let whole = (zero, f(1.0));
+        super::pose::run_left_open(
+            &Span::new(&first, whole),
+            &Span::new(&second, whole),
+            band(1e-9),
+        )
+    };
+    // At the first's stop the second stands off by the tilt over 8 to 12 zeros.
+    assert!(open(0.16).is_none(), "1.3 to 1.9 zeros off");
+    assert!(open(0.01).is_some(), "within the zero at both ends");
 }
