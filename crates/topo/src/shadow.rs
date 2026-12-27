@@ -76,7 +76,7 @@ impl<T: ScalarLanes> Side<T> {
             Self::Round {
                 centre, radii, out, ..
             } => {
-                let radius = (radii.0 + radii.1) * T::from_f64(0.5);
+                let radius = mid_param(radii.0, radii.1);
                 out.map(|way| *centre + way * radius)
             }
         }
