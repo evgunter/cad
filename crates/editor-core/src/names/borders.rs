@@ -945,8 +945,8 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             }
             boundaries.push(at);
         }
-        let mut mine = self.lost_by(parent);
-        mine.extend(self.lines_along(body, boundaries.iter().flatten().copied()));
+        let mine = self.lost_by(parent);
+        let _ = self.lines_along(body, boundaries.iter().flatten().copied());
         let walls = self.walls(
             body,
             mine,
