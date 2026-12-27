@@ -3070,11 +3070,11 @@ impl<T: Decide> NoFartherThan<T> {
         band: Band,
     ) -> geom_core::ladder::Rung<Decided, Escalation<D>> {
         use geom_core::ladder::Rung;
-        match geom_core::k_stats::decide_reported(name, geom_core::Margin::of(self.0), band) {
-            Ok(shown) if shown.sign == Sign::Zero => Rung::Answers(shown),
-            Ok(_) => Rung::Passes,
-            Err(open) => Rung::InBand(open),
-        }
+        let touches = |read: Decided| (read.sign == Sign::Zero).then_some(read);
+        // In band whatever left it open: a sum that is no number must not
+        // speak for the enclosure.
+        let read = geom_core::k_stats::decide_reported(name, geom_core::Margin::of(self.0), band);
+        Rung::of_option(read.map(touches), Rung::InBand)
     }
 }
 
@@ -3119,9 +3119,9 @@ impl<T: Decide> TouchMargin<T> {
             Self::Enclosure(i) => return decide_reported(name, geom_core::Margin::of(i), band),
             Self::Scalar { enclosure, sum } => (enclosure, sum),
         };
-        let by_enclosure = || match decide_reported(name, enclosure, band) {
-            Ok(decided) => Rung::Answers(decided),
-            Err(open) => Rung::InBand(open),
+        let by_enclosure = || {
+            let read = decide_reported(name, enclosure, band);
+            Rung::of_option(read.map(Some), Rung::InBand)
         };
         let by_sum = || sum.map_or(Rung::Passes, |sum| sum.proves(name, band));
         let bounds: [&dyn Fn() -> Rung<Decided, Escalation<D>>; 2] = [&by_enclosure, &by_sum];
