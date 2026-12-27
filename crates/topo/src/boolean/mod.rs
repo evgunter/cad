@@ -260,6 +260,11 @@ mod r2_probes;
 pub(in crate::boolean) mod recl;
 pub(in crate::boolean) mod reduce;
 pub(in crate::boolean) mod refusal_routes;
+use refusal_routes::loop_turn_refused;
+pub use refusal_routes::{
+    AskedReading, BooleanDecision, Coincide, CrossingDecision, DeclarationRead, EndAtFace,
+    LeverArm, SectorRung, SelfCheck, Settling, SphereQuestion, WallRung,
+};
 pub(in crate::boolean) mod sectors;
 mod shell_witness;
 mod site;
