@@ -3674,10 +3674,14 @@ fn rooted(
     })
 }
 
-/// The kinds of carrier [`crossed`] takes a vertex along, the most exact
-/// first.
+/// The kinds of carrier [`crossed`] takes a vertex along: a tangency's, then
+/// the most exact first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CarrierKind {
+    /// The edge two surfaces touch along. Any other carrier through a vertex
+    /// on it grazes one of the two there, and a crossing at a graze is within
+    /// ε of both surfaces far along itself from the vertex.
+    Tangency,
     /// An analytic curve.
     Exact,
     /// A wall's own iso.
@@ -3689,9 +3693,12 @@ enum CarrierKind {
 }
 
 impl CarrierKind {
-    const ORDER: [Self; 3] = [Self::Exact, Self::Iso, Self::Fitted];
+    const ORDER: [Self; 4] = [Self::Tangency, Self::Exact, Self::Iso, Self::Fitted];
 
     fn of(c: &Chosen, carrier: &Curve3<f64>) -> Self {
+        if matches!(c.description, Description::Tangent) {
+            return Self::Tangency;
+        }
         match carrier {
             Curve3::Nurbs(_) | Curve3::Periodic(_)
                 if matches!(c.description, Description::Iso { .. }) =>
@@ -3759,7 +3766,7 @@ fn crossed(
                 let solved = match surface {
                     Surface::Nurbs(_) => true,
                     Surface::Plane { .. } => false,
-                    _ => kind != CarrierKind::Exact,
+                    _ => matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_)),
                 };
                 if !solved || held.contains(&solid.faces[f].record) {
                     continue;

@@ -47,6 +47,21 @@ fn turned(points: &[(f64, f64, f64)]) -> AtRestBody<f64> {
     at_rest(&topo::transform_rigid(&at_rest(&tool), &lay).unwrap())
 }
 
+/// A straight drill of radius 0.2 from near the `z` axis outward, `angle`
+/// from `+x`.
+fn drill_at(angle: f64) -> AtRestBody<f64> {
+    let side = [(0.0, 0.1), (0.2, 0.1), (0.2, 3.0), (0.0, 3.0)];
+    let side = side.map(|(r, x)| (Point2::new(r, x), 0.0)).to_vec();
+    let drill = ts::revolved_about_y(side, Revolution::Full, tol());
+    let lay = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        angle - FRAC_PI_2,
+    );
+    let lay = geom_core::test_support::rigid(&lay, tol());
+    at_rest(&topo::transform_rigid(&at_rest(&drill), &lay).unwrap())
+}
+
 fn cut(tool: &AtRestBody<f64>) -> Body<f64> {
     match topo::subtract(&lofted(), tool, tol()).unwrap() {
         BooleanResult::Body(r) => (*r.body).clone(),
@@ -156,20 +171,35 @@ fn a_hole_through_two_walls_reads_back() {
 /// drill's cylinder.
 #[test]
 fn a_hole_over_a_lofts_edge_reads_back() {
-    let drill = ts::revolved_about_y(
-        vec![
-            (Point2::new(0.0, 0.1), 0.0),
-            (Point2::new(0.2, 0.1), 0.0),
-            (Point2::new(0.2, 3.0), 0.0),
-            (Point2::new(0.0, 3.0), 0.0),
-        ],
-        Revolution::Full,
-        tol(),
-    );
     // The edge at `(+x, +y)` runs at 0.67 rad about `z`.
-    let lay =
-        Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 0.67 - FRAC_PI_2);
-    let lay = geom_core::test_support::rigid(&lay, tol());
-    let drill = topo::transform_rigid(&at_rest(&drill), &lay).unwrap();
-    reads_back(&cut(&at_rest(&drill)));
+    reads_back(&cut(&drill_at(0.67)));
+}
+
+/// A drill over the edge where a flat side runs smoothly into a rounded
+/// corner. The two walls touch along it, so of the three edges at a mouth's
+/// vertex there the walls' own is the one that fixes the vertex.
+#[test]
+fn a_hole_over_a_smooth_edge_reads_back() {
+    let quarter = core::f64::consts::FRAC_PI_8.tan();
+    let sections = [(1.0, -1.0), (1.4, 0.0), (1.0, 1.2)].map(|(scale, z)| {
+        let corners = [
+            (-1.0, -0.8, 0.0),
+            (1.0, -0.8, 0.0),
+            (1.0, 0.4, quarter),
+            (0.6, 0.8, 0.0),
+            (-1.0, 0.8, 0.0),
+        ];
+        let corners = corners.map(|(x, y, bulge)| (Point2::new(scale * x, scale * y), bulge));
+        let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+        Profile::new(plane, vec![bulge_loop(corners.to_vec())])
+            .validate(tol())
+            .unwrap()
+    });
+    let lofted = sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, 2, tol()).unwrap();
+    let drill = drill_at(0.4_f64.atan());
+    let drilled = topo::subtract(&at_rest(&lofted.body), &drill, tol()).unwrap();
+    let BooleanResult::Body(drilled) = drilled else {
+        panic!("a hole leaves a body");
+    };
+    reads_back(&drilled.body);
 }
