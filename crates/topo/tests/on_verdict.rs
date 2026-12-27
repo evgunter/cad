@@ -169,8 +169,9 @@ fn a_lump_filling_a_void_lies_on_it_opposed() {
 /// of X's faces is settled with that body's matching face, but the
 /// pocket's faces pair with none of X's, so X's shell is not `On` that
 /// body's. The pocket's rim says where it is: from the rim X's top runs
-/// out of the pocketed body. Under ∩ and − the rim is a seam, and the
-/// answer is the pocketed body and the pocket.
+/// out of the pocketed body, and the union is X. With the pocketed body
+/// written first, and under ∩ and −, the rim is a seam, and the answers are
+/// X, the pocketed body and the pocket.
 #[test]
 fn a_shell_its_partner_does_not_cover_back_is_not_on_it() {
     let tol = Tol::witness();
@@ -185,18 +186,28 @@ fn a_shell_its_partner_does_not_cover_back_is_not_on_it() {
     };
     let pocketed = pocketed.body;
     let rim = 0.2 * 0.2 * 0.5;
+    let seamed = BooleanResultKind::Seamed;
     for (label, result, want) in [
-        ("X ∪ pocketed", union(&x, &pocketed, tol), 1.0),
-        ("pocketed ∪ X", union(&pocketed, &x, tol), 1.0),
-        ("X ∩ pocketed", intersect(&x, &pocketed, tol), 1.0 - rim),
-        ("X − pocketed", subtract(&x, &pocketed, tol), rim),
+        (
+            "X ∪ pocketed",
+            union(&x, &pocketed, tol),
+            (1.0, BooleanResultKind::OperandA),
+        ),
+        ("pocketed ∪ X", union(&pocketed, &x, tol), (1.0, seamed)),
+        (
+            "X ∩ pocketed",
+            intersect(&x, &pocketed, tol),
+            (1.0 - rim, seamed),
+        ),
+        ("X − pocketed", subtract(&x, &pocketed, tol), (rim, seamed)),
     ] {
         let (volume, shells, kind) = read(label, result);
         assert!(
-            (volume - want).abs() < 1e-12,
-            "{label}: volume {volume}, want {want}"
+            (volume - want.0).abs() < 1e-12,
+            "{label}: volume {volume}, want {}",
+            want.0
         );
-        assert_eq!((shells, kind), (1, BooleanResultKind::Seamed), "{label}");
+        assert_eq!((shells, kind), (1, want.1), "{label}");
     }
 }
 
@@ -248,33 +259,45 @@ fn an_uncut_component_of_a_seamed_boolean_lies_on_its_twin() {
     }
 }
 
-/// **A block standing on the mouth of its own hole**: a plate less the
-/// block's footprint, united with the block on top, which it meets along the
-/// four sides of the mouth. The block's whole shell lies on part of that
-/// solid's one shell, so it has no side, and the other shell does not lie
-/// back on it: refused typed
-/// (`work/boxfinish/a-shell-wholly-on-part-of-the-others-shell-refuses-coincident-shell.md`).
+/// **A shell on one of the other's, with faces beside it on the same planes
+/// that only touch it**, refuses typed: a frame that touches itself along a
+/// line, met with itself, and a block met with its union with a clasp that
+/// touches it along two of its edges. Such a pair of faces is settled one
+/// carrier and covers nothing, and the `On` question does not tell it from
+/// one that does
+/// (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
 #[test]
-fn a_shell_on_part_of_the_others_shell_refuses() {
+fn a_shell_beside_faces_that_only_touch_it_refuses() {
     let tol = Tol::witness();
-    let x = unit_block();
+    let prism = |corners: &[(f64, f64)]| {
+        let made = topo::test_support::prism_z::<f64>(corners, 0.0, 1.0, tol);
+        finished("a prism", made.body, tol)
+    };
     let body = |label, out: Result<BooleanResult<f64>, BooleanError>| match out {
         Ok(BooleanResult::Body(out)) => out.body,
         other => panic!("{label}: {other:?}"),
     };
-    let plate = block(brick((-1.0, 2.0), (-1.0, 2.0), (-1.0, 0.0), tol));
-    let hole = block(brick((0.0, 1.0), (0.0, 1.0), (-2.0, 1.0), tol));
-    let plate = body("the plate's hole", subtract(&plate, &hole, tol));
-    let standing = body("the block on the mouth", union(&plate, &x, tol));
-    for (label, out) in [
-        ("standing ∪ X", union(&standing, &x, tol)),
-        ("X ∪ standing", union(&x, &standing, tol)),
-        ("standing − X", subtract(&standing, &x, tol)),
-        ("X − standing", subtract(&x, &standing, tol)),
+    let one = [(-1., 0.), (1., 0.), (1., 1.), (0., 1.), (0., 3.), (-1., 3.)];
+    let other = [(0., 2.), (1., 2.), (1., 1.), (2., 1.), (2., 3.), (0., 3.)];
+    let frame = body("the frame", union(&prism(&one), &prism(&other), tol));
+    assert_eq!(frame.shells().count(), 1, "the frame is one shell");
+    let (lower, upper) = (
+        [(-1., 0.), (-1., -2.), (3., -2.), (3., 2.), (1., 2.)],
+        [(1., 1.), (2., 1.), (2., -1.), (0., -1.), (0., 0.)],
+    );
+    let clasp = prism(&[lower, upper].concat());
+    let x = unit_block();
+    let held = body("the block in its clasp", union(&x, &clasp, tol));
+    for (label, a, b) in [
+        ("the frame, twice", &frame, &frame),
+        ("the block, then in its clasp", &x, &held),
+        ("the block in its clasp, then alone", &held, &x),
     ] {
-        assert!(
-            matches!(out, Err(BooleanError::CoincidentShell { .. })),
-            "{label}: {out:?}"
-        );
+        for out in [union(a, b, tol), intersect(a, b, tol), subtract(a, b, tol)] {
+            assert!(
+                matches!(out, Err(BooleanError::CoincidentShell { .. })),
+                "{label}: {out:?}"
+            );
+        }
     }
 }

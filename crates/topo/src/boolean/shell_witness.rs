@@ -69,8 +69,10 @@
 //! with no crossing found between them, what tells them apart is below what a
 //! crossing is read at.
 //!
-//! *Not yet*: a face that leaves the other boundary tangent to it, or a
-//! spline face, whose normal no point of its edge gives.
+//! *Not yet*: a face that leaves the other boundary tangent to it
+//! (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
+//! or a spline face, whose normal no point of its edge gives
+//! (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 //!
 //! When no witness decides, the first face a witness could not be read
 //! against is the refusal, as a ray walk ranks the limit that blocked a
@@ -97,6 +99,10 @@
 //! pairs certify less — a face with no settled pair, mixed
 //! orientations, no partner covered back — the boolean refuses
 //! [`BooleanError::CoincidentShell`].
+//!
+//! *Not yet*: a settled pair whose faces only touch is taken for one that
+//! covers, so a shell that has one beside its twin refuses
+//! (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
 //!
 //! A shell whose faces off the other boundary are all curved reaches
 //! the `On` question too, since the ladder takes an interior witness on

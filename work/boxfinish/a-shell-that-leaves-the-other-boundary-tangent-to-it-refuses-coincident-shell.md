@@ -4,7 +4,7 @@ kind: issue
 title: A shell that leaves the other solid's boundary tangent to it, or by a spline face, refuses CoincidentShell
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 ---
 
 
