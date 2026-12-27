@@ -11,6 +11,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::k_stats::Bracket;
 use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sym, SymBudget, Tol};
 use profile::{Profile, ProfileLoop, RawLoop as _, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -68,21 +69,23 @@ fn one<T: Lane>(a: T, b: T) -> bool {
         .is_some_and(|e| e.lo() == 0.0 && e.hi() == 0.0)
 }
 
+/// Each slab's name and its extent in `x` and `y`.
+const SLABS: [(&str, [f64; 2], [f64; 2]); 2] = [
+    // The rim's arcs meet at `(1, 0)`, between the two sites.
+    (
+        "a site on each side of the arcs' joint",
+        [0.5, 2.0],
+        [-0.1, 0.1],
+    ),
+    // Both sites on the arc over `y > 0`.
+    ("both ends on one arc", [-0.5, 0.5], [0.2, 2.0]),
+];
+
 /// Each slab's union with the rod, in both orders: the germs along the
 /// rim hand on the foot that their own points have.
 fn each_foot_is_its_points_own<T: Lane>(lane: &str, more: T) {
-    let slabs = [
-        // The rim's arcs meet at `(1, 0)`, between the two sites.
-        (
-            "a site on each side of the arcs' joint",
-            [0.5, 2.0],
-            [-0.1, 0.1],
-        ),
-        // Both sites on the arc over `y > 0`.
-        ("both ends on one arc", [-0.5, 0.5], [0.2, 2.0]),
-    ];
     let rod = rod::<T>();
-    for (what, x, y) in slabs {
+    for (what, x, y) in SLABS {
         let slab = slab::<T>(x, y, more);
         for (order, a, b) in [("rod first", &rod, &slab), ("slab first", &slab, &rod)] {
             let feet = handed_feet(BooleanOp::Union, a, b, Tol::witness())
@@ -131,4 +134,37 @@ fn a_germ_hands_on_the_foot_its_point_has_over_a_box() {
         );
         each_foot_is_its_points_own("over a box", more);
     });
+}
+
+/// How many feet `run` reads on a section.
+fn feet_read<R>(run: impl FnOnce() -> R) -> (R, usize) {
+    let bracket = Bracket::open();
+    let out = run();
+    let read = bracket.finish().verdicts;
+    let foot = |v: &&_| format!("{v:?}").contains("SiteFootAlong");
+    (out, read.iter().filter(foot).count())
+}
+
+/// **The join reads no foot again**: the whole union reads as many feet
+/// as its reduction does, so each solid's chord takes both of its ends,
+/// the one it leaves and the one it arrives at, from its germs.
+///
+/// *Breaks if* an end is looked up by its vertex: a chord can arrive at the
+/// copy of its site across the null edge, whose vertex is not its germ's.
+#[test]
+fn a_chord_takes_both_its_ends_from_its_germs() {
+    let tol = Tol::witness();
+    let rod = rod::<f64>();
+    for (what, x, y) in SLABS {
+        let slab = slab(x, y, 0.0);
+        for (order, a, b) in [("rod first", &rod, &slab), ("slab first", &slab, &rod)] {
+            let (feet, read) = feet_read(|| handed_feet(BooleanOp::Union, a, b, tol).unwrap());
+            // One reading of each is `handed_feet`'s own, afresh.
+            let minted = read - feet.len();
+            let (united, read) = feet_read(|| topo::union(a, b, tol));
+            united.unwrap_or_else(|e| panic!("{what}, {order}: {e:?}"));
+            assert!(minted > 0, "{what}, {order}: no germ read a foot");
+            assert_eq!(read, minted, "{what}, {order}: the join read a foot again");
+        }
+    }
 }

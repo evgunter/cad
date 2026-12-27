@@ -678,14 +678,15 @@ impl SolidJoin {
 
     /// The curve of a segment whose chords are arcs of `component`, a
     /// component of the germ pair's carried section, through
-    /// [`JoinLane::Carried`]: the partner face's surface `partner` copied
+    /// [`JoinLane::Carried`], its ends at the `feet` known by their halves:
+    /// the partner face's surface `partner` copied
     /// into this body once per `datum` ([`Self::aux`]).
     fn carried_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
         (seated, partner): (&SeatedCarried<T>, crate::SurfaceSlot<T>),
-        feet: Vec<(VertexKey, T)>,
+        feet: [(HalfEdgeKey, Option<T>); 2],
         datum: AuxDatum,
         leave: Leave<T>,
     ) -> Result<SegmentCurve<T>, BooleanError> {
@@ -695,7 +696,9 @@ impl SolidJoin {
             partner_key: self.aux.get(&datum).copied(),
             lever: seated.lever,
             nodes: seated.nodes.clone(),
-            feet,
+            feet: plan.runs().map_or([None; 2], |(from, to)| {
+                [from, to].map(|he| feet.iter().find(|f| f.0 == he).and_then(|f| f.1))
+            }),
         };
         let curve = self.curve(body, plan, JoinLane::Carried(&mut ctx), leave)?;
         if let Some(k) = ctx.partner_key {
@@ -1795,25 +1798,20 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                         .ok_or(desync("a germ face's surface does not resolve"))
                 };
                 let (slot_a, slot_b) = (slot(&red.a, ka)?, slot(&red.b, kb)?);
-                // Each end's foot, where its germ's mint read one: both
-                // solids' chords end at the one place of their site.
-                let feet = |on: Operand| -> Result<Vec<(VertexKey, T)>, BooleanError> {
-                    let mut feet = Vec::new();
-                    for (r, slot) in seg.ends {
-                        let (body, germ) = match on {
-                            Operand::A => (&red.a, &open[r].a[slot].0),
-                            Operand::B => (&red.b, &open[r].b[slot].0),
+                // Each end's foot, by its germ's half, where the mint read
+                // one: both solids' chords end at the one place of their
+                // site.
+                let feet = |on: Operand| {
+                    seg.ends.map(|(r, slot)| {
+                        let germ = match on {
+                            Operand::A => &open[r].a[slot].0,
+                            Operand::B => &open[r].b[slot].0,
                         };
-                        if let Some(foot) = germ.foot.filter(|foot| foot.component == k) {
-                            let half = body
-                                .get_half_edge(germ.he)
-                                .ok_or(desync("a segment's germ names no half-edge"))?;
-                            feet.push((half.start, foot.t));
-                        }
-                    }
-                    Ok(feet)
+                        let foot = germ.foot.filter(|foot| foot.component == k);
+                        (germ.he, foot.map(|foot| foot.t))
+                    })
                 };
-                let (feet_a, feet_b) = (feet(Operand::A)?, feet(Operand::B)?);
+                let (feet_a, feet_b) = (feet(Operand::A), feet(Operand::B));
                 (
                     sa.carried_curve(
                         &mut red.a,
