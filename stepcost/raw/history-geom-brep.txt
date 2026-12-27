@@ -69,4 +69,6 @@ at a cap of today's size times the median step: questions; over it cold and not 
   bisect@curve_face/composite/walk.rs:502         11377    0    0 0.599
   offset_fit                                         10    0    0 0.452
 
-a cap set at random over ten times its value would fall between the two counts of 8.51% of those questions
+all: moved by history at all 5.81%, by a tenth 2.53%, twice 2.08%, ten times 1.77% of 9042
+
+memo readers: moved by history at all 70.29%, by a tenth 26.76%, twice 23.68%, ten times 23.53% of 680

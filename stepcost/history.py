@@ -72,6 +72,7 @@ for k in same:
 print('\nat a cap of today\'s size times the median step: questions; over it cold and not warm, or the other way; the same when charged; nearest to it')
 for n, o in sorted(over.items(), key=lambda x: (-x[1][1], -x[1][3]))[:20]:
     print(f'  {n:44s} {o[0]:8d} {o[1]:4d} {o[2]:4d} {o[3]:.3g}')
-# Any cap at all: a cap set between a question's least and most count is crossed by history alone.
-gap = [np.log10(max(C[k][:2]) / max(min(C[k][:2]), 1)) for k in big]
-print(f'\na cap set at random over ten times its value would fall between the two counts of {np.mean(gap):.2%} of those questions')
+# Whatever the cap: how many move at all, and by how much.
+for title, g in (('all', big), ('memo readers', memo)):
+    far = np.array([max(C[k][:2]) / max(min(C[k][:2]), 1) for k in g] or [1.0])
+    print(f'\n{title}: moved by history at all {np.mean(far > 1):.2%}, by a tenth {np.mean(far > 1.1):.2%}, twice {np.mean(far > 2):.2%}, ten times {np.mean(far > 10):.2%} of {len(g)}')
