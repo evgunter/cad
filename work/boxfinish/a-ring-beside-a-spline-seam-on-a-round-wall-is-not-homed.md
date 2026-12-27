@@ -2,11 +2,12 @@
 id: a-ring-beside-a-spline-seam-on-a-round-wall-is-not-homed
 kind: issue
 title: A block's notch that a spline seam crosses on a round wall refuses RingIslandUnread: a ring's readings take no spline edge described on its own wall
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
 refs: [a-split-spline-edges-image-stands-a-turn-from-its-pieces]
+branch: boxfinish/an-edge-of-a-wall-gives-its-arc
 ---
 
 Found by LATHE and its review, and seen on main `6526a75adc` at 1e-9. The body
