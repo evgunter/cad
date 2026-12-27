@@ -155,12 +155,15 @@ mod rows {
         lean: f64,
         back: f64,
     ) -> TorusRay<f64> {
-        let (u, v) = (rng.range(0.0, 6.28), rng.range(0.0, 6.28));
+        let (u, v) = (
+            rng.range(0.0, core::f64::consts::TAU),
+            rng.range(0.0, core::f64::consts::TAU),
+        );
         let out = Vec3::new(u.cos(), u.sin(), 0.0);
         let normal = out * v.cos() + Vec3::unit_z() * v.sin();
         let p = Point3::origin() + out * size.0 + normal * size.1;
         let (a, b) = normal.orthonormal_basis();
-        let turn = rng.range(0.0, 6.28);
+        let turn = rng.range(0.0, core::f64::consts::TAU);
         let along = a * turn.cos() + b * turn.sin();
         let dir = UnitVec3::along(along * lean.cos() - normal * lean.sin());
         ray(p - dir.get() * back, dir, size)

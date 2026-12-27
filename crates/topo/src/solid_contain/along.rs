@@ -290,7 +290,7 @@ mod rows {
         let r = rng.log_uniform(if far { 1e2 } else { 1e-1 }, 1e3);
         let size = (r, r * rng.log_uniform(1.1, 4.0));
         let slope = rng.log_uniform(0.2, 3.0);
-        let (u, v) = (rng.range(0.0, 6.28), rng.range(-1.4, 1.4));
+        let (u, v) = (rng.range(0.0, core::f64::consts::TAU), rng.range(-1.4, 1.4));
         let out = Vec3::new(u.cos(), u.sin(), 0.0);
         let up = Vec3::unit_z();
         let round = out * v.cos() + up * v.sin();
@@ -301,7 +301,7 @@ mod rows {
             _ => (out * size.1 + round * r, round),
         };
         let (a, b) = normal.orthonormal_basis();
-        let turn = rng.range(0.0, 6.28);
+        let turn = rng.range(0.0, core::f64::consts::TAU);
         let sine = rng.log_uniform(1e-6, if far { 1e-4 } else { 1e-1 }) * side(rng);
         let d = UnitVec3::along(a * turn.cos() + b * turn.sin() + normal * sine);
         let back = rng.log_uniform(if far { 1e2 } else { 1e-2 }, 1e3);
@@ -617,7 +617,7 @@ mod rows {
             let radius = rng.log_uniform(3e2, 1e3);
             let gap = band().escalate() * rng.log_uniform(1e-1, 1e2);
             let (a, b) = d.get().orthonormal_basis();
-            let turn = rng.range(0.0, 6.28);
+            let turn = rng.range(0.0, core::f64::consts::TAU);
             let lean = (2.0 * band().escalate() / radius).sqrt() * rng.log_uniform(1.01, 5.0);
             let normal = a * turn.cos() + b * turn.sin() - d.get() * lean;
             let centre = q + d.get() * (leaves + gap) - normal.normalize() * radius;

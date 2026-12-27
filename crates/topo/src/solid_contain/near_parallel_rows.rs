@@ -804,10 +804,12 @@ fn sides_past_a_wedges_edge(seed: u64, draws: usize, far: f64) -> [usize; 3] {
 /// rounding**: it crosses them closer together than either crossing is
 /// placed along it, at cosines down to 1e-11, and the point reads its side.
 /// *Breaks if* two planes' crossings are ordered by their advances, which
-/// read the way out before the way in and a point metres outside as inside.
+/// read the way out before the way in and a point metres outside as inside;
+/// or, for a wedge far out, by advances whose levers are counted from the
+/// ray's origin, not the world's (at the least ε).
 #[test]
 fn a_ray_past_a_thin_wedges_edge_does_not_order_its_faces_by_rounding() {
-    for (seed, far) in [(3, 0.0), (4, 300.0)] {
+    for (seed, far) in [(3, 0.0), (15, 800.0)] {
         let [right, refused, wrong] = sides_past_a_wedges_edge(seed, 1_000, far);
         println!("out to {far} m: {right} right, {refused} refused, {wrong} wrong");
         assert_eq!(wrong, 0, "out to {far} m");
