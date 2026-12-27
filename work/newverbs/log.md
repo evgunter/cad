@@ -890,3 +890,5 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: PR 11577 (a cylinder about a thread's axis) is accepted, its review record written and marked ready; it merges on its gate. Two ball tests that an earlier slow run had red run on hosted probes, on its branch (52135091778) and on main (52135094111, from newverbs/orchestrator).
 
 - 2026-12-27: PR 10225 (a profile of several regions) is accepted after its fix pass, its review record written and marked ready at c0c985d14b9; it merges on its gate, unless `die_composed_tour`, still running in its session, is red. Its page and PR 11577 meet in `crates/sweep/README.md`, so whichever lands second merges main first.
+
+- 2026-12-27: PR 11527, the crossing that an offset did not see: the check that a draft makes on moved faces is shared, and every public offset asks it. An offset refuses a pair shown to cross, and serves an undecided one (a P0 row will hold those); a shell does not ask, since a plate of 166 faces would go from 3 s to 85 s. By the author's runs no right answer is lost and the 28 wrong bodies of the review are gone. The reviewer rereads that check alone.
