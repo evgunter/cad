@@ -3245,6 +3245,21 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Side, certify_section_pair, classify_known, of_carried, of_pair_section,
     };
     use super::section_table::Uncarried;
+    // A face past an end of a screw's wall meets it on its boundary alone,
+    // whose edges the sweep reads.
+    {
+        use super::screw_parts::{Part, screw_heights};
+        let past = |wall, part| {
+            screw_heights(wall, part, band)
+                .map(|heights| heights != geom_brep::screw_stand::Heights::Shared)
+                .map_err(|diag| BooleanError::Escalated(AskedReading::of_screw_stand(diag)))
+        };
+        if past((a, fa.face), (b, Part::Face(fb.face)))?
+            || past((b, fb.face), (a, Part::Face(fa.face)))?
+        {
+            return Ok(Ok(Vec::new()));
+        }
+    }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
     // Plane × cone is held for the join (its germs ride the carried
     // lane), and certified on the certificate's own cone × plane
