@@ -19,12 +19,13 @@
 
 use crate::fixture::{self, Recorder, len};
 use crate::m10_3_driver_interval::uniform;
-use editor_core::analysis::{AnalysisPolicy, analyzed_box};
+use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::resolve::VerdictVector;
 use editor_core::{
     Bodies, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram,
-    Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, UnitSym, VarDecl, VarName,
+    Node, NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, UnitSym, VarDecl,
+    VarName,
 };
 use geom_core::{RigidMotion, Tol, Vec3};
 
@@ -193,6 +194,15 @@ fn two_wedges_certify_whole_where_the_line_that_they_touch_on_moves() {
     }
 }
 
+/// The options of an evaluation over the whole box of `doc`.
+fn boxed(doc: &ProfileDoc) -> EvalOptions {
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    EvalOptions {
+        param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
+        ..EvalOptions::default()
+    }
+}
+
 /// Two wedges on one line, the first a metre long and through the slab's top, the
 /// second flush under it from a quarter of the first to `end + s`.
 fn grooves(end: f64) -> [Wedge; 2] {
@@ -227,23 +237,40 @@ fn a_ridge_between_two_grooves_is_read_over_a_box_as_at_its_members() {
     }
     for half in [1e-6, 1e-3] {
         let (doc, out) = document(&grooves(0.75), Done::Taken, half);
-        let over = fixture::run_over(&doc, &EvalOptions::default());
+        let over = fixture::run_over(&doc, &boxed(&doc));
         let (names, record) = read(&over, out);
-        let var = doc.var_named("s").expect("declared").into();
+        let s = doc.var_named("s").expect("declared");
         for value in [-half, half / 3.0, half] {
-            let value = FreeValue::Continuous(value);
-            let (doc, _) = fixture::step(doc.clone(), DocEdit::SetVarValue { var, value });
+            let edit = DocEdit::SetVarValue {
+                var: s.into(),
+                value: FreeValue::Continuous(value),
+            };
+            let (doc, _) = fixture::step(doc.clone(), edit);
             let member = read(&fixture::run(&doc, &EvalOptions::default()), out);
-            assert_eq!(member.0, names, "{half:e}, {value:?}");
-            assert!(member.1 == record, "{half:e}, {value:?}: another record");
+            assert_eq!(member.0, names, "{half:e}, {value:e}");
+            assert!(member.1 == record, "{half:e}, {value:e}: another record");
         }
     }
 }
 
-/// The two end together at `s = 0`, where nothing is parted, and apart at every other
-/// member, where the operation is done again. The box answers for neither.
+/// The two end together at `s = 0`, where neither end parts the other's edge, and
+/// apart at every other member. The box answers for neither: it is undecided at the
+/// wedges' own union.
 #[test]
-fn a_box_across_the_pose_where_the_grooves_end_together_does_not_certify() {
-    let (certified, refused) = in_one_leaf(&grooves(1.0), Done::Taken, 1e-3);
-    assert_eq!((certified, refused.len()), (0, 1), "{refused:?}");
+fn a_box_across_the_pose_where_the_grooves_end_together_is_undecided() {
+    let (doc, out) = document(&grooves(1.0), Done::Taken, 1e-3);
+    let over = fixture::run_over(&doc, &boxed(&doc));
+    assert!(over.value(out).is_none(), "no body is given");
+    let refused = over
+        .order
+        .iter()
+        .filter_map(|&n| fixture::own_failure(&over, n));
+    let [NodeErrorKind::Boolean { error, .. }] = refused.map(|e| &e.kind).collect::<Vec<_>>()[..]
+    else {
+        panic!("one operation refuses");
+    };
+    assert!(
+        matches!(**error, topo::BooleanError::Escalated(_)),
+        "{error:?}"
+    );
 }
