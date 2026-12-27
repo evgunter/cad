@@ -1063,9 +1063,10 @@ tier 3 kept takes the bundle, never the bare body.
   joined them**, and so is every meeting inside it. Where the pieces
   meet, a tie states it. What the operand left unsettled between them is
   settled there, by a record or by reading them apart, or the op refuses
-  and names the pieces. *Not yet:* a Boolean can finish such a solid
-  with a touch at a line or a point that nothing states
-  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+  and names the pieces. *Not yet:* two curved faces of such a solid that
+  a record says meet at one place can touch at another that nothing
+  states
+  (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
 - **Its verdict is a fact of the shape**, up to isometry. The session
   box is not, being about where the body lies; nor is which finding the
   embedding question meets first, since it stops there. The refusal
