@@ -12,9 +12,12 @@ test_utils::gated_to![
 use super::{CarrierUse, Uncovered, covers};
 use crate::body::Body;
 use crate::entity::FaceKey;
+use crate::euler::FaceSurface;
 use crate::test_support_fixtures::brick;
+use geom::NurbsSurface;
 use geom_brep::CarrierRelation;
-use geom_core::{Band, Tol};
+use geom_core::spline::{KnotVector, Knots};
+use geom_core::{Band, Point3, Tol};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -29,6 +32,8 @@ fn facing(body: &Body<f64>, out: [f64; 3]) -> FaceKey {
     body.faces().map(|(f, _)| f).find(points).unwrap()
 }
 
+/// Red where a pair in band is answered, or where one that only touches is
+/// counted.
 #[test]
 fn a_pair_covers_by_the_area_it_shares() {
     let band = Band::linear(tol()).unwrap();
@@ -74,4 +79,29 @@ fn a_pair_covers_by_the_area_it_shares() {
             );
         }
     }
+}
+
+/// *Not yet*: **two walls stored as splines side by side in one plane** meet
+/// along a line, and count as covering, since the reader reads no spline face
+/// (`work/boxfinish/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
+#[test]
+fn a_pair_of_spline_faces_counts_unread() {
+    let band = Band::linear(tol()).unwrap();
+    let unit = (0.0, 1.0);
+    let topped = |x: f64| {
+        let mut body = brick::<f64>((x, x + 1.0), unit, unit, tol());
+        let top = facing(&body, [0.0, 0.0, 1.0]);
+        let flat = || Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap());
+        let net = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let net = net.map(|(u, v)| Point3::new(x + u, v, 1.0)).to_vec();
+        let sheet = NurbsSurface::new(flat(), flat(), net, vec![1.0; 4]).unwrap();
+        let key = body.add_surface(geom::Surface::Nurbs(std::sync::Arc::new(sheet)));
+        let sense = geom_brep::FaceSense::ALONG;
+        body.set_face_surface(top, FaceSurface::Shared { key, sense })
+            .unwrap();
+        (body, top)
+    };
+    let ((a, f), (b, g)) = (topped(0.0), topped(1.0));
+    let same = CarrierUse::fixture(CarrierRelation::SameOriented);
+    assert!(matches!(covers((&a, f), (&b, g), same, band), Ok(true)));
 }
