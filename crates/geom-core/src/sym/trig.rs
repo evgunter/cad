@@ -1,5 +1,5 @@
-//! **Rule D — trig of `atan`, `asin` and `atan2`, exact** behind
-//! [`SymRules::trig_of_atan`](super::SymRules::trig_of_atan): a `sin`
+//! **Rule D — trig of `atan`, `asin` and `atan2`, exact** behind two dials
+//! (below): a `sin`
 //! or `cos` node whose argument form is `q · atan(X)` or `q · asin(X)`,
 //! with `q` a dyadic rational, or `k · atan2(Y, X)`, with `k` an integer,
 //! rewrites to its CLOSED FORM in the operands and the atom
@@ -21,7 +21,7 @@
 //! closed form both sides are rational functions of `X` and one
 //! `sqrt` atom, and rules A/B (`super::algebra`) close the ring.
 //!
-//! # The identities, and why each is unconditional
+//! # The arctangent: multiples and halves
 //!
 //! Let `φ = atan X`. For EVERY real `X`, `φ ∈ (−π/2, π/2)`, so `cos φ >
 //! 0` and
@@ -106,6 +106,45 @@
 //! Its integer multiples fold, by angle addition, and no fraction: the
 //! range is `(−π, π]`, and the half of `π` has a cosine of zero.
 //!
+//! # A direction along an axis: `atan2`'s own value
+//!
+//! **`atan2(0, N) = 0` for an `N` non-negative by its syntax**
+//! (`manifest::nonneg`): the cylinder chart's phase,
+//! `atan2(a_r · v_ref, a_r · u_ref)` with `u_ref` the start's own
+//! radial, is `atan2(0, r²/sqrt(r²))`. `atan2(z, n)` is the angle of the
+//! point `(n, z)`; with `z` the zero form it is `0` for `n > 0` and `π`
+//! for `n < 0`, and IEEE's `atan2(0, 0)` is `0` too. So non-negativity is
+//! enough, where rule F needs strict positivity: `atan2`'s value at the
+//! zero is the folded one under either spelling of that zero, and a
+//! `copysign`'s is not.
+//!
+//! **`atan2(Y, 0) = ±π/2` for a `Y` positive or negative by its syntax**
+//! (`manifest::positive`, `manifest::negative`): the point `(0, Y)` is a
+//! quarter turn round either way, which is how a rounded corner's arc states
+//! its start. The sign has to be strict: `atan2(0, 0)` is no quarter turn.
+//!
+//! In both the zero is the zero FORM: a numeric zero is a coincidence. Every
+//! other `atan2` stays an atom, `atan2(0, X)` for a plain parameter `X` among
+//! them, whose sine and cosine fold where its direction has a length (above).
+//!
+//! # A half-multiple of `π`
+//!
+//! `sin`/`cos` at exactly `(k/2)·π` is its constant (`fold_at_half_pi`): what
+//! the branch-stabilized azimuth leaves behind on a definitely-negative frame,
+//! where the phase is `atan2(−y, −x) + π` and, once the `atan2` has folded, `π`
+//! itself. `π` is the form's own indeterminate, so this is the value of a
+//! function at a known constant read off the form; `cos(π/3)`, and `π` beside
+//! an angle that nothing here folds, are rule H's (`turn`).
+//!
+//! # Two dials
+//!
+//! [`SymRules::trig_of_atan`](super::SymRules::trig_of_atan) holds the
+//! arctangent's folds, `atan2(0, N)` and the half-multiples of `π`: the chart's
+//! phase and the arc's two spellings together are what the plate's study needed.
+//! [`SymRules::root_angles`](super::SymRules::root_angles) holds the arcsine, the
+//! direction and the quarter turn: together they are the angle a circle's root
+//! stands at, measured from an arc's start.
+//!
 //! # What folds, and what never does
 //!
 //! Only an argument whose form is EXACTLY `q · A` — one term, the
@@ -133,54 +172,11 @@
 //! (`m10_10_evidence_interval`
 //! at `CAD_M10_10_DOC=r1_segment_boss` and the `r2_d_tab_*` documents;
 //! the pins in `m10_bulge_interval`).
-//!
-//! **The second fold: `atan2(0, N) = 0` for an `N` non-negative by its
-//! syntax** (`manifest::nonneg`, which is where that predicate lives
-//! and where rule F sharpens it to strict positivity) — the cylinder
-//! chart's phase,
-//! `atan2(a_r · v_ref, a_r · u_ref)` with `u_ref` the start's own
-//! radial, is `atan2(0, r²/sqrt(r²))`, and the arc exists only where
-//! that radial length is positive. `atan2(z, n)` is the angle of the
-//! point `(n, z)`; with `z` the zero form it is `0` for `n > 0` and `π`
-//! for `n < 0`, and such an `N` is `> 0` at every parameter point where
-//! it is defined and not zero, so the fold is a theorem there; where
-//! `N = 0` the geometry it comes from is degenerate (a radial of length
-//! zero), clause 1 — the numeric channel's own domain answer — decides
-//! first, and IEEE's `atan2(0, 0) = 0` agrees with the fold wherever a
-//! value exists. NON-negativity is enough here, where rule F needs
-//! strict positivity, because `atan2`'s value at the zero is the
-//! folded one under either spelling of that zero; a `copysign`'s is
-//! not. Every other `atan2` stays an atom, whose sine and cosine fold
-//! where its direction has a length (above): `atan2(0, X)` for a plain
-//! parameter `X` (an odd power, no sign known), `atan2(Y, N)` with `Y`
-//! not the zero form (a numeric zero is a coincidence, not a form),
-//! and any `N` that is non-negative only in value.
-//!
-//! **Its twin: `atan2(Y, 0) = ±π/2` for a `Y` positive or negative by its
-//! syntax.** The point `(0, Y)` is a quarter turn round either way. Here the
-//! sign has to be strict (`manifest::positive`, `manifest::negative`):
-//! `atan2(0, 0)` is `0` and no quarter turn. The second operand is the zero
-//! form, as the first is above.
-//!
-//! **The third fold: `sin`/`cos` at an exact half-multiple of π**
-//! (`fold_at_half_pi`) — what the branch-stabilized azimuth leaves
-//! behind on a definitely-negative frame, where the phase is
-//! `atan2(−y, −x) + π` and, once the `atan2` has folded, `π` itself:
-//! `cos π = −1`, `sin π = 0`, and the other three quadrants likewise.
-//! `π` is the form's own indeterminate, so this is the value of a
-//! function at a known constant read off the form; `cos(π/3)` and
-//! `π` beside anything else stay atoms.
-//!
-//! Both A1 folds live under rule D's dial: they are the same rule's
-//! posture (a function's range or value at a form the rule can read,
-//! no value of any parameter read) and the same measurement's
-//! mechanism — the chart's phase is what stood between the plate and
-//! its real study, and the two folds together are what takes it.
 
 use std::rc::Rc;
 use std::sync::Arc;
 
-use super::form::{Form, Mono, Poly, within};
+use super::form::{Form, Poly, within};
 use super::rational::{Int, Rat};
 use super::{INDET_PI, Session, SymOp};
 
@@ -219,23 +215,22 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 // work-bound: construction — a finer fraction of an arctangent or an arcsine is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const MAX_HALVINGS: u32 = 2;
 
-/// The inverse function whose multiple an argument is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The inverse function whose multiple an argument is, with its operands.
 enum Inverse {
-    Atan,
-    Asin,
-    /// `atan2`, of a direction whose square is positive by its form.
-    Direction,
+    Atan(Arc<Form>),
+    Asin(Arc<Form>),
+    /// `atan2(y, x)`, of a direction whose square is positive by its form.
+    Direction {
+        x: Arc<Form>,
+        y: Arc<Form>,
+    },
 }
 
-/// An argument form read as `(k / 2ᵐ) · of(X)`, or `k · atan2(Y, X)`.
+/// An argument form read as `(k / 2ᵐ) · of`.
 struct Multiple {
     k: i128,
     m: u32,
     of: Inverse,
-    x: Arc<Form>,
-    /// `Y`, of a direction alone.
-    y: Option<Arc<Form>>,
 }
 
 /// `arg` as a [`Multiple`], or `None` where it is not of that shape.
@@ -251,16 +246,16 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<Multiple> {
         return None;
     };
     let info = sess.atoms.get(atom)?;
+    let operand = |i: usize| info.args[i].clone();
     let of = match info.op {
-        SymOp::Atan => Inverse::Atan,
-        SymOp::Asin if sess.rules.trig_of_asin => Inverse::Asin,
-        SymOp::Atan2 if sess.rules.trig_of_asin => Inverse::Direction,
+        SymOp::Atan => Inverse::Atan(operand(0)?),
+        SymOp::Asin if sess.rules.root_angles => Inverse::Asin(operand(0)?),
+        // `atan2`'s operands are `(Y, X)`.
+        SymOp::Atan2 if sess.rules.root_angles => Inverse::Direction {
+            x: operand(1)?,
+            y: operand(0)?,
+        },
         _ => return None,
-    };
-    // `atan2`'s operands are `(Y, X)`.
-    let (x, y) = match of {
-        Inverse::Atan | Inverse::Asin => (info.args[0].clone()?, None),
-        Inverse::Direction => (info.args[1].clone()?, info.args[0].clone()),
     };
     let q = coeff.mul(&den.recip()?)?;
     // A dyadic rational is `k · 2^e` with an odd `k` and no other
@@ -293,10 +288,10 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<Multiple> {
     }
     // The half of a direction's angle has a cosine of zero at `π`, which
     // is in `atan2`'s range, so nothing here halves one.
-    if of == Inverse::Direction && m > 0 {
+    if matches!(of, Inverse::Direction { .. }) && m > 0 {
         return None;
     }
-    Some(Multiple { k, m, of, x, y })
+    Some(Multiple { k, m, of })
 }
 
 /// **`sin`/`cos` at an exact half-multiple of π** — the third fold of
@@ -469,86 +464,87 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
     built
 }
 
-/// `(cos, sin)` of `φ = of(X)`, or of `2φ` where `doubled`, as the
-/// numerators over one denominator.
+/// The closed forms of the angle `of`, or of `2φ` where `doubled`.
 ///
 /// The shared denominator stays ONE polynomial even when the root is a
 /// quotient: `C/(D·S)` with `S = Sn/Sd` is `C·Sd/(D·Sn)`, so a root with
 /// a denominator multiplies the numerators instead of splitting the
 /// representation ([`fold`] argues why one shared denominator is the
 /// whole of rule D's cost).
-fn whole_angle(
-    Multiple { of, x, y, .. }: &Multiple,
-    doubled: bool,
-    sess: &mut Session,
-) -> Option<(Poly, Poly, Poly)> {
+fn whole_angle(of: &Inverse, doubled: bool, sess: &mut Session) -> Option<Closed> {
     let budget = sess.budget;
     let one = Form::poly(Poly::one());
-    let square = x.mul(x, sess.cx(true))?;
     match of {
         // cos φ = X/R, sin φ = Y/R, R = sqrt(X² + Y²), over one
         // denominator Dx·Dy·R (module docs, "The angle of a direction").
-        Inverse::Direction => {
-            let y = y.as_ref()?;
+        Inverse::Direction { x, y } => {
+            let square = x.mul(x, sess.cx(true))?;
             let both = square.add(&y.mul(y, sess.cx(true))?, sess.cx(true))?;
             if !super::manifest::positive(&both, sess) {
                 return None;
             }
             let r = sqrt_atom(both, sess);
             let over = r.den.mul(&x.den, budget)?;
-            Some((
-                x.num.mul(&y.den, budget)?.mul(&r.den, budget)?,
-                y.num.mul(&over, budget)?,
-                x.den.mul(&y.den, budget)?.mul(&r.num, budget)?,
-            ))
+            Some(Closed {
+                cos: x.num.mul(&y.den, budget)?.mul(&r.den, budget)?,
+                sin: y.num.mul(&over, budget)?,
+                den: x.den.mul(&y.den, budget)?.mul(&r.num, budget)?,
+            })
         }
         // cos φ = Dx / (Dx·S), sin φ = N / (Dx·S), S = sqrt(1 + X²).
-        Inverse::Atan => {
+        Inverse::Atan(x) => {
+            let square = x.mul(x, sess.cx(true))?;
             let s = sqrt_atom(one.add(&square, sess.cx(true))?, sess);
-            Some((
-                x.den.mul(&s.den, budget)?,
-                x.num.mul(&s.den, budget)?,
-                x.den.mul(&s.num, budget)?,
-            ))
+            Some(Closed {
+                cos: x.den.mul(&s.den, budget)?,
+                sin: x.num.mul(&s.den, budget)?,
+                den: x.den.mul(&s.num, budget)?,
+            })
         }
-        Inverse::Asin => {
+        // cos 2φ = (1 − X²) − X², sin 2φ = 2·sqrt(X²·(1 − X²)).
+        Inverse::Asin(x) if doubled => {
+            let square = x.mul(x, sess.cx(true))?;
             let rest = one.add(&square.neg()?, sess.cx(true))?;
-            if doubled {
-                // cos 2φ = (1 − X²) − X², sin 2φ = 2·sqrt(X²·(1 − X²)).
-                let c = rest.add(&square.neg()?, sess.cx(true))?;
-                let s = sqrt_atom(square.mul(&rest, sess.cx(true))?, sess);
-                return Some((
-                    c.num.mul(&s.den, budget)?,
-                    scaled(&s.num, 2)?.mul(&c.den, budget)?,
-                    c.den.mul(&s.den, budget)?,
-                ));
-            }
-            // cos φ = C, sin φ = N / Dx, C = sqrt(1 − X²).
-            let c = sqrt_atom(rest, sess);
-            Some((
-                x.den.mul(&c.num, budget)?,
-                x.num.mul(&c.den, budget)?,
-                x.den.mul(&c.den, budget)?,
-            ))
+            let c = rest.add(&square.neg()?, sess.cx(true))?;
+            let s = sqrt_atom(square.mul(&rest, sess.cx(true))?, sess);
+            Some(Closed {
+                cos: c.num.mul(&s.den, budget)?,
+                sin: scaled(&s.num, 2)?.mul(&c.den, budget)?,
+                den: c.den.mul(&s.den, budget)?,
+            })
+        }
+        // cos φ = C, sin φ = N / Dx, C = sqrt(1 − X²).
+        Inverse::Asin(x) => {
+            let square = x.mul(x, sess.cx(true))?;
+            let c = sqrt_atom(one.add(&square.neg()?, sess.cx(true))?, sess);
+            Some(Closed {
+                cos: x.den.mul(&c.num, budget)?,
+                sin: x.num.mul(&c.den, budget)?,
+                den: x.den.mul(&c.den, budget)?,
+            })
         }
     }
 }
 
-/// `omega = rest + part`: the two parts, at its first term that is a
-/// [`Multiple`] of an arcsine or of a direction's angle and has a closed
-/// form. `None` where it has none, or is that term alone.
-pub(super) fn split(omega: &Form, sess: &mut Session) -> Option<(Form, Form)> {
+/// `omega = rest + part`: the rest, and the `(sin, cos)` of the part, its
+/// first term that is a [`Multiple`] of an arcsine or of a direction's angle
+/// and has a closed form. `None` where it has none, or is that term alone.
+pub(super) fn split(omega: &Form, sess: &mut Session) -> Option<(Form, (Form, Form))> {
     if omega.poisoned || omega.num.terms().len() < 2 {
         return None;
     }
     let per = omega.den.as_constant()?.recip()?;
-    let term = |(mono, c): &(Mono, Rat)| Some(Form::poly(Poly::term(mono.clone(), c.mul(&per)?)));
-    let mut folds = |t: &Form| {
-        read_argument(t, sess).is_some_and(|read| read.of != Inverse::Atan)
-            && closed_forms(t, sess).is_some()
-    };
-    let (at, part) = (omega.num.terms().iter().enumerate())
-        .find_map(|(i, t)| term(t).filter(|t| folds(t)).map(|part| (i, part)))?;
+    let (at, part) = (omega.num.terms().iter().enumerate()).find_map(|(i, (mono, c))| {
+        let term = Form::poly(Poly::term(mono.clone(), c.mul(&per)?));
+        if matches!(read_argument(&term, sess)?.of, Inverse::Atan(_)) {
+            return None;
+        }
+        let pair = (
+            fold(SymOp::Sin, &term, sess)?,
+            fold(SymOp::Cos, &term, sess)?,
+        );
+        Some((i, pair))
+    })?;
     let mut rest = Poly::zero();
     for (i, (mono, c)) in omega.num.terms().iter().enumerate() {
         if i != at {
@@ -559,17 +555,20 @@ pub(super) fn split(omega: &Form, sess: &mut Session) -> Option<(Form, Form)> {
 }
 
 fn build_closed_forms(arg: &Form, sess: &mut Session) -> Option<Closed> {
-    let read = read_argument(arg, sess)?;
-    let (mut k, m) = (read.k, read.m);
+    let Multiple { mut k, m, of } = read_argument(arg, sess)?;
     let budget = sess.budget;
     // An even multiple of an arcsine of a non-negative `X`, over `2φ`
     // (module docs, "The arcsine").
     let doubled =
-        read.of == Inverse::Asin && m == 0 && k % 2 == 0 && super::manifest::nonneg(&read.x, sess);
+        m == 0 && k % 2 == 0 && matches!(&of, Inverse::Asin(x) if super::manifest::nonneg(x, sess));
     if doubled {
         k /= 2;
     }
-    let (mut cn, mut sn, mut den) = whole_angle(&read, doubled, sess)?;
+    let Closed {
+        cos: mut cn,
+        sin: mut sn,
+        mut den,
+    } = whole_angle(&of, doubled, sess)?;
     // ψ = φ / 2ᵐ, each halving on the positive branch (module docs):
     // c₂ = sqrt((1 + cos θ) / 2) = sqrt((D + C) / (2·D)), then
     // cos(θ/2) = (D + C) / (2·c₂·D), sin(θ/2) = S / (2·c₂·D).

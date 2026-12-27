@@ -8,7 +8,7 @@ priority: P2
 cost: E
 ---
 
-The retry ladder's two kept-atom attempts run without `SymRules::trig_of_asin`, since a closed form is wider than its atom and an identity that
+The retry ladder's two kept-atom attempts run without `SymRules::root_angles`, since a closed form is wider than its atom and an identity that
 nothing proves is asked again in each. PR 11227's third attempt, at 1,024 bits, runs the first attempt's rules, so the folds are on in it.
 
 **Measured** 2026-12-27, release, one leaf, ε 1e-9, main `883445cd422` against that main with the folds (`da553cfe61`), one run of each: the

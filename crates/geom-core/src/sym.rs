@@ -211,23 +211,25 @@
 //!
 //! # The form-level algebra (M10-10)
 //!
-//! **Rule D — trig of `atan`, `asin` and `atan2`, exact** ([`SymRules::trig_of_atan`],
-//! `trig`): in the early walk a `sin`/`cos` node whose argument form is
-//! `q · atan(X)`, `q = k/2ᵐ`, rewrites to its closed form in `X` and the
-//! atom `sqrt(1 + X²)` — `cos φ = 1/S`, `sin φ = X/S`, halves on the
-//! positive branch (a theorem of `atan`'s RANGE: `φ/2ʲ ∈ (−π/4, π/4)`
-//! has a positive cosine, so `cos(θ/2) = +sqrt((1 + cos θ)/2)` and
-//! `sin(θ/2) = sin θ/(2·cos(θ/2))`, no sign read), multiples by angle
-//! addition; the same of `q · asin(X)` over `sqrt(1 − X²)`, and of an
-//! integer multiple of `atan2(Y, X)` over `sqrt(X² + Y²)` where that is
-//! positive by its form ([`Real::direction_angle`] writes one that is),
-//! each of the two also as a term of a sum; and, under the same dial
-//! (amendment A1), `atan2(Z, N)` of
-//! the zero form over a form non-negative BY SYNTAX (`sqrt`/`abs`
-//! atoms, even powers, positive coefficients, perfect squares, and
-//! their products, quotients and sums — `manifest::nonneg`) is
-//! the zero form, and `sin`/`cos` at an exact half-multiple of π is
-//! its constant. Nothing folds at any other argument shape. The two
+//! **Rule D — trig of `atan`, `asin` and `atan2`, exact** (`trig`, which has
+//! each argument), in the early walk:
+//!
+//! - `sin`/`cos` of `q · atan(X)`, `q = k/2ᵐ`, in closed form over
+//!   `sqrt(1 + X²)`: `cos φ = 1/S`, `sin φ = X/S`, multiples by angle
+//!   addition, halves on the positive branch, which `atan`'s RANGE fixes and
+//!   no sign read. Under the same dial ([`SymRules::trig_of_atan`]), `atan2`
+//!   of the zero form over a form non-negative BY SYNTAX
+//!   (`manifest::nonneg`) is the zero form, and `sin`/`cos` at an exact
+//!   half-multiple of π is its constant.
+//! - The same of `q · asin(X)` over `sqrt(1 − X²)`, and of an integer multiple
+//!   of `atan2(Y, X)` over `sqrt(X² + Y²)` where that is positive by its form
+//!   ([`Real::direction_angle`] writes one that is), each also as a term of a
+//!   sum; and `atan2(Y, 0)` is a quarter turn for a `Y` with a sign by its form
+//!   ([`SymRules::root_angles`]).
+//!
+//! Nothing folds at any other argument shape.
+//!
+//! The two
 //! spellings of an arc — the pushforward's `sin(s·θ)`, `−2·sin²(s·θ/2)`
 //! at `θ = 4·atan b` (the lowering's stored sweep) and the carrier's
 //! `cos t`, `sin t` at `t = (i/8)·σ·θ` (the span, the sweep signed by
@@ -1002,8 +1004,8 @@ mod scalar;
 /// root, which reads no value.
 #[path = "sym/signed.rs"]
 mod signed;
-/// Rule D: trig of `atan`, exact — the closed forms of `sin`/`cos` at
-/// `q · atan(X)`.
+/// Rule D: trig of `atan`, `asin` and `atan2`, exact — the closed forms of
+/// `sin`/`cos` at a multiple of one, and `atan2`'s value along an axis.
 #[path = "sym/trig.rs"]
 mod trig;
 /// Rule H, angle sums: the canonical `sin`/`cos` argument and the
@@ -1664,21 +1666,29 @@ pub struct SymRules {
     /// multiples by angle addition, halves on the positive branch,
     /// which the RANGE of `atan` fixes ([`trig`] carries the argument).
     /// Unconditional: no value is read, and a zero reached through it
-    /// is a theorem. Nothing folds at any other argument shape. Needs
-    /// `early`; the `sqrt` atoms it mints are rule A's shape, so it
+    /// is a theorem. So do `atan2(0, N)`, zero for an `N` non-negative by its
+    /// form, and `sin`/`cos` at a half-multiple of π. The folds of `asin` and
+    /// of `atan2`'s own angle are [`Self::root_angles`]. Needs `early`; the `sqrt` atoms it mints are rule A's shape, so it
     /// pays off with `early_ab`.
     pub trig_of_atan: bool,
-    /// **D's folds of the other two inverses**: `q · asin(X)`, over
-    /// `sqrt(1 − X²)`, and an integer multiple of a direction's angle whose
-    /// length is positive by its form, each also as a term of a sum
-    /// ([`trig`]). Read as a conjunction with [`Self::trig_of_atan`].
+    /// **D's folds of the angle a circle's root stands at** ([`trig`]): `sin`
+    /// and `cos` of `q · asin(X)` over `sqrt(1 − X²)`, and of an integer multiple
+    /// of a direction's angle whose length is positive by its form, each also as
+    /// a term of a sum; and `atan2(Y, 0) = ±π/2` for a `Y` with a sign by its
+    /// form. Read as a conjunction with [`Self::trig_of_atan`].
     ///
-    /// A dial of its own because the kept-atom attempts run without it
-    /// ([`SymRetry::kept_atom`]). A closed form is wider than the atom it
-    /// replaces, and there it would be built twice more for each zero that
-    /// no attempt proves. The attempt at a wider ring keeps it: that one runs
-    /// the first attempt's rules and takes over its forms.
-    pub trig_of_asin: bool,
+    /// A dial of its own, so that the kept-atom attempts run without them
+    /// ([`SymRetry::kept_atom`]): a closed form is wider than the atom it
+    /// replaces, and there it would be built twice more for each zero that no
+    /// attempt proves. The attempt at a wider ring keeps them: that one runs the
+    /// first attempt's rules and takes over its forms.
+    ///
+    /// **What that can lose**: a zero that main's first attempt proved without
+    /// them, and that needs an atom of rule A and one of rule G kept folded too.
+    /// Of 4,800 drawn identities (2026-12-27) no set of attempts lost one at 4,096,
+    /// 256 or 64 terms, and one at 24, which nothing runs at; 39, 34 and 32 were
+    /// gained.
+    pub root_angles: bool,
     /// **H — ANGLE SUMS, exact** ([`turn`]): in the early walk every
     /// `sin`/`cos` atom is minted over a canonical argument — its
     /// rational-turn part `q·π` split off by angle addition and read
@@ -1845,7 +1855,7 @@ impl SymRules {
             early: true,
             early_ab: true,
             trig_of_atan: true,
-            trig_of_asin: true,
+            root_angles: true,
             angle_sum: true,
             manifest_sign: true,
             canonical_root: true,
@@ -1895,7 +1905,7 @@ impl SymRules {
             early: true,
             early_ab: true,
             trig_of_atan: true,
-            trig_of_asin: true,
+            root_angles: true,
             angle_sum: true,
             manifest_sign: true,
             canonical_root: true,
@@ -1919,7 +1929,7 @@ impl SymRules {
             early: false,
             early_ab: false,
             trig_of_atan: false,
-            trig_of_asin: false,
+            root_angles: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -1962,7 +1972,7 @@ impl SymRules {
             pythagoras: false,
             early_ab: false,
             trig_of_atan: false,
-            trig_of_asin: false,
+            root_angles: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -2144,7 +2154,7 @@ impl SymRules {
             early: self.early && mask.early,
             early_ab: self.early_ab && mask.early_ab,
             trig_of_atan: self.trig_of_atan && mask.trig_of_atan,
-            trig_of_asin: self.trig_of_asin && mask.trig_of_asin,
+            root_angles: self.root_angles && mask.root_angles,
             angle_sum: self.angle_sum && mask.angle_sum,
             manifest_sign: self.manifest_sign && mask.manifest_sign,
             canonical_root: self.canonical_root && mask.canonical_root,
@@ -2209,9 +2219,11 @@ impl SymRules {
 /// discharge the frozen node gave. R1's boss loses ten decisions to an
 /// `abs` fold at 256 bits; R2's link lost sixteen theorems of one
 /// predicate to rule G until the normal form was in lowest terms.
-/// A ladder cannot lose one, because the first attempt has already
+/// Adding an attempt cannot lose one, because the first has already
 /// answered wherever it can and the second is asked only into its
-/// silence.
+/// silence. **Changing the first attempt's rules can**, and the ladder holds no
+/// attempt at the rules it had before: every one either folds a root's angle
+/// ([`SymRules::root_angles`]) or keeps an atom of rule A or rule G.
 ///
 /// **Each attempt is a sound discharge on its own terms.** The ring's
 /// bound is a COST and not a soundness condition — [`rational`]'s
@@ -2324,9 +2336,9 @@ impl SymRetry {
     /// `root_magnitude`, `root_quotient`) shut with it, as every constructor that shuts
     /// `canonical_root` does.
     ///
-    /// Both shut rule D's folds of an arcsine and of a direction's angle
-    /// ([`SymRules::trig_of_asin`], which carries why). So a zero that needs
-    /// one of those folds and a kept atom together is not proved.
+    /// Both shut rule D's folds of a root's angle ([`SymRules::root_angles`],
+    /// which carries why and what it costs). So a zero that needs one of those
+    /// folds and a kept atom together is not proved.
     #[must_use]
     pub const fn kept_atom() -> Self {
         Self {
@@ -2337,12 +2349,12 @@ impl SymRetry {
                     abs_square: false,
                     root_magnitude: false,
                     root_quotient: false,
-                    trig_of_asin: false,
+                    root_angles: false,
                     ..SymRules::all()
                 }),
                 Some(SymRules {
                     sqrt_square: false,
-                    trig_of_asin: false,
+                    root_angles: false,
                     ..SymRules::all()
                 }),
             ],
@@ -4264,9 +4276,9 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         }
         // Rule H (early walk only): `sin`/`cos` over the canonical
         // argument, rule D's closed form asked of its rest; where it
-        // does not fit, rule D (early walk only): `sin`/`cos` of `q ·
-        // atan(X)` in closed form; any other argument shape keeps the
-        // atom.
+        // does not fit, rule D (early walk only): `sin`/`cos` of a
+        // multiple of an inverse in closed form (`trig`); any other
+        // argument shape keeps the atom.
         SymOp::Sin | SymOp::Cos
             if early && (sess.rules.angle_sum || sess.rules.trig_of_atan) && !a.poisoned =>
         {
@@ -4329,13 +4341,12 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             }
             // min(0, 0) and max(0, 0) are zero; a one-sided zero says
             // nothing, so only the both-zero fold is taken.
-            // atan2(0, x) is 0 or π depending on the sign of x, so the
-            // fold below is taken ONLY where the sign is a fact of the
-            // form: atan2(0, N) with N non-negative BY SYNTAX is 0 —
-            // rule D's second fold (amendment A1), early walk only
-            // (`manifest::nonneg` carries the argument); a plain
-            // parameter, a non-zero first argument, or a value-only
-            // zero never folds, and every other atan2 stays an atom.
+            // atan2(0, x) is 0 or π depending on the sign of x, so it
+            // folds ONLY where the sign is a fact of the form: atan2(0, N)
+            // with N non-negative BY SYNTAX is 0 (`manifest::nonneg`),
+            // rule D's, early walk only. Never at a plain parameter or a
+            // zero in value alone. Its twin over the zero form is below;
+            // every other atan2 stays an atom.
             // **A0 at `min`/`max`**: two rational CONSTANTS compare
             // EXACTLY, so the node is one of them. It reads no value —
             // the comparison is arithmetic on the coefficient ring, the
@@ -4383,7 +4394,12 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             // atan2(Y, 0) is a quarter turn either way for a `Y` whose sign
             // is a fact of its form: strictly, since atan2(0, 0) is none
             // (`trig`'s module docs).
-            if early && sess.rules.trig_of_atan && node.op == SymOp::Atan2 && b.is_zero() {
+            if early
+                && sess.rules.trig_of_atan
+                && sess.rules.root_angles
+                && node.op == SymOp::Atan2
+                && b.is_zero()
+            {
                 let half = if manifest::positive(a, sess) {
                     1
                 } else if manifest::negative(a, sess) {
@@ -9236,35 +9252,68 @@ mod tests {
         }
     }
 
-    /// **No angle at the origin is folded.** `cos(atan2(λ²b, λ²))` is
-    /// `1/√(1 + b²)` at every `λ` but `0`, where it is `1`. Two parameters'
-    /// bare `atan2` stays an atom, and so does this one, at `λ = 0` and
-    /// beside it. Asked as a direction's angle at `λ = 0`, it has no value.
+    /// **A sum is split where an operand holds a sine itself, and where two
+    /// terms fold only together.** `sin(p + asin(½·cos p))`: the closed form holds
+    /// `cos p`, and the product rewrite takes it with the sum's own. A third of an
+    /// arcsine folds to nothing, nor do two, and the product of the two is of the
+    /// whole, which does. Each is proven, and beside it a false one is not.
+    ///
+    /// The arcsine's cosine is asked for and not written as its root: by hand
+    /// `cos p` squared is `½ + ½·cos 2p` under it, another atom.
+    #[test]
+    fn rule_d_splits_a_sum_whose_operand_holds_a_sine() {
+        for at in [0.0, 0.3, 1.0] {
+            let (rows, counts) = with_session(budget(), || {
+                let p = p("p", at);
+                let n = |x: f64| Sym::from_f64(x);
+                let (sp, cp) = p.sin_cos();
+                let x = n(0.5) * cp;
+                let (s, c) = (p + x.asin()).sin_cos();
+                let (_, root) = x.asin().sin_cos();
+                let (s1, c1) = (x.asin() / n(3.0)).sin_cos();
+                let (s2, c2) = (n(2.0) * x.asin() / n(3.0)).sin_cos();
+                [
+                    how(s - (sp * root + cp * x)),
+                    how(c - (cp * root - sp * x)),
+                    how(s1 * c2 + c1 * s2 - x),
+                    how(s - (sp * root - cp * x)),
+                    how(s1 * c2 - c1 * s2 - x),
+                ]
+            });
+            assert_eq!(rows[..3], ["proven"; 3], "p = {at}: {counts:?}");
+            assert_eq!(rows[3..], ["numeric"; 2], "p = {at}: {counts:?}");
+        }
+    }
+
+    /// **No angle at the origin is folded.** The square of
+    /// `cos(atan2(λ²b, λ²))` is `1/(1 + b²)` at every `λ` but `0`, where it is
+    /// `1`. Asked as a direction's angle that is proven, and at `λ = 0` has no
+    /// value to be proven of. A bare `atan2` states no length and stays an atom,
+    /// at `λ = 0` and beside it, and so does one of two parameters.
+    ///
+    /// Squared, since `√(λ⁴(1 + b²))` does not lose its `λ²`: the cosine itself
+    /// is proven of neither. Red with the length's premise dropped.
     #[test]
     fn rule_d_folds_no_angle_whose_direction_may_have_no_length() {
-        for at in [0.0, 1.0e-3] {
+        for at in [0.0, 1.0e-3, 0.5] {
             let (rows, counts) = with_session(budget(), || {
                 let (l, b) = (p("lambda", at), p("b", 1.0e-4));
                 let one = Sym::from_f64(1.0);
-                let want = one / (one + b * b).sqrt();
                 let (y, x) = (l * l * b, l * l);
+                let off = |angle: Sym<f64>| how(angle.sin_cos().1.powi(2) - one / (one + b * b));
                 [
-                    how(y.atan2(x).sin_cos().1 - want),
+                    off(y.atan2(x)),
                     how(l.atan2(b).sin_cos().1 - b / (l * l + b * b).sqrt()),
+                    off(y.direction_angle(x)),
                 ]
             });
-            assert_eq!(rows, ["numeric"; 2], "at λ = {at}: {counts:?}");
+            let written = if at == 0.0 { "numeric" } else { "proven" };
+            assert_eq!(
+                rows,
+                ["numeric", "numeric", written],
+                "at λ = {at}: {counts:?}"
+            );
         }
-        let (rows, counts) = with_session(budget(), || {
-            let (l, b) = (p("lambda", 0.0), p("b", 1.0e-4));
-            let one = Sym::from_f64(1.0);
-            let angle = (l * l * b).direction_angle(l * l);
-            [
-                how(angle.sin_cos().1 - one / (one + b * b).sqrt()),
-                how(angle - angle),
-            ]
-        });
-        assert_eq!(rows, ["numeric"; 2], "{counts:?}");
     }
 
     /// A drawn term of an angle: which function, of which operands, times
@@ -9461,9 +9510,9 @@ mod tests {
         );
     }
 
-    /// **Nothing folds at an argument that is not `q·atan(X)`**: an
-    /// `atan2` of no decided length, an `atan` plus a constant, a non-dyadic multiple, a
-    /// product of two `atan`s — each a TRUE identity of the reals that
+    /// **Nothing folds at an argument that rule D states no form for**: an
+    /// `atan2` of no decided length, an `atan` plus a constant, a non-dyadic
+    /// multiple, a product of two `atan`s — each a TRUE identity of the reals that
     /// rule D must leave to the numeric channel, because the closed
     /// form it states is not the one that holds there.
     #[test]

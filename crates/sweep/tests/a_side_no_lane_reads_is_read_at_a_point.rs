@@ -61,7 +61,7 @@ fn a_cone_face_between_hyperbolas_is_named_when_turned() {
     let hollow = topo::shell(&solid, 0.05, tol, geom_core::WorkAllowance::ONE)
         .unwrap()
         .body;
-    let read = each_is_named_when_turned(&hollow, |s| matches!(s, Surface::Cone { .. }));
+    let read = each_is_named_when_turned(&hollow, |s| matches!(s, Surface::Cone(_)));
     assert!(read >= 2, "the wall and the cavity's: {read}");
 }
 

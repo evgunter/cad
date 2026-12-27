@@ -268,8 +268,8 @@ fn a_plain_theorem_is_the_same_receipt_at_every_shape() {
 }
 
 /// **The measured ladder's masks, applied to the shipped set, are the
-/// shipped set minus one rule each, and minus rule D's folds of an arcsine
-/// and of a direction's angle in both** (`SymRules::trig_of_asin`, whose doc
+/// shipped set minus one rule each, and minus rule D's folds of a root's
+/// angle in both** (`SymRules::root_angles`, whose doc
 /// says why) — and the rule-G attempt is otherwise
 /// `SymRules::without_canonical_root()`, rule G's two
 /// halves shut with it as every constructor that shuts rule G spells
@@ -286,7 +286,7 @@ fn the_measured_ladders_masks_shut_one_rule_each_and_the_new_folds() {
     assert_eq!(
         g,
         SymRules {
-            trig_of_asin: false,
+            root_angles: false,
             ..SymRules::without_canonical_root()
         },
         "the rule-G attempt shuts rule G and the new folds"
@@ -294,14 +294,14 @@ fn the_measured_ladders_masks_shut_one_rule_each_and_the_new_folds() {
     assert_eq!(
         SymRules {
             sqrt_square: true,
-            trig_of_asin: true,
+            root_angles: true,
             ..a
         },
         s,
         "the rule-A mask took away more than rule A and the new folds"
     );
     assert!(
-        !a.sqrt_square && !a.trig_of_asin,
+        !a.sqrt_square && !a.root_angles,
         "the rule-A attempt shuts rule A and the new folds"
     );
 }

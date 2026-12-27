@@ -1569,7 +1569,7 @@ pub enum ValidationError {
     /// tighter tolerance decides it.
     JoinUndecidedAtRest {
         /// The join's undecided reading at the vertex.
-        undecided: crate::boolean::JoinUndecided,
+        undecided: crate::JoinUndecided,
     },
     /// Tier 3, check 12 (`docs/DESIGN.md`, maximal faces; Ev's PR 7891
     /// ruling): a body at rest holds a **mergeable face pair** — two
@@ -6050,10 +6050,10 @@ impl ValidationError {
                 Some(diag) => write!(
                     f,
                     "{} is undecided ({}){}",
-                    crate::boolean::JOIN_SUBJECT,
+                    crate::JOIN_SUBJECT,
                     diag.payload(),
                     ended(at.map(|at| diag.ending_noted(
-                        crate::boolean::JOIN_LEVER,
+                        crate::JOIN_LEVER,
                         geom_brep::recourse::unreadable_margin_note(at)
                     )))
                 ),
@@ -6063,7 +6063,7 @@ impl ValidationError {
                     f,
                     "{}",
                     read_at(
-                        &crate::boolean::JoinRefusal::Undecided(undecided.clone()),
+                        &crate::JoinRefusal::Undecided(undecided.clone()),
                         // reads-at: build — a join refusal nested in a finding is the Boolean's, at
                         // a build
                         geom_brep::recourse::at_build(at)
@@ -9865,7 +9865,7 @@ pub(crate) fn tier3_local_checks_marked<
             Ok(
                 surface @ (Surface::Plane { .. }
                 | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::Cone(_)
                 | Surface::Sphere { .. }
                 | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
@@ -10379,7 +10379,7 @@ pub(crate) fn tier3_local_checks_marked<
             errors.extend(crate::one_region::torus_rest_finding(
                 body, face_key, surface, &loops, face.sense, band,
             ));
-            if (surface.closes_over_poles() || matches!(surface, Surface::Cone { .. }))
+            if (surface.closes_over_poles() || matches!(surface, Surface::Cone(_)))
                 && let Some(full) = full
             {
                 flattened.insert(face_key, full);
@@ -11143,7 +11143,7 @@ pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<ValidationError> {
-    crate::boolean::joinable_at_rest(body, band)
+    crate::edge_join::joinable_at_rest(body, band)
         .into_iter()
         .map(|reading| match reading {
             Ok(vertex) => ValidationError::JoinableVertexAtRest { vertex },
@@ -15905,9 +15905,11 @@ mod tests {
         let plane = |normal: Vec3<f64>| Surface::Plane {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), normal, Vec3::unit_y()),
         };
-        let cone = |half_angle: f64| Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
+        let cone = |half_angle: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            ))
         };
         let half_pi = core::f64::consts::FRAC_PI_2;
         // A normal that is not a number poisons the seam squared against
@@ -15962,8 +15964,8 @@ mod tests {
         // An enclosure that straddles an end is a slope
         // ([`geom::ConeSlope`]), and check 1 reads no margin on it.
         for (lo, hi) in [(-0.25, 0.5), (1.0, f64::MAX)] {
-            let wide = Surface::Cone {
-                frame: geom::Frame::new(
+            let wide = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(
                         Interval::from_f64(0.0),
                         Interval::from_f64(0.0),
@@ -15972,8 +15974,8 @@ mod tests {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                slope: geom::ConeSlope::fixture(Interval::from_bounds(lo, hi)),
-            };
+                geom::ConeSlope::fixture(Interval::from_bounds(lo, hi)),
+            ));
             assert_eq!(
                 surface_datum_errors(face, &wide),
                 vec![],
@@ -17547,10 +17549,10 @@ mod tests {
         };
         let floor = plane(Vec3::unit_z(), Vec3::unit_x());
         let wall = plane(Vec3::unit_x(), Vec3::unit_y());
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
+        ));
         let theta = 3.0 * Tol::witness().get().eps;
         let tilted = plane(Vec3::new(theta.sin(), 0.0, theta.cos()), Vec3::unit_y());
         let in_band_arm = (band.zero() + band.escalate()) / 2.0;
@@ -18508,14 +18510,14 @@ mod tests {
                 body.set_face_surface(
                     bottom,
                     crate::construction::FaceSurface::New {
-                        surface: crate::Surface::Cone {
-                            frame: geom::Frame::new(
+                        surface: crate::Surface::Cone(geom::Cone::at_apex(
+                            geom::Frame::new(
                                 apex,
                                 geom_core::Vec3::new(1.0, 0.0, 0.0),
                                 geom_core::Vec3::new(0.0, 0.0, -1.0),
                             ),
-                            slope: geom::ConeSlope::fixture_half_angle(alpha),
-                        },
+                            geom::ConeSlope::fixture_half_angle(alpha),
+                        )),
                         sense: geom_brep::FaceSense::ALONG,
                     },
                 )
@@ -23240,7 +23242,7 @@ mod tests {
 
         // The other two lanes compose from their own vocabularies.
         // The `what` is one of production's own, copied from
-        // `boolean/contact_verify.rs`'s Rest-ladder arm rather than
+        // `contact_verify.rs`'s Rest-ladder arm rather than
         // invented, so a reader grepping the string finds the site
         // that emits it.
         let contact = says(CensusUnsupportedCause::ContactLane(

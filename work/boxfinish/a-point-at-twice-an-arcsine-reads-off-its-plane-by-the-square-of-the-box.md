@@ -83,7 +83,7 @@ The folds cost the die 52 s for 3.7 s when they were first timed. 50 of those we
 which walked a ball's seam out and back and asked it for a zero that no attempt proves; PR 11279 took the question away.
 What is left is an identity that no attempt proves, asked again in each: the closed form is wider than the
 atom, so the two kept-atom attempts paid for it twice more (`EnvelopeRead::MapResidual` on the tube's elbow). So the
-folds are `SymRules::trig_of_asin`, on in the shipped rules and shut in the kept-atom masks. A zero that needs
+folds are `SymRules::root_angles`, on in the shipped rules and shut in the kept-atom masks. A zero that needs
 a fold and a kept atom together is not proved.
 
 **A quarter turn came in beside them**: `atan2(Y, 0) = ±π/2` for a `Y` with a sign by its form. A lane that searches
@@ -93,7 +93,7 @@ that is boxed itself has no sign in its form and stays as it was.
 ## What the folds buy (2026-12-27)
 
 **Measured** at ε 1e-9, one leaf, release, on main as of PR 11768's head `9f0db1fcd5d` with PR 11740 at `12686d20248` and
-the folds; "off" is the dial `trig_of_asin` shut, and nothing else.
+the folds; "off" is the dial `root_angles` shut, and nothing else.
 
 | ± | box and ball, −, folds on | off | flared rod, folds on | off |
 |---|---|---|---|---|

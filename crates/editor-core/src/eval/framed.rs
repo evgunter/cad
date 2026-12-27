@@ -791,10 +791,10 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
             Held::Leaf(body) => dst.graft_leaf(body, motion, tol),
         };
         grafted.map_err(|e| match e {
-            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Move(e)) => {
+            topo::AssembleError::Graft(topo::PlacedGraftError::Move(e)) => {
                 GraftIn::Moved(topo::MoveError::under_a_motion(e))
             }
-            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Graft(e)) => {
+            topo::AssembleError::Graft(topo::PlacedGraftError::Graft(e)) => {
                 GraftIn::Graft(Box::new(e))
             }
             topo::AssembleError::Carry(refusal) => GraftIn::Carry(refusal),
