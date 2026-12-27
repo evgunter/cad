@@ -147,14 +147,14 @@ fn partners(drop: f64, placed: &Placed) -> [(&'static str, Surface<f64>); 5] {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: placed.frame(
+            Surface::Cone(geom::Cone::at_apex(
+                placed.frame(
                     [-5.0, 0.0, -drop],
                     [half.cos(), 0.0, -half.sin()],
                     [half.sin(), 0.0, half.cos()],
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half),
-            },
+                geom::ConeSlope::fixture_half_angle(half),
+            )),
         ),
         (
             "torus",

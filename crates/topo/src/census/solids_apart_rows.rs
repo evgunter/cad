@@ -212,6 +212,38 @@ fn a_box_that_leaves_the_pair_open_is_unread() {
     }
 }
 
+/// **The gate alone shows no two solids apart**: two cubes that cross at a
+/// corner, their tops in the band of one plane and their undersides in the
+/// band of another. Neither is inside the other's box, and whether they
+/// overlap is left open at those faces, by the probe too, whose two margins
+/// in the band stay on the record. Red where a pair that the gate separates is
+/// clear over what was left open of it.
+#[test]
+fn two_cubes_that_cross_behind_the_gate_keep_their_name() {
+    let tol = Tol::witness();
+    let off = 0.5 * (band().zero() + band().escalate());
+    let mut body = Body::<f64>::new();
+    cube_solid(&mut body, (0.0, 0.0, 0.0), 1.0, false, tol);
+    cube_solid(&mut body, (0.5, 0.5, off), 1.0, false, tol);
+    let (found, left) = census(&body);
+    let of_solids = |e: &ValidationError| {
+        matches!(
+            e,
+            ValidationError::CensusUndecidable {
+                a: EntityId::Solid(_),
+                ..
+            }
+        )
+    };
+    assert!(found.iter().any(of_solids), "left open: {found:?}");
+    assert_eq!(left_of_the_pair(&left).0, [CandidateRead::Undecided]);
+    // The probe's, one an ordering: a corner of each is in the band of the
+    // other's top or underside.
+    let probe = CensusRead::VertexInside.erased();
+    let open = left.escalations.iter().map(|e| e.source.predicate);
+    assert_eq!(open.filter(|&p| p == probe).count(), 2);
+}
+
 /// **A solid that crosses itself is not shown apart from another**: an angle
 /// of two lumps that cross far from the block in its notch, every corner of
 /// the block outside the angle and of the angle outside the block. Red where

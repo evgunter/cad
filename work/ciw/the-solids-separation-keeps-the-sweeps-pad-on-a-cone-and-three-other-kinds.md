@@ -30,9 +30,15 @@ faces. What is owed for each:
 - **A spheroid and a spline net.** Their covers are the whole carrier and the
   control net, which hold the feet. The strip is likely within 2ε as on a sphere,
   and no one has written it out.
+- **An elliptic cylinder.** Each point of its region is on a ruling between two
+  feet, as on a round one, and no one has written it out.
 - **A fit** (`Surface::Approx`). It stands up to ε off what it describes
   (`crates/geom-brep/README.md`, O3), so its face's error is one ε more than a
   net's.
+
+The split's gate and its finish read the same error
+(`crates/topo/src/splitting/classify.rs`, `face_error`), and keep the sweep's pad
+for a spindle, a spheroid, a fit and a net.
 
 The planes' own reading (`census/in_plane.rs`) keeps the sweep's pad too: its
 argument needs each pad to be wider than 2ε.

@@ -59,12 +59,16 @@ mod fixture;
 // one is not, because its subject is `serde_json`.
 mod wire;
 
+#[path = "a_bell_on_a_rod_interval.rs"]
+mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
 #[path = "a_blends_remedy_is_one_that_works.rs"]
 mod a_blends_remedy_is_one_that_works;
 #[path = "a_blends_remedy_reviewed.rs"]
 mod a_blends_remedy_reviewed;
+#[path = "a_block_beside_a_rod_interval.rs"]
+mod a_block_beside_a_rod_interval;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
 #[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
@@ -83,6 +87,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+#[path = "a_corner_divided_by_a_line_that_ends_at_it.rs"]
+mod a_corner_divided_by_a_line_that_ends_at_it;
 #[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
 mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
 #[path = "a_cut_makes_a_finer_pose.rs"]
@@ -105,10 +111,14 @@ mod a_dual_is_bound_to_its_build_of_record;
 mod a_dual_stores_a_searched_crossing_as_its_record_does;
 #[path = "a_failure_is_one_value.rs"]
 mod a_failure_is_one_value;
+#[path = "a_flared_rod_certifies_over_a_box_on_its_radius.rs"]
+mod a_flared_rod_certifies_over_a_box_on_its_radius;
 #[path = "a_flush_pair_unions_over_a_box_interval.rs"]
 mod a_flush_pair_unions_over_a_box_interval;
 #[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
 mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
+#[path = "a_gap_of_two_edges_covers_every_member_of_its_box.rs"]
+mod a_gap_of_two_edges_covers_every_member_of_its_box;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -151,6 +161,8 @@ mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
 mod a_tilted_cut_with_a_pocket_parts_nowhere;
+#[path = "a_touch_beside_a_glued_ruling_certifies_interval.rs"]
+mod a_touch_beside_a_glued_ruling_certifies_interval;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
 #[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
@@ -469,6 +481,8 @@ mod a_boxed_rectangle_certifies_over_its_box;
 mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
 #[path = "a_groove_that_moves_parts_a_merged_face_over_its_box.rs"]
 mod a_groove_that_moves_parts_a_merged_face_over_its_box;
+#[path = "a_hole_beside_a_rounding_leaves_no_pair_unread.rs"]
+mod a_hole_beside_a_rounding_leaves_no_pair_unread;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
@@ -1042,6 +1056,8 @@ mod a_revolve_turns_about_a_line_of_its_profile;
 mod a_ring_through_a_wall_unites_and_names;
 #[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
+#[path = "a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on.rs"]
+mod a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on;
 #[path = "a_slot_is_written_as_an_insert_writes_it.rs"]
 mod a_slot_is_written_as_an_insert_writes_it;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
@@ -1231,6 +1247,8 @@ mod vessel_cavity_interval;
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
 #[path = "a_held_marched_section_is_the_one_derived_again.rs"]
 mod a_held_marched_section_is_the_one_derived_again;
+#[path = "a_kept_edge_laid_along_its_face_is_read_over_a_box.rs"]
+mod a_kept_edge_laid_along_its_face_is_read_over_a_box;
 #[path = "a_leaning_extrude.rs"]
 mod a_leaning_extrude;
 #[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]

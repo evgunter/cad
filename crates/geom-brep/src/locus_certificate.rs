@@ -39,8 +39,9 @@
 //! that its proof is about. Its fields are private, and a constructor
 //! either runs the limbs on the curve it then holds, as the edge door's
 //! ([`LocusCertificate::of_edge`], and on a spline wall
-//! [`LocusCertificate::of_spline_edge`]) and a search's
-//! ([`LocusCertificate::searched`]) do, or moves a proof and its whole
+//! [`LocusCertificate::of_spline_edge`]), a search's
+//! ([`LocusCertificate::searched`]) and a known row's
+//! ([`LocusCertificate::of_row`]) do, or moves a proof and its whole
 //! support by a translation that rounds none of their numbers
 //! ([`LocusCertificate::chart_proof_moved`]).
 //!
@@ -78,6 +79,7 @@ use crate::ssi::certify::{
 };
 use crate::ssi::enclose::Box3;
 use crate::ssi::pose::Anchor;
+use crate::ssi::square_row::KnownRow;
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
 /// they were proved over, the surface pair and the band. It stands only
@@ -150,6 +152,31 @@ enum Prover<T: Real> {
         /// The extent its tube was levered by.
         extent: T,
     },
+    /// The limbs on a wall's row in a plane that the whole wall climbs
+    /// through (`ssi::square_row`).
+    Row {
+        /// What its limbs left.
+        limbs: SsiCertificate,
+        /// What they read, as it was read: a section is found at `f64`.
+        read: Arc<RowRead>,
+    },
+}
+
+/// What a known row's limbs read ([`LocusCertificate::of_row`]).
+#[derive(Clone, Debug)]
+struct RowRead {
+    row: KnownRow,
+    wall: Arc<geom::NurbsSurface<f64>>,
+    plane: geom::Frame<f64>,
+    extent: geom_core::Lever<geom_core::Interval>,
+}
+
+impl RowRead {
+    /// The limbs, and how far the wall's points in the plane stand from the
+    /// row.
+    fn limbs(&self, band: Band) -> Result<(SsiCertificate, f64), SsiError> {
+        crate::ssi::square_row::limbs(&self.row, (&self.wall, &self.plane), self.extent, band)
+    }
 }
 
 /// **The region an ℝ³ march's limb 3 was cut to**: the march's box, and
@@ -239,7 +266,9 @@ impl<T: Real> LocusCertificate<T> {
     pub fn limbs(&self) -> Option<&SsiCertificate> {
         match &self.0.by {
             Prover::Door => None,
-            Prover::March { limbs, .. } | Prover::Charts { limbs, .. } => Some(limbs),
+            Prover::March { limbs, .. }
+            | Prover::Charts { limbs, .. }
+            | Prover::Row { limbs, .. } => Some(limbs),
         }
     }
 
@@ -247,7 +276,7 @@ impl<T: Real> LocusCertificate<T> {
     /// spline side.
     fn images(&self) -> Option<&ChartImages> {
         match &self.0.by {
-            Prover::Door | Prover::March { .. } => None,
+            Prover::Door | Prover::March { .. } | Prover::Row { .. } => None,
             Prover::Charts { images, .. } => Some(images),
         }
     }
@@ -265,11 +294,7 @@ impl<T: Real> LocusCertificate<T> {
     /// search's and read the double cone too, so one stands for the other.
     fn reads_both_nappes(&self) -> bool {
         matches!(self.0.by, Prover::March { .. })
-            && self
-                .0
-                .pair
-                .iter()
-                .any(|s| matches!(s, Surface::Cone { .. }))
+            && self.0.pair.iter().any(|s| matches!(s, Surface::Cone(_)))
     }
 }
 
@@ -454,6 +479,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
                 .spline_limbs(read, *span, sides(pair), images, *extent, *band)
                 .err()
                 .map(|e| format!("{e:?}")),
+            Prover::Row { read, .. } => read.limbs(*band).err().map(|e| format!("{e:?}")),
         }
     }
 
@@ -695,6 +721,41 @@ impl LocusCertificate<f64> {
             by.clone(),
             recorded.clone(),
         ))
+    }
+
+    /// **The certificate of a wall's row in a plane that the whole wall
+    /// climbs through** (`ssi::square_row`): the row, over its whole
+    /// domain, and how far the wall's points in the plane stand from it.
+    ///
+    /// # Errors
+    ///
+    /// The limbs' refusal.
+    pub(crate) fn of_row(
+        row: KnownRow,
+        (wall, plane): (&geom::NurbsSurface<f64>, &geom::Frame<f64>),
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let carrier = Curve3::Nurbs(Arc::new(row.curve().clone()));
+        let read = RowRead {
+            row,
+            wall: Arc::new(wall.clone()),
+            plane: *plane,
+            extent,
+        };
+        let (proved, recorded) = k_stats::run_replayable(|| read.limbs(band));
+        let (limbs, pad) = proved?;
+        let pair = [
+            Surface::Plane { frame: *plane },
+            Surface::Nurbs(Arc::clone(&read.wall)),
+        ];
+        let span = fitted_span(&carrier);
+        let by = Prover::Row {
+            limbs,
+            read: Arc::new(read),
+        };
+        let held = Self::of(carrier, span, pair, band, by, recorded);
+        Ok((held, pad))
     }
 
     /// The clamped net the limbs were proved on: the carrier over its
@@ -1339,10 +1400,10 @@ mod tests {
     /// covered by either. Red without the exception.
     #[test]
     fn a_searchs_certificate_against_a_cone_covers_no_edge() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let (c, spline, span) = (cylinder(1.0), net(), (0.0, 1.0));
         let limbs = SsiCertificate {
             samples: 0,
@@ -1732,15 +1793,15 @@ mod tests {
     /// keeps other images than its limbs read.
     #[test]
     fn a_chart_searchs_certificate_beside_a_cone_is_read() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let at = |x: f64, z: f64| Point3::new(x, 0.0, z);
         let wall = sheet([at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)]);
         let ruling = segment(at(0.25, 0.25), at(0.75, 0.75));
         let chart = wall.spline_chart().unwrap();
-        let image = crate::carrier_image::carrier_image(&ruling, (0.0, 1.0), chart, band());
+        let image = crate::carrier_image::alone::carrier_image(&ruling, (0.0, 1.0), chart, band());
         let image = image.map_err(|_| "no image").unwrap();
         let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(chart).unwrap() else {
             panic!("a chart operand");
