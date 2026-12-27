@@ -99,7 +99,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8. **Bold** marks the ones that matter m
 2. **Q3, sure.** `a_bar_meets_a_dome_or_is_undecided_at_interval` (`draft_round_walls.rs:467`) accepts either answer, so it cannot say when the row that it cites is done, or has got worse.
 3. **Q7, likely.** A refusal's recourse is one constant chosen by a `round: bool` in the public error (`:444`, `:757`). The flag exists only to pick a sentence, and that sentence is wrong where the selection matters (N4).
 4. Q1, sure. `plan.wall_of(wall).is_some_and(Wall::is_round)` is written four times (`:1319`, `:1348`, `:1933`, `:2588`) to fill that flag.
-5. Q1, likely. A round wall holds its cone twice, as `surface` and as `Taper`'s foot, radius, side and angle, with its own distance formula. Mutant 7 lives in that second copy.
+5. Q1, likely. A round wall holds its cone twice, as `surface` and as `Taper`'s foot, radius, side and angle, with its own distance formula. The `stands_off` mutant of N6 lives in that second copy.
 6. Q1, sure. `drafts_to` is now in `draft_curved_neighbours.rs` and `draft_round_walls.rs`, with a different tolerance in each. The volume check is there a third time.
 7. Q4, sure. Prose still speaks of planes: `turned_over` ("the wall's two planes", `:3087`), `Beside` ("beside the curved faces", `:2176`), `refusal` ("beside which curved face", `:2594`, which may now be a flat one).
 8. Q4, likely. DR1's heading and first sentence ("It starts with plane walls … Everything a plane wall needs exists") read as if cylinders were still to come, under a header that says that they draft.
