@@ -3869,9 +3869,9 @@ pub fn steep_rim_beside_a_walls_end<T: geom_core::Decide + crate::props::AtRestP
 ) -> SteepRim<T> {
     use geom_core::test_support::fixture;
     let (mid, half) = (0.6_f64, 0.3_f64);
-    let tilt = slope / 0.2_f64.sin();
+    let tilt = slope / Real::sin(0.2_f64);
     // The rim passes height zero at azimuth 0.4.
-    let low = -tilt * (0.2_f64.cos() - half.cos());
+    let low = -tilt * (Real::cos(0.2_f64) - Real::cos(half));
     let mut body = Body::<T>::new();
     let (inner, _) = cyl_wall_sheet_tilted(
         &mut body,
