@@ -5,7 +5,7 @@
 //!
 //! The record is the pair and nothing else. It carries no operand label
 //! (the boolean's reduction keeps its operand-tagged working set,
-//! [`super::ReductionContacts`], and drops the tags at its carry), no
+//! [`crate::ReductionContacts`], and drops the tags at its carry), no
 //! stored granularity and no witness. Its kind is the two cells'
 //! dimensions ([`ContactKind`]); whether it touches at a point, along a
 //! curve or over a patch is read from the two cells' geometry by the
@@ -15,12 +15,11 @@ use std::collections::BTreeMap;
 
 use geom_core::Real;
 
-use super::{CarriedRecord, Cell, OperandRecords};
 use crate::body::Body;
+use crate::cell::Cell;
 use crate::census::Restated;
-use crate::coincidence::{Backing, Cited, Cites};
-use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
-use crate::live::linked;
+use crate::coincidence::{Backing, Cited, Cites, index};
+use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
 /// **A contact record's two cells**, in canonical order: the lesser
 /// cell first by [`Cell`]'s order (vertex < edge < face, then key), so
@@ -174,7 +173,7 @@ impl CarryRefusal {
 
     /// The refusal with the input cell `label` named `named`: a carry
     /// that keyed a record's cell apart by a label names it as it is.
-    pub(in crate::boolean) fn relabelled(mut self, label: Cell, named: Cell) -> Self {
+    pub(crate) fn relabelled(mut self, label: Cell, named: Cell) -> Self {
         let name = |c: &mut Cell| {
             if *c == label {
                 *c = named;
@@ -286,7 +285,7 @@ impl Contact {
     /// record is live is the census's question, not this one.
     pub fn new<T: Real>(body: &Body<T>, x: Cell, y: Cell) -> Result<Self, ContactPairError> {
         let contact = Self::of(x, y)?;
-        if incident(body, contact.cells) {
+        if crate::cell::incident(body, contact.cells) {
             return Err(ContactPairError::Incident(contact.cells));
         }
         Ok(contact)
@@ -325,9 +324,9 @@ impl Contact {
         }
     }
 
-    /// Where this record's kind stands in the order [`OperandRecords`]
+    /// Where this record's kind stands in the order `OperandRecords`
     /// states ([`file_by_kind`]).
-    pub(in crate::boolean) fn carry_order(self) -> u8 {
+    pub(crate) fn carry_order(self) -> u8 {
         match self.kind() {
             ContactKind::VertexVertex(..) => 0,
             ContactKind::VertexFace(..) => 1,
@@ -341,11 +340,7 @@ impl Contact {
 
 /// Files `row` into `list`, kept in [`Contact::carry_order`], after the
 /// rows of its kind.
-pub(in crate::boolean) fn file_by_kind<R>(
-    list: &mut Vec<R>,
-    row: R,
-    contact: impl Fn(&R) -> Contact,
-) {
+pub(crate) fn file_by_kind<R>(list: &mut Vec<R>, row: R, contact: impl Fn(&R) -> Contact) {
     let order = contact(&row).carry_order();
     let at = list.partition_point(|r| contact(r).carry_order() <= order);
     list.insert(at, row);
@@ -368,49 +363,11 @@ impl ContactKind {
     }
 }
 
-/// Whether the lesser cell of `cells` bounds the greater in `body`: a
-/// vertex ends the edge or lies on one of the face's loops, or the edge
-/// bounds the face. A cell `body` does not hold bounds nothing; a live
-/// cell's links are read as links ([`crate::live`]), so a torn one
-/// panics rather than read as non-incident.
-pub(crate) fn incident<T: Real>(body: &Body<T>, cells: [Cell; 2]) -> bool {
-    let half_edges = |e: EdgeKey| {
-        body.get_edge(e).map(|edge| {
-            [(edge.he_plus, "he_plus"), (edge.he_minus, "he_minus")].map(|(h, field)| {
-                (
-                    h,
-                    linked(
-                        &body.half_edges,
-                        h,
-                        EntityId::HalfEdge,
-                        EntityId::Edge(e),
-                        field,
-                    ),
-                )
-            })
-        })
-    };
-    match cells {
-        [Cell::Vertex(v), Cell::Edge(e)] => {
-            half_edges(e).is_some_and(|hs| hs.iter().any(|(_, h)| h.start == v))
-        }
-        [Cell::Vertex(v), Cell::Face(f)] => body
-            .face(f)
-            .is_some_and(|face| face.boundary().any(|m| m.vertex() == v)),
-        [Cell::Edge(e), Cell::Face(f)] => {
-            body.get_face(f).is_some()
-                && half_edges(e)
-                    .is_some_and(|hs| hs.iter().any(|&(h, _)| body.face_of_linked(h) == f))
-        }
-        _ => false,
-    }
-}
-
 /// `cell`, or where it is a conventional vertex, its closed edge: a
 /// record at that point is a record on the edge's interior.
 pub(crate) fn conventional_edge<T: Real>(body: &Body<T>, cell: Cell) -> Cell {
     match cell {
-        Cell::Vertex(v) if super::edge_join::is_conventional_vertex(body, v) => body
+        Cell::Vertex(v) if crate::cell::is_conventional_vertex(body, v) => body
             .get_vertex(v)
             .and_then(|d| d.emanating)
             .and_then(|h| body.get_half_edge(h))
@@ -590,10 +547,7 @@ impl ContactRecords {
     #[must_use]
     pub fn position(&self, (x, y): (Cell, Cell)) -> Option<u32> {
         let pair = Contact::of(x, y).ok()?;
-        self.rows
-            .iter()
-            .position(|c| c.record == pair)
-            .map(super::reduce::index)
+        self.rows.iter().position(|c| c.record == pair).map(index)
     }
 
     /// **These records, record `k` citing `cites[k]`** in place of what
@@ -622,7 +576,7 @@ impl ContactRecords {
             .iter()
             .enumerate()
             .map(|(k, c)| {
-                let record = super::reduce::index(k);
+                let record = index(k);
                 Cited::new(c.record, Cites::one(Backing::Carried { input, record }))
             })
             .collect();
@@ -755,7 +709,7 @@ impl ContactRecords {
         )?;
         let mut out: Vec<Self> = sides.iter().map(|_| Self::default()).collect();
         for landing in landed {
-            let record = super::reduce::index(landing.row);
+            let record = index(landing.row);
             if landing.minted && lineage.on_the_cut().is_none() {
                 return Err(CarryRefusal::MintedMeeting {
                     record,
@@ -803,20 +757,6 @@ impl ContactRecords {
         Ok(self)
     }
 
-    /// These records carried back into an op as one operand's own, each
-    /// with its index here.
-    #[must_use]
-    pub fn carried(&self) -> OperandRecords {
-        self.rows
-            .iter()
-            .enumerate()
-            .map(|(k, c)| CarriedRecord {
-                contact: c.record,
-                record: super::reduce::index(k),
-            })
-            .collect()
-    }
-
     /// The same records with every cell re-keyed through `key` into
     /// `body`'s arena (a graft), each pair built as [`Contact::new`]
     /// builds it there and pushed with [`Self::push`]'s merge, so two
@@ -836,7 +776,7 @@ impl ContactRecords {
     ) -> Result<Self, CarryRefusal> {
         let mut out = Self::default();
         for (k, c) in self.rows.iter().enumerate() {
-            let record = super::reduce::index(k);
+            let record = index(k);
             let image = |c: Cell| match key(c) {
                 Some(i) if core::mem::discriminant(&i) == core::mem::discriminant(&c) => Ok(i),
                 _ => Err(CarryRefusal::Unmapped { record, cell: c }),
@@ -866,7 +806,7 @@ pub(crate) struct Landing<T: Real> {
     /// Whether the pair is no two images of the record's cells, but the
     /// cells that own its touch by the end rule ([`landings`]): `at` is then
     /// the pair's cells in its own order, on cells no lineage row names.
-    pub(in crate::boolean) owned: bool,
+    pub(crate) owned: bool,
     /// Whether the two are cells the op minted, one on each of the
     /// record's cells, meeting at a point (D1): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
@@ -875,7 +815,7 @@ pub(crate) struct Landing<T: Real> {
     /// reading of the pair decided it
     /// ([`crate::census::RecordConfirm::edges_meet`]), its margin the one
     /// the boolean's door cites; `None` for every other landing.
-    pub(in crate::boolean) meeting: Option<crate::census::PointMeeting<T>>,
+    pub(crate) meeting: Option<crate::census::PointMeeting<T>>,
 }
 
 /// One image a side holds of a record cell ([`landings`]): the cell a
@@ -908,7 +848,7 @@ impl<'b, T: crate::props::AtRestPolicy> Confirms<'b, T> {
     /// # Errors
     ///
     /// As [`crate::census::RecordConfirm::restated`].
-    pub(super) fn restated(
+    pub(crate) fn restated(
         &mut self,
         (side, body): (usize, &'b Body<T>),
         grew: bool,
@@ -947,9 +887,9 @@ impl<T: crate::props::AtRestPolicy> Confirms<'_, T> {
 /// `removed`), and each record cell's cells there: every cell the op
 /// made of it, kept or removed. A cell `cells` does not list is itself
 /// there (the op's input).
-pub(in crate::boolean) struct RemovedIn<'b, T: Real> {
-    pub(in crate::boolean) body: &'b Body<T>,
-    pub(in crate::boolean) cells: BTreeMap<Cell, Vec<Cell>>,
+pub(crate) struct RemovedIn<'b, T: Real> {
+    pub(crate) body: &'b Body<T>,
+    pub(crate) cells: BTreeMap<Cell, Vec<Cell>>,
 }
 
 impl<T: Real> RemovedIn<'_, T> {
@@ -970,7 +910,7 @@ impl<T: Real> RemovedIn<'_, T> {
 /// as stated: [`crate::Fate::images`] names every cell a fate names, a
 /// piece the same whether stated once or twice, and
 /// [`crate::Lineage::with_division`] unions two divisions' rows.
-pub(in crate::boolean) fn minted_read(
+pub(crate) fn minted_read(
     division: &crate::lineage::Division,
     read: impl Fn(Cell) -> Cell,
 ) -> Vec<Cell> {
@@ -1087,7 +1027,7 @@ fn faces_beside(
 /// images are held by different sides only and a cell does not reach
 /// the cut (a lineage defect), and
 /// [`CarryRefusal::Unmapped`] for a cell with no image held anywhere.
-pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
+pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
     rows: &[[Cell; 2]],
     lineage: &crate::Lineage,
     (sides, removed): (&[&'b Body<T>], Option<&RemovedIn<'b, T>>),
@@ -1112,7 +1052,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         faces_beside(rows, |c| r.of(c))
     });
     for (k, &cells) in rows.iter().enumerate() {
-        let record = super::reduce::index(k);
+        let record = index(k);
         let fates = cells.map(|c| lineage.fate(c));
         // The minted cells read through the joins, those a piece also
         // names dropped ([`minted_read`]).
@@ -1440,6 +1380,7 @@ impl FromIterator<Cited<Contact>> for ContactRecords {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{Cell, Contact, ContactKind, ContactPairError, ContactRecords};
+    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     use crate::boolean::CarriedRecord;
     use crate::coincidence::{Backing, Cited, Cites};
     use crate::test_support_fixtures::prism_z;
@@ -1579,6 +1520,7 @@ mod tests {
             [0, 1]
                 .map(|record| {
                     vec![Backing::Carried {
+                        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
                         input: crate::Operand::B.input(),
                         record,
                     }]
@@ -1623,6 +1565,7 @@ mod tests {
             ));
         }
         let carried = records.carried();
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let filed = |k: usize, x, y| CarriedRecord {
             contact: Contact::new(&p.body, x, y).unwrap(),
             record: u32::try_from(k).unwrap(),
@@ -1824,7 +1767,7 @@ mod tests {
         let carry = |other: (f64, f64), (p, q): ([f64; 3], [f64; 3])| {
             let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
             let second = brick::<f64>(other, (0.5, 1.5), (1.0, 2.0), tol);
-            super::super::combine::graft_solids_minted(&mut body, &second).unwrap();
+            crate::graft::graft_solids_minted(&mut body, &second).unwrap();
             let ea = edge(&body, [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
             let eb = edge(&body, p, q);
             let [fa, fb] = [ea, eb].map(|e| Cell::Face(face_of(&body, e)));
@@ -1879,6 +1822,7 @@ mod tests {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod a_moves_bar_rows {
     use crate::Bar;
+    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     use crate::boolean::{BooleanResult, union};
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
@@ -1905,6 +1849,7 @@ mod a_moves_bar_rows {
             .unwrap()
         };
         let (a, b) = (cube(0.0), cube(1.0));
+        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let BooleanResult::Body(kiss) = union(&a, &b, tol).unwrap() else {
             panic!("the kiss is empty");
         };

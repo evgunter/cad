@@ -1001,11 +1001,10 @@
 //! within the escalation of it at each, and is named where it is past it at each.
 //! Between, the pair refuses, unless the root is decided off a span.
 //!
-//! *Not yet*: over a box a root comes out as wide as the rounding over the angle that
-//! the curves cross at, and beside a short line as its direction's width over the
-//! arc's radius. So a sound corner near a tangent refuses, and one of a short line at
-//! any angle, most of all at a fine tolerance
-//! (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+//! *Not yet*: over a box a root comes out as wide as the box over the angle that the
+//! curves cross at, so a sound corner near a tangent refuses, most of all at a fine
+//! tolerance
+//! (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
 //!
 //! **All of this is of a pair given in one plane.** One read as in one plane
 //! ([`Coplanarity::Read`]) has its roots by the reflection of the found one, and is
