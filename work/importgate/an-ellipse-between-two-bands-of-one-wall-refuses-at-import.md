@@ -51,6 +51,7 @@ An edge inside one round wall that is no generator of it is the wall's section
 by a plane through the edge's built ends, which leans as the printed curve does
 (`plane_section` in `crates/step-import/src/build.rs`). The edge is still a
 curve of the one wall's chart, as the kernel's own is, and keeps no plane. It
-serves an ellipse on a cylinder, and an ellipse, a parabola or a hyperbola on a
-cone. Cones were tried: they refused as cylinders did. What is left is
+serves an ellipse on a cylinder, an ellipse, a parabola or a hyperbola on a
+cone, and a leaning circle on a sphere. Cones and spheres were tried: they
+refused as cylinders did. What is left is
 `a-curve-inside-one-wall-that-no-plane-cuts-refuses-at-import`.
