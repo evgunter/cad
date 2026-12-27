@@ -673,6 +673,7 @@ where
             let results = &seat_view(O::Profile)?;
             constructed(wire_extrude(
                 id,
+                slots::runs_along_its_normal(doc, node),
                 at(O::Profile, *profile)?,
                 results,
                 vals,
@@ -2970,11 +2971,15 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
 /// negative, the extrude is the sweep back up from its far end: by the
 /// translation reversed, from a start cap standing the whole translation
 /// from the profile. Its zero and its band are the sweep's to refuse.
+///
+/// `straight` is [`slots::runs_along_its_normal`]'s answer: the sweep is
+/// then given no slide, and a slide that only comes to zero is given.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
 fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
+    straight: bool,
     profile: RecipeNodeId,
     results: &View<'_, T>,
     vals: &SlotValues<T>,
@@ -2982,10 +2987,10 @@ fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
 ) -> OpResult<T> {
     let by = declared(slots::translation(vals), SlotId::Distance);
     let verb = crate::verbs::sweep::extrude();
-    match wire_swept(&verb, by, id, profile, results, tol, None) {
+    match wire_swept(&verb, (by, straight), id, profile, results, tol, None) {
         Err(NodeErrorKind::Extrude(sweep::ExtrudeError::NegativeDepth { .. })) => {
             let back = Vec3::zero() - by;
-            wire_swept(&verb, back, id, profile, results, tol, Some(by))
+            wire_swept(&verb, (back, straight), id, profile, results, tol, Some(by))
         }
         swept => swept,
     }
