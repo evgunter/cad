@@ -29,6 +29,7 @@ trait Scalar:
 }
 impl Scalar for f64 {}
 impl Scalar for Interval {}
+impl Scalar for geom_core::Sym<Interval> {}
 
 fn tol() -> Tol {
     Tol::witness()
@@ -122,6 +123,39 @@ fn holds_its_members(
 #[test]
 fn a_volume_under_a_wall_of_wide_weights_holds_its_members() {
     holds_its_members("the volume", volume, volume);
+}
+
+/// **The volume at `Sym<Interval>`, a drive's scalar, holds them too**,
+/// each bulge a symbol over its box.
+#[test]
+fn a_volume_at_a_symbol_holds_its_members() {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    let half = tol().eps() / 1024.0;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 32,
+    };
+    let (got, _) = with_session(budget, || {
+        let bulge = |name, at: f64| {
+            let (lo, hi) = (at - half, at + half);
+            geom_core::Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id(name)),
+                Interval::from_bounds(lo, hi),
+                lo,
+                hi,
+            )
+        };
+        volume::<geom_core::Sym<Interval>>(&arched([bulge("below", 0.4), bulge("above", 0.3)]))
+    });
+    let want = volume(&arched([0.4, 0.3]));
+    assert!(
+        got.lo() <= want.hi() && want.lo() <= got.hi(),
+        "the member answers {want:?}, outside {got:?}"
+    );
+    assert!(
+        got.hi() - got.lo() <= 2.0 * (want.hi() - want.lo()) + 1e3 * tol().eps(),
+        "{got:?} is a claim beside {want:?}"
+    );
 }
 
 /// **A void inside it**: each face of the block taken out is shown clear of
