@@ -2745,7 +2745,6 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
             ruled(None)
         }
-        Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
         Surface::Cone(cone) => ruled(Some(cone.apex())),
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
