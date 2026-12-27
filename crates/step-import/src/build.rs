@@ -2641,9 +2641,7 @@ fn cap_row(
                     .iter()
                     .map(|q| (*q - cap.0).dot(normal).abs())
                     .fold(0.0_f64, max_bound);
-                if !decide(Reading::IsoInPlane, Margin::of(off_plane), held)
-                    .is_ok_and(|sign| sign.is_zero())
-                {
+                if FileBand::read_at(Reading::IsoInPlane, off_plane, held) != Read::Zero {
                     continue;
                 }
                 let (fixed_domain, running_domain) = if column {

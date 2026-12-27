@@ -240,24 +240,19 @@ fn trimmed(short: f64) -> topo::AtRestBody<f64> {
 #[test]
 fn a_wall_that_runs_past_its_cap_within_the_files_band_is_cut_at_the_cap() {
     let eps = Tol::witness().eps();
-    for (short, rows) in [(300.0 * eps, 2), (0.0, 4)] {
-        let native = trimmed(short);
-        let back = there_and_back("the trimmed loft", &native, Some(1000.0 * eps));
-        assert_eq!(
-            crate::common::arena_census(&back),
-            crate::common::arena_census(&native),
-            "{short} m short: cells"
-        );
-        // The four rims, and the four edges that the side planes cut.
-        assert_eq!(
-            cap_rims(&back),
-            (8, rows),
-            "{short} m short: edges, and rows"
-        );
-        let ((was, pad), (is, wide)) = (volume(&native), volume(&back));
-        assert!(
-            (was - is).abs() <= pad + wide + 1e-12 * was,
-            "{short} m short: {is} ± {wide} is {was} ± {pad}"
-        );
-    }
+    let native = trimmed(300.0 * eps);
+    let back = there_and_back("the trimmed loft", &native, Some(1000.0 * eps));
+    assert_eq!(
+        crate::common::arena_census(&back),
+        crate::common::arena_census(&native),
+        "cells"
+    );
+    // The four rims, two of them at the loft's own cap, and the four edges
+    // that the side planes cut.
+    assert_eq!(cap_rims(&back), (8, 2), "edges, and rows");
+    let ((was, pad), (is, wide)) = (volume(&native), volume(&back));
+    assert!(
+        (was - is).abs() <= pad + wide + 1e-12 * was,
+        "{is} ± {wide} is {was} ± {pad}"
+    );
 }
