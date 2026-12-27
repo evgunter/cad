@@ -19,7 +19,7 @@ def run(name):
     b=subprocess.run(['cargo','test','-q','--no-run','-p','geom-brep'],cwd=R,env=env,capture_output=True,text=True)
     if b.returncode: print('MUT',name,'| BUILD',[l for l in b.stderr.splitlines() if 'error' in l][:4],flush=True); return
     red=set()
-    for args in (['--lib','--','props::quad::rational','props::quad::patch','props::quad::run','props::quad::series','iso_rows','props::quad::net','props::quad::trimmed::tests::a_'],['--test','all','--','cert5','review_6092','review_r1_rational']):
+    for args in (['--lib','--','props::quad::rational','props::quad::patch','props::quad::run','props::quad::series'],['--test','all','--','cert5_arm','cert5_r2','review_r1_rational']):
         t=subprocess.run(['cargo','test','-q','-p','geom-brep']+args+['--test-threads=3'],cwd=R,env=env,capture_output=True,text=True)
         red|={l.split()[0] for l in t.stdout.splitlines() if l.startswith('    ') and '::' in l and len(l.split())==1}
     print('MUT',name,'| red',len(red),sorted(red)[:9],flush=True)
