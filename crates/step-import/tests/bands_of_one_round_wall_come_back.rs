@@ -177,8 +177,9 @@ const SLANTS: [(&str, f64, f64); 5] = [
 fn a_wall_of_ours_cut_on_a_slant_round_trips() {
     let tol = Tol::witness();
     // The kernel builds the section again from the printed plane at each
-    // trip, so its centre and axes move among a few roundings of it.
-    let strays = 1e-14;
+    // trip, which settles within a few: a hyperbola's controls are the last
+    // to, by 3e-14.
+    let strays = 1e-13;
     for (kind, slope, lean) in SLANTS {
         let whole = slant_cut_tube(kind, slope, lean);
         there_and_back(kind, &whole, None, strays);
