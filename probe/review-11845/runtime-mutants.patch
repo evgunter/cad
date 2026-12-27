@@ -1,0 +1,104 @@
+diff --git a/crates/geom-brep/Cargo.toml b/crates/geom-brep/Cargo.toml
+index 403b03636bd..01ede4aa8c2 100644
+--- a/crates/geom-brep/Cargo.toml
++++ b/crates/geom-brep/Cargo.toml
+@@ -78,3 +78,7 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "review_11845"
++path = "tests/review_11845_family.rs"
+diff --git a/crates/geom-brep/src/carrier_image.rs b/crates/geom-brep/src/carrier_image.rs
+index d6847745939..1d98a113f95 100644
+--- a/crates/geom-brep/src/carrier_image.rs
++++ b/crates/geom-brep/src/carrier_image.rs
+@@ -753,6 +753,12 @@ pub(crate) struct Proposed<I> {
+     placed: geom_core::k_stats::Sealed<()>,
+ }
+ 
++#[cfg(test)]
++thread_local! {
++    /// Whether limb 3 was asked alone of the image being settled.
++    pub(crate) static TUBE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
++}
++
+ impl<I> Proposed<I> {
+     /// The image that `search` finds, sealed with what the search read.
+     ///
+@@ -814,6 +820,7 @@ impl<I> Proposed<I> {
+         clippy::disallowed_methods,
+         reason = "reader door, dropped (ledger row F100): the feet that placed an image leave where its certificate holds at every member, and are spliced where it refuses"
+     )]
++    #[track_caller]
+     pub(crate) fn settle<R, E>(
+         self,
+         certify: impl FnOnce(&I) -> Result<R, E>,
+@@ -823,6 +830,40 @@ impl<I> Proposed<I> {
+         let holds = certified.look().is_ok();
+         #[cfg(test)]
+         let holds = crate::pcurve_cache::mutants::feet_leave(holds);
++        #[cfg(test)]
++        let mutant = std::env::var("REVIEW_MUTANT").unwrap_or_default();
++        #[cfg(test)]
++        let at = format!("{}", core::panic::Location::caller());
++        #[cfg(test)]
++        if std::env::var("REVIEW_LOG").is_ok() {
++            let r = placed.recorded();
++            let foot = WallFoot::Image.erased();
++            let other = r.verdicts.iter().filter(|v| v.predicate != foot).count();
++            let open: Vec<_> = r.escalations.iter().map(|e| e.predicate()).collect();
++            eprintln!(
++                "SETTLE {at} holds={holds} r={} feet={} other={other} open={open:?} tube={}",
++                core::any::type_name::<R>(),
++                r.verdicts.len() - other,
++                certified.look().as_ref().is_ok_and(|r| {
++                    core::any::type_name::<R>().starts_with("core::option::Option<")
++                        && core::mem::size_of_val(r) > 0
++                        && TUBE.with(core::cell::Cell::get)
++                }),
++            );
++        }
++        // A door that calls `uncertified` where it should settle.
++        #[cfg(test)]
++        if mutant.strip_prefix("door:").is_some_and(|d| at.contains(d)) {
++            placed.splice();
++            return certified.splice().map(|r| (image, r));
++        }
++        // The feet of a refusal behind what its certificate read.
++        #[cfg(test)]
++        if mutant == "feet-behind" && !holds {
++            let out = certified.splice().map(|r| (image, r));
++            placed.splice();
++            return out;
++        }
+         if holds {
+             placed.dropped_under("F100");
+         } else {
+diff --git a/crates/geom-brep/src/pcurve_cache/mutants.rs b/crates/geom-brep/src/pcurve_cache/mutants.rs
+index f5160252f4b..0e2c2d8976a 100644
+--- a/crates/geom-brep/src/pcurve_cache/mutants.rs
++++ b/crates/geom-brep/src/pcurve_cache/mutants.rs
+@@ -94,7 +94,7 @@ pub(super) const SITES: [&str; 65] = [
+ 
+ fn on(site: &str) -> bool {
+     debug_assert!(SITES.contains(&site), "an unlisted mutant site: {site}");
+-    NAME == Some(site)
++    NAME == Some(site) || std::env::var("REVIEW_MUTANT").is_ok_and(|m| m == site)
+ }
+ 
+ /// `class_circle`: the radius gap, the orientation defect and the plane's
+diff --git a/crates/geom-brep/src/ssi/ends.rs b/crates/geom-brep/src/ssi/ends.rs
+index b7e17208f32..0f6a446b0ab 100644
+--- a/crates/geom-brep/src/ssi/ends.rs
++++ b/crates/geom-brep/src/ssi/ends.rs
+@@ -1127,6 +1127,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
+                         BranchEnd::Closed => fitted.clone().carrier(),
+                         _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
+                     };
++                    #[cfg(test)]
++                    crate::carrier_image::TUBE.with(|t| t.set(limbs == certify::Limbs::Tube));
+                     let settled = images.settle(|(pa, pb)| {
+                         let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
+                         branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs)
