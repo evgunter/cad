@@ -3268,7 +3268,7 @@ fn a_bore_glued_to_its_slid_copy_parts_when_one_end_moves() {
             let node = moved.doc.operation_of(read.read).expect("a node's body");
             let body = crate::corpus::body_of(&ev, node);
             let mut cones = body.described_surfaces().filter_map(|(_, s)| match s {
-                geom::Surface::Cone { frame, .. } => Some(frame.origin()),
+                geom::Surface::Cone(cone) => Some(cone.apex()),
                 _ => None,
             });
             let apex = cones.next().expect("the opened bore is a cone");
@@ -4631,8 +4631,8 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
                                     let (origin, axis) = (frame.origin(), frame.axis());
                                     line_on(origin, Some(axis))
                                 }
-                                Surface::Cone { frame, .. } => {
-                                    let (apex, axis) = (frame.origin(), frame.axis());
+                                Surface::Cone(cone) => {
+                                    let (apex, axis) = (cone.apex(), cone.axis());
                                     line_on(apex, Some(axis))
                                 }
                                 Surface::Torus { frame, .. } => {

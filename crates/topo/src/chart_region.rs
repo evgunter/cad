@@ -3560,11 +3560,11 @@ fn certified_arms<T: Decide + Bounds>(
                 minor_radius,
             )
         }
-        Surface::Cone { slope, .. } => {
+        Surface::Cone(cone) => {
             // Branch-free `min |v|` over the window, zero exactly when
             // the window straddles the apex.
             let v_inf = v_lo.max(T::zero() - v_hi).max(T::zero());
-            (gate(v_inf * slope.sin(), "cone")?, T::one())
+            (gate(v_inf * cone.slope().sin(), "cone")?, T::one())
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let chart = if matches!(*surface, Surface::Nurbs(_)) {
@@ -3753,7 +3753,7 @@ fn wrapping_periods<T: Decide>(
         Surface::Plane { .. } => return [None, None],
         Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => return [about_axis(), None],
@@ -5119,6 +5119,33 @@ mod r2_probes;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "chart_region_order_rows.rs"]
 mod order_rows;
+
+/// [`surface_bits_equal`] on cones: what one is held by is data like any
+/// other.
+#[cfg(test)]
+mod cone_identity_rows {
+    use geom::{Cone, ConeSlope, Frame, Radius, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+
+    use super::surface_bits_equal;
+
+    /// **Two cones read as one only where they are held alike**: the cone of
+    /// slope 1 with its apex at the origin is not the one with radius 1
+    /// there, in either order, and neither is the one with radius 2. Red
+    /// where the data of an apex and of a circle pair one place apart.
+    #[test]
+    fn two_cones_held_unalike_do_not_read_bit_identical() {
+        let at = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let slope = ConeSlope::fixture(1.0);
+        let circle = |r: f64| Cone::at_circle(at, Radius::fixture(r, Tol::witness()), slope);
+        let cones = [Cone::at_apex(at, slope), circle(1.0), circle(2.0)].map(Surface::Cone);
+        for (i, a) in cones.iter().enumerate() {
+            for (j, b) in cones.iter().enumerate() {
+                assert_eq!(surface_bits_equal(a, b), i == j, "{a:?} and {b:?}");
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -7156,14 +7183,14 @@ mod inf_arms {
     }
 
     pub(super) fn cone(half_angle: f64) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        }
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     }
 
     pub(super) fn torus(major: f64, minor: f64) -> Surface<f64> {

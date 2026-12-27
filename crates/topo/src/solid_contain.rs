@@ -1373,8 +1373,9 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                 sense: f.sense(),
             })
         }
-        &Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        &Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             match ruled_face_region(body, face, band)? {
                 Some(region) => Ok(FaceGeo::Cone {
                     axis: geom::Line {
@@ -2944,7 +2945,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ref region,
             ..
         } => {
-            let elev = geom_brep::cone_elevation(cone, slope, None, q);
+            let elev = geom_brep::implicit::elevation_from_apex(cone, slope, None, q);
             if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -2982,7 +2983,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             slope,
             ball,
         } => {
-            let elev = geom_brep::cone_elevation(cone, slope, None, q);
+            let elev = geom_brep::implicit::elevation_from_apex(cone, slope, None, q);
             if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -8027,10 +8028,10 @@ mod kind_arm_tests {
                         frame: geom::Frame::new(o, z, x),
                         radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     },
-                    SurfaceKind::Cone => Surface::Cone {
-                        frame: geom::Frame::new(o, z, x),
-                        slope: geom::ConeSlope::fixture_half_angle(0.5),
-                    },
+                    SurfaceKind::Cone => Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(o, z, x),
+                        geom::ConeSlope::fixture_half_angle(0.5),
+                    )),
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),
                         radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),

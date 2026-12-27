@@ -43,17 +43,17 @@ fn w3(v: Vec3<f64>) -> P3 {
 
 /// The oracle's cut of `cone` by `plane`, read from their stored `f64`s.
 fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
-    let Surface::Cone {
-        frame: carrier_frame,
-        slope,
-        ..
-    } = *cone
-    else {
+    let Surface::Cone(cone) = *cone else {
         unreachable!("a cone")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let (origin, normal) = plane_of(plane);
-    ConeCut::new(p3(apex), w3(axis), slope.get(), (p3(origin), w3(normal)))
+    ConeCut::new(
+        p3(apex),
+        w3(axis),
+        cone.slope().get(),
+        (p3(origin), w3(normal)),
+    )
 }
 
 /// A served pair's stored lines.
@@ -101,10 +101,10 @@ fn cone(axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
 }
 
 fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, u_ref),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// A consumer's reach over the heights `[lo, hi]` along `cone`'s axis

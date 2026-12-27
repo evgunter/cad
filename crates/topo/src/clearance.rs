@@ -6884,8 +6884,8 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 .map_or(full_turn(), |u| within_turn(u.turn));
             superset(u, along(origin, axis))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             // `slant` encloses `v` over the boundary. The face's `v`
             // peaks on its boundary or at the apex, so `slant` widened
             // to `0` holds it, and `slant` alone does wherever it holds
@@ -6896,7 +6896,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             // homologous, on the punctured nappe, to the whole boundary,
             // which would wind once. So a boundary winding nowhere
             // leaves the apex off the face, or `0` inside `slant`.
-            let slant = offset(apex, axis) / slope.cos();
+            let slant = offset(apex, axis) / cone.slope().cos();
             let (lo, hi) = (certified_lo(slant), certified_hi(slant));
             let v = if winds_nowhere(body, f) {
                 (lo, hi)
@@ -13591,10 +13591,10 @@ mod rational_window {
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::new(D, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        ));
         let carrier = Curve3::Nurbs(Arc::new(arc.clone()));
         let (body, face) = crate::boxes::tests::conic_sector(
             plane,
@@ -13677,10 +13677,10 @@ mod rational_window {
             Surface::Plane {
                 frame: geom::Frame::new(Point3::new(D, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(ALPHA),
+            )),
             carrier.clone(),
             (0.0, 0.5),
             carrier.eval(0.25),
@@ -14269,10 +14269,10 @@ mod support_rows {
         let surfaces = [
             (
                 "cone",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, axis, u_ref),
-                    slope: geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, axis, u_ref),
+                    geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
+                )),
                 (1.0, 1.1),
             ),
             (

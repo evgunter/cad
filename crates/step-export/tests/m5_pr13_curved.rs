@@ -587,8 +587,8 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} cylinder u_ref");
                     assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} cylinder radius");
                 }
-                Surface::Cone { frame, slope } => {
-                    let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                Surface::Cone(cone) => {
+                    let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
                     assert_eq!(kw, "CONICAL_SURFACE", "FRAME: {name}");
                     let (l, z, x) = place(&recs);
                     assert_eq!(l, apex.to_array(), "FRAME: {name} cone apex");
@@ -597,7 +597,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(real(&a[2]), 0.0, "FRAME: {name} cone radius at the apex");
                     assert_eq!(
                         real(&a[3]),
-                        slope.half_angle(),
+                        cone.slope().half_angle(),
                         "FRAME: {name} cone semi-angle"
                     );
                 }
@@ -701,9 +701,9 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 Surface::Plane { frame, .. } => frame.axis(),
                 Surface::Cylinder { frame, .. }
                 | Surface::EllipticCylinder { frame, .. }
-                | Surface::Cone { frame, .. }
                 | Surface::Sphere { frame, .. }
                 | Surface::Torus { frame, .. } => frame.axis(),
+                Surface::Cone(cone) => cone.axis(),
                 // NURBS faces exist at rest since M6-3 (loft walls) but
                 // none reverses (pin A's derivation) — and a NURBS chart
                 // has no single axis to compare; if a reversed one ever
