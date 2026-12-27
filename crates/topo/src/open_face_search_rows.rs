@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stderr)]
 use super::*;
 use geom_core::sym::{SymBudget, with_session};
-use geom_core::{Interval, ParamSymbol, Real, Sym};
+use geom_core::{Interval, ParamSymbol, Sym};
 
 type S = Sym<Interval>;
 
@@ -241,4 +241,56 @@ fn ofs_a_search_closed_over_a_box_is_closed_at_its_members() {
         "OFS closed: seed {seed}, tried {tried}, built {built}, faces open {opened}, \
          closed none {closed_none}, closed some {closed_some}, members that differ {bad}"
     );
+}
+
+/// Claim 2: a strip six tenths of the band wide, each candidate of which stands
+/// in band at every member, beside a wall that reads a side. What the ladder
+/// says, and of the escalations it leaves how many no split may decide.
+#[test]
+fn ofs_a_search_in_band_throughout_beside_a_face_that_answers() {
+    fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+        at: impl Fn(f64) -> T,
+    ) -> (String, usize, usize) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let wide = 1.2 * band.escalate();
+        let mut body = Body::new();
+        let ops = crate::test_support_fixtures::prism_ops(
+            &mut body,
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, wide), (0.0, wide)],
+            (0.0, 0.5),
+            |x, y, z| Point3::new(T::from_f64(x), at(y), T::from_f64(z)),
+            crate::test_support_fixtures::FaceGeometry::Certified,
+            Tol::witness(),
+        );
+        let top = ops.seed.face;
+        let wall = (body.faces().map(|(f, _)| f))
+            .find(|&f| {
+                let n = face_plane(&body, f).unwrap().normal;
+                let row = crate::rows::TestRead::RayWalkOn;
+                f != top && k_stats::decide(row, Margin::of(n.y), band) == Ok(Sign::Negative)
+            })
+            .unwrap();
+        let log = k_stats::Bracket::open();
+        let mut n = 0;
+        let said = ladder_agreeing::<T, _, LadderRefusal>(
+            &body,
+            &[top, wall],
+            band,
+            |_| {
+                // Each vertex and each edge of the two faces lies on the other shell.
+                n += 1;
+                Ok(if n <= 6 + 7 { Witness::On } else { Witness::Side(()) })
+            },
+            |(), ()| true,
+        );
+        let left = log.finish().escalations;
+        let last = left.iter().filter(|e| e.source.terminal_sliver).count();
+        (format!("{:?}", said.unwrap()), left.len(), last)
+    }
+    eprintln!("OFS strip f64 {:?}", read::<f64>(|y| y));
+    for half in [0.0, 1e-13, 1e-11] {
+        let over = |y: f64| Interval::from_bounds(y - half, y + half);
+        let got = std::panic::catch_unwind(|| read::<Interval>(over));
+        eprintln!("OFS strip Interval ±{half:e} {:?}", got.ok());
+    }
 }

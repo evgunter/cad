@@ -44,20 +44,35 @@ fn solid(r: &mut Recorder, outline: LoopProgram<Formula>, by: Formula, at: [f64;
     r.in_world_by(solid, fixture::turned_to(at, &[]))
 }
 
-/// The upper half of the ellipse of semi-axes 2 and 1.
+/// Three points of a circle of radius 2, joined by arcs that bulge outward.
 fn half_ellipse() -> LoopProgram<Formula> {
-    let scl = editor_core::test_support::scl;
-    LoopProgram::Chain(vec![
-        ProgramStep::Start([len(2.0), len(0.0)]),
-        ProgramStep::EllipseTo {
-            c: [len(0.0), len(0.0)],
-            along: [scl(1.0), scl(0.0)],
-            factor: scl(2.0),
-            winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point([len(-2.0), len(0.0)]),
-        },
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ])
+    let at = |k: usize| {
+        let turn = std::f64::consts::TAU * k as f64 / 3.0 + 0.1;
+        [len(2.0 * turn.cos()), len(2.0 * turn.sin())]
+    };
+    let mut steps = vec![ProgramStep::Start(at(0))];
+    for k in 1..=3 {
+        let target = if k == 3 { ProgramTarget::Start } else { ProgramTarget::Point(at(k)) };
+        let b = editor_core::test_support::scl(0.5);
+        steps.push(ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge { target, b }));
+    }
+    LoopProgram::Chain(steps)
+}
+
+/// A slanted rod of radius 1 through the block's middle.
+fn rod(r: &mut Recorder) -> RecipeNodeId {
+    let profile = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Circle { centre: [len(0.0), len(0.0)], radius: len(1.0) }.into()],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let rod = r.insert(Node::Extrude {
+        profile: profile.into(),
+        distance: len(9.0),
+        slide: editor_core::straight(),
+    });
+    let turn = (editor_core::TargetAxis::X, Formula::turn_over(12).unwrap());
+    r.in_world_by(rod, fixture::turned_to([0.0, 1.5, -3.0], &[turn]))
 }
 
 fn square(side: f64) -> LoopProgram<Formula> {
@@ -81,6 +96,24 @@ fn document(which: &str, half: f64) -> Recorder {
                 tool: Bodies::spelled(vec![hole.into()]),
             });
         }
+        // A slanted hole refilled by the rod it was cut with; and that rod alone.
+        "oblique" | "slug" => {
+            let by = slides(&mut r, 1.0, half);
+            let block = solid(&mut r, square(4.0), by, [0.0; 3]);
+            let one = rod(&mut r);
+            let slug = r.insert(Node::Intersect {
+                members: Bodies::spelled(vec![one.into(), block.into()]),
+            });
+            if which == "oblique" {
+                let cut = r.insert(Node::Subtract {
+                    from: block.into(),
+                    tool: Bodies::spelled(vec![one.into()]),
+                });
+                r.insert(Node::Union {
+                    members: Bodies::spelled(vec![cut.into(), slug.into()]),
+                });
+            }
+        }
         // A plug flush at both ends of its hole; and in a pocket.
         "plug" | "pocket" => {
             let by = slides(&mut r, 1.0, half);
@@ -94,7 +127,7 @@ fn document(which: &str, half: f64) -> Recorder {
             });
             let high = if pocket {
                 let by = by.clone();
-                by - len(0.5)
+                Formula::sub(by, len(0.5)).unwrap()
             } else {
                 by
             };
@@ -113,8 +146,8 @@ fn main() {
     let half: f64 = args[2].parse().unwrap();
     let r = document(&args[1], half);
     let config = DriveConfig {
-        max_depth: 6,
-        max_leaves: 64,
+        max_depth: 1,
+        max_leaves: 2,
         ..DriveConfig::default()
     };
     eprintln!("BUILT");
