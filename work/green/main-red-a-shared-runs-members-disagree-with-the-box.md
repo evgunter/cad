@@ -20,10 +20,14 @@ the failure is the same each time.
 - **Not theirs.** Both PRs' runs before it passed the row (52020492347 and
   52020420382, on main about `44413e61c1b`), and neither changed Rust of its own
   in between, only what it merged from main.
-- **So main broke it between `44413e61c1b` and `3d0747f69d2`.** PR 11713 is the
-  likely one, not confirmed: it changed how a stored direction is made a unit
-  vector, and the row builds its lines and circles from such directions. PRs
-  11177 and 11753 merged in the same span.
+- **PR 11713 broke it** ("A stored direction is a unit vector, and a rigid motion
+  changes no parameter"). Run 52034250748 ran this one row at three commits: it
+  passes at `144e0bd7a6c`, that merge's first parent, and fails at `57c015e2e1b`,
+  the merge itself, and at `32dbd64e480`, a later one. The row builds its lines
+  and circles from such directions.
+- **It may have uncovered the case and not made it.** The box answers more of the
+  same 600 draws since: 1,042 of the row's questions before, 1,278 after. So the
+  box may have refused this one before. That was not read.
 
 In the `wrong` case the box answers that the two boundaries share a run, and a
 member of the box answers that they do not:
