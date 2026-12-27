@@ -47,6 +47,13 @@ the whole edge on the pierced face. With that row the pierce's refusal
 (`boolean/vtxfac.rs`, which states the gap in a comment) can be lifted
 or argued, and the planner given the same answer.
 
+## The pierce's pose is reached (2026-12-25)
+
+A ball combined with a half of itself reaches the pierce's refusal, with a
+closed-form volume as an oracle that does not read the tip
+(`a-ball-with-its-own-half-refuses-at-the-rims-one-vertex`). The planner's
+side is still not reached.
+
 ## Read 2026-12-26 (nothing run)
 
 Both policies are still in the code. The planner (`boolean/insert.rs`, the

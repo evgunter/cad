@@ -18,15 +18,22 @@ one by any two faces that a line leaves and enters by. What is left is
 
 - **A step whose outline is not convex, on both sides of a plate**: a boss
   or a rib in the shape of an L. No strip, ring or rim parts the end of
-  the boss from the face round it.
+  the boss from the face round it. One that is convex and of straight sides
+  and arcs of circles is parted by its rim.
+- **A step along an ellipse or a spline.** It is parted as straight sides
+  are, each edge against one direction, so its bulge counts whole.
+- **The wall of a round hole that leans by more than ε, beside the face
+  that it opens**: a plate with a round hole, pulled askew. The wall's
+  shadow is inside the hole's edge and the face's outside, and the hull of
+  neither says so.
 - **A round face that turns over beside another**: curved walls that run
   into each other, pulled across. The outline of its shadow is no edge. A
   knob pulled off its axis by more than about ε over its height is the
   same: its wall turns over beside its fillets.
 - **A groove filled by another solid.** The two shadows overlap, and no
   line is doubled.
-- **Many walls that lean within ε**, whose bounds add up past it though no
-  line is that far off: ten slots, or four round holes.
+- **Walls that lean within ε**, whose bounds add up past it though no line
+  is that far off: ten slots, or one round hole that leans by 0.3ε.
 
 It is P1 by its first: that is an ordinary moulded part, and of the drawn
 parts that release about one in six is left undecided.
@@ -38,6 +45,8 @@ parts that release about one in six is left undecided.
    a step run along one line there by construction, so touching has to
    read as apart.
 2. **The outline of a face that turns over**: its silhouette, as an edge of
-   its shadow. A ruled face's is a line, and a sphere's a circle.
+   its shadow. A ruled face's is a line, and a sphere's a circle. With it,
+   a hull that is drawn about an edge's whole circle parts a hole's wall
+   from the face that it opens.
 3. A torus whose axis is more than about 17° off the pull, whose shadow can
    lie on itself.
