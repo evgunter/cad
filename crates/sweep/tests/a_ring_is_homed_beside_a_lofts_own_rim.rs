@@ -74,8 +74,8 @@ fn a_rod_through_a_lofts_caps_and_side_homes_its_rings_in_every_order() {
     let back = (0..count).map(|from| (0..count).rev().map(|i| (i + from) % count).collect());
     let turns: Vec<Vec<usize>> = forward.chain(back).collect();
     let made = |what: &str, r: Result<BooleanResult<f64>, BooleanError>| {
-        let body = r.unwrap_or_else(|e| panic!("{what}: {e:?}")).body();
-        let body = body.unwrap().body.clone();
+        let built = r.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let body = built.body().unwrap().body.clone();
         assert_eq!(
             topo::validate_geometric(&body, tol),
             Ok(()),
@@ -96,8 +96,8 @@ fn a_rod_through_a_lofts_caps_and_side_homes_its_rings_in_every_order() {
         let again = topo::subtract(&loft, &rod, tol);
         topo::join_segments_in_order(None);
         let again = again.unwrap_or_else(|e| panic!("loft less rod, {order:?}: {e:?}"));
-        let again = again.body().unwrap().body;
-        assert_eq!(cells(&again), cells(&less), "{order:?}: the cells");
+        let again = &again.body().unwrap().body;
+        assert_eq!(cells(again), cells(&less), "{order:?}: the cells");
     }
     let rest = made("rod less loft", topo::subtract(&rod, &loft, tol));
     let common = made("their common part", topo::intersect(&loft, &rod, tol));
