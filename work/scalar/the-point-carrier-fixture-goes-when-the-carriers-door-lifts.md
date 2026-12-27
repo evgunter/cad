@@ -17,7 +17,7 @@ A loft at an enclosure scalar is built in `T`. Its chord-length parameters are e
 
 ## 2026-12-26: the weights are in, and what is left waits on the knots
 
-A carrier holds a weight that is an interval (`work/lathe/a-spline-wall-holds-its-weights-as-enclosures.md`), so an arc section lofts at `Interval`. `CarrierWeightNotAPoint` is deleted, and every row it alone kept is back on the production loft: `semicircle_prism` and its users, `lens_walled`, the lune, `a_loft_computes_its_walls_in_t`'s arc legs, the one-segment loop, the cone loft's struts, stacked arcs at v-degree 1, and the lily blade and the Klein loop of `demos/tour/tests/wall_jets.rs`.
+A carrier holds a weight that is an interval (`work/lathe/a-spline-wall-holds-its-weights-as-enclosures.md`), so an arc section lofts at `Interval`. `CarrierWeightNotAPoint` is deleted, and every row it alone kept is back on the production loft: `semicircle_prism` and its users, `lens_walled`, the lune, `a_loft_computes_its_walls_in_t`'s arc legs, the one-segment loop, the cone loft's struts, stacked arcs at v-degree 1, and the rim-tangent loft of `demos/tour/tests/wall_jets.rs`, whose sweep states its knots.
 
 What is left refuses for an averaged **knot** (`CarrierKnotNotAPoint`), and waits on `work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`'s S5z.
 
@@ -38,6 +38,7 @@ Each of these pins the door's refusal and says in its message what to ask once t
 - `bool6_r2_probes::r2_middle_slab_band_edges_at_interval` and `bool6r1_probes_interval::an_interior_slab_at_the_band_edges_decides_the_same_at_interval`: the step the stacking door passes.
 - `a_swaying_loft_corner_meters::a_swaying_loft_builds_closed`: the v-degree 2 bodies at `Interval`.
 - `an_arc_loft_seams_its_rational_wall_at_every_spacing`: the stacked arcs at v-degree 2 and 3.
+- `demos/tour/tests/wall_jets.rs`: the lily blade's walls at `Interval`.
 - `e6_split_reads_interval`'s `knotted_loft`, which wants a loft that fails in every leaf: it then needs another node that does.
 
 ## 2026-12-24, tracker clean-up

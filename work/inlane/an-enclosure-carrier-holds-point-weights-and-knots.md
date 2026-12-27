@@ -279,6 +279,10 @@ injectivity rows on their walls run at `f64` only.
 `demos/tour/tests/wall_jets.rs` pins both refusals, and its rows go red
 when this lands. The `Interval` twin there is the sweep crate's lens
 loft (`lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars`).
+Since PR 11808 a weight may be an interval. The blade now refuses for an
+averaged knot, `CarrierKnotNotAPoint { index: 1 }`. The second wall is now the
+tour's rim-tangent loft (`tests/common/rim_tangent_loft.rs`), a sweep, whose
+knots are stated: it builds at `Interval` and its walls hold there.
 
 ## Rows waiting on the door (PR 7292, 2026-11-22)
 
