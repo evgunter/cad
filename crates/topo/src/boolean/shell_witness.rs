@@ -674,7 +674,7 @@ fn lies_on(
 
 /// Why [`covers`] did not answer.
 enum Uncovered {
-    /// The reading is in band.
+    /// The reading is in band, or stopped at a cap.
     Open(Box<OverlapRefusal>),
     /// It contradicts the verdict that put the two on one carrier, or a key
     /// does not resolve: a kernel fault.
@@ -709,14 +709,11 @@ fn covers<T: crate::props::AtRestPolicy>(
         | OverlapRefusal::KindUnbuilt { .. }
         | OverlapRefusal::Unread(U::NoBoundaryEdge) => Ok(true),
         why => match why.refusal() {
-            Ok(Refusal::InBand) => Err(Uncovered::Open(Box::new(why))),
-            Ok(_) => Ok(true),
-            Err(_) if matches!(why, OverlapRefusal::Senses(_)) => {
-                Err(Uncovered::Open(Box::new(why)))
-            }
-            Err(_) => Err(Uncovered::Contradicts(
+            Ok(Refusal::Limit) => Ok(true),
+            Err(_) if !matches!(why, OverlapRefusal::Senses(_)) => Err(Uncovered::Contradicts(
                 "a face settled one carrier with another could not be walked",
             )),
+            _ => Err(Uncovered::Open(Box::new(why))),
         },
     })
 }
