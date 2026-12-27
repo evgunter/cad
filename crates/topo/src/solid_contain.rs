@@ -3467,11 +3467,13 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 /// reading of it is on no record.
 ///
 /// **At an edge's end it waits from where the ray comes within the band's zero
-/// of the edge's line** ([`crate::census::RayPass::within`]): the edge's own
-/// faces are crossed there where they are crossed at the edge, and where a
-/// rounding over the sine puts such a crossing before the place that the lines
-/// come closest at, the count still reaches the end first. That is the earliest
-/// the end can lie, so a count that turns before it turns before the place at
+/// of the edge's line** ([`crate::census::RayPass::within`]). A crossing of
+/// the edge's own face nearer that line than a rounding can come out on either
+/// side of the edge and on either side of the place where the lines come
+/// closest, and the two need not agree. Farther from it than the band's zero,
+/// it lies across the edge as it lies along the ray, so a face counted there is
+/// one that the ray crosses before the edge. That is the earliest the end can
+/// lie, so a count that turns before it turns before the place at
 /// every member whose place is an end too; and one reached early can only
 /// refuse, since a place that waits answers nothing.
 ///

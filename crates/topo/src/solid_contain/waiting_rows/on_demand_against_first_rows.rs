@@ -397,23 +397,27 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
     }
 }
 
+/// The band at the least ε a run admits, which these rows read by at any run's
+/// own: a rounding over a slight angle passes the band only near it.
+fn least_band() -> Band {
+    Band::new(1.37e-12, 1.37e-11).unwrap()
+}
+
 /// **A ray along an edge is not counted before the end that it is in band
 /// of**: through an edge's line at 5 to 5000 ε to it, 1 to 10 ε short of the
 /// end that it runs toward, across the ray. The crossings of the edge's faces
 /// and the place where the ray passes the edge each move along the ray by a
 /// rounding over that angle, which can put a face's crossing first.
 ///
-/// Red at the least ε where the end waits at the place itself. At the
-/// larger two that rounding is under the band wherever the ray starts clear
-/// of the faces, so the row holds either way.
+/// Red where the end waits at the place itself
+/// ([`crate::census::RayPass::within`]).
 #[test]
 fn a_ray_along_an_edge_counts_no_face_before_the_end_it_is_in_band_of() {
-    let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
+    let band = least_band();
     let eps = band.zero();
     let mut rng = fuzz::start("along_an_edge");
     let [w, v, e, d, h] = MIDDLE;
-    let body = ell(MIDDLE, LEVEL, tol);
+    let body = ell(MIDDLE, LEVEL, Tol::witness());
     let ring = [[0.0, 0.0], [w, 0.0], [w, e], [v, e], [v, d], [0.0, d]];
     let edges = (0..6).flat_map(|k| {
         let ([x, y], [to_x, to_y]) = (ring[k], ring[(k + 1) % 6]);
@@ -461,6 +465,63 @@ fn a_ray_along_an_edge_counts_no_face_before_the_end_it_is_in_band_of() {
     println!("{answers} answer, {aside} set aside, {wrong} wrong");
     assert!(answers > 0 && aside > 0, "{}", fuzz::replay());
     assert_eq!(wrong, 0, "{}", fuzz::replay());
+}
+
+/// Six rays that start outside the L and read `In` where the end waits at the
+/// place itself: each is set aside, and its start read outside by the whole
+/// door.
+#[test]
+fn six_rays_along_an_edge_that_a_bare_place_misread_read_no_side_inside() {
+    let tol = Tol::witness();
+    let band = least_band();
+    let body = ell([1.0, 0.4, 0.5, 1.2, 1.0], LEVEL, tol);
+    for (q, d) in [
+        (
+            [
+                0.1247297953414321,
+                1.2000000007349085,
+                3.611970561069537e-10,
+            ],
+            [-1.0, -5.914713012649607e-9, -2.906997184990663e-9],
+        ),
+        (
+            [
+                1.0258872927375338,
+                0.5000000000782531,
+                9.177641646747574e-11,
+            ],
+            [-1.0, -1.3026332810282143e-10, -1.5277487897781704e-10],
+        ),
+        (
+            [
+                0.39999999996109564,
+                -0.42542843092853544,
+                1.0000000001255638,
+            ],
+            [2.4227056018367765e-11, 1.0, -7.819271095253162e-11],
+        ),
+        (
+            [
+                1.0000000014300163,
+                -4.189195242821804,
+                1.8929483089786843e-10,
+            ],
+            [-3.0633386821330527e-10, 1.0, -4.0550179220137006e-11],
+        ),
+        (
+            [1.000000016274081, -126.9837833062098, 1.3816853412772271e-8],
+            [-1.2773171721265217e-10, 1.0, -1.0844547375079176e-10],
+        ),
+        (
+            [2.7366591108369858, 1.1999999994120085, 1.0000000002994336],
+            [-1.0, 2.1645994830708557e-10, -1.1023181984977186e-10],
+        ),
+    ] {
+        let read = one_way(&body, (q, d, 0.0), false, false, band);
+        assert!(read.is_err(), "from {q:?} along {d:?}: {read:?}");
+        let whole = point_in_solid(&body, Point3::new(q[0], q[1], q[2]), band, tol);
+        assert_eq!(whole.unwrap(), SolidContainment::Out, "from {q:?}");
+    }
 }
 
 /// Runs `read` with a box over each of `middles`, `half` either way.
