@@ -150,7 +150,7 @@ fn a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certif
 }
 
 /// **The press fit's bore, its radius over a hundred-thousandth of itself,
-/// is certified whole**, in one leaf at ε 1e-9 and above. The pin's shank
+/// is certified whole**, in one leaf. The pin's shank
 /// and the bore wall read the one radius, so every member is the same fit,
 /// its head at rest on the housing's top. The gather's census asks whether those two faces are
 /// apart along an axis that tilts as the radius moves, and no member is.
@@ -161,14 +161,11 @@ fn a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certif
 fn a_press_fits_bore_certifies_over_its_radius() {
     let doc = document();
     let bore = doc.var_named(pin_in_bore::BORE).expect("the bore's radius");
-    // Ten gaps that no member opens are read as wide as the square of the
-    // box: some 5e-10 m over the whole of it, which the least ε leaves open.
-    let leaves = if Tol::witness().eps() >= 1e-9 { 1 } else { 8 };
-    let fit = driven(&doc, bore, 1.0e-5 * pin_in_bore::BORE_R, leaves);
+    let fit = driven(&doc, bore, 1.0e-5 * pin_in_bore::BORE_R, 1);
     let receipt = fit.receipt();
     assert_eq!(
         (receipt.certified, receipt.refused),
-        (leaves, 0),
+        (1, 0),
         "every member is the same fit: {receipt:?} {:?}",
         fit.refused().first().map(|l| &l.reason)
     );
