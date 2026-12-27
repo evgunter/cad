@@ -39,7 +39,7 @@ in ms, `opt-level` 1 with debug assertions on, so not to be set beside the table
 | 40 | 80, 1.4 | 1,488, 37 | killed for memory (15 GB), 6,778 |
 | 400 | not run, 21 | not run, 411 | not run, 33,493 |
 
-What is left is the pairs that share a vertex or come near each other, some 85 ms of each
+What is left is the pairs that share a vertex or come near each other, some 60 to 170 ms a
 segment over symbols, and that is this row's now.
 
 ## Why it matters
