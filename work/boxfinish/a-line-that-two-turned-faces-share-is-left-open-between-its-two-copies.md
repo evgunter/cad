@@ -2,11 +2,12 @@
 id: a-line-that-two-turned-faces-share-is-left-open-between-its-two-copies
 kind: issue
 title: Whether two faces of one plane share more than a line is left open once the body is turned, and the piece beside the line refuses its holdings
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
 branch: boxfinish/a-shared-run-is-not-asked-past-its-ends
+closed: 2026-12-27
 ---
 
 
@@ -26,3 +27,13 @@ branch: boxfinish/a-shared-run-is-not-asked-past-its-ends
 **Not traced.** The answer comes from `touch_arc::reads`, which the piece's middle is given to where it lies on the other face's boundary.
 
 **Done when** two faces on either side of one line read as sharing no area at any turn of the body, and the shape above is a row at a tilt.
+
+## Closed
+
+**The cause.** The boundary pass reads the line's two copies as one run and leaves nothing open. `piece_meets` did not hand that on, and `touch_arc::reads` asked the two lines' carriers whether they touch near the point, following each until it stands clear of the other. Two lines a rounding apart in direction do that some 1e8 m away or more, where the reading escalates.
+
+**The cure.** `touch_arc::reads` takes all that the pass read of the two edges. Where they share a run, and no meeting on the list may hold the point in its arc, it reads the corners at the point and does not ask the carriers.
+
+The shape is `shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright`. A strip between the two edges, a plug in its ring and a length over a box are the other rows there.
+
+**ATREST's six `inset` documents are the same case, and answer.** They meet along edges, not at a corner alone. `a-vertex-inside-a-kisss-arc-leaves-the-overlap-unread` is another: there the pass itself leaves the meeting open.
