@@ -1281,7 +1281,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             // Of the pair's share the boxes of two outlines along one line
             // take half.
             let least = enough / (b.weight() * T::from_f64(4.0));
-            for more in [1, 16, 256] {
+            for more in [1, 4, 16, 64, 256] {
                 let out = least * T::integer(more);
                 if !(cap * T::from_f64(0.25) - out * b.weight()).structure_positive() {
                     break;

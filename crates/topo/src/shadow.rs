@@ -13,13 +13,12 @@
 use geom_brep::ScalarLanes;
 use geom_core::{Point2, Real, Vec2, is_finite_length, mid_param};
 
-// work-bound: a stretch is halved as far as `2^-HALVINGS` of its side, past
-// what a coordinate can tell apart — more only spends time on two outlines
-// that are not read
+// work-bound: floor — a stretch of `2^-HALVINGS` of its side is less than its
+// coordinates can tell apart, so halving it again shows nothing more
 const HALVINGS: u32 = 56;
 
-// work-bound: pieces read of the two outlines together, over which they are
-// left unread
+// work-bound: cap — two outlines that take more pieces are not read, and
+// where nothing else parts them the release is `NotDecided`
 const READ: usize = 200_000;
 
 /// **One side of an outline**, or a stretch of one.
@@ -47,9 +46,9 @@ fn left<T: Real>(v: Vec2<T>) -> Vec2<T> {
 }
 
 fn unit<T: ScalarLanes>(v: Vec2<T>) -> Option<Vec2<T>> {
-    let long = v.norm();
+    let (way, long) = v.direction_and_length();
     long.structure_positive()
-        .then(|| v * (T::one() / long))
+        .then_some(way)
         .filter(|v| is_finite_length(v.x) && is_finite_length(v.y))
 }
 
