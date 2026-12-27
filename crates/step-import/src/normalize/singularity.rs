@@ -675,6 +675,10 @@ fn outer_edges(solid: &SolidSpec, fi: usize) -> Vec<u64> {
 /// meets that loop before any other singular point of the surface, and no
 /// ring.)
 ///
+/// The ray is the surface's meridian through the loop's point nearest its
+/// start, so it misses the loop only where that point is off the surface,
+/// which a file can state: a refusal that says so.
+///
 /// Each edge is read against the ray by the kernel's one meeting reader
 /// ([`curve_pair::meet`]) at the pass's band. The landings it decides,
 /// a refused reading's included, settle the nearest; each edge whose
@@ -746,8 +750,11 @@ fn first_hit(
     best.map(|(_, hit, p)| (hit, p))
         .ok_or(StepImportError::Topology {
             id: face.id,
-            what: "internal: a wrap edge's meridian minted inside a face meets none of its \
-                   outer bound",
+            what: "a sphere or cone face with a pole or an apex inside it, whose outer bound \
+                   does not lie on the face's surface: the surface's meridian from that point, \
+                   run toward the bound's nearest point, meets none of the bound's edges. \
+                   Recourse: state the bound's edges on the surface, or the surface through \
+                   its edges",
         })
 }
 
