@@ -45,11 +45,11 @@
 //! (D7 step 4, `topo::record_at_rest`) — an imported assembly whose
 //! parts touch with vertex/line/planar boundary evidence certifies
 //! with its touches recorded (`kiss_assembly`'s row below and
-//! `review_r1_tier_gate_probes.rs`), and one whose parts overlap
-//! refuses; cross-solid
-//! curved proximity and nested instance extents refuse UNDECIDABLE
-//! (the census's conservative backstop); the full class-by-class
-//! reach is the census module docs' envelope statement.
+//! `review_r1_tier_gate_probes.rs`). One whose parts overlap, or meet
+//! where the census cannot decide it (curved faces near each other,
+//! nested extents), imports too, with that reported beside the body
+//! (`StepImport::Solid::findings`). The full class-by-class reach is the
+//! census module docs' envelope statement.
 //!
 //! **Measured (M7-7), at the ambient default:** no committed corpus
 //! file fails the gate. 44 solids pass, 8 files refuse for reasons that predate this
