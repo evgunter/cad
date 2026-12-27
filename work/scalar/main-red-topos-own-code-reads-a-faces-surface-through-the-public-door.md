@@ -2,10 +2,12 @@
 id: main-red-topos-own-code-reads-a-faces-surface-through-the-public-door
 kind: issue
 title: Main red: five reads inside topo take a face's surface through the public door
-status: open
+status: closed
 opened: 2026-12-26
 priority: P3
 cost: E
+closed: 2026-12-27
+pr: 11813
 ---
 
 Found by SCALAR on 2026-12-26, in a run of `topo`'s slow set on main at
