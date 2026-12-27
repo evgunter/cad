@@ -358,8 +358,10 @@ size, a coincidence can read in the band, and is refused. A reading is
 inside the rule by its form, and its family's test shows it, today by
 reading the same generic formula at `Interval` on inputs a diagonal
 apart and holding the `f64` value within the floor of both ends of the
-enclosure. A reading outside the rule is re-posed. This is the one
-statement about rounding, and no site charges it.
+enclosure, or of its exact value where the reading turns on a stored
+direction's last bits, which an enclosure does not keep. A reading
+outside the rule is re-posed. This is the one statement about rounding,
+and no site charges it.
 
 ### Stored lengths
 
