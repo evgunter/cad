@@ -382,6 +382,16 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             let mut tangent = |none| -> Result<CandidateRead, BooleanError> {
                 let (read, glue) = distinct(a, fa, b, fb, band)?;
                 let glue = glue.filter(|glue| !unglued(fa, fb, glue));
+                let cure = std::env::var("CURE").unwrap_or_default();
+                if let Some(glue) = &glue {
+                    let ask = || crate::census::faces_apart((a, fa), (b, fb), &[], boxes::sweep_pad(band), band);
+                    let apart = if cure.is_empty() { geom_core::k_stats::detached(ask).0 } else { ask() };
+                    let class = match glue { super::DistinctGlue::Tangent(t) => if t.curve.is_some() { "Tangent curve" } else { "Tangent, no curve" }, super::DistinctGlue::Junction(_) => "Junction" };
+                    let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
+                    GLUED_PROBE.with(|g| g.borrow_mut().push(format!("{class} {:?} {:?} {}", kind(a, fa), kind(b, fb), if apart { "APART" } else { "not shown apart" })));
+                    if apart && cure == "drop" { return Ok(CandidateRead::Clear); }
+                    if apart && cure == "fact" { found.extend(Some(Some(GluedPair::distinct(fa, fb, glue.clone())))); return Ok(CandidateRead::Clear); }
+                }
                 found.extend(glue.map(|glue| Some(GluedPair::distinct(fa, fb, glue))));
                 Ok(if read == CandidateRead::Clear {
                     none
@@ -920,3 +930,7 @@ mod closure_rows {
         );
     }
 }
+
+std::thread_local! { pub(crate) static GLUED_PROBE: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) }; }
+/// Probe.
+pub fn glued_probe_take() -> Vec<String> { GLUED_PROBE.with(|g| std::mem::take(&mut *g.borrow_mut())) }

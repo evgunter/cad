@@ -230,6 +230,7 @@ mod fate;
 mod finish;
 mod fragments;
 mod glue;
+pub use glue::glued_probe_take;
 #[cfg(test)]
 mod glued_pair_rows;
 mod holdings;

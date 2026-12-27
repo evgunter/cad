@@ -2293,3 +2293,6 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// Probe.
+pub use boolean::glued_probe_take;
