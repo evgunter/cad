@@ -54,6 +54,7 @@
 //! through them.
 
 use crate::real::Bounds;
+use core::cell::RefCell;
 use core::f64::consts::PI;
 
 use super::form::{Form, Mono, Poly, leading, mono_div, trailing};
@@ -246,6 +247,32 @@ fn ring_max(a: Interval, b: Interval) -> Interval {
     Interval::from_bounds(a.lo().max(b.lo()), a.hi().max(b.hi()))
 }
 
+/// What each trigonometric atom reads as a constant, by the level it is
+/// read at: `None` where it was not asked there, else the enclosure, a
+/// decline included. The level is in the key because the descent is capped
+/// ([`ENCLOSE_DEPTH`]), so a kept answer is the one that reading again would
+/// give. No entry reads a bracket: an atom that reaches one declines, over
+/// every box. Without it a decision whose form holds one constant in many of
+/// its terms encloses it once a term.
+pub(super) type Constants = RefCell<IndetMap<[Option<Option<Interval>>; ENCLOSE_DEPTH]>>;
+
+/// The atoms an enclosure enters, and what it keeps of the constants among
+/// them.
+#[derive(Clone, Copy)]
+struct Atoms<'a> {
+    records: &'a IndetMap<AtomInfo>,
+    constants: &'a Constants,
+}
+
+impl<'a> Atoms<'a> {
+    fn of(sess: &'a Session) -> Self {
+        Self {
+            records: &sess.atoms,
+            constants: &sess.constants,
+        }
+    }
+}
+
 /// The enclosure of one indeterminate: a parameter's bracket, `π`, a
 /// `sqrt`/`abs`/`min`/`max` ATOM over arguments this function can enclose
 /// in turn, or a trigonometric atom that is a CONSTANT. `None` for
@@ -265,7 +292,7 @@ fn ring_max(a: Interval, b: Interval) -> Interval {
 fn enclose_indet(
     id: u128,
     params: &IndetMap<(f64, f64)>,
-    atoms: &IndetMap<AtomInfo>,
+    atoms: Atoms<'_>,
     places: Places<'_>,
     depth: usize,
 ) -> Option<Interval> {
@@ -287,7 +314,7 @@ fn enclose_indet(
         super::profile::read_note(|| "depth exhausted".into());
         return None;
     }
-    let Some(atom) = atoms.get(&id) else {
+    let Some(atom) = atoms.records.get(&id) else {
         #[cfg(feature = "sym-profile-testing")]
         super::profile::read_note(|| {
             format!(
@@ -298,17 +325,7 @@ fn enclose_indet(
     };
     #[cfg(feature = "sym-profile-testing")]
     super::profile::read_entered(depth + 1);
-    let over = |k: usize, params: &IndetMap<(f64, f64)>, places: Places<'_>| {
-        let Some(f) = atom.args[k].as_deref() else {
-            #[cfg(feature = "sym-profile-testing")]
-            super::profile::read_note(|| format!("unbracketed@{depth} {:?} arity", atom.op));
-            return None;
-        };
-        enclose_form_deep(f, params, atoms, places, depth + 1)
-    };
-    let arg = |k: usize| over(k, params, places);
-    let no_params = IndetMap::default();
-    let constant = |k: usize| over(k, &no_params, Places::Unknown);
+    let arg = |k: usize| argument(atom, k, params, atoms, places, depth);
     let out = match atom.op {
         // A domain restriction, not an outside fact: the tier's `sqrt` is
         // `Real::sqrt` of the lane value, which has no real value below zero
@@ -319,14 +336,13 @@ fn enclose_indet(
         SymOp::Abs => ring_abs(arg(0)?),
         SymOp::Min => ring_min(arg(0)?, arg(1)?),
         SymOp::Max => ring_max(arg(0)?, arg(1)?),
-        // A function atom is entered where it is a CONSTANT (this function's doc).
-        SymOp::Sin => real::Real::sin(constant(0)?),
-        SymOp::Cos => real::Real::cos(constant(0)?),
-        SymOp::Tan => real::Real::tan(constant(0)?),
-        SymOp::Asin => real::Real::asin(constant(0)?),
-        SymOp::Acos => real::Real::acos(constant(0)?),
-        SymOp::Atan => real::Real::atan(constant(0)?),
-        SymOp::Atan2 => real::Real::atan2(constant(0)?, constant(1)?),
+        SymOp::Sin
+        | SymOp::Cos
+        | SymOp::Tan
+        | SymOp::Asin
+        | SymOp::Acos
+        | SymOp::Atan
+        | SymOp::Atan2 => return function_of_a_constant(id, atom, atoms, depth),
         _ => {
             #[cfg(feature = "sym-profile-testing")]
             super::profile::read_note(|| format!("unbracketed@{depth} {:?}", atom.op));
@@ -340,10 +356,63 @@ fn enclose_indet(
     out.is_certified().then_some(out)
 }
 
+/// The enclosure of `atom`'s argument `k`, one level down.
+fn argument(
+    atom: &AtomInfo,
+    k: usize,
+    params: &IndetMap<(f64, f64)>,
+    atoms: Atoms<'_>,
+    places: Places<'_>,
+    depth: usize,
+) -> Option<Interval> {
+    let Some(f) = atom.args[k].as_deref() else {
+        #[cfg(feature = "sym-profile-testing")]
+        super::profile::read_note(|| format!("unbracketed@{depth} {:?} arity", atom.op));
+        return None;
+    };
+    enclose_form_deep(f, params, atoms, places, depth + 1)
+}
+
+/// The enclosure of the trigonometric atom `id` where it is a constant
+/// ([`enclose_indet`] says what that is), read once a level and kept
+/// ([`Constants`]).
+fn function_of_a_constant(
+    id: u128,
+    atom: &AtomInfo,
+    atoms: Atoms<'_>,
+    depth: usize,
+) -> Option<Interval> {
+    let kept = atoms.constants.borrow().get(&id).and_then(|k| k[depth]);
+    let read = kept.unwrap_or_else(|| {
+        let no_params = IndetMap::default();
+        let arg = |k: usize| argument(atom, k, &no_params, atoms, Places::Unknown, depth);
+        let read = (|| {
+            Some(match atom.op {
+                SymOp::Sin => real::Real::sin(arg(0)?),
+                SymOp::Cos => real::Real::cos(arg(0)?),
+                SymOp::Tan => real::Real::tan(arg(0)?),
+                SymOp::Asin => real::Real::asin(arg(0)?),
+                SymOp::Acos => real::Real::acos(arg(0)?),
+                SymOp::Atan => real::Real::atan(arg(0)?),
+                _ => real::Real::atan2(arg(0)?, arg(1)?),
+            })
+        })();
+        let read = read.filter(|e| e.is_certified());
+        let mut constants = atoms.constants.borrow_mut();
+        constants.entry(id).or_default()[depth] = Some(read);
+        read
+    });
+    #[cfg(feature = "sym-profile-testing")]
+    if read.is_none() {
+        super::profile::read_note(|| format!("unbracketed@{depth} {:?}", atom.op));
+    }
+    read
+}
+
 fn enclose_deep(
     p: &Poly,
     params: &IndetMap<(f64, f64)>,
-    atoms: &IndetMap<AtomInfo>,
+    atoms: Atoms<'_>,
     places: Places<'_>,
     depth: usize,
 ) -> Option<Interval> {
@@ -371,7 +440,7 @@ fn enclose_deep(
 fn enclose_form_deep(
     f: &Form,
     params: &IndetMap<(f64, f64)>,
-    atoms: &IndetMap<AtomInfo>,
+    atoms: Atoms<'_>,
     places: Places<'_>,
     depth: usize,
 ) -> Option<Interval> {
@@ -398,7 +467,7 @@ fn enclose_form_deep(
 /// the identity test asks, finds it unbracketed; `None` where an atom
 /// is not enclosable.
 pub(super) fn enclose_form(f: &Form, sess: &Session) -> Option<Interval> {
-    enclose_form_deep(f, &sess.params, &sess.atoms, Places::Read(sess), 0)
+    enclose_form_deep(f, &sess.params, Atoms::of(sess), Places::Read(sess), 0)
 }
 
 /// Whether an enclosure reads a place ([`SymOp::Numbered`]) as its number:
@@ -472,7 +541,7 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
         super::profile::read_strip(t0);
         #[cfg(feature = "sym-profile-testing")]
         let t0 = super::profile::clock();
-        let e = enclose_deep(&stripped, &sess.params, &sess.atoms, Places::Unknown, 0);
+        let e = enclose_deep(&stripped, &sess.params, Atoms::of(sess), Places::Unknown, 0);
         #[cfg(feature = "sym-profile-testing")]
         super::profile::read_enclose(t0);
         e.map(|e| square_tightened(&stripped, e, sess))
@@ -508,7 +577,7 @@ fn square_tightened(p: &Poly, e: Interval, sess: &Session) -> Interval {
         return e;
     }
     poly_sqrt(p, sess.budget)
-        .and_then(|root| enclose_deep(&root, &sess.params, &sess.atoms, Places::Unknown, 0))
+        .and_then(|root| enclose_deep(&root, &sess.params, Atoms::of(sess), Places::Unknown, 0))
         .map_or(e, |root| e.meet_sound(root.powi(2)))
 }
 
@@ -549,14 +618,14 @@ pub(super) fn order(op: SymOp, a: &Form, b: &Form, sess: &Session) -> Option<For
 mod instrument {
     use super::super::profile::{ReadClass, read_classifying, read_noted};
     use super::super::{Session, manifest};
-    use super::{Form, Interval, Places, Poly, enclose_deep, strip_positive_content};
+    use super::{Atoms, Form, Interval, Places, Poly, enclose_deep, strip_positive_content};
     use crate::real::Bounds;
 
     /// One half re-enclosed: the enclosure, the refusal it noted, and
     /// the deepest atom level it entered.
     fn half(p: &Poly, sess: &Session) -> (Option<Interval>, Option<String>, usize) {
         read_classifying(true);
-        let e = enclose_deep(p, &sess.params, &sess.atoms, Places::Unknown, 0);
+        let e = enclose_deep(p, &sess.params, Atoms::of(sess), Places::Unknown, 0);
         let (note, deepest) = read_noted();
         read_classifying(false);
         (e, note, deepest)
@@ -627,7 +696,7 @@ mod instrument {
 
         use super::super::super::profile::{read_classifying, read_noted};
         use super::super::super::{AtomInfo, IndetMap, SymOp};
-        use super::super::{ENCLOSE_DEPTH, Form, Poly, enclose_deep};
+        use super::super::{Atoms, Constants, ENCLOSE_DEPTH, Form, Poly, enclose_deep};
 
         const PARAM: u128 = 1;
         const NEG: u128 = 2;
@@ -667,6 +736,10 @@ mod instrument {
             atoms: &IndetMap<AtomInfo>,
         ) -> (bool, Option<String>, usize) {
             read_classifying(true);
+            let atoms = Atoms {
+                records: atoms,
+                constants: &Constants::default(),
+            };
             let e = enclose_deep(p, params, atoms, super::Places::Unknown, 0);
             let (note, deepest) = read_noted();
             read_classifying(false);

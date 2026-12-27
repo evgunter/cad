@@ -112,7 +112,19 @@ fn enclosed(op: SymOp, args: &[Poly]) -> Option<Interval> {
     atoms.insert(ROOT_TWO, atom(SymOp::Sqrt, [two, None, None]));
     let args = [args.first().map(form), args.get(1).map(form), None];
     atoms.insert(TOP, atom(op, args));
-    enclose_deep(&Poly::indet(TOP), &params, &atoms, Places::Unknown, 0)
+    let atoms = Atoms {
+        records: &atoms,
+        constants: &Constants::default(),
+    };
+    let read = || enclose_deep(&Poly::indet(TOP), &params, atoms, Places::Unknown, 0);
+    let (fresh, kept) = (read(), read());
+    let bits = |e: Option<Interval>| e.map(|e| (e.lo().to_bits(), e.hi().to_bits()));
+    assert_eq!(
+        bits(fresh),
+        bits(kept),
+        "{op:?}: the kept answer is the read one"
+    );
+    fresh
 }
 
 /// Red where an arm answers another function, or takes `atan2`'s arguments in
