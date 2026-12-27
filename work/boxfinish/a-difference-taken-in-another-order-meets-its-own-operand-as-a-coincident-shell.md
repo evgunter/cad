@@ -64,4 +64,7 @@ boundary: the edges of the other's faces that rest on the shell's, and the shell
 `beside_edges`). From such a line a face runs into the other's material, out of it, or along its boundary. The pose of
 this row builds in every turn of the list of `a - a0` (`a_result_meets_its_own_operand_again`).
 
-**What it does not read**: a face that leaves the boundary tangent to it, and a spline face.
+**What it does not read**: a face that leaves the boundary tangent to it, and a spline face
+(`a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell`). A shell that is the other's, beside
+faces on its own planes that only touch it, still refuses, for another cause
+(`a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch`).
