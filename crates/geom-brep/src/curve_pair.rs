@@ -688,6 +688,11 @@ pub fn meet<T: geom::StoresFoot>(
     }
 }
 
+/// REVIEW PROBE (c6): set, an end is read as the PR's base read it, against
+/// both spans ([`Found::read`]). Not part of the change under review.
+#[doc(hidden)]
+pub static C6_BASE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// [`meet`] for a closed-form arm: each span's ends read against the other,
 /// and then the pose given what they met ([`posed_meetings`]). Two conics
 /// that say nothing of their planes can be read two ways from there, and are
@@ -712,7 +717,12 @@ fn closed<T: geom::StoresFoot>(
     }
     let ends = pose::end_candidates(a, b, vertices, band);
     for end in &ends {
-        found.read_end(a, b, end, band);
+        // REVIEW PROBE (c6): the base's reading of an end, on both spans.
+        if C6_BASE.load(core::sync::atomic::Ordering::Relaxed) {
+            found.read(a, b, end.at, band);
+        } else {
+            found.read_end(a, b, end, band);
+        }
     }
     let ends = pose::feet(&ends);
     let conics = matches!(

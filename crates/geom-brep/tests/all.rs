@@ -362,6 +362,8 @@ mod review_m5_pr7b_ssi;
 mod review_m5_pr9_jet_probe;
 #[path = "review_m6_3_chart_probes.rs"]
 mod review_m6_3_chart_probes;
+#[path = "review_own_point_c6_probes.rs"]
+mod review_own_point_c6_probes;
 #[path = "review_pr12_meridian_probe.rs"]
 mod review_pr12_meridian_probe;
 #[path = "review_r1_rational_probes.rs"]

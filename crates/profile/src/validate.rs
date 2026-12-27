@@ -4147,6 +4147,46 @@ mod pair_question_rows {
             "{left:?}"
         );
     }
+
+    /// REVIEW PROBE (c6), asserting nothing: the pair of
+    /// `an_ellipse_arcs_pair_leaves_one_answer` with the line's `x` in a box
+    /// about `mid`, as the tracker rows state it, printed.
+    #[test]
+    fn c6_the_rows_input_printed() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        fn record<T: StoresFoot>(
+            x: T,
+            band: Band,
+        ) -> (Result<(), ProfileError>, geom_core::k_stats::Recorded) {
+            let k = T::from_f64;
+            let half = Segment::Ellipse(geom_core::Ellipse2 {
+                centre: Point2::new(k(0.0), k(0.0)),
+                principal: geom_core::UnitVec2::exact_x(),
+                semi_u: k(2.0),
+                semi_v: k(1.0),
+                sweep: T::pi(),
+            });
+            let arc = seg((k(2.0), k(0.0)), (k(-2.0), k(0.0)), half, band);
+            let line = seg((x, k(0.5)), (x, k(3.0)), Segment::Line, band);
+            judged(arc, line, band)
+        }
+        for mid in [3.0, 0.5, 2.0, 1.999, 2.5] {
+            for wide in [0.0, 1e-12, 1e-8, 1e-6, 1e-3, 0.1] {
+                let boxed = Interval::from_bounds(mid - wide, mid + wide);
+                let (got, over) = record(boxed, band);
+                let open: Vec<_> = over.escalations.iter().map(|e| e.predicate().to_string()).collect();
+                let got = format!("{got:?}");
+                let got: String = got.chars().take(160).collect();
+                println!("C6ROW x {mid} ± {wide:e}: {got} | verdicts {} | open {open:?}", over.verdicts.len());
+                for x in [mid - wide, mid, mid + wide] {
+                    let (got, left) = record(x, band);
+                    let got = format!("{got:?}");
+                    let got: String = got.chars().take(100).collect();
+                    println!("C6ROW    member {x}: {got} | verdicts {} | open {}", left.verdicts.len(), left.escalations.len());
+                }
+            }
+        }
+    }
 }
 
 /// **A box that places a point in a loop leaves every member's answer and
