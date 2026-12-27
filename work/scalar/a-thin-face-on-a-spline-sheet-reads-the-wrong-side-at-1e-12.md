@@ -3,6 +3,8 @@ id: a-thin-face-on-a-spline-sheet-reads-the-wrong-side-at-1e-12
 kind: issue
 title: A thin face on a spline sheet reads the wrong side at 1.37e-12, for one seed
 status: review
+branch: scalar/a-thin-face-reads-its-right-side
+pr: 11873
 opened: 2026-12-27
 priority: P0
 cost: M
