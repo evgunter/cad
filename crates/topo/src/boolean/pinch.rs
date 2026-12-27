@@ -705,7 +705,6 @@ impl<T: Decide> Pinches<T> {
     ) -> Result<Vec<BoolSector<T>>, BooleanError> {
         let mut out = Vec::with_capacity(sectors.len());
         for corner in sectors.chunk_by(|a, b| a.he == b.he) {
-            // question-mark: not-a-search — every corner is asked, each for its own face.
             let starts = self
                 .corner((operand, vertex), &corner[0])?
                 .and_then(|(p, k)| Some((p, p.arcs.iter().find(|arc| arc.out == k)?)));
@@ -731,11 +730,11 @@ impl<T: Decide> Pinches<T> {
             // first of them.
             let ends_in = |s: &BoolSector<T>| {
                 let piece = (dir((s.start, s.start_reach))?, dir((s.end, s.end_reach))?);
+                // question-mark: which — the piece that the edge back lies in ends the arc.
                 arc::ends_in(p, m, piece, dir(back)?, band)
             };
             let mut ends = None;
             for k in (1..corner.len()).rev() {
-                // question-mark: which — the piece that the edge back lies in ends the arc.
                 if ends_in(&corner[k]).map_err(unread)? {
                     ends = Some(k);
                     break;
