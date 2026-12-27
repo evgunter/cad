@@ -1414,7 +1414,11 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
         }
-        // No region reader takes a spheroid yet.
+        geom::Surface::EllipticCylinder { frame, section } => {
+            let elevation = crate::solid_contain::elliptic_elevation(&frame, section, q);
+            ruled_face_containment(body, face, elevation, q, band, asked)
+        }
+        // No region reader takes one yet.
         geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
             crate::solid_contain::PointInSolidError::KindUnsupported {
                 face,
@@ -1479,7 +1483,7 @@ fn trimmed<T: geom_brep::ScalarLanes>(
     q: Point3<T::Value>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    match FaceRegion::of(body, face).map_err(solid_err)? {
+    match FaceRegion::of(body, face, band).map_err(solid_err)? {
         Some(region) => region_placement(face, region.contains_beside(q, &[], band)),
         None => Ok(CurvedPlacement::Trim(None)),
     }
@@ -1687,6 +1691,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
     fn of<S: geom_brep::ScalarLanes<Value = T>>(
         body: &Body<S>,
         face: FaceKey,
+        band: Band,
     ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
         use crate::{ruled_region, sphere_region, torus_region};
         let surface = body
@@ -1694,8 +1699,10 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
             .surface()
             .map_err(|_| crate::solid_contain::PointInSolidError::PendingFace { face })?;
         Ok(match surface {
-            geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
-                ruled_region::ruled_face_region_as::<AsValue, _>(body, face)?.map(Self::Ruled)
+            geom::Surface::Cylinder { .. }
+            | geom::Surface::EllipticCylinder { .. }
+            | geom::Surface::Cone { .. } => {
+                ruled_region::ruled_face_region_as::<AsValue, _>(body, face, band)?.map(Self::Ruled)
             }
             geom::Surface::Sphere { .. } => {
                 sphere_region::sphere_face_region_as::<AsValue, _>(body, face)?.map(Self::Sphere)
@@ -1754,8 +1761,12 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
     /// # Errors
     ///
     /// As [`FaceRegion::of`]'s.
-    pub(crate) fn of(body: &Body<T>, face: FaceKey) -> Result<Option<Self>, ContainError> {
-        let region = FaceRegion::of(body, face).map_err(solid_err)?;
+    pub(crate) fn of(
+        body: &Body<T>,
+        face: FaceKey,
+        band: Band,
+    ) -> Result<Option<Self>, ContainError> {
+        let region = FaceRegion::of(body, face, band).map_err(solid_err)?;
         Ok(region.map(|region| Self {
             face,
             region,

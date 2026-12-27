@@ -143,7 +143,7 @@ impl Images {
 /// A refusal's key read back to the tool's where the material's cell is
 /// exactly one cell of the tool ([`Through::images`]), and to the null
 /// key, which names nothing in any body, where it is several or none.
-impl<T: geom_core::Real> super::site::ReadBack for Through<T> {
+impl<T: geom_core::Real> crate::keys_back::KeysBack for Through<T> {
     fn back_face(&self, f: FaceKey) -> FaceKey {
         match self.one(Cell::Face(f)) {
             Some(Cell::Face(t)) => t,
@@ -1904,9 +1904,9 @@ mod tests {
 
     use super::{Hop, OperandRecords, Through};
     use crate::body::Body;
-    use crate::boolean::site::ReadBack;
     use crate::boolean::{BooleanError, Operand, SweepStrategy};
     use crate::entity::{EdgeKey, FaceKey, VertexKey};
+    use crate::keys_back::KeysBack;
     use crate::readback::{face_pose, vertex_point};
     use crate::test_support::meeting::{Pose, posed_boxes};
     use crate::{AtRestBody, Cell, ContactRecords};

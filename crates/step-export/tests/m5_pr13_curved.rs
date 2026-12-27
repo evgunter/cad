@@ -647,6 +647,9 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 Surface::Approx(_) => {
                     panic!("FRAME: {name}: an approximating surface reached the writer")
                 }
+                Surface::EllipticCylinder { .. } => {
+                    panic!("FRAME: {name}: no corpus body has an elliptic cylinder face")
+                }
                 Surface::Spheroid { .. } => {
                     panic!(
                         "FRAME: {name}: a spheroid's record is `a_spheroid_writes_as_a_surface_of_revolution`'s"
@@ -675,6 +678,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             let chart = match *surface {
                 Surface::Plane { frame, .. } => frame.axis(),
                 Surface::Cylinder { frame, .. }
+                | Surface::EllipticCylinder { frame, .. }
                 | Surface::Cone { frame, .. }
                 | Surface::Sphere { frame, .. }
                 | Surface::Torus { frame, .. } => frame.axis(),
