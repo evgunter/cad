@@ -633,8 +633,8 @@ which is what actually moves the number.
 | boolean/reduce.rs (`bool_conic_curved_clearance`'s ARC half) | bool_conic_curved_clearance | `geom_brep::conic_arc_residual_range`: a hull of `implicit_residual` samples (m) widened by the chord-dip charge `f2·h²/8`, `f2` in **m/rad²** and `h` in rad — a residual's second derivative with respect to an ANGLE, so the product is a length and the comparand stays a length | m | OK |
 | geom-brep/implicit.rs (`circle_residual_curvature_bound`, `circle_arc_residual_range`) | — (no funnel call; the comparand is built here and decided at the row above) | `f2` is `|(d²)″|/2r`: `(d²)″` is m²/rad² over the `2r` linearization, giving **m/rad²**; the returned range is m | m/rad² and m | OK |
 | geom-brep curve_face/conic_quadric.rs (`conic_quadric_roots`, the arm switch) | curve_face_pose_second_harmonic | `A₂ = \|(c₂, s₂)\|`, the second harmonic's amplitude of the `/2r` residual (`geom_brep::ConicHarmonics`); on a circle against a wall `(ρ·sin α)²/4r` | m | OK |
-| geom-brep curve_face/conic_quadric.rs (first-harmonic arm, through `circle_roots::first_harmonic_roots`; not a circle against a sphere) | curve_face_pose_noise / _coaxial / _first_extreme / _first_root_slack | the harmonics are the `/2r` residual itself (`geom_brep::conic_cylinder_harmonics`, `conic_sphere_harmonics`): noise = rounding of the m² term bound over `2r`, plus the dropped second harmonic `A₂` (m); `A₁`; the extremes `c₀ ∓ A₁`, and a constant residual's `c ∓ s` with its spread `s = A₁ + noise` (`constant_residual_roots`); the root's arc slack `speed_hi·noise/√(A₁² − c₀²)`, m·m/m | m | OK |
-| geom-brep curve_face/conic_quadric.rs (first-harmonic arm, a circle against a sphere, `A₂ ≡ 0`) | curve_face_pose_noise / _coaxial / _first_extreme / _first_root_slack | the extremes are the `/2r` residual's own (`geom_brep::circle_sphere_harmonic`): noise = the larger of the extremes' error bounds, each a running rounding bound plus the frame's orthonormality charge `(|e|² + ρ²)·‖GᵀG − I‖/2r` (m); `A₁ = (hi − lo)/2`; the factored extremes `(D∓ − r)(D∓ + r)/2r`, and a constant residual's `c ∓ s` with `s = A₁ + noise`; the root's arc slack `ρ·(δR/√(−lo·hi) + δφ + τ·NOISE_ULPS·u/2)`, `δR = (hi·δlo − lo·δhi)/(hi − lo)` (m) and `δφ` the phase's error (rad) | m | OK |
+| geom-brep curve_face/conic_quadric.rs (first-harmonic arm, through `circle_roots::roots_between_extremes`; not a circle against a sphere) | curve_face_pose_noise / _coaxial / _first_extreme / conic_quadric_sub_side | the harmonics are the `/2r` residual itself (`geom_brep::conic_cylinder_harmonics`, `conic_sphere_harmonics`): noise = rounding of the m² term bound over `2r`, plus the dropped second harmonic `A₂` (m); `A₁`; the extremes `c₀ ∓ A₁`, and a constant residual's `c ∓ s` with its spread `s = A₁ + noise` (`constant_residual_roots`); side: the surface's `implicit_residual` at the placed root (m) | m | OK |
+| geom-brep curve_face/conic_quadric.rs (first-harmonic arm, a circle against a sphere, `A₂ ≡ 0`) | curve_face_pose_noise / _coaxial / _first_extreme | the extremes are the `/2r` residual's own (`geom_brep::circle_sphere_harmonic`): noise = the larger of the extremes' error bounds, each a running rounding bound plus the frame's orthonormality charge `(|e|² + ρ²)·‖GᵀG − I‖/2r` (m); `A₁ = (hi − lo)/2`; the factored extremes `(D∓ − r)(D∓ + r)/2r`, and a constant residual's `c ∓ s` with `s = A₁ + noise` | m | OK |
 | geom-brep curve_face/conic_quadric.rs (ladder, through `geom_brep::half_angle::half_angle_roots_past`) | conic_quadric_ladder_noise / _pole / _pole_conditioning / _sub_clear / _sub_monotone / _sub_side / _sub_width | `noise / f_per_metre` with `F` the residual itself (`f_per_metre = 1`); the residual at the pole; `b·(\|F(pole)\| − κA)/A`, the semi-minor speed times a ratio of residuals; the subdivision's residual bounds and piece widths at the top speed (m) | m | OK |
 | geom-brep curve_face/conic_quadric.rs (ladder's quartic, `geom_brep::quartic::depressed_quartic_roots`) | conic_quadric_disc / _shape / _depth / _odd / _split / _split_lead | the ladder's coefficients in the root variable `τ = 2b·t` (a length; a circle's `2ρ·t`), each over the power of the lever `2b` that makes it a length (`Δ`/lever¹¹, `p`/lever, `D`/lever³, `q̂`/lever², factor discriminants/lever) | m | OK |
 | geom-brep curve_face/circle_torus.rs (coaxial arm, through `circle_roots::constant_residual_roots`) | curve_face_pose_torus_constant | the torus `implicit_residual` at `θ = 0`, `(g² − r²)/2r`, `∓` its spread `2δ(g₀ + 2δ)/r` with `δ = offset + √2·tilt` (both m), a length times a ratio of lengths | m | OK |
@@ -3990,6 +3990,21 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::unlogged("F97", ..)`**, one scope a face; its K
   samples reach the sink under their own names. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
+
+- **F98** (added by BOXFINISH's reading of a loft's edge that a plane cuts)
+  `geom-brep/src/pcurve_cache.rs` `escape`, under `IsoImageRead::Inside`:
+  whether a gap past an end is written as zero or as `max(gap, 0)`. It is
+  zero where the gap is shown closed, which holds at every member of a box.
+  A gap not shown closed keeps the `max`, which is zero at each member whose
+  own gap is closed. Whether the escape is within the band is decided after
+  it, on the record (`IsoImageRead::Domain`, `ArcSpan`), and reads one
+  number either way.
+
+  **Kind: spelling.** The two are one number wherever a member could take
+  either.
+
+  **Carried as `k_stats::respell(.., "F98")`.** Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
 - **F99** (added by BOXFINISH's reading of a tangent contact over a box)
