@@ -25,6 +25,10 @@ height 1, `h = 0.6 ± w`, and the ruling at 0.4 of the height, stored as a line:
 
 Stored as a spline of degree one it does the same.
 
+**A smaller width suffices on a quadratic wall** (the review of PR 11845): at `Sym<Interval>` ±1e-13, with the edge 1.01e-9 off the wall, the
+search passes 5 GB, on main before that PR too. The pose is `Shape::Bent` in `crates/geom-brep/tests/review_11845_family.rs` on
+`review/a-wall-images-feet`.
+
 **What may cure it.** The image is a proposal and its certificate proves it, so the search could read the curve and the wall at the box's
 middles, as `edge_nurbs::chart_foot` does. Its refusals (`OffWall`, `AmbiguousBranch`) are answers about every member, and would need the box still.
 

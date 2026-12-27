@@ -1570,8 +1570,8 @@ pub(crate) fn hull_limb<T: Decide>(
 /// ([`chart_escape`]): what the composite must be told before it reads
 /// the chart, and what [`chart_domain_limb`] decides.
 pub(crate) struct ChartEscape {
-    /// The channels `[u, v]` the net closes in ([`NetClosure`]): past the
-    /// rectangle in one the chart is the net
+    /// The channels `[u, v]` the net closes in ([`NetClosure`]) and the image
+    /// leaves the rectangle in: there the chart is the net
     /// a whole number of domain lengths back, and the composite reads it so
     /// ([`tensor::SurfaceCertData::closed_in`]).
     pub(crate) closed: [bool; 2],
@@ -1651,8 +1651,22 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> Result<ChartEscape, SsiError> {
     let metered = escape_meter(chart);
-    let closed = [crate::ChartAxis::U, crate::ChartAxis::V].map(|axis| closure.along(axis));
     let domain = rectangle(chart);
+    // The composite reads the image's whole net, which an edge cut from a
+    // longer one shares, so a channel is left by any of it and not by the
+    // span alone.
+    let whole = CurveCertData::enclosed(image.0, image.1, image.2);
+    let leaves = |channel: usize| {
+        let (d0, d1) = domain[channel];
+        let (_, spans) = whole.as_ref().map_or_else(
+            |_| Default::default(),
+            |whole| whole.coordinate_spans(channel),
+        );
+        let held = |x: &Interval| x.ends().is_some_and(|x| d0 <= x.lo() && x.hi() <= d1);
+        !spans.iter().all(held)
+    };
+    let closed = [(0, crate::ChartAxis::U), (1, crate::ChartAxis::V)]
+        .map(|(channel, axis)| closure.along(axis) && leaves(channel));
     let (over, escaped) = image_escape(
         image,
         span,
@@ -1665,6 +1679,8 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
                interval, so nothing holds it to its chart's knot rectangle",
     })?;
     Ok(ChartEscape {
+        // A channel the image nowhere leaves is read on the rectangle, where
+        // the two readings are one and no seam's gap is charged.
         closed,
         reach: metered(over),
         escaped,

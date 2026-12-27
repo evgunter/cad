@@ -205,9 +205,14 @@ its caller, and no stored hint.
   point has two places on the wall. *Not yet*: a second place farther
   along the curve is not looked for
   (`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
-- The feet that place it are a search, and leave nothing on the record
-  where its certificate holds, over a box as at one member. Where the
-  certificate or the search refuses, they stand (`carrier_image::Proposed`).
+- The feet that place it are a search, and leave the record where its
+  certificate holds (`docs/predicate-dimension-audit.md`, F100).
+- Whether the wall closes decides on which lap the image lies. A certificate
+  that reads an image on a spline wall asks it first, of both channels, at
+  every member of a box, wherever the image lies
+  (`chart_cover::laps::NetClosure`). *Not yet*: a reader of one point of the
+  wall asks it only where the point leaves the knot rectangle
+  (`work/boxfinish/an-edge-on-a-spline-walls-side-is-named-in-the-domain-only-where-an-enclosure-leaves-it.md`).
 - A curve that crosses a closed wall's seam is followed in the chart's
   cover, where one lap further is another point. The image breaks at the
   crossing, with its foot on the seam's line, and the certificate charges
