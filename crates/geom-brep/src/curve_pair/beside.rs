@@ -113,6 +113,12 @@ const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
 /// end along one tangent are not read there. Of two that share no end it is
 /// only a direction that the slabs between their pieces stand along, any of
 /// which is sound.
+///
+/// **Each shared end is one that a check has read within the zero of its vertex**, at
+/// every member of a box, and the caller holds it: a span's ends are so where
+/// [`Span::joined`] names them. Two carriers' own ends there overlap by no more than the
+/// two misses, and that is taken and not read. Of an end that stands farther off, two
+/// that cross beside it can be shown apart.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -294,7 +300,7 @@ fn way_apart<T: geom::StoresFoot>(
     // more than `m + n`.
     let over = match (a.own_within(on_a), b.own_within(on_b)) {
         (OwnEnd::Within(m), OwnEnd::Within(n)) => {
-            over.max(band.zero_width().at::<T>() * T::from_f64(-f64::from(m + n)))
+            over.max(band.zero_width().at::<T>() * T::from_f64(-(f64::from(m) + f64::from(n))))
         }
         _ => over,
     };

@@ -879,11 +879,13 @@ impl<'a, T: Decide> Span<'a, T> {
     /// own end lies within `band`'s zero of a vertex its endpoint
     /// certificate reads Zero, so two carriers' ends there can lie up to
     /// twice that apart, in the band of each other. The span itself
-    /// reads no topology; the caller holds it.
+    /// reads no topology; the caller holds it, at every member of a box, and
+    /// [`super::apart_past_ends`] says what rests on it.
     ///
-    /// In debug builds, panics where `point` is not within `band` of the
+    /// In debug builds, panics where `point` is not within `band`'s escalation of the
     /// carrier's own `which` end: a caller naming the ends in the wrong
-    /// order, or a point that is no vertex of the edge.
+    /// order, or a point that is no vertex of the edge. It is no check of the premise,
+    /// which is the zero, and of a box it asks nothing.
     #[must_use]
     pub fn joined(self, which: SpanEnd, point: Point3<T>, band: Band) -> Self {
         debug_assert!(

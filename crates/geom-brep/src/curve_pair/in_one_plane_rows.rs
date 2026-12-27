@@ -28,6 +28,7 @@ use super::either_way_rows::by_the_picks_way;
 use super::on_surface::Charted;
 use super::plane::PARTED_VISITS;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
+use super::span::OwnEnd;
 use super::{
     Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind,
     Meetings, Method, PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method,
@@ -2777,9 +2778,11 @@ fn legs_that_start_past_each_other_are_not_parted_by_a_line() {
 /// of any width**: each is within the zero of the vertex by its certificate. So the census
 /// parts two legs on boxes a hundred and a million zeros wide at a corner of 40°, 90° or
 /// 180°. At 15° it does not: two that start two zeros past each other cross there 15 zeros
-/// along. The plane's reader has no certificate, and parts none of them.
+/// along. The plane's reader parts the same, and neither parts any of them where the ends
+/// are read from the two carriers.
 ///
-/// Red where the census reads it from the two carriers alone.
+/// Red where either reads the named ends from the two carriers alone, and where a corner
+/// of ends that no one has vouched for is taken as certified.
 #[test]
 fn two_wide_boxed_legs_are_parted_at_their_corner() {
     let corner = [(SpanEnd::Stop, SpanEnd::Start)];
@@ -2799,19 +2802,21 @@ fn two_wide_boxed_legs_are_parted_at_their_corner() {
             ];
             let span = (Interval::from_f64(0.0), Interval::from_f64(1.0));
             let [a, b] = [0, 1].map(|k| Span::new(&carriers[k], span));
-            let (a, b) = (
-                a.joined(SpanEnd::Stop, vertex, band()),
-                b.joined(SpanEnd::Start, vertex, band()),
-            );
-            let up = Some(Vec3::unit_z());
-            let got = super::apart_past_ends(&a, &b, &corner, up, band());
-            assert_eq!(
-                got, parted,
-                "{degrees} degrees, on boxes {wide:e} each side"
-            );
-            let sketched =
-                super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
-            assert!(!sketched, "{degrees} degrees, on boxes {wide:e} each side");
+            for (own, parted) in [(OwnEnd::Within(1), parted), (OwnEnd::AsRead, false)] {
+                let (a, b) = (
+                    a.named(SpanEnd::Stop, vertex, own),
+                    b.named(SpanEnd::Start, vertex, own),
+                );
+                let up = Some(Vec3::unit_z());
+                let census = super::apart_past_ends(&a, &b, &corner, up, band());
+                let plane =
+                    super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
+                assert_eq!(
+                    (census, plane),
+                    (parted, parted),
+                    "{degrees} degrees, on boxes {wide:e} each side, {own:?}"
+                );
+            }
         }
     }
 }

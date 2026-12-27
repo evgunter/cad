@@ -959,6 +959,9 @@
 //!   above: the extreme. A leg folded back over its neighbour is this where the
 //!   lens between them is shallow, its far crossing one with the touch, and the
 //!   touch then stands away from the joint;
+//! - **where a line and a conic have both their roots within the escalation of one
+//!   found meeting**, at every member of a box: nothing. A smooth joint is this
+//!   ([`roots_at`]). One root past it, and every root is offered;
 //! - **else** every root.
 //!
 //! **Two ellipses, and an ellipse and a circle, divide nothing out**: the

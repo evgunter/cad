@@ -42,8 +42,9 @@ stored numbers at 40 digits, by neither reader. A loop's verdict counts
   some 15 ε, and five readings of corners whose legs run together past the crossing.
 - **`judge_opposite` is then needed by one loop** of the 1,822 that it refuses.
 - **The 15 are the switch's cost, and six kinds**:
-  - a rounded rectangle known to ± 0.01, at `Sym<Interval>`: its smooth joint is
-    undecided (`PairGap`). **This one is a document's own shape**;
+  - a rounded rectangle known to ± 0.01, at `Sym<Interval>`: its smooth joint was
+    undecided (`PairGap`). **This one is a document's own shape**, and it is read now
+    ("Over a box");
   - a lens of two arcs of gap 10.2 to 1000 ε, over `Interval`;
   - a shallow crossing beside a boxed corner
     ([`a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe`](a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md));
@@ -112,6 +113,29 @@ today. `seg` and *spared* are of one run, and the reader's column of an earlier 
 - **Not spared it cannot ship**: 400 segments at `Sym<Interval>` took the machine's 16 GB.
 - Loops lifted with box coordinates are refused before any pair is read, so no sketch over
   a box is in the table.
+
+## Over a box
+
+**As it stood, the switch would have refused every one of these over a box**: the reader
+took an arc's ends from the numbers, and over a box those say as much as the box is wide.
+It is now told what the segment's own checks showed (`seg::Landed`), and a line's two
+roots at a smooth joint are one place.
+
+Outlines of four to eight segments, 60 of each, two or three sizes known to the box, at
+`Sym<Interval>` and guided by the nominal's record. How many validate:
+
+| | ± 0.01: `seg` | the reader, before | now | ± 0.1: `seg` | the reader, before | now |
+|---|---|---|---|---|---|---|
+| rounded rectangle | 60 | 0 | 60 | 34 | 0 | 60 |
+| slot | 60 | 0 | 60 | 48 | 0 | 60 |
+| chord and half circle | 60 | 0 | 60 | 60 | 0 | 60 |
+| plate with a round bump | 60 | 0 | 60 | 0 | 0 | 60 |
+| oval of four smooth arcs | 0 | 0 | 60 | 0 | 0 | 30 |
+
+No outline that `seg` validates was lost, along the axes or turned by 0.4 rad (24 of each).
+
+*Not yet*: a lens of two arcs, and two segments that cross away from their corner, were
+not drawn over a box.
 
 ## What changes (named in the tree, 2026-11-22)
 

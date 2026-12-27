@@ -192,6 +192,12 @@ own closed forms, until
   closed forms' contacts carry no name, and there
   a touch is excused by its distance from the vertex
   (`Gate::ContactAtSharedVertex`).
+- **What a segment's own checks showed of its ends goes to that reader with it**
+  (`seg::Landed`): how far the arc that is read can start and stop from its two
+  vertices, at every member of a box. A box as wide as a sketch's is much wider than
+  that, so read from the numbers no corner of a boxed arc is a corner alone. The figures
+  are made where the checks pass, and nowhere else, because a figure that is too small
+  clears a crossing.
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
 so such a profile has one loop, and no sweep builds an ellipse arc's wall.
