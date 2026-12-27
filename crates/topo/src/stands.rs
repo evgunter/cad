@@ -409,6 +409,7 @@ fn climb_cells<T: Decide, S, E: From<LadderRefusal>>(
     // any-climb: pin — a_cylinder_wall_turned_off_the_ruling_is_no_tangency
     let climbed = climb_evidence(Answering::Any, cells, |cell| {
         let (point, search) = k_stats::detached(|| witness(cell));
+        geom_core::ladder::probe_reached("first-answer rung");
         let left_open = route == Route::Dropped && point.as_ref().is_ok_and(|offered| offered.open);
         let said = !search.recorded().escalations.is_empty();
         let (rung, read) = k_stats::detached(|| match point {
@@ -545,13 +546,28 @@ fn agree_cells<T: Decide, S, E: From<LadderRefusal>>(
     }
     for rung in by_rung {
         let mut found = None;
-        let steps = rung.into_iter().flat_map(|c| [Step::Look(c), Step::Read]);
+        let steps = rung.into_iter().flat_map(|c| match geom_core::ladder::probe_mutant() {
+            2 => [Step::Read, Step::Look(c)],
+            _ => [Step::Look(c), Step::Read],
+        });
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = geom_core::ladder::climb_agreeing::<T, _, _, _>(
             steps,
             |step| match step {
-                Step::Look(cell) => match witness(cell) {
+                Step::Look(cell) => match {
+                    let face = matches!(cell, Cell::Face(_));
+                    let got = witness(cell);
+                    if face {
+                        geom_core::ladder::probe_reached(&format!(
+                            "agreeing face at={} open={}",
+                            got.as_ref().is_ok_and(|o| o.at.is_some()),
+                            got.as_ref().is_ok_and(|o| o.open)
+                        ));
+                    }
+                    got
+                } {
                     Ok(Offered { at, open }) => {
+                        let open = open && !matches!(geom_core::ladder::probe_mutant(), 1 | 9);
                         found = at;
                         // `None`: no witness was refused.
                         if open {
@@ -562,7 +578,11 @@ fn agree_cells<T: Decide, S, E: From<LadderRefusal>>(
                     }
                     Err(refusal) => Rung::Aborts(Err(E::from(refusal))),
                 },
-                Step::Read => match found.take() {
+                Step::Read => match if geom_core::ladder::probe_mutant() == 3 {
+                    found
+                } else {
+                    found.take()
+                } {
                     Some(q) => witness_rung(q, &mut probe, (&mut 0, &mut 0)).map_kept(Some),
                     None => Rung::Passes,
                 },
@@ -645,7 +665,7 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
         }
     }
     let across = across_edges(body, face, normal, band)?;
-    open |= across.open;
+    open |= across.open && geom_core::ladder::probe_mutant() != 7;
     for q in across.points {
         // question-mark: not-a-search — face_interior_point's reads carry only refusals of the
         // whole query (certified_in_face hands back every inconclusive refusal as undecided, and
@@ -1539,6 +1559,10 @@ mod rung_three_rows {
         assert!([w.x, w.y, w.z].iter().all(|c| !c.is_poison()), "{w:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "open_face_search_rows.rs"]
+mod open_face_search_rows;
 
 #[cfg(test)]
 #[path = "insides_question_rows.rs"]

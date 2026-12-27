@@ -899,6 +899,21 @@ enum Left {
     Limit,
 }
 
+/// PROBE ONLY: which mutant this run takes (`OFS_MUTANT`), 0 for none.
+#[must_use]
+pub fn probe_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("OFS_MUTANT").ok().and_then(|m| m.parse().ok()).unwrap_or(0))
+}
+
+/// PROBE ONLY: says `what` was reached, where `OFS_TRACE` is set.
+pub fn probe_reached(what: &str) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("OFS_TRACE").is_some()) {
+        eprintln!("REACHED {what}");
+    }
+}
+
 impl Run {
     /// Whether an agreeing ladder may answer past this rung
     /// ([`climb_agreeing`]). At a point it may, whatever the rung was kept on:
@@ -907,7 +922,8 @@ impl Run {
         let left = &self.log.recorded().escalations;
         match self.left {
             Left::Decided => true,
-            Left::InBand | Left::Limit if at_a_point => true,
+            Left::InBand | Left::Limit if at_a_point && probe_mutant() != 4 => true,
+            Left::Limit if !at_a_point && probe_mutant() == 5 => true,
             Left::InBand => !left.is_empty() && left.iter().all(|left| left.source.terminal_sliver),
             Left::Limit => false,
         }

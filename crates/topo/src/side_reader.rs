@@ -444,7 +444,18 @@ fn aim_at<T: geom_brep::ScalarLanes>(
             return Ok(Ok((aim, normal)));
         }
         let offered = crate::stands::planar_interior_point(body, face, band)?;
-        let none = if offered.open { Unsettled } else { Unread };
+        geom_core::ladder::probe_reached(&format!(
+            "aim search at={} open={}",
+            offered.at.is_some(),
+            offered.open
+        ));
+        let none = match geom_core::ladder::probe_mutant() {
+            6 | 9 => Unread,
+            8 if offered.open => Unread,
+            8 => Unsettled,
+            _ if offered.open => Unsettled,
+            _ => Unread,
+        };
         return Ok(offered.at.map(|aim| (aim, normal)).ok_or(none));
     }
     let f = body
