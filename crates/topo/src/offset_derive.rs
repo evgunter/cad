@@ -2380,6 +2380,12 @@ fn plane_conic_root<T: Decide>(
 /// corner's other edges place it elsewhere, their pairwise agreement
 /// refuses it (`ReplaceFaceError::VertexDisagreement`).
 ///
+/// **On a carrier that repeats it is named on the corner's own turn**: the
+/// Newton oversteps by whole turns where the crossing is shallow, and the
+/// edge's length is read off the parameter. The copy is the one less than a
+/// turn from the seed, on the side that the sense says. A corner that moves
+/// more than half a turn is nearer its seed by another copy.
+///
 /// The crossings are the table's ([`geom_brep::curve_face::cross()`]), over
 /// the edge's reach from the seed, or the whole turn of a carrier that
 /// repeats. An edge that grows can have its corner past that reach, which
@@ -2404,6 +2410,9 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
         refused => return Ok(refused),
     };
     let ends = (carrier.eval(span.0), carrier.eval(span.1));
+    let start = carrier.eval(seed);
+    // Positive where the corner's own crossing lies back along the carrier.
+    let side = Margin::of(geom_brep::implicit_residual(surface, start) * was);
     // cover-reader: two-sided — the edge's reach, from below, levers the sine that says whether the root found crosses as the corner did, and is the stretch its other crossings are read over: a looser cover reaches the samples only, so it does not reach either on an inexact kind, and on a line or circle arc the cover is exact
     let arm_at = |at| crate::cover::piece_reach_bounds(carrier, span, ends, at).below();
     let (p, d) = carrier.ders1(found);
@@ -2421,11 +2430,11 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
         |read| !turned(read),
     );
     if !turned(&sense) {
-        return Ok(Ok(found));
+        return Ok(Ok(carrier.period().map_or(found, |turn| {
+            let about = beside_the_seed(turn, (seed, side), band);
+            turn.near(found, about)
+        })));
     }
-    let start = carrier.eval(seed);
-    // Positive where the crossing kept lies back along the carrier.
-    let side = Margin::of(geom_brep::implicit_residual(surface, start) * was);
     let back = match decide(OffsetDeriveRead::CornerSide, side, band).map_err(Escalation::erased)? {
         Sign::Positive => true,
         Sign::Negative => false,
@@ -2479,6 +2488,26 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     match kept {
         Ok(t) => from(t),
         Err(verdict) => Ok(Err(verdict)),
+    }
+}
+
+/// The middle of the one turn from `seed` that a corner's crossing is named
+/// in: back along the carrier where `side` is positive and on along it where
+/// it is negative, and about the seed where the crossing is all but at it.
+fn beside_the_seed<T: Decide>(
+    turn: geom_core::period::Period<T>,
+    (seed, side): (T, Margin<T>),
+    band: Band,
+) -> T {
+    let read = geom_core::k_stats::step(
+        "a crossing in the band of its seed is the seed's own copy, which is the nearest",
+        || decide(OffsetDeriveRead::CornerSide, side, band),
+        Result::is_ok,
+    );
+    match read {
+        Ok(Sign::Positive) => seed - turn.half(),
+        Ok(Sign::Negative) => seed + turn.half(),
+        Ok(Sign::Zero) | Err(_) => seed,
     }
 }
 

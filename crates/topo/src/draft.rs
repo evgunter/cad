@@ -2380,10 +2380,10 @@ fn untouched_records<T: Real>(
 /// Two planar faces are read by the shell's own reading
 /// ([`crate::shell::walls_cross`]), which is right for faces whose edges
 /// cross neither each other ([`loops_stand_apart`]) nor themselves. A planar
-/// face and a curved one, or two curved ones, are clear where their loci are
-/// proved apart ([`crate::census::faces_apart`]), or where the walls moved
-/// nothing near what the two have in common ([`stood_apart`]), and are
-/// otherwise asked of the clearance engine.
+/// face and a curved one, or two curved ones, are clear where the walls moved
+/// nothing near what the two have in common ([`stood_apart`]), or where their
+/// loci are proved apart ([`crate::census::faces_apart`]), and are otherwise
+/// asked of the clearance engine.
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: asks the clearance verdict door of
 // the staged clone; the bound is the door's own and reads no bracket
 fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -2428,11 +2428,15 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
         for &beside in &faces[i + 1..] {
             if !(plan.changed.contains(&face) || plan.changed.contains(&beside))
                 || (is_flat(staged, face) && is_flat(staged, beside))
-                || crate::census::faces_apart((staged, face), (staged, beside), &[], pad, band)
             {
                 continue;
             }
-            if stood_apart(staged, plan, [face, beside], band) {
+            // Either shows the pair clear. What the walls swept is one conic's
+            // reading, and the loci are read over every loop of both faces, so
+            // a plate would be read whole for each of its holes.
+            if stood_apart(staged, plan, [face, beside], band)
+                || crate::census::faces_apart((staged, face), (staged, beside), &[], pad, band)
+            {
                 continue;
             }
             let [wall, moved, other] = plan.named(staged, face, beside);
