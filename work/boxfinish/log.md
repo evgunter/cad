@@ -8512,3 +8512,11 @@ are inside, now none.
   are cured in two PRs; for the third it is first shown that the two readings give one meeting.
 - **A round boss that touches a wall**: the two edges' own record names the touch, so the step asks
   `curve_pair::meet` once a record.
+
+## 2026-12-27T23:30Z
+
+- **PR 11874 merged**: records are carried over each parting as it is made, so a face in which two edges need two
+  each builds in every order of the join. PR 11960 (loops that touch) stands on main now.
+- **A round part that touches a wall** is split: a lump of one solid is cured by a vertex at the recorded touch; a
+  lump of two solids joined by the touch alone stops at a face that lies in another's hole, which
+  `a-face-in-anothers-notch-is-not-shown-clear-of-it` holds and which comes next.
