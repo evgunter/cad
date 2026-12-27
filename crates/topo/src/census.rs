@@ -10396,8 +10396,7 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
 /// Two faces that end in one solid and that no reading parts ([`unparted`]).
 pub(crate) struct Unparted {
     pub(crate) faces: [FaceKey; 2],
-    /// Whether their meeting is stated: a record names a cell on each, or
-    /// they share a vertex.
+    /// Whether a tie states that they meet ([`tied`]).
     pub(crate) stated: bool,
 }
 
@@ -10424,53 +10423,66 @@ pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked)
         .map(|at| at.map(|k| *candidate(&keys, k)))
         .filter(|&[x, y]| !faces_apart((body, x), (body, y), &[], pad, band))
-        .map(|faces @ [x, y]| {
-            let shared = !face_vertices(body, x).is_disjoint(&face_vertices(body, y));
-            let recorded = || {
-                let mut rows = records.rows().iter();
-                rows.any(|row| cells_on_faces(body, contact_cells(row.record.kind()), faces))
-            };
-            Unparted {
-                faces,
-                stated: shared || recorded(),
-            }
+        .map(|faces| Unparted {
+            faces,
+            stated: tied(body, records, faces),
         })
         .collect()
 }
 
-/// The two cells a contact names.
-fn contact_cells(kind: crate::ContactKind) -> [crate::Cell; 2] {
-    use crate::Cell::{Edge, Face, Vertex};
-    use crate::ContactKind as Kind;
-    match kind {
-        Kind::FaceFace(a, b) => [Face(a), Face(b)],
-        Kind::EdgeFace(a, b) => [Edge(a), Face(b)],
-        Kind::EdgeEdge(a, b) => [Edge(a), Edge(b)],
-        Kind::VertexFace(a, b) => [Vertex(a), Face(b)],
-        Kind::VertexEdge(a, b) => [Vertex(a), Edge(b)],
-        Kind::VertexVertex(a, b) => [Vertex(a), Vertex(b)],
-    }
+/// **Whether a tie of `body` states that the faces `x` and `y` meet**
+/// (`docs/DESIGN.md`, `[topology.tiers]`), wherever on them it is: they hold
+/// one point key, which a shared vertex or edge and the two vertices of a
+/// decided touch all do, and which is what the census reads as structure
+/// ([`Geo::same_point`]); or one of `records` names a cell on each, a record of
+/// an area among them, and a record that a placed copy brought.
+fn tied<T: Real>(body: &Body<T>, records: &ContactRecords, faces @ [x, y]: [FaceKey; 2]) -> bool {
+    let mut rows = records.rows().iter();
+    !point_keys(body, x).is_disjoint(&point_keys(body, y))
+        || rows.any(|row| cells_on_faces(body, row.record.cells(), faces))
 }
 
-/// Whether one of `cells` is on one of `faces` and the other on the other.
-fn cells_on_faces<T: Real>(body: &Body<T>, [a, b]: [crate::Cell; 2], [x, y]: [FaceKey; 2]) -> bool {
+/// The points that the vertices of `f` stand on.
+fn point_keys<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<PointKey> {
+    let vertices = face_vertices(body, f).into_iter();
+    vertices
+        .filter_map(|v| body.vertices.get(v).map(|v| v.point))
+        .collect()
+}
+
+/// Whether one of `cells` is on one of `faces` and the other on the other, a
+/// vertex being on each face that holds its point.
+pub(crate) fn cells_on_faces<T: Real>(
+    body: &Body<T>,
+    [a, b]: [crate::Cell; 2],
+    [x, y]: [FaceKey; 2],
+) -> bool {
     let on = |cell: crate::Cell, face: FaceKey| match cell {
         crate::Cell::Face(f) => f == face,
         crate::Cell::Edge(e) => (body.proven_face(face).edges().into_iter()).any(|x| x.edge == e),
-        crate::Cell::Vertex(v) => face_vertices(body, face).contains(&v),
+        crate::Cell::Vertex(v) => {
+            (body.vertices.get(v)).is_some_and(|v| point_keys(body, face).contains(&v.point))
+        }
     };
     (on(a, x) && on(b, y)) || (on(a, y) && on(b, x))
 }
 
-/// **Whether `finding`, of `body`'s census, leaves the meeting of the solids
-/// `solids` open**, and at which cells: `None` where it is about other solids;
-/// `Some(None)` where it says no more than that two faces, or the two solids,
-/// were not read against each other.
+/// What a finding leaves open of how two solids meet ([`left_open`]).
+#[derive(Clone, Copy)]
+pub(crate) enum LeftOpen {
+    /// Whether these two cells meet, or what says that they do.
+    At([crate::Cell; 2]),
+    /// The solids, or two faces of theirs, were not read against each other.
+    Unread,
+}
+
+/// **What `finding`, of `body`'s census, leaves open of how the solids
+/// `solids` meet**: `None` where it is about other solids.
 pub(crate) fn left_open<T: Real>(
     body: &Body<T>,
     solids: [crate::SolidKey; 2],
     finding: &ValidationError,
-) -> Option<Option<[crate::Cell; 2]>> {
+) -> Option<LeftOpen> {
     use crate::Cell::{Edge, Face, Vertex};
     if let ValidationError::CensusUnsupported {
         subject: CensusSubject::Entity(entity),
@@ -10479,7 +10491,7 @@ pub(crate) fn left_open<T: Real>(
     {
         // A face no reach bounds was read against nothing.
         let solid = census_entity_solid(body, *entity)?;
-        return solids.contains(&solid).then_some(None);
+        return solids.contains(&solid).then_some(LeftOpen::Unread);
     }
     let (x, y) = census_finding_solids(body, finding)?;
     if [x, y] != solids && [y, x] != solids {
@@ -10494,34 +10506,12 @@ pub(crate) fn left_open<T: Real>(
     Some(match finding {
         ValidationError::CensusUndecidable { a, b, .. }
         | ValidationError::CensusEscalated { a, b, .. } => match (cell(*a), cell(*b)) {
-            (Some(Face(_)), Some(Face(_))) | (None, _) | (_, None) => None,
-            (Some(a), Some(b)) => Some([a, b]),
+            (Some(Face(_)), Some(Face(_))) | (None, _) | (_, None) => LeftOpen::Unread,
+            (Some(a), Some(b)) => LeftOpen::At([a, b]),
         },
-        ValidationError::UnrecordedContact { contact, .. } => Some(match *contact {
-            CensusContact::VertexVertex { a, b } => [Vertex(a), Vertex(b)],
-            CensusContact::VertexOnFace { vertex, face } => [Vertex(vertex), Face(face)],
-            CensusContact::VertexOnEdge { vertex, edge } => [Vertex(vertex), Edge(edge)],
-            CensusContact::EdgeFaceOverlap { edge, face }
-            | CensusContact::EdgeFacePierce { edge, face } => [Edge(edge), Face(face)],
-            CensusContact::EdgeEdgeOverlap { a, b } | CensusContact::EdgeEdgeCross { a, b, .. } => {
-                [Edge(a), Edge(b)]
-            }
-            CensusContact::ConformalPatch { ref finding }
-            | CensusContact::FaceFaceTangent { ref finding } => {
-                [Face(finding.pair.a), Face(finding.pair.b)]
-            }
-        }),
-        _ => None,
+        ValidationError::UnrecordedContact { contact, .. } => LeftOpen::At(contact.cells()),
+        _ => LeftOpen::Unread,
     })
-}
-
-/// Whether `finding`'s `cells` are on the two faces `faces` of `body`.
-pub(crate) fn touches_faces<T: Real>(
-    body: &Body<T>,
-    cells: [crate::Cell; 2],
-    faces: [FaceKey; 2],
-) -> bool {
-    faces.iter().all(|&f| body.get_face(f).is_some()) && cells_on_faces(body, cells, faces)
 }
 
 /// [`joined_rest`]'s question of a body, or of its copy, which holds the
@@ -12658,7 +12648,7 @@ pub(crate) use curved::{
 };
 use pair_findings::{PairFindings, TakesUndecided, cell_unread, cells_undecided, faces_unread};
 use pair_reads::PairReads;
-mod finding_solids;
+pub(crate) mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
 pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
@@ -19832,22 +19822,18 @@ pub fn census_contact_row(finding: &ValidationError) -> Option<crate::OwnRow> {
     else {
         return None;
     };
-    use crate::Cell::{Edge, Face, Vertex};
     use crate::Relation::{OnCarrier, SameOpposite};
-    let (cells, relation) = match *contact {
-        CensusContact::VertexVertex { a, b } => ([Vertex(a), Vertex(b)], OnCarrier),
-        CensusContact::VertexOnFace { vertex, face } => ([Vertex(vertex), Face(face)], OnCarrier),
-        CensusContact::VertexOnEdge { vertex, edge } => ([Vertex(vertex), Edge(edge)], OnCarrier),
-        CensusContact::EdgeFaceOverlap { edge, face } => ([Edge(edge), Face(face)], OnCarrier),
-        CensusContact::EdgeEdgeOverlap { a, b }
+    let relation = match contact {
+        CensusContact::VertexVertex { .. }
+        | CensusContact::VertexOnFace { .. }
+        | CensusContact::VertexOnEdge { .. }
+        | CensusContact::EdgeFaceOverlap { .. }
+        | CensusContact::EdgeEdgeOverlap { .. }
         | CensusContact::EdgeEdgeCross {
-            a,
-            b,
             side: None | Some(CrossingSideVerdict::OppositeSides),
-        } => ([Edge(a), Edge(b)], OnCarrier),
-        CensusContact::ConformalPatch { finding } => {
-            ([Face(finding.pair.a), Face(finding.pair.b)], SameOpposite)
-        }
+            ..
+        } => OnCarrier,
+        CensusContact::ConformalPatch { .. } => SameOpposite,
         CensusContact::EdgeEdgeCross {
             side: Some(CrossingSideVerdict::SameSide | CrossingSideVerdict::Undecided),
             ..
@@ -19856,7 +19842,7 @@ pub fn census_contact_row(finding: &ValidationError) -> Option<crate::OwnRow> {
         | CensusContact::FaceFaceTangent { .. } => return None,
     };
     Some(crate::Coincidence {
-        cells,
+        cells: contact.cells(),
         more: [None; 3],
         relation,
         site: crate::DecisionSite::CensusAtRest,

@@ -13,8 +13,8 @@ use sweep::test_support::{
     ball_poled_z, brick, cylinder_of_arcs_at, lofted_cylinder, revolved_about_y,
 };
 use topo::{
-    Assembled, AtRestBody, Body, BooleanError, BooleanOp, BooleanResult, Built, Operand,
-    SweepStrategy,
+    Assembled, AtRestBody, Body, BooleanError, BooleanOp, BooleanResult, Built, Cell, Cited, Cites,
+    Contact, ContactRecords, Operand, SweepStrategy,
 };
 
 fn tol() -> Tol {
@@ -157,6 +157,47 @@ fn a_cut_whose_tool_joins_two_rods_that_touch_along_a_line_refuses() {
     refuses_the_touch("rods that touch", Operand::B, &rods, true, cut);
 }
 
+/// A cut unites the overlapping solids of its tool before it reads the tool,
+/// and the refusal is still in the tool's keys: a fused solid is no one of the
+/// tool's, so it reads as the null key, and the rod left alone as itself.
+#[test]
+fn a_refusal_of_a_tool_whose_solids_a_cut_fused_names_the_tools_own_cells() {
+    let from = block((0.2, 2.0), (-2.0, 2.0), (-2.0, 2.0));
+    let through = brick((0.3, 0.7), (-1.5, -0.3), (-0.5, 0.5), tol());
+    let tool = assembled([
+        rod(0.5, (0.5, -0.5), (-1.0, 1.0)),
+        through,
+        rod(0.5, (0.5, 0.5), (-1.0, 1.0)),
+    ]);
+    let alone = tool.solids().last().unwrap().0;
+    let refused = op(BooleanOp::Subtract, &from, &tool)
+        .map(|_| ())
+        .unwrap_err();
+    let BooleanError::JoinedTouchUnsettled {
+        operand: Operand::B,
+        solids,
+        faces,
+        finding,
+    } = refused
+    else {
+        panic!("{refused}")
+    };
+    let null = topo::SolidKey::default();
+    assert!(
+        solids == [alone, null] || solids == [null, alone],
+        "{solids:?}"
+    );
+    for (solid, face) in solids.into_iter().zip(faces) {
+        let of = tool.solid_of_face(face);
+        assert_eq!(of == Some(alone), solid == alone, "{faces:?}");
+        assert!(of.is_some() || face == topo::FaceKey::default(), "{face:?}");
+    }
+    let row = topo::census_contact_row(&finding).unwrap_or_else(|| panic!("{finding:?}"));
+    let on = row.cells.map(|cell| topo::census_cell_solid(&tool, cell));
+    assert!(on.contains(&Some(alone)), "{finding:?}");
+    assert!(on.iter().any(|&s| s != Some(alone)), "{finding:?}");
+}
+
 /// Two pieces within the band of each other cannot be told from two that touch.
 #[test]
 fn rods_within_the_band_of_each_other_refuse_and_rods_past_it_are_cut() {
@@ -179,6 +220,68 @@ fn a_union_that_joins_two_halves_that_touch_at_points_refuses() {
     let side = block((0.2, 2.0), (-2.0, 2.0), (-2.0, 2.0));
     let joined = op(BooleanOp::Union, &touching, &side);
     refuses_the_touch("a block", Operand::A, &touching, true, joined);
+}
+
+/// Cut from one rod, the halves are tied where they touch: the cut gives the
+/// two vertices there one point, and adds a record only where both rods have a
+/// seam. Either says the touch, so an op joins the halves wherever the seams
+/// are.
+#[test]
+fn halves_that_the_cut_itself_tied_are_joined_wherever_the_seams_lie() {
+    let bar = block((-0.1, 0.1), (-0.1, 0.1), (-1.0, 1.0));
+    let side = block((0.2, 2.0), (-2.0, 2.0), (-2.0, 2.0));
+    let seams_at_the_touch = rod(0.5, (0.0, 0.0), (-2.5, 2.5));
+    let laid = |upright: &Body<f64>| {
+        let x = Vec3::new(1.0, 0.0, 0.0);
+        let quarter = core::f64::consts::FRAC_PI_2;
+        let turn = Affine3::rotation_about_axis(Point3::origin(), x, quarter);
+        finished(moved(upright, &rigid(&turn, tol())))
+    };
+    let host = rod(0.5, (0.0, 0.0), (-1.5, 1.5));
+    for (what, host, tool, records) in [
+        ("both", host.clone(), seams_at_the_touch.clone(), 2),
+        ("the host's", host.clone(), rolled(&seams_at_the_touch), 0),
+        ("the tool's", rolled(&host), seams_at_the_touch.clone(), 0),
+        ("neither", rolled(&host), rolled(&seams_at_the_touch), 0),
+    ] {
+        let cut = op(BooleanOp::Subtract, &finished(host), &laid(&tool));
+        let halves = built(what, cut);
+        assert_eq!(halves.solids().count(), 2, "{what}");
+        assert_eq!(halves.records().rows().len(), records, "{what}");
+        one_sound_solid(what, op(BooleanOp::Union, &halves, &bar));
+        one_sound_solid(what, op(BooleanOp::Union, &bar, &halves));
+        one_sound_solid(what, op(BooleanOp::Union, &halves, &side));
+        one_sound_solid(what, op(BooleanOp::Subtract, &side, &halves));
+    }
+}
+
+/// A tie at one place says nothing of another that the census finds. The halves
+/// touch at two points, on the same faces: with one of the two on record they
+/// refuse, though every two faces have a tie, and with both they are joined.
+#[test]
+fn halves_with_one_of_their_two_touches_on_record_refuse() {
+    let bar = block((-0.1, 0.1), (-0.1, 0.1), (-1.0, 1.0));
+    let raw = Body::clone(&halves(0.0));
+    let unsaid = topo::validate_pseudomanifold(&raw, &ContactRecords::default(), tol());
+    let touches: Vec<[Cell; 2]> = (unsaid.unwrap_err().iter())
+        .filter_map(|finding| topo::census_contact_row(finding).map(|row| row.cells))
+        .collect();
+    assert_eq!(touches.len(), 2, "{touches:?}");
+    let recording = |touches: &[[Cell; 2]]| {
+        let records = touches.iter().map(|&[a, b]| {
+            let contact = Contact::new(&raw, a, b).unwrap();
+            Cited::new(contact, Cites::decided(0))
+        });
+        let body = Built::of(raw.clone()).recording(records.collect());
+        topo::finish(body, tol()).unwrap()
+    };
+    for one in touches.chunks(1) {
+        let halves = recording(one);
+        let joined = op(BooleanOp::Union, &halves, &bar);
+        refuses_the_touch("one on record", Operand::A, &halves, true, joined);
+    }
+    let both = op(BooleanOp::Union, &recording(&touches), &bar);
+    one_sound_solid("both on record", both);
 }
 
 /// The two ways out that the refusal names.

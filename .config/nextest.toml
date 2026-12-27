@@ -187,15 +187,6 @@ failure-output = "immediate-final"
 #   0.53 s  text-outlines tests::a_damaged_font_never_panics
 # An op that joins two pieces seated along a curved face, over its scenes (a
 # 4-core cloud box, opt 0, four tests at a time):
-# How the pieces that an op joins meet (this box, dev, one at a time):
-#   148   s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_coped_end_that_clears_its_rod_is_joined_in_every_order
-#    95   s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_ring_that_a_rod_kisses_refuses_and_clear_of_it_is_cut
-#    22   s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_lofted_wall_that_a_rod_kisses_refuses_and_clear_of_it_is_joined
-#     1.8 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::halves_moved_apart_or_whose_touch_is_taken_in_are_joined
-#     1.6 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_union_that_joins_two_halves_that_touch_at_points_refuses
-#     1.4 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::walls_that_kiss_inside_both_refuse_and_walls_clear_of_each_other_are_joined
-#    0.76 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::rods_within_the_band_of_each_other_refuse_and_rods_past_it_are_cut
-#    0.42 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_cut_whose_tool_joins_two_rods_that_touch_along_a_line_refuses
 #   174   s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_spline_peg_joined_to_its_bored_block_refuses_as_unread
 #    17   s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds_where_they_are_clear
 #   11   s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_seat_on_two_carriers_that_the_faces_never_leave_refuses
@@ -212,6 +203,15 @@ failure-output = "immediate-final"
 #   0.34 s  text-outlines tests::rules::the_newest_reader_says_what_harfbuzz_says
 #   0.31 s  text-outlines tests::the_real_caps_stop_a_reader
 #   0.28 s  text-outlines tests::rules::what_gives_no_glyph_is_in_a_range
+# How the pieces that an op joins meet (this box, dev, one at a time):
+#   148   s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_coped_end_that_clears_its_rod_is_joined_in_every_order
+#    95   s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_ring_that_a_rod_kisses_refuses_and_clear_of_it_is_cut
+#    22   s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_lofted_wall_that_a_rod_kisses_refuses_and_clear_of_it_is_joined
+#     1.8 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::halves_moved_apart_or_whose_touch_is_taken_in_are_joined
+#     1.6 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_union_that_joins_two_halves_that_touch_at_points_refuses
+#     1.4 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::walls_that_kiss_inside_both_refuse_and_walls_clear_of_each_other_are_joined
+#    0.76 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::rods_within_the_band_of_each_other_refuse_and_rods_past_it_are_cut
+#    0.42 s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_cut_whose_tool_joins_two_rods_that_touch_along_a_line_refuses
 # A spline face's rings: the loops shown to bound one region, and bodies with
 # such a face measured, meshed and cut again (this box, dev, a few at a time):
 #    0.45 to 1.2 s  topo spline_trim::loops::rows::{a_chart_with_a_stalled_side_is_read_on_windows, a_side_by_side_gap_is_read_in_metres,
