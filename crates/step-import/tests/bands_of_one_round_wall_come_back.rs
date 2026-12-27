@@ -291,9 +291,14 @@ fn rational_quadratic(
 
 /// `text` with each of its hyperbolas, a rational quadratic spline between
 /// its edge's vertices, printed as one arc of the same hyperbola that runs on
-/// past both, one of its middle controls moved by `wave`. How many it printed
-/// so.
-fn hyperbolas_run_past_their_edges(text: &str, wave: [f64; 3]) -> (String, usize) {
+/// past both by `over` metres of the curve, or by 2% of its parameter where
+/// that is `None`, one of its middle controls moved by `wave`. How many it
+/// printed so.
+fn hyperbolas_run_past_their_edges(
+    text: &str,
+    over: Option<f64>,
+    wave: [f64; 3],
+) -> (String, usize) {
     let mut next = text.matches("\n#").count() + 1;
     let (mut added, mut out, mut found) = (String::new(), String::new(), 0);
     let point = |id: &str| -> [f64; 3] {
@@ -347,12 +352,19 @@ fn hyperbolas_run_past_their_edges(text: &str, wave: [f64; 3]) -> (String, usize
             assert!((is - was).abs() < 1e-9, "one quadratic: {is} is {was}");
         }
         // The weight is zero at the parameter 0, so neither end passes it.
+        let place = |t: f64| {
+            let [x, y, z, w] = blossom(t, t);
+            [x / w, y / w, z / w]
+        };
         let past = |t: f64, other: f64| {
-            if t.abs() < other.abs() {
-                0.98 * t
-            } else {
-                1.02 * t
-            }
+            let share = if t.abs() < other.abs() { -0.02 } else { 0.02 };
+            let step = share * t;
+            let Some(over) = over else { return t + step };
+            // The curve is straight over so short a run.
+            let small = 1e-4 * step;
+            let (here, there) = (place(t), place(t + small));
+            let ran = here.iter().zip(there).map(|(a, b)| (b - a).powi(2));
+            t + small * over / ran.sum::<f64>().sqrt()
         };
         let (from, to) = (past(a, end), past(end, a));
         let waves = [(SPANS / 2, wave)];
@@ -382,7 +394,7 @@ fn a_hyperbola_printed_past_its_edge_is_built_between_its_ends() {
     let native = slant_cut_tube(what, 1.0, 1.0);
     let options = step_export::StepOptions::default();
     let text = step_export::step_string(&native, &options, tol).unwrap();
-    let (past, found) = hyperbolas_run_past_their_edges(&text, [0.0; 3]);
+    let (past, found) = hyperbolas_run_past_their_edges(&text, None, [0.0; 3]);
     assert_eq!(found, 2, "one on each wall");
     let (body, normalizations) = match import_step(&past, &ImportOptions::default(), tol) {
         Ok(StepImport::Solid {
@@ -414,17 +426,29 @@ fn a_hyperbola_printed_past_its_edge_is_built_between_its_ends() {
         eps_in: Some(uncertainty),
     };
     let square = [-f64::sin(1.0), f64::cos(1.0), 0.0];
-    for (stray, comes_in) in [(0.3, true), (1.5, false), (10.0, false)] {
-        let wave = square.map(|x| x * stray * uncertainty / 0.75);
-        let (waving, _) = hyperbolas_run_past_their_edges(&text, wave);
-        match import_step(&waving, &options, tol) {
-            Ok(_) => assert!(comes_in, "{stray} uncertainties out of the plane comes in"),
-            Err(e) => {
-                let why = e.render();
-                assert!(
-                    !comes_in && why.contains("neither a generator"),
-                    "{stray}: {why}"
-                );
+    // However little the print runs on.
+    let all = [(0.3, true), (1.5, false), (10.0, false)];
+    let two = [(0.0, true), (1.5, false)];
+    for (over, strays) in [
+        (None, &all[..]),
+        (Some(1.5), &two),
+        (Some(5.0), &two),
+        (Some(10.0), &two),
+    ] {
+        for &(stray, comes_in) in strays {
+            let wave = square.map(|x| x * stray * uncertainty / 0.75);
+            let (waving, _) =
+                hyperbolas_run_past_their_edges(&text, over.map(|x| x * uncertainty), wave);
+            let how = format!("over by {over:?} uncertainties, {stray} out of the plane");
+            match import_step(&waving, &options, tol) {
+                Ok(_) => assert!(comes_in, "{how}: comes in"),
+                Err(e) => {
+                    let why = e.render();
+                    assert!(
+                        !comes_in && why.contains("neither a generator"),
+                        "{how}: {why}"
+                    );
+                }
             }
         }
     }
