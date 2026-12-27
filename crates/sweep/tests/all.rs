@@ -1991,6 +1991,8 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
+#[path = "screw_walls_turned_and_bored.rs"]
+mod screw_walls_turned_and_bored;
 #[path = "sections_swept_along_a_screw.rs"]
 mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]
@@ -2013,6 +2015,8 @@ mod walls_of_one_solid_that_cross;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_round_result_meets_its_own_operand_again.rs"]
+mod a_round_result_meets_its_own_operand_again;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]

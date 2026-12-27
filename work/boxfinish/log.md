@@ -8297,3 +8297,62 @@ are inside, now none.
   be read as itself at every scalar.
 - **PR 11907** (f3d6901b730) compiles on main 7c740c4f632 and waits for its author's list of slow pins.
 - **PR 11914**: hosted 14,508 of 14,509; the one red is main's, from PR 11796. Its cause is on the green row, and OVOID is told.
+
+## 2026-12-27 18:38Z — the endless spline's seam goes up as PR 11931
+
+- **PR 11931**, head 9be71349dd7. **Tier DUAL, letter M** (sequential), decided before the draw: the walk decides whether two
+  curves meet at all, the jump at a full knot is a new term in a proof that every edge pair rests on, and it rewrites the proof that
+  PR 11002 brought. A wrong step answers in silence.
+- My plan had said a single review; the author's body said dual, as the three units before it on this walk were. The tier is a
+  property of the unit and is written when the unit is specified, which was not done here.
+
+## 2026-12-27 18:52Z — 11908 is ready to land; 11871's derivation holds; 11827 has its new head
+
+- **PR 11908 (the run about a curve's end).** The review's hunts are in at 1caf2592056: of 140,000 drawn
+  boxes at the three ε none fails, where main's form fails 4,760, 2,798 and 3,557; no answer moved. The
+  reviewer's third note is traced: four of five boxes had a span whose parameters fall, which
+  `Span::new` neither says nor asks. Row `a-span-given-backwards-…` (P2), and the callers that make
+  their own two parameters are to be read: one that can hand over a falling span makes it a P1.
+- **PR 11871 (the fold).** The first cure of note N1 took a sign at a lever from below, and would have
+  lost small circles on a large ball. The replacement reads the ring's own turn, which has a length of
+  its own. The reviewer proved the derivation, and 600,000 draws agree with it. On drawn wedges the
+  partings go from 248 of 870 to none.
+- **PR 11827 (two tilted lines).** A crossing is one point and its foot on the other line, read from the
+  second line only where the first leaves something open. Two lines given in one plane take the same
+  road, so a pair past the band there is no meeting where it was a refusal. The last thing the deletion
+  of the sweep-leaf switch waits for.
+- **PR 11855 (the pole).** Delta review: approve with fixes, the MAJOR cured, four MINOR.
+- **PR 11907 (the glue door).** Its gate has only main's reds. It waits for the slow pins in files that it
+  does not edit: one, a rod in a bore, refuses on main and builds with it.
+- **Two grooves.** The kernel part is taken as it stands: 135,828 operations, 1,488 gained, none lost,
+  none changed. The names of the edges come first, as a PR of their own off main.
+- **PR 11874.** Three planted faults each have a row that goes red.
+
+## 2026-12-27 19:03Z — a panic on names is reachable on main; 11920's review is in; two PRs opened
+
+- **P0, reachable on main**: a slab less a union of a block with a V left out and two wedges on its line panics in `one_operand_chord` (`unreachable!`), in both member orders. The cure is a PR of its own, off main: an edge between two faces of one operand that lies along no edge they share is named from its two faces, whatever the operation. Review tier: single, full.
+- **PR 11920** (a closed edge parted off a face with rings): approve with fixes, one MAJOR. Right bodies that main builds as the second operation of a chain now refuse, since the first hands over the two solids that are there and the overlap gate cannot read their touch. Decided: the division lands. Main's first body is wrong with nothing said, and it refuses the same second cut where the plate has no hole. The table goes into the body and a P1 row holds the document.
+- **PR 11934** (pipe and elbow) is up on 11907's branch. Review tier: single, full, since one verdict now stands for three readings. **PR 11935** (a settled pair covers where it shares area) is up on 11872. Review tier: my own read. Dropping a pair can only take a partner away, one in band stays open, and 0 of 207,151 operations changed.
+- **The moving pierce is a design question**: of 150 documents on one shared radius, 91 refuse at ±1e-6 because a stored crossing is one number for the family, which is the rule DL5.2 as ratified. `work/scalar/a-stored-solved-parameter-is-an-enclosure-of-each-members-root.md` asks for just this measurement. The lane writes the figures and a statement of the problem, then designers, then Ev.
+- PR 11937 merged: a smooth joint's refusal is within the word budget again. PR 11908 is ready, with main merged in. PR 11872 is in its last gate.
+
+## 2026-12-27 19:19Z — 11902 left a slow row red; a possible blocker of the deletion; four gates read
+
+- **PR 11902 turned a slow row of `editor-core` red on main**:
+  `a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_a_post_apart` certifies 6/8
+  of its range where it pins 5/8. A gain, and 6/8 is the most that can certify there. The re-pin comes at once.
+  The class: a change to a reader merged without `editor-core`'s slow drive rows.
+- **The deletion of the sweep-leaf switch may have a blocker**: the tour's `certified` (one leaf on main)
+  certifies none of 64 leaves on the deletion's branch. Main with 11919 and 11851 is green, so it is the
+  deletion or a merge since. A run that has those merges and not the deletion is under way.
+- **PR 11874** is frozen at 3b05bea2587, and its delta review is out, to the reviewer of the first round.
+- **The least taken** (`Link::lowest_on` leaves its readings off the record): 304 of 480 drawn boxes were open,
+  85 are now, and no member of a closed box is missed.
+- **A corner that moves on a round wall is found over no box** (24 Newton steps at the box's scalar): the next
+  unit after the offset corner, P1.
+- **PR 11907**: one pin was its own, a rod in a bore, which now builds at all thirty turns. The merge waits for
+  `editor-core`'s pins.
+- **The boss that touches a pocket wall** builds on a curved floor too. A round boss tangent to a flat wall
+  refuses, 73 of 73, and becomes a row.
+- The gates of PRs 11872 and 11908 show main's reds alone so far. One is new today, from PR 11690, and has a
+  row with OVOID: `work/ovoid/main-red-a-parallel-near-the-pole-winds-at-the-least-eps.md`.
