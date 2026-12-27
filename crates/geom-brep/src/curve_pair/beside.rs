@@ -17,7 +17,8 @@
 //! pieces, and a piece is done where every point of it reads past the
 //! escalation from the other span ([`clear_of`]). Else it is cut at a
 //! point that reads clear by the escalation and a [`SPARE`] more, one of
-//! nine shares of it ([`SPLITS`]). A piece with no such share is a stretch
+//! nine shares of it ([`crate::half_angle::SPLITS`]), down to a quarter of
+//! that spare ([`Shares`] holds no cut without its floor). A piece with no such share is a stretch
 //! where the two may stand in the band of each other. Where it runs from an
 //! end the spans share to a point shown past the escalation it is that
 //! end's; anywhere else it is halved, down to pieces so short that one of
@@ -62,7 +63,7 @@ use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
 use super::apart::{NotApart, PartsUnread, least_way, parts};
 use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
-use crate::half_angle::SPLITS;
+use crate::shares::{Shares, param_at};
 
 geom_core::decisions! {
     /// How the pieces of two spans stand to each other past an end.
@@ -293,14 +294,14 @@ pub fn parts_that_run_on<T: geom::StoresFoot>(
 
 /// [`apart_past_ends`] of the points of `a`, whose start and stop are
 /// `shared` or not.
-fn past_ends<T: geom::StoresFoot>(
+pub(super) fn past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     shared: [bool; 2],
     plane: Option<Vec3<T>>,
     band: Band,
 ) -> bool {
-    let (t0, t1) = a.params();
+    let ends = a.params();
     let spare = band.escalate_width().at::<T>() * T::lit(SPARE);
     let floor = spare * T::from_f64(0.25);
     let clear = |t: T, by: T| {
@@ -308,29 +309,27 @@ fn past_ends<T: geom::StoresFoot>(
         point_clear(b, q, by, band)
     };
     let bare = |(t, shared): (T, bool)| !shared && !clear(t, T::zero());
-    if [t0, t1].into_iter().zip(shared).any(bare) {
+    if [ends.0, ends.1].into_iter().zip(shared).any(bare) {
         return false;
     }
-    // A piece is a pair of shares of the span: a cut taken of the piece's own
-    // parameters would double an enclosure's width at each level.
-    let at = |share: T| t0 + (t1 - t0) * share;
-    let whole = ((T::zero(), T::one()), shared);
-    let walk = bisect([whole], |((l, r), held): ((T, T), [bool; 2])| {
-        let run = (at(l), at(r));
+    let walk = bisect([(Shares::WHOLE, shared)], |(shares, held)| {
+        let run = shares.of(ends);
         let piece = Piece::new(a, run);
         if clear_of(&piece, b, plane, band) {
             return Step::Settled;
         }
-        let cut = |s: T| {
-            let [at_l, at_r] = held;
-            Step::Halve([((l, s), [at_l, false]), ((s, r), [false, at_r])])
+        let cut = |at: f64| {
+            let [l, r] = shares.cut_at(at);
+            Step::Halve([(l, [held[0], false]), (r, [false, held[1]])])
         };
-        let past = SPLITS
-            .iter()
-            .map(|&share| l + (r - l) * T::lit(share))
-            .find(|&s| clear(at(s), spare));
+        // A piece at the floor that holds a point clear by the spare is
+        // itself clear, so no cut of it shows what it does not.
+        let long = halves(piece.reach, floor);
+        let past = shares
+            .cuts(long)
+            .and_then(|mut cuts| cuts.find(|cut| clear(param_at(cut.at, ends), spare)));
         match (past, held) {
-            (Some(s), _) => cut(s),
+            (Some(s), _) => cut(s.at),
             (None, [true, false] | [false, true])
                 if plane.is_some_and(|normal| {
                     [normal, -normal]
@@ -340,7 +339,7 @@ fn past_ends<T: geom::StoresFoot>(
             {
                 Step::Settled
             }
-            (None, [false, false]) if halves(piece.reach, floor) => cut(geom::mid_param(l, r)),
+            (None, [false, false]) if long => shares.middle().map_or(Step::Stop(()), cut),
             (None, _) => Step::Stop(()),
         }
     });

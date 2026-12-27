@@ -128,8 +128,8 @@ fn an_extrapolated_meets_extent_is_a_length_bounded_from_both_sides_or_none() {
         below: fixture_lever(1.0),
         above: fixture_lever(2.0),
     };
-    let u0 = UnitVec3::squared(Vec3::new((1.0f64 - 0.09).sqrt(), 0.0, 0.3));
-    let u1 = UnitVec3::squared(Vec3::new(0.0, (1.0f64 - 0.04).sqrt(), -0.2));
+    let u0 = UnitVec3::along(Vec3::new((1.0f64 - 0.09).sqrt(), 0.0, 0.3));
+    let u1 = UnitVec3::along(Vec3::new(0.0, (1.0f64 - 0.04).sqrt(), -0.2));
     let (a, b) = (
         Dir::at(u0, LeverBounds::Exact(fixture_lever(1.0))),
         Dir::at(u1, between),
@@ -163,7 +163,7 @@ fn a_directions_offset_is_its_far_point_from_below() {
         below: fixture_lever(1.0),
         above: fixture_lever(2.0),
     };
-    let d = Dir::at(UnitVec3::squared(Vec3::new(0.6, 0.0, 0.8)), between);
+    let d = Dir::at(UnitVec3::along(Vec3::new(0.6, 0.0, 0.8)), between);
     let offset = Picture::offset(d, Point3::<f64>::origin(), Vec3::new(0.0, 0.0, 1.0));
     assert!(
         (offset - 0.8).abs() < 1e-12,
@@ -215,7 +215,7 @@ fn a_cut_stands_at_its_wedges_far_side_along_the_cutting_ray() {
         Dir::row(Vec3::new(0.0, 2.0, 0.0)),
     );
     let r = Dir::at(
-        UnitVec3::squared(Vec3::new(1.0, 1.0, 0.0)),
+        UnitVec3::along(Vec3::new(1.0, 1.0, 0.0)),
         LeverBounds::Exact(fixture_lever(0.1)),
     );
     let cut = Picture::cut(r, Point3::origin(), Vec3::new(0.0, 0.0, 1.0), (a, b))

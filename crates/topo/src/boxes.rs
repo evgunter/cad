@@ -177,7 +177,7 @@
 //!   tangent; a cover TIGHTER than the arc is the unsound direction, which
 //!   reads a departing arc as along it.
 //! - the face reaches (`crate::cover::face_reach_from`,
-//!   `face_range_along`, `face_axial_range`, `cone_face_reach`, each a
+//!   `face_range_along`, `axial_range`, `cone_face_reach`, each a
 //!   read of [`face_cover`]) size the levers the split's sector rows,
 //!   the section table's plane×cylinder and plane×torus arms, the
 //!   split's plane×cone arm, the germ frame, the link fan and the ray's
@@ -296,11 +296,11 @@ use crate::entity::{EdgeKey, FaceKey};
 /// The sum is deliberately generous, and what that buys differs by
 /// door (module docs). At the sweep's it only admits more candidate
 /// pairs and never changes an answer (the differential suite pins
-/// that). At `separation`'s and at `boolean::ops`'s fallback it can
+/// that). At `Separation`'s and at `boolean::ops`'s fallback it can
 /// only make a certificate harder to obtain, never wrongly grant one
 /// — the same direction, but a cost rather than a free one. The depth
-/// gap (`census::depth_gap`) takes it off each face too, and through it
-/// the census's arm 1 and the clearance engine's root reading
+/// gap (`census::depth_gap`) takes it off each face of the clearance engine's
+/// root reading too
 /// (`clearance`'s `parted_in_depth`, so the embedding certificate):
 /// there a smaller pad parts faces a larger one would not.
 pub(crate) fn sweep_pad(band: Band) -> f64 {
@@ -1585,10 +1585,10 @@ pub(crate) mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
@@ -1937,10 +1937,10 @@ pub(crate) mod tests {
         z1: f64,
     ) -> (Body<f64>, FaceKey) {
         let (mut body, face) = revolved_wall(&|z| z * alpha.tan(), u0, u1, z0, z1);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         relabel(&mut body, face, cone);
         // The cone arm reads the wall's stored lift.
         crate::pcurves::mint_pcurves_of(&mut body, &[face], Tol::witness()).unwrap();

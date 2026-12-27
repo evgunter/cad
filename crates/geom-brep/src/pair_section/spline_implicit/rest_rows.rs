@@ -46,14 +46,14 @@ fn ring(s: f64) -> Surface<f64> {
 /// middle along `x` and its section there `0.5·s` in radius: it cuts the
 /// wall as the rod does, its arc rising toward the wide side.
 fn horn(s: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             pt(-3.0 * s, 1.15 * s, 1.6 * s),
             Vec3::unit_x(),
             Vec3::unit_z(),
         ),
-        slope: geom::ConeSlope::fixture(0.5f64 / 3.0),
-    }
+        geom::ConeSlope::fixture(0.5f64 / 3.0),
+    ))
 }
 
 fn chart(wall: &Surface<f64>) -> &NurbsSurface<f64> {
@@ -323,14 +323,18 @@ fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
                 ),
             }
         }
-        Surface::Cone { frame, slope } => Surface::Cone {
-            frame: geom::Frame::new(
-                frame.origin() - frame.axis() * (dr / slope.sin()),
-                frame.axis(),
-                frame.u_ref(),
-            ),
-            slope,
-        },
+        Surface::Cone(cone) => {
+            let frame = cone.held_frame();
+            let slope = cone.slope();
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
+                    cone.apex() - frame.axis() * (dr / slope.sin()),
+                    frame.axis(),
+                    frame.u_ref(),
+                ),
+                slope,
+            ))
+        }
         other => panic!("the rows' partners are curved: {:?}", other.kind()),
     }
 }
@@ -643,7 +647,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
     let read = dipping(3.0 * eps);
     match &read {
         Err(CertifyError::Escalated { cause, .. })
-            if cause.predicate == Some(SectionLimbRead::HullValueChart.erased()) =>
+            if cause.predicate == SectionLimbRead::HullValueChart.erased() =>
         {
             let margin = cause
                 .margin

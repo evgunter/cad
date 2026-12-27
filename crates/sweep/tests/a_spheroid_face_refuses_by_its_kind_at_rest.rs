@@ -2,7 +2,7 @@
 //! 3, at the finish and at each reading of it, never by a panic, by a
 //! reading of a sphere's or by advice on a geometry that is sound.
 //!
-//! No door mints a spheroid, so each body is a sphere's with its surface
+//! No door finishes a body with a spheroid, so each body is a sphere's with its surface
 //! slot restated as a spheroid of equal radii: point for point the same
 //! body, sound as the sphere's is, so a refusal of its geometry is wrong
 //! and only one of the kind is right.
@@ -262,7 +262,9 @@ fn a_spheroids_body_is_crossed_and_compared_by_no_door_yet() {
     // Raw door: tier 3 refuses a body with a spheroid face
     // (EdgeCertification), and its measures are the subject.
     let measured = |body: &Body<f64>| {
-        let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9));
+        // No finer than ε, which the door refuses.
+        let to = tol().eps().max(1e-9);
+        let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(to));
         let (_, held) = ts::measure_to(body, settle, tol()).expect("the closed forms read it");
         let (lo, hi) = held.volume.expect("an enclosure").pair();
         (0.5 * (lo + hi), held.surface_area)

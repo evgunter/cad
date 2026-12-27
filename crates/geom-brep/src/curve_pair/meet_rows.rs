@@ -26,7 +26,7 @@ pub(super) fn band() -> Band {
 pub(super) fn line(o: [f64; 3], d: [f64; 3]) -> Curve3<f64> {
     Curve3::line(
         Point3::from_array(o),
-        geom_core::UnitVec3::squared(Vec3::from_array(d)),
+        geom_core::UnitVec3::along(Vec3::from_array(d)),
     )
 }
 
@@ -324,6 +324,7 @@ fn a_near_tangent_coplanar_pair_is_placed_on_both_circles() {
                 shared: None,
                 points: found.clone(),
                 beside: Box::default(),
+                took_in: Box::default(),
                 undecided: None,
             },
             &a,
@@ -1655,6 +1656,7 @@ fn two_meetings_in_one_stretch_escalate() {
                     shared: None,
                     points: points.clone(),
                     beside: Box::default(),
+                    took_in: Box::default(),
                     undecided: None,
                 },
                 &arc.0,
@@ -1705,7 +1707,7 @@ fn a_found_meetings_root_is_divided_out_of_the_closed_form() {
     );
     let edge = Curve3::line(
         p(i(0.3, 0.3), i(-0.4, -0.4), i(0.0, 0.0)),
-        geom_core::UnitVec3::checked(v(
+        geom_core::UnitVec3::along(v(
             i(0.0, 0.0),
             i(0.999_999_999_999_999_7, 1.000_000_000_000_000_4),
             i(0.0, 0.0),
@@ -1946,7 +1948,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
         matches!(
             &got,
             Err(r) if r.found.len() == 4
-                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(MeetRead::Stretch.erased()))
+                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == MeetRead::Stretch.erased())
         ),
         "two meetings in one stretch escalate: {got:?}"
     );
@@ -2261,7 +2263,7 @@ fn two_segments_on_one_line_far_apart_read_apart_at_interval() {
     );
     let b = Curve3::line(
         Point3::new(i(0.0), i(2.0 * ZERO), i(0.0)),
-        geom_core::UnitVec3::checked(Vec3::new(i(1.0), i(ZERO), i(0.0))),
+        geom_core::UnitVec3::along(Vec3::new(i(1.0), i(ZERO), i(0.0))),
     );
     let got = pose(
         &Span::new(&a, (i(0.0), i(1.0))),
@@ -2612,7 +2614,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     let got = read(&across, Some(bound));
     assert!(
         matches!(&got, Err(r) if matches!(r.fault,
-            MeetFault::Escalated(diag) if diag.predicate == Some(MeetRead::Window.erased()))),
+            MeetFault::Escalated(diag) if diag.predicate == MeetRead::Window.erased())),
         "its window: {got:?}"
     );
     let past = Span::new(&y, (0.5, 1.0));
@@ -2624,11 +2626,12 @@ fn a_window_read_off_short_of_its_reach_escalates() {
 }
 
 /// **A candidate with no window reads as its point alone, bit for bit**:
-/// each end of two pairs (two segments, a circle's arc and a line), read
-/// through [`super::Found::read`], gives the meetings, the refusal and
+/// a point of either curve handed on as a root's is, here each end's of two
+/// pairs (two segments, a circle's arc and a line), read through
+/// [`super::Found::read`], gives the meetings, the refusal and
 /// the logged decisions that reading its point on both spans gives, the
-/// read before windows were stated. Ends, witnesses and exact roots state
-/// no window, so this is their read.
+/// read before windows were stated. Witnesses and exact roots state no
+/// window, so this is their read.
 #[test]
 fn a_candidate_with_no_window_reads_as_its_point_alone() {
     use geom_core::k_stats::detached;
@@ -2648,7 +2651,7 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     ];
     for (ca, ra, cb, rb) in &pairs {
         let (a, b) = (Span::new(ca, *ra), Span::new(cb, *rb));
-        for c in super::pose::end_candidates(&a, &b, band()) {
+        for c in super::pose::feet(&super::pose::end_candidates(&a, &b, &[], band())) {
             assert!(c.bound.is_none(), "an end states no window");
             let (via, rec_via) = detached(|| {
                 let mut found = super::Found::default();

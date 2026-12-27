@@ -877,7 +877,7 @@ fn a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turn
     match flat_cone::<Interval>(25.0, Some(FLAT_CONE_TURNS[0])) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some(geom_brep::ContactRead::Touch.erased()),
+            geom_brep::ContactRead::Touch.erased(),
             "refused under the contact reader's touch"
         ),
         Err(other) => panic!(
@@ -4222,9 +4222,8 @@ fn a_flush_union_at_the_session_boxs_wall_holds() {
     // Pinned red at the least ε: the `Interval` union escalates an
     // edge's `geom_brep::CertifyRead::EndpointEnd` there
     // (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
-    // At 1e-12 it was the crossing edge's insertion, `hi` 1.364e-12; at
-    // the least ε (1.37e-12) the insertion clears and the minted edge's
-    // description escalates, `hi` 2.842e-12, as on main at that ε.
+    // The crossing edge's insertion clears, and the minted edge's
+    // description escalates, `hi` 1.478e-12.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[test_utils::least_eps()],
@@ -4232,8 +4231,8 @@ fn a_flush_union_at_the_session_boxs_wall_holds() {
         &[
             "the op builds: Err(Euler(DescriptionUncertified { edge: Minted",
             "error: Escalated { check: EndpointEnd, sample: 8",
-            "hi: 2.8421709430404007e-12",
-            "predicate: Some(\"geom_brep::CertifyRead::EndpointEnd\")",
+            "hi: 1.4779288903810084e-12",
+            "predicate: \"geom_brep::CertifyRead::EndpointEnd\"",
         ],
         a_flush_union_at_the_session_boxs_wall_holds_row,
     );
@@ -4245,7 +4244,7 @@ fn a_flush_union_at_the_session_boxs_wall_holds_row() {
     let interval = match flush_union_op::<Interval>(at, 1.0, false) {
         Err(e)
             if tol().eps() < 1e-11
-                && format!("{e:?}").contains("predicate: Some(\"topo::ContainRead::Edge\")") =>
+                && format!("{e:?}").contains("predicate: \"topo::ContainRead::Edge\"") =>
         {
             println!(
                 "SKIPPED at ε {:e}: the flush union at the wall does not build at Interval: {e:?}",
@@ -8525,7 +8524,7 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
                 && e.as_slice().iter().all(|f| {
                     let read = format!("{f:?}");
                     let named: Vec<&str> = read
-                        .split("predicate: Some(\"")
+                        .split("predicate: \"")
                         .skip(1)
                         .filter_map(|r| r.split('"').next())
                         .collect();
@@ -8801,7 +8800,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
         refused,
         SplitConeRefusal::Split(SplitError::Reduce(SplitReduceError::SliverSector {
             reading: SectorReading::Escalated(geom_core::Indeterminate {
-                predicate: Some(read),
+                predicate: read,
                 ..
             }),
             ..
@@ -9074,7 +9073,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                             ..
                         }) if {
                             let kinds = [a, b].map(|f| posed.face_surface(f).unwrap().clone());
-                            kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
+                            kinds.iter().any(|s| matches!(s, Surface::Cone(_)))
                                 && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
                         }
                     )
@@ -9089,7 +9088,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
         for (op, twin) in a_cone_and_a_box_across_its_apex::<Interval>(alpha, bx) {
             let at_the_apex_window = matches!(
                 twin.as_ref().err().and_then(topo::BooleanError::escalated),
-                Some((_, diag)) if diag.predicate == Some(topo::ApexSectorRead::Window.erased())
+                Some((_, diag)) if diag.predicate == topo::ApexSectorRead::Window.erased()
             );
             if !at_the_apex_window {
                 failed.push(format!(
@@ -9643,7 +9642,7 @@ fn posed<T: Scalar>(
                     );
                     let read = format!("{f:?}");
                     let named: Vec<&str> = read
-                        .split("predicate: Some(\"")
+                        .split("predicate: \"")
                         .skip(1)
                         .filter_map(|r| r.split('"').next())
                         .collect();
@@ -10211,9 +10210,9 @@ fn affine_coordinates(surface: &Surface<f64>, p: Point3<f64>) -> [Option<f64>; 2
             let a = frame.axis();
             [None, Some((p - frame.origin()).dot(a) / a.norm_squared())]
         }
-        Surface::Cone { frame, slope, .. } => [
+        Surface::Cone(cone) => [
             None,
-            Some((p - frame.origin()).dot(frame.axis()) / slope.cos()),
+            Some((p - cone.apex()).dot(cone.axis()) / cone.slope().cos()),
         ],
         _ => [None, None],
     }
@@ -10381,7 +10380,7 @@ fn a_turned_cones_window_runs_from_its_apex_to_its_rim() {
             for (face, _, v) in window_rects(what, &cone) {
                 if !matches!(
                     cone.face(face).unwrap().surface().unwrap(),
-                    Surface::Cone { .. }
+                    Surface::Cone(_)
                 ) {
                     continue;
                 }
@@ -11477,7 +11476,7 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
         let wall = body
             .faces()
             .map(|(k, _)| k)
-            .find(|&f| matches!(surface(&body, f), Surface::Cone { .. }))
+            .find(|&f| matches!(surface(&body, f), Surface::Cone(_)))
             .unwrap();
         // The wall's wrap edge: its one edge both of whose uses are the
         // wall's, its upper end the vertex the two section arcs meet at.
@@ -11616,7 +11615,7 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
     use topo::clearance::Embedding;
     fn cone_faces<T: Scalar>(body: &Body<T>) -> usize {
         body.faces()
-            .filter(|&(f, _)| matches!(surface(body, f), Surface::Cone { .. }))
+            .filter(|&(f, _)| matches!(surface(body, f), Surface::Cone(_)))
             .count()
     }
     fn holds<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
@@ -11818,7 +11817,7 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
     }
     fn asked<T: Scalar>(scalar: &str, angle: f64, turned: bool) -> bool {
         let (body, base) = tipped::<T>(angle, turned);
-        let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
+        let wall = |f| matches!(surface(&body, f), Surface::Cone(_));
         // A cell the base and the wall share: their rim, or one of its ends.
         let report = injective_on(&sheet(&body, "Certification"), None, BUDGET);
         println!(

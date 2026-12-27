@@ -4,7 +4,7 @@ kind: issue
 title: main red: two ledger rows are numbered F79, so the flagged census refuses
 status: closed
 opened: 2026-12-26
-closed: 2026-12-26
+closed: 2026-12-27
 ---
 
 
@@ -22,11 +22,6 @@ its sites: `crates/topo/src/solid_contain.rs:1900`, `:1908` and `:1939`, and
 `crates/topo/src/solid_contain/near_rows.rs:271`. Take the number from the
 highest row on main at that moment.
 
-## Closed (2026-12-26): BYPIECE's row is F98
+## Closed (2026-12-27)
 
-GREEN's round 11 PR (lane A) renumbers BYPIECE's per-solid row F98, the
-next free number on main (`dc7e37f3b0d`, highest F97), with a note in the
-row that it was first numbered F79, and moves its four sites
-(`solid_contain.rs` three, `solid_contain/near_rows.rs` one) and its
-"Carried as" line with it. LOFTMATCH's `wrap` keeps F79. The flagged census
-passes.
+BYPIECE's row is F101, in the ledger and at its sites. (BOXFINISH orchestrator)

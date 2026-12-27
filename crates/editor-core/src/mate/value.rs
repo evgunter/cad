@@ -2603,7 +2603,7 @@ mod tests {
         let arm = geom_core::tolerance::session_box_reach_from(offset) + offset;
         let select = |k: f64| {
             let delta = k * band.zero() / arm;
-            let normal = UnitVec3::checked(Vec3::new(delta.sin(), 0.0, -delta.cos()));
+            let normal = UnitVec3::along(Vec3::new(delta.sin(), 0.0, -delta.cos()));
             super::FaceChart::new(
                 crate::pose::PoseValue::Plane { normal, offset },
                 Orientation::IDENTITY,
@@ -3498,7 +3498,7 @@ mod tests {
 
     /// The entries of a motion, its axes then its origin.
     fn entries<T: crate::mate::SolveScalar>(m: &RigidMotion<T>) -> [T; 12] {
-        let (u, v, w, o) = (m.u().get(), m.v().get(), m.w().get(), m.origin());
+        let (u, v, w, o) = (m.linear().c0, m.linear().c1, m.linear().c2, m.origin());
         [u.x, u.y, u.z, v.x, v.y, v.z, w.x, w.y, w.z, o.x, o.y, o.z]
     }
 
@@ -3693,7 +3693,7 @@ mod tests {
         let still = at(0.0, 0.0);
         let slide = super::FlagSlide {
             seat: RigidMotion::identity(),
-            line: UnitVec3::checked(Vec3::new(at(1.0, 0.0), at(0.0, 0.5), still)),
+            line: UnitVec3::along(Vec3::new(at(1.0, 0.0), at(0.0, 0.5), still)),
         };
         let by = ReadValue {
             value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(1, 1))),
@@ -3725,7 +3725,7 @@ mod tests {
             Sym::opaque(DualInterval::new(v, by))
         };
         let rate = |x: Sym<DualInterval>| (x.value().deriv.lo(), x.value().deriv.hi());
-        let tilted = UnitVec3::checked(Vec3::new(at(0.0, 0.5), at(0.0, 0.0), at(1.0, 0.0)));
+        let tilted = UnitVec3::along(Vec3::new(at(0.0, 0.5), at(0.0, 0.0), at(1.0, 0.0)));
         let read = crate::mate::solve::on_its_axis(tilted).get();
         assert_eq!([rate(read.x), rate(read.z)], [(0.5, 0.5), (0.0, 0.0)]);
         let (lo, hi) = rate(Sym::solve_atan2(at(0.0, 0.5), at(2.0, 3.0)));
@@ -3796,7 +3796,7 @@ mod tests {
     fn turned<T: crate::mate::SolveScalar<Value = T>>(chart: &Chart<T>, v: Vec3<f64>) -> Vec3<T> {
         let s = chart.least();
         let lift = |x: f64| T::from_computed(x);
-        s.u().get() * lift(v.x) + s.v().get() * lift(v.y) + s.w().get() * lift(v.z)
+        s.linear().c0 * lift(v.x) + s.linear().c1 * lift(v.y) + s.linear().c2 * lift(v.z)
     }
 
     /// **At `f64` the chart's least turn lands within ε at its band's

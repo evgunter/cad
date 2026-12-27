@@ -38,8 +38,10 @@ fn inputs<'a, T: SpanLocate>(
     weights: &'a Weights<T>,
 ) -> Result<(Cow<'a, KnotVector>, Cow<'a, [f64]>, bool), KnotAlgebraError> {
     let kv = knots.plan_proxy().map_err(KnotAlgebraError::Structure)?;
-    if knots.is_point() && weights.is_point() {
-        return Ok((kv, Cow::Borrowed(weights.weights_f64_interim()), true));
+    if knots.is_point()
+        && let Some(points) = weights.as_points()
+    {
+        return Ok((kv, Cow::Borrowed(points), true));
     }
     Ok((kv, Cow::Owned(vec![1.0; weights.len()]), false))
 }

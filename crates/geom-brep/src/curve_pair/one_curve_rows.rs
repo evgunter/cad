@@ -469,6 +469,64 @@ fn two_arcs_of_one_circle_are_one_curve_over_a_box_on_its_radius() {
     });
 }
 
+/// **Two circles of one radius are one curve over a box and at a point of it,
+/// where only the ring's attempt proves the radii one.** The radius is spelled
+/// `c⁶·k·x²` and `c³·(c³·k·x·x)`, half a million metres at ε 1e-9. Over `x` in
+/// `1 ± 1e-3` the gap's number is open. At `x = 1` it is a zero of the band,
+/// and its rounding charge alone reaches past that zero, so the charged gap is
+/// not read one curve. The proof answers over both. *Red where* the proof is
+/// not sought: the point is then left open and the box is not.
+#[test]
+fn two_spellings_of_one_radius_are_one_curve_over_a_box_and_at_a_point_of_it() {
+    use geom_core::sym::{ParamSymbol, with_session_retry};
+    use geom_core::{Interval, Real, Sym, SymBudget, SymRetry, SymRules};
+    type S = Sym<Interval>;
+    let b = band();
+    let read = |half: f64, bits| {
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let ladder = SymRetry {
+            bits,
+            ..SymRetry::none()
+        };
+        with_session_retry(budget, SymRules::shipped(), ladder, || {
+            let l = S::from_f64;
+            let (lo, hi) = (1.0 - half, 1.0 + half);
+            let symbol = ParamSymbol::new(test_utils::symbol_id("one_radius_twice"));
+            let x = S::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
+            let c = || l(1.0 / 3.0);
+            let three = || c() * c() * c();
+            let k = l(729.0 * 5e14 * b.zero());
+            let circle = |radius: S| {
+                geom::Circle::new(
+                    geom::Frame::new(
+                        Point3::new(l(0.0), l(0.0), l(0.0)),
+                        Vec3::new(l(0.0), l(0.0), l(1.0)),
+                        Vec3::new(l(1.0), l(0.0), l(0.0)),
+                    ),
+                    Size::fixture(radius),
+                )
+            };
+            let e = circle(three() * three() * k * (x * x));
+            let f = circle(three() * (three() * k * x * x));
+            [one_curve(&e, &f, b), one_curve(&f, &e, b)]
+        })
+        .0
+    };
+    for half in [0.0, 1e-3] {
+        let alone = read(half, None);
+        assert!(
+            alone
+                .iter()
+                .all(|got| matches!(got, Err(MeetFault::Escalated(_)))),
+            "±{half}, with no ring: {alone:?}"
+        );
+        assert_eq!(read(half, Some(1024)), [Ok(true), Ok(true)], "±{half}");
+    }
+}
+
 /// **Two circles of one centre and radius, their planes tilted, are not
 /// one curve**: the unit circle about `ẑ` and the same circle about an
 /// axis turned `100·z` rad (`z` the band's zero), which stand `100·z` m
@@ -589,7 +647,7 @@ fn a_stretch_is_read_across_the_seam() {
     let c = circle([0.0; 3], [0.0, 0.0, 1.0], r);
     let endless = Span::new(&c, (0.0, core::f64::consts::TAU)).endless();
     let read = |half: f64, x: f64| {
-        let up = geom_core::UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0));
+        let up = geom_core::UnitVec3::along(Vec3::new(0.0, 1.0, 0.0));
         let l = Curve3::line(Point3::new(x, 0.0, 0.0), up);
         let b = Span::new(&l, (-0.4, 0.4));
         let on = |t| super::Hit::On {
@@ -903,11 +961,10 @@ fn an_arc_ending_opposite_anothers_middle_meets_it_alike_in_every_lane() {
 }
 
 /// **An end that a box leaves in or out of the other span refuses, and is
-/// not read as no run** ([`Span::witness_params`]): a line's span `[0, 1]`,
-/// and one from `−1` to an end over a thousand zeros each way of `0`. Some
-/// members share a run and some share nothing, the foot of that end is
-/// undecided and gives no witness, and the reading of the end itself refuses.
-/// Red where the ends' reading is dropped beside the witnesses'.
+/// not read as no run**: a line's span `[0, 1]`, and one from `−1` to an end
+/// over a thousand zeros each way of `0`. Some members share a run and some
+/// share nothing, so the overlap's length is undecided, and so is the end's
+/// own reading.
 #[test]
 fn an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none() {
     use geom_core::Interval;

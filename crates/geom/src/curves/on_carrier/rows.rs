@@ -453,7 +453,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
     let got = foot.on_carrier(band());
     assert!(
-        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.erased())),
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == CarrierRead::Unadmitted.erased()),
         "{got:?}"
     );
 }
@@ -3063,7 +3063,7 @@ fn a_circle_reads_a_point_as_its_distance_spelled_by_hand_does() {
                     }
                     let line = crate::Line {
                         origin: q + axis * (zeros * ZERO),
-                        dir: geom_core::UnitVec3::squared(out),
+                        dir: geom_core::UnitVec3::along(out),
                     };
                     let off = geom_core::Margin::of(line.distance(q));
                     let hand = match geom_core::k_stats::decide(CarrierRead::Clear, off, band()) {
