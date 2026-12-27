@@ -580,7 +580,7 @@ mod straddle_rows {
             assert_eq!(left, 0, "past the end, {off:e} off");
         }
         let (seam, crossing) = (0.25, Interval::from_bounds(0.25, 0.2505));
-        let (read, left) = past_a_seam(0.1, Interval::from_f64(seam), crossing);
+        let (read, left) = past_a_seam(0.1, Interval::from_bounds(seam, seam), crossing);
         assert!(!matches!(read, Passes::Clear), "through the seam");
         assert_eq!(left, 1, "through the seam, a member reads clear");
         for (off, clear) in [(0.0, false), (5e-4, true)] {
