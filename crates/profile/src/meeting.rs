@@ -341,3 +341,6 @@ fn refused(fault: MeetFault) -> PairRefusal {
 /// How the refusal of a pair whose reader escalated ends.
 pub(crate) const MEET_ENDING: geom_core::EndingKind =
     geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE);
+
+#[cfg(test)]
+pub(crate) fn zz_region<T: Decide>(s: &Seg<T>) -> SpanRegion { span(s).unwrap().region() }
