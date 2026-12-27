@@ -6,8 +6,7 @@
 //! it reads the census's depth and in-plane gaps ([`super::depth_gap`],
 //! [`super::in_plane`]) and the narrow phase's directions
 //! ([`crate::separating`]). What a gap is less is its reader's: the reach
-//! boxes' pad, or for the census's backstop and the separation doors the
-//! faces' own error ([`faces_stand_apart`]).
+//! boxes' pad, or for the census and the separation doors the faces' own error ([`faces_stand_apart`]).
 
 use geom_core::{Band, BandWidth};
 
@@ -104,14 +103,15 @@ pub(crate) fn faces_parted<T: geom_brep::ScalarLanes>(
 pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
     x: (&Body<T>, FaceKey),
     y: (&Body<T>, FaceKey),
+    axes: &[geom_core::UnitVec3<T>],
     band: Band,
 ) -> Option<bool> {
     let Some(pair) = pair_own_error(x, y, band) else {
-        return faces_parted(x, y, &[], crate::boxes::sweep_pad(band), band);
+        return faces_parted(x, y, axes, crate::boxes::sweep_pad(band), band);
     };
     // The direction gaps take one width a face, the depth gaps the pair's.
     let each = pair.times(geom_core::lit!(0.5)).get();
-    parted_allowing(x, y, &[], (each, pair), band)
+    parted_allowing(x, y, axes, (each, pair), band)
 }
 
 /// **Both faces' own error** ([`face_own_error`]), or `None` where either's is

@@ -1445,7 +1445,7 @@ Flagged, NOT fixed here (dispositions):
   at a face pair's root, before the supports, under either bound. Its
   comparand is `G − c`: `G` a gap between the two faces' depths about an
   axis, a centre or a core circle one of them proposes, less both
-  faces' pads, as the census's same-side readings take it
+  faces' pads, as a reader whose own error is not derived takes it
   (`census::depth_gap::gaps_in_depth`, the comparand of
   `census_backstop_depth_gap`). `G` is METRES and bounds the two faces'
   separation from below, so **the site is not flagged** and it is read
