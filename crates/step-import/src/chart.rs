@@ -304,12 +304,12 @@ fn one_foot(
 }
 
 /// A chart's period in each of `(u, v)`, none where it does not wrap.
-type Periods = [Option<Period<f64>>; 2];
+pub(crate) type Periods = [Option<Period<f64>>; 2];
 
 /// Where the chart wraps — where a wrapping ring image is seam-dependent
 /// (module docs). A spline wall wraps by the width of its knot domain in
 /// each channel its net closes in ([`geom_brep::spline_net_closes`]).
-fn periods(surface: &Surface<f64>, band: Band) -> Periods {
+pub(crate) fn periods(surface: &Surface<f64>, band: Band) -> Periods {
     let turn = Some(Period::angle());
     match surface {
         Surface::Plane { .. } => [None, None],
@@ -438,12 +438,7 @@ pub(crate) fn image(
     let start = start.ok_or(OuternessRefusal::NotOnePlace)?;
     let mut poly: Vec<Point2<f64>> = Vec::with_capacity(n);
     let mut loose = Vec::with_capacity(n);
-    let lifted = |prev: Point2<f64>, uv: Point2<f64>| {
-        let lifted = near(periods, uv, prev);
-        followed(periods[0], prev.x, lifted.x)?;
-        followed(periods[1], prev.y, lifted.y)?;
-        Ok(lifted)
-    };
+    let lifted = |prev, uv| lifted(periods, prev, uv);
     let mut pole = None;
     for k in (0..n).map(|k| (start + k) % n) {
         let arc = ring.arcs[k];
@@ -518,6 +513,84 @@ fn at_pole(surface: &Surface<f64>, side: geom_brep::ChartSide, uv: Point2<f64>) 
         ChartAxis::U => Point2::new(held(wall.knot_values_u().domain()), uv.y),
         ChartAxis::V => Point2::new(uv.x, held(wall.knot_values_v().domain())),
     }
+}
+
+/// `uv` on the branch of each wrapping channel that is continuous with
+/// `prev`.
+fn lifted(
+    periods: Periods,
+    prev: Point2<f64>,
+    uv: Point2<f64>,
+) -> Result<Point2<f64>, OuternessRefusal> {
+    let lifted = near(periods, uv, prev);
+    followed(periods[0], prev.x, lifted.x)?;
+    followed(periods[1], prev.y, lifted.y)?;
+    Ok(lifted)
+}
+
+/// **The parameters that a walk of `carrier` over `(t0, t1)` stops at**,
+/// ascending, both ends among them. A rational curve of degree `p` meets a
+/// plane at most `p` times in a knot span, so it goes at most `p + 1` half
+/// turns round any axis there, and the walk steps `8(p + 1)` times a span.
+pub(crate) fn walk(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> Vec<f64> {
+    let (inner, degree): (Vec<f64>, usize) = match carrier {
+        Curve3::Nurbs(net) => {
+            let knots = net.knot_values();
+            let inner = knots.breakpoints().filter(|&t| t0 < t && t < t1);
+            (inner.collect(), knots.degree())
+        }
+        _ => (Vec::new(), 2),
+    };
+    let breaks: Vec<f64> = [t0].into_iter().chain(inner).chain([t1]).collect();
+    let steps = u32::try_from(8 * (degree + 1)).unwrap_or(u32::MAX);
+    let within = |span: &[f64]| {
+        let (from, step) = (span[0], (span[1] - span[0]) / f64::from(steps));
+        (0..steps).map(move |k| from + step * f64::from(k))
+    };
+    breaks.windows(2).flat_map(within).chain([t1]).collect()
+}
+
+/// **The chart samples of `carrier` over `(t0, t1)`, lifted in runs**, each
+/// run continuous in every angle. A curve through a pole or an apex has no
+/// azimuth there, and its runs are the stretches beside it.
+///
+/// Where a step of the [`walk`] is too long to lift it is halved, down to
+/// `2⁻³⁰` of itself, which only a curve through a pole outlasts.
+pub(crate) fn lifted_runs(
+    surface: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    trim: (f64, f64),
+    band: Band,
+) -> Vec<Vec<Point2<f64>>> {
+    let periods = periods(surface, band);
+    let mut runs: Vec<Vec<Point2<f64>>> = Vec::new();
+    // The run being walked, and the parameter it has reached.
+    let mut run: Vec<Point2<f64>> = Vec::new();
+    let mut from = trim.0;
+    for next in walk(carrier, trim) {
+        let least = (next - from) * geom_core::pow2(-30);
+        let mut ahead = vec![next];
+        while let Some(&t) = ahead.last() {
+            let read = uv_of(surface, carrier.eval(t), Some(band));
+            let lift = read.map(|uv| run.last().map_or(Ok(uv), |&prev| lifted(periods, prev, uv)));
+            match (lift, read) {
+                (Some(Ok(uv)), _) => run.push(uv),
+                (Some(Err(_)), _) if t - from > least => {
+                    ahead.push(geom::mid_param(from, t));
+                    continue;
+                }
+                (_, beyond) => {
+                    runs.push(core::mem::take(&mut run));
+                    run.extend(beyond);
+                }
+            }
+            from = t;
+            ahead.pop();
+        }
+    }
+    runs.push(run);
+    runs.retain(|run| !run.is_empty());
+    runs
 }
 
 /// **A piece of a ring as it is met turning about an axis**: a ball that
