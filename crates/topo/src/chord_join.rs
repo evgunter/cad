@@ -4211,7 +4211,6 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     leave: Departure<T>,
 ) -> Result<SectionChord<T>, JoinError> {
     let invariant = |what| JoinError::SectionInvariant { face, what };
-    let escalated = |diag| JoinError::Escalated { face, diag };
     let own = body
         .get_face(face)
         .ok_or_else(|| corrupt_face(face))?

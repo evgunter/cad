@@ -9480,7 +9480,17 @@ mod folded_run_rows {
             .unwrap();
         let spec = curve.spec().unwrap();
         let minted = spec.carrier.mid_point(spec.param_start, spec.param_end).z;
-        (turn, minted, joiner.join(body, &plan, &curve, &[], tol))
+        (
+            turn,
+            minted,
+            joiner.join(
+                body,
+                &plan,
+                &curve,
+                &crate::chord_join::StillToJoin::none(),
+                tol,
+            ),
+        )
     }
 
     /// **A wall's folded run builds along its ruling or refuses at its
@@ -9566,7 +9576,13 @@ mod folded_run_rows {
                 let mid = s.carrier.mid_point(s.param_start, s.param_end);
                 (mid.x - on.0).hypot(mid.y - on.1)
             });
-            let joined = joiner.join(body, &plan, &curve, &[], Tol::witness());
+            let joined = joiner.join(
+                body,
+                &plan,
+                &curve,
+                &crate::chord_join::StillToJoin::none(),
+                Tol::witness(),
+            );
             if builds {
                 assert!(joined.is_ok(), "{label}: {joined:?}");
                 assert!(astray <= eps, "{label}: the chord is {astray} off");
