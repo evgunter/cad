@@ -693,16 +693,12 @@ impl<T: Decide> IsoFace<T> {
             [about + bulk, area]
         };
         let [flux, area] = of(&self.on, &region);
-        let second = core::cell::OnceCell::new();
-        let second = || {
-            *second.get_or_init(|| {
-                let region = self.by_planes.region(sense, band).ok()?;
-                Some(of(&self.by_planes, &region))
-            })
-        };
+        // Read at every scalar, as `poles` is below: it mints names.
+        let second = self.by_planes.region(sense, band).ok();
+        let second = second.map_or([flux, area], |region| of(&self.by_planes, &region));
         Ok(FaceContribution {
-            flux: T::meet_readings(flux, || second().map_or(flux, |[flux, _]| flux)),
-            area: T::meet_readings(area, || second().map_or(area, |[_, area]| area)),
+            flux: T::meet_readings(flux, || second[0]),
+            area: T::meet_readings(area, || second[1]),
         })
     }
 
