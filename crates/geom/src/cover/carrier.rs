@@ -466,11 +466,9 @@ mod tests {
             ),
         ] {
             let read = arc_forms(&flat, &arc, (0.0, span)).unwrap();
-            let [off] = read[..] else {
-                panic!("one form: {read:?}");
-            };
-            let least = low_end(off);
-            assert!(least > 0.5e-3 && least < 1.001e-3, "{what}: {off:?}");
+            assert_eq!(read.len(), 1);
+            let least = low_end(read[0]);
+            assert!(least > 0.5e-3 && least < 1.001e-3, "{what}: {read:?}");
         }
     }
 }
