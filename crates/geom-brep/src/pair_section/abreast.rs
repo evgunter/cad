@@ -9,14 +9,16 @@
 //! two near meetings from a touch by their distance: a stretch it settles
 //! neither way refuses the pose, as a tangency where the section stands on the
 //! wall there ([`SectionError::Pinched`]) and by its margin where it is
-//! undecided. And between two meetings that follow each other the first section
-//! is decided past the band from the second wall, on some point of the arc, so
-//! that no two are one crossing's reading twice.
+//! undecided. The walk cuts the turn only where the first section is decided off
+//! the second wall, past the band's escalation, and reads one meeting at the
+//! most between two cuts: so a cut stands between any two meetings, on one side
+//! or the other of the wall in turn, no two are one crossing's reading twice, and
+//! there is an even number of them.
 //!
 //! **The axes are parallel across the region to within the band's zero**, so
 //! at another station the sections stand by as much off where the plane has
-//! them. An arc's margin is read across that swing, and the walk shows a
-//! stretch clear past the band's escalation alone, which is wider.
+//! them. A cut and a clear stretch are past the band's escalation, which is
+//! wider, so the count is every station's.
 //!
 //! A meeting's place is read again at the caller's scalar: one step of the
 //! residual over its slope along the section, from a point of the bracket that
@@ -28,18 +30,12 @@
 //! (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`).
 
 use geom::{Conic, Surface};
-use geom_core::k_stats::{decide_across_reported, decide_reported, one_sided};
-use geom_core::{Band, Decide, Margin, Point3, Sign, SizedPass};
+use geom_core::k_stats::decide_reported;
+use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use super::cylinders::CcDecision;
 use crate::intersect::SectionError;
 use crate::roots::{RootRefusal, Unsettled};
-
-/// How many points of the turn are asked for one that is off the second wall,
-/// where the walk starts, and of an arc for one past the band. Four meetings
-/// leave one of nine off.
-// work-bound: cap — the pair is refused as a touch where none of them stands off the wall
-const STATIONS: u8 = 9;
 
 /// A wall's section in the plane square to the axes, and the wall.
 pub(super) type Cut<'a, T> = (&'a dyn Conic<T>, &'a Surface<T>);
@@ -77,25 +73,13 @@ pub(super) fn rulings<T: Decide>(
     let touch = || SectionError::Pinched {
         predicate: CcDecision::ParallelTurn.erased(),
     };
-    let tau = T::tau();
-    let station = |k: u8| T::station(T::zero(), tau, k, STATIONS);
-    let shown = |theta: T| {
-        const WHY: &str = "a point that is not shown off the wall leaves the next to be asked";
-        let off = Margin::of(residual(theta).abs() - swing);
-        one_sided(CcDecision::ParallelTurn, off, band, WHY)
-            .prunes(SizedPass::Positive)
-            .is_some()
-    };
-    let Some(start) = (0..STATIONS).map(station).find(|&theta| shown(theta)) else {
-        return Err(touch());
-    };
     let walked = crate::conic_distance::walk(
         first,
         crate::conic_distance::Surface::of(two).unwrap_or_else(|| {
             unreachable!("a cylinder of either kind is a surface that the walk reads")
         }),
         &residual,
-        (start, start + tau),
+        (T::zero(), T::tau()),
         (2, crate::rows::CONIC_QUADRIC_LADDER.verify()),
         band,
     )
@@ -111,37 +95,15 @@ pub(super) fn rulings<T: Decide>(
             Sign::Positive | Sign::Negative => unread(why, touch()),
         });
     }
-    // In the walk's order, which is the turn's from its start.
-    let brackets: Vec<(T, T)> = walked.brackets.iter().map(|b| b.ends()).collect();
-    if brackets.len() % 2 == 1 {
-        return Err(SectionError::Unaccounted {
-            cause: format!(
-                "a closed section crosses the other wall {} times",
-                brackets.len()
-            ),
-        });
-    }
-    for (i, &(_, from)) in brackets.iter().enumerate() {
-        let to = match brackets.get(i + 1) {
-            Some(next) => next.0,
-            None => brackets[0].0 + tau,
-        };
-        let inner = |k: u8| T::station(from, to, k, STATIONS);
-        if (1..STATIONS).map(inner).any(shown) {
-            continue;
-        }
-        let top = residual(geom::mid_param(from, to)).abs();
-        let turn = CcDecision::ParallelTurn;
-        // question-mark: not-a-search — every arc between two meetings must stand off the wall.
-        let (sign, _) = decide_across_reported([turn, turn.floor()], top, swing, band)
-            .map_err(SectionError::undecided)?;
-        if sign != Sign::Positive {
-            return Err(touch());
-        }
-    }
-    brackets
+    debug_assert!(
+        walked.brackets.len().is_multiple_of(2),
+        "a closed section crosses the other wall an even number of times"
+    );
+    walked
+        .brackets
         .into_iter()
-        .map(|(lo, hi)| {
+        .map(|bracket| {
+            let (lo, hi) = bracket.ends();
             let slope = |theta: T| {
                 crate::implicit_gradient(two, first.point_at(theta)).dot(first.derivative_at(theta))
             };

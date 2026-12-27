@@ -825,8 +825,8 @@ pub(super) enum PairGap {
 /// the pair's own directions is not parted there: an edge of it reaches
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
-/// a spindle face, a curved edge against a spheroid's, and any but a line or a
-/// conic clear of it against an elliptic cylinder's, typed (no lane yet). The
+/// a spindle face, a curved edge against a spheroid's, and a spiric or a spline
+/// against an elliptic cylinder's, typed (no lane yet). The
 /// converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate

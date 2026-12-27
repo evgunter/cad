@@ -209,6 +209,29 @@ fn a_cone_across_an_elliptic_wall_is_carried_whole() {
     }
 }
 
+/// **An angle on a slender wall is levered at its lesser semi-axis**, however
+/// wide the wall is, and a loop that goes round the wall is told so.
+///
+/// Mutants, each red: the arm of the greater semi-axis, and no axis of the
+/// wall's to wind about.
+#[test]
+fn a_slender_walls_arm_and_the_loops_round_it() {
+    let wall = wall([0.5, 0.05]);
+    let round = cone(&wall, [0.05, 0.01, 1.2], [0.1, 0.1, 1.0], 0.6);
+    let drill = cone(&wall, [0.1, -1.5, 0.1], [0.2, 1.0, 0.1], 0.06);
+    for (what, tool, about) in [("round it", round, true), ("a drill", drill, false)] {
+        for (a, b, at) in [(&wall, &tool, 0), (&tool, &wall, 1)] {
+            let section = section(a, b, what);
+            assert_eq!(section.lever().length(), 0.05, "{what}");
+            let listed = section.counted().unwrap();
+            assert_eq!(listed.len(), 2, "{what}");
+            for c in listed {
+                assert_eq!(c.winds[at], about, "{what}");
+            }
+        }
+    }
+}
+
 /// **An apex on the wall is told so**: a cone standing out of the wall's sharp
 /// end touches it there and nowhere else beside its other nappe's crossing, and
 /// one lying along the wall has a node there, where its arcs end.

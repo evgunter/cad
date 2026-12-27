@@ -115,6 +115,31 @@ fn a_ball_across_an_elliptic_wall_is_carried_whole() {
     }
 }
 
+/// **An angle on a slender wall is levered at its lesser semi-axis**, however
+/// wide the wall is, where that is less than the ball's radius or the tube's.
+///
+/// Mutant, red: the arm of the greater semi-axis.
+#[test]
+fn a_slender_walls_arm_against_a_ball() {
+    let Surface::EllipticCylinder { frame, .. } = post() else {
+        panic!("elliptic")
+    };
+    let slender = Surface::EllipticCylinder {
+        frame,
+        section: geom::SectionAxes::fixture(1.0, 0.05, Tol::witness()),
+    };
+    for (r, arm) in [(0.4, 0.05), (0.02, 0.02)] {
+        let ball = ball(frame.origin() + frame.u_ref() * 0.3, r);
+        for (a, b) in [(&slender, &ball), (&ball, &slender)] {
+            let read = geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band());
+            let Ok(SectionRead::Built(section)) = read else {
+                panic!("{r}: built")
+            };
+            assert_eq!(section.lever().length(), arm, "{r}");
+        }
+    }
+}
+
 /// **A ring whose tube runs through the post** meets it where the tube goes in
 /// and where it comes out, in one loop each.
 #[test]

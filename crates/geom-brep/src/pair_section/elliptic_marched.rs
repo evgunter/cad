@@ -45,7 +45,7 @@ impl<T: Decide> EllipticMarchedPose<T> {
             first: a.clone(),
             second: b.clone(),
             ball: side_ball(partner),
-            lever: geom_core::Lever::curvature_radius(section.least())
+            lever: crate::curvature_arm::section_arm(*section)
                 .min(crate::uniform_curvature_arm(partner)),
         })
     }
