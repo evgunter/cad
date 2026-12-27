@@ -642,12 +642,26 @@ fn corners(tol: Tol) {
         println!("CORNERS arc {arc}: {}", match l { Ok(l) => format!("builds f {} V {:?}", l.body.faces().count(), volume(&l.body, tol)), Err(e) => format!("ERR {:.200}", format!("{e:?}")) });
     }
 }
+/// Stacks of squares (`q`, the second side an arc of `arc` degrees), and
+/// triangles in which that side is one corner (`t`), at v-degree 1.
+fn stacks(tol: Tol) {
+    use sweep::{Strut, StrutEnd};
+    for arc in [0.0f64, 60.0, 130.0, 200.0] { for plan in ["qt", "qtt", "ttq", "qttq", "tqt", "ttqtt", "qttt", "tttqttt", "qtqtt", "qqttqq"] {
+        let secs: Vec<_> = plan.chars().enumerate().map(|(k, c)| { let r = 1.0 - 0.07 * k as f64; let a = if k % 2 == 0 { arc } else { arc * 0.6 }.to_radians();
+            vec![turn(&if c == 'q' { ring(&[(-r, -r), (r, -r), (r, r), (-r, r)], &[0.4, a, 0.0, 0.0]) } else { ring(&[(-r, -r), (r, 0.1), (-r, r)], &[0.4, 0.0, 0.0]) })] }).collect();
+        let m = LoftMatch::Struts((0..4).map(|j| Strut { loop_index: 0, ends: plan.chars().map(|c| StrutEnd::Vertex(if c == 'q' { j } else { [0, 1, 1, 2][j] })).collect() }).collect());
+        let zs: Vec<f64> = (0..plan.len()).map(|k| k as f64).collect();
+        let l = std::panic::catch_unwind(|| loft_body::<f64>(&secs, &sweep::test_support::stacked_at(&zs), &m, 1, tol));
+        println!("STACKS {arc} {plan}: {}", match l { Err(_) => "PANIC".into(), Ok(Ok(l)) => format!("builds f {} V {:?} turned {}", l.body.faces().count(), volume(&l.body, tol), turns(&l.body, 1e-4).len()), Ok(Err(e)) => format!("ERR {:.150}", format!("{e:?}")) });
+    } }
+}
 fn turn_of(l: &[Side]) -> ProfileLoop<f64> { turn(l) }
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (from, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
     let tol = Tol::witness();
+    if a[0] == "stacks" { return stacks(tol) }
     if a[0] == "corners" { return corners(tol) }
     if a[0] == "hidden_any" { return hidden_any(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
     if a[0] == "hidden" { return hidden(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
