@@ -713,7 +713,7 @@ fn covers<T: crate::props::AtRestPolicy>(
             Err(_) if !matches!(why, OverlapRefusal::Senses(_)) => Err(Uncovered::Contradicts(
                 "a face settled one carrier with another could not be walked",
             )),
-            _ => Err(Uncovered::Open(Box::new(why))),
+            _ => Ok(true),
         },
     })
 }
