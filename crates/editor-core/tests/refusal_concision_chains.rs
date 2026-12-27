@@ -6973,11 +6973,21 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
         ),
         row(
             "MeasureUnsupported",
-            NodeErrorKind::MeasureUnsupported(editor_core::eval::measure::MeasureUnsupported {
-                verb: "distance",
-                a: "cylinder",
-                b: Some("torus"),
-            }),
+            NodeErrorKind::MeasureUnsupported(
+                editor_core::eval::measure::MeasureUnsupported::Pair {
+                    verb: "distance",
+                    a: "cylinder",
+                    b: "torus",
+                },
+            ),
+        ),
+        row(
+            "MeasureUnsupported/Diameter",
+            NodeErrorKind::MeasureUnsupported(
+                editor_core::eval::measure::MeasureUnsupported::Diameter {
+                    of: "an elliptical edge",
+                },
+            ),
         ),
     ];
     for (n, kind) in [

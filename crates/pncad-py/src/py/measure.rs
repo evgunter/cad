@@ -49,9 +49,9 @@ use super::doc::NodeId;
 
 /// **Which measurement a measure computes**, and of which references.
 ///
-/// Four verbs. `distance` and `angle` are the two geometric
-/// readings, `gap` is C5's SIGNED mating gap, and `solids` counts a
-/// body's solids.
+/// Five verbs. `distance` and `angle` are the two geometric readings,
+/// `gap` is C5's SIGNED mating gap, `diameter` is how wide one round face
+/// or edge is, and `solids` counts a body's solids.
 ///
 /// The shape is `StationMove`'s: a frozen value class of static
 /// constructors, one per kernel arm, spelled in snake case. Each reference is a `(node, name)` pair: the entity's stable

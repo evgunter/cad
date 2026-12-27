@@ -1127,6 +1127,120 @@ fn a_diameter_is_read_off_a_round_face_or_a_circular_edge() {
     ));
 }
 
+/// **Of the curved faces only a cylinder's and a sphere's have a
+/// diameter**: a ball's is twice its drawn radius, and a cone, a ring, an
+/// ellipse's wall and its rims each refuse, saying what they are.
+#[test]
+fn a_ball_has_a_diameter_and_a_cone_a_ring_and_an_ellipse_have_none() {
+    use editor_core::{EntityKind, Operand, TubeWindow, all_edges, all_faces};
+    use fixture::{len2, scl};
+    let turned = |steps: Vec<ProgramStep<Formula>>| {
+        let doc = ProfileDoc::empty(DocumentId::derive("m10-2-round"), Tol::witness());
+        let half = ProfileProgram {
+            loops: vec![LoopProgram::Chain(steps).into()],
+            ids: Vec::new(),
+            on: None,
+        };
+        let (doc, half) = mint(&doc, Node::Profile(half));
+        let turn = ang(core::f64::consts::TAU);
+        mint(
+            &doc,
+            fixture::revolve_about(half, (0.0, 0.0), fixture::along_y(), turn),
+        )
+    };
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+    let half_disc = vec![
+        ProgramStep::Start(len2([0.0, -0.3])),
+        ProgramStep::ArcTo(ProgramArcData::Bulge {
+            target: ProgramTarget::Point(len2([0.0, 0.3])),
+            b: scl(1.0),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    let slant = vec![
+        ProgramStep::Start(len2([0.0, 0.0])),
+        to(1.0, 0.0),
+        to(0.0, 1.0),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    let empty = ProfileDoc::empty(DocumentId::derive("m10-2-round"), Tol::witness());
+    let donut = Node::Tube {
+        major_radius: len(2.0),
+        window: TubeWindow::Full,
+        minor_radius: len(0.5),
+    };
+    let ellipse = ProfileProgram {
+        loops: vec![
+            LoopProgram::Ellipse {
+                centre: len2([0.0, 0.0]),
+                along: len2([1.0, 0.0]),
+                a: len(2.0),
+                b: len(1.0),
+            }
+            .into(),
+        ],
+        ids: Vec::new(),
+        on: None,
+    };
+    let (outline, drawn) = mint(&empty, Node::Profile(ellipse));
+    let oval = Node::Extrude {
+        profile: drawn.into(),
+        distance: len(1.0),
+        slide: editor_core::straight(),
+    };
+    let no = |of: &str| Err(format!("{of} has no diameter"));
+    use EntityKind::{Edge, Face};
+    for ((doc, node), kind, want) in [
+        (turned(half_disc), Face, vec![Ok(0.6)]),
+        (
+            turned(slant),
+            Face,
+            vec![no("a cone face"), no("a plane face")],
+        ),
+        (mint(&empty, donut), Face, vec![no("a torus face")]),
+        (
+            mint(&outline, oval.clone()),
+            Face,
+            vec![no("a plane face"), no("an elliptic cylinder face")],
+        ),
+        (
+            mint(&outline, oval),
+            Edge,
+            vec![no("a line edge"), no("an elliptical edge")],
+        ),
+    ] {
+        let body = Operand::output(node, 0);
+        let ev = eval(&doc);
+        let names = match kind {
+            Face => all_faces(&ev, node),
+            _ => all_edges(&ev, node),
+        };
+        assert!(!names.is_empty());
+        let mut got = Vec::new();
+        for name in names {
+            let of = Operand::select(body.clone(), vec![name]);
+            let (doc, measure) = mint(&doc, Node::Measure(MeasurePrimitive::Diameter { of }));
+            let ev = eval(&doc);
+            let read = match crate::fixture::own_failure(&ev, measure) {
+                Some(e) => {
+                    let said = e.kind.to_string();
+                    let (what, recourse) = said.split_once(". ").expect("two sentences");
+                    assert!(recourse.contains("a cylinder or a sphere"), "{said}");
+                    Err(what.to_owned())
+                }
+                None => Ok(measured(&ev, measure).0),
+            };
+            if !got.contains(&read) {
+                got.push(read);
+            }
+        }
+        for read in &got {
+            assert!(want.contains(read), "{read:?} for {want:?}");
+        }
+        assert_eq!(got.len(), want.len(), "{got:?}");
+    }
+}
+
 /// A measure with an unsupported MIXED pair: a plane face against a
 /// cylinder face has no v1 closed form.
 #[test]
