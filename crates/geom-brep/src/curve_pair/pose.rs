@@ -1243,12 +1243,13 @@ pub use window::PairWindowRead;
 use geom::{Azimuth, Curve3, CurveKind};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{
-    Answer, Answered, Apart, AttemptEnd, Pick, Says, Value, ask, decide, decide_apart, steer, step,
-    straddle,
+    Answer, Answered, Apart, AttemptEnd, Pick, Says, Value, ask, decide, decide_apart, one_sided,
+    steer, step, straddle,
 };
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{
-    Band, Decide, DistanceFloor, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3,
+    Band, Decide, DistanceFloor, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, SizedPass,
+    Vec3,
 };
 
 use super::parted::RunsBeside;
@@ -1699,7 +1700,7 @@ fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
 }
 
 /// A line carrier's line.
-fn line_of<T: Decide>(c: &Curve3<T>) -> Result<geom::Line<T>, MeetFault> {
+pub(super) fn line_of<T: Decide>(c: &Curve3<T>) -> Result<geom::Line<T>, MeetFault> {
     match *c {
         Curve3::Line(line) => Ok(line),
         Curve3::Circle(..)
@@ -2467,6 +2468,26 @@ fn stands<T: Decide>(
     edge.parts(decide(row, margin, band).map_err(geom_core::Escalation::erased))
 }
 
+/// **The sign that shows a one-sided test** ([`one_sided`]), `None` where it is
+/// not shown and the reader takes its other road. A refusal at the end of that
+/// road went without the test, so an undecided one is left for it to rest on:
+/// a smaller box that settles it may answer. An answer drops it, as it does the
+/// rest of its readings ([`step`]).
+fn shown_or_wanting<T: Decide>(
+    row: EdgePairPose,
+    margin: Margin<T>,
+    by: SizedPass,
+    band: Band,
+    why: &'static str,
+) -> Option<Sign> {
+    let read = one_sided(row, margin, band, why);
+    let shown = read.prunes(by);
+    if shown.is_none() {
+        let _ = read.rests();
+    }
+    shown
+}
+
 /// **What the router's offset measures**, which fixes what a level offset
 /// in the band's gap reads (module docs, "The router").
 #[derive(Clone, Copy)]
@@ -2840,9 +2861,8 @@ impl<T: Decide> Laid<T> {
     /// length.
     fn beside(&self, rate: T, band: Band) -> Option<Result<Option<Stand>, Indeterminate>> {
         let over = Margin::of(self.at.extent() - self.noise);
-        if decide(EdgePairPose::Overlap, over, band) != Ok(Sign::Positive) {
-            return None;
-        }
+        let why = "where the overlap is not shown past the band the tilt answers, as it may along either line (`either`)";
+        shown_or_wanting(EdgePairPose::Overlap, over, SizedPass::Positive, band, why)?;
         let ends = [self.at.lo(), self.at.hi()].map(|t| self.offset(t));
         let [lo, hi] = ends.map(|w| {
             geom_core::k_stats::decide_reported(EdgePairPose::Offset, Margin::norm3(w), band)
@@ -3010,10 +3030,18 @@ impl<T: Decide> Laid<T> {
             return Ok(true);
         }
         let [(a0, a1), (b0, b1)] = self.ends;
-        let across = match decide(EdgePairPose::Sense, self.runs(), band) {
-            Ok(Sign::Positive) => vec![(b0, a1), (a0, b1)],
-            Ok(Sign::Negative) => vec![(b1, a1), (a0, b0)],
-            Ok(Sign::Zero) | Err(_) => vec![],
+        let why = "a distance across only settles sooner that the overlap is short: with no way shown the overlap itself is read";
+        let way = shown_or_wanting(
+            EdgePairPose::Sense,
+            self.runs(),
+            SizedPass::NonZero,
+            band,
+            why,
+        );
+        let across = match way {
+            Some(Sign::Positive) => vec![(b0, a1), (a0, b1)],
+            Some(Sign::Negative) => vec![(b1, a1), (a0, b0)],
+            Some(Sign::Zero) | None => vec![],
         };
         let near = |(p, q): (Point3<T>, Point3<T>)| {
             stands(row, Margin::norm3(q - p), BandEdge::Far, band) == Ok(false)

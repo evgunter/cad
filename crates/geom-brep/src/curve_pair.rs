@@ -1598,9 +1598,7 @@ fn crossing_from<T: Decide>(
     (c, other): (Candidate<T>, &Span<'_, T>),
     band: Band,
 ) -> Result<Option<Sides<T>>, MeetFault> {
-    let geom::Curve3::Line(line) = other.carrier() else {
-        unreachable!("the crossing of two lines is of two lines")
-    };
+    let line = pose::line_of(other.carrier())?;
     let places = (PlaceRead::of(a, c.ta, band), PlaceRead::of(b, c.tb, band));
     if off_a_span(&places) {
         places.0.open.stands();
