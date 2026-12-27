@@ -1,0 +1,23 @@
+## m1 closed form: the parallels' odd half unsigned
+   KILLED by 1 Summary [  13.243s] 70 tests run: 69 passed, 1 failed, 11372 skipped
+     geom-brep::all a_spheroid_face_measures_its_closed_form::a_face_of_parallels_and_meridians_is_the_sum_of_its_rectangles
+## m2 remainder: a panel's remainder dropped from the sum
+   SURVIVED Summary [  13.941s] 70 tests run: 70 passed, 11372 skipped
+## m4 remainder: the series' left-out terms dropped
+   SURVIVED Summary [  15.210s] 70 tests run: 70 passed, 11372 skipped
+Traceback (most recent call last):
+  File "/home/user/cad/review/mutants/run.py", line 48, in <module>
+    r = subprocess.run(["cargo", "nextest", "run", "--cargo-quiet", "--profile", "ci", "-p", "geom-brep", "-p", "sweep",
+                        "--ignore-default-filter", "--no-fail-fast", "-E", "test(spheroid) and not test(review_probe)"],
+                       capture_output=True, text=True)
+  File "/usr/local/lib/python3.13/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1223, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2155, in _communicate
+    ready = selector.select(timeout)
+  File "/usr/local/lib/python3.13/selectors.py", line 398, in select
+    fd_event_list = self._selector.poll(timeout)
+KeyboardInterrupt

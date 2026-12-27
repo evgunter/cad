@@ -1,0 +1,31 @@
+## m5 slack: the form's rate (4|k-1|) dropped from the area
+   SURVIVED Summary [  10.224s] 42 tests run: 42 passed, 5432 skipped
+## m6 slack: the flux's arm a quarter
+   KILLED by 1 Summary [   9.347s] 42 tests run: 41 passed, 1 failed, 5432 skipped
+     geom-brep::all a_spheroid_face_with_an_edge_aslant::an_edge_within_the_band_states_its_distance
+## m7 slack: quadrature edge's distance from its circle dropped
+   SURVIVED Summary [   9.335s] 42 tests run: 42 passed, 5432 skipped
+## m8 slack: closed-form edge's distance from its circle dropped
+   KILLED by 1 Summary [  10.886s] 42 tests run: 41 passed, 1 failed, 5432 skipped
+     geom-brep::all a_spheroid_face_with_an_edge_aslant::the_two_methods_meet_at_the_band
+## m9 method: never the series beside the pole
+   KILLED by 1 Summary [   3.574s] 42 tests run: 41 passed, 1 failed, 5432 skipped
+     geom-brep::all a_spheroid_face_with_an_edge_aslant::a_face_cut_by_a_plane_aslant_is_measured
+## m11 width: an off-rectangle face's mean sine read as zero
+   SURVIVED Summary [  13.775s] 42 tests run: 42 passed, 5432 skipped
+## m12 method: latitudes in the band refuse
+   SURVIVED Summary [  12.237s] 42 tests run: 42 passed, 5432 skipped
+## m13 gate: on-the-spheroid's upper bound taken from the four points
+   SURVIVED Summary [   9.847s] 42 tests run: 42 passed, 5432 skipped
+## m16 remainder: the last jet enclosed over half the panel
+   SURVIVED Summary [   8.344s] 42 tests run: 42 passed, 5432 skipped
+## m17 remainder: the truncation's pad not multiplied by the panel's length
+   SURVIVED Summary [   9.122s] 42 tests run: 42 passed, 5434 skipped
+## m18 formula: quadrature lane's hole taken with the outer's sign (sense dropped)
+   KILLED by 1 Summary [  11.326s] 42 tests run: 41 passed, 1 failed, 5434 skipped
+     geom-brep::all a_spheroid_face_with_an_edge_aslant::a_face_cut_by_a_plane_aslant_is_measured
+## m19 formula: W's jet, the recurrence's divisor
+   KILLED by 2 Summary [   9.244s] 42 tests run: 40 passed, 2 failed, 5434 skipped
+     geom-brep props::quad::spheroid_rim::tests::a_circle_aslant_reads_its_integral
+     geom-brep::all a_spheroid_face_with_an_edge_aslant::a_face_cut_by_a_plane_aslant_is_measured
+done
