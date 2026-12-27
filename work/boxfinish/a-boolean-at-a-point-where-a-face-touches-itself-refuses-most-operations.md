@@ -121,6 +121,9 @@ the same to the byte. What still refuses:
   [a run between two vertices](a-run-between-two-vertices-at-one-point-is-refused.md);
 - 30 in all six: [not traced](some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md).
 
+The counts can be taken again from the branch `probe/self-touching-faces`
+(`probe/self-touch/README.md`: family `six`, seeds 0 to 4000).
+
 ## Closed (2026-12-27): an edge's class is read by arcs too
 
 `vtxfac::cone_classes` gathers the other operand's corners as its faces hold

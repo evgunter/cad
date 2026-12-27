@@ -11,7 +11,8 @@
 
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::sym::with_session;
-use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol};
+use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sym, SymBudget, Tol};
+use sweep::test_support::{at_rest, prism_at};
 use topo::test_support::{self as fx, finished};
 use topo::{
     AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanOp, BooleanResult, EdgePieceClass,
@@ -27,22 +28,45 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-/// A prism over a `(y, z)` profile, along `x`, all in quarters.
-fn along_x<T: Scalar>(profile: &[(f64, f64)], x: (T, T)) -> AtRestBody<T> {
+/// A prism in quarters over the points `base`, counterclockwise seen from
+/// where `along`, its other edge, comes from.
+fn prism<T: Scalar>(base: &[[T; 3]], along: [T; 3]) -> AtRestBody<T> {
     let mut body = Body::<T>::new();
-    let quarter = |v: T| v * T::from_f64(0.25);
-    let at = |y, z, end| {
-        let x = if end == 0.0 { x.0 } else { x.1 };
-        Point3::new(quarter(x), quarter(T::from_f64(y)), quarter(T::from_f64(z)))
+    let corners: Vec<_> = (0..base.len()).map(|k| (k as f64, 0.0)).collect();
+    let at = |k: f64, _, end| {
+        let from = base[k as usize];
+        let quarter = |axis: usize| {
+            let v = if end == 0.0 {
+                from[axis]
+            } else {
+                from[axis] + along[axis]
+            };
+            v * T::from_f64(0.25)
+        };
+        Point3::new(quarter(0), quarter(1), quarter(2))
     };
     let faces = fx::FaceGeometry::Certified;
-    fx::prism_ops(&mut body, profile, (0.0, 1.0), at, faces, tol());
+    fx::prism_ops(&mut body, &corners, (0.0, 1.0), at, faces, tol());
     fx::describe_as_intersections(&mut body, tol());
-    finished("a prism along x", body, tol())
+    finished("a prism", body, tol())
+}
+
+/// A prism over a `(y, z)` profile, along `x`, all in quarters.
+fn along_x<T: Scalar>(profile: &[(f64, f64)], x: (T, T)) -> AtRestBody<T> {
+    let at = |&(y, z): &(f64, f64)| [x.0, T::from_f64(y), T::from_f64(z)];
+    let base: Vec<_> = profile.iter().map(at).collect();
+    prism(&base, [x.1 - x.0, T::zero(), T::zero()])
 }
 
 fn boxed<T: Scalar>(x: (T, T), (y0, y1): (f64, f64), (z0, z1): (f64, f64)) -> AtRestBody<T> {
     along_x(&[(y0, z0), (y1, z0), (y1, z1), (y0, z1)], x)
+}
+
+fn unite<T: Scalar>(a: &AtRestBody<T>, b: &AtRestBody<T>) -> AtRestBody<T> {
+    match topo::union(a, b, tol()) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("the operand builds: {other:?}"),
+    }
 }
 
 fn volume(body: &AtRestBody<f64>) -> f64 {
@@ -57,10 +81,6 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
 /// that stands on its own edge.
 fn touching<T: Scalar>(top: f64, foot: f64) -> AtRestBody<T> {
     let k = T::from_f64;
-    let unite = |a: &AtRestBody<T>, b: &AtRestBody<T>| match topo::union(a, b, tol()) {
-        Ok(BooleanResult::Body(r)) => r.body,
-        other => panic!("the operand builds: {other:?}"),
-    };
     let narrow = along_x(&[(foot, 2.0), (5.0, 2.0), (5.0, 3.0)], (k(4.0), k(5.0)));
     let wide = along_x(&[(1.0, 0.0), (6.0, 0.0), (6.0, 4.0)], (k(3.0), k(4.0)));
     unite(
@@ -204,17 +224,270 @@ fn a_run_between_the_two_vertices_is_a_limit() {
     );
 }
 
+/// **A crossing along an edge at the point is recorded at that edge's vertex
+/// alone.** The wall of a slanted prism runs through the point along an edge
+/// of the touching face. Red where a ray along an arc's leaving edge is kept
+/// at whichever of the arc's two vertices is asked.
+#[test]
+fn a_crossing_along_an_edge_is_its_own_vertexs() {
+    let a = touching(6.0, 3.0);
+    let b = prism(
+        &[[4.0, 5.0, 3.0], [2.0, 4.0, 3.0], [3.0, 5.0, 1.0]],
+        [2.0, 0.0, -2.0],
+    );
+    let (va, vb, both) = (13.0 / 64.0, 3.0 / 64.0, 383.0 / 18432.0);
+    check(
+        "a slanted prism along an edge",
+        (&a, &b),
+        [
+            Builds(va + vb - both),
+            Builds(va + vb - both),
+            Builds(both),
+            Builds(both),
+            Builds(va - both),
+            Builds(vb - both),
+        ],
+    );
+}
+
+/// **The piece of a kept face over the dropped one is named by a direction
+/// that both faces hold.** A prism lies on the touching face, over part of what
+/// one corner spans. Red where the direction is the two corners' own.
+#[test]
+fn a_kept_corner_is_named_where_both_faces_are() {
+    let a = touching(6.0, 3.0);
+    let b = prism(
+        &[[4.0, 6.0, 3.0], [4.0, 7.0, 2.0], [6.0, 8.0, 2.0]],
+        [0.0, -2.0, 0.0],
+    );
+    let (va, vb, both) = (13.0 / 64.0, 1.0 / 32.0, 5.0 / 2304.0);
+    check(
+        "a prism turned over",
+        (&a, &b),
+        [
+            Builds(va + vb - both),
+            Builds(va + vb - both),
+            Builds(both),
+            Builds(both),
+            Refuses(BooleanErrorKind::ResultInvalid),
+            Builds(vb - both),
+        ],
+    );
+}
+
+/// **An arc of a face that looks the other way is turned round** before it is
+/// read against its partner's: `b`, of two pieces, lies on the touching face
+/// back to back. Red where it is not.
+#[test]
+fn an_opposed_faces_arc_runs_the_other_way_about_the_normal() {
+    let a = touching(7.0, 2.0);
+    let b = unite(
+        &prism(
+            &[[4.0, 5.0, 3.0], [4.0, 6.0, 3.0], [4.0, 5.0, 4.0]],
+            [1.0, 0.0, 1.0],
+        ),
+        &prism(
+            &[[4.0, 5.0, 3.0], [5.0, 5.0, 2.0], [5.0, 6.0, 3.0]],
+            [0.0, -1.0, 0.0],
+        ),
+    );
+    let (vb, both) = (1.0 / 64.0, 11.0 / 1152.0);
+    check(
+        "two prisms back to back on the face",
+        (&a, &b),
+        [
+            Refuses(BooleanErrorKind::ResultInvalid),
+            Refuses(BooleanErrorKind::ResultInvalid),
+            Builds(both),
+            Builds(both),
+            Refuses(BooleanErrorKind::LineWedges),
+            Builds(vb - both),
+        ],
+    );
+}
+
+/// **A run that crosses the face between its edges is the limit too**: both
+/// solids have a face that touches itself at the point, one lying in the
+/// other. Red where a crossing inside an arc from one vertex to the other is
+/// minted at each.
+#[test]
+fn a_run_inside_the_face_between_the_two_vertices_is_a_limit() {
+    let (a, b) = (touching(6.0, 3.0), touching(7.0, 2.0));
+    let run = || Refuses(BooleanErrorKind::RunBetweenVertices);
+    check(
+        "two solids that touch themselves at the point",
+        (&a, &b),
+        [
+            run(),
+            Builds(29.0 / 128.0),
+            Builds(13.0 / 64.0),
+            run(),
+            Builds(0.0),
+            run(),
+        ],
+    );
+}
+
+/// A corner at the origin between two edges, each an arc that turns by `turns`
+/// degrees and leaves along `tangents`, as a loop of points and bulges, cut off
+/// at `reach`.
+fn corner(tangents: [f64; 2], turns: [f64; 2], reach: f64) -> Vec<(Point2<f64>, f64)> {
+    let at = |degrees: f64, r: f64| {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        Point2::new(r * cos, r * sin)
+    };
+    let bulge = |turn: f64| (turn.to_radians() / 4.0).tan();
+    let ends = [tangents[0] + turns[0] / 2.0, tangents[1] - turns[1] / 2.0];
+    vec![
+        (at(0.0, 0.0), bulge(turns[0])),
+        (at(ends[0], reach), 0.0),
+        (at(0.5 * (ends[0] + ends[1]), 1.1 * reach), 0.0),
+        (at(ends[1], reach), bulge(turns[1])),
+    ]
+}
+
+/// A slab under a piece whose edge is an arc of curvature 0.3 through the
+/// point, over 1.8 across, and one with the corner `other` there, the slab's
+/// top a face that touches itself; and `b`, a corner that reaches into the
+/// slab from below its top.
+fn beside_an_arc(
+    other: Vec<(Point2<f64>, f64)>,
+    b: Vec<(Point2<f64>, f64)>,
+) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let raise = |of: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)| {
+        at_rest(&prism_at(of, from, to - from, tol()), tol())
+    };
+    let (half, bend) = (0.9_f64, 0.3_f64);
+    let sin = half * bend;
+    let rise = (1.0 - (1.0 - sin * sin).sqrt()) / bend;
+    let bulge = (sin.asin() / 2.0).tan();
+    let at = |x: f64, y: f64| Point2::new(x, y);
+    let through = vec![
+        (at(-half, rise), bulge),
+        (at(half, rise), 0.0),
+        (at(half, 1.2), 0.0),
+        (at(-half, 1.2), 0.0),
+    ];
+    let slab = vec![
+        (at(-0.6, -0.15), 0.0),
+        (at(0.6, -0.15), 0.0),
+        (at(0.6, 0.6), 0.0),
+        (at(-0.6, 0.6), 0.0),
+    ];
+    let over = unite(&raise(through, (1.0, 2.0)), &raise(other, (1.0, 2.0)));
+    (unite(&over, &raise(slab, (0.0, 1.0))), raise(b, (0.4, 1.0)))
+}
+
+/// **Two edges of one tangent are ordered by which way they bend apart.** The
+/// corner's edge leaves along the arc and bends away from it, so the slab's top
+/// is a horn between the two and a corner beside it. Red where every two edges
+/// on one ray make a full turn: two of the face's arcs then end at one edge.
+#[test]
+fn a_union_beside_a_horn_keeps_its_names() {
+    let (a, b) = beside_an_arc(
+        corner([270.0, 360.0], [-30.0, 30.0], 0.5),
+        corner([45.0, 135.0], [0.0, -60.0], 0.45),
+    );
+    // What `b` has in common with each of `a`'s three pieces, none of which
+    // touches itself, summed.
+    let both = 0.104_738_087_260_501_56;
+    let (va, vb) = (volume(&a), volume(&b));
+    check(
+        "a corner beside a horn",
+        (&a, &b),
+        [
+            Builds(va + vb - both),
+            Builds(va + vb - both),
+            Builds(both),
+            Builds(both),
+            Builds(va - both),
+            Builds(vb - both),
+        ],
+    );
+}
+
+/// **A crossing along the ray that a horn's two edges leave by refuses where it
+/// survives**: `b`'s edge leaves by that ray too, and first order does not say
+/// whether it passes between the two. Where the crossing is dropped with its
+/// faces, the operation builds. Red where it is kept at each vertex, which
+/// leaves one an odd count, and where it refuses whether it survives or not.
+#[test]
+fn a_crossing_along_a_horns_ray_refuses_where_it_survives() {
+    let (a, b) = beside_an_arc(
+        corner([225.0, 360.0], [0.0, 30.0], 0.5),
+        corner([0.0, 180.0], [60.0, 60.0], 0.45),
+    );
+    let unread = Refuses(BooleanErrorKind::SelfTouchUnread);
+    assert_eq!(said(operate(2, &a, &b)), unread, "a ∩ b");
+    // `b` lies in `a`.
+    assert_eq!(said(operate(5, &a, &b)), Builds(0.0), "b − a");
+}
+
+/// **Where a corner's own edge ends the face, what the edges do one order down
+/// stands.** `b`'s corner leaves along the arc and bends into the slab's top
+/// off it, so the two faces share a crescent beside that edge and only a ray at
+/// first order. Red where the shared ray is read as no overlap, and where an
+/// edge along the face's own edge is read as clear of the face.
+#[test]
+fn a_crescent_beside_the_faces_own_edge_is_an_overlap() {
+    let (a, b) = beside_an_arc(
+        corner([270.0, 315.0], [30.0, -60.0], 0.5),
+        corner([90.0, 180.0], [-30.0, -30.0], 0.45),
+    );
+    // What `b` has in common with each of `a`'s three pieces, none of which
+    // touches itself, summed.
+    let both = 0.105_043_567_927_984_18;
+    let (va, vb) = (volume(&a), volume(&b));
+    check(
+        "a corner that bends in off the arc",
+        (&a, &b),
+        [
+            Builds(va + vb - both),
+            Builds(va + vb - both),
+            Builds(both),
+            Builds(both),
+            Refuses(BooleanErrorKind::ResultInvalid),
+            Builds(vb - both),
+        ],
+    );
+}
+
+/// A partner of the least document whose pose moves by one amount.
+#[derive(Clone, Copy, Debug)]
+enum Moved {
+    /// A box with its corner at `(y0, 3)`, its far wall moving.
+    Wall(f64),
+    /// A wedge with its corner at the point, its edge there turning in the
+    /// touching face's plane.
+    Turned,
+}
+
+impl Moved {
+    fn by<T: Scalar>(self, by: T) -> AtRestBody<T> {
+        let k = T::from_f64;
+        match self {
+            Self::Wall(y0) => boxed((k(2.5) + by, k(4.0)), (y0, 6.0), (3.0, 4.0)),
+            Self::Turned => prism(
+                &[
+                    [k(2.0), k(5.0), k(3.0)],
+                    [k(2.0), k(6.0), k(2.3) + by],
+                    [k(2.0), k(6.0), k(2.8)],
+                ],
+                [k(2.0), k(0.0), k(0.0)],
+            ),
+        }
+    }
+}
+
 /// What one operation of [`recorded`] came to.
 type Read = (Option<BooleanErrorKind>, Recorded, Vec<EdgePieceClass>);
 
-/// Each operation on a box that reaches `by` quarters past `x = 0.625`, its
-/// corner at the touching point (`y0 = 5`) or clear of it: why it refused,
-/// what it put on the record, and the class of each edge beside a vertex that
-/// the two solids share.
-fn recorded<T: Scalar>(y0: f64, by: T) -> Vec<Read> {
+/// Each operation on the least document's first solid and `moved`: why it
+/// refused, what it put on the record, and the class of each edge beside a
+/// vertex that the two solids share, none where the reduction refuses.
+fn recorded<T: Scalar>(moved: Moved, by: T) -> Vec<Read> {
     let a = touching::<T>(6.0, 3.0);
-    let k = T::from_f64;
-    let b = boxed((k(2.5) + by, k(4.0)), (y0, 6.0), (3.0, 4.0));
+    let b = moved.by(by);
     (0..OPS.len())
         .map(|op| {
             let bracket = Bracket::open();
@@ -223,46 +496,54 @@ fn recorded<T: Scalar>(y0: f64, by: T) -> Vec<Read> {
             let (x, y) = if OPS[op].1 { (&b, &a) } else { (&a, &b) };
             let kind = [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract][op / 2];
             let classes = topo::boolean_reduce(kind, x, y, tol())
-                .unwrap()
-                .edge_classes;
+                .map_or_else(|_| Vec::new(), |reduced| reduced.edge_classes);
             (refused, log, classes)
         })
         .collect()
 }
 
-/// **A box of poses records what its members do**, at the touching point and
-/// clear of it: the box's far wall moves, which touches nothing. A record that
-/// a pair of vertices does not keep leaves its readings on the log, at a box
-/// and at each member alike. The box classes each edge as each member does.
-/// Red where a pair is held to the face's arcs by a
-/// reading that a box makes and a member does not.
+/// **A box of poses records what its members do**: a box's far wall moves,
+/// which touches nothing, with its corner at the touching point and clear of
+/// it; and an edge of the other solid turns about the point, so that where it
+/// stands on the face's arcs is read of the box. A record that a pair of
+/// vertices does not keep leaves its readings on the log, at a box and at each
+/// member alike, and the box classes each edge as each member does. `a ∪ b` can stay open where the edge turns, over whether the
+/// far ends of two edges stand apart. Red where a pair is held to the face's arcs by a reading that
+/// a box makes and a member does not.
 #[test]
 fn a_box_of_poses_records_what_its_members_do() {
     let half = 1e-3;
-    for y0 in [5.0, 5.5] {
+    for (moved, close) in [
+        (Moved::Wall(5.0), 6),
+        (Moved::Wall(5.5), 6),
+        (Moved::Turned, 5),
+    ] {
         let budget = SymBudget {
             max_terms: 4096,
             max_degree: 128,
         };
         let (over, _) = with_session(budget, || {
-            let by = ParamSymbol::new(test_utils::symbol_id("far_wall"));
+            let by = ParamSymbol::new(test_utils::symbol_id("moved"));
             let range = Interval::from_bounds(-half, half);
-            recorded(y0, Sym::param_over(by, range, -half, half))
+            recorded(moved, Sym::param_over(by, range, -half, half))
         });
-        let mut closed = 0;
+        let (mut closed, mut classed) = (0, 0);
         for at in [-half, 0.0, half] {
-            for ((k, over), member) in OPS.iter().zip(&over).zip(recorded(y0, at)) {
+            for ((k, over), member) in OPS.iter().zip(&over).zip(recorded(moved, at)) {
                 if !over.1.escalations.is_empty() {
                     continue;
                 }
                 closed += 1;
-                assert_eq!(over.0, member.0, "{k:?} from {y0} at {at}");
+                assert_eq!(over.0, member.0, "{k:?}, {moved:?} at {at}");
                 assert_eq!(
                     over.1.verdicts, member.1.verdicts,
-                    "{k:?} from {y0} at {at}"
+                    "{k:?}, {moved:?} at {at}"
                 );
+                assert_eq!(over.2, member.2, "{k:?}, {moved:?} at {at}");
+                classed += over.2.len();
             }
         }
-        assert_eq!(closed, 3 * OPS.len(), "from {y0}: every operation closes");
+        assert!(closed >= 3 * close, "{moved:?}: {closed} close");
+        assert!(classed > 0, "{moved:?}: no edge is classed");
     }
 }

@@ -57,6 +57,7 @@ use super::{
     BranchBound, Fitted, SsiBranch, SsiError, SsiOperand, TraceDecision, branch_limbs, certify,
     fit_branch, proved, seam_tol,
 };
+use crate::carrier_image::Proposed;
 use crate::locus_certificate::LocusCertificate;
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
@@ -176,14 +177,18 @@ impl<'a> Operands<'a> {
     ///
     /// The image's refusal ([`crate::carrier_image::ImageRefusal::into_lane`]);
     /// against an analytic partner, a miss after the partner's own limbs ([`certify::partner_before_image_miss`]).
-    fn images(&self, carrier: &NurbsCurve3<f64>, band: Band) -> Result<Pcurves, certify::Located> {
+    fn images(
+        &self,
+        carrier: &NurbsCurve3<f64>,
+        band: Band,
+    ) -> Result<Proposed<Pcurves>, certify::Located> {
         let params = carrier.knot_values().domain();
         let fitted = carrier;
         let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
         match self {
             Self::Implicit { wall, partner } => {
                 let SsiOperand::Nurbs(wall) = wall else {
-                    return Ok((None, None));
+                    return Ok(Proposed::unsearched((None, None)));
                 };
                 // An image that misses reads the partner's limbs first, by
                 // the one rule.
@@ -192,17 +197,17 @@ impl<'a> Operands<'a> {
                         .map_err(|e| {
                             certify::located_image_refusal(e, fitted, Some(partner), band)
                         })?;
-                Ok((None, Some(image)))
+                Ok(image.map(|image| (None, Some(image))))
             }
             Self::Pair { a, b } => {
-                let (pa, pb) = crate::carrier_image::carrier_images(
+                let images = crate::carrier_image::carrier_images(
                     &carrier,
                     params,
                     (a.surface(), b.surface()),
                     band,
                 )
                 .map_err(|e| certify::located_image_refusal(e, fitted, None, band))?;
-                Ok((Some(pa), Some(pb)))
+                Ok(images.map(|(pa, pb)| (Some(pa), Some(pb))))
             }
         }
     }
@@ -698,22 +703,22 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// the same way by it have another between them, and are told apart
     /// where the cubic across is read ([`ARC_SAMPLES`]) and there alone.
     ///
-    /// Three walls pass the filter with another end than the branch's own,
-    /// and the certificate refuses it on each:
+    /// Two walls pass the filter with another end than the branch's own, and
+    /// the certificate refuses it on each:
     ///
     /// - one within ε of the partner at every sample between two branches
     ///   that run the same way, wherever the one between them stands: a
     ///   slow rise and a drop just before the far branch, or just after
     ///   the near one. The far one's end is matched where the branch's own
     ///   is missing;
-    /// - one that the locus leaves far over a side, to come back within
-    ///   the step. The follow to where it comes back is cut on the bulge,
-    ///   off the wall, and does not settle, so where the first exit is
-    ///   missing the next is matched;
     /// - a saddle that passes the partner by less than ε, whose ground
     ///   between two arms is within ε of the locus and runs the same way.
     ///   The other arm's end can be met before the branch's own, though
     ///   that is listed.
+    ///
+    /// A cut of the follow that does not settle passes a crossing over too, so
+    /// a far one can be met first where a near one was not seen: another end
+    /// that the certificate refuses.
     ///
     /// The crossings are read nearest first, and none is read that stands
     /// farther than the first one met runs. So a direction that the band
@@ -839,8 +844,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// piece has to leave the one for the other, and no cut puts that
     /// piece on the locus. A piece is not followed that a cut does not
     /// shorten or is too short to cut, and neither is one whose cut does not
-    /// settle: between two branches near a touch it often does not. The
-    /// loop is bounded, for each crossing of its own, by the steps one
+    /// settle. The loop is bounded, for each crossing of its own, by the steps one
     /// march is given.
     ///
     /// # Errors
@@ -1115,16 +1119,27 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     //   that curve's, not the grade's; the grades climb for limb 3's
                     //   transversality alone, and every other refusal stands at once, as main's
                     //   `graded` did.
-                    let (pa, pb) = self.operands.images(&carrier, self.band)?;
-                    let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
+                    let images = self.operands.images(&carrier, self.band)?;
                     // Only a node end is graded, so a loop's net is its
                     // fit's own, and its certificate is taken on that.
                     let carrier = match end {
                         BranchEnd::Closed => fitted.clone().carrier(),
                         _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
                     };
-                    match branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs) {
-                        Ok(locus) => return Ok((pa, pb, locus)),
+                    let read = |(pa, pb): &Pcurves| {
+                        let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
+                        branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs)
+                    };
+                    let settled = match limbs {
+                        certify::Limbs::All => images.settle(read),
+                        // Limb 3 alone certifies no image.
+                        certify::Limbs::Tube => {
+                            let images = images.uncertified();
+                            read(&images).map(|locus| (images, locus))
+                        }
+                    };
+                    match settled {
+                        Ok(((pa, pb), locus)) => return Ok((pa, pb, locus)),
                         Err(certify::Located { error, .. })
                             if grades_on(&error)
                                 && matches!(end, BranchEnd::Node { .. })
@@ -1209,11 +1224,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
         let carrier = on_grid(self.sys, &carrier)?;
-        let (pa, pb) = self
+        let images = self
             .operands
             .images(&carrier, self.band)
             .map_err(|located| located.error)?;
-        self.certified_with(carrier, (pa, pb), end, march_tol)
+        self.certified_with(carrier, images, end, march_tol)
     }
 
     /// **The certificate on a row known in advance**, and the branch:
@@ -1227,21 +1242,24 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     ) -> Result<SsiBranch, SsiError> {
         let (carrier, line) = known.into_parts();
         let carrier = on_grid(self.sys, &carrier)?;
-        self.certified_with(carrier, (None, Some(line)), end, march_tol)
+        let images = Proposed::unsearched((None, Some(line)));
+        self.certified_with(carrier, images, end, march_tol)
     }
 
     /// The three limbs on a carrier with its images, and the branch.
     fn certified_with(
         &self,
         carrier: NurbsCurve3<f64>,
-        (pa, pb): (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>),
+        images: Proposed<Pcurves>,
         end: BranchEnd,
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
-        let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
         let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
-        let locus = LocusCertificate::searched(carrier, lane, self.ctx.extent, self.band)
-            .map_err(|located| located.error)?;
+        let ((pa, pb), locus) = images.settle(|(pa, pb)| {
+            let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
+            LocusCertificate::searched(carrier, lane, self.ctx.extent, self.band)
+                .map_err(|located| located.error)
+        })?;
         Ok(SsiBranch::of(locus, end, (pa, pb), march_tol))
     }
 
@@ -2203,13 +2221,19 @@ mod tests {
     /// **What passes the follow's filter is refused by the certificate**,
     /// on each of the walls that [`super::Ends::match_exit`] names:
     /// [`slow_rise`]'s first arm ended at its third's crossing, at 0.95
-    /// and 1.5 ε; a circle that goes a tenth of a millimetre over the side
-    /// of a wall a millimetre wide, ended where it comes back in and where
-    /// it next leaves, which is what the match takes where the exit is
-    /// missing, passing over the nearer one; and a saddle half an ε from the plane, one arm ended
-    /// at both of the other's. The first two are certified ended at their
-    /// own crossings. The saddle is refused there too, its arms being
+    /// and 1.5 ε; and a saddle half an ε from the plane, one arm ended
+    /// at both of the other's. The first is certified ended at its own
+    /// crossing. The saddle is refused there too, its arms being
     /// within ε of a crossing of themselves.
+    ///
+    /// **A circle that goes a tenth of a millimetre over the side of a wall a
+    /// millimetre wide does not pass it.** With its exit missing, the follow
+    /// is cut on the bulge, off the wall, and settles there, so it meets first
+    /// where the circle comes back in, which is no exit, and nothing is
+    /// matched. The certificate refuses the branch ended there, and where the
+    /// circle next leaves. Red
+    /// with the settle ended at two corrections in a row that find no new
+    /// lowest: the cut does not settle, and the next exit is matched.
     #[test]
     fn what_passes_the_filter_is_refused_by_the_certificate() {
         use geom_core::spline::KnotVector;
@@ -2269,7 +2293,10 @@ mod tests {
         let all = [last, back, [cx + half, 1.0]];
         let on = (&circle, &flat);
         assert_eq!(matched(on, step, &all, &[false; 3]), Some(2));
-        assert_eq!(matched(on, step, &all[..2], &[false; 2]), Some(0));
+        assert!(matches!(
+            matching(on, step, &all[..2], &[false; 2]),
+            Err(SsiError::CrossingUnmatched { .. })
+        ));
         for other in [back, last] {
             let refused = ended(&circle, &flat, &states, other);
             assert!(

@@ -77,3 +77,11 @@ row is written over a part that is no face. The least document is the row
 `a_boolean_where_a_face_touches_itself::a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides`,
 which holds every face named. In `chain` 5000 to 5600 the one union that lost
 its names (seed 5223) keeps them.
+
+Beside a horn, two edges of the face that are tangent at the point, the face's
+arcs did not read at first and the corners stood for it: 27 operations on
+2,647 documents drawn beside arcs and slanted prisms lost their names on main, so
+or as above. The two edges are now ordered by their bends, and the row is
+`a_boolean_where_a_face_touches_itself::a_union_beside_a_horn_keeps_its_names`.
+One of the 27 is left, where the other solid's edge leaves by the horn's own ray
+([its row](some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md)).

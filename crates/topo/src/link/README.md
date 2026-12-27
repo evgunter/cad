@@ -74,6 +74,9 @@ classed by ends each corner where its arc does (`vtxfac::cone_classes`).
 
 *Not yet*:
 
+- a corner that spans more than its face is held to its arcs at first order
+  alone, and a plane face not at all against a cone's apex
+  (`boolean::pinch`);
 - a crossing that runs from an edge at one vertex to an edge at the other is
   refused, `RunBetweenVertices`
   ([row](../../../../work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md));
