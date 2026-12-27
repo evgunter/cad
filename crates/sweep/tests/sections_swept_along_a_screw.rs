@@ -104,7 +104,12 @@ fn rod<T: Decide + topo::AtRestPolicy>(
         plane: SketchPlane::zx(),
         axis: axis(0.0),
     };
-    screw_sweep(section, T::from_f64(climb), T::from_f64(turns), tol())
+    screw_sweep(
+        section,
+        T::from_f64(climb),
+        sweep::ScrewExtent::Turns(T::from_f64(turns)),
+        tol(),
+    )
 }
 
 /// Square wire of a millimetre at five from the axis, two climbed a turn.
@@ -114,7 +119,12 @@ fn spring<T: Decide + topo::AtRestPolicy>(turns: f64) -> Result<ScrewSwept<T>, S
         profile: &wire,
         axis: axis(0.0),
     };
-    screw_sweep(section, T::from_f64(2.0e-3), T::from_f64(turns), tol())
+    screw_sweep(
+        section,
+        T::from_f64(2.0e-3),
+        sweep::ScrewExtent::Turns(T::from_f64(turns)),
+        tol(),
+    )
 }
 const SPRING_TURN: f64 = P * P * TAU * 5.0e-3;
 
@@ -413,8 +423,8 @@ fn either_hand_and_either_side_of_a_leaning_axis() {
         };
         let what = format!("climb {climb}, side {side}");
         let turns = 0.4;
-        let swept =
-            screw_sweep(section, climb, turns, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let swept = screw_sweep(section, climb, sweep::ScrewExtent::Turns(turns), tol())
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
         stages(&what, &swept, 0.6 * P * P * TAU * 4.0e-3 * turns);
         // The hand is the wall's own: a point of it a quarter turn on.
         let face = swept.walls[0][0][0];
@@ -459,7 +469,7 @@ fn a_bar_twists_about_an_axis_across_it() {
             profile: &profile,
             at: p2(1.0e-3, 0.5e-3),
         };
-        let swept = screw_sweep(section, 0.08, 0.25, tol()).unwrap();
+        let swept = screw_sweep(section, 0.08, sweep::ScrewExtent::Turns(0.25), tol()).unwrap();
         stages("bar", &swept, area * 0.02);
     }
 }
@@ -482,7 +492,7 @@ fn a_section_of_arcs_is_swept() {
         profile: &wire,
         axis: axis(0.0),
     };
-    let swept = screw_sweep(section, 2.0e-3, 1.0, tol()).unwrap();
+    let swept = screw_sweep(section, 2.0e-3, sweep::ScrewExtent::Turns(1.0), tol()).unwrap();
     assert_eq!(swept.walls[0].concat().len(), 2, "one circle, two walls");
     stages("round wire", &swept, PI * 0.25 * P * P * TAU * 5.0e-3);
 
@@ -492,7 +502,7 @@ fn a_section_of_arcs_is_swept() {
         plane: SketchPlane::zx(),
         axis: axis(0.0),
     };
-    let swept = screw_sweep(section, P, 1.0, tol()).unwrap();
+    let swept = screw_sweep(section, P, sweep::ScrewExtent::Turns(1.0), tol()).unwrap();
     // The disc of the outline's radius, integrated along one climb.
     let (r, half) = (0.144e-3, 30.0_f64.to_radians());
     let depth = 0.4e-3;
@@ -568,7 +578,8 @@ fn an_outline_starts_anywhere_on_its_thread() {
             plane: SketchPlane::zx(),
             axis: axis(0.0),
         };
-        let swept = screw_sweep(section, P, 1.0, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let swept = screw_sweep(section, P, sweep::ScrewExtent::Turns(1.0), tol())
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
         stages(what, &swept, want);
     }
 }
@@ -609,7 +620,7 @@ fn what_is_no_screw_is_refused() {
             profile,
             axis: axis(0.0),
         };
-        screw_sweep(section, climb, turns, tol())
+        screw_sweep(section, climb, sweep::ScrewExtent::Turns(turns), tol())
             .map(drop)
             .unwrap_err()
     };
@@ -637,7 +648,7 @@ fn what_is_no_screw_is_refused() {
         profile: &good,
         axis: axis(0.0),
     };
-    assert!(screw_sweep(section, 1.1 * P, 0.1, tol()).is_ok());
+    assert!(screw_sweep(section, 1.1 * P, sweep::ScrewExtent::Turns(0.1), tol()).is_ok());
 
     let around = |chain: &PlanarChain<f64>, climb: f64| {
         let section = ScrewSection::Around {
@@ -645,7 +656,7 @@ fn what_is_no_screw_is_refused() {
             plane: SketchPlane::zx(),
             axis: axis(0.0),
         };
-        screw_sweep(section, climb, 1.0, tol())
+        screw_sweep(section, climb, sweep::ScrewExtent::Turns(1.0), tol())
             .map(drop)
             .unwrap_err()
     };
@@ -703,7 +714,7 @@ fn beside(
         profile,
         axis: axis(0.0),
     };
-    screw_sweep(section, climb, turns, tol())
+    screw_sweep(section, climb, sweep::ScrewExtent::Turns(turns), tol())
 }
 
 /// **A steep screw leans its walls through the section's plane**, and two
@@ -796,7 +807,7 @@ fn a_slot_across_the_axis_is_as_narrow_as_its_walls() {
             profile: &profile,
             at: p2(0.0, 0.0),
         };
-        screw_sweep(section, climb, 0.05, tol()).map(|_| ())
+        screw_sweep(section, climb, sweep::ScrewExtent::Turns(0.05), tol()).map(|_| ())
     };
     let slot = 1.0e3 * tol().eps();
     assert!(
@@ -886,7 +897,9 @@ fn an_outline_that_crosses_itself_is_refused() {
         plane: SketchPlane::zx(),
         axis: axis(0.0),
     };
-    let e = screw_sweep(section, P, 1.0, tol()).map(drop).unwrap_err();
+    let e = screw_sweep(section, P, sweep::ScrewExtent::Turns(1.0), tol())
+        .map(drop)
+        .unwrap_err();
     assert!(
         matches!(e, ScrewSweepError::TurnsMeet { turns: 0, .. }),
         "{e:?}"
@@ -909,7 +922,9 @@ fn an_outline_that_runs_back_over_its_copy_is_refused() {
         plane: SketchPlane::zx(),
         axis: axis(0.0),
     };
-    let e = screw_sweep(section, P, 1.0, tol()).map(drop).unwrap_err();
+    let e = screw_sweep(section, P, sweep::ScrewExtent::Turns(1.0), tol())
+        .map(drop)
+        .unwrap_err();
     assert!(
         matches!(e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y], .. }
             if (x.segment, y.segment) == (3, 0)),
@@ -969,7 +984,7 @@ fn the_walls_beside_a_strut_hold_one_column() {
         plane: SketchPlane::zx(),
         axis: axis(0.0),
     };
-    let swept = screw_sweep(section, P, 0.3, tol()).unwrap();
+    let swept = screw_sweep(section, P, sweep::ScrewExtent::Turns(0.3), tol()).unwrap();
     let column = |face, last: bool| -> Vec<[u64; 3]> {
         let fit = swept
             .body

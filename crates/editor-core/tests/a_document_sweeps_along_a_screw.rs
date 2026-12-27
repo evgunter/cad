@@ -14,8 +14,8 @@ use editor_core::{
     AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
     LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion, ValuePayload,
-    load, save, test_support::evaluate,
+    ScrewExtent, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion,
+    ValuePayload, load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
 use sweep::ScrewSweepError;
@@ -63,7 +63,7 @@ fn screw(
         motion: SweepMotion::Screw {
             stance,
             climb: len(climb),
-            turns: scl(turns),
+            extent: ScrewExtent::Turns(scl(turns)),
         },
     }
 }
@@ -301,6 +301,53 @@ fn a_disc_square_to_its_axis_cuts_a_rod() {
 fn a_bar_twists_about_an_axis_across_its_section() {
     let s = bar([1.0e-3, 0.5e-3], 0.25);
     holds("bar", &eval(&s.doc), s.screw, 64.0e-6 * 0.02);
+}
+
+/// **A screw written by its length is that long whatever it climbs**, and
+/// is the screw of as many turns as go into it; the form that was written
+/// is the one kept, and is in the key. A length that is not positive
+/// refuses in its own words.
+#[test]
+fn a_screw_is_written_by_its_length_along_the_axis() {
+    let s = spring(2.0 * P, 0.25);
+    let long = |climb: f64, length: f64| {
+        let axis = upright(0.0).into();
+        let mut node = screw(s.section, ScrewStance::Beside { axis }, climb, 1.0);
+        let Node::Sweep {
+            motion: SweepMotion::Screw { extent, .. },
+            ..
+        } = &mut node
+        else {
+            panic!("a screw");
+        };
+        *extent = ScrewExtent::Length(len(length));
+        insert(s.doc.clone(), node)
+    };
+    let volume = |turns: f64| P * P * TAU * 5.0e-3 * turns;
+    let (doc, at) = long(2.0 * P, 0.5 * P);
+    let ev = eval(&doc);
+    holds("by length", &ev, at, volume(0.25));
+    let key = |ev: &Evaluation<f64>, at| ev.value(at).expect("a value").content_key;
+    assert_ne!(key(&ev, at), key(&ev, s.screw), "the form is in the key");
+    assert_eq!(doc.slot(at, SlotId::Turns), None);
+    let text = save(&doc, Tol::witness()).expect("it saves");
+    let back = load(&text, Tol::witness()).expect("it loads");
+    assert_eq!(back.node(at), doc.node(at));
+
+    let steep = set(&doc, at, SlotId::Climb, len(4.0 * P));
+    rebuilt("steeper", &ev, &steep, at);
+    holds("steeper", &eval(&steep), at, volume(0.125));
+    let longer = set(&steep, at, SlotId::ScrewLength, len(1.0 * P));
+    holds("longer", &eval(&longer), at, volume(0.25));
+    let (left, at) = long(-2.0 * P, 0.5 * P);
+    holds("left", &eval(&left), at, volume(0.25));
+
+    for length in [0.0, -P] {
+        let doc = set(&left, at, SlotId::ScrewLength, len(length));
+        let (e, said) = refused(&doc, at);
+        assert!(matches!(e, ScrewSweepError::NoLength), "{length}: {e:?}");
+        assert!(said.contains("length along its axis"), "{said}");
+    }
 }
 
 /// A screw's slots in order, each with the number it is edited to.
