@@ -545,10 +545,10 @@ fn cone_cut(
 ) -> (Surface<f64>, Surface<f64>, geom_brep::ExtentBall<f64>) {
     let apex = Point3::new(0.4, -0.3, 0.2);
     let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let (origin, normal) = cut(apex, axis);
     let plane = Surface::Plane {
         frame: geom::Frame::new(origin, normal, normal.orthonormal_basis().0),

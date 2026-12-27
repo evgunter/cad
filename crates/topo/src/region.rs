@@ -333,7 +333,7 @@ pub(crate) struct PathMet<V: geom_core::Real> {
     /// ([`UnreadMeeting`]).
     along: Along<V>,
     /// The windowed readings' records.
-    windowed: Vec<geom_core::k_stats::Detached>,
+    windowed: geom_core::k_stats::OpenRuns,
 }
 
 impl<V: geom_core::Real> PathMet<V> {
@@ -342,27 +342,19 @@ impl<V: geom_core::Real> PathMet<V> {
     /// edge that a found meeting may or may not hold is outside them
     /// ([`MeetRefusal::Windows::open_end`]): no window and no meeting speaks for
     /// it, so what was left open of it stays, whatever the path comes to.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, home: a crossing reading's record, held for the path's answer where it refuses over windows alone and spliced in place anywhere else"
-    )]
     fn held<R, T: Decide>(
         &mut self,
         read: impl FnOnce() -> Result<R, MeetRefusal<T>>,
     ) -> Result<R, MeetRefusal<T>> {
-        let (read, log) = geom_core::k_stats::detached(read);
-        if matches!(
-            read,
-            Err(MeetRefusal::Windows {
-                open_end: false,
-                ..
-            })
-        ) {
-            self.windowed.push(log);
-        } else {
-            geom_core::k_stats::splice(log);
-        }
-        read
+        self.windowed.hold_where(read, |read| {
+            matches!(
+                read,
+                Err(MeetRefusal::Windows {
+                    open_end: false,
+                    ..
+                })
+            )
+        })
     }
 }
 
@@ -394,18 +386,14 @@ where
 {
     let mut met = PathMet {
         along: Along::new(),
-        windowed: Vec::new(),
+        windowed: geom_core::k_stats::OpenRuns::default(),
     };
     let read = path(&mut met);
-    for log in met.windowed {
-        if read.is_ok() {
-            geom_core::k_stats::supersede(
-                log,
-                "every window is decided off the leg or farther than the closest crossing",
-            );
-        } else {
-            geom_core::k_stats::splice(log);
-        }
+    if read.is_ok() {
+        met.windowed
+            .passed("every window is decided off the leg or farther than the closest crossing");
+    } else {
+        met.windowed.stands();
     }
     read
 }
@@ -456,8 +444,8 @@ impl<T: Decide> QueryFoot<T> {
     /// `p`'s height, the opening nappe's chart the decided one. Reading
     /// the chart's point there keeps the pre-pass and the legs on one
     /// foot. The same stands where `p` has no foot in closed form, which no
-    /// door's kind is: a spheroid's chart point is not its foot, so a door
-    /// for one brings a foot of its own.
+    /// door's kind has: a spheroid's door reads its legs on a sphere
+    /// ([`crate::spheroid_region`]).
     ///
     /// # Panics
     ///

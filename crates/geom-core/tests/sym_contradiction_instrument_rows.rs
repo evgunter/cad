@@ -60,7 +60,8 @@ fn ring_512() -> SymRetry {
     }
 }
 
-/// One decision of `build`'s margin in a session with `retry`, and the
+/// One decision of `build`'s margin, by a caller that keeps the proof of a
+/// zero, so that every attempt is made, in a session with `retry`, and the
 /// instrument's report of it when `instrument`.
 fn decide(
     retry: SymRetry,
@@ -69,7 +70,12 @@ fn decide(
 ) -> (Option<Sign>, SymCounts, Option<Report>) {
     let ((sign, report), counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
         let (out, decisions) = record(|| {
-            geom_core::k_stats::decide(Asked::SymContradiction, Margin::of(build()), band())
+            geom_core::k_stats::decide_keeping_proof(
+                Asked::SymContradiction,
+                Margin::of(build()),
+                band(),
+            )
+            .map(|sought| sought.decided().sign)
         });
         let report = instrument.then(|| contradiction::check(&decisions).expect("in session"));
         (out.ok(), report)

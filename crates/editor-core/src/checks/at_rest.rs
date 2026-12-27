@@ -941,8 +941,8 @@ fn members_of<P: crate::program::ProfilePayload, T: Decide>(
 
 /// **The pose a cell's carrier has**, as a coincidence of poses reads
 /// it: an axis off a cylinder, a cone or a torus, a centre off a sphere;
-/// `None` for any other cell. A spheroid and a spindle, which have an
-/// axis, are left out: no pair of faces is decided on one's axis or
+/// `None` for any other cell. A spheroid, a spindle and an elliptic cylinder, which have
+/// an axis, are left out: no pair of faces is decided on one's axis or
 /// centre, so no row names it.
 fn pose_kind<T: Decide + topo::AtRestPolicy>(
     (seat, ent): &(crate::eval::Seat<'_, T>, EntityRef),
@@ -1237,6 +1237,8 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
             MeasureReads::Pair { .. } => doc.var(held.bound).is_some_and(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
             ),
+            // A claim is over a pair or a count, and never a diameter.
+            MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => {
                 crate::expr::eval_var_count(held.bound, doc.nominal_env())
                     == Ok(i64::from(claim.bound()))
@@ -1244,6 +1246,7 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
         };
         let reads = |(&var, r): (&VarId, &QuietingRef)| match primitive.reads() {
             MeasureReads::Pair { .. } => reference(doc, var).contains(r),
+            MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => (bodies(doc, var).zip(r.counted()))
                 .is_some_and(|(held, of)| held.covers(&copied(doc, of.clone()))),
         };

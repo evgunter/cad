@@ -19,7 +19,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Asymmetric chamfer** | `chamfer_edges` takes one distance, and would take two | |
 | **Draft of a curved wall**, or of a plane wall beside a curved face | the cone that a drafted cylinder becomes, and its sections with tilted planes (`docs/DRAFT-DESIGN.md` has the table) | `topo::draft_faces`, and a document's draft, on plane walls among plane neighbours |
 | **Hole features**: counterbore, countersink, tapped hole | the vocabulary only, since each is booleans and patterns | subtract a placed cutter |
-| **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), which a document and Python write (`SweepMotion.screw`), but no boolean cuts a screw's wall yet | a threaded rod or a spring as a body of its own |
+| **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), which a document and Python write (`SweepMotion.screw`), and a boolean cuts its walls by planes square to its axis (a tap through a plate, a die) and by cylinders about it (a crest turned down, a hole drilled out, a shank on its end), but not by a cone or by a cylinder exactly as wide as its crest or root yet | keep the other part's faces at the thread square to its axis, round about it and a little wider or thinner than its crest and root, or clear of it |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
 | **Spheroid** | the surface kind is ruled and being built (`work/ovoid/`) | |

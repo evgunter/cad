@@ -918,6 +918,11 @@ charged again, so even `k = 1` buys refinement there. Python's
 `body.mass_properties(…)` always does this, and raises the gate's
 `ValidationError` for a body that fails it.
 
+**A document measures its own faces and edges.** `Node.measure` takes a
+`MeasurePrimitive`: the `distance`, `angle` or `gap` between two of them,
+the `diameter` of a round face or a circular edge, or the `solids` in a
+body. `Node.assertion` holds the number to a bound.
+
 ### 2.5 Tessellate
 
 The chordal budget is a distance in metres, the furthest that the mesh

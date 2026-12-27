@@ -2500,7 +2500,6 @@ fn past_the_endpoint_pins(error: CertifyError) -> bool {
         | E::UnresolvedSurface { .. }
         | E::PendingSurface { .. }
         | E::Unimplemented
-        | E::KindUnbuilt { .. }
         | E::IntersectionSameSurface { .. }
         | E::WrapOnNonPeriodic
         | E::IntervalNotForward { .. }
@@ -4302,6 +4301,27 @@ impl<T: Decide> Body<T> {
             edge: subject,
             error,
         })
+    }
+
+    /// **`spec`, restated from an edge over another interval, with the
+    /// images it states placed over its own** on this body's surfaces
+    /// ([`EdgeCurveSpec::placed`]): what a door that cuts, joins or
+    /// re-anchors an edge does before it certifies.
+    ///
+    /// # Errors
+    ///
+    /// [`EulerOpError::DescriptionUncertified`] naming `subject`.
+    pub(crate) fn placed_spec(
+        &self,
+        subject: EdgeSubject,
+        spec: EdgeCurveSpec<T>,
+        band: Band,
+    ) -> Result<EdgeCurveSpec<T>, EulerOpError> {
+        spec.placed(|key| self.get_surface(key).ok(), band)
+            .map_err(|error| EulerOpError::DescriptionUncertified {
+                edge: subject,
+                error,
+            })
     }
 
     /// The image `edge` already carries on the spline side of its

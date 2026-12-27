@@ -233,14 +233,14 @@ fn a_plane_misses_a_carrier_beyond_its_extent() {
 /// apex, its datum and no meeting, and the trace refuses it.
 #[test]
 fn a_piece_through_a_cones_apex_refuses_at_the_apex() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let line = ray_crossings(
         &cone,
         geom_brep::FaceSense::ALONG,

@@ -540,8 +540,8 @@ pub use topo::{
     AtRestBody, Backing, Body, BooleanBody, BooleanError, BooleanOp, BooleanResult,
     BooleanResultKind, Cited, Cites, ContactRecords, Curve3, CurveSelector, EdgeCarrierSite,
     EdgeDescription, EdgeKey, EntityId, FaceKey, GeomRef, LoopKey, Operand, PairRefusalSite,
-    ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect, subtract,
-    transform_rigid, union,
+    ScrewMeets, ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect,
+    subtract, transform_rigid, union,
 };
 
 // --- 5. The validation ladder ---------------------------------
@@ -714,7 +714,7 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // The Python half follows the carrier rule again, and lands on the
 // opposite side from `ImportOptions`. `StepImport::Solid` crosses as
 // a value — `ImportReport`, with `body`, `enclosure`, `eps_in` and
-// the four record lists as frozen rows — so the vocabulary it names
+// the five lists of its report as frozen rows — so the vocabulary it names
 // crosses as attributes on those rows: `NormalizationKind` and
 // `PromotedCurveKind` as `kind` words beside their payload fields,
 // `PlacedInstance::placement` as the `Frame` the surface already has.

@@ -596,7 +596,7 @@ pub enum Answering {
     ///   cell holding a point, `CarrierLoop::place_off`'s edge; the cut
     ///   that rotates a pairing, `splitting::join::conic_pairs`; the end
     ///   whose spread is read next, `boolean::reduce`'s line-cone apex end;
-    ///   the surface carrying an iso, `boolean::edge_join::joinable`). A
+    ///   the surface carrying an iso, `edge_join::joinable`). A
     ///   kept rung ahead may be the answer itself, so no later rung
     ///   answers past it: the site refuses at its first kept rung, which
     ///   is the plain `?`, not a climb.
@@ -869,7 +869,9 @@ fn mutant_fires(caller: &std::panic::Location<'_>) -> bool {
 /// **The runs a ladder has read, held in rung order** until its outcome
 /// is known, and what its kept rungs kept ([`Evidence`]): the one
 /// recording discipline of [`climb_evidence`], [`climb_agreeing`] and
-/// [`climb_differing`].
+/// [`climb_differing`]. It is no [`crate::k_stats::OpenRuns`], which has one
+/// answer for all its runs: here each rung's run is settled by itself, a decided
+/// one held only to keep its place.
 struct Held<E> {
     kept: Evidence<E>,
     /// Each run read since the first kept one.
@@ -1011,7 +1013,7 @@ impl<E> Held<E> {
                 run.log.a_split_may_decide();
             }
             // A rung left open with nothing to say so is named, at a point
-            // too, so that a box and its witness that both leave it so agree.
+            // too: a drive splits a leaf that holds the name.
             if run.log.recorded().escalations.is_empty() {
                 read_candidate(AGREEING_RUNGS, [run.at, 0], || {
                     splice(run.log);
@@ -1086,10 +1088,9 @@ pub struct Disagree<A> {
 /// leaf outright at a reading that no smaller box decides
 /// (`editor_core::drive`). A rung open on no margin is named on the record as
 /// a search's candidate left unread ([`CandidateRead::Unread`]), and the
-/// driver splits where the witness has not the same name. *Not yet* where it
-/// has: a caller that goes on to another ladder then answers over a member
-/// that decides this one otherwise
-/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+/// driver splits a leaf that holds the name, whatever its witness holds. So a
+/// caller that goes on to another ladder certifies over no member that decides
+/// this one otherwise.
 ///
 /// # Errors
 ///

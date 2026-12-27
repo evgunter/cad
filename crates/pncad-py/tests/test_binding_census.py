@@ -1020,7 +1020,7 @@ BOUND_AS = {
     # `StepImport` is what `import_step` answers. Its `Solid` arm is
     # the whole of what Python's door can adopt, so the carrier crosses
     # AS that arm — `ImportReport`, a frozen value with `body`,
-    # `measure`, `eps_in` and the four record lists — rather than as
+    # `measure`, `eps_in` and the five lists of its report — rather than as
     # a two-arm sum with a `variant` a Python caller could never see
     # the other value of. The `Wireframe` arm is not dropped: it is
     # already this door's typed refusal (`StepImportError.variant ==
@@ -3450,6 +3450,10 @@ NOT_BOUND = {
     # as its tag word plus prose, and the guard's prose is its own
     # sentence, so a Python caller reads the site in the message.
     "PairRefusalSite": INTERIOR,
+    # `PairRefusalSite::ScrewStand`'s payload, how a screw's wall stands to
+    # the face: carried and interior as the site is, and each has its own
+    # clause in the message.
+    "ScrewMeets": INTERIOR,
     # `BooleanError::EdgeCarrierUnsupported`'s SITE: which lane met the
     # spiric or spline edge (the sweep's planar or curved crossing arm,
     # the join's germ frame or ring run). Carried in Rust so a consumer

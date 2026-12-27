@@ -282,6 +282,23 @@ pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> Option<T> {
+    let boundary = || boundary_cover(body, body.proven_face(face)).ok();
+    boundary_nearest_by(body, face, site, band, boundary)
+}
+
+/// [`boundary_nearest`] with the face's [`boundary_cover`] from `boundary`,
+/// for a caller that asks of many sites and keeps it.
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn boundary_nearest_by<T: geom_brep::ScalarLanes, C: std::borrow::Borrow<Cover<T>>>(
+    body: &Body<T>,
+    face: FaceKey,
+    site: &geom::cover::Site<T>,
+    band: Band,
+    boundary: impl FnOnce() -> Option<C>,
+) -> Option<T> {
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
         return None;
@@ -307,10 +324,8 @@ pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
             (on_face(&read) == Some(false)).then_some(()).ok_or(())
         })
         .is_some();
-    match boundary_cover(body, f) {
-        Ok(boundary) if out => Some(boundary.nearest_from(site)),
-        _ => None,
-    }
+    let boundary = out.then(boundary).flatten()?;
+    Some(boundary.borrow().nearest_from(site))
 }
 
 /// **The ball where two faces' covers meet, within `tolerance`**: the
@@ -502,13 +517,14 @@ pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
 }
 
 /// Whether [`face_cover_toward`] can hold less than [`face_cover`] on a
-/// face of `surface`: a sphere, a torus or a spindle, whose crests are
-/// read and whose cover is not its boundary's hull already, or a spline
-/// wall, whose net stands off it.
+/// face of `surface`: a sphere, a spheroid, a torus or a spindle, whose
+/// crests are read and whose cover is not its boundary's hull already, or a
+/// spline wall, whose net stands off it.
 pub(crate) fn aim_narrows<T: Real>(surface: &Surface<T>) -> bool {
     matches!(
         surface,
         Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -620,7 +636,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(base, wall)
         }
-        Surface::Cone { frame, slope } => {
+        Surface::Cone(cone) => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
@@ -633,15 +649,31 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             };
             let surface = boundary
                 .and_then(Result::ok)
-                .and_then(|b| Cover::cone(frame, *slope, &apex.with(frame, b)?));
+                .and_then(|b| Cover::cone(&cone.apex_frame(), cone.slope(), &apex.with(cone, b)?));
             and_proven(hull, surface)
         }
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
-            and_proven(base(Apex::MayHold), window())
+        Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. } => and_proven(base(Apex::MayHold), window()),
+        // An elliptic cylinder's cover is its boundary's hull: no window
+        // narrows it yet.
+        Surface::EllipticCylinder { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            base(Apex::MayHold)
         }
-        // A spheroid's cover is its whole carrier's: no window narrows it
-        // yet.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
+    }
+}
+
+/// **The radius a window's caps are read on**, for the carriers a tube
+/// holds: the tube's, and a spheroid's lesser radius, as its window is
+/// ([`ChartChannels::of`]).
+fn cap_sphere<T: Real>(surface: &Surface<T>) -> Option<T> {
+    match surface {
+        Surface::Sphere { radius, .. } => Some(radius.get()),
+        Surface::Spheroid { radii, .. } => Some(radii.least()),
+        Surface::Torus { ring, .. } => Some(ring.minor_radius()),
+        Surface::Spindle { sheet, .. } => Some(sheet.minor_radius()),
+        _ => None,
     }
 }
 
@@ -653,11 +685,17 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
 /// a datum that is not a finite number, and for every other carrier. A `u`
 /// not read narrower than a turn is the whole channel, which has no seam.
 fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> Option<Cover<T>> {
-    let (frame, radii) = match surface {
-        Surface::Sphere { frame, radius } => (frame, (T::zero(), radius.get())),
-        Surface::Torus { frame, ring } => (frame, (ring.major_radius(), ring.minor_radius())),
-        Surface::Spindle { frame, sheet } => (frame, (sheet.major_radius(), sheet.minor_radius())),
-        _ => return None,
+    let minor = cap_sphere(surface)?;
+    let patch = |u: CoverSpan<T>, v| match surface {
+        Surface::Sphere { frame, radius } => Cover::patch(frame, (T::zero(), radius.get()), u, v),
+        Surface::Spheroid { frame, radii } => Cover::spheroid_patch(frame, *radii, u, v),
+        Surface::Torus { frame, ring } => {
+            Cover::patch(frame, (ring.major_radius(), ring.minor_radius()), u, v)
+        }
+        Surface::Spindle { frame, sheet } => {
+            Cover::patch(frame, (sheet.major_radius(), sheet.minor_radius()), u, v)
+        }
+        _ => None,
     };
     let v = window.v?.window();
     let (u, cap) = match window.u {
@@ -671,11 +709,11 @@ fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> 
         })
         | None => (CoverSpan::Whole, None),
     };
-    let rectangle = Cover::patch(frame, radii, u, v)?;
+    let rectangle = patch(u, v)?;
     let Some(cap) = cap else {
         return Some(rectangle);
     };
-    let height = (radii.1.powi(2) - cap.powi(2)).max(T::zero()).sqrt();
+    let height = (minor.powi(2) - cap.powi(2)).max(T::zero()).sqrt();
     // atan2: chart — the latitude of the caps' rim, `cap` off the axis
     let rim = height.atan2(cap);
     let end = quarter::<T>();
@@ -689,7 +727,7 @@ fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> 
         .zip(zones)
         .filter(|&(reached, _)| reached)
         .try_fold(rectangle, |held, (_, zone)| {
-            Some(held.hull(Cover::patch(frame, radii, CoverSpan::Whole, zone)?))
+            Some(held.hull(patch(CoverSpan::Whole, zone)?))
         })
 }
 
@@ -947,7 +985,9 @@ impl<T: Real> Crest<T> {
 /// `e`, and its conical points, once. `None` for a spline, whose critical
 /// points have no closed form. A plane and a cylinder have none and a cone
 /// its apex alone, since `x·e` is linear along a ruling. A sphere's smooth
-/// crest is its pole `c + r·e`.
+/// crest is its pole `c + r·e`, and a spheroid's the point its normal is `e`
+/// at, `c + Q·e/√(e·Q·e)`, `Q` the square of its stretch: `a²` across its axis
+/// and `c²` along it.
 ///
 /// **A circle revolved** (a torus, a spindle sheet). With `a` the axis,
 /// `t = e·a`, and `s`, `ê` the length and direction of `e`'s part off it,
@@ -996,10 +1036,21 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
                 let (point, rho) = revolved(&frame, sheet.major_radius(), sheet.minor_radius(), e);
                 (point, Some(rho))
             }
+            Surface::Spheroid { frame, radii } => {
+                let axis = frame.axis();
+                let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+                let up = e.dot(axis);
+                let off = e - axis * up;
+                // Each part over its own radius' product with the whole, so
+                // no square of a radius is formed.
+                let reach = ((off * a).norm_squared() + (c * up).powi(2)).sqrt();
+                let point = off * (a * (a / reach)) + axis * (c * (c * up / reach));
+                (frame.origin() + point, None)
+            }
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
-            | Surface::Spheroid { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_)
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
         };
@@ -1010,15 +1061,16 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         })
     };
     let conical = match surface {
-        Surface::Cone { .. } | Surface::Spindle { .. } => {
+        Surface::Cone(_) | Surface::Spindle { .. } => {
             geom_brep::chart_singularity::singular_points(surface)
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. } => Vec::new(),
-        // A spheroid's crests are not built.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
     };
     let apexes = conical.into_iter().map(|(which, point)| Crest {
         point,
@@ -1325,24 +1377,14 @@ pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     Ok(face_cover(body, face, band)?.range_along(at, axis))
 }
 
-/// **How far `face` reaches from `at` either way along `axis`**:
-/// `(below, above)`, the farthest `−(x − at)·axis` and `(x − at)·axis`
-/// over the face ([`face_range_along`]), each at least zero, `at` being a
-/// point the reading is consumed from. They lever a tilt of `axis` read
-/// at `at`'s foot on it.
-///
-/// # Errors
-///
-/// [`FaceUncovered`], as [`face_cover`].
-pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    at: Point3<T>,
-    axis: Vec3<T>,
-    band: Band,
-) -> Result<(T, T), FaceUncovered> {
-    let (lo, hi) = face_range_along(body, face, at, axis, band)?;
-    Ok(((T::zero() - lo).max(T::zero()), hi.max(T::zero())))
+/// **How far the region `cover` holds reaches from `at` either way along
+/// `axis`**: `(below, above)`, the farthest `−(x − at)·axis` and
+/// `(x − at)·axis` over it ([`Cover::range_along`]), each at least zero, `at`
+/// being a point the reading is consumed from. They lever a tilt of `axis`
+/// read at `at`'s foot on it.
+pub(crate) fn axial_range<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T>) -> (T, T) {
+    let (lo, hi) = cover.range_along(at, axis);
+    ((T::zero() - lo).max(T::zero()), hi.max(T::zero()))
 }
 
 /// **A face as the plane×cone arm's reach** ([`geom_brep::Reach::Face`]),
@@ -1361,23 +1403,27 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     (cone, within): (&Surface<T>, Option<&Cover<T>>),
     band: Band,
 ) -> Result<geom_brep::Reach<T>, FaceUncovered> {
-    let &Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = cone
-    else {
+    let cover = face_cover(body, face, band)?;
+    let ball = geom_brep::ExtentBall::of_cover_from(Some(&cover), at);
+    Ok(cone_region_reach(&cover, at, (cone, within), ball.lever()))
+}
+
+/// [`cone_face_reach`] of the region `cover` holds, at the caller's `lever`:
+/// a read of the region from `at`, or of several faces' hull.
+pub(crate) fn cone_region_reach<T: Real>(
+    cover: &Cover<T>,
+    at: Point3<T>,
+    (cone, within): (&Surface<T>, Option<&Cover<T>>),
+    lever: geom_core::Lever<T>,
+) -> geom_brep::Reach<T> {
+    let &Surface::Cone(cone) = cone else {
         unreachable!("the plane×cone arm's reach is asked of a cone")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    let cover = face_cover(body, face, band)?;
+    let (apex, axis) = (cone.apex(), cone.axis());
     let region = within.map_or_else(|| cover.clone(), |w| cover.clone().meet(w.clone()));
     let (lo, hi) = region.range_along(apex, axis);
     let at_axis = (at - apex).dot(axis);
-    Ok(geom_brep::Reach::of_face(
-        at,
-        (carrier_frame.axis_unit(), (at_axis - lo, hi - at_axis)),
-        geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever(),
-    ))
+    geom_brep::Reach::of_face(at, (cone.axis_unit(), (at_axis - lo, hi - at_axis)), lever)
 }
 
 /// **Whether `face`'s apex may lie outside its boundary's hull**, on
@@ -1413,10 +1459,10 @@ pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
     cone: &Surface<T>,
     band: Band,
 ) -> bool {
-    let Surface::Cone { frame, .. } = cone else {
+    let Surface::Cone(held_cone) = cone else {
         return true;
     };
-    let apex = frame.origin();
+    let apex = held_cone.apex();
     let Some(view) = body.face(face) else {
         return true;
     };
@@ -1721,7 +1767,7 @@ impl<T: Real> WindowLoop<T> {
 ///
 /// A channel whose widened span reaches a whole turn holds the face on
 /// any one turn, since every angle has a value in each: it gets no
-/// slack, and is the turn starting in the middle of the widest gap
+/// slack, and is the turn starting inside the widest gap
 /// between the face's stored lines on that channel ([`turn_window`]),
 /// so that no line sits at the window's end, where a walk's grid would
 /// leave it a rounding inside the cells along that end at every depth.
@@ -1936,7 +1982,25 @@ impl<T: Real> ChartChannels<T> {
                 v: Some(radius.get()),
                 ends: Some(quarter()),
             }),
-            _ => None,
+            // Read on the sphere of its lesser radius `m`, which the spheroid
+            // is a stretch of by at least one either way: two points `d` apart
+            // on it are at most `d` apart there, so an allowance is no larger,
+            // and the chart is the same. A cap's radius is the sphere's too.
+            Surface::Spheroid { radii, .. } => Some(Self {
+                u: Some(radii.least()),
+                v: Some(radii.least()),
+                ends: Some(quarter()),
+            }),
+            // A miss of `d` turns `u` by no more than the round wall's
+            // `2·asin(d·(a/b)/2a)`, which is the circle's of radius `b`.
+            Surface::EllipticCylinder { section, .. } => Some(Self {
+                u: Some(section.least()),
+                v: None,
+                ends: None,
+            }),
+            Surface::Plane { .. } | Surface::Cone(_) | Surface::Nurbs(_) | Surface::Approx(_) => {
+                None
+            }
         }
     }
 }
@@ -2053,8 +2117,8 @@ fn on_sheet<T: SpanLocate>((lo, hi): (T, T), end: T, slack: T) -> Option<(T, T)>
     Some((lo.max(T::zero() - end), hi.min(end)))
 }
 
-/// **A periodic channel's whole-turn window**: one turn from the middle
-/// of the widest gap, round the turn, between the stored `lines` on it,
+/// **A periodic channel's whole-turn window**: one turn from inside
+/// ([`crate::injective::start_in_gap`]) the widest gap, round the turn, between the stored `lines` on it,
 /// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
 /// "a whole turn"), a turn's enclosure wide
 /// ([`crate::injective::turn_from`]). Where the hull falls a rounding
@@ -2062,18 +2126,18 @@ fn on_sheet<T: SpanLocate>((lo, hi): (T, T), end: T, slack: T) -> Option<(T, T)>
 /// which may be no gap between lines; a line can then sit near the
 /// window's end, which costs cells, not points.
 fn turn_window(lines: &[f64]) -> (f64, f64) {
-    use crate::injective::{TURN, turn_from};
+    use crate::injective::{TURN, start_in_gap, turn_from};
     let mut at: Vec<f64> = lines.iter().map(|x| x.rem_euclid(TURN)).collect();
     at.sort_by(f64::total_cmp);
     let from = match (at.first(), at.last()) {
         (Some(&first), Some(&last)) => {
-            let mut widest = (first + TURN - last, (last + first + TURN) / 2.0);
+            let mut widest = (first + TURN - last, first + TURN);
             for pair in at.windows(2) {
                 if pair[1] - pair[0] > widest.0 {
-                    widest = (pair[1] - pair[0], geom::mid_param(pair[0], pair[1]));
+                    widest = (pair[1] - pair[0], pair[1]);
                 }
             }
-            widest.1.rem_euclid(TURN)
+            start_in_gap(widest.0, widest.1).rem_euclid(TURN)
         }
         _ => 0.0,
     };
@@ -2435,6 +2499,13 @@ pub(crate) fn torus_face_normals<T: Decide>(
     Cover::patch(frame, (T::zero(), T::one()), u, v)
 }
 
+/// **The span of the tube that a face of a torus is on**, the window that
+/// [`torus_face_normals`] reads. `None` where it has none.
+pub(crate) fn torus_face_span<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<ParamWindow<T>> {
+    let window = bounded_chart_window(body, face, RowAllowance::as_stored())?;
+    Some(window.v?.window())
+}
+
 /// **A face's latitude window**, on a carrier whose latitudes end at two
 /// poles or apexes ([`ChartChannels::ends`]), for a face its outer loop
 /// does not bound in the chart: a cap or a zone whose loops wind, on one
@@ -2528,7 +2599,8 @@ fn poles_held<T: Decide>(
 /// true rim, the face runs on past it by as much, and all of that is within
 /// ε of the edge, which the edge's own reading answers for (S′ in
 /// `boolean::section_cert`). `None` where the face has no cover, on a
-/// surface with no implicit form, and on a spheroid and a spindle sheet,
+/// surface with no implicit form, and on an elliptic cylinder, a spheroid
+/// and a spindle sheet,
 /// whose ends nothing asks for.
 pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -2548,9 +2620,11 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
             along(frame, frame.u_ref())?,
             along(frame, frame.v_ref())?,
         ])),
-        Surface::Cylinder { frame, .. }
-        | Surface::Cone { frame, .. }
-        | Surface::Sphere { frame, .. } => Some(FaceEnds::Axial(along(frame, frame.axis())?)),
+        Surface::Cylinder { frame, .. } | Surface::Sphere { frame, .. } => {
+            Some(FaceEnds::Axial(along(frame, frame.axis())?))
+        }
+        // The heights are read from the apex.
+        Surface::Cone(cone) => Some(FaceEnds::Axial(along(&cone.apex_frame(), cone.axis())?)),
         Surface::Torus { .. } => {
             let angles = |allowance| {
                 let whole = (T::zero(), T::tau());
@@ -2570,7 +2644,8 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
                 holds: angles(band_allowance(band)),
             })
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
@@ -2684,8 +2759,8 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
 
 /// **A cover of a face a door mints, off what the door holds**: its
 /// surface, its boundary's arcs, and `points`, the points of the face
-/// the door reads its reach off. A face on a plane, a cylinder or a cone
-/// lies on segments between its boundary's points (its rulings), or
+/// the door reads its reach off. A face on a plane, a cylinder, round or
+/// elliptic, or a cone lies on segments between its boundary's points (its rulings), or
 /// that end at a cone's apex, so it lies in the convex hull of its
 /// boundary and the apex ([`Cover::convex`]); `points` are hulled in, so
 /// the cover holds them by its construction. A face on a sphere or a
@@ -2713,8 +2788,10 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Some(arcs.hull(held).convex())
     };
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
-        Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+            ruled(None)
+        }
+        Surface::Cone(cone) => ruled(Some(cone.apex())),
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
             .ok()
@@ -3265,6 +3342,50 @@ mod chart_window_slack_rows {
     use geom_brep::{Channel, Pcurve};
     use geom_core::{Band, CertifiedEnclosure, Dual64, Real, Tol};
 
+    /// **A spheroid's window is read on no longer a radius than its chart
+    /// moves a point by**: over any two of its points, the chord is no
+    /// shorter than the same chart points' on the sphere of the channels'
+    /// radius, so an allowance in metres moves an image no farther than that
+    /// sphere's; and the zone that holds a cap holds each point as near the
+    /// axis as the cap.
+    ///
+    /// Mutants: the channels, or the caps, on the sphere of the greater
+    /// radius.
+    #[test]
+    fn a_spheroids_window_is_read_on_the_sphere_inside_it() {
+        use geom_core::{Point3, Vec3};
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            let radii = geom::SpheroidRadii::fixture(a, c, Tol::witness());
+            let surface = geom::Surface::Spheroid { frame, radii };
+            let read = ChartChannels::of(&surface).unwrap();
+            let (r, minor) = (read.u.unwrap(), super::cap_sphere(&surface).unwrap());
+            assert_eq!(read.v, Some(r));
+            let on = geom::Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(r, Tol::witness()),
+            };
+            let chart = |i: i32, j: i32| (f64::from(i) * 0.7, f64::from(j) * 0.19);
+            for (i, j) in (0..5).flat_map(|i| (-8..=8).map(move |j| (i, j))) {
+                let (u, v) = chart(i, j);
+                for (k, l) in [(1, 0), (0, 1), (2, -3)] {
+                    let (s, t) = chart(i + k, j + l);
+                    let apart = |on: &geom::Surface<f64>| on.eval(u, v).distance(on.eval(s, t));
+                    let (own, inner) = (apart(&surface), apart(&on));
+                    assert!(
+                        inner <= own * (1.0 + 1e-12),
+                        "({a}, {c}): {inner} past {own}"
+                    );
+                }
+                // A point `cap` off the axis is past the rim the cap is
+                // given on the caps' sphere.
+                let cap = a * v.cos().abs();
+                let rim = (cap / minor).min(1.0).acos();
+                assert!(v.abs() >= rim - 1e-7, "({a}, {c}) at {v}: rim {rim}");
+            }
+        }
+    }
+
     /// **The cover's code reads no certificate.** What a row's
     /// certificate measured is read only by code that certifies, and the
     /// cover builds at every scalar: its allowance comes in through
@@ -3440,12 +3561,12 @@ mod chart_window_slack_rows {
     /// **A whole-turn window holds every angle, and no stored line sits
     /// at its end.** For lines anywhere round the turn, at its ends
     /// among them, the window is at least a true turn wide (`TAU` is
-    /// short of `2π` by a rounding), and it starts in the middle of the
-    /// widest gap. Red if the window loses its ulp past the rounded sum
+    /// short of `2π` by a rounding), and it starts in the widest gap, `1/√2`
+    /// of it below the line that ends it. Red if the window loses its ulp past the rounded sum
     /// (a line at `0` then gives a window short of `2π`), or is anchored
     /// on a line.
     #[test]
-    fn a_whole_turn_window_is_a_turn_from_the_widest_gaps_middle() {
+    fn a_whole_turn_window_is_a_turn_from_inside_the_widest_gap() {
         use super::turn_window;
         use core::f64::consts::{PI, TAU};
         // `2π − TAU`, to well under an ulp of it.
@@ -3467,21 +3588,20 @@ mod chart_window_slack_rows {
                 "a line at {line}: the window [{lo}, {hi}] is less than a turn"
             );
         }
+        // The start in the gap from `a` to `b`.
+        let inside = |a: f64, b: f64| b - (b - a) * core::f64::consts::FRAC_1_SQRT_2;
         for (lines, from) in [
             (&[][..], 0.0),
-            (&[0.0, PI][..], 1.5 * PI),
-            (&[0.0, TAU, PI][..], 1.5 * PI),
-            (&[0.7, 0.9][..], 0.9 + (TAU - 0.2) / 2.0),
-            (&[-0.1, 6.0][..], 3.0 - 0.05),
-            (
-                &[TAU.next_down()][..],
-                (TAU.next_down() + 0.5 * TAU).rem_euclid(TAU),
-            ),
+            (&[0.0, PI][..], inside(PI, TAU)),
+            (&[0.0, TAU, PI][..], inside(PI, TAU)),
+            (&[0.7, 0.9][..], inside(0.9, TAU + 0.7)),
+            (&[-0.1, 6.0][..], inside(-0.1, 6.0)),
+            (&[TAU.next_down()][..], inside(0.0, TAU)),
         ] {
             let (lo, hi) = turn_window(lines);
             assert!(
                 (lo - from).abs() < 1e-12,
-                "lines {lines:?}: the turn starts at {lo}, not the widest gap's middle {from}"
+                "lines {lines:?}: the turn starts at {lo}, not inside the widest gap, {from}"
             );
             assert!(
                 holds_a_turn(lo, hi),
@@ -3669,6 +3789,35 @@ pub(crate) mod face_support_rows {
                 got.is_none(),
                 "the lone-vertex {what} reads support {got:?}"
             );
+        }
+    }
+
+    /// **A spheroid's crest along a direction is its farthest point that
+    /// way**, long and flat, at every slant.
+    ///
+    /// Mutant: the crest of the sphere of its greater radius.
+    #[test]
+    fn a_spheroids_crest_is_its_farthest_point() {
+        let frame = geom::Frame::new(Point3::new(0.2, 0.1, -0.3), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            let radii = geom::SpheroidRadii::fixture(a, c, Tol::witness());
+            let surface = Surface::Spheroid { frame, radii };
+            for tilt in [-1.5, -0.7, 0.0, 0.2, 1.1, core::f64::consts::FRAC_PI_2] {
+                let (sin, cos) = f64::sin_cos(tilt);
+                let e = Vec3::new(0.6 * cos, 0.8 * cos, sin);
+                let crests = super::carrier_crests(&surface, &[e]).unwrap();
+                assert_eq!(crests.len(), 1);
+                let crest = &crests[0];
+                let at = |p: Point3<f64>| (p - frame.origin()).dot(e);
+                let what = format!("({a}, {c}) along {tilt}");
+                let miss = geom_brep::implicit_residual(&surface, crest.point);
+                assert!(miss.abs() < 1e-12 * a.max(c), "{what}: {miss} off");
+                for i in 0..=400 {
+                    let v = (f64::from(i) / 200.0 - 1.0) * core::f64::consts::FRAC_PI_2;
+                    let p = surface.eval(f64::atan2(0.8, 0.6), v);
+                    assert!(at(p) <= at(crest.point) + 1e-12 * a.max(c), "{what} at {v}");
+                }
+            }
         }
     }
 

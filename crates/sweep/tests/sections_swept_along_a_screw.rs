@@ -19,27 +19,27 @@ use profile::{
 use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 
 /// M6 x 1: the major radius, the climb and the depth of the thread.
-const R: f64 = 3.0e-3;
-const P: f64 = 1.0e-3;
-const DEPTH: f64 = 0.541_265_877e-3;
+pub(super) const R: f64 = 3.0e-3;
+pub(super) const P: f64 = 1.0e-3;
+pub(super) const DEPTH: f64 = 0.541_265_877e-3;
 
-fn tol() -> Tol {
+pub(super) fn tol() -> Tol {
     Tol::witness()
 }
 
-fn p2<T: Decide>(x: f64, y: f64) -> Point2<T> {
+pub(super) fn p2<T: Decide>(x: f64, y: f64) -> Point2<T> {
     Point2::new(T::from_f64(x), T::from_f64(y))
 }
 
 /// The sketch's own `y` axis through `(x, 0)`.
-fn axis<T: Decide>(x: f64) -> RevolveAxis<T> {
+pub(super) fn axis<T: Decide>(x: f64) -> RevolveAxis<T> {
     RevolveAxis {
         origin: p2(x, 0.0),
         dir: Vec2::new(T::zero(), T::one()),
     }
 }
 
-fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
+pub(super) fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
     let mut path = start(p2(at[0].0, at[0].1))
         .line_to(p2(at[1].0, at[1].1), tol())
         .unwrap();
@@ -50,7 +50,7 @@ fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
 }
 
 /// One climb of an M6 x 1 thread, its crest starting `slide` up the axis.
-fn m6<T: Decide>(slide: f64) -> PlanarChain<T> {
+pub(super) fn m6<T: Decide>(slide: f64) -> PlanarChain<T> {
     let at = |r: f64, h: f64| (r, slide + h * P);
     outline(&[
         at(R, 0.0),
@@ -62,7 +62,7 @@ fn m6<T: Decide>(slide: f64) -> PlanarChain<T> {
 }
 
 /// The volume of one climb of it, by Pappus.
-fn m6_climb() -> f64 {
+pub(super) fn m6_climb() -> f64 {
     let low = R - DEPTH;
     let flank = PI * 0.3125 * (R * R + R * low + low * low) / 3.0;
     P * (PI * (0.125 * R * R + 0.25 * low * low) + 2.0 * flank)
@@ -122,7 +122,7 @@ const SPRING_TURN: f64 = P * P * TAU * 5.0e-3;
 /// has no other: a point against a solid holds each spline face's cells, to
 /// place a ray's crossings against its trim, and they are listed for the
 /// whole wall. The ray itself is read against the wall's section.
-fn none_but_a_ray(general: &[&str]) -> bool {
+pub(super) fn none_but_a_ray(general: &[&str]) -> bool {
     general
         .iter()
         .all(|stage| *stage == "a point against a solid")
@@ -184,7 +184,13 @@ fn strays(swept: &ScrewSwept<f64>) -> f64 {
 }
 
 /// Every mesh edge is walked once each way, and the mesh holds the volume.
-fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
+pub(super) fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
+    meshed_within(what, body, want, 0.05 * want);
+}
+
+/// [`meshed`], for a thin body, whose mesh strays from it by more of what it
+/// holds: `by` at the most.
+pub(super) fn meshed_within(what: &str, body: &topo::AtRestBody<f64>, want: f64, by: f64) {
     let mesh = mesh::tessellate(body, 1.0e-4, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
     let mut open: HashMap<(u32, u32), i64> = HashMap::new();
     let mut volume = 0.0;
@@ -200,10 +206,7 @@ fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
         !open.is_empty() && open.values().all(|n| *n == 0),
         "{what}: open"
     );
-    assert!(
-        (volume - want).abs() <= 0.05 * want,
-        "{what}: {volume:e} meshed"
-    );
+    assert!((volume - want).abs() <= by, "{what}: {volume:e} meshed");
 }
 
 /// *Red where* a wall's stage reads its turns and not its section, a wall

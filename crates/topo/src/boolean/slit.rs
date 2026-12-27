@@ -208,8 +208,8 @@ use super::refusal_routes::AskedReading;
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
-use crate::boolean::records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::coincidence::{Cited, Cites};
+use crate::contact_records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::contain::ContainError;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -779,7 +779,8 @@ where
         return Ok((parted, records));
     }
     let worklist: Vec<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
-    super::ops::describe_edges(body, worklist, &[], band, tol).map_err(super::ops::of_describe)?;
+    crate::describe::describe_edges(body, worklist, &[], band, tol)
+        .map_err(super::ops::of_describe)?;
     let shells: Vec<crate::entity::ShellKey> = body
         .solids()
         .flat_map(|(_, solid)| solid.shells.clone())
@@ -1011,7 +1012,7 @@ fn line_backing(
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
 /// record the carry refuses, a stale one among them, and, as
-/// [`super::CarryRefusal::MintedMeeting`], for a landing on two cells
+/// [`crate::CarryRefusal::MintedMeeting`], for a landing on two cells
 /// partings minted that meet at a point (each rode face's kept edge and
 /// its twin, or an end): the re-read decides no meeting, and no one cut
 /// made both.
@@ -1063,11 +1064,11 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
             .unwrap_or_else(|e| unreachable!("each face is stated once: {e:?}"));
     }
     let cells: Vec<[Cell; 2]> = rows.iter().map(|(record, _)| record.cells()).collect();
-    let landed = super::records::landings(
+    let landed = crate::contact_records::landings(
         &cells,
         &lineage,
         (&[body], None),
-        &mut super::records::Confirms::new(1),
+        &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),
     )
@@ -1075,7 +1076,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
         let index = rows[refusal.record() as usize].1;
         BooleanError::CarryRefused {
             row: super::RefusedRow::PartingReread,
-            refusal: refusal.renumbered(super::reduce::index(index)),
+            refusal: refusal.renumbered(crate::coincidence::index(index)),
         }
     })?;
     landed
@@ -1085,8 +1086,8 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
             if l.minted {
                 return Err(BooleanError::CarryRefused {
                     row: super::RefusedRow::PartingReread,
-                    refusal: super::CarryRefusal::MintedMeeting {
-                        record: super::reduce::index(index),
+                    refusal: crate::CarryRefusal::MintedMeeting {
+                        record: crate::coincidence::index(index),
                         cells: l.pair.cells(),
                     },
                 });
@@ -1192,7 +1193,7 @@ pub(super) fn merge_slivers<T: Decide + crate::props::AtRestPolicy>(
             });
         }
         // question-mark: not-a-search — every kept edge is described.
-        super::ops::describe_edges(body, [kept], &[], band, tol)
+        crate::describe::describe_edges(body, [kept], &[], band, tol)
             .map_err(super::ops::of_describe)?;
         slivers.push(Sliver { face, killed, kept });
     }
@@ -2024,6 +2025,11 @@ fn holding<T: crate::props::AtRestPolicy>(
         face: f,
         gap: EdgeInFaceGap::Unread(why),
     };
+    // A screw's section says that the two cross, where a search of a wall
+    // that they come to at a slant may not tell it.
+    if super::reduce::crosses_by_the_section((body, e), f, band) {
+        return Ok(None);
+    }
     let on = match carrier_on_surface(body, &carrier, (t0, t1), f, band) {
         Ok(Placed::On(lies)) => Ok(Some(lies)),
         Ok(Placed::Off) => Ok(None),
@@ -2361,9 +2367,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         // circle on its torus, so no second reading of `Lies` stands here.
         (
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
-            geom::Surface::Sphere { .. }
-            | geom::Surface::Cylinder { .. }
-            | geom::Surface::Cone { .. },
+            geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_),
         )
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
             carrier_pose(carrier, (t0, t1), surface, band)
@@ -2372,7 +2376,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             &geom::Curve3::Spiric { offset, .. },
             geom::Surface::Sphere { .. }
             | geom::Surface::Cylinder { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Torus { .. },
         ) => spiric_on_curved(carrier, (t0, t1), offset, surface, band),
         // A carrier the table reads by the spiric × plane door: its pose,
@@ -2393,7 +2397,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             })
         }
         _ => Ok(match surface.spline_chart() {
-            Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
+            Some(chart) if chart_crosses(carrier, (t0, t1), (surface, chart), band) => Placed::Off,
             Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
             // A spindle sheet or a spheroid, which no arm above reads.
             None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
@@ -2401,8 +2405,10 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **Whether `carrier` meets spline `chart` at isolated points only over
-/// `(t0, t1)`**: the curve × face table's spline-face arm
+/// **Whether `carrier` meets spline `chart`, `surface`'s, at isolated points
+/// only over `(t0, t1)`**: a flat curve against a screw's wall by the wall's
+/// row at its height ([`geom_brep::screw_stand::crosses_a_row`]), and
+/// otherwise the curve × face table's spline-face arm
 /// ([`geom_brep::NurbsLane::chart_meetings`]) read every box of the span
 /// and the chart clear of the band or holding one transverse meeting, so
 /// no piece of the span lies on the chart. A refusal, or a scalar with
@@ -2413,9 +2419,13 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
 fn chart_crosses<T: crate::props::AtRestPolicy>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
-    chart: &geom::NurbsSurface<T>,
+    (surface, chart): (&geom::Surface<T>, &geom::NurbsSurface<T>),
     band: Band,
 ) -> bool {
+    if geom_brep::screw_stand::crosses_a_row(surface, (carrier, (t0, t1)), band).is_some() {
+        return true;
+    }
+    geom::surfaces::screw::screw_took_general_route(surface, "a curve against a face");
     let route = geom_brep::curve_face::route(carrier.kind(), geom::SurfaceKind::Nurbs);
     route.implemented
         && route.door == geom_brep::curve_face::Door::SplineFace
@@ -3230,9 +3240,7 @@ fn bend_across<T: Decide>(
 ) -> Option<geom_core::Vec3<T>> {
     let toward = match *surface {
         geom::Surface::Plane { .. } => return Some(geom_core::Vec3::zero()),
-        geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
-            surface.axis_line()?.foot(p) - p
-        }
+        geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => surface.axis_line()?.foot(p) - p,
         _ => return None,
     };
     let off = toward - t * toward.dot(t);
@@ -3270,7 +3278,7 @@ fn edge_on_face(
         margin: lies,
         discharge: crate::Discharge::of(lies),
     });
-    super::reduce::index(rows.len() - 1)
+    crate::coincidence::index(rows.len() - 1)
 }
 
 /// **What backs a parting's two coincident edges** ([`part_riders`]): a
@@ -3651,9 +3659,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         geom::Surface::Plane { .. } => {
             Ok(side(Margin::of(left.dot(centre - p)))? == Sign::Positive)
         }
-        geom::Surface::Sphere { .. }
-        | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
+        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
             let disc_side = side(tilt(left.dot(axis))?)?;
             let outer = body
                 .get_face(face)
@@ -4366,8 +4372,8 @@ fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<H
 ///
 /// `refused` of [`EdgeInFaceGap::Shared`] where the edge's aim is not in
 /// hand, a corner's bound is null scaffolding, the heading lies along a
-/// bound or a corner's two bounds are one ray, or no corner or more than
-/// one holds it; of [`EdgeInFaceGap::NoNormal`] where the face has no
+/// bound, a corner's two bounds are one ray and the heading is not decided
+/// inside both, or no corner or more than one holds it; of [`EdgeInFaceGap::NoNormal`] where the face has no
 /// normal at `x` to read by; [`BooleanError::Escalated`]
 /// ([`BooleanDecision::RiderPass`]) where a sign is in band;
 /// [`BooleanError::JoinDesync`] where a half-edge does not resolve; the
@@ -4821,9 +4827,10 @@ mod spline_rider {
         rest_on_boundary, riders,
     };
     use crate::Body;
-    use crate::boolean::{BooleanError, Cell, Contact, ContactRecords};
+    use crate::boolean::{BooleanError, Cell};
     use crate::coincidence::{Cited, Cites};
     use crate::entity::{EdgeKey, FaceKey};
+    use crate::{Contact, ContactRecords};
     use geom_core::{Band, Point3, Tol, Vec3};
     use std::collections::BTreeSet;
 
@@ -6015,10 +6022,10 @@ mod curved_carrier_rows {
             ),
             (
                 "a cone",
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(hub - Vec3::unit_x(), Vec3::unit_x(), Vec3::unit_y()),
-                    slope: geom::ConeSlope::fixture(0.3_f64),
-                },
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(hub - Vec3::unit_x(), Vec3::unit_x(), Vec3::unit_y()),
+                    geom::ConeSlope::fixture(0.3_f64),
+                )),
             ),
             (
                 "a sphere",
@@ -6390,6 +6397,34 @@ mod curved_carrier_rows {
         );
     }
 
+    /// **A carrier against an elliptic cylinder is unread**, a circle clear
+    /// of it and a line through it both. Red where a kind outside the pose's
+    /// table reads off.
+    #[test]
+    fn a_carrier_against_an_elliptic_cylinder_is_unread() {
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
+        };
+        let circle = geom::Curve3::circle(
+            Point3::new(5.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(-2.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_x(),
+        });
+        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
+            let read = conic_or_line_on(&carrier, (0.0, span), &wall, band());
+            assert!(
+                matches!(read, Ok(Placed::Unread(_))),
+                "{carrier:?} against an elliptic cylinder: {read:?}"
+            );
+        }
+    }
+
     /// **A carrier against a spheroid is unread**, a circle clear of it
     /// and a line through it both. Red where a kind outside the pose's
     /// table reads off.
@@ -6744,8 +6779,8 @@ mod parting_order_rows {
 mod line_backing_rows {
     use super::{LineBacking, line_backing};
     use crate::Cell;
-    use crate::boolean::records::{Contact, ContactRecords};
     use crate::coincidence::{Cited, Cites};
+    use crate::contact_records::{Contact, ContactRecords};
     use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
     fn key(n: u64) -> slotmap::KeyData {

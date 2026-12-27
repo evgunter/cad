@@ -158,6 +158,8 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// Which way a ring's run and its chord wind about the face.
+        Winds,
         /// Two edges of a loop run along one curve.
         OneCurve,
         /// A loop runs back along itself, within the band.
@@ -212,9 +214,9 @@ impl<T: Decide> Quadric<T> {
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
-            geom::Surface::Cone { slope, .. } => Some(Self::Cone {
-                axis: surface.axis_line()?,
-                slope,
+            geom::Surface::Cone(cone) => Some(Self::Cone {
+                axis: cone.apex_frame().axis_line(),
+                slope: cone.slope(),
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -1185,8 +1187,8 @@ impl<T: Decide> SplineArc<T> {
     }
 
     /// The arc of `curve`, a certified spline edge described as the
-    /// intersection of `surface` (the face's) and another; `None` for
-    /// any other edge.
+    /// intersection of `surface` (the face's) and another, or as an image
+    /// in its chart; `None` for any other edge.
     pub(crate) fn of_edge(
         curve: &geom_brep::EdgeCurve<T>,
         surface: crate::geometry::SurfaceKey,
@@ -1195,8 +1197,31 @@ impl<T: Decide> SplineArc<T> {
             geom_brep::EdgeDescription::Intersection { pair, .. } if pair.contains(surface) => {
                 Self::spline(curve.carrier(), curve.params())
             }
+            geom_brep::EdgeDescription::Chart(row) if row.surface == surface => {
+                Self::spline(curve.carrier(), curve.params())
+            }
             _ => None,
         }
+    }
+
+    /// The arc of `curve`, a certified edge stated as a column of `wall`'s
+    /// chart, a screw's, where that column lies on `surface`, the face's
+    /// ([`geom_brep::screw_stand::column_on`]); `None` for any other.
+    pub(crate) fn of_column(
+        curve: &geom_brep::EdgeCurve<T>,
+        wall: &geom::Surface<T>,
+        surface: &geom::Surface<T>,
+        band: Band,
+    ) -> Option<Self> {
+        let geom_brep::EdgeDescription::Chart(row) = curve.description() else {
+            return None;
+        };
+        let geom_brep::Pcurve::IsoLine { line, .. } = &*row.pcurve else {
+            return None;
+        };
+        (line.axis == geom_brep::ssi::ChartAxis::U
+            && geom_brep::screw_stand::column_on(wall, line.value, surface, band) == Some(true))
+        .then(|| Self::spline(curve.carrier(), curve.params()))?
     }
 
     /// The arc of `component`, a component of a section of the face's

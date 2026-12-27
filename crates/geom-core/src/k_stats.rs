@@ -1584,15 +1584,7 @@ pub fn screen_candidate<R>(
     work: impl FnOnce() -> (Option<bool>, R),
 ) -> R {
     read_candidate(site, pair, || {
-        let before = FRAMES.with(|f| f.borrow().last().map(Frame::here));
-        let (clear, out) = work();
-        let undecided = FRAMES.with(|f| {
-            let frames = f.borrow();
-            (frames.last().zip(before.as_ref())).is_some_and(|(top, since)| {
-                let Rests { escalated, unread } = top.rests_since(since);
-                escalated || unread
-            })
-        });
+        let ((clear, out), undecided) = rests_undecided(work);
         let read = match clear {
             Some(true) => CandidateRead::Clear,
             Some(false) if !undecided => CandidateRead::Stands,
@@ -1749,6 +1741,69 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     relog(&recorded);
     let left = recorded.escalations;
     (out, (!left.is_empty()).then_some(Undecided(left)))
+}
+
+/// **Whether a run rests on anything undecided**, beside its value: an
+/// escalation, or a candidate left unread. The run records in the frame open
+/// now as it would by itself, so a reading that several runs share is left
+/// once ([`leave_once`]), and each run that asks for it rests on what it left
+/// undecided, whichever asked first.
+///
+/// `false` with no frame open: nothing is recorded there, so nothing says what
+/// was left.
+pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let since = FRAMES.with(|f| f.borrow().last().map(Frame::here));
+    let out = work();
+    let undecided = FRAMES.with(|f| {
+        let frames = f.borrow();
+        (frames.last().zip(since.as_ref())).is_some_and(|(top, since)| {
+            let Rests { escalated, unread } = top.rests_since(since);
+            escalated || unread
+        })
+    });
+    (out, undecided)
+}
+
+/// **A run behind a test that was asked before it**, `test` held off the record
+/// ([`Wanting::reading`]). `keeps`, handed the run's value and whether it rests
+/// on anything undecided ([`rests_undecided`]), says whether the answer rests on
+/// the test as well. Where it does, the test's reading stands ahead of all that
+/// the run left undecided, as it was asked. So it does where the run
+/// rests on a shared reading that an earlier run left already and adds nothing
+/// of its own: the test stands after that reading and where it was asked. A run
+/// behind a test inside another keeps the outer order, each test ahead of its
+/// own run.
+///
+/// **What the order gives.** The subdivision driver goes by the first opening
+/// alone, which says whether a smaller box may decide. So a test that a split may
+/// settle is not hidden behind a sliver of the run's own.
+///
+/// *Not yet*: the test and the run are two ways to one answer, so what they leave
+/// open is final only where both are, as [`read_in_turn`] has it of several
+/// attempts. A test that is a sliver stands ahead of a run that a smaller box may
+/// settle, and the leaf is refused whole
+/// (`work/boxfinish/a-sliver-asked-first-refuses-a-leaf-that-the-reading-behind-it-would-settle.md`).
+///
+/// The run is read in the frame open now and not in one of its own, which would
+/// leave a reading that two such runs share once for each ([`leave_once`]). With
+/// no frame open nothing is recorded, as by plain asking.
+pub fn read_behind<R>(
+    test: Wanting,
+    run: impl FnOnce() -> R,
+    keeps: impl FnOnce(&R, bool) -> bool,
+) -> R {
+    let ahead = FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
+    let (out, undecided) = rests_undecided(run);
+    if keeps(&out, undecided)
+        && let Some((ahead, source)) = ahead.zip(test.speaks())
+    {
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut() {
+                (top.recorded.escalations).insert(ahead, Escalation { source });
+            }
+        });
+    }
+    out
 }
 
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
@@ -2079,15 +2134,18 @@ impl Answer for bool {
 /// takes on it is classified and recorded where it is taken.
 ///
 /// It is implemented for the scalars, a margin's diagnostic and tuples of
-/// them, and for no `bool`, enum or bare `Option`, so an unrecorded choice
-/// does not fit it by accident: a value that may be absent is a type of its
-/// own, whose doc says that no choice is taken on its absence unrecorded.
+/// them, and for no `bool` or bare `Option`, so an unrecorded choice does not
+/// fit it by accident: a value that may be absent is a type of its own, whose
+/// doc says that no choice is taken on its absence unrecorded. An enum is one
+/// only where the [`Answer`] it stands beside says which variant it is, and
+/// its `impl` says that.
 /// What it cannot see is a choice spelled as a number, or
 /// which of several values was handed on: a reader whose attempts can
 /// hand on different values says which in its [`Answer`].
 pub trait Value {}
 impl<T: Real> Value for T {}
 impl Value for MarginDiag {}
+impl Value for ProofSought {}
 impl Value for () {}
 impl<A: Value, B: Value> Value for (A, B) {}
 impl<A: Value, B: Value, C: Value> Value for (A, B, C) {}
@@ -2853,9 +2911,19 @@ pub fn decide_measured<T: Decide, N: Names>(
     measured: impl FnOnce() -> T,
     band: Band,
 ) -> Result<Decided, N::Escalation> {
+    decide_measured_against(name, within, measured, band.into())
+}
+
+/// [`decide_measured`]'s body, against what its caller asks.
+fn decide_measured_against<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    against: Against,
+) -> Result<Decided, N::Escalation> {
     classify_as(
         name.predicate(),
-        || within.measured_within(measured, band.into()),
+        || within.measured_within(measured, against),
         |source| source,
     )
     .map_err(|e| name.escalation(e, Mint(())))
@@ -3066,7 +3134,7 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
 /// it picks nothing. The reading's sign, or that it did not decide, is not
 /// handed out, so nothing can turn on it; an undecided one is quoted like
 /// any other. What the margin does carry is whether the symbolic tier
-/// proved it zero ([`MarginDiag::proven`]), which only a classification
+/// proved it zero ([`MarginDiag::marked_proven`]), which only a classification
 /// says. Its K samples still reach the sink under `name`.
 #[expect(
     clippy::disallowed_methods,
@@ -3102,6 +3170,68 @@ pub fn decide_reported<T: Decide, A: MarginTerms, N: Names>(
     band: Band,
 ) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band).map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **A decision whose caller keeps the proof of its zero**: every attempt
+/// that might prove it was made, the symbolic tier's at a wider ring among
+/// them ([`Asks::KeptProof`](crate::sym::Asks::KeptProof)). Made by the two
+/// doors that ask so ([`decide_keeping_proof`],
+/// [`decide_measured_keeping_proof`]) and nowhere else, so what keeps or
+/// answers otherwise for a proof can take this and be sure that one was
+/// sought. Any other decision's [`MarginDiag::marked_proven`] is to be told and
+/// recorded: over a narrow box its number may be a zero, and the dearest
+/// attempt is then not made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProofSought(Decided);
+
+impl ProofSought {
+    /// The decision.
+    #[must_use]
+    pub const fn decided(self) -> Decided {
+        self.0
+    }
+
+    /// Whether the margin was proved zero.
+    #[must_use]
+    pub const fn proven(self) -> bool {
+        self.0.margin.marked_proven()
+    }
+}
+
+/// **[`decide_reported`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same classification, record and answer.
+///
+/// # Errors
+///
+/// As [`decide`].
+pub fn decide_keeping_proof<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    classify_quoting(
+        name.predicate(),
+        margin,
+        Against::keeping_proof(band),
+        |source| source,
+    )
+    .map(ProofSought)
+    .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **[`decide_measured`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same decision, record and answer.
+///
+/// # Errors
+///
+/// As [`decide_measured`].
+pub fn decide_measured_keeping_proof<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    decide_measured_against(name, within, measured, Against::keeping_proof(band)).map(ProofSought)
 }
 
 /// The classify seam's **finding lane** — [`decide`] for a shipped
@@ -4151,6 +4281,102 @@ pub fn supersede(recording: Detached, why: &'static str) {
     splice_superseded(recording);
 }
 
+/// **Runs held off the record until an outcome says whether it rests on what
+/// they left open.** One answer for them all: the outcome rests on them
+/// ([`Self::stands`]), or it does not ([`Self::passed`]).
+///
+/// **Dropped with neither said, they stand**: an escalation is never lost in
+/// silence, and a leaf that owes nobody an answer about one is refused, which
+/// is the safe side. A holder that goes with an early refusal says the same
+/// thing, since a refusal rests on what was open.
+///
+/// Three holders are not this one, and each says why: `ladder`'s `Held` settles
+/// each rung's run by itself, [`Wanting`] holds no run, and `geom-brep`'s
+/// `carrier_image::Proposed` holds the run beside the image that it placed, and
+/// drops it whole where that image's certificate holds.
+#[must_use = "runs held open are on no record until they stand or are passed"]
+#[derive(Debug, Default)]
+pub struct OpenRuns {
+    /// The first margin that a reading was held on ([`Self::hold_on`]).
+    first: Option<Indeterminate>,
+    runs: Vec<Detached>,
+}
+
+impl OpenRuns {
+    /// What `work` gives, its run held whatever it leaves.
+    pub fn hold<R>(&mut self, work: impl FnOnce() -> R) -> R {
+        self.hold_where(work, |_| true)
+    }
+
+    /// What `work` gives, its run held where it is `open`, and on the record in
+    /// its place where it is not.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, home: a run held until the outcome says whether it rests on it"
+    )]
+    pub fn hold_where<R>(&mut self, work: impl FnOnce() -> R, open: impl FnOnce(&R) -> bool) -> R {
+        let (out, run) = detached(work);
+        if open(&out) {
+            self.runs.push(run);
+        } else {
+            splice(run);
+        }
+        out
+    }
+
+    /// [`Self::hold_where`], open where `margin` names what it was left open on.
+    pub fn hold_on<R>(
+        &mut self,
+        work: impl FnOnce() -> R,
+        margin: impl FnOnce(&R) -> Option<Indeterminate>,
+    ) -> R {
+        let mut on = None;
+        let out = self.hold_where(work, |out| {
+            on = margin(out);
+            on.is_some()
+        });
+        self.first = self.first.or(on);
+        out
+    }
+
+    /// `later`'s runs after these, to be settled with them.
+    pub fn append(&mut self, mut later: Self) {
+        self.first = self.first.or(later.first);
+        self.runs.append(&mut later.runs);
+    }
+
+    /// **The outcome does not rest on them**, and `why` says what it rests on.
+    ///
+    /// *Not yet*: they leave their verdicts and marks on the record, where an
+    /// abandoned attempt leaves no step (`docs/ERROR-DESIGN.md` E6). That is
+    /// `work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md`,
+    /// and this is its place for every run held here.
+    pub fn passed(mut self, why: &'static str) {
+        for run in core::mem::take(&mut self.runs) {
+            supersede(run, why);
+        }
+    }
+
+    /// **The outcome rests on them**: their records go where this is said, in
+    /// the order they were read, and the first margin held on is handed back.
+    pub fn stands(mut self) -> Option<Indeterminate> {
+        self.put_back();
+        self.first
+    }
+
+    fn put_back(&mut self) {
+        for run in core::mem::take(&mut self.runs) {
+            splice(run);
+        }
+    }
+}
+
+impl Drop for OpenRuns {
+    fn drop(&mut self) {
+        self.put_back();
+    }
+}
+
 /// **A step that leaves nothing where `settled` says the question's answer
 /// does not rest on it**, and `why` says what the answer rests on then: its
 /// verdicts and its escalations go, since both are route (DESIGN
@@ -4215,6 +4441,7 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
         over_a_box: T::WITNESS == crate::Witness::Exact,
         under_a_bound,
         recorded: frame.finish(),
+        left: last_sample(),
     }
 }
 
@@ -4240,6 +4467,7 @@ pub struct OneSided {
     /// then does not hold what its members read.
     under_a_bound: bool,
     recorded: Recorded,
+    left: SampleAt,
 }
 
 impl OneSided {
@@ -4373,12 +4601,14 @@ struct Want {
     /// Whether one is an enclosure that a narrower box may decide: no box
     /// narrows a point.
     may_settle: bool,
+    /// Where the first one's K sample is.
+    left: SampleAt,
 }
 
 impl Wanting {
     /// Adds `read` after those held, where it is undecided.
     pub fn note(&mut self, read: &OneSided) {
-        *self = self.then(Self::over(read.undecided()));
+        *self = self.then(Self::over(read.undecided().map(|e| (e, read.left))));
     }
 
     /// **A one-sided test of several readings, off the record**: what `work`
@@ -4386,29 +4616,44 @@ impl Wanting {
     /// route, and leave nothing. `why` is [`one_sided`]'s.
     pub fn reading<R>(why: &'static str, work: impl FnOnce() -> R) -> (R, Self) {
         let _ = why;
+        let from = next_sample();
         let frame = Bracket::open();
         let out = work();
         let undecided = frame.finish().escalations;
-        (out, Self::over(undecided.into_iter().map(|e| e.source)))
+        let left = undecided
+            .first()
+            .map_or_else(SampleAt::default, |e| sample_of(&e.source, from));
+        (
+            out,
+            Self::over(undecided.into_iter().map(|e| (e.source, left))),
+        )
     }
 
     /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
     /// a search whose whole run is held apart until its answer is known.
     pub fn left_by(recorded: &Recorded) -> Self {
-        Self::over(recorded.escalations.iter().map(|e| e.source))
+        Self::over(
+            recorded
+                .escalations
+                .iter()
+                .map(|e| (e.source, SampleAt::default())),
+        )
     }
 
     /// These readings, in order.
-    fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
-        undecided.into_iter().fold(Self::default(), |held, first| {
-            held.then(Self(Some(Want {
-                first,
-                terminal: first.terminal_sliver,
-                in_band: first.in_band(),
-                may_settle: !first.terminal_sliver
-                    && first.margin.kind() != crate::MarginKind::Value,
-            })))
-        })
+    fn over(undecided: impl IntoIterator<Item = (Indeterminate, SampleAt)>) -> Self {
+        undecided
+            .into_iter()
+            .fold(Self::default(), |held, (first, left)| {
+                held.then(Self(Some(Want {
+                    first,
+                    terminal: first.terminal_sliver,
+                    in_band: first.in_band(),
+                    may_settle: !first.terminal_sliver
+                        && first.margin.kind() != crate::MarginKind::Value,
+                    left,
+                })))
+            })
     }
 
     /// These readings, and `later`'s after them.
@@ -4419,6 +4664,7 @@ impl Wanting {
                 terminal: a.terminal && b.terminal,
                 in_band: a.in_band && b.in_band,
                 may_settle: a.may_settle || b.may_settle,
+                left: a.left,
             }),
             (a, b) => a.or(b),
         })
@@ -4431,6 +4677,22 @@ impl Wanting {
         self.0.is_some_and(|want| want.may_settle)
     }
 
+    /// **`read` after those held, where it is undecided**: for a walk that
+    /// asks [`decide`] at each step, whose readings are on its own record.
+    pub fn note_undecided<D>(&mut self, read: &Result<D, Indeterminate>) {
+        *self = self.then(Self::over(read.as_ref().err().map(|&e| (e, last_sample()))));
+    }
+
+    /// **The search ends unanswered on them, and says so to the K samples
+    /// alone**: the first of them is a judged sample again
+    /// ([`search_step`]). For a refusal that names no margin, whose record
+    /// already holds what the walk decided; any other is [`Self::rests`]'s.
+    pub fn rests_in_samples(self) {
+        if let Some(want) = self.0 {
+            judged(&want.first, want.left);
+        }
+    }
+
     /// The first of them, still off the record.
     #[must_use]
     pub fn undecided(&self) -> Option<Indeterminate> {
@@ -4439,20 +4701,195 @@ impl Wanting {
 
     /// **The search refuses on them**: their one escalation goes on this
     /// thread's open frame, and is handed back. `None` where every test was
-    /// decided.
+    /// decided. The first of them is a judged K sample ([`search_step`]).
     pub fn rests(self) -> Option<Indeterminate> {
+        self.rests_in_samples();
+        self.speaks().map(record_escalation)
+    }
+
+    /// The one escalation that they leave.
+    fn speaks(self) -> Option<Indeterminate> {
         self.0.map(|want| {
             let Want { first, .. } = want;
             let alone = first.terminal_sliver == want.terminal && first.in_band() == want.in_band;
-            record_escalation(if alone {
+            if alone {
                 first
             } else if want.in_band {
                 first.a_split_may_decide()
             } else {
                 first.beside_unsettled()
-            })
+            }
         })
     }
+}
+
+/// **One step of a search**: what `work` settles, or `None`, on which the
+/// search goes on to a half, a part or another ray. Where it is `None`, the
+/// K samples it left under `name` are [`SampleOutcome::NotShown`]: they
+/// steered the search, and decided nothing.
+///
+/// **The answer and the choice are one call's**: a site that is handed
+/// `None` is handed nothing of what was read. `work` may still write to what
+/// it captures, and is to write there only what the search went without
+/// ([`Wanting`]). A search that ends unanswered rests on that
+/// ([`Wanting::rests`]), and the reading that it rests on is judged again.
+/// One that gives up with nothing in the gap says so with
+/// [`rests_on_the_last`].
+///
+/// A margin that is no number stays [`SampleOutcome::Invalid`], one that the
+/// symbolic tier decided stays [`SampleOutcome::Symbolic`], and an infinite
+/// one stays as it was read.
+///
+/// It touches the samples alone: no verdict, no escalation, and under a
+/// scalar that records no sample, nothing.
+pub fn search_step<N: Names, R>(name: N, work: impl FnOnce() -> Option<R>) -> Option<R> {
+    #[cfg(feature = "probe")]
+    let mark = sink_mark();
+    let settled = work();
+    #[cfg(feature = "probe")]
+    if let (None, Some(mark)) = (&settled, mark) {
+        let name = name.predicate();
+        SINK.with(|s| {
+            let mut sink = s.borrow_mut();
+            for sample in sink.iter_mut().flatten().skip(mark) {
+                if sample.predicate == name
+                    && sample.margin.is_finite()
+                    && !matches!(
+                        sample.outcome,
+                        SampleOutcome::Invalid | SampleOutcome::Symbolic
+                    )
+                {
+                    sample.outcome = SampleOutcome::NotShown;
+                    SET_ASIDE.with(|any| any.set(true));
+                }
+            }
+        });
+    }
+    #[cfg(not(feature = "probe"))]
+    let _ = name;
+    settled
+}
+
+/// Where in the sink a reading left its K sample.
+#[cfg(feature = "probe")]
+type SampleAt = Option<usize>;
+#[cfg(not(feature = "probe"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct SampleAt {}
+
+/// Where the last K sample is.
+#[cfg(feature = "probe")]
+fn last_sample() -> SampleAt {
+    sink_mark().and_then(|len| len.checked_sub(1))
+}
+#[cfg(not(feature = "probe"))]
+const fn last_sample() -> SampleAt {
+    SampleAt {}
+}
+
+/// Where the next K sample will be.
+#[cfg(feature = "probe")]
+fn next_sample() -> SampleAt {
+    sink_mark()
+}
+#[cfg(not(feature = "probe"))]
+const fn next_sample() -> SampleAt {
+    SampleAt {}
+}
+
+#[cfg(feature = "probe")]
+thread_local! {
+    /// Whether [`search_step`] has set a sample of this thread's aside, ever:
+    /// where it has not, there is none to look for.
+    static SET_ASIDE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Whether `sample` is the one that `open` left.
+#[cfg(feature = "probe")]
+fn is_sample_of(open: &Indeterminate, sample: &MarginSample) -> bool {
+    let margin = sample.margin.to_bits();
+    sample.predicate == open.predicate
+        && (open.margin.bounds())
+            .is_some_and(|(a, b)| margin == a.to_bits() || margin == b.to_bits())
+}
+
+/// Where the K sample that `open` left is, among those from `from` on.
+#[cfg(feature = "probe")]
+fn sample_of(open: &Indeterminate, from: SampleAt) -> SampleAt {
+    let from = from.filter(|_| SET_ASIDE.with(core::cell::Cell::get))?;
+    SINK.with(|s| {
+        let sink = s.borrow();
+        let at = (sink.as_ref()?.get(from..)?.iter()).position(|x| is_sample_of(open, x))?;
+        Some(from + at)
+    })
+}
+#[cfg(not(feature = "probe"))]
+const fn sample_of(_: &Indeterminate, at: SampleAt) -> SampleAt {
+    at
+}
+
+/// **A reading that a search ends on is a judged sample again**, where
+/// [`search_step`] set it aside. One that was never set aside is judged
+/// already.
+///
+/// The sample is the one at `left`. A run that was spliced into another sink
+/// since ([`splice`]) moved it, and it is then looked for by its name and its
+/// margin, from the last sample back.
+fn judged(open: &Indeterminate, left: SampleAt) {
+    #[cfg(feature = "probe")]
+    judge_again(|sink| {
+        left.filter(|&at| sink.get(at).is_some_and(|x| is_sample_of(open, x)))
+            .or_else(|| {
+                sink.iter()
+                    .rposition(|x| x.outcome == SampleOutcome::NotShown && is_sample_of(open, x))
+            })
+    });
+    #[cfg(not(feature = "probe"))]
+    let _ = (open, left);
+}
+
+/// **A search gives up on what its last step read, none of it in the band's
+/// gap**: the last sample that [`search_step`] set aside under `name` is
+/// judged again, as what it read. Where a reading is in the gap, the search
+/// rests on that ([`Wanting::rests`]).
+pub fn rests_on_the_last<N: Names>(name: N) {
+    #[cfg(feature = "probe")]
+    {
+        let name = name.predicate();
+        judge_again(|sink| {
+            sink.iter()
+                .rposition(|x| x.outcome == SampleOutcome::NotShown && x.predicate == name)
+        });
+    }
+    #[cfg(not(feature = "probe"))]
+    let _ = name;
+}
+
+/// The sample that `find` picks is what its margin reads in its band, where
+/// it was set aside.
+#[cfg(feature = "probe")]
+fn judge_again(find: impl FnOnce(&[MarginSample]) -> Option<usize>) {
+    if !SET_ASIDE.with(core::cell::Cell::get) {
+        return;
+    }
+    SINK.with(|s| {
+        let mut sink = s.borrow_mut();
+        let Some(sink) = sink.as_mut() else { return };
+        let Some(sample) = find(sink).and_then(|at| sink.get_mut(at)) else {
+            return;
+        };
+        if sample.outcome == SampleOutcome::NotShown {
+            sample.outcome = if sample.margin.abs() <= sample.band_zero {
+                SampleOutcome::Definite(Sign::Zero)
+            } else if sample.margin >= sample.band_escalate {
+                SampleOutcome::Definite(Sign::Positive)
+            } else if sample.margin <= -sample.band_escalate {
+                SampleOutcome::Definite(Sign::Negative)
+            } else {
+                SampleOutcome::Indeterminate
+            };
+        }
+    });
 }
 
 /// **[`one_sided`] for a proof's inequality**, read as [`prove`] reads one: at
@@ -5047,8 +5484,9 @@ pub enum SampleOutcome {
     /// the escalation, so it is evidence about K.
     Within,
     /// **A lower bound on a distance that is not past the band**
-    /// ([`decide_apart`]), wherever short of it: an answer that rests on no
-    /// threshold being cleared, so no evidence about K.
+    /// ([`decide_apart`]), wherever short of it, or a step of a search that
+    /// settled nothing ([`search_step`]): neither rests on a threshold being
+    /// cleared, so neither is evidence about K.
     NotShown,
     /// The margin landed in the ambiguity band.
     Indeterminate,
@@ -5470,6 +5908,10 @@ impl Real for Probe {
         f64::unit_along(v.map(|x| x.0)).map(Self)
     }
 
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        f64::cross_of_units(u.map(|x| x.0), v.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],
@@ -5597,6 +6039,10 @@ impl Real for Probe {
 
     fn copysign(self, sign: Self) -> Self {
         Self(Real::copysign(self.0, sign.0))
+    }
+
+    fn between(lo: Self, hi: Self) -> Self {
+        Self(Real::between(lo.0, hi.0))
     }
 
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self {
@@ -6502,6 +6948,44 @@ mod tests {
         );
         assert_eq!(items.last(), Some(&MarkItem::Closed));
         assert_eq!(items.len(), 5, "its name, the replay's three and its close");
+    }
+
+    /// **Runs held open stand where they are dropped**, and leave what they left
+    /// in the order they were read, as where they are said to stand. Passed, they
+    /// leave no escalation. Red where a holder dropped unsettled loses its runs.
+    #[test]
+    fn runs_held_open_stand_where_nothing_is_said_of_them() {
+        let mid = 0.5 * (band().zero() + band().escalate());
+        let read = |x: f64| decide(ReplayRow::Read, Margin::of(x), band());
+        let left = |settle: fn(OpenRuns)| {
+            let bracket = Bracket::open();
+            let mut open = OpenRuns::default();
+            let _ = open.hold_on(|| read(mid), |r| r.as_ref().err().map(|e| *e.source()));
+            let _ = open.hold_on(|| read(1.0), |r| r.as_ref().err().map(|e| *e.source()));
+            let mut later = OpenRuns::default();
+            let _ = later.hold(|| (read(-1.0), read(mid)));
+            open.append(later);
+            settle(open);
+            bracket.finish()
+        };
+        let signs = |r: &Recorded| r.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>();
+        let dropped = left(drop);
+        // The one decided on no open margin went on the record at once.
+        assert_eq!(signs(&dropped), [Sign::Positive, Sign::Negative]);
+        assert_eq!(dropped.escalations.len(), 2);
+        assert_eq!(left(|open| assert!(open.stands().is_some())), dropped);
+        let passed = left(|open| open.passed("a row says so"));
+        assert_eq!(signs(&passed), signs(&dropped));
+        assert_eq!(passed.escalations.len(), 0);
+        // An early way out of the function that holds them is a drop too.
+        let early = left(|open| {
+            let refused = || -> Result<(), ()> {
+                let _open = open;
+                Err(())
+            };
+            assert!(refused().is_err());
+        });
+        assert_eq!(early, dropped);
     }
 
     /// The K stream does not move across the scope: its samples reach

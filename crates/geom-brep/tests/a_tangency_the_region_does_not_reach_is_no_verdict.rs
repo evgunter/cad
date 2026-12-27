@@ -13,43 +13,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::shared::placed::{Stand, cone, plane, wall};
+use crate::shared::point::{p3, v3};
 use crate::shared::tol::band;
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4};
 use geom::Surface;
 use geom_brep::{Coincident, ExtentBall, PairSection, SectionRead};
 use geom_core::test_support::Placed;
 use geom_core::{NoLane, Point3, Vec3};
-
-fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
-    Point3::new(x, y, z)
-}
-
-fn v(x: f64, y: f64, z: f64) -> Vec3<f64> {
-    Vec3::new(x, y, z)
-}
-
-fn plane(at: Placed, origin: Point3<f64>, normal: Vec3<f64>) -> Surface<f64> {
-    let normal = at.vec(normal.normalize());
-    Surface::Plane {
-        frame: geom::Frame::new(at.point(origin), normal, normal.orthonormal_basis().0),
-    }
-}
-
-fn wall(at: Placed, origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
-    let axis = at.vec(axis.normalize());
-    Surface::Cylinder {
-        frame: geom::Frame::new(at.point(origin), axis, axis.orthonormal_basis().0),
-        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
-    }
-}
-
-fn cone(at: Placed, apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
-    let axis = at.vec(axis.normalize());
-    Surface::Cone {
-        frame: geom::Frame::new(at.point(apex), axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
-}
 
 fn built(
     what: &str,
@@ -60,28 +31,6 @@ fn built(
     match geom_brep::pair_section(a, b, Some(region), None::<NoLane>, band()) {
         Ok(SectionRead::Built(section)) => section,
         other => panic!("{what}: expected the section, got {other:?}"),
-    }
-}
-
-/// **Where a region stands to the locus**, `d` the distance from its
-/// centre to the locus's nearest point.
-#[derive(Clone, Copy, Debug)]
-enum Stand {
-    /// Radius `d / 2`: clear by half the distance.
-    Clear,
-    /// Radius `d − 8·escalate`: clear by a few times the band.
-    JustClear,
-    /// Radius `d`: its boundary on the locus, inside the band.
-    OnIt,
-}
-
-impl Stand {
-    fn radius(self, d: f64) -> f64 {
-        match self {
-            Self::Clear => d / 2.0,
-            Self::JustClear => d - 8.0 * band().escalate(),
-            Self::OnIt => d,
-        }
     }
 }
 
@@ -103,8 +52,8 @@ struct Pose {
 /// The rod about `x` whose wall touches the unit cone at `(0, 1, 1)` from
 /// outside, its axis `0.3` out along the cone's normal there.
 fn rod_on_the_cone(at: Placed) -> (Surface<f64>, Surface<f64>) {
-    let q = p(0.0, 1.0, 1.0);
-    let n = v(0.0, 1.0, -1.0).normalize();
+    let q = p3(0.0, 1.0, 1.0);
+    let n = v3(0.0, 1.0, -1.0).normalize();
     (
         cone(at, Point3::origin(), Vec3::unit_z(), FRAC_PI_4),
         wall(at, q + n * 0.3, Vec3::unit_x(), 0.3),
@@ -115,8 +64,8 @@ fn rod_on_the_cone(at: Placed) -> (Surface<f64>, Surface<f64>) {
 /// its ruling along `x` there, apex `2` back along it, axis turned `0.3`
 /// toward the unit cone's outward normal, `α = 0.3`.
 fn cone_on_the_cone(at: Placed) -> (Surface<f64>, Surface<f64>) {
-    let q = p(0.0, 1.0, 1.0);
-    let n = v(0.0, 1.0, -1.0).normalize();
+    let q = p3(0.0, 1.0, 1.0);
+    let n = v3(0.0, 1.0, -1.0).normalize();
     let beta: f64 = 0.3;
     (
         cone(at, Point3::origin(), Vec3::unit_z(), FRAC_PI_4),
@@ -135,11 +84,11 @@ fn poses() -> Vec<Pose> {
             label: "a plane tangent to a wall along a ruling",
             pair: |at| {
                 (
-                    plane(at, p(1.0, 0.0, 0.0), Vec3::unit_x()),
+                    plane(at, p3(1.0, 0.0, 0.0), Vec3::unit_x()),
                     wall(at, Point3::origin(), Vec3::unit_z(), 1.0),
                 )
             },
-            locus: p(1.0, 0.0, 0.3),
+            locus: p3(1.0, 0.0, 0.3),
             off: Vec3::unit_x(),
             d: 4.0,
             coarse: None,
@@ -150,11 +99,11 @@ fn poses() -> Vec<Pose> {
             pair: |at| {
                 (
                     wall(at, Point3::origin(), Vec3::unit_z(), 1.0),
-                    wall(at, p(1.5, 0.0, 0.0), Vec3::unit_z(), 0.5),
+                    wall(at, p3(1.5, 0.0, 0.0), Vec3::unit_z(), 0.5),
                 )
             },
-            locus: p(1.0, 0.0, 0.3),
-            off: v(0.0, 1.0, 0.0),
+            locus: p3(1.0, 0.0, 0.3),
+            off: v3(0.0, 1.0, 0.0),
             d: 4.0,
             coarse: None,
             coincidences: &[],
@@ -164,10 +113,10 @@ fn poses() -> Vec<Pose> {
             pair: |at| {
                 (
                     wall(at, Point3::origin(), Vec3::unit_z(), 1.0),
-                    wall(at, p(0.5, 0.0, 0.0), Vec3::unit_z(), 0.5),
+                    wall(at, p3(0.5, 0.0, 0.0), Vec3::unit_z(), 0.5),
                 )
             },
-            locus: p(1.0, 0.0, 0.3),
+            locus: p3(1.0, 0.0, 0.3),
             off: Vec3::unit_x(),
             d: 4.0,
             coarse: None,
@@ -178,11 +127,11 @@ fn poses() -> Vec<Pose> {
             pair: |at| {
                 (
                     wall(at, Point3::origin(), Vec3::unit_z(), 1.0),
-                    wall(at, p(0.0, 1.5, 0.0), Vec3::unit_x(), 0.5),
+                    wall(at, p3(0.0, 1.5, 0.0), Vec3::unit_x(), 0.5),
                 )
             },
-            locus: p(0.0, 1.0, 0.0),
-            off: v(0.0, -1.0, 0.0),
+            locus: p3(0.0, 1.0, 0.0),
+            off: v3(0.0, -1.0, 0.0),
             d: 4.0,
             coarse: None,
             coincidences: &[],
@@ -190,8 +139,8 @@ fn poses() -> Vec<Pose> {
         Pose {
             label: "a rod touching the cone from outside",
             pair: rod_on_the_cone,
-            locus: p(0.0, 1.0, 1.0),
-            off: v(0.0, -2.0, 1.0).normalize(),
+            locus: p3(0.0, 1.0, 1.0),
+            off: v3(0.0, -2.0, 1.0).normalize(),
             d: 20f64.sqrt(),
             coarse: Some(1e-5),
             coincidences: &[],
@@ -199,8 +148,8 @@ fn poses() -> Vec<Pose> {
         Pose {
             label: "a narrow cone touching the cone from outside",
             pair: cone_on_the_cone,
-            locus: p(0.0, 1.0, 1.0),
-            off: v(0.0, -2.0, 1.0).normalize(),
+            locus: p3(0.0, 1.0, 1.0),
+            off: v3(0.0, -2.0, 1.0).normalize(),
             d: 20f64.sqrt(),
             coarse: Some(1e-5),
             coincidences: &[],
@@ -209,11 +158,11 @@ fn poses() -> Vec<Pose> {
             label: "a plane through the apex tangent to the cone",
             pair: |at| {
                 (
-                    plane(at, Point3::origin(), v(0.0, 1.0, -1.0)),
+                    plane(at, Point3::origin(), v3(0.0, 1.0, -1.0)),
                     cone(at, Point3::origin(), Vec3::unit_z(), FRAC_PI_4),
                 )
             },
-            locus: p(0.0, FRAC_1_SQRT_2, FRAC_1_SQRT_2),
+            locus: p3(0.0, FRAC_1_SQRT_2, FRAC_1_SQRT_2),
             off: Vec3::unit_x(),
             d: 5.0,
             coarse: None,
@@ -328,20 +277,20 @@ fn a_tangency_the_region_is_clear_of_is_no_verdict() {
 #[test]
 fn the_pinch_and_the_bisector_drop_their_tangency_clear_of_the_region() {
     for at in [Placed::identity(), Placed::oblique()] {
-        let far = ExtentBall::fixture(at.point(p(0.0, 0.0, 30.0)), 0.1);
+        let far = ExtentBall::fixture(at.point(p3(0.0, 0.0, 30.0)), 0.1);
         let fat = wall(at, Point3::origin(), Vec3::unit_z(), 1.0);
         let turned = Vec3::unit_z() * 0.4f64.cos() + Vec3::unit_x() * 0.4f64.sin();
         let poses = [
             (
                 "the pinch",
                 fat.clone(),
-                wall(at, p(0.0, 0.5, 0.0), Vec3::unit_x(), 0.5),
+                wall(at, p3(0.0, 0.5, 0.0), Vec3::unit_x(), 0.5),
                 vec![],
             ),
             (
                 "the bisector",
                 wall(at, Point3::origin(), Vec3::unit_z(), 0.5),
-                wall(at, p(0.6, 0.0, 0.0), turned, 0.5),
+                wall(at, p3(0.6, 0.0, 0.0), turned, 0.5),
                 vec![Coincident::CylinderRadii, Coincident::CylinderAxesMeet],
             ),
         ];
@@ -374,7 +323,7 @@ fn the_pinch_and_the_bisector_drop_their_tangency_clear_of_the_region() {
 fn rod_across_the_cone(at: Placed) -> (Surface<f64>, Surface<f64>) {
     (
         cone(at, Point3::origin(), Vec3::unit_z(), FRAC_PI_4),
-        wall(at, p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2),
+        wall(at, p3(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2),
     )
 }
 
@@ -404,7 +353,7 @@ fn tangencies(section: &PairSection<f64>) -> usize {
 fn arcs_inside_the_region_beside_crossings_past_it_carry() {
     for at in [Placed::identity(), Placed::oblique()] {
         let (a, b) = rod_across_the_cone(at);
-        let region = ExtentBall::fixture(at.point(p(1.2, 0.0, 1.5)), 0.6);
+        let region = ExtentBall::fixture(at.point(p3(1.2, 0.0, 1.5)), 0.6);
         for (order, x, y) in [("a, b", &a, &b), ("b, a", &b, &a)] {
             let what = format!("{at:?}, {order}");
             let section = built(&what, x, y, region);
@@ -442,8 +391,8 @@ fn a_crossing_the_region_does_not_hold_leaves_no_verdict() {
     let ruling_tangency = geom_brep::RulingRead::Tangency.erased();
     for at in [Placed::identity(), Placed::oblique()] {
         let (a, b) = rod_across_the_cone(at);
-        let one = ExtentBall::fixture(at.point(p(0.0, 0.5, 0.5)), 0.3);
-        let both = ExtentBall::fixture(at.point(p(0.0, 0.0, 0.5)), 0.8);
+        let one = ExtentBall::fixture(at.point(p3(0.0, 0.5, 0.5)), 0.3);
+        let both = ExtentBall::fixture(at.point(p3(0.0, 0.0, 0.5)), 0.8);
         for (order, x, y) in [("a, b", &a, &b), ("b, a", &b, &a)] {
             for (label, region, n) in [("one", one, 1), ("both", both, 2)] {
                 let what = format!("{at:?}, {order}, {label}");
@@ -484,8 +433,8 @@ fn the_bisectors_arcs_short_of_its_nodes_carry_with_no_tangency() {
     for at in [Placed::identity(), Placed::oblique()] {
         let turned = Vec3::unit_z() * 0.4f64.cos() + Vec3::unit_x() * 0.4f64.sin();
         let a = wall(at, Point3::origin(), Vec3::unit_z(), 0.5);
-        let b = wall(at, p(0.6, 0.0, 0.0), turned, 0.5);
-        let region = ExtentBall::fixture(at.point(p(0.5, 0.0, -1.52)), 0.2);
+        let b = wall(at, p3(0.6, 0.0, 0.0), turned, 0.5);
+        let region = ExtentBall::fixture(at.point(p3(0.5, 0.0, -1.52)), 0.2);
         for (order, x, y) in [("a, b", &a, &b), ("b, a", &b, &a)] {
             let what = format!("{at:?}, {order}");
             let section = built(&what, x, y, region);

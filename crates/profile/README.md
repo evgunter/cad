@@ -194,10 +194,8 @@ own closed forms, until
   (`Gate::ContactAtSharedVertex`).
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
-so such a profile has one loop, and no sweep builds an ellipse arc's wall.
-A revolve about one of the ellipse's own axes picks a spheroid for it, and
-no body with one
-[is finished yet](../../work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md).
+so such a profile has one loop. A revolve about one of the ellipse's own
+axes sweeps a spheroid, and no other sweep builds an ellipse arc's wall.
 Each refuses by name as unbuilt. An arc that is flat to the band is a line, one
 that is nearly round is a circle's arc, and either loop is read as any
 other. The rows are
@@ -272,7 +270,10 @@ on which way the loop is walked
   reading asks the same margin and decides by it alike. A box that answers clear
   does so for every member, of two lines or circular arcs
   (`validate::judge_pair`). An undecided reading
-  that an arc's pair answers past stays beside the answer.
+  that an arc's pair answers past stays beside the answer. **With an ellipse
+  arc among the two, a pair is a search's candidate** (`meeting::Regions`):
+  two whose boxes stand apart by more than the escalation are clear unasked,
+  and the record names only the pairs not found clear.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
