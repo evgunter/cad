@@ -1,7 +1,6 @@
 //! **Coaxial carriers that touch along a parallel**: the pairs that can
 //! ([`coaxial_tangent_kinds`]), where they would ([`coaxial_touch_sites`],
-//! nothing decided), and where they do ([`coaxial_tangent`],
-//! [`coaxial_tangent_circle_by`]).
+//! nothing decided), and where they do ([`coaxial_tangent`]).
 //!
 //! Every reading is of the pair's two profiles in the meridian half-plane
 //! of the shared axis ([`Meridian`]), where a point is its distance from
@@ -12,7 +11,9 @@
 
 use geom::{Curve3, Surface, SurfaceKind};
 use geom_core::k_stats::decide_reported;
-use geom_core::{Band, Circles2, Decide, Margin, MarginDiag, Point2, Point3, Real, Sign, Vec2};
+use geom_core::{
+    Band, Circles2, Decide, Margin, MarginDiag, Point2, Point3, Real, Sign, Size, Vec2,
+};
 
 use super::{
     CsStance, CtStance, CylinderSpherePose, CylinderTorusPose, SphereTorusPose, StStance,
@@ -22,33 +23,19 @@ use crate::intersect::{
     ConeSphereSection, SectionError, SectionPoseRead, cone_sphere_section_read,
     plane_torus_tangent_circle,
 };
-
-/// The pose arm a pair of kinds is read by.
-#[derive(Clone, Copy)]
-enum CoaxialArm {
-    CylinderSphere,
-    SphereTorus,
-    CylinderTorus,
-    TorusTorus,
-    PlaneTorus,
-    ConeSphere,
-    ConeTorus,
-}
+use crate::shared_curves::{CoaxialArm, CurveKind, SharedCurveTag, curve_kinds};
 
 /// The arm carriers of kinds `a` and `b` are read by, either order; `None`
 /// for a pair that touches along no parallel.
 fn coaxial_arm(a: SurfaceKind, b: SurfaceKind) -> Option<CoaxialArm> {
-    use SurfaceKind::{Cone, Cylinder, Plane, Sphere, Torus};
-    match (a, b) {
-        (Cylinder, Sphere) | (Sphere, Cylinder) => Some(CoaxialArm::CylinderSphere),
-        (Sphere, Torus) | (Torus, Sphere) => Some(CoaxialArm::SphereTorus),
-        (Cylinder, Torus) | (Torus, Cylinder) => Some(CoaxialArm::CylinderTorus),
-        (Torus, Torus) => Some(CoaxialArm::TorusTorus),
-        (Plane, Torus) | (Torus, Plane) => Some(CoaxialArm::PlaneTorus),
-        (Cone, Sphere) | (Sphere, Cone) => Some(CoaxialArm::ConeSphere),
-        (Cone, Torus) | (Torus, Cone) => Some(CoaxialArm::ConeTorus),
-        _ => None,
-    }
+    curve_kinds(a, b).iter().find_map(|kind| match *kind {
+        CurveKind::Parallel(arm) => Some(arm),
+        CurveKind::Ruling
+        | CurveKind::Leg
+        | CurveKind::Joint
+        | CurveKind::ConeRuling
+        | CurveKind::ConesCircle => None,
+    })
 }
 
 /// Whether carriers of kinds `a` and `b` are a pair [`coaxial_tangent`]
@@ -60,8 +47,10 @@ pub fn coaxial_tangent_kinds(a: SurfaceKind, b: SurfaceKind) -> bool {
 }
 
 /// **A coaxial pair's tangency, all of where its two surfaces meet**
-/// ([`coaxial_tangent`], the promise).
+/// ([`coaxial_tangent`], the promise): a curve that is
+/// [`SharedCurveTag::Sided`], and built here alone.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct CoaxialTangent<T: Real> {
     /// The tangent circle, centred on the shared axis.
     pub circle: Curve3<T>,
@@ -150,10 +139,12 @@ pub struct TouchSite<T: Real> {
 
 /// **The parallels a pair would touch along**, read as one about its
 /// axis: one, or one per nappe of a cone, or for a plane the torus's top
-/// and bottom, wherever the plane stands. Where the pair all but touches,
-/// it does so beside one of them, within the strip its parting gives, and
+/// and bottom, wherever the plane stands. **A pair that all but touches**
+/// does so beside one of them, within the strip its parting gives, and
 /// stands farther apart everywhere else, so a face that does not come to
-/// any of them takes no part in the touch. None for a pair with no arm.
+/// any of them takes no part in the touch. That holds of no other pair: two
+/// walls well past touching cross as far from a site as they are past it.
+/// None for a pair with no arm.
 ///
 /// Nothing is decided: a pair far from coaxial has sites too, which then
 /// say nothing, and [`coaxial_tangent`] is what answers for a pair.
@@ -196,7 +187,7 @@ pub fn coaxial_touch_sites<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> Vec<Tou
 /// torus that touches one nappe and meets the other is
 /// [`CoaxialRead::Unread`] here, as is a sphere so small beside a cone so
 /// flat that it touches both; the circle such a torus does touch along is
-/// [`coaxial_tangent_circle_by`]'s.
+/// one of [`shared_curves`](crate::shared_curves())'s.
 ///
 /// Where it is no such pose, [`CoaxialRead`] says whether that is an answer
 /// for every curve. A pair of kinds with no arm is `Unread`. Of the pairs of
@@ -245,39 +236,96 @@ pub fn coaxial_tangent<T: Decide>(
     )
 }
 
-/// **The circle by `by` that a coaxial pair is tangent along**:
-/// [`coaxial_tangent`]'s one, or, of a torus and a cone, the one on the
-/// nappe whose site ([`coaxial_touch_sites`]) stands nearest `by`, the
-/// other nappe left unread. So a torus that touches one nappe has its
-/// circle there however it stands to the other. The circle is a curve the
-/// two surfaces touch along, and claims nothing of where else they meet or
-/// of which side either lies on: an edge can be described on it, and no
-/// cover can rest on it.
-///
-/// # Errors
-///
-/// As [`coaxial_tangent`], the readings of the nappe not asked about left
-/// out.
-pub fn coaxial_tangent_circle_by(
-    a: &Surface<f64>,
-    b: &Surface<f64>,
-    by: Point3<f64>,
-    extent: geom_core::Lever<f64>,
-    band: Band,
-) -> Result<Option<Curve3<f64>>, SectionError> {
-    let nearer = Meridian::of(a, b).is_none_or(|meridian| {
-        let p = meridian.of_point(by);
-        let mut off = meridian.sites().into_iter().map(|site| site.distance(p));
-        off.next() <= off.next().or(Some(f64::INFINITY))
-    });
-    let touches = coaxial_touches(a, b, Nappes::One { opens: nearer }, extent, band)?;
-    Ok(touches.circles.into_iter().next().map(|(circle, _)| circle))
+/// **A parallel that a coaxial pair is tangent along if it is along any
+/// there**, placed and not read: one, or one to each nappe of a cone.
+#[derive(Clone, Debug)]
+pub(crate) struct PlacedParallel<'a, T: Real> {
+    walls: (&'a Surface<T>, &'a Surface<T>),
+    nappes: Nappes,
+    parallel: geom::cover::Core<T>,
+    /// The frame of the wall whose axis the parallel is about.
+    frame: geom::Frame<T>,
+}
+
+impl<T: Real> PlacedParallel<'_, T> {
+    /// The parallel as a circle; `None` where it has no radius.
+    pub(crate) fn circle(&self) -> Option<Curve3<T>> {
+        Some(Curve3::Circle(geom::Circle::new(
+            self.frame.with_origin(self.parallel.axis.origin),
+            Size::new(self.parallel.radius).ok()?,
+        )))
+    }
+
+    /// The circle that the pair is tangent along there, as
+    /// [`coaxial_tangent`] gives it, or, of a cone, with its other nappe
+    /// left unread: a torus that touches one nappe has its circle there
+    /// however it stands to the other, and that circle says nothing of
+    /// where else the two meet.
+    ///
+    /// # Errors
+    ///
+    /// As [`coaxial_tangent`], the readings of a nappe not asked about left
+    /// out.
+    pub(crate) fn read(
+        &self,
+        extent: geom_core::Lever<T>,
+        band: Band,
+    ) -> Result<Option<(Curve3<T>, SharedCurveTag)>, SectionError>
+    where
+        T: Decide,
+    {
+        let (a, b) = self.walls;
+        if self.nappes == Nappes::Both {
+            let tangent = coaxial_tangent(a, b, extent, band)?;
+            return Ok(tangent
+                .along()
+                .map(|tangent| (tangent.circle, SharedCurveTag::Sided)));
+        }
+        let touches = coaxial_touches(a, b, self.nappes, extent, band)?;
+        let one = touches.circles.into_iter().next();
+        Ok(one.map(|(circle, _)| (circle, SharedCurveTag::SidedBeside)))
+    }
+}
+
+/// The parallels [`shared_curves`](crate::shared_curves()) lists for a pair
+/// with an arm: its touch sites, and for a plane the one on the side of the
+/// torus that it stands on.
+pub(crate) fn placed_parallels<'a, T: Decide>(
+    a: &'a Surface<T>,
+    b: &'a Surface<T>,
+) -> Vec<PlacedParallel<'a, T>> {
+    let Some(meridian) = Meridian::of(a, b) else {
+        return Vec::new();
+    };
+    let placed = |p, nappes| PlacedParallel {
+        walls: (a, b),
+        nappes,
+        parallel: meridian.parallel(p),
+        frame: meridian.frame,
+    };
+    match meridian.profiles {
+        Profiles::Straight((c, r), Straight::Level { height }) => {
+            let side = (height - c.y).select_le_zero(-r, r);
+            vec![placed(Point2::new(c.x, c.y + side), Nappes::Both)]
+        }
+        Profiles::Straight(_, Straight::Rays { .. }) => meridian
+            .sites()
+            .into_iter()
+            .zip([true, false])
+            .map(|(site, opens)| placed(site, Nappes::One { opens }))
+            .collect(),
+        Profiles::Circles(_) | Profiles::Straight(_, Straight::Wall(_)) => meridian
+            .sites()
+            .into_iter()
+            .map(|site| placed(site, Nappes::Both))
+            .collect(),
+    }
 }
 
 /// Which of a cone's nappes a reading takes; every other pair reads as
 /// one.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Nappes {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Nappes {
     /// Both.
     Both,
     /// One: the nappe that opens along the cone's axis, or its mirror's.
@@ -466,9 +514,9 @@ fn cone_sphere_touches<T: Decide>(
 enum Straight<T: Real> {
     /// A cylinder's: along the axis, this far from it.
     Wall(T),
-    /// A plane's: across the axis, where the plane is square to it. Its
-    /// height is not kept, a plane that is not square having none.
-    Level,
+    /// A plane's: across the axis, where the plane is square to it, and
+    /// `height` its origin's, which is the plane's own only there.
+    Level { height: T },
     /// A cone's: from the apex at a height, up and down, each leaning off
     /// the axis by the half angle of this sine and cosine.
     Rays { apex: T, sin: T, cos: T },
@@ -487,6 +535,8 @@ enum Profiles<T: Real> {
 /// or a cylinder's or a cone's where neither side is a torus.
 struct Meridian<T: Real> {
     axis: geom::Line<T>,
+    /// The frame of the wall whose axis it is.
+    frame: geom::Frame<T>,
     profiles: Profiles<T>,
 }
 
@@ -495,10 +545,10 @@ impl<T: Decide> Meridian<T> {
     fn of(a: &Surface<T>, b: &Surface<T>) -> Option<Self> {
         coaxial_arm(a.kind(), b.kind())?;
         let of_kind = |kinds: &[SurfaceKind]| {
-            let side = [a, b].into_iter().find(|s| kinds.contains(&s.kind()));
-            side.and_then(Surface::axis_line)
+            let side = [a, b].into_iter().find(|s| kinds.contains(&s.kind()))?;
+            side.axis_line().zip(side.frame())
         };
-        let axis = of_kind(&[SurfaceKind::Torus])
+        let (axis, frame) = of_kind(&[SurfaceKind::Torus])
             .or_else(|| of_kind(&[SurfaceKind::Cylinder, SurfaceKind::Cone]))?;
         let height = |p: Point3<T>| (p - axis.origin).dot(axis.dir.get());
         let round = |s: &Surface<T>| match s {
@@ -513,7 +563,9 @@ impl<T: Decide> Meridian<T> {
         };
         let straight = |s: &Surface<T>| match s {
             Surface::Cylinder { radius, .. } => Some(Straight::Wall(radius.get())),
-            Surface::Plane { .. } => Some(Straight::Level),
+            Surface::Plane { frame } => Some(Straight::Level {
+                height: height(frame.origin()),
+            }),
             Surface::Cone { frame, slope } => {
                 let (sin, cos) = slope.sin_cos();
                 // The ray that opens along the cone's own axis, which may
@@ -533,7 +585,11 @@ impl<T: Decide> Meridian<T> {
             (None, Some(circle)) => Profiles::Straight(circle, straight(a)?),
             (None, None) => return None,
         };
-        Some(Self { axis, profiles })
+        Some(Self {
+            axis,
+            frame,
+            profiles,
+        })
     }
 
     /// The points the two profiles come nearest at, on a wall: two circles'
@@ -545,7 +601,7 @@ impl<T: Decide> Meridian<T> {
         match self.profiles {
             Profiles::Circles([a, b]) => vec![Circles2::new(a, b).contact()],
             Profiles::Straight((c, _), Straight::Wall(rho)) => vec![Point2::new(rho, c.y)],
-            Profiles::Straight((c, r), Straight::Level) => {
+            Profiles::Straight((c, r), Straight::Level { .. }) => {
                 vec![Point2::new(c.x, c.y + r), Point2::new(c.x, c.y - r)]
             }
             Profiles::Straight((c, _), Straight::Rays { apex, sin, cos }) => [cos, -cos]
@@ -567,14 +623,6 @@ impl<T: Decide> Meridian<T> {
             },
             radius: p.x,
         }
-    }
-
-    /// `p`'s place in the half-plane.
-    fn of_point(&self, p: Point3<T>) -> Point2<T> {
-        Point2::new(
-            self.axis.distance(p),
-            (p - self.axis.origin).dot(self.axis.dir.get()),
-        )
     }
 
     /// **The radius the two carriers part at across their tangent
