@@ -13,7 +13,15 @@ refs: [a-cut-by-tools-that-touch-names-every-tool-face-of-a-merged-one]
 
 A cut by a tool whose solids touch reads each of its regions against the tool's own faces (`Through::read_regions`, `crates/topo/src/boolean/material.rs`). A region under a merged face is asked of every face of the merge, whether or not the two stand near each other, so the price is the regions times the faces.
 
-PRICE_TABLE
+The CPU of one cut of a row of posts by a row of boxes that touch, as the review measured it (dev build, opt 0), before that PR read each region once instead of twice:
+
+| Posts | Main | The reviewed head |
+|---|---|---|
+| 2 | 170 ms | 231 ms |
+| 8 | 1.14 s | 1.73 s |
+| 30 | 7.9 s | 15.3 s |
+
+The price with each region read once is not measured yet. The review's own trial of that took 13.0 s at 30 posts.
 
 Two parts of it are for nothing:
 
