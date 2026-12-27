@@ -2,7 +2,7 @@
 id: a-cut-by-tools-that-touch-names-every-tool-face-of-a-merged-one
 kind: issue
 title: A cut by a tool whose solids touch names each piece for every tool face of a merged one, met or not
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M

@@ -5,12 +5,12 @@ title: A link's least offset along a segment skips a root that only a box leaves
 status: closed
 opened: 2026-12-25
 priority: P0
+branch: boxfinish/a-lost-root-is-bounded
 cost: M
 closed: 2026-12-27
-branch: boxfinish/a-lost-root-is-bounded
 ---
 
-**By reading, 2026-12-25; a pose reaches it (below, 2026-12-27).** `Link::lowest_on`
+**By reading, 2026-12-25** (poses and a document that reach it: last section). `Link::lowest_on`
 (`crates/topo/src/link.rs`) reads the least offset along a segment as the least
 over candidate roots, and skips (`continue`) a root that is poison or
 unbounded. A quotient is poison only where its denominator is zero at every
@@ -55,33 +55,28 @@ function's body, so a cure that rewrites that line has to look at that test too.
 **Next step:** a row at the measure's edge cell, with a segment nearly parallel to a face of the link (likely the
 cheapest pose, since it needs one quotient).
 
-## A pose, 2026-12-27 (run on main 86874631adc)
+## Found by running 2026-12-27: P0
 
-The block `[-10, 0]³`, `Link::at_point` at its vertex `(0, 0, 0)`. The segment runs from `(-1, -1 - h, -5)`, exact, to
-`(-1 + [-h/2, 3h/2], -1, -4)`: one coordinate of one end moves. At h = 0.01 the `Interval` answer is `[-1, -1]`, and the
-member whose end is at `-1 - h/2` reads `-1.003333333` at `f64`. It is missed by h/3 at h = 1e-2, 1e-3, 1e-4 and 1e-6.
-The low end is too high, so the gap is less than the least that the box answers.
+**A lost root gives a false enclosure, at an edge link too**, which is the link that the measure of two edges reads
+(on main `86874631adc`, by a probe that is not in the tree). Smallest pose: the block `[-10, 0]³`, `Link::on_edge` at the
+edge x = y = 0, read at (0, 0, -5). The segment runs from (-0.1, -0.1-h, -4) to (-0.1+[-h/2, 3h/2], -0.1, -3). The answer
+over the box misses a member's by h/3, for h from 1e-2 to 1e-5. In an aimed search 56 of 38,190 boxes miss at the edge
+link and 590 of 31,208 at a vertex link, by up to h/2. It took a segment that runs partly along the block's edge, away
+from the point that the link is read at.
 
-The root lost is the tie of the planes x and y, `-(a0 - b0) / (a1 - b1)`, whose denominator straddles zero over the box
-and which is the member's deepest point.
+**A document whose assertion holds falsely** (same main). A block, `[-2, 0]²` by 10, and an extruded triangle turned
+249/1000 about x and placed at (0, -0.1-h, 6), h = sin(2π/1000). One parameter s moves one sketch vertex, to
+(-0.1 + s, 1), s in [-h/2, 3h/2]. The gap from the block's edge at the origin to the triangle's start-cap edge is
+asserted to be at least -(0.1 + h/4) = -0.101570786. Over the box the gap reads -0.1, and `drive::assertion_at` answers
+`Holds`. At the low end of s it is -0.102094381, and the answer there is `Violated`. No drive's certificate has been shown false:
+a leaf would have to hold both the s at which the quotient's denominator vanishes and an s below zero, and the splits
+part those.
 
-**An edge's link misses too**, which is the one the measure reads (`Link::on_edge`; a vertex against an edge is read by
-the edge). The same block, its edge `x = y = 0` read about `(0, 0, -5)`, and the segment from `(-0.1, -0.1 - h, -4)` to
-`(-0.1 + [-h/2, 3h/2], -0.1, -3)`: missed by h/3 at h from 1e-2 to 1e-5. Of 38,190 boxes drawn about such ties at a
-square block's edge 56 miss, and of 31,208 at its vertex 590. Obtuse, sharp and reflex wedges: none seen.
+**The cure**: what a lost root can be worth is bounded, and the answer is widened by it. No new point is read, and no
+new question asked. Being built on `boxfinish/a-lost-root-is-bounded`.
 
-**A document reaches it.** A block, and an extruded triangle that leans by a thousandth of a turn beside its upright
-edge, one sketch corner moving by `s`. Over the box the gap of the two edges reads `[-0.1, -0.1]`, and `-0.102094` at
-the box's low end. `drive::assertion_at` answers `Holds` for a bound that the low end violates. No drive was seen to
-certify falsely: at one leaf it refuses that box, and at 64 it splits at the reading `LinkRead::OffsetTie`.
-
-**What hides it.** Where both ends move, the end `t = 1` is read as `x0 + (x1 - x0)`, which widens `x1` by `x0`'s own
-width and covers the lost root. The point nearest the block's edge covers others. 57,864 random boxes at a square block's
-edge link missed nothing. Vertex links and other wedges were not searched at random. No document is known to reach the
-pose: it needs a slanted edge with one end moving, measured against a vertex.
-
-**Not a cure to take without measuring:** reading the whole segment where a root is lost, as `Round::lowest_on` does.
-An edge parallel to a face of a turned body has a denominator of zero but for rounding, so it would be read that way too.
+**What hides the fault.** Where both ends move, the end `t = 1` is read as `x0 + (x1 - x0)`, which widens `x1` by `x0`'s
+own width and covers the lost root. The point nearest the block's edge covers others.
 
 ## Closed (2026-12-27)
 
