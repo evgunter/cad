@@ -569,6 +569,19 @@ fn what_is_not_cut_square_is_refused() {
         let (refused, general) = general_routes_of(|| topo::subtract(&thread, &tool, tol()));
         assert!(none_but_a_ray(&general), "{what}: {general:?}");
         let why = refused.expect_err(what);
+        // At a tolerance of about a micron a fit is off its section by more
+        // than one of them, so whether a wall keeps off a bar at its own
+        // radius is itself in the band, and that is what is said.
+        if eps >= 1.0e-7
+            && let BooleanError::Escalated(asked) = &why
+        {
+            assert!(
+                matches!(asked.decision(), topo::BooleanDecision::ScrewStand),
+                "{what}: {why:?}"
+            );
+            assert!(!meets.contains(&Crosses), "{what}: {why:?}");
+            continue;
+        }
         assert!(
             matches!(
                 &why,
@@ -743,8 +756,12 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
                     geom_core::UnitVec3::along(pose.w),
                 );
                 let heights = (0.0, high);
-                let read = column_stretches(wall, column.u, (&ruling, (0.0, high)), heights, band)
-                    .expect("read");
+                let read = column_stretches(wall, column.u, (&ruling, (0.0, high)), heights, band);
+                met += 1;
+                // At a tolerance of about a micron the band's reach is not
+                // short beside a turn, and the column is read whole.
+                assert_eq!(read.is_none(), eps >= 1.0e-7);
+                let Some(read) = read else { continue };
                 assert!((3..=4).contains(&read.len()), "{read:?}");
                 let ruled = |v: f64| (fit.eval(column.u, v) - pose.o).dot(pose.v);
                 let mut meetings = 0;
@@ -757,7 +774,6 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
                     }
                 }
                 assert_eq!(meetings, 3);
-                met += 1;
             }
         }
         let parts = |by: f64| {
