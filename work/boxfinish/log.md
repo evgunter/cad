@@ -8159,3 +8159,28 @@ are inside, now none.
 - **The shell's cavity gate**: over a box, a shelled block certifies nothing on main at any width from
   ±1e-7 to ±1e-3, and is one leaf with the gate's readings in one step. Behind the gate stand two more:
   its search passes 7 GB where a rod's wall moves, and an offset's edge agreement is open at ±1e-3.
+
+## 2026-12-27 16:30Z — route readings, forms too long, and a crate that moves
+
+- **A least over several candidates is route** (`Link::lowest_on`): which places a box's least reads is
+  not what a member's reads, so the whole least goes under one `step`, settled where nothing in it is
+  open. The shell's cavity gate has the same shape. No helper, since each is one call.
+- **The arcsine folds lose 21 answers to their own length**, and not to a walk: the form of a run's end
+  grows until sums and gcds take seconds. A bound on a form's size is being measured. Past the bound the
+  atom stays as main has it: no refusal, and nothing on the record.
+- **Two solids of one operand whose boxes meet** (`refuse_overlaps`): the pair is asked as a candidate
+  that leaves nothing where it is apart. Always asking the certified test was weighed and is wrong: two
+  solids may overlap outside the other operand's reach.
+- **An offset corner may keep a wall's other crossing at a point**, where a product of two clear sines
+  reads in band. Found on drawn poses of the reader; to be shown on a body before it is priced.
+- **The bore's rim is parked** (PR 11915) with its numbers.
+- **A slow red that I called PR 11902's is main's**: the nightly's list did not have it, and the lane
+  ran it on plain main. A red is run on main before it is called anyone's.
+- **PR 11907 reviewed**: mergeable with fixes. The door finds how far two faces hold a line in common,
+  drops it, and asks again at five fixed points; a rod in a rod with flush ends refuses at `f64` by it.
+  That is the P1 row's cure, and the lane's next unit but one.
+- **PR 11914 opened** (which faces of a tool a merged face's region meets), in review.
+- **A crossing of a near tangent at an endless spline's seam**: 20,000 readings against an oracle, 194
+  more answered, none lost and none wrong. It lands behind PR 11002.
+- CIW's PRs 11909 and 11911 move the void insert, the edge join and the describe pass to topo's root:
+  our open units merge main before their last run.
