@@ -261,9 +261,9 @@ fn a_unions_searches_name_the_candidates_that_stand() {
 /// **A pair whose pose is decided is left unread by no search**: planes
 /// across a rod's axis, which are tangent to its wall nowhere; a ball off a
 /// rod's axis, tangent to it along no curve; a ball and a rod beside a ring,
-/// as wide as its tube or wider; two rings, linked and crossing; and the walls of two rods on one
-/// axis, decided one surface, which has no section to hold a coincidence or a
-/// node. A drive certifies no leaf over a pair left unread. Red where the
+/// as wide as its tube or wider; two rings, linked and crossing; and the walls
+/// of two rods on one axis, decided one surface, which has no section to hold a
+/// coincidence or a node. A drive certifies no leaf over a pair left unread. Red where the
 /// glue door or a section search takes such an answer for a reading that is
 /// not built.
 #[test]
@@ -328,6 +328,26 @@ fn a_tangency_that_the_glue_finds_stands_in_its_search() {
     };
     assert_eq!(glued(0.1), None, "clear of it");
     assert_eq!(glued(0.0), Some(vec![[3, 5]]), "tangent to it");
+}
+
+/// **Two rings that share a circle of their tubes are left unread by the
+/// glue door**: they touch along it, which no reading there gives. Red where a
+/// gap that closes is taken for a touch along no curve.
+#[test]
+fn two_rings_that_touch_along_a_circle_of_the_tube_are_unread() {
+    let aside = Affine3::translation(Vec3::new(2.0, 0.0, 0.0));
+    let aside = topo::transform_rigid(&ring(), &rigid(&aside, tol())).unwrap();
+    let aside = finished("a ring", aside, tol());
+    // Each ring is two faces of one carrier.
+    let every = vec![[0, 0], [0, 1], [1, 0], [1, 1]];
+    for (a, b) in [(&ring(), &aside), (&aside, &ring())] {
+        let [stand, unread] = named(|| {
+            let _ = topo::union(a, b, tol());
+        });
+        let glue = "bool_glue_pairs";
+        assert_eq!(stand.get(glue), None);
+        assert_eq!(unread.get(glue), Some(&every));
+    }
 }
 
 /// **A touch that the band does not decide is unread in the search for
