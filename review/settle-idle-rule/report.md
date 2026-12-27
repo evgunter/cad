@@ -329,3 +329,160 @@ author has since found I did not look for.
 **Only read.** The certificate, the accounting, `match_exit` and the callers of a settle;
 the pair of two splines' own marches; the sibling readers; the body's sweep, geom-brep and
 cost figures.
+
+## The change
+
+Head `f4e57f3546`, read as `f3dfe2f97d..f4e57f3546` in the unit's own files, and the
+PR's body again. "Main" here is the same build with the settle's two-idle rule, its 64,
+the old `push_boundary` reading and the old arc reader switched back on at run time.
+That build gives my old logs of the true main back pose for pose: 384 strips at 1e-6
+and 63 grazing operations at 1e-9. Release, debug assertions on.
+
+### VERDICT: APPROVE-WITH-FIXES
+
+The three MAJORs are cured. Over 1,658 poses run on both sides, one answer of main's is
+lost, and the body states it. What is left is a cost at the least ε that no text
+names, one row that cannot go red for what it says, and numbers to put right, one of
+them my own mistake.
+
+### 1. My findings
+
+| Finding | State |
+|---|---|
+| M1, a second loop | **Cured.** Both poses give main's one loop, to the digit (1.2675367 and 0.4027366 m). No strip at any of the three ε goes from one branch to more. |
+| M2, the crowned plate | **Cured.** ∪, ∩ and ∖ of `k50 h0.06 r 0.05 depth 1e-3` build with main's volumes. All 198 plate operations at 1e-6: main builds 126, the head these and 3 more. |
+| M3, the march that bounced | **Cured.** The 20-minute pose takes 7.0 s, main 6.6 s; the other 0.57 s, main 0.47 s. |
+| m1, a skew chart | Gone with the step. On the SSI row. |
+| m2, one in two million | Cured. The new sentence holds: 7e-8 to 1.5e-7 on straight runs, 4.1e-7 on a bend of 10 ε, at most 1 in 880 at a corner (turn of 170°). |
+| m3, the cost | Cured. At most 369, 345 and 381 pieces at ε from a straight run (1e-9, 1e-6, least), as "some 400" says. |
+| m4, `On`s lost over a box | Cured. 3,600 points a lane at each of three ε: no `On` of main's is lost, 1,469 more are found. Budgets spent over boxes are main's own. |
+| m5, "Red under" | Cured, executed: red with the two-idle rule, green under the listed mutants, which it no longer names. |
+| m6, the reader's rows | **Two of three cured.** See N2. |
+| m7, cost before | Argued down: the closed row now says that it was not measured. N1 bears on the figure it gives for after. |
+| m8, two causes | Cured. |
+| n1, the slab's mutant | Cured, executed: `slab-asks-inside` is red. |
+| n2, n3 | On the SSI row. n4: accepted, reworded. n5: withdrawn, a taste. |
+| S1, S2, S3, S8, S9 | Cured. S4: one place now. S5, S6: on the SSI row. S7, S10, S11: open, and taste. |
+
+### 2. Main's answers
+
+| Set | ε | poses | main answers | head | lost |
+|---|---|---|---|---|---|
+| strips, one loop | 1e-6 | 384 | 195 | 195 | 0 |
+| | 1e-9 | 432 | 227 | 286 | 0 |
+| | least | 432 | 134 | 251 | 0 |
+| grazing rods, built | 1e-9 | 63 | 24 | 50 | 0 |
+| | 1e-6 | 63 | 50 | 49 | **1** |
+| crowned plates, built | 1e-6 | 198 | 126 | 129 | 0 |
+| rods at a waist, built | least | 6 | 6 | 6 | 0 |
+
+For the grazing rods and the plates at 1e-6, main's column is my old log of the true main.
+The 80 poses about a pole at 1e-9 answer as main's log does, every one. The strips at 1e-9 answer pose for pose as the old
+head did with its metres step switched off.
+
+**The one lost** is the ∩ at 1e-6 of the rod of radius 0.002, 1000 ε deep. The settle
+does it: with the old arc reader the head refuses it too, and with the two-idle rule it
+builds. Main's body there is 1e-7 m³ known to ±4.6e-8. I count it as a pose at the edge
+of what the volume can sign, and accept the body's account of it.
+
+**The arc oracle again**, 400 arcs by 30 points at `f64` and over boxes, three ε, on this
+head: no wrong `On` and no wrong `Off`.
+
+### 3. What the change brought in, and what it left
+
+**N1 (MINOR, executed). At the least ε a graze spends the count on two settles in five,
+and keeps the state.** This is the coordinator's question about settles that hold their
+residual within ε and never meet the target:
+
+| ε | set | settles | spend the 256 | of these, kept |
+|---|---|---|---|---|
+| 1e-6 | 384 strips, 63 grazing operations | 358,621 | 0 | 0 |
+| 1e-6 | 198 plates | 37,278 | 690 | 54 |
+| 1e-6 | the pose of M3 | 42,754 | 998 | 998 |
+| 1e-9 | 432 strips | 186,381 | 58 | 16 |
+| 1e-9 | 63 grazing operations | 11,814 | 102 | 6 |
+| 1.37e-12 | 432 strips | 152,671 | **65,780** | **65,280** |
+| 1.37e-12 | 6 rods at a waist | 32,661 | 0 | 0 |
+
+So it does happen at an admitted ε, and at the least one it is the common case of a
+graze. The target there is 1.4e-14 m, near the rounding of the wall's point. On the 134
+strips that both sides answer with one loop the settles are the same 47,417, and the
+corrections go from 128 thousand to 6.99 million, 55 times. The time went from 86 s to
+349 s; the machine was shared, so read that as several times and no closer. No answer is
+lost by it, and the ordinary rods do not see it. Two texts do not cover it:
+
+- The body's and the closed row's "about 0.1% of the time" is of sweep tests that hold
+  no such graze. Neither names its ε.
+- `SSI_NEWTON_ITERS`'s doc says that settles spend the count "from about 60", by the
+  ratio of the curvatures. At the least ε it is the rounding that does it.
+
+It is also why the count row at 8.2e-15 moved. My own runs of that loop agree with the
+author's: 481 settles spent and kept, 514 stalled on main, inserts of 360 against 421.
+With the two-idle rule alone put back, the row gives main's two rounds.
+
+**N2 (MINOR, executed). `a_box_far_out_is_not_halved_past_its_own_width` cannot go red
+for what it names.** With the old stop put back (halve until the piece is shown *shorter*
+than `FINEST`, which is what m4 found) the row's three poses read 79, 137 and 111 pieces
+at the least ε, the same as with the new stop. At 1e-9 and 1e-6 the old stop reads 905
+and 675, under the row's 1024. It is red only with `FINEST` a thousand times finer, and
+then not at the least ε. A straight run does not show the defect at any fraction of ε
+that I tried from 0.5 to 1.5. A curved arc does: of 720 points on random arcs 100 m out
+at the least ε, the old stop spends the budget on 42 and the new one on 6, and some that
+read `On` in 83 to 92 pieces read in band after 4,098. The doc gives no "Red with".
+
+**N3 (NOTE, executed). `a_point_at_the_threshold_refuses_in_band`** says "Red with
+`FINEST` at a quarter of what it is". It is at 1e-9 (515 pieces) and at the least ε (635),
+and is green at 1e-6 (491, under 512). `a_straight_run_a_hair_within_the_threshold_reads_on`
+is red as it says: 47, 47 and 45 of its 50 runs at 1/64.
+
+I ran the poses of these three rows through the library with their own assertions, and
+not the test functions: topo's test build was killed on the shared machine.
+
+**N4 (MINOR, my mistake). The SSI row on the second closed branch carries a wrong count
+of mine.** My M1 says that main does it on 36 of 384 strips at 1e-6. That figure counted
+every strip that does not give exactly one branch: 26 of them give two open arcs, one for
+each side of a rod that crosses the whole strip, and 6 give none. **The right figures for
+main are 4 of 384 at 1e-6 and 3 of 432 at 1e-9**; the 4 of 432 in the row was the old
+head's. At the least ε it is 2 of 432, and 2 of 96 walls at 1e-6. This head gives the
+same ones on the strips. The row asks for main's poses; these are they, in the grid's
+names (chart stretch `k`, bulge `h`, long axis, rod radius, depth in ε, rod axis):
+
+```
+1e-6  k30  h0.4  v r 0.02 depth 10000 y   0.112, 1.265 m
+1e-6  k30  h0.1  v r 0.2  depth 1000  y   5 loops, 0.170 to 0.800 m
+1e-6  k30  h0.1  v r 0.2  depth 10000 y   0.326, 2.535 m
+1e-6  k100 h0.02 v r 0.2  depth 1000  y   8 loops, 0.209 to 1.789 m
+1e-9  k30  h0.02 v r 0.02 depth 10000 y   0.005, 0.179 m
+1e-9  k100 h0.02 v r 0.02 depth 1000  y   0.004, 0.057 m
+1e-9  k100 h0.02 v r 0.2  depth 10000 y   4 loops, 0.013 to 0.179 m
+1e-6  wall 2 m square, v knots [0, 100], r 0.005 depth 1000 along x   5 loops
+1e-6  the same wall, r 0.02 depth 30 along x                          3 loops
+```
+
+I did not trace each extra loop against the true curve, as I did for M1's two.
+
+**N5 (NOTE, my mistake too).** My report says strips stretched "about 10 to 60 times", and
+`a-marchs-state-has-two-units-for-its-step-and-its-turn.md` repeats it. The 432 strips
+are stretched 3, 10, 30 and 100 times.
+
+### Mutants, on this head
+
+The lib rows of `ssi::march`, with the certificate's row of `ssi::ends`, at 1e-9, each
+site switched at run time. Unswitched: 30 of 30.
+
+| Site | Red rows |
+|---|---|
+| `settle-ends-at-a-rise` | 5 |
+| `settle-spends-64` | 2 |
+| `settle-targets-its-residual` | 4 |
+| `settle-keeps-last` | 4 |
+| `slab-miss-is-outside` | 1 |
+| `slab-asks-inside` | 1 |
+| the two-idle rule put back | 5, the certificate's row among them |
+
+### Still open
+
+- The count row at 8.2e-15, whose new form is not on this head.
+- N1's texts, N2's row, N4's figures.
+- Not run by me on this head: the sweep tests, clippy, the topo test functions, bricks
+  and balls and slots, and any body at the least ε but the six rods at a waist.
