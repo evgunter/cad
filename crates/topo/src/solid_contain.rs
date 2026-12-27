@@ -147,9 +147,10 @@
 //! - **`line_quadric_cone_{apex, apex_spread, lead, depth, root_slack}`**:
 //!   the line × cone door's rungs (`line_cone_roots`), the one reading
 //!   of a line against a cone, read over the run of the ray's line
-//!   inside the ball holding the face. A run at the apex, a ray parallel
-//!   to a generator, a tangency or a root the meter cannot place grazes,
-//!   retry; a definite miss is a miss.
+//!   inside the ball holding the face. A ray parallel to a generator, a
+//!   tangency or a root the meter cannot place grazes, retry; a run at
+//!   the apex has one double root there, read as any root is; a definite
+//!   miss is a miss.
 //! - **`SolidPointRead::RayConeNappe`**: the hit's height over the apex along
 //!   the axis, which says the nappe whose outward normal the hit is read
 //!   by. Zero ⇒ the hit is at the apex, where the SURFACE (not merely
@@ -4406,9 +4407,7 @@ impl RayFault<PointInSolidError> {
 /// ([`line_cone_roots`]) read over `run`, a window of the ray's line's
 /// parameter off which no point of the line is on the face.
 /// Its two roots, each with its slack, a definite miss, or the apex's
-/// double root, where the cone has no tangent plane: a crossing with no
-/// side where the face holds the apex, and none where it does not, which
-/// is the caller's to say.
+/// double root, where the cone has no tangent plane.
 ///
 /// # Errors
 ///
@@ -4442,24 +4441,14 @@ fn cone_door<T: geom_brep::ScalarLanes>(
 ///
 /// The cone arm: the line × cone door's roots on the double cone over
 /// the run inside the ball holding the face ([`cone_door`]); a ray
-/// parallel to a generator, a tangent one and one through an apex the
-/// face holds graze
+/// parallel to a generator and a tangent one graze
 /// (`bool2_r1_probes::probe_generator_parallel_schedule_rays_graze_and_the_door_recovers`
-/// is the generator-parallel row).
-///
-/// **A ray through the apex of a cone whose face does not hold it (a
-/// frustum's) crosses that face nowhere**, and is not set aside: from the
-/// apex itself no ray of any direction would be left. The door answers
-/// [`ConeRoots::Apex`] only where both of the ray's roots lie within the
-/// band's zero of the apex's place (`EdgeFacePose::ConeApexSpread`), so no
-/// other root of the carrier is dropped; and the region answers outside
-/// there only with every edge of the face past the escalation from it, so
-/// the face, which holds no point near the apex then, holds neither root.
-/// A ray that runs along a ruling, or within the band of one over the
-/// face, is no such ray: the door reads that first, and it grazes.
-/// The face is not among those definitely missed: the ray leaves its
-/// carrier slowly, and may pass within the band of an edge the face
-/// bounds, which is then read by the other face alone.
+/// is the generator-parallel row). A ray through the apex has one double
+/// root there, a root as any other: no crossing where the face's region
+/// puts it outside, as at a frustum's missing apex, and sideless where the
+/// face holds it ([`root_outward`]). Both roots lie within two of the
+/// band's zeros of the apex, so a region that places it past the
+/// escalation places both.
 ///
 /// The sphere patch: [`line_sphere_roots`], the near root entering the
 /// ball and the far one leaving it. The torus patch: [`line_torus_roots`]
@@ -4548,11 +4537,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                             }
                         }
                         ConeRoots::Miss => missed.push(face),
-                        ConeRoots::Apex(t) => {
-                            if region_hit(face, region.contains(q + d * t, band))? != Some(false) {
-                                return Err(RayFault::Graze);
-                            }
-                        }
+                        ConeRoots::Apex(t) => push(t, T::zero(), RootSide::Cone),
                     }
                 }
                 FaceGeo::SpherePatch {
@@ -8104,6 +8089,27 @@ mod cone_ray_rows {
         }
     }
 
+    /// What a ray from `q` along `d` reads of `face` alone.
+    fn cast(
+        (body, face): &(Body<f64>, FaceKey),
+        q: Point3<f64>,
+        d: Vec3<f64>,
+        band: Band,
+    ) -> Result<Option<Strict>, RayFault<PointInSolidError>> {
+        let charts = SolidFaces::of_body(body).expect("its faces").charts;
+        let geo = face_geo(body, *face, &charts, band).expect("the face's geometry");
+        assert!(matches!(geo, FaceGeo::Cone { .. }), "a cone face's region");
+        let ball = selection_ball(body, &[*face], q, band).expect("the face's ball");
+        let geos = [(*face, geo)];
+        cast_ray(
+            body,
+            &RayFaces::every(&geos),
+            ball,
+            geom::stated_direction(d),
+            band,
+        )
+    }
+
     /// **A ray through a cone's apex is set aside where the face holds the
     /// apex, and crosses nothing where it does not.** The cap's face holds
     /// it, and a ray let past it there loses the crossing by which it leaves
@@ -8116,24 +8122,15 @@ mod cone_ray_rows {
         let band = Band::linear(tol).expect("the band");
         let cap = crate::test_support_fixtures::cone_cap(core::f64::consts::FRAC_PI_4, 2.0, tol);
         let frustum = crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, tol);
-        for (held, (body, face)) in [(true, cap), (false, frustum)] {
-            let charts = SolidFaces::of_body(&body).expect("its faces").charts;
-            let geo = face_geo(&body, face, &charts, band).expect("the face's geometry");
-            assert!(matches!(geo, FaceGeo::Cone { .. }), "a cone face's region");
-            let geos = [(face, geo)];
+        for (held, wall) in [(true, cap), (false, frustum)] {
             for d in crate::containment::SCHEDULE {
                 for back in [0.0, 0.3] {
-                    let d = geom::stated_direction(d.normalize());
-                    let ray = geom::Ray::new(Point3::origin() - d.get() * back, d);
-                    let got =
-                        carrier_roots(&RayFaces::every(&geos), &ray, 4.0, band, SCHEDULE_ROWS);
+                    let d = d.normalize();
+                    let got = cast(&wall, Point3::origin() - d * back, d, band);
                     match got {
                         Err(RayFault::Graze) if held => {}
-                        // No crossing, and not said to miss the carrier.
-                        Ok((roots, missed)) if !held => {
-                            assert!(roots.is_empty() && missed.is_empty(), "{d:?}");
-                        }
-                        got => panic!("held {held}, {d:?} from {back} back: {:?}", got.err()),
+                        Ok(None) if !held => {}
+                        got => panic!("held {held}, {d:?} from {back} back: {got:?}"),
                     }
                 }
             }
@@ -8149,27 +8146,17 @@ mod cone_ray_rows {
     #[test]
     fn a_ray_along_a_ruling_is_set_aside_by_a_face_short_of_the_apex() {
         let tol = Tol::witness();
-        let eps = tol.eps();
         let band = Band::linear(tol).expect("the band");
-        let (body, face) = crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, tol);
-        let charts = SolidFaces::of_body(&body).expect("its faces").charts;
-        let geos = [(
-            face,
-            face_geo(&body, face, &charts, band).expect("the face's geometry"),
-        )];
+        let wall = crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, tol);
         for (turned, crosses) in [(0.0, false), (0.1, false), (2.0, false), (100.0, true)] {
             for side in [1.0, -1.0] {
                 for nappe in [1.0, -1.0] {
-                    let lean = core::f64::consts::FRAC_PI_4 + side * turned * eps;
+                    let lean = core::f64::consts::FRAC_PI_4 + side * turned * tol.eps();
                     let d = Vec3::new(lean.sin() * 0.6, lean.sin() * 0.8, lean.cos()) * nappe;
-                    let ray = geom::Ray::new(Point3::origin(), geom::stated_direction(d));
-                    let got =
-                        carrier_roots(&RayFaces::every(&geos), &ray, 4.0, band, SCHEDULE_ROWS);
-                    let at = format!("{turned} eps to {side}, nappe {nappe}");
-                    match got {
+                    match cast(&wall, Point3::origin(), d, band) {
                         Err(RayFault::Graze | RayFault::InBand(_)) if !crosses => {}
-                        Ok((roots, _)) if crosses => assert!(roots.is_empty(), "{at}"),
-                        got => panic!("{at}: {:?}", got.map(|(roots, _)| roots.len())),
+                        Ok(None) if crosses => {}
+                        got => panic!("{turned} eps to {side}, nappe {nappe}: {got:?}"),
                     }
                 }
             }

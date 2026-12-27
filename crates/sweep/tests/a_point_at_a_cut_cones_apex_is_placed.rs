@@ -115,9 +115,9 @@ fn points_about_the_apex_are_placed() {
     placed(&points, |_, _| false);
 }
 
-/// Points within a few bands of the apex, where a ray's two roots are not
-/// yet one place nor yet two: each is placed, or refused, and none is put on
-/// the wrong side.
+/// Points within a few bands of the apex. Within ε of it a ray's two roots
+/// are one place, and the point is placed; farther out they are not yet one
+/// nor yet two, and it is placed or refused, and never put on the wrong side.
 #[test]
 fn points_within_a_few_bands_of_the_apex_are_never_misplaced() {
     let eps = tol().eps();
@@ -131,5 +131,5 @@ fn points_within_a_few_bands_of_the_apex_are_never_misplaced() {
             points.push(APEX + dir.normalize() * (off * eps));
         }
     }
-    placed(&points, |p, _| p.distance(APEX) > 0.0);
+    placed(&points, |p, _| p.distance(APEX) > tol().eps());
 }
