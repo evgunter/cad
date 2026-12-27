@@ -7841,3 +7841,22 @@ answers at `f64` at the least tolerance, against main.
   not rest on (`recorded_run` in `carrier_distance.rs`). Dropped, 176 open boxes of
   2,500 become 0. Whether the box and its members then leave one record is being
   counted before the form is chosen.
+
+2026-12-27, 04:08Z
+- **The ring stack is on main** (PRs 11156, 11167, 11263): a ring that a run's cut
+  leaves waiting is placed by its partner, whatever the order of a join's segments.
+- **PR 11757 reviewed** (a wall's section read once): approve with fixes. **PR 11747
+  reviewed** (a fate cut's touching end): one MAJOR. "The same place" was decided in
+  four ways in one file; two solids of one body that meet at a corner share no record
+  of the point, and the harness drew no body of several solids at rest. It becomes one
+  question with one reader.
+- **PR 11794's reviewer found a post on a plate** that certified whole under the old
+  doubt and half under the new one. Members and base are being compared.
+- **An end's run as one question** parts no box from its members (0 of 1,398); left out
+  one reading at a time it parted 3.
+- **PR 11705 has a gap** (its author's count, 4 of 1,049 readings): a pair of solids
+  read clear beside a face pair left unexamined and a finding of the arm's own. Nothing
+  certified on it, since the finding refuses the body. A small PR follows.
+- **PR 11227 is under review** (a wider ring in the drive's ladder).
+- A hosted run of named slow tests with the slow set left out runs none of them and is
+  green. Read the count.
