@@ -5397,8 +5397,6 @@ failure-output = "immediate-final"
 # Two rods that cross, one union of them and then five with their volumes (this box, dev, beside other runs):
 #    5.6 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_at_right_angles_unite
 #   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
-# A spheroid's wall read under a symbolic session, three times (this box, the ci profile, alone):
-#    0.41 s  sweep revolve::spheroid_rows::a_spheroid_rests_on_the_zeros_it_was_read_on
 # A spheroid's face at eight pairs of radii, eight bands and four turns (this box, dev, four at a time):
 #    0.61 s  geom-brep::all a_spheroid_face_measures_its_closed_form::every_iso_rectangle_measures_its_closed_form
 #    0.75 s  geom-brep::all a_spheroid_face_measures_its_closed_form::a_round_spheroid_reads_as_its_sphere
@@ -5406,6 +5404,21 @@ failure-output = "immediate-final"
 #    2.16 s  geom-brep::all a_spheroid_face_measures_its_closed_form::an_interval_reading_holds_the_closed_form
 #    0.62 s  sweep::all a_spheroids_body_measures_its_closed_form::a_spheroids_body_measures_its_closed_form
 #    0.94 s  sweep::all a_spheroids_body_measures_its_closed_form::a_spheroids_body_is_enclosed_with_its_closed_form
+# A spheroid's body at rest, at ten profiles, three turns, two places and each scalar (same box, side by side):
+#    7.6 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest
+#    16 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_an_interval
+#    8.7 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_dual
+#    139 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_symbol
+#    175 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_symbol_of_a_box
+#    3.9 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_body_is_at_rest_in_any_pose
+#    60 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_embedded
+#    69 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_thin_bowl_between_two_spheroids_is_embedded
+#    3.6 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_wedge_with_a_thin_rim_is_read_as_its_spheres
+#    0.25 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_cavity_out_through_a_spheroid_is_refused
+#    0.94 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_cavity_out_through_a_spheroid_is_refused_at_an_interval
+#    1.4 s  sweep::all a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres
+# A spheroid's wall read under a symbolic session, three times (this box, the ci profile, alone):
+#    0.41 s  sweep revolve::spheroid_rows::a_spheroid_rests_on_the_zeros_it_was_read_on
 #    0.28 s  sweep::all bodies_flush_at_the_size_of_the_box::a_large_disc_flush_in_a_plate_is_cut_from_it
 #    0.30 s  sweep::all bodies_flush_at_the_size_of_the_box::two_halves_of_the_box_unite
 #    0.61 s  sweep::all bodies_flush_at_the_size_of_the_box::a_block_flush_with_a_long_wall_unites
@@ -5515,6 +5528,7 @@ not (
   (binary_id(editor-core) & test(=names::emit_sweep::tests::a_one_segment_loop_swept_along_a_screw_is_named_in_two_parts)) |
   (binary_id(viewer) & test(=app::drive::axis_pick_review::a_screws_axis_is_said_and_not_picked)) |
   (binary_id(sweep::all) & (test(=a_spheroids_body_measures_its_closed_form::a_spheroids_body_measures_its_closed_form) | test(=a_spheroids_body_measures_its_closed_form::a_spheroids_body_is_enclosed_with_its_closed_form))) |
+  (binary_id(sweep::all) & (test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_an_interval) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_dual) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_symbol) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_symbol_of_a_box) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_body_is_at_rest_in_any_pose) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_embedded) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_thin_bowl_between_two_spheroids_is_embedded) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_wedge_with_a_thin_rim_is_read_as_its_spheres) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_cavity_out_through_a_spheroid_is_refused) | test(=an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_cavity_out_through_a_spheroid_is_refused_at_an_interval) | test(=a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres))) |
   (binary_id(geom-brep::all) & (test(=a_spheroid_face_measures_its_closed_form::every_iso_rectangle_measures_its_closed_form) | test(=a_spheroid_face_measures_its_closed_form::a_round_spheroid_reads_as_its_sphere) | test(=a_spheroid_face_measures_its_closed_form::a_symbolic_scalar_encloses_both_measures) | test(=a_spheroid_face_measures_its_closed_form::an_interval_reading_holds_the_closed_form))) |
   (binary_id(sweep::all) & (test(=a_divider_stands_clear_of_its_partner::a_box_cut_a_little_inside_its_end_builds) | test(=a_divider_stands_clear_of_its_partner::a_box_cuts_a_box_across_at_any_small_tilt) | test(=a_divider_stands_clear_of_its_partner::a_box_cuts_a_lofted_brick_beside_its_corners) | test(=a_divider_stands_clear_of_its_partner::a_box_cuts_a_rod_across_at_any_small_tilt) | test(=a_divider_stands_clear_of_its_partner::a_box_splits_across_at_any_small_tilt) | test(=a_divider_stands_clear_of_its_partner::a_brick_flush_in_a_beam_builds_at_every_eps_off_square) | test(=a_divider_stands_clear_of_its_partner::a_brick_flush_in_a_box_corner_on_its_edge_builds) | test(=a_divider_stands_clear_of_its_partner::a_wide_cones_fan_splits_along_its_middle) | test(=a_divider_stands_clear_of_its_partner::an_l_and_a_brick_at_its_reflex_corner_build_a_few_eps_off_square) | test(=a_divider_stands_clear_of_its_partner::the_union_of_an_l_and_a_brick_meets_the_l_in_the_l) | test(=a_divider_stands_clear_of_its_partner::two_beams_a_few_eps_apart_in_turn_build))) |
   (binary_id(sweep::all) & (test(=bodies_flush_at_the_size_of_the_box::a_large_disc_flush_in_a_plate_is_cut_from_it) | test(=bodies_flush_at_the_size_of_the_box::two_halves_of_the_box_unite) | test(=bodies_flush_at_the_size_of_the_box::a_block_flush_with_a_long_wall_unites) | test(=bodies_flush_at_the_size_of_the_box::two_turned_blocks_unite) | test(=bodies_flush_at_the_size_of_the_box::two_large_frusta_of_one_cone_unite) | test(=bodies_flush_at_the_size_of_the_box::a_large_ring_flush_with_a_slab_at_its_equator_is_halved))) |

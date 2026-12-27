@@ -340,8 +340,9 @@ returns. A curve that no route can image refuses where the body is made.
   general lane, nor has a curve on an elliptic cylinder that is no ruling
   and no plane cut
   (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`),
-  and a curve on a spheroid has no lane of either kind
-  (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`).
+  and a curve on a spheroid has an image only where it is a
+  parallel or a meridian of it
+  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.

@@ -94,8 +94,8 @@ mod a_shared_row_is_certified_per_wall;
 mod a_sphere_face_reads_no_datum_at_a_lever;
 #[path = "a_spheroid_face_measures_its_closed_form.rs"]
 mod a_spheroid_face_measures_its_closed_form;
-#[path = "a_spheroid_refuses_at_every_unbuilt_door.rs"]
-mod a_spheroid_refuses_at_every_unbuilt_door;
+#[path = "a_spheroid_is_read_or_refused_as_unbuilt.rs"]
+mod a_spheroid_is_read_or_refused_as_unbuilt;
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
 mod a_tangency_the_region_does_not_reach_is_no_verdict;
 #[path = "a_tangent_circle_the_region_is_clear_of_is_not_listed.rs"]
