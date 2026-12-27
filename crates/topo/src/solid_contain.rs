@@ -243,7 +243,8 @@ use crate::stands::Strict;
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots, line_wall_roots,
+    ConeRoots, WallRoots, line_cone_roots, line_elliptic_roots, line_sphere_roots,
+    line_torus_roots, line_wall_roots,
 };
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
@@ -254,7 +255,7 @@ use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
 use crate::spline_region::none_within;
-use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
+use crate::spline_trim::{ChartCells, Rect, Trim};
 use crate::surface_group::surface_group;
 use crate::torus_region::{TorusFaceRegion, torus_face_region};
 use geom::Surface;
@@ -999,6 +1000,19 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// into material and the crossing sign flips.
         sense: geom_brep::FaceSense,
     },
+    /// An elliptic cylinder's face: the ray against the wall's own
+    /// quadratic, each root tested against the face's region, read on the
+    /// wall's round image ([`crate::ruled_region`]).
+    EllipticCylinder {
+        /// The wall's frame.
+        frame: geom::Frame<T>,
+        /// Its section's semi-axes.
+        section: geom::SectionAxes<T>,
+        /// The face's region on the wall.
+        region: RuledFaceRegion<T>,
+        /// The face's orientation sense, as a cylinder's.
+        sense: geom_brep::FaceSense,
+    },
     /// A CLOSED sphere wall (M5 PR 9c): the faces sharing this sphere
     /// surface together cover the whole chart, so there is no chart
     /// trim to carry — membership on the surface IS membership in the
@@ -1111,7 +1125,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         surface: Surface<T>,
         /// The chart's Bézier cells on its value channel, which meter the
         /// trim's reading.
-        cells: Vec<Patch<T::Value>>,
+        cells: ChartCells<T::Value>,
         /// The face's trim in its chart.
         trim: Trim<T::Value>,
         /// The face's orientation sense (S10), applied to the crossing's
@@ -1220,7 +1234,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
         }
         &Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            match ruled_face_region(body, face)? {
+            match ruled_face_region(body, face, band)? {
                 Some(region) => Ok(FaceGeo::Cylinder {
                     axis: geom::Line { origin, dir: axis },
                     radius: radius.get(),
@@ -1235,9 +1249,21 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                 ),
             }
         }
+        &Surface::EllipticCylinder { frame, section } => {
+            // A face with an edge the reader has no image of holds no ball
+            // to skip rays by: it blocks the query.
+            let region = ruled_face_region(body, face, band)?
+                .ok_or(PointInSolidError::WallOutlineUnsupported { face })?;
+            Ok(FaceGeo::EllipticCylinder {
+                frame,
+                section,
+                region,
+                sense: f.sense(),
+            })
+        }
         &Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            match ruled_face_region(body, face)? {
+            match ruled_face_region(body, face, band)? {
                 Some(region) => Ok(FaceGeo::Cone {
                     axis: geom::Line {
                         origin: apex,
@@ -1316,8 +1342,9 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
             let Some(chart) = s.spline_chart() else {
                 unreachable!("a spline surface has a spline chart")
             };
-            let trim = bezier_cells(&chart.value_view()).and_then(|cells| {
-                Trim::of(body, face, chart, &cells, PIECE_VISITS, band).map(|t| (cells, t))
+            let trim = ChartCells::of(s, chart).and_then(|cells| {
+                Trim::of(body, face, chart, cells.for_trim(), PIECE_VISITS, band)
+                    .map(|t| (cells, t))
             });
             match trim {
                 Some((cells, trim)) => Ok(FaceGeo::Spline {
@@ -1444,6 +1471,7 @@ pub(crate) const fn ray_crosses(kind: geom::SurfaceKind) -> bool {
     match kind {
         SurfaceKind::Plane
         | SurfaceKind::Cylinder
+        | SurfaceKind::EllipticCylinder
         | SurfaceKind::Cone
         | SurfaceKind::Sphere
         | SurfaceKind::Torus
@@ -1587,6 +1615,23 @@ fn wall_elevation<T: Decide>(axis: geom::Line<T>, radius: T, q: Point3<T>) -> T 
     let geom::Line { origin, dir: axis } = axis;
     let radial = geom::Line { origin, dir: axis }.offset(q);
     (radial.norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius)
+}
+
+/// **A point's elevation off an elliptic cylinder's wall**: the wall's
+/// implicit residual, its distance to first order beside the wall, positive
+/// outside. Read against `Zero` and for its sign.
+pub(super) fn elliptic_elevation<T: Decide>(
+    frame: &geom::Frame<T>,
+    section: geom::SectionAxes<T>,
+    q: Point3<T>,
+) -> T {
+    geom_brep::implicit_residual(
+        &Surface::EllipticCylinder {
+            frame: *frame,
+            section,
+        },
+        q,
+    )
 }
 
 /// **A point's elevation off a ring torus's tube**: `√((ρ − R)² + h²) − r`,
@@ -1895,7 +1940,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
     /// Which solids the ray's boxes name turns on how wide `q` is, as the
     /// faces a query reads do, so what each solid says is off the record
     /// and the answer is recorded under the question's name (ledger row
-    /// F79). What the solids the answer rests on left undecided stands
+    /// F101). What the solids the answer rests on left undecided stands
     /// after it, as after one solid's ([`QueryFaces::stand`]).
     ///
     /// # Errors
@@ -1903,7 +1948,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
     /// [`Self::place`]'s.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F79): which solids are asked turns on the point's width, so their verdicts would part the lanes' vectors; where none answers past a refusal its escalations are the node's cue, and where one answers the answer is recorded and what it rests on undecided stands after it"
+        reason = "reader door, dropped (ledger row F101): which solids are asked turns on the point's width, so their verdicts would part the lanes' vectors; where none answers past a refusal its escalations are the node's cue, and where one answers the answer is recorded and what it rests on undecided stands after it"
     )]
     fn place_reached(
         &self,
@@ -1934,7 +1979,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
                 side
             })
         };
-        let side = geom_core::k_stats::unlogged_but_escalations("F79", ask, Result::is_err)?;
+        let side = geom_core::k_stats::unlogged_but_escalations("F101", ask, Result::is_err)?;
         for undecided in &left {
             undecided.stand();
         }
@@ -2767,6 +2812,26 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
         }
+        FaceGeo::EllipticCylinder {
+            frame,
+            section,
+            ref region,
+            ..
+        } => {
+            if decide(
+                SolidPointRead::OnPlane,
+                Margin::of(elliptic_elevation(&frame, section, q)),
+                band,
+            )
+            .map_err(|e| escalate(e.erased()))?
+                == Sign::Zero
+            {
+                match region.contains(q, band).map_err(|e| e.of_face(face))? {
+                    Some(true) | None => return Ok(true),
+                    Some(false) => {}
+                }
+            }
+        }
         // The cone arm: the residual is the point's EXACT distance to
         // the double cone ([`geom_brep::cone_elevation`]), a signed
         // length outright that needs no linearization, unlike the
@@ -2792,12 +2857,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // The spline arm of the curved door's placement: a foot within
         // the band in the trim holds `q`, every foot near it outside the
         // trim, or none, does not.
-        FaceGeo::Spline {
-            ref surface,
-            ref cells,
-            ref trim,
-            ..
-        } => {
+        FaceGeo::Spline { ref surface, .. } => {
             let Some(chart) = surface.spline_chart() else {
                 unreachable!("a spline face has a spline chart")
             };
@@ -2807,7 +2867,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 // Where `q` lies against the carrier may be unread far past
                 // the trim: a face with no point near `q` does not hold it.
                 crate::spline_region::Reading::Unsettled(_)
-                    if none_within(cells, trim, (q.map(value), Value::<T>::zero()), band) => {}
+                    if ball_holds_none(geo, (q.map(value), Value::<T>::zero()), band) => {}
                 crate::spline_region::Reading::Unsettled(Some(diag)) => return Err(escalate(diag)),
                 crate::spline_region::Reading::Unsettled(None) => {
                     return Err(PointInSolidError::RegionRayExhausted { face });
@@ -4515,6 +4575,30 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         }
                     }
                 },
+                FaceGeo::EllipticCylinder {
+                    frame,
+                    section,
+                    sense,
+                    ..
+                } => match line_elliptic_roots(ray.line(), (&frame, section), reach, band)
+                    .map_err(|fault| escalate(fault.diag))?
+                {
+                    WallRoots::Miss => missed.push(face),
+                    WallRoots::AxisParallel => {
+                        let elevation = elliptic_elevation(&frame, section, q);
+                        if !clear_of_carrier(elevation, face, band, rows)? {
+                            return Err(RayFault::Graze);
+                        }
+                    }
+                    WallRoots::Tangent => return Err(RayFault::Graze),
+                    // The wall bounds a convex solid, so the first root
+                    // enters its chart and the second leaves it.
+                    WallRoots::Two(ts) => {
+                        for (t, chart) in ts.into_iter().zip([Sign::Negative, Sign::Positive]) {
+                            push(t, T::zero(), RootSide::Ordered(oriented(chart, sense)));
+                        }
+                    }
+                },
                 FaceGeo::Cone {
                     axis: cone,
                     slope,
@@ -4589,18 +4673,13 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         None => missed.push(face),
                     }
                 }
-                FaceGeo::Spline {
-                    ref surface,
-                    ref cells,
-                    ref trim,
-                    ..
-                } => {
+                FaceGeo::Spline { ref surface, .. } => {
                     let clear = |(lo, hi): (Value<T>, Value<T>)| {
                         let line = ray.line();
                         let (q, d) = (line.origin.map(value), line.dir.get().map(value));
                         let r = (hi - lo).abs() / Value::<T>::from_f64(2.0);
                         let c = q + d * geom::mid_param(lo, hi);
-                        none_within(cells, trim, (c, r), band)
+                        ball_holds_none(geo, (c, r), band)
                     };
                     for (at, side) in spline_crossings(ray, surface, reach, band, face, clear)? {
                         push_at(at, None, side);
@@ -4627,6 +4706,26 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
         });
     }
     Ok((roots, missed))
+}
+
+/// [`none_within`] of the spline face `geo`, by the cells of its chart about
+/// the ball; `false`, no proof, on any other face and where the cells do not
+/// cut.
+fn ball_holds_none<T: Decide>(
+    geo: &FaceGeo<T>,
+    ball: (Point3<Value<T>>, Value<T>),
+    band: Band,
+) -> bool {
+    let FaceGeo::Spline {
+        surface,
+        cells,
+        trim,
+        ..
+    } = geo
+    else {
+        return false;
+    };
+    (cells.about(surface, ball, band)).is_some_and(|cells| none_within(&cells, trim, ball, band))
 }
 
 /// **A ray's crossings of a spline face's carrier** over the run from
@@ -5015,7 +5114,7 @@ fn spline_root_held<T: Decide>(
         return Err(RayFault::Fatal(PointInSolidError::CorruptFace { face }));
     };
     match trim.place(
-        cells,
+        cells.for_trim(),
         Rect {
             u: (u0, u1),
             v: (v0, v1),
@@ -5062,7 +5161,9 @@ fn root_held<T: geom_brep::ScalarLanes>(
         (_, _, Some((_, p))) => p,
     };
     let reading = match geo {
-        FaceGeo::Cylinder { region, .. } | FaceGeo::Cone { region, .. } => {
+        FaceGeo::Cylinder { region, .. }
+        | FaceGeo::EllipticCylinder { region, .. }
+        | FaceGeo::Cone { region, .. } => {
             return region_hit(face, region.contains(p, band));
         }
         FaceGeo::SpherePatch { region, .. } => region.contains(p, band),
@@ -5518,6 +5619,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
         match *geo {
             FaceGeo::Plane(..)
             | FaceGeo::Cylinder { .. }
+            | FaceGeo::EllipticCylinder { .. }
             | FaceGeo::Cone { .. }
             | FaceGeo::SpherePatch { .. }
             | FaceGeo::TorusPatch { .. }
@@ -7524,7 +7626,9 @@ mod torn_hop_rows {
             tol,
         );
         assert!(
-            ruled_face_region(&body, face).unwrap().is_some(),
+            ruled_face_region(&body, face, Band::linear(tol).unwrap())
+                .unwrap()
+                .is_some(),
             "the sound wall's region"
         );
         let named = drop_first_curve(&mut body, face);
@@ -7532,7 +7636,7 @@ mod torn_hop_rows {
             "ruled_face_region",
             &mut body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| ruled_face_region(b, face).map(|r| r.is_some()),
+            |b| ruled_face_region(b, face, Band::linear(tol).unwrap()).map(|r| r.is_some()),
         );
     }
 }
@@ -7806,6 +7910,10 @@ mod kind_arm_tests {
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),
                         radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+                    },
+                    SurfaceKind::EllipticCylinder => Surface::EllipticCylinder {
+                        frame: geom::Frame::new(o, z, x),
+                        section: geom::SectionAxes::fixture(0.5, 0.3, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Spheroid => Surface::Spheroid {
                         frame: geom::Frame::new(o, z, x),
@@ -8461,7 +8569,7 @@ mod spline_crossing_rows {
                     .collect();
                 FaceGeo::Spline {
                     surface: Surface::Nurbs(std::sync::Arc::new(chart.clone())),
-                    cells: bezier_cells(&chart).unwrap(),
+                    cells: ChartCells::Every(bezier_cells(&chart).unwrap()),
                     trim: Trim::from_pieces(square, unit, [0.0; 2], [None, None], visits).unwrap(),
                     sense,
                 }

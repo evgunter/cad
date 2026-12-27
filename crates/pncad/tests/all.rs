@@ -94,6 +94,7 @@ fn boolean_refusal_surface_kind(e: &BooleanError) -> Option<&'static str> {
                 SurfaceKind::Plane => "plane",
                 SurfaceKind::Cylinder => "cylinder",
                 SurfaceKind::Sphere => "sphere",
+                SurfaceKind::EllipticCylinder => "elliptic cylinder",
                 SurfaceKind::Spheroid => "spheroid",
                 SurfaceKind::Cone => "cone",
                 SurfaceKind::Torus => "torus",
@@ -1610,6 +1611,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         origins,
         coincidences,
         passed_over,
+        findings,
     } = imported
     else {
         panic!("the box re-imports as a solid, not a wireframe");
@@ -1641,6 +1643,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"
     );
+    assert!(findings.is_empty(), "one box has no two solids");
 
     // "Not a second computation", as an equality rather than a claim.
     let again = mass_properties(&body, Tol::witness(), pinned_resolution(Tol::witness()))

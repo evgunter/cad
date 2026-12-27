@@ -1868,7 +1868,10 @@ fn transport_curve<T: Decide>(
         },
         // The offset door mints no spheroid and no spindle sheet, so no
         // edge is moved with one.
-        Surface::Spheroid { .. } | Surface::Spindle { .. } | Surface::Approx(_) => None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Approx(_) => None,
     })
 }
 
@@ -4010,6 +4013,7 @@ fn carried_alike<T: Decide>(
     let exact = |c: &MovedChart<'_, T>| match c.old_surface {
         Surface::Nurbs(_)
         | Surface::Approx(_)
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => false,
         Surface::Cylinder { .. } | Surface::Cone { .. } => !matches!(old, Curve3::Nurbs(_)),
@@ -4809,16 +4813,20 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
         // A line or a clamped spline has no turn to choose, so a span
         // that stops being forward on it is the move's length alone.
         let unwound = matches!(*carrier, Curve3::Line(_) | Curve3::Nurbs(_)).then_some(d);
-        out.push((
-            edge,
-            EdgeCurveSpec {
-                description,
-                carrier,
-                param_start: t0,
-                param_end: t1,
-            },
-            unwound,
-        ));
+        let spec = EdgeCurveSpec {
+            description,
+            carrier,
+            param_start: t0,
+            param_end: t1,
+        };
+        // Its surfaces hold, so its images are placed on the body's.
+        let spec = body
+            .placed_spec(crate::EdgeSubject::Keyed(edge), spec, band)
+            .map_err(|error| ReplaceFaceError::Op {
+                edge: Some(edge),
+                error: error.from_driver(),
+            })?;
+        out.push((edge, spec, unwound));
     }
     Ok(out)
 }

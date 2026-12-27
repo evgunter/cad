@@ -320,3 +320,41 @@ proved to be that branch. Dispatched. Tier: single, full.
   one at 1e-6.
 - **11709**'s second look: one MAJOR left, an arc whose closed printed
   spline starts inside it.
+
+## 2026-12-27, 05:10Z — 11758 and 11709 merged; the joining rule is at its gate
+
+- **11758** (a ray through a cone's apex) and **11709** (rods and bends of
+  nearly equal radii, and the two-way cover check of a built edge) are on
+  main. A closed printed curve that starts inside its arc is read across
+  its own start.
+- **11770** (an op settles how the pieces it joins meet): reviewed. Its
+  one MAJOR was a tie by shared point that was not counted. A finding that
+  `census_finding_solids` places nowhere is skipped by the rule: a fix of
+  its own follows, and then the import change (a file's findings between
+  two solids are reported and not refused).
+- **11639** (a pipe cut across its joint): approved. All of its sweep reds
+  are main's; two were filed for GREEN.
+
+## 2026-12-27, 09:00Z — the joining rule and its import half are on main
+
+- **11770**, **11835** and **11836** merged, each after a full review. An op
+  refuses to join two pieces whose touch nothing states, and import reports
+  what lies between a file's solids. 11828 moved one slow test to the more
+  definite refusal that main now gives.
+- **11770 turned a slow `sweep` test red**
+  (`a_cut_by_round_pieces_that_kiss_leaves_a_cavity_each`): its refusal is
+  the rule's, and the test is being re-pinned. The slow sets were not run
+  before the merge. The slow tests on operands of several solids are being
+  run now.
+- **11836's hosted gate never ran**: a push and an undraft in one second
+  left the draft run, whose `gate ok` is green with every job skipped.
+  Read the lint job before you believe a green gate. It merged on its
+  lane's runs.
+- **The 1e-6 survey** (753f9419a53 against eb0950bb039, about 2,600 parts a
+  side): none of 11639, 11709, 11758, 11739 and 11760 lost a file. Its 1e-9
+  half is running.
+- **11824** (slant cuts): reviewed, fixes in, last checks running. **11743**
+  (holes in spline walls, 51 of 51 back at 1e-9): in full review.
+- **11562** has main's lofted-wall losses left, and then its fold. It and
+  11743 wait for `ssi/region-bounds-the-search`; Ev is asked on 11562 who
+  finishes that branch.

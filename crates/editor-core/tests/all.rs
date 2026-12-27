@@ -59,12 +59,16 @@ mod fixture;
 // one is not, because its subject is `serde_json`.
 mod wire;
 
+#[path = "a_bell_on_a_rod_interval.rs"]
+mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
 #[path = "a_blends_remedy_is_one_that_works.rs"]
 mod a_blends_remedy_is_one_that_works;
 #[path = "a_blends_remedy_reviewed.rs"]
 mod a_blends_remedy_reviewed;
+#[path = "a_block_beside_a_rod_interval.rs"]
+mod a_block_beside_a_rod_interval;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
 #[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
@@ -83,6 +87,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+#[path = "a_corner_divided_by_a_line_that_ends_at_it.rs"]
+mod a_corner_divided_by_a_line_that_ends_at_it;
 #[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
 mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
 #[path = "a_cut_makes_a_finer_pose.rs"]
@@ -151,6 +157,8 @@ mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
 mod a_tilted_cut_with_a_pocket_parts_nowhere;
+#[path = "a_touch_beside_a_glued_ruling_certifies_interval.rs"]
+mod a_touch_beside_a_glued_ruling_certifies_interval;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
 #[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
@@ -465,6 +473,10 @@ mod rv_matehead_probes;
 mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
+#[path = "a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box.rs"]
+mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
+#[path = "a_groove_that_moves_parts_a_merged_face_over_its_box.rs"]
+mod a_groove_that_moves_parts_a_merged_face_over_its_box;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]

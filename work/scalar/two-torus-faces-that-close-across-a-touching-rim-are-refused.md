@@ -18,7 +18,7 @@ into two.
 
 **Why.** Such a rim runs back along itself, so the region is the whole torus and
 the faces' claims over it are the count (`told`,
-`crates/geom-brep/src/props/quad/rotational/torus_cover.rs`). `n` faces that claim
+`crates/geom-brep/src/props/quad/rotational/region_cover.rs`). `n` faces that claim
 the torus `k` times claim it `n − k` times with every bit turned. Three that close
 it read once, or twice when turned. Two read once either way. The count takes
 areas alone, so it cannot say which.
@@ -67,6 +67,11 @@ coins thinner than a half-width of 0.1 (0.01 and 0.001 do not build); the scalar
 `Interval` and `Sym`; the fast sets. The reading itself does not cover analytic
 faces that turn about the curve between the points where it is read
 (`work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md`).
+
+**The same reading, wider.** A ball with a slot in the band across its faces' seam
+is refused by the same count, and the same material tells its bits, but its rim's
+edges share no run
+(`a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits`).
 
 **What done is.** The coin's cut builds, its body with its torus faces turned is
 refused, and so is the same body with those circles moved.
