@@ -59,3 +59,12 @@ ray is set aside as before.
 It is not about severed tips alone: it holds near the missing apex of any
 cone face that stops short of it. In PR 11758's review, 95% of 3,188 points
 from 1 to 1000 ε off such an apex refuse at 1e-9 (99.5% on main).
+
+## Both cuts measured above build now (2026-12-27, ONEROUND)
+
+At ε 1e-9 and `d = 10⁻⁵`, and at ε 1e-6 and `d = 10⁻³`, the cut builds
+at its closed-form volume, through tier 3 and every membership point, and
+`a_ball_cut_from_a_cone_beside_its_apex.rs` holds both to that. A merge
+between `bd5841b8f6` and `de6ace751c` moved the first; which was not
+traced. `point_in_solid` about the uncut cone's apex was not measured
+again.

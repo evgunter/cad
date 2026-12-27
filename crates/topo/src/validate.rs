@@ -3282,6 +3282,25 @@ pub enum CensusContact {
     },
 }
 
+impl CensusContact {
+    /// The two cells that meet.
+    pub(crate) fn cells(&self) -> [crate::cell::Cell; 2] {
+        use crate::cell::Cell::{Edge, Face, Vertex};
+        match *self {
+            Self::VertexVertex { a, b } => [Vertex(a), Vertex(b)],
+            Self::VertexOnFace { vertex, face } => [Vertex(vertex), Face(face)],
+            Self::VertexOnEdge { vertex, edge } => [Vertex(vertex), Edge(edge)],
+            Self::EdgeFacePierce { edge, face } | Self::EdgeFaceOverlap { edge, face } => {
+                [Edge(edge), Face(face)]
+            }
+            Self::EdgeEdgeCross { a, b, .. } | Self::EdgeEdgeOverlap { a, b } => [Edge(a), Edge(b)],
+            Self::FaceFaceTangent { ref finding } | Self::ConformalPatch { ref finding } => {
+                [Face(finding.pair.a), Face(finding.pair.b)]
+            }
+        }
+    }
+}
+
 /// Prose, not `Debug` guts: this payload is quoted verbatim into
 /// [`ValidationError::UnrecordedContact`]'s message, which every façade
 /// pastes as the refusal a user reads. The arena keys stay `{:?}` —
@@ -9856,6 +9875,7 @@ pub(crate) fn tier3_local_checks_marked<
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
@@ -10419,6 +10439,15 @@ pub(crate) fn tier3_local_checks_marked<
             }
             (None, None) => match crate::spline_trim::chart_side(body, face_key, band) {
                 Ok(side) => side,
+                // The kind has no chart there, so nothing after this reads
+                // which side the loops encode.
+                Err(crate::spline_trim::ChartSideUnread::NoChart)
+                    if surface.kind() == geom::SurfaceKind::EllipticCylinder =>
+                {
+                    let kind = surface.kind();
+                    errors.extend(crate::one_region::region_unbuilt(face_key, kind, &errors));
+                    continue;
+                }
                 Err(unread) => {
                     sides_unread.extend(unread.refused().map(|why| (face_key, why)));
                     continue;
@@ -10555,7 +10584,7 @@ pub(crate) fn tier3_local_checks_marked<
                     }
                 }
                 Ok(Some(_)) => {}
-                Ok(None) => match crate::one_region::door_region(body, face).map(|door| {
+                Ok(None) => match crate::one_region::door_region(body, face, band).map(|door| {
                     door.map_or(Ok(None), |mut door| {
                         crate::one_region::door_side(&mut door, x, band)
                     })

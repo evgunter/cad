@@ -216,7 +216,8 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 /// (`depth_gap`'s `least_on`), which is no `m`, and only a cone proposes them.
 ///
 /// **`None`** for a cone, whose region near its apex this does not bound, for a
-/// spindle, a spheroid and a net, for which no one has argued it, and for a
+/// spindle, a spheroid, an elliptic cylinder and a net, for which no one has
+/// argued it, and for a
 /// fit, which stands a further ε off what it describes
 /// (`work/ciw/the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds.md`).
 pub(crate) fn face_own_error<T: geom_brep::ScalarLanes>(
@@ -230,7 +231,8 @@ pub(crate) fn face_own_error<T: geom_brep::ScalarLanes>(
         | geom::SurfaceKind::Cylinder
         | geom::SurfaceKind::Sphere
         | geom::SurfaceKind::Torus => Some(band.zero_width().times(geom_core::lit!(2.0))),
-        geom::SurfaceKind::Cone
+        geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone
         | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs

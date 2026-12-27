@@ -306,6 +306,25 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         Ok(Refusal::Limit),
         "a meet that holds one shell with two pieces, not built yet"
     );
+    let touch = |finding| BooleanError::JoinedTouchUnsettled {
+        operand: op,
+        solids: [crate::SolidKey::default(); 2],
+        faces,
+        finding: Box::new(finding),
+    };
+    assert_eq!(
+        touch(crate::ValidationError::UnrecordedContact {
+            contact: crate::CensusContact::VertexVertex {
+                a: crate::VertexKey::default(),
+                b: crate::VertexKey::default(),
+            },
+            witness: String::new(),
+            margin: None,
+        })
+        .refusal(),
+        Ok(Refusal::Limit),
+        "a touch between two pieces that no Boolean records, not built yet"
+    );
     assert_eq!(
         BooleanError::ToolSeatUnread {
             record: 0,
