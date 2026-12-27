@@ -1,0 +1,271 @@
+diff --git a/crates/geom-brep/examples/k6.rs b/crates/geom-brep/examples/k6.rs
+index c170b9e29e4..658982e601f 100644
+--- a/crates/geom-brep/examples/k6.rs
++++ b/crates/geom-brep/examples/k6.rs
+@@ -40,7 +40,8 @@ fn err(e: &PropsError) -> String {
+     s.chars().take(420).collect()
+ }
+ fn main() {
+-    let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
++    let eps: f64 = std::env::var("EPS").ok().and_then(|x| x.parse().ok()).unwrap_or(1e-9);
++    let band = Band::linear_at(Tol::witness(), eps).unwrap();
+     for line in std::io::stdin().lock().lines() {
+         let line = line.unwrap();
+         let mut w = W(line.split_whitespace());
+diff --git a/crates/geom-brep/examples/k6dual.rs b/crates/geom-brep/examples/k6dual.rs
+index 60ebb8fa027..a4ab8dd328a 100644
+--- a/crates/geom-brep/examples/k6dual.rs
++++ b/crates/geom-brep/examples/k6dual.rs
+@@ -89,7 +89,7 @@ fn main() {
+         let num = (q[0], q[1]);
+         let shape = i % 8;
+         for p in 0..NP {
+-            if kap == 1.0 && p < 2 && shape != 3 && shape != 4 { continue; } // its carrier is a circle at one ratio alone
++            if kap == 1.0 && p < 2 && (only_round || shape != 3 && shape != 4) { continue; } // its carrier is a circle at one ratio alone
+             let d: [Dual64; NP] = core::array::from_fn(|j| if j == p { Dual64::variable(q[j]) } else { Dual64::constant(q[j]) });
+             let got = match read(d, shape, num) { Ok(x) => x, Err(e) => { refused += 1; if refused < 6 { println!("refused {shape} {kap} {e:?}"); } continue; } };
+             let h = 4e-3 * kap.min(1.0) * if p < 2 { q[p].abs() } else { 1.0 };
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 91e85242447..fb7e7c3a20c 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -447,3 +447,10 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
+ };
++
++#[doc(hidden)]
++#[allow(warnings, clippy::all)]
++pub fn mt(n: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/geom-brep/src/props/curved.rs b/crates/geom-brep/src/props/curved.rs
+index 89520b7edc5..ba3442c1cd8 100644
+--- a/crates/geom-brep/src/props/curved.rs
++++ b/crates/geom-brep/src/props/curved.rs
+@@ -5290,12 +5290,14 @@ fn sphere_curvature<T: Decide>(
+             // `(A − e)·n̂`, one number along the arc.
+             let lean = points[0].dot(arc.axis);
+             let segment = segment_curvature(fit / (T::one() + d.abs()), third);
++            let odd = d.select_le_zero(-segment, segment);
++            let odd = if crate::mt(30) { d.select_le_zero(-segment_curvature(fit / (T::one() - d), third), segment_curvature(fit / (T::one() + d), third)) } else { odd };
+             let stored = points
+                 .windows(2)
+                 .fold(T::zero(), |k, ab| k + triangle_curvature(e, ab[0], ab[1]))
+                 + T::from_f64(3.0)
+                     * (lean * fit * T::from_f64(0.5) * third.less_sin()
+-                        + d.select_le_zero(-segment, segment));
++                        + odd);
+             sum = if arc.forward {
+                 sum + stored
+             } else {
+diff --git a/crates/geom-brep/src/props/curved/spheroid.rs b/crates/geom-brep/src/props/curved/spheroid.rs
+index 791afc8b711..ea05315907b 100644
+--- a/crates/geom-brep/src/props/curved/spheroid.rs
++++ b/crates/geom-brep/src/props/curved/spheroid.rs
+@@ -114,7 +114,7 @@ impl<T: Decide> Stretch<T> {
+     /// What a carried length is at least, of the face's own: `1` across
+     /// the axis and `c/a` along it, the lesser.
+     fn metre(self) -> SphereMetre<T> {
+-        SphereMetre(Some(self.ratio().min(T::one())))
++        SphereMetre(if crate::mt(16) { None } else { Some(self.ratio().min(T::one())) })
+     }
+ 
+     /// **How far a parallel stands off the spheroid**, its centre `w` from
+@@ -251,7 +251,7 @@ impl<T: Decide> Stretch<T> {
+             (read.about(about), axis.cross(k).norm())
+         };
+         Ok(IsoEdge {
+-            iso: self.placed(e, &iso)?,
++            iso: self.placed(e, if crate::mt(18) { &read } else { &iso })?,
+             carried: self.read_as(e, &read, astray)?,
+         })
+     }
+@@ -445,7 +445,7 @@ impl<T: Decide> OnSphere<T> {
+             let long = along.norm_squared();
+             let read = over_the_axis(ratio, whole, sin, cos_sq) * r.cross(along).dot(k) / square;
+             Joins {
+-                sum: joins.sum + read + (rate * long).left_out(),
++                sum: joins.sum + read + (if crate::mt(9) { T::zero() } else { (rate * long).left_out() }),
+                 length: joins.length + long.sqrt(),
+             }
+         })
+@@ -632,7 +632,8 @@ impl<T: Decide> IsoFace<T> {
+         // The sum over the edges is right for every face, so one whose
+         // latitudes are in the band of a rectangle's takes it.
+         let rectangle = match self.latitudes(&b, sense, band) {
+-            Err(PropsError::Escalated { .. }) => None,
++            _ if crate::mt(23) => None,
++            Err(PropsError::Escalated { .. }) if !crate::mt(24) => None,
+             read => read?,
+         };
+         // The face's width from below: its sphere face's, whose area
+@@ -646,7 +647,7 @@ impl<T: Decide> IsoFace<T> {
+         // long to decide where a box leaves the width open.
+         let mean = match rectangle {
+             Some([lo, hi]) => (lo.0 + hi.0) * T::from_f64(0.5),
+-            None => region.vector_area.dot(by.axis.get()) / region.area,
++            None => if crate::mt(25) { T::zero() } else { region.vector_area.dot(by.axis.get()) / region.area },
+         };
+         let cos_sq = (T::one() - mean.powi(2)).max(T::zero());
+         let shrunk = area_stretch_sq(by.ratio(), mean, cos_sq);
+@@ -672,10 +673,10 @@ impl<T: Decide> IsoFace<T> {
+                 // A join moves a side of the rectangle over at most half a
+                 // turn's length or a parallel's whole one, and the mean
+                 // reads what that takes in at another latitude's element.
+-                let aside = T::tau() * self.on.joins(&region).length;
++                let aside = if crate::mt(11) { T::zero() } else if crate::mt(10) { T::one() } else { T::tau() } * self.on.joins(&region).length;
+                 let parts = (by.ratio() - T::one()).abs() * by.radius.get().powi(2);
+                 let mean = mean_stretch(by.ratio(), lo, hi);
+-                T::meet_readings(region.area * mean + (parts * aside).left_out(), || poles)
++                if crate::mt(27) { region.area * mean + (parts * aside).left_out() } else { T::meet_readings(region.area * mean + (parts * aside).left_out(), || if crate::mt(28) { self.over_the_poles(&b, &region, sense) } else { poles }) }
+             }
+             None => poles,
+         };
+@@ -716,7 +717,7 @@ pub(in crate::props) fn whole_mean<T: Real>(ratio: T) -> T {
+ /// a pole is differenced but the two means, and either has its slope there.
+ fn over_the_axis<T: Real>(ratio: T, whole: T, sin: T, cos_sq: T) -> T {
+     let north = |s: T| (whole - mean_to_the_pole(ratio, s, cos_sq)) / (T::one() + s);
+-    sin.select_le_zero(-north(-sin), north(sin))
++    if crate::mt(17) { sin.select_le_zero(-T::one(), T::one()) * north(sin.abs()) } else { sin.select_le_zero(-north(-sin), north(sin)) }
+ }
+ 
+ /// `W(s) − M·s` at a latitude ([`over_the_axis`]).
+diff --git a/crates/geom-brep/src/props/curved/spheroid/aslant.rs b/crates/geom-brep/src/props/curved/spheroid/aslant.rs
+index 341ac135dc3..532e5240fea 100644
+--- a/crates/geom-brep/src/props/curved/spheroid/aslant.rs
++++ b/crates/geom-brep/src/props/curved/spheroid/aslant.rs
+@@ -183,9 +183,9 @@ impl Stretch<Interval> {
+             let Some((far, (farthest, x, h))) = far.map(|far| (far, arcs[far])) else {
+                 return (f64::NAN, f64::NAN);
+             };
+-            let near_enough = farthest <= (1.03125 * lower).max(floor);
++            let near_enough = farthest <= (1.03125 * lower).max(floor) || crate::mt(13);
+             if near_enough || !farthest.is_finite() || arcs.len() >= ARCS {
+-                return (lower, farthest);
++                return (if crate::mt(26) { farthest } else { lower }, if crate::mt(12) { lower } else { farthest });
+             }
+             arcs.swap_remove(far);
+             let h = 0.5 * h;
+@@ -219,7 +219,7 @@ fn over(ratio: Interval, section: &Section, read: &mut usize) -> Result<Interval
+     // The span's ends are read at their middles, the integrand being at most
+     // the sweep times `|κ − 1|`.
+     let ends = pt(size(e.t0 - pt(t0))) + pt(size(e.t1 - pt(t1)));
+-    let sum = sum + largest * ends * Interval::from_bounds(-1.0, 1.0);
++    let sum = if crate::mt(22) { sum } else { sum + largest * ends * Interval::from_bounds(-1.0, 1.0) };
+     Ok(if e.forward { sum } else { -sum })
+ }
+ 
+@@ -270,7 +270,7 @@ pub fn spheroid_face_rounds<T: Decide>(
+     let carried = |lp: Vec<Section>| lp.into_iter().map(|s| s.carried).collect();
+     let image = by.on_sphere(sections.into_iter().map(carried).collect(), held);
+     let region = image.region(sense, band)?;
+-    let sum = sum + image.joins(&region).sum;
++    let sum = if crate::mt(20) { sum } else { sum + image.joins(&region).sum };
+     let slack = by.slack(image.strips);
+     let area =
+         whole_mean(ratio) * region.area - by.radius.get().powi(2) * sense.signed(sum) + slack.area;
+diff --git a/crates/geom-brep/src/props/curved/spheroid/carried.rs b/crates/geom-brep/src/props/curved/spheroid/carried.rs
+index 6cb8d51d72e..02ac81be5e7 100644
+--- a/crates/geom-brep/src/props/curved/spheroid/carried.rs
++++ b/crates/geom-brep/src/props/curved/spheroid/carried.rs
+@@ -71,12 +71,12 @@ impl<T: Real> Round<T> {
+         let off = height.powi(2) + radius.powi(2) - T::one();
+         let reach = (T::one() + off).sqrt();
+         let outside = off / (T::one() + reach);
+-        let less = outside / reach;
++        let less = if crate::mt(21) { T::zero() } else { outside / reach };
+         Self {
+             frame,
+             height: height - height * less,
+             radius: radius - radius * less,
+-            stray: outside.abs() + image.off_the_circle(&frame, height, radius),
++            stray: (if crate::mt(1) { T::zero() } else { outside.abs() }) + image.off_the_circle(&frame, height, radius),
+         }
+     }
+ 
+@@ -88,7 +88,7 @@ impl<T: Real> Round<T> {
+         let great = Self::great_about(frame);
+         Self {
+             height,
+-            stray: image.off_the_circle(&frame, height, great.radius),
++            stray: if crate::mt(2) { T::zero() } else { image.off_the_circle(&frame, height, great.radius) },
+             ..great
+         }
+     }
+@@ -124,8 +124,8 @@ impl<T: Real> Image<T> {
+     fn off_the_circle(&self, frame: &Frame<T>, height: T, radius: T) -> T {
+         let x = frame.u_ref() * radius - self.p;
+         let y = frame.v_ref() * radius - self.q;
+-        let ends = x.norm_squared().max(y.norm_squared()) + x.dot(y).abs();
+-        (frame.axis() * height - self.c).norm() + ends.sqrt()
++        let ends = x.norm_squared().max(y.norm_squared()) + if crate::mt(4) { T::zero() } else { x.dot(y).abs() };
++        (if crate::mt(3) { T::zero() } else { (frame.axis() * height - self.c).norm() }) + ends.sqrt()
+     }
+ }
+ 
+@@ -183,7 +183,7 @@ impl<T: Decide> Stretch<T> {
+         round: &Round<T>,
+         astray: T,
+     ) -> Result<Carried<T>, PropsError> {
+-        let share = (self.ratio() - T::one()).abs() / self.ratio().max(T::one());
++        let share = if crate::mt(6) { T::zero() } else { (self.ratio() - T::one()).abs() / self.ratio().max(T::one()) };
+         Ok(Carried {
+             edge: self.placed(e, round)?,
+             strip: self.strip(round.stray + share * astray, round.radius, e.t1 - e.t0),
+@@ -195,7 +195,7 @@ impl<T: Decide> Stretch<T> {
+     /// [`Self::slack`]'s second asks.
+     fn strip(self, stray: T, radius: T, turn: T) -> T {
+         let steep = self.ratio().max(T::one() / self.ratio()).powi(2);
+-        stray * (radius + T::from_f64(8.0) * steep * stray) * turn
++        stray * (radius + T::from_f64(if crate::mt(5) { 0.0 } else { 8.0 }) * steep * stray) * turn
+     }
+ 
+     /// **What a boundary whose edges' strips sum to `strips` moves the area
+@@ -224,8 +224,8 @@ impl<T: Decide> Stretch<T> {
+         let (a, two) = (self.radius.get(), T::from_f64(2.0));
+         let strips = a.powi(2) * strips;
+         Slack {
+-            area: (self.ratio().max(T::one()) * strips).left_out(),
+-            flux: (two * self.ratio() * a * strips).left_out(),
++            area: (if crate::mt(7) { strips } else { self.ratio().max(T::one()) * strips }).left_out(),
++            flux: (if crate::mt(8) { self.ratio() * a * strips } else { two * self.ratio() * a * strips }).left_out(),
+         }
+     }
+ }
+diff --git a/crates/geom-brep/src/props/quad/spheroid_rim.rs b/crates/geom-brep/src/props/quad/spheroid_rim.rs
+index ad01f016a7a..e6a49c9ae74 100644
+--- a/crates/geom-brep/src/props/quad/spheroid_rim.rs
++++ b/crates/geom-brep/src/props/quad/spheroid_rim.rs
+@@ -203,6 +203,7 @@ fn on_a_panel(
+     let over = rotate(node.0, node.1, spread_cos(h), spread_sin(h));
+     let side = Side::of(height.jet(over).0[0]);
+     let at = |trig| {
++        let side = if crate::mt(14) { Side::of(height.jet(trig).0[0]) } else { side };
+         let (g, left) = side.kernel(ratio, whole, height.jet(trig));
+         let q = sweep.jet(trig);
+         (g.mul(q), (left * q.0[0]).mag())
+@@ -222,7 +223,7 @@ fn panel(
+     let x = geom::bracket_mid((p, q));
+     let (ri, le) = (pt(q) - pt(x), pt(p) - pt(x));
+     let (value, rest) = on_a_piece(&node, &over, &moments::<CARRIED>(ri, le));
+-    let rest = rest + pt(left) * (ri - le) * Interval::from_bounds(-1.0, 1.0);
++    let rest = (if crate::mt(19) { pt(0.0) } else { rest }) + pt(if crate::mt(15) { 0.0 } else { left }) * (ri - le) * Interval::from_bounds(-1.0, 1.0);
+     (rest.is_certified() && value.is_certified()).then_some((value, rest))
+ }
+ 
+diff --git a/review/gen.py b/review/gen.py
+index d42f88a6383..056569bbcbf 100644
+--- a/review/gen.py
++++ b/review/gen.py
+@@ -15,7 +15,8 @@ def place(kap):
+     if rng.random()<0.4: return Place(a,kap)
+     far=10**rng.uniform(-1,3)*max(a,0.05); v=rv3(); 
+     c=tuple(far*x for x in v); return Place(a,kap,c,rv3(),rv3())
+-AMP=[3e-10]
++import os
++AMP=[float(os.environ.get('AMP','3e-10'))]
+ def pert():
+     if mode!='off' or rng.random()<0.25: return None
+     kind=rng.choice(['move','axis','grow','turn','mix','squash'])
