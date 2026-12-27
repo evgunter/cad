@@ -72,7 +72,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::{Band, Decide, Real};
 use topo::{
     Body, Cell, EdgeKey, FaceKey, HeldPart, LostRegion, LostRegions, OverlapRefusal, Provenance,
-    VertexKey,
+    RegionCell, VertexKey,
 };
 
 use super::discriminate::NameRead;
@@ -756,7 +756,8 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         if on_plane {
             self.plane_walls(body, held, &boundaries, band, wall)
         } else {
-            self.walls(body, held, &boundaries, holders.len(), None, wall)
+            let mine = self.lost_by(held);
+            self.walls(body, mine, &boundaries, holders.len(), None, wall)
         }
     }
 
@@ -919,6 +920,33 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             .collect()
     }
 
+    /// The discards that are a line a face was parted along, where one of
+    /// `boundary`, half-edges of `body`, runs along it: an edge that is a seam
+    /// of the line's, or was made of one ([`Self::made_of`]).
+    fn lines_along(
+        &self,
+        body: &Body<T>,
+        boundary: impl Iterator<Item = topo::HalfEdgeKey>,
+    ) -> BTreeSet<usize> {
+        let line = |d: &Discard<K, T>| matches!(d.region.region().cell(), RegionCell::Line(_));
+        let lines = || self.discards.iter().enumerate().filter(|(_, d)| line(d));
+        let mut out = BTreeSet::new();
+        if lines().next().is_none() {
+            return out;
+        }
+        for he in boundary {
+            self.made_of(body, edge_and_across(body, he).0, |up| {
+                out.extend(
+                    lines()
+                        .filter(|(_, d)| d.seams.contains(&up))
+                        .map(|(i, _)| i),
+                );
+                false
+            });
+        }
+        out
+    }
+
     /// Every edge `e` was made of, `e` first: up its split lineage
     /// ([`Obstacles::up_lineage`]), and through every edge a join made one
     /// of those out of. `stop` sees each once, and ends the walk up the
@@ -944,7 +972,12 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     /// faces' half-edges at the copy, read as a face piece's boundary is
     /// ([`Obstacles::held_walls`]), so a wall is a face across an edge at the
     /// copy along which a piece of the corner meets an obstacle that
-    /// borders two or more copies. Several copies under one set are
+    /// borders two or more copies. A line that a face was parted along
+    /// divides the corner that it ends at, whichever face it runs in: the
+    /// parting holds its end as several vertices, though a face of the corner
+    /// that meets the line there alone lost nothing of it. So a line that runs
+    /// along an edge of a piece at a copy is an obstacle of the corner too
+    /// ([`Obstacles::lines_along`]). Several copies under one set are
     /// N2's tie. Refuses as [`Obstacles::walls`] does, and where a copy
     /// has no edge at all.
     pub(crate) fn split_corner<W: Ord + Clone>(
@@ -991,9 +1024,11 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             }
             boundaries.push(at);
         }
+        let mut mine = self.lost_by(parent);
+        mine.extend(self.lines_along(body, boundaries.iter().flatten().copied()));
         let walls = self.walls(
             body,
-            parent,
+            mine,
             &boundaries,
             copies.len(),
             Some("a copy of a corner held as several meets no recorded discard between them"),
@@ -1045,13 +1080,12 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     fn walls<W: Ord + Clone>(
         &self,
         body: &Body<T>,
-        parent: &BTreeSet<K>,
+        mine: BTreeSet<usize>,
         boundaries: &[Vec<topo::HalfEdgeKey>],
         counted: usize,
         refusal: Option<&'static str>,
         mut wall: impl FnMut(FaceKey) -> Result<W, NamingError>,
     ) -> Result<Vec<BTreeSet<W>>, NamingError> {
-        let mine = self.lost_by(parent);
         // This parent's discards, joined into obstacles: two that border
         // one edge, and two that both bounded an edge which died with
         // them, are one connected part of the parent's lost region (N2's
