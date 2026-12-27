@@ -433,7 +433,8 @@ fn a_recorded_touch_with_heights_in_band_is_one_question_and_one_finding() {
     let body = beside(&block((-0.5, 0.5), (-0.5, 0.5), (-1.0, 0.0)), &drum);
     let face = |is: &dyn Fn(&geom::Surface<f64>) -> bool| {
         let mut of = body.faces().map(|(f, _)| f);
-        of.find(|&f| is(body.face_surface(f).unwrap())).unwrap()
+        of.find(|&f| is(body.proven_face(f).surface().unwrap()))
+            .unwrap()
     };
     let wall = face(&|s| matches!(s, geom::Surface::Cylinder { .. }));
     let top = face(&|s| {

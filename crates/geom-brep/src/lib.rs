@@ -252,7 +252,7 @@ pub use edge_nurbs::{
 };
 pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
-    WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge,
+    WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge, touches_throughout,
 };
 pub use enters::EntersRead;
 pub use enters::{
@@ -296,11 +296,11 @@ pub use intersect::{
     ParallelAxes, PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite,
     PlaneSphereSection, PlaneTorusSection, Rung, SectionError, SectionMargin, SectionPlane,
     SectionQuestion, SphereSphereSection, cone_cone_apex_meeting, cone_cylinder_section,
-    cone_plane_apex_extrema, cone_sphere_section, cone_torus_section, cylinder_axes_coplanar,
-    cylinder_axes_parallel, cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema,
-    plane_cone_section, plane_cylinder_section, plane_cylinder_section_read, plane_plane_section,
-    plane_sphere_section, plane_torus_axis_normal, plane_torus_section, route, route_pose,
-    sphere_sphere_section, tilted_section_major,
+    cone_plane_apex_extrema, cone_sphere_section, cone_torus_section, cylinder_axes_parallel,
+    cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema, plane_cone_section,
+    plane_cylinder_section, plane_cylinder_section_read, plane_plane_section, plane_sphere_section,
+    plane_torus_axis_normal, plane_torus_section, route, route_pose, sphere_sphere_section,
+    tilted_section_major,
 };
 pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
