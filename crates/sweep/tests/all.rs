@@ -1991,6 +1991,8 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
+#[path = "screw_walls_turned_and_bored.rs"]
+mod screw_walls_turned_and_bored;
 #[path = "sections_swept_along_a_screw.rs"]
 mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]
@@ -2007,6 +2009,8 @@ mod shell_rounded_box;
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
 mod two_curved_rims_tangent_at_a_vertex_alone;
+#[path = "two_faces_on_carriers_that_touch_glue_only_where_they_meet.rs"]
+mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 

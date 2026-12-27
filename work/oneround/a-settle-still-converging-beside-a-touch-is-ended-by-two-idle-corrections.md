@@ -75,7 +75,7 @@ left is a radius of 0.002, 30 ε deep, which escalates.
 `a_thin_rod_grazing_the_bulge_builds` holds two of them.
 
 The ratio is in the chart's own units, so a stretched chart raises it. That is left
-to `ssi/a-marchs-state-has-two-units-for-its-step-and-its-turn`.
+to `a-marchs-state-has-two-units-for-its-step-and-its-turn`.
 
 **Not done of what this row asked**: the cost before was not measured, and neither
 was how many settles ended on `Stall`. After, one that never reaches its target costs

@@ -4617,6 +4617,7 @@ pub(super) mod rows {
                 v: (0.0, 1.0),
                 enc: super::super::enclosure(&lifted, (0.0, 1.0), (0.0, 1.0)),
                 capped: false,
+                cuts: 0,
             },
             posed: false,
             side_b: true,
@@ -4840,6 +4841,7 @@ pub(super) mod rows {
                 v: window,
                 enc: enclosure(&surface, window, window),
                 capped: false,
+                cuts: 0,
             },
             posed: false,
             side_b: false,
@@ -4848,6 +4850,7 @@ pub(super) mod rows {
                 v,
                 enc: enclosure(&surface, u, v),
                 capped: false,
+                cuts: 0,
             }),
         };
         // The square's own reading of a set about a piece in its plane: clear
@@ -5653,6 +5656,7 @@ pub(super) mod rows {
                     v: (0.0, 1.0),
                     enc: enclosure(s, (0.0, 1.0), (0.0, 1.0)),
                     capped: false,
+                    cuts: 0,
                 },
                 posed: false,
                 side_b,
@@ -5661,6 +5665,7 @@ pub(super) mod rows {
                     v,
                     enc: enclosure(s, u, v),
                     capped: false,
+                    cuts: 0,
                 }),
             }
         }
@@ -6292,6 +6297,7 @@ pub(super) mod rows {
                 v: (0.0, side),
                 enc: enclosure(&plane, (0.0, side), (0.0, side)),
                 capped: false,
+                cuts: 0,
             },
             posed: false,
             side_b: true,
@@ -6300,6 +6306,7 @@ pub(super) mod rows {
                 v,
                 enc: enclosure(&plane, u, v),
                 capped: false,
+                cuts: 0,
             }),
         };
         // Per level, how many cells were read tied.
@@ -6406,6 +6413,7 @@ pub(super) mod rows {
                     v: step,
                     enc: enclosure(s, step, step),
                     capped: false,
+                    cuts: 0,
                 },
                 posed: false,
                 side_b,
@@ -6414,6 +6422,7 @@ pub(super) mod rows {
                     v,
                     enc: enclosure(s, u, v),
                     capped: false,
+                    cuts: 0,
                 }),
             }
         }
@@ -6497,6 +6506,7 @@ pub(super) mod rows {
                     v: (0.0, 1.0),
                     enc: enclosure(s, (0.0, 1.0), (0.0, 1.0)),
                     capped: false,
+                    cuts: 0,
                 },
                 posed: false,
                 side_b,
@@ -6505,6 +6515,7 @@ pub(super) mod rows {
                     v,
                     enc: enclosure(s, u, v),
                     capped: false,
+                    cuts: 0,
                 }),
             }
         }
