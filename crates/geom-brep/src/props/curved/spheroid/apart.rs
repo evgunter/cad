@@ -52,6 +52,10 @@ const PIECES: u32 = 4;
 // work-bound: unspendable — no loop: what a pair is counted as
 const HALVED: usize = 9;
 
+/// The parts of an arc that are asked whether they pass through another.
+// work-bound: construction — a crossing that these do not show is asked of the arcs' halves
+const NARROWED: usize = 5;
+
 /// The refusal of two edges that meet.
 const MEET: PropsError = PropsError::SphereLoop {
     what: SphereFaceRead::EdgesApart.key(),
@@ -262,18 +266,35 @@ impl<T: Decide> Stretch<T> {
     }
 
     /// Whether `p` is seen to pass through `q`: from one side of `q`'s plane
-    /// to the other, and between the planes at `q`'s ends all the way.
+    /// to the other, and between the planes at `q`'s ends all the way. That
+    /// is asked of `p` and then of the part of it that is about the place
+    /// where it meets the plane, a half of the last each time.
     fn passes(self, p: &Arc<T>, q: &Arc<T>, band: Band) -> bool {
         let plane = q.plane();
-        let [from, to] = p.tips().map(|x| {
-            let over = self.along(plane.under(x), plane.n, x);
-            self.side_of(over, band).unwrap_or(Sign::Zero)
-        });
-        from != Sign::Zero
-            && to != Sign::Zero
-            && from != to
-            && (q.ends().into_iter())
+        let through = |p: &Arc<T>| {
+            let [from, to] = p.tips().map(|x| {
+                let over = self.along(plane.under(x), plane.n, x);
+                self.side_of(over, band).unwrap_or(Sign::Zero)
+            });
+            from != Sign::Zero && to != Sign::Zero && from != to
+        };
+        let within = |p: &Arc<T>| {
+            (q.ends().into_iter())
                 .all(|end| self.beside(p, end.n, p.clear_of(end)[1], band) == Ok(true))
+        };
+        let mut part = through(p).then_some(*p);
+        for _ in 0..NARROWED {
+            let Some(p) = part else {
+                return false;
+            };
+            if within(&p) {
+                return true;
+            }
+            let [first, last] = p.halves();
+            let middle = p.over(p.mid, p.half * T::from_f64(0.5));
+            part = [first, last, middle].into_iter().find(through);
+        }
+        false
     }
 
     /// **Two edges of a loop that share one vertex meet nowhere else**, or
