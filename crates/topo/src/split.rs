@@ -372,8 +372,8 @@ impl<T: Decide> Body<T> {
         // ---- Geometry gate (still no mutation): both children must
         // certify against their own endpoints.
         let (spec1, spec2) = curve.split_specs(t);
-        // A shared row is placed over each child's own interval, as the
-        // child's pcurve rows are below.
+        // An image that names a turn is placed over each child's own
+        // interval, as the child's pcurve rows are below.
         let spec1 = self.placed_spec(EdgeSubject::Keyed(edge), spec1, band)?;
         let spec2 = self.placed_spec(EdgeSubject::Minted, spec2, band)?;
         // The children lie between the parent's two faces, so every

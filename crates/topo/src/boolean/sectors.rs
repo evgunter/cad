@@ -1299,7 +1299,7 @@ impl<T: Decide> PierceLever<T> {
     pub(super) fn of(surface: &geom::Surface<T>, p: Point3<T>) -> Self {
         let at_p = geom_brep::min_radius_of_curvature(surface, p);
         match surface {
-            geom::Surface::Cone { .. } => Self::ConeAt(at_p),
+            geom::Surface::Cone(_) => Self::ConeAt(at_p),
             _ => Self::Everywhere(geom_brep::spheroid_radius_beside(surface, p).unwrap_or(at_p)),
         }
     }
@@ -6075,7 +6075,7 @@ mod tests {
             ),
             (
                 Cone,
-                geom::Surface::Cone { frame, slope },
+                geom::Surface::Cone(geom::Cone::at_apex(frame, slope)),
                 Point3::new(half.tan(), 0.0, 1.0),
                 slant,
             ),
@@ -7596,10 +7596,10 @@ mod tests {
         body.set_face_surface(
             face,
             crate::construction::FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    slope: geom::ConeSlope::fixture_half_angle(0.5),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(apex, axis, edge.normalize()),
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -7630,14 +7630,14 @@ mod tests {
     fn a_cone_lever_is_the_bend_nearest_the_axis_within_reach() {
         let b = band();
         let alpha = 0.5_f64;
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());
         let chart = Vec3::new(alpha.cos(), 0.0, -alpha.sin());

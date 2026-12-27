@@ -117,7 +117,7 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
         // it is written yet.
         // A point's distance from a spheroid is a quartic's root, and
         // neither it nor the reach is written yet.
-        geom::Surface::Cone { .. }
+        geom::Surface::Cone(_)
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
@@ -164,7 +164,7 @@ pub fn distance<T: Real>(
             let n = frame.axis_unit().get();
             read(n, (q - frame.origin()).dot(n))
         }
-        geom::Surface::Cone { .. }
+        geom::Surface::Cone(_)
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
@@ -473,12 +473,12 @@ impl<T: Decide> ConvexLine<T> {
                 center: frame.origin(),
                 radius: radius.get(),
             }),
-            geom::Surface::Cone { frame, slope, .. } => {
+            geom::Surface::Cone(cone) => {
                 let axis = geom::Line {
-                    origin: frame.origin(),
-                    dir: frame.axis_unit(),
+                    origin: cone.apex(),
+                    dir: cone.axis_unit(),
                 };
-                Some(Self::Cone(ConeLine::new(line, axis, slope)))
+                Some(Self::Cone(ConeLine::new(line, axis, cone.slope())))
             }
             geom::Surface::Spheroid { frame, radii } => {
                 Some(Self::Spheroid(SpheroidLine { line, frame, radii }))
@@ -559,7 +559,8 @@ impl<T: Decide> SpheroidLine<T> {
     /// the zero under (`EndRunRead::Run`):
     ///
     /// - the plane beside its point nearest the line's vertex, whose image is
-    ///   nearest the centre ([`geom::ToSphere`]), the deepest to first order;
+    ///   nearest the centre ([`geom::ToSphere`]), the deepest to first order,
+    ///   or the pole's plane where that point is deep inside;
     /// - the planes beside its root and its end, the higher of the two, each
     ///   followed to the other. Which of them is the farther out is not asked,
     ///   so each order is bounded apart: a root enclosed over a long stretch
@@ -760,7 +761,7 @@ impl<T: Decide> ConeLine<T> {
     /// The point's elevation from the nearer nappe, the double cone's
     /// distance, as a run's ends are read ([`foot`]).
     fn dist(&self, t: T) -> T {
-        crate::cone_elevation(self.axis, self.slope, None, point(self.line, t))
+        crate::implicit::elevation_from_apex(self.axis, self.slope, None, point(self.line, t))
     }
 
     /// **The run on the cone.** From one nappe the elevation is convex
@@ -1553,13 +1554,11 @@ fn cone_reach<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> Option<MedialDistance<T>> {
-    let frame = surface
-        .frame()
-        .filter(|_| surface.kind() == geom::SurfaceKind::Cone)?;
+    let cone = surface.cone()?;
     let speed = geom::carrier_speed::speed_sup_between(carrier, run.0, run.1);
-    let from_apex = carrier.eval(geom::mid_param(run.0, run.1)) - frame.origin();
-    let off_axis = from_apex.cross(frame.axis()).norm();
-    let up = from_apex.dot(frame.axis()).abs();
+    let from_apex = carrier.eval(geom::mid_param(run.0, run.1)) - cone.apex();
+    let off_axis = from_apex.cross(cone.axis()).norm();
+    let up = from_apex.dot(cone.axis()).abs();
     Some(MedialDistance::Bounded(
         off_axis.min(up) - geom_core::bisect::reach(speed, run) - band.escalate_width().at::<T>(),
     ))

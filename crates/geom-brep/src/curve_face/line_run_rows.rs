@@ -423,12 +423,15 @@ fn standing((surface, c): (&Surface<f64>, &Curve3<f64>), h: f64, (from, to): (f6
 ///
 /// Beside a deep dip a root enclosed over a stretch along which the line
 /// rises by twenty `ε` either way joins as the exact one does, where the radii
-/// are not far apart.
+/// are not far apart, and a run whose end is enclosed over a tenth of it is
+/// never off.
 ///
 /// Mutants: the plane beside the nearest point not read, red at the dips
 /// within `ε`; the nearest point taken at the run's middle, red at the deep
-/// ones; the ends' planes not read, or each in one order alone, red at the wide
-/// root.
+/// ones; the ends' planes not read, red at the wide root; each in the forward
+/// order alone, red at the dip read from its later end, and in the backward
+/// one alone, at the wide root; the nearest point not held to the run, red at
+/// the wide end.
 #[test]
 fn a_run_on_a_spheroid_reads_the_dip_between_its_ends_and_no_other() {
     let eps = band().zero();
@@ -483,6 +486,11 @@ fn a_run_on_a_spheroid_reads_the_dip_between_its_ends_and_no_other() {
                     read
                 };
                 let dip = read(across);
+                let back = Run {
+                    root: at(0.0, reach),
+                    end: at(0.9 * eps, -reach),
+                };
+                assert_eq!(read(back), dip, "{label}: the dip from its later end");
                 if depth < 1.0 {
                     assert_eq!(dip, RunReading::On, "{label}");
                 } else if depth < k {
@@ -502,6 +510,13 @@ fn a_run_on_a_spheroid_reads_the_dip_between_its_ends_and_no_other() {
                         end: at(0.9 * eps, to),
                     };
                     assert_eq!(read(beside), RunReading::On, "{label}, beside the dip");
+                    let wide = (beside.end - beside.root).abs() / 10.0;
+                    let boxed = Run {
+                        root: exact(beside.root),
+                        end: Interval::from_bounds(beside.end - wide, beside.end + wide),
+                    };
+                    let read = run_reading(&lifted, &carrier, boxed, band());
+                    assert_ne!(read, RunReading::Off, "{label}, to a wide end");
                     if depth > 10.0 * k && reach < 3.0 * a.min(c) {
                         let half = (at(20.0 * eps, to) - beside.root).abs();
                         let wide = Run {
@@ -516,6 +531,78 @@ fn a_run_on_a_spheroid_reads_the_dip_between_its_ends_and_no_other() {
         }
     }
     assert!(3 * left_open < boxes, "{left_open} of {boxes} left open");
+}
+
+/// **A chord through the middle of a spheroid leaves its wall**, on the
+/// centre and beside it by less than rounding and by more than `ε`, along the
+/// axis, square to it and aslant, from 1:100 to 100:1, read from either end,
+/// and `cross` counts both its meetings. At `Interval` it is never on. On a
+/// turned frame and on the world's, whose lines have no rounding in them.
+///
+/// Mutant: the plane through the point drawn from deep inside, which is no
+/// tangent plane, and reads such a chord on.
+#[test]
+fn a_chord_through_the_middle_of_a_spheroid_crosses_it_twice() {
+    let exact = |x: f64| Interval::from_bounds(x, x);
+    let upright = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    for (f, (a, c)) in [frame(), upright].into_iter().flat_map(|f| {
+        [
+            (1.0, 1.0),
+            (1.0, 1.5),
+            (1.5, 1.0),
+            (1.0, 100.0),
+            (100.0, 1.0),
+            (0.01, 1.0),
+            (1.0, 0.01),
+        ]
+        .map(|radii| (f, radii))
+    }) {
+        let surface = Surface::Spheroid {
+            frame: f,
+            radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+        };
+        let lifted = surface.fixture_at(geom_core::lift::Stated(&exact));
+        for tilt in [0.0_f64, 0.4, 1.3, core::f64::consts::FRAC_PI_2] {
+            let (up, level) = tilt.sin_cos();
+            let (way, aside) = (
+                f.u_ref() * level + f.axis() * up,
+                f.axis() * level - f.u_ref() * up,
+            );
+            for by in [0.0, 1e-17, 1e-13, 1e-11, 2.5e-11, 1e-9, 1e-7, 1e-5] {
+                let origin = f.origin() + aside * by + f.v_ref() * (0.3 * by);
+                let line = Curve3::line(origin, UnitVec3::along(way));
+                let carrier = line.fixture_at(geom_core::lift::Stated(&exact));
+                let label = format!(
+                    "({a}, {c}) about {:?}, tilted {tilt}, {by:e} off the centre",
+                    f.axis()
+                );
+                // The two parameters on the wall.
+                let (x, y, z) = (-up * by, 0.3 * by, level * by);
+                let steep = (level / a).powi(2) + (up / c).powi(2);
+                let mid = -(x * level / (a * a) + z * up / (c * c)) / steep;
+                let short = 1.0 - (x * x + y * y) / (a * a) - z * z / (c * c);
+                let half = (mid * mid + short / steep).sqrt();
+                let (lo, hi) = (mid - half, mid + half);
+                for (root, end) in [(lo, hi), (hi, lo)] {
+                    let read = run_reading(&surface, &line, Run { root, end }, band());
+                    assert_eq!(read, RunReading::Off, "{label}");
+                    let run = Run {
+                        root: exact(root),
+                        end: exact(end),
+                    };
+                    let boxed = run_reading(&lifted, &carrier, run, band());
+                    assert_ne!(boxed, RunReading::On, "{label}");
+                }
+                for ends in [(1.5 * lo, hi), (lo, 1.5 * hi), (lo, hi)] {
+                    let found = cross(&Span::new(&line, ends), &surface, band());
+                    let found = found.unwrap_or_else(|refused| {
+                        panic!("{label} over {ends:?}: {:?}", refused.windows)
+                    });
+                    assert_eq!(found.meetings.len(), 2, "{label} over {ends:?}");
+                }
+            }
+        }
+    }
 }
 
 /// **`run_on_plane` reads both ends of a line's run**: a line on a plane

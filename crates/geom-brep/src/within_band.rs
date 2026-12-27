@@ -327,7 +327,7 @@ fn closed_form_lies<T: Decide>(
         geom::Surface::Sphere { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
+        | geom::Surface::Cone(_) => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
                 pose::QuadricHarmonics::Lane { h, cone } => {

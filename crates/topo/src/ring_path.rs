@@ -224,9 +224,9 @@ impl<T: Decide> Quadric<T> {
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
-            geom::Surface::Cone { slope, .. } => Some(Self::Cone {
-                axis: surface.axis_line()?,
-                slope,
+            geom::Surface::Cone(cone) => Some(Self::Cone {
+                axis: cone.apex_frame().axis_line(),
+                slope: cone.slope(),
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();

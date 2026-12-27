@@ -286,8 +286,10 @@ impl<T: Decide> Ruled<T> {
                     frame,
                 }
             }
-            geom::Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            geom::Surface::Cone(cone) => {
+                let frame = cone.held_frame();
+                let slope = cone.slope();
+                let (apex, axis, u_ref) = (cone.apex(), frame.axis(), frame.u_ref());
                 Self::Cone {
                     apex,
                     axis,

@@ -52,6 +52,12 @@ aslant rim and its face's measure are
 that a sphere builds beyond those are
 `a-spheroid-meets-a-plane-wherever-a-sphere-does`.
 
+- **A corner's wedge is not read from its first direction alone where the profile's arc
+  stood off it.** Validation accepts a corner whose two legs cross again within ε of each
+  other (`crates/profile/src/meeting.rs`, `read`), and past that crossing the side of the
+  one that the other lies on is the reverse. Convex or concave read by directions at the
+  vertex can then be wrong for the edge that a revolve makes of it. Try one.
+
 ## Check first
 
 Which sphere readers the plane cut reaches. The designers named the

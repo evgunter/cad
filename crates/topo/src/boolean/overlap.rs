@@ -53,7 +53,7 @@
 
 use std::sync::Arc;
 
-use geom_brep::curve_face::{BoundaryRefusal, Located};
+use geom_brep::curve_face::{BoundaryRefusal, Located, OneCurve};
 use geom_brep::curve_pair::{MeetKind, Span};
 use geom_core::ladder::{Evidence, climb_any};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -986,7 +986,7 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
         raise(match (at, &along) {
             (FaceContainment::Out, _) => None,
             (FaceContainment::In, _) => Some(RegionMeets::Edges),
-            (_, Some((_, met))) if met.one_curve => Some(RegionMeets::Edges),
+            (_, Some((_, met))) if met.curve != OneCurve::No => Some(RegionMeets::Edges),
             _ => Some(RegionMeets::Points),
         });
         return Ok(());
@@ -994,7 +994,7 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
     raise(match (at, &along) {
         (FaceContainment::Out, _) => None,
         (FaceContainment::In, _) => Some(RegionMeets::Area),
-        (_, Some((_, met))) if met.one_curve => Some(RegionMeets::Edges),
+        (_, Some((_, met))) if met.curve != OneCurve::No => Some(RegionMeets::Edges),
         _ => Some(RegionMeets::Points),
     });
     let corners = || {
@@ -1009,9 +1009,6 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
     let share = match along {
         None => corners()?,
         Some((e, met)) => {
-            // Two edges on one curve touch over no arc: what an end left
-            // undecided beside their run leaves open is a meeting at that end.
-            let settled = met.settled || met.one_curve;
             let sides = [(x.0, x.1, half_edge(x.0, he)?.edge), (y.0, y.1, e)];
             // The two turned as read face one way ([`one_sense`]).
             let facing = if x_turned == y_turned {
@@ -1022,8 +1019,7 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
             let about = (normal_at(x, q, band)?, facing);
             let on_y = Course::of_edge(y.0, e, q, band)
                 .ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedEdge))?;
-            let met = (&met.kinds[..], settled);
-            touch_arc::reads(met, sides, [&course, &on_y], about, band, corners)?
+            touch_arc::reads(&met, sides, [&course, &on_y], about, band, corners)?
         }
     };
     if share {
@@ -1111,7 +1107,7 @@ fn read_boundary<T: geom_brep::ScalarLanes>(
             *least = Some(RegionMeets::Points).max(*least);
         }
         if let RegionCell::Line(_) = y.cell
-            && located.with_edge(0).shares_a_run
+            && located.with_edge(0).curve == OneCurve::Run
         {
             *least = Some(RegionMeets::Edges).max(*least);
         }

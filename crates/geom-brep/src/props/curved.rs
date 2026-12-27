@@ -66,11 +66,17 @@ geom_core::decisions! {
         SheetApexJunction,
         /// Which way a loop turns as it passes an apex.
         SheetApexTurn,
-        /// Which side of a whole count of tori a seam region's face's
-        /// area lies.
+    }
+}
+
+geom_core::decisions! {
+    /// What a seam region's cover census reads of its faces' areas.
+    pub enum RegionClaimRead {
+        /// Which side of a whole count of surfaces a face's area lies.
         ClaimSide,
-        /// How many times a seam region's faces cover the torus.
-        RegionCover,
+        /// Which side of a whole count of surfaces the faces' areas lie
+        /// together.
+        RegionSide,
     }
 }
 
@@ -382,7 +388,7 @@ pub fn boundary_material_sign<T: Decide>(
 /// - **torus**: none. It is closed both ways and has no singular point, so
 ///   its loops bound a face on either side of them, and what is read of its
 ///   faces' bits is how often they claim it
-///   ([`super::quad::torus_region_cover`]);
+///   ([`super::quad::region_cover_by_area`]);
 /// - **cone**: the sign of its area against the chart normal, from the
 ///   axial vector area its flux reads ([`cone_material_sign`],
 ///   `ConeFaceRead::AreaSide`);
@@ -447,8 +453,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_material_sign(origin, axis, radius.get(), loops, band)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             cone_material_sign(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
@@ -660,8 +667,9 @@ pub fn iso_rectangle_sides<T: Decide>(
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             let b = cone_boundary(apex, axis, slope, outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
@@ -867,11 +875,11 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder(
                 CylinderRecord::stored(frame.origin(), frame.axis_unit(), radius.get()),
             ))),
-            Surface::Cone { frame, slope } => {
-                let (sin_a, cos_a) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (sin_a, cos_a) = cone.slope().sin_cos();
                 Some(Self::Ruled(RuledChart::Cone {
-                    apex: frame.origin(),
-                    axis: frame.axis(),
+                    apex: cone.apex(),
+                    axis: cone.axis(),
                     sin_a,
                     cos_a,
                 }))
@@ -1206,8 +1214,8 @@ pub fn require_one_chart_branch<T: Decide>(
                    singularity and no branch for an arc to leave)",
         }),
         Surface::Cylinder { .. } => Ok(()),
-        Surface::Cone { frame, .. } => {
-            let apex = frame.origin();
+        Surface::Cone(cone) => {
+            let apex = cone.apex();
             // A definite crossing anywhere refuses; an apex the band cannot
             // place answers with its cause only where none is definite, so
             // the door's `Ok` means decided on one branch.
@@ -2708,8 +2716,9 @@ fn curved_face_read<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_face_about(origin, axis, radius.get(), loops, band, about)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             cone_face_contribution(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
@@ -2806,7 +2815,7 @@ pub fn curved_face_about<T: Decide>(
         ),
         Surface::Plane { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
@@ -2962,7 +2971,7 @@ pub fn closed_surface<T: Real>(
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. } => None,
+        | Surface::Cone(_) => None,
         Surface::Spheroid { radii, .. } => Some(ClosedSurface::Spheroid {
             equatorial: radii.equatorial_radius(),
             polar: radii.polar_radius(),
@@ -7460,7 +7469,7 @@ fn torus_ends<T: Real>(
 /// face's boundary without it do.
 ///
 /// Two others ask near it, and neither answers it. The cover census
-/// ([`super::quad::torus_region_cover`]) asks how much of the torus a face
+/// ([`super::quad::region_cover_by_area`]) asks how much of the torus a face
 /// claims, which is as good a number whichever of the two the face is.
 /// `topo::cover`'s `is_bounded_side` reads one loop of any closed
 /// chart, and an unread sign there costs a tighter window and no more.
@@ -10006,7 +10015,7 @@ mod ruling_on_wall_rows {
                     )
                     .unwrap_or_else(|e| panic!("along {name}, radius {spelling}: {e:?}"));
                     assert_eq!(
-                        (d.sign, d.margin.proven()),
+                        (d.sign, d.margin.marked_proven()),
                         (Sign::Zero, true),
                         "along {name}, radius {spelling}"
                     );
@@ -10066,7 +10075,7 @@ mod ruling_on_wall_rows {
                     )
                     .unwrap_or_else(|e| panic!("{name}, radius {spelling}: {e:?}"));
                     assert_eq!(
-                        (d.sign, d.margin.proven()),
+                        (d.sign, d.margin.marked_proven()),
                         (Sign::Zero, true),
                         "{name}, radius {spelling}"
                     );

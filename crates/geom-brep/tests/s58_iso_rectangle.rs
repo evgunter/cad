@@ -198,10 +198,10 @@ fn cylinder_plus_domain_and_the_rectangle_both_measure() {
 fn cone_plus_domain_and_the_rectangle_both_measure() {
     let alpha: f64 = 0.5;
     let (sa, ca) = alpha.sin_cos();
-    let s = Surface::Cone {
-        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let s = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
             Curve3::circle(
@@ -557,10 +557,10 @@ fn the_material_side_gate_answers_one_sign_on_a_rectangle() {
 fn a_rim_free_cone_refuses_at_both_doors() {
     let alpha: f64 = 0.5;
     let (sa, ca) = alpha.sin_cos();
-    let s = Surface::Cone {
-        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let s = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let mer = |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(
             Curve3::line(

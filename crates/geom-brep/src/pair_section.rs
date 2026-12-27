@@ -149,7 +149,7 @@ pub mod winds;
 pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
 pub use coaxial::{
     CoaxialRead, CoaxialTangent, TouchSite, coaxial_tangent, coaxial_tangent_kinds,
-    coaxial_touch_sites,
+    coaxial_touch_sites, tangent_curve,
 };
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
@@ -172,6 +172,8 @@ pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, axis_pose,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use torus::{shown_off_every_tube_circle, tangent_nowhere};
 pub use torus_arms::{Pinch, SquareWall, signs_across, signs_as};
 pub use torus_coincidence::{
     TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, tori_coincide,

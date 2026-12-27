@@ -78,7 +78,7 @@ pub(super) fn off_meridian_line<T: Real>((sin, cos): (T, T), (rho, h): (T, T)) -
 /// at least the distance ([`Self::signed`]) to the whole of this curve.
 /// The one home of that distance's closed forms.
 #[derive(Clone, Copy, Debug)]
-pub enum Meridian<T> {
+pub enum Meridian<T: Real> {
     /// A circle of radius `minor` about `(major, 0)`: a ring torus's
     /// meridian, and a spindle sheet's with `major` signed. A sheet's is
     /// the part in `ρ ≥ 0`, and where the circle's nearest point is not on
@@ -94,9 +94,11 @@ pub enum Meridian<T> {
         /// The cylinder's radius.
         radius: T,
     },
-    /// The two lines `ρ cos = ±h sin` through the apex: a cone's, one for
-    /// each nappe.
+    /// The two lines `(ρ ∓ r) cos = ±h sin` through the apex: a cone's of
+    /// radius `r` at `h = 0`, one for each nappe.
     Lines {
+        /// The radius at `h = 0`.
+        radius: T,
         /// The half-angle's sine.
         sin: T,
         /// The half-angle's cosine.
@@ -125,9 +127,10 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { radius, .. } => Some(Self::Wall {
                 radius: radius.get(),
             }),
-            Surface::Cone { slope, .. } => {
-                let (sin, cos) = slope.sin_cos();
-                Some(Self::Lines { sin, cos })
+            Surface::Cone(cone) => {
+                let (sin, cos) = cone.slope().sin_cos();
+                let radius = cone.radius();
+                Some(Self::Lines { radius, sin, cos })
             }
             Surface::Sphere { .. }
             | Surface::EllipticCylinder { .. }
@@ -148,9 +151,9 @@ impl<T: Real> Meridian<T> {
                 (((rho - major).powi(2) + h.powi(2)).sqrt() - minor, None)
             }
             Self::Wall { radius } => (rho - radius, None),
-            Self::Lines { sin, cos } => (
-                off_meridian_line((sin, cos), (rho, h)),
-                Some(off_meridian_line((-sin, cos), (rho, h))),
+            Self::Lines { radius, sin, cos } => (
+                off_meridian_line((sin, cos), (rho - radius, h)),
+                Some(off_meridian_line((-sin, cos), (rho + radius, h))),
             ),
         }
     }
@@ -180,11 +183,14 @@ pub fn off_meridian(surface: &Surface<Interval>, rho: Interval, h: Interval) -> 
 
 /// **The length a point of the surface is rounded at beside its place from
 /// the frame's origin**: a sphere's and a cylinder's radius, a torus's outer
-/// radius, an elliptic cylinder's and a spheroid's greatest. Zero for a plane and a cone, `None` for a
-/// spline, which has no such origin.
+/// radius, an elliptic cylinder's and a spheroid's greatest, a cone's at the
+/// circle it is held by. Zero for a plane, `None` for a spline, which has no
+/// such origin.
 pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
     match surface {
-        Surface::Plane { .. } | Surface::Cone { .. } => Some(T::zero()),
+        Surface::Plane { .. } => Some(T::zero()),
+        // The radius it is held at.
+        Surface::Cone(cone) => Some(cone.radius()),
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => Some(radius.get()),
         Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (major, minor) = surface.revolved_radii();
@@ -286,14 +292,15 @@ pub fn to_spheroid<T: Real>(
 }
 
 /// **A point beside a spheroid of `radii`**: [`to_spheroid`] signed, out
-/// along the normal, and the point that it reads to with the unit normal
-/// there. The spheroid lies behind the plane through that point square to
-/// that normal, so the point's height over the plane is no more than its
-/// signed distance.
+/// along the normal, and a point of the spheroid with the unit normal there.
+/// The spheroid lies behind the plane through that point square to that
+/// normal, so `p`'s height over the plane is no more than its signed
+/// distance, wherever `p` is.
 ///
-/// The point read to is on the spheroid from a quarter of the way out from
-/// the centre; deeper it is a point inside, and only the sign and the
-/// distance stand.
+/// The point is the one that the distance reads to, and where the step lands
+/// less than a quarter of the way out it is the pole that the axis points
+/// to: a point drawn from so deep would not be on the spheroid, and its
+/// plane would bound nothing.
 pub fn beside_spheroid<T: Real>(
     frame: crate::Frame<T>,
     radii: crate::SpheroidRadii<T>,
@@ -316,7 +323,9 @@ pub fn beside_spheroid<T: Real>(
     let (by_across, by_along) = (one - step / a2, one - step / c2);
     let landed = (rho_sq * by_across.powi(2) / a2 + (h * by_along).powi(2) / c2).sqrt();
     let drawn = landed.max(least_out);
-    let (level, up) = (across * (by_across / drawn), h * by_along / drawn);
+    let deep = least_out - landed;
+    let level = across * deep.select_le_zero(by_across / drawn, T::zero());
+    let up = deep.select_le_zero(h * by_along / drawn, radii.polar_radius());
     let off = to_spheroid(frame, radii, p);
     let normal = (level / a2 + axis * (up / c2)).normalize();
     (
@@ -335,7 +344,7 @@ pub fn cone_lines(
     p: &Point3<Interval>,
 ) -> Option<[(Interval, Vec3<Interval>); 2]> {
     let (frame, meridian) = (surface.frame()?, Meridian::of(surface)?);
-    let Meridian::Lines { sin, cos } = meridian else {
+    let Meridian::Lines { sin, cos, .. } = meridian else {
         return None;
     };
     let (o, a) = (frame.origin(), frame.axis_unit().get());

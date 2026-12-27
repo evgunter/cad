@@ -507,7 +507,7 @@ fn chart_mints<T: Real>(chart: DescribedChart<'_, T>) -> bool {
         // sphere and torus charts certify their closed-form classes
         // (rim/ruling; polar/meridian; parallel/meridian) and mint
         // stored caches wherever the pass runs.
-        Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
+        Surface::Cone(_) | Surface::Sphere { .. } | Surface::Torus { .. } => true,
         // A spheroid's and a spindle sheet's charts take the pass, whose
         // mint refuses each typed until its classes are written.
         Surface::Spheroid { .. } | Surface::Spindle { .. } => true,
@@ -2162,7 +2162,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
     }
@@ -2181,7 +2181,7 @@ pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
         | Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Nurbs(_)
         | Surface::Approx(_) => polar_arm(surface),
     }
