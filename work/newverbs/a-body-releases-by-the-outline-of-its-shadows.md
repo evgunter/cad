@@ -44,4 +44,9 @@ one by any two faces that a line leaves and enters by. What is left is
    a hull that is drawn about an edge's whole circle parts a hole's wall
    from the face that it opens.
 2. A torus whose axis is more than about 17° off the pull, whose shadow can
-   lie on itself.
+   lie on itself. A narrow hole is left out sooner. With the tube's radius
+   `r` and its middle `R` from the axis, that is from the angle whose tangent
+   is `√((R/r − 1)/7)`, where the hole's radius is less than 0.63 of the
+   tube's: 6° at a twelfth of it and 3° at a fiftieth. The two limits are
+   what the proof uses. A count of lines met no second entry short of three
+   times them, so there is room to argue for more.

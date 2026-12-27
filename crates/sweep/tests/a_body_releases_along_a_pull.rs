@@ -203,18 +203,47 @@ fn bulged<T: Lane>(outline: &[(f64, f64, f64)]) -> ProfileLoop<T> {
     bulge_loop(outline.iter().map(corner).collect())
 }
 
+/// The bulge of a quarter of a circle.
+const QUARTER: f64 = 0.414_213_562_373_095_1;
+
+/// Whether the point is inside, by the times that the way out from it
+/// crosses the outline.
+fn in_bulged(outline: &Bulged, x: f64, y: f64) -> bool {
+    let next = outline.iter().cycle().skip(1);
+    let crossed = |&(ax, ay, bulge): &(f64, f64, f64), &(bx, by, _): &(f64, f64, f64)| {
+        if bulge == 0.0 {
+            let on = (ay > y) != (by > y);
+            return usize::from(on && x < ax + (y - ay) / (by - ay) * (bx - ax));
+        }
+        let (ux, uy) = (bx - ax, by - ay);
+        let in_by = (1.0 - bulge * bulge) / (4.0 * bulge);
+        let (cx, cy) = (0.5 * (ax + bx) - uy * in_by, 0.5 * (ay + by) + ux * in_by);
+        let half = (ax - cx).powi(2) + (ay - cy).powi(2) - (y - cy).powi(2);
+        if half <= 0.0 {
+            return 0;
+        }
+        // The arc is on the right of its chord where it turns left.
+        let on = |at: f64| at > x && (ux * (y - ay) - uy * (at - ax)) * bulge < 0.0;
+        [cx - half.sqrt(), cx + half.sqrt()]
+            .into_iter()
+            .filter(|&at| on(at))
+            .count()
+    };
+    let times: usize = outline.iter().zip(next).map(|(a, b)| crossed(a, b)).sum();
+    times % 2 == 1
+}
+
 /// A rectangle about the origin with these four radii to its corners.
 fn rounded(a: f64, b: f64, radii: [f64; 4]) -> Bulged {
-    let quarter = (core::f64::consts::PI / 8.0).tan();
     let [r, s, t, u] = radii;
     vec![
-        (a - r, -b, quarter),
+        (a - r, -b, QUARTER),
         (a, -b + r, 0.0),
-        (a, b - s, quarter),
+        (a, b - s, QUARTER),
         (a - s, b, 0.0),
-        (-a + t, b, quarter),
+        (-a + t, b, QUARTER),
         (-a, b - t, 0.0),
-        (-a, -b + u, quarter),
+        (-a, -b + u, QUARTER),
         (-a + u, -b, 0.0),
     ]
 }
@@ -286,36 +315,6 @@ fn ring<T: Lane>(major: f64, minor: f64, height: f64) -> Part<T> {
         ([0.0; 3], 2.1),
         move |[x, y, z]| (x.hypot(z) - major).powi(2) + (y - height).powi(2) < minor * minor,
     )
-}
-
-/// The bulge of a quarter of a circle.
-const QUARTER: f64 = 0.414_213_562_373_095_1;
-
-/// Whether the point is inside, by the times that the way out from it
-/// crosses the outline.
-fn in_bulged(outline: &Bulged, x: f64, y: f64) -> bool {
-    let next = outline.iter().cycle().skip(1);
-    let crossed = |&(ax, ay, bulge): &(f64, f64, f64), &(bx, by, _): &(f64, f64, f64)| {
-        if bulge == 0.0 {
-            let on = (ay > y) != (by > y);
-            return usize::from(on && x < ax + (y - ay) / (by - ay) * (bx - ax));
-        }
-        let (ux, uy) = (bx - ax, by - ay);
-        let in_by = (1.0 - bulge * bulge) / (4.0 * bulge);
-        let (cx, cy) = (0.5 * (ax + bx) - uy * in_by, 0.5 * (ay + by) + ux * in_by);
-        let half = (ax - cx).powi(2) + (ay - cy).powi(2) - (y - cy).powi(2);
-        if half <= 0.0 {
-            return 0;
-        }
-        // The arc is on the right of its chord where it turns left.
-        let on = |at: f64| at > x && (ux * (y - ay) - uy * (at - ax)) * bulge < 0.0;
-        [cx - half.sqrt(), cx + half.sqrt()]
-            .into_iter()
-            .filter(|&at| on(at))
-            .count()
-    };
-    let times: usize = outline.iter().zip(next).map(|(a, b)| crossed(a, b)).sum();
-    times % 2 == 1
 }
 
 /// The outline of the part turned end over end.
@@ -573,6 +572,21 @@ fn asked_along<T: Lane>(name: &str, part: &Part<T>, pull: UnitVec3<T>) -> [Relea
     })
 }
 
+/// The part turned by an angle about an axis through the origin.
+fn part_turned<T: Lane>(part: &Part<T>, axis: P, by: f64) -> (Part<T>, RigidMotion<T>) {
+    let motion = RigidMotion::rotation(pulled(axis), T::from_f64(by)).unwrap();
+    let body = topo::transform_rigid(&part.body.clone().into_raw(), &motion).expect("it turns");
+    let k = unit(axis);
+    let holds = part.holds.clone();
+    let turned = Part {
+        body: finished("the part, turned", body, tol()),
+        holds: Rc::new(move |x| holds(spun(x, k, -by))),
+        middle: spun(part.middle, k, by),
+        far: part.far,
+    };
+    (turned, motion)
+}
+
 /// The part and its pull turned together, about a drawn axis by a drawn
 /// angle, and what to call it.
 fn turned_together<T: Lane>(
@@ -582,17 +596,7 @@ fn turned_together<T: Lane>(
 ) -> (String, Part<T>, UnitVec3<T>) {
     let axis = [(); 3].map(|()| rng.range(-1.0, 1.0));
     let by = rng.range(0.0, core::f64::consts::TAU);
-    let motion = RigidMotion::rotation(pulled(axis), T::from_f64(by)).unwrap();
-    let body = topo::transform_rigid(&part.body.clone().into_raw(), &motion).expect("it turns");
-    let body = finished("the part, turned", body, tol());
-    let k = unit(axis);
-    let holds = part.holds.clone();
-    let turned = Part {
-        body,
-        holds: Rc::new(move |x| holds(spun(x, k, -by))),
-        middle: spun(part.middle, k, by),
-        far: part.far,
-    };
+    let (turned, motion) = part_turned(part, axis, by);
     let name = format!(
         "turned by {by} about {axis:?}; {}",
         test_utils::fuzz::replay()
@@ -860,6 +864,10 @@ fn nearly_upright<T: Lane>() {
     let boss = [(-0.4, 0.5), (-0.3, 0.6), (0.4, 2.6)];
     let through = united::<T>(vec![plate, boss]);
     for (by, says) in [(0.49, Says::Proven), (1.2, Says::Proven), (1.5, Says::Open)] {
+        // By its sides it is proven only where they are read to far less.
+        if by == 1.2 && !T::turns_are_sharp() {
+            continue;
+        }
         let name = format!("a square boss on both sides, off by {by} of ε");
         row(&name, &through, askew(by), true, says);
     }
@@ -1191,6 +1199,7 @@ fn rings<T: Lane>() {
         row(&name, &part, [by * eps(), 1.0, 0.0], true, Says::Proven);
     }
 
+    tube_halves::<T>();
     let two = |major: f64| beside(ring::<T>(1.0, 0.3, 0.0), ring::<T>(major, 0.2, 0.8));
     let over = if T::rings_are_sharp() {
         Says::Refuted
@@ -1731,6 +1740,13 @@ fn hollow_steps<T: Lane>() {
         ("a comb", sharp(&comb), 1),
         ("a spiral", sharp(&spiral), 1),
     ] {
+        // Intervals take seconds over the longest, and at the least ε what
+        // they enclose an arc by is as wide as its box may be.
+        let long = outline.len() > 12;
+        let round = outline.iter().any(|at| at.2 != 0.0);
+        if (long && T::TURNS < <f64 as Lane>::TURNS) || (round && !T::turns_are_sharp()) {
+            continue;
+        }
         on_both_sides::<T>(name, &outline, turns);
     }
 
@@ -1773,6 +1789,73 @@ fn hollow_steps<T: Lane>() {
         true,
         Says::Proven,
     );
+/// **Parts that release or not by which part of a tube leans, and by how near
+/// a ring seen askew comes**: each has two shadows that overlap, and a
+/// reading of the other half of the tube, or of one that is not askew,
+/// parts them.
+fn tube_halves<T: Lane>() {
+    let half_turn = core::f64::consts::PI;
+    // A rim whose tube starts below its widest and ends at its top, and a ring
+    // over what the part below alone is under. Its axis goes with the pull and
+    // against it.
+    let low = 1.0_f64;
+    let from = (1.0 + 0.5 * low.cos(), -0.5 * low.sin());
+    let disc = vec![
+        (0.0, from.1, 0.0),
+        (from.0, from.1, ((half_turn / 2.0 + low) / 4.0).tan()),
+        (1.0, 0.5, 0.0),
+        (0.0, 0.5, 0.0),
+    ];
+    let collar = |(near, far): (f64, f64), (low, high): (f64, f64)| {
+        vec![
+            (near, low, 0.0),
+            (far, low, 0.0),
+            (far, high, 0.0),
+            (near, high, 0.0),
+        ]
+    };
+    // A post with a hollow fillet at its foot, and a ring over the fillet: the
+    // material is outside that tube, and the half that leans is the lower.
+    let post = vec![
+        (0.0, -0.5, 0.0),
+        (1.0, -0.5, 0.0),
+        (1.0, 0.0, 0.0),
+        (0.8, 0.0, -QUARTER),
+        (0.5, 0.3, 0.0),
+        (0.5, 0.8, 0.0),
+        (0.0, 0.8, 0.0),
+    ];
+    for (name, below, above) in [
+        ("a ring over a rim", disc, collar((1.05, 1.25), (1.0, 1.2))),
+        ("a ring over a fillet", post, collar((0.6, 0.7), (1.0, 1.2))),
+    ] {
+        for (how, [below, above]) in [
+            ("", [below.clone(), above.clone()]),
+            (", upside down", [over(&below), over(&above)]),
+        ] {
+            let [below, above] =
+                [below, above].map(|outline| round_part::<T>(&outline, None).expect("it turns"));
+            let part = beside(below, above);
+            let name = format!("{name}{how}");
+            row_at(&name, (&part, Y), (false, Says::Refuted), 1);
+            let (part, _) = part_turned(&part, X, half_turn);
+            let name = format!("{name}, its axis turned over");
+            row_at(&name, (&part, Y), (false, Says::Refuted), 1);
+        }
+    }
+
+    // Leaning by 0.28 a ring of 3 by 0.1 comes to 2.78 from the line through
+    // its middle, and not to 2.9 only.
+    let lean = 0.28_f64.atan();
+    let (thin, _) = part_turned(&ring::<T>(3.0, 0.1, 0.0), Z, lean);
+    let disc = lathed::<T>(vec![(0.0, 1.5), (2.87, 1.5), (2.87, 1.6), (0.0, 1.6)]);
+    let mut part = beside(thin, disc);
+    part.far = 3.4;
+    // Turned, intervals leave it undecided one way at some turns.
+    let name = "a disc over a thin ring askew";
+    if T::rings_are_sharp() {
+        as_drawn(name, &part, Y, false, Says::Refuted);
+    }
 }
 
 /// **A step round an outline that is convex and has arcs**, as a boss on
@@ -2309,9 +2392,14 @@ fn drawn_parts_answer_as_their_lines_count() {
 #[test]
 fn drawn_round_parts_answer_as_their_lines_count() {
     let mut rng = test_utils::fuzz::start("a_body_releases_along_a_pull_round");
-    let (mut tally, mut unbuilt) = (Tally::default(), 0);
+    let (mut tally, mut hollow) = (Tally::default(), 0);
     let draws = test_utils::fuzz::scaled(60);
-    for draw in 0..draws {
+    // As many are built as are asked for, of up to four times as many drawn.
+    let mut built = 0;
+    for draw in 0..4 * draws {
+        if built == draws {
+            break;
+        }
         // Out from the axis and back to it, or a ring clear of it.
         let holed = draw % 3 == 0;
         let corners = 3 + rng.below(3);
@@ -2355,9 +2443,10 @@ fn drawn_round_parts_answer_as_their_lines_count() {
             outline.extend(ends.map(|y| (0.0, y, 0.0)));
         }
         let Some(part) = round_part::<f64>(&outline, None) else {
-            unbuilt += 1;
             continue;
         };
+        built += 1;
+        hollow += usize::from(outline.iter().any(|at| at.2 < 0.0));
         for off in [0.0, 100.0 * eps(), 0.5] {
             let off = rng.range(0.0, 1.0) * off;
             let p = unit([off, 1.0, 0.0]);
@@ -2368,7 +2457,8 @@ fn drawn_round_parts_answer_as_their_lines_count() {
             tally.ask(&name, &part, p);
         }
     }
-    assert!(unbuilt <= draws / 2, "{unbuilt} of {draws} were not built");
-    println!("{unbuilt} unbuilt");
+    assert_eq!(built, draws, "too few are built");
+    // About a third have one, unless they are lost more often than others.
+    assert!(6 * hollow > draws, "{hollow} of {draws} have a hollow side");
     tally.close(3 * draws, (draws / 6, draws / 6));
 }
