@@ -760,8 +760,8 @@ where
         });
         coincident.push((kept, p.parted.minted, face, cites));
         fused.extend(&p.parted.fused)?;
-        (records, settled) =
-            over_parting(body, (&records, &settled), (&p.parted, floor, placed), band)?;
+        settled.put(p.parted.ends, floor, placed);
+        records = over_parting(body, &records, &p.parted, band)?;
         parted.push(p.parted);
     }
     // A slit or a zero-area ring in a curved face is not measured
@@ -879,18 +879,34 @@ fn floors<T: Decide>(
 /// **An entry is of its own vertex alone.** An end is there by its own
 /// decisions; without any, by those of the edge as a whole, an edge-on-face
 /// record's or the parting's own row's; and never by the other end's. A vertex that
-/// was the face's own has no entry: no decision put it there.
+/// was the face's own has no entry: no decision put it there. Nor has a copy that a
+/// parting made of the vertex, or the vertex that it is joined to later: a line
+/// that ends there cites what else decides it, or takes the parting's own row
+/// ([`Placing::Uncited`]).
 #[derive(Default)]
-struct Settled(Vec<(Cell, crate::geometry::SurfaceKey, Cites)>);
+struct Settled(Vec<(VertexKey, crate::geometry::SurfaceKey, Cites)>);
 
 impl Settled {
     /// The decisions that put `v` on the loops of a face of `surface`.
     fn on(&self, v: VertexKey, surface: crate::geometry::SurfaceKey) -> Vec<&Cites> {
         self.0
             .iter()
-            .filter(|&&(w, s, _)| (w, s) == (Cell::Vertex(v), surface))
+            .filter(|&&(w, s, _)| (w, s) == (v, surface))
             .map(|(.., cites)| cites)
             .collect()
+    }
+
+    /// After a parting that put `ends` on the loops of a face of `surface`, by
+    /// the decisions `placed`, an end each: `None` for one that was the face's own.
+    fn put(
+        &mut self,
+        ends: (VertexKey, VertexKey),
+        surface: crate::geometry::SurfaceKey,
+        placed: [Option<Cites>; 2],
+    ) {
+        let ends = [ends.0, ends.1].into_iter().zip(placed);
+        self.0
+            .extend(ends.filter_map(|(v, cites)| Some((v, surface, cites?))));
     }
 }
 
@@ -987,8 +1003,7 @@ impl Placing {
     }
 }
 
-/// **`records`, and what earlier partings settled, carried over one parting**
-/// (`[topology.records]`'s carry),
+/// **`records` carried over one parting** (`[topology.records]`'s carry),
 /// made before the next edge is read: a record is read by the keys it
 /// names, and a parting leaves the face's key on one of its pieces, its
 /// outline's order saying which, so a record that still named the key
@@ -1007,10 +1022,6 @@ impl Placing {
 /// - A record naming the edge or a divided end goes to its twin too, by
 ///   hand, at one point or along one line
 ///   (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
-/// - What is settled of a vertex ([`Settled`]) follows the same joints and goes to
-///   the same twins, and the parting's two ends on the loops of a face of
-///   `surface` are settled by `placed`, an end each: `None` for one that was the
-///   face's own.
 ///
 /// # Errors
 ///
@@ -1019,10 +1030,10 @@ impl Placing {
 /// [`EdgeInFaceGap::TwinIncident`] for a twin's contact that is none.
 fn over_parting<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    (records, settled): (&ContactRecords, &Settled),
-    (parted, surface, placed): (&Parted, crate::geometry::SurfaceKey, [Option<Cites>; 2]),
+    records: &ContactRecords,
+    parted: &Parted,
     band: Band,
-) -> Result<(ContactRecords, Settled), BooleanError> {
+) -> Result<ContactRecords, BooleanError> {
     let (edge, face) = (parted.kept, parted.face);
     let (start, end) = parted.ends;
     let own = [Cell::Vertex(start), Cell::Vertex(end), Cell::Edge(edge)];
@@ -1038,19 +1049,6 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
         Cell::Vertex(v) => Cell::Vertex(parted.fused.survivor(v)),
         c => c,
     };
-    let ends = own.iter().zip(placed);
-    let ends = ends.filter_map(|(&end, cites)| Some((end, surface, cites?)));
-    let earlier = settled.0.iter().cloned();
-    let mut follows: Vec<_> = earlier
-        .map(|(v, on, cites)| (settle(v), on, cites))
-        .chain(ends)
-        .collect();
-    for &(of, twin) in &twins {
-        let copied = follows.iter().filter(|(v, ..)| *v == of);
-        let copied: Vec<_> = copied.map(|(_, on, c)| (twin, *on, c.clone())).collect();
-        follows.extend(copied);
-    }
-    let settled = Settled(follows);
     let mut kept = ContactRecords::default();
     let mut reread: Vec<([Cell; 2], usize)> = Vec::new();
     for (index, row) in records.rows().iter().enumerate() {
@@ -1092,7 +1090,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     if reread.is_empty() {
-        return Ok((kept, settled));
+        return Ok(kept);
     }
     let minted: BTreeSet<Cell> = own
         .into_iter()
@@ -1106,7 +1104,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
     for row in read_on_pieces(body, records, divided, &reread, band)? {
         kept.push(row);
     }
-    Ok((kept, settled))
+    Ok(kept)
 }
 
 /// **The records `rows` of `records` that name `cell`, read on what
