@@ -57,8 +57,9 @@ form of this cure found a box certified over such a member, wider than the docum
 **The point, printed**: the pole stands 6.1e-17 m off the rim's axis, and `f64` read an angle of
 -2.76 rad off that, inside the arc.
 
-Driven once each at a half width of 1e-5, all seven frames certify in one leaf, the refused one in
-560 s alone, too dear for a row. The row is the union alone, at `f64` and over a thin box, in five
+Driven at a half width of 1e-5, all seven frames certified in one leaf before the review's fixes, the
+refused one in 560 s alone, too dear for a row. With them the refused frame and the upright one were
+driven again, and certify in one leaf. The other five were not. The row is the union alone, at `f64` and over a thin box, in five
 frames (`sweep`'s `a_half_ball_on_a_turned_rod_unites_by_one_record_over_a_thin_box`): on main it
 parts in four of them, this one included, at the readings of the document.
 
