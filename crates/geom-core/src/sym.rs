@@ -2919,10 +2919,6 @@ impl NodeRecord {
 }
 
 impl Session {
-    /// The arithmetic's context for one walk: the session's budget and,
-    /// in the early walk under rule A, the `sqrt`/`abs` atoms whose
-    /// squares the product knows (`form::Roots`; `abs` behind rule G
-    /// and its companion as well).
     /// What a form is built under beside its own parts: the rules, the budget
     /// and the ring bound, each the walk's attempt's. A memo of the session
     /// has them in its key.
@@ -2930,6 +2926,10 @@ impl Session {
         (self.rules, self.budget, rational::coeff_bound())
     }
 
+    /// The arithmetic's context for one walk: the session's budget and,
+    /// in the early walk under rule A, the `sqrt`/`abs` atoms whose
+    /// squares the product knows (`form::Roots`; `abs` behind rule G
+    /// and its companion as well).
     fn cx(&self, early: bool) -> form::Cx<'_> {
         let r = self.rules;
         form::Cx {
