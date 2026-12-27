@@ -312,7 +312,7 @@ fn a_box_answers_for_every_member() {
         let back = 3.0 * a.max(c);
         let o = p + nn * deep - way * back;
         let dir = geom::stated_direction(way);
-        let bl = Curve3::Line(Line { origin: kp(o) + kv(nn) * wide(0.0, w), dir: geom::stated_direction(kv(way)) });
+        let bl = Curve3::Line(Line { origin: kp(o) + kv(nn) * wide(0.0, w), dir: geom_core::UnitVec3::along(kv(way)) });
         let span = (0.0, 2.2 * back);
         match cross(&Span::new(&bl, (k(span.0), k(span.1))), &ball, band()) {
             Err(_) => lref += 1,

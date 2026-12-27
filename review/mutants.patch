@@ -1,0 +1,146 @@
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index 2453e75f9dc..64d3c1a146e 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -2176,11 +2176,12 @@ pub(super) fn line_spheroid_read<T: Decide>(
+     // The radius that makes the image's depth the spheroid's.
+     let radius = onto.radius() * onto.depth_factor(w0 + d * vertex);
+     // Half the spheroid's chord through its centre along the line.
+-    let scale = onto.radius() * line.dir.get().norm() / a.sqrt();
++    let scale = if geom::h7(13) { onto.radius() } else { onto.radius() * line.dir.get().norm() / a.sqrt() };
+     let on = |at, depth| {
+-        let above = geom::cover::to_spheroid(frame, radii, line.at(at));
++        let above = if geom::h7(12) { let q = line.at(at) - frame.origin(); let h = q.dot(frame.axis()); geom::cover::off_spheroid(radii, (q - frame.axis() * h).norm_squared(), h) } else { geom::cover::to_spheroid(frame, radii, line.at(at)) };
+         match decide(EdgeFacePose::SpheroidGraze, Margin::of(above), band) {
+             Ok(Sign::Zero) => Ok(()),
++            Err(_) if geom::h7(14) => Ok(()),
+             Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
+                 PoseRung::Discriminant,
+                 EdgeFacePose::Disc,
+@@ -2213,8 +2214,8 @@ fn discriminant<T: Decide>(
+     let [a, b, c] = centred.coeffs;
+     let (at, value, bend) = (
+         (T::zero() - b) / a + centred.shift,
+-        (c - b.powi(2) / a) / two_r,
+-        a / radius,
++        if geom::h7(19) { T::zero() } else { (c - b.powi(2) / a) / two_r },
++        if geom::h7(17) { a / scale } else if geom::h7(18) { a / (radius + radius) } else { a / radius },
+     );
+     let depth = k_stats::decide_reported(
+         EdgeFacePose::Disc,
+diff --git a/crates/geom-brep/src/intersect.rs b/crates/geom-brep/src/intersect.rs
+index 1add0e8d765..45b8cdc7e8f 100644
+--- a/crates/geom-brep/src/intersect.rs
++++ b/crates/geom-brep/src/intersect.rs
+@@ -2060,22 +2060,22 @@ pub fn plane_spheroid_section_read<T: Decide>(
+             let level = a * k;
+             let rim = closed_form_shown(
+                 SectionPoseRead::PlaneSpheroidRim,
+-                Margin::of(across.norm() * level),
++                Margin::of(if geom::h7(3) { across.norm() * level.min(c) } else { across.norm() * level }),
+                 band,
+             )
+             .map_err(SectionError::undecided)?;
+             if let Some(square) = rim {
+                 let z = d / up;
+                 let radius = section_size(
+-                    a * ((c - z.abs()) * (c + z.abs())).sqrt() / c,
++                    if geom::h7(1) { level } else { a * ((c - z.abs()) * (c + z.abs())).sqrt() / c },
+                     "parallel's radius",
+                 )?;
+-                let rim = geom::Circle::new(frame.with_origin(o + axis * z), radius);
++                let rim = geom::Circle::new(if geom::h7(2) { frame.with_origin(o + n * d) } else { frame.with_origin(o + axis * z) }, radius);
+                 PlaneSpheroidSection::Parallel(resting_on(&Curve3::Circle(rim), square))
+             } else {
+                 // Square to the axis, brought back onto the plane before it
+                 // is normalized ([`tilted_section_major`]).
+-                let u_ref = (across - n * across.dot(n)).normalize();
++                let u_ref = if geom::h7(5) { across.normalize() } else { (across - n * across.dot(n)).normalize() };
+                 let semi = section_size(level, "aslant section's semi-axis")?;
+                 let steep = section_size(level * c / h, "aslant section's semi-axis")?;
+                 // `a·k·(1 − c/h)`, with no difference taken of near lengths.
+@@ -2100,7 +2100,7 @@ pub fn plane_spheroid_section_read<T: Decide>(
+                 })
+             }
+         }
+-        Sign::Zero => PlaneSpheroidSection::TangentPoint(centre()),
++        Sign::Zero => PlaneSpheroidSection::TangentPoint(if geom::h7(4) { o + n * d } else { centre() }),
+         Sign::Negative => PlaneSpheroidSection::Empty,
+     };
+     Ok((section, (SectionPoseRead::PlaneSpheroidGap.erased(), gap)))
+diff --git a/crates/geom-brep/src/pair_section/conic_pairs.rs b/crates/geom-brep/src/pair_section/conic_pairs.rs
+index cd3b558f97e..e81fbe813ac 100644
+--- a/crates/geom-brep/src/pair_section/conic_pairs.rs
++++ b/crates/geom-brep/src/pair_section/conic_pairs.rs
+@@ -336,7 +336,7 @@ pub(super) fn plane_spheroid<T: Decide>(pose: PlaneSpheroidPose<T>) -> PairSecti
+         PlaneSpheroidSection::Empty => (Vec::new(), None),
+     };
+     PairSection {
+-        lever: crate::curvature_arm::least_spheroid_arm(pose.radii),
++        lever: if geom::h7(22) { geom_core::Lever::curvature_radius(pose.radii.greatest().powi(2) / pose.radii.least()) } else { crate::curvature_arm::least_spheroid_arm(pose.radii) },
+         pose: PairPose::PlaneSpheroid(pose),
+         decided: decided.into_iter().collect(),
+         components: Components::Counted(components),
+diff --git a/crates/geom/src/lib.rs b/crates/geom/src/lib.rs
+index 4bdf4443325..141c5932fb4 100644
+--- a/crates/geom/src/lib.rs
++++ b/crates/geom/src/lib.rs
+@@ -214,3 +214,9 @@ pub use surfaces::{
+     SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionRun, SurfaceSpec,
+     SurfaceWindow, SweptByScrew, ToSphere, meridian_side, sheet_apex, sheet_distance,
+ };
++
++/// Review mutants (h7): whether mutant `n` is on (`H7_MUT`).
++pub fn h7(n: u32) -> bool {
++    static ON: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("H7_MUT").ok().and_then(|x| x.parse().ok())) == Some(n)
++}
+diff --git a/crates/geom/src/surfaces/spheroid.rs b/crates/geom/src/surfaces/spheroid.rs
+index 1e41094e440..1166e60449b 100644
+--- a/crates/geom/src/surfaces/spheroid.rs
++++ b/crates/geom/src/surfaces/spheroid.rs
+@@ -384,6 +384,7 @@ impl<T: Real> ToSphere<T> {
+         let way = line.dir.get();
+         let frame = self.frame;
+         let (x, y, h) = frame.local(line.origin);
++        if crate::h7(11) { return (self.offset(line.origin), self.vector(way)); }
+         let turned = [frame.u_ref(), frame.v_ref(), frame.axis()].map(|e| way.dot(e));
+         let [dx, dy, dh] = turned;
+         (
+@@ -404,7 +405,7 @@ impl<T: Real> ToSphere<T> {
+     /// leaves of any. At the sphere it is exact at first order.
+     #[must_use]
+     pub fn depth_factor(&self, w: Vec3<T>) -> T {
+-        (self.scaled_locally(w).norm() / self.radius()).max(self.across.min(self.along))
++        if crate::h7(10) { self.scaled_locally(w).norm() / self.radius() } else { (self.scaled_locally(w).norm() / self.radius()).max(self.across.min(self.along)) }
+     }
+ 
+     /// The image of a point.
+diff --git a/crates/topo/src/sector_face.rs b/crates/topo/src/sector_face.rs
+index 5088f544da0..8406b337b3e 100644
+--- a/crates/topo/src/sector_face.rs
++++ b/crates/topo/src/sector_face.rs
+@@ -426,8 +426,8 @@ pub(crate) fn resolve<T: Decide>(
+         }
+         // `(ρ/a², z/c²)` in the meridian's plane, never zero on the
+         // surface.
+-        s @ geom::Surface::Spheroid { .. } => charted(
+-            geom_brep::implicit_gradient(s, point()).normalize(),
++        s @ geom::Surface::Spheroid { frame, .. } => charted(
++            if geom::h7(20) { (point() - frame.origin()).normalize() } else if geom::h7(21) { -geom_brep::implicit_gradient(s, point()).normalize() } else { geom_brep::implicit_gradient(s, point()).normalize() },
+             SectorCarrier::Spheroid,
+         ),
+         // The chart normal of a ring torus at `p` is `p` minus its foot
+diff --git a/crates/topo/src/splitting/neighborhood.rs b/crates/topo/src/splitting/neighborhood.rs
+index 464417eeeb2..32ce6c700f2 100644
+--- a/crates/topo/src/splitting/neighborhood.rs
++++ b/crates/topo/src/splitting/neighborhood.rs
+@@ -121,7 +121,7 @@ pub(super) fn split_star<T: Decide>(
+             | SectorCarrier::Cone
+             | SectorCarrier::Spline(geom::SurfaceKind::Nurbs) => continue,
+             SectorCarrier::Sphere => geom::SurfaceKind::Sphere,
+-            SectorCarrier::Spheroid => geom::SurfaceKind::Spheroid,
++            SectorCarrier::Spheroid => if geom::h7(23) { geom::SurfaceKind::Sphere } else { geom::SurfaceKind::Spheroid },
+             SectorCarrier::Torus => geom::SurfaceKind::Torus,
+             SectorCarrier::Spline(kind) => kind,
+         };
