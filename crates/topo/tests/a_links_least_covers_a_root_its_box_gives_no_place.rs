@@ -457,10 +457,12 @@ fn a_least_with_nothing_on_the_record_is_every_members() {
         } else {
             2.0 * 10f64.powf(r.range(-3.0, 0.0))
         };
+        // An exact segment where the corner alone moves.
+        let exact = sym && round % 8 == 0;
         let mut wide = |[x, y]: [f64; 2], z: f64| {
             [x, y, z].map(|c| {
                 let w = [0.0, r.unit(), 1.0][(r.unit() * 3.0) as usize % 3] * h;
-                (c - w, c + w)
+                if exact { (c, c) } else { (c - w, c + w) }
             })
         };
         let (x0, x1) = (wide(x0, z), wide(x1, z + run));
@@ -507,6 +509,7 @@ fn a_least_with_nothing_on_the_record_is_every_members() {
             let over = link::<Interval>(&profile, true);
             (kept(&over, (boxed(x0), boxed(x1))), 0.0)
         };
+        let mut r = test_utils::fuzz::Rng::from_seed(r.next_u64());
         let count = &mut seen[usize::from(sym)];
         count[0] += 1;
         let Some(least) = got.least.filter(|_| !got.open) else {
@@ -588,6 +591,51 @@ fn a_box_that_loses_the_tie_leaves_its_members_record() {
                 "h {h:e}: [{:e}, {:e}] and {want:e} at {at}",
                 least.lo(),
                 least.hi()
+            );
+        }
+    }
+}
+
+/// **An exact segment at an edge that moves**: one face turns by `h` over the
+/// box, so its offset along the segment has no lowest place, which prunes no
+/// tie. The least settles, and is every member's.
+#[test]
+fn an_exact_segment_at_a_moving_edge_keeps_its_ties() {
+    let second = SQUARE[1];
+    let moved = |u: f64| {
+        link_moved::<f64>(&SQUARE, true, |x, y| {
+            [x, if (x, y) == second { y + u } else { y }]
+        })
+    };
+    // Beside the turning face, along it: under the edge's tie at one end.
+    let on = [[-0.1, -0.1, -4.0], [-0.3, -0.1, -4.0]];
+    for h in [1e-3, 1e-6] {
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (got, _) = geom_core::sym::with_session(budget, || {
+            let u: Sym<Interval> =
+                Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(-h, h), -h, h);
+            let c = |v: f64| -> Sym<Interval> { geom_core::Real::from_f64(v) };
+            let over = link_moved::<Sym<Interval>>(&SQUARE, true, |x, y| {
+                [c(x), if (x, y) == second { c(y) + u } else { c(y) }]
+            });
+            let [a, b] = on.map(|p| Point3::new(c(p[0]), c(p[1]), c(p[2])));
+            let got = kept(&over, (a, b));
+            assert!(got.empty, "h {h:e}: the box settles");
+            let least = got.least.unwrap();
+            Interval::from_bounds(least.lo(), least.hi())
+        });
+        for u in [-h, 0.0, h] {
+            let one = kept(&moved(u), (member(on[0]), member(on[1])));
+            let want = one.least.unwrap();
+            assert!(one.empty, "h {h:e}, the member at {u:e}");
+            assert!(
+                got.lo() - 1e-14 <= want && want <= got.hi() + 1e-14,
+                "h {h:e}: [{:e}, {:e}] and {want:e} at {u:e}",
+                got.lo(),
+                got.hi()
             );
         }
     }

@@ -4540,8 +4540,13 @@ impl<T: Decide> Link<T> {
         // Where the segment's line is nearest a piece's carrier (a plane's
         // crossing, a ray's nearest point), and there the point of the
         // segment, where it meets the piece within the band; `None` where
-        // it stands decidedly off, and where a box leaves that point without
-        // a place: a distance there is no reading, and nothing is pruned by it.
+        // it stands decidedly off.
+        //
+        // `None` too where a box leaves that point without a place, since a
+        // distance there is no reading. Two things answer for it: the lost
+        // point is a [`LostRoot::Nearest`] of its own (`placeless`, below), and
+        // no tie is pruned by it, so each of the piece's ties is read, or is a
+        // [`LostRoot::Tie`].
         let nearest_t = |piece: TiePiece| match piece {
             TiePiece::TiedPlane(j) => -planes[j][1] / planes[j][0],
             TiePiece::TiedRay(k) => -rays[k].0[1] / (two * rays[k].0[0]),
@@ -5116,6 +5121,15 @@ type Owed = (Option<TiePiece>, bool);
 /// the roots `lost`**: its enclosure over the box, and the pieces at whose
 /// roots a member's least may be. No sign is decided here and no point read:
 /// the low end goes down by what the lost roots can hide, and nothing refuses.
+///
+/// **It answers for every place that the box loses**, and [`Link::lowest_on`]
+/// leaves its places off the record on that word. A member's least is at an end
+/// of the segment, at a piece's nearest point, or at a tie. An end is always
+/// read. Outside the material a least at a lost nearest point is bounded by the
+/// second of the two bounds below, and inside it one at a lost tie by the first.
+/// The other two leasts there are not: outside, a tie is where the nearer of two
+/// pieces changes, so it is lowest only where a piece is; inside, a piece alone
+/// is deepest at no point but an end or a tie.
 ///
 /// Write `G` for the square of a member's distance from the boundary along
 /// the segment: the least over the wedges, each one's square convex and C1.
