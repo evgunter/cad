@@ -1,0 +1,55 @@
+diff --git a/crates/profile/src/validate.rs b/crates/profile/src/validate.rs
+index 495e214b84a..56cd841d7dc 100644
+--- a/crates/profile/src/validate.rs
++++ b/crates/profile/src/validate.rs
+@@ -4144,6 +4144,50 @@ mod pair_question_rows {
+             "{left:?}"
+         );
+     }
++
++    /// Review probe: the row's clear pair, and short level lines, at the drive's
++    /// own lane with the place one parameter, and at `Interval`.
++    #[test]
++    #[ignore = "review probe"]
++    fn rev_probe_the_clear_pair_at_the_drives_lane() {
++        use geom_core::sym::{ParamSymbol, with_session_retry};
++        use geom_core::{Sym, SymBudget, SymRetry, SymRules};
++        type L = Sym<Interval>;
++        let band = Band::new(1e-9, 1e-8).unwrap();
++        fn record<T: StoresFoot>(d: T, len: Option<f64>, band: Band) -> String {
++            let k = T::from_f64;
++            let half = Segment::Ellipse(geom_core::Ellipse2 {
++                centre: Point2::new(k(0.0), k(0.0)),
++                principal: geom_core::UnitVec2::exact_x(),
++                semi_u: k(2.0),
++                semi_v: k(1.0),
++                sweep: T::pi(),
++            });
++            let arc = seg((k(2.0), k(0.0)), (k(-2.0), k(0.0)), half, band);
++            let x = k(if len == Some(9.0) { 0.5 } else { 3.0 }) + d;
++            let line = match len {
++                None | Some(9.0) => seg((x, k(0.5)), (x, k(3.0)), Segment::Line, band),
++                Some(len) => seg((x, k(0.5)), (x + k(len), k(0.5)), Segment::Line, band),
++            };
++            let (got, left) = judged(arc, line, band);
++            let open: Vec<_> = left.escalations.iter().map(|e| format!("{e:?}").chars().take(90).collect::<String>()).collect();
++            let said: String = format!("{got:?}").chars().take(200).collect();
++            format!("clear {} open {} {open:?} {said}", got.is_ok(), open.len())
++        }
++        // 9 is the vertical line at 0.5, which crosses.
++        for len in [None, Some(9.0), Some(2.5), Some(0.05), Some(1e-3)] {
++            for wide in [1e-6, 1e-3, 0.1] {
++                let boxed = record(Interval::from_bounds(-wide, wide), len, band);
++                println!("CLEAR {len:?} ±{wide} Interval: {boxed}");
++                let budget = SymBudget { max_terms: 4096, max_degree: 128 };
++                let said = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
++                    let d = L::param_over(ParamSymbol::new(1), Interval::from_bounds(-wide, wide), -wide, wide);
++                    record(d, len, band)
++                }).0;
++                println!("CLEAR {len:?} ±{wide} Sym<Interval>: {said}");
++            }
++        }
++    }
+ }
+ 
+ /// **A box that places a point in a loop leaves every member's answer and
