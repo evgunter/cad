@@ -14,8 +14,9 @@
 //! **Each touch is taken by itself, until none is left.**
 //!
 //! - A vertex on an edge: the edge is divided there first
-//!   ([`super::slit::rest_on_boundary`]), so every touch is of two corners of
-//!   the face at one point.
+//!   ([`super::slit::rest_on_boundary`]). Two edges, as a round part's and a flat
+//!   one's: each is divided where the reader of two curves finds that they touch
+//!   ([`touch_place`]). So every touch is of two corners of the face at one point.
 //! - The two corners are linked across: each then runs from its own leaving
 //!   edge to where the loop arrives at the other. Two vertices become one, the
 //!   cone of material about them being one, and one vertex becomes two, a cone
@@ -36,7 +37,7 @@
 //! same pieces are left.
 //!
 //! **What is left as it stands**, for the gate to refuse where it is no body: a
-//! touch on a curved face, one of a loop whose turn has no reader or is in the band, and one of
+//! touch on a curved face, one of two edges with no one place, one of a loop whose turn has no reader or is in the band, and one of
 //! several corners no two of which are read to overlap. A slit that hangs on a
 //! corner stands too: it bounds no area ([`is_a_slit`]).
 
@@ -45,7 +46,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::{Band, Decide, NonzeroSign, Tol};
 
 use super::slit::{
-    close_strut, corner_at, loop_leaving, on_face_loops, partners, read_on_pieces, rest_on_boundary,
+    close_strut, corner_at, divide_at_touch, loop_leaving, on_face_loops, partners, read_on_pieces,
+    rest_on_boundary,
 };
 use super::{BooleanError, Cell, Cited, Contact, ContactRecords};
 use crate::body::Body;
@@ -223,41 +225,36 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
     let mut minted: BTreeSet<VertexKey> = BTreeSet::new();
     while let Some(touch) = next_touch(body, &records, &stands) {
         let Touch { face, cells } = touch;
-        let [v, w] = match cells {
-            [Cell::Vertex(v), Cell::Vertex(w)] => [v, w],
-            [Cell::Vertex(v), Cell::Edge(edge)] | [Cell::Edge(edge), Cell::Vertex(v)] => {
-                let refused = |gap| BooleanError::EdgeInFace { edge, face, gap };
-                let none = BTreeSet::new();
-                // An edge is divided only for a touch that comes to something:
-                // a vertex on it that nothing uses is no vertex of a body at
-                // rest.
-                let (mut tried, mut read) = (body.clone(), records.clone());
-                let site = (v, face);
-                rest_on_boundary(&mut tried, &mut read, site, &none, refused, band, tol)?;
-                let before: BTreeSet<VertexKey> = partners(&records, v).collect();
-                let on_edge = partners(&read, v).find(|w| !before.contains(w));
-                let comes = match on_edge {
-                    Some(w) => comes_to(&tried, &read, face, [v, w], band)?,
-                    None => Comes::Stands,
-                };
-                let (Some(w), Comes::Linked(_)) = (on_edge, comes) else {
-                    stands.insert(touch);
-                    continue;
-                };
-                // The body tried is the body with the edge divided, key for
-                // key, so the vertex found on it is this one's.
-                let ends = crate::query::edge_ends(body, edge);
-                let piece = rest_on_boundary(body, &mut records, site, &none, refused, band, tol)?;
-                all.edges.push(EdgeDivided { piece, ends, at: w });
-                minted.insert(w);
-                [v, w]
-            }
-            _ => unreachable!("a touch is of two vertices, or of a vertex and an edge"),
+        // Divided on a body of its own, which stands for this one where the touch
+        // comes to something: a vertex on an edge that nothing uses is no vertex of
+        // a body at rest.
+        let placed = match cells {
+            [Cell::Vertex(v), Cell::Vertex(w)] => Some(Placed::corners([v, w])),
+            _ => on_corners(body, &records, touch, band, tol)?,
         };
-        let Comes::Linked(joint) = comes_to(body, &records, face, [v, w], band)? else {
+        let Some(Placed {
+            corners: [v, w],
+            divided,
+            on,
+        }) = placed
+        else {
             stands.insert(touch);
             continue;
         };
+        let comes = match &on {
+            Some((tried, read)) => comes_to(tried, read, face, [v, w], band)?,
+            None => comes_to(body, &records, face, [v, w], band)?,
+        };
+        let Comes::Linked(joint) = comes else {
+            stands.insert(touch);
+            continue;
+        };
+        if let Some((tried, read)) = on {
+            body.adopt(tried);
+            records = read;
+        }
+        minted.extend(divided.iter().map(|edge| edge.at));
+        all.edges.extend(divided);
         let keep = match (minted.contains(&v), minted.contains(&w)) {
             (true, false) => w,
             (false, true) => v,
@@ -340,6 +337,131 @@ fn link<T: Decide + crate::props::AtRestPolicy>(
     })
 }
 
+/// **A touch brought to two corners at one point.**
+struct Placed<T: geom_core::Real> {
+    corners: [VertexKey; 2],
+    /// The edges divided for it.
+    divided: Vec<EdgeDivided>,
+    /// The body with them divided, and its records, where there are any.
+    on: Option<(Body<T>, ContactRecords)>,
+}
+
+impl<T: geom_core::Real> Placed<T> {
+    const fn corners(corners: [VertexKey; 2]) -> Self {
+        Self {
+            corners,
+            divided: Vec::new(),
+            on: None,
+        }
+    }
+}
+
+/// **`touch` with a vertex on each edge that it is of**: of a vertex on an edge,
+/// one at the vertex ([`rest_on_boundary`]), and of two edges, one on each where
+/// they touch ([`touch_place`]). `None` where two edges have no one such place, or
+/// cannot be divided there.
+///
+/// # Errors
+///
+/// [`rest_on_boundary`]'s for a vertex on an edge; [`touch_place`]'s, and the
+/// division's own but for what it refuses of the edge, for two edges.
+fn on_corners<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    Touch { face, cells }: Touch,
+    band: Band,
+    tol: Tol,
+) -> Result<Option<Placed<T>>, BooleanError> {
+    let (mut on, mut read) = (body.clone(), records.clone());
+    match cells {
+        [Cell::Vertex(v), Cell::Edge(edge)] | [Cell::Edge(edge), Cell::Vertex(v)] => {
+            let refused = |gap| BooleanError::EdgeInFace { edge, face, gap };
+            let none = BTreeSet::new();
+            let ends = crate::query::edge_ends(body, edge);
+            let piece = rest_on_boundary(&mut on, &mut read, (v, face), &none, refused, band, tol)?;
+            let before: BTreeSet<VertexKey> = partners(records, v).collect();
+            let Some(at) = partners(&read, v).find(|w| !before.contains(w)) else {
+                return Ok(None);
+            };
+            Ok(Some(Placed {
+                corners: [v, at],
+                divided: vec![EdgeDivided { piece, ends, at }],
+                on: Some((on, read)),
+            }))
+        }
+        [Cell::Edge(a), Cell::Edge(b)] => {
+            let Some(places) = touch_place(body, [a, b], band)? else {
+                return Ok(None);
+            };
+            let mut divided: Vec<EdgeDivided> = Vec::new();
+            for ((edge, place), other) in [(a, places[0]), (b, places[1])].into_iter().zip([b, a]) {
+                let refused = |gap| BooleanError::EdgeInFace { edge, face, gap };
+                let ends = crate::query::edge_ends(body, edge);
+                let first = divided.first().map(|first| first.at);
+                let other = first.map_or(Cell::Edge(other), Cell::Vertex);
+                let site = (edge, place, first);
+                let cells = [other, Cell::Edge(edge)];
+                let split = divide_at_touch(&mut on, &mut read, site, cells, refused, band, tol);
+                let split = match split {
+                    Ok(split) => split,
+                    Err(BooleanError::EdgeInFace { .. }) => return Ok(None),
+                    Err(why) => return Err(why),
+                };
+                divided.push(EdgeDivided {
+                    piece: (split.new_edge, edge),
+                    ends,
+                    at: split.vertex,
+                });
+            }
+            Ok(Some(Placed {
+                corners: [divided[0].at, divided[1].at],
+                divided,
+                on: Some((on, read)),
+            }))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// **Where two edges that a record names touch**, by the parameter on each: the
+/// one meeting of the two, inside both, a touch
+/// ([`geom_brep::curve_pair::meet`]). `None` where they meet otherwise: along a
+/// stretch, as a slit's two do, at two points or at none, or where the reader does
+/// not say, which then stands on the node where it was in the band.
+///
+/// # Errors
+///
+/// [`BooleanError::ClassificationInvariant`] for the reader's fault.
+fn touch_place<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edges: [EdgeKey; 2],
+    band: Band,
+) -> Result<Option<[T; 2]>, BooleanError> {
+    use geom_brep::curve_pair::{Hit, MeetKind, MeetingKind, Span, meet};
+    let curves = edges.map(|edge| body.edge(edge).and_then(crate::live::EdgeView::certified));
+    let [Some(a), Some(b)] = curves else {
+        return Ok(None);
+    };
+    let [a, b] = [a, b].map(|curve| Span::new(curve.carrier(), curve.params()));
+    let met = match meet(&a, &b, band) {
+        Ok(met) if met.shared.is_none() => met.points,
+        Ok(_) => return Ok(None),
+        Err(refusal) => {
+            return match refusal.fault.kind() {
+                MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
+                MeetKind::Escalated(_) | MeetKind::Touch(_) | MeetKind::Unread(_) => Ok(None),
+            };
+        }
+    };
+    Ok(match met[..] {
+        [ref one] => match (one.on_a, one.on_b, &one.kind) {
+            (Hit::On { t, .. }, Hit::On { t: u, .. }, MeetingKind::Touch { .. }) => Some([t, u]),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 const fn desync() -> BooleanError {
     BooleanError::JoinDesync {
         what: "a touch of a face's loops does not resolve",
@@ -366,11 +488,8 @@ fn next_touch<T: Decide>(
             Cell::Edge(e) => body.proven_face(face).edge_set().contains(&e),
             Cell::Face(_) => false,
         };
-        let vertex = cells.iter().find_map(|c| match c {
-            Cell::Vertex(v) => Some(*v),
-            Cell::Edge(_) | Cell::Face(_) => None,
-        })?;
-        faces_at(body, vertex).into_iter().find_map(|face| {
+        let first = cells[0];
+        faces_of(body, first).into_iter().find_map(|face| {
             let touch = Touch { face, cells };
             (!stands.contains(&touch) && planar(face) && cells.iter().all(|&c| on(c, face)))
                 .then_some(touch)
@@ -394,12 +513,20 @@ fn next_touch<T: Decide>(
     })
 }
 
-/// The faces whose loops pass `v`, in key order.
-fn faces_at<T: Decide>(body: &Body<T>, v: VertexKey) -> BTreeSet<FaceKey> {
-    body.half_edges()
-        .filter(|(_, half)| half.start == v)
-        .filter_map(|(he, _)| body.face_of_half_edge(he))
-        .collect()
+/// The faces whose loops pass `cell`, a vertex or an edge, in key order.
+fn faces_of<T: Decide>(body: &Body<T>, cell: Cell) -> BTreeSet<FaceKey> {
+    let halves = |e| {
+        body.edge(e)
+            .map(|edge| [edge.record().he_plus, edge.record().he_minus])
+    };
+    let faces = match cell {
+        Cell::Vertex(v) => body.faces_of_vertex(v).unwrap_or_default(),
+        Cell::Edge(e) => (halves(e).into_iter().flatten())
+            .filter_map(|he| body.face_of_half_edge(he))
+            .collect(),
+        Cell::Face(_) => Vec::new(),
+    };
+    faces.into_iter().collect()
 }
 
 /// **What a touch of `v` and `w` comes to**, two vertices at one point on

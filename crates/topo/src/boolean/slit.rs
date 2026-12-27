@@ -4279,6 +4279,34 @@ pub(super) fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
         |u: VertexKey| crate::readback::vertex_point(body, u).map_err(|_| run_past_desync());
     let point = point_of(v)?;
     let at = on_span(&along, point, band, refused(EdgeInFaceGap::EndOnBoundary))?;
+    let touch = [Cell::Vertex(v), Cell::Edge(g)];
+    let split = divide_at_touch(body, records, (g, at, Some(v)), touch, refused, band, tol)?;
+    Ok((split.new_edge, g))
+}
+
+/// **Divides edge `g` at its parameter `at`, where the record of the cells
+/// `touch`, `g` one of them, puts the other cell**, on the point key of `onto`
+/// where there is one: that record becomes the other cell's with the new vertex,
+/// citing what it cited. Every other record of `g` goes where
+/// [`rest_on_boundary`] says.
+///
+/// # Errors
+///
+/// [`rest_on_boundary`]'s, but for the place of `at`.
+pub(super) fn divide_at_touch<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    records: &mut ContactRecords,
+    (g, at, onto): (EdgeKey, T, Option<VertexKey>),
+    touch: [Cell; 2],
+    refused: impl Fn(EdgeInFaceGap) -> BooleanError,
+    band: Band,
+    tol: Tol,
+) -> Result<crate::split::SplitEdgeCreated, BooleanError> {
+    let (carrier, span) = span_of(body, g).ok_or_else(run_past_desync)?;
+    let along = Span::new(&carrier, span);
+    let point_of =
+        |u: VertexKey| crate::readback::vertex_point(body, u).map_err(|_| run_past_desync());
+    let is_touch = |named: [Cell; 2]| touch.iter().all(|c| named.contains(c));
     // Each other vertex resting on `g`, by its record, and how many of
     // `g`'s pieces it lies past: the piece the split mints, or `g`'s own.
     let mut resting: BTreeMap<[Cell; 2], Resting> = BTreeMap::new();
@@ -4286,11 +4314,10 @@ pub(super) fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     let mut reread: Vec<([Cell; 2], usize)> = Vec::new();
     for (index, row) in records.rows().iter().enumerate() {
         let named = row.record.cells();
-        if !named.contains(&Cell::Edge(g)) {
+        if !named.contains(&Cell::Edge(g)) || is_touch(named) {
             continue;
         }
         match row.record.kind() {
-            ContactKind::VertexEdge(u, _) if u == v => {}
             ContactKind::VertexEdge(u, _) => {
                 let t = on_span(&along, point_of(u)?, band, refused(EdgeInFaceGap::Unplaced))?;
                 let past = parting_order(&carrier, (t, at), band, || {
@@ -4308,7 +4335,10 @@ pub(super) fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             _ => reread.push((named, index)),
         }
     }
-    let split = body.split_edge_onto(g, at, v, tol)?;
+    let split = match onto {
+        Some(v) => body.split_edge_onto(g, at, v, tol)?,
+        None => body.split_edge(g, at, tol)?,
+    };
     let pieces = [g, split.new_edge];
     let mut rewritten = ContactRecords::default();
     for (index, row) in records.rows().iter().enumerate() {
@@ -4320,7 +4350,9 @@ pub(super) fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             let piece = pieces.get(rest.past).ok_or_else(run_past_desync)?;
             Contact::new(body, Cell::Vertex(rest.vertex), Cell::Edge(*piece))
         } else if named.contains(&Cell::Edge(g)) {
-            Contact::new(body, Cell::Vertex(v), Cell::Vertex(split.vertex))
+            let other = named.into_iter().find(|&c| c != Cell::Edge(g));
+            let other = other.ok_or_else(run_past_desync)?;
+            Contact::new(body, other, Cell::Vertex(split.vertex))
         } else {
             rewritten.push(row.clone());
             continue;
@@ -4341,7 +4373,7 @@ pub(super) fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     *records = rewritten;
-    Ok((split.new_edge, g))
+    Ok(split)
 }
 
 /// The vertices a vertex-vertex record puts on `v`'s point.
