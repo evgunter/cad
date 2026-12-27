@@ -7989,3 +7989,10 @@ answers at `f64` at the least tolerance, against main.
   end. The crossing is shown off the face, and what its walk left in the band
   stays on the record. A window that is shown off the face is to take its own
   open readings with it, where its bracket's ends are proved on two sides.
+
+## 2026-12-27 11:35Z — the Boolean's pair search reads true arcs, and is out for two reviews
+
+- **PR 11877 is step 2a of what a point holds**, dual tier, letter H (logged 08:33Z). A concurrent pair reads the frozen head c0d6db2a8b9 on one brief; the draw is on `analysis/opus-first/boxfinish-true-arcs`. My own read left three points for the fix pass: a face whose arcs do not read falls back without a word on the corner that was the fault; an odd count of crossings at such a vertex is now always called a limit, so a broken invariant there would hide; and the direction inside an overlap is a sum of two rays, right only while sectors are cut under half a turn, which step 3 ends.
+- **PR 11855 (the pole) has a MAJOR.** A box about a turn wide says that a circle's arc is off a point where a member lies on it, with nothing open. A class: a reading over a closed carrier takes "past the stop" for "off the arc", and that holds only where the foot is shown below the start plus one period. The cure belongs at the door, `Span::end_gap`, if nothing moves at f64.
+- **PR 11851: a reading asked after another one turns the order of what is left open**, and the drive acts on the first. Its sweep run found one row of ours by it; `k_stats::read_behind` is the tool.
+- **The ladder's folds (the arcsine unit) turn 21 refusals of main into no answer**: with the reading settled, a walk between two ends goes on halving a box until memory or time is gone. The walk's cure is stacked on it.
