@@ -330,3 +330,52 @@ fn a_lune_wider_than_half_the_ball_claims_what_it_covers() {
         PropsError::SeamRegionOvercovered { times: 2 }
     );
 }
+
+/// The ball of [`in_lunes`] less a curved slot of `width` and 0.6 long,
+/// sunk along the azimuth `at` from the axis outwards.
+fn slotted(at: f64, width: f64, tol: Tol) -> Result<Body<f64>, Vec<ValidationError>> {
+    use geom_core::{Point2, Point3};
+    use sweep::test_support::{prism_on, sketch_from_axes};
+    let (out, up) = (v([at.cos(), 0.0, at.sin()]), v([0.0, 1.0, 0.0]));
+    let plane = sketch_from_axes(Point3::origin() + up * 0.1, up.cross(out), up, tol);
+    // Two arcs `width` apart, and the two short ends between them.
+    let bend = 1.0 / 3.0;
+    let slot = vec![
+        (Point2::new(-0.3, 0.0), -bend),
+        (Point2::new(0.3, 0.0), 0.0),
+        (Point2::new(0.3, width), bend),
+        (Point2::new(-0.3, width), 0.0),
+    ];
+    let ball = finished("ball", in_lunes(&[], tol), tol);
+    let slot = finished("slot", prism_on(plane, slot, 2.0, tol), tol);
+    match topo::boolean::subtract(&ball, &slot, tol) {
+        Ok(cut) => Ok(Body::clone(&cut.body().unwrap().body)),
+        Err(topo::boolean::BooleanError::ResultInvalid { findings }) => {
+            Err(findings.into_findings())
+        }
+        Err(other) => panic!("{other:?}"),
+    }
+}
+
+/// **A slot whose width is in the band leaves the ball's side unread**, and is
+/// refused for it wherever it lies: inside one lune by that face's own ring,
+/// across the seam of two, where no face has a ring, by the count. The faces'
+/// areas then make one whole ball either way round, within the band, so
+/// nothing tells the turned ones from the right ones. A wider slot is read, and
+/// turned it is claimed twice.
+#[test]
+fn a_slot_in_the_band_is_refused_across_a_seam_as_it_is_inside_a_face() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let across = slotted(0.0, 14.0 * eps, tol).expect_err("the slot across the seam");
+    assert!(
+        matches!(
+            across.as_slice(),
+            [ValidationError::SeamRegionCoverUnresolved { .. }]
+        ),
+        "{across:?}"
+    );
+    assert!(slotted(1.2, 14.0 * eps, tol).is_err(), "inside one lune");
+    let body = slotted(0.0, 30.0 * eps, tol).expect("a slot past the band");
+    claimed_once(&body, (2, 2), tol);
+}
