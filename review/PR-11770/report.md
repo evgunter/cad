@@ -6,7 +6,7 @@ one:
 
 - `probes.patch`: the probe, `crates/sweep/examples/joinprobe.rs`. Run it as
   `joinprobe <group> <shard> <shards> [seed count]`. The groups are `common`,
-  `random`, `tack`, `wavy`, `keys`, `recs`, `borrow`, `inlay`, `recorded` and
+  `random`, `tack`, `ties <0 to 3>`, `wavy`, `keys`, `recs`, `borrow`, `inlay`, `recorded` and
   `cost <clearance>`.
 - `point-key-diagnostic.patch`: the change to `unparted` that I used to confirm
   the cause of finding 1.
@@ -202,6 +202,22 @@ Every difference is a body that main built and head refuses
 that is not this rule's, and no touch built. Over 96 random scenes (seed 7),
 every pose at 0 or 0.5 ε refused, as did those at 5 ε, and those at 1000 ε,
 1e-6 and 1e-3 built, apart from `cone|ball` unions (finding 3).
+
+**Is any other tie stated and not counted?** Not in what I ran, with
+`point-key-diagnostic.patch` applied, at ε 1e-9 (`ties`). The ties were the
+point keys of one cut's halves, and the records of unions: two rods seam to
+seam, two rods side by side, a ball on the ground and an arc prism on its edge.
+Each body was joined as made, as an instance, as a moved instance, as two
+instances, after a union with a far part in both orders, and after a cut that
+trims it. The joiners were bars, some of which divide the tied faces or take in
+part of the touch, and a block that the body is cut from.
+
+The operand kept its shared points or records in every form that could be made,
+and **none of the 302 joins refused `JoinedTouchUnsettled`**. Two bases say
+nothing about the rule: a ring on the ground refuses `CarryRefused` or
+`ToolSeatUnread` in every join, and a cone in its seat fuses to one solid. So a
+curved seat over an area is not covered. Two solids that share an edge or a
+vertex key were not tried.
 
 **The PR's tests.** CI at this head skipped tests, lint and the slow set, since
 the PR is a draft. I ran the 40 tests of

@@ -1,9 +1,9 @@
 diff --git a/crates/sweep/examples/joinprobe.rs b/crates/sweep/examples/joinprobe.rs
 new file mode 100644
-index 0000000..56f2b3a
+index 0000000..0692318
 --- /dev/null
 +++ b/crates/sweep/examples/joinprobe.rs
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,434 @@
 +//! Review probe of PR 11770: assemblies of two pieces at a known clearance,
 +//! joined by a bar or cut together, in every order.
 +//! `joinprobe <group> <shard> <shards> [seed count]`
@@ -354,6 +354,49 @@ index 0000000..56f2b3a
 +    let h = run(S, &fin(rod(0.5, (0., 0.), (-1.5, 1.5))), &fin(along_y(0.5, 2.5)));
 +    if let Ok(BooleanResult::Body(o)) = h { println!("rod less rod: {} solids {:?}", o.body.solids().count(), o.body.records().rows().iter().map(|r| format!("{:?}", r.record.kind())).collect::<Vec<_>>()); }
 +}
++/// Ties made by one op and then carried: through a move, an assembly of instances, a second op, and by joiners that divide or take in part of the tied faces. Is a tie ever stated and not counted?
++fn ties(which: usize) {
++    let get = |r: Result<BooleanResult<f64>, topo::BooleanError>| match r { Ok(BooleanResult::Body(o)) => Ok(o.body), Ok(_) => Err("empty".to_string()), Err(e) => Err(format!("{:?}", e.kind())) };
++    let ground = || fin(bx((-2., 2.), (-2., 2.), (-1., 0.)));
++    let slab = |x: (f64, f64), z: (f64, f64)| bx(x, (-0.1, 0.1), z);
++    let halves = || get(run(S, &fin(rolled(&rod(0.5, (0., 0.), (-1.5, 1.5)))), &fin(along_y(0.5, 2.5))));
++    let bases: Vec<(&str, Result<AtRestBody<f64>, String>, Vec<(&str, B)>)> = vec![
++        ("halves", halves(), vec![("bar", slab((-0.1, 0.1), (-1., 1.))), ("full bar", bx((-0.1, 0.1), (-3., 3.), (-1., 1.))), ("off bar", bx((0.3, 0.35), (-3., 3.), (-1., 1.))), ("takes one point", bx((0.4, 0.7), (-0.3, 0.3), (-0.3, 0.3))), ("bridges outside", bx((0.45, 0.8), (-0.6, -0.12), (-1.2, 1.2)))]),
++        ("rods seam to seam", get(run(U, &fin(rod(0.5, (0., 0.), (-1., 1.))), &fin(rod(0.5, (1., 0.), (-0.8, 1.2))))), vec![("bar", bx((0., 1.), (0.2, 0.3), (-0.1, 0.1))), ("across the line", bx((0.1, 0.9), (-0.1, 0.1), (-0.1, 0.1))), ("takes one end", bx((0.1, 0.9), (-0.1, 0.1), (0.5, 1.4)))]),
++        ("rods side by side", get(run(U, &fin(rolled(&rod(0.5, (0., 0.), (-1., 1.)))), &fin(tr(&rolled(&rod(0.5, (0., 0.), (-0.8, 1.2))), 1., 0., 0.)))), vec![("bar", bx((0., 1.), (0.2, 0.3), (-0.1, 0.1))), ("across the line", bx((0.1, 0.9), (-0.1, 0.1), (-0.1, 0.1))), ("takes one end", bx((0.1, 0.9), (-0.1, 0.1), (0.5, 1.4)))]),
++        ("ball on ground", get(run(U, &fin(ball(0.5, (0., 0., 0.5))), &ground())), vec![("bar", bx((0.1, 0.2), (-0.1, 0.1), (-0.5, 0.5)))]),
++        ("arc prism on ground", get(run(U, &fin(wedge2(&[(0., 0., 0.4), (0.9, 0.9, 0.), (-0.9, 0.9, 0.4)], (-1., 1.), 0.)), &ground())), vec![("bar", bx((0.1, 0.2), (-0.1, 0.1), (-0.5, 0.6))), ("across the line", bx((-0.05, 0.3), (-0.1, 0.1), (-0.5, 0.6)))]),
++        ("ring on ground", get(run(U, &fin(tr(&ring(1., 0.3), 0., 0., 0.3)), &ground())), vec![("bar", bx((1.05, 1.15), (0.05, 0.15), (-0.2, 0.3)))]),
++        ("cone in its seat", get(run(U, &fin(cone(0.5, 0.2, 0.6)), &fin(sub(bx((-1., 1.), (-1., 1.), (0., 0.5)), cone(0.5, 0.2, 0.6))))), vec![("bar", bx((-0.8, 0.8), (-0.1, 0.1), (0.2, 0.55)))]),
++    ];
++    let motion = || rigid(&Affine3::rotation_about_axis(Point3::new(0., 0., 0.), Vec3::new(1., 2., 0.5).normalize(), 0.7), tol());
++    for (i, (n, made, js)) in bases.into_iter().enumerate() {
++        if i % 4 != which { continue }
++        let a = match made { Ok(a) => a, Err(e) => { println!("ties {n} | not made: {e}"); continue } };
++        let far = || fin(bx((8., 9.), (8., 9.), (8., 9.)));
++        let graft = |parts: &[(&AtRestBody<f64>, Option<RigidMotion<f64>>)]| -> AtRestBody<f64> { let mut g = Assembled::new(); for (b, m) in parts { g.graft_finished(*b, *m, tol()).unwrap(); } topo::finish_assembled(g, tol()).unwrap().body };
++        let away = || Some(RigidMotion::translation(Vec3::new(20., 0., 0.)).unwrap());
++        let still = |j: &B| j.clone();
++        let turned = |j: &B| mv(j, &motion());
++        let forms: Vec<(&str, Result<AtRestBody<f64>, String>, &dyn Fn(&B) -> B)> = vec![
++            ("as made", Ok(a.clone()), &still),
++            ("one instance", Ok(graft(&[(&a, None)])), &still),
++            ("instance moved", Ok(graft(&[(&a, Some(motion()))])), &turned),
++            ("two instances", Ok(graft(&[(&a, None), (&a, away())])), &still),
++            ("after a far union", get(run(U, &a, &far())), &still),
++            ("after a far union, B", get(run(U, &far(), &a)), &still),
++            ("after a cut off its top", get(run(S, &a, &fin(bx((-9., 9.), (-9., 9.), (0.45, 9.))))), &still),
++            ("after a cut across it", get(run(S, &a, &fin(bx((-9., 9.), (0.35, 9.), (-9., 9.))))), &still),
++        ];
++        for (fnm, f, place) in forms {
++            let f = match f { Ok(f) => f, Err(e) => { println!("ties {n} / {fnm} | not made: {e}"); continue } };
++            let mut on: std::collections::BTreeMap<_, usize> = Default::default(); for (_, d) in f.vertices() { *on.entry(d.point).or_default() += 1; }
++            println!("ties {n} / {fnm} | {} solids, {} records, {} shared points", f.solids().count(), f.records().rows().len(), on.values().filter(|&&c| c > 1).count());
++            for (jn, j) in &js { let j = fin(place(j)); judge(&format!("ties {n} / {fnm} / {jn} a∪J"), U, &f, &j, 1.); judge(&format!("ties {n} / {fnm} / {jn} J∪a"), U, &j, &f, 1.); }
++            let all = fin(place(&bx((0.02, 5.), (-4., 4.), (-4., 4.)))); judge(&format!("ties {n} / {fnm} / block−a"), S, &all, &f, 1.);
++        }
++    }
++}
 +/// Outline (x, z, bulge) extruded along y.
 +fn wedge2(p: &[(f64, f64, f64)], y: (f64, f64), up: f64) -> B {
 +    let v = p.iter().map(|&(x, z, b)| (Point2::new(x, z), b)).collect();
@@ -364,6 +407,7 @@ index 0000000..56f2b3a
 +    if std::env::args().nth(1).as_deref() == Some("inlay") { return inlay(std::env::args().nth(2).unwrap().parse().unwrap()); }
 +    if std::env::args().nth(1).as_deref() == Some("borrow") { return borrow(); }
 +    if std::env::args().nth(1).as_deref() == Some("cost") { return cost(std::env::args().nth(2).unwrap().parse().unwrap()); }
++    if std::env::args().nth(1).as_deref() == Some("ties") { return ties(std::env::args().nth(2).unwrap().parse().unwrap()); }
 +    if std::env::args().nth(1).as_deref() == Some("recs") { return recs(); }
 +    if std::env::args().nth(1).as_deref() == Some("keys") { return keys(); }
 +    let a: Vec<String> = std::env::args().collect();
