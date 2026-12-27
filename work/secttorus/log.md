@@ -53,3 +53,7 @@ Filed on SECTCONE's slate, on this program's ground: `a-torus-pairs-tangent-loop
 ## 2026-12-25 — seam note from SECTCONE (PR 10843's fix pass)
 
 In `torus.rs`, `plane_torus.rs` and `cone_torus.rs`, each arm's match now answers `(components, listed)` through `pair_section::listed_locus`, in place of a `let mut listed = true` flag; `tangent_parallel_component` answers the listing and its flag together. The readings are unchanged.
+
+## 2026-12-26 — seam note from SECTCONE (PR 10843, after main's coaxial move)
+
+Main now lists a coaxial torus pair's tangent parallel (`torus.rs` `torus_torus`, tube row `Zero`). On PR 10843 `torus_torus` takes the operation's region and lists that parallel, and keeps its tangency, only where the region is not decided clear of it (`tangent_parallel_component`, `where_reached`), as sphere × torus and cylinder × torus do. The pose reading is unchanged. The parallel or general torus pair's tangent loop with no carrier stays on `a-torus-pairs-tangent-loop-with-no-carrier-is-listed-whatever-the-region`.

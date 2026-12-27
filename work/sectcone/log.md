@@ -476,3 +476,16 @@ Single tier, FULL (Fable), letter M.
 - Probes on `888266ae5a`: 51830692162 (1e-6: 3721/3722, the main red above), 51830695261 (default) and 51830698227 (least), green. Gate CI 51830319902 green; closure 51830319780 green.
 (SECTCONE implementer, tangent-circle-clear)
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11236 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+## 2026-12-26 — PR 10843: main merged twice, the coaxial torus pair's parallel (implementer)
+- The fix pass's head `5b912007a7` was red at the gate only on main's filed `square_search::the_square_wall_arm_agrees_with_the_traced_section` seed (CI 51846876065).
+- Main moved the coaxial readings to `pair_section/coaxial.rs` and gave a coaxial torus pair whose tube row reads `Zero` its tangent parallel. `torus_torus` now takes the region and lists that parallel, with its tangency, through `tangent_parallel_component` and `where_reached`, as sphere × torus does. Both region rows take the pose (nine poses); mutants tt-lists and tt-keeps each turn both rows red. The review's door-any mutant is red again on the merged code. `a-torus-pairs-tangent-loop-with-no-carrier-is-listed-whatever-the-region` no longer names the coaxial pair.
+- PR 10772's `AskedReading` maps needed nothing here: the diff neither writes nor matches `BooleanError::Escalated`.
+- Probes on `1aea46cbe9` (main `e0cfd50b5d`): 51991321866 (1e-6: 3823/3824, red only on main's spheroid row `a_spheroids_body_is_crossed_and_compared_by_no_door_yet`, which main filed as `work/ovoid/main-red-a-spheroids-measure-asks-for-a-finer-resolution-than-epsilon-at-1e-6` and has since mended), 51991325118 (default) and 51991328303 (least), 3824/3824. Gate CI 51991328880 red only on the slow set's three `spline_implicit` rows, main's (below).
+(SECTCONE implementer, tangent-circle-clear)
+
+## 2026-12-27 — PR 10843: main merged again, gate red only on filed main reds (implementer)
+- Main `5e4db1abc3` merged (`6cf2cf2a12`): its `Surface::Cone(Cone)` reaches the shared placed builders, and plane × cylinder's loop, now in main's `WallCut`, reads `locus_listed`. The two region rows' module docs reflowed (`aed26cea01`).
+- Probes on `aed26cea01`: 52122924827 (1e-6), 52122927604 (default) and 52122930054 (least), 3923/3923 each.
+- Gate CI 52122920551: every job green but the slow set, red only on `spline_implicit::rest_rows::the_stand_off_is_decided_on_the_runs_band`, `…::a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it` and `spline_implicit::rim_rows::a_rim_within_eps_of_its_partner_certifies_on_either_side`, with main's words. Filed on main: `work/green/main-red-five-slow-rows-fail-before-the-escalation-pr` and `work/curve/main-red-a-rim-off-by-one-and-a-half-epsilon-refuses-by-its-incidence-now`, both open, no fix on main `3662f32573`. Closure 52122920483 green.
+(SECTCONE implementer, tangent-circle-clear)
