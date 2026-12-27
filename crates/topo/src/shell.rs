@@ -5228,6 +5228,14 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// passes a cavity it did not certify. It asks where [`CavityGate::at`]
 /// says it does.
 ///
+/// **A cavity that passes leaves nothing on the record.** A pass builds
+/// nothing and chooses nothing, and it says more of every member than a
+/// scalar that does not ask knows of its own cavity, so the two scalars'
+/// records may not part at it. A cavity refused, or passed while a reading
+/// of the battery is undecided, keeps the whole record: what is open there
+/// is what a smaller box may settle. The door's own cell readings are on no
+/// record either way (audit row F41): what it cannot decide, it refuses.
+///
 /// **A face is never read against another solid's.** The shell of an
 /// assembly is each piece's shell (`shell(p ⊔ q)` is
 /// `shell(p) ⊔ shell(q)`): two pieces whose interiors overlap have
@@ -5241,6 +5249,10 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// findings: the assembled body holds these faces and would not finish.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: asks the clearance verdict door of
 // the moved clone; the bound is the door's own and reads no bracket
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, spliced: the run goes whole to the step round it, which keeps it where a reading is open"
+)]
 fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
@@ -5248,11 +5260,33 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
         CavityGate::WaitsOnTheEngineRows => return Ok(()),
     }
+    let (read, _) = geom_core::k_stats::step(
+        "a cavity that passes builds nothing and chooses nothing",
+        || {
+            let asked = geom_core::k_stats::sealed(|| cavity_read(cavity, scope, solids, tol, band));
+            let open = !asked.recorded().escalations.is_empty();
+            (asked.splice(), open)
+        },
+        |(read, open)| read.is_ok() && !open,
+    );
+    read
+}
+
+/// [`cavity_embedded`]'s question, asked: tier 3's battery over the cavity,
+/// and the door once per solid.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: cavity_embedded's body, at its bound
+fn cavity_read<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    cavity: &Body<T>,
+    scope: &mut crate::offset_together::Scope,
+    solids: &[SolidKey],
+    tol: Tol,
+    band: Band,
+) -> Result<(), ShellError<T>> {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
