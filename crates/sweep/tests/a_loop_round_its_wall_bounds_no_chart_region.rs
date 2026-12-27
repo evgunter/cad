@@ -22,7 +22,7 @@ use topo::test_support::{seamless_cone_band_on, seamless_drum};
 use topo::validate::CensusUnsupportedCause;
 use topo::{
     AtRestBody, Body, BooleanResult, Built, CarrierPremise, Cell, ChartOverlap, ChartRegionError,
-    Cited, Cites, Contact, ContactRecords, FaceKey, SeamChannel, ValidationError,
+    Cited, Cites, Contact, ContactRecords, FaceKey, ValidationError,
     glued_pair_overlap, subtract,
 };
 
@@ -178,13 +178,16 @@ fn a_true_record_on_that_wall_is_unread_and_not_stale() {
 }
 
 /// A donut about `z` (radii 2 and 0.5), its tube one face: a full circle
-/// revolved.
-fn donut() -> AtRestBody<f64> {
+/// revolved. Its tube's seam is at the angle `tube` round the tube, from
+/// the outside of the ring, and its seam about the axis at the angle
+/// `turn` from `+x`: the solid is one, wherever they are.
+fn donut_at(turn: f64, tube: f64) -> AtRestBody<f64> {
     use core::f64::consts::{FRAC_PI_2, TAU};
+    let centre = Point2::new(2.0, 0.0);
     let circle = RawLoop::new([(
-        Point2::new(2.5, 0.0),
+        centre + Vec2::new(tube.cos(), tube.sin()) * 0.5,
         Segment::Arc(Arc2 {
-            centre: Point2::new(2.0, 0.0),
+            centre,
             radius: 0.5,
             sweep: TAU,
         }),
@@ -200,63 +203,113 @@ fn donut() -> AtRestBody<f64> {
     let up =
         RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2)
             .unwrap();
+    let round = RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_z(), turn)
+        .unwrap();
+    let upright = topo::transform_rigid(&ring.body, &up).unwrap();
     finished(
         "a donut",
-        topo::transform_rigid(&ring.body, &up).unwrap(),
+        topo::transform_rigid(&upright, &round).unwrap(),
         tol(),
     )
 }
 
-/// **A true record of a pad on a donut is not called stale.** The donut
-/// has a notch cut from its top over `x < 0`, `y > 0`, and the pad, a block
-/// less the donut, stands on its top over the quadrant beside it. The two
-/// are drawn more than a period apart round the tube.
+/// The donut with a notch cut from its top over `x < 0`, `y > 0`.
+fn notched(donut: &AtRestBody<f64>) -> AtRestBody<f64> {
+    less(donut, &block((-4.0, 0.0), (0.0, 4.0), (0.4, 2.0)))
+}
+
+/// The donut's tube against the hollow of a pad, a block less the donut.
+fn tube_and_pad(
+    notched: &AtRestBody<f64>,
+    pad: &AtRestBody<f64>,
+) -> Result<ChartOverlap, ChartRegionError> {
+    let [(of_donut, a), (of_pad, b)] = [notched, pad].map(|of| (of, walls(of)[0]));
+    glued_pair_overlap(
+        of_donut,
+        a,
+        of_pad,
+        b,
+        CarrierPremise::Decided(topo::Facing::Opposite),
+        Band::linear(tol()).unwrap(),
+    )
+}
+
+/// **A true record of a pad on a donut is read and kept.** The donut has a
+/// notch cut from its top, and the pad, a block less the donut, stands on
+/// its top over the quadrant beside it. The two are drawn more than a
+/// period apart round the tube, and share an area on the copy a period
+/// over.
 ///
 /// Red if the seam gate does not ask that channel: the pair reads `Empty`,
 /// and the finish refuses the record as a contact that is not there. Red
-/// too if the refusal offers a turn about the axis, which carries the
-/// tube's seam along.
+/// too if the pair is refused for its seam, which leaves the record unread.
 #[test]
-fn a_true_record_of_a_pad_on_a_notched_donut_is_unread_and_not_stale() {
-    let whole = donut();
-    let notched = less(&whole, &block((-4.0, 0.0), (0.0, 4.0), (0.4, 2.0)));
+fn a_true_record_of_a_pad_on_a_notched_donut_is_read_and_kept() {
+    let whole = donut_at(0.0, 0.0);
+    let notched = notched(&whole);
     let pad = less(&block((-4.0, 0.0), (-4.0, 0.0), (0.3, 0.8)), &whole);
+    assert_eq!(tube_and_pad(&notched, &pad), Ok(ChartOverlap::PositiveArea));
     let mut both: Body<f64> = (*notched).clone();
     topo::graft_disjoint(&mut both, &pad).unwrap();
     let [tube, hollow] = walls(&both)[..] else {
         panic!("the donut's tube and the pad's hollow");
     };
-    let read = {
-        let [(of_donut, a), (of_pad, b)] = [&notched, &pad].map(|of| (of, walls(of)[0]));
-        let band = Band::linear(tol()).unwrap();
-        glued_pair_overlap(
-            of_donut,
-            a,
-            of_pad,
-            b,
-            CarrierPremise::Decided(topo::Facing::Opposite),
-            band,
-        )
-    };
-    let across = ChartRegionError::SeamBranch {
-        seam: SeamChannel::RoundTube,
-    };
-    assert_eq!(read, Err(across.clone()));
     let contact = Contact::new(&both, Cell::Face(tube), Cell::Face(hollow)).unwrap();
     let record = ContactRecords::from_iter(vec![Cited::new(contact, Cites::decided(0))]);
-    let findings = topo::finish(Built::of(both).recording(record), tol()).unwrap_err();
-    let [finding] = &findings[..] else {
-        panic!("one finding: {findings:?}");
-    };
-    assert!(
-        matches!(
-            finding,
-            ValidationError::CensusUnsupported {
-                cause: CensusUnsupportedCause::ChartRegion(why),
-                ..
-            } if *why == across
-        ),
-        "{finding:?}"
-    );
-    assert!(!finding.to_string().contains("about its axis"), "{finding}");
+    let finished = topo::finish(Built::of(both).recording(record), tol());
+    assert!(finished.is_ok(), "{:?}", finished.err());
+}
+
+/// The pads of [`every_pose_of_a_donut_and_its_pad_answers_right`], each
+/// with whether its hollow shares an area with the notched tube: beside
+/// the notch, astride its side at `y = 0`, and inside it, a cell off each
+/// of its sides.
+fn pads() -> [(&'static str, (Span, Span, Span), bool); 3] {
+    [
+        ("beside the notch", ((-4.0, 0.0), (-4.0, 0.0), (0.3, 0.8)), true),
+        ("astride its side", ((-4.0, 0.0), (-1.0, 1.0), (0.3, 0.8)), true),
+        ("inside it", ((-4.0, -0.3), (0.3, 4.0), (0.42, 0.8)), false),
+    ]
+}
+
+/// **Every pose of a donut and a pad answers right, wherever its seams
+/// are.** The donut's two seams, about its axis and round its tube, are
+/// turned to twelve angles each, and against each of the three pads of
+/// [`pads`] the notched tube's pair is read: 432 poses of one solid, each
+/// pair's answer known by construction. A refusal is never wrong; an area
+/// where none is shared, or `Empty` where one is, always is. Red where a
+/// copy that shares an area is not read, or one read is not a copy.
+#[test]
+fn every_pose_of_a_donut_and_its_pad_answers_right() {
+    use core::f64::consts::TAU;
+    let mut wrong = vec![];
+    let mut answered = [0; 3];
+    let mut refused = std::collections::BTreeMap::<String, usize>::new();
+    let n: u32 = std::env::var("B40_N").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
+    let angles = (0..n).map(|i| f64::from(i) * TAU / f64::from(n) + 0.1);
+    for turn in angles.clone() {
+        for tube in angles.clone() {
+            let whole = donut_at(turn, tube);
+            let notched = notched(&whole);
+            for (i, (name, (x, y, z), shares)) in pads().into_iter().enumerate() {
+                let read = tube_and_pad(&notched, &less(&block(x, y, z), &whole));
+                let right = match read {
+                    Ok(ChartOverlap::PositiveArea) => shares,
+                    Ok(ChartOverlap::Empty) => !shares,
+                    Err(ref why) => {
+                        let said = format!("{name}: {why:?}");
+                        let kind = said.split(['(', '{']).next().unwrap_or_default();
+                        *refused.entry(kind.to_owned()).or_default() += 1;
+                        continue;
+                    }
+                };
+                answered[i] += 1;
+                if !right {
+                    wrong.push(format!("{name}, turn {turn}, tube {tube}: {read:?}"));
+                }
+            }
+        }
+    }
+    println!("answered of 144 poses each: {answered:?}; refused {refused:?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
