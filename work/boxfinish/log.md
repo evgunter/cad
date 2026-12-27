@@ -8008,3 +8008,12 @@ answers at `f64` at the least tolerance, against main.
 - **A class, from the glue door's lane:** a window decided off a face for the whole box leaves NOTHING of its walk on the record. With the open readings gone and the verdicts kept, 50 of 600 boxes part from a member, since a last piece decides at one member and is in band at another.
 - **A class, from the open question's lane:** a reader that ends `Unread` where its answer is a decided no is recorded as a question without an answer (`lies_in_plane`). It is harmless until such questions stop a leaf.
 - **On main since:** PR 11785 (ONEROUND) stores a cone as `geom::Cone`, held at its apex or at a circle. PRs 11851 and 11871 meet it.
+
+## 2026-12-27 12:27Z — two units in their gates; a loft's ring gets its evidence from the edge's row
+
+- **PR 11867's own new test was red at 1e-6 and at the least ε.** Its lane had run it at the default alone. The truth in it came from an `acos` near one, and its floor counted boxes that a wide zero leaves few of. Cured in the PR. From here a unit runs the tests that it adds or edits at 1e-9, 1e-6 and 1.37e-12 before its head goes up.
+- **PR 11747** (the fate cut) is read and in its gate at 5ea1f251b1f. Its last pass found a real fault: a region lost across the whole of a seam, after others that bordered parts of it, was not joined to them, and a wall between names was lost.
+- **PR 11845** (a wall image's feet) is read at cf97ab4c087. Its certificate says at which end of each closed channel the image stands, so a box and a member with images a lap apart record apart: 103 such pairs, none alike.
+- **The loft cut by a leaning rod** (the regression of PR 11156) has its GO. `run_loop_arcs` takes an edge's certified row on the wall's own chart as the evidence that the edge lies on the wall. A trial builds 580 of 580 documents; main refuses 245. It closes two more rows, taken from SECTARMS and HONEJOIN by PR 11886.
+- **The search for a wall image over a box** (#55's unit) is written, and no document measured reaches it. It lands only if one does.
+- **Next for PR 11747's lane**: `a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges`, the trace first. It is 19,292 of the 113,350 operations of that lane's small grid.
