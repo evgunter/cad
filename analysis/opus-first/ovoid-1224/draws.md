@@ -195,3 +195,5 @@ PR 11769: c6 (R2, Fable) reported 02:21Z, 68e6653034, APPROVE-WITH-FIXES 0/5/7. 
 PR 11774: z2 (R2) reported 02:25Z, 375dff07df, APPROVE-WITH-FIXES 1/7/8. Both in; its findings sent to the lane at once. Order for the blind coding by one urandom byte: 221, so A = z2, B = g5.
 
 PR 11774: blind coding done 02:3xZ. Tally 4: A-M1 (R2), B-M1, B-M2, B-M3 (R1); no MAJOR shared. A = z2, B = g5.
+
+PR 11769: r3 (R1, Opus) reported 02:40Z, 010d52770a, NOT-MERGEABLE-AS-IS 1/2/7. Both in. Order for the blind coding by one urandom byte: 216, so A = r3, B = c6.
