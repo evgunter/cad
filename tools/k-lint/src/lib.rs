@@ -927,7 +927,7 @@ pub fn lint_csv(text: &str) -> Result<Scan, ParseError> {
         .into_iter()
         .map(|(predicate, count)| NotShownTally { predicate, count })
         .collect();
-    not_shown.sort_by(|a, b| b.count.cmp(&a.count));
+    not_shown.sort_by_key(|t| core::cmp::Reverse(t.count));
     Ok(Scan {
         scanned,
         symbolic,

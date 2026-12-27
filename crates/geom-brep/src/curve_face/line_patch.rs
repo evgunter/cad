@@ -2698,7 +2698,7 @@ mod step_rows {
             geom_core::spline::Knots::new(vec![(0.0, ends), (1.0, ends)], 2).unwrap()
         };
         let row = [(-0.5, 0.25), (0.0, -0.25), (0.5, 0.25)];
-        let control = (row.iter())
+        let control: Vec<Point3<Probe>> = (row.iter())
             .flat_map(|x| row.map(|y| Point3::new(x.0, y.0, x.1 + y.1).map(Probe)))
             .collect();
         NurbsSurface::new(knots(), knots(), control, vec![Probe(1.0); 9]).unwrap()
@@ -2709,7 +2709,7 @@ mod step_rows {
     fn along(z: f64) -> (Result<usize, PatchRefusal<Probe>>, Vec<MarginSample>) {
         let line = geom::Line {
             origin: Point3::new(-1.0, 0.1, z).map(Probe),
-            dir: geom::stated_direction(Vec3::new(Probe(1.0), Probe(0.0), Probe(0.0))),
+            dir: geom_core::UnitVec3::along(Vec3::new(Probe(1.0), Probe(0.0), Probe(0.0))),
         };
         let span = (Probe(0.0), Probe(2.0));
         start_recording();

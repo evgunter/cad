@@ -2011,7 +2011,7 @@ impl<T: Decide> Curve3<T> {
                 // Neither clear nor short enough to stop at, the piece is
                 // halved, and neither reading decided anything.
                 let step = search_step(row, || search_step(CarrierRead::Piece, read));
-                step.unwrap_or_else(|| PieceStep::HalveWanting(want))
+                step.unwrap_or(PieceStep::HalveWanting(want))
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         let _ = parted.rests();

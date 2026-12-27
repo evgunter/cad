@@ -3237,7 +3237,7 @@ fn a_walks_halvings_are_not_shown_and_its_answer_is_judged() {
     let p = Probe::from_f64;
     let line = Curve3::line(
         Point3::new(p(0.0), p(0.0), p(0.0)),
-        crate::stated_direction(Vec3::new(p(1.0), p(0.0), p(0.0))),
+        geom_core::UnitVec3::along(Vec3::new(p(1.0), p(0.0), p(0.0))),
     );
     let read = |off: f64| {
         start_recording();

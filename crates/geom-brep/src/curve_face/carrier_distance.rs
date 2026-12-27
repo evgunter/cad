@@ -2051,7 +2051,7 @@ mod step_rows {
         let x = Vec3::new(p(1.0), p(0.0), p(0.0));
         let line = geom::Curve3::line(
             Point3::new(p(0.0), p(0.0), p(0.0)),
-            geom::stated_direction(x),
+            geom_core::UnitVec3::along(x),
         );
         let read = |most| {
             start_recording();
