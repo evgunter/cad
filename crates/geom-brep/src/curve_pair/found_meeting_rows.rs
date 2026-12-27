@@ -24,8 +24,8 @@ use test_utils::fuzz::{self, Rng};
 
 use super::pose::EdgePairPose;
 use super::{
-    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Ring, Span, WindowBound, WindowSpans,
-    meet, posed, ring,
+    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, PlaceRead, Ring, Span, WindowBound,
+    WindowSpans, meet, posed, ring,
 };
 
 type Boxed = Sym<Interval>;
@@ -563,14 +563,17 @@ fn an_open_ring_passed_leaves_no_escalation() {
 /// **A candidate in a found meeting's ring leaves one record, windowed or
 /// not**: the ring answers for both, and passes over the two places read before
 /// it. Red where the places of one with no window go off the record in silence.
+/// Only a row meets it: the one caller of [`Found::read_pair`] with no window
+/// (`walk::one_spline_run`) has found nothing yet.
 #[test]
 fn a_candidate_in_a_found_ring_leaves_its_places_windowed_or_not() {
     let left = |windowed: bool| {
         let k = Boxed::from_f64;
         let x = line(Point3::origin(), [1.0, 0.0, 0.0]);
         let y = line(Point3::origin(), [0.0, 1.0, 0.0]);
-        let whole = (k(-1.0), k(1.0));
-        let (a, b) = (Span::new(&x, whole), Span::new(&y, whole));
+        // At the start of each, where a place takes a decision.
+        let from = (k(0.0), k(1.0));
+        let (a, b) = (Span::new(&x, from), Span::new(&y, from));
         let mut found = found_at_the_origin();
         let c = Candidate {
             point: Point3::origin(),
@@ -585,7 +588,8 @@ fn a_candidate_in_a_found_ring_leaves_its_places_windowed_or_not() {
             root: crate::curve_pair::Root::Own,
         };
         let bracket = Bracket::open();
-        posed(&mut found, &a, &b, c, band());
+        let places = [&a, &b].map(|span| PlaceRead::of(span, k(0.0), band()));
+        found.read_pair(&a, &b, c, places.into(), band());
         assert_eq!(
             (found.points.len(), found.held.len()),
             (1, 0),
