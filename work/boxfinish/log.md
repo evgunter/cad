@@ -7788,3 +7788,25 @@ answers at `f64` at the least tolerance, against main.
 - **A plane and a curved wall along a conic edge** (339 chords of sweep's fast
   suite) read their section for each chord, though the operation holds it. The
   unit starts with the question which statement ought to win along an edge.
+
+2026-12-27, 02:40Z
+
+- **PR 11779 is merged** (4af55431ce0): records held for a later answer have one
+  holder, `k_stats::OpenRuns`. **PR 11705 is merged** (e12c7d20774): two solids
+  shown apart leave no name. Each was tested with today's main merged in, and the
+  reds that were left are main's, or rows over the time bar.
+- **PR 11784** (a face's search for a point is a rung of its own) is under its
+  review. No measured document reaches a face in that ladder, so the reviewer is
+  asked to build one that does.
+- **The shared run's red row is cured by the tilted lines' branch**: 926 wrong
+  boxes of 400,000 draws on main, none at its head, and the six readers of the
+  pose take its refusal as no answer. That PR closes the row, and carries a P3
+  for `meetings_of`, which can still hand on "no overlap" beside an open reading.
+- **An open question on a node that reads nothing of the box** need not stop a
+  certificate, since the node is one build at every member; the same is true of a
+  part. The drive's half of `an-unread-candidate-certifies-nothing` takes that as
+  one rule, if the drive already knows which nodes those are.
+- **Not placed:** a ring and a cone side by side over ± 1e-3 refuse after 0.17 s
+  at f082b1826d4 and after 16 s at deb9561035e, with another refusal.
+- `a-substitution-row-names-a-kept-face-the-dropped-one-does-not-meet` is
+  dispatched, findings first.
