@@ -1,0 +1,229 @@
+//! Review of PR 11844: the pass on the strip grid against the pass on
+//! main's square grid, over walls beside curved partners.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout, clippy::cast_precision_loss)]
+use super::{MarchTol, Partner as _, Pass, UvWindow, rv};
+use crate::ssi::enclose::NurbsBoxes;
+use crate::ssi::residual::ImplicitForm;
+use geom::{NurbsSurface, Surface};
+use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Tol, Vec3};
+use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
+use test_utils::fuzz;
+
+/// A partner and, in its meridian half-plane, a place on it: `(ρ, z)`, the
+/// unit tangent and normal, and the curvature along the meridian.
+struct Place {
+    partner: Surface<f64>,
+    at: (f64, f64),
+    tan: (f64, f64),
+    nor: (f64, f64),
+    bend: f64,
+    kind: &'static str,
+}
+
+fn place(rng: &mut fuzz::Rng) -> Place {
+    let tol = Tol::witness();
+    let frame = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+    let big = rng.log_uniform(0.4, 3.0);
+    let turn = rng.range(-1.1, 1.1);
+    let (s, c) = turn.sin_cos();
+    match rng.below(4) {
+        0 => Place {
+            partner: Surface::Sphere { frame, radius: geom::Radius::fixture(big, tol) },
+            at: (big * c, big * s), tan: (-s, c), nor: (c, s), bend: 1.0 / big, kind: "sphere",
+        },
+        1 => Place {
+            partner: Surface::Cylinder { frame, radius: geom::Radius::fixture(big, tol) },
+            at: (big, rng.range(-1.0, 1.0)), tan: (0.0, 1.0), nor: (1.0, 0.0), bend: 0.0, kind: "cylinder",
+        },
+        2 => {
+            let half = rng.range(0.2, 1.2);
+            let (s, c) = half.sin_cos();
+            Place {
+                partner: Surface::Cone { frame, slope: geom::ConeSlope::fixture_half_angle_at(half) },
+                at: (big * s, big * c), tan: (s, c), nor: (c, -s), bend: 0.0, kind: "cone",
+            }
+        }
+        _ => {
+            let small = big * rng.range(0.15, 0.6);
+            Place {
+                partner: Surface::Torus { frame, ring: geom::RingTorus::fixture(big, small, tol) },
+                at: (big + small * c, small * s), tan: (-s, c), nor: (c, s), bend: 1.0 / small, kind: "torus",
+            }
+        }
+    }
+}
+
+/// A wall whose first row is an arc of the partner's parallel at `p`, `off`
+/// along its normal, and whose slope across it leans `lean` from the partner,
+/// a share of it at the arc's far end.
+fn wall(rng: &mut fuzz::Rng, p: &Place, off: f64) -> (NurbsSurface<f64>, String) {
+    let half = rng.range(0.05, 0.75);
+    let start = rng.range(-3.0, 3.0);
+    let across = 1 + rng.below(2);
+    let long = rng.log_uniform(0.05, 1.0) * p.at.0.min(1.0);
+    let near = std::env::var("RV_NEAR").is_ok();
+    let lean: f64 = rng.log_uniform(if near { 1e-3 } else { 1e-7 }, 1.0) * if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+    let end: f64 = if near { [1.0, 1.0, 0.5, 0.3, 1.8][rng.below(5)] } else { [1.0, 0.3, 0.02, 0.0, -0.2][rng.below(5)] };
+    // The locus stands about ε from the side where the wall leans least.
+    let off = if near { band_zero() * lean.abs().sin() * end.min(1.0) * rng.range(0.6, 1.05) * if rng.unit() < 0.5 { 1.0 } else { -1.0 } } else { off };
+    // Osculating by turns.
+    let follow = [0.0, 1.0, 0.98, 1.05][rng.below(4)] * p.bend;
+    let (wa, wb) = (rng.log_uniform(0.1, 10.0), rng.log_uniform(0.1, 10.0));
+    let rows: Vec<f64> = (0..=across).map(|k| if k == 0 || rng.unit() < 0.5 { 1.0 } else { rng.log_uniform(0.1, 10.0) }).collect();
+    let off = off * SCALE.with(core::cell::Cell::get);
+    let mut control = Vec::new();
+    let mut weights = Vec::new();
+    for i in 0..3 {
+        let angle = start + half * i as f64;
+        let share = 1.0 + (end - 1.0) * i as f64 / 2.0;
+        let (ls, lc) = (lean * share).sin_cos();
+        for (j, row) in rows.iter().enumerate() {
+            let t = long * j as f64 / across as f64;
+            let drop = if j == 2 { follow * long * long / 2.0 } else { 0.0 };
+            let q = |a: f64, tan: f64, nor: f64| a + t * (lc * tan + ls * nor) + (off - drop) * nor;
+            let (rho, z) = (q(p.at.0, p.tan.0, p.nor.0), q(p.at.1, p.tan.1, p.nor.1));
+            let rho = if i == 1 { rho / half.cos() } else { rho };
+            control.push(Point3::new(rho * angle.cos(), rho * angle.sin(), z));
+            weights.push(row * [wa, (wa * wb).sqrt() * half.cos(), wb][i]);
+        }
+    }
+    let k = |p: usize| KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).unwrap();
+    let mut wall = NurbsSurface::new(k(2), k(across), control, weights).unwrap();
+    let turned = (rng.below(2), rng.below(2), rng.below(2));
+    if turned.0 == 1 { wall = wall.reversed_u(); }
+    if turned.1 == 1 { wall = wall.reversed_v(); }
+    if turned.2 == 1 { wall = wall.transposed(); }
+    (wall, format!("{} lean {lean:e} end {end} off {off:e} half {half:.3} long {long:.3} follow {follow:.3} w {wa:.2} {wb:.2} {rows:?} {turned:?}", p.kind))
+}
+
+thread_local! {
+    /// What the row's offset is scaled by.
+    static SCALE: core::cell::Cell<f64> = const { core::cell::Cell::new(1.0) };
+}
+
+/// **How far off the locus may stand with its side still a region**, on each
+/// grid: the offset is doubled until the region goes, then halved in on.
+#[test]
+fn a_region_is_held_as_far_off() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut rng = fuzz::start("rv11844-threshold");
+    let n: usize = std::env::var("RV_N").ok().and_then(|n| n.parse().ok()).unwrap_or(20);
+    let mut shares = Vec::new();
+    for _ in 0..n {
+        let p = place(&mut rng);
+        let seed = rng.below(1 << 30) as u64;
+        let mut what = String::new();
+        let mut holds = |mode: u8, scale: f64| {
+            SCALE.with(|s| s.set(scale));
+            let mut r = fuzz::Rng::from_seed(seed);
+            let (wall, w) = wall(&mut r, &p, 0.0);
+            what = w;
+            let form = ImplicitForm::of(&p.partner).unwrap();
+            let boxes = NurbsBoxes::new(&wall);
+            rv::MODE.store(mode, Ordering::Relaxed);
+            let out = boxes.chart_speeds().and_then(|speeds| Pass {
+                wall: &wall, boxes: &boxes, speeds, partner: &form, tol: MarchTol::of(band),
+                floor: 0.1 * band.zero(), extent: 1.0, band,
+            }.run());
+            out.is_ok_and(|p| p.contacts.iter().any(|c| matches!(c, super::SsiBoundaryContact::Side { .. })))
+        };
+        if !holds(2, 0.5) || !holds(1, 0.5) { continue; }
+        let mut last = |mode: u8| {
+            let (mut lo, mut hi) = (0.5, 1.0);
+            while hi < 64.0 && holds(mode, hi) { (lo, hi) = (hi, 2.0 * hi); }
+            for _ in 0..9 { let m = 0.5 * (lo + hi); if holds(mode, m) { lo = m } else { hi = m } }
+            lo
+        };
+        let (old, new) = (last(2), last(1));
+        SCALE.with(|s| s.set(1.0));
+        println!("SHARE {:.4} old {old:.4} new {new:.4} | {what}", new / old);
+        shares.push(new / old);
+    }
+    rv::MODE.store(0, Ordering::Relaxed);
+    let (lo, hi) = shares.iter().fold((f64::INFINITY, 0.0_f64), |(a, b), &x| (a.min(x), b.max(x)));
+    println!("SHARES {} walls, least {lo:.4}, greatest {hi:.4}", shares.len());
+}
+
+fn band_zero() -> f64 {
+    Band::linear(Tol::witness()).unwrap().zero()
+}
+
+fn kind(r: &Result<super::BoundaryPass<[f64; 2]>, super::SsiError>) -> String {
+    match r {
+        Ok(p) => {
+            let sides = p.contacts.iter().filter(|c| matches!(c, super::SsiBoundaryContact::Side { .. })).count();
+            format!("ok: {sides} sides, {} corners, {} clear, {} crossings", p.contacts.len() - sides, p.clear.len(), p.crossings.len())
+        }
+        Err(e) => format!("REFUSED {}", format!("{e:?}").split(['{', '(']).next().unwrap().trim()),
+    }
+}
+
+#[test]
+fn the_pass_ends_as_on_the_square_grid() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let mut rng = fuzz::start("rv11844-pass");
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    let (mut parted, mut reach) = (Vec::new(), Vec::new());
+    let mut windows = (0, 0);
+    let n: usize = std::env::var("RV_N").ok().and_then(|n| n.parse().ok()).unwrap_or(200);
+    for _ in 0..n {
+        let p = place(&mut rng);
+        let off = eps * [0.0, 0.0, 0.3, 0.7, 0.9, 0.99, -0.5, -0.95][rng.below(8)];
+        let (wall, what) = wall(&mut rng, &p, off);
+        let form = ImplicitForm::of(&p.partner).unwrap();
+        let boxes = NurbsBoxes::new(&wall);
+        let extent = [1.0, 2.0][rng.below(2)];
+        let run = |mode: u8| {
+            rv::MODE.store(mode, Ordering::Relaxed);
+            let before = super::partial_reads();
+            let out = boxes.chart_speeds().and_then(|speeds| Pass {
+                wall: &wall, boxes: &boxes, speeds, partner: &form, tol: MarchTol::of(band),
+                floor: 0.1 * eps, extent, band,
+            }.run());
+            (out, super::partial_reads().1 - before.1)
+        };
+        let ((new, a), (old, b)) = (run(1), run(2));
+        windows = (windows.0 + a, windows.1 + b);
+        let (kn, ko) = (kind(&new), kind(&old));
+        *tally.entry(format!("{}: {ko}", p.kind)).or_default() += 1;
+        if kn != ko { parted.push(format!("{ko} => {kn} | {what} extent {extent}")); }
+        if let (Ok(x), Ok(y)) = (&new, &old) {
+            for (x, y) in x.contacts.iter().zip(&y.contacts) {
+                if format!("{x:?}") != format!("{y:?}") { reach.push(format!("{y:?} => {x:?}")); }
+            }
+        }
+        // Any window: the reading holds the slope at its points.
+        rv::MODE.store(1, Ordering::Relaxed);
+        for _ in 0..4 {
+            let cut = |rng: &mut fuzz::Rng| {
+                let w = rng.log_uniform(1e-7, 1.0);
+                let a = [0.0, 1.0 - w, rng.unit() * (1.0 - w)][rng.below(3)];
+                (a, (a + w).min(1.0))
+            };
+            let ((u0, u1), (v0, v1)) = (cut(&mut rng), cut(&mut rng));
+            let w = UvWindow::new(u0, u1, v0, v1).unwrap();
+            for along_u in [true, false] {
+                let read = (&form).partial(&boxes, w, along_u);
+                let square = super::curved_partial(&form, &boxes, (w, (8, 8)), along_u);
+                assert!(!super::one_signed(square) || super::one_signed(read), "lost a sign: {what} {w:?}");
+                for _ in 0..6 {
+                    let (u, v) = (rng.range(u0, u1), rng.range(v0, v1));
+                    let at = super::curved_partial(&form, &boxes, (UvWindow::new(u, u, v, v).unwrap(), (1, 1)), along_u);
+                    if read.is_certified() && at.is_certified() {
+                        assert!(read.lo() <= at.hi() && at.lo() <= read.hi(), "off: {read:?} {at:?} at {u} {v}: {what}");
+                    }
+                }
+            }
+        }
+    }
+    rv::MODE.store(0, Ordering::Relaxed);
+    for (k, n) in tally { println!("TALLY {n:5} {k}"); }
+    println!("SUM {n} walls, eps {eps:e}: {} part, {} reaches moved, windows {} for {}", parted.len(), reach.len(), windows.0, windows.1);
+    for l in parted.iter().take(25) { println!("PART {l}"); }
+    for l in reach.iter().take(4) { println!("REACH {l}"); }
+    let _: Option<Interval> = None;
+}
