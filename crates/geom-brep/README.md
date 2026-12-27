@@ -647,9 +647,8 @@ The fourth has one question and one answer, for every reader:
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`) or a
   spheroid face
   (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`),
-  and against an elliptic cylinder's face the roots and touches of a circle
-  or an ellipse, which is read as clear of it or lying on it, or refused,
-  and any span of a spline or a spiric
+  and against an elliptic cylinder's face a touch of a circle or an ellipse,
+  whose roots are read, and any span of a spline or a spiric
   (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
