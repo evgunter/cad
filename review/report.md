@@ -47,7 +47,7 @@ Of drawn loops with a lobe of 1.0 to 1.8 ε against the stored ellipse (seed 770
 
 It is no MAJOR: the moved arc is the one that every later reader evaluates, and it is within ε of the
 stored one. Over all the loops drawn, verdicts that differ by direction fell (470 to 207, 907 to 357
-of 12,000, at 1e-6 and 1e-9). But the doc says "however far off its arc", the row says that a lobe
+and 897 to 348 of 12,000, at 1e-6, 1e-9 and 1.37e-12). But the doc says that the two "close a lobe within the tolerance", the row says that a lobe
 between ε/√2 and ε refuses, and its close condition says that one past ε does not validate. None
 is true of an arc that starts at its corner. Say which arc the lobe is measured against.
 
