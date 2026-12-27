@@ -472,12 +472,13 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
     // `Plain/Report` is not a form the plain walk builds: it counts the
     // residuals rendered because they BLOCKED, and which ones block is
     // the early walk's rules' to decide. So it is the one plain line a
-    // dial may move. With the decision read shut the plate renders
-    // sixteen, eight a hole: check 7's reading of a rim's meridian on its
-    // wall (`props_meridian_on_surface`), a numeric zero the decision read
-    // proves. Under every set it renders the two ties of a period's picks
-    // that the holes' finish leaves open (`m10_8_harness::period_tie`), which
-    // are no zero to prove.
+    // dial may move, and each of the two it moves it by is sixteen numeric
+    // zeros that the holes' finish reads, eight a hole: a rim's gap
+    // (`geom::CarrierRead::Gap`), which the canonical root proves, and a
+    // rim's meridian on its wall (`geom_brep::MeridianRead::OnSurface`),
+    // which the decision read proves. The two ties of a period's picks that
+    // the finish leaves open under every set (`m10_8_harness::period_tie`)
+    // have no residual: the identity test is asked nothing of a pick.
     let is_report = |l: &str| l.trim_start().starts_with("Plain/Report");
     let plain_lines = |ledger: &str| {
         ledger
@@ -523,11 +524,13 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
             report_calls(&ledger),
             lines.join("\n    ")
         );
+        let shut = [!rules.canonical_root, !rules.decision_read];
+        let blocking = 16 * shut.into_iter().map(u64::from).sum::<u64>();
         assert_eq!(
-            report_calls(&ledger),
-            Some(if rules.decision_read { 16 } else { 32 }),
-            "{name}: the residuals rendered beside a decision left open on the plate are the ties \
-             of the periods' picks, and, where the decision read is shut, the holes' rim meridians"
+            report_calls(&ledger).unwrap_or(0),
+            blocking,
+            "{name}: the residuals rendered on the plate are the rims' gaps where the canonical \
+             root is shut, and their meridians where the decision read is"
         );
         assert!(
             !blocked.is_empty()

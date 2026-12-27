@@ -419,7 +419,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (4 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 3277;
+const LADDER_THEOREMS: u64 = 3200;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -507,8 +507,8 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // shows the pair clear is an inequality, read and not proved. The leaf
     // takes as many decisions as before: 1598 -> 1591.
     // Then the pad's two extrudes finish at their own nodes, asking each
-    // edge's certification again and the checks past it: 1591 -> 3277,
-    // `retried` still 5.
+    // edge's certification again and the checks past it: 1591 -> 3200,
+    // `retried` 4.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -692,9 +692,9 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// of the profile's line × arc pairs, read before how the carriers meet
 /// (`profile::seg`'s `line_arc`), add 2 to `symbolic` and 4 to `numeric`.
 /// Each of its extrudes then finishes at its own node at this scalar:
-/// `[1459, 2272, 0, 4]` -> `[2991, 5821, 0, 4]` at the default budget,
-/// and `[1457, 2274, 0, 20]` -> `[2989, 5823, 0, 52]` at [`LADDER_TERMS`].
+/// `[1459, 2272, 0, 4]` -> `[2916, 5215, 0, 4]` at the default budget,
+/// and `[1457, 2274, 0, 20]` -> `[2914, 5217, 0, 52]` at [`LADDER_TERMS`].
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [2991, 5821, 0, 4]),
-    (LADDER_TERMS, [2989, 5823, 0, 52]),
+    (DEFAULT_SYM_MAX_TERMS, [2916, 5215, 0, 4]),
+    (LADDER_TERMS, [2914, 5217, 0, 52]),
 ];

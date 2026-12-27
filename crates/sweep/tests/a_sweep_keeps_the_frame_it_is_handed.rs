@@ -1545,10 +1545,11 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// undecided height leaving nothing where the pair is clear, main's own
 /// changes between `073347959b` and `4e34dc8ad8` that a finish reads by
 /// (PRs 10657 and 10922; which moved what is not measured), take the full
-/// washer's to 532 / 1791.
+/// washer's to 532 / 1791. Main's changes up to `19e6194f885`, among them
+/// the face pair's one question (PR 11902), take it to 546 / 1750.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 532, 1791), "the full washer");
+    assert_eq!(washer_counts(true), (true, 546, 1750), "the full washer");
     assert_eq!(
         washer_counts(false),
         (true, 1033, 2189),

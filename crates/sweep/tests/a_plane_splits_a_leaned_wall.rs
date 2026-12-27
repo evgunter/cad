@@ -135,7 +135,7 @@ fn cut_as_its_twin(name: &str, loops: &[Bulges], v: [f64; 3]) {
     for (plane, h) in planes(first, v) {
         let what = format!("{what}, {plane}");
         let cuts = [(&leaned, h), (&upright, shear.plane(&h))].map(|(body, h)| {
-            split(&*body, &h.split_plane(tol()), tol()).unwrap_or_else(|e| panic!("{what}: {e}"))
+            split(body, &h.split_plane(tol()), tol()).unwrap_or_else(|e| panic!("{what}: {e}"))
         });
         let [a, b] = [&cuts[0], &cuts[1]].map(|cut| halves(&what, cut));
         let [cells, of_twin] = [&cuts[0], &cuts[1]].map(cells);
@@ -232,7 +232,7 @@ fn a_plane_touching_a_leaned_bore_is_a_knife_edge() {
     let h = beside(0.1, 0.6, 1.0, 0.0);
     let round = Shear::uprighting(LEAN).plane(&h);
     for (what, body, h) in [("leaned", &plate, h), ("upright", &upright, round)] {
-        let got = split(&*body, &h.split_plane(tol()), tol());
+        let got = split(body, &h.split_plane(tol()), tol());
         assert!(
             matches!(got, Err(SplitError::Reduce(SplitReduceError::KnifeEdge(_)))),
             "{what}: {got:?}"
@@ -260,7 +260,7 @@ fn a_plane_a_hair_off_the_walls_direction_is_no_ruling_cut() {
     let h = HalfSpace::new(LEAN.map(|c| 0.5 * c), n);
     let shear = Shear::uprighting(LEAN);
     let cuts = [(&leaned, h), (&upright, shear.plane(&h))]
-        .map(|(body, h)| split(&*body, &h.split_plane(tol()), tol()).unwrap());
+        .map(|(body, h)| split(body, &h.split_plane(tol()), tol()).unwrap());
     let [a, b] = [&cuts[0], &cuts[1]].map(|cut| halves("a hair off", cut));
     same("above", a[0], b[0]);
     same("below", a[1], b[1]);
