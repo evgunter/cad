@@ -91,7 +91,7 @@ A shape along the axes was not drawn. It rounds to exact tangents far more often
 **The rule is the lobe's depth, `r·θ²/2` at a joint `θ` off smooth.** Of the
 profiles that the path door built, one with a lobe between ε and 10ε at some
 joint was refused every time, and one with none was accepted, but for 3 of
-about 214,000. So a corner whose lobe is under ε is accepted. Coordinates good
+about 318,000. So a corner whose lobe is under ε is accepted. Coordinates good
 to 5 µm put the lobe in that range at radii of about 1 mm to 12 mm.
 
 **What it says**, for nearly every one at 0.01 mm:
