@@ -158,10 +158,11 @@ fn a_specks_side_on_a_sphere_is_read() {
     let [(a, low), (b, high)] = rims;
     let h = high - low;
     let segment = core::f64::consts::PI * h / 6.0 * (3.0 * (a * a + b * b) + h * h);
-    let volume =
-        crate::test_support::measure_unvalidated(&body, Tol::witness(), crate::Question::Volume)
-            .unwrap()
-            .volume();
+    let tol = Tol::witness();
+    let fine = crate::test_support::pinned_resolution(tol);
+    // Raw door: the reading's own fixture, never finished.
+    let measured = crate::test_support::measure_unvalidated(&body, tol, fine).unwrap();
+    let volume = measured.enclosure.volume;
     assert!(
         (volume / segment - 1.0).abs() < 1e-3,
         "{volume} and {segment}"
