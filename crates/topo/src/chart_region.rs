@@ -1637,8 +1637,12 @@ fn across_copies(
             Ok(ChartOverlap::PositiveArea) => return Ok(ChartOverlap::PositiveArea),
             Ok(ChartOverlap::Empty) => {}
             Err(why) => {
-                let boundary = |r: &ChartRegionError| matches!(r, ChartRegionError::TouchingBoundary);
-                if refusal.as_ref().is_none_or(|kept| boundary(kept) && !boundary(&why)) {
+                let boundary =
+                    |r: &ChartRegionError| matches!(r, ChartRegionError::TouchingBoundary);
+                if refusal
+                    .as_ref()
+                    .is_none_or(|kept| boundary(kept) && !boundary(&why))
+                {
                     refusal = Some(why);
                 }
             }
@@ -3883,7 +3887,8 @@ fn seam_gate<T: Decide + Bounds>(
                 return Err(ChartRegionError::SeamBranch { seam });
             }
         }
-        let near = copies_near(a, b, channel, period).ok_or(ChartRegionError::SeamBranch { seam })?;
+        let near =
+            copies_near(a, b, channel, period).ok_or(ChartRegionError::SeamBranch { seam })?;
         shifts[channel] = match near.iter().copied().find(|&k| k != 0 && fits(k)) {
             Some(k) => vec![k],
             None => near,

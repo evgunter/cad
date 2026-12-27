@@ -22,8 +22,7 @@ use topo::test_support::{seamless_cone_band_on, seamless_drum};
 use topo::validate::CensusUnsupportedCause;
 use topo::{
     AtRestBody, Body, BooleanResult, Built, CarrierPremise, Cell, ChartOverlap, ChartRegionError,
-    Cited, Cites, Contact, ContactRecords, FaceKey, ValidationError,
-    glued_pair_overlap, subtract,
+    Cited, Cites, Contact, ContactRecords, FaceKey, ValidationError, glued_pair_overlap, subtract,
 };
 
 use crate::common::cavity::rod;
@@ -266,8 +265,16 @@ fn a_true_record_of_a_pad_on_a_notched_donut_is_read_and_kept() {
 /// of its sides.
 fn pads() -> [(&'static str, (Span, Span, Span), bool); 3] {
     [
-        ("beside the notch", ((-4.0, 0.0), (-4.0, 0.0), (0.3, 0.8)), true),
-        ("astride its side", ((-4.0, 0.0), (-1.0, 1.0), (0.3, 0.8)), true),
+        (
+            "beside the notch",
+            ((-4.0, 0.0), (-4.0, 0.0), (0.3, 0.8)),
+            true,
+        ),
+        (
+            "astride its side",
+            ((-4.0, 0.0), (-1.0, 1.0), (0.3, 0.8)),
+            true,
+        ),
         ("inside it", ((-4.0, -0.3), (0.3, 4.0), (0.42, 0.8)), false),
     ]
 }
@@ -285,7 +292,10 @@ fn every_pose_of_a_donut_and_its_pad_answers_right() {
     let mut wrong = vec![];
     let mut answered = [0; 3];
     let mut refused = std::collections::BTreeMap::<String, usize>::new();
-    let n: u32 = std::env::var("B40_N").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
+    let n: u32 = std::env::var("B40_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(12);
     let angles = (0..n).map(|i| f64::from(i) * TAU / f64::from(n) + 0.1);
     for turn in angles.clone() {
         for tube in angles.clone() {

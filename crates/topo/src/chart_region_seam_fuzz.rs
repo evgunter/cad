@@ -24,8 +24,8 @@ test_utils::gated_to![
 use super::inf_arms::{closed_both_ways, closed_net, cone, sphere, torus};
 use super::tests::{rect, uv};
 use super::{
-    ChartOverlap, ChartRegionError, FaceUv, ScaledFace, certified_arms, overlap_of_uv,
-    pair_window, seam_gate, shared_area,
+    ChartOverlap, ChartRegionError, FaceUv, ScaledFace, certified_arms, overlap_of_uv, pair_window,
+    seam_gate, shared_area,
 };
 use crate::body::Body;
 use crate::entity::FaceKey;
