@@ -2,11 +2,12 @@
 id: a-bolt-circle-cut-from-a-revolved-flange-stops-the-drive-at-the-held-value-check
 kind: issue
 title: subtracting a bolt circle from a revolved flange stops a test build of the viewer (the drive) at the check that a held value is derived again alike
-status: parked
-blocked_on: [main-red-a-held-marched-section-differs-in-the-node-of-its-witness-point]
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: H
+closed: 2026-12-27
+pr: 11700
 ---
 
 
@@ -74,3 +75,11 @@ row is here because the daily drive files on ux; whoever orchestrates ux
 moves it to the program that takes it.
 
 Filed by the daily UX drive.
+
+## Closed (2026-12-27)
+
+PR 11700 (BOXFINISH) landed on 2026-12-26. The same script, replayed by the
+daily drive on main `0f3f16624b`, commits the subtract with no stop: the
+held-value check was this row's whole cause. The bushing now reads
+**checks: 9 cautions, 1 note**, which is
+`a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`.

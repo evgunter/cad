@@ -5230,3 +5230,8 @@ picks the track up:
 - Today's part: a flanged bushing (a half-section revolved a whole turn, a bolt circle of four 3 mm holes in the flange), on main `dc7e37f3b0`.
 - Filed: P2 `a-bolt-circle-cut-from-a-revolved-flange-stops-the-drive-at-the-held-value-check` (parked: the test-build check of a held value panics on the subtract; first filed as a P0 crash, re-read the same day: only a test build has the check, and BOXFINISH's PR 11700 is likely its cure); P2 `a-pattern-of-a-cutter-drawn-on-a-face-forgets-the-body-it-stands-on`. Seen again, noted on their rows: `the-pattern-tool-asks-nothing` (a circular pattern turns about a fixed axis, not the flange's), `a-first-loop-on-a-face-lands-on-the-faces-corner`, `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`.
 - Rechecked on this main: `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` still reproduces. The drive's release build took 48 min with `-j 2`.
+
+2026-12-27: **a note from the daily UX drive.**
+- Today's part: a lofted funnel (a 5 mm circle at the base to a 20 mm circle above it), on main `0f3f16624b`.
+- Filed: P2 `a-loft-stacks-its-sections-by-a-height-not-where-they-are-drawn` (design), P3 `a-plane-a-height-up-is-made-in-the-mate-editor` (design).
+- Closed `a-bolt-circle-cut-from-a-revolved-flange-stops-the-drive-at-the-held-value-check`: replayed after BOXFINISH's PR 11700, the bushing's subtract commits; it now lights 9 cautions, noted on `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`. `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` still reproduces. The drive's release build took 70 min after a toolchain update.

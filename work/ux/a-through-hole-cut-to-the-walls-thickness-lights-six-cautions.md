@@ -57,3 +57,6 @@ Filed by the daily UX drive.
 A single 3 mm hole cut through a revolved bushing's 3 mm flange the same
 way (a circle on the flange's face, extruded `-3 mm`, subtracted) lights
 **checks: 6 cautions, 1 note** too.
+
+On main `0f3f16624b` the four holes of that flange's bolt circle, cut by
+one subtraction of a circular pattern of the cutter, light **9 cautions**.
