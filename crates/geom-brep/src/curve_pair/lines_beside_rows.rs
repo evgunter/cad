@@ -388,7 +388,8 @@ fn a_pair_refused_by_an_offset_logs_it() {
     assert!(log.iter().any(|e| e.predicate() == offset), "{log:?}");
 }
 
-/// **An offset in band that the tilt answers past leaves no escalation**:
+/// **An offset in band that the tilt answers past leaves nothing**, no
+/// escalation and no verdict of the other end's:
 /// `5ε` below at one end of the overlap and `100ε` above at the other, the
 /// pose is the crossing.
 #[test]
@@ -412,8 +413,8 @@ fn an_offset_the_tilt_answers_past_is_off_the_log() {
         log.escalations
     );
     assert!(
-        log.verdicts.iter().any(|v| v.predicate == offset),
-        "the other end's offset was decided, and stands"
+        log.verdicts.iter().all(|v| v.predicate != offset),
+        "the tilt crosses the pair however far off either end stands"
     );
 }
 

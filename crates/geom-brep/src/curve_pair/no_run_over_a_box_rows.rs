@@ -393,3 +393,96 @@ fn either_order_gives_one_pose_and_one_record() {
         }
     }
 }
+
+/// **Two lines that pass within the zero at an end meet there, whichever comes
+/// first**: their closest pair is a point on each, and each edge is asked with its
+/// own. Here the first's is its stop, to within the zero, and the second's is
+/// inside the second, 0.6 of the zero from it and past the zero from that stop.
+/// Red where both edges are asked with one of the two points. As stated, and two
+/// that a draw found; at `f64`, and over a box that moves the second across the
+/// first by a hundredth of the zero.
+#[test]
+fn two_lines_that_pass_at_an_end_meet_there_in_either_order() {
+    let eps = 1e-9;
+    let (sin, cos) = 1.15_f64.sin_cos();
+    let (at, up) = (1.0 + 0.97 * eps, 0.6 * eps);
+    let stated = [
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [at - 0.5 * cos, -0.5 * sin, up],
+        [at + 0.5 * cos, 0.5 * sin, up],
+    ];
+    let drawn = [
+        [
+            [
+                0.911_418_457_621_664_6,
+                -1.669_747_689_151_816_6,
+                -0.670_335_097_192_227_5,
+            ],
+            [
+                0.927_510_009_905_601_1,
+                -1.674_915_549_395_396,
+                -0.677_328_565_493_569_8,
+            ],
+            [
+                0.927_510_009_710_923_5,
+                -1.674_915_548_352_816,
+                -0.677_328_565_853_389_7,
+            ],
+            [
+                0.802_545_476_959_780_1,
+                0.035_723_683_442_835_83,
+                -3.094_114_395_721_836,
+            ],
+        ],
+        [
+            [
+                -0.415_832_428_902_339_73,
+                -1.711_736_254_903_452,
+                -1.770_599_702_607_689_6,
+            ],
+            [
+                -0.361_578_579_227_389_4,
+                -1.614_071_444_280_018_1,
+                -1.837_193_147_924_623_5,
+            ],
+            [
+                -0.508_795_766_654_156_6,
+                -1.681_238_893_261_148,
+                -1.911_445_771_027_602_7,
+            ],
+            [
+                0.182_890_472_182_534_3,
+                -1.365_658_892_232_21,
+                -1.562_576_745_054_447_2,
+            ],
+        ],
+    ];
+    let band = band(eps);
+    let ends = |pair: [Point3<f64>; 4]| {
+        let [a0, a1, b0, b1] = pair;
+        let met = on_spans(((a0, a1), (b0, b1)), |a, b| meet(a, b, band)).unwrap();
+        let [m] = met.points[..] else {
+            panic!("{:?}", met.points);
+        };
+        assert!(met.shared.is_none());
+        [m.on_a, m.on_b].map(|hit| match hit {
+            super::Hit::End(end) => Some(end),
+            super::Hit::On { .. } => None,
+        })
+    };
+    for pair in [stated, drawn[0], drawn[1]] {
+        let plain = pair.map(Point3::from_array);
+        let ([a, b], [q, p]) = (ends(plain), ends(turned(plain)));
+        assert_eq!([a, b], [p, q], "{pair:?}: the two orders");
+        assert!(a.is_some() || b.is_some(), "{pair:?}: at an end of one");
+    }
+    let go = [0.0, 0.0, 0.01 * eps];
+    let [a0, a1, b0, b1] = stated;
+    let moving: Moving = [(a0, [0.0; 3]), (a1, [0.0; 3]), (b0, go), (b1, go)];
+    for pair in [moving, turned(moving)] {
+        let [a0, a1, b0, b1] = over(&pair);
+        let met = on_spans(((a0, a1), (b0, b1)), |a, b| meet(a, b, band));
+        assert_eq!(met.unwrap().points.len(), 1, "over the box");
+    }
+}

@@ -953,7 +953,7 @@ fn posed_meetings<T: geom::StoresFoot>(
     };
     let root = |found: &mut Found<T>, c| match planes {
         Coplanarity::Read => posed(found, a, b, c, band),
-        Coplanarity::Given => found.read_placed(a, b, c, band),
+        Coplanarity::Given => found.read_placed(a, b, c, Backed::ByOnePlane, band),
     };
     match pose {
         Pose::Run { sense, at, margin } => {
@@ -1042,7 +1042,14 @@ fn posed<T: geom::StoresFoot>(
     band: Band,
 ) {
     let Some(bound) = c.bound else {
-        found.read(a, b, c, band);
+        // The crossing of two lines is their closest pair, a point on each, and
+        // each edge is asked with its own.
+        let lines = [a, b].map(|s| matches!(s.carrier(), geom::Curve3::Line(_)));
+        if matches!(c.root, Root::Crossing) && lines == [true; 2] {
+            found.read_placed(a, b, c, Backed::ByItsGap, band);
+        } else {
+            found.read(a, b, c, band);
+        }
         return;
     };
     match bound.spans {
@@ -1375,6 +1382,16 @@ impl<T: Decide> Pair<T> {
 /// window it composes with ([`window_off`]), which reads no gap again.
 type GapRead = Result<geom_core::Decided, Indeterminate>;
 
+/// What a placed root of two curves rests on ([`Found::read_placed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Backed {
+    /// The one plane that both curves are given in: a gap past the band
+    /// contradicts it.
+    ByOnePlane,
+    /// Nothing but the gap: two lines cross in space where it is zero.
+    ByItsGap,
+}
+
 /// **How [`Found::read_with`] reads a polished pair on both spans**, with
 /// each parameter's place read once.
 enum CandidateRead {
@@ -1526,8 +1543,23 @@ impl<T: Decide> Found<T> {
     /// root: in the band's gap it escalates, and past the band the root is
     /// no point of both curves, which refuses and is never read as no
     /// meeting. A place decided off a span needs no gap.
-    fn read_placed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
-    where
+    ///
+    /// **The crossing of two lines is read so too** ([`Backed::ByItsGap`]):
+    /// their closest pair, `c.ta` and `c.tb` its two points. Two edges come
+    /// closest there where it lies on both of them, and at an end of one
+    /// otherwise. So its gap is the edges' distance where both places are
+    /// inside, and past the band they do not meet there; and a pair past an end
+    /// of either edge is no point of both, whatever the other edge says, since
+    /// the edges then come closest at an end, and each end is a candidate of its
+    /// own.
+    fn read_placed(
+        &mut self,
+        a: &Span<'_, T>,
+        b: &Span<'_, T>,
+        c: Candidate<T>,
+        backed: Backed,
+        band: Band,
+    ) where
         T: geom::StoresFoot,
     {
         // The gap is between the places a meeting reports, on each span's
@@ -1546,6 +1578,7 @@ impl<T: Decide> Found<T> {
                 return Ok(None);
             }
             match pair_both(a, b, &pair, places, band) {
+                (Ok(None), _) if backed == Backed::ByItsGap => Ok(None),
                 (Ok(None), _) => Err(MeetFault::Unsettled(Unsettled::Meter {
                     row: MeetRead::PairGap.erased(),
                 })),

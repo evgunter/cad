@@ -2528,8 +2528,14 @@ impl Stand {
 ///   spans is none of these: an end of one stands past the zero of the other's
 ///   line in each of them.
 ///
-/// Of two that say the same, one that left nothing open speaks: the tilt can
-/// cross the pair where whether it runs level is open along that line alone.
+/// **Of two that say the same, one that left nothing open speaks**: the tilt can
+/// cross the pair where whether it runs level is open along that line alone. The
+/// record is then every member's that says the same, whichever of its lines says
+/// it. At a point each answer has one record, since what did not answer leaves
+/// none ([`Laid::stand`]): a run its overlap and two offsets of zero, `Parts` its
+/// overlap and an offset of each kind, `Crosses` a no to level and a tilt, and so
+/// on; and over a box a line that left nothing open has each of those decided as
+/// every member has it.
 ///
 /// Where neither answers, the pair is refused by the first line's reading that a
 /// smaller box may answer, and for good only where both lines are.
