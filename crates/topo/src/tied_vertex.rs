@@ -2250,12 +2250,16 @@ mod into_corner_rows {
 
     /// **A short side tied to a long side of the corner is not read
     /// against the corner.** The edge `d` leaves `4·escalate` off the
-    /// corner's side `b`, inside the corner, and is `0.1·zero/θ` long: at
-    /// its own extent its angle off `b` is within the band, so it is tied
-    /// to `b`, but the wedge reading levers `b` at its own `0.83` and
-    /// reads `d` strictly inside. It reads nothing, in every pose at both
-    /// scalars. Red without the tie guard: it would read a side (here its
-    /// bend at that extent is in band, refused).
+    /// corner's side along the ray, inside the corner, and is `0.1·zero/θ`
+    /// long: at its own extent its angle off that side is within the band,
+    /// so it is tied to it ([`tied`]). The wedge reading levers `d`
+    /// against the corner's arriving side at that side's own `0.83`, and
+    /// so reads `d` strictly inside where that side is the near one. The
+    /// near side is the leaving one in the first corner and the arriving
+    /// one in the second, and a mirror swaps the two, so in every pose one
+    /// of the two corners reads `d` inside. Each reads nothing, in every
+    /// pose at both scalars. Red without the tie guard: that corner reads
+    /// a side.
     #[test]
     fn a_short_side_tied_to_a_long_bound_is_not_read() {
         fn at<T: Decide>(what: &str) {
@@ -2263,10 +2267,16 @@ mod into_corner_rows {
             let across = n.cross(d);
             let theta = 4.0 * band().escalate();
             let length = 0.1 * band().zero() / theta;
-            let dir = d * theta.cos() + across * theta.sin();
+            let off = |turn: f64| d * theta.cos() + across * (turn * theta.sin());
+            let corners = [
+                ("near its leaving side", off(1.0), [d, d + across * 2.0]),
+                ("near its arriving side", off(-1.0), [d - across * 2.0, d]),
+            ];
             for (pose, map) in poses() {
-                let got = corner_side::<T>(map, (dir, n * 2.9, length), [d, d + across * 2.0]);
-                assert_eq!(got, None, "{what}, {pose}");
+                for (near, dir, sides) in corners {
+                    let got = corner_side::<T>(map, (dir, n * 2.9, length), sides);
+                    assert_eq!(got, None, "{what}, {pose}, {near}");
+                }
             }
         }
         at::<f64>("f64");

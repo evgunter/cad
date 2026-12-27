@@ -4790,12 +4790,12 @@ mod into_corner_rows {
                 refused(&read(&inside, Sign::Negative, &[&refusing])),
                 "{at}: refuses alone"
             );
+            assert_eq!(
+                read(&out, Sign::Positive, &[&wide]),
+                Some(Depth::Split),
+                "{at}: wide splits"
+            );
             for ps in [[&refusing, &wide], [&wide, &refusing]] {
-                assert_eq!(
-                    read(&out, Sign::Positive, &[&wide]),
-                    Some(Depth::Split),
-                    "{at}: wide splits"
-                );
                 assert!(
                     refused(&read(&inside, Sign::Negative, &ps)),
                     "{at}: a split leaves the refusal"
