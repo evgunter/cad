@@ -11,6 +11,7 @@ test_utils::gated_to![
     "crates/profile/src/validate.rs",
     "crates/geom/src/cover/stored.rs",
     "crates/geom-brep/src/session_box.rs",
+    "crates/profile/tests/common/",
 ];
 
 use crate::common::tol;
