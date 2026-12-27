@@ -644,6 +644,40 @@ mod tests {
         }
     }
 
+    /// **A point nearer the arc than the coincidence threshold reads `On`,
+    /// however near the threshold**, at whatever parameter its foot has: at
+    /// 0.997 of it the arc is within the threshold over a twelfth of it
+    /// either way, far less than the shortest piece the band alone would
+    /// halve to. Past the threshold and short of the escalation it refuses.
+    #[test]
+    fn a_point_just_within_the_band_reads_on_wherever_its_foot_falls() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let k = arc::<f64>((0.0, 1.0));
+        for i in 1..200 {
+            let t = f64::from(i) / 200.0 + 3.1e-5;
+            let (x, y) = at(t);
+            let n = wave().deriv(t).normalize();
+            let off = |frac: f64| {
+                let dl = frac * band.zero();
+                k.contact(Point3::new(x - n.y * dl, y + n.x * dl, Z), ROWS, band)
+            };
+            for frac in [0.9, -0.97, 0.997, -0.997] {
+                let read = off(frac);
+                assert!(
+                    matches!(read, Ok(ArcHit::On(_))),
+                    "t {t}, {frac} of the threshold: {read:?}"
+                );
+            }
+            for frac in [1.01, -1.5] {
+                let read = off(frac);
+                assert!(
+                    matches!(read, Err(crate::pieced_arc::ArcRefusal::Escalated(_))),
+                    "t {t}, {frac} of the threshold: {read:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn the_band_is_never_read_off_at_f64() {
         the_band_is_never_read_off::<f64>("f64", 200);
