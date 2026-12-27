@@ -7841,3 +7841,39 @@ answers at `f64` at the least tolerance, against main.
   not rest on (`recorded_run` in `carrier_distance.rs`). Dropped, 176 open boxes of
   2,500 become 0. Whether the box and its members then leave one record is being
   counted before the form is chosen.
+
+2026-12-27, 04:08Z
+- **The ring stack is on main** (PRs 11156, 11167, 11263): a ring that a run's cut
+  leaves waiting is placed by its partner, whatever the order of a join's segments.
+- **PR 11757 reviewed** (a wall's section read once): approve with fixes. **PR 11747
+  reviewed** (a fate cut's touching end): one MAJOR. "The same place" was decided in
+  four ways in one file; two solids of one body that meet at a corner share no record
+  of the point, and the harness drew no body of several solids at rest. It becomes one
+  question with one reader.
+- **PR 11794's reviewer found a post on a plate** that certified whole under the old
+  doubt and half under the new one. Members and base are being compared.
+- **An end's run as one question** parts no box from its members (0 of 1,398); left out
+  one reading at a time it parted 3.
+- **PR 11705 has a gap** (its author's count, 4 of 1,049 readings): a pair of solids
+  read clear beside a face pair left unexamined and a finding of the arm's own. Nothing
+  certified on it, since the finding refuses the body. A small PR follows.
+- **PR 11227 is under review** (a wider ring in the drive's ladder).
+- A hosted run of named slow tests with the slow set left out runs none of them and is
+  green. Read the count.
+
+2026-12-27, 04:27Z
+- **PR 11208 is on main** (two edges that share a run or a line are one question). Two slow
+  rows of editor-core that were red on it are red on main in the same words, and green on
+  main of 12-26 18:53Z. They are being bisected.
+- **PR 11794 may lose its doubt.** Its author measured a rule with no choice in the band:
+  a divided corner is always cut anew. The reviewer's four boxes then record as their
+  nominals do. The suites decide.
+- **The lofts' survey is in**: 28 cut or joined lofts, and what each needs. Three stop at
+  the census's question of two parallel edges and nothing else, on a main without PR 11208,
+  which should cure them: run again. Six need
+  SECTARMS' PR 11433, which loses one that main certifies: `a-wall-images-feet-are-counted-…`
+  (P1, dispatched).
+- **A sliver asked ahead of a reading that a split settles** is not given its split now: 103
+  boxes of 60,000 gained, 328 that spend the budget for nothing, and no document.
+- **The arcsine's folds** buy the box and ball 1e-7 of width. What stops it is a read door
+  that looks only at the expression as built, which PR 11768 ends. Measured again with it.
