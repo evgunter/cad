@@ -2,11 +2,13 @@
 id: a-boxed-line-beside-an-ellipse-arc-leaves-its-own-point-open
 kind: issue
 title: A boxed line's pair with an ellipse arc leaves a reading open at every width of box
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: H
 branch: ovoid/plane-instance
+closed: 2026-12-27
+pr: 11916
 ---
 
 Found when an ellipse arc's pair was put behind the profile's one question a pair

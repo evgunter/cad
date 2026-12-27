@@ -2,11 +2,13 @@
 id: a-sketch-with-an-ellipse-arc-certifies-over-no-box
 kind: issue
 title: A sketch with an ellipse arc certifies over no box, however narrow: its one leaf is refused as parted, after a minute
-status: dispatched
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: H
 branch: ovoid/plane-instance
+closed: 2026-12-27
+pr: 11916
 ---
 
 **The document.** One sketch of one loop. Its roof is the upper half of the 2:1 ellipse from `(2, 0)` to
@@ -32,6 +34,11 @@ to `1.3 + s`, over ±1: 76.1 % certified, 23.9 % refused as a flip, 51 splits, 2
 printed. Whether the parting and the time have one cause.
 
 **Done when** the sketch certifies in one leaf at ±1e-3, in seconds.
+
+## Closed (PR 11916)
+
+Such a sketch certifies in one leaf at ±1e-3. **Not in seconds in every case**: that part of the
+criterion is the first row under "What is in the way next".
 
 ## The cause
 
