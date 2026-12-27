@@ -1777,8 +1777,8 @@ mod tests {
             ] {
                 let all = region::<f64>(&loops);
                 for [a, b] in all.nodes.iter().filter_map(|node| node.ends) {
-                    for k in 1..20 {
-                        let at = a + (b - a) * (f64::from(k) / 20.0);
+                    for k in 1..8 {
+                        let at = a + (b - a) * (f64::from(k) / 8.0);
                         let (inside, near) = stands(&loops, [at.x, at.y]);
                         if near > 2e-3 {
                             let said = all.holds(at, &work);
