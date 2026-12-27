@@ -42,7 +42,7 @@
 //! They are the only kind matches.
 
 use bvh::Aabb;
-use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, UnitVec3, Vec3};
+use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, UnitVec3, Vec3, mid_param};
 
 use crate::curves::boxes::ArcWindow;
 use crate::{ConeSlope, Conic, CurveKind, Ellipse, Frame, Line, Position, SurfaceKind};
@@ -966,6 +966,17 @@ impl<T: Real> Extent<T> {
         let c = c0.mid(c1);
         let r = ((c - c0).norm() + r0).max((c - c1).norm() + r1);
         Self::narrowed((c, r), (lo.min(l), hi.max(h)))
+    }
+
+    /// The middle of the region's world box.
+    #[must_use]
+    pub fn middle(self) -> Point3<T> {
+        let (lo, hi) = self.bx;
+        Point3::new(
+            mid_param(lo.x, hi.x),
+            mid_param(lo.y, hi.y),
+            mid_param(lo.z, hi.z),
+        )
     }
 
     /// **A ball holding the region**, as `(centre, radius)`

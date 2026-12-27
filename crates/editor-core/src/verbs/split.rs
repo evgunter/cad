@@ -15,7 +15,7 @@
 //! check refuses any other pose before the lowering runs.
 
 use crate::PoseValue;
-use geom_core::Bounds;
+use geom_core::{Decide, Point3};
 use topo::SplitPlane;
 
 /// A plane pose is a parting plane; no other pose kind is. A frame
@@ -24,14 +24,16 @@ use topo::SplitPlane;
 /// through the projection that says so (D10). The pose's normal is the
 /// [`UnitVec3`](geom_core::UnitVec3) witness the kernel's split plane
 /// takes, and its sense says which half is above. The pose states no point
-/// of the plane, so the plane alone says where it is stored
-/// ([`geom_core::stored_point::of_offset_plane`]): the cut faces keep that
-/// point, and a selection reads it, so nothing in it follows the body.
-// sole-bounds: selection — as `of_offset_plane`, which this hands the pose's plane to
-pub(crate) fn plane_of<T: Bounds>(pose: &PoseValue<T>) -> Option<SplitPlane<T>> {
+/// of the plane, so the plane is held beside the body that it cuts, at its
+/// point nearest the body's `middle` (`crates/geom-core/README.md`, "Where a
+/// carrier is held"): the cut faces keep that point.
+pub(crate) fn plane_of<T: Decide>(
+    pose: &PoseValue<T>,
+    middle: Point3<T>,
+) -> Option<SplitPlane<T>> {
     match pose {
         PoseValue::Plane { normal, offset } => Some(SplitPlane {
-            origin: geom_core::stored_point::of_offset_plane(*normal, *offset),
+            origin: PoseValue::plane_point_beside(*normal, *offset, middle),
             normal: *normal,
         }),
         PoseValue::Axis(_)
@@ -46,7 +48,7 @@ pub(crate) fn plane_of<T: Bounds>(pose: &PoseValue<T>) -> Option<SplitPlane<T>> 
 #[cfg(test)]
 #[allow(clippy::expect_used)] // a fixture that will not build is a failure, not a value
 mod tests {
-    use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+    use geom_core::{Band, Tol, UnitVec3, Vec3};
 
     use super::*;
 
@@ -64,16 +66,16 @@ mod tests {
         )
         .expect("a unit direction");
         let origin = Point3::new(0.0, 0.0, 0.5);
-        let plane = plane_of::<f64>(&PoseValue::plane_through(origin, up))
+        let plane = plane_of::<f64>(&PoseValue::plane_through(origin, up), origin)
             .expect("a plane pose is a parting plane");
         assert_eq!(plane.normal.get().z, 1.0);
         assert_eq!(plane.origin.z, 0.5);
         assert!(
-            plane_of::<f64>(&PoseValue::axis_through(origin, up)).is_none(),
+            plane_of::<f64>(&PoseValue::axis_through(origin, up), origin).is_none(),
             "an axis was read as a parting plane"
         );
         assert!(
-            plane_of::<f64>(&PoseValue::Point { position: origin }).is_none(),
+            plane_of::<f64>(&PoseValue::Point { position: origin }, origin).is_none(),
             "a point was read as a parting plane"
         );
     }

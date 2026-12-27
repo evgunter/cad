@@ -16,7 +16,7 @@
 use crate::Said;
 use crate::say;
 use geom_core::decision::Escalation;
-use geom_core::linalg::{Point3, RigidMotion, UnitVec3};
+use geom_core::linalg::{Point3, RigidMotion, UnitVec3, Vec3};
 use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
 use geom_core::{Decide, Real};
 
@@ -307,7 +307,28 @@ impl<T: Real> PoseValue<T> {
     /// **A plane's point nearest its space's origin**: `offset · normal`.
     #[must_use]
     pub fn plane_foot(normal: UnitVec3<T>, offset: T) -> Point3<T> {
-        geom_core::stored_point::plane_foot(normal, offset)
+        Point3::origin() + normal.get() * offset
+    }
+
+    /// **A plane's point nearest `near`**: `near` less its own part along the
+    /// normal, plus the plane's `offset` along it. On a plane square to an
+    /// axis that coordinate is the offset's own bits, wherever `near` stands.
+    #[must_use]
+    pub(crate) fn plane_point_beside(
+        normal: UnitVec3<T>,
+        offset: T,
+        near: Point3<T>,
+    ) -> Point3<T> {
+        let (n, q) = (normal.get(), near);
+        let beside = |n: [T; 3], q: [T; 3]| {
+            q[0] * (n[1] * n[1] + n[2] * n[2]) - n[0] * (n[1] * q[1] + n[2] * q[2])
+        };
+        let foot = Point3::origin() + n * offset;
+        foot + Vec3::new(
+            beside([n.x, n.y, n.z], [q.x, q.y, q.z]),
+            beside([n.y, n.z, n.x], [q.y, q.z, q.x]),
+            beside([n.z, n.x, n.y], [q.z, q.x, q.y]),
+        )
     }
 
     /// The kind this value is of.

@@ -351,6 +351,21 @@ impl<T: Real> BodyBoxes<T> {
     }
 }
 
+/// **The middle of a finished body's extent**: of the box of its faces'
+/// covers along the axes of its own frame, unpadded, off the boxes that it
+/// holds. No order that the body was drawn or joined in moves it by more
+/// than a rounding. `None` where no cover holds a face, or there is none.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a read of the held boxes, reading no
+// bracket of its own
+#[must_use]
+pub fn extent_middle<T: crate::props::AtRestPolicy + Bounds>(
+    body: &T::Finished,
+    band: Band,
+) -> Option<Point3<T>> {
+    let boxed = Indexed::<T>::finished(body, band);
+    boxed.boxes().extent.map(Extent::middle)
+}
+
 /// **The face pairs a search of two bodies reads, and their region**, as
 /// text, since a poison ball equals nothing.
 #[cfg(any(test, feature = "test-support"))]

@@ -2178,7 +2178,7 @@ pub use draft::{
     draft_faces,
 };
 pub use euler::VertexJoinRead;
-pub use face_boxes::{FaceBox, FaceBoxes};
+pub use face_boxes::{FaceBox, FaceBoxes, extent_middle};
 pub use face_normal::FaceNormalRead;
 pub use finish::{
     AssembleError, Assembled, Assembling, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
