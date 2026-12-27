@@ -25057,6 +25057,18 @@ pub mod unconfirmed {
         }
     }
 
+    /// `finished` with the torn `body` in its place, which no gate would pass:
+    /// for the release sweep that drives a door of finished bodies over one.
+    /// What the finish kept is `finished`'s own, so only a door that reads the
+    /// body alone may be handed the result.
+    #[cfg(all(test, not(debug_assertions)))]
+    pub(crate) fn torn(finished: &AtRestBody<f64>, body: Body<f64>) -> AtRestBody<f64> {
+        AtRestBody {
+            body,
+            ..finished.clone()
+        }
+    }
+
     /// Two cubes kissing at (1, 1, 1), finished, holding the kiss and a
     /// record of the first cube's `x = 0` face on the second's `x = 2`
     /// face, which do not meet.

@@ -4366,10 +4366,16 @@ pub(in crate::boolean) mod tests {
             ),
         ];
         // A plane that grazes an edge by a margin in the gap has a size to
-        // offer, and is no poisoned margin.
+        // offer, and is no poisoned margin. Read at a band above the least,
+        // where a run admits a lower tolerance.
+        let grazed = Indeterminate {
+            margin: MarginDiag::value(5e-9),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            ..diag
+        };
         let sized = BooleanError::escalated_on(
             BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
-            diag,
+            grazed,
         )
         .render(geom_brep::recourse::Reading::Build);
         assert!(
