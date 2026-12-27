@@ -304,7 +304,8 @@ them is a defect.
 | What a decision may do with its answer | lane choice or structural act | [verdicts.consumers] |
 | A refusal's recourse | one per decision, carried by the failure as data; its words are rendered from that | [tolerance.recourse] |
 | Topology construction | the Euler operators | [topology.operators] |
-| A vertex's neighbourhood cut by a surface | `topo::star` | [one-way] |
+| What a solid holds at a point, and how two solids meet there | the solid's link, `topo::link` | [intrinsic.meaning], [one-way] |
+| The walk round one vertex, and the null edges minted there | `topo::star` | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
 | A body's at-rest validity | the scalar's `finish`, for native and imported bodies alike | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
@@ -324,6 +325,18 @@ them is a defect.
 | Which document a held value is of | the identity it carries, never its node ids | [assemblies.pairing] |
 | A document's validity | `persist::check::validate_document`, at save and at load | [engineering] |
 | The frontier | refusals whose standing is `Refusal::Unbuilt` | [failure] |
+
+**What a solid holds at a point is read whole, and from the solid
+alone.** It is the solid's *link* there: which directions from the point
+lead into its material, which lie in each of its faces, and which run
+along its edges. It is the same however many vertices stand at the point,
+and no direction that the kernel chose has a part in it. Today a face's
+part of a link is a set of arcs, each from one of the face's edges to the
+next. *Not yet in the operations*, which read a face by its corner at one
+vertex
+(`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
+and cut a corner of half a turn or more
+(`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 **A body is finished once.** A door takes finished bodies and returns
 one, and nothing downstream gates it again. What a finish has shown is a

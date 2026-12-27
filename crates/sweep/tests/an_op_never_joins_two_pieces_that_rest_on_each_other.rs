@@ -586,7 +586,7 @@ fn a_union_that_joins_two_pieces_on_a_curved_seat_refuses() {
             "a ring in its groove",
             [groove(), ring(0.2)],
             hook(0.5, (0.05, 0.15)),
-            JoinedRestUnread,
+            TouchesItself,
         ),
         (
             "a cone in its seat",
