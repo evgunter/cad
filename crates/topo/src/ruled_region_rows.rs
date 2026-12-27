@@ -272,10 +272,10 @@ fn reach_of(surface: &Ruled<f64>, scale: f64) -> RuledReach<f64> {
 }
 
 fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
-    let (charted, surface) = on(&geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-    });
+    let (charted, surface) = on(&geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+        geom::ConeSlope::fixture_half_angle(ALPHA),
+    )));
     RuledFaceRegion {
         stretched: None,
         charted,
@@ -819,10 +819,10 @@ fn cone_window(
 
 /// The cone of [`on_cone`], apex at the origin about `+z`.
 fn cone_z() -> geom::Surface<f64> {
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
+        geom::ConeSlope::fixture_half_angle(ALPHA),
+    ))
 }
 
 /// **A ruled face's answer about the band's zero depends on no chart

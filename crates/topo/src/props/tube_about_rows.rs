@@ -128,8 +128,8 @@ fn a_torus_faces_claim_has_width_and_holds_its_area() {
         .map(|edges| (edges, vec![HalfEdgeKey::default(); 4]))
         .collect();
     let sense = geom_brep::FaceSense::ALONG;
-    let claim = quad_lane::torus_claim(&surface, &loops, &[], sense, band());
-    let Some(geom_brep::props::quad::TorusClaimQ::Measured { area, .. }) = claim else {
+    let claim = quad_lane::closed_claim(&surface, &loops, &[], sense, band());
+    let Some(geom_brep::props::quad::RegionClaimQ::Measured { area, .. }) = claim else {
         panic!("a face of arcs is read by its closed form");
     };
     let (lo, hi) = (area.lo(), area.hi());

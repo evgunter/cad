@@ -121,3 +121,9 @@ red, and two no longer spend the budget:
 
 Not looked into. Seen on PR 11121's run of `topo`'s fast set, which holds all
 three. (SCALAR)
+
+## Still so (2026-12-27)
+
+On main at `bc19e36a7bc`, all three are red in the words above: two a `Sliver` at `SelfGap` over a
+length of 0 to 1.1e-8 near a shared edge, and `the_slit_reads_crossing_its_floor_at_interval` the
+cell-pair budget. So the title's cause is one row's now.
