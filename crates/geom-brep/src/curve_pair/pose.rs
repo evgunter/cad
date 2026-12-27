@@ -978,11 +978,10 @@
 //! within the escalation of it at each, and is named where it is past it at each.
 //! Between, the pair refuses, unless the root is decided off a span.
 //!
-//! *Not yet*: over a box a root comes out as wide as the rounding over the angle that
-//! the curves cross at, and beside a short line as its direction's width over the
-//! arc's radius. So a sound corner near a tangent refuses, and one of a short line at
-//! any angle, most of all at a fine tolerance
-//! (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+//! *Not yet*: over a box a root comes out as wide as the box over the angle that the
+//! curves cross at, so a sound corner near a tangent refuses, most of all at a fine
+//! tolerance
+//! (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
 //!
 //! **All of this is of a pair given in one plane.** One read as in one plane
 //! ([`Coplanarity::Read`]) has its roots by the reflection of the found one, and is
@@ -1405,14 +1404,9 @@ pub enum Root<T: geom_core::Real> {
     /// the parting's normal: they touch. Their curvatures there differ,
     /// decided by the reading that found the root (`super::tangent`).
     Contact(Parting<T>),
-    /// The reading that found it decided no angle between the curves.
+    /// The reading that found it decided no angle between the curves: a
+    /// polished pair, or a walk's witness that polishes to no proved root.
     Unread,
-    /// The walk's witness of a meeting, a point of one span with its foot on
-    /// the other: within the band of a root and not at it, at an angle no
-    /// reading decided. It is handed out where the root lies in its ring;
-    /// further off, the root is a second meeting of one stretch, which
-    /// escalates.
-    Beside,
 }
 
 /// **What a polished pair states of its window** (module docs, "The
@@ -1654,7 +1648,7 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
         bound: c.bound,
         root: match c.root {
             Root::Contact(parting) => Root::Contact(parting.swapped()),
-            root @ (Root::Own | Root::Crossing | Root::Unread | Root::Beside) => root,
+            root @ (Root::Own | Root::Crossing | Root::Unread) => root,
         },
     }
 }

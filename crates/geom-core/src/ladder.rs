@@ -1013,7 +1013,7 @@ impl<E> Held<E> {
                 run.log.a_split_may_decide();
             }
             // A rung left open with nothing to say so is named, at a point
-            // too, so that a box and its witness that both leave it so agree.
+            // too: a drive splits a leaf that holds the name.
             if run.log.recorded().escalations.is_empty() {
                 read_candidate(AGREEING_RUNGS, [run.at, 0], || {
                     splice(run.log);
@@ -1088,10 +1088,9 @@ pub struct Disagree<A> {
 /// leaf outright at a reading that no smaller box decides
 /// (`editor_core::drive`). A rung open on no margin is named on the record as
 /// a search's candidate left unread ([`CandidateRead::Unread`]), and the
-/// driver splits where the witness has not the same name. *Not yet* where it
-/// has: a caller that goes on to another ladder then answers over a member
-/// that decides this one otherwise
-/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+/// driver splits a leaf that holds the name, whatever its witness holds. So a
+/// caller that goes on to another ladder certifies over no member that decides
+/// this one otherwise.
 ///
 /// # Errors
 ///
