@@ -222,10 +222,6 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// cover, so at `Sym` no proof of a zero is asked
     /// ([`Margin::zero_as_read`]).
     #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a bound from above decides nothing: its escalation is not a cause, its verdicts are kept"
-    )]
     pub fn above(self, band: Band) -> Option<Lever<T>> {
         let cover = |above| match above {
             Above::Exact => Some(self.points),
@@ -235,21 +231,24 @@ impl<T: Decide> ReachBounds<'_, T> {
         let Some(cap) = self.cap else {
             return cover(self.above);
         };
-        // An undecided reading reads the cover, and the nearer of the two
-        // bounds from above stands: it decides nothing, so its escalation
-        // is not logged as a cause; its verdicts are.
-        let binds = geom_core::k_stats::sealed(|| {
-            geom_core::k_stats::decide_reported(
-                ReachRead::FoldBinds,
-                Margin::of(self.points.length() - cap.length()).zero_as_read(),
-                band,
-            )
-        })
-        // For a caller that keeps what it reads (a wedge, a joint's second
-        // order) this verdict is the answer's only record: a splice that
-        // dropped it would let two runs answer differently unseen. A touch
-        // is one question, and records its own answer (`contact::touch`).
-        .superseded();
+        // Which of two sound bounds from above is taken, the arm or the nearer
+        // of it and the cover. Where the arm is short of the points' reach it
+        // is the nearer too, since a cover holds the points, so whichever is
+        // picked the bound is one, and what is decided at it is on the record.
+        // So the weighing leaves nothing there, decided or not: a box may leave
+        // open what each of its members decides.
+        let binds = geom_core::k_stats::step(
+            "the nearer of two sound bounds is taken either way, and its reader's decision is on \
+             the record",
+            || {
+                geom_core::k_stats::decide_reported(
+                    ReachRead::FoldBinds,
+                    Margin::of(self.points.length() - cap.length()).zero_as_read(),
+                    band,
+                )
+            },
+            |_| true,
+        );
         if matches!(
             binds,
             Ok(Decided {

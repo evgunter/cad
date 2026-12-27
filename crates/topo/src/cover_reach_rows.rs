@@ -229,7 +229,7 @@ fn a_held_point_is_asked_for_a_proof_only_where_its_number_is_undecided() {
             let cover = geom::cover::Cover::points(vec![Point3::origin()]).unwrap();
             let point = Point3::new(nothing + Sym::from_f64(off), zero, zero);
             profile::start_profile();
-            let held = super::holds_points(&cover, &[point], band());
+            let held = super::holds_points(&cover, None, &[point], band());
             (held, profile::take_profile().walk_ledger().is_empty())
         })
         .0
@@ -237,4 +237,72 @@ fn a_held_point_is_asked_for_a_proof_only_where_its_number_is_undecided() {
     assert_eq!(read((0.3, 0.3), 0.0), (true, true), "held, by its number");
     assert_eq!(read((0.3, 0.3), 1.0), (false, true), "off, by its number");
     assert!(!read((0.0, 8.0), 1.0).1, "undecided, and no proof asked");
+}
+
+/// **A point of a wall whose radius has a tolerance is held by its residual**:
+/// a point at `0.5 ± 1e-3` from the axis of a wall of that radius. The wall's
+/// distance from it is a norm less a radius, wider than the band over the box;
+/// the residual cancels it. Held, and nothing on the record. A point up to
+/// twenty zeros off the wall over the same box is decided by neither: it is
+/// taken as held and its escalation stands, on the record of a point of the box
+/// that is as far as the gap too. Red where the residual is not asked, and where
+/// an open point is let go in silence.
+#[test]
+fn a_point_of_a_wall_with_a_tolerance_is_held_and_one_that_may_stand_off_it_is_open() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Decide, Interval, Real as _, Sym};
+
+    /// Whether the point `off` the wall of radius `r` is held, what each of
+    /// the two ways would be asked (`true` with the surface), and what the
+    /// record keeps.
+    fn read<T: Decide>(r: T, off: T, residual: bool) -> (bool, super::holds_asked::Asked, usize) {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let radius = geom::Radius::fixture(r, Tol::witness());
+        let wall = geom::Surface::Cylinder { frame, radius };
+        let (c, s) = (T::from_f64(0.8), T::from_f64(0.6));
+        let at = |r: T, h: f64| Point3::new(r * c, r * s, T::from_f64(h));
+        let ends = geom::cover::Cover::points(vec![at(r, 0.0), at(r, 1.0)]).unwrap();
+        let cover = geom::cover::Cover::wall(&frame, r, &ends).unwrap();
+        let bracket = Bracket::open();
+        let (held, asked) = super::holds_asked::during(|| {
+            let surface = residual.then_some(&wall);
+            super::holds_points(&cover, surface, &[at(r + off, 0.0)], band())
+        });
+        let left = bracket.finish();
+        assert!(left.verdicts.is_empty(), "a decided point is on no record");
+        (held, asked, left.escalations.len())
+    }
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 16,
+    };
+    let half = 1e-3;
+    let [on, by_distance, astray] = with_session(budget, || {
+        let over = Interval::from_bounds(-half, half);
+        let s = Sym::param_over(ParamSymbol::new(1), over, -half, half);
+        let r = Sym::from_f64(0.5) + s;
+        // From nothing to twenty zeros.
+        let off =
+            (Sym::from_f64(1.0) + s / Sym::from_f64(half)) * Sym::from_f64(10.0 * band().zero());
+        let nothing = Sym::from_f64(0.0);
+        [
+            read(r, nothing, true),
+            read(r, nothing, false),
+            read(r, off, true),
+        ]
+    })
+    .0;
+    let open = super::holds_asked::Asked {
+        open: 1,
+        ..Default::default()
+    };
+    assert_eq!((on.0, on.1.held, on.2), (true, 1, 0), "on the wall");
+    assert_eq!(by_distance, (true, open, 1), "by its distance alone");
+    assert_eq!(astray, (true, open, 1), "off the wall at some members");
+    // In the gap at a point: neither way decides it there.
+    let gap = f64::midpoint(band().zero(), band().escalate());
+    assert_eq!(read(0.5_f64, gap, true), (true, open, 1), "in the gap");
+    let off = read(0.5_f64, 1e-2, true);
+    assert_eq!((off.0, off.1.off, off.2), (false, 1, 0), "a centimetre off");
 }

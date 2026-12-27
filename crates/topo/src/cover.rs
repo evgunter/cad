@@ -51,7 +51,8 @@ geom_core::decisions! {
         /// cover that does not hold the face's stored points by its
         /// construction (a surface's whole cover): the nearest the
         /// cover stands from the point, definitely past the band
-        /// where it does not.
+        /// where it does not, or, where that is undecided, the
+        /// point's residual against the surface the cover is a part of.
         HoldsPoint,
     }
 }
@@ -2718,14 +2719,14 @@ pub(crate) fn minted_face_cover<T: Decide>(
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
             .ok()
-            .filter(|cover| holds_points(cover, points, band)),
+            .filter(|cover| holds_points(cover, Some(surface), points, band)),
         _ => None,
     }
 }
 
-/// **Whether `cover` holds every one of `points`**, one-sided: a point
-/// the cover stands definitely off (`CoverRead::HoldsPoint`) is not held;
-/// a held point stands zero off.
+/// **Whether `cover`, a cover of a face on `surface`, holds every one of
+/// `points`**, one-sided: a point the cover stands definitely off
+/// (`CoverRead::HoldsPoint`) is not held; a held point stands zero off.
 ///
 /// The nearest distance is computed in floating point from the point's
 /// own coordinates, a short chain over coordinates no larger than the
@@ -2735,54 +2736,142 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// to rounding reads zero off it, wherever the body stands, and a
 /// definite miss is a miss of the exact distance.
 ///
-/// A point the band cannot tell is taken as held. That errs toward
-/// serving a Zero: a point is held when the cover stands off it by up to
-/// the band plus the charge, so the cover kept may be short of the point
-/// by as much, and the bound from above with it. The charge is 16
-/// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
-/// passes ε from about 560 units out, and is about 3ε at the session
-/// box's corner.
-/// At `Sym` a floor that its number reads zero over the whole box holds the
+/// **Where that distance does not decide, the surface's own residual does**
+/// ([`geom_brep::implicit_residual`]), for a cover that is a part of the
+/// surface ([`part_of`]). A round wall's distance is a norm less a radius,
+/// which over a box leaves a remainder for a point that is on the wall at
+/// every member; the residual cancels it. Such a cover runs between its
+/// boundary's ends and holds them by its construction, so whether a stored
+/// point of the boundary is on the surface is all that is open.
+///
+/// **Decided, it leaves nothing on the record**: it says which bounds from
+/// above there are, each of them sound, and what is decided at the one taken
+/// is recorded there. One run may ask it where another, whose fold's arm is
+/// the nearer, does not (`geom_brep`'s `ReachBounds::above`), so its verdict
+/// would part two runs of one build. **Undecided by both, the point is taken
+/// as held and the escalation stands**: a member may have no such bound, so
+/// no leaf certifies over one.
+///
+/// A point is held when the cover stands off it by up to the band plus the
+/// charge, so the cover kept may be short of the point by as much, and the
+/// bound from above with it. The charge is 16 half-ulps of `|p| + far`,
+/// about `1.8e-15 · (|p| + far)`: at ε 1e-12 it passes ε from about 560
+/// units out, and is about 3ε at the session box's corner.
+/// At `Sym` a reading whose number is zero over the whole box holds the
 /// point with no proof asked ([`geom_core::Margin::zero_as_read`]); an
-/// undecided one is asked in full, since a point is taken as held there, so a
-/// proof that the cover stands off it changes the answer.
-/// That reading decides nothing, so its escalation is not logged
-/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
+/// undecided one is asked in full.
 ///
 /// For a cover read off a surface alone against a face's stored
 /// vertices, where a vertex off its face's surface is input a body can
 /// carry; that fault is tier 3's check 2's, which re-certifies every
 /// edge, and so its ends, against both its faces' surfaces.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a cover holds a point decides only a looser cover: its escalation is never the outcome's cause"
-)]
-pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], band: Band) -> bool {
+pub(crate) fn holds_points<T: Decide>(
+    cover: &Cover<T>,
+    surface: Option<&Surface<T>>,
+    points: &[Point3<T>],
+    band: Band,
+) -> bool {
+    use geom_core::k_stats::{Answered, AttemptEnd, ask_in_turn, decide, step};
+    let ways = [Some(HoldsBy::Cover(cover)), surface.and_then(part_of)];
     points.iter().all(|&p| {
-        let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
-        let scale = (p - Point3::origin()).norm() + far;
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let near = geom_core::running::distance_toward_zero(near, scale);
-        let read = geom_core::k_stats::sealed(|| {
-            geom_core::k_stats::decide_reported(
-                CoverRead::HoldsPoint,
-                geom_core::Margin::of(near).zero_as_read(),
-                band,
-            )
-        })
-        // For a caller that keeps what it reads (a wedge) this verdict is
-        // the answer's only record: a splice that dropped it would let two
-        // runs answer differently unseen. A contact's touch is one question,
-        // and records its own answer (`geom_brep`'s `contact::touch`).
-        .superseded();
-        !matches!(
-            read,
-            Ok(geom_core::Decided {
-                sign: geom_core::Sign::Positive,
-                ..
-            })
-        )
+        let held = step(
+            "a sound bound from above is taken or not, and what is decided at it is on the record",
+            || {
+                ask_in_turn(
+                    CoverRead::HoldsPoint,
+                    ways.iter().flatten(),
+                    |way| {
+                        let off = geom_core::Margin::of(way.off(p)).zero_as_read();
+                        let on = decide(CoverRead::HoldsPoint, off, band)? == geom_core::Sign::Zero;
+                        Ok(Answered::<bool, ()>::bare(on))
+                    },
+                    |open: &geom_core::Escalation<CoverRead>| {
+                        Ok(AttemptEnd::Undecided(open.erased()))
+                    },
+                )
+            },
+            Result::is_ok,
+        );
+        let held = held.ok().map(|held| held.answer);
+        #[cfg(test)]
+        holds_asked::note(held);
+        held.unwrap_or(true)
     })
+}
+
+/// How a point is asked whether a cover holds it ([`holds_points`]).
+enum HoldsBy<'c, T: Real> {
+    /// By how far the cover stands off it.
+    Cover(&'c Cover<T>),
+    /// By its residual against the surface the cover is a part of.
+    Surface(&'c Surface<T>),
+}
+
+impl<T: Real> HoldsBy<'_, T> {
+    /// How far off `p` stands this way, zero where it is held.
+    fn off(&self, p: Point3<T>) -> T {
+        match self {
+            Self::Cover(cover) => {
+                let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
+                let scale = (p - Point3::origin()).norm() + far;
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+                geom_core::running::distance_toward_zero(near, scale)
+            }
+            Self::Surface(surface) => geom_brep::implicit_residual(surface, p),
+        }
+    }
+}
+
+/// `surface` where a face's cover is a part of it, between its boundary's
+/// ends: a wall, a frustum, a sphere, a torus. A plane face's cover is the
+/// hull of its boundary, which a point of the plane may stand off, and a
+/// net has no residual.
+fn part_of<T: Real>(surface: &Surface<T>) -> Option<HoldsBy<'_, T>> {
+    match surface {
+        Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. } => Some(HoldsBy::Surface(surface)),
+        _ => None,
+    }
+}
+
+/// **What [`holds_points`] was asked on this thread**: a decided point is on
+/// no record, so a row counts here whether a cover was read.
+#[cfg(test)]
+pub(crate) mod holds_asked {
+    use std::cell::Cell;
+
+    /// The points asked, by what each came to.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(crate) struct Asked {
+        pub(crate) held: usize,
+        pub(crate) off: usize,
+        pub(crate) open: usize,
+    }
+
+    std::thread_local! {
+        static ASKED: Cell<Asked> = const { Cell::new(Asked { held: 0, off: 0, open: 0 }) };
+    }
+
+    pub(super) fn note(held: Option<bool>) {
+        ASKED.with(|asked| {
+            let mut now = asked.get();
+            *match held {
+                Some(true) => &mut now.held,
+                Some(false) => &mut now.off,
+                None => &mut now.open,
+            } += 1;
+            asked.set(now);
+        });
+    }
+
+    /// `work`, and what was asked in it.
+    pub(crate) fn during<R>(work: impl FnOnce() -> R) -> (R, Asked) {
+        let before = ASKED.with(|asked| asked.replace(Asked::default()));
+        let out = work();
+        (out, ASKED.with(|asked| asked.replace(before)))
+    }
 }
 
 /// **The carrier's half of an edge's cover**: its cover over the span
