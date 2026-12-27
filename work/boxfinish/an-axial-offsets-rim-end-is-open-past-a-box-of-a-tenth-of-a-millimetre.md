@@ -27,3 +27,6 @@ shelled in one leaf at `Sym<Interval>` passes at ±1e-6, and at ±1e-5 the gap i
 [0, 3.4e-9]. So a box of ±1e-3 wants some two hundred leaves. Run on PR 11896's
 head (`6bc54f6bbd0`), whose one form for the angle of two directions does not
 close it.
+
+A rod whose outline is two bulge arcs, and not a circle, refuses sooner: its
+extrude leaves `CertifyRead::EndpointStart` open from ±1e-4, by about 4.5 w².
