@@ -69,6 +69,8 @@ mod a_drilled_rod_read_back_shells;
 mod a_far_plane_or_axis_is_held_in_the_box;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
+#[path = "a_hyperbola_is_read_between_its_edges_ends.rs"]
+mod a_hyperbola_is_read_between_its_edges_ends;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]

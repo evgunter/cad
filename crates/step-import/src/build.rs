@@ -994,8 +994,11 @@ fn read_section(
         topo::section_near(lane, (sa, sb), seed, over, extent, band)
     };
     // A verdict answers: it is the section's own, and `served_pair` reads it.
+    // A march's margin in the band is not: past the edge its steps can stand
+    // where nearer in they do not.
     let section = read_past_an_edge(near, |width, got| match got {
         Err(source) if width != Width::First || reads_the_domain(source) => Standing::PassedOver,
+        Ok(Err(verdict)) if verdict.march_in_band() => Standing::PassedOver,
         Ok(_) | Err(_) => Standing::Answers,
     })?;
     Ok(section.map(|carrier| match carrier {

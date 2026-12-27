@@ -202,10 +202,13 @@ fn a_creased_wall_and_its_creased_edges_import_split_at_the_knot() {
     }
 }
 
-/// A knot on an edge's printed curve alone: neither the front plane nor
-/// the wall has a break there, so the edge is carried on a curve of theirs
-/// that has none, it stays the one edge the file states, and the body is
-/// embedded at rest.
+/// A knot on an edge's printed curve alone. The kernel adds a cut "where a
+/// carrier is not C¹ by its knot structure" (`docs/DESIGN.md` `[topology]`,
+/// the ruling on PR 5913), and the printed curve is no carrier: the edge is
+/// carried on a curve built of the front plane and the wall, and neither
+/// has a break there. So the body has the counts that the file states, and
+/// it is embedded at rest. Tier 3 reads each carrier's knots, and would
+/// refuse one that held the crease.
 #[test]
 fn a_knot_of_one_edges_printed_curve_alone_cuts_nothing() {
     let tol = Tol::witness();
