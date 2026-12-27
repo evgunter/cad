@@ -120,13 +120,14 @@ const CLUSTER_BUDGET: usize = 8;
 /// the face's boundary, which is the end's. `false` keeps the caller's
 /// door.
 ///
-/// **A window shown off the face leaves nothing undecided.** The walk goes
-/// one way with a piece shown clear, and takes any other for one that may
-/// meet the carrier: it is halved, and at the floor it goes into a cluster.
-/// So the clusters hold every meeting, whatever the pieces read in band, and
-/// the answer rests on the readings that show each cluster off. Beside a
-/// tangency the last pieces always read in band. A window not shown off rests
-/// on them, and keeps them.
+/// **A window shown off the face leaves nothing.** The walk goes one way with a
+/// piece shown clear, and takes any other for one that may meet the carrier:
+/// it is halved, and at the floor it goes into a cluster. So the clusters hold
+/// every meeting, at every member of a box, however its own pieces read, and
+/// each cluster is decided off the face for them all. How the pieces came out,
+/// decided or in band, is the route there: a member may halve where the box
+/// does not, and beside a tangency the last pieces read in band at one and
+/// not at another. A window with one cluster not shown off keeps all of it.
 ///
 /// # Errors
 ///
@@ -134,10 +135,6 @@ const CLUSTER_BUDGET: usize = 8;
 /// with no certified carrier.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading;
 // the bound is not a certifying one, its reads prune and stop a bisection
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: a window's walk, whose undecided pieces a window shown off the face does not rest on"
-)]
 pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -171,13 +168,17 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         }
     };
     let walk = Walk::over(span, surface, rho, band);
-    geom_core::k_stats::sealed(|| {
+    let read = || {
         let Some(clusters) = walk.clusters((t0, t1), off)? else {
             return Ok(false);
         };
         every_cluster_off(y, (face, surface), span, (clusters, rho), band)
-    })
-    .splice_where(|off| !matches!(off, Ok(true)))
+    };
+    geom_core::k_stats::step(
+        "the clusters hold every meeting at every member, and each is decided off the face",
+        read,
+        |off| matches!(off, Ok(true)),
+    )
 }
 
 /// **Whether every one of `clusters`, runs of `span` about its meetings
