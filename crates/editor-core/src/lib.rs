@@ -97,6 +97,7 @@ pub mod take_over;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_support;
+pub mod threads;
 pub mod trace;
 mod tree;
 pub mod update;
@@ -176,7 +177,7 @@ pub use spoken::{
 
 pub use expr::{
     AuthoredLeaf, Dimension, DimensionError, EvalError, Expr, ExprPath, ExprTree, LeafSet,
-    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, eval, eval_count, eval_var,
+    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, VarRead, eval, eval_count, eval_var,
     eval_var_count, unparse,
 };
 pub use formula::{Formula, FreshFault, LowerFault, NameFault};
@@ -275,6 +276,10 @@ pub use step_handle::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
+pub use threads::{
+    SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
+    ThreadTableFault,
+};
 pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,

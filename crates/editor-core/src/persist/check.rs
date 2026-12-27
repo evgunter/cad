@@ -966,14 +966,18 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         if let Some(body) = var.def().source() {
             return source_read_fault(snapshot, id, body);
         }
-        let expr = var
-            .def()
-            .defined()
-            .or_else(|| var.def().index().map(|index| &index.count))?;
+        let def = var.def();
+        let table = def
+            .size()
+            .and_then(|size| snapshot.read_as(size.table(), VarKind::ThreadTable));
         let var = snapshot.spoken_var(id);
-        snapshot
-            .var_read_faults(expr)
+        table
             .into_iter()
+            .chain(
+                def.exprs()
+                    .into_iter()
+                    .flat_map(|expr| snapshot.var_read_faults(expr)),
+            )
             .find_map(|fault| match fault {
                 VarReadFault::Unminted { var: read } => {
                     Some(SnapshotError::DefinitionReadsUnmintedVar {
@@ -1704,7 +1708,7 @@ pub enum SnapshotError {
         /// The dimension the variable's kind reads at.
         declared: VarKind,
         /// The dimension the expression reads it at.
-        referenced: crate::expr::Dimension,
+        referenced: crate::VarKind,
     },
     /// A variable with no name that nothing reads (VR7: an anonymous
     /// variable goes with its reader).
@@ -1737,7 +1741,7 @@ pub enum SnapshotError {
         /// The dimension the read variable's kind reads at.
         declared: VarKind,
         /// The dimension the definition reads it at.
-        referenced: crate::expr::Dimension,
+        referenced: crate::VarKind,
     },
     /// A definition reading its own variable back (VR3), directly or
     /// through other definitions.
@@ -2368,7 +2372,7 @@ impl crate::Say for SnapshotError {
                 format_args!(
                     " as {} {referenced}, and it is \
                  declared {declared}",
-                    referenced.article()
+                    crate::sentence::article(&referenced.to_string())
                 )
             ),
             Self::InputList { node, fault } => {
@@ -3102,7 +3106,7 @@ mod tests {
                     Some(VarName::from_static("depth")),
                 ),
                 declared: crate::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: crate::VarKind::Length,
             },
             SnapshotError::AnonymousVarUnread {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
@@ -3118,7 +3122,7 @@ mod tests {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
                 read: crate::SpokenVar::new(crate::VarId::new(0, 8), None),
                 declared: crate::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: crate::VarKind::Length,
             },
             SnapshotError::DefinitionCycle {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),

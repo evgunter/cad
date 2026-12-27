@@ -674,6 +674,7 @@ test_utils::f6_variants! {
         UnknownUnit,
         UnknownFunction,
         WrongArity,
+        UnknownSizeLength,
         UnknownParam,
         Dimension,
     ];
@@ -756,6 +757,13 @@ fn parse_error_display_names_its_content_not_its_struct() {
                 found: 1,
             },
             vec!["byte 0", "atan2", "2 argument", "with 1"],
+        ),
+        (
+            ParseError::UnknownSizeLength {
+                pos: 5,
+                word: "lead".to_string(),
+            },
+            vec!["byte 5", "lead", "a diameter and a pitch"],
         ),
         (
             ParseError::UnknownParam {
@@ -867,7 +875,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             var: editor_core::SpokenVar::new(editor_core::VarId::new(0, 7), Some(name.clone())),
             node: held(3, "Measure"),
             declared: editor_core::VarKind::Length,
-            referenced: Dimension::Count,
+            referenced: Dimension::Count.into(),
         },
         &["is declared length", "reads it as count"],
         &dumps,
@@ -1392,7 +1400,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     Some(VarName::from_static("w")),
                 ),
                 declared: editor_core::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
             vec!["w is declared angle but the definition of h reads it as length"],
         ),
@@ -1485,7 +1493,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     Some(VarName::from_static("depth")),
                 ),
                 declared: editor_core::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
             vec![
                 // The NODE, which is this arm's whole reason for
@@ -1791,7 +1799,7 @@ fn the_two_doors_spell_the_var_read_refusals_the_same_way_and_each_reports_its_a
             var: var(),
             node: node(),
             declared: editor_core::VarKind::Length,
-            referenced: Dimension::Angle,
+            referenced: Dimension::Angle.into(),
         }),
         arm(&EditError::PayloadUnresolvedVar {
             var: var(),
@@ -1810,7 +1818,7 @@ fn the_two_doors_spell_the_var_read_refusals_the_same_way_and_each_reports_its_a
             node: node(),
             var: var(),
             declared: editor_core::VarKind::Length,
-            referenced: Dimension::Angle,
+            referenced: Dimension::Angle.into(),
         }),
     ];
 

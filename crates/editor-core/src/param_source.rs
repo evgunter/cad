@@ -27,6 +27,7 @@ use verbs::{FlowSource, ScalarParam};
 
 use crate::eval::KeyHasher;
 use crate::expr::{Expr, ExprKind};
+use crate::threads::ThreadLength;
 use crate::var::VarId;
 
 // The tag alphabet. Fixed arity per tag is what makes the prefix
@@ -54,17 +55,25 @@ const T_MIN: u8 = 0x19;
 const T_MAX: u8 = 0x1a;
 const T_COUNT_TO_SCALAR: u8 = 0x1b;
 const T_MOD: u8 = 0x1c;
+const T_SIZE: u8 = 0x09;
 
 /// **A document's definitions, as the encoding reads them**: the
-/// defining expression of a defined variable, `None` for a free one or
-/// one the table does not hold.
-pub(crate) type Definitions<'r, 'e> = &'r dyn Fn(VarId) -> Option<&'e Expr>;
+/// defining expression of a defined variable, or of a written size's
+/// length; `None` for a free variable, for a length that a table holds,
+/// and for a variable the document does not hold.
+pub(crate) type Definitions<'r, 'e> = &'r dyn Fn(VarId, Option<ThreadLength>) -> Option<&'e Expr>;
 
 /// The definitions of `doc`'s variable table.
 pub(crate) fn definitions_of<'a, P>(
     doc: &'a crate::doc::Doc<P>,
-) -> impl Fn(VarId) -> Option<&'a Expr> + 'a {
-    |var| doc.var(var).and_then(|v| v.def().defined())
+) -> impl Fn(VarId, Option<ThreadLength>) -> Option<&'a Expr> + 'a {
+    |var, length| {
+        let def = doc.var(var)?.def();
+        match length {
+            Some(which) => def.size()?.size().written(which),
+            None => def.defined(),
+        }
+    }
 }
 
 fn encode(expr: &Expr, defs: Definitions<'_, '_>, out: &mut Vec<u8>) {
@@ -101,7 +110,9 @@ fn encode(expr: &Expr, defs: Definitions<'_, '_>, out: &mut Vec<u8>) {
         // (`DEFINITION_NODE_BOUND`), not a slot's: a slot reading one
         // `k` times writes up to `k` times that, linear in what was
         // written, never the exponential a diamond of definitions is.
-        ExprKind::Var(var) if let Some(definition) = defs(*var) => encode(definition, defs, out),
+        ExprKind::Var(var) if let Some(definition) = defs(*var, None) => {
+            encode(definition, defs, out);
+        }
         // A free variable's identity alone: its kind is fixed (VR3), so
         // the reader's cached dimension says nothing the id does not,
         // and a name is not identity (VR8: a rename moves no byte).
@@ -110,6 +121,21 @@ fn encode(expr: &Expr, defs: Definitions<'_, '_>, out: &mut Vec<u8>) {
             out.extend_from_slice(&var.0.ordinal().to_be_bytes());
             out.extend_from_slice(&var.0.digest().to_be_bytes());
         }
+        // A written size's length is its definition. A row's is the size's
+        // identity and which length it is, as a free variable's is its id:
+        // the number that the table holds enters the key as a number does.
+        ExprKind::Size(size, which) => match defs(*size, Some(*which)) {
+            Some(definition) => encode(definition, defs, out),
+            None => {
+                out.push(T_SIZE);
+                out.extend_from_slice(&size.0.ordinal().to_be_bytes());
+                out.extend_from_slice(&size.0.digest().to_be_bytes());
+                out.push(match which {
+                    ThreadLength::Diameter => 0,
+                    ThreadLength::Pitch => 1,
+                });
+            }
+        },
         ExprKind::Leaf(own) => match *own {},
         ExprKind::Add(a, b) => binary(T_ADD, a, b, defs, out),
         ExprKind::Sub(a, b) => binary(T_SUB, a, b, defs, out),
@@ -150,14 +176,14 @@ pub(crate) fn var_spelling(defs: Definitions<'_, '_>, var: VarId) -> Vec<u8> {
 /// **Whether `var` lowers to a constant** (VR8): expanded through
 /// definitions, it reads no variable that is not itself defined.
 pub(crate) fn lowers_to_constant(defs: Definitions<'_, '_>, var: VarId) -> bool {
-    let mut stack = vec![var];
-    while let Some(at) = stack.pop() {
-        let Some(definition) = defs(at) else {
+    let mut stack = vec![(var, None)];
+    while let Some((at, length)) = stack.pop() {
+        let Some(definition) = defs(at, length) else {
             return false;
         };
         let mut reads = Vec::new();
         definition.var_reads(&mut reads);
-        stack.extend(reads.into_iter().map(|(read, _)| read));
+        stack.extend(reads.into_iter().map(|read| (read.var, read.length)));
     }
     true
 }
@@ -234,7 +260,7 @@ mod tests {
     }
 
     /// A table of free variables only: every reader lowers as its id.
-    fn free(_: VarId) -> Option<&'static Expr> {
+    fn free(_: VarId, _: Option<ThreadLength>) -> Option<&'static Expr> {
         None
     }
 
@@ -280,6 +306,7 @@ mod tests {
         ("T_MAX", T_MAX, Shape::Binary),
         ("T_MOD", T_MOD, Shape::Binary),
         ("T_COUNT_TO_SCALAR", T_COUNT_TO_SCALAR, Shape::Unary),
+        ("T_SIZE", T_SIZE, Shape::Leaf(13)),
     ];
 
     /// **Retired tags**: the bytes earlier encodings gave a leaf the
@@ -327,6 +354,7 @@ mod tests {
             | ExprKind::Turn
             | ExprKind::Zero
             | ExprKind::Var(_)
+            | ExprKind::Size(..)
             | ExprKind::Add(..)
             | ExprKind::Sub(..)
             | ExprKind::Mul(..)
@@ -339,7 +367,7 @@ mod tests {
             | ExprKind::Sin(_)
             | ExprKind::Cos(_)
             | ExprKind::Tan(_)
-            | ExprKind::CountToScalar(_) => 18,
+            | ExprKind::CountToScalar(_) => 19,
             // The stored form adds no leaf of its own.
             ExprKind::Leaf(own) => match own {},
         };
@@ -388,6 +416,9 @@ mod tests {
             p(1 << 32),
             p(u64::MAX),
             Expr::var(VarId::new(0, 6), Dimension::Angle),
+            Expr::size_length(VarId::new(0, 1), ThreadLength::Diameter),
+            Expr::size_length(VarId::new(0, 1), ThreadLength::Pitch),
+            Expr::size_length(VarId::new(0, 2), ThreadLength::Pitch),
             ratio(0, 1),
             ratio(1, 2),
             ratio(-1, 2),

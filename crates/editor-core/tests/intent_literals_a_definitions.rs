@@ -505,7 +505,11 @@ fn a_definition_reads_only_what_the_document_holds() {
             ..
         }) => assert_eq!(
             (read.id(), declared, referenced),
-            (w, editor_core::VarKind::Length, Dimension::Angle)
+            (
+                w,
+                editor_core::VarKind::Length,
+                editor_core::VarKind::Angle
+            )
         ),
         other => panic!("a read at the wrong kind, got {other:?}"),
     }
@@ -847,7 +851,7 @@ fn a_definition_no_door_wrote_refuses_at_load() {
     });
     assert!(
         matches!(&err, PersistError::Snapshot(SnapshotError::DefinitionVarKind { read, declared, referenced, .. })
-            if read.id() == w && *declared == editor_core::VarKind::Length && *referenced == Dimension::Angle),
+            if read.id() == w && *declared == editor_core::VarKind::Length && *referenced == editor_core::VarKind::Angle),
         "{err:?}"
     );
     // A stored kind its definition does not hold is the kind walk's.
@@ -1107,7 +1111,7 @@ fn inline_carries_a_definition_at_the_carried_ids() {
         .expect("h stays defined")
         .var_reads(&mut reads);
     assert_eq!(
-        reads.iter().map(|(read, _)| *read).collect::<Vec<_>>(),
+        reads.iter().map(|read| read.var).collect::<Vec<_>>(),
         vec![w, w],
         "the carried h reads the carried w"
     );
