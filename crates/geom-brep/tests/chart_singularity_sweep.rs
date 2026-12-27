@@ -413,7 +413,7 @@ mod closed_form_and_walk {
         let gen_ = |u: f64| {
             Curve3::line(
                 Point3::new(0.0, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0)),
+                geom_core::UnitVec3::along(Vec3::new(u.cos(), u.sin(), 1.0)),
             )
         };
         // A generator's parameter is `√2` metres per unit of height.

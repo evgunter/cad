@@ -14,7 +14,7 @@ Two functions turn a sketch segment into a carrier and its parameters:
 - `SketchSpan::line` and `SketchSpan::arc`
   (`crates/geom-brep/src/curve_pair/plane.rs`), in the sketch's own
   coordinates;
-- `placed_segment_spec_about` (`crates/sweep/src/swept.rs`), on a
+- `placed_segment_spec` (`crates/sweep/src/swept.rs`), on a
   placement, with the edge's description.
 
 Both start a line at its first vertex along its stored director over its

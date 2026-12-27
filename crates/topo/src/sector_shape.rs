@@ -545,7 +545,7 @@ mod tests {
             below: geom_core::test_support::fixture_lever(1.0),
             above: geom_core::test_support::fixture_lever(10.0),
         });
-        let ruling = |u: f64| UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0));
+        let ruling = |u: f64| UnitVec3::along(Vec3::new(u.cos(), u.sin(), 1.0));
         // The chord `2·sin(w/2)·sin α ≈ w/√2`: 7e-10 at 1, 7e-9 at 10.
         let w = 1e-9;
         let straddle = apex_corner_shape(
