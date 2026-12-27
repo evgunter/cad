@@ -11,7 +11,7 @@ use crate::shared::tol::band;
 use geom::{ConeSlope, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
     CoaxialRead, Crossed, ExtentBall, TangentLocus, TangentLocusError, coaxial_tangent,
-    tangent_locus, touches_along_no_curve,
+    shown_off_every_tube_circle, tangent_locus, tangent_nowhere,
 };
 use geom_core::test_support::fixture_lever;
 use geom_core::{Interval, Point3, Real, Tol, Vec3};
@@ -124,14 +124,12 @@ fn beside<T: geom_core::Decide>(pair: Pair, x: T) -> Surface<T> {
     }
 }
 
-/// Whether [`touches_along_no_curve`] rules out a touch, as a word: what
-/// [`said`] comes to off a common axis, without the pose's own reading.
-fn ruled_out<T: geom_core::Decide>(a: &Surface<T>, b: &Surface<T>) -> Said {
-    match touches_along_no_curve(a, b, band()) {
-        Some(Ok(true)) => Said::None,
-        Some(Ok(false)) => Said::Unread,
-        Some(Err(_)) => Said::Undecided,
-        None => panic!("a ball or a rod, and a torus"),
+/// Whether [`tangent_nowhere`] says so, as a word.
+fn by_the_gap<T: geom_core::Decide>(a: &Surface<T>, b: &Surface<T>) -> Said {
+    match tangent_nowhere(a, b, band()) {
+        Ok(true) => Said::None,
+        Ok(false) => Said::Unread,
+        Err(_) => Said::Undecided,
     }
 }
 
@@ -155,7 +153,7 @@ fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
             match coaxial_tangent(a, b, fixture_lever(lit(10.0)), band()) {
                 Ok(CoaxialRead::Along(_)) => Said::Along,
                 Ok(CoaxialRead::NoCurve) => Said::None,
-                Ok(CoaxialRead::OffAxis) => ruled_out(a, b),
+                Ok(CoaxialRead::OffAxis) => by_the_gap(a, b),
                 Ok(CoaxialRead::Unread) => Said::Unread,
                 Err(_) => Said::Undecided,
             }
@@ -232,17 +230,21 @@ fn no_curve_is_answered_over_a_box_only_where_every_member_has_none() {
     }
 }
 
-/// **A ball or a rod and a torus off one axis touch along a circle of the
-/// tube or along no curve**: with each condition of such a touch moved alone,
-/// the touch stays unread, past it none is answered at every member, and a box
-/// that reaches it, or a pose in band, answers nothing. Red where a condition is
-/// left out, or answers on a reading it did not decide.
+/// **A ball or a rod off a torus's axis touches it along a circle of the tube
+/// or along no curve**: with each condition of such a touch moved alone, the
+/// touch is not ruled out, past it every member and the box is, and a box that
+/// reaches it, or a pose in band, is not. Red where a condition is left out, or
+/// answers on a reading it did not decide.
 #[test]
 fn a_tube_circle_is_ruled_out_by_any_one_condition_that_fails() {
-    let over = |pair, lo, hi| {
-        let x = Interval::from_bounds(lo, hi);
-        ruled_out(&beside(pair, x), &bend())
-    };
+    fn out<T: geom_core::Decide>(pair: Pair, x: T) -> bool {
+        let (partner, bend) = (beside(pair, x), bend());
+        let read = shown_off_every_tube_circle(&partner, &bend, band());
+        let swapped = shown_off_every_tube_circle(&bend, &partner, band());
+        assert_eq!(read, swapped, "{pair:?} in either order");
+        read
+    }
+    let over = |pair, lo, hi| out(pair, Interval::from_bounds(lo, hi));
     for pair in [
         Pair::BallInTube,
         Pair::WiderBall,
@@ -250,20 +252,18 @@ fn a_tube_circle_is_ruled_out_by_any_one_condition_that_fails() {
         Pair::RodRaised,
         Pair::WiderRod,
     ] {
-        assert_eq!(said(pair, 0.0), Said::Unread, "{pair:?}: the touch");
+        assert!(!out(pair, 0.0), "{pair:?}: the touch");
+        assert_ne!(said(pair, 0.0), Said::None, "{pair:?}: the touch");
         for (lo, hi) in [(0.05, 0.1), (-0.1, -0.05)] {
-            let over = over(pair, lo, hi);
-            assert_eq!(over, Said::None, "{pair:?} over [{lo}, {hi}]");
+            assert!(over(pair, lo, hi), "{pair:?} over [{lo}, {hi}]");
             for x in [lo, 0.5 * (lo + hi), hi] {
-                assert_eq!(said(pair, x), Said::None, "{pair:?} at {x}");
+                assert!(out(pair, x), "{pair:?} at {x}");
             }
         }
         for (lo, hi) in [(0.0, 0.1), (-0.1, 0.1)] {
-            let over = over(pair, lo, hi);
-            assert_eq!(over, Said::Undecided, "{pair:?} over [{lo}, {hi}]");
+            assert!(!over(pair, lo, hi), "{pair:?} over [{lo}, {hi}]");
         }
-        let in_band = said(pair, 2.0 * band().zero());
-        assert_eq!(in_band, Said::Undecided, "{pair:?} in band");
+        assert!(!out(pair, 2.0 * band().zero()), "{pair:?} in band");
     }
     assert_eq!(said(Pair::BallInsideBend, 0.0), Said::None);
 }
@@ -274,38 +274,54 @@ fn a_tube_circle_is_ruled_out_by_any_one_condition_that_fails() {
 #[test]
 fn a_condition_that_fails_answers_past_one_in_band() {
     let near = 0.25 + 2.0 * band().zero();
-    let far = [
+    for partner in [
         ball_of([1.1, 0.0], near),
         ball_of([1.0, 0.1], near),
         rod_along_tube([0.1, 0.0], near),
         rod_along_tube([0.0, 0.1], near),
-    ];
-    for partner in &far {
-        for (a, b) in [(partner, &bend()), (&bend(), partner)] {
-            let read = touches_along_no_curve(a, b, band());
-            assert!(matches!(read, Some(Ok(true))), "{partner:?}: {read:?}");
-        }
-    }
-    for partner in [ball_of([1.0, 0.0], near), rod_along_tube([0.0, 0.0], near)] {
-        let read = touches_along_no_curve(&partner, &bend(), band());
-        assert!(matches!(read, Some(Err(_))), "{partner:?}: {read:?}");
+    ] {
+        let read = shown_off_every_tube_circle(&partner, &bend(), band());
+        assert!(read, "{partner:?}");
     }
 }
 
-/// **A rod that may stand on the ring's axis is not off it**: a rod that
-/// fills the hole touches the ring along its inner equator, wider than the tube
-/// though it is. Leaning in band it is decided on no axis and still touches
-/// within the band, so its radius rules nothing out. Red where a tilt left
-/// undecided is taken for a lean.
+/// **A ball or a rod that may stand on the ring's axis is not ruled out by
+/// its radius**: a rod that fills the hole touches the ring along its inner
+/// equator, though it is wider than the tube, and a ball there touches along a
+/// parallel. Red where the pair is not asked to be off the axis first.
 #[test]
-fn a_tilt_left_undecided_is_not_off_the_axis() {
-    let read = |lean: f64, r: f64| {
-        let rod = rod(frame([0.0; 3], lean), r);
-        coaxial_tangent(&rod, &bend(), fixture_lever(10.0), band()).map(|read| read.map(|_| ()))
-    };
-    assert!(matches!(read(0.0, 0.75), Ok(CoaxialRead::Along(()))));
-    let leaning = read(band().zero(), 0.75);
-    assert!(matches!(leaning, Ok(CoaxialRead::Unread)), "{leaning:?}");
+fn a_pair_that_may_be_coaxial_is_not_ruled_out_by_its_radius() {
+    let lean = Interval::from_bounds(0.0, 0.1);
+    let zero = Interval::from_f64(0.0);
+    let boxed = shown_off_every_tube_circle(&rod(frame([zero; 3], lean), 0.75), &bend(), band());
+    assert!(!boxed, "over a box of tilts");
+    for partner in [
+        rod(frame([0.0; 3], 0.0), 0.75),
+        rod(frame([2.0 * band().zero(), 0.0, 0.0], 0.0), 0.75),
+        ball(0.0, 0.75),
+    ] {
+        let read = shown_off_every_tube_circle(&partner, &bend(), band());
+        assert!(!read, "{partner:?}");
+    }
+    let along = coaxial_tangent(
+        &rod(frame([0.0; 3], 0.0), 0.75),
+        &bend(),
+        fixture_lever(10.0),
+        band(),
+    );
+    assert!(matches!(along, Ok(CoaxialRead::Along(_))), "{along:?}");
+}
+
+/// **A ball that touches the ring at one point touches it along no curve**,
+/// which their gap, being closed, does not say: a hole's edge on the outer
+/// circle of a fillet's whole torus is such a pair. Red where the radius is not
+/// asked.
+#[test]
+fn a_touch_at_a_point_is_told_by_the_radius() {
+    let ball = ball_of([1.55, 0.0], 0.3);
+    let read = coaxial_tangent(&ball, &bend(), fixture_lever(10.0), band());
+    assert!(matches!(read, Ok(CoaxialRead::Unread)), "{read:?}");
+    assert!(shown_off_every_tube_circle(&ball, &bend(), band()));
 }
 
 /// **A torus and another carrier off one axis are tangent nowhere where
@@ -345,7 +361,7 @@ fn a_clear_gap_is_no_touch_whatever_the_pair() {
         let both = [(&a, &b), (&b, &a)].map(|(a, b)| {
             let read = coaxial_tangent(a, b, lever, band()).expect("the axes are read");
             assert!(matches!(read, CoaxialRead::OffAxis), "{what}: {read:?}");
-            ruled_out(a, b)
+            by_the_gap(a, b)
         });
         assert_eq!(both[0], both[1], "{what} in either order");
         both[0]

@@ -82,14 +82,14 @@ pub enum CoaxialRead<C> {
     /// Along no curve, by definite readings of the pose, so at every member
     /// of a box that decides them. They may cross, or touch at points.
     NoCurve,
-    /// Along no parallel of a common axis, which a torus and a ball or a rod
-    /// are decided off, and a torus and a torus or a cone are not read on.
-    /// Such a pair may touch along another curve:
-    /// [`touches_along_no_curve`](super::touches_along_no_curve) reads that.
+    /// Along no parallel of a common axis, on which a torus and another torus
+    /// or a cone are not read. Such a pair may touch along another curve:
+    /// [`tangent_nowhere`](super::tangent_nowhere) reads whether it is tangent
+    /// at all.
     OffAxis,
     /// No reading says: the pair has no arm, it touches or meets in more
-    /// than one place, or it is not decided on one axis and its kinds may
-    /// touch along another curve ([`parallels_alone`]).
+    /// than one place, or it is not on one axis and its kinds may touch along
+    /// another curve ([`parallels_alone`]).
     Unread,
 }
 
@@ -223,9 +223,8 @@ pub fn coaxial_tangent<T: Decide>(
     if circles.is_empty() {
         let alone = coaxial_arm(a.kind(), b.kind()).is_some_and(parallels_alone);
         return Ok(match axes {
-            Axes::One => CoaxialRead::NoCurve,
+            Axes::One | Axes::Nowhere => CoaxialRead::NoCurve,
             _ if alone => CoaxialRead::NoCurve,
-            Axes::Nowhere => CoaxialRead::NoCurve,
             Axes::Apart => CoaxialRead::OffAxis,
             Axes::Unsaid => CoaxialRead::Unread,
         });
@@ -295,37 +294,37 @@ pub(super) struct CoaxialTouches<T: Real> {
     /// The two surfaces meet off those circles as well, on the nappes
     /// read.
     pub(super) meet_elsewhere: bool,
-    /// Whether the two are on one axis.
+    /// What is read of the pair's axes.
     pub(super) axes: Axes,
 }
 
-/// Whether a pair stands on one axis.
+/// What a coaxial reading says of a pair's axes.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Axes {
     /// Decided on one, so that the two touch along parallels and no other
     /// curve.
     One,
-    /// Not on one: decided so for a ball or a rod and a torus, and otherwise
-    /// where a tilt may be undecided as well.
+    /// Two tori, or a cone and a torus, not on one: a tilt may be undecided.
     Apart,
-    /// By the pair's critical gap tangent nowhere, however its axes stand.
+    /// Not on one, and by the pair's critical gap tangent nowhere, however
+    /// they stand ([`torus::TorusGap::Transverse`]).
     Nowhere,
-    /// Not said: a tilt undecided, or an arm that does not tell.
+    /// Nothing that says of every curve.
     Unsaid,
 }
 
 impl Axes {
     /// One where `on_axis`, and otherwise not said.
-    pub(super) const fn one(on_axis: bool) -> Self {
+    const fn one(on_axis: bool) -> Self {
         if on_axis { Self::One } else { Self::Unsaid }
     }
 
-    /// Of a ball or a rod and a torus not read on one, by their critical gap;
-    /// `off`: they are decided off one.
-    const fn by_gap<T: Real>(gap: torus::TorusGap<T>, off: bool) -> Self {
+    /// Of a ball or a rod and a torus, by the critical gap their pose
+    /// decides.
+    const fn by_gap<T: Real>(on_axis: bool, gap: torus::TorusGap<T>) -> Self {
         match gap {
+            _ if on_axis => Self::One,
             torus::TorusGap::Transverse => Self::Nowhere,
-            torus::TorusGap::Tangent { .. } if off => Self::Apart,
             torus::TorusGap::Tangent { .. } => Self::Unsaid,
         }
     }
@@ -365,18 +364,19 @@ fn coaxial_touches<T: Decide>(
         Some(CoaxialArm::CylinderSphere) => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
-                let axes = Axes::one(matches!(p.stance(), CsStance::Coaxial { .. }));
-                (p.tangent_circle().zip(p.tangent_margin()), axes)
+                let on_axis = matches!(p.stance(), CsStance::Coaxial { .. });
+                (
+                    p.tangent_circle().zip(p.tangent_margin()),
+                    Axes::one(on_axis),
+                )
             }
             None => (None, Axes::Unsaid),
         },
         Some(CoaxialArm::SphereTorus) => match SphereTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
-                let axes = match p.stance() {
-                    StStance::Coaxial { .. } => Axes::One,
-                    StStance::Apart => Axes::by_gap(p.gap(), true),
-                };
+                let on_axis = matches!(p.stance(), StStance::Coaxial { .. });
+                let axes = Axes::by_gap(on_axis, p.gap());
                 (p.tangent_parallel()?.zip(p.tangent_margin()), axes)
             }
             None => (None, Axes::Unsaid),
@@ -385,11 +385,7 @@ fn coaxial_touches<T: Decide>(
             Some(pose) => {
                 let p = pose?;
                 let on_axis = matches!(p.stance(), CtStance::Coaxial { .. });
-                let axes = if on_axis {
-                    Axes::One
-                } else {
-                    Axes::by_gap(p.gap(), p.off_axis())
-                };
+                let axes = Axes::by_gap(on_axis, p.gap());
                 (p.tangent_parallel().zip(p.tangent_margin()), axes)
             }
             None => (None, Axes::Unsaid),
