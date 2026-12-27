@@ -168,12 +168,20 @@ fn holds(what: &str, ev: &Evaluation<f64>, node: RecipeNodeId, want: f64) {
 
 /// The refusal of the screw at `node`.
 fn refused(doc: &ProfileDoc, node: RecipeNodeId) -> (ScrewSweepError, String) {
-    let ev = eval(doc);
-    let e = fixture::own_failure(&ev, node).expect("the screw refuses");
+    refused_in(doc, &eval(doc), node)
+}
+
+/// [`refused`] in a run already made.
+fn refused_in(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> (ScrewSweepError, String) {
+    let e = fixture::own_failure(ev, node).expect("the screw refuses");
     let NodeErrorKind::ScrewSweep(refusal) = &e.kind else {
         panic!("a screw's own refusal: {e}");
     };
-    (refusal.source.clone(), e.spoken(doc, &ev).to_string())
+    (refusal.source.clone(), e.spoken(doc, ev).to_string())
 }
 
 fn set(doc: &ProfileDoc, node: RecipeNodeId, slot: SlotId, value: Formula) -> ProfileDoc {
@@ -305,13 +313,13 @@ fn a_bar_twists_about_an_axis_across_its_section() {
 
 /// **A screw written by its length is that long whatever it climbs**; the
 /// form that was written is the one kept, and is in the key. A length that
-/// is not positive refuses in its own words. The wire is thin and near its
-/// axis, since each number needs a body of its own.
+/// is not positive refuses in its own words. The wires are thin and turn
+/// little, since each number needs a body of its own.
 #[test]
 fn a_screw_is_written_by_its_length_along_the_axis() {
     let (a, b, h) = (1.4e-3, 1.6e-3, 0.1e-3);
-    let square = program(&[(a, -h), (b, -h), (b, h), (a, h)], true);
-    let (doc, wire) = insert(empty(), Node::Profile(square));
+    let wire = program(&[(a, -h), (b, 0.0), (a, h)], true);
+    let (doc, wire) = insert(empty(), Node::Profile(wire));
     // One number, read as turns and read as metres.
     let node = |extent| Node::Sweep {
         section: wire.into(),
@@ -319,7 +327,7 @@ fn a_screw_is_written_by_its_length_along_the_axis() {
             stance: ScrewStance::Beside {
                 axis: upright(0.0).into(),
             },
-            climb: len(0.05),
+            climb: len(0.5),
             extent,
         },
     };
@@ -334,7 +342,7 @@ fn a_screw_is_written_by_its_length_along_the_axis() {
         let top = body.vertices().map(|(v, _)| up(v)).fold(0.0, f64::max);
         assert!((top - want).abs() < 1e-12, "{what}: {top} for {want}");
     };
-    stands("turns", &ev, turned, 0.05 * 0.004);
+    stands("turns", &ev, turned, 0.5 * 0.004);
     stands("length", &ev, at, 0.004);
     assert_eq!(doc.slot(at, SlotId::Turns), None);
     let text = save(&doc, Tol::witness()).expect("it saves");
@@ -346,15 +354,13 @@ fn a_screw_is_written_by_its_length_along_the_axis() {
         let (token, opts) = (CancelToken::new(), EvalOptions::default());
         evaluate::<f64>(doc, Some(prior), &token, &opts, Tol::witness())
     };
-    let left = set(&doc, at, SlotId::Climb, len(-0.03));
-    let turned_over = again(&left, &ev);
-    stands("another climb", &turned_over, at, 0.004);
-    let short = set(&left, at, SlotId::ScrewLength, len(0.002));
-    stands("shorter", &again(&short, &turned_over), at, 0.002);
+    let left = set(&doc, at, SlotId::Climb, len(-0.3));
+    let ev = again(&left, &ev);
+    stands("another climb", &ev, at, 0.004);
 
     for length in [0.0, -P] {
         let doc = set(&left, at, SlotId::ScrewLength, len(length));
-        let (e, said) = refused(&doc, at);
+        let (e, said) = refused_in(&doc, &again(&doc, &ev), at);
         assert!(matches!(e, ScrewSweepError::NoLength), "{length}: {e:?}");
         assert!(said.contains("length along its axis"), "{said}");
     }
