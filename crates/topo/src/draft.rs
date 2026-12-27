@@ -2312,11 +2312,12 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
     }
 }
 
-/// **What the draft derives where a wall meets a face in a curve**, a flat wall
-/// beside a curved face or a round one beside any, by the steps an offset derives an edge between a moved surface and a held
-/// one with (`crate::replace_face`): the edge is the section of the two,
-/// a corner is where a surface there cuts an edge there, and an edge
-/// between two faces that hold keeps its carrier.
+/// **What the draft derives where a wall meets a face in a curve**, a flat
+/// wall beside a curved face or a round one beside any, by the steps that an
+/// offset derives an edge between a moved surface and a held one with
+/// (`crate::replace_face`): the edge is the section of the two, a corner is
+/// where a surface there cuts an edge there, and an edge between two faces
+/// that hold keeps its carrier.
 struct Beside<'b, T: Real> {
     body: &'b Body<T>,
     walls: &'b [Wall<T>],
@@ -3165,14 +3166,13 @@ fn meet_in_their_edges<T: Real>(staged: &Body<T>, [a, b]: [FaceKey; 2]) -> bool 
         edges.map(|edge| crate::edge_faces(staged, edge).contains(&face))
     };
     let against_flat = |patch: &Patch, flat| {
-        let smooth = |edge| {
-            matches!(
-                curve_of(staged.proven_edge(edge)).description(),
-                geom_brep::EdgeDescription::TangentIntersection { .. }
-            )
+        // An edge that is no crossing of its two faces is a smooth one
+        // ([`neighbours_crossed`]).
+        let touches = |edge: EdgeKey| {
+            let named = curve_of(staged.proven_edge(edge)).description();
+            !matches!(named, geom_brep::EdgeDescription::Intersection { .. })
+                && crate::edge_faces(staged, edge).contains(&flat)
         };
-        let touches =
-            |edge: EdgeKey| smooth(edge) && crate::edge_faces(staged, edge).contains(&flat);
         beside(patch.arcs, flat).contains(&true) || patch.rulings.into_iter().any(touches)
     };
     match (patch_of(staged, a), patch_of(staged, b)) {
