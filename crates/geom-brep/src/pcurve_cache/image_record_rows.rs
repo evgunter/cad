@@ -468,11 +468,6 @@ fn images_a_lap_apart_do_not_record_alike() {
             for width in [0.6 - w, 0.6, 0.6 + w] {
                 let (one, member) = on_a_seam(FittedLane::certified(), edge, width);
                 let lap = (0..2).any(|k| (image[k] - one[k]).abs() > 0.5);
-                println!(
-                    "Z    {one:?} {} open {}",
-                    member == boxed,
-                    member.open.len()
-                );
                 assert!(!(lap && member == boxed), "{edge:?} ±{w:e}, {width}");
                 // Off the line no turn of a coordinate is read either.
                 if matches!(edge, OnASeam::Ruling(by) if by != 0.0) {
@@ -509,4 +504,30 @@ fn both_channels_stand_beside_an_image() {
     );
     assert_eq!(read(&tube, PlacementRead::ImageAtU.erased()).len(), 1);
     assert_eq!(read(&tube, PlacementRead::ImageAtV.erased()), []);
+}
+
+/// **A held certificate says again which end its image stands at**, as the
+/// run that minted it did: the reading is the certificate's own, so replaying
+/// it needs no search.
+#[test]
+fn a_held_certificate_says_its_images_end_again() {
+    let (wall, rows) = tube(0.0, 0.0);
+    let knots = spline(&[0.0, 0.0, 1.0, 1.0], 1);
+    let edge = NurbsCurve3::new(knots, vec![rows[0].0, rows[0].1], vec![1.0; 2]).unwrap();
+    let (wall, edge) = (
+        Surface::Nurbs(Arc::new(wall)),
+        Curve3::Nurbs(Arc::new(edge)),
+    );
+    let (lane, span) = (FittedLane::certified(), (0.0, 1.0));
+    let (minted, first) = Record::of(|| lane.general_image(&edge, span, &wall, band()));
+    let held = minted.unwrap();
+    let (again, second) = Record::of(|| held.recertify(&edge, span, &wall, band(), Some(lane)));
+    again.unwrap();
+    let ends = |record: &Record| {
+        let at = |v: &&Verdict| v.predicate == PlacementRead::ImageAtU.erased();
+        let signs: Vec<_> = record.verdicts.iter().filter(at).map(|v| v.sign).collect();
+        signs
+    };
+    assert_eq!(ends(&first).len(), 1);
+    assert_eq!(ends(&second), ends(&first));
 }
