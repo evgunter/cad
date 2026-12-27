@@ -1161,9 +1161,14 @@ without one. From this:
   spheres. That number is zero where the region is claimed once, and
   tier 3 refuses any other. It counts every region of two faces or more,
   whatever its own boundary says, and the measurement refuses the same
-  regions by itself. *Not yet* counted: a region with an edge that is no
-  circle, as where a rod is drilled across the seam
-  (`work/scalar/a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted.md`).
+  regions by itself. A region of circles is counted by its loops' turning,
+  and any other, as where a rod is drilled across the seam, by its faces'
+  areas, as a torus's is. A gap between the faces whose mean width is in the
+  band leaves that count undecided, whichever way the bits are, and the body
+  is refused, as the same gap inside one face is. *Not yet* told from its
+  turned twin: a sound body with such a gap, as a ball in two lunes with a
+  thin slot across their seam
+  (`work/scalar/a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits.md`).
 - **A face with holes** reads its side from the sign of its own area.
 
 The reading of a pole within the band, and the arithmetic of the count,
@@ -1204,7 +1209,7 @@ loop, so the rest of the torus does not have it. From this:
   (`work/scalar/two-torus-faces-that-close-across-a-touching-rim-are-refused.md`).
 
 The arithmetic of the count is with the code
-(`src/props/quad/rotational/torus_cover.rs`).
+(`src/props/quad/rotational/region_cover.rs`).
 
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 
@@ -1367,7 +1372,10 @@ stores the intent, which is the base and the distance, beside a fit
 Its certificate bounds one span of the turn and shows the others
 congruent, and what is asked of the wall is read off its flat section
 (`geom::surfaces::screw_fit`). A stage that reads one the general way is
-reported (`geom::surfaces::screw`).
+reported (`geom::surfaces::screw`). A plane square to the axis meets the
+wall in one row of its chart, which is known from the plane's height and
+proved from its own control points, with nothing marched
+(`src/screw_stand.rs`, `src/ssi/square_row.rs`).
 
 *Not yet*: any other description. The blend along a general spine would
 be the next, and what it describes is decided (C8;
