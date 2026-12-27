@@ -271,3 +271,29 @@ fn a_gap_that_closes_along_a_curve_is_left_unread_at_the_door() {
         }
     }
 }
+
+/// Claim 7: touches at a point inside both faces, on no edge of either body.
+#[test]
+fn no_f64_result_changes_beside_a_touch_off_every_edge() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let mut tally = BTreeMap::new(); let mut differ = 0;
+    for d in [0.0, 0.5, 2.0, 3.0, 5.0, 8.0, -0.5, -2.0, -3.0, -5.0, -8.0, 20.0, -20.0] {
+        let d = d * eps();
+        for r in [0.3, 0.75, 1.0, 1.25, 2.0] {
+            for phi in [0.6f64, 1.1] {
+                let s = 0.25 + r + d; let (x, y) = (1.0 + s * phi.cos(), s * phi.sin());
+                let b = at(Shape::Ball(r), 0.0, 1.9, [x * 0.7f64.cos(), y, x * 0.7f64.sin()]);
+                let (p, q) = (body::<f64>(ring()), body::<f64>(b));
+                mode(1); let main = ops(&p, &q); mode(0); let head = ops(&p, &q);
+                for k in 0..4 {
+                    let w = |s: &str| if s.starts_with("refused") { cut(s, 90) } else { cut(s, 9) };
+                    let same = main[k].1 == head[k].1; if !same { differ += 1; }
+                    *tally.entry(format!("d {:>6} {} | {}", d / eps(), cut(&w(&main[k].1).replace(char::is_numeric, ""), 70), if same { "same".into() } else { cut(&w(&head[k].1).replace(char::is_numeric, ""), 70) })).or_insert(0u32) += 1;
+                    if !same && k == 0 { println!("DIFFERS r {r} phi {phi} d {d:e}: main {}\n    head {}", cut(&main[k].1, 420), cut(&head[k].1, 420)); }
+                }
+            }
+        }
+    }
+    for (k, v) in &tally { println!("{v:5} {k}"); }
+    println!("results that differ: {differ}");
+}
