@@ -27,7 +27,7 @@ type Arm = (&'static str, Surface<f64>, Curve3<f64>, (f64, f64));
 /// A ring torus `R = 2`, `r = 0.7` about `z`, and its Villarceau circle
 /// through azimuth `phi` on `family` (`±1`), started at `psi` (PR 5225's
 /// second review).
-fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
+pub(super) fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
     let (major, minor) = (2.0, 0.7);
     let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
     let torus = Surface::Torus {
@@ -48,7 +48,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
 
 /// A cone of half-angle 0.4 about `z` and its section by a plane tilted
 /// 0.2 rad off the axis at height 1.5: an ellipse, the focal arm's.
-fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
+pub(super) fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
     let cone = Surface::Cone(geom::Cone::at_apex(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         geom::ConeSlope::fixture_half_angle(0.4),

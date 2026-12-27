@@ -189,6 +189,7 @@ fn periodic(surface: &Surface<f64>) -> (bool, bool) {
         Surface::Cylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => (true, false),
         Surface::Torus { .. } => (true, true),
