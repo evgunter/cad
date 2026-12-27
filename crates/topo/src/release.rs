@@ -389,7 +389,7 @@ struct Leaning<'b, T: Real> {
     crossed: Crossed,
     /// How many times its run a near upright face counts; `None` where it is
     /// not taken as one.
-    upright: Option<f64>,
+    upright: Option<i32>,
     /// The spans of the tube that a face of a torus leans with the pull on,
     /// and against it; none where they are not known.
     tube: [Vec<ArcWindow<T>>; 2],
@@ -475,9 +475,9 @@ fn leanings<T: crate::props::AtRestPolicy>(
             let shape = Shape::of(view.expect_described());
             let sense = view.sense();
             let (crossed, upright) = match &shape {
-                Some(Shape::Flat { .. }) => (Crossed::Once(surface, None), Some(2.0)),
+                Some(Shape::Flat { .. }) => (Crossed::Once(surface, None), Some(2)),
                 Some(Shape::Ruled(_) | Shape::Sphere { .. }) => {
-                    (Crossed::Once(surface, Some(sense)), Some(2.0))
+                    (Crossed::Once(surface, Some(sense)), Some(2))
                 }
                 Some(Shape::Ring {
                     frame,
@@ -490,7 +490,7 @@ fn leanings<T: crate::props::AtRestPolicy>(
                     } else {
                         Crossed::More
                     };
-                    (crossed, within(askew, band).then_some(4.0))
+                    (crossed, within(askew, band).then_some(4))
                 }
                 None => (Crossed::More, None),
             };
@@ -674,7 +674,7 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
         }
         let near = at.upright.filter(|_| within(run.above * shares, band));
         if let Some(times) = near {
-            reach = reach + run.above * T::from_f64(times);
+            reach = reach + run.above * T::integer(times);
         } else if matches!(at.crossed, Crossed::Once(..)) {
             parted[i] = true;
         } else {
