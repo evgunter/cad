@@ -980,9 +980,11 @@ impl<'a, T: Decide> Span<'a, T> {
     /// middle. A box named so can still run past `t0 + P`, and its members there
     /// stand on the copy a turn back. Where a closed carrier's `t` is not shown
     /// short of `t0 + P` the gap is that of both copies (`Period::copies_from`),
-    /// so no side of an end is decided for a member that stands on the other's.
-    /// A point is always short of it. A caller that names `t` otherwise owes the
-    /// copy reading ([`Self::place_param`] holds it).
+    /// so neither side of an end is decided over a member there. A point is
+    /// always short of it. **A box astride the start itself is the caller's to
+    /// read there first**: its members before the start are named a turn on, past
+    /// the stop, which the stop's gap alone does not say. A caller that names `t`
+    /// otherwise owes the copy reading ([`Self::place_param`] holds it).
     #[must_use]
     pub fn end_gap(&self, t: T, end: SpanEnd, meter: GapMeter) -> Margin<T> {
         let t = (self.carrier.period()).map_or(t, |turn| turn.copies_from(t, self.t0));

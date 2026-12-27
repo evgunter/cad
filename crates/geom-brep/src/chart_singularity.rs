@@ -1396,6 +1396,26 @@ struct WalkSample<T: Real> {
     last: bool,
 }
 
+/// The `points` that are on the loop of `edges`, as [`place_on_boundary`] places
+/// them against it. One that it refuses to place counts: a step past it is then
+/// read as the detour round it, and the refusal is on the record.
+fn points_on_loop<T: Decide>(
+    points: &[(Singularity, Point3<T>)],
+    edges: &[LoopEdge<T>],
+    band: Band,
+) -> Vec<Point3<T>> {
+    let corners = traversal_corners(edges);
+    let whole = [FaceLoop {
+        edges,
+        corners: &corners,
+    }];
+    points
+        .iter()
+        .filter(|&&point| !matches!(place_on_boundary(&whole, point, band), Ok(None)))
+        .map(|&(_, x)| x)
+        .collect()
+}
+
 /// **The walk of one loop through `chart`**, the reading its sides are
 /// decided from where no closed form reads them ([`LoopWalk`]).
 ///
@@ -1504,16 +1524,7 @@ pub fn walk_loop<T: Decide>(
     }
     // The singular points on this loop: a step within reach of one is
     // read as the detour round it, as a sample on one is.
-    let corners = traversal_corners(edges);
-    let whole = [FaceLoop {
-        edges,
-        corners: &corners,
-    }];
-    let on_loop: Vec<Point3<T>> = points
-        .iter()
-        .filter(|&&point| !matches!(place_on_boundary(&whole, point, band), Ok(None)))
-        .map(|&(_, x)| x)
-        .collect();
+    let on_loop = points_on_loop(points, edges, band);
     let shape = Shape::of(chart, on_loop, band.escalate_width().at::<T>())?;
     // Certifies every step's turn, bisecting where it is not: whether it
     // bisected, or `None` where the depth or the budget is spent first.
@@ -2840,6 +2851,25 @@ mod axis_rows {
         Point3::new(k(x + aside) + by, k(y), k(z))
     }
 
+    /// What the walk of `edges` records of the point `x`, on a chart far off,
+    /// whose walk ends once it has asked which points are on the loop.
+    fn walked<T: Decide>(edges: &[LoopEdge<T>], x: Point3<T>) -> geom_core::k_stats::Recorded {
+        let k = T::from_f64;
+        let far = geom::Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(k(37.0), k(1e9), k(41.0)),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+            radius: geom::Radius::fixture(k(2.0), geom_core::Tol::witness()),
+        };
+        let chart = geom::ChartInverse::of(&far).expect("a sphere has a chart");
+        let (_, rec) = geom_core::k_stats::detached(|| {
+            super::walk_loop(&chart, &[(super::Singularity::North, x)], edges, band())
+        });
+        rec.recorded().clone()
+    }
+
     /// **No box says off over a member that stands on the edge**: the box moves
     /// the point and the circle apart by up to 0.6 of a radius of 0.64, so the
     /// foot's enclosure is a whole turn, past the edge's end by a turn's copy,
@@ -2849,40 +2879,22 @@ mod axis_rows {
     /// box is named on, and where an end left open answers off.
     #[test]
     fn a_box_a_turn_wide_says_no_point_off_that_a_member_has_on() {
-        use super::{Singularity, walk_loop};
         let open = |r: &geom_core::k_stats::Recorded| {
             let unread =
                 |m: &geom_core::k_stats::Mark| m.candidate().is_some_and(|(c, _)| !c.answered());
             !r.escalations.is_empty() || r.marks.iter().any(unread)
         };
         let over = |w: f64| Interval::from_bounds(-w, w);
-        // A chart far off, whose walk ends once it has asked which points are on
-        // the loop.
-        fn walked<T: Decide>(e: &LoopEdge<T>, x: Point3<T>) -> geom_core::k_stats::Recorded {
-            let k = T::from_f64;
-            let far = geom::Surface::Sphere {
-                frame: geom::Frame::new(
-                    Point3::new(k(37.0), k(1e9), k(41.0)),
-                    Vec3::unit_z(),
-                    Vec3::unit_x(),
-                ),
-                radius: geom::Radius::fixture(k(2.0), geom_core::Tol::witness()),
-            };
-            let chart = geom::ChartInverse::of(&far).expect("a sphere has a chart");
-            let edges = core::slice::from_ref(e);
-            let (_, rec) = geom_core::k_stats::detached(|| {
-                walk_loop(&chart, &[(Singularity::North, x)], edges, band())
-            });
-            rec.recorded().clone()
-        }
         for near_whole in [false, true] {
             for aside in [0.0, 0.02, 0.05] {
                 let label = format!("{aside} aside, near a whole turn {near_whole}");
                 let edge = wide_arc(near_whole, over(0.3));
                 let x = on_wide_arc(aside, over(0.3));
                 let (answer, rec) = placed(&edge, x);
-                assert!(answer != "off" && open(&rec), "{label}: {answer}");
-                assert!(open(&walked(&edge, x)), "{label}: by the walk");
+                assert!(answer != "off", "{label}: {answer}");
+                assert!(!rec.escalations.is_empty(), "{label}: what is open stands");
+                let edges = core::slice::from_ref(&edge);
+                assert!(open(&walked(edges, x)), "{label}: by the walk");
             }
         }
         // The member on the arc, and boxes of it.
@@ -2917,9 +2929,10 @@ mod axis_rows {
     }
 
     /// **A point at a vertex is on its loop alike at a point and over a thin
-    /// box**, whichever edge's start it is: the corners are asked before any
-    /// edge. Red where the walk asks an edge that arrives at the vertex, whose
-    /// end the box then leaves open.
+    /// box**, whichever edge's start it is, by the walk as by the reader that it
+    /// asks through: the corners are asked before any edge. Red where the walk
+    /// asks an edge that arrives at the vertex, whose end the box then leaves
+    /// open.
     #[test]
     fn a_point_at_any_vertex_is_on_the_walked_loop_and_nothing_is_open() {
         let axis = Vec3::new(1.0, 2.0, 3.0) / 14f64.sqrt();
@@ -2990,6 +3003,29 @@ mod axis_rows {
                 thinly.1.recorded().verdicts,
                 "vertex {k}"
             );
+            let (at, over) = (walked(&edges, x), walked(&boxed, thin(x)));
+            assert!(over.escalations.is_empty(), "vertex {k}, by the walk");
+            assert_eq!(at.verdicts, over.verdicts, "vertex {k}, by the walk");
+            assert_eq!(at.marks, over.marks, "vertex {k}, by the walk");
+        }
+    }
+
+    /// **A point that is not placed against a loop counts as on it**: beside an
+    /// arc's middle, off it, in the band and on it. Red where a refusal to place
+    /// it is taken for "off", which would let the walk step past a singular point.
+    #[test]
+    fn a_point_that_is_not_placed_against_a_loop_is_held_on_it() {
+        let (arc, _) = arcs(
+            (Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            1.0,
+            (0.0, 2.0),
+        );
+        for (off, on) in [(0.0, 1), (4e-9, 1), (1e-3, 0)] {
+            let out = 1.0 + off;
+            let x = Point3::new(out * 1f64.cos(), out * 1f64.sin(), 0.0);
+            let points = [(super::Singularity::North, x)];
+            let held = super::points_on_loop(&points, core::slice::from_ref(&arc), band());
+            assert_eq!(held.len(), on, "{off:e} off the arc");
         }
     }
 

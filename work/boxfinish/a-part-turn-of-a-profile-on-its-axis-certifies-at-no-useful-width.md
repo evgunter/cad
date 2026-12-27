@@ -17,7 +17,9 @@ turned by 1.1 about (1, 2, 3). They are `rv_docs.rs` on `boxfinish/probe-review-
 
 **Measured** on that PR's head, ε 1e-9, four leaves at most: at a half width of 1e-12 each certifies in
 one leaf. At 1e-7 none of the eight does: `Budget { Leaves }`, the revolve's own node left
-`Undecided`. The review found the same at 1e-4. A whole turn of each certifies at both.
+`Undecided`. The review found the same at 1e-4. A whole turn of
+the cone, the countersink and the drill tip certifies at both. One of the lemon, its top height the box,
+does not at either, in 48 leaves (the review's run).
 
 **Not read**: which reading is open.
 
