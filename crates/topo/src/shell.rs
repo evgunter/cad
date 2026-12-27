@@ -5322,6 +5322,7 @@ fn cavity_read<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod passing_rows {
     use super::{ShellRead, passing_leaves_nothing};
     use geom_core::k_stats::{Bracket, decide};
