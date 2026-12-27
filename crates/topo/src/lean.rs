@@ -180,8 +180,17 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
 
 /// `v`'s part off the unit `axis`, as a double cross product: `v` less
 /// its part along the axis would cancel where the two are near parallel.
-/// What it returns is square to `axis` whatever the first product rounds
-/// to, though of a `v` along the axis which way it goes there is rounding.
+/// What it returns is square to `axis` whatever `v` is, though of a `v`
+/// along the axis which way it goes there is rounding.
+///
+/// **The second product is no noise**, as it would be of a first one that
+/// went along the axis `a`: rounding can't turn `w = v × a` that way.
+/// Rounding keeps order, so `w.x > 0` only where truly `v.y·a.z > v.z·a.y`,
+/// and so for `y` and `z`. Along an axis with every part above zero, all
+/// three would say `v.y/a.y > v.z/a.z > v.x/a.x > v.y/a.y`, and against it
+/// or with other signs the same with the order or a sign turned over. Where
+/// a part of the axis is near zero, that part of what `w` has along the axis
+/// is as much smaller.
 pub(crate) fn off_axis<T: Real>(axis: Vec3<T>, v: Vec3<T>) -> Vec3<T> {
     axis.cross(v.cross(axis))
 }
@@ -221,10 +230,11 @@ pub(crate) struct Square<T: Real> {
 
 impl<T: geom_brep::ScalarLanes> Square<T> {
     /// **The part of `way` square to `axis`**; `None` where there may be
-    /// none. It is square to the axis whatever `way` is ([`off_axis`]). Of a
-    /// `way` that is along the axis but for rounding, which way it goes there
-    /// is no reading of `way`: whoever uses it proposes a direction, and
-    /// proves by it what holds of every direction square to the axis.
+    /// none. It is square to the axis whatever `way` is, rounded as both
+    /// products are ([`off_axis`]). Of a `way` that is along the axis but for
+    /// rounding, which way it goes there is no reading of `way`: whoever uses
+    /// it proposes a direction, and proves by it what holds of every
+    /// direction square to the axis.
     pub(crate) fn of(axis: Vec3<T>, way: Vec3<T>) -> Option<Self> {
         let along = direction(off_axis(axis, way))?;
         Some(Self {

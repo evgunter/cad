@@ -170,7 +170,7 @@ use geom_core::{
 
 use crate::body::Body;
 use crate::cover::{
-    boundary_cover, boundary_nearest_by, edge_cover, face_cover, placement_in_face,
+    boundary_cover, boundary_nearest_by, edge_cover, edge_end_point, face_cover, placement_in_face,
 };
 use crate::entity::{EdgeKey, FaceKey};
 use crate::geometry::SurfaceKey;
@@ -718,6 +718,8 @@ struct Bound<T: Real> {
     aside: Option<Vec3<T>>,
     /// The pieces of an edge on a circle, with where each is.
     arcs: Vec<(Arc<T>, Cover<T>)>,
+    /// Its two ends, where it is the straight line between them.
+    straight: Option<[Point3<T>; 2]>,
 }
 
 /// A face's edges, for where its shadow's edges are.
@@ -917,11 +919,17 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     .zip(edge_cover(at.body, edge).ok())
                     .map(|(mut bounds, cover)| {
                         let boxed = padded_box(cover.box_in(&self.axes), self.band.escalate());
+                        let record = at.body.proven_edge(edge).record();
+                        let halves = [(record.he_plus, "he_plus"), (record.he_minus, "he_minus")];
+                        let straight = matches!(carrier, Curve3::Line(_)).then(|| {
+                            halves.map(|(he, name)| edge_end_point(at.body, edge, he, name))
+                        });
                         bounds.push(Bound {
                             cover,
                             boxed,
                             aside,
                             arcs,
+                            straight,
                         });
                         bounds
                     });
@@ -1112,7 +1120,9 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// wedge of the arc's ways out it is greatest at an end of them, since
     /// `(y − c)·n` turns with `n` as a cosine that has its greatest outside
     /// the wedge; and one that is `s` into the wedge is no more than `s` from
-    /// one off to its side.
+    /// one off to its side. A straight side of the hull is read in two: what
+    /// of it is in the wedge by how far that is from `c`, which is greatest
+    /// at an end of it ([`in_wedge`]), and the rest as off to a side.
     fn arcs_depth(&self, arcs: &[(Arc<T>, Cover<T>)], j: usize, enough: T) -> Option<T> {
         let hull = self.cover(j)?;
         let edges = match &self.faces[j].shape {
@@ -1120,14 +1130,14 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             _ => None,
         };
         // A plane's shadow is in the hull of its edges' shadows.
-        let spans: Vec<&Cover<T>> = edges.map_or_else(
-            || vec![hull],
+        let spans: Vec<(&Cover<T>, Option<[Point3<T>; 2]>)> = edges.map_or_else(
+            || vec![(hull, None)],
             |edges| {
                 let pieces = edges.iter().flat_map(|edge| {
-                    let whole = edge.arcs.is_empty().then_some(&edge.cover);
+                    let whole = edge.arcs.is_empty().then_some((&edge.cover, edge.straight));
                     whole
                         .into_iter()
-                        .chain(edge.arcs.iter().map(|(_, cover)| cover))
+                        .chain(edge.arcs.iter().map(|(_, cover)| (cover, None)))
                 });
                 pieces.collect()
             },
@@ -1149,11 +1159,18 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                 origin: arc.centre,
                 dir: self.pull,
             });
-            for y in &spans {
+            for &(y, straight) in &spans {
                 let mut over = y.farthest_from(&line) - arc.least;
                 if !(enough - over).structure_positive() {
+                    let beside = ended(y);
                     let inside = past_it(y, into[0]).min(past_it(y, into[1]));
-                    over = over.min(ended(y) + inside.max(T::zero()));
+                    over = over.min(beside + inside.max(T::zero()));
+                    if let Some(ends) = straight {
+                        let far = |x| off_axis(self.pull.get(), x - arc.centre).norm() - arc.least;
+                        let held = in_wedge(ends, arc.centre, into);
+                        let reads = held.into_iter().flatten().map(far);
+                        over = over.min(reads.fold(beside, T::max));
+                    }
                 }
                 if !within(over, self.band) {
                     return None;
@@ -1222,6 +1239,35 @@ fn column(boxed: &Aabb) -> Aabb {
         max_x: f64::INFINITY,
         ..*boxed
     }
+}
+
+/// **The ends of what of the straight line from `a` to `b` is in a wedge**:
+/// where it is on the side of `apex` that each of `into` goes to. `None`
+/// where nothing of it is.
+///
+/// How far it is into the wedge past either side of it changes evenly along
+/// the line, so what is in runs from where the last one that rises passes
+/// zero to where the first one that falls does. One that does neither, or
+/// may not, takes nothing off unless all of the line is out by it.
+fn in_wedge<T: geom_brep::ScalarLanes>(
+    [a, b]: [Point3<T>; 2],
+    apex: Point3<T>,
+    into: [Vec3<T>; 2],
+) -> Option<[Point3<T>; 2]> {
+    let (mut from, mut to) = (T::zero(), T::one());
+    for way in into {
+        let [first, last] = [a, b].map(|x| (x - apex).dot(way));
+        if (-first.max(last)).structure_positive() {
+            return None;
+        }
+        if let Some(at) = quotient(-first, last - first) {
+            from = from.max(at);
+        } else if let Some(at) = quotient(first, first - last) {
+            to = to.min(at);
+        }
+    }
+    let ends = [from, to].map(|t| a + (b - a) * t.max(T::zero()).min(T::one()));
+    (!(from - to).structure_positive()).then_some(ends)
 }
 
 /// How far two ranges overlap: no more than either is wide.
