@@ -493,7 +493,9 @@ fn a_spline_wall_piece_with_the_walls_own_sides_places_its_bystanders() {
         (0.2, 0.05 + hair),
     ];
     let want = [true, true, true, false, false, false];
-    for (transposed, sense) in [(false, true), (true, true), (false, false), (true, false)] {
+    // The two charts on which the sheet's boundary runs counterclockwise
+    // about its face's normal, as a face's outer loop does.
+    for (transposed, sense) in [(false, true), (true, false)] {
         let cfg = Cfg {
             transposed,
             sense: geom_brep::FaceSense::of_same_sense(sense),
