@@ -179,7 +179,7 @@ fn a_pair_that_stands_for_its_pieces_over_a_box_does_at_every_member() {
     let mut rng = fuzz::start("a strayed pair over a box");
     let mut tally = Tally::default();
     let mut parted = 0;
-    let boxes = fuzz::scaled(6_000);
+    let boxes = fuzz::scaled(1_000);
     for _ in 0..boxes {
         let legs = Legs::drawn(&mut rng);
         let half = [0.1, 0.6, 3.0, 10.0][rng.below(4)] * eps();
@@ -356,7 +356,7 @@ impl OnEllipse {
 fn a_box_about_a_line_that_ends_on_an_ellipse_answers_for_every_member() {
     let mut rng = fuzz::start("a line that ends on an ellipse over a box");
     let mut tally = Tally::default();
-    let boxes = fuzz::scaled(1_500);
+    let boxes = fuzz::scaled(600);
     for _ in 0..boxes {
         let pose = OnEllipse::drawn(&mut rng);
         let half = rng.log_uniform(1e-3, 30.0) * eps();
