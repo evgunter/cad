@@ -29,14 +29,20 @@ use super::sectors::BoolSector;
 use super::{Operand, Proven};
 use crate::body::Body;
 use crate::bound_side::BoundSupport;
-use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{FaceKey, VertexKey};
 use crate::link::arc::{self, Arc, ArcsUnread, Cell, On, Tie};
-use crate::link::{Dir, TouchUnread, Unsettled};
+use crate::link::{Dir, TouchUnread};
 use crate::sector_shape::SlitTips;
 use crate::star::{Star, StarFace, StarFault};
 
 /// A bound as a star holds it: its direction and what stands behind it.
 type Ray<T> = (Vec3<T>, BoundSupport<T>);
+
+/// A vertex at the point, and its star as the walk read it.
+type Walked<T> = ((Operand, VertexKey), Result<Star<T>, StarFault>);
+
+/// A face's normal at the point, and its passes through it.
+type Passes<T> = (UnitVec3<T>, Vec<Pass<T>>);
 
 /// One pass of a face through the point: a corner of it at one vertex.
 #[derive(Clone, Copy, Debug)]
@@ -44,10 +50,8 @@ struct Pass<T: geom_core::Real> {
     vertex: VertexKey,
     /// Where the vertex stands.
     at: Point3<T>,
-    /// The half-edge that the corner's sectors follow: its edge back's.
-    he: HalfEdgeKey,
-    /// The edge that the face leaves by, and the one it comes back by.
-    ends: [(HalfEdgeKey, Ray<T>); 2],
+    /// The edge that the face leaves by, and the one that it comes back by.
+    ends: [Ray<T>; 2],
 }
 
 /// A face with an arc between edges of two passes.
@@ -64,6 +68,42 @@ struct Pinched<T: geom_core::Real> {
 pub(super) struct Pinches<T: geom_core::Real>(
     BTreeMap<(Operand, VertexKey, FaceKey), std::sync::Arc<Pinched<T>>>,
 );
+
+/// **Why a pair's record could not be held to a face's arcs**: a ray in band
+/// of an edge of the face, at the two vertices, the pair's own and the other
+/// that the face passes the point at.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ArcInBand {
+    /// The operand of the face.
+    pub operand: Operand,
+    /// The face.
+    pub face: FaceKey,
+    /// The two vertices.
+    pub vertices: [VertexKey; 2],
+    /// The K row of the reading, where it was one gate's.
+    pub predicate: Option<geom_core::Predicate>,
+}
+
+impl ArcInBand {
+    /// The refusal: the corner `partner` of the other operand, its edge
+    /// `edge` read against the face at both vertices.
+    pub(super) fn refusal(
+        self,
+        partner: VertexKey,
+        edge: crate::entity::HalfEdgeKey,
+    ) -> super::BooleanError {
+        super::BooleanError::VertexReadTwice {
+            operand: self.operand.other(),
+            vertex: partner,
+            reads: self.vertices.map(super::SectorRead::Pair),
+            in_band: Some(super::EdgeInBand {
+                edge,
+                face: Some(self.face),
+                predicate: self.predicate,
+            }),
+        }
+    }
+}
 
 /// Whether a crossing that a pair of vertices reads is the pair's
 /// ([`Pinches::crossing`]).
@@ -97,7 +137,7 @@ impl<T: Decide> Pinched<T> {
     ) -> Result<Option<Self>, ArcsUnread> {
         let mut rays = Vec::with_capacity(passes.len());
         for pass in &passes {
-            let [out, back] = pass.ends.map(|(_, ray)| dir(ray));
+            let [out, back] = pass.ends.map(dir);
             rays.push((out?, back?));
         }
         // Two edges along one ray are a slit's two or one edge's two sides,
@@ -127,8 +167,8 @@ impl<T: Decide> Pinched<T> {
     }
 
     fn cell(&self, arc: &Arc) -> Result<Cell<T>, TouchUnread> {
-        let out = dir(self.passes[arc.out].ends[0].1)?;
-        let back = dir(self.passes[arc.back].ends[1].1)?;
+        let out = dir(self.passes[arc.out].ends[0])?;
+        let back = dir(self.passes[arc.back].ends[1])?;
         Ok(Cell {
             normal: self.normal,
             reach: out.arm().max(back.arm()),
@@ -148,10 +188,10 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
     pub(super) fn read_point(
         &mut self,
         bodies: [(&Body<T>, &SlitTips); 2],
-        stars: &[((Operand, VertexKey), Result<Star<T>, StarFault>)],
+        stars: &[Walked<T>],
         band: Band,
     ) {
-        let mut faces: BTreeMap<(Operand, FaceKey), (UnitVec3<T>, Vec<Pass<T>>)> = BTreeMap::new();
+        let mut faces: BTreeMap<(Operand, FaceKey), Passes<T>> = BTreeMap::new();
         for ((operand, vertex), star) in stars {
             let Ok(star) = star else { continue };
             let at = bodies[operand.index()]
@@ -173,12 +213,11 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
                 };
                 let ray = |j: usize| {
                     let b = &star.bounds[j];
-                    (b.he, (b.dir.get(), b.support()))
+                    (b.dir.get(), b.support())
                 };
                 let pass = Pass {
                     vertex: *vertex,
                     at,
-                    he: star.bounds[k].he,
                     ends: [ray(next), ray(k)],
                 };
                 faces
@@ -200,6 +239,76 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
                 self.0.insert((operand, vertex, face), pinched.clone());
             }
         }
+    }
+}
+
+/// [`Pinches::overlap`]'s reading, `pa` and `pb` the two faces' arcs, `None`
+/// for one that passes the point once.
+fn overlap_read<T: Decide>(
+    vertices: [VertexKey; 2],
+    [a, b]: [&BoolSector<T>; 2],
+    [pa, pb]: [Option<&Pinched<T>>; 2],
+    aligned: bool,
+    band: Band,
+) -> Result<bool, TouchUnread> {
+    let sector = |s: &BoolSector<T>| {
+        Ok::<_, TouchUnread>((
+            dir((s.start, s.start_reach))?,
+            dir((s.end, s.end_reach))?,
+            None,
+        ))
+    };
+    let arcs = |pinched: Option<&Pinched<T>>, vertex| -> Result<Vec<_>, TouchUnread> {
+        pinched.map_or(Ok(vec![None]), |p| {
+            p.at(vertex).map(|arc| Ok(p.cell(arc)?.arc)).collect()
+        })
+    };
+    // Each interval counterclockwise about `a`'s normal.
+    let turned = |(out, back, tie)| {
+        if aligned {
+            (out, back, tie)
+        } else {
+            (back, out, tie)
+        }
+    };
+    let own = [sector(a)?, turned(sector(b)?)];
+    let mut asked = Vec::new();
+    for of_a in arcs(pa, vertices[0])? {
+        for of_b in arcs(pb, vertices[1])? {
+            let mut all: Vec<_> = own.to_vec();
+            all.extend(of_a);
+            all.extend(of_b.map(turned));
+            asked.push(all);
+        }
+    }
+    // Where intervals share more than a ray, one of them starts inside
+    // every other, or where it starts.
+    let p = pa
+        .or(pb)
+        .map_or_else(Point3::origin, |pinched| pinched.passes[0].at);
+    let m = a.tangent().vec();
+    let starts = asked
+        .iter()
+        .flat_map(|all| (0..all.len()).map(move |k| (all, k)));
+    let read = climb(Answering::Any, starts, |(all, k)| {
+        for (j, &(out, back, tie)) in all.iter().enumerate() {
+            if j == k {
+                continue;
+            }
+            match arc::starts_in(p, m, (out, back, tie), all[k].0, band) {
+                Ok(true) => {}
+                Ok(false) => return Rung::Passes,
+                Err(why) => {
+                    return Rung::refused(why, |w| w.refusal(), core::convert::identity);
+                }
+            }
+        }
+        Rung::Answers(TouchUnread::InBand)
+    });
+    match read {
+        Climb::Answered { .. } => Ok(true),
+        Climb::Passed => Ok(false),
+        Climb::Undecided(why) => Err(why),
     }
 }
 
@@ -239,14 +348,21 @@ impl<T: Decide> Pinches<T> {
         n: Vec3<T>,
         falls: bool,
         band: Band,
-    ) -> Result<Holds, Unsettled<T>> {
+    ) -> Result<Holds, ArcInBand> {
         let Some(pinched) = self.get(operand, vertex, s.face) else {
             return Ok(Holds::Here);
         };
         for arc in pinched.at(vertex) {
             let ends = pinched.vertices(arc);
-            let cell = pinched.cell(arc).map_err(|_| Unsettled::Unplaced)?;
-            let rays = arc::line_on(pinched.passes[arc.out].at, &cell, n, band)?;
+            let in_band = |predicate| ArcInBand {
+                operand,
+                face: s.face,
+                vertices: ends,
+                predicate,
+            };
+            let cell = pinched.cell(arc).map_err(|_| in_band(None))?;
+            let rays = arc::line_on(pinched.passes[arc.out].at, &cell, n, band)
+                .map_err(|why| in_band(why.predicate()))?;
             let held = match if falls { rays.falls } else { rays.rises } {
                 On::Off => continue,
                 On::Inside if ends[0] == ends[1] => true,
@@ -272,7 +388,7 @@ impl<T: Decide> Pinches<T> {
         [a, b]: [&BoolSector<T>; 2],
         aligned: bool,
         band: Band,
-    ) -> Result<bool, TouchUnread> {
+    ) -> Result<bool, ArcInBand> {
         let [pa, pb] = [
             self.get(Operand::A, vertices[0], a.face),
             self.get(Operand::B, vertices[1], b.face),
@@ -280,108 +396,24 @@ impl<T: Decide> Pinches<T> {
         if pa.is_none() && pb.is_none() {
             return Ok(true);
         }
-        let sector = |s: &BoolSector<T>| {
-            Ok::<_, TouchUnread>((
-                dir((s.start, s.start_reach))?,
-                dir((s.end, s.end_reach))?,
-                None,
-            ))
-        };
-        let arcs = |pinched: Option<&Pinched<T>>, vertex| -> Result<Vec<_>, TouchUnread> {
-            pinched.map_or(Ok(vec![None]), |p| {
-                p.at(vertex).map(|arc| Ok(p.cell(arc)?.arc)).collect()
-            })
-        };
-        // Each interval counterclockwise about `a`'s normal.
-        let turned = |(out, back, tie)| {
-            if aligned {
-                (out, back, tie)
-            } else {
-                (back, out, tie)
-            }
-        };
-        let own = [sector(a)?, turned(sector(b)?)];
-        let mut asked = Vec::new();
-        for of_a in arcs(pa, vertices[0])? {
-            for of_b in arcs(pb, vertices[1])? {
-                let mut all: Vec<_> = own.to_vec();
-                all.extend(of_a);
-                all.extend(of_b.map(turned));
-                asked.push(all);
-            }
-        }
-        // Where intervals share more than a ray, one of them starts inside
-        // every other, or where it starts.
-        let p = pa
-            .or(pb)
-            .map_or_else(Point3::origin, |pinched| pinched.passes[0].at);
-        let m = a.tangent().vec();
-        let starts = asked
-            .iter()
-            .flat_map(|all| (0..all.len()).map(move |k| (all, k)));
-        let read = climb(Answering::Any, starts, |(all, k)| {
-            for (j, &(out, back, tie)) in all.iter().enumerate() {
-                if j == k {
-                    continue;
-                }
-                match arc::starts_in(p, m, (out, back, tie), all[k].0, band) {
-                    Ok(true) => {}
-                    Ok(false) => return Rung::Passes,
-                    Err(why) => {
-                        return Rung::refused(why, |w| w.refusal(), core::convert::identity);
-                    }
-                }
-            }
-            Rung::Answers(TouchUnread::InBand)
-        });
-        match read {
-            Climb::Answered { .. } => Ok(true),
-            Climb::Passed => Ok(false),
-            Climb::Undecided(why) => Err(why),
-        }
-    }
-
-    /// **The corners of `vertex`, a partner's, as its faces hold them**: a
-    /// corner whose face ends at another vertex's edge first ends there. Each
-    /// arc of a face starts at one corner, so a cone gathered of every vertex
-    /// at the point holds each face once.
-    pub(super) fn held(
-        &self,
-        operand: Operand,
-        vertex: VertexKey,
-        sectors: &[BoolSector<T>],
-        band: Band,
-    ) -> Result<Vec<BoolSector<T>>, TouchUnread> {
-        let mut out = Vec::with_capacity(sectors.len());
-        for corner in sectors.chunk_by(|a, b| a.he == b.he) {
-            let ends_at = self.get(operand, vertex, corner[0].face).and_then(|p| {
-                let k = p.passes.iter().position(|pass| pass.he == corner[0].he)?;
-                let arc = p.arcs.iter().find(|arc| arc.out == k)?;
-                (arc.back != k).then(|| (p, p.passes[arc.back].ends[1].1))
-            });
-            let Some((pinched, back)) = ends_at else {
-                out.extend(corner.iter().cloned());
-                continue;
+        overlap_read(vertices, [a, b], [pa, pb], aligned, band).map_err(|_| {
+            let (operand, face, vertex, pinched) = match (pa, pb) {
+                (Some(p), _) => (Operand::A, a.face, vertices[0], p),
+                (None, Some(p)) => (Operand::B, b.face, vertices[1], p),
+                (None, None) => unreachable!("two faces that pass the point once are not read"),
             };
-            // The pieces run from the corner's last to its first,
-            // counterclockwise: those before the edge back, and the part of
-            // the one that it lies in.
-            let m = corner[0].tangent().vec();
-            let mut kept = Vec::new();
-            for s in corner.iter().rev() {
-                let piece = (dir((s.start, s.start_reach))?, dir((s.end, s.end_reach))?);
-                let p = pinched.passes[0].at;
-                if arc::ends_in(p, m, piece, dir(back)?, band)? {
-                    let mut last = s.clone();
-                    (last.end, last.end_reach) = back;
-                    kept.push(last);
-                    break;
-                }
-                kept.push(s.clone());
+            let ends = pinched
+                .at(vertex)
+                .map(|arc| pinched.vertices(arc))
+                .find(|[v, w]| v != w)
+                .unwrap_or([vertex; 2]);
+            ArcInBand {
+                operand,
+                face,
+                vertices: ends,
+                predicate: None,
             }
-            out.extend(kept.into_iter().rev());
-        }
-        Ok(out)
+        })
     }
 }
 

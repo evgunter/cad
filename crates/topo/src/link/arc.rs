@@ -449,6 +449,10 @@ pub(crate) struct Cell<T: Decide> {
     /// The face's outward normal at the point.
     pub normal: UnitVec3<T>,
     /// How far the face runs from the point: what its plane is read over.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the undivided corner takes it next")
+    )]
     pub reach: geom_brep::LeverBounds<T>,
     /// The arc: the rays of its leaving edge and of its edge back, and how it
     /// ends where they lie along each other ([`Arc::tie`]). `None` where the
@@ -457,6 +461,10 @@ pub(crate) struct Cell<T: Decide> {
 }
 
 /// How the arcs of two faces meet at a point, to first order.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the undivided corner takes it next")
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Meeting {
     /// The two tangent planes are one to the band. Where the faces meet, if
@@ -476,6 +484,10 @@ pub(crate) enum Meeting {
 /// The reading in band that the answer needs. An arc of half a turn whose
 /// two ends read on one side of the other's plane contradicts itself within
 /// the band, and is [`TouchUnread::InBand`].
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the undivided corner takes it next")
+)]
 pub(crate) fn meet<T: Decide>(
     p: Point3<T>,
     [a, b]: [&Cell<T>; 2],
@@ -584,27 +596,4 @@ pub(crate) fn starts_in<T: Decide>(
     turn_order(p, m, rd, (at, start), (end, back))
         .map(core::cmp::Ordering::is_lt)
         .map_err(|_| TouchUnread::PieceInBand)
-}
-
-/// **Whether the ray `end` lies past `out` and no farther than `back`**, on
-/// the arc between them about `m`: where a face that starts at `out` ends
-/// there.
-///
-/// # Errors
-///
-/// [`TouchUnread::PieceInBand`], where the order of the rays is in band.
-pub(crate) fn ends_in<T: Decide>(
-    p: Point3<T>,
-    m: Vec3<T>,
-    (out, back): (Dir<T>, Dir<T>),
-    end: Dir<T>,
-    band: Band,
-) -> Result<bool, TouchUnread> {
-    let rd = Reading::plain(band).into();
-    let at = turn_from(p, m, out, end, rd)?;
-    let last = turn_from(p, m, out, back, rd)?;
-    Ok(at != Turn::Ahead
-        && turn_order(p, m, rd, (at, end), (last, back))
-            .map_err(|_| TouchUnread::PieceInBand)?
-            .is_le())
 }

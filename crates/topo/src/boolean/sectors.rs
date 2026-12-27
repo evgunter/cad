@@ -4506,6 +4506,11 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
 /// A pair's codes read each bound across `touch(a face, b face)`, the
 /// glued tangency between them where there is one ([`side_read`]).
+///
+/// A face that passes the point at another vertex of its operand too holds
+/// less than its corner here spans. A pair's record is kept only where its
+/// ray or its overlap is on an arc of each such face that ends at the pair's
+/// vertex (`pinches`, [`super::pinch`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
@@ -4522,6 +4527,10 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
         sector,
     };
     let site = |k: usize| Some((bodies[k], vertices[k]));
+    let in_band = |why: super::pinch::ArcInBand, sa: &BoolSector<T>, sb: &BoolSector<T>| {
+        let k = why.operand.other().index();
+        why.refusal(vertices[k], [sa.he, sb.he][k])
+    };
     for (i, sa) in sectors[0].iter().enumerate() {
         for (j, sb) in sectors[1].iter().enumerate() {
             // Parallel normals at the shorter arm make the pair a
@@ -4558,9 +4567,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                                 verdict.on(sa.face, sb.face).aligned(),
                                 band,
                             )
-                            .map_err(|_| BooleanError::ClassificationInvariant {
-                                what: "PINCH overlap in band",
-                            })?,
+                            .map_err(|why| in_band(why, sa, sb))?,
                         _ => overlap,
                     };
                     if held {
@@ -4621,9 +4628,8 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     let n = other.tangent().vec();
                     match pinches
                         .crossing(site, s, n, falls(operand, along), band)
-                        .map_err(|_| BooleanError::ClassificationInvariant {
-                            what: "PINCH crossing in band",
-                        })? {
+                        .map_err(|why| in_band(why, sa, sb))?
+                    {
                         Holds::Here => {}
                         Holds::Elsewhere => elsewhere = true,
                         Holds::Between(vertices) => {

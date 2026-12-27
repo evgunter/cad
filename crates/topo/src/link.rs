@@ -1482,6 +1482,16 @@ pub(crate) enum Unsettled<T> {
 }
 
 impl<T> Unsettled<T> {
+    /// The K row of the gate that refused, where one did: in band, or a
+    /// decided zero.
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
+        match self {
+            Self::InBand(why) => Some(why.predicate),
+            Self::Zero(name, _) => Some(name.erased()),
+            Self::Slack | Self::Unplaced | Self::Contradicted => None,
+        }
+    }
+
     /// What this refusal is to a ladder over the cone's readings
     /// ([`Sector::place`]'s wedges, [`Cone::reads_given`]'s references),
     /// as each variant's docs state it. Every reading a band decided
@@ -1581,11 +1591,7 @@ impl<T: Decide> Unread<T> {
     /// The K row of the reading that refused, where it was one gate's:
     /// in band, or a decided zero.
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
-        match self.why()? {
-            Unsettled::InBand(why) => Some(why.predicate),
-            Unsettled::Zero(name, _) => Some(name.erased()),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
-        }
+        self.why()?.predicate()
     }
 
     /// Whether the refusal carries an escalation

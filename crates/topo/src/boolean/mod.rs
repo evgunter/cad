@@ -9436,12 +9436,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             let pair = vtxfac::Partner {
                 vertex: partner,
                 at,
-                sectors: pair_stars
-                    .1
-                    .held(operand.other(), partner, other, band)
-                    .map_err(|_| BooleanError::ClassificationInvariant {
-                        what: "PINCH held in band",
-                    })?,
+                sectors: other.clone(),
             };
             match touches.get_mut(&(operand, vertex)) {
                 Some(touch) => {
@@ -9530,6 +9525,10 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             &tips,
         )?;
         line_touches.extend(touched.into_iter().map(|he| (i, he)));
+        // A crossing that runs between two vertices of one operand, across a
+        // face that passes the point at both, is minted at neither: inside an
+        // arc from one to the other, or along an edge at each, which leaves
+        // each pair an odd count.
         let crossings = || records.iter().filter(|r| r.survives());
         let between = crossings().find_map(|r| r.between).or_else(|| {
             let odd = !crossings().count().is_multiple_of(2);

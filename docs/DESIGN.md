@@ -332,10 +332,11 @@ lead into its material, which lie in each of its faces, and which run
 along its edges. It is the same however many vertices stand at the point,
 and no direction that the kernel chose has a part in it. Today a face's
 part of a link is a set of arcs, each from one of the face's edges to the
-next. *Not yet in the operations*, which read a face by its corner at one
-vertex
-(`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
-and cut a corner of half a turn or more
+next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
+corners by a face's arcs, but classes an edge there by the face's corner at
+one vertex, and refuses a crossing that runs between two vertices
+(`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`).
+Both the Boolean and the split cut a corner of half a turn or more
 (`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 **A body is finished once.** A door takes finished bodies and returns
