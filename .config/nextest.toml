@@ -1854,6 +1854,21 @@ failure-output = "immediate-final"
 #    2.2 s  step-import::all a_bent_pipe_round_trips::a_bend_out_of_the_first_ones_plane_imports
 #    1.4 s  step-import::all a_bent_pipe_round_trips::a_taper_at_either_end_of_a_bend_imports_on_its_circles
 #    0.3 s  step-import::all a_bent_pipe_round_trips::a_ball_on_a_bends_end_comes_back_on_its_circle
+# An elliptic cylinder's wall: its touches with a plane and with other walls
+# all round at three scalars, a post under a leaned cap from round to far
+# from it, two posts on one wall, and oval bodies beside their round twins
+# (this box, dev, alone):
+#    9.1 s  geom-brep::all an_elliptic_cylinder_wall::a_walls_touch_is_a_ruling_all_round_at_every_scalar
+#    0.8 s  step-import::all an_elliptic_wall_is_read_where_a_round_one_is::a_post_imports_under_a_leaned_cap_from_round_to_far_from_it
+#    0.6 s  step-import::all an_elliptic_wall_is_read_where_a_round_one_is::a_plug_through_the_far_side_of_its_bore_is_an_overlap
+#    0.4 s  step-import::all an_elliptic_wall_is_read_where_a_round_one_is::a_bar_bent_to_an_s_of_oval_arcs_imports_and_round_trips
+#    0.4 s  step-import::all an_elliptic_wall_is_read_where_a_round_one_is::an_oval_of_four_arcs_imports_and_round_trips
+#    0.3 s  step-import::all an_elliptic_wall_is_read_where_a_round_one_is::a_void_a_hair_short_of_its_blocks_side_is_undecided
+#    0.4 s  step-import::all an_elliptic_wall_is_read_where_a_round_one_is::an_oval_post_stands_on_a_plate_as_a_round_one_does
+#    0.4 s  step-import::all an_elliptic_wall_is_read_where_a_round_one_is::an_oval_wall_in_two_bands_imports_and_round_trips
+#    0.5 s  step-import::all an_elliptic_cylinder_crosses_the_wire::two_posts_sharing_a_stretch_of_wall_are_refused
+#    1.1 s  step-import::all an_elliptic_wall_is_read_where_a_round_one_is::a_nearly_round_post_imports_under_a_leaned_cap
+#    0.7 s  step-import::all an_elliptic_cylinder_crosses_the_wire::an_extruded_ellipse_takes_its_form_by_the_kernels_reading
 # Every STEP file in the tree imported, each cell of each body judged
 # against the file (a local dev build, beside other builds):
 #  106 s    step-import::all every_cell_says_what_it_is_of_the_file::every_cell_of_every_file_is_answered
@@ -2458,6 +2473,14 @@ failure-output = "immediate-final"
 # (alone, interleaved: base 0.187, 0.182, 0.196 s; head 0.178, 0.187,
 # 0.178 s):
 #    0.27 s  mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
+# Five more at that bar, in files that the elliptic cylinder's diff edits
+# without slowing them (its jobs 160896718316, 160896718281 and 161002785324, scaled to the median
+# runner):
+#    0.45 s  mesh cert::tests::cert_cone_reads_the_axis_term_to_its_own_rounding
+#    0.34 s  mesh cert::tests::a_spheroids_distance_is_its_nearest_points
+#    0.34 s  mesh trimmed::tests::in_the_development_a_nodes_box_is_its_sector
+#    0.26 s  sweep::all a_mirrored_body_is_its_image::a_spiric_capped_torus_mirrors_to_its_image
+#    0.30 s  geom-brep curve_face::bracket_rows::a_crossing_on_the_arc_is_placed_over_an_enclosure
 # The near run's bodies and the asks' (`topo` `near_run_bodies`), each
 # alone, three passes, gate profile (libs and tests opt 1), ε 1e-9, on
 # embed/near-run merged with main 9dbc7bf46d; f64 / Interval, the
@@ -5794,6 +5817,9 @@ not (
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_region_ending_at_the_mirror_circle_refuses_nothing)) |
   (binary_id(geom-brep::all) & test(=cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops)) |
   (binary_id(mesh) & test(=cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it)) |
+  (binary_id(mesh) & (test(=cert::tests::cert_cone_reads_the_axis_term_to_its_own_rounding) | test(=cert::tests::a_spheroids_distance_is_its_nearest_points) | test(=trimmed::tests::in_the_development_a_nodes_box_is_its_sector))) |
+  (binary_id(sweep::all) & test(=a_mirrored_body_is_its_image::a_spiric_capped_torus_mirrors_to_its_image)) |
+  (binary_id(geom-brep) & test(=curve_face::bracket_rows::a_crossing_on_the_arc_is_placed_over_an_enclosure)) |
   (binary_id(sweep::all) & (test(=review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined) | test(=review_3701_probes::joined_bands_build_across_link_counts_and_by_corners) | test(=blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face) | test(=blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole) | test(=blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve) | test(=review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=blend_bore_two_rims::the_one_call_bore_is_the_sequential_composition_in_both_orders) | test(=blend2_r2_probes::r2_p4_four_rims_in_a_sharing_cycle_compose_in_one_call) | test(=blend2_r2_probes::r2_p1_zone_pair_equality_off_the_fixture_radius) | test(=band_concave_bar::a_tilted_bar_inside_the_chamfers_fill_is_absorbed) | test(=blend_bore_two_rims::both_rims_of_a_bore_fillet_in_one_call_and_remove_two_corner_tori) | test(=band_one_cycle_members::a_leaning_blind_bore_goes_where_its_lean_is_paid) | test(=band_ruled_cap_ring::a_hole_whose_edge_leaves_the_slivers_enclosure_by_two_faces_carves_at_interval) | test(=band_concave_bar::a_bump_on_a_bar_inside_the_fill_is_absorbed_with_it) | test(=band_concave_bar::two_bars_inside_a_concave_bands_fill_are_both_absorbed) | test(=band_planar_consume::a_bore_a_hair_across_the_chord_at_an_oblique_cap_crosses_and_one_inside_goes))) |
   (binary_id(sweep) & test(=blend::reach::tests::the_sections_are_the_junctions_on_two_support_pairs)) |
   (binary_id(sweep) & test(=swept::tests::the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign)) |
@@ -6636,6 +6662,8 @@ not (
   (binary_id(step-import::all) & (test(=a_drilled_rod_read_back_shells::a_tip_that_outruns_its_edges_middle) | test(=a_drilled_rod_read_back_shells::a_corner_nearer_the_far_side) | test(=a_drilled_rod_read_back_shells::an_end_between_the_loops_two_sides))) |
   (binary_id(step-import::all) & (test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::the_klein_bottles_bulb_imports_as_built) | test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::two_nested_arcs_miss_by_no_more_than_the_file_is_out) | test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::a_wedge_ring_both_nappes_touch_imports_as_built) | test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::two_arcs_that_turn_one_way_import_as_built) | test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::a_taper_filleted_into_a_neck_imports_as_built) | test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::two_arcs_that_turn_against_each_other_import_as_built) | test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::a_dish_whose_other_nappe_crosses_its_rim_imports_as_built) | test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::a_taper_with_a_ball_nose_imports_as_built) | test(=a_turned_blend_beside_a_cone_or_another_blend_imports_as_built::a_fillet_that_misses_its_taper_by_a_hair_refuses_typed))) |
   (binary_id(step-import::all) & (test(=a_bent_pipe_round_trips::a_bent_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_hollow_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_rounded_hose_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_bend_out_of_the_first_ones_plane_imports) | test(=a_bent_pipe_round_trips::a_taper_at_either_end_of_a_bend_imports_on_its_circles) | test(=a_bent_pipe_round_trips::a_ball_on_a_bends_end_comes_back_on_its_circle) | test(=a_bent_pipe_round_trips::a_bend_that_opens_on_a_flare_comes_back_on_its_circle) | test(=a_bent_pipe_round_trips::a_flare_at_either_end_of_a_bend_imports_on_its_circles) | test(=a_bent_pipe_round_trips::a_pipe_of_two_nearly_equal_bends_comes_back) | test(=a_bent_pipe_round_trips::a_bend_tipped_within_eps_joins_a_much_larger_ring))) |
+  (binary_id(geom-brep::all) & test(=an_elliptic_cylinder_wall::a_walls_touch_is_a_ruling_all_round_at_every_scalar)) |
+  (binary_id(step-import::all) & (test(=an_elliptic_wall_is_read_where_a_round_one_is::a_post_imports_under_a_leaned_cap_from_round_to_far_from_it) | test(=an_elliptic_wall_is_read_where_a_round_one_is::a_plug_through_the_far_side_of_its_bore_is_an_overlap) | test(=an_elliptic_wall_is_read_where_a_round_one_is::a_bar_bent_to_an_s_of_oval_arcs_imports_and_round_trips) | test(=an_elliptic_wall_is_read_where_a_round_one_is::an_oval_of_four_arcs_imports_and_round_trips) | test(=an_elliptic_wall_is_read_where_a_round_one_is::a_void_a_hair_short_of_its_blocks_side_is_undecided) | test(=an_elliptic_wall_is_read_where_a_round_one_is::an_oval_post_stands_on_a_plate_as_a_round_one_does) | test(=an_elliptic_wall_is_read_where_a_round_one_is::an_oval_wall_in_two_bands_imports_and_round_trips) | test(=an_elliptic_cylinder_crosses_the_wire::two_posts_sharing_a_stretch_of_wall_are_refused) | test(=an_elliptic_wall_is_read_where_a_round_one_is::a_nearly_round_post_imports_under_a_leaned_cap) | test(=an_elliptic_cylinder_crosses_the_wire::an_extruded_ellipse_takes_its_form_by_the_kernels_reading))) |
   (binary_id(step-import::all) & (test(=bands_of_one_round_wall_come_back::a_wall_of_ours_in_two_bands_round_trips) | test(=a_lofts_cap_rim_is_its_walls_row::a_loft_whose_walls_overshoot_their_sections_round_trips) | test(=a_lofts_cap_rim_is_its_walls_row::a_wall_that_runs_past_its_cap_within_the_files_band_is_cut_at_the_cap) | test(=bands_of_one_round_wall_come_back::a_wall_in_two_bands_comes_in_however_it_is_stated))) |
   (binary_id(step-import::all) & (test(=a_swept_bar_round_trips::a_hexagonal_bar_comes_back_as_it_was_swept) | test(=a_swept_bar_round_trips::a_polygonal_bar_comes_back_as_it_was_swept) | test(=a_swept_bar_round_trips::a_bar_of_lines_and_arcs_comes_back_as_it_was_swept) | test(=a_swept_bar_round_trips::a_revolved_ring_of_hexagonal_section_comes_back) | test(=a_swept_bar_round_trips::a_bend_out_of_the_first_ones_plane_imports) | test(=a_swept_bar_round_trips::walls_whose_rulings_agree_within_eps_are_joined) | test(=a_swept_bar_round_trips::a_wall_off_its_neighbours_ruling_refuses) | test(=a_swept_bar_round_trips::a_flat_wall_of_a_chart_askew_to_its_ruling_imports) | test(=a_swept_bar_round_trips::a_plane_and_a_cone_that_cross_in_two_close_rulings_import))) |
   (binary_id(topo) & (test(=boolean::edge_join::spline_face::a_vertex_where_the_wall_turns_tangent_is_joined_only_past_the_band) | test(=boolean::edge_join::spline_face::a_vertex_on_a_smooth_seam_of_the_wall_joins))) |

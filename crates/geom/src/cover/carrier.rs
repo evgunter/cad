@@ -110,7 +110,7 @@ impl<T: Real> Meridian<T> {
     /// distance from its centre and is read there, about no axis
     /// ([`Surface::level_over`]). `None` for a spheroid: a point's distance
     /// to an ellipse is a quartic's root, and it is read from below alone
-    /// ([`off_meridian`]).
+    /// ([`off_meridian`]). An elliptic cylinder is no surface of revolution.
     #[must_use]
     pub fn of(surface: &Surface<T>) -> Option<Self> {
         match surface {
@@ -130,6 +130,7 @@ impl<T: Real> Meridian<T> {
                 Some(Self::Lines { sin, cos })
             }
             Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Plane { .. }
             | Surface::Nurbs(_)
@@ -179,7 +180,7 @@ pub fn off_meridian(surface: &Surface<Interval>, rho: Interval, h: Interval) -> 
 
 /// **The length a point of the surface is rounded at beside its place from
 /// the frame's origin**: a sphere's and a cylinder's radius, a torus's outer
-/// radius, a spheroid's greatest. Zero for a plane and a cone, `None` for a
+/// radius, an elliptic cylinder's and a spheroid's greatest. Zero for a plane and a cone, `None` for a
 /// spline, which has no such origin.
 pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
     match surface {
@@ -189,6 +190,7 @@ pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
             let (major, minor) = surface.revolved_radii();
             Some(major.abs() + minor)
         }
+        Surface::EllipticCylinder { section, .. } => Some(section.greatest()),
         Surface::Spheroid { radii, .. } => Some(radii.greatest()),
         Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
