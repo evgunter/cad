@@ -737,7 +737,7 @@ pub(super) fn boolean_arm_exists<T: Decide>(surface: &geom::Surface<T>) -> bool 
             | geom::Surface::Cylinder { .. }
             | geom::Surface::Sphere { .. }
             | geom::Surface::Torus { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Nurbs(_)
     )
 }
@@ -4724,7 +4724,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             geom::Surface::Torus { .. }
                                 | geom::Surface::Sphere { .. }
                                 | geom::Surface::Cylinder { .. }
-                                | geom::Surface::Cone { .. }
+                                | geom::Surface::Cone(_)
                         ) => {}
                 // Uncovered, an arc reaching here is against a kind with
                 // no root lane (a plane face never reaches this arm:
@@ -5219,7 +5219,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if !on_line
                 || matches!(
                     surface,
-                    geom::Surface::Torus { .. } | geom::Surface::Cone { .. }
+                    geom::Surface::Torus { .. } | geom::Surface::Cone(_)
                 ) =>
         {
             let (t0, t1) = curve.params();
@@ -6827,10 +6827,10 @@ mod spline_off_carrier_review_rows {
     /// it: both lie on the double cone, so both stay unread.
     #[test]
     fn a_sheet_on_the_cones_mirror_nappe_stays_unread() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let mirror = revolved(&[(1.0, -1.0, 1.0), (2.0, -2.0, 1.0)]);
         assert!(!spline_off_carrier(&mirror, &cone, band()));
         let through = revolved(&[(1.0, 1.0, 1.0), (-1.0, -1.0, 1.0)]);
@@ -7378,8 +7378,8 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
     nappe: Option<ConeNappe<T>>,
     band: Band,
 ) -> Result<Placed, BooleanError> {
-    if let Some((axis, slope, nappe)) = nappe {
-        let off = geom_brep::cone_elevation(axis, slope, Some(nappe), p);
+    if let Some((cone, nappe)) = nappe {
+        let off = geom_brep::cone_elevation(&cone, Some(nappe), p);
         match decide(ConeNappeRead::Own, Margin::of(off), band) {
             Ok(Sign::Positive) => return Ok(Placed::OffNappe),
             Ok(Sign::Zero) => {}
@@ -8072,7 +8072,7 @@ pub(super) fn crossing_mapped<T: geom_brep::ScalarLanes>(
 
 /// A cone's axis line from its apex, its slope, and the nappe a face
 /// of it lies on.
-pub(super) type ConeNappe<T> = (geom::Line<T>, geom::ConeSlope<T>, geom_brep::Nappe);
+pub(super) type ConeNappe<T> = (geom::Cone<T>, geom_brep::Nappe);
 
 /// **The nappe a cone face lies on**, with the cone's apex, axis and
 /// slope, for telling a root of the double cone off it
@@ -8087,11 +8087,11 @@ pub(super) fn cone_nappe<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Option<ConeNappe<T>>, BooleanError> {
-    let (&geom::Surface::Cone { slope, .. }, Some(axis)) = (surface, surface.axis_line()) else {
+    let &geom::Surface::Cone(cone) = surface else {
         return Ok(None);
     };
     match crate::offset_nappe::face_nappe_reading(y, face, band) {
-        Ok(nappe) => Ok(Some((axis, slope, nappe))),
+        Ok(nappe) => Ok(Some((cone, nappe))),
         Err(NappeRefusal::Straddles { .. }) => Ok(None),
         Err(why @ NappeRefusal::Escalated(_)) => {
             Err(AskedReading::held(AskedReading::of_face_nappe(&why)))
@@ -8613,6 +8613,14 @@ impl Operand {
         match self {
             Self::A => 0,
             Self::B => 1,
+        }
+    }
+
+    /// This operand's side of a pair given A then B ([`Self::BOTH`]).
+    pub(super) const fn of_pair(self) -> geom_brep::PairSide {
+        match self {
+            Self::A => geom_brep::PairSide::First,
+            Self::B => geom_brep::PairSide::Second,
         }
     }
 
@@ -11309,10 +11317,10 @@ mod settle_in_face_rows {
     #[test]
     fn a_piece_no_reading_places_is_unread() {
         let half = core::f64::consts::FRAC_PI_4;
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
         let (y, face) = super::spline_face_rows::sheet_on(cone, (0.2, 1.4));
         let beside = 0.9 * Band::linear(Tol::witness()).unwrap().zero();
         let at = |turn: f64, off: f64, s: f64| {
@@ -12806,14 +12814,14 @@ mod line_root_lane_tests {
     #[test]
     fn the_cone_root_lane_escalates_as_its_own_decision() {
         let band = Band::linear(Tol::witness()).expect("the witness band");
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let line = geom::Line {
             origin: Point3::new(in_the_gap(band), -1.0, 0.0),
             dir: geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
@@ -12912,14 +12920,14 @@ mod conic_root_lane_tests {
     /// `F = (ρ² − 1)/2R` (`R = √(ρ² + 1)`) in the gap.
     #[test]
     fn the_cone_arc_lane_escalates_as_its_own_decision() {
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, -1.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let rho = 1.0 + core::f64::consts::SQRT_2 * in_the_gap();
         assert_eq!(
             escalated_as(rho, 0.0, &cone),
@@ -13107,14 +13115,14 @@ mod junction_end_rows {
         let normal = if m.cross(u).dot(d) > 0.0 { m } else { -m };
         let circle = geom::Curve3::circle(center, normal, geom_core::Size::fixture(radius), u);
         let apex = 1.0 / h;
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, apex),
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture(rho / (apex - h)),
-        };
+            geom::ConeSlope::fixture(rho / (apex - h)),
+        ));
         let window = geom_brep::curve_face::end_root::end_window(&circle, span, end, &cone, b);
         let read = junction_end_window(
             &JunctionEnd {
@@ -13923,14 +13931,14 @@ mod junction_end_rows {
     /// from its apex, far inside its parallel's radius there.
     #[test]
     fn a_wide_cones_reach_stops_short_of_its_other_nappe() {
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(89.0_f64.to_radians()),
-        };
+            geom::ConeSlope::fixture_half_angle(89.0_f64.to_radians()),
+        ));
         let a = 89.0_f64.to_radians();
         let p = Point3::new(a.sin(), 0.0, a.cos());
         let reach = geom_brep::one_sheet_radius(&cone, p, 0.0);

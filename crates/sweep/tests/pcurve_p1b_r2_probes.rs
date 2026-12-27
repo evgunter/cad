@@ -412,7 +412,7 @@ fn r2_an_undeclared_edge_still_crosses_a_non_translating_offset() {
     );
     let cone = base
         .faces()
-        .find(|(fk, _)| matches!(base.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .find(|(fk, _)| matches!(base.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k);
     let Some(cone) = cone else {
         println!("[R2-S4] the fixture has no cone face; nothing to measure");
