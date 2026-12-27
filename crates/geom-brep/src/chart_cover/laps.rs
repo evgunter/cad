@@ -19,9 +19,10 @@
 
 use geom::{NurbsCurve2, NurbsSurface};
 use geom_core::interval::{certified_hi, max_bound, middle_of as mid};
-use geom_core::{Band, Bounds, CertifiedBounds, Decide, Point2};
+use geom_core::{Band, Bounds, CertifiedBounds, Decide, Point2, Sign};
 
 use crate::carrier_image::IMAGE_MISS;
+use crate::pcurve_cache::PlacementRead;
 use crate::ssi::{ChartAxis, SsiError};
 
 /// The laps of one closed channel of a chart (module docs).
@@ -107,6 +108,13 @@ pub(super) fn lap((lo, hi): (f64, f64), x: f64) -> i32 {
     }
 }
 
+/// How near an end of a closed channel's domain, as a share of it, an image
+/// is said to stand at it ([`NetClosure::stand`], D9). The two copies of one
+/// image are each at an end to a rounding, so any share under a half tells
+/// them apart. An image whose middle is at the share itself may be said
+/// apart over a box and at its member, which refuses and certifies nothing.
+const AT_AN_END: f64 = 1.0 / 64.0;
+
 /// **Which channels of a chart its net closes in**, `[u, v]`
 /// ([`crate::spline_net_closes`]): asked of both, whatever an image does in
 /// them. Whether an image leaves the knot rectangle can turn on a rounding,
@@ -131,6 +139,51 @@ impl NetClosure {
         match axis {
             ChartAxis::U => self.0[0],
             ChartAxis::V => self.0[1],
+        }
+    }
+
+    /// **Records which end of each closed channel's domain `image` stands
+    /// at**, over `span`: the first, the last, or neither
+    /// ([`PlacementRead::ImageAtU`], [`PlacementRead::ImageAtV`]).
+    ///
+    /// Along a seam the wall has two images of one curve, a lap apart, and
+    /// both certify. Which is built is the search's, and can turn on a
+    /// rounding, so it is an answer of its own: a box whose image is on one
+    /// line and a member whose image is on the other do not record alike.
+    ///
+    /// The image is read at its middle, which its placed copy has in the
+    /// domain. Two copies there a whole lap apart are at its two ends, so
+    /// near an end is near enough ([`AT_AN_END`]). Every image on a closed
+    /// channel has the one verdict, whichever it is.
+    // bounds: edge-lane — an image's chart point named by the seam line it is at, read at its middle,
+    // as structure; the closure is the one rule's
+    pub(crate) fn stand<T>(
+        self,
+        chart: &NurbsSurface<T>,
+        image: &NurbsCurve2<T>,
+        (t0, t1): (f64, f64),
+    ) where
+        T: Decide + Bounds + geom_core::CertifiedEnclosure,
+    {
+        let at = image.eval_at(geom::mid_param(t0, t1));
+        let at = at.map(|x| x.middle().unwrap_or(f64::NAN));
+        for (axis, name) in [
+            (ChartAxis::U, PlacementRead::ImageAtU),
+            (ChartAxis::V, PlacementRead::ImageAtV),
+        ] {
+            if !self.along(axis) {
+                continue;
+            }
+            let (lo, hi) = rectangle(chart, axis);
+            let (x, near) = (along(at, axis), AT_AN_END * (hi - lo));
+            let end = if x <= lo + near {
+                Sign::Negative
+            } else if x >= hi - near {
+                Sign::Positive
+            } else {
+                Sign::Zero
+            };
+            geom_core::k_stats::answered(name, end);
         }
     }
 

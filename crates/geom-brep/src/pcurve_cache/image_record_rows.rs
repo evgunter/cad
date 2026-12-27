@@ -14,11 +14,11 @@ use geom_core::k_stats::{Bracket, Mark, Verdict};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::with_session_rules;
 use geom_core::{
-    Band, Certifies, Decide, Interval, ParamSymbol, Point3, Predicate, Real, Sym, SymBudget,
+    Band, Certifies, Decide, Interval, ParamSymbol, Point3, Predicate, Real, Sign, Sym, SymBudget,
     SymRules, Vec3,
 };
 
-use super::{ChartClosure, PcurveCertifyError};
+use super::{ChartClosure, PcurveCertifyError, PlacementRead};
 use crate::FittedLane;
 use crate::carrier_image::{WallFoot, WallImageStop, carrier_image};
 
@@ -157,7 +157,7 @@ fn a_certified_image_records_alike_over_a_box_and_at_one_wall() {
 /// symbolic scalar.
 #[test]
 fn a_certified_image_records_alike_at_the_symbolic_scalar() {
-    for (v, w) in [CERTIFIED[0], CERTIFIED[1]] {
+    for (v, w) in CERTIFIED {
         assert_alike(v, imaged_over_a_box(w, v, 0.0));
     }
 }
@@ -227,16 +227,26 @@ fn spline<T: Decide<Value = T>>(knots: &[f64], degree: usize) -> Knots<T> {
 /// The ends of a tube's rulings at its control points, foot first.
 type Rulings<T> = Vec<(Point3<T>, Point3<T>)>;
 
-/// A tube from [`RING`] at height 0 to 0.6 of it, turned by 0.3, at height 1.
-/// Its top is moved by `by` but at the seam, and its sides are apart by `gap`
-/// there: the wall, and its rulings.
+/// The knots around [`RING`].
+const AROUND: [f64; 12] = [
+    0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+];
+
+/// [`tube_to`] a top of 0.6.
 fn tube<T: Decide<Value = T>>(by: T, gap: T) -> (NurbsSurface<T>, Rulings<T>) {
+    tube_to(T::from_f64(0.6), by, gap)
+}
+
+/// A tube from [`RING`] at height 0 to `width` of it, turned by 0.3, at height
+/// 1. Its top is moved by `by` but at the seam, and its sides are apart by
+/// `gap` there: the wall, and its rulings.
+fn tube_to<T: Decide<Value = T>>(width: T, by: T, gap: T) -> (NurbsSurface<T>, Rulings<T>) {
     let (zero, one, at) = (T::zero(), T::one(), T::from_f64);
     let (sin, cos) = at(0.3).sin_cos();
     let row = |&(x, y): &(f64, f64)| {
         let (x, y) = (at(x), at(y));
         let top = Point3::new(x * cos - y * sin, x * sin + y * cos, one);
-        let top = Point3::new(at(0.6) * top.x, at(0.6) * top.y, one);
+        let top = Point3::new(width * top.x, width * top.y, one);
         (Point3::new(x, y, zero), top)
     };
     let mut rows: Vec<_> = RING.iter().map(row).collect();
@@ -245,11 +255,8 @@ fn tube<T: Decide<Value = T>>(by: T, gap: T) -> (NurbsSurface<T>, Rulings<T>) {
     }
     rows[8].1 = rows[8].1 + Vec3::new(gap, zero, zero);
     let net = rows.iter().flat_map(|&(foot, top)| [foot, top]).collect();
-    let around = [
-        0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
-    ];
     let up = [0.0, 0.0, 1.0, 1.0];
-    let wall = NurbsSurface::new(spline(&around, 2), spline(&up, 1), net, vec![one; 18]).unwrap();
+    let wall = NurbsSurface::new(spline(&AROUND, 2), spline(&up, 1), net, vec![one; 18]).unwrap();
     (wall, rows)
 }
 
@@ -376,4 +383,130 @@ fn an_edge_at_rest_records_alike_over_a_box_and_at_its_members() {
     for h in [0.6 - w, 0.6, 0.6 + w] {
         assert_eq!(at_rest(h), boxed, "{h}");
     }
+}
+
+/// A tube closed both ways, 0.6 and `width` wide at its two waists, and the
+/// rows of its net.
+fn torus<T: Decide<Value = T>>(width: T) -> (NurbsSurface<T>, Vec<[Point3<T>; 4]>) {
+    let (zero, one, at) = (T::zero(), T::one(), T::from_f64);
+    let row = |&(x, y): &(f64, f64)| {
+        let ring = |scale: T, z: T| Point3::new(at(x) * scale, at(y) * scale, z);
+        let foot = ring(one, zero);
+        [foot, ring(width, one), ring(at(1.7), at(0.5)), foot]
+    };
+    let rows: Vec<_> = RING.iter().map(row).collect();
+    let up = [0.0, 0.0, 0.3, 0.6, 1.0, 1.0];
+    let net = rows.iter().flatten().copied().collect();
+    let wall = NurbsSurface::new(spline(&AROUND, 2), spline(&up, 1), net, vec![one; 36]).unwrap();
+    (wall, rows)
+}
+
+/// An edge along a seam line of a wall whose top is `width` wide.
+#[derive(Clone, Copy, Debug)]
+enum OnASeam {
+    /// The ruling along a tube's seam, moved around it by this length.
+    Ruling(f64),
+    /// The first ruling of [`torus`], on a line of `u`.
+    TorusU,
+    /// Two arcs of the foot of [`torus`], on a line of `v`.
+    TorusV,
+}
+
+/// The mint of the edge's image, the image's middle, and the record.
+fn on_a_seam<T>(lane: FittedLane<T>, edge: OnASeam, width: T) -> ([f64; 2], Record)
+where
+    T: Decide<Value = T> + Certifies,
+{
+    let line = |ends| NurbsCurve3::new(spline(&[0.0, 0.0, 1.0, 1.0], 1), ends, vec![T::one(); 2]);
+    let (wall, edge) = match edge {
+        OnASeam::Ruling(by) => {
+            let (wall, rows) = tube_to(width, T::zero(), T::zero());
+            let by = Vec3::new(T::zero(), T::from_f64(by), T::zero());
+            (wall, line(vec![rows[0].0 + by, rows[0].1 + by]))
+        }
+        OnASeam::TorusU => {
+            let (wall, rows) = torus(width);
+            (wall, line(vec![rows[0][0], rows[0][1]]))
+        }
+        OnASeam::TorusV => {
+            let (wall, rows) = torus(width);
+            let points = rows[2..7].iter().map(|row| row[0]).collect();
+            let knots = spline(&[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2);
+            (wall, NurbsCurve3::new(knots, points, vec![T::one(); 5]))
+        }
+    };
+    let (wall, edge) = (
+        Surface::Nurbs(Arc::new(wall)),
+        Curve3::Nurbs(Arc::new(edge.unwrap())),
+    );
+    let (minted, record) =
+        Record::of(|| lane.general_image(&edge, (T::zero(), T::one()), &wall, band()));
+    let middle = minted.unwrap().pcurve().eval(T::from_f64(0.5));
+    let at = [middle.x, middle.y].map(|x| x.middle().unwrap());
+    (at, record)
+}
+
+/// **A box and a member whose images are a lap apart do not record alike**,
+/// though each certifies and neither leaves a reading open: a wall holds two
+/// images of an edge along its seam, and a rounding picks one. Which end of a
+/// closed channel an image stands at is on the record, in each channel. Red
+/// where it is not said (`NetClosure::stand`), in either channel.
+#[test]
+fn images_a_lap_apart_do_not_record_alike() {
+    let mut apart = 0;
+    for edge in [
+        OnASeam::Ruling(0.0),
+        OnASeam::Ruling(5e-10),
+        OnASeam::Ruling(-5e-10),
+        OnASeam::TorusU,
+        OnASeam::TorusV,
+    ] {
+        for w in [1e-14, 1e-11] {
+            let over = Interval::from_bounds(0.6 - w, 0.6 + w);
+            let (image, boxed) = on_a_seam(FittedLane::certified(), edge, over);
+            assert!(boxed.open.is_empty(), "{edge:?} ±{w:e}");
+            for width in [0.6 - w, 0.6, 0.6 + w] {
+                let (one, member) = on_a_seam(FittedLane::certified(), edge, width);
+                let lap = (0..2).any(|k| (image[k] - one[k]).abs() > 0.5);
+                println!(
+                    "Z    {one:?} {} open {}",
+                    member == boxed,
+                    member.open.len()
+                );
+                assert!(!(lap && member == boxed), "{edge:?} ±{w:e}, {width}");
+                // Off the line no turn of a coordinate is read either.
+                if matches!(edge, OnASeam::Ruling(by) if by != 0.0) {
+                    assert!(lap || member == boxed, "{edge:?} ±{w:e}, {width}");
+                }
+                apart += usize::from(lap);
+            }
+        }
+    }
+    assert!(apart > 0, "no pose has its images a lap apart");
+}
+
+/// **Both channels of a wall are asked, each with where the image stands**:
+/// a wall closed both ways records two closings and two ends, and a wall
+/// closed in `u` alone that its `v` is open.
+#[test]
+fn both_channels_stand_beside_an_image() {
+    let read = |record: &Record, name: Predicate| {
+        let of = |v: &&Verdict| v.predicate == name;
+        let signs: Vec<_> = record.verdicts.iter().filter(of).map(|v| v.sign).collect();
+        signs
+    };
+    let (_, both) = on_a_seam(FittedLane::certified(), OnASeam::TorusV, 0.6);
+    for closed in [ChartClosure::UClosed, ChartClosure::VClosed] {
+        let signs = read(&both, closed.erased());
+        assert!(!signs.is_empty() && signs.iter().all(|&s| s == Sign::Zero));
+    }
+    assert_eq!(read(&both, PlacementRead::ImageAtU.erased()), [Sign::Zero]);
+    assert_eq!(read(&both, PlacementRead::ImageAtV.erased()).len(), 1);
+    let (_, tube) = on_a_seam(FittedLane::certified(), OnASeam::Ruling(0.0), 0.6);
+    assert_eq!(
+        read(&tube, ChartClosure::VClosed.erased()),
+        [Sign::Positive]
+    );
+    assert_eq!(read(&tube, PlacementRead::ImageAtU.erased()).len(), 1);
+    assert_eq!(read(&tube, PlacementRead::ImageAtV.erased()), []);
 }

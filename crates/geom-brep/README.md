@@ -207,11 +207,15 @@ its caller, and no stored hint.
   (`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
 - The feet that place it are a search, and leave the record where its
   certificate holds (`docs/predicate-dimension-audit.md`, F100).
-- Whether the wall closes decides on which lap the image lies. A certificate
-  that reads an image on a spline wall asks it first, of both channels, at
-  every member of a box, wherever the image lies
-  (`chart_cover::laps::NetClosure`). *Not yet*: a reader of one point of the
-  wall asks it only where the point leaves the knot rectangle
+- **What chose the image's lap is on the record.** A certificate that reads an
+  image on a spline wall first asks whether the wall closes, of both channels,
+  at every member of a box and wherever the image lies. For each closed
+  channel it says which end of it the image stands at, since an edge along a
+  seam has two images, a lap apart (`chart_cover::laps::NetClosure`). A spline
+  pair reads each wall once for incidence and once for its tube. *Not yet*:
+  which of the two images is built turns on a rounding, and a reader of one
+  point of the wall asks whether it closes only where the point leaves the
+  knot rectangle
   (`work/boxfinish/an-edge-on-a-spline-walls-side-is-named-in-the-domain-only-where-an-enclosure-leaves-it.md`).
 - A curve that crosses a closed wall's seam is followed in the chart's
   cover, where one lap further is another point. The image breaks at the

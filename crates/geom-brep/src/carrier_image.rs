@@ -739,10 +739,11 @@ fn mid<T: Decide>(x: T) -> f64 {
 /// and differs between a box and a member, so by ERROR-DESIGN E6 ("a reader
 /// that tries several sufficient readings owns its attempts") they leave
 /// nothing where the image's certificate holds (ledger row F100 has the
-/// argument). That the wall closes decides on which lap the image lies, and
-/// the certificate asks it of both channels at every member
-/// (`chart_cover::laps::NetClosure`), so it stands on the record whatever the
-/// search asked. Where the certificate refuses, all of it stands. A search that
+/// argument). Two things that the search chose by are the certificate's to
+/// say, at every member (`chart_cover::laps::NetClosure`): whether the wall
+/// closes, in each channel, and in a closed one which end of it the image
+/// stands at, since along a seam there are two images a lap apart. Where the
+/// certificate refuses, all that the search read stands. A search that
 /// proposes no image has left it already ([`Self::of`]), being all that its
 /// refusal rests on.
 ///
