@@ -209,7 +209,8 @@ use geom_core::{
 
 use crate::body::Body;
 use crate::cover::{
-    boundary_cover, boundary_nearest_by, edge_cover, face_cover, placement_in_face, torus_face_span,
+    boundary_cover, boundary_nearest_by, edge_cover, edge_end_point, face_cover, placement_in_face,
+    torus_face_span,
 };
 use crate::entity::{EdgeKey, FaceKey};
 use crate::geometry::SurfaceKey;
@@ -854,6 +855,8 @@ struct Bound<T: Real> {
     aside: Option<Vec3<T>>,
     /// The pieces of an edge on a circle, with where each is.
     arcs: Vec<(Arc<T>, Cover<T>)>,
+    /// Its two ends, where it is the straight line between them.
+    straight: Option<[Point3<T>; 2]>,
 }
 
 /// A face's edges, for where its shadow's edges are.
@@ -1054,11 +1057,17 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     .zip(edge_cover(at.body, edge).ok())
                     .map(|(mut bounds, cover)| {
                         let boxed = padded_box(cover.box_in(&self.axes), self.band.escalate());
+                        let record = at.body.proven_edge(edge).record();
+                        let halves = [(record.he_plus, "he_plus"), (record.he_minus, "he_minus")];
+                        let straight = matches!(carrier, Curve3::Line(_)).then(|| {
+                            halves.map(|(he, name)| edge_end_point(at.body, edge, he, name))
+                        });
                         bounds.push(Bound {
                             cover,
                             boxed,
                             aside,
                             arcs,
+                            straight,
                         });
                         bounds
                     });
@@ -1284,7 +1293,9 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// wedge of the arc's ways out it is greatest at an end of them, since
     /// `(y − c)·n` turns with `n` as a cosine that has its greatest outside
     /// the wedge; and one that is `s` into the wedge is no more than `s` from
-    /// one off to its side.
+    /// one off to its side. A straight side of the hull is read in two: what
+    /// of it is in the wedge by how far that is from `c`, which is greatest
+    /// at an end of it ([`in_wedge`]), and the rest as off to a side.
     fn arcs_depth(&self, arcs: &[(Arc<T>, Cover<T>)], j: usize, enough: T) -> Option<T> {
         let hull = self.cover(j)?;
         let edges = match &self.faces[j].shape {
@@ -1292,14 +1303,14 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             _ => None,
         };
         // A plane's shadow is in the hull of its edges' shadows.
-        let spans: Vec<&Cover<T>> = edges.map_or_else(
-            || vec![hull],
+        let spans: Vec<_> = edges.map_or_else(
+            || vec![(hull, None)],
             |edges| {
                 let pieces = edges.iter().flat_map(|edge| {
-                    let whole = edge.arcs.is_empty().then_some(&edge.cover);
+                    let whole = edge.arcs.is_empty().then_some((&edge.cover, edge.straight));
                     whole
                         .into_iter()
-                        .chain(edge.arcs.iter().map(|(_, cover)| cover))
+                        .chain(edge.arcs.iter().map(|(_, cover)| (cover, None)))
                 });
                 pieces.collect()
             },
@@ -1321,11 +1332,18 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                 origin: arc.centre,
                 dir: self.pull,
             });
-            for y in &spans {
+            for &(y, straight) in &spans {
                 let mut over = y.farthest_from(&line) - arc.least;
                 if !(enough - over).structure_positive() {
+                    let beside = ended(y);
                     let inside = past_it(y, into[0]).min(past_it(y, into[1]));
-                    over = over.min(ended(y) + inside.max(T::zero()));
+                    over = over.min(beside + inside.max(T::zero()));
+                    if let Some(ends) = straight {
+                        let far = |x| off_axis(self.pull.get(), x - arc.centre).norm() - arc.least;
+                        let held = in_wedge(ends, arc.centre, into);
+                        let reads = held.into_iter().flatten().map(far);
+                        over = over.min(reads.fold(beside, T::max));
+                    }
                 }
                 if !within(over, self.band) {
                     return None;
@@ -1394,6 +1412,35 @@ fn column(boxed: &Aabb) -> Aabb {
         max_x: f64::INFINITY,
         ..*boxed
     }
+}
+
+/// **The ends of what of the straight line from `a` to `b` is in a wedge**:
+/// where it is on the side of `apex` that each of `into` goes to. `None`
+/// where nothing of it is.
+///
+/// How far it is into the wedge past either side of it changes evenly along
+/// the line, so what is in runs from where the last one that rises passes
+/// zero to where the first one that falls does. One that does neither, or
+/// may not, takes nothing off unless all of the line is out by it.
+fn in_wedge<T: geom_brep::ScalarLanes>(
+    [a, b]: [Point3<T>; 2],
+    apex: Point3<T>,
+    into: [Vec3<T>; 2],
+) -> Option<[Point3<T>; 2]> {
+    let (mut from, mut to) = (T::zero(), T::one());
+    for way in into {
+        let [first, last] = [a, b].map(|x| (x - apex).dot(way));
+        if (-first.max(last)).structure_positive() {
+            return None;
+        }
+        if let Some(at) = quotient(-first, last - first) {
+            from = from.max(at);
+        } else if let Some(at) = quotient(first, first - last) {
+            to = to.min(at);
+        }
+    }
+    let ends = [from, to].map(|t| a + (b - a) * t.max(T::zero()).min(T::one()));
+    (!(from - to).structure_positive()).then_some(ends)
 }
 
 /// How far two ranges overlap: no more than either is wide.
@@ -2017,7 +2064,7 @@ mod tests {
             .collect();
         bowed.extend([(1.0, 1.0), (-1.0, 1.0)]);
         let square = slab(&[(-1.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)]);
-        let pull = UnitVec3::squared(Vec3::new(0.0, 1.0, sine));
+        let pull = UnitVec3::along(Vec3::new(0.0, 1.0, sine));
         let up = |at: &Leaning<'_, f64>| {
             let spot = at.shape.as_ref()?.under(Point3::new(0.0, 0.5, 0.0))?;
             Some(spot.normal.z * at.outward)
@@ -2044,7 +2091,7 @@ mod tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let eps = band.zero();
-        let pull = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0));
+        let pull = UnitVec3::along(Vec3::new(0.0, 0.0, 1.0));
         let left = slab(&[(-1.0, 0.0), (0.4 * eps, 0.0), (0.4 * eps, 1.0), (-1.0, 1.0)]);
         let right = slab(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
         let read = |past: f64| {
@@ -2077,7 +2124,7 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let body = seamless_drum::<f64>(0.7, 1.0, tol);
         for lean in [0.0, 0.1, 0.7, 1.4] {
-            let pull = UnitVec3::squared(Vec3::new(f64::sin(lean), 0.0, f64::cos(lean)));
+            let pull = UnitVec3::along(Vec3::new(f64::sin(lean), 0.0, f64::cos(lean)));
             let faces = leanings(&body, pull, band);
             let scene = Scene::of(&faces, pull, (band, tol));
             let mut read = 0;
@@ -2120,13 +2167,8 @@ mod tests {
         for major in [1.02_f64, 1.2, 2.0, 5.0] {
             // The farthest that is let through, and well past any that is.
             let t = 0.3_f64.min(((major - 1.0) / 7.0).sqrt());
-            let once = |t: f64| {
-                entered_once(
-                    (major, 1.0),
-                    axis,
-                    UnitVec3::squared(Vec3::new(t, 0.0, 1.0)),
-                )
-            };
+            let once =
+                |t: f64| entered_once((major, 1.0), axis, UnitVec3::along(Vec3::new(t, 0.0, 1.0)));
             assert!(once(t * 0.999) && !once(t * 1.001), "{major}");
             let most = |t: f64| {
                 let ring = [major - 1.0, major + 1.0].into_iter().flat_map(|edge| {
@@ -2151,7 +2193,7 @@ mod tests {
     /// A torus about `z`, its tube's radius 1, and a pull `tan` off its axis
     /// toward `turn`.
     fn leant(tan: f64, turn: f64) -> UnitVec3<f64> {
-        UnitVec3::squared(Vec3::new(tan * turn.cos(), tan * turn.sin(), 1.0))
+        UnitVec3::along(Vec3::new(tan * turn.cos(), tan * turn.sin(), 1.0))
     }
 
     /// **A line near a torus's axis is met where the tube is**, along the
@@ -2265,7 +2307,7 @@ mod tests {
                 for way in turns(12) {
                     let level = (1.0 - sine * sine).max(0.0).sqrt();
                     let pull = spot.normal * sine + (u * way.cos() + v * way.sin()) * level;
-                    let pull = UnitVec3::squared(pull);
+                    let pull = UnitVec3::along(pull);
                     let [a, b] = {
                         let a = direction(off_axis(pull.get(), u + v * 0.3 + spot.normal * 0.1));
                         let a = a.unwrap();
@@ -2290,5 +2332,51 @@ mod tests {
             }
         }
         assert_eq!(read, 6 * 5 * 12 * 4 * 12);
+    }
+
+    /// **What of a line [`in_wedge`] gives is all that the line's own points
+    /// show to be in it**, and no more of it where it reads numbers: counted
+    /// at points along it, for wedges and lines every way round.
+    #[test]
+    fn the_part_of_a_line_in_a_wedge_is_where_its_points_are() {
+        let point = |x: f64, y: f64| Point3::new(x, y, 0.3);
+        let apex = point(0.2, -0.1);
+        let about = |k: i32, r: f64| {
+            let t = core::f64::consts::TAU * (f64::from(k) + 0.21) / 11.0;
+            apex + Vec3::new(t.cos(), t.sin(), 0.0) * r
+        };
+        let (mut some, mut none) = (0, 0);
+        for (k, wide) in (0..11).flat_map(|k| [0.2_f64, 1.0, 2.5].map(|wide| (k, wide))) {
+            let from = 0.37 + f64::from(k);
+            let into = [
+                Vec3::new(-from.sin(), from.cos(), 0.0),
+                Vec3::new((from + wide).sin(), -(from + wide).cos(), 0.0),
+            ];
+            for (i, j) in (0..11).flat_map(|i| (0..11).map(move |j| (i, j))) {
+                let line = [about(i, 0.7), about(j, 1.3)];
+                let read = in_wedge(line, apex, into);
+                let lift = |x: Point3<f64>| x.map(geom_core::Interval::from_f64);
+                let lifted = into.map(|way| way.map(geom_core::Interval::from_f64));
+                let ranged = in_wedge(line.map(lift), lift(apex), lifted);
+                let along = line[1] - line[0];
+                let place = |x: Point3<f64>| (x - line[0]).dot(along) / along.dot(along);
+                let (lo, hi) = read.map_or((1.0, 0.0), |[a, b]| (place(a), place(b)));
+                let mut held = false;
+                for step in 0..=200 {
+                    let t = f64::from(step) / 200.0;
+                    let x = line[0] + along * t;
+                    let deep = into.map(|way| (x - apex).dot(way));
+                    let deep = deep[0].min(deep[1]);
+                    if deep.abs() < 1e-9 {
+                        continue;
+                    }
+                    held |= deep > 0.0;
+                    assert_eq!(deep > 0.0, lo <= t && t <= hi, "{k} {wide} {i} {j} at {t}");
+                }
+                assert!(!held || ranged.is_some(), "{k} {wide} {i} {j}");
+                *(if held { &mut some } else { &mut none }) += 1;
+            }
+        }
+        assert!(some > 500 && none > 500, "{some} and {none}");
     }
 }

@@ -2770,6 +2770,84 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     s2: &Surface<T>,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
+    let piece = rung3_incidence(carrier, params, s1, s2, band)?;
+    // The tube is owed unless the pair's section states, for this pose,
+    // the crossing angle's floor and the tube's clearance (C2).
+    if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
+        return Ok(());
+    }
+    rung3_tube(piece, s1, s2, band).map(|_| ())
+}
+
+/// **The radius of the uniqueness tube of a printed edge between two
+/// analytic surfaces**, metres: all of [`analytic_rung3`]'s claim at
+/// `band`, its tube always searched for, and how wide the tube proved is.
+/// Every point of the two surfaces' section within the radius of
+/// `carrier` over `params` lies on one arc, which runs beside the carrier
+/// from end to end.
+///
+/// It answers a number and mints no certificate: an edge of this kernel
+/// is certified by [`crate::LocusCertificate`], at the run's own band.
+///
+/// # Errors
+///
+/// [`analytic_rung3`]'s; and
+/// [`AnalyticRung3Refusal::Unsupported`] where the edge ends at a node of
+/// the section, about which the tube is narrower than its radius.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: analytic_rung3's body and its bound
+pub fn analytic_tube_radius<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &NurbsCurve3<T>,
+    params: (T, T),
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    band: Band,
+) -> Result<f64, AnalyticRung3Refusal> {
+    let piece = rung3_incidence(carrier, params, s1, s2, band)?;
+    rung3_tube(piece, s1, s2, band)?
+        .tube
+        .radius()
+        .ok_or(AnalyticRung3Refusal::Unsupported {
+            what: "a tube narrowed at a node of the section has no one radius",
+        })
+}
+
+/// **Whether a point of two analytic surfaces' section is proved within
+/// `reach` of `p`**, metres: a solution on the boundary of a cube about `p`
+/// inside that ball, by the reader that limb 3 reads its boxes with. Two
+/// curves whose tubes ([`analytic_tube_radius`]) both hold the ball run
+/// beside one piece of the section, the one through that point.
+///
+/// `false` proves nothing: no solution there, or none isolated.
+// bounds: edge-lane — M7-8, limb 3's own box reader and its bound
+pub fn section_point_within<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    p: Point3<T>,
+    reach: f64,
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+) -> bool {
+    use crate::ssi::enclose::{Box3, has_implicit_enclosure};
+    let at = Box3::point_of(p);
+    // A cube of half-width `reach/2` about a box no wider than `reach/16`
+    // stands within `√3·(1/2 + 1/16)·reach` of its every point.
+    let small = reach > 0.0 && at.width() <= reach / 16.0;
+    if !small || [s1, s2].iter().any(|s| !has_implicit_enclosure(s.kind())) {
+        return false;
+    }
+    crate::ssi::one_arc::face_roots(s1, s2, at.pad(0.5 * reach))
+        .is_some_and(|found| !found.is_empty())
+}
+
+/// **[`analytic_rung3`]'s limbs 1 and 2**: `carrier` over `params` within
+/// `band` of each operand. Answers the carrier cut to `params`, which its
+/// limb 3 reads ([`rung3_tube`]).
+// bounds: edge-lane — M7-8, analytic_rung3's body and its bound
+fn rung3_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &NurbsCurve3<T>,
+    params: (T, T),
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    band: Band,
+) -> Result<NurbsCurve3<T>, AnalyticRung3Refusal> {
     if !(is_analytic(s1) && is_analytic(s2)) {
         return Err(AnalyticRung3Refusal::Unsupported {
             what: "the analytic rung-3 certificate reads two analytic operands",
@@ -2784,11 +2862,18 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             crate::within_band::edge_operand(&curve, params, operand, band),
         )?;
     }
-    // The tube is owed unless the pair's section states, for this pose,
-    // the crossing angle's floor and the tube's clearance (C2).
-    if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
-        return Ok(());
-    }
+    Ok(piece)
+}
+
+/// **[`analytic_rung3`]'s limb 3, its tube searched for** around `piece`,
+/// the carrier cut to its edge.
+// bounds: edge-lane — M7-8, analytic_rung3's body and its bound
+fn rung3_tube<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    piece: NurbsCurve3<T>,
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    band: Band,
+) -> Result<crate::ssi::certify::SsiCertificate, AnalyticRung3Refusal> {
     if let Some(operand) = [s1, s2]
         .into_iter()
         .find(|s| !crate::ssi::enclose::has_implicit_enclosure(s.kind()))
@@ -2797,8 +2882,8 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             operand: operand.kind(),
         });
     }
-    let carrier = Curve3::Nurbs(std::sync::Arc::new(piece.clone()));
     let (p0, p1) = piece.knot_values().domain();
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(piece));
     crate::ssi::certify::certify_branch(
         &carrier,
         (p0, p1),
@@ -2816,7 +2901,6 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         crate::ssi::certify::Limbs::Tube,
         &mut crate::ssi::certify::Refused::default(),
     )
-    .map(|_| ())
     .map_err(AnalyticRung3Refusal::of_tube)
 }
 
@@ -5305,7 +5389,7 @@ mod tests {
             };
             let line = geom::Curve3::line(
                 point(0.0, 0.0, a),
-                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+                geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
@@ -5389,7 +5473,7 @@ mod tests {
             };
             let line = geom::Curve3::line(
                 point(0.0, 0.0, a),
-                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+                geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
@@ -5442,17 +5526,17 @@ mod tests {
                 ]
                 .map(at);
                 let sides = [corners[1] - corners[0], corners[2] - corners[0]];
-                let face = geom_core::UnitVec3::squared(sides[0].cross(sides[1]));
+                let face = geom_core::UnitVec3::along(sides[0].cross(sides[1]));
                 let lean = at([
                     0.324_717_957_244_746,
                     0.259_921_049_894_873_2,
                     0.902_585_092_994_045_7,
                 ]);
-                let cut = geom_core::UnitVec3::squared(lean - geom_core::Point3::origin());
+                let cut = geom_core::UnitVec3::along(lean - geom_core::Point3::origin());
                 let through = corners[0] + geom_core::Vec3::unit_z() * $a;
                 let [near, far] = [0, 1].map(|i| (corners[i] - through).dot(cut.get()));
                 let start = corners[0] + sides[0] * (near / (near - far));
-                let along = geom_core::UnitVec3::squared(face.get().cross(cut.get()));
+                let along = geom_core::UnitVec3::along(face.get().cross(cut.get()));
                 let planes =
                     [(corners[0], face), (through, cut)].map(|(o, n)| geom::Surface::Plane {
                         frame: geom::Frame::new(o, n.get(), along.get()),
@@ -5509,7 +5593,7 @@ mod tests {
                 };
                 let start = geom_core::Point3::new(lit(0.8) * a, lit(0.6) * a, lit(0.0));
                 let dir = direction(0.8 + 0.6 * slope, 0.6 - 0.8 * slope, 0.0);
-                let line = geom::Curve3::line(start, geom_core::UnitVec3::checked(dir));
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::along(dir));
                 analytic_edge_limbs(&line, (lit(from), lit(to)), &plane, &plane, band)
             });
             result

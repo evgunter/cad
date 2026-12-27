@@ -236,6 +236,34 @@ fn rounded(a: f64, b: f64, radii: [f64; 4]) -> Bulged {
     ]
 }
 
+/// These corners, against the clock, each an arc of this radius.
+fn round_corners(corners: &[(f64, f64)], radius: f64) -> Bulged {
+    let n = corners.len();
+    let way = |a: (f64, f64), b: (f64, f64)| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let long = dx.hypot(dy);
+        (dx / long, dy / long)
+    };
+    (0..n)
+        .flat_map(|i| {
+            let at = corners[i];
+            let before = way(corners[(i + n - 1) % n], at);
+            let after = way(at, corners[(i + 1) % n]);
+            let turn = (before.0 * after.1 - before.1 * after.0)
+                .atan2(before.0 * after.0 + before.1 * after.1);
+            let cut = radius * (turn / 2.0).tan();
+            [
+                (
+                    at.0 - before.0 * cut,
+                    at.1 - before.1 * cut,
+                    (turn / 4.0).tan(),
+                ),
+                (at.0 + after.0 * cut, at.1 + after.1 * cut, 0.0),
+            ]
+        })
+        .collect()
+}
+
 /// A loop turned once about `y`, or `None` where a corner of it or the
 /// rounding of what it makes is in the band.
 fn turned<T: Lane>(loop_: ProfileLoop<T>) -> Option<Body<T>> {
@@ -455,7 +483,7 @@ fn pulled<T: Lane>(p: P) -> UnitVec3<T> {
         [1.0, 0.0, 0.0] => UnitVec3::exact_x(),
         [0.0, 1.0, 0.0] => UnitVec3::exact_y(),
         [0.0, 0.0, 1.0] => UnitVec3::exact_z(),
-        [x, y, z] => UnitVec3::squared(Vec3::new(x, y, z).map(T::from_f64)),
+        [x, y, z] => UnitVec3::along(Vec3::new(x, y, z).map(T::from_f64)),
     }
 }
 
@@ -843,10 +871,11 @@ fn nearly_upright<T: Lane>() {
     // A round hole's wall leans the same way inside the face that it opens,
     // so no direction and no middle parts the two, and each counts.
     let holes = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
-    let plate = prism::<T>(
-        rect((-1.0, 1.0), (-1.0, 1.0)),
-        holes.map(|(x, y)| (x, y, 0.2)).to_vec(),
-    );
+    let holed = |many: usize| {
+        let holes = holes[..many].iter().map(|&(x, y)| (x, y, 0.2));
+        prism::<T>(rect((-1.0, 1.0), (-1.0, 1.0)), holes.collect())
+    };
+    let plate = holed(4);
     row(
         "holes within ε together",
         &plate,
@@ -871,6 +900,25 @@ fn nearly_upright<T: Lane>() {
         )
     };
     assert!(together(&more), "{more:?}");
+    // Each wall counts twice as wide as it is, and once is too little: with
+    // the block's own side the first two would be within ε. In the last no
+    // way parts the one wall from the end that it opens in.
+    for (many, by) in [(1, 0.3), (2, 0.15), (1, 0.9)] {
+        let name = format!("{many} round, leaning by {by} of ε");
+        let said = row(&name, &holed(many), askew(by), true, Says::Open);
+        assert!(together(&said), "{name}: {said:?}");
+    }
+    // Shelves side by side, each over the block by less than ε, which are
+    // past it together. No one of them is what keeps it from a proof.
+    let ledge = |k: u32| {
+        let z = 0.1 + 0.3 * f64::from(k);
+        let x = (0.5 - 0.8 * eps(), 1.0);
+        united::<T>(vec![[x, (0.5, 0.7), (z, z + 0.2)]])
+    };
+    let base = united::<T>(vec![[(-0.5, 0.5), (0.0, 0.3), (0.0, 1.0)]]);
+    let ledges = (0..3).map(ledge).fold(base, beside);
+    let said = row("shelves past ε together", &ledges, Y, true, Says::Open);
+    assert!(together(&said), "{said:?}");
     // Walls of a square hole are strips, no wider than they lean.
     let square = |x: f64, y: f64| rect((x - 0.2, x + 0.2), (y - 0.2, y + 0.2));
     let loops = [rect((-1.0, 1.0), (-1.0, 1.0))]
@@ -1599,6 +1647,16 @@ fn round_steps<T: Lane>() {
             ],
         ),
         ("a lens", vec![(-0.4, 0.1, 0.3), (0.4, 0.1, 0.5)]),
+        // Its longest side is behind the middle of each arc, and its ends
+        // are far past either side of the arc's ways out.
+        (
+            "a trapezoid with rounded corners",
+            round_corners(&[(-0.5, -0.2), (0.5, -0.2), (0.2, 0.2), (-0.2, 0.2)], 0.05),
+        ),
+        (
+            "a triangle with one round side",
+            vec![(-0.5, -0.3, 0.0), (0.5, -0.3, 0.2), (0.1, 0.4, 0.0)],
+        ),
     ];
     for (name, outline) in &steps {
         let square = [(-1.0, 1.0), (-1.0, 1.0)];

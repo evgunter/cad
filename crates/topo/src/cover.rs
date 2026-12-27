@@ -2792,8 +2792,10 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
                 band,
             )
         })
-        // This verdict is the answer's only record: a splice that dropped
-        // it would let two runs answer differently unseen.
+        // For a caller that keeps what it reads (a wedge) this verdict is
+        // the answer's only record: a splice that dropped it would let two
+        // runs answer differently unseen. A contact's touch is one question,
+        // and records its own answer (`geom_brep`'s `contact::touch`).
         .superseded();
         !matches!(
             read,
@@ -4093,9 +4095,9 @@ pub(crate) mod face_support_rows {
                 let s = local.x.hypot(local.y);
                 let tight = (s - charted.crossover).abs() >= 1e-12 || charted.crossover.is_nan();
                 let support =
-                    face_support_along(&turned.body, charted.face, Point3::origin(), e, band());
+                    face_support_along(&turned, charted.face, Point3::origin(), e, band());
                 hold("support", support, far, tight);
-                let aimed = face_cover_toward(&turned.body, charted.face, band(), unit(e)).unwrap();
+                let aimed = face_cover_toward(&turned, charted.face, band(), unit(e)).unwrap();
                 hold("aimed cover", Some(aimed.support(e)), far, tight);
                 let (_, beside, far) = reads[(i + 1) % reads.len()];
                 hold(

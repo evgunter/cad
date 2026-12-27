@@ -892,8 +892,9 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
-        barrel_solid_windowed, barrel_volume, straight_barrel,
+        barrel, barrel_section, barrel_solid, barrel_solid_one_face,
+        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, straight_barrel,
+        weighted,
     };
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
@@ -1977,9 +1978,9 @@ pub use boolean::{
     NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
     NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandEdge, OperandKeys,
     OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
-    PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
-    RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt, SectorRead,
-    SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
+    PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts,
+    RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt,
+    SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
     ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread,
     UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
@@ -2012,9 +2013,9 @@ pub use solid_contain::{
 #[cfg(feature = "sweep-testing")]
 pub use boolean::{
     CarriedMinted, PlantedDegradation, SharedClass, StagePoints, arm_carried_minted,
-    arm_output_stage_points, forget_branches, swap_split_roles, sweep_records, sweep_split,
-    sweep_traces, sweep_traces_with_pad, take_carried_minted, take_output_stage_points,
-    take_shared_points,
+    arm_output_stage_points, forget_branches, join_segments_in_order, swap_split_roles,
+    sweep_records, sweep_split, sweep_traces, sweep_traces_with_pad, take_carried_minted,
+    take_output_stage_points, take_shared_points,
 };
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.

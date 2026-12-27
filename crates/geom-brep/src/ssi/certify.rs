@@ -362,6 +362,23 @@ pub enum SsiTube {
     },
 }
 
+impl SsiTube {
+    /// The one radius, metres, that the tube holds about every point of its
+    /// carrier; `None` beside a node, where it is narrower, and for a tube
+    /// in a chart, whose pads are no metres.
+    #[must_use]
+    pub fn radius(&self) -> Option<f64> {
+        match *self {
+            Self::Spatial {
+                radius,
+                nodes: [None, None],
+                ..
+            } => Some(radius),
+            Self::Spatial { .. } | Self::Chart { .. } | Self::TwoChart { .. } => None,
+        }
+    }
+}
+
 /// **The narrowest rung of the ladder whose own cover of a carrier,
 /// each box padded by it (or less beside a node), is proved one arc**
 /// (C2): a second claim
@@ -3587,9 +3604,9 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         }
     } else {
         // The midpoints of a frame's enclosures each within rounding of
-        // the frame's own axis ([`frame_direction`]): unit and square to
-        // rounding, so held as they are, the seam squared about the axis.
-        let axis = geom_core::UnitVec3::checked(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
+        // the frame's own axis ([`frame_direction`]): square to
+        // rounding, the seam squared about the axis.
+        let axis = geom_core::UnitVec3::along(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
         let u = Vec3::new(u_mid[0], u_mid[1], u_mid[2]);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(axis, u),

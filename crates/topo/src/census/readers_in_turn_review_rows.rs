@@ -31,7 +31,7 @@ fn run_shared_with(from: f64, to: f64) -> (Option<(f64, f64)>, Said) {
     let band = Band::new(1e-9, 1e-8).expect("a band");
     let bracket = Bracket::open();
     let mut errors = Vec::new();
-    let read = collinear_overlap(&span(0.0, 4.0), &span(from, to), band, &mut errors);
+    let read = parallel_overlap(&span(0.0, 4.0), &span(from, to), band, &mut errors);
     let log = bracket.finish();
     assert!(
         errors.is_empty() && log.escalations.is_empty(),

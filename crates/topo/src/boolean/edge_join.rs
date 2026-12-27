@@ -1318,7 +1318,7 @@ fn past<T: Decide>(
         return Ok(order == Sign::Positive);
     };
     let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
-    let arc = Margin::metered(beyond, least).either_way(reach);
+    let arc = Margin::metered(beyond, least).either_way(Some(reach));
     let read = decide_reported(row, arc, band).map_err(Escalation::erased)?;
     match read.sign {
         Sign::Positive => Ok(true),
@@ -3739,7 +3739,7 @@ mod class_zero_rows {
             description: geom_brep::EdgeDescriptionSpec::chart(surface),
             carrier: geom_brep::StatedCurve::new(geom::Curve3::Line(geom::Line {
                 origin: from + Vec3::new(c(c0 * off), c(s0 * off), c(0.0)),
-                dir: geom_core::UnitVec3::checked(dir),
+                dir: geom_core::UnitVec3::along(dir),
             })),
             param_start: c(0.0),
             param_end: length,
@@ -5419,7 +5419,7 @@ mod far {
             [
                 Surface::Torus { frame, ring },
                 Surface::Plane {
-                    frame: geom::Frame::new(p, normal, UnitVec3::squared(d).get()),
+                    frame: geom::Frame::new(p, normal, UnitVec3::along(d).get()),
                 },
             ],
             carrier,
