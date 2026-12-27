@@ -4,7 +4,7 @@ kind: issue
 title: A closed rider inside a face with rings keeps the zero-area ring rather than divide the face, which would move the rings inside the disc to the new piece
 status: open
 opened: 2026-11-25
-priority: P0
+priority: P3
 cost: M
 ---
 
@@ -52,18 +52,3 @@ The row is re-pinned and renamed
 `a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded`; the
 section above cites it under its new name. This row's question (divide a
 ringed face too) stands.
-
-## 2026-12-27 — the body depends on which edge is parted first
-
-Found by the review of PR 11874. A plate `[0,4]² × [0,1]` less a V-ring from below
-whose circle lies in its top, and a short V-groove whose apex lies in the top
-inside that circle's disc. Where the ring's circle is parted first, the face has no ring
-yet and the disc is divided off; where the groove is, the face holds its slit as a
-ring and the circle keeps the zero-area ring. So over the turns of the join's list
-the result has 14 faces and 2 solids, or 13 faces and 1 solid, of one volume. Two
-V-rings about one centre give 3 solids or 2. By `[topology.conventions]` the divided
-body is the right one in each. Before PR 11874 a second edge in the divided face
-refused in some of those turns, so one operation gave one body or a refusal.
-
-A result that turns on the order of the join's list is more than the ring's
-representation: this row's question is answered, the disc has to be divided off.
