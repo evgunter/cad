@@ -8237,3 +8237,20 @@ are inside, now none.
 - **PRs 11871 and 11907**: both fix passes read whole, no fault.
 - **A pierce that moves with the box** (`CurvedPierceEscalated`): 86 of 91 drawn documents build at every
   member asked and no width down to 1e-9 settles them. The elbow's lane takes it next, as a P1 row.
+
+## 2026-12-27 17:44Z — a found meeting answers for its stretch; clippy does not see a broken link
+
+- **PR 11002 merged** (b546a8ec11c): a meeting that the curve-pair walk has proved answers for its own
+  stretch. The second of the four that the deletion waits for; 11902 is in its gate, 11827 in its fix pass.
+- **The four lofts are no blocker.** Loft 4 is cured by PR 11002 and loft 1 by PR 11827; on the deletion's
+  tip with both, all four certify at ±1e-5 in one leaf. They are driven again on 11827's last head.
+- **PR 11002's lint job failed on a link in a doc comment** to a function that main had renamed. Clippy on
+  the merged tree passes such a link. So `scripts/doc-gate.sh --workspace-pass` runs beside it.
+- **An offset corner refuses right bodies at `f64`** where a shallow groove crosses the edge and the shell is
+  thicker than half the groove's width: 65 of 71 drawn poses, and no wrong body. The cure keeps the
+  crossings to both sides of the old corner and sorts them by sense
+  (`an-offset-corner-drops-an-undecided-sense-of-its-crossing`).
+- **PR 11914's review**: drawn sets of round numbers cannot pose the tolerance band, so "0 lost" said nothing
+  of it. In the band the PR refuses where main answers, and main's name was wrong at every such pose.
+- **PR 11907 was marked ready with no slow run behind it.** One of `sweep` is queued, and its lane searches
+  the tests for the refusal that it cures. It does not merge before both.
