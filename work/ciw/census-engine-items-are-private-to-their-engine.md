@@ -150,3 +150,7 @@ New since: `held_pair_decided`, `tangent_table_along`,
 
 `carrier_pair` no longer takes the boolean's `Operand`: the side whose faces a
 verdict moves is a `geom_brep::PairSide`.
+
+`is_conventional_vertex` and `incident`, whether one cell bounds another, are in
+`cell.rs` beside `Cell`, and root code names `Cell` through the crate root
+(2026-12-27).

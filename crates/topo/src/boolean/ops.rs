@@ -7876,7 +7876,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             // vertex of that boundary, or a merge took it into an edge
             // there. What else of the face is there is a pinch's other
             // cone, which the point key ties.
-            let bounds = |&p: &Cell| super::records::incident(body, [other, p]);
+            let bounds = |&p: &Cell| crate::cell::incident(body, [other, p]);
             if matches!(ends[1 - i].1, Cell::Vertex(_)) && pieces.iter().any(bounds) {
                 return Ok(Vec::new());
             }
@@ -12199,7 +12199,7 @@ mod tests {
 
         let body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let piece = body.faces().map(|(f, _)| f).next().unwrap();
-        let bounds = |c| crate::boolean::incident(&body, [c, Cell::Face(piece)]);
+        let bounds = |c| crate::cell::incident(&body, [c, Cell::Face(piece)]);
         let side = body
             .edges()
             .map(|(e, _)| Cell::Edge(e))

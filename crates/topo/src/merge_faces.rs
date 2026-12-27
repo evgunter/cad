@@ -52,8 +52,8 @@ use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
 use geom_core::{Band, BandError, Indeterminate, NonzeroSign, Sign, Tol};
 use slotmap::SecondaryMap;
 
+use crate::Cell;
 use crate::body::Body;
-use crate::boolean::Cell;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::face_balls::FaceBalls;

@@ -345,7 +345,7 @@ pub use fate::{SubstitutedFace, UncutFace};
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
     EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
-    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
+    join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
@@ -372,7 +372,6 @@ pub use overlap::{
     CarrierRegion, HeldPart, HeldStretch, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting,
     RegionMeets, region_meeting,
 };
-pub(crate) use records::incident;
 pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 #[cfg(feature = "sweep-testing")]
 pub use reduce::PlantedDegradation;
@@ -12358,7 +12357,7 @@ pub(in crate::boolean) fn validate_carried<T: Real>(
             }
         }
         // A record's two cells' interiors meet, so neither bounds the other.
-        if records::incident(body, cells) {
+        if crate::cell::incident(body, cells) {
             return Err(bad("a carried record's one cell bounds the other"));
         }
     }
