@@ -56,8 +56,8 @@ use geom_core::{
 use quantity::Length;
 use slotmap::Key;
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
@@ -3467,11 +3467,14 @@ pub(crate) struct EnteredFace<T: Real> {
 }
 
 /// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`):
-/// the chart's origin, and the closed-form edges' vector area about the
-/// face's corner, enclosed.
+/// the chart's origin, the direction the surface could store it elsewhere
+/// along, and the closed-form edges' vector area about the face's corner,
+/// enclosed.
 #[derive(Clone, Copy, Debug)]
 struct ChartArea<T: Real> {
     origin: Point3<T>,
+    /// A cylinder's axis; `None` where the origin is part of the surface.
+    slides: Option<geom_core::Vec3<T>>,
     va: geom_core::Vec3<Interval>,
 }
 
@@ -12780,8 +12783,8 @@ mod at_rest_policy_tests {
 
     use super::AtRestPolicy;
     use crate::AtRestBody;
+    use crate::ContactRecords;
     use crate::body::Body;
-    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::identity_map;
     use geom_core::{Decide, Point3, Tol};
 

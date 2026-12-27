@@ -1884,6 +1884,38 @@ fn hollow_steps<T: Lane>() {
         true,
         Says::Proven,
     );
+    // A thin post wholly under a round one, the middle of each of its sides on
+    // the line between two quarter points of the circle.
+    for (triangle, (x, y), r) in [
+        (
+            [
+                (-0.203_187_598_283_214_3, -0.690_664_639_543_336_5),
+                (0.007_352_671_317_910_772, -0.501_936_889_026_343_1),
+                (-0.033_096_252_020_430_164, -0.518_691_381_656_473_5),
+            ],
+            (-0.490_983_262_900_134_5, -0.118_854_647_971_454_95),
+            0.640_259_301_337_128_7,
+        ),
+        (
+            [
+                (-0.260_941_222_927_951_63, 0.435_821_391_050_808_86),
+                (-0.592_008_849_605_751_7, 0.166_913_301_327_674),
+                (-0.514_858_191_264_778_4, 0.198_870_150_358_518_07),
+            ],
+            (0.088_549_204_909_939, -0.346_613_669_688_570_44),
+            0.861_311_041_524_150_3,
+        ),
+    ] {
+        let low = whole::<T>(bar::<T>(&sharp(&triangle), (0.0, 0.3)));
+        let mut part = beside(post(&vec![(x - r, y, 1.0), (x + r, y, 1.0)]), low);
+        // The lines are counted about the middle of the triangle, which none of
+        // those as far apart as elsewhere goes through.
+        let middle = |of: fn(&(f64, f64)) -> f64| triangle.iter().map(of).sum::<f64>() / 3.0;
+        part.middle = [middle(|at| at.0), middle(|at| at.1), 0.5];
+        part.far = 0.7;
+        let name = "a triangle under a round post";
+        as_drawn(name, &part, Z, false, Says::Refuted);
+    }
 }
 
 /// **Parts that release or not by which part of a tube leans, and by how near

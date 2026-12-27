@@ -382,10 +382,27 @@ The door is `screw_sweep`, and its steps, stances and refusals are
 `src/screw.rs`'s docs. *Not yet*, each a unit of
 `work/newverbs/a-thread-cannot-be-authored.md`:
 
-- cutting a screw's wall by anything but a plane square to its axis, so
-  a hole with a chamfered or countersunk mouth cannot yet be threaded, and
-  a bar as wide as the thread cannot be joined on its end
-  (`work/newverbs/a-screw-wall-meets-a-cylinder-or-cone-on-its-axis.md`);
+- cutting a screw's wall by anything but a plane square to its axis or a
+  cylinder about it, so a hole with a chamfered or countersunk mouth cannot
+  yet be threaded
+  (`work/newverbs/a-screw-wall-meets-a-cone-on-its-axis.md`);
+- a bar exactly as wide as the thread's crest, its root or any other corner of
+  its section, joined on its end or cut by its die
+  (`work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`);
+- a cylinder's cut of a thread too fine for the tolerance: at 1e-9 one of
+  0.5 mm pitch on 14 mm, and at 1e-7 every ISO size
+  (`work/newverbs/a-thread-is-seldom-cut-at-a-loose-tolerance.md`), or of a flank
+  within a hair of square to the cylinder, a round wire bored at its own middle
+  among them (`work/newverbs/a-rim-that-meets-a-cylinder-nearly-square-refuses.md`);
+- a cut that takes a window out of a wall, as a groove in a twisted bar does
+  (`work/newverbs/a-cut-that-leaves-a-hole-in-a-wall-is-not-measured.md`);
+- a cylinder within some micrometres of a corner of the section, or that
+  grazes a round wire
+  (`work/newverbs/a-cylinder-that-grazes-a-section-is-undecided.md`);
+- a cylinder's cut of a long thread in a time that does not grow with its turns
+  (`work/newverbs/a-long-threads-column-is-certified-chord-by-chord.md`), above
+  all at a tight tolerance
+  (`work/newverbs/a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader.md`);
 - a thread by its standard size
   (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
 - a screw at a dual scalar

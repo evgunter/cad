@@ -4,10 +4,9 @@
 //! whether one's end lies on the other's edge, and short of its ends, reads
 //! over the box as it does at the nominal (`topo`'s `boolean::fate::part`). Two
 //! with a gap between them along the line certify where one slides off it: past
-//! the gap no line is asked for.
-//!
-//! *Not yet* where the line itself moves
-//! (`work/boxfinish/two-solids-reach-for-each-other-is-parted-where-the-line-they-touch-on-moves.md`).
+//! the gap no line is asked for. And two whose line itself moves, whose boxes
+//! share more over the box than at any member (`topo`'s
+//! `boolean::solid_pairs`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{Recorder, len};
@@ -131,4 +130,31 @@ fn a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line() {
             long: len(0.5),
         },
     ]);
+}
+
+/// Both wedges move by `s`, and the line that they touch on with them. Red where
+/// the box leaves what it decided of the two solids, whose boxes share a sheet at
+/// the nominal and are not read there.
+#[test]
+fn two_wedges_certify_whole_where_the_line_that_they_touch_on_moves() {
+    let moved = |corners: [(f64, f64); 3]| {
+        corners.map(|(x, y)| [Formula::add(len(x), s()).unwrap(), len(y)])
+    };
+    for first in [
+        [(2.0, 1.0), (1.25, 1.0), (1.5, 0.5)],
+        [(2.0, 1.0), (1.5, 1.5), (1.5, 0.5)],
+    ] {
+        certifies_whole([
+            Wedge {
+                corners: moved(first),
+                from: 0.0,
+                long: len(1.0),
+            },
+            Wedge {
+                corners: moved([(2.0, 1.0), (2.5, 0.5), (2.5, 1.0)]),
+                from: 0.25,
+                long: len(0.5),
+            },
+        ]);
+    }
 }

@@ -131,6 +131,8 @@ mod a_keel_on_the_floor_names_its_two_edges;
 mod a_node_failure_carries_its_site;
 #[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
 mod a_node_starts_once_what_it_reads_has_settled;
+#[path = "a_part_is_built_at_its_own_values_whatever_the_box.rs"]
+mod a_part_is_built_at_its_own_values_whatever_the_box;
 #[path = "a_parted_merge_names_each_half.rs"]
 mod a_parted_merge_names_each_half;
 #[path = "a_path_node.rs"]
@@ -1036,6 +1038,8 @@ mod a_faces_loop_reads_each_joint_off_the_body;
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_finding_names_an_edit_it_checked.rs"]
 mod a_finding_names_an_edit_it_checked;
+#[path = "a_fit_is_shown_apart_by_its_depth_over_a_box.rs"]
+mod a_fit_is_shown_apart_by_its_depth_over_a_box;
 #[path = "a_host_reports_as_many_findings_as_its_part.rs"]
 mod a_host_reports_as_many_findings_as_its_part;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
@@ -1301,3 +1305,7 @@ mod review_10701_b;
 mod review_10701_b_time;
 #[path = "two_bodies_on_one_plane_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
+#[path = "two_bodies_on_tangent_carriers_that_never_touch_are_never_glued.rs"]
+mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
+#[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
+mod two_solids_are_read_for_an_overlap_over_a_box_interval;

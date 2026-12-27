@@ -861,6 +861,7 @@ fn review_triangle() {
         }
     }
     println!("{tried} discs tried, {found} found, triangles by how many middles are misread {hist:?}");
+    assert_eq!(found, 0);
 }
 
 /// How often a place on a chord is misread, by where along it.
@@ -943,7 +944,7 @@ fn review_grid() {
                 }
                 let x = Point2::new(g(2 * i + u), g(2 * j + v));
                 on += 1;
-                if b.holds(x, &work) == Some(false) {
+                if b.holds(x, &work) != Some(true) {
                     misread += 1;
                     bad.push((2 * i + u, 2 * j + v));
                 }
@@ -973,4 +974,67 @@ fn review_grid() {
         }
     }
     println!("{discs} discs, {misread} of {on} places on the chords read as out, {found} triangles");
+    assert_eq!((misread, found), (0, 0));
+}
+
+/// Arcs of small turn and a wide radius, whose centre is far off, as the top
+/// of a plate: places near the arc's ends, on its chord, on the chord's line
+/// past them, and just off the arc.
+#[test]
+fn review_wide_arcs() {
+    let mut rng = R(0x1234_5678_9ABC_DEF1);
+    let work = Work(Cell::new(usize::MAX));
+    for radius in [0.8, 1e2, 1e3, 1e4, 1e5, 1e6] {
+        let mut tally = [[0u64; 3]; 4];
+        let mut shown = 0;
+        let mut worst = 0.0f64;
+        for _ in 0..200_000 {
+            let w = rng.r(0.05, 1.5);
+            let turn = 2.0 * (w / (2.0 * radius)).asin() * if rng.k(2) == 0 { 1.0 } else { -1.0 };
+            let o = [rng.r(-1.0, 1.0), rng.r(-1.0, 1.0)];
+            let g = [0.0, rng.r(0.0, 6.28)][rng.k(2)];
+            let c = [([0.0, 0.0], 0.0), ([w, 0.0], 0.0), ([w, 1.0], turn), ([0.0, 1.0], 0.0)];
+            let c = moved(&c, o, g, 1.0);
+            let region = drawn::<f64>(&vec![edges(&c)]);
+            let arc = region.edges[2 + rng.k(4)].side.ends();
+            let node = region.nodes[rng.k(region.nodes.len())].ends.unwrap_or(arc);
+            let [a, b] = [node, arc][rng.k(2)];
+            let t = [rng.r(0.0, 1.0), 0.5, 1.0 + rng.r(0.0, 1e-3), rng.r(-1e-3, 0.0), 0.0, 1.0, rng.r(-0.5, 1.5)][rng.k(7)];
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let l = dx.hypot(dy).max(1e-30);
+            let far = [0.0, 1e-15, 1e-13, 1e-11, 1e-9, 1e-7, 1e-4][rng.k(7)] * if rng.k(2) == 0 { 1.0 } else { -1.0 };
+            let x = [a.x + t * dx - far * dy / l, a.y + t * dy + far * dx / l];
+            // In the plate's own frame.
+            let (s, k) = (-g).sin_cos();
+            let v = [x[0] - o[0], x[1] - o[1]];
+            let p = [v[0] * k - v[1] * s, v[0] * s + v[1] * k];
+            let (h, q) = (w / 2.0, p[0] - w / 2.0);
+            let root = |u: f64| ((radius - u) * (radius + u)).max(0.0).sqrt();
+            // The arc over its chord, without the centre.
+            let top = 1.0 + turn.signum() * (h - q) * (h + q) / (root(q) + root(h));
+            let truly = q.abs() < h && p[1] > 0.0 && p[1] < top;
+            let near = p[0].abs().min((p[0] - w).abs()).min(p[1].abs()).min((p[1] - top).abs());
+            let slot = match near {
+                n if n < 1e-13 => continue,
+                n if n < 1e-9 => 0,
+                n if n < 1e-6 => 1,
+                n if n < 1e-3 => 2,
+                _ => 3,
+            };
+            tally[slot][0] += 1;
+            match region.holds(Point2::new(x[0], x[1]), &work) {
+                None => tally[slot][1] += 1,
+                Some(said) if said != truly => {
+                    tally[slot][2] += 1;
+                    worst = worst.max(near);
+                    if near > 1e-9 && shown < 3 {
+                        shown += 1;
+                        println!("  radius {radius:e} w {w} at t {t} far {far:e}: {said}, off the edge by {near:e}");
+                    }
+                }
+                _ => {}
+            }
+        }
+        println!("radius {radius:e}: [asked, not told, wrong] from 1e-13, 1e-9, 1e-6, 1e-3 off the edge {tally:?}; gap at most; the farthest wrong {worst:e}");
+    }
 }

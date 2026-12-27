@@ -26,7 +26,7 @@ use geom_brep::ScalarLanes;
 use geom_core::{Point2, Real, Vec2, is_finite_length, mid_param};
 
 // work-bound: floor — how often an arc is halved to tell its two sides apart
-// from a place on its chord: the chords of the halves are off that place
+// from a place as far from its centre as it is: a half is clear of that place
 const CHORDS: u32 = 56;
 
 // work-bound: cap — the looks that two regions are given for each side of the
@@ -298,27 +298,30 @@ impl<T: ScalarLanes> Side<T> {
     /// The angle that it takes up seen from `x`, against the clock; `None`
     /// where it is too near to tell.
     fn turn(&self, x: Point2<T>, halvings: u32) -> Option<T> {
-        let [a, b] = self.ends();
-        let chord = angle(a - x, b - x);
+        let [a, b] = self.ends().map(|end| end - x);
         let Self::Round { centre, radii, .. } = self else {
-            return Some(chord);
+            return Some(angle(a, b));
         };
-        // It takes up what its chord does, but from between the two.
+        // It takes up what its chord does, but from between the two. From
+        // out of its ball or its circle that is less than half a turn either
+        // way.
         let (middle, half) = self.ball()?;
         let off = (x - *centre).norm();
-        let mut within = left(b - a).dot(x - a);
-        // Review, 50: on the chord to rounding the two do not agree on which
-        // side of it `x` is, and neither is to be used.
-        let as_chord = if within.structure_positive() { chord } else { -chord };
-        if mu(50) && !as_chord.structure_positive() {
-            within = T::zero();
-        }
-        let beyond = [(x - middle).norm() - half, off - radii.1, within];
+        let beyond = [(x - middle).norm() - half, off - radii.1];
         if beyond.into_iter().any(|x| x.structure_positive()) {
-            return Some(chord);
+            return Some(angle(a, b));
         }
-        if (radii.0 - off).structure_positive() && (-within).structure_positive() {
-            return Some(chord + T::pi() + T::pi());
+        // From in its circle it is between nothing and a whole turn, and half
+        // of one on the chord, where the short way round jumps from the one
+        // half to the other. So it is read from the way that is opposite to
+        // `a`, and nothing asks which side of the chord `x` is on. That jumps
+        // only on the chord's line past its ends, out of the circle.
+        if (radii.0 - off).structure_positive() {
+            if mu(51) {
+                let chord = angle(a, b);
+                return Some(if chord.structure_positive() { chord } else { chord + T::pi() + T::pi() });
+            }
+            return Some(T::pi() + angle(-a, b));
         }
         let halvings = halvings.checked_sub(1)?;
         let [a, b] = self.halves()?;
@@ -429,18 +432,24 @@ impl<T: ScalarLanes> Region<T> {
                 }));
             }
             let many = all.edges.len() - first;
-            let leaf = |edge: &Edge<T>| Node {
-                extent: edge.side.extent(),
-                ends: Some(edge.ends()),
-                of: Err(0),
-            };
             let mut row = Vec::with_capacity(many);
             for k in first..first + many {
                 let next = &all.edges[first + (k + 1 - first) % many];
-                all.gap = (all.gap).max((next.ends()[0] - all.edges[k].ends()[1]).norm());
+                let ends = all.edges[k].ends();
+                all.gap = (all.gap).max((next.ends()[0] - ends[1]).norm());
+                // The ends are put in as they are read, and not as an arc's
+                // extent has them: the line between them is never seen from
+                // on it by what is out of the extent ([`Self::holds`]).
+                let mut extent = all.edges[k].side.extent();
+                for end in ends {
+                    for (on, x) in extent.iter_mut().zip([end.x, end.y]) {
+                        *on = (on.0.min(x), on.1.max(x));
+                    }
+                }
                 all.nodes.push(Node {
+                    extent,
+                    ends: Some(ends),
                     of: Err(k),
-                    ..leaf(&all.edges[k])
                 });
                 row.push(all.nodes.len() - 1);
             }
@@ -525,6 +534,9 @@ impl<T: ScalarLanes> Region<T> {
 
     /// Whether `x` is inside, by how often the edge goes round it; `None`
     /// where it is too near to tell.
+    ///
+    /// A side is let be for what this says of its middle, so no reading here
+    /// is near a jump from one answer to another but where `x` is on the edge.
     fn holds(&self, x: Point2<T>, work: &Work) -> Option<bool> {
         let place = [(x.x, x.x), (x.y, x.y)];
         let mut turned = T::zero();
@@ -553,13 +565,13 @@ impl<T: ScalarLanes> Region<T> {
                 }
             }
         }
-        // Nothing or a whole turn.
-        let half = T::from_f64(3.0);
-        let round = turned.abs();
-        if (half - round).structure_positive() {
+        // Nothing, or a whole turn against the clock: the inside is on the
+        // left. Anything else was read wrongly.
+        let is = |turns: T| (T::from_f64(3.0) - (turned - turns).abs()).structure_positive();
+        if is(T::zero()) {
             Some(false)
         } else {
-            (round - half).structure_positive().then_some(true)
+            (is(T::pi() + T::pi()) || mu(54)).then_some(true)
         }
     }
 
@@ -629,7 +641,9 @@ impl<T: ScalarLanes> Boxed<T> {
     }
 
     /// How far inward `x` is from the side's line or circle, from least to
-    /// greatest, and how far past each of its ends.
+    /// greatest, and how far past each of its ends. `None` of what may be on
+    /// the far side of an arc's centre: some of that is past neither end by
+    /// more than the box of a short arc runs on.
     fn place(&self, x: &Side<T>) -> Option<((T, T), [T; 2])> {
         Some(match &self.edge.side {
             Side::Straight([a, b]) => {
@@ -640,6 +654,8 @@ impl<T: ScalarLanes> Boxed<T> {
             Side::Round {
                 centre, radii, out, ..
             } => {
+                let ahead = x.along(*centre, unit(out[0] + out[1])?).0;
+                (mu(52) || ahead.structure_positive()).then_some(())?;
                 let (near, far) = x.away(*centre)?;
                 let inward = if self.edge.hollow {
                     (near - radii.1, far - radii.0)
@@ -686,7 +702,8 @@ impl<T: ScalarLanes> Boxed<T> {
     }
 
     /// Its own four sides, a round one run on past the corners. `None` where
-    /// it runs on by much of an arc's least radius.
+    /// it runs on by much of an arc's least radius, or its round ones by as
+    /// much as half a turn.
     fn sides(&self, out: T) -> Option<[Side<T>; 4]> {
         Some(match &self.edge.side {
             Side::Straight([a, b]) => {
@@ -723,6 +740,11 @@ impl<T: ScalarLanes> Boxed<T> {
                 // By more than the box runs on at its least radius.
                 let run = |k: usize| unit(ways[k] + on[k] * (two * self.past[k] / low));
                 let ends = [run(0)?, run(1)?];
+                // Each is less than a quarter turn past a side of less than
+                // half a turn, so all of it is less than a whole one.
+                if !mu(53) && !left(ends[0]).dot(ends[1]).structure_positive() {
+                    return None;
+                }
                 let round = |radius| Side::round(*centre, (radius, radius), ends);
                 // The end is square to `on`, `past` from the way out.
                 // It starts where it leaves the least radius.
@@ -841,8 +863,8 @@ impl<'a, T: ScalarLanes> Pair<'a, T> {
     /// **How far from a point that is not in both a point in both can be**,
     /// from above, for a disc no wider than `cap`: the sides of `which` are
     /// boxed, and every point in both is in a box. `None` where that is not
-    /// shown, or a disc can meet boxes that add up to more than `cap`. `out` is how far they
-    /// reach out, and by which a depth is rounded up.
+    /// shown, or a disc can meet boxes that add up to more than `cap`. `out` is
+    /// how far they reach out, and by which a depth is rounded up.
     ///
     /// The argument is in [`mod@crate::release`]'s docs ("By its sides").
     fn covered(&self, which: usize, out: T) -> Option<T> {
@@ -1759,5 +1781,198 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A whole disc in this many pieces.
+    fn disc([x, y]: [f64; 2], radius: f64, many: u32) -> Vec<Vec<Drawn<f64>>> {
+        let way = |k: u32| {
+            let t = core::f64::consts::TAU * f64::from(k) / f64::from(many);
+            Vec2::new(t.cos(), t.sin())
+        };
+        let piece = |k| Side::round(Point2::new(x, y), (radius, radius), [way(k), way(k + 1)]);
+        let pieces = (0..many).map(piece).collect();
+        let hollow = false;
+        vec![vec![Drawn { pieces, hollow }]]
+    }
+
+    /// Whether a place is inside does not turn on which side of a chord it is
+    /// read to be on: of the places with two decimals on the chords of a disc,
+    /// and of those on the line between the two ends of any stretch of an
+    /// outline that is asked about as one.
+    #[test]
+    fn a_place_on_a_chord_is_read_as_any_other() {
+        let mut rng = test_utils::fuzz::start("shadow_on_a_chord");
+        let work = Work(Cell::new(usize::MAX));
+        let c = |k: i32| f64::from(k) / 100.0;
+        for _ in 0..test_utils::fuzz::scaled(60) {
+            let mut draw = |from: i32, many: usize| from + rng.below(many) as i32;
+            let (x, y, r) = (draw(-200, 400), draw(-200, 400), draw(10, 190));
+            let all = Region::new(disc([c(x), c(y)], c(r), 4));
+            for u in (1 - r)..r {
+                for v in [r - u.abs(), u.abs() - r] {
+                    // Its corners are on the circle.
+                    if u != 0 {
+                        let at = Point2::new(c(x + u), c(y + v));
+                        let said = all.holds(at, &work);
+                        assert_eq!(said, Some(true), "{at:?} in {r} about {x}, {y}");
+                    }
+                }
+            }
+        }
+        for (name, shape) in shapes() {
+            let by = [0, 1].map(|_| c(rng.below(400) as i32 - 200));
+            let shape = moved(&shape, by);
+            for loops in [
+                vec![shape.clone()],
+                vec![moved(&plate(&shape)[0], by), hole(&shape)],
+            ] {
+                let all = region::<f64>(&loops);
+                for [a, b] in all.nodes.iter().filter_map(|node| node.ends) {
+                    for k in 1..8 {
+                        let at = a + (b - a) * (f64::from(k) / 8.0);
+                        let (inside, near) = stands(&loops, [at.x, at.y]);
+                        if near > 2e-3 {
+                            let said = all.holds(at, &work);
+                            assert_eq!(said, Some(inside), "{at:?} in {name}, {near} from it");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A post that is wholly under a round one is not parted from it, though
+    /// the middle of every side is on a chord of the round one's edge.
+    #[test]
+    fn a_triangle_with_its_middles_on_chords_is_covered() {
+        for (triangle, centre, radius) in [
+            (
+                [
+                    [-0.203_187_598_283_214_3, -0.690_664_639_543_336_5],
+                    [0.007_352_671_317_910_772, -0.501_936_889_026_343_1],
+                    [-0.033_096_252_020_430_164, -0.518_691_381_656_473_5],
+                ],
+                [-0.490_983_262_900_134_5, -0.118_854_647_971_454_95],
+                0.640_259_301_337_128_7,
+            ),
+            (
+                [
+                    [-0.260_941_222_927_951_63, 0.435_821_391_050_808_86],
+                    [-0.592_008_849_605_751_7, 0.166_913_301_327_674],
+                    [-0.514_858_191_264_778_4, 0.198_870_150_358_518_07],
+                ],
+                [0.088_549_204_909_939, -0.346_613_669_688_570_44],
+                0.861_311_041_524_150_3,
+            ),
+        ] {
+            let under = region(&[straight(&triangle)]);
+            let over = Region::new(disc(centre, radius, 4));
+            for (a, b) in [(&under, &over), (&over, &under)] {
+                assert!(Pair::new(a, b, 1e-9).is_none(), "{triangle:?}");
+            }
+        }
+    }
+
+    /// The boxes of a hub's arms run past its corners, each one's into the
+    /// next one's, so that the hub is shut in by the ends of boxes alone. It
+    /// is in both, and in no box.
+    #[test]
+    fn a_hub_between_the_ends_of_boxes_is_seen() {
+        let r = 0.05 * CAP;
+        let third = core::f64::consts::TAU / 3.0;
+        let (near, far) = (-(3.0_f64.sqrt() + 0.5) * r, (3.0_f64.sqrt() + 0.5) * r);
+        let slit = 10.0 * OUT;
+        // This far out along an arm and to the left of it.
+        let at = |k: i32, out: f64, aside: f64| {
+            let (sin, cos) = (third * f64::from(k)).sin_cos();
+            [out * cos - aside * sin, out * sin + aside * cos]
+        };
+        // `b` has a slit along one side of each arm, from where the hub ends.
+        let mut b = vec![rect([-4.0, 4.0], [-4.0, 4.0])];
+        // `a` is the arms and the hub, its other side of each arm not in it.
+        let mut a = Vec::new();
+        let low = near - slit / 2.0;
+        // Where the far side of an arm comes to the low side of the next.
+        let turn = [third.cos(), third.sin()];
+        let inner = (turn[0] * far - low) / turn[1];
+        for k in 0..3 {
+            let slot = [
+                [r, near - slit],
+                [2.0 * CAP, near - slit],
+                [2.0 * CAP, near],
+                [r, near],
+            ];
+            b.push(hole(&straight(&slot.map(|[out, aside]| at(k, out, aside)))));
+            a.extend([
+                at(k, 1.5 * CAP, low),
+                at(k, 1.5 * CAP, far),
+                at(k, inner, far),
+            ]);
+        }
+        let a = [straight(&a)];
+        let (inside, hub) = stands(&a, [0.0; 2]);
+        assert!(inside && hub > r && stands(&b, [0.0; 2]).1 > r);
+        assert_eq!(covered(&region::<f64>(&a), &region(&b), (CAP, OUT)), None);
+    }
+
+    /// What is about the middle of a small disc is near its edge, and too deep
+    /// for a box, which does not come to the centre of its arc.
+    #[test]
+    fn what_no_box_can_be_as_deep_as_is_seen() {
+        let (r, out) = (0.5 * CAP, 0.1 * CAP);
+        let over = Region::new(disc([0.0; 2], r, 4));
+        let h = 0.04 * CAP;
+        let within = region(&[rect([-h, h], [-h, h])]);
+        assert_eq!(covered(&within, &over, (CAP, out)), None);
+        // One at the edge is read.
+        let beside = region(&[rect([r - h, r + h], [-h, h])]);
+        assert!(covered(&beside, &over, (CAP, out)).is_some());
+    }
+
+    /// What a box says that it holds is on its own side of its arc's centre,
+    /// and is what its own sides go round, however short the arc is and
+    /// however far it is run on. It is charged for all that is between its two
+    /// round sides, the ring that the arc is somewhere in too.
+    #[test]
+    fn a_box_about_an_arc_holds_what_its_sides_go_round() {
+        let way = |t: f64| Vec2::new(t.cos(), t.sin());
+        let o = Point2::origin();
+        let mut held = 0;
+        for turn in [0.05, 0.4, 1.0, 1.6, 2.5] {
+            for past in [0.02, 0.1, 0.2, 0.4, 0.6] {
+                for (hollow, most) in [(false, 1.0), (true, 1.0), (false, 1.05), (true, 1.05)] {
+                    let side = Side::round(o, (1.0, most), [way(-turn / 2.0), way(turn / 2.0)]);
+                    let edge = Edge {
+                        side,
+                        hollow,
+                        whole: 0,
+                    };
+                    let at = Boxed {
+                        at: 0,
+                        edge,
+                        deep: 0.2,
+                        past: [past; 2],
+                    };
+                    let Some([low, high, ..]) = at.sides(0.1) else {
+                        continue;
+                    };
+                    // Each goes the way the arc goes.
+                    for round in [low, high] {
+                        assert!(round.middle().unwrap().x > 0.0, "{at:?}");
+                    }
+                    let [low, high] = [low, high].map(|side| (side.ends()[0] - o).norm());
+                    let charged = at.takes(0.1, CAP) / edge.weight(CAP);
+                    assert!(charged > high - low - 1e-12, "{charged} for {at:?}");
+                    for k in 0..100 {
+                        let x = o + way(core::f64::consts::TAU * f64::from(k) / 100.0);
+                        if at.holds(&Side::Straight([x, x]), (0.1, 0.01)) {
+                            assert!(x.x > 0.0, "{x:?} in {at:?}");
+                            held += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(held > 100, "{held}");
     }
 }
