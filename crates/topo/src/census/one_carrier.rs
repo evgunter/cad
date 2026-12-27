@@ -39,6 +39,8 @@
 //! that no reading decides leaves the question undecided, and on the record
 //! as undecided, whether it stopped on a margin or on a limit.
 
+use core::iter::once;
+
 use geom_core::k_stats::{AttemptEnd, Earlier, Ended, read_in_turn_after, rests_undecided, step};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Sign};
 
@@ -330,9 +332,11 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
 }
 
 /// The points of a curve's stretch that [`stand_along`] places in both faces,
-/// in quarters of it: its middle, its ends, and halfway to each.
-// work-bound: cap — no point asked is in both, so a direction is asked to part the faces, and where none does the pair is unread and stays glued
-const STATIONS: [u32; 5] = [2, 0, 4, 1, 3];
+/// in quarters of it: its middle, and then its ends and halfway to each.
+// work-bound: unspendable — one point of a stretch, by its place
+const MIDDLE: u32 = 2;
+// work-bound: cap — no point asked is in both and no direction parts the faces, so the pair is unread and stays glued
+const OTHER_POINTS: [u32; 4] = [0, 4, 1, 3];
 
 /// **Whether the faces `fa` and `fb` meet, whose carriers touch along
 /// `curve`**, over the stretch `(t0, t1)` of it that both faces' extents along
@@ -340,10 +344,13 @@ const STATIONS: [u32; 5] = [2, 0, 4, 1, 3];
 ///
 /// - *They meet* where a point of the stretch is placed in both, or on the
 ///   boundary of either ([`placement_unheld`]), with nothing left undecided on
-///   the way. This is asked first: of two
-///   faces that do meet, no direction parts them, and one that a box leaves
-///   undecided would say nothing of them.
+///   the way.
 /// - *They are apart* where a direction parts them ([`super::faces_apart`]).
+///
+/// The middle of the stretch is asked first, which most faces that meet both
+/// hold, then the directions, then the other points: a point costs several
+/// times what the directions do, and where the two extents meet at one point
+/// all five are that point.
 ///
 /// The extents say nothing across the curve, so a stretch can be there and lie
 /// on neither face. *Not yet*: two faces that no direction parts, and that hold
@@ -362,10 +369,10 @@ pub(crate) fn stand_along<T: geom_brep::ScalarLanes>(
         Limit,
     }
     let asked = OneCarrierRead::ApartAlong;
-    let readings = STATIONS
-        .map(Along::Station)
-        .into_iter()
-        .chain([Along::Directions, Along::Limit]);
+    let readings = once(Along::Station(MIDDLE))
+        .chain(once(Along::Directions))
+        .chain(OTHER_POINTS.map(Along::Station))
+        .chain(once(Along::Limit));
     let read = read_in_turn_after(asked, readings, |reading, earlier| {
         Ok::<_, core::convert::Infallible>(match reading {
             Along::Station(quarter) => {
@@ -557,5 +564,90 @@ mod rows {
         for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
             assert_eq!(super::stand(x, y, band), super::Stand::Unread);
         }
+    }
+
+    /// **A flat beside a wall that its plane is tangent to stands alike at a box
+    /// and at its members, on one record.** The unit wall over azimuth
+    /// `[-0.5, 0.5]` and height `[0, 1]`, and a flat on `x = 1`, whole or with a
+    /// notch over the middle of its height, moved along the line and across it,
+    /// so that they meet at its middle, at another point of it alone, at an end,
+    /// or not at all. Red where a point past one that a box leaves open keeps
+    /// what it left.
+    #[test]
+    fn a_flat_and_a_wall_stand_alike_over_a_box_and_at_its_members() {
+        use super::{Stand, stand_along};
+        use crate::props::AtRestPolicy;
+        use crate::test_support_fixtures::{
+            CylFrame, FaceGeometry, cyl_wall_sheet, prism_ops, set_sheet_sense,
+        };
+        use crate::{Body, FaceKey};
+        use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
+        use geom_core::{Decide, Interval, Point3, Tol, UnitVec3, Vec3};
+
+        fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, FaceKey) {
+            let tol = Tol::witness();
+            let mut body = Body::<T>::new();
+            let frame = CylFrame::canonical(1.0);
+            let face = cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.0, 1.0), tol);
+            set_sheet_sense(&mut body, face, geom_brep::FaceSense::ALONG, tol);
+            (body, face)
+        }
+        fn stands<T: Decide + AtRestPolicy + geom_core::Bounds>(
+            (body, face): &(Body<T>, FaceKey),
+            p: T,
+            sides: &[(f64, f64)],
+            moved: [Off; 2],
+        ) -> Option<Stand> {
+            let (tol, k) = (Tol::witness(), T::from_f64);
+            let [dy, dz] = moved.map(|at| off(p, at));
+            let mut flat = Body::<T>::new();
+            let at = |y: f64, z: f64, x: f64| Point3::new(k(x), k(y) + dy, k(z) + dz);
+            prism_ops(&mut flat, sides, (1.0, 2.0), at, FaceGeometry::Certified, tol);
+            let on_the_plane = |f: FaceKey| {
+                let loops = crate::census::one_carrier::cycles(&flat, f);
+                let mut points = loops.iter().flat_map(|l| &l.points);
+                points.all(|p| p.x.structure_ends().is_some_and(|x| x.hi() < 1.5))
+            };
+            let near = flat.faces().map(|(f, _)| f).find(|&f| on_the_plane(f))?;
+            let line = geom::Curve3::line(
+                Point3::new(k(1.0), k(0.0), k(0.0)),
+                UnitVec3::along(Vec3::unit_z()),
+            );
+            let stretch = (dz.max(k(0.0)), (dz + k(1.0)).min(k(1.0)));
+            let stand = stand_along((body, *face), (&flat, near), &line, stretch, members::band(tol));
+            (stand != Stand::Unread).then_some(stand)
+        }
+        let tol = Tol::witness();
+        let (f, i) = (wall::<f64>(), wall::<Interval>());
+        let whole = [(0.0, 0.0), (0.4, 0.0), (0.4, 1.0), (0.0, 1.0)];
+        let notched = [
+            (0.0, 0.0), (0.4, 0.0), (0.4, 1.0), (0.0, 1.0),
+            (0.0, 0.7), (0.3, 0.7), (0.3, 0.3), (0.0, 0.3),
+        ];
+        let mut draw = Draw(0x1190_7227);
+        let mut tally = Tally::default();
+        let mut said = [0; 2];
+        for _ in 0..60 {
+            let sides: &[(f64, f64)] = draw.pick(&[&whole[..], &notched[..]]);
+            let across = draw.pick(&[-0.1, -0.1, 0.0, 0.2]);
+            let along = draw.pick(&[0.0, 0.0, 0.4, -0.5, 1.0]);
+            let moved = [across, along].map(|at| draw.moved(at, tol));
+            let half = draw.half(tol).min(1e-4);
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| {
+                    let stand = stands(&i, p, sides, moved);
+                    said[0] += usize::from(stand == Some(Stand::Meet));
+                    said[1] += usize::from(stand == Some(Stand::Parted));
+                    stand
+                },
+                |p| stands(&f, p, sides, moved),
+                || format!("{sides:?} {moved:?} ±{half:e}"),
+            );
+        }
+        eprintln!("stand: {said:?} {tally:?}");
+        assert!(said[0] >= 10 && said[1] >= 10, "{said:?}");
+        tally.holds("stand_along", 30);
     }
 }
