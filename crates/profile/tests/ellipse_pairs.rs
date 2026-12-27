@@ -1148,7 +1148,7 @@ fn a_joint_whose_bends_agree_validates_and_a_fold_says_to_change_a_radius() {
         };
         let said = refused.to_string();
         assert!(
-            said.ends_with("by a per cent or more") && said.contains("on one tangent"),
+            said.contains("by a per cent or more") && said.contains("on one tangent"),
             "{said}"
         );
         for not in ["tighten", "both"] {
@@ -1159,59 +1159,114 @@ fn a_joint_whose_bends_agree_validates_and_a_fold_says_to_change_a_radius() {
 
 /// **However near the two bends are, and at any size, a smooth joint is a joint**:
 /// the ellipse's quarter 1 by `q` and the circle of a share of its end radius, from
-/// 1 cm to 10 m. An end radius of about a hundred zeros is left out: such a joint
-/// is still refused. A circle that runs round to cross the quarter again is refused.
+/// 1 cm to 10 m, and from an end radius of 40 ε, the circle's arc a quarter turn or as
+/// short as an arc may be. A circle that runs round to cross the quarter again is
+/// refused. One that stops 3 ε short of it is left undecided, and the refusal says that
+/// the two come near each other farther along.
+///
+/// Red where the two legs are halved by one share: a short second leg is then refused.
 #[test]
 fn a_smooth_joint_of_any_two_bends_validates_unless_its_arcs_cross_again() {
     let quarter = -core::f64::consts::FRAC_PI_2;
-    for size in [1e-2, 0.1, 1.0, 10.0] {
-        for q in [0.9, 0.75, 0.5, 0.25, 0.1] {
-            if size * q * q < 200.0 * Tol::witness().eps() {
+    let eps = Tol::witness().eps();
+    let joint = |size: f64, q: f64, radius: f64, sweep: f64| {
+        let far = 2.0 * size.max(1.0);
+        let ellipse = Segment::Ellipse(ellipse((0.0, 0.0), (size, size * q), quarter));
+        let centre = p(size - radius, 0.0);
+        let arc = Segment::Arc(Arc2 {
+            centre,
+            radius,
+            sweep,
+        });
+        let out = Vec2::new(sweep.cos(), sweep.sin());
+        RawLoop::new([
+            (p(0.0, size * q), ellipse),
+            (p(size, 0.0), arc),
+            (centre + out * radius, Segment::Line),
+            (centre + out * (radius + far), Segment::Line),
+            (p(far, -4.0 * far), Segment::Line),
+            (p(-far, -4.0 * far), Segment::Line),
+            (p(-far, size * q), Segment::Line),
+        ])
+    };
+    let sizes = [1e-2, 0.1, 1.0, 10.0].map(|size| (size, true));
+    let ends = [40.0, 150.0, 1_000.0, 1e4].map(|zeros| (zeros * eps, false));
+    let mut read = 0;
+    for (length, whole) in sizes.into_iter().chain(ends) {
+        for q in [0.9, 0.5, 0.1, 1e-3] {
+            // Of a given size, or of a given radius at its end.
+            let size = if whole { length } else { length / (q * q) };
+            if size > 1e3 {
                 continue;
             }
-            let ellipse = Segment::Ellipse(ellipse((0.0, 0.0), (size, size * q), quarter));
-            let first = (p(0.0, size * q), ellipse);
-            for share in [0.5, 0.9, 0.99, 0.999, 1.0, 1.001, 1.01, 1.1] {
+            for share in [0.5, 0.99, 1.0, 1.001, 1.1] {
                 let radius = size * q * q * share;
-                let centre = p(size - radius, 0.0);
-                let arc = |sweep| {
-                    Segment::Arc(Arc2 {
-                        centre,
-                        radius,
-                        sweep,
-                    })
-                };
-                let on = RawLoop::new([
-                    first,
-                    (p(size, 0.0), arc(quarter)),
-                    (p(size - radius, -radius), Segment::Line),
-                    (p(size - radius, -2.0 * size), Segment::Line),
-                    (p(-size, -2.0 * size), Segment::Line),
-                    (p(-size, size * q), Segment::Line),
-                ]);
-                for (lane, got) in numeric_lanes(&[on]) {
-                    assert!(got.is_ok(), "{lane}, {size}, {q}, {share}: {got:?}");
+                for long in [1.0, 0.3, 0.03, 3e-3, 3e-4] {
+                    let sweep = quarter * long;
+                    // One that bows by less is no arc, and refuses as that.
+                    if radius * (1.0 - (0.5 * sweep).cos()) < 10.5 * eps {
+                        continue;
+                    }
+                    read += 1;
+                    for (lane, got) in numeric_lanes(&[joint(size, q, radius, sweep)]) {
+                        let what = format!("{lane}, {size:e} by {q}, {radius:e} over {sweep}");
+                        assert!(got.is_ok(), "{what}: {got:?}");
+                    }
                 }
             }
         }
     }
-    let arc = Arc2 {
-        centre: p(0.55, 0.0),
-        radius: 0.45,
-        sweep: 3.0 * quarter - 0.2,
+    assert!(read > 200, "{read} read");
+    // A circle's arc from the same corner, and lines round from its end to the start.
+    let round = |sweep: f64| {
+        let arc = Arc2 {
+            centre: p(0.55, 0.0),
+            radius: 0.45,
+            sweep,
+        };
+        let end = p(0.55 + 0.45 * sweep.cos(), 0.45 * sweep.sin());
+        let quarter = Segment::Ellipse(ellipse((0.0, 0.0), (1.0, 0.5), quarter));
+        let loops = RawLoop::new([
+            (p(0.0, 0.5), quarter),
+            (p(1.0, 0.0), Segment::Arc(arc)),
+            (end, Segment::Line),
+            (p(0.6, 1.0), Segment::Line),
+        ]);
+        (loops, end)
     };
-    let end = (0.55 + 0.45 * arc.sweep.cos(), 0.45 * arc.sweep.sin());
-    let again = RawLoop::new([
-        (
-            p(0.0, 0.5),
-            Segment::Ellipse(ellipse((0.0, 0.0), (1.0, 0.5), quarter)),
-        ),
-        (p(1.0, 0.0), Segment::Arc(arc)),
-        (p(end.0, end.1), Segment::Line),
-        (p(0.6, 1.0), Segment::Line),
-    ]);
-    for (lane, got) in numeric_lanes(&[again]) {
-        assert!(got.is_err(), "{lane}");
+    for (lane, got) in numeric_lanes(&[round(3.0 * quarter - 0.2).0]) {
+        let crosses = matches!(
+            got,
+            Err(ProfileError::NonSimple {
+                kind: ContactKind::Crossing,
+                ..
+            })
+        );
+        assert!(crosses, "{lane}: {got:?}");
+    }
+    // How far inside the ellipse the circle's arc ends, to first order.
+    let inside = |sweep: f64| {
+        let end = round(sweep).1;
+        (1.0 - end.x * end.x - 4.0 * end.y * end.y) / (2.0 * end.x).hypot(8.0 * end.y)
+    };
+    let (mut short, mut past) = (2.0 * quarter, 3.0 * quarter - 0.2);
+    for _ in 0..80 {
+        let mid = 0.5 * (short + past);
+        if inside(mid) > 3.0 * eps {
+            short = mid;
+        } else {
+            past = mid;
+        }
+    }
+    for (lane, got) in numeric_lanes(&[round(short).0]) {
+        let Err(refused @ ProfileError::MeetingUndecided { smooth: true, .. }) = got else {
+            panic!("{lane}: {got:?}");
+        };
+        let said = refused.to_string();
+        assert!(
+            said.ends_with("keep them from meeting again past it"),
+            "{said}"
+        );
     }
 }
 

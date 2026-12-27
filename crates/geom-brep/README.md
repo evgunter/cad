@@ -579,10 +579,10 @@ it, and answers where they meet.
   spans' control nets, and walks along them only beside a shared end and
   on a spiric, which has no net. "Not shown" is no answer, and never says
   that they touch. In one plane, a refusal that found no meeting but the
-  shared vertices is put to it, since two carriers can be in the band of
-  each other where neither span is (`InOnePlane::meet`). There it walks
-  beside no shared end: two legs part at their corner by a line through it,
-  or are refused.
+  shared vertices is put to the same question by another reading
+  (`InOnePlane::meet`, `parted_past_ends`), since two carriers can be in the
+  band of each other where neither span is. That one walks beside no shared
+  end: two legs part at their corner by a line through it, or are refused.
 - **Two spans are proved apart from where each can lie, before a reading
   of their whole curves escalates.** Two circles may come within the
   band of touching at a place that neither arc holds, and that says

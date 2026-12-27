@@ -72,24 +72,23 @@ line's direction is known to about `w/L`, `w` the half-width of the box and `L` 
 length, and its carrier took that across the arc's radius `r`: a line shorter than about
 `10·r·w/ε` refused at 45°, and one shorter than about `60·r·w/ε` at 5°. At 1e-9, 2 ulp
 and `r` = 1 m that was 3 µm at the origin and 0.4 mm at 100 m off; at 1e-3 ε, 1 cm. The
-root is now read from the shared corner too (`roots_from`, `pose.rs`). Of the 720 cases
-of radius, place, angle and box at each ε, 81 lengths each, none refuses now at 1e-6 and
-1e-9 and one at 1.37e-12 (a 10 m line at 5° to an arc of 100 m, 100 m off, at 2 ulp).
-`a_boxed_corner_of_a_short_line_is_the_corner_alone` holds it.
+two spans part at the corner by a line through it, which is asked of a refused pair (the
+next section). `a_boxed_corner_of_a_short_line_is_the_corner_alone` holds it.
 
 **What is left of a found corner's root**, 3,000 corners drawn a tolerance, every
-coordinate boxed, `seg` clear; left at `MeetRead::PairGap` before that change and after:
+coordinate boxed, `seg` clear; left at `MeetRead::PairGap`:
 
 | box | 1e-6 | 1e-9 | 1.37e-12 |
 |---|---|---|---|
-| no width | 0, 0 of 1,860 | 5, 5 of 1,924 | 122, 101 of 1,818 |
-| 2 ulp each side | 0, 0 of 1,859 | 7, 5 of 1,819 | 188, 156 of 1,641 |
-| 1e-3 ε each side | 151, 83 of 1,695 | 231, 151 of 1,646 | 295, 225 of 1,596 |
+| no width | 0 of 1,860 | 5 of 1,924 | 122 of 1,818 |
+| 2 ulp each side | 0 of 1,859 | 7 of 1,819 | 188 of 1,641 |
+| 1e-3 ε each side | 151 of 1,695 | 231 of 1,646 | 295 of 1,596 |
 
-No corner at an ordinary angle is among those left. Over these and boxes at the corner,
-the centre or the far end alone, about 700 more are excused a tolerance and none is lost.
-None of them crosses past 10 ε from its corner at any of 384 members tried. The same
-reading for two circles won back about 0.1% of the draws, and was not kept.
+These are before the two spans were read, which parts every corner at an ordinary angle
+that the row above draws.
+**Reading a line's root from the corner too was tried, and taken out**: with the spans
+read it wins back 9 corners of 5,000 at 1e-6 and 7 at 1.37e-12, no row of the workspace
+could tell it from its absence, and it is a second way to one answer.
 
 At `f64` no root is left open. What refuses there is the next section's.
 
@@ -115,8 +114,12 @@ over the other leg there, however shallow, so C5 is as it was.
 
 **Most refused corners ought to be refused.** Where a leg's far end is within the
 escalation, 10 ε, of the other leg, the segment after it starts there, and has no vertex of
-that other leg to share. So the pair of those two is in the band, and no closed profile
-holds such a corner. Of 40,000 drawn a tolerance, `f64`, seed 1, those that `seg` clears
+that other leg to share. So the pair of those two is in the band, and the loop refuses by
+it. **But a loop of three can hold such a corner**: its third segment ends at the other
+leg's far end, so it shares a vertex with each. A few of those validate by `seg` and are
+refused here; the switch's row counts them
+([`profile-validation-reads-its-pairs-through-the-plane-instance`](profile-validation-reads-its-pairs-through-the-plane-instance.md),
+"Pairs that would stop validating"). Of 40,000 drawn a tolerance, `f64`, seed 1, those that `seg` clears
 and the reader refuses, before the spans were read and after:
 
 | the two legs | 1e-6 | 1e-9 | 1.37e-12 |
@@ -176,5 +179,6 @@ of 250,000 took 33 ms.
 
 The reader answers the clear pairs, and each corner at `f64` that it still refuses has a
 leg that ends in the band of the other, but for those at the band's edge and the fold
-above. Over a box what is left is
+above. Not every loop with such a corner is a sliver, and what the switch would lose by it
+is in the switch's row. Over a box what is left is
 [`a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe`](a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md).

@@ -869,10 +869,15 @@ fn a_cusp_on_circles_stored_a_rounding_off_a_touch_is_its_joint_alone() {
     }
 }
 
-/// **A corner that `seg`'s reader of a pair clears and the instance refuses is one
-/// that no closed profile holds**: a leg's far end is in the band of the other leg, and
-/// the segment after it starts there, with no vertex of that leg to share. So what is
-/// refused of them is no loss, and one whose legs part is answered.
+/// **A corner that `seg`'s reader of a pair clears and the instance refuses has a leg
+/// whose far end is in the band of the other leg.** The segment after it starts there,
+/// with no vertex of that leg to share. So a loop that holds one refuses by that other
+/// pair, unless the segment after it ends at the other leg's far end: in a loop of three
+/// a sliver is two shared vertices and no more, and its own number is then the largest
+/// distance (DESIGN `[topology.census]`), which can stand past the band. A few such loops
+/// validate by `seg` and not by the instance, and the row
+/// `work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md` counts
+/// them. A corner whose legs part is answered.
 ///
 /// **But for a fold along one tangent**, whose legs lean apart by less than they bend
 /// beside it, so that no line stands between them there as far as past the band. They

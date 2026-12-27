@@ -71,7 +71,7 @@
 //! then the pair refuses for a place that is on neither. So a refusal that found
 //! no meeting but the shared vertices is put to the spans: whether they stand past
 //! the escalation of each other everywhere but at those, the legs of a corner on
-//! two sides of a line through it ([`super::apart_past_ends`], by its line alone).
+//! two sides of a line through it (`parted_past_ends`, by its line alone).
 //! It says that or nothing. So it changes no answer and names no meeting, and two
 //! that meet, or stay in the band of each other, are refused as before.
 //!

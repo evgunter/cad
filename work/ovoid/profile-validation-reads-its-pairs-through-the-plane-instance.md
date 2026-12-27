@@ -28,9 +28,9 @@ turn at an authored vertex) and the fillet constructions.
 - `crates/profile/src/validate.rs` `judge_pair` reads each pair through
   the instance (the sketch-plane constructor, the lowering unit 5
   wrote) and decides only from the answer: a meeting at the shared end
-  of both adjacent spans is excused only where it took in no other meeting
-  (`Meetings::took_in` is empty for it), so neither a crossing beside the joint
-  nor a folded leg passes. What such a meeting still leaves unsaid is
+  of both adjacent spans is excused where all it took in is crossings that close a lobe within the zero
+  (`profile::meeting::read`), so neither a touch beside the joint nor a folded leg
+  passes. What such a meeting still leaves unsaid is
   `a-meeting-does-not-say-how-far-its-stretch-runs`; a shared run is
   `NonSimple { Overlap }`; a point meeting is `NonSimple { Crossing |
   Touch }` or `TangentialContact` by the meeting's kind; a refusal is
@@ -78,8 +78,33 @@ turn at an authored vertex) and the fillet constructions.
 
 ## Pairs that would stop validating
 
-At `f64`, none that a closed profile can hold but pairs within a part in a thousand of the
-band's edge, and a fold along one tangent whose legs lean apart by less than they bend.
+**Few of the loops that a person draws, and not none.** Closed loops of three and four lines
+and arcs, 2,000,000 drawn at each ε, `f64`, seed 7, every pair of the loops that validate
+today read by the reader too. Pairs that it does not clear:
+
+| | 1e-6 | 1e-9 | 1.37e-12 | which is right |
+|---|---|---|---|---|
+| loops that validate, and their pairs | 547k, 2.19M | 618k, 2.47M | 676k, 2.69M | |
+| a crossing in the corner's stretch, the corner off its arc | 360 | 2,451 | 3,251 | `seg`; and the reader's caller, since PR 11832 takes that for the corner's own |
+| a sliver whose number is in the band | 32 | 25 | 24 | the reader |
+| two that share nothing, in the band | 2 | 1 | 2 | the reader |
+| a sliver whose number is 10 to 20 ε | 33 | 39 | 36 | `seg` |
+| a corner's crossing whose lobe is `ε/√2` to ε | 8 | 2 | 1 | `seg` |
+| an arc of 80 to 1,000 km, which `f64` does not hold to ε | 0 | 1 | 177 | neither can be judged |
+
+"Right" is by the number that DESIGN's `[topology.census]` gives: of two that share a
+vertex, their largest distance over the shorter; of two that share none, their least.
+
+- **The slivers past the band** are two lines up to 1,135 ε long at a small angle, or two
+  long arcs folded at one vertex, whose far ends the third segment joins. The far end of
+  the one is in the band of the other. All but one are loops of three.
+- **The lobes** wait on
+  [`a-corners-own-crossing-is-refused-by-the-plane-reader`](a-corners-own-crossing-is-refused-by-the-plane-reader.md).
+- None of the slivers is wider than 20 ε, so they do not hold the switch up. Its PR says
+  that they stop validating.
+
+A pair within a part in a thousand of the band's edge, and a fold along one tangent whose
+legs lean apart by less than they bend, were drawn as lone corners and in no loop here.
 Over a box, a shallow corner whose own root is not decided near it
 ([`the-plane-reader-refuses-corners-and-pairs-that-seg-answers`](the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)
 has the counts, and

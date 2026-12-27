@@ -23,13 +23,15 @@ has the proof (`crates/profile/src/seg.rs`).
 
 Two forms were measured, and neither is built: 3,000 corners drawn a tolerance, each over
 17 boxes (none; 2 ulp, 1e-3 ε, 0.1 ε and ε, on every coordinate, or on the corner, the
-centre or the far end alone). All three read a line's root from the corner too; forms 1
-and 2 do so for two circles as well.
+centre or the far end alone). They were measured with a line's root read from the corner
+too, a reading that has since been taken out, and forms 1 and 2 with two circles' as well.
+Without it row 0 is higher where every coordinate is boxed: 151, 231 and 295 by 1e-3 ε,
+and 0, 7 and 188 by 2 ulp, before the spans of a refused pair are read.
 
 | | 1e-6 | 1e-9 | 1.37e-12 |
 |---|---|---|---|
 | **left at `PairGap`, `seg` clear, every coordinate boxed by 1e-3 ε** | | | |
-| 0. as built | 83 of 1,695 | 151 of 1,646 | 225 of 1,596 |
+| 0. neither form | 83 of 1,695 | 151 of 1,646 | 225 of 1,596 |
 | 1. the corner's own root dropped at any distance | 43 | 38 | 40 |
 | 2. dropped only where its distance is undecided | 49 | 47 | 53 |
 | **the same, by 2 ulp** | | | |
@@ -43,7 +45,7 @@ and 2 do so for two circles as well.
 | 1. | 576 | 1,026 | 1,707 |
 | 2. | 219 | 472 | 986 |
 
-"Newly" is against the reader before a line's root was read from the corner. The deepest
+"Newly" is against the reader that reads no root from the corner, as it does now. The deepest
 lobe, over 384 members of each, is 1.12 ε under form 1 and 0.97 ε under form 2. Two spans
 that share both ends were not drawn. At `f64` neither form matters: no root is left open.
 
