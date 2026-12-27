@@ -615,10 +615,20 @@
 //!
 //! The second step holds from the side that the way to `0` leaves along, where the
 //! closest pair is at the knot itself. The seam of an endless clamped spline is
-//! such a knot, and its two ends, one point to rounding, lie `δ` apart: `R` takes
-//! that too, so `δ` adds to the slack. **Whether the knot is smooth is not asked**:
-//! at a smooth one `J` and `δ` are rounding, and a corner's jump leaves no divisor
-//! where it is not short of the sine (`super::polish::Turns`).
+//! such a knot. Its two ends lie `δ` apart, at most the two zeros that an edge's
+//! certificate leaves them (each is within the zero of one vertex), and a span whose
+//! ends are shown farther apart is refused (`PairWalkRead::SeamGap`): `R` takes `δ`
+//! too, so it adds to the slack. **Whether the knot is smooth is not asked**: at a
+//! smooth one `J` is rounding, and a corner's jump leaves no divisor where it is not
+//! short of the sine (`super::polish::Turns`).
+//!
+//! *The angle is either side's.* The proof takes `u` for the direction that the
+//! first carrier's tangents are read from, and needs only how far they stand from it.
+//! Read from one of the knot's own tangents, `c` metres off along the carrier, they
+//! stand off by at most `K·c` more. So `φ` may be read from the pair's own tangents
+//! or the knot's on either side, with `J + K·c` for `J`, and the one that bears most
+//! is taken: which side of the knot a pair stands on is rounding's to say, and a box
+//! and its member may stand on two.
 //!
 //! **Two readings.** Let `P₁` and `P₂` be two readings of one meeting, as
 //! pairs on the same two carriers, with bounds `r₁` and `r₂` over boxes of

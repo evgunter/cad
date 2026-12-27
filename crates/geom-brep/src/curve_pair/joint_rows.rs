@@ -944,6 +944,46 @@ fn two_slight_crossings_beside_a_smooth_seam_are_two() {
     assert_eq!(read, [Ok(2), Ok(2)]);
 }
 
+/// **A small loop whose speed alone jumps at its seam is read like any other**: at a
+/// coarse band a line crosses it some zeros off the seam, whose two sides run at speeds
+/// a hundred to one. Red where the way over the seam is charged for that jump: the
+/// pieces beyond the seam are then no part of the crossing's stretch, and they stand
+/// off the line by a few zeros.
+#[test]
+fn a_jump_of_the_speed_alone_at_a_seam_costs_nothing() {
+    let z = 1e-6;
+    let net = [
+        [0.0, 0.0],
+        [6e-3, 0.0],
+        [1.5e-2, 6e-3],
+        [1.5e-2, 1.2e-2],
+        [1.5e-2, 1.8e-2],
+        [-4e-3, 0.0],
+        [0.0, 0.0],
+    ];
+    let (before, after) = ([-16.0, -12.0, -10.0], [10.0, 16.0, 24.0]);
+    for (first, second, offs) in [
+        (1.0, 1.0, before),
+        (1.0, 1.0, after),
+        (1.0, 100.0, before),
+        (100.0, 1.0, after),
+    ] {
+        let end = first + second;
+        let knots = [vec![0.0; 4], vec![first; 3], vec![end; 4]].concat();
+        let round = spline(3, knots, &net, vec![1.0; 7]);
+        let round = Span::new(&round, (0.0, end)).endless();
+        for off in offs {
+            let line = leaning(off * z, 0.4);
+            let line = Span::new(&line, (0.04, 0.0546));
+            let band = Band::new(z, 10.0 * z).unwrap();
+            for met in [meet(&line, &round, band), meet(&round, &line, band)] {
+                let met = met.map(|met| met.points.len()).map_err(|no| no.fault);
+                assert!(met.is_ok(), "{first} {second}, {off}: {met:?}");
+            }
+        }
+    }
+}
+
 /// **A line that passes a bent joint clear of the band is no meeting**, in space: it
 /// goes by thirty zeros above the joint, whose bend is near what the bound bears. Red
 /// where the window about the joint, wide by the jump, ends the reading of the pieces.

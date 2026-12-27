@@ -68,12 +68,11 @@
 //! them for another meeting, and the pair says nothing of theirs then. The pair
 //! is asked as it was snapped to a span's end, and where it does not stand for
 //! them, as it was polished. Where neither does the pieces are cut finer, down to
-//! the band's own size, and there the pair of spans refuses. **A polish that runs
-//! over a full knot stands where it ends if its window bounds a reach across the
-//! knot**: that window holds its pieces and one stretch (`pose`'s module docs,
-//! "The gap's lower bound"). Where it does not, as at a corner, the polish is held
-//! to its pieces' own legs (`Leg`) and ends at that corner, which can be the
-//! nearest that a leg comes to the other curve.
+//! the band's own size, and there the pair of spans refuses. **Where a full knot is
+//! near, what the pieces hold is one question with several attempts**
+//! ([`read_stop`]): the pair that the polish ends at, across the knot if the way there
+//! is one stretch, and the pair of a polish held to the pieces' own legs (`Leg`),
+//! whose nearest place can be a corner.
 //! Every piece the walk does not clear ends at such a pair, or is answered for
 //! by a meeting already found (below), so no meeting is left unread; an
 //! escalated clearing keeps its piece. Every
@@ -133,8 +132,9 @@
 //!   30° off it, which is less than 120° in all. So `|P| ≤ e`: the pair is joined to
 //!   the meeting within `e`, and one within the zero is the meeting again. With the
 //!   meeting's own points as far as `e` apart it would not follow: the way could
-//!   leave `e` by a seventh. Over a seam whose two ends lie `δ` apart, by rounding,
-//!   `|P| ≤ e + 2δ`.
+//!   leave `e` by a seventh. Over a seam whose two ends lie `δ` apart,
+//!   `|P| ≤ e + 2δ`: `δ` is rounding on a loop that a fit closed, and at most two
+//!   zeros at all (`pose`'s module docs, "Across a full knot").
 //! - **It leaves neither span.** The meeting's parameters and the pieces' are
 //!   the spans' own, and a span is an interval, so it holds every parameter
 //!   between them, and one with no ends holds the way over its seam. On a closed
@@ -468,11 +468,9 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
 
     /// **How the tangent turns within `reach` metres of `u`**, on both sides of it.
     /// Where a crease may lie in there no curvature bounds it
-    /// ([`Self::curvature_near`]). It turns by the curvature on each side of the
-    /// crease, over the arcs that reach as far past it, and at the crease by the
-    /// difference of its two one-sided tangents. A crease that the net is smooth
-    /// across adds the rounding of that, so nothing asks which it is. Across the seam
-    /// of an endless clamped spline the two sides are the spline's two ends.
+    /// ([`Self::curvature_near`]), and the crease's jump and the greater bound of the
+    /// arcs on its two sides do (`pose`'s module docs, "Across a full knot"). Across the
+    /// seam of an endless clamped spline the two sides are the spline's two ends.
     ///
     /// No bound is the answer where two creases may lie in there: the arcs about
     /// either then hold the other. The crease comes with it ([`Knot`]).
@@ -513,22 +511,31 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// **How far the carrier stands from the even run along its chord**, from `u` to
     /// any place on the piece `p`: `A·w²/8` over `w` of the parameter, `A` a bound on
     /// `|C″|` over just those, and half the arc, however it turns. Over a full knot, or
-    /// round over the seam, `A` is the greater of the two sides' and the jump of `C′`
-    /// itself there adds a quarter of itself times `w`.
+    /// round over the seam, the far side's parameter is run as much faster or slower as
+    /// makes the speed there the near side's, so a knot where the speed alone jumps adds
+    /// nothing: `A` is the greater of the two sides', and what is left of the jump of
+    /// `C′`, its turn, adds a quarter of itself times `w`.
     fn off_chord(&self, p: Piece<T>, u: T) -> T {
         let (arc, k) = (p.out_to(u), T::from_f64);
         let half = self.reach(arc);
         let bend = self.accel_over(arc) * arc.half().powi(2) * k(0.5);
         let over = |(below, above): (T, T), up: bool| {
-            let (from, to) = if up { (below, above) } else { (above, below) };
+            let sides = (ParamSide::Below, ParamSide::Above);
+            let ((from, near), (to, far)) = if up {
+                ((below, sides.0), (above, sides.1))
+            } else {
+                ((above, sides.1), (below, sides.0))
+            };
             let (one, other) = (Piece::whole((u, from)), p.out_to(to));
-            let w = (one.half() + other.half()) * k(2.0);
             let ((q, d), (r, e)) = (
-                self.curve().ders1_from(below, ParamSide::Below),
-                self.curve().ders1_from(above, ParamSide::Above),
+                self.curve().ders1_from(from, near),
+                self.curve().ders1_from(to, far),
             );
-            let accel = self.accel_over(one).max(self.accel_over(other));
-            accel * w.powi(2) * k(0.125) + (e - d).norm() * w * k(0.25) + (r - q).norm()
+            // The far side's parameter runs `over` as fast, and so at the near speed.
+            let over = d.norm() / e.norm();
+            let w = (one.half() + other.half() / over) * k(2.0);
+            let accel = (self.accel_over(one)).max(self.accel_over(other) * over.powi(2));
+            accel * w.powi(2) * k(0.125) + (e * over - d).norm() * w * k(0.25) + (r - q).norm()
         };
         // No knot inside is on a run that the direct bound is finite over.
         let direct = geom_core::is_finite_length(bend);
@@ -611,11 +618,9 @@ impl<'p, 'r, 's, T: Decide> PairAt<'p, 'r, 's, T> {
     /// **The angle and the gap, and how the tangents turn from it within `reach`
     /// metres** (`Read::turns_near`).
     ///
-    /// Beside a full knot the angle is the one of the pair's own tangents, or of the
-    /// knot's on either side, whichever bears more: a pair stands on one side of the
-    /// knot or the other by rounding, and the bound is not to turn on which. A
-    /// tangent at the knot, `w` metres off, stands from those within the reach by at
-    /// most `K·w` more than the pair's own does. Whether there is a knot comes third.
+    /// Beside a full knot the angle is read from the pair's own tangents or from the
+    /// knot's on either side, whichever bears more (`pose`'s module docs, "The angle is
+    /// either side's"). Whether there is a knot comes third.
     fn met(&self, reach: T) -> (super::polish::Along<T>, super::polish::Turns<T>, bool) {
         let ((ra, s, (p, da)), (rb, t, (q, db))) = (self.a, self.b);
         let ((ta, ka), (tb, kb)) = (ra.turns_near(s, reach), rb.turns_near(t, reach));
@@ -1343,11 +1348,21 @@ fn crossed_beside<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
 /// stand on either side of the closest pair. This one is of a single meeting
 /// and its own root.
 fn at_its_root<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
+    root_within(pair, band.zero_width().at::<T>(), band)
+}
+
+/// Whether [`placed`] is shown to hold the pair, which a place read in passing asks.
+fn is_placed<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
+    root_within(pair, band.zero_width().at::<T>() * T::from_f64(0.5), band)
+}
+
+/// Whether the closest pair beside `pair` is proved within `most` of it.
+fn root_within<T: Decide>(pair: &PairAt<'_, '_, '_, T>, most: T, band: Band) -> bool {
     let span = band.escalate_width().at::<T>() * T::from_f64(2.0);
     pair.beside(span).ok().flatten().is_some_and(|off| {
         proved(
             PairWalkRead::AtRoot,
-            Margin::of(band.zero_width().at::<T>() - off),
+            Margin::of(most - off),
             "a pair not shown to stand at its root answers for nothing",
         )
     })
@@ -1355,9 +1370,9 @@ fn at_its_root<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
 
 /// **Whether the two points of the pair are proved within half the band's
 /// escalation of each other**, from which the way to a pair within the escalation
-/// stays within it (module docs, "A found meeting answers for its stretch"). Two ends named to meet ([`Span::joined`]) may
-/// each stand off the place they are named at, and the curves then be apart
-/// where they are said to meet.
+/// stays within it (module docs, "A found meeting answers for its stretch"). Two
+/// ends named to meet ([`Span::joined`]) may each stand off the place they are
+/// named at, and the curves then be apart where they are said to meet.
 fn at_one_place<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
     proved(
         PairWalkRead::OnePlace,
@@ -1602,9 +1617,11 @@ impl Answer for Stop {
 /// ([`runs_over`]) if it left the pieces' own leg, and then the pair of a polish held
 /// to that leg, whose nearest place can be the knot. Either answers alone, and the
 /// record holds the answer and not which it was, so a box and a member of it may be
-/// read one each way. Where neither does the pieces are cut finer, whose windows hold
-/// less of the jump, and at the `last` size the refusal is the leg's and the record
-/// holds what the attempts left open.
+/// read one each way. The held polish may stop at the leg's end, short of a crossing on
+/// the other leg by less than the band's zero: it answers a meeting only where that
+/// place is held ([`placed`]). Where neither does the pieces are cut finer, whose
+/// windows hold less of the jump, and at the `last` size the refusal is the leg's and
+/// the record holds what the attempts left open.
 fn read_stop<T: geom::StoresFoot>(
     found: &mut Found<T>,
     (ra, pa): (&Read<'_, '_, T>, Piece<T>),
@@ -1665,6 +1682,11 @@ fn read_stop<T: geom::StoresFoot>(
         if !read_polished(&mut read, (ra, pa), (rb, pb), at, (last, band)) {
             return unread(None);
         }
+        let meets = read.points.len() > points;
+        // A leg's end is where the hold stopped the polish, and no root of itself.
+        if meets && !over && !last && !is_placed(&PairAt::of((ra, at[0]), (rb, at[1])), band) {
+            return unread(None);
+        }
         let strayed = read.strayed.filter(|_| found.strayed.is_none());
         let refused = read.held.get(refusals).map(|&(_, fault)| fault);
         if let Some(fault) = refused.or(strayed) {
@@ -1673,7 +1695,6 @@ fn read_stop<T: geom::StoresFoot>(
         }
         #[cfg(test)]
         stop_log::record(pa, pb, at);
-        let meets = read.points.len() > points;
         kept = Some(read);
         let answer = if meets { Stop::Meets } else { Stop::Nothing };
         Ok(Ok(Answered::bare(answer)))

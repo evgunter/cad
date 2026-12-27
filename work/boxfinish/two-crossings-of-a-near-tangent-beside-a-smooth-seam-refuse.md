@@ -2,8 +2,10 @@
 id: two-crossings-of-a-near-tangent-beside-a-smooth-seam-refuse
 kind: issue
 title: Two crossings at 1e-4 beside a smooth seam refuse, where the same loop opened elsewhere answers
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
+pr: 11931
 priority: P2
 cost: E
 refs: [an-endless-splines-seam-that-is-a-corner-is-no-legs-end, a-crossing-at-a-splines-crease-refuses-on-its-spread]
@@ -34,3 +36,8 @@ by at most `A·w²/8`, `A` the greater bound of the two sides, and `|ΔC′|·w/
 not of the unit tangent. The arc over the seam is read as `Read::turns_near` reads it. About 25 lines.
 
 **Closes when** the 6,000 lose none, with one of the eight as a row.
+
+## Closed (2026-12-27)
+
+`walk::Read::off_chord` holds that bound, and the choice of a stop's pair asks it too (`walk::runs_over`). All 8 answer,
+and the 6,000 readings match main's. Held by `joint_rows::two_slight_crossings_beside_a_smooth_seam_are_two`.
