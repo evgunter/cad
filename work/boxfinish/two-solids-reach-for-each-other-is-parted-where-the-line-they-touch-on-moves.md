@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: M
 closed: 2026-12-27
+pr: 11940
 ---
 
 **Found** driving PR 11747's documents. The slab is a prism over `x` in [-1, 5], `y` in [-0.5, 1],
