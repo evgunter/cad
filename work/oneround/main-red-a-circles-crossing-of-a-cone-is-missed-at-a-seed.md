@@ -31,3 +31,16 @@ into further. Met on PR 10460's hosted run, which has no part in it.
 
 **Closes when** the crossing is met or the pose is refused, and the seed is a
 row of its own.
+
+## Moved to ONEROUND (2026-12-27, GREEN, lane A, round 12)
+
+Red at this seed on main `8d9204a1f14` at each of the row's ε (the test runs
+all three itself; the stop is the 1e-6 pose above), and red alike on the
+merge that added the test, ONEROUND's PR 11711 (`bd5841b8f6a`, branch
+`oneround/conic-root-slacks`). So no merge moved it: the reading has missed this crossing since
+the row was written, and the seed only found it. Main's suite is not red at
+its own seeds, so there is no stop for GREEN to pin, and a fuzz seed cannot
+be pinned in place. The fix and the seed's own row are the cone reader's, so
+the row moves to ONEROUND, whose PR 11711 owns both, at the band its filer
+gave it. Not from nearpoint: no nearpoint PR touches `cone_end_rows` or the
+conic roots it reads.

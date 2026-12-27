@@ -333,7 +333,8 @@ fn winds_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
                             // Every path of each, read by hand.
                             let mut needed = 0;
                             for w in references {
-                                let paths = reading.carrier.paths((w, reading.q), band()).unwrap();
+                                let paths =
+                                    reading.wall.carrier.paths((w, reading.q), band()).unwrap();
                                 let all = paths.len();
                                 let mut first = None;
                                 for (k, path) in paths.into_iter().enumerate() {

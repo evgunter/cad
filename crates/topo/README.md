@@ -177,8 +177,9 @@ Between two solids, the census asks of each pair of faces in reach:
 
 - unless a touch it found already says that they meet, whether a
   direction or a depth separates them (`separating.rs`,
-  `census::depth_gap`), or, for two planar faces, a reading in the plane
-  of one of them (`census::in_plane`);
+  `census::depth_gap`), or, where one is an elliptic wall, a gap all round
+  its axis (`census::elliptic_gap`), or, for two planar faces, a reading
+  in the plane of one of them (`census::in_plane`);
 - and where they do meet, which side of the meeting each solid is on.
   The meeting has to read as rest.
 
@@ -495,9 +496,12 @@ the result. So:
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
   seam between two of its solids, with the tool's faces on either side
-  (`BooleanNaming::operand_edge`). *Not yet*: a point that the union made,
-  and an edge that it joined of an edge of the tool and a seam, are not
-  told, and a cut that keeps one refuses its names
+  (`BooleanNaming::operand_edge`). Where the union merged several faces of
+  the tool into one, a region of the cut under it is read against each, and
+  holds those that it meets (`Through::read_regions`). A reading in band is
+  refused, and never answered with all of them. *Not yet*: a point that the
+  union made, and an edge that it joined of an edge of the tool and a seam,
+  are not told, and a cut that keeps one refuses its names
   (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
   `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
 
@@ -1192,9 +1196,10 @@ escalates. A yes or no would lose the difference.
 **Who reads sides at a touch:**
 
 - **Along a line**, one reading of the two wedges, for two edges at one
-  place or an edge in a face. A cylinder or cone face beside its own
-  ruling is read as its chord, no farther out than its verdict allows,
-  because at the edge's length the arc may have bent back.
+  place or an edge in a face. A face of a cylinder, round or elliptic, or
+  of a cone, beside its own ruling is read as its chord, no farther out
+  than its verdict allows, because at the edge's length the arc may have
+  bent back.
 - **At a point between two solids**, the touch analysis (`rest::judge`).
 - **At a point where one solid touches itself**, all its faces there
   together (`rest::one_material`). Where it cannot decide, it refuses,

@@ -632,7 +632,7 @@ pub(crate) enum NoNormalAt {
 /// the implicit form are the carrier's parallel offsets, so the gradient's
 /// direction at `p` is the carrier's normal at `p`'s foot exactly
 /// ([`geom_brep::implicit_outward_normal`]), wherever that foot is one
-/// point. Nothing about `p` is certified, so it reads the side of a
+/// point. An elliptic cylinder's is read at the foot itself. Nothing about `p` is certified, so it reads the side of a
 /// face at a point the caller places near it by a reading of its own
 /// (an edge read as lying on the face's surface, or within the band of
 /// it, [`crate::boolean`]'s parting). A plane answers as
@@ -667,6 +667,24 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
     let surface = f
         .surface()
         .map_err(|crate::Pending| FootNormalError::Pending)?;
+    // An elliptic cylinder's gradient is the normal on the wall alone, so it
+    // is read at the foot, no farther off than the depth to which that is
+    // found, which is the wall's reach.
+    if surface.kind() == geom::SurfaceKind::EllipticCylinder {
+        use geom_brep::curve_face::carrier_distance::{MedialDistance, foot, reach};
+        let (Some(near), Some(MedialDistance::Bounded(found))) = (foot(surface, p), reach(surface))
+        else {
+            return Err(FootNormalError::Unread);
+        };
+        return match decide(
+            FaceNormalRead::OffLocus,
+            Margin::of(found - near.most),
+            band,
+        ) {
+            Ok(Sign::Positive) => Ok(Some(surface_outward_normal(surface, near.foot, f.sense()))),
+            _ => Err(FootNormalError::NoFoot { band }),
+        };
+    }
     match *surface {
         geom::Surface::Plane { frame, .. } => {
             let normal = frame.axis();
@@ -697,9 +715,8 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             let core = center + radial * (major_radius / radial.norm());
             clear(Margin::norm3(p - core))?;
         }
-        // Off a spheroid or an elliptic cylinder, its implicit gradient is
-        // not the normal at the foot: its level sets are not its parallel
-        // surfaces.
+        // Off a spheroid, its implicit gradient is not the normal at the
+        // foot: its level sets are not its parallel surfaces.
         geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
@@ -1975,6 +1992,38 @@ mod tests {
                 assert!(
                     matches!(off, Err(NormalAtError::OffSurface)),
                     "at {u}: {off:?}"
+                );
+            }
+        }
+    }
+
+    /// **An elliptic wall's normal near it is the normal at the foot**, up to
+    /// half its sharpest radius of curvature off, and past that no foot is found.
+    /// The gradient at the point itself turns from it.
+    ///
+    /// Mutants: the gradient read at the point; the reach left unread.
+    #[test]
+    fn an_elliptic_walls_normal_near_it_is_its_foots() {
+        use crate::face_normal::{FootNormalError, face_outward_normal_at_foot};
+        let (a, b) = (3.0, 1.0);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+        };
+        let sharpest = b * b / a;
+        let (body, face) = face_on(wall.clone());
+        let read = |p| face_outward_normal_at_foot(&body, face, p, band());
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (p, n) = (wall.eval(u, 0.7), wall.normal(u, 0.7));
+            for off in [0.0, 0.49 * sharpest, -0.49 * sharpest] {
+                let got = read(p + n * off).unwrap().unwrap();
+                assert!((got.vec() - n).norm() < 1e-9, "at {u}, {off} off");
+            }
+            for far in [0.51, -0.51, 20.0] {
+                let got = read(p + n * (far * sharpest));
+                assert!(
+                    matches!(got, Err(FootNormalError::NoFoot { .. })),
+                    "at {u}, {far} of the sharpest off: {got:?}"
                 );
             }
         }
