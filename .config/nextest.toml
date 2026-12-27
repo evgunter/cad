@@ -5419,6 +5419,10 @@ failure-output = "immediate-final"
 #    1.1 s  topo planar_turn_rows::spline_slit_interval (hosted gate, alone)
 #    0.31 s  topo boolean::reduce::planar_lane_carrier_rows::the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends (hosted gate, alone)
 #    0.255 s  geom-brep ssi::residual::tests::a_partner_form_reads_a_stored_frame_on_its_polar_factor (hosted gate, alone)
+# A plane's horn of two arcs, its reflex twin and its untied or away-tied
+# crescent, each in eight poses at two radii, either arc shared and the tie
+# stored either way (PR 11444's hosted gate, alone, fastest of three):
+#    0.426 s topo injective::lens_reading_rows::two_arc_horn_rows::a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied
 default-filter = """
 not (
   (binary_id(topo) & test(=boolean::reduce::planar_lane_carrier_rows::the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends)) |
@@ -5428,6 +5432,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_abutting_spans_are_read_at_pieces_under_the_first_stop)) |
   (binary_id(geom-brep) & test(=curve_pair::ringed_question_rows::a_ringed_point_records_what_every_member_records)) |
   (binary_id(geom-brep) & test(=curve_pair::meet_rows::a_near_tangent_coplanar_pair_is_placed_on_both_circles)) |
+  (binary_id(topo) & test(=injective::lens_reading_rows::two_arc_horn_rows::a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied)) |
   (binary_id(editor-core::all) & test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it)) |
   (binary_id(editor-core::all) & test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_side_moving_along_both_its_edges)) |
   (binary_id(geom-brep) & test(=pcurve_cache::respanned_image_rows::each_piece_of_a_split_spline_edge_certifies::on_every_round_wall_over_boxes)) |
