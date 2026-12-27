@@ -165,6 +165,8 @@ mod a_tilted_cut_with_a_pocket_parts_nowhere;
 mod a_touch_beside_a_glued_ruling_certifies_interval;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
+#[path = "a_vertexs_gap_from_an_edge_covers_every_member_of_its_box.rs"]
+mod a_vertexs_gap_from_an_edge_covers_every_member_of_its_box;
 #[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
 mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
 #[path = "a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval.rs"]

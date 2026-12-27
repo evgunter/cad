@@ -775,7 +775,8 @@ where
         return Ok((parted, records));
     }
     let worklist: Vec<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
-    super::ops::describe_edges(body, worklist, &[], band, tol).map_err(super::ops::of_describe)?;
+    crate::describe::describe_edges(body, worklist, &[], band, tol)
+        .map_err(super::ops::of_describe)?;
     let shells: Vec<crate::entity::ShellKey> = body
         .solids()
         .flat_map(|(_, solid)| solid.shells.clone())
@@ -1205,7 +1206,7 @@ pub(super) fn merge_slivers<T: Decide + crate::props::AtRestPolicy>(
             });
         }
         // question-mark: not-a-search — every kept edge is described.
-        super::ops::describe_edges(body, [kept], &[], band, tol)
+        crate::describe::describe_edges(body, [kept], &[], band, tol)
             .map_err(super::ops::of_describe)?;
         slivers.push(Sliver { face, killed, kept });
     }

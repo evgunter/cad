@@ -32,8 +32,8 @@ nearer than the face's plane. So the ties of rays, the seams, a line's other hal
   `work/censusread/links-joins-ties-an-in-band-reading-at-a-point-scalar-and-not-over-a-box.md` is about the same line.
 
 **The cure, if no reader will ask a vertex's link**: the least becomes a door that only an edge's link has, and all
-that serves rays and seams goes. PR 11868 leaves the seams out of the ties and makes a gap of two edges much nearer;
-it waits on this, and goes too if the vertex's link does.
+that serves rays and seams goes. PR 11868 left the seams out of the ties, which made a gap of
+two edges much nearer; what it added goes too.
 
 **The first step**: look for such a reader. Looked at on 2026-12-27, open rows and pull requests by name: none asks for
 one. `atrest/gap-reads-no-curved-cell-below-a-face` wants curved edges and cells beside curved faces, and
