@@ -303,6 +303,8 @@ mod a_point_past_a_spline_solids_reach;
 mod a_points_side_reads_what_is_near;
 #[path = "a_pole_and_an_apex_join_nothing.rs"]
 mod a_pole_and_an_apex_join_nothing;
+#[path = "a_prism_touching_a_block_records_over_a_box_as_its_members_do.rs"]
+mod a_prism_touching_a_block_records_over_a_box_as_its_members_do;
 #[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]
 mod a_profile_of_lines_extrudes_along_any_lean;
 #[path = "a_profile_swept_along_a_chain_is_one_body.rs"]
@@ -1923,6 +1925,8 @@ mod a_booleans_searches_name_what_stands;
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
+#[path = "a_cut_spheroids_body_is_measured.rs"]
+mod a_cut_spheroids_body_is_measured;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]

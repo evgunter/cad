@@ -3,7 +3,8 @@
 //! pole, a zone, a wedge of each, a lune), prolate and oblate to 10:1, at
 //! equal radii and a rounding from them, at home and 600 m away on a
 //! tilted axis, in either sense, at `f64`, `Interval`, `Dual64` and `Sym`;
-//! and a face that is no iso rectangle refuses by its kind.
+//! a face of other parallels and meridians, windows among them, is the sum
+//! of its rectangles; and a face with an edge aslant refuses by its kind.
 //!
 //! The flux is held to the integral `∫(p·n)dA` of the chart in closed form,
 //! which reads no loop. The areas are 50-digit quadratures of the chart's
@@ -561,7 +562,8 @@ fn a_whole_spheroid_is_its_volume_thrice() {
 }
 
 /// **A face at equal radii reads as its sphere's does**: to a rounding at
-/// `f64`, and within a few times its width at `Interval`, at every band.
+/// `f64`, and within a few times its width at `Interval`, at every band: a
+/// sphere's states no distance of its edges from it, and a spheroid's does.
 #[test]
 fn a_round_spheroid_reads_as_its_sphere() {
     fn both<T: Decide>(s: &Spheroid<T>, loops: &[Vec<LoopEdge<T>>]) -> [FaceContribution<T>; 2] {
@@ -617,54 +619,190 @@ fn is_unbuilt(got: &Result<FaceContribution<f64>, PropsError>) -> bool {
     )
 }
 
-/// **A face that is no iso rectangle refuses by its kind**: a notched band,
-/// a step, and what a wedge of a cap leaves of its spheroid, which its
-/// rim alone does not tell from the wedge; and a whole cap cut by a plane
-/// that is square to no axis.
+/// An iso rectangle: its latitudes and its azimuths.
+type Rectangle = ((Lat, Lat), (f64, f64));
+
+/// The faces of parallels and meridians that are no iso rectangle, each with
+/// its loops, the point it holds off them, and the rectangles it is: those
+/// added, and those taken away.
+type Pieced<T> = (
+    &'static str,
+    Vec<Vec<LoopEdge<T>>>,
+    Vec<geom_core::Point3<T>>,
+    Vec<Rectangle>,
+    Vec<Rectangle>,
+);
+
+fn pieced<T: Decide>(s: &Spheroid<T>) -> Vec<Pieced<T>> {
+    let (lo, mid, hi) = (At(-0.3), At(0.2), At(0.7));
+    let whole = (0.0, TAU);
+    let pole = |up: f64| s.centre() + lift::<T>(s.at.k) * (s.radii.1 * T::from_f64(up));
+    let hole = |(lo, hi): (Lat, Lat), (u0, u1): (f64, f64)| {
+        s.polygon(&[(u0, lo), (u0, hi), (u1, hi), (u1, lo)])
+    };
+    vec![
+        (
+            "a notched band",
+            vec![s.polygon(&[
+                (0.0, lo),
+                (1.5, lo),
+                (1.5, hi),
+                (1.0, hi),
+                (1.0, mid),
+                (0.5, mid),
+                (0.5, hi),
+                (0.0, hi),
+            ])],
+            vec![],
+            vec![((lo, hi), (0.0, 1.5))],
+            vec![((mid, hi), (0.5, 1.0))],
+        ),
+        (
+            "a step",
+            vec![s.polygon(&[
+                (0.0, lo),
+                (1.5, lo),
+                (1.5, hi),
+                (0.7, hi),
+                (0.7, mid),
+                (0.0, mid),
+            ])],
+            vec![],
+            vec![((lo, mid), (0.0, 1.5)), ((mid, hi), (0.7, 1.5))],
+            vec![],
+        ),
+        (
+            "a zone with two windows",
+            vec![
+                s.rim(lo, true),
+                s.rim(hi, false),
+                hole((At(-0.1), mid), (0.4, 1.0)),
+                hole((At(0.3), At(0.5)), (2.0, 5.0)),
+            ],
+            vec![],
+            vec![((lo, hi), whole)],
+            vec![
+                ((At(-0.1), mid), (0.4, 1.0)),
+                ((At(0.3), At(0.5)), (2.0, 5.0)),
+            ],
+        ),
+        (
+            "what a wedge of the north cap leaves",
+            vec![hole((mid, North), (0.0, 1.0))],
+            vec![pole(-1.0)],
+            vec![((South, North), whole)],
+            vec![((mid, North), (0.0, 1.0))],
+        ),
+        (
+            "what a wedge of the south cap leaves",
+            vec![hole((South, mid), (0.0, 1.0))],
+            vec![pole(1.0)],
+            vec![((South, North), whole)],
+            vec![((South, mid), (0.0, 1.0))],
+        ),
+    ]
+}
+
+/// The area and the flux about the origin of a rectangle over the azimuths
+/// `(u0, u1)`, each read by the row above.
+fn rectangle(
+    s: &Spheroid<f64>,
+    (lo, hi): (Lat, Lat),
+    (u0, u1): (f64, f64),
+) -> FaceContribution<f64> {
+    if u1 - u0 < TAU {
+        return s
+            .measure(
+                &[s.polygon(&[(u0, lo), (u1, lo), (u1, hi), (u0, hi)])],
+                FaceSense::ALONG,
+            )
+            .unwrap();
+    }
+    // A whole turn as two halves, so that no face of it is the surface.
+    let (one, other) = (
+        rectangle(s, (lo, hi), (u0, 0.5 * (u0 + u1))),
+        rectangle(s, (lo, hi), (0.5 * (u0 + u1), u1)),
+    );
+    FaceContribution {
+        flux: one.flux + other.flux,
+        area: one.area + other.area,
+    }
+}
+
+/// **A face of parallels and meridians is the rectangles it is made of**,
+/// with notches, steps and windows, holding a pole off its loops, under
+/// either bit, to 100:1; and its enclosures hold them.
 ///
-/// Mutants: a level not asked to stay above the lower extreme, or not below
-/// the upper, each of which measures one wedge's complement.
+/// Mutants: a parallel's part added and not taken away, left out, or read
+/// without its direction, its hemisphere or the face's bit; the loops past
+/// the first left out.
 #[test]
-fn a_face_that_is_no_iso_rectangle_refuses_by_its_kind() {
+fn a_face_of_parallels_and_meridians_is_the_sum_of_its_rectangles() {
+    for radii in [
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (3.0, 1.0),
+        (1.0, 10.0),
+        (10.0, 1.0),
+        (1.0, 100.0),
+        (100.0, 1.0),
+    ] {
+        for at in places() {
+            let s = f64_at(radii, at);
+            let boxed = interval_at(radii, at);
+            for (face, wide) in pieced(&s).into_iter().zip(pieced(&boxed)) {
+                let (name, loops, held, added, taken) = face;
+                let sum = |pieces: &[Rectangle]| {
+                    pieces.iter().fold([0.0; 2], |sum, &(band, turn)| {
+                        let piece = rectangle(&s, band, turn);
+                        [sum[0] + piece.area, sum[1] + piece.flux]
+                    })
+                };
+                let (more, less) = (sum(&added), sum(&taken));
+                let want = [more[0] - less[0], more[1] - less[1]];
+                let slack = rounding(radii, at);
+                for (loops, sense, sign) in [
+                    (loops.clone(), FaceSense::ALONG, 1.0),
+                    (backwards(&loops), FaceSense::AGAINST, -1.0),
+                ] {
+                    let loops: Vec<&[LoopEdge<f64>]> = loops.iter().map(Vec::as_slice).collect();
+                    let got = curved_face_holding(&s.surface(), &loops, &held, sense, band())
+                        .unwrap_or_else(|e| panic!("{radii:?} {name}, {sign}: {e}"));
+                    let off = [
+                        (got.area - want[0]).abs() / slack[0],
+                        (got.flux * sign - want[1]).abs() / slack[1],
+                    ];
+                    assert!(
+                        off.iter().all(|&miss| miss <= 32.0),
+                        "{radii:?} {name}, {sign}: {off:?}"
+                    );
+                }
+                let loops: Vec<&[LoopEdge<Interval>]> = wide.1.iter().map(Vec::as_slice).collect();
+                let got = curved_face_holding(
+                    &boxed.surface(),
+                    &loops,
+                    &wide.2,
+                    FaceSense::ALONG,
+                    band(),
+                )
+                .unwrap_or_else(|e| panic!("{radii:?} {name}, boxed: {e}"));
+                for (k, (got, want)) in [got.area, got.flux].into_iter().zip(want).enumerate() {
+                    let miss = (got.lo() - want).max(want - got.hi()) / slack[k];
+                    assert!(miss <= 32.0, "{radii:?} {name}, boxed: {got:?} and {want}");
+                }
+            }
+        }
+    }
+}
+
+/// **A face with an edge aslant refuses by its kind**: a whole cap cut by a
+/// plane that is square to no axis.
+#[test]
+fn a_face_with_an_edge_aslant_refuses_by_its_kind() {
     for radii in [(1.0, 1.0), (1.0, 3.0), (3.0, 1.0)] {
         let s = f64_at(radii, places()[1]);
-        let (lo, mid, hi) = (At(-0.3), At(0.2), At(0.7));
-        let notched = s.polygon(&[
-            (0.0, lo),
-            (1.5, lo),
-            (1.5, hi),
-            (1.0, hi),
-            (1.0, mid),
-            (0.5, mid),
-            (0.5, hi),
-            (0.0, hi),
-        ]);
-        let step = s.polygon(&[
-            (0.0, lo),
-            (1.5, lo),
-            (1.5, hi),
-            (0.7, hi),
-            (0.7, mid),
-            (0.0, mid),
-        ]);
-        for (name, loops) in [
-            ("notched", vec![notched]),
-            ("step", vec![step]),
-            ("oblique", vec![oblique_rim(&s)]),
-        ] {
-            let got = s.measure(&loops, FaceSense::ALONG);
-            assert!(is_unbuilt(&got), "{radii:?} {name}: {got:?}");
-        }
-        // A complement holds the other pole, a tip its loop drops, so its
-        // side is that pole's and its bit is the true one.
-        for (band_of, other) in [((mid, North), -1.0), ((South, mid), 1.0)] {
-            let (left, tip) = complement(&s, band_of, other);
-            let got = curved_face_holding(&s.surface(), &[&left], &[tip], FaceSense::ALONG, band());
-            assert!(
-                is_unbuilt(&got),
-                "{radii:?} {band_of:?} complement: {got:?}"
-            );
-        }
+        let got = s.measure(&[oblique_rim(&s)], FaceSense::ALONG);
+        assert!(is_unbuilt(&got), "{radii:?}: {got:?}");
     }
 }
 

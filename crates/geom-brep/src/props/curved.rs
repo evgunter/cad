@@ -49,6 +49,10 @@ use geom_core::NonzeroSign;
 
 mod spheroid;
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+pub(super) use spheroid::{
+    mean_to_the_pole as spheroid_mean_to_the_pole, whole_mean as spheroid_whole_mean,
+};
+pub use spheroid::{reads_by_quadrature, spheroid_face_rounds};
 
 geom_core::decisions! {
     /// What a torus face's closed form reads of its boundary.
@@ -4948,6 +4952,8 @@ struct SphereRegion<T: Real> {
     vector_area: Vec3<T>,
     /// Its loops' length.
     length: T,
+    /// The straight pieces that close its loops ([`SphereLoop::gaps`]).
+    gaps: Vec<(Point3<T>, Point3<T>)>,
 }
 
 /// **A sphere face's area and its shape term about its anchor**, under
@@ -5018,6 +5024,7 @@ fn sphere_region<T: Decide>(
         anchor,
         vector_area: shape.vector_area,
         length: gauss.iter().fold(T::zero(), |sum, lp| sum + lp.length()),
+        gaps: gauss.iter().flat_map(SphereLoop::gaps).collect(),
     })
 }
 

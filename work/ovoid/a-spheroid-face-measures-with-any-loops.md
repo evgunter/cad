@@ -1,0 +1,79 @@
+---
+id: a-spheroid-face-measures-with-any-loops
+kind: unit
+title: A spheroid face measures with any loops: holes, notches and edges aslant
+status: dispatched
+opened: 2026-12-26
+priority: P1
+cost: H
+parent: an-ovoid-cannot-be-authored
+branch: ovoid/spheroid-measure
+---
+
+`crates/geom-brep/src/props/curved/spheroid.rs` measures an iso
+rectangle of the chart and refuses any other face by its kind
+(`KindUnbuilt { Spheroid }`). So a zone with a notch cut in it is
+`VolumeUncomputable` at the final check where the sphere's passes, and
+what a plane cuts from a spheroid has no measure.
+
+## What is true when it is done
+
+- **Volume.** A face bounded by any plane sections, holes among them,
+  reads `c/a` times its sphere face's shape term, by the pull-back.
+- **Area.** The same faces' area, in closed form where every edge is a
+  parallel or a meridian. An edge aslant is read by a certified
+  quadrature: the remainder is enclosed, or the face refuses typed.
+- At equal radii both are the sphere's. Both hold for prolate and
+  oblate spheroids to 100:1, judged against an independent quadrature
+  at 30 digits.
+- Whole bodies: zones notched along parallels and meridians, at rest.
+- Review: **dual**. Difficulty **H**.
+
+## The area's form
+
+On the unit sphere, with `s` the sine of the latitude, `κ = c/a`,
+`w(s) = √(κ² + (1 − κ²)s²)`, `W(s) = ∫₀ˢ w` and `M = W(1)`, the
+spheroid's area element is `w·dφ∧ds`. `W(s) − M·s` is zero at both
+poles, so `ω = (W(s) − M·s) dφ` is smooth on the whole sphere, and
+
+    area = a²·( M·(the unit sphere face's area) − Σ over the edges of ∫ω )
+
+- The sum runs over every loop, a hole's as the outer's. No pole and
+  no winding is a case, and which side a face is on is the sphere's.
+- `ω` is zero along a meridian, and `(W − M·s)·Δφ` along a parallel. So
+  a notched zone is closed form, off `mean_stretch`.
+- At equal radii `W = s` and `M = 1`: `ω` is exactly nothing.
+- Along an edge aslant, `ω = G(s)·(x dy − y dx)` with `G = (W −
+  M·s)/(1 − s²)`. For `s ≥ 0`, `G = (M − m(s, 1))/(1 + s)`, `m` the mean
+  of `w` between two latitudes, which `mean_stretch` reads by roots and
+  rational steps; `G` is odd. So it is read without dividing by `1 − s²`.
+- It reads the edge's carrier, pulled back to a circle, and never its
+  image on the chart. So it does not wait for the image that
+  `a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch`
+  owes.
+
+Checked on caps cut by a tilted plane against the double integral of
+`w`, at ratios 1.5, 0.5, 2 and 1 (mpmath): they agree to 1e-18.
+
+## The quadrature
+
+`crates/geom-brep/src/props/quad/series.rs` already integrates by
+seventeen-coefficient Taylor jets, its last enclosed over the whole
+panel, halving a panel until that is of the integrand's rounding. The
+edge integral is the same rule on another integrand
+(`crates/geom-brep/src/props/quad/spheroid_rim.rs`). `w` branches at
+`s² = κ²/(κ² − 1)`, about `5e-5` past the pole at 100:1, so panels crowd
+there. Measured on whole circles, ratios 1.5, 10 and 100 both ways: 27 to
+219 panels, at most 0.3 s in a dev build and 45 ms in release, enclosures at most `7e-14` wide
+over the greater of 1 and `c/a`, each holding an independent quadrature
+of the textbook's closed forms of `W`. `series.rs`'s own cap of 128 panels
+would not do.
+It reads brackets, so a scalar without a quadrature lane (a dual)
+refuses an edge aslant, typed, as it does every quadrature face.
+
+- 2026-12-26 — Built, for faces of any loops whose edges are plane sections. Parallels and meridians in closed form; any other through the certified lane (`crates/geom-brep/src/props/curved/spheroid/aslant.rs`), where one rule reads every edge, a meridian's integral enclosing zero. References are `scripts/oracles/spheroid_section_area_mpmath.py`, two readings that agree past 25 digits.
+- 2026-12-26 — What an edge off its spheroid adds is stated by both methods: the edge's farthest stand from the sphere and from the circle read for it, times its length, at `4·|c/a − 1| + max(1, c/a)` for the area and an arm of `2a` for the volume. An enclosure widens by it, and an `f64` closed form, which states no bound, does not.
+- 2026-12-26 — A dual reads faces of parallels and meridians and refuses an edge aslant, typed: `a-spheroid-face-with-an-edge-aslant-is-not-measured-at-a-dual`.
+- 2026-12-26 — Not yet: a notched zone through the final check, which waits for `a-spheroid-face-is-read-by-every-reader-at-rest`.
+- 2026-12-26 — Closed form or quadrature is a choice of method and not of meaning (OVOID's orchestrator). An edge not decided a parallel or a meridian goes to the quadrature, which is right for every plane section, and none refuses for standing in the band. A row holds one edge just either side of the seam.
+- 2026-12-26 — From the plane cut's lane: a section whose semi-axes read as one length is a `Circle` with a tilted normal, so aslant is read off the normal and not the carrier's kind; and at 100:1 the pull-back magnifies the rounding of the normal by `(a/c)²`, cured there by reading the centre as the plane's foot and its part in the plane.
