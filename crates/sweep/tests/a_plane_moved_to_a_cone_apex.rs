@@ -2038,3 +2038,77 @@ fn review_probe_countersink_variants() {
     }
     review_report(lines);
 }
+
+/// Two lumps on one carrier at shallow `w`, where the near face's window
+/// may not serve the line pair while the far face's does; and each lump's
+/// frustum alone as a control.
+fn review_shallow_lines() -> Vec<String> {
+    let eps = Tol::witness().eps();
+    let pose = Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
+    let apex_y = -0.3;
+    let (ya, yb) = (0.0, 0.25);
+    let mut lines = Vec::new();
+    let dn = if eps > 1e-7 { 1e-4 } else { 1e-6 };
+    for w in [0.005, 0.01, 0.02, 0.05] {
+        let off = 0.5;
+        let y0 = apex_y + dn;
+        let label = format!("shallow two lumps, near rim {dn:e}, w {w}, off {off}ε");
+        let built = std::panic::catch_unwind(|| {
+            review_two_lumps((apex_y, y0), (ya, yb), &pose, (w, off * eps))
+        });
+        match built {
+            Err(e) => lines.push(format!("{label}: FIXTURE PANIC {}", review_panic_text(&*e))),
+            Ok(Err(e)) => lines.push(format!("{label}: FIXTURE {e}")),
+            Ok(Ok((lumps, sf, boxed, sb, facts))) => {
+                lines.push(format!(
+                    "{label}: {facts}; near {}; far {}",
+                    review_pose_facts(&lumps, &boxed, (y0, ya), &pose),
+                    review_pose_facts(&lumps, &boxed, (yb, 1.0), &pose)
+                ));
+                lines.extend(review_frustum_ops(
+                    &label,
+                    (&lumps, &sf),
+                    (&boxed, &sb),
+                    apex_y,
+                    w,
+                    &[(y0, ya), (yb, 1.0)],
+                    &pose,
+                    4.0 * eps,
+                ));
+            }
+        }
+        // Controls: the far frustum alone.
+        let label = format!("shallow far frustum alone [{yb}, 1], w {w}, off {off}ε");
+        if let Ok([(frustum, sf), (boxed, sb)]) = std::panic::catch_unwind(|| {
+            frustum_and_virtual_apex_box((apex_y, yb), &pose, (w, off * eps))
+        }) {
+            lines.push(format!(
+                "{label}: {}",
+                review_pose_facts(&frustum, &boxed, (yb, 1.0), &pose)
+            ));
+            lines.extend(review_frustum_ops(
+                &label,
+                (&frustum, &sf),
+                (&boxed, &sb),
+                apex_y,
+                w,
+                &[(yb, 1.0)],
+                &pose,
+                4.0 * eps,
+            ));
+        }
+    }
+    lines
+}
+
+#[test]
+fn review_probe_two_faces_shallow() {
+    review_report(review_shallow_lines());
+}
+
+#[test]
+fn review_probe_two_faces_shallow_m7() {
+    geom_brep::REVIEW_MUTANT.store(7, std::sync::atomic::Ordering::SeqCst);
+    review_report(review_shallow_lines());
+}
