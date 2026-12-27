@@ -1173,7 +1173,7 @@ fn a_root_one_of_whose_places_is_wrong_is_refused() {
         };
         let held = |c: Candidate<f64>| {
             let mut found = Found::default();
-            found.read_placed(&a, &b, c, crate::curve_pair::Backed::ByOnePlane, band());
+            found.read_placed(&a, &b, c, band());
             let fault = found.held.first().map(|(_, f)| *f);
             (found.points.len(), fault)
         };
@@ -1225,13 +1225,7 @@ fn a_root_whose_places_part_is_refused() {
             root: Root::Crossing,
         };
         let spans = [&a, &b].map(|c| Span::new(c, (0.0, 1.0)));
-        found.read_placed(
-            &spans[0],
-            &spans[1],
-            root,
-            crate::curve_pair::Backed::ByOnePlane,
-            band(),
-        );
+        found.read_placed(&spans[0], &spans[1], root, band());
         (
             found.points.len(),
             found.held.into_iter().map(|(_, f)| f).next(),
