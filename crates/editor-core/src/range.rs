@@ -813,7 +813,8 @@ pub struct Admission {
 /// caller's finished `f64` build of this document, where it holds one:
 /// a build of another document refuses
 /// ([`RangeRefusal::EvaluationOfAnotherDocument`]), and a node that is
-/// not usable there, or left a question that no reading answers, refuses as
+/// not usable there, or that the field moves and that left a question no
+/// reading answers, refuses as
 /// the witness build would
 /// ([`DriveRefusal::WitnessDoesNotBuild`]), without building it again.
 ///
@@ -848,7 +849,7 @@ pub fn admit(
     if let Some(m) = built.and_then(|built| crate::ident::mispaired(doc.id(), built.document)) {
         return Err(RangeRefusal::EvaluationOfAnotherDocument(m));
     }
-    if let Some(refusal) = built.and_then(|built| does_not_build(doc, built)) {
+    if let Some(refusal) = built.and_then(|built| does_not_build(doc, |var| var == axis, built)) {
         return Err(RangeRefusal::Drive(Box::new(refusal)));
     }
     Ok(Admission { axis, nominal })
@@ -1596,7 +1597,7 @@ mod tests {
     fn a_build_that_left_a_question_open_is_not_admitted() {
         let tol = Tol::witness();
         let slab = crate::test_support::measured_slab("range-open", 1.0, tol);
-        let field = RangeField::Param(slab.thickness);
+        let field = RangeField::Param(slab.depth);
         let seed = RangeSeed::symmetric(0.25);
         let mut built = crate::test_support::evaluate::<f64>(
             &slab.doc,

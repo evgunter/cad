@@ -3383,8 +3383,12 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
             let read = match &verdict {
                 Ok(Ok(_)) => CandidateRead::Clear,
                 Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
-                // Two walls decided one surface, at every member of a box
-                // that decides it: no section is left to certify.
+                // The two carriers are decided one surface, on no margin
+                // left in band: a definite answer, at every member of a box
+                // that decides it. Its reader is the walk's caller, which
+                // holds the pair for the `On` verdict where the reduction
+                // settled the two as one carrier ([`OnDeferred::hold`]) and
+                // refuses on it where it did not.
                 Ok(Err(SectionRefusal::Tangent(by))) if *by == one_surface => CandidateRead::Stands,
                 // The certificate stopped short of an answer.
                 Ok(Err(_)) | Err(_) => CandidateRead::Unread,

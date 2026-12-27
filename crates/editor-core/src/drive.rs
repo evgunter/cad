@@ -80,10 +80,14 @@
 //! another member may answer it, so a leaf that holds one is split, whatever
 //! the witness holds. A witness that holds one refuses the drive before any
 //! leaf ([`crate::drive::DriveRefusal::WitnessDoesNotBuild`]), and one in band
-//! leaves that to the leaves. *Not yet* of a question that ran out inside an
-//! attempt that answers, or under a candidate read clear: it is on no record
-//! (`work/boxfinish/what-a-record-leaves-undecided-is-read-in-four-places-that-disagree.md`),
-//! nor of an agreeing ladder that passes a face whose search was left open
+//! leaves that to the leaves. A node that no axis of the box moves may leave
+//! any: its build takes nothing from the box, so it is the same build at every
+//! member. A part's is too, as it runs at its own document's values. *Not yet*
+//! of a question that ran out inside an attempt that answers, or under a
+//! candidate read clear: it is on no record
+//! (`work/boxfinish/a-records-open-questions-are-worked-out-in-many-places-that-differ.md`,
+//! 1 and 2), nor of an agreeing ladder that passes a face whose search was left
+//! open
 //! (`work/attempts/an-agreeing-ladder-passes-a-face-whose-search-for-a-point-was-left-open.md`).
 //!
 //! A leaf that is fully definite on a DIFFERENT vector is not a
@@ -1506,13 +1510,14 @@ pub(crate) fn witness_build(
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<Evaluation<f64>, DriveRefusal> {
+    let box_ = ParamBox::of(analyzed);
     let opts = EvalOptions {
         resolver: resolver.cloned(),
         ..witness_options(analyzed, stop)
     };
     let witness: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol)
         .map_err(|run| DriveRefusal::Stopped(run.into()))?;
-    match does_not_build(doc, &witness) {
+    match does_not_build(doc, |var| spans(&box_, var), &witness) {
         Some(refusal) => Err(refusal),
         None => Ok(witness),
     }
@@ -1522,17 +1527,21 @@ pub(crate) fn witness_build(
 /// with a node that is not usable, naming the first in evaluation
 /// order ([`first_unusable`]), or else one with a question that no
 /// reading answers ([`OpenQuestion::ends_the_drive`]) at a node that a certificate reads
-/// ([`certifies`]): no leaf certifies over such a node, so the drive says
-/// so once, before any. `None` where there is neither.
+/// ([`certifies`]) and that an axis of the box moves (`varies`, [`moves`]):
+/// no leaf certifies over such a node, so the drive says so once, before any.
+/// `None` where there is neither.
 pub(crate) fn does_not_build(
     doc: &Doc<ProfileProgram>,
+    varies: impl Fn(VarId) -> bool,
     built: &Evaluation<f64>,
 ) -> Option<DriveRefusal> {
     first_unusable(doc, built)
         .or_else(|| {
             (built.order.iter())
                 .filter(|&&id| certifies(doc, built, id))
-                .find_map(|&id| Some((doc.spoken(id), open_question(built, id)?.ends_the_drive()?)))
+                .filter_map(|&id| Some((id, open_question(built, id)?.ends_the_drive()?)))
+                .find(|&(id, _)| moves(doc, &varies, id))
+                .map(|(id, cause)| (doc.spoken(id), cause))
         })
         .map(|(node, cause)| DriveRefusal::WitnessDoesNotBuild { node, cause })
 }
@@ -2384,11 +2393,14 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
         }
         // (1b) A question left open over the leaf that the node built past.
         // One that failed certifies nothing already, and read (2) says why it
-        // failed. Past a decision that turned it is not read: the node is on
-        // another branch, and the turn is named below.
+        // failed. A node that no axis moves is one build at every member, and
+        // has no other for the question to be answered at. Past a decision
+        // that turned it is not read: the node is on another branch, and the
+        // turn is named below.
         if failure.is_none()
             && certifies(doc, witness, node)
             && open_question(leaf, node).is_some()
+            && moves(doc, |var| spans(box_, var), node)
             && !(compare_at(witness, leaf, node).records)
                 .as_ref()
                 .is_some_and(Comparison::turned)
@@ -2631,6 +2643,24 @@ fn open_question<T: topo::AtRestPolicy + geom_core::Decide>(
     } else {
         left(CandidateRead::Undecided).map(|_| OpenQuestion::Undecided)
     }
+}
+
+/// **Whether an axis that `varies` moves `node`**: it reads one, or an
+/// operation it reads does ([`Doc::free_reads`]). A node that none moves takes
+/// nothing from the box, so its build is one build at every member, and a
+/// question that build leaves open is left by the build that each member is. A
+/// part's build is the same statement: it runs at its own document's values,
+/// whatever the box, so what its record leaves open is not asked for at all.
+fn moves(doc: &Doc<ProfileProgram>, varies: impl Fn(VarId) -> bool, node: RecipeNodeId) -> bool {
+    (doc.free_reads().get(&node)).is_none_or(|reads| reads.iter().any(|&var| varies(var)))
+}
+
+/// Whether `var` is an axis of `box_` that is not fixed.
+fn spans(box_: &ParamBox, var: VarId) -> bool {
+    matches!(
+        box_.get(var),
+        Some(crate::analysis::BoxAxis::Varying { .. })
+    )
 }
 
 /// Read (1) of [`classify_replay`]: what a node's escalation log makes
@@ -3241,7 +3271,8 @@ mod tests {
     fn a_witness_refusals_cause_mentions_the_node_it_names() {
         let (slab, _, built) = slab_failing_naming_its_profile();
         let id = slab.doc.id();
-        let refusal = does_not_build(&slab.doc, &built).expect("the failed extrude refuses");
+        let refusal =
+            does_not_build(&slab.doc, |_| true, &built).expect("the failed extrude refuses");
         let DriveRefusal::WitnessDoesNotBuild { node, cause } = &refusal else {
             panic!("the failed extrude refuses the witness");
         };
@@ -4355,7 +4386,7 @@ mod tests {
             let record = block_record(&mut witness, slab.block);
             *record = built.clone();
             plant(record);
-            does_not_build(&slab.doc, &witness).map(|refusal| match refusal {
+            does_not_build(&slab.doc, |_| true, &witness).map(|refusal| match refusal {
                 DriveRefusal::WitnessDoesNotBuild { node, cause } => {
                     assert_eq!(node, slab.doc.spoken(slab.block));
                     cause.to_string()
@@ -4376,17 +4407,89 @@ mod tests {
     }
 
     /// **A node that did not build is named before one that left a question
-    /// open**, wherever each stands: the profile's record leaves one, and the
-    /// extrude after it fails. Red where the open questions are read first.
+    /// open**: the extrude fails, and the record of a second one beside it
+    /// leaves one. Red where the open questions are read first.
     #[test]
     fn a_build_that_failed_is_named_before_a_question_left_open() {
-        let (slab, _, mut built) = slab_failing_naming_its_profile();
-        plant_unanswered(block_record(&mut built, slab.profile));
-        let refusal = does_not_build(&slab.doc, &built).expect("the failed extrude refuses");
-        let DriveRefusal::WitnessDoesNotBuild { node, .. } = refusal else {
-            panic!("{refusal:?}");
+        let slab = crate::test_support::measured_slab("drive-two-blocks", 1.0, Tol::witness());
+        let twin = Node::Extrude {
+            profile: slab.profile.into(),
+            distance: crate::Formula::var(slab.depth, crate::Dimension::Length),
+            slide: crate::straight(),
         };
-        assert_eq!(node.id(), slab.block);
+        let inserted = crate::apply(
+            &slab.doc,
+            &crate::DocEdit::InsertNode {
+                node: Box::new(twin),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("a second extrude inserts");
+        let second = inserted.record.minted.expect("an insert mints a node");
+        let analyzed = crate::analysis::analyzed_box(
+            &inserted.doc,
+            &crate::analysis::AnalysisPolicy::default(),
+        );
+        for (fails, open) in [(slab.block, second), (second, slab.block)] {
+            let mut built = witness_build(
+                &inserted.doc,
+                &analyzed,
+                None,
+                &crate::Stop::default(),
+                Tol::witness(),
+            )
+            .expect("it builds");
+            plant_unanswered(block_record(&mut built, open));
+            let named =
+                |built: &Evaluation<f64>| match does_not_build(&inserted.doc, |_| true, built) {
+                    Some(DriveRefusal::WitnessDoesNotBuild { node, .. }) => node.id(),
+                    other => panic!("{other:?}"),
+                };
+            assert_eq!(named(&built), open, "the premise");
+            built.plant_failure(crate::eval::NodeError {
+                node: fails,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                verdicts: Arc::default(),
+                marks: Arc::default(),
+                sym: Arc::default(),
+                keys: None,
+            });
+            assert_eq!(named(&built), fails);
+        }
+    }
+
+    /// **A question left open at a node that no axis of the box moves is not
+    /// read**, at the witness or over a leaf: the slab's profile reads no
+    /// variable, so its build is one build at every member. The block reads
+    /// the box's axis, and there the same question ends the drive, and splits
+    /// the leaf; over a box that varies only what the block does not read, it
+    /// does neither. Red where every node is asked.
+    #[test]
+    fn a_question_left_open_where_no_axis_moves_the_node_is_not_read() {
+        let refused = |slab: &crate::test_support::MeasuredSlab, varies: bool, node| {
+            let mut witness = slab_and_a_leaf().2;
+            plant_unanswered(block_record(&mut witness, node));
+            does_not_build(&slab.doc, |var| varies && var == slab.depth, &witness).is_some()
+        };
+        let split = |node| {
+            let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+            plant_unanswered(block_record(&mut witness, node));
+            plant_unanswered(block_record(&mut leaf, node));
+            match verdict_on(&slab, &analyzed, &witness, &leaf) {
+                LeafVerdict::Certified(_) => false,
+                LeafVerdict::Bisect(at) => at.node == node,
+                other => panic!("{}", printed(&other)),
+            }
+        };
+        let slab = slab_and_a_leaf().0;
+        let asked = |varies| [slab.profile, slab.block].map(|node| refused(&slab, varies, node));
+        assert_eq!(asked(true), [false, true]);
+        assert_eq!(asked(false), [false, false]);
+        assert_eq!([slab.profile, slab.block].map(split), [false, true]);
     }
 
     /// **A question left open behind a decision that turned splits nothing**:
@@ -4456,7 +4559,7 @@ mod tests {
         let (mut witness, mut leaf) = (build(), build());
         plant_unanswered(block_record(&mut witness, assertion));
         assert!(open_question(&witness, assertion).is_some(), "the premise");
-        assert_eq!(does_not_build(&doc, &witness), None);
+        assert_eq!(does_not_build(&doc, |_| true, &witness), None);
         plant_unanswered(block_record(&mut leaf, assertion));
         let vector = certifying_rows(&doc, &witness);
         let verdict = classify_replay(
