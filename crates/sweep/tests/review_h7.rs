@@ -712,3 +712,32 @@ fn b_balls_whole() {
     }
     std::fs::write(std::env::var("RH7_BALLS").unwrap(), out).unwrap();
 }
+
+/// Round 2: a brick with an edge along a diameter of the body in any
+/// direction, ending on the wall, `off` from the centre.
+#[test]
+fn b_edges_along_a_diameter() {
+    if !on() {
+        return;
+    }
+    for (a, c) in [(1.0, 1.0), (1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0)] {
+        let mut t = Table::default();
+        let mut g = Rng(0x1234_5678_9ABC_DEF1);
+        let e = egg((a, c));
+        for i in 0..36 {
+            let u = match i % 3 { 0 => g.unit(), 1 => Vec3::unit_x(), _ => Vec3::unit_y() };
+            let side = u.cross(g.unit()).normalize();
+            let side = match i % 3 { 1 => Vec3::unit_y(), 2 => Vec3::unit_x(), _ => side };
+            let end = 1.0 / Vec3::new(u.x / a, u.y / c, u.z / a).norm();
+            let off = [1e-17, 1e-13, 1e-12, 1e-11][i / 3 % 4];
+            let r = 2.0 * a.max(c);
+            let m = frame(u, side, Point3::origin() + side * off);
+            for (n, x) in [("ends on the wall", (-r, end)), ("goes through", (-r, r)), ("one end in", (0.0, r)), ("starts on it", (-end, r))] {
+                let Some(b) = set_up(|| by(&block(x, (0.0, r), (0.0, r)), &m)) else { t.add("passed over".into()); continue };
+                four(&mut t, n, (i % 3) as f64, &format!("({a},{c}) {i} off {off}"), (&e, &b), None);
+            }
+        }
+        println!("== ({a}, {c})");
+        t.print();
+    }
+}

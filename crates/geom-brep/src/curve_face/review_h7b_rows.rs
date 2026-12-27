@@ -305,10 +305,10 @@ fn h7b_deep_chords() {
     let mut far_on: BTreeMap<String, f64> = BTreeMap::new();
     for shape in SHAPES.into_iter().chain([(1.0, 1.0)]) {
         let name = if shape == (1.0, 1.0) { "SPHERE".to_string() } else { format!("{shape:?}") };
-        for i in 0..20_000 {
+        for i in 0..std::env::var("H7B_N").ok().and_then(|x| x.parse().ok()).unwrap_or(1000usize) {
             let f = if i % 2 == 0 { home() } else { placed() };
             let s = if shape == (1.0, 1.0) {
-                Surface::Sphere { frame: f, radius: 1.0 }
+                Surface::Sphere { frame: f, radius: geom::Radius::fixture(1.0, Tol::witness()) }
             } else {
                 surface(f, shape)
             };
@@ -338,4 +338,26 @@ fn h7b_deep_chords() {
         println!("{n:6} {k}");
     }
     println!("furthest from the centre, in the image's radii: {far_on:?}");
+}
+
+/// The least input of a chord read as a run: along `u`, `by` off the centre
+/// along `v`, from wall to wall; and the edge that ends there.
+#[test]
+fn h7b_one_chord() {
+    for shape in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0), (1.0, 0.001)] {
+        let s = surface(home(), shape);
+        for by in [1e-17, 1e-13, 1e-12, 1e-11, 1.5e-11, 2e-11, 2.5e-11, 3e-11, 5e-11, 1e-10, 1e-9] {
+            let c = Curve3::line(Point3::new(0.0, by, 0.0), UnitVec3::along(Vec3::unit_x()));
+            let a = shape.0;
+            let run = run_reading(&s, &c, Run { root: -a, end: a }, band());
+            let met = cross(&Span::new(&c, (-1.5 * a, a)), &s, band()).map(|x| x.meetings.len()).map_err(|e| e.windows.len());
+            let met2 = cross(&Span::new(&c, (-1.5 * a, 1.5 * a)), &s, band()).map(|x| x.meetings.len()).map_err(|e| e.windows.len());
+            println!("{shape:?} off the centre by {by:e}: run {}, edge ending on the wall {met:?}, edge through {met2:?}", word(&run));
+        }
+    }
+    let ball = Surface::Sphere { frame: home(), radius: geom::Radius::fixture(1.0, Tol::witness()) };
+    for by in [0.0, 1e-17, 1e-12, 1e-11] {
+        let c = Curve3::line(Point3::new(0.0, by, 0.0), UnitVec3::along(Vec3::unit_x()));
+        println!("SPHERE by {by:e}: run {}, {:?}", word(&run_reading(&ball, &c, Run { root: -1.0, end: 1.0 }, band())), cross(&Span::new(&c, (-1.5, 1.0)), &ball, band()).map(|x| x.meetings.len()).map_err(|e| e.windows.len()));
+    }
 }
