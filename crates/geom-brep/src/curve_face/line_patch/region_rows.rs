@@ -74,7 +74,7 @@ fn flank() -> geom::ApproxSurface<f64> {
             frame,
             climb: 1.0e-3,
         },
-        curve: Curve3::line(a, UnitVec3::squared(b - a)),
+        curve: Curve3::line(a, UnitVec3::along(b - a)),
         span: (0.0, (b - a).norm()),
         rise: 3.0e-3,
     };
@@ -98,7 +98,7 @@ fn about_line(
 ) -> Walk<f64> {
     let line = geom::Line {
         origin,
-        dir: UnitVec3::squared(dir),
+        dir: UnitVec3::along(dir),
     };
     let Cut { cells, pu, pv } = Cut::<f64>::of(chart, about(&line)).unwrap();
     let ((u0, u1), (v0, v1)) = domain(chart);
@@ -365,7 +365,7 @@ fn a_part_that_the_wall_does_not_have_has_it_read_whole() {
     let ends = chart.knot_values_v().runs().count() - 1;
     let line = geom::Line {
         origin: Point3::new(0.0, 0.0, 1.3e-3),
-        dir: UnitVec3::squared(Vec3::new(1.0, 0.2, 0.0)),
+        dir: UnitVec3::along(Vec3::new(1.0, 0.2, 0.0)),
     };
     let band = Band::linear_at(Tol::witness(), 1.0e-9).unwrap();
     let span = (0.0, 1.0e-2);
