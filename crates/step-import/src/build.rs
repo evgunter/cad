@@ -2391,23 +2391,40 @@ fn plane_section(
 }
 
 /// **The normal of the plane an edge's printed curve lies in**: a conic
-/// states it. Any other curve's is the area vector of the polygon through
-/// points spread over the whole trim, which reads every one of them, and is
-/// `None` where they stand off a line by no more than the file's band tells,
-/// so that they fix no plane.
+/// states it. Any other curve's is read off points spread over it
+/// ([`normal_of`]): over the whole of a spline that lies in one plane, which a
+/// short edge of it lies in too and may be too straight to fix, and otherwise
+/// over the edge's own trim.
 fn printed_normal(spec: &EdgeSpec, file: FileBand) -> Option<geom_core::UnitVec3<f64>> {
     match &spec.carrier {
         Curve3::Circle(circle) => return Some(circle.axis_unit()),
         Curve3::Ellipse(ellipse) => return Some(ellipse.axis_unit()),
         _ => {}
     }
+    let whole = match &spec.carrier {
+        Curve3::Nurbs(n) => normal_of(&spec.carrier, n.domain(), file).filter(|(_, off)| {
+            // A curve that leaves its plane states none for a part of it.
+            file.read(Reading::PrintedPlane, *off) == Read::Zero
+        }),
+        _ => None,
+    };
+    let read = whole.or_else(|| normal_of(&spec.carrier, (spec.t0, spec.t1), file));
+    read.map(|(normal, _)| normal)
+}
+
+/// The area vector's direction of the polygon through points spread over
+/// `(t0, t1)` of `carrier`, which reads every one of them, and the farthest
+/// that one stands off the plane through the first. `None` where they stand off
+/// a line by no more than the file's band tells, so that they fix no plane.
+fn normal_of(
+    carrier: &Curve3<f64>,
+    (t0, t1): (f64, f64),
+    file: FileBand,
+) -> Option<(geom_core::UnitVec3<f64>, f64)> {
     const PIECES: u32 = 16;
-    let start = spec.carrier.eval(spec.t0);
+    let start = carrier.eval(t0);
     let spread: Vec<Vec3<f64>> = (1..=PIECES)
-        .map(|i| {
-            let part = f64::from(i) / f64::from(PIECES);
-            spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * part) - start
-        })
+        .map(|i| carrier.eval(t0 + (t1 - t0) * (f64::from(i) / f64::from(PIECES))) - start)
         .collect();
     let farthest = spread
         .iter()
@@ -2426,9 +2443,12 @@ fn printed_normal(spec: &EdgeSpec, file: FileBand) -> Option<geom_core::UnitVec3
         .fold(Vec3::new(0.0, 0.0, 0.0), |sum, two| {
             sum + two[0].cross(two[1])
         });
-    area.checked_direction()
-        .is_ok()
-        .then(|| geom_core::UnitVec3::along(area))
+    let (normal, _) = area.checked_direction().ok()?;
+    let off = spread
+        .iter()
+        .map(|q| q.dot(normal).abs())
+        .fold(0.0_f64, max_bound);
+    Some((geom_core::UnitVec3::along(area), off))
 }
 
 /// **A round surface's own generators through `p`**: its chart's two isos
@@ -5614,6 +5634,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A short edge of a flat spline takes the plane of the whole of it**,
+    /// though it is too straight to fix one; of a spline that leaves its plane
+    /// it takes none.
+    #[test]
+    fn a_short_edge_leans_as_its_whole_flat_spline_does() {
+        let bowed = |lift: f64| {
+            let net = [(0.0, 0.0), (0.5, 0.0), (1.0, lift), (1.0, 0.0)];
+            let net = net.into_iter().zip([0.0, 0.0, 0.5, 1.0]);
+            let net = net.map(|((x, z), y)| Point3::new(x, y, z)).collect();
+            let knots = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0].to_vec();
+            let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+            let net = geom::NurbsCurve3::new(knots, net, vec![1.0; 4]).unwrap();
+            let mut spec = arc_edge(0.0, 1.0);
+            spec.carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+            (spec.t0, spec.t1) = (0.5, 0.5005);
+            spec
+        };
+        let file = FileBand::test(1e-6);
+        assert!(normal_of(&bowed(0.0).carrier, (0.5, 0.5005), file).is_none());
+        let flat = printed_normal(&bowed(0.0), file).unwrap();
+        assert!(1.0 - flat.get().z.abs() < 1e-12, "{flat:?}");
+        assert!(printed_normal(&bowed(0.3), file).is_none(), "no plane");
     }
 
     /// **A spline edge's root against a plane, read as an import reads it**
