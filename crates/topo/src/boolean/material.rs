@@ -286,8 +286,20 @@ struct LostPart<T: geom_core::Real> {
     /// The region, in the step's clone.
     region: super::LostRegion<T>,
     /// Each of the material's edges along which it bordered what the union
-    /// kept, with the region's own edge there.
-    along: BTreeSet<(EdgeKey, EdgeKey)>,
+    /// kept.
+    along: BTreeSet<Along>,
+}
+
+/// One edge that a region a union lost bordered what it kept along.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Along {
+    /// The material's edge.
+    edge: EdgeKey,
+    /// The region's own edge there.
+    own: EdgeKey,
+    /// Whether the region's edge ran to each end of the stretch it bordered
+    /// ([`super::LostStretch::reaches`]).
+    reaches: (bool, bool),
 }
 
 /// One region a union lost, as a cut's discard row states it
@@ -305,8 +317,17 @@ impl<T: geom_core::Real> Lost<T> {
 
     /// The material's edges round it.
     fn along(&self) -> BTreeSet<EdgeKey> {
-        let edges = |part: &LostPart<T>| part.along.iter().map(|&(e, _)| e).collect::<Vec<_>>();
-        self.0.iter().flat_map(edges).collect()
+        self.edges(|_| true)
+    }
+
+    /// The material's edges that it bordered end to end.
+    fn whole(&self) -> BTreeSet<EdgeKey> {
+        self.edges(|along| along.reaches == (true, true))
+    }
+
+    fn edges(&self, of: impl Fn(&Along) -> bool) -> BTreeSet<EdgeKey> {
+        let along = self.0.iter().flat_map(|part| &part.along);
+        along.filter(|a| of(a)).map(|a| a.edge).collect()
     }
 }
 
@@ -324,13 +345,13 @@ struct LostAt<T: geom_core::Real> {
 impl<T: geom_core::Real> LostAt<T> {
     /// Whether the two are one part: of one face, and meeting across an
     /// edge both died with, or across a seam of an earlier step that one
-    /// bordered and the other died with.
+    /// bordered end to end and the other died with.
     fn meets(&self, other: &Self) -> bool {
         let faces: BTreeSet<FaceKey> = self.lost.faces().collect();
         other.lost.faces().any(|f| faces.contains(&f))
             && (!self.died.is_disjoint(&other.died)
-                || !self.lost.along().is_disjoint(&other.from)
-                || !other.lost.along().is_disjoint(&self.from))
+                || !self.lost.whole().is_disjoint(&other.from)
+                || !other.lost.whole().is_disjoint(&self.from))
     }
 
     fn absorb(&mut self, other: Self) {
@@ -393,10 +414,13 @@ fn lost_after<T: AtRestPolicy>(
         .into_iter()
         .map(|mut lost| {
             for part in &mut lost.0 {
-                let joined: Vec<(EdgeKey, EdgeKey)> = part
+                let joined: Vec<Along> = part
                     .along
                     .iter()
-                    .map(|&(e, own)| (naming.joined_edge(e), own))
+                    .map(|&a| Along {
+                        edge: naming.joined_edge(a.edge),
+                        ..a
+                    })
                     .collect();
                 part.along.extend(joined);
             }
@@ -414,10 +438,18 @@ fn lost_after<T: AtRestPolicy>(
         let mut round = BTreeSet::new();
         for stretch in &row.bordered {
             let met = along(stretch)?.into_iter().filter(|e| seams.contains(e));
-            round.extend(met.map(|e| (e, stretch.edge)));
+            round.extend(met.map(|edge| Along {
+                edge,
+                own: stretch.edge,
+                reaches: stretch.reaches,
+            }));
         }
         for stretch in &row.bordered_through {
-            round.extend(along(stretch)?.into_iter().map(|e| (e, stretch.edge)));
+            round.extend(along(stretch)?.into_iter().map(|edge| Along {
+                edge,
+                own: stretch.edge,
+                reaches: stretch.reaches,
+            }));
         }
         let mut at = LostAt {
             lost: Lost(vec![LostPart {
@@ -789,9 +821,9 @@ impl<T: geom_core::Real> Through<T> {
         for part in lost.iter_mut().flat_map(|lost| &mut lost.0) {
             let mut live = BTreeSet::new();
             for (e, _) in fused.edges() {
-                for &(k, own) in &part.along {
-                    if lineage_hit(e, parent, |up| up == k).is_some() {
-                        live.insert((e, own));
+                for &a in &part.along {
+                    if lineage_hit(e, parent, |up| up == a.edge).is_some() {
+                        live.insert(Along { edge: e, ..a });
                     }
                 }
             }
@@ -1067,7 +1099,12 @@ impl<T: geom_core::Real> Through<T> {
         self.lost.extend(lost.into_iter().map(|mut lost| {
             for part in &mut lost.0 {
                 let along = core::mem::take(&mut part.along);
-                let grafted = |(e, own)| Some((keys.edge(e)?, own));
+                let grafted = |a: Along| {
+                    Some(Along {
+                        edge: keys.edge(a.edge)?,
+                        ..a
+                    })
+                };
                 part.along = along.into_iter().filter_map(grafted).collect();
             }
             lost
@@ -1670,9 +1707,13 @@ impl<T: geom_core::Real> Through<T> {
                     let Some(ends) = body.edge_vertices(e) else {
                         continue;
                     };
-                    for &(k, edge) in &part.along {
-                        if lineage_hit(e, parent, |up| clone.get(&up) == Some(&k)).is_some() {
-                            bordered.push(super::LostStretch { edge, ends });
+                    for a in &part.along {
+                        if lineage_hit(e, parent, |up| clone.get(&up) == Some(&a.edge)).is_some() {
+                            bordered.push(super::LostStretch {
+                                edge: a.own,
+                                ends,
+                                reaches: a.reaches,
+                            });
                         }
                     }
                 }

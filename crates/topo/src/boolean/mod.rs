@@ -1144,9 +1144,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::CornerStraddle
             | R::WedgeBend
             | R::WedgeBendStraddle => Coincide::Sectors.subject(),
-            R::RunOn => "whether two edges of one solid that lie in a dropped face touch",
+            R::RunOn => {
+                "whether a corner lies on the line of an edge that a shared face is divided along"
+            }
+            R::OnePlace => "whether two corners that lie on one face are at one point",
             R::RunEnd => {
-                "whether a corner on a dropped face lies short of an end of an edge along it"
+                "whether a corner lies short of the end of an edge that a shared face is divided along"
             }
             R::RingSide | R::RunStands => return None,
         });

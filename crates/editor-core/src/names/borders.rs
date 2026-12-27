@@ -106,10 +106,13 @@ struct Discard<K, T: Real> {
     /// it between them; empty where one holds it whole
     /// (`topo::NaryStep::parts`).
     parts: LostParts<K, T>,
-    /// The result edges it bordered a kept face along, some only in
-    /// part: an edge the output stage joined holds the stretch and the
-    /// edge it was joined to.
+    /// The result edges it bordered a kept face along, but for those in
+    /// [`Self::partly`]. Some it borders only in part: an edge the output stage
+    /// joined holds the stretch and the edge it was joined to.
     seams: Vec<EdgeKey>,
+    /// Those it borders along a part alone, whose other parts another region can
+    /// border apart from it.
+    partly: Vec<Partly>,
     /// The seams it borders end to end, each still the edge it bordered:
     /// none a later step's join made longer or killed. Every point of
     /// one is in its closure.
@@ -132,6 +135,30 @@ struct Discard<K, T: Real> {
     /// the result has no key for them, and only two discards of one
     /// operand in one boolean can share one.
     bounds: Vec<(usize, topo::Operand, EdgeKey)>,
+}
+
+/// **A seam that a region bordered along a part alone.** Two regions that did are
+/// one obstacle there only where their parts meet. The parts stand in one body, the
+/// clone that one step lost them of, and meet at a vertex of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Partly {
+    /// The seam.
+    seam: EdgeKey,
+    /// The clone: the boolean that recorded it, and the operand.
+    clone: (usize, topo::Operand),
+    /// The ends of the region's own edge there, in the clone's keys.
+    ends: (VertexKey, VertexKey),
+}
+
+impl Partly {
+    /// Whether this part and `other` are of one seam and meet.
+    fn meets(&self, other: &Self) -> bool {
+        let (u, w) = other.ends;
+        (self.seam, self.clone) == (other.seam, other.clone)
+            && [self.ends.0, self.ends.1]
+                .iter()
+                .any(|v| [u, w].contains(v))
+    }
 }
 
 /// A line that an edge runs along, named by an edge that does. Which edge
@@ -162,6 +189,8 @@ struct Read<'a> {
     /// that ran along it, and the region's own edge there.
     along: Vec<(EdgeKey, EdgeKey)>,
     whole: Vec<EdgeKey>,
+    /// Those of `along` whose region's edge is a part of the stretch.
+    partly: Vec<(EdgeKey, EdgeKey)>,
     /// The live vertices its stretches end at.
     ends: BTreeSet<VertexKey>,
 }
@@ -303,6 +332,16 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 .filter(|j| !d.seams.contains(j))
                 .collect();
             d.seams.extend(extended);
+            let extended: Vec<Partly> = d
+                .partly
+                .iter()
+                .map(|&p| Partly {
+                    seam: naming.joined_edge(p.seam),
+                    ..p
+                })
+                .filter(|j| !d.partly.contains(j))
+                .collect();
+            d.partly.extend(extended);
             d.whole.retain(|e| !joined.contains(e));
         }
         for j in &naming.edge_joins {
@@ -322,7 +361,12 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         let earlier: BTreeSet<EdgeKey> = self
             .discards
             .iter()
-            .flat_map(|d| d.seams.iter().copied())
+            .flat_map(|d| {
+                d.seams
+                    .iter()
+                    .copied()
+                    .chain(d.partly.iter().map(|p| p.seam))
+            })
             .collect();
         // A row's chains are in its operand's clone keys: a direct
         // operand's are the result's, a grafted one's are read through
@@ -385,6 +429,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 .collect();
             let mut along = Vec::new();
             let mut whole = Vec::new();
+            let mut partly = Vec::new();
             let mut ends = BTreeSet::new();
             // A stretch no live edge joins merged away with the faces
             // beside it: nothing of a piece lies along it.
@@ -401,12 +446,21 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 // region meets it, so each is where its obstacle borders
                 // a piece (N2). `stl`'s test `boolean_discards::bordered_edges`
                 // reads it alike.
-                for &topo::LostStretch { edge, ends: (u, w) } in stretches {
+                for stretch in stretches {
+                    let &topo::LostStretch {
+                        edge,
+                        ends: (u, w),
+                        reaches,
+                    } = stretch;
                     let (us, ws) = (settler.settle_cones(u)?, settler.settle_cones(w)?);
-                    ends.extend(us.iter().chain(&ws).filter_map(|c| match c {
-                        Cell::Vertex(v) => Some(*v),
-                        Cell::Edge(_) | Cell::Face(_) => None,
-                    }));
+                    // A part ends at the end that it runs to alone.
+                    for (cells, reached) in [(&us, reaches.0), (&ws, reaches.1)] {
+                        ends.extend(cells.iter().filter(|_| reached).filter_map(|c| match c {
+                            Cell::Vertex(v) => Some(*v),
+                            Cell::Edge(_) | Cell::Face(_) => None,
+                        }));
+                    }
+                    let first = along.len();
                     for (&u, &w) in us.iter().flat_map(|u| ws.iter().map(move |w| (u, w))) {
                         let between = match (u, w) {
                             (Cell::Vertex(u), Cell::Vertex(w)) => edges.get(&(u.min(w), u.max(w))),
@@ -419,13 +473,16 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                             | (_, Cell::Edge(_) | Cell::Face(_)) => None,
                         };
                         if let Some(es) = between {
-                            whole.extend(es.iter().copied());
+                            whole.extend(es.iter().copied().filter(|_| stretch.whole()));
                             along.extend(es.iter().map(|&e| (e, edge)));
                         } else if let Some(e) = naming.stretch_through_joins(body, (u, w))
                             && (!seam_only || seam_edges.contains(&e))
                         {
                             along.push((e, edge));
                         }
+                    }
+                    if !stretch.whole() {
+                        partly.extend_from_slice(&along[first..]);
                     }
                 }
             }
@@ -439,6 +496,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 chains,
                 along,
                 whole,
+                partly,
                 ends,
             });
         }
@@ -534,10 +592,31 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 .filter_map(|c| c.first().copied())
                 .map(|k| (self.records, row.operand, k))
                 .collect();
+            let region = lost.of(row);
+            let partly = r
+                .partly
+                .iter()
+                .map(|&(seam, own)| {
+                    let ends = region.body().edge_vertices(own).ok_or_else(|| {
+                        bug("a lost region's stretch has no ends in the body it stands in")
+                    })?;
+                    Ok(Partly {
+                        seam,
+                        clone: (self.records, row.operand),
+                        ends,
+                    })
+                })
+                .collect::<Result<_, NamingError>>()?;
             self.discards.push(Discard {
-                region: lost.of(row),
+                region,
                 sides,
-                seams: r.along.iter().map(|&(seam, _)| seam).collect(),
+                seams: r
+                    .along
+                    .iter()
+                    .filter(|a| !r.partly.contains(a))
+                    .map(|&(seam, _)| seam)
+                    .collect(),
+                partly,
                 parts,
                 whole: r.whole,
                 touches,
@@ -984,38 +1063,57 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         let seam_of = self.join_by(&mut link, &mine, |d| &d.seams, |d| &d.touches);
         self.join_by(&mut link, &mine, |d| &d.whole, |d| &d.meets);
         self.join_by(&mut link, &mine, |d| &d.bounds, |_| &[]);
+        // Two that border one seam along parts of it are one where the parts meet;
+        // one that borders it all meets every part.
+        let mut partly_of: BTreeMap<EdgeKey, Vec<(usize, Partly)>> = BTreeMap::new();
+        for &i in &mine {
+            for &p in &self.discards[i].partly {
+                let there = partly_of.entry(p.seam).or_default();
+                for &(j, q) in there.iter() {
+                    if p.meets(&q) {
+                        link.join(i, j);
+                    }
+                }
+                if let Some(&all) = seam_of.get(&p.seam).and_then(|ds| ds.first()) {
+                    link.join(i, all);
+                }
+                there.push((i, p));
+            }
+        }
         // Each boundary edge's discards, and the wall across it. An edge
         // reaches a discard along its split lineage, the first recorded
         // seam on it, and through every edge a join made it of, so an
         // edge the join made of two seams meets the discards of both,
         // and they are one obstacle: they meet where the join deleted a
         // vertex.
-        let reached = |e: EdgeKey| -> BTreeSet<usize> {
-            let mut out = BTreeSet::new();
+        // Those that border a part of one alone are each its own there.
+        let reached = |e: EdgeKey| -> (BTreeSet<usize>, BTreeSet<usize>) {
+            let (mut all, mut some) = (BTreeSet::new(), BTreeSet::new());
             self.made_of(body, e, |up| {
-                let ds = seam_of.get(&up);
-                out.extend(ds.into_iter().flatten().copied());
-                ds.is_some()
+                let (ds, parts) = (seam_of.get(&up), partly_of.get(&up));
+                all.extend(ds.into_iter().flatten().copied());
+                some.extend(parts.into_iter().flatten().map(|&(i, _)| i));
+                ds.is_some() || parts.is_some()
             });
-            out
+            (all, some)
         };
-        let mut sides: Vec<(BTreeSet<usize>, usize, FaceKey)> = Vec::new();
+        let mut sides: Vec<(usize, usize, FaceKey)> = Vec::new();
         for (p, hes) in boundaries.iter().enumerate() {
             for &he in hes {
                 let (edge, across) = edge_and_across(body, he);
-                let ds = reached(edge);
-                let Some(&first) = ds.first() else {
-                    continue;
-                };
-                for &d in &ds {
-                    link.join(first, d);
+                let (all, some) = reached(edge);
+                if let Some(&first) = all.first() {
+                    for &d in &all {
+                        link.join(first, d);
+                    }
+                    sides.push((first, p, across));
                 }
-                sides.push((ds, p, across));
+                sides.extend(some.into_iter().map(|d| (d, p, across)));
             }
         }
         let met: Vec<(usize, usize, FaceKey)> = sides
             .into_iter()
-            .filter_map(|(ds, p, across)| Some((link.root(*ds.first()?), p, across)))
+            .map(|(d, p, across)| (link.root(d), p, across))
             .collect();
         let walls = dividing(met, counted, &mut wall)?;
         if let Some(refusal) = refusal

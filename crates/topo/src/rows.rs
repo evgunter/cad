@@ -570,6 +570,8 @@ geom_core::decisions! {
         /// its line, and beside its ends as asked. Asked of all of these
         /// together.
         RunStands,
+        /// Whether two kept vertices that touch a dropped face stand at one place.
+        OnePlace,
     }
 }
 

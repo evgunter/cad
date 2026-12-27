@@ -33,7 +33,7 @@ use geom_core::{Band, Decide};
 use slotmap::SecondaryMap;
 
 use super::combine::{GraftMap, graft_solid};
-use super::discard::{ChordsAcross, DiscardRow, discard_row};
+use super::discard::{ChordsAcross, DiscardRow, LostStretch, discard_row};
 use super::join::CompletedPolygonPair;
 use super::shell_witness::{
     ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
@@ -42,7 +42,7 @@ use super::zip::SeamCorrespondence;
 use super::{BooleanError, BooleanOp, BooleanReduction, Operand, SideCode};
 use crate::body::Body;
 use crate::carve::{carve, single_solid};
-use crate::entity::{EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::FaceSurface;
 use crate::face_boxes::Indexed;
 use crate::live::{BoundaryMember, proven};
@@ -502,33 +502,36 @@ fn discarded<T: crate::props::AtRestPolicy>(
         };
     // A section edge the fate cut broke on this side alone is read as the edge it
     // was, which is the kept side's: from the first unbroken end back along the
-    // section face's loop to the next one on. A row's `ends` name the result's
-    // edge, and that one is whole. How much of it the lost face ran along is the
-    // row's own `edge`, so two parts of one kept edge are two rows with one pair
-    // of ends.
+    // section face's loop to the next one on, and whether this part of it runs to each.
     let broken = |he: HalfEdgeKey| {
         let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
         chords.0.is_broken_at(operand, start)
     };
     let whole = |mut he: HalfEdgeKey| {
+        let after = |h| proven(&body.half_edges, h, EntityId::HalfEdge).next;
+        let reaches = (!broken(after(he)), !broken(he));
         while broken(he) {
             he = proven(&body.half_edges, he, EntityId::HalfEdge).prev;
         }
-        let mut next = proven(&body.half_edges, he, EntityId::HalfEdge).next;
+        let mut next = after(he);
         while broken(next) {
-            next = proven(&body.half_edges, next, EntityId::HalfEdge).next;
+            next = after(next);
         }
         let start = |h| proven(&body.half_edges, h, EntityId::HalfEdge).start;
-        (he, start(next), start(he))
+        (he, (start(next), start(he)), reaches)
     };
-    let kept_ends = |mate: HalfEdgeKey| {
-        let (mate, u, w) = whole(mate);
+    let bordered = |edge: EdgeKey, mate: HalfEdgeKey| {
+        let (mate, (u, w), reaches) = whole(mate);
         let across = body
             .face_of_half_edge(mate)
             .ok_or_else(|| desync("a section half-edge has no face"))?;
         let (us, ws) = (kept_copies(u, across)?, kept_copies(w, across)?);
         if let (Some(ku), Some(kw)) = (one_kept(&us), one_kept(&ws)) {
-            return Ok((ku, kw));
+            return Ok(LostStretch {
+                edge,
+                ends: (ku, kw),
+                reaches,
+            });
         }
         // Several copies survive on the twin, which passes an end more
         // than once: the stretch's kept ends are its own copy's.
@@ -550,7 +553,12 @@ fn discarded<T: crate::props::AtRestPolicy>(
         let kept = |b: VertexKey, of: &[(VertexKey, VertexKey)]| {
             of.iter().find(|&&(k, _)| k == b).map(|&(_, r)| r)
         };
-        kept(start, &us).zip(kept(end, &ws)).ok_or_else(refuse)
+        let ends = kept(start, &us).zip(kept(end, &ws)).ok_or_else(refuse)?;
+        Ok(LostStretch {
+            edge,
+            ends,
+            reaches,
+        })
     };
     let kept_across = |f: FaceKey| sides.contains_key(f);
     let own_to_result =
@@ -580,7 +588,7 @@ fn discarded<T: crate::props::AtRestPolicy>(
                     face,
                     operand,
                     &kept_across,
-                    &kept_ends,
+                    &bordered,
                     Some(&chords),
                 )?);
             }
