@@ -11,6 +11,7 @@
 //! ([`at_rest`]).
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Meeting, Span, SpanEnd, meet};
+use geom_core::ladder::{Climb, Rung, climb_agreeing};
 use geom_core::{Band, Decide, Real};
 
 use crate::body::Body;
@@ -40,6 +41,53 @@ pub(crate) enum LocusMeetings<T: Real> {
 pub(crate) struct ReaderFault {
     /// What faulted.
     pub(crate) what: &'static str,
+}
+
+/// **What an edge's faces say of the rims they were glued on**: each of
+/// `faces` the edge lies on, with its rim, is asked where the edge (`span`)
+/// meets that rim. Of one whose meetings are all read, `says` gives the face's
+/// answer, from the points strictly inside the edge and the ends that are on
+/// the rim. `None` where no face answers.
+///
+/// **Which faces are asked, and what one says, are the caller's**: a place and
+/// a side are not known to the same faces. The rest is here alone. A face
+/// passes where the edge runs along its rim or `says` has nothing to say, and
+/// one whose rim the edge is read against in vain is kept open
+/// ([`climb_agreeing`]): answered past at a point, and over a box only where
+/// no member could decide it.
+///
+/// # Errors
+///
+/// The meeting reader's fault, `says`' refusal, and `opposed` where two answers
+/// do not `agree`.
+pub(crate) fn ask_rims<T: Decide + geom::StoresFoot, F, A, E: From<ReaderFault>>(
+    span: &Span<'_, T>,
+    faces: impl IntoIterator<Item = (crate::rim_wedge::Rim<T>, F)>,
+    band: Band,
+    mut says: impl FnMut(F, &[(T, Meeting<T>)], &[SpanEnd]) -> Result<Option<A>, E>,
+    agree: impl Fn(&A, &A) -> bool,
+    opposed: impl FnOnce() -> E,
+) -> Result<Option<A>, E> {
+    let ask = |(rim, face): (crate::rim_wedge::Rim<T>, F)| {
+        let rim = rim.circle();
+        match span_on_locus(span, (&rim, whole_turn(&rim)), band) {
+            Ok(LocusMeetings::Points { inside, ends }) => match says(face, &inside, &ends) {
+                Ok(Some(answer)) => Rung::Answers(Ok(answer)),
+                Ok(None) => Rung::Passes,
+                Err(refusal) => Rung::Aborts(Err(refusal)),
+            },
+            Ok(LocusMeetings::Along) => Rung::Passes,
+            Ok(LocusMeetings::Unread) => Rung::InBand(()),
+            Err(fault) => Rung::Aborts(Err(fault.into())),
+        }
+    };
+    let one = |a: &Result<A, E>, b: &Result<A, E>| matches!((a, b), (Ok(a), Ok(b)) if agree(a, b));
+    // any-climb: pin — either_face_of_an_edge_says_where_it_leaves_a_rim
+    match climb_agreeing::<T, _, _, _>(faces, ask, one) {
+        Ok(Climb::Answered { answer, .. }) => answer.map(Some),
+        Ok(Climb::Passed | Climb::Undecided(())) => Ok(None),
+        Err(_) => Err(opposed()),
+    }
 }
 
 /// **An edge's span read against `locus`**, as two curves

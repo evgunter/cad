@@ -268,7 +268,7 @@ fn a_body_of_several_solids_asks_those_a_ray_reaches() {
 }
 
 /// **A point and a box of points about it leave one record** where the
-/// box's ray reaches a solid the point's does not (ledger row F79): the
+/// box's ray reaches a solid the point's does not (ledger row F101): the
 /// point's ray passes over the row's tops past the pad, and the box's
 /// within it.
 #[test]
