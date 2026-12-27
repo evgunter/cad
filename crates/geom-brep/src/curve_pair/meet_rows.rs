@@ -2626,11 +2626,12 @@ fn a_window_read_off_short_of_its_reach_escalates() {
 }
 
 /// **A candidate with no window reads as its point alone, bit for bit**:
-/// each end of two pairs (two segments, a circle's arc and a line), read
-/// through [`super::Found::read`], gives the meetings, the refusal and
+/// a point of either curve handed on as a root's is, here each end's of two
+/// pairs (two segments, a circle's arc and a line), read through
+/// [`super::Found::read`], gives the meetings, the refusal and
 /// the logged decisions that reading its point on both spans gives, the
-/// read before windows were stated. Ends, witnesses and exact roots state
-/// no window, so this is their read.
+/// read before windows were stated. Witnesses and exact roots state no
+/// window, so this is their read.
 #[test]
 fn a_candidate_with_no_window_reads_as_its_point_alone() {
     use geom_core::k_stats::detached;
@@ -2650,7 +2651,7 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     ];
     for (ca, ra, cb, rb) in &pairs {
         let (a, b) = (Span::new(ca, *ra), Span::new(cb, *rb));
-        for c in super::pose::end_candidates(&a, &b, &[], band()) {
+        for c in super::pose::feet(&super::pose::end_candidates(&a, &b, &[], band())) {
             assert!(c.bound.is_none(), "an end states no window");
             let (via, rec_via) = detached(|| {
                 let mut found = super::Found::default();
@@ -2784,6 +2785,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         } else {
             super::WindowBound {
                 bend: f64::INFINITY,
+                members: f64::INFINITY,
                 ..bound
             }
         };

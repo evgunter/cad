@@ -57,6 +57,7 @@ use super::{
     BranchBound, Fitted, SsiBranch, SsiError, SsiOperand, TraceDecision, branch_limbs, certify,
     fit_branch, proved, seam_tol,
 };
+use crate::carrier_image::Proposed;
 use crate::locus_certificate::LocusCertificate;
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
@@ -176,14 +177,18 @@ impl<'a> Operands<'a> {
     ///
     /// The image's refusal ([`crate::carrier_image::ImageRefusal::into_lane`]);
     /// against an analytic partner, a miss after the partner's own limbs ([`certify::partner_before_image_miss`]).
-    fn images(&self, carrier: &NurbsCurve3<f64>, band: Band) -> Result<Pcurves, certify::Located> {
+    fn images(
+        &self,
+        carrier: &NurbsCurve3<f64>,
+        band: Band,
+    ) -> Result<Proposed<Pcurves>, certify::Located> {
         let params = carrier.knot_values().domain();
         let fitted = carrier;
         let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
         match self {
             Self::Implicit { wall, partner } => {
                 let SsiOperand::Nurbs(wall) = wall else {
-                    return Ok((None, None));
+                    return Ok(Proposed::unsearched((None, None)));
                 };
                 // An image that misses reads the partner's limbs first, by
                 // the one rule.
@@ -192,17 +197,17 @@ impl<'a> Operands<'a> {
                         .map_err(|e| {
                             certify::located_image_refusal(e, fitted, Some(partner), band)
                         })?;
-                Ok((None, Some(image)))
+                Ok(image.map(|image| (None, Some(image))))
             }
             Self::Pair { a, b } => {
-                let (pa, pb) = crate::carrier_image::carrier_images(
+                let images = crate::carrier_image::carrier_images(
                     &carrier,
                     params,
                     (a.surface(), b.surface()),
                     band,
                 )
                 .map_err(|e| certify::located_image_refusal(e, fitted, None, band))?;
-                Ok((Some(pa), Some(pb)))
+                Ok(images.map(|(pa, pb)| (Some(pa), Some(pb))))
             }
         }
     }
@@ -1114,16 +1119,27 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     //   that curve's, not the grade's; the grades climb for limb 3's
                     //   transversality alone, and every other refusal stands at once, as main's
                     //   `graded` did.
-                    let (pa, pb) = self.operands.images(&carrier, self.band)?;
-                    let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
+                    let images = self.operands.images(&carrier, self.band)?;
                     // Only a node end is graded, so a loop's net is its
                     // fit's own, and its certificate is taken on that.
                     let carrier = match end {
                         BranchEnd::Closed => fitted.clone().carrier(),
                         _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
                     };
-                    match branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs) {
-                        Ok(locus) => return Ok((pa, pb, locus)),
+                    let read = |(pa, pb): &Pcurves| {
+                        let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
+                        branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs)
+                    };
+                    let settled = match limbs {
+                        certify::Limbs::All => images.settle(read),
+                        // Limb 3 alone certifies no image.
+                        certify::Limbs::Tube => {
+                            let images = images.uncertified();
+                            read(&images).map(|locus| (images, locus))
+                        }
+                    };
+                    match settled {
+                        Ok(((pa, pb), locus)) => return Ok((pa, pb, locus)),
                         Err(certify::Located { error, .. })
                             if grades_on(&error)
                                 && matches!(end, BranchEnd::Node { .. })
@@ -1208,11 +1224,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
         let carrier = on_grid(self.sys, &carrier)?;
-        let (pa, pb) = self
+        let images = self
             .operands
             .images(&carrier, self.band)
             .map_err(|located| located.error)?;
-        self.certified_with(carrier, (pa, pb), end, march_tol)
+        self.certified_with(carrier, images, end, march_tol)
     }
 
     /// **The certificate on a row known in advance**, and the branch:
@@ -1226,21 +1242,24 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     ) -> Result<SsiBranch, SsiError> {
         let (carrier, line) = known.into_parts();
         let carrier = on_grid(self.sys, &carrier)?;
-        self.certified_with(carrier, (None, Some(line)), end, march_tol)
+        let images = Proposed::unsearched((None, Some(line)));
+        self.certified_with(carrier, images, end, march_tol)
     }
 
     /// The three limbs on a carrier with its images, and the branch.
     fn certified_with(
         &self,
         carrier: NurbsCurve3<f64>,
-        (pa, pb): (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>),
+        images: Proposed<Pcurves>,
         end: BranchEnd,
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
-        let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
         let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
-        let locus = LocusCertificate::searched(carrier, lane, self.ctx.extent, self.band)
-            .map_err(|located| located.error)?;
+        let ((pa, pb), locus) = images.settle(|(pa, pb)| {
+            let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
+            LocusCertificate::searched(carrier, lane, self.ctx.extent, self.band)
+                .map_err(|located| located.error)
+        })?;
         Ok(SsiBranch::of(locus, end, (pa, pb), march_tol))
     }
 

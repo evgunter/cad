@@ -32,7 +32,9 @@
 //! circles about its axis. A plane square to the axis on the tube's top
 //! or bottom is tangent along the circle there, which the component
 //! carries as the tangency's locus ([`ClassCarrier::Tangent`]), the cap
-//! row `SectionPoseRead::PlaneTorusCap` its decided tangency; past it the plane misses.
+//! row `SectionPoseRead::PlaneTorusCap` its decided tangency, both only
+//! where the operation's region is not decided clear of the circle; past
+//! it the plane misses.
 //!
 //! **A tilted pose**: the rows count the loops (the section certificate's `PlaneCut`, read
 //! on this pose): a plane cutting both tube circles of the meridian
@@ -489,9 +491,13 @@ fn meridian_of<T: Decide>(pose: &PlaneTorusPose<T>) -> Option<PlaneTorusMeridian
 }
 
 /// **The plane × torus section over its decided pose** (module docs, the
-/// section).
+/// section). The cap's tangent circle is listed, and its tangency stands
+/// among the verdicts, only where `region` is not decided clear of it
+/// ([`super::locus_listed`], [`PairSection::decided`]).
 pub(super) fn plane_torus<T: Decide>(
     pose: PlaneTorusPose<T>,
+    region: Option<ExtentBall<T>>,
+    band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     let torus_first = !pose.plane_first;
     let order = |torus: bool| {
@@ -515,44 +521,59 @@ pub(super) fn plane_torus<T: Decide>(
                 .collect(),
         )
     };
-    let components = match pose.stance {
+    // Each arm answers its components beside whether its tangent locus,
+    // where the pose stands on one, is listed (`listed_locus`).
+    let (components, listed) = match pose.stance {
         PtStance::Closed => {
             let closed = |carrier| {
                 SectionComponent::closed_form(ComponentShape::Loop, order(true), None, carrier)
             };
             let ring = |curve: &Curve3<T>| closed(ClassCarrier::Closed(curve.clone()));
-            Components::Counted(match pose.closed_form()? {
+            let (listing, listed) = match pose.closed_form()? {
                 PlaneTorusSection::MeridianCircles { c1, c2 }
                 | PlaneTorusSection::ConcentricCircles { c1, c2 }
-                | PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => vec![ring(c1), ring(c2)],
-                PlaneTorusSection::TangentCircle(c) => {
-                    vec![closed(ClassCarrier::Tangent(c.clone()))]
+                | PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => {
+                    (vec![ring(c1), ring(c2)], true)
                 }
-                PlaneTorusSection::Empty => Vec::new(),
-            })
+                PlaneTorusSection::TangentCircle(c) => {
+                    super::listed_locus(region, super::cylinders::closed_form_ball(c), band, || {
+                        closed(ClassCarrier::Tangent(c.clone()))
+                    })
+                }
+                PlaneTorusSection::Empty => (Vec::new(), true),
+            };
+            (Components::Counted(listing), listed)
         }
-        PtStance::Tilted(Some(PtCut::AroundAxis | PtCut::AroundTube)) => loops(2, true),
+        PtStance::Tilted(Some(PtCut::AroundAxis | PtCut::AroundTube)) => (loops(2, true), true),
         PtStance::Tilted(Some(PtCut::Null { near })) => {
             let witness = meridian_of(&pose).and_then(|m| m.null_witness(near));
-            Components::Counted(vec![SectionComponent::closed_form(
-                ComponentShape::Loop,
-                [false, false],
-                witness,
-                ClassCarrier::General,
-            )])
+            (
+                Components::Counted(vec![SectionComponent::closed_form(
+                    ComponentShape::Loop,
+                    [false, false],
+                    witness,
+                    ClassCarrier::General,
+                )]),
+                true,
+            )
         }
-        PtStance::Tilted(Some(PtCut::Empty)) => Components::Counted(Vec::new()),
+        PtStance::Tilted(Some(PtCut::Empty)) => (Components::Counted(Vec::new()), true),
         PtStance::Tilted(None) => {
             let touch = match pose.gap {
                 TorusGap::Tangent { at, .. } => at,
                 TorusGap::Transverse => None,
             };
-            Components::Counted(vec![tangent_component(touch, [false, false])])
+            (
+                Components::Counted(vec![tangent_component(touch, [false, false])]),
+                true,
+            )
         }
     };
     Ok(PairSection {
         lever: crate::uniform_curvature_arm(&pose.torus),
-        decided: pose.tangency().into_iter().collect(),
+        decided: super::where_reached(pose.tangency(), listed)
+            .into_iter()
+            .collect(),
         pose: PairPose::PlaneTorus(pose),
         components,
         nodes: Vec::new(),

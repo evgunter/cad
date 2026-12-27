@@ -83,7 +83,7 @@ use crate::offset_nappe::NappeRefusal;
 use crate::sector_shape::SlitTips;
 use crate::separating::{Item, PairHolds};
 use crate::sweep_trace::SweepPairs;
-use crate::tangent_line::{LocusMeetings, span_on_locus, window};
+use crate::tangent_line::{LocusMeetings, LocusPoints, span_on_locus, window};
 use crate::validate::decide;
 use crate::vertex_section::{Offset, SectionPlane, VertexRefusal};
 use geom_brep::PlaneDesc;
@@ -722,14 +722,14 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 /// typed refusal or a certified body; a second list for ∖ and ∩ would
 /// gate nothing a door does not.
 ///
-/// **`Approx` is absent by DECISION, not by gap.** Its fit is a
-/// `Nurbs`, which is on the roster, so admitting it on the fitted
-/// kind's authority would run the boolean against the APPROXIMATION
-/// while reporting a result about the described surface. It stays off
-/// until a rule for composing the fit's precision claim with the
-/// boolean's certificates is ratified — and because it is off, the
-/// refusal it earns is pair-scoped like every other kind's, naming
-/// `SurfaceKind::Approx` in the germ pair.
+/// **An `Approx` face is admitted by the pair, not by its kind.** It is
+/// met through its fit, as every reader meets it (C5), and what the
+/// Boolean's arms read of a fit is its own certificate's to bound. A
+/// screw's wall is the one that has arms, and they serve the partners that
+/// its turns do not matter to ([`geom_brep::screw_stand`]): the gate asks
+/// that of each pair ([`first_unsupported_pair`]). Any other
+/// approximating surface (an offset's wall) has none, and the refusal that
+/// it earns is pair-scoped like every other kind's.
 pub(super) fn boolean_arm_exists<T: Decide>(surface: &geom::Surface<T>) -> bool {
     matches!(
         surface,
@@ -737,7 +737,7 @@ pub(super) fn boolean_arm_exists<T: Decide>(surface: &geom::Surface<T>) -> bool 
             | geom::Surface::Cylinder { .. }
             | geom::Surface::Sphere { .. }
             | geom::Surface::Torus { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Nurbs(_)
     )
 }
@@ -756,6 +756,20 @@ pub(super) struct UnsupportedPair {
     pub other_face: FaceKey,
     /// That face's kind — the other half of the germ pair.
     pub other_kind: geom::SurfaceKind,
+    /// What the gate has against them.
+    pub why: PairGap,
+}
+
+/// What the operand gate has against a pair of faces.
+pub(super) enum PairGap {
+    /// No arm reads the first face's kind.
+    Kind,
+    /// The first is a screw's wall, and the second crosses it in a way that
+    /// no arm reads, or is not told to keep off it
+    /// ([`geom_brep::screw_stand::ScrewStand`]).
+    ScrewCrosses,
+    /// Whether it does is in band.
+    ScrewUndecided(geom_core::Indeterminate),
 }
 
 /// **The pair-scoped operand scan: the first face whose KIND has no
@@ -828,6 +842,12 @@ pub(super) struct UnsupportedPair {
 /// precondition rather than something this gate could decide. So a
 /// cone and a torus on the SAME body do not gate each other here.
 ///
+/// **A screw's wall is asked of each partner how it stands to it**
+/// ([`geom_brep::screw_stand::screw_stand`]): a pair that keeps apart, or
+/// that meets in one row of the wall's chart, is served, and any other is
+/// refused here, before an edge is read, since no arm past the gate
+/// follows a wall's turns.
+///
 /// A face whose surface key does not RESOLVE is neither a pair
 /// question nor a kind question: there is no description to bound and
 /// no kind to name, so it is reported as the arena corruption it is
@@ -881,6 +901,17 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                 if !boxed.overlaps(other_box) || covered(operand, face, other_face) {
                     continue;
                 }
+                let why = {
+                    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+                    let wall = body.proven_face(face).expect_described();
+                    match screw_stand(wall, other.proven_face(other_face).expect_described(), band)
+                    {
+                        Some(Ok(ScrewStand::Clear | ScrewStand::Row { .. })) => continue,
+                        Some(Ok(ScrewStand::Crosses | ScrewStand::Untold)) => PairGap::ScrewCrosses,
+                        Some(Err(diag)) => PairGap::ScrewUndecided(diag),
+                        None => PairGap::Kind,
+                    }
+                };
                 let may_meet = screen_candidate(UNSUPPORTED_PAIRS, [offender, at], || {
                     let apart = crate::census::faces_parted(
                         (body, face),
@@ -898,6 +929,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                         kind,
                         other_face,
                         other_kind,
+                        why,
                     }));
                 }
             }
@@ -926,7 +958,8 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
 /// # Errors
 ///
 /// [`BooleanError::CurvedPairUnsupported`] for a germ pair with no arm;
-/// [`first_unsupported_pair`]'s.
+/// [`BooleanError::Escalated`] where how a screw's wall stands to its
+/// partner is in band; [`first_unsupported_pair`]'s.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: one of the sweep's own doors
 pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     a: &Body<T>,
@@ -943,9 +976,16 @@ pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     if let Some(p) = first_unsupported_pair(a, b, band, roster, |operand, f, other| {
         declared.verified_one_carrier(operand, f, operand.other(), other)
     })? {
+        let site = match p.why {
+            PairGap::Kind => super::PairRefusalSite::OperandGate,
+            PairGap::ScrewCrosses => super::PairRefusalSite::ScrewStand,
+            PairGap::ScrewUndecided(diag) => {
+                return Err(BooleanError::Escalated(AskedReading::of_screw_stand(diag)));
+            }
+        };
         return Err(BooleanError::CurvedPairUnsupported {
             op: None,
-            site: super::PairRefusalSite::OperandGate,
+            site,
             operand: p.operand,
             face: p.face,
             kind: p.kind,
@@ -3024,21 +3064,27 @@ fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// A landing's escalation ([`landing`]).
+/// [`first_landing`]'s.
 fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
     (y, face): (&Body<T>, FaceKey),
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    match locus_meetings((x, x_is, edge_key), face, declared, band)?.0 {
+    let Some((_, locus)) = glued_locus((x, x_is, edge_key), face, declared) else {
+        return Ok(None);
+    };
+    let view = x.proven_edge(edge_key);
+    let curve = certified(view)?;
+    let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+    match span_on_locus(&span, (&locus, window(&locus, x, view)), band)? {
         // A meeting at an end is the end's own incidence, which the arms
         // read: the deferral stands, and the interior meetings read beside
         // it are dropped with it.
-        LocusMeetings::Points { inside, ends } if ends.is_empty() && !inside.is_empty() => {
-            first_landing((y, face), inside, band)
+        LocusMeetings::Points(met) if met.ends.is_empty() && !met.inside.is_empty() => {
+            first_landing(&met, (y, face), band)
         }
-        LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
+        LocusMeetings::Points(_) | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
     }
 }
 
@@ -3046,39 +3092,20 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
 /// curve it was glued along.
 type GluedLocus<T> = (FaceKey, geom::Curve3<T>);
 
-/// **An edge read against the curve a parent face of it was glued tangent
-/// with `face` along** ([`super::GluedPairs::tangent_locus`]), as two
-/// curves ([`geom_brep::curve_pair::meet`]). The two carriers meet on that
-/// curve alone, so these are the edge's meetings with `face`'s carrier.
-///
-/// With them, the curve and the face the edge lies on that was glued along
-/// it, for whether meetings read as points account for all of the edge
-/// that comes near the curve ([`one_approach_a_meeting`]).
-///
-/// # Errors
-///
-/// [`BooleanError::ClassificationInvariant`] for a reader's fault
-/// ([`span_on_locus`]).
-fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
+/// **The curve a parent face of an edge was glued tangent with `face` along**
+/// ([`super::GluedPairs::tangent_locus`]), with that parent. The two carriers
+/// meet on the curve alone, so the edge's meetings with it, read as two curves'
+/// ([`span_on_locus`]), are its meetings with `face`'s carrier.
+fn glued_locus<T: crate::props::AtRestPolicy>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
     face: FaceKey,
     declared: &super::GluedPairs<T>,
-    band: Band,
-) -> Result<(LocusMeetings<T>, Option<GluedLocus<T>>), BooleanError> {
-    let view = x.proven_edge(edge_key);
-    let glued = covering_parents(x, x_is, view.record(), face, declared).find_map(|(f, _)| {
+) -> Option<GluedLocus<T>> {
+    let edge = x.proven_edge(edge_key).record();
+    covering_parents(x, x_is, edge, face, declared).find_map(|(f, _)| {
         let locus = declared.tangent_locus(x_is, f, x_is.other(), face)?;
         Some((f, locus))
-    });
-    let Some((on, locus)) = glued else {
-        return Ok((LocusMeetings::Unread, None));
-    };
-    let curve = certified(view)?;
-    let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-    Ok((
-        span_on_locus(&span, (&locus, window(&locus, x, view)), band)?,
-        Some((on, locus)),
-    ))
+    })
 }
 
 /// **Where a covered `x`'s edge, an end of it on `face`'s carrier (`on`),
@@ -3087,7 +3114,7 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
 /// ends are the pair's whole incidence.
 ///
 /// The touches are the edge's meetings with the curve the two carriers
-/// are tangent along ([`locus_meetings`]). Every one inside the edge is a
+/// are tangent along ([`glued_locus`]). Every one inside the edge is a
 /// touch of its own, however near an end it stands: an end on the carrier
 /// by the band may stand off that curve, and its own meeting then lies
 /// beside it on the edge or just past it, which no reading here tells
@@ -3114,7 +3141,7 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
 /// end or its edge comes near once a meeting is undecided, the edge is in band
 /// of the carrier over its whole length and not along the curve, a
 /// crossing is read, which the cover rules out, or a touch is not placed in
-/// the face's trim. A landing's or a ball's escalation;
+/// the face's trim. [`first_landing`]'s, or a ball's escalation;
 /// [`BooleanError::ClassificationInvariant`] for a reading's fault.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
 // face_reading::window_off_face; reads no bracket of its own
@@ -3129,15 +3156,22 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     use geom_brep::curve_face::{Crossings, MeetingKind, OnSpan, Pose};
-    let curve = certified(x.proven_edge(edge_key))?;
+    let view = x.proven_edge(edge_key);
+    let curve = certified(view)?;
     let (t0, t1) = curve.params();
-    let (met, glued) = locus_meetings((x, x_is, edge_key), face, declared, band)?;
-    let (glued, touches) = match met {
-        // The edge lies on the carrier, and touches it at no point apart
-        // from its ends.
-        LocusMeetings::Along => return Ok(None),
-        LocusMeetings::Points { inside, .. } => (glued, inside),
-        LocusMeetings::Unread => (None, Vec::new()),
+    let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
+    let glued = glued_locus((x, x_is, edge_key), face, declared);
+    let touches = match &glued {
+        None => None,
+        Some((on, locus)) => {
+            match span_on_locus(&span, (locus, window(locus, x, view)), band)? {
+                // The edge lies on the carrier, and touches it at no point
+                // apart from its ends.
+                LocusMeetings::Along => return Ok(None),
+                LocusMeetings::Points(met) => Some((*on, locus, met)),
+                LocusMeetings::Unread => None,
+            }
+        }
     };
     let mut stretches = Vec::new();
     let meetings = match answer {
@@ -3190,14 +3224,13 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
         };
         Ok(!short(lo - t)? && !short(t - hi)?)
     };
-    let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
     for stretch in stretches {
         let mut held = (on[0] && holds_end(stretch, t0)?) || (on[1] && holds_end(stretch, t1)?);
-        for &(t, _) in &touches {
+        for &(t, _) in touches.iter().flat_map(|(_, _, met)| &met.inside) {
             held |= holds(stretch, t)?;
         }
-        let accounted = match &glued {
-            Some((on, locus)) if held => {
+        let accounted = match &touches {
+            Some((on, locus, _)) if held => {
                 let on = x.proven_face(*on).expect_described();
                 one_approach_a_meeting(curve.carrier(), on, locus, band).map_err(|_| frontier())?
             }
@@ -3209,7 +3242,10 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
             return Err(frontier());
         }
     }
-    match first_landing((y, face), touches, band)? {
+    let Some((_, _, met)) = &touches else {
+        return Ok(None);
+    };
+    match first_landing(met, (y, face), band)? {
         Some(CurvedEvent::None) => Ok(None),
         Some(event) => Ok(Some(event)),
         None => Err(frontier()),
@@ -3444,26 +3480,36 @@ fn round_the_tube<T: Decide>(
 /// [`CurvedEvent::None`] where every one lands outside it. `None` where a
 /// landing is unplaced.
 ///
+/// **Over a box the face is asked of every place a member's own touch can
+/// be** ([`LocusPoints::asked`]). No earlier reading of `face`'s boundary holds
+/// the box for this one ([`Interior::Unseen`]).
+///
+/// **The place handed on is the one found**, and it is good for every member:
+/// it is within the band's zero of the edge and of the curve at each, so the
+/// split certifies both halves against it.
+///
 /// # Errors
 ///
-/// A landing's escalation ([`landing`]).
-fn first_landing<T: geom_brep::ScalarLanes>(
+/// A landing's escalation ([`landing`]), or the touch's own where it is not
+/// decided where on the edge the members' are.
+fn first_landing<T: Decide + crate::props::AtRestPolicy>(
+    touches: &LocusPoints<'_, T>,
     (y, face): (&Body<T>, FaceKey),
-    touches: Vec<(T, geom_brep::curve_pair::Meeting<T>)>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    let placed = touches
-        .into_iter()
-        .map(|(t, m)| landing(y, face, m.point, band).map(|at| (t, m.point, at)))
-        .collect::<Result<Vec<_>, _>>()?;
+    let asked = touches.asked(band, |own| {
+        let (_, own) = own.map_err(|open| AskedReading::of_touch_place(open).raise())?;
+        landing(y, face, own, band)
+    });
     let mut event = CurvedEvent::None;
-    for (t, p, at) in placed.into_iter().rev() {
+    let placed: Vec<_> = asked.collect::<Result<_, BooleanError>>()?;
+    for (&(t, m), at) in touches.inside.iter().zip(placed).rev() {
         event = match at {
             Landing::Out => event,
             Landing::Unplaced => return Ok(None),
             Landing::At(at, on) => CurvedEvent::Pierce {
                 t,
-                p,
+                p: m.point,
                 at: StandsOn::landed(at, on, MintedBy::Touch)?,
                 plane: None,
                 chart: None,
@@ -4241,14 +4287,10 @@ fn past_the_window<T: geom_core::Real>(
 /// `Tangent`-covered arc, which only touches the carrier) it still
 /// refuses, since an overlap inside this face's window with both
 /// endpoints beyond it would be an incidence this arm cannot see.
-/// Over a box the same question is what holds a landing read off the glued
-/// locus ([`first_landing`]): a member's own meeting can stand elsewhere on the
-/// edge ([`geom_brep::curve_pair::Meeting::point`]), past the face's boundary
-/// too. **The answer alone is no proof that none does**: a boundary reading
-/// left open is [`Interior::Unseen`] here and the landing is read all the same.
-/// The box does not close because that reading's escalation stays on the log.
-/// *Not yet* where the reading leaves none
-/// (`work/boxfinish/a-landing-off-the-glued-locus-reads-past-a-boundary-that-logged-nothing.md`).
+/// Of an edge off the carrier the answer is [`Interior::Unseen`] whether that
+/// reading decided or not, and it holds nothing of where the edge touches the
+/// face: a landing read off the glued locus asks that for itself
+/// ([`first_landing`]).
 ///
 /// UNDECLARED incidences unlock no RECORDING they did not already have
 /// — the recording door only widens what a verified declaration
@@ -4682,7 +4724,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             geom::Surface::Torus { .. }
                                 | geom::Surface::Sphere { .. }
                                 | geom::Surface::Cylinder { .. }
-                                | geom::Surface::Cone { .. }
+                                | geom::Surface::Cone(_)
                         ) => {}
                 // Uncovered, an arc reaching here is against a kind with
                 // no root lane (a plane face never reaches this arm:
@@ -5177,7 +5219,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if !on_line
                 || matches!(
                     surface,
-                    geom::Surface::Torus { .. } | geom::Surface::Cone { .. }
+                    geom::Surface::Torus { .. } | geom::Surface::Cone(_)
                 ) =>
         {
             let (t0, t1) = curve.params();
@@ -5364,6 +5406,34 @@ fn vertex_on_shared_carrier<T: crate::props::AtRestPolicy>(
     declared.bounded_on(x_is, corners, face)
 }
 
+/// **Whether an edge of `x` meets nothing of `wall`, a screw's**, since a
+/// face that it lies on keeps clear of the whole of it
+/// ([`geom_brep::screw_stand`]). Nothing of the wall or its boundary is
+/// walked, so a wall's turns do not matter. A wall that a face of the
+/// edge's does not answer for is read as any spline face is, and reported.
+fn keeps_off_a_screw<T: Decide>(
+    (x, edge): (&Body<T>, EdgeKey),
+    wall: &geom::Surface<T>,
+    band: Band,
+) -> bool {
+    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+    if wall.screw().is_none() {
+        return false;
+    }
+    let edge = x.proven_edge(edge);
+    let clear = [edge.record().he_plus, edge.record().he_minus]
+        .into_iter()
+        .filter_map(|h| x.face_of_half_edge(h))
+        .any(|f| {
+            let on = x.proven_face(f).expect_described();
+            matches!(screw_stand(wall, on, band), Some(Ok(ScrewStand::Clear)))
+        });
+    if !clear {
+        geom::surfaces::screw::screw_took_general_route(wall, "an edge against a face");
+    }
+    clear
+}
+
 /// **An edge against a spline face** (C5's curve × face clause): the
 /// table's boundary pass ([`geom_brep::curve_face::boundary`]), which
 /// reads the edge against each of the face's boundary edges and asks
@@ -5379,6 +5449,8 @@ fn vertex_on_shared_carrier<T: crate::props::AtRestPolicy>(
 ///   against the vertices there (a boundary edge an end lands inside is
 ///   split), and the join glues the two edges
 ///   ([`CurvedEvent::Along`]).
+/// - An edge that keeps off a screw's wall meets nothing of it, and is
+///   dismissed before the pass ([`keeps_off_a_screw`]).
 /// - An edge whose interior the boundary leaves undecided is the
 ///   table's interior door ([`spline_interior`]), built for a line, a
 ///   circle or an ellipse; any other edge refuses the face,
@@ -5415,6 +5487,9 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
         face,
         kind,
     };
+    if keeps_off_a_screw((x, edge_key), y.proven_face(face).expect_described(), band) {
+        return Ok(CurvedEvent::None);
+    }
     let swept = Span::new(curve.carrier(), curve.params());
     match read_boundary(y, face, &swept, band)? {
         Some(Ok(HeldBoundary::Meets { t, held })) => {
@@ -5547,6 +5622,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
         .ok_or(BooleanError::ClassificationInvariant {
             what: "spline face: the table routed a face with no spline chart",
         })?;
+    geom::surfaces::screw::screw_took_general_route(&surface, "an edge's crossings of a face");
     // The rest of the wall's surface is left out of the walk. Each meeting
     // it lists is placed on the face below, one off it is no event, and
     // nothing reads their number.
@@ -6751,10 +6827,10 @@ mod spline_off_carrier_review_rows {
     /// it: both lie on the double cone, so both stay unread.
     #[test]
     fn a_sheet_on_the_cones_mirror_nappe_stays_unread() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let mirror = revolved(&[(1.0, -1.0, 1.0), (2.0, -2.0, 1.0)]);
         assert!(!spline_off_carrier(&mirror, &cone, band()));
         let through = revolved(&[(1.0, 1.0, 1.0), (-1.0, -1.0, 1.0)]);
@@ -7302,8 +7378,8 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
     nappe: Option<ConeNappe<T>>,
     band: Band,
 ) -> Result<Placed, BooleanError> {
-    if let Some((axis, slope, nappe)) = nappe {
-        let off = geom_brep::cone_elevation(axis, slope, Some(nappe), p);
+    if let Some((cone, nappe)) = nappe {
+        let off = geom_brep::cone_elevation(&cone, Some(nappe), p);
         match decide(ConeNappeRead::Own, Margin::of(off), band) {
             Ok(Sign::Positive) => return Ok(Placed::OffNappe),
             Ok(Sign::Zero) => {}
@@ -7996,7 +8072,7 @@ pub(super) fn crossing_mapped<T: geom_brep::ScalarLanes>(
 
 /// A cone's axis line from its apex, its slope, and the nappe a face
 /// of it lies on.
-pub(super) type ConeNappe<T> = (geom::Line<T>, geom::ConeSlope<T>, geom_brep::Nappe);
+pub(super) type ConeNappe<T> = (geom::Cone<T>, geom_brep::Nappe);
 
 /// **The nappe a cone face lies on**, with the cone's apex, axis and
 /// slope, for telling a root of the double cone off it
@@ -8011,11 +8087,11 @@ pub(super) fn cone_nappe<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Option<ConeNappe<T>>, BooleanError> {
-    let (&geom::Surface::Cone { slope, .. }, Some(axis)) = (surface, surface.axis_line()) else {
+    let &geom::Surface::Cone(cone) = surface else {
         return Ok(None);
     };
     match crate::offset_nappe::face_nappe_reading(y, face, band) {
-        Ok(nappe) => Ok(Some((axis, slope, nappe))),
+        Ok(nappe) => Ok(Some((cone, nappe))),
         Err(NappeRefusal::Straddles { .. }) => Ok(None),
         Err(why @ NappeRefusal::Escalated(_)) => {
             Err(AskedReading::held(AskedReading::of_face_nappe(&why)))
@@ -8537,6 +8613,23 @@ impl Operand {
         match self {
             Self::A => 0,
             Self::B => 1,
+        }
+    }
+
+    /// This operand's side of a pair given A then B ([`Self::BOTH`]).
+    pub(super) const fn of_pair(self) -> geom_brep::PairSide {
+        match self {
+            Self::A => geom_brep::PairSide::First,
+            Self::B => geom_brep::PairSide::Second,
+        }
+    }
+
+    /// The operand on `side` of a pair given A then B ([`Self::of_pair`]'s
+    /// inverse).
+    pub(super) const fn of_side(side: geom_brep::PairSide) -> Self {
+        match side {
+            geom_brep::PairSide::First => Self::A,
+            geom_brep::PairSide::Second => Self::B,
         }
     }
 
@@ -11233,10 +11326,10 @@ mod settle_in_face_rows {
     #[test]
     fn a_piece_no_reading_places_is_unread() {
         let half = core::f64::consts::FRAC_PI_4;
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
         let (y, face) = super::spline_face_rows::sheet_on(cone, (0.2, 1.4));
         let beside = 0.9 * Band::linear(Tol::witness()).unwrap().zero();
         let at = |turn: f64, off: f64, s: f64| {
@@ -12730,14 +12823,14 @@ mod line_root_lane_tests {
     #[test]
     fn the_cone_root_lane_escalates_as_its_own_decision() {
         let band = Band::linear(Tol::witness()).expect("the witness band");
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let line = geom::Line {
             origin: Point3::new(in_the_gap(band), -1.0, 0.0),
             dir: geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
@@ -12836,14 +12929,14 @@ mod conic_root_lane_tests {
     /// `F = (ρ² − 1)/2R` (`R = √(ρ² + 1)`) in the gap.
     #[test]
     fn the_cone_arc_lane_escalates_as_its_own_decision() {
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, -1.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let rho = 1.0 + core::f64::consts::SQRT_2 * in_the_gap();
         assert_eq!(
             escalated_as(rho, 0.0, &cone),
@@ -12918,7 +13011,7 @@ mod vertex_refusal_tests {
     /// fault the section reading raises at a vertex near a cone's axis is
     /// the Boolean's own [`BooleanError::VertexNearConeAxis`], naming the
     /// operand and the face, never a broken invariant (the split's half is
-    /// `vertex_section::tests::a_star_fault_in_the_section_reading_is_the_splits_own`).
+    /// `splitting::neighborhood::star_refusal_rows::a_star_fault_in_the_section_reading_is_the_splits_own`).
     #[test]
     fn a_star_fault_in_the_section_reading_is_the_booleans_own() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
@@ -13031,14 +13124,14 @@ mod junction_end_rows {
         let normal = if m.cross(u).dot(d) > 0.0 { m } else { -m };
         let circle = geom::Curve3::circle(center, normal, geom_core::Size::fixture(radius), u);
         let apex = 1.0 / h;
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, apex),
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture(rho / (apex - h)),
-        };
+            geom::ConeSlope::fixture(rho / (apex - h)),
+        ));
         let window = geom_brep::curve_face::end_root::end_window(&circle, span, end, &cone, b);
         let read = junction_end_window(
             &JunctionEnd {
@@ -13847,14 +13940,14 @@ mod junction_end_rows {
     /// from its apex, far inside its parallel's radius there.
     #[test]
     fn a_wide_cones_reach_stops_short_of_its_other_nappe() {
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(89.0_f64.to_radians()),
-        };
+            geom::ConeSlope::fixture_half_angle(89.0_f64.to_radians()),
+        ));
         let a = 89.0_f64.to_radians();
         let p = Point3::new(a.sin(), 0.0, a.cos());
         let reach = geom_brep::one_sheet_radius(&cone, p, 0.0);
@@ -15395,3 +15488,46 @@ mod crossing_review_a;
 #[cfg(test)]
 #[path = "piece_held_rows.rs"]
 mod piece_held_rows;
+
+#[cfg(test)]
+#[path = "locus_landing_rows.rs"]
+mod locus_landing_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod keeps_off_a_screw_rows {
+    use geom::surfaces::screw::general_routes_of;
+    use geom_core::{Band, Point3, Tol};
+
+    use super::keeps_off_a_screw;
+
+    /// **An edge is dismissed by a face that it lies on and that is clear of
+    /// the wall, and by nothing else.** Of a block that a wall runs into, the
+    /// faces at its far side and its top are clear of the wall, and the edges
+    /// of those two are dismissed with no report. Its other edges are read,
+    /// and reported. *Red where* a face that the wall crosses, or that is
+    /// square to its axis, dismisses an edge.
+    #[test]
+    fn a_face_clear_of_the_wall_dismisses_its_edges_and_no_other_does() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let wall = crate::test_support_fixtures::screw_wall(0.125, tol);
+        let wall = wall.described().unwrap();
+        let (x, y, z) = ((0.0625, 0.375), (-0.0625, 0.0625), (0.09375, 0.625));
+        let block = crate::test_support_fixtures::brick::<f64>(x, y, z, tol);
+        let mut dismissed = 0;
+        for (edge, _) in block.edges() {
+            let (a, b) = block.edge_vertices(edge).unwrap();
+            let [a, b] = [a, b].map(|v| crate::readback::vertex_point(&block, v).unwrap());
+            let both = |x: fn(&Point3<f64>) -> f64, at: f64| x(&a) == at && x(&b) == at;
+            let clear = both(|p| p.x, x.1) || both(|p| p.z, z.1);
+            let (off, general) =
+                general_routes_of(|| keeps_off_a_screw((&block, edge), wall, band));
+            assert_eq!(off, clear, "{a:?} to {b:?}");
+            assert_eq!(general.is_empty(), clear, "{a:?} to {b:?}: {general:?}");
+            dismissed += usize::from(off);
+        }
+        assert_eq!(dismissed, 7, "four edges of each face, and one of both");
+    }
+}

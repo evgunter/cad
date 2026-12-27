@@ -22,3 +22,28 @@ pub fn in_band_on<T>(
         _ => None,
     }
 }
+
+/// The escalation `got` stops on, read on `predicate`, as the floor of a
+/// margin that is a lower bound (`"≥ 1.471e-6 in Band { .. }"`): an
+/// enclosure open above, its floor strictly inside its band. Such a
+/// margin is a charge entered as the bound it is, which says the shown
+/// side and no more (`Margin::lower_bound`, PR 11189). `None` where
+/// `got` is anything else, a number among them: a pin on this reading
+/// is red if the charge stops being a bound.
+pub fn lower_bound_in_band_on<T>(
+    got: &Result<T, topo::BooleanError>,
+    predicate: geom_core::Predicate,
+) -> Option<String> {
+    let (_, diag) = got.as_ref().err()?.escalated()?;
+    if diag.predicate != predicate {
+        return None;
+    }
+    match diag.margin.diagnostic_f64_for_error_text() {
+        geom_core::ErrorTextReading::Enclosure { lo, hi }
+            if hi == f64::INFINITY && diag.band.zero() < lo && lo < diag.band.escalate() =>
+        {
+            Some(format!("≥ {lo:.3e} in {:?}", diag.band))
+        }
+        _ => None,
+    }
+}

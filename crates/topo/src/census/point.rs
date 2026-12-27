@@ -650,12 +650,10 @@ pub(super) fn touch_end<T: geom_brep::ScalarLanes>(
 /// cut touch may not, and the trim answers for them.
 ///
 /// **Over a box the face is asked of every place a member's own meeting can
-/// be** ([`geom_brep::curve_pair::own_meeting`]), and not of the one point
-/// the reader found: nothing here decides `face`'s boundary clear of the
-/// line, and where the boundary crosses the line among those places some
-/// members meet inside `face` and others past it. The reading is then in
-/// band. No other pass says so: the edge meets that boundary, and the two
-/// faces' record answers for it.
+/// be** ([`crate::tangent_line::LocusPoints::asked`]). Nothing else here
+/// decides `face`'s boundary clear of the line, and where it runs among those
+/// places the reading is in band. No other pass says so: the edge meets that
+/// boundary, and the two faces' record answers for it.
 ///
 /// `None` where this reading says nothing: the two derive no tangent
 /// line, or the edge does not meet it, runs along it, or does not read
@@ -669,34 +667,31 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> Option<Read> {
     use crate::tangent_line::{LocusMeetings, span_on_locus, window};
-    use geom_brep::curve_pair::Span;
     let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
     let surface = body.face(face)?.surface().ok()?;
     let span = curved::edge_span(body, edge, band)?;
     let reach = window(&line, body, body.proven_edge(edge));
-    let met = span_on_locus(&span.span(), (&line, reach), band).unwrap_or_else(|fault| {
+    let on = span.span();
+    let met = span_on_locus(&on, (&line, reach), band).unwrap_or_else(|fault| {
         super::census_fault(
             format_args!("{edge:?} against the line {wall:?} and {face:?} are tangent along"),
             fault.what,
         )
     });
-    let LocusMeetings::Points { inside, ends } = met else {
+    let LocusMeetings::Points(met) = met else {
         return None;
     };
     let mut unread = errors.again();
-    let spans = (&span.span(), &Span::new(&line, reach?));
-    let reads: Vec<_> = inside
-        .into_iter()
-        .map(|(_, m)| {
-            let at = own_place(edge, spans, &m, band, &mut unread)?;
-            match in_face(body, face, at.1, band, &mut unread) {
-                Some(true) => leaves(&span, at, surface, band, &mut unread),
-                read => read,
-            }
-        })
-        .collect();
+    let asked = met.asked(band, |own| {
+        let at = own.map_err(|open| unread.undecided(open)).ok()?;
+        match in_face(body, face, at.1, band, &mut unread) {
+            Some(true) => leaves(&span, at, surface, band, &mut unread),
+            read => read,
+        }
+    });
+    let reads: Vec<_> = asked.collect();
     if reads.is_empty() {
-        return (!ends.is_empty()).then_some(Read::Stale);
+        return (!met.ends.is_empty()).then_some(Read::Stale);
     }
     if reads.contains(&Some(true)) {
         return Some(Read::Met);
@@ -706,33 +701,6 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         return Some(Read::Pushed);
     }
     Some(Read::Stale)
-}
-
-/// **Where on `edge` each member's own meeting is**
-/// ([`geom_brep::curve_pair::own_meeting`]), of its meeting `m` with the line
-/// two faces are tangent along. `None`, pushed, where the box leaves it
-/// undecided or gives no one place.
-fn own_place<T: geom::StoresFoot>(
-    edge: EdgeKey,
-    spans: (
-        &geom_brep::curve_pair::Span<'_, T>,
-        &geom_brep::curve_pair::Span<'_, T>,
-    ),
-    m: &geom_brep::curve_pair::Meeting<T>,
-    band: Band,
-    errors: &mut PairFindings,
-) -> Option<(T, Point3<T>)> {
-    let own = geom_brep::curve_pair::own_meeting(spans, m, band);
-    if let Ok(None) = own {
-        let what = "an edge's meeting with the line two faces are tangent along, placed at no \
-                    one part of the edge over the box";
-        let why = refused(what, crate::contact::ContactReach::Unread);
-        errors.unread(EntityId::Edge(edge), why);
-    }
-    own.unwrap_or_else(|open| {
-        errors.undecided(open);
-        None
-    })
 }
 
 /// Whether the edge of `span` leaves `surface` about its meeting at `t`,
@@ -1203,14 +1171,11 @@ mod reach_tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod line_rows {
-    use geom_core::{Affine3, Interval, Tol, Vec3};
+    use geom_core::{Interval, Tol};
 
     use super::*;
-    use crate::Body;
     use crate::props::AtRestPolicy;
-    use crate::test_support_fixtures::{
-        CylFrame, CylKey, cyl_wall_sheet, cyl_wall_sheet_tilted, set_sheet_sense,
-    };
+    use crate::test_support_fixtures::{Left, left, steep_rim_beside_a_walls_end};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -1218,47 +1183,16 @@ mod line_rows {
 
     /// What the reading says of the steep rim of a unit wall, `slope` metres
     /// of height a radian, against a wall of radius 2 round it that ends at
-    /// the height `top`, and whether it left anything open. The two are
+    /// the height `top`, and what it leaves on the record. The two are
     /// tangent along the ruling at azimuth `0.4 + p`, which the rim crosses
     /// at the height `slope·p`.
-    fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> (Option<Read>, bool) {
-        let tol = Tol::witness();
-        let (mid, half) = (0.6_f64, 0.3_f64);
-        let tilt = slope / 0.2_f64.sin();
-        // The rim passes height zero at azimuth 0.4.
-        let low = -tilt * (0.2_f64.cos() - half.cos());
-        let mut body = Body::<T>::new();
-        let (inner, _) = cyl_wall_sheet_tilted(
-            &mut body,
-            CylFrame::canonical(1.0),
-            CylKey::OnSeed,
-            (mid - half, mid + half),
-            (low, 0.3 * slope),
-            tilt,
-            tol,
-        );
-        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-        set_sheet_sense(&mut body, inner, geom_brep::FaceSense::ALONG, tol);
-        let rim = |body: &Body<T>, e: EdgeKey| {
-            let curve = body.proven_edge(e).certified().unwrap();
-            matches!(curve.carrier(), geom::Curve3::Ellipse(_))
-        };
-        let edge = body.edges().map(|(e, _)| e).find(|&e| rim(&body, e));
-        let mut round = Body::<T>::new();
-        let frame = CylFrame::canonical(2.0);
-        let outer = cyl_wall_sheet(&mut round, frame, (0.1, 0.8), (-50.0, top), tol);
-        set_sheet_sense(&mut round, outer, geom_brep::FaceSense::AGAINST, tol);
-        let at = T::from_f64(0.4) + p;
-        let by = Affine3::translation(Vec3::new(-at.cos(), -at.sin(), T::zero()));
-        let by = geom_core::test_support::rigid(&by, tol);
-        let round = crate::transform_rigid(&round, &by).unwrap();
-        let keys = crate::graft_disjoint_all_keyed(&mut body, &round).unwrap();
-        let outer = keys.face(outer).unwrap();
-        let edge = edge.unwrap();
+    fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> Left<Option<Read>> {
+        let walls = steep_rim_beside_a_walls_end(p, slope, top, false, Tol::witness());
+        let (mut body, edge, inner) = (walls.inner, walls.rim, walls.wall);
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &walls.outer).unwrap();
+        let outer = keys.face(walls.face).unwrap();
         let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(outer));
-        let bracket = geom_core::k_stats::Bracket::open();
-        let read = edge_on_tangent_line(&body, edge, (inner, outer), band(), &mut errors);
-        (read, !bracket.finish().escalations.is_empty())
+        left(|| edge_on_tangent_line(&body, edge, (inner, outer), band(), &mut errors))
     }
 
     /// **A box that places the crossing in the face, or out of it, holds no
@@ -1286,19 +1220,19 @@ mod line_rows {
                 -20.0, -1.5, -1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0, 1.5, 20.0,
             ] {
                 let top = at * reach * e;
-                let (over, open) = read(Interval::from_bounds(-half, half), slope, top);
-                let closed = !open && over != Some(Read::Pushed);
+                let over = read(Interval::from_bounds(-half, half), slope, top);
+                let closed = !over.open && over.read != Some(Read::Pushed);
                 let pose = format!("±{half:e}, ±{reach} escalations, the end at {at}");
                 if at.abs() > 1.5 {
                     let inside = if at > 0.0 { Read::Met } else { Read::Stale };
-                    assert!(closed && over == Some(inside), "{pose}: {over:?}");
+                    assert!(closed && over.read == Some(inside), "{pose}: {over:?}");
                 }
                 if !closed {
                     continue;
                 }
                 for m in [-1.0, -0.5, 0.0, 0.5, 1.0] {
                     let member = read::<f64>(m * half, slope, top);
-                    assert_eq!(member, (over, false), "{pose}, the member at {m}");
+                    assert_eq!(member, over, "{pose}, the member at {m}");
                 }
             }
         }
