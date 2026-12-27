@@ -1989,3 +1989,8 @@ mod review_pair_walk_names;
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;
+
+#[path = "review_turned_coin.rs"]
+mod review_turned_coin;
+#[path = "review_rim_rows.rs"]
+mod review_rim_rows;

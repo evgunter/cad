@@ -995,6 +995,8 @@ pub mod test_support {
     ///
     /// As [`crate::mass_properties`].
     pub use crate::props::raw_door::measure_body as measure_unvalidated;
+    /// Review: for `review_rim_rows` alone.
+    pub use crate::props::rim_closes;
 
     pub use crate::props::raw_door::question_work;
 

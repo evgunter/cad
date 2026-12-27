@@ -7733,7 +7733,7 @@ fn torus_region_cover<T: AtRestPolicy>(
 /// own way. Then nothing lies between the rim's sides, and the region is a
 /// whole surface. `false` too where a pair of the rim's edges, or how far one
 /// runs along the rest, is not decided.
-fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Band) -> bool {
+pub fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Band) -> bool {
     use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
     use crate::{entity::EntityId, live::proven};
     use geom_brep::curve_pair::Sense;
