@@ -520,3 +520,32 @@ fn review_cost() {
         }
     }
 }
+
+/// How often the shapes of the PR's own rows that have arcs are read when they
+/// are moved by as much as those rows move them, and how far off they are read.
+#[test]
+fn review_arcs_off() {
+    let mut rng = R(1234);
+    let q = core::f64::consts::FRAC_PI_2;
+    let l = [[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0], [1.0, 2.0], [0.0, 2.0]];
+    let ring = |n: usize, r: f64, t: f64| -> Vec<(P2, f64)> {
+        (0..n).map(|k| { let g = core::f64::consts::TAU * k as f64 / n as f64; ([r * g.cos(), r * g.sin()], t) }).collect()
+    };
+    let bays = vec![([-0.6, -1.0], 0.0), ([0.6, -1.0], -q), ([1.0, -0.6], 0.0), ([1.0, 0.6], -q), ([0.6, 1.0], 0.0), ([-0.6, 1.0], -q), ([-1.0, 0.6], 0.0), ([-1.0, -0.6], -q)];
+    let (cap, out) = (0.1, 1e-4);
+    for (name, c) in [("an L", poly(&l)), ("a rounded L", round(&l, 0.3, &mut rng, 1.0)), ("bays", bays), ("a star", ring(4, 1.5, -1.0)), ("a clover", ring(4, 1.0, 2.5))] {
+        let mut row = String::new();
+        for (lo, hi) in [(0.01, 0.09), (1e-3, 1e-3), (1e-4, 1e-4), (3e-5, 3e-5)] {
+            let mut read = 0;
+            for _ in 0..50 {
+                let (d, g) = (rng.r(lo, hi), rng.r(0.0, 6.28));
+                let a = vec![edges(&moved(&c, [d * g.cos(), d * g.sin()], 0.0, 1.0))];
+                let b = vec![edges(&rect(-4.0, 4.0, -4.0, 4.0)), edges(&rev(&c))];
+                read += usize::from(covered(&drawn::<f64>(&a), &drawn(&b), (cap, out)).is_some());
+                read += usize::from(covered(&drawn::<f64>(&b), &drawn(&a), (cap, out)).is_some());
+            }
+            row += &format!("; off by {lo} to {hi}: {read} of 100");
+        }
+        println!("{name}{row}");
+    }
+}
