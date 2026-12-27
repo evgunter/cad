@@ -4382,7 +4382,10 @@ impl<T: Decide> Link<T> {
     ///   offsets equal and opposed;
     /// - where a ray and a plane it does not lie in, or two rays, stand
     ///   equally far, every root in `[0, 1]` of their squared distances
-    ///   equated, each in both of its forms so that one is stable.
+    ///   equated, each in both of its forms so that one is stable. A line
+    ///   counts once, and a seam, a ray that only parts one face's wedges,
+    ///   not at all: it is nowhere nearer than its plane, and over a box its
+    ///   ties would be read over the whole of a wide place.
     ///
     /// Two pieces of one wedge are never paired: the apex with anything
     /// (it is a point of every wedge, and nearer than none of them), and
@@ -4678,17 +4681,24 @@ impl<T: Decide> Link<T> {
                 pairs.push((TiePiece::TiedPlane(i), TiePiece::TiedPlane(j), false));
             }
         }
+        // The rays that tie: a line once, by its first half, and not where the
+        // whole of it is a seam, which is nowhere nearer than its plane.
+        let ties: Vec<usize> = (0..rays.len())
+            .filter(|&k| half_of[k].is_none())
+            .filter(|&k| !(seams[k] && other_half(k).is_none_or(|h| seams[h])))
+            .collect();
         let mut quadratics: Vec<(TiePiece, TiePiece)> = Vec::new();
         for j in 0..planes.len() {
-            for (k, (_, lies_in)) in rays.iter().enumerate() {
+            for &k in &ties {
+                let lies_in = &rays[k].1;
                 let (p, q) = (TiePiece::TiedPlane(j), TiePiece::TiedRay(k));
                 if !lies_in.contains(&j) && apart(met_at(p), met_at(q)) {
                     quadratics.push((p, q));
                 }
             }
         }
-        for i in 0..rays.len() {
-            for k in i + 1..rays.len() {
+        for (n, &i) in ties.iter().enumerate() {
+            for &k in &ties[n + 1..] {
                 let (p, q) = (TiePiece::TiedRay(i), TiePiece::TiedRay(k));
                 if apart(met_at(p), met_at(q)) {
                     quadratics.push((p, q));
