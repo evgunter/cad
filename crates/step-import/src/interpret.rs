@@ -924,6 +924,20 @@ impl Refusal {
         )
     }
 
+    /// The distance of such a miss, and what is said of the ε_in that reads
+    /// it as one.
+    pub(crate) fn printed_miss(&self) -> Option<(f64, AgreesAt)> {
+        match *self {
+            Self::EvidenceMiss {
+                miss, agrees_at, ..
+            }
+            | Self::MissInBand {
+                miss, agrees_at, ..
+            } if self.is_printed_miss() => Some((miss, agrees_at)),
+            _ => None,
+        }
+    }
+
     /// The ε_in found for a miss, and what it stands before
     /// ([`AgreesAt::Found`]).
     pub(crate) fn found(&mut self) -> Option<(&mut f64, &mut Rest)> {
