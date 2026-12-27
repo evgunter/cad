@@ -35913,7 +35913,7 @@ mod edges_meet_rows {
             "the confirm dispatches through the one reading"
         );
         let records = include_str!("contact_records.rs");
-        let landings = body_of(records, "pub(in crate::boolean) fn landings<");
+        let landings = body_of(records, "fn landings<");
         assert!(
             landings.contains(".edges_meet(x, y)"),
             "the carry reads two minted edges through it"
