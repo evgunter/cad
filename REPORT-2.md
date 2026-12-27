@@ -77,5 +77,4 @@ drawn solids (f64 250 parts, Interval 60), joined solids (25), poled parts (f64 
 bands (80 and 60 parts); arcs at three ε and 120 pairs at Interval; mutants 201 to 208. At Interval some turned
 refutations become undecided, never the other answer. Five "wrong ends" that my oracle printed are all N4's.
 Did not run: topo's unit tests, clippy, the gates, the full suite, the older mutants.
-Probes: `crates/sweep/tests/review_outline_probes.rs`, `review-mutants/second-201-208.patch`, and
-`review-mutants/square_way_near_the_axis.py`. The target directory is deleted.
+Probes: `crates/sweep/tests/review_outline_probes.rs` and `review-mutants/`. The target directory is deleted.
