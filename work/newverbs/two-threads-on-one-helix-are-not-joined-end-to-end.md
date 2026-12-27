@@ -4,7 +4,7 @@ kind: issue
 title: Two threads on one helix, one ending where the other starts, are not united
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: M
 ---
 
