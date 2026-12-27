@@ -648,7 +648,7 @@ fn a_named_entry_on_a_hidden_body_is_said_hidden() {
     let index = common::plate_index(&session);
     let mark = site(&session, &index);
     assert!(mark.faces.is_empty(), "nothing is lit");
-    let why: Vec<viewer::marks::Unlit> = (0..u32::try_from(FACES).unwrap())
+    let why: Vec<viewer::marks::Unlit> = (0..FACES)
         .map(|entry| *mark.unlit.get(&(cut, entry)).expect("each entry says why"))
         .collect();
     assert!(
