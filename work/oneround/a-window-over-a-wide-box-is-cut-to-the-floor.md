@@ -2,10 +2,13 @@
 id: a-window-over-a-wide-box-is-cut-to-the-floor
 kind: issue
 title: A window whose middle may meet the face is still cut to the floor over a wide box, for one answer
-status: open
+status: closed
 opened: 2026-12-27
 priority: P2
 cost: E
+pr: 11933
+branch: oneround/carrier-touch-stop
+closed: 2026-12-27
 ---
 
 ## The finding
@@ -28,9 +31,9 @@ boundary, and the union is refused as `CurvedPierceEscalated`.
 Before PR 11711 the same union was refused at a vertex's coincidence in
 0.19 s, and the walk did not run.
 
-## What would close it
+## What closed it
 
-End the walk where a piece's middle is not read clear of the carrier and its
+PR 11933 ends the walk where a piece's middle is not read clear of the carrier and its
 foot is placed inside the face, its ball clear of the boundary: the window may
 hold a point of the face.
 
