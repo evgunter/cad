@@ -5466,6 +5466,9 @@ failure-output = "immediate-final"
 #    0.83 s step-import::all each_length_is_read_in_its_own_contexts_unit::an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count
 # Its turned twin (11.9 s alone on a box where the two above take 21.4 s and 9.8 s):
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
+# A shelled block four ways, and a shelled rod, each driven over its box in one leaf:
+#    1.6 s  editor-core::all a_shell_certifies_over_a_box::a_shelled_block_certifies_whole
+#    4.2 s  editor-core::all a_shell_certifies_over_a_box::a_shelled_rod_certifies_whole
 # A pin on a ring's axis, assembled, under a union with a block that turns:
 #    2.5 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box
 # A revolved fit shown apart by its depth, assembled under a union:
@@ -5505,6 +5508,17 @@ failure-output = "immediate-final"
 #    0.29 s  sweep::all a_ring_joined_along_its_face_goes_with_its_partner::a_strut_goes_with_its_partner_before_a_run_passes_through_the_partner (hosted gate, alone)
 #    0.60 s  sweep::all a_wall_drilled_through_its_seam::a_hole_beside_a_wedge_on_a_balls_seam_is_placed_in_every_order (hosted gate, alone)
 #    0.48 s  sweep::all a_thin_plug_in_a_pipes_wall_is_read::a_thin_plug_met_with_its_pipe_is_the_plug (hosted gate, alone)
+# Edges parted in one face in every turn of each step's list (local, opt 1, alone):
+#    0.95 s  sweep::all an_edges_record_follows_a_parted_face::two_holes_on_a_plates_side_are_cut_in_every_order
+#    0.22 s  sweep::all an_edges_record_follows_a_parted_face::a_block_with_two_grooves_is_trimmed_to_their_apexes
+#    1.1 s  sweep::all an_edges_record_follows_a_parted_face::plates_139_meet_in_every_order
+#    5.5 s  sweep::all an_edges_record_follows_a_parted_face::plates_210_meet_in_every_order
+#    4.1 s  sweep::all an_edges_record_follows_a_parted_face::plates_759_meet_in_every_order
+#    11.6 s  sweep::all an_edges_record_follows_a_parted_face::plates_5015_meet_in_every_order
+#    0.57 s  sweep::all an_edges_record_follows_a_parted_face::an_edge_standing_on_an_edge_that_lies_in_a_face_is_parted_in_every_order
+#    0.29 s  sweep::all an_edges_record_follows_a_parted_face::a_tip_in_a_face_that_a_groove_divides_is_cut_in_every_order
+#    0.22 s  sweep::all an_edges_record_follows_a_parted_face::three_edges_in_a_side_that_share_an_end_are_each_recorded
+#    0.50 s  sweep::all an_edges_record_follows_a_parted_face::four_corners_of_a_top_that_two_grooves_cut_are_recorded_in_every_order
 # Check 6's side of an analytic face, read at a point clear of its edges (this
 # box, the ci profile, each alone, the fastest of three):
 #    1.9 s  topo spline_trim::side::revolved::revolved_rows::check_6_refuses_an_analytic_side_that_it_does_not_read
@@ -5636,8 +5650,14 @@ failure-output = "immediate-final"
 #    1.35 s  geom-brep ssi::ends::tests::an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance (hosted gate, alone)
 #    1.70 s  editor-core::all a_node_failure_carries_its_site::a_pair_refusal_names_its_operands_faces (hosted gate, alone)
 #    0.60 s  editor-core::all on_verdict_rows::a_surface_left_by_a_spline_wall_refuses_coincident_shell (hosted gate, alone)
+#    0.81 s  sweep::all an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order (hosted gate, alone)
+#    0.27 s  topo boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first (hosted gate, alone)
+#    0.25 s  sweep::all an_edges_record_follows_a_parted_face::a_plate_cut_at_two_corners_on_its_side_is_one_body_in_every_order (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order)) |
+  (binary_id(topo) & test(=boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first)) |
+  (binary_id(sweep::all) & test(=an_edges_record_follows_a_parted_face::a_plate_cut_at_two_corners_on_its_side_is_one_body_in_every_order)) |
   (binary_id(editor-core::all) & test(=a_node_failure_carries_its_site::a_pair_refusal_names_its_operands_faces)) |
   (binary_id(editor-core::all) & test(=on_verdict_rows::a_surface_left_by_a_spline_wall_refuses_coincident_shell)) |
   (binary_id(sweep::all) & (test(=screw_walls_turned_and_bored::a_twisted_bar_is_cut_just_off_a_flat_side) | test(=screw_walls_turned_and_bored::a_window_cut_in_a_wall_is_refused_by_its_way_through) | test(=screw_walls_cut_square::a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_second_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_last_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_third_quarter) | test(=screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_first_quarter) | test(=screw_walls_turned_and_bored::a_cylinder_may_stop_anywhere_along_the_thread) | test(=screw_walls_turned_and_bored::a_point_beside_a_long_thread_is_read_past_its_turns) | test(=screw_walls_turned_and_bored::a_thread_is_turned_bored_and_joined_between_root_and_crest) | test(=screw_walls_turned_and_bored::a_shank_nearly_as_wide_as_the_crest_or_the_root_is_joined) | test(=screw_walls_turned_and_bored::a_column_beside_a_knot_of_the_section_is_cut) | test(=screw_walls_turned_and_bored::a_cylinder_may_stop_at_a_round_part_of_a_turn) | test(=screw_walls_turned_and_bored::a_coil_of_round_wire_is_turned_and_not_grazed) | test(=screw_walls_turned_and_bored::a_square_thread_is_turned_bored_and_joined) | test(=screw_walls_turned_and_bored::threads_of_fine_iso_sizes_are_cut) | test(=screw_walls_turned_and_bored::threads_of_coarse_iso_sizes_are_cut) | test(=screw_walls_turned_and_bored::a_tool_flush_with_the_threads_ends_is_cut_either_way_round) | test(=screw_walls_turned_and_bored::a_cylinder_and_a_thread_agree_either_way_round) | test(=screw_walls_turned_and_bored::a_bar_on_a_coils_end_only_touches_it_there))) |
@@ -5745,6 +5765,7 @@ not (
   (binary_id(geom-brep) & (test(=curve_face::composite::member_rows::a_box_of_spans_that_start_on_the_plane_answers_as_every_member) | test(=curve_face::composite::member_rows::a_box_of_slides_answers_as_every_member) | test(=curve_face::composite::member_rows::a_crossing_about_the_end_of_a_starts_run_is_placed_as_at_every_member))) |
   (binary_id(geom-brep) & test(=props::quad::trimmed::tests::a_corner_a_rounding_off_the_chart_is_held_to_it)) |
   (binary_id(sweep::all) & (test(=a_ring_joined_along_its_face_goes_with_its_partner::a_ring_along_a_run_goes_with_the_segments_still_to_be_joined_to_it) | test(=a_ring_joined_along_its_face_goes_with_its_partner::a_plug_in_a_frames_hole_meets_the_plate_in_every_order) | test(=a_ring_joined_along_its_face_goes_with_its_partner::a_plug_in_a_frames_hole_meets_the_plate_they_are_flush_with) | test(=a_ring_joined_along_its_face_goes_with_its_partner::a_strut_goes_with_its_partner_before_a_run_passes_through_the_partner) | test(=a_wall_drilled_through_its_seam::a_hole_beside_a_wedge_on_a_balls_seam_is_placed_in_every_order) | test(=a_thin_plug_in_a_pipes_wall_is_read::a_thin_plug_met_with_its_pipe_is_the_plug) | test(=a_bored_prism_meets_a_round_body_in_every_order::a_bored_triangle_through_a_ball_is_one_solid_in_every_order) | test(=a_bored_prism_meets_a_round_body_in_every_order::a_bored_square_beside_a_balls_seam_is_one_solid_in_every_order) | test(=a_bored_prism_meets_a_round_body_in_every_order::a_ball_less_a_square_tube_is_one_solid_whatever_corners_its_sketch_starts_at))) |
+  (binary_id(sweep::all) & (test(=an_edges_record_follows_a_parted_face::two_holes_on_a_plates_side_are_cut_in_every_order) | test(=an_edges_record_follows_a_parted_face::a_block_with_two_grooves_is_trimmed_to_their_apexes) | test(=an_edges_record_follows_a_parted_face::plates_139_meet_in_every_order) | test(=an_edges_record_follows_a_parted_face::plates_210_meet_in_every_order) | test(=an_edges_record_follows_a_parted_face::plates_759_meet_in_every_order) | test(=an_edges_record_follows_a_parted_face::plates_5015_meet_in_every_order) | test(=an_edges_record_follows_a_parted_face::an_edge_standing_on_an_edge_that_lies_in_a_face_is_parted_in_every_order) | test(=an_edges_record_follows_a_parted_face::a_tip_in_a_face_that_a_groove_divides_is_cut_in_every_order) | test(=an_edges_record_follows_a_parted_face::three_edges_in_a_side_that_share_an_end_are_each_recorded) | test(=an_edges_record_follows_a_parted_face::four_corners_of_a_top_that_two_grooves_cut_are_recorded_in_every_order))) |
   (binary_id(sweep::all) & (test(=a_lump_cut_by_a_slab_is_one_body_however_it_is_written::four_wedges_less_a_slab_are_one_body_whatever_corner_they_start_at) | test(=a_lump_cut_by_a_slab_is_one_body_however_it_is_written::a_corner_inside_the_edge_of_a_wedge_cut_first_is_cut_from) | test(=a_lump_cut_by_a_slab_is_one_body_however_it_is_written::five_wedges_less_a_slab_are_one_body_in_either_order))) |
   (binary_id(sweep::all) & (test(=a_join_builds_one_body_in_every_order::three_wedges_on_a_slabs_top_are_one_body_in_every_order) | test(=a_join_builds_one_body_in_every_order::an_island_pinched_to_its_ring_is_one_body_in_every_order) | test(=a_join_builds_one_body_in_every_order::a_thin_plug_is_one_body_in_every_order))) |
   (binary_id(editor-core::all) & test(=a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box::a_cut_whose_seam_pairs_draw_equal_certifies_whole)) |
@@ -5800,7 +5821,7 @@ not (
   (binary_id(topo::all) & (test(=a_band_cut_at_its_hole_alone::a_cut_level_with_a_pockets_floor_runs_round_the_wall) | test(=a_band_cut_at_its_hole_alone::a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up) | test(=a_band_cut_at_its_hole_alone::an_undecided_side_of_a_divided_ring_escalates_at_interval))) |
   (binary_id(editor-core::all) & test(=a_body_cut_twice_certifies_over_its_box::a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf)) |
   (binary_id(editor-core::all) & test(=a_fit_is_shown_apart_by_its_depth_over_a_box::a_revolved_clearance_fit_certifies_in_one_leaf)) |
-  (binary_id(editor-core::all) & (test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box) | test(=a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share) | test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_certifies_in_one_leaf))) |
+  (binary_id(editor-core::all) & (test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box) | test(=a_shell_certifies_over_a_box::a_shelled_block_certifies_whole) | test(=a_shell_certifies_over_a_box::a_shelled_rod_certifies_whole) | test(=a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share) | test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_certifies_in_one_leaf))) |
   (binary_id(editor-core::all) & test(=a_flared_rod_certifies_over_a_box_on_its_radius::a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius)) |
   (binary_id(geom-brep::all) & (test(=a_touch_is_shown_by_its_two_distances::a_drawn_rim_reads_no_touch_that_its_members_do_not_have) | test(=a_touch_is_shown_by_its_two_distances::a_rim_of_a_boxed_radius_touches_by_its_two_distances) | test(=a_touch_is_shown_by_its_two_distances::two_distances_within_eps_whose_sum_is_past_it_show_no_touch))) |
   (binary_id(topo::all) & test(=a_split_past_a_cut_certifies_over_the_height_of_its_plane::a_split_past_a_cut_certifies_over_the_height_of_its_plane)) |
