@@ -125,7 +125,9 @@ fn a_germ_hands_on_the_foot_its_point_has() {
 }
 
 /// The same over a box: every side of the slab out by one parameter in
-/// ±1e-6.
+/// ±1e-6, or in ±1000ε where that is less. A box much wider than the band
+/// leaves a containment undecided, and the union refuses with no foot to
+/// compare.
 #[test]
 fn a_germ_hands_on_the_foot_its_point_has_over_a_box() {
     let budget = SymBudget {
@@ -133,7 +135,7 @@ fn a_germ_hands_on_the_foot_its_point_has_over_a_box() {
         max_degree: 128,
     };
     geom_core::sym::with_session(budget, || {
-        let half = 1e-6;
+        let half = (1e3 * Tol::witness().eps()).min(1e-6);
         let more = Sym::<Interval>::param_over(
             ParamSymbol::new(1),
             Interval::from_bounds(-half, half),
