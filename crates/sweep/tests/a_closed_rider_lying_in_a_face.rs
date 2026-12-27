@@ -530,35 +530,47 @@ fn both(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
 /// **The block less two tools whose tops lie in its top face, one of them a
 /// closed rim, is divided where the rim is parted second**: a V-ring from below,
 /// whose apex sweeps a circle in the top, with a straight V-groove inside the
-/// circle, and with a second such ring about the same centre. The first edge
+/// circle, with one from side to side beside it, and with a second such ring
+/// about the same centre. The first edge
 /// parted leaves a ring in the top face, a slit or a circle, and the closed rim
 /// divides the face all the same: the pieces the rings cut the block into are
 /// solids of their own, each with its own top.
 ///
 /// *Breaks if* a closed rim leaves a face with rings whole: the block and the
-/// disc inside the rim are then one solid that touches itself along the rim.
+/// disc inside the rim are then one solid that touches itself along the rim. Or
+/// if a line that divides a face leaves a ring on the piece with the face's
+/// key, where the other holds it: the pieces then overlap.
 #[test]
 fn a_closed_rim_parted_second_divides_its_face() {
     let v_ring = |r: f64| {
         let triangle = [(r, 1.0), (r - 0.15, -0.5), (r + 0.15, -0.5)];
         revolved("a V-ring", &triangle, Revolution::Full)
     };
-    let groove = prism(
-        Point3::new(-0.5, 0.0, 0.0),
-        [Vec3::unit_y(), Vec3::unit_z()],
-        [(1.0, 0.0), (-0.5, 0.1), (-0.5, -0.1)].into_iter(),
-        1.0,
-    );
+    let groove = |(x0, x1): (f64, f64), z: f64, half: f64| {
+        prism(
+            Point3::new(x0, 0.0, 0.0),
+            [Vec3::unit_y(), Vec3::unit_z()],
+            [(1.0, z), (-0.5, z + half), (-0.5, z - half)].into_iter(),
+            x1 - x0,
+        )
+    };
     // Each V is 0.2 wide at the block's bottom, one below its apex, and the
-    // groove, one long, two fifteenths.
+    // grooves two thirds of what they are at the tool's.
     let less_ring = |r: f64| 2.0 * PI * r * 0.1;
     let cases = [
         (
             "a ring and a groove inside it",
-            both(&v_ring(1.2), &groove),
+            both(&v_ring(1.2), &groove((-0.5, 0.5), 0.0, 0.1)),
             16.0 - less_ring(1.2) - 1.0 / 15.0,
             (2, 14),
             &[0, 3, 5][..],
+        ),
+        (
+            "a ring and a groove beside it",
+            both(&v_ring(0.5), &groove((-3.0, 3.0), -1.5, 0.2)),
+            16.0 - less_ring(0.5) - 8.0 / 15.0,
+            (3, 16),
+            &[1, 2, 5, 6],
         ),
         (
             "two rings",
