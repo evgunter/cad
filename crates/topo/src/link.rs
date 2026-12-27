@@ -4445,7 +4445,16 @@ impl<T: Decide> Link<T> {
         // Each ray's line: its squared distance from x(t), as [t², t, 1],
         // and the planes it lies in.
         let mut rays: Vec<RayPiece<T>> = Vec::new();
-        let on_segment = |t: T| x0 + e * t.max(T::zero()).min(T::one());
+        // The segment's place at `t`, held to it. Its end is `x1`: `x0 + e` is
+        // that a rounding off, and over a box as wide as both ends together.
+        let on_segment = |t: T| {
+            let t = t.max(T::zero()).min(T::one());
+            if t.point_value() == Some(1.0) {
+                x1
+            } else {
+                x0 + e * t
+            }
+        };
         // Each ray once: an edge's ray is a bound of both its faces'
         // sectors.
         let mut kept: Vec<(Point3<T>, Vec3<T>, Point3<T>)> = Vec::new();
@@ -7837,9 +7846,7 @@ mod tests {
     /// the roots by hand: a nearest point outside takes the square down by its
     /// `bend`, a tie inside takes it up by its `drop` and to no more than its
     /// `top`, a root that no member's least can be at gives nothing, and where
-    /// a nearest point may reach the boundary the ties inside count too. No
-    /// segment is known whose enclosure needs `bend`: its far end is read as
-    /// `x0 + (x1 − x0)`, wide enough to cover it, which this does not rest on.
+    /// a nearest point may reach the boundary the ties inside count too.
     #[test]
     fn each_lost_root_takes_the_least_down_by_its_own_term() {
         use geom_core::Interval;
@@ -7968,7 +7975,7 @@ mod tests {
     ///   occurring once: in `Link::lowest_on` (a candidate that is no
     ///   bounded number is skipped; a candidate's root, the least's own
     ///   candidate, and a piece's offset and a pair's runs read as points,
-    ///   through one `point_of`; a band joining two points of a point
+    ///   through one `point_of`; the segment's end; a band joining two points of a point
     ///   segment; a candidate past the least; whether the scalar holds a
     ///   box, a root that the box leaves without a place, whether any
     ///   member may have one, and a hull of tangents), in
@@ -8159,6 +8166,7 @@ mod tests {
                 "roots.iter().all(|t| !t.is_poison() && t.is_bounded())",
             ),
             (&lowest_on, "if t.is_poison() || !t.is_bounded() {"),
+            (&lowest_on, "if t.point_value() == Some(1.0) {"),
             (&lowest_on, "let point_of = |t: T| t.point_value();"),
             // A root that a box leaves without a place, whether some member
             // may have it, and the pieces' tangents there.

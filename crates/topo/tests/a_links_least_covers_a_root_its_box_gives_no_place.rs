@@ -24,6 +24,8 @@ fn band() -> Band {
 }
 
 const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (-10.0, 0.0), (-10.0, -10.0), (0.0, -10.0)];
+/// The material on the far side of the origin from [`SQUARE`]'s.
+const CORNER: [(f64, f64); 4] = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
 const OBTUSE: [(f64, f64); 4] = [(0.0, 0.0), (-10.0, 10.0), (-10.0, -10.0), (4.0, -10.0)];
 const SHARP: [(f64, f64); 3] = [(0.0, 0.0), (-10.0, 3.0), (-10.0, -3.0)];
 const REFLEX: [(f64, f64); 6] = [
@@ -583,30 +585,36 @@ fn a_least_with_nothing_on_the_record_is_every_members() {
     );
 }
 
-/// **A box that loses the least's place leaves the record that its members
-/// leave**: over the box the two planes' tie has no place and is not read, and
-/// a member that has it reads it. Neither is on the record, so a leaf over the
-/// box is its witness's. Red where the places read are recorded.
+/// **A box that loses a place settles, and leaves the record that its members
+/// leave.** Two poses inside the prism, in boxes `h` wide:
+/// - one end moving, where the two planes' tie, the least of some members, has
+///   no place over the box, and a member that has it reads it. Red where the
+///   places read are recorded.
+/// - a segment along the edge, both ends moving, where no piece has a nearest
+///   place. Red where a distance is measured at the place that the box loses.
 #[test]
-fn a_box_that_loses_the_tie_leaves_its_members_record() {
+fn a_box_that_loses_a_place_leaves_its_members_record() {
     let over = link::<Interval>(&SQUARE, true);
     let point = link::<f64>(&SQUARE, true);
     for h in [1e-2, 1e-3] {
-        let ([a, b], [p, _]) = one_end_moving(h);
-        let whole = kept(&over, (boxed(a), boxed(b)));
-        let least = whole.least.unwrap();
-        assert!(whole.empty, "h {h:e}: the box settles");
-        for at in [0.0, 0.5, 1.0] {
-            let q = b.map(|(lo, hi)| (lo + at * (hi - lo)).clamp(lo, hi));
-            let one = kept(&point, (member(p), member(q)));
-            let want = one.least.unwrap();
-            assert!(one.empty, "h {h:e}, the member at {at}");
-            assert!(
-                least.lo() - 1e-14 <= want && want <= least.hi() + 1e-14,
-                "h {h:e}: [{:e}, {:e}] and {want:e} at {at}",
-                least.lo(),
-                least.hi()
-            );
+        let about = |p: P| p.map(|c| (c - h, c + h));
+        let along = [about([-0.1, -0.2, -6.0]), about([-0.1, -0.2, -3.0])];
+        for (what, [a, b]) in [("a tie", one_end_moving(h).0), ("along the edge", along)] {
+            let whole = kept(&over, (boxed(a), boxed(b)));
+            let least = whole.least.unwrap();
+            assert!(whole.empty, "{what}, h {h:e}: the box settles");
+            for at in [0.0, 0.5, 1.0] {
+                let pick = |(lo, hi): (f64, f64)| (lo + at * (hi - lo)).clamp(lo, hi);
+                let one = kept(&point, (member(a.map(pick)), member(b.map(pick))));
+                let want = one.least.unwrap();
+                assert!(one.empty, "{what}, h {h:e}, the member at {at}");
+                assert!(
+                    least.lo() - 1e-14 <= want && want <= least.hi() + 1e-14,
+                    "{what}, h {h:e}: [{:e}, {:e}] and {want:e} at {at}",
+                    least.lo(),
+                    least.hi()
+                );
+            }
         }
     }
 }
@@ -656,15 +664,42 @@ fn an_exact_segment_at_a_moving_edge_keeps_its_ties() {
     }
 }
 
+/// **A lost nearest point's member, pinned**: the ends' boxes make an L about
+/// the corner away from the edge, and the member from one arm's tip to the
+/// other's passes the edge at `1.5·√2`, nearer than any point of either box,
+/// which is at `√5` or more.
+#[test]
+fn a_member_that_cuts_the_corner_of_its_boxes_is_in_the_least() {
+    let u = 1e-3;
+    let (near, far) = ((-4.0 * u, -u), (-4.0 * u, -2.0 * u));
+    let z = (-6.0, -6.0);
+    let over = link::<Interval>(&CORNER, true);
+    let got = kept(&over, (boxed([far, near, z]), boxed([near, far, z])));
+    let least = got.least.unwrap();
+    assert!(got.empty, "the box settles");
+    let point = link::<f64>(&CORNER, true);
+    let one = kept(
+        &point,
+        (member([-2.0 * u, -u, -6.0]), member([-u, -2.0 * u, -6.0])),
+    );
+    let want = one.least.unwrap();
+    assert!(one.empty, "and so does the member");
+    assert!((want - 1.5 * 2f64.sqrt() * u).abs() < 1e-12, "{want:e}");
+    assert!(
+        least.lo() <= want && want <= least.hi(),
+        "[{:e}, {:e}] and {want:e}",
+        least.lo(),
+        least.hi()
+    );
+}
+
 /// **A search aimed at the nearest points that a box loses**: a segment beside
 /// a convex edge, its ends in two boxes that overlap in an L about the corner
 /// away from the edge. The two may stand on one line along the edge, so the
 /// edge's nearest point has no place, and of a member from one arm's tip to the
 /// other's the middle is nearer than any point of either box.
 ///
-/// The far end is read as `x0 + (x1 − x0)`, whose box is wide enough to hold
-/// that middle, so what `past_lost_roots` takes off for the point is not seen
-/// here alone. Red where the far end is read as `x1` and it takes nothing off.
+/// Red where `past_lost_roots` forgets a lost nearest point.
 #[test]
 fn no_member_is_outside_the_least_about_a_lost_nearest_point() {
     let mut r = test_utils::fuzz::start("link_lost_nearest_points");
