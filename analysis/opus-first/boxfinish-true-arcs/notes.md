@@ -5,3 +5,5 @@
 - R2: `session_013QoYWWY8aLxzkpvyLCXKCP`, served by claude-fable-5-2 (as above). Dispatched 2026-12-27T11:27:06Z; reported 13:33Z. Tokens: output 138,496; cache read 33,590,697; cache write 305,156; input 244
 - both say that they saw nothing of the other's lane
 - blind coding: byte 202 (even), so A = R1 and B = R2. The attribution-stripped reports are `A.md` and `B.md`; the lines that named a branch or an earlier message are out
+- blind coder: a subagent of the orchestrator, asked for as Opus, inherited version claude-opus-5-6 (not read from its result); 102,750 tokens as the harness reports a subagent, 103 s. Result in `coding.md`: 31 rows, 12 bilateral, 5 unilateral to A, 14 unilateral to B, no tally candidate
+- adjudication, unblinded: `probe/briefs/11877/findings.md` at 9b3b8432f783e3e6395a66cab1dc3a8b35404ac8 on `boxfinish/briefs`
