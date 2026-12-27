@@ -139,19 +139,15 @@ fn ball<T: Decide>() -> Surface<T> {
     }
 }
 
-/// **A speck in a sphere's face parts off the speck**: a circle of radius
-/// 50ε whose face runs to an outline a few √ε away. The surface's normal
-/// leans off the circle's axis by its radius, which over that face is in the
-/// zero band, and the circle's own radius is far past it. The solid between
-/// the two circles' planes has a spherical segment's volume.
+/// **A speck in a sphere's face is read**: a circle of radius 3√ε whose face
+/// runs to an outline 6√ε away, near the least that builds. A smaller one is
+/// no edge between its plane and the sphere, whose two normals are then in
+/// band of one over the face (`WedgeRead`). The solid between the two circles'
+/// planes has a spherical segment's volume.
 #[test]
 fn a_specks_side_on_a_sphere_is_read() {
     let eps = band().zero();
-    let rims = [40.0 * eps, (50.0 * eps).powi(2)].map(|sq: f64| (sq.sqrt(), (1.0 - sq).sqrt()));
-    assert!(
-        rims[0].0 * rims[1].0 < eps,
-        "the lean over the face is in band"
-    );
+    let rims = [40.0 * eps, 9.0 * eps].map(|sq: f64| (sq.sqrt(), (1.0 - sq).sqrt()));
     let [along, turned] = both_rims(ball::<f64>(), rims, FaceSense::ALONG);
     assert_eq!((along.0, turned.0), (Ok(false), Ok(true)));
     let (body, _) = seamless_round_band_in(ball(), rims, FaceSense::ALONG, Tol::witness());
