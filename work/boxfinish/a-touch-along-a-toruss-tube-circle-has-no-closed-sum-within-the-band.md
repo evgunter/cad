@@ -5,7 +5,7 @@ title: The closed sum of a tangent circle's two distances says nothing where the
 status: open
 opened: 2026-12-27
 priority: P3
-cost: S
+cost: E
 ---
 
 **The pose**: a pipe of radius `r = 1 ± h` and its elbow, a torus of ring radius 3 and tube radius
