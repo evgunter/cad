@@ -32,7 +32,6 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Point3, UnitVec3, Vec3};
 
 use super::sectors::BoolSector;
@@ -311,27 +310,10 @@ fn overlap_read<T: Decide>(
             asked.push(all);
         }
     }
-    // Where arcs share more than a ray, one of them starts inside every
-    // other, or where it starts.
     let p = pa
         .or(pb)
         .map_or_else(Point3::origin, |pinched| pinched.passes[0].at);
-    let m = a.tangent().vec();
-    let starts = asked
-        .iter()
-        .flat_map(|all| (0..all.len()).map(move |k| (all, k)));
-    let read = climb(Answering::Any, starts, |(all, k)| {
-        match arc::common_from(p, m, all, k, band) {
-            Ok(Some(end)) => Rung::Answers(Ok([all[k].0, end])),
-            Ok(None) => Rung::Passes,
-            Err(why) => Rung::refused(why, |w| w.refusal(), Err),
-        }
-    });
-    match read {
-        Climb::Answered { answer, .. } => answer.map(Some),
-        Climb::Passed => Ok(None),
-        Climb::Undecided(why) => Err(why),
-    }
+    arc::common(p, a.tangent().vec(), &asked, band)
 }
 
 impl<T: Decide> Pinches<T> {
@@ -382,7 +364,9 @@ impl<T: Decide> Pinches<T> {
                 vertices: ends,
                 predicate,
             };
+            // question-mark: which — the arc that the ray lies on names whose vertex the crossing is.
             let cell = pinched.cell(arc).map_err(|_| in_band(None))?;
+            // question-mark: which — as the arc's rays above.
             let rays = arc::line_on(pinched.passes[arc.out].at, &cell, n, band)
                 .map_err(|why| in_band(why.predicate()))?;
             let held = match if falls { rays.falls } else { rays.rises } {
@@ -414,19 +398,21 @@ impl<T: Decide> Pinches<T> {
             return Ok(true);
         };
         for arc in pinched.at(vertex) {
-            let read = || {
-                let ends = pinched.cell(arc)?.arc;
-                let (p, m) = (pinched.passes[arc.out].at, pinched.normal.get());
-                ends.map(|ends| arc::place_in(p, m, ends, dir(ray)?, band))
-                    .transpose()
-            };
-            let on = read().map_err(|_| ArcInBand {
+            let in_band = |_| ArcInBand {
                 operand,
                 face,
                 vertices: pinched.vertices(arc),
                 predicate: None,
-            })?;
-            if on == Some(On::Inside) {
+            };
+            // question-mark: which — the ray as a direction, for the arc below.
+            let ray = dir(ray).map_err(in_band)?;
+            // question-mark: which — the arc's own rays, for its reading below.
+            let Some(ends) = pinched.cell(arc).map_err(in_band)?.arc else {
+                continue;
+            };
+            let (p, m) = (pinched.passes[arc.out].at, pinched.normal.get());
+            // question-mark: which — one arc of the face holds the ray inside, and names itself.
+            if arc::place_in(p, m, ends, ray, band).map_err(in_band)? == On::Inside {
                 return Ok(true);
             }
         }

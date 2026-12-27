@@ -16,7 +16,7 @@
 //! [`line_on`] places the line of another face's tangent plane on an arc, by
 //! the arc's two real ends ([`ends_by`]). **It is first order only.** Two
 //! tangent planes that are one to the band have no line, and the caller reads
-//! them apart before it asks. [`place_in`] and [`common_from`] read arcs of one
+//! them apart before it asks. [`place_in`] and [`common`] read arcs of one
 //! plane against each other.
 
 use geom_core::{Band, Decide, Point3, Sign, UnitVec3, Vec3};
@@ -24,7 +24,7 @@ use geom_core::{Band, Decide, Point3, Sign, UnitVec3, Vec3};
 use super::metric::Reading;
 use super::picture::Picture;
 use super::{Dir, LinkRead, TouchUnread, Unsettled, turn_unread};
-use geom_core::ladder::{FreeOf, Undecided, argmin_decided};
+use geom_core::ladder::{Answering, Climb, FreeOf, Rung, Undecided, argmin_decided, climb};
 
 /// Where a direction from `p` lies, turning counterclockwise about the
 /// face's outward normal from a reference ray: on it, strictly left of
@@ -526,40 +526,74 @@ pub(crate) fn place_in<T: Decide>(
     })
 }
 
-/// **What some arcs of one plane hold together, from where `start`, the
-/// leaving ray of one of them, begins**: the ray that ends it, the first of
-/// their rays back. `None` where one of them does not hold the directions
-/// just past `start`. A whole turn ends where it starts.
+/// One arc by its rays, as [`Cell::arc`] holds it.
+pub(crate) type Ends<T> = (Dir<T>, Dir<T>, Option<Tie>);
+
+/// **Where some arcs of one plane about `m` all lie over each other**: the
+/// two rays of a part that every one of them holds, counterclockwise. `None`
+/// where they share no more than rays. Where arcs share more, one of them
+/// starts inside every other or where it starts, so each start is asked in
+/// turn, over each list of `lists`, and any answers.
 ///
 /// # Errors
 ///
-/// As [`place_in`].
-pub(crate) fn common_from<T: Decide>(
+/// As [`place_in`], where no start answers.
+pub(crate) fn common<T: Decide>(
     p: Point3<T>,
     m: Vec3<T>,
-    arcs: &[(Dir<T>, Dir<T>, Option<Tie>)],
+    lists: &[Vec<Ends<T>>],
+    band: Band,
+) -> Result<Option<[Dir<T>; 2]>, TouchUnread> {
+    let starts = lists
+        .iter()
+        .flat_map(|arcs| (0..arcs.len()).map(move |k| (arcs, k)));
+    // any-climb: pin — arcs_overlap_past_a_start_that_is_in_band
+    let read = climb(Answering::Any, starts, |(arcs, k)| {
+        match common_from(p, m, arcs, k, band) {
+            Ok(Some(part)) => Rung::Answers(Ok(part)),
+            Ok(None) => Rung::Passes,
+            Err(why) => Rung::refused(why, |why| why.refusal(), Err),
+        }
+    });
+    match read {
+        Climb::Answered { answer, .. } => answer.map(Some),
+        Climb::Passed => Ok(None),
+        Climb::Undecided(why) => Err(why),
+    }
+}
+
+/// [`common`]'s part from where arc `start` begins; `None` where another does
+/// not hold the directions just past it. A whole turn ends where it starts.
+fn common_from<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    arcs: &[Ends<T>],
     start: usize,
     band: Band,
-) -> Result<Option<Dir<T>>, TouchUnread> {
+) -> Result<Option<[Dir<T>; 2]>, TouchUnread> {
     let from = arcs[start].0;
-    for (j, &arc) in arcs.iter().enumerate() {
-        if j == start {
-            continue;
+    let others = arcs.iter().enumerate().filter(|&(j, _)| j != start);
+    // One that does not hold it answers, whatever an earlier one left open.
+    // any-climb: pin — an_arc_decided_off_a_start_answers_past_one_in_band
+    let off = climb(Answering::Any, others, |(_, &arc)| {
+        match place_in(p, m, arc, from, band) {
+            Ok(On::Inside | On::Out) => Rung::Passes,
+            Ok(On::Ends) if arc.2 == Some(Tie::FullTurn) => Rung::Passes,
+            Ok(On::Off | On::Back | On::Ends) => Rung::Answers(Ok(())),
+            Err(why) => Rung::refused(why, |why| why.refusal(), Err),
         }
-        let held = match place_in(p, m, arc, from, band)? {
-            On::Inside | On::Out => true,
-            On::Ends => arc.2 == Some(Tie::FullTurn),
-            On::Off | On::Back => false,
-        };
-        if !held {
-            return Ok(None);
-        }
+    });
+    match off {
+        Climb::Answered { answer, .. } => return answer.map(|()| None),
+        Climb::Undecided(why) => return Err(why),
+        Climb::Passed => {}
     }
     let backs = arcs.iter().map(|arc| Coming::Along(arc.1));
     let full = |_| Ok::<_, TouchUnread>(Tie::FullTurn);
     let rd = Reading::plain(band).into();
-    Ok(Some(match first_back(p, m, from, backs, full, rd)? {
+    let to = match first_back(p, m, from, backs, full, rd)? {
         Back::At(k, _) => arcs[k].1,
         Back::FullTurn => from,
-    }))
+    };
+    Ok(Some([from, to]))
 }

@@ -10,7 +10,7 @@ use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Band, Decide, Interval, Point3, UnitVec3, Vec3};
 
-use super::arc::{Arc, ArcsUnread, Cell, On, Tie, arcs, line_on};
+use super::arc::{Arc, ArcsUnread, Cell, On, Tie, arcs, common, line_on};
 use super::arc_rows::{Draw, DrawnFace, bands, dir, drawn_face};
 use super::metric::Reading;
 use super::{Dir, LinkRead, Unsettled, second_order};
@@ -430,6 +430,63 @@ fn an_end_in_band_of_the_plane_refuses() {
         let got = meet(Point3::origin(), [&a, &b], band);
         assert!(got.is_err(), "{got:?}");
         assert_eq!(log.finish().escalations.len(), 1);
+    }
+}
+
+/// Arcs of one plane from drawn angles in degrees, each start `off` band
+/// zeros past its angle.
+fn in_one_plane(band: Band, arcs: &[(f64, f64, f64)]) -> Vec<super::arc::Ends<f64>> {
+    let ray = |deg: f64, off: f64| dir(wall(), deg.to_radians() + off * band.zero(), 1.0);
+    let ends = |&(out, back, off): &(f64, f64, f64)| (ray(out, off), ray(back, 0.0), None);
+    arcs.iter().map(ends).collect()
+}
+
+/// Where [`in_one_plane`]'s arcs lie over each other, by whole degrees.
+fn part_of(band: Band, arcs: &[(f64, f64, f64)]) -> Result<Option<[f64; 2]>, super::TouchUnread> {
+    let [u, v, m] = wall();
+    let part = common(Point3::origin(), m, &[in_one_plane(band, arcs)], band)?;
+    let degrees = |d: Dir<f64>| {
+        let d = d.unit().get();
+        d.dot(v)
+            .atan2(d.dot(u))
+            .to_degrees()
+            .rem_euclid(360.0)
+            .round()
+    };
+    Ok(part.map(|part| part.map(degrees)))
+}
+
+/// **Arcs that lie over each other are found past a start in band**: three
+/// arcs with a part in common from 200° to 290°, the first of them starting in
+/// band of the third. Red where the first start's refusal is the answer.
+#[test]
+fn arcs_overlap_past_a_start_that_is_in_band() {
+    for band in bands() {
+        let arcs = [(0.0, 300.0, 0.0), (200.0, 100.0, 0.0), (0.0, 290.0, 3.0)];
+        assert_eq!(part_of(band, &arcs), Ok(Some([200.0, 290.0])));
+        assert_eq!(
+            part_of(band, &[(0.0, 90.0, 0.0), (0.0, 80.0, 3.0)]),
+            Err(super::TouchUnread::PieceInBand)
+        );
+    }
+}
+
+/// **An arc decided off a start answers, whatever an earlier one left open**:
+/// two arcs that start in band of each other, and a third that neither
+/// reaches. Two that only touch along a ray share nothing, and two of over
+/// half a turn may share two parts, of which the first is given. Red where the
+/// band's refusal comes first.
+#[test]
+fn an_arc_decided_off_a_start_answers_past_one_in_band() {
+    for band in bands() {
+        let apart = [(0.0, 90.0, 0.0), (0.0, 80.0, 3.0), (200.0, 250.0, 0.0)];
+        assert_eq!(part_of(band, &apart), Ok(None));
+        assert_eq!(
+            part_of(band, &[(0.0, 90.0, 0.0), (90.0, 180.0, 0.0)]),
+            Ok(None)
+        );
+        let twice = [(0.0, 300.0, 0.0), (200.0, 100.0, 0.0)];
+        assert_eq!(part_of(band, &twice), Ok(Some([0.0, 100.0])));
     }
 }
 
