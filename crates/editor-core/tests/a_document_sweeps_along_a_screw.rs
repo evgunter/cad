@@ -378,12 +378,15 @@ fn a_family_of_screws_is_read_whole() {
         );
         let offers = editor_core::resolve::rebind_suggestions(&ev, &lost);
         assert!(offers.is_empty(), "{what}: none is made of it: {offers:?}");
-        // An end of the first member, by its name in the family.
-        let first = |name: &&StableName| {
-            matches!(name.path.as_slice(), [RoleSeg::Member { of, at }]
-                if of.path == [RoleSeg::Cap(CapEnd::Start)] && at[0].1 == 0)
+        // An end of the first member, by the name a read of that member
+        // calls it.
+        let end = |name: &StableName| match name.path.as_slice() {
+            [RoleSeg::Member { of, .. }] if of.path == [RoleSeg::Cap(CapEnd::Start)] => {
+                Some(StableName::clone(of))
+            }
+            _ => None,
         };
-        let cap = faces.iter().find(first).expect("a member's end").clone();
+        let cap = faces.iter().find_map(end).expect("a member's end");
         let mut lost = cap.clone();
         lost.path.push(RoleSeg::SubArc(7));
         let face = |name: &StableName| {
