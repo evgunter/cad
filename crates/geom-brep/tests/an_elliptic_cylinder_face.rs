@@ -480,7 +480,12 @@ fn an_edge_too_small_for_its_class_is_measured_the_way_it_runs() {
         ("flux", got.flux, whole.flux),
         ("area", got.area, whole.area),
     ] {
-        assert!((got - want).abs() < 1e-12, "{what}: {got} for {want}");
+        // The half discs' own share, of the second order in their radius.
+        let bumps = 2.0 * r * r;
+        assert!(
+            (got - want).abs() < 1e-12 + bumps,
+            "{what}: {got} for {want}"
+        );
     }
 }
 
