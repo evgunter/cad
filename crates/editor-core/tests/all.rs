@@ -127,6 +127,8 @@ mod a_parted_merge_names_each_half;
 mod a_path_node;
 #[path = "a_pin_in_a_ring_certifies_over_a_box.rs"]
 mod a_pin_in_a_ring_certifies_over_a_box;
+#[path = "a_post_square_to_a_plates_side_certifies.rs"]
+mod a_post_square_to_a_plates_side_certifies;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]

@@ -14,7 +14,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 
 use super::departure::Departure;
-use super::place::{Around, Beside, dividers};
+use super::place::{Around, dividers};
 use super::run::face_run;
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
@@ -54,8 +54,8 @@ pub(crate) enum Leaves<T: Real> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Divider<T: Real> {
     /// The corner's lever, a length from below: what a side read of the
-    /// divider is levered at, by the bound-side reading, the boolean's
-    /// sector passes ([`Sector::seam`]) and [`Around::doubts`]. A cone of
+    /// divider is levered at, by the bound-side reading and the boolean's
+    /// sector passes ([`Sector::seam`]). A cone of
     /// directions takes [`Divider::reach`].
     seam: Lever<T>,
     /// The face's normal section's curvature vector along the divider,
@@ -267,7 +267,7 @@ impl<T: Decide> Sector<T> {
         &self,
         end: Vec3<T>,
         start: Vec3<T>,
-        around: &Around<f64>,
+        around: &Around,
         band: Band,
     ) -> Option<Vec<Vec3<T>>> {
         let reach = self.seam.length().middle()?;
@@ -497,6 +497,7 @@ impl<T: Decide> Star<T> {
 
     /// The star's dividers, each by the index of the edge before it, its
     /// corner's.
+    #[cfg(test)]
     pub(crate) fn dividers(&self) -> impl Iterator<Item = (usize, &Bound<T>)> {
         let mut corner = 0;
         self.bounds
@@ -510,54 +511,11 @@ impl<T: Decide> Star<T> {
             })
     }
 
-    /// The corners with a divider in doubt ([`Around::doubts`]), as
-    /// [`Self::dividers`] names them.
-    pub(super) fn doubted(&self, around: &Around<T::Value>, band: Band) -> Vec<usize> {
-        let doubts = |(corner, bound): (usize, &Bound<T>)| match bound.leaves {
-            Leaves::Divider(d) => around
-                .doubts(
-                    bound.dir.get().map(Real::without_tangent),
-                    d.section.map(|bend| bend.map(Real::without_tangent)),
-                    d.seam.length().without_tangent(),
-                    band,
-                )
-                .then_some(corner),
-            Leaves::Edge(_) => None,
-        };
-        let mut corners: Vec<usize> = self.dividers().filter_map(doubts).collect();
-        corners.dedup();
-        corners
-    }
-
-    /// The corners to cut again: `doubted`, and every divided one whose face
-    /// lies along one of `planes`.
-    pub(super) fn cut_again(
-        &self,
-        doubted: &[usize],
-        planes: &[Beside<f64>],
-        band: Band,
-    ) -> Vec<usize> {
-        let mut corners: Vec<usize> = self.dividers().map(|(corner, _)| corner).collect();
-        corners.dedup();
-        corners.retain(|&k| {
-            let own = super::place::plane(&self.sectors[k]);
-            let along = own.is_some_and(|own| planes.iter().any(|p| own.lies_along(p, band)));
-            doubted.contains(&k) || along
-        });
-        corners
-    }
-
-    /// The corners `again` of this star of `body` cut again, clear of
+    /// This star of `body` with every divided corner cut again, clear of
     /// `around` ([`super::place()`]). A new cut is read as far out as the one
     /// it replaces, which its corner's edges give; how far the face runs is
     /// read along the new cut.
-    pub(super) fn recut(
-        &mut self,
-        body: &Body<T>,
-        around: &Around<f64>,
-        again: &[usize],
-        band: Band,
-    ) {
+    pub(super) fn recut(&mut self, body: &Body<T>, around: &Around, band: Band) {
         let vertex = self.vertex;
         let n = self.bounds.len();
         let (mut bounds, mut sectors) = (Vec::with_capacity(n), Vec::with_capacity(n));
@@ -570,7 +528,7 @@ impl<T: Decide> Star<T> {
                 .count();
             let next = self.start(k + cuts).dir;
             let placed = match self.bounds.get(k + 1).map(|b| b.leaves) {
-                Some(Leaves::Divider(was)) if again.contains(&k) => sector
+                Some(Leaves::Divider(was)) => sector
                     .divided(own.dir.get(), next.get(), around, band)
                     .map(|dirs| {
                         let n = match sector.at {
