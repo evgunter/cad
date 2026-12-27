@@ -4217,10 +4217,12 @@ rule of k-lint judges and which k-lint tallies by decision.
 |---|---|
 | `LinePatchRead::Winding` | the sides of a boundary that was read whole |
 | `SplineFaceRead::{PastTheBand, PastTheEnd}`, in a line's walk of a patch | a region whose every coefficient is on one side; one that no coefficient is shown past the band in |
-| `EndRunRead::Run`, in the walk of a run's pieces | a piece within the band |
+| `EndRunRead::Run`, in the walk of a run's pieces | a piece whose bound settles it at the band's zero |
 | `CarrierRead::{PieceClear, PieceClearBy, Piece}`, in a carrier's walk | a piece cleared, and the one that the walk stops on |
 
 A walk that ends in a refusal leaves the first reading in the band's gap that
-it rests on judged, as `indeterminate`. No margin moves, and none joins or
+it rests on judged, as `indeterminate`. Where the walk of a patch or of a run's
+pieces gives up with none in the gap, the last reading it set aside is judged as
+what it read. A margin that the symbolic tier decided stays `symbolic`. No margin moves, and none joins or
 leaves. A count of outcomes under these names, or of k-lint's flags on them,
 splits at this date.

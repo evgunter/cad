@@ -21,7 +21,9 @@
 
 use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
-use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, Wanting, decide, search_step};
+use geom_core::k_stats::{
+    self, AttemptEnd, Ended, Unanswered, Wanting, decide, rests_on_the_last, search_step,
+};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
@@ -1254,7 +1256,11 @@ fn walk_pieces<T: Decide>(
             return widest_gap.map_or(Between::Stays, |gap| Between::Undecided(Some(gap)));
         }
         if budget.left() < level.len() {
-            wanting.rests_in_samples();
+            if wanting.undecided().is_some() {
+                wanting.rests_in_samples();
+            } else {
+                rests_on_the_last(EndRunRead::Run);
+            }
             return Between::Undecided(widest_gap);
         }
         let mut next = Vec::with_capacity(2 * level.len());
@@ -2053,9 +2059,9 @@ mod step_rows {
             Point3::new(p(0.0), p(0.0), p(0.0)),
             geom_core::UnitVec3::along(x),
         );
-        let read = |most| {
+        let read = |zeros, most| {
             start_recording();
-            let run = (p(0.0), p(12.0 * zero));
+            let run = (p(0.0), p(zeros * zero));
             let on = |_| Some((p(0.0), x));
             let got = walk_pieces(on, MedialDistance::Unbounded, &line, run, most, band);
             let outcomes: Vec<_> = take_samples()
@@ -2065,13 +2071,17 @@ mod step_rows {
                 .collect();
             (got, outcomes)
         };
-        let (got, outcomes) = read(64);
+        let (got, outcomes) = read(12.0, 64);
         assert!(matches!(got, Between::Stays));
         let halved = [SampleOutcome::NotShown; 7];
         let settled = [SampleOutcome::Definite(Sign::Zero); 8];
         assert_eq!(outcomes, [&halved[..], &settled[..]].concat());
-        let (got, outcomes) = read(1);
+        let (got, outcomes) = read(12.0, 1);
         assert!(matches!(got, Between::Undecided(None)));
         assert_eq!(outcomes, [SampleOutcome::Indeterminate]);
+        // One piece at a hundred zeros, and nothing in the gap.
+        let (got, outcomes) = read(200.0, 1);
+        assert!(matches!(got, Between::Undecided(None)));
+        assert_eq!(outcomes, [SampleOutcome::Definite(Sign::Positive)]);
     }
 }

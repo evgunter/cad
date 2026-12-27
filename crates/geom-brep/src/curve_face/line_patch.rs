@@ -151,7 +151,9 @@ use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::SizedPass;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided, search_step};
+use geom_core::k_stats::{
+    OneSided, Wanting, decide, one_sided, prove_one_sided, rests_on_the_last, search_step,
+};
 use geom_core::spline::pieces::{binomial_pairs, binomials};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, Vec3};
@@ -1598,7 +1600,9 @@ fn walk<T: Decide>(
         measure.visits += 1;
         measure.depth = measure.depth.max(cell.depth);
         if visits > CELL_VISITS {
-            let _ = cut_for.rests();
+            if cut_for.rests().is_none() {
+                rests_on_the_last(LinePatchRead::Winding);
+            }
             return Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(
                 Allowed::fixed(VISITS_CAP).ran_out(CELL_VISITS),
             ))));
@@ -1764,6 +1768,10 @@ fn undecided<T: Decide>(
     }
     let wide = floor >= 0.5 * walk.band.zero();
     if let Some(why) = stopped(wide, cell.depth) {
+        if pending.all().undecided().is_none() {
+            // Its boundary has decided sides on both hands.
+            rests_on_the_last(LinePatchRead::Winding);
+        }
         unread.push(stretch(walk, &Region::of(cell), pending, why));
         return Ok(());
     }
@@ -2775,9 +2783,17 @@ mod step_rows {
         // The line runs `5e-9` under the bowl, within the band's gap of it.
         let (got, samples) = along(0.01 - 5.0 * ZERO);
         assert!(got.is_err(), "{got:?}");
+        // The region's own coefficients are judged as they were read. What
+        // sent the walk there is a boundary's side, which was set aside.
         let open = |of: fn(&MarginSample) -> bool| {
-            (samples.iter()).any(|s| of(s) && s.outcome == SampleOutcome::Indeterminate)
+            (samples.iter())
+                .filter(|s| of(s) && s.outcome == SampleOutcome::Indeterminate)
+                .count()
         };
-        assert!(open(past_the_band), "no side in the gap is judged");
+        let (own, sent) = (open(past_the_band), open(winding));
+        assert!(
+            own > 0 && sent > 0,
+            "judged in the gap: {own} own, {sent} sent"
+        );
     }
 }

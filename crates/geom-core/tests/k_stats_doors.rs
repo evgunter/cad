@@ -1392,7 +1392,8 @@ fn a_step_that_settles_nothing_is_not_shown_until_the_search_ends_on_it() {
     use geom_core::SizedPass;
     use geom_core::bisect::{Budget, Step, bisect_within};
     use geom_core::k_stats::{
-        Probe, SampleOutcome, Wanting, one_sided, search_step, start_recording, take_samples,
+        Probe, SampleOutcome, Wanting, one_sided, rests_on_the_last, search_step, start_recording,
+        take_samples,
     };
     let b = band();
     let in_band = (b.zero() + b.escalate()) / 2.0;
@@ -1432,15 +1433,30 @@ fn a_step_that_settles_nothing_is_not_shown_until_the_search_ends_on_it() {
 
     // A walk out of pieces refuses on the first step that it was left on.
     start_recording();
+    let nearer = f64::midpoint(b.zero(), in_band);
     let walked = bisect_within([in_band], &mut Budget::new(3), |x| {
         let mut wanting = Wanting::default();
         match search_step(Asked::NameA, || read(x, &mut wanting)) {
             Some(_) => Step::Stop(()),
-            None => Step::HalveWanting([x, x], wanting),
+            None => Step::HalveWanting([nearer, nearer], wanting),
         }
     });
     assert!(walked.is_err());
-    let got = outcomes();
-    let judged = got.iter().filter(|&&o| o == SampleOutcome::Indeterminate);
-    assert_eq!((got.len(), judged.count()), (3, 1), "{got:?}");
+    let set_aside = SampleOutcome::NotShown;
+    let first = [SampleOutcome::Indeterminate, set_aside, set_aside];
+    assert_eq!(outcomes(), first);
+
+    // Nor does a search that gives up on decided sides leave none judged.
+    start_recording();
+    let sides = |a: f64, c: f64| {
+        search_step(Asked::NameA, || {
+            let _ = read(a, &mut Wanting::default());
+            let _ = read(c, &mut Wanting::default());
+            None::<()>
+        })
+    };
+    assert_eq!((sides(1.0, -1.0), sides(near, -near)), (None, None));
+    rests_on_the_last(Asked::NameA);
+    let last = SampleOutcome::Definite(Sign::Negative);
+    assert_eq!(outcomes(), [set_aside, set_aside, set_aside, last]);
 }

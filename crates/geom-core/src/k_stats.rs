@@ -4467,7 +4467,7 @@ pub struct OneSided {
     /// then does not hold what its members read.
     under_a_bound: bool,
     recorded: Recorded,
-    left: Left,
+    left: SampleAt,
 }
 
 impl OneSided {
@@ -4602,7 +4602,7 @@ struct Want {
     /// narrows a point.
     may_settle: bool,
     /// Where the first one's K sample is.
-    left: Left,
+    left: SampleAt,
 }
 
 impl Wanting {
@@ -4616,12 +4616,16 @@ impl Wanting {
     /// route, and leave nothing. `why` is [`one_sided`]'s.
     pub fn reading<R>(why: &'static str, work: impl FnOnce() -> R) -> (R, Self) {
         let _ = why;
+        let from = next_sample();
         let frame = Bracket::open();
         let out = work();
         let undecided = frame.finish().escalations;
+        let left = undecided
+            .first()
+            .map_or_else(SampleAt::default, |e| sample_of(&e.source, from));
         (
             out,
-            Self::over(undecided.into_iter().map(|e| (e.source, Left::default()))),
+            Self::over(undecided.into_iter().map(|e| (e.source, left))),
         )
     }
 
@@ -4632,12 +4636,12 @@ impl Wanting {
             recorded
                 .escalations
                 .iter()
-                .map(|e| (e.source, Left::default())),
+                .map(|e| (e.source, SampleAt::default())),
         )
     }
 
     /// These readings, in order.
-    fn over(undecided: impl IntoIterator<Item = (Indeterminate, Left)>) -> Self {
+    fn over(undecided: impl IntoIterator<Item = (Indeterminate, SampleAt)>) -> Self {
         undecided
             .into_iter()
             .fold(Self::default(), |held, (first, left)| {
@@ -4724,14 +4728,17 @@ impl Wanting {
 /// K samples it left under `name` are [`SampleOutcome::NotShown`]: they
 /// steered the search, and decided nothing.
 ///
-/// **The answer and the choice are one call's**, so no site says that a step
-/// settled nothing and then goes by what it read. `work` hands on nothing
-/// with a `None` but what the search went without ([`Wanting`]). A search
-/// that ends unanswered rests on that ([`Wanting::rests`]), and the reading
-/// that it rests on is judged again.
+/// **The answer and the choice are one call's**: a site that is handed
+/// `None` is handed nothing of what was read. `work` may still write to what
+/// it captures, and is to write there only what the search went without
+/// ([`Wanting`]). A search that ends unanswered rests on that
+/// ([`Wanting::rests`]), and the reading that it rests on is judged again.
+/// One that gives up with nothing in the gap says so with
+/// [`rests_on_the_last`].
 ///
-/// A margin that is no number stays [`SampleOutcome::Invalid`], and an
-/// infinite one stays as it was read.
+/// A margin that is no number stays [`SampleOutcome::Invalid`], one that the
+/// symbolic tier decided stays [`SampleOutcome::Symbolic`], and an infinite
+/// one stays as it was read.
 ///
 /// It touches the samples alone: no verdict, no escalation, and under a
 /// scalar that records no sample, nothing.
@@ -4747,9 +4754,13 @@ pub fn search_step<N: Names, R>(name: N, work: impl FnOnce() -> Option<R>) -> Op
             for sample in sink.iter_mut().flatten().skip(mark) {
                 if sample.predicate == name
                     && sample.margin.is_finite()
-                    && sample.outcome != SampleOutcome::Invalid
+                    && !matches!(
+                        sample.outcome,
+                        SampleOutcome::Invalid | SampleOutcome::Symbolic
+                    )
                 {
                     sample.outcome = SampleOutcome::NotShown;
+                    SET_ASIDE.with(|any| any.set(true));
                 }
             }
         });
@@ -4761,17 +4772,54 @@ pub fn search_step<N: Names, R>(name: N, work: impl FnOnce() -> Option<R>) -> Op
 
 /// Where in the sink a reading left its K sample.
 #[cfg(feature = "probe")]
-type Left = Option<usize>;
+type SampleAt = Option<usize>;
 #[cfg(not(feature = "probe"))]
-type Left = ();
+type SampleAt = ();
 
 /// Where the last K sample is.
 #[cfg(feature = "probe")]
-fn last_sample() -> Left {
+fn last_sample() -> SampleAt {
     sink_mark().and_then(|len| len.checked_sub(1))
 }
 #[cfg(not(feature = "probe"))]
-const fn last_sample() -> Left {}
+const fn last_sample() -> SampleAt {}
+
+/// Where the next K sample will be.
+#[cfg(feature = "probe")]
+fn next_sample() -> SampleAt {
+    sink_mark()
+}
+#[cfg(not(feature = "probe"))]
+const fn next_sample() -> SampleAt {}
+
+#[cfg(feature = "probe")]
+thread_local! {
+    /// Whether [`search_step`] has set a sample of this thread's aside, ever:
+    /// where it has not, there is none to look for.
+    static SET_ASIDE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Whether `sample` is the one that `open` left.
+#[cfg(feature = "probe")]
+fn is_sample_of(open: &Indeterminate, sample: &MarginSample) -> bool {
+    let margin = sample.margin.to_bits();
+    sample.predicate == open.predicate
+        && (open.margin.bounds())
+            .is_some_and(|(a, b)| margin == a.to_bits() || margin == b.to_bits())
+}
+
+/// Where the K sample that `open` left is, among those from `from` on.
+#[cfg(feature = "probe")]
+fn sample_of(open: &Indeterminate, from: SampleAt) -> SampleAt {
+    let from = from.filter(|_| SET_ASIDE.with(core::cell::Cell::get))?;
+    SINK.with(|s| {
+        let sink = s.borrow();
+        let at = (sink.as_ref()?.get(from..)?.iter()).position(|x| is_sample_of(open, x))?;
+        Some(from + at)
+    })
+}
+#[cfg(not(feature = "probe"))]
+const fn sample_of(_: &Indeterminate, (): SampleAt) -> SampleAt {}
 
 /// **A reading that a search ends on is a judged sample again**, where
 /// [`search_step`] set it aside. One that was never set aside is judged
@@ -4780,31 +4828,61 @@ const fn last_sample() -> Left {}
 /// The sample is the one at `left`. A run that was spliced into another sink
 /// since ([`splice`]) moved it, and it is then looked for by its name and its
 /// margin, from the last sample back.
-fn judged(open: &Indeterminate, left: Left) {
+fn judged(open: &Indeterminate, left: SampleAt) {
     #[cfg(feature = "probe")]
-    if let Some((margin, _)) = open.margin.bounds() {
-        let its = |sample: &MarginSample| {
-            sample.predicate == open.predicate && sample.margin.to_bits() == margin.to_bits()
-        };
-        SINK.with(|s| {
-            let mut sink = s.borrow_mut();
-            let Some(sink) = sink.as_mut() else { return };
-            let at = left
-                .filter(|&at| sink.get(at).is_some_and(its))
-                .or_else(|| {
-                    sink.iter().rposition(|sample| {
-                        its(sample) && sample.outcome == SampleOutcome::NotShown
-                    })
-                });
-            if let Some(sample) = at.and_then(|at| sink.get_mut(at))
-                && sample.outcome == SampleOutcome::NotShown
-            {
-                sample.outcome = SampleOutcome::Indeterminate;
-            }
+    judge_again(|sink| {
+        left.filter(|&at| sink.get(at).is_some_and(|x| is_sample_of(open, x)))
+            .or_else(|| {
+                sink.iter()
+                    .rposition(|x| x.outcome == SampleOutcome::NotShown && is_sample_of(open, x))
+            })
+    });
+    #[cfg(not(feature = "probe"))]
+    let _ = (open, left);
+}
+
+/// **A search gives up on what its last step read, none of it in the band's
+/// gap**: the last sample that [`search_step`] set aside under `name` is
+/// judged again, as what it read. Where a reading is in the gap, the search
+/// rests on that ([`Wanting::rests`]).
+pub fn rests_on_the_last<N: Names>(name: N) {
+    #[cfg(feature = "probe")]
+    {
+        let name = name.predicate();
+        judge_again(|sink| {
+            sink.iter()
+                .rposition(|x| x.outcome == SampleOutcome::NotShown && x.predicate == name)
         });
     }
     #[cfg(not(feature = "probe"))]
-    let _ = (open, left);
+    let _ = name;
+}
+
+/// The sample that `find` picks is what its margin reads in its band, where
+/// it was set aside.
+#[cfg(feature = "probe")]
+fn judge_again(find: impl FnOnce(&[MarginSample]) -> Option<usize>) {
+    if !SET_ASIDE.with(core::cell::Cell::get) {
+        return;
+    }
+    SINK.with(|s| {
+        let mut sink = s.borrow_mut();
+        let Some(sink) = sink.as_mut() else { return };
+        let Some(sample) = find(sink).and_then(|at| sink.get_mut(at)) else {
+            return;
+        };
+        if sample.outcome == SampleOutcome::NotShown {
+            sample.outcome = if sample.margin.abs() <= sample.band_zero {
+                SampleOutcome::Definite(Sign::Zero)
+            } else if sample.margin >= sample.band_escalate {
+                SampleOutcome::Definite(Sign::Positive)
+            } else if sample.margin <= -sample.band_escalate {
+                SampleOutcome::Definite(Sign::Negative)
+            } else {
+                SampleOutcome::Indeterminate
+            };
+        }
+    });
 }
 
 /// **[`one_sided`] for a proof's inequality**, read as [`prove`] reads one: at
