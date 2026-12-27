@@ -2454,6 +2454,17 @@ fn one_line<T: Decide>(
         .map_err(geom_core::Escalation::erased)
 }
 
+/// `reading`, on the log only where it is left open. One that answers can be a
+/// refusal of the band's all the same, and a final one ([`BandEdge::parts`]):
+/// left beside what the refusal rests on, it would say that no split answers.
+fn left_open(reading: impl FnOnce() -> Result<bool, Indeterminate>) -> Result<bool, Indeterminate> {
+    step(
+        "a reading that answers leaves the refusal to the ones that do not",
+        reading,
+        Result::is_ok,
+    )
+}
+
 /// How two lines the screens left stand where they lie beside each other
 /// ([`beside`]).
 enum Beside {
@@ -2724,12 +2735,14 @@ impl<T: Decide> Laid<T> {
         let tilted = || {
             let parts = self.units[0].get().cross(self.units[1].get()).norm();
             let least = parts * band.escalate_width().at::<T>() * T::from_f64(0.5);
-            stands(
-                EdgePairPose::Offset,
-                Margin::of(least),
-                BandEdge::Zero,
-                band,
-            )
+            left_open(|| {
+                stands(
+                    EdgePairPose::Offset,
+                    Margin::of(least),
+                    BandEdge::Zero,
+                    band,
+                )
+            })
         };
         let asked: [&dyn Fn() -> Result<bool, Indeterminate>; 2] = [&along, &tilted];
         // A no leaves nothing on the log. What a member shares with its box is the
@@ -2755,19 +2768,21 @@ impl<T: Decide> Laid<T> {
     ///
     /// The reading that a member may stand on each side of.
     fn none_runs(&self, band: Band) -> Result<bool, Indeterminate> {
-        let short = self.short(band);
-        if short == Ok(true) {
-            return short;
-        }
         let off = |t: T| {
             let offset = Margin::norm3(self.offset(t));
-            stands(EdgePairPose::Offset, offset, BandEdge::Zero, band)
+            left_open(|| stands(EdgePairPose::Offset, offset, BandEdge::Zero, band))
         };
-        match (short, off(self.at.lo()), off(self.at.hi())) {
-            (_, Ok(true), _) | (_, _, Ok(true)) => Ok(true),
-            (Err(open), ..) | (_, Err(open), _) | (.., Err(open)) => Err(open),
-            _ => Ok(false),
-        }
+        left_open(|| {
+            let short = self.short(band);
+            if short == Ok(true) {
+                return short;
+            }
+            match (short, off(self.at.lo()), off(self.at.hi())) {
+                (_, Ok(true), _) | (_, _, Ok(true)) => Ok(true),
+                (Err(open), ..) | (_, Err(open), _) | (.., Err(open)) => Err(open),
+                _ => Ok(false),
+            }
+        })
     }
 
     /// Whether no member's overlap is past the band along the first line.
@@ -2785,20 +2800,24 @@ impl<T: Decide> Laid<T> {
     /// The reading, where some member's may be past the band.
     fn short(&self, band: Band) -> Result<bool, Indeterminate> {
         let row = EdgePairPose::Overlap;
-        let past = past_less(row, self.at.extent(), self.noise, band);
+        let past = left_open(|| past_less(row, self.at.extent(), self.noise, band));
         if past == Ok(false) {
             return Ok(true);
         }
         let [(a0, a1), (b0, b1)] = self.ends;
-        let across = match decide(EdgePairPose::Sense, self.runs(), band) {
-            Ok(Sign::Positive) => vec![(b0, a1), (a0, b1)],
-            Ok(Sign::Negative) => vec![(b1, a1), (a0, b0)],
-            Ok(Sign::Zero) | Err(_) => vec![],
+        let bounded = || {
+            let across = match decide(EdgePairPose::Sense, self.runs(), band) {
+                Ok(Sign::Positive) => vec![(b0, a1), (a0, b1)],
+                Ok(Sign::Negative) => vec![(b1, a1), (a0, b0)],
+                Ok(Sign::Zero) | Err(_) => vec![],
+            };
+            let near = |(p, q): (Point3<T>, Point3<T>)| {
+                stands(row, Margin::norm3(q - p), BandEdge::Far, band) == Ok(false)
+            };
+            [(a0, a1), (b0, b1)].into_iter().chain(across).any(near)
         };
-        let near = |(p, q): (Point3<T>, Point3<T>)| {
-            stands(row, Margin::norm3(q - p), BandEdge::Far, band) == Ok(false)
-        };
-        if [(a0, a1), (b0, b1)].into_iter().chain(across).any(near) {
+        let why = "a distance is kept only as a yes, and the length is what a refusal rests on";
+        if step(why, bounded, |_| true) {
             return Ok(true);
         }
         past.map(|past| !past)

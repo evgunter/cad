@@ -288,3 +288,26 @@ fn a_box_and_its_members_agree_on_a_run() {
         }
     }
 }
+
+/// **A refusal for a run left open is no final one**: nothing on its log says
+/// that no split answers, though a reading that settled one of the two lines
+/// lay wholly in the band. Over the drawn pairs whose pose refuses so.
+#[test]
+fn a_run_left_open_leaves_no_final_reading_beside_it() {
+    let mut r = fuzz::start("a_run_left_open_is_not_final");
+    let band = band(1e-9);
+    for _ in 0..fuzz::scaled(2_000) {
+        let pair = drawn(&mut r, 1e-9);
+        let [a0, a1, b0, b1] = over(&pair);
+        let read = |a: &super::Span<'_, Interval>, b: &super::Span<'_, Interval>| {
+            super::pose::run_left_open(a, b, band)
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let open = on_spans(((a0, a1), (b0, b1)), read);
+        let log = bracket.finish().escalations;
+        if open.is_some() {
+            let last = log.iter().find(|e| e.source.terminal_sliver);
+            assert!(last.is_none(), "{pair:?}: {last:?}, {}", fuzz::replay());
+        }
+    }
+}
