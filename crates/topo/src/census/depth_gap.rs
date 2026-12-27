@@ -47,9 +47,13 @@
 //! distance from that line or point ([`face_nearest`]), which on a
 //! plane face reads its boundary where the least point lies `Out`.
 //!
-//! The margin is the gap less both faces' [`sweep_pad_width`], the pad the
-//! reach boxes' gap takes, a tolerance: a placement misread within the
-//! band, and the boundary's vertices certified within ε of the face.
+//! The margin is the gap less what its reader allows the two faces. The
+//! census and the clearance engine take off both faces' [`sweep_pad_width`]
+//! ([`swept`]), the pad the reach boxes' gap takes, a tolerance that holds the
+//! boundary's vertices certified within ε of the face. The solids' separation
+//! takes off the faces' own error ([`super::face_pair::face_own_error`]). Where a
+//! plane's least point is placed ([`face_nearest`]) adds no error to either: it
+//! is read as out of the face only where that is decided past the band.
 //! Only a definite Positive clears; a Zero, a Negative, a bound that is
 //! not a number, an escalation or a face with no cover says nothing of
 //! the pair, which goes on to its reader's other arms (arm 1's refusal;
@@ -63,7 +67,9 @@
 
 use geom::cover::{Around, Cover, Site};
 use geom_core::k_stats::{AttemptEnd, Ended, Pick, decide, read_in_turn, steer_at};
-use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Sign, Vec3, is_finite_length};
+use geom_core::{
+    Band, BandWidth, Decide, Margin, Point3, RigidMotion, Sign, Vec3, is_finite_length,
+};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad_width;
@@ -271,10 +277,16 @@ pub(super) fn greatest<T: Decide>(bounds: impl Iterator<Item = Option<T>>) -> Op
     acc
 }
 
-/// `lo − hi`, less both faces' pads: a lower bound on how far they stand apart
-/// ([`clears`]).
-fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
-    lo - hi - sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
+/// `lo − hi`, less what the two faces are allowed: a lower bound on how far
+/// they stand apart ([`clears`]).
+fn gap<T: Decide>(hi: T, lo: T, allowed: BandWidth) -> T {
+    lo - hi - allowed.at::<T>()
+}
+
+/// **Both faces' [`sweep_pad_width`]**, what a reader whose own error is not
+/// derived allows a pair.
+pub(crate) fn swept(band: Band) -> BandWidth {
+    sweep_pad_width(band).times(geom_core::lit!(2.0))
 }
 
 /// Whether a gap shows the two faces apart. One that does not says nothing:
@@ -285,14 +297,14 @@ fn clears<T: Decide>(gap: T, band: Band) -> bool {
 
 /// An upper bound on the depth about `around` over the face read as
 /// `read`, `around` in the face's coordinates.
-fn greatest_on<T: Decide>(read: &Read<T>, around: &Around<T>) -> Option<T> {
+pub(super) fn greatest_on<T: Decide>(read: &Read<T>, around: &Around<T>) -> Option<T> {
     greatest([Some(read.cover.farthest_about(around))].into_iter())
 }
 
 /// A lower bound on the depth about `around` over the face `f`, read as
 /// `read`, `around` in the face's coordinates; `None` for a face with
 /// no claim.
-fn least_on<T: geom_brep::ScalarLanes>(
+pub(super) fn least_on<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceKey,
     read: &Read<T>,
@@ -333,8 +345,8 @@ struct Carried<T: geom_core::Real> {
 /// coordinates.
 ///
 /// For each depth either proposes and each order of the two, one face's
-/// least depth less the other's greatest, less both faces' pads, where
-/// both are read; each face's depth about the site is read in its own
+/// least depth less the other's greatest, less `allowed`, where both are
+/// read; each face's depth about the site is read in its own
 /// coordinates, a site of `b`'s carried into `a`'s through the seats'
 /// relative motion ([`Seat::relative`]) and one of `a`'s into `b`'s
 /// through its inverse. A gap that is positive bounds
@@ -348,6 +360,7 @@ struct Carried<T: geom_core::Real> {
 pub(crate) fn gaps_in_depth<'r, T: geom_brep::ScalarLanes>(
     (seat_a, a, ra): (Seat<'r, T>, FaceKey, &'r Read<T>),
     (seat_b, b, rb): (Seat<'r, T>, FaceKey, &'r Read<T>),
+    allowed: BandWidth,
     band: Band,
 ) -> impl Iterator<Item = T> + 'r {
     let (body_a, body_b) = (seat_a.body(), seat_b.body());
@@ -380,15 +393,15 @@ pub(crate) fn gaps_in_depth<'r, T: geom_brep::ScalarLanes>(
         .filter_map(move |((body, f, lo, lo_at), (hi, hi_at))| {
             let hi = greatest_on(hi, &hi_at)?;
             let lo = least_on(body, f, lo, &lo_at, band)?;
-            Some(gap(hi, lo, band))
+            Some(gap(hi, lo, allowed))
         })
     })
 }
 
 /// **Whether the faces `a` of `x` and `b` of `y`, read as `ra`, `rb`
 /// ([`face_read`]) in one frame, are apart in some depth** either
-/// proposes (module docs): whether a gap of [`gaps_in_depth`] is
-/// definitely positive.
+/// proposes (module docs): whether a gap of [`gaps_in_depth`], less
+/// `allowed`, shows it.
 ///
 /// # Panics
 ///
@@ -396,9 +409,11 @@ pub(crate) fn gaps_in_depth<'r, T: geom_brep::ScalarLanes>(
 pub(super) fn apart_in_depth<T: geom_brep::ScalarLanes>(
     (x, a, ra): (&Body<T>, FaceKey, &Read<T>),
     (y, b, rb): (&Body<T>, FaceKey, &Read<T>),
+    allowed: BandWidth,
     band: Band,
 ) -> bool {
-    gaps_in_depth((Seat::own(x), a, ra), (Seat::own(y), b, rb), band).any(|gap| clears(gap, band))
+    let (x, y) = ((Seat::own(x), a, ra), (Seat::own(y), b, rb));
+    gaps_in_depth(x, y, allowed, band).any(|gap| clears(gap, band))
 }
 
 /// [`toward`], then [`across`].
@@ -644,22 +659,28 @@ mod tests {
     fn a_gap_clears_only_past_the_pad() {
         let band = band();
         let pad = 2.0 * sweep_pad_width(band).get();
-        assert!(clears(gap(0.85, 0.95, band), band), "0.1 clears");
+        assert!(clears(gap(0.85, 0.95, swept(band)), band), "0.1 clears");
         assert!(
-            !clears(gap(0.95 - band.zero(), 0.95, band), band),
+            !clears(gap(0.95 - band.zero(), 0.95, swept(band)), band),
             "a band's width is a touch"
         );
-        assert!(!clears(gap(0.95, 0.95, band), band), "no gap is a touch");
         assert!(
-            !clears(gap(0.95 - 0.5 * pad, 0.95, band), band),
+            !clears(gap(0.95, 0.95, swept(band)), band),
+            "no gap is a touch"
+        );
+        assert!(
+            !clears(gap(0.95 - 0.5 * pad, 0.95, swept(band)), band),
             "inside the pads"
         );
         assert!(
-            !clears(gap(0.95 - pad, 0.95, band), band),
+            !clears(gap(0.95 - pad, 0.95, swept(band)), band),
             "exactly the pads, a Zero"
         );
-        assert!(!clears(gap(1.05, 0.95, band), band), "an overlap");
-        assert!(!clears(gap(f64::NAN, 0.95, band), band), "not a number");
+        assert!(!clears(gap(1.05, 0.95, swept(band)), band), "an overlap");
+        assert!(
+            !clears(gap(f64::NAN, 0.95, swept(band)), band),
+            "not a number"
+        );
     }
 
     /// **A coaxial circle reads at its radius from both sides**, and one
@@ -1071,12 +1092,22 @@ mod tests {
         let body = Body::<f64>::new();
         let f = FaceKey::default();
         assert!(
-            apart_in_depth((&body, f, &inner), (&body, f, &outer), band()),
+            apart_in_depth(
+                (&body, f, &inner),
+                (&body, f, &outer),
+                swept(band()),
+                band()
+            ),
             "nested tubes 0.05 apart"
         );
         let touching = face(0.4);
         assert!(
-            !apart_in_depth((&body, f, &inner), (&body, f, &touching), band()),
+            !apart_in_depth(
+                (&body, f, &inner),
+                (&body, f, &touching),
+                swept(band()),
+                band()
+            ),
             "one tube against itself touches"
         );
     }
@@ -1112,7 +1143,7 @@ mod tests {
         assert_eq!(ra.cover.range_about(&axis), (1.0, 1.0), "the inner wall");
         assert_eq!(rb.cover.range_about(&axis), (1.05, 1.05), "the outer wall");
         assert!(
-            apart_in_depth((&body, a, &ra), (&body, b, &rb), band()),
+            apart_in_depth((&body, a, &ra), (&body, b, &rb), swept(band()), band()),
             "walls 0.05 apart"
         );
     }
@@ -1167,7 +1198,7 @@ mod tests {
                 let (a, b) = (&chamfer, &flare(g));
                 let (a, b) = if turned { (b, a) } else { (a, b) };
                 assert_eq!(
-                    apart_in_depth((&body, f, a), (&body, f, b), band),
+                    apart_in_depth((&body, f, a), (&body, f, b), swept(band), band),
                     apart,
                     "{label}, flare first {turned}"
                 );
@@ -1213,9 +1244,9 @@ mod tests {
                     for wall_first in [false, true] {
                         let (one, two) = ((&body, f, &read), (other, *w, rw));
                         let read = if wall_first {
-                            apart_in_depth(two, one, band())
+                            apart_in_depth(two, one, swept(band()), band())
                         } else {
-                            apart_in_depth(one, two, band())
+                            apart_in_depth(one, two, swept(band()), band())
                         };
                         assert_eq!(read, *apart, "{label}, a wall of {radius}");
                     }
@@ -1271,7 +1302,8 @@ mod tests {
                     let frame = CylFrame::canonical(radius);
                     let w = cyl_wall_sheet(&mut pin, frame, (0.2, 1.4), (-30.0, 30.0), tol);
                     let wall = face_read(&pin, w, band()).unwrap();
-                    let read = apart_in_depth((&bore, f, &read), (&pin, w, &wall), band());
+                    let read =
+                        apart_in_depth((&bore, f, &read), (&pin, w, &wall), swept(band()), band());
                     assert_eq!(read, apart, "slope {slope}, lean {lean}, a pin of {radius}");
                 }
             }
@@ -1541,7 +1573,7 @@ mod tests {
                     let s1 = Cover::segment(p1 - up, p1 + up).unwrap();
                     let s2 = Cover::segment(p2 - up, p2 + up).unwrap();
                     let (hi, lo) = (s1.farthest_about(&axis), s2.nearest_about(&axis));
-                    if clears(gap(hi, lo, band), band) {
+                    if clears(gap(hi, lo, swept(band)), band) {
                         cleared += 1;
                         if margin <= band.zero() {
                             wrong += 1;

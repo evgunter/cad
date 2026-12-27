@@ -76,5 +76,5 @@ fn a_wall_short_of_clear_of_the_touch_keeps_the_poses_refusal() {
 }
 
 fn surface(body: &Body<f64>, face: FaceKey) -> geom::Surface<f64> {
-    body.face_surface(face).unwrap().clone()
+    body.proven_face(face).surface().unwrap().clone()
 }
