@@ -51,6 +51,11 @@ the width is not known. The two faces share one edge, the section's loop.
 `a_rod_grazing_the_bulge_builds` pins only that the bracket excludes an empty
 body, and takes a tighter bar once this closes.
 
+**The flux's half has a cause** (ONEROUND, 2026-12-27): at the last round the
+wall's flux is as wide as its lune pad, which reads the flux over the whole
+knot span (`a-polynomial-walls-lune-pad-reads-the-flux-over-its-whole-knot-span`).
+The area's width is not explained by it.
+
 ## First step
 
 Find what a round leaves of the wall's 5.46e-7 m²: a third of the face's area,
