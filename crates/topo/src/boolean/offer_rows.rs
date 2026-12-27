@@ -2170,6 +2170,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::TouchesItself
         | BooleanErrorKind::SolidsOverlap
         | BooleanErrorKind::JoinedRestUnread
+        | BooleanErrorKind::JoinedTouchUnsettled
         | BooleanErrorKind::ToolSeatUnread
         | BooleanErrorKind::ToolFuseRefused
         | BooleanErrorKind::ClassificationInvariant

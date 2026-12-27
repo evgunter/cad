@@ -10303,6 +10303,137 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
     read
 }
 
+/// Two faces that end in one solid and that no reading parts ([`unparted`]).
+pub(crate) struct Unparted {
+    pub(crate) faces: [FaceKey; 2],
+    /// Whether their meeting is stated: a record names a cell on each, or
+    /// they share a vertex.
+    pub(crate) stated: bool,
+}
+
+/// **The pairs of faces of `body` that `asked` names and nothing parts**
+/// ([`faces_apart`]), each with whether `records` states that the two meet.
+/// The census says "could not look" between solids only
+/// ([`backstop_face_proximity`]), so of two faces of one solid its silence is
+/// no answer, and this is asked instead.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
+pub(crate) fn unparted<T: Decide + crate::props::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    asked: impl Fn(FaceKey, FaceKey) -> bool + Copy,
+    band: Band,
+) -> Vec<Unparted> {
+    let pad = sweep_pad(band);
+    let keys: Vec<FaceKey> = body.faces.keys().collect();
+    let boxes = (keys.iter())
+        // cover-reader: refuses — two joined faces whose boxes meet are read for what parts them: a looser box only asks more pairs, and one that nothing parts may refuse
+        .map(|&f| face_box(body, f, pad, band))
+        .collect();
+    let faces = Class::build(CensusStrategy::Realized, boxes);
+    meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked)
+        .map(|at| at.map(|k| *candidate(&keys, k)))
+        .filter(|&[x, y]| !faces_apart((body, x), (body, y), &[], pad, band))
+        .map(|faces @ [x, y]| {
+            let shared = !face_vertices(body, x).is_disjoint(&face_vertices(body, y));
+            let recorded = || {
+                let mut rows = records.rows().iter();
+                rows.any(|row| cells_on_faces(body, contact_cells(row.record.kind()), faces))
+            };
+            Unparted {
+                faces,
+                stated: shared || recorded(),
+            }
+        })
+        .collect()
+}
+
+/// The two cells a contact names.
+fn contact_cells(kind: crate::ContactKind) -> [crate::Cell; 2] {
+    use crate::Cell::{Edge, Face, Vertex};
+    use crate::ContactKind as Kind;
+    match kind {
+        Kind::FaceFace(a, b) => [Face(a), Face(b)],
+        Kind::EdgeFace(a, b) => [Edge(a), Face(b)],
+        Kind::EdgeEdge(a, b) => [Edge(a), Edge(b)],
+        Kind::VertexFace(a, b) => [Vertex(a), Face(b)],
+        Kind::VertexEdge(a, b) => [Vertex(a), Edge(b)],
+        Kind::VertexVertex(a, b) => [Vertex(a), Vertex(b)],
+    }
+}
+
+/// Whether one of `cells` is on one of `faces` and the other on the other.
+fn cells_on_faces<T: Real>(body: &Body<T>, [a, b]: [crate::Cell; 2], [x, y]: [FaceKey; 2]) -> bool {
+    let on = |cell: crate::Cell, face: FaceKey| match cell {
+        crate::Cell::Face(f) => f == face,
+        crate::Cell::Edge(e) => (body.proven_face(face).edges().into_iter()).any(|x| x.edge == e),
+        crate::Cell::Vertex(v) => face_vertices(body, face).contains(&v),
+    };
+    (on(a, x) && on(b, y)) || (on(a, y) && on(b, x))
+}
+
+/// **Whether `finding`, of `body`'s census, leaves the meeting of the solids
+/// `solids` open**, and at which cells: `None` where it is about other solids;
+/// `Some(None)` where it says no more than that two faces, or the two solids,
+/// were not read against each other.
+pub(crate) fn left_open<T: Real>(
+    body: &Body<T>,
+    solids: [crate::SolidKey; 2],
+    finding: &ValidationError,
+) -> Option<Option<[crate::Cell; 2]>> {
+    use crate::Cell::{Edge, Face, Vertex};
+    if let ValidationError::CensusUnsupported {
+        subject: CensusSubject::Entity(entity),
+        ..
+    } = finding
+    {
+        // A face no reach bounds was read against nothing.
+        let solid = census_entity_solid(body, *entity)?;
+        return solids.contains(&solid).then_some(None);
+    }
+    let (x, y) = census_finding_solids(body, finding)?;
+    if [x, y] != solids && [y, x] != solids {
+        return None;
+    }
+    let cell = |entity: EntityId| match entity {
+        EntityId::Face(f) => Some(Face(f)),
+        EntityId::Edge(e) => Some(Edge(e)),
+        EntityId::Vertex(v) => Some(Vertex(v)),
+        EntityId::Solid(_) | EntityId::Shell(_) | EntityId::Loop(_) | EntityId::HalfEdge(_) => None,
+    };
+    Some(match finding {
+        ValidationError::CensusUndecidable { a, b, .. }
+        | ValidationError::CensusEscalated { a, b, .. } => match (cell(*a), cell(*b)) {
+            (Some(Face(_)), Some(Face(_))) | (None, _) | (_, None) => None,
+            (Some(a), Some(b)) => Some([a, b]),
+        },
+        ValidationError::UnrecordedContact { contact, .. } => Some(match *contact {
+            CensusContact::VertexVertex { a, b } => [Vertex(a), Vertex(b)],
+            CensusContact::VertexOnFace { vertex, face } => [Vertex(vertex), Face(face)],
+            CensusContact::VertexOnEdge { vertex, edge } => [Vertex(vertex), Edge(edge)],
+            CensusContact::EdgeFaceOverlap { edge, face }
+            | CensusContact::EdgeFacePierce { edge, face } => [Edge(edge), Face(face)],
+            CensusContact::EdgeEdgeOverlap { a, b } | CensusContact::EdgeEdgeCross { a, b, .. } => {
+                [Edge(a), Edge(b)]
+            }
+            CensusContact::ConformalPatch { ref finding }
+            | CensusContact::FaceFaceTangent { ref finding } => {
+                [Face(finding.pair.a), Face(finding.pair.b)]
+            }
+        }),
+        _ => None,
+    })
+}
+
+/// Whether `finding`'s `cells` are on the two faces `faces` of `body`.
+pub(crate) fn touches_faces<T: Real>(
+    body: &Body<T>,
+    cells: [crate::Cell; 2],
+    faces: [FaceKey; 2],
+) -> bool {
+    faces.iter().all(|&f| body.get_face(f).is_some()) && cells_on_faces(body, cells, faces)
+}
+
 /// [`joined_rest`]'s question of a body, or of its copy, which holds the
 /// source's faces under their own keys: `pairs` index `keys`.
 struct RestAsked<'a> {

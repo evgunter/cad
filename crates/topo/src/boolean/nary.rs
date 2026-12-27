@@ -1390,7 +1390,14 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
 /// the other is no such pair. It is the judgement that
 /// [`nary_boolean_apart`] leaves out for a pair certified apart, whose run
 /// is the same without it.
-fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
+///
+/// `Clear` rests on two things: that the run ended without a refusal, which is
+/// the caller's to see, and that it recorded no meeting, which is read here. A
+/// Boolean answers for every meeting of its operands by one or the other.
+pub(super) fn judged_read<T: AtRestPolicy>(
+    op: BooleanOp,
+    body: &super::BooleanBody<T>,
+) -> CandidateRead {
     use super::BooleanResultKind as Kind;
     // Whole, so that a field to come is weighed here. The body and its
     // holdings say where the two lie, which is what `kind` sums up.

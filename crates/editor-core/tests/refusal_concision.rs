@@ -975,6 +975,22 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "JoinedTouchUnsettled",
+            BooleanError::JoinedTouchUnsettled {
+                operand: Operand::A,
+                solids: [topo::SolidKey::default(); 2],
+                faces: [FaceKey::default(); 2],
+                finding: Box::new(topo::ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::VertexVertex {
+                        a: topo::VertexKey::default(),
+                        b: topo::VertexKey::default(),
+                    },
+                    witness: String::new(),
+                    margin: None,
+                }),
+            },
+        ),
+        (
             "ToolSeatUnread",
             BooleanError::ToolSeatUnread {
                 record: 0,
