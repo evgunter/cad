@@ -8095,7 +8095,7 @@ with no reading at all.
 PR 11904 (step 2b) is up, stacked on 11877: 480 edges read on the boundary that
 are inside, now none.
 
-## 2026-12-27 14:40Z — a vertex's gap from an edge covers its members; the shell's gate gets its cure
+## 2026-12-27 14:37Z — a vertex's gap from an edge covers its members; the shell's gate gets its cure
 
 - **PR 11903 is on main** (`a57d7ce9862`, P0): over a box, a link's wedge keeps
   its plane where the side of a ray is open. Read by the orchestrator, no
