@@ -530,7 +530,8 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     /// where none is, the cluster is counted. A count that runs out of
     /// crossings has reached every place left. So a place left unread lies
     /// after every cluster counted, and the count is the one that reading
-    /// every place first gives ([`first_cluster`]).
+    /// every place first gives, or that reading sets the ray aside
+    /// ([`first_cluster`]).
     ///
     /// A cluster read before the count turns is read in this order:
     /// - a sideless crossing in it sets the ray aside as `sideless` reads
@@ -694,9 +695,13 @@ impl<'a, T: Copy, H> Held<'a, T, H> {
 /// ray's count at a gap.
 ///
 /// **Which cluster it is does not turn on `left`'s order, where `before` is
-/// transitive.** It is at `f64`, to a rounding far inside the band. Over a
-/// box it need not be: `a` shown before `b` and `b` before `c` leave `a`
-/// before `c` true and perhaps not shown. Given it:
+/// transitive**, and what is shown need not be: `a` shown before `b` and
+/// `b` before `c` leave `a` before `c` true, and perhaps not shown, over a
+/// box or where each is read at another sine ([`OnRay`]). Another order may
+/// then give a larger cluster. Its sum is still the count at a gap, and a
+/// closed boundary's count turns to one side at every gap where it is not
+/// zero, so it answers the same or, at a mark, sets the ray aside. Where
+/// `before` is transitive:
 /// - nothing is before the seed: what the scan passed over is not before
 ///   what it held then, and so not before anything it took later;
 /// - anything else that nothing is before is not after the seed, so it

@@ -491,4 +491,96 @@ mod rows {
         println!("boxed: {read} pairs, {shown} shown");
         assert!(shown > 20, "{shown}");
     }
+
+    /// **The walk counts by the order the surfaces show**: from inside a
+    /// block, a ray leaves by its top and only then meets a large ball it
+    /// leans barely past a touch into, so it reads `In` or nothing. *Breaks if* the count
+    /// goes by the advances, which put the ball first on some of these
+    /// rays, past the band, and read `Out`.
+    #[test]
+    fn a_ray_counts_a_steep_exit_before_a_shallow_entry_past_it() {
+        let tol = Tol::witness();
+        let side = 1e3;
+        let square = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
+        let block = crate::test_support_fixtures::prism::<f64>(&square, side, tol);
+        let top = block.top_face;
+        let round = block
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| f != top && !crate::side_reader::meet(&block.body, f, top))
+            .unwrap();
+        let lid = geom_brep::PlaneDesc {
+            origin: Point3::new(0.0, 0.0, side),
+            normal: Vec3::unit_z(),
+        };
+        let mut rng = Rng::from_seed(0xa110);
+        let (mut read, mut misplaced) = (0, 0);
+        for _ in 0..6_000 {
+            let q = Point3::new(
+                rng.range(0.3, 0.7),
+                rng.range(0.3, 0.7),
+                rng.range(0.1, 0.9),
+            );
+            let q = Point3::origin() + (q - Point3::origin()) * side;
+            let d = UnitVec3::along(Vec3::new(rng.range(-0.1, 0.1), rng.range(-0.1, 0.1), 1.0));
+            let leaves = (side - q.z) / d.get().z;
+            let radius = rng.log_uniform(3e2, 1e3);
+            let gap = band().escalate() * rng.log_uniform(1e-1, 1e2);
+            let (a, b) = d.get().orthonormal_basis();
+            let turn = rng.range(0.0, 6.28);
+            let lean = (2.0 * band().escalate() / radius).sqrt() * rng.log_uniform(1.01, 5.0);
+            let normal = a * turn.cos() + b * turn.sin() - d.get() * lean;
+            let centre = q + d.get() * (leaves + gap) - normal.normalize() * radius;
+            let line = geom::Line { origin: q, dir: d };
+            let Ok(WallRoots::Two(ts)) = line_sphere_roots(line, centre, radius, band()) else {
+                continue;
+            };
+            // Whether the ray is still outside the ball at the top, exactly.
+            let of = |x: f64| Dyadic::of(x).unwrap();
+            let (num, den) = (of(side).minus(&of(q.z)), of(d.get().z));
+            let square = |x: Dyadic| x.times(&x);
+            let far = [
+                (q.x, d.get().x, centre.x),
+                (q.y, d.get().y, centre.y),
+                (q.z, d.get().z, centre.z),
+            ]
+            .map(|(q, d, c)| square(of(q).minus(&of(c)).times(&den).plus(&of(d).times(&num))));
+            let far = far[0].plus(&far[1]).plus(&far[2]);
+            if far.minus(&square(of(radius).times(&den))).sign() != Ordering::Greater {
+                continue;
+            }
+            let mut body = block.body.clone();
+            let frame = Frame::new(centre, Vec3::unit_z(), Vec3::unit_x());
+            let surface = Surface::Sphere {
+                frame,
+                radius: Radius::fixture(radius, tol),
+            };
+            let sense = FaceSense::ALONG;
+            body.set_face_surface_unvouched_for_tests(round, FaceSurface::New { surface, sense })
+                .unwrap();
+            let ball = super::super::FaceGeo::Sphere {
+                center: centre,
+                radius,
+                representative: round,
+                sense,
+            };
+            let geos = [(top, super::super::FaceGeo::Plane(lid)), (round, ball)];
+            let faces = super::super::RayFaces::every(&geos);
+            let reach = super::super::selection_ball(&body, &[top], q, band()).unwrap();
+            let got = super::super::cast_ray(&body, &faces, reach, d, band());
+            assert!(
+                !matches!(got, Ok(Some(crate::stands::Strict::Out) | None)),
+                "{q:?} {d:?} {centre:?} {radius}: {got:?}"
+            );
+            read += usize::from(got.is_ok());
+            misplaced += usize::from(ts[0] - leaves < -band().escalate());
+        }
+        println!("{read} read, {misplaced} with the ball placed first");
+        assert!(read > 100, "{read}");
+        // At a wider band no root stands a band off where it is placed.
+        if band().escalate() <= 1e-8 {
+            assert!(misplaced > 0);
+        }
+    }
 }

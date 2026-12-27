@@ -687,3 +687,123 @@ fn a_ray_that_a_straddling_start_ends_is_no_answer_over_the_box() {
     }
     assert!(ends.keys().all(|k| !k.contains("Ok(")), "{ends:?}, {bad:?}");
 }
+
+/// The prism over the triangle `(0, 0) (1, −w) (1, w)`, `h` tall, turned and
+/// then moved by `to`: each plane through a corner of its face, its normal
+/// the turned prism's own.
+fn wedge((w, h): (f64, f64), turn: Turn, to: [f64; 3], tol: Tol) -> Body<f64> {
+    let profile = [(0.0, 0.0), (1.0, -1.0), (1.0, 1.0)];
+    let twin = prism_z::<f64>(&[(0.0, 0.0), (1.0, -w), (1.0, w)], 0.0, 1.0, tol).body;
+    let mut body = Body::<f64>::new();
+    let point = |x: f64, y: f64, z: f64| {
+        let [a, b, c] = turned(turn, [x, y * w, z * h]);
+        Point3::new(a + to[0], b + to[1], c + to[2])
+    };
+    prism_ops(
+        &mut body,
+        &profile,
+        (0.0, 1.0),
+        point,
+        FaceGeometry::Declined,
+        tol,
+    );
+    let vector = |v: Vec3<f64>| {
+        let [x, y, z] = turned(turn, [v.x, v.y, v.z]);
+        Vec3::new(x, y, z)
+    };
+    for (face, _) in twin.faces() {
+        let Surface::Plane { frame, .. } = *twin.proven_face(face).expect_described() else {
+            panic!("a prism's face is planar");
+        };
+        let corner = body.proven_face(face).edges()[0].ends[0];
+        let origin = *body
+            .get_vertex(corner)
+            .and_then(|v| body.get_point(v.point))
+            .expect("the turned prism shares the twin's keys");
+        let frame = geom::Frame::new(origin, vector(frame.axis()), vector(frame.u_ref()));
+        let surface = Surface::Plane { frame };
+        let sense = geom_brep::FaceSense::ALONG;
+        body.set_face_surface(face, FaceSurface::New { surface, sense })
+            .expect("the face takes its plane");
+    }
+    body
+}
+
+/// **How `draws` points whose first ray runs nearly along a thin wedge's
+/// sharp edge read**, a corner of it up to `far` metres from the origin along
+/// each axis: `[right, refused, wrong]`. The ray passes the edge 11 ε to
+/// 100 ε off, 0.2 m to 2 m along, at a sine from 12 ε.
+fn past_a_wedges_edge(seed: u64, draws: usize, far: f64) -> [usize; 3] {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let mut rng = test_utils::fuzz::Rng::from_seed(seed);
+    let mut read = [0; 3];
+    for _ in 0..draws {
+        let (w, h) = (rng.log_uniform(40.0 * eps, 1e-1), rng.range(0.5, 2.0));
+        let lean = rng.log_uniform(12.0 * eps, 3e-2);
+        let azimuth = rng.range(0.0, core::f64::consts::TAU);
+        let up = Vec3::<f64>::unit_z();
+        let round = Vec3::new(azimuth.cos(), azimuth.sin(), 0.0);
+        let d = round * lean + up * (1.0 - lean * lean).sqrt();
+        let across = d.cross(up).normalize();
+        let off = across * (rng.log_uniform(11.0, 100.0) * eps);
+        let at = Vec3::new(0.0, 0.0, rng.range(0.1, 0.9) * h);
+        let q = at + off - d * rng.range(0.2, 2.0);
+        // `d` turned onto the schedule's first ray, about it anyhow.
+        let along = SCHEDULE[0].normalize();
+        let (from, onto) = (d.orthonormal_basis(), along.orthonormal_basis());
+        let (from, onto) = ([from.0, from.1, d], [onto.0, onto.1, along]);
+        let cell = |r: fn(Vec3<f64>) -> f64, c: fn(Vec3<f64>) -> f64| {
+            (0..3).map(|k| r(onto[k]) * c(from[k])).sum::<f64>()
+        };
+        let row = |r: fn(Vec3<f64>) -> f64| [cell(r, |v| v.x), cell(r, |v| v.y), cell(r, |v| v.z)];
+        let turn = [row(|v| v.x), row(|v| v.y), row(|v| v.z)];
+        let to = core::array::from_fn(|_| far * rng.range(-1.0, 1.0));
+        // The five sides' own distances, positive outside.
+        let steep = (1.0 + w * w).sqrt();
+        let sides = [
+            -q.z,
+            q.z - h,
+            q.x - 1.0,
+            (q.y - w * q.x) / steep,
+            (-q.y - w * q.x) / steep,
+        ];
+        let outside = sides.into_iter().fold(f64::NEG_INFINITY, f64::max);
+        if outside.abs() < 11.0 * eps {
+            continue;
+        }
+        let body = wedge((w, h), turn, to, tol);
+        let [x, y, z] = turned(turn, [q.x, q.y, q.z]);
+        let q = Point3::new(x + to[0], y + to[1], z + to[2]);
+        let truth = if outside > 0.0 {
+            SolidContainment::Out
+        } else {
+            SolidContainment::In
+        };
+        read[match point_in_solid(&body, q, band, tol) {
+            Ok(got) if got == truth => 0,
+            Err(_) => 1,
+            Ok(_) => 2,
+        }] += 1;
+    }
+    read
+}
+
+/// **A ray past a thin wedge's edge does not order its two faces by
+/// rounding**: it crosses them closer together than either crossing is
+/// placed along it, at cosines down to 1e-11, and the point reads its side.
+/// *Breaks if* two planes' crossings are ordered by their advances, which
+/// read the way out before the way in and a point metres outside as inside.
+#[test]
+fn a_ray_past_a_thin_wedges_edge_does_not_order_its_faces_by_rounding() {
+    for (seed, far) in [(3, 0.0), (4, 300.0)] {
+        let [right, refused, wrong] = past_a_wedges_edge(seed, 1_000, far);
+        println!("out to {far} m: {right} right, {refused} refused, {wrong} wrong");
+        assert_eq!(wrong, 0, "out to {far} m");
+        assert!(
+            right > 900,
+            "out to {far} m: {right} right, {refused} refused"
+        );
+    }
+}
