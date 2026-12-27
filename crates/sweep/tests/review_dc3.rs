@@ -478,7 +478,7 @@ fn review3_overtaking_f64() { sweep3::<f64>("overtaking", 3, 45, ROOM, overtakin
 fn named_overtaking<T: Lane>() {
     let x = [1.0, 0.0, 0.0];
     let lean = unit([1.0, 1.0, 0.0]);
-    let bar = |c: V, w: V, r: f64| Sh::P(Prim::Cyl { from: sub(c, mul(w, 0.3)), to: add(c, mul(w, 5.0)), r });
+    let bar = |c: V, w: V, r: f64| Sh::P(Prim::Cyl { from: sub(c, mul(w, 1.5)), to: add(c, mul(w, 5.0)), r });
     let parts = [
         ("a notch over a hole", vec![(Op::Sub, bar([4.0, 1.2, 2.0], lean, 0.1)), (Op::Sub, bar([4.0, 1.45, 1.93], x, 0.04))]),
         ("a notch over a notch", vec![(Op::Sub, bar([4.0, 1.2, 2.0], lean, 0.1)), (Op::Sub, bar([4.0, 1.45, 2.0], x, 0.04))]),
@@ -489,7 +489,7 @@ fn named_overtaking<T: Lane>() {
         let solid = Solid::slab([4.0, 3.0, 2.0], more);
         let Some(done) = solid.body::<T>().and_then(T::finish_raw) else { println!("{name}: unbuilt"); continue };
         let operand: Body<T> = { let b: &Body<T> = &done; b.clone() };
-        for what in [Do::Flat(0, 0.5), Do::Flat(0, -0.5), Do::Draft(vec![0], 0.0, -14.0), Do::Draft(vec![0], 4.0, 14.0)] {
+        for what in [Do::Flat(0, 0.5), Do::Flat(0, -0.5), Do::Flat(4, 0.03), Do::Draft(vec![0], 0.0, -14.0), Do::Draft(vec![0], 4.0, 14.0)] {
             let mut rng = Rng::from_seed(3);
             let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act::<T>(&solid, &operand, &done, &what, ROOM, &mut rng)));
             println!("{name}, {what:?}: {got:?}");
@@ -606,6 +606,29 @@ fn marched(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
     }
     (solid, does, name)
 }
+
+/// One loop with a waist, near a figure of eight, of which a wall leaves a
+/// little, a part or nearly all.
+fn waisted(rng: &mut Rng, _: usize) -> (Solid, Vec<Do>, &'static str) {
+    let r = rng.range(0.4, 0.9);
+    let z = [0.0, 0.0, 1.0];
+    let ang = rng.range(0.0, 6.28);
+    let (out, side) = ([ang.cos(), ang.sin(), 0.0], [-ang.sin(), ang.cos(), 0.0]);
+    let over = [0.01, 0.04, 0.12][rng.below(3)];
+    let c = mul(side, 1.0 - r + over);
+    let post = Sh::P(Prim::Cyl { from: mul(z, -2.0), to: mul(z, 2.0), r: 1.0 });
+    let tool = Sh::P(Prim::Cyl { from: sub(c, mul(out, 3.0)), to: add(c, mul(out, 3.0)), r });
+    // Across one lobe, at its end, by its middle, or past the waist.
+    let n = unit(add(add(mul(out, rng.range(-1.0, 1.0)), mul(side, rng.range(-1.0, 1.0))), mul(z, rng.range(-1.0, 1.0))));
+    let at = add(mul(out, rng.range(0.0, 0.9)), mul(z, r * rng.range(-0.95, 0.95)));
+    let solid = Solid(vec![(Op::And, post), (Op::Sub, tool), (Op::And, Sh::Half(n, dot(n, at)))]);
+    let d = |rng: &mut Rng| [1.0, -1.0][rng.below(2)] * [0.003, 0.01, 0.03, 0.08][rng.below(4)];
+    let does = vec![Do::Side(1, d(rng)), Do::Side(1, d(rng)), Do::Side(0, d(rng)), Do::Side(0, d(rng)), Do::Flat(2, d(rng)), Do::Flat(2, d(rng))];
+    (solid, does, "waist")
+}
+#[test]
+#[ignore = "a review probe"]
+fn review3_waisted_f64() { sweep3::<f64>("waisted", 1, 120, POST, waisted); }
 
 /// A post cut by leaning caps, and by one flat from nearly none of it to
 /// nearly all: the flat's edges run on circles and long ellipses.
