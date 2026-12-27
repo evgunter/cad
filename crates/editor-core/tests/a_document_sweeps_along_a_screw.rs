@@ -571,7 +571,17 @@ fn a_screw_is_written_by_its_length_along_the_axis() {
     let ev = eval(&doc);
     holds("by length", &ev, at, volume(0.25));
     let key = |ev: &Evaluation<f64>, at| ev.value(at).expect("a value").content_key;
-    assert_ne!(key(&ev, at), key(&ev, s.screw), "the form is in the key");
+    // One number, read as turns and read as metres.
+    let (one, written) = long(0.1, 0.02);
+    let axis = upright(0.0).into();
+    let turned = screw(s.section, ScrewStance::Beside { axis }, 0.1, 0.02);
+    let (one, turned) = insert(one, turned);
+    let one = eval(&one);
+    assert_ne!(
+        key(&one, written),
+        key(&one, turned),
+        "the form is in the key"
+    );
     assert_eq!(doc.slot(at, SlotId::Turns), None);
     let text = save(&doc, Tol::witness()).expect("it saves");
     let back = load(&text, Tol::witness()).expect("it loads");
