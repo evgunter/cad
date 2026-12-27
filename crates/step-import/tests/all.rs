@@ -67,6 +67,8 @@ mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 mod a_drilled_rod_read_back_shells;
 #[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
 mod a_far_plane_or_axis_is_held_in_the_box;
+#[path = "a_folded_printed_edge_reads_back.rs"]
+mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_hyperbola_is_read_between_its_edges_ends.rs"]
@@ -79,6 +81,8 @@ mod a_line_two_planes_meet_in_is_stored_in_the_box;
 mod a_lofts_cap_rim_is_its_walls_row;
 #[path = "a_marched_edge_reads_back.rs"]
 mod a_marched_edge_reads_back;
+#[path = "a_pipe_is_cut_across_its_joint.rs"]
+mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
 mod a_printed_curve_that_bulges_between_samples_is_measured;
 #[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
@@ -239,6 +243,8 @@ mod review_probes;
 mod review_probes_m7_3;
 #[path = "review_r1_tier_gate_probes.rs"]
 mod review_r1_tier_gate_probes;
+#[path = "rods_of_nearly_one_radius_read_back.rs"]
+mod rods_of_nearly_one_radius_read_back;
 #[path = "roundtrip.rs"]
 mod roundtrip;
 #[path = "rw2_probes.rs"]

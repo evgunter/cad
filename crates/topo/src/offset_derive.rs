@@ -214,7 +214,12 @@ impl SectionVerdict {
         use geom_brep::{CarryError, CarryRefusal};
         matches!(
             self,
-            Self::Carry(CarryError::Refused(CarryRefusal::March(SsiError::Escalated { cause, .. })))
+            Self::Ssi(SsiError::Escalated { cause, .. })
+                | Self::FromMiddle(SsiError::Escalated { cause, .. })
+                | Self::Carry(CarryError::Refused(CarryRefusal::March(SsiError::Escalated {
+                    cause,
+                    ..
+                })))
                 if !cause.margin.is_invalid()
         )
     }

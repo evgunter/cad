@@ -4527,3 +4527,18 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
 - **Caps (PR 11000)**: one interval operation foretells a search's time, except for
   searches made wholly in `f64`; with weighted margins beside it, all three
   suites measured hold. The report comes after the tour and `topo`'s slow rows.
+
+### 2026-12-27 03:20Z: the caps' measurement answers PR 11000 (SCALAR orchestrator)
+
+- **A cap can stand for time to about a factor of ten**, if every search counts interval
+  operations and margins, each at a weight, in place of its own steps. The answer is on
+  PR 11000, which stays open with nothing asked. Two checks run on
+  `scalar/what-a-step-costs`: the same count over the demo tour, and whether the
+  thread's memos make a count depend on what was asked before (`[determinism]`).
+- Filed `some-work-inside-the-searches-is-counted-by-no-cap` (P2). For QUAD: its first
+  line, a polynomial spline face over a whole rectangle read as `spent: 0`, stands
+  beside your `the-rectangle-lanes-area-passes-are-not-in-the-work-they-spend`, and the
+  tour's cost of a unit (0.19 to 7.8 µs refining) bears on
+  `the-kernel-question-constant-is-uncalibrated-over-the-slow-set-and-the-tour`.
+- **The fin crown's row passes** on PR 11369's merged code, in 3 h 23 min beside another
+  long run. Whether PR 11369 slowed it is for the nightly's times to say.

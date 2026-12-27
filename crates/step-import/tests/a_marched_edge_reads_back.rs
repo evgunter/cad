@@ -280,3 +280,124 @@ fn loops_along_their_own_balls() {
     );
     test_utils::offer::report("loops", &test_utils::offer::Outcome::Pass);
 }
+
+/// `text` with each marched edge of two crossing rods, of 0.5 about y and 0.3
+/// about x, stated on its whole loop as one closed spline that starts `start`
+/// of the way along the edge, and how many edges were.
+fn on_whole_loops(text: &str, start: f64) -> (String, usize) {
+    use core::f64::consts::TAU;
+    let arguments = |id: &str| {
+        let found = text.lines().find(|l| l.starts_with(&format!("{id} = ")));
+        found.unwrap().split_once("'', ").unwrap().1.to_owned()
+    };
+    let refs = |of: &str| -> Vec<String> {
+        of.split(|c: char| c != '#' && !c.is_ascii_digit())
+            .filter(|w| w.starts_with('#'))
+            .map(str::to_owned)
+            .collect()
+    };
+    let at = |point: &str| -> [f64; 3] {
+        let of = arguments(point);
+        let of = of.trim_start_matches('(').trim_end_matches([')', ';']);
+        let read: Vec<f64> = of.split(", ").map(|v| v.parse().unwrap()).collect();
+        read.try_into().unwrap()
+    };
+    let round = |point: &str| {
+        let [_, y, z] = at(point);
+        z.atan2(y)
+    };
+    let (mut out, mut next, mut edges) = (Vec::new(), 900_000, 0);
+    for line in text.lines() {
+        let Some((id, of)) = line.split_once(" = EDGE_CURVE('', ") else {
+            out.push(line.to_owned());
+            continue;
+        };
+        let [from, to, curve] = refs(of).try_into().unwrap();
+        let stated = text.lines().find(|l| l.starts_with(&format!("{curve} = ")));
+        if !stated.unwrap().contains("B_SPLINE_CURVE_WITH_KNOTS") {
+            out.push(line.to_owned());
+            continue;
+        }
+        assert!(of.contains(".T."), "the edge runs with its curve");
+        edges += 1;
+        let net = refs(&arguments(&curve));
+        let (middle, after) = (net.len() / 2, net.len() / 2 + 1);
+        let turn = (round(&net[after]) - round(&net[middle]) + TAU / 2.0).rem_euclid(TAU);
+        let way = (turn - TAU / 2.0).signum();
+        let ends = [&from, &to].map(|v| round(&refs(&arguments(v))[0]));
+        let arc = (way * (ends[1] - ends[0])).rem_euclid(TAU);
+        let side = at(&net[middle])[0].signum();
+        let points: Vec<_> = (0..=960)
+            .map(|k| {
+                let turned = TAU * f64::from(k % 960) / 960.0;
+                let (s, c) = (ends[0] + way * (start * arc + turned)).sin_cos();
+                let (y, z) = (0.3 * c, 0.3 * s);
+                Point3::new(side * (0.25 - z * z).sqrt(), y, z)
+            })
+            .collect();
+        let whole = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
+        let first = next;
+        for p in whole.control() {
+            out.push(format!(
+                "#{next} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));",
+                p.x, p.y, p.z
+            ));
+            next += 1;
+        }
+        let net: Vec<_> = (first..next).map(|k| format!("#{k}")).collect();
+        let (values, counts): (Vec<_>, Vec<_>) = whole
+            .knot_values()
+            .runs()
+            .map(|(value, count)| (format!("{value:?}"), count.to_string()))
+            .unzip();
+        let listed = |of: Vec<String>| of.join(", ");
+        out.push(format!(
+            "#{next} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .T., .F., \
+             ({}), ({}), .UNSPECIFIED.);",
+            listed(net),
+            listed(counts),
+            listed(values),
+        ));
+        out.push(format!(
+            "{id} = EDGE_CURVE('', {from}, {to}, #{next}, .T.);"
+        ));
+        next += 1;
+    }
+    (out.join("\n") + "\n", edges)
+}
+
+/// **A marched edge may run through the start of the closed spline that it is
+/// stated on**: rods crossing, each arc of their loops stated on its whole
+/// loop, from inside the arc and from outside it.
+#[test]
+fn a_marched_edge_reads_back_across_its_closed_splines_start() {
+    if stands_down() {
+        return;
+    }
+    let small = laid_rod(0.3, Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 0.0));
+    let BooleanResult::Body(made) = topo::union(&rod(0.5), &small, tol()).unwrap() else {
+        panic!("one body")
+    };
+    let native = at_rest(&made.body);
+    let options = step_export::StepOptions::default();
+    let text = step_export::step_string(&native, &options, tol()).unwrap();
+    let want = topo::test_support::pinned_volume("the rods", &native, tol());
+    for start in [0.5, 0.1, -0.2] {
+        let (stated, edges) = on_whole_loops(&text, start);
+        assert!(edges >= 2, "{edges} marched edges");
+        let what = format!("from {start}");
+        let back = match import_step(&stated, &ImportOptions::default(), tol()) {
+            Ok(StepImport::Solid { body, .. }) => body,
+            Ok(other) => panic!("{what}: one solid: {other:?}"),
+            Err(e) => panic!("{what}: imports: {}", e.render()),
+        };
+        assert_eq!(arena_census(&back), arena_census(&native), "{what}: census");
+        let got = topo::test_support::pinned_volume(&what, &back, tol());
+        assert!(
+            (got.volume - want.volume).abs() <= got.volume_pad + want.volume_pad,
+            "{what}: volume {} against {}",
+            got.volume,
+            want.volume
+        );
+    }
+}

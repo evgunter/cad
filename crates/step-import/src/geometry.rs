@@ -76,17 +76,20 @@ pub(crate) fn trim_within(
 /// its own band does, each vertex has its own end of the domain, and a miss is
 /// the file's to answer for, which takes a distance proved.
 ///
+/// Two edges are answered the whole curve, which the built edge is then read
+/// against (`crate::build::cover_each_other`): one that runs through a closed
+/// curve's own start, which covers no one stretch of its parameters, and one
+/// whose curve runs the stretch again outside it, as a print that goes round
+/// its circle twice, which names no one stretch.
+///
 /// # Errors
 ///
-/// Where the vertices place no part of the curve, which no whole domain
-/// stands in for:
+/// Where the vertices place no part of the curve:
 ///
 /// - a vertex stands off the curve ([`Reading::VertexOnSpline`]), by a
 ///   distance proved ([`geom::NearestFound`]);
-/// - the end's point does not lie past the start's: on a closed curve the
-///   edge would run through the curve's own start
-///   ([`StepImportError::NotYetSupported`]), and on an open one it runs
-///   against its curve ([`StepImportError::Topology`]);
+/// - the end's point does not lie past the start's on an open curve, so the
+///   edge runs against it ([`StepImportError::Topology`]);
 /// - the search for a nearest point spends its work
 ///   ([`StepImportError::BuildSpent`]).
 pub(crate) fn spline_trim(
@@ -108,22 +111,19 @@ pub(crate) fn spline_trim(
     };
     let (t0, t1) = (place(p_start, lo)?, place(p_end, hi)?);
     if t0 < t1 {
-        return Ok((t0, t1));
+        let printed = Curve3::Nurbs(std::sync::Arc::clone(n));
+        let (left, own) = ([(lo, t0), (t1, hi)], (&printed, (t0, t1)));
+        let again = crate::build::runs_again(&printed, &left, own, file.band().escalate());
+        return Ok(if again { (lo, hi) } else { (t0, t1) });
     }
-    Err(if at_end(n.eval(lo), n.eval(hi)) {
-        crate::build::unbuilt(
-            file,
-            id,
-            "an edge that runs through the start of the closed spline it is stated on".to_owned(),
-            "a closed spline opened off its edge",
-        )
-    } else {
-        StepImportError::Topology {
-            id,
-            what: "an edge whose end lies at or before its start on the spline it is stated \
-                   on: the edge runs against its own curve, or a vertex of it stands where \
-                   the curve passes twice. Recourse: re-export the file",
-        }
+    if at_end(n.eval(lo), n.eval(hi)) {
+        return Ok((lo, hi));
+    }
+    Err(StepImportError::Topology {
+        id,
+        what: "an edge whose end lies at or before its start on the spline it is stated on: \
+               the edge runs against its own curve, or a vertex of it stands where the curve \
+               passes twice. Recourse: re-export the file",
     })
 }
 
@@ -451,17 +451,8 @@ mod tests {
             other => panic!("an edge run backward: {other:?}"),
         }
         let ring = arc(true);
-        match spline_trim(9, &ring, (ring.eval(3.5), ring.eval(0.5)), file()) {
-            Err(StepImportError::NotYetSupported { id: 9, what, .. }) => {
-                assert!(what.contains("start of the closed spline"), "{what}");
-            }
-            other => panic!("an edge through the start: {other:?}"),
-        }
-        let (a, b) = spline_trim(9, &ring, (ring.eval(0.5), ring.eval(3.5)), file()).unwrap();
-        assert!(
-            (a - 0.5).abs() < 1e-8 && (b - 3.5).abs() < 1e-8,
-            "({a}, {b})"
-        );
+        let across = spline_trim(9, &ring, (ring.eval(3.5), ring.eval(0.5)), file());
+        assert_eq!(across.unwrap(), ring.domain(), "across the ring's start");
     }
 
     #[test]
