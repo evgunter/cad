@@ -127,10 +127,10 @@ fn poses(g: &mut test_utils::fuzz::Rng) -> Vec<Pose> {
     // A cone: a ruling moved `δ` out, over a window that may cross the
     // apex or stop short of it, on the nappe and on the double cone.
     let alpha = g.log_uniform(1e-3, 1.4);
-    let cone = Surface::Cone {
-        frame: frame(),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let ruling = radial * alpha.sin() + Vec3::unit_z() * alpha.cos();
     let out_of = radial * alpha.cos() - Vec3::unit_z() * alpha.sin();
     let far = g.log_uniform(1e-7, 1.0);
@@ -163,7 +163,7 @@ fn limb_twos_bound_is_over_the_true_distance() {
         for p in poses(&mut g) {
             for locus in [Limb2Locus::Face, Limb2Locus::Carrier] {
                 let half_angle = match p.surface {
-                    Surface::Cone { slope, .. } => Some(slope.half_angle()),
+                    Surface::Cone(cone) => Some(cone.slope().half_angle()),
                     _ => None,
                 };
                 let middle = p.carrier.eval(0.5 * (p.window.0 + p.window.1)).z;
@@ -314,10 +314,10 @@ fn a_part_with_no_certified_bound_reads_no_bound() {
 /// A ruling of the cone of half-angle `alpha` moved `by` off it on the
 /// outside, over `window`: what limb 2 reads of it as a face's edge.
 fn ruling_off(alpha: f64, by: f64, window: (f64, f64)) -> f64 {
-    let cone = Surface::Cone {
-        frame: frame(),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let (sin, cos) = alpha.sin_cos();
     let carrier = line(
         Point3::new(by * cos, 0.0, -by * sin),
@@ -340,28 +340,31 @@ fn ruling_off(alpha: f64, by: f64, window: (f64, f64)) -> f64 {
 /// is then told as 23 m off.
 #[test]
 fn a_ruling_into_its_apex_certifies_a_last_place_short() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, -0.100_000_000_000_000_09, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(1.373_400_766_945_016),
-    };
+        geom::ConeSlope::fixture_half_angle(1.373_400_766_945_016),
+    ));
     let zero = Band::linear(geom_core::Tol::witness()).unwrap().zero();
-    for (x, y, z) in [
+    // Each a length at which the quotient has the row's bits.
+    for (x, y, z, long) in [
         (
             -6.004_324_928_953_171e-17,
             0.196_116_135_138_184_04,
             0.980_580_675_690_920_2,
+            1.0,
         ),
         (
             -6.004_324_928_953_17e-17,
             0.196_116_135_138_184_02,
             0.980_580_675_690_920_1,
+            7.0,
         ),
     ] {
-        let dir = geom_core::UnitVec3::held(Vec3::new(x, y, z));
+        let dir = geom_core::UnitVec3::along(Vec3::new(x, y, z) * long);
         assert_eq!(dir.get().to_array(), [x, y, z], "the row's own bits");
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::new(3.061_616_997_868_383e-16, -1.1, -5.0),
@@ -555,10 +558,10 @@ fn an_edge_within_eps_of_a_wide_cone_certifies_beside_its_apex() {
     let band = Band::new(zero, 10.0 * zero).unwrap();
     for alpha in [1.5, 1.55, 1.57_f64] {
         let (sin, cos) = alpha.sin_cos();
-        let cone = Surface::Cone {
-            frame: frame(),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame(),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let by = 0.8 * zero;
         for up in [1.0, -1.0] {
             let ruling = line(

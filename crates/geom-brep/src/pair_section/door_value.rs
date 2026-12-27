@@ -55,8 +55,8 @@ use super::{
 use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
-    CoaxialConeRows, ConeSphereSection, OpenConic, PlaneConeSection, SectionError, SectionPoseRead,
-    cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
+    BOTH_NAPPES, CoaxialConeRows, ConeSphereSection, OpenConic, PlaneConeSection, SectionError,
+    SectionPoseRead, cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
 };
 
 /// **What a pair the value reads elsewhere was listed from**: the
@@ -162,9 +162,9 @@ fn coaxial<T: Decide>(
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     let (cone, other) = (cone_side.of([a, b]), cone_side.other().of([a, b]));
-    let apex = cone.frame().map_or_else(
+    let apex = cone.cone().map_or_else(
         || unreachable!("a coaxial door reads its cone"),
-        |f| f.origin(),
+        geom::Cone::apex,
     );
     let ball = side_ball(other);
     let lever = ball.lever_from(apex);
@@ -192,7 +192,8 @@ fn coaxial<T: Decide>(
                 )
             }
             Partner::Torus => {
-                let (section, rows) = cone_torus_section_read(cone, other, lever, band)?;
+                let (section, rows) =
+                    cone_torus_section_read(cone, other, &BOTH_NAPPES, lever, band)?;
                 (
                     section.crossing,
                     section.tangent,
@@ -263,9 +264,9 @@ fn parallel<T: Decide>(
     }
     let (section, _) = plane_cone_section_read(&plane.site, a, &Reach::Ball(region), band)?;
     let apex = |s: &Surface<T>| {
-        s.frame().map_or_else(
+        s.cone().map_or_else(
             || unreachable!("two cones read their apexes"),
-            |f| f.origin(),
+            geom::Cone::apex,
         )
     };
     let lever = region.lever_from(apex(a)).max(region.lever_from(apex(b)));

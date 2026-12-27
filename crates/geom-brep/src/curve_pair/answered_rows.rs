@@ -82,7 +82,7 @@ type Drawn = (Curve3<f64>, (f64, f64));
 fn leaving(rng: &mut Rng, x: Point3<f64>, u: Vec3<f64>, straight: bool) -> Drawn {
     if straight {
         let long = rng.log_uniform(0.05, 3.0);
-        return (Curve3::line(x, UnitVec3::squared(u)), (0.0, long));
+        return (Curve3::line(x, UnitVec3::along(u)), (0.0, long));
     }
     let d = 1 + rng.below(3);
     let step = rng.log_uniform(0.05, 1.0);
@@ -133,7 +133,7 @@ pub(super) fn draw(rng: &mut Rng, family: Family) -> [Drawn; 2] {
             };
             let a = if straight {
                 let back = rng.log_uniform(0.05, 1.0);
-                let line = Curve3::line(x - u * back, UnitVec3::squared(u));
+                let line = Curve3::line(x - u * back, UnitVec3::along(u));
                 (line, (0.0, back + rng.log_uniform(0.05, 1.0)))
             } else {
                 through(rng, u)
@@ -163,7 +163,7 @@ pub(super) fn draw(rng: &mut Rng, family: Family) -> [Drawn; 2] {
                     at(1.0 + on, -4.0 * on * (1.0 + on)),
                 ],
             );
-            let line = Curve3::line(x, UnitVec3::squared(u));
+            let line = Curve3::line(x, UnitVec3::along(u));
             [(line, (0.0, gap * 2.0 + 0.1)), (hop, (0.0, 1.0))]
         }
     }
@@ -606,7 +606,7 @@ fn straight_cubic_on_a_line(on: f64, sine: f64, lift: f64) -> Result<usize, Stri
     let net = NurbsCurve3::new(knots, (0..4).map(control).collect(), vec![f(1.0); 4]).unwrap();
     let cubic = Curve3::Nurbs(Arc::new(net));
     let origin = Point3::new(f(-1.0), f(0.0), f(0.0));
-    let line = Curve3::line(origin, UnitVec3::squared(Vec3::new(f(1.0), f(0.0), f(0.0))));
+    let line = Curve3::line(origin, UnitVec3::along(Vec3::new(f(1.0), f(0.0), f(0.0))));
     let (a, b) = (
         Span::new(&cubic, (f(0.0), f(1.0))),
         Span::new(&line, (f(0.0), f(2.0))),

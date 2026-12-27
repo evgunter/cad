@@ -668,10 +668,10 @@ impl<T: Real> Regulated<T> {
             },
             RegularBand::Cylinder { frame, radius } => Surface::Cylinder { frame, radius },
             RegularBand::Strip { frame } => Surface::Plane { frame },
-            RegularBand::Frustum { frame, slope } => Surface::Cone {
+            RegularBand::Frustum { frame, slope } => Surface::Cone(geom::Cone::at_apex(
                 frame,
-                slope: geom::ConeSlope::new(slope).map_err(Unminted::Slope)?,
-            },
+                geom::ConeSlope::new(slope).map_err(Unminted::Slope)?,
+            )),
         };
         let trim = |t: TrimRecord<T>| t.curve.mint().map(|c| (c, t.setback));
         Ok(EdgeBlend {
@@ -746,7 +746,7 @@ impl<T: Real> BallSection<T> {
                 let radial = perp_unit(p - center, frame.axis_unit());
                 Some(Self {
                     centre: center + radial * spine,
-                    normal: geom_core::UnitVec3::squared(axis.cross(radial)),
+                    normal: geom_core::UnitVec3::along(axis.cross(radial)),
                     radius: tube.get(),
                 })
             }
@@ -773,7 +773,7 @@ impl<T: Real> RimStation<T> {
         };
         let radial = perp_unit(p - frame.origin(), frame.axis_unit());
         Some(Self {
-            tangent: geom_core::UnitVec3::squared(frame.axis().cross(radial)),
+            tangent: geom_core::UnitVec3::along(frame.axis().cross(radial)),
             ball: BallSection::of(band, p),
         })
     }
@@ -1757,7 +1757,7 @@ impl<T: Real> Meridian<T> {
     /// The sheet's radial unit at the rim.
     #[must_use]
     pub fn radial(&self) -> Vec3<T> {
-        self.frame.u().get()
+        self.frame.linear().c0
     }
 
     /// The sheet's frame placed at `origin`: a surface of revolution
@@ -1824,9 +1824,9 @@ impl<T: Real> Meridian<T> {
             // ω — which nappe the rim sits on, read off the apex by sign
             // alone (a sign the apex's own placement round-off cannot
             // move).
-            Surface::Cone { frame, slope, .. } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
-                let (sin_a, cos_a) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (apex, axis) = (cone.apex(), cone.axis());
+                let (sin_a, cos_a) = cone.slope().sin_cos();
                 let nappe =
                     // copysign-mint: asked — the cone nappe the rim sits on, read off the apex by
                     // sign alone
@@ -2347,20 +2347,15 @@ pub fn chamfer_frustum<T: Real>(
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 pub fn frustum_rim_side<T: Real>(blend: &EdgeBlend<T>, rim: Point3<T>) -> Option<T> {
-    let Surface::Cone {
-        frame: carrier_frame,
-        slope,
-        ..
-    } = blend.surface
-    else {
+    let Surface::Cone(cone) = blend.surface else {
         return None;
     };
-    let axis = carrier_frame.axis();
+    let axis = cone.axis();
     let (a, b) = (blend.trim_a.0.as_circle()?, blend.trim_b.0.as_circle()?);
-    let radial = perp_unit(rim - a.frame().origin(), carrier_frame.axis_unit());
+    let radial = perp_unit(rim - a.frame().origin(), cone.axis_unit());
     let fa = a.frame().origin() + radial * a.radius();
     let fb = b.frame().origin() + radial * b.radius();
-    let (sin_a, cos_a) = slope.sin_cos();
+    let (sin_a, cos_a) = cone.slope().sin_cos();
     Some((radial * cos_a - axis * sin_a).dot(rim - fa.mid(fb)))
 }
 

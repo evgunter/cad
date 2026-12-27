@@ -1,8 +1,8 @@
 """The STATIC half of §L4's two-layer type story.
 
 `tests/test_stubs.py` proves the stub and the compiled module agree
-name for name; nothing there looks at a signature. This file is the
-signature check: it hands `ty` the stub plus two fixtures and demands
+name for name and parameter for parameter; nothing there looks at a
+type. This file is the type check: it hands `ty` the stub plus two fixtures and demands
 that legal authoring typechecks clean and that every deliberately
 off-lattice line draws a diagnostic. That is the Python analog of the
 Rust `compile_fail` probes — the lattice is only a type story if a

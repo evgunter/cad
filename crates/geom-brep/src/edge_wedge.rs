@@ -25,6 +25,10 @@
 //! ([`WedgeVerdict::InBand`]), tagged with the rung that raised it
 //! ([`crate::WedgeRung`]); no verdict is read past one.
 
+mod change;
+
+pub use change::{Change, ChangeKind, EdgeEnd};
+
 use crate::contact::ContactRead;
 use crate::dihedral::WedgeRead;
 use crate::dihedral_side::WedgeChartRead;
@@ -39,7 +43,7 @@ use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
-    classify_faces, decide_nonzero_reported, interior_stations, second_order_walk,
+    decide_nonzero_reported, interior_stations, read_faces, second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -248,6 +252,119 @@ pub struct WedgeWalk<'a, T: Real> {
     walked: bool,
     first: (u32, Station<T>),
     rest: Vec<(u32, Station<T>)>,
+}
+
+/// **An edge as the way its two faces meet along it is read**: the one
+/// home of the contact's reading and its arm, which check 4 asks of a walk
+/// at its scalar, and [`WedgeWalk::changes`] on the scalar's value channel
+/// before an edge is cut.
+#[derive(Clone, Copy)]
+struct EdgeContact<'a, T: Real> {
+    /// The two faces, each with the image that a certificate holds of the
+    /// edge on its chart, plus's first.
+    faces: [(
+        &'a geom::Surface<T>,
+        Option<crate::contact::HeldImage<'a, T>>,
+    ); 2],
+    carrier: &'a geom::Curve3<T>,
+    span: (T, T),
+    /// The reader of a spline face's curvature arm; `None` where there is
+    /// none.
+    arm_reader: Option<crate::ArmReader<T>>,
+}
+
+impl<T: Decide> EdgeContact<'_, T> {
+    /// **What the identity means read of the edge**
+    /// ([`crate::contact::contact_held`]), a spline face's arm read off as
+    /// few of its cells as decide a crossing: any certified bound of the arm
+    /// from below that decides the sine off zero does, so the cheapest cut of
+    /// the cells is read first, and the next only where the reading is no
+    /// crossing and asked an arm that a finer cut bounds more tightly
+    /// ([`crate::ChartArmCells::beside_edge`]).
+    ///
+    /// **Which cut decided is not on the record.** A crossing's record is its
+    /// closing ends' answers, or one answer where no end closes, and whether an
+    /// end closes is one thing at every cut: a piece closes there only where
+    /// its lower orders are conceded at the reach, which reads no arm, and a
+    /// piece whose sine at the end is conceded so is no crossing whole at any
+    /// arm no longer than the reach. Over a box the arm is no longer than the
+    /// reach's bound from below ([`Self::crossing_arm`] folds it so), and that
+    /// than any member's reach, so a box and its members close at the same
+    /// ends whichever cuts they stop at. Held by
+    /// `a_closing_end_of_a_flat_wall_records_alike_at_a_short_reach`.
+    fn read(
+        &self,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Option<Result<crate::contact::Contact<T>, geom_core::Indeterminate>> {
+        use crate::contact::{Contact, ContactArms, LazyArm};
+        // What is read at `cut`, and the cut to read next where it does not
+        // stand.
+        let read_at = |cut: crate::CellResolution| {
+            let (cell, finer) = (core::cell::OnceCell::new(), core::cell::Cell::new(None));
+            let read_arm = || {
+                let read = self.crossing_arm(reach, cut);
+                finer.set(read.finer);
+                read.arm
+            };
+            let arms = ContactArms {
+                crossing: LazyArm::new(&cell, &read_arm),
+                touching: reach,
+            };
+            let read =
+                crate::contact::contact_held(self.faces, self.carrier, self.span, arms, band);
+            let crosses = matches!(read, Some(Ok(Contact::Crossing(_))));
+            (read, finer.get().filter(|_| !crosses))
+        };
+        let mut cut = crate::CellResolution::Span;
+        loop {
+            // A step and no attempt of `read_in_turn`, which records one sign
+            // under one name: a class has its own decisions for its record.
+            let read = geom_core::k_stats::step(
+                "the contact is read again, at a longer arm",
+                || read_at(cut),
+                |(_, next)| next.is_some(),
+            );
+            match read {
+                (_, Some(finer)) => cut = finer,
+                (read, None) => return read,
+            }
+        }
+    }
+
+    /// **The caller's arm a crossing is decided over**
+    /// ([`crate::contact::ContactArms`]): the reach's bound from below,
+    /// folded with each spline face's curvature arm at `cut` bounded from
+    /// below over the edge's span through the edge's arm reader
+    /// ([`crate::curvature_arm::chart_arm_over`]). An analytic face's arm
+    /// the reader folds over each piece of its cover itself. No arm where a
+    /// spline face's is not read.
+    fn crossing_arm(
+        &self,
+        reach: crate::ReachBounds<'_, T>,
+        cut: crate::CellResolution,
+    ) -> crate::curvature_arm::EdgeArm<Held<T>> {
+        let points = reach.below();
+        let mut finer = None;
+        let arm = self
+            .faces
+            .into_iter()
+            .try_fold(points.held_read(), |arm, (surface, _)| {
+                let Some(chart) = surface.spline_chart() else {
+                    return Some(arm);
+                };
+                let read = crate::curvature_arm::chart_arm_over(
+                    (self.arm_reader?, cut),
+                    chart,
+                    self.carrier,
+                    self.span,
+                    points,
+                );
+                finer = finer.or(read.finer);
+                read.arm.map(|below| arm.min(below.held_bound()))
+            });
+        crate::curvature_arm::EdgeArm { arm, finer }
+    }
 }
 
 impl<'a, T: Decide> WedgeWalk<'a, T> {
@@ -804,6 +921,46 @@ pub fn rim_routing_wedge<T: Decide>(
     fold(walk, reach, band, Role::Check, BendInBand::SeamStands)
 }
 
+/// **Whether the walk's two faces touch along all of it**: the whole-edge
+/// fold ([`edge_wedge_over_as`], its sides recorded as checks), and where
+/// that is in band, its stations one by one.
+///
+/// "Along all of it" is a claim about every point, so one point where the
+/// faces definitely cross settles it as false, whatever a reading
+/// elsewhere leaves open. A crease that closes at a vertex is one: the
+/// fold cannot carry its sign to the end, and its middle is a corner.
+///
+/// # Errors
+///
+/// The fold's escalation, where no station reads a corner.
+pub fn touches_throughout<T: Decide>(
+    walk: &WedgeWalk<'_, T>,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<bool, WedgeEscalation> {
+    let escalation = match edge_wedge_over_as(walk, reach, band, Role::Check) {
+        WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } | WedgeVerdict::Lamina => {
+            return Ok(true);
+        }
+        WedgeVerdict::Crease { .. } | WedgeVerdict::Mixed(_) => return Ok(false),
+        WedgeVerdict::InBand(escalation) => escalation,
+    };
+    let creased = walk.stations().any(|(i, station)| {
+        walk.faces_at(&station, reach.below().length(), band)
+            .is_ok_and(|pairs| {
+                pairs.into_iter().any(|faces| {
+                    class_pass(core::iter::once((i, station, faces)), reach, band).is_ok_and(
+                        |read| {
+                            read.iter()
+                                .any(|at| matches!(at.dihedral, Dihedral::Corner(_)))
+                        },
+                    )
+                })
+            })
+    });
+    if creased { Ok(false) } else { Err(escalation) }
+}
+
 /// What an aligned pair's bend in band reads as ([`material_outcome`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BendInBand {
@@ -963,7 +1120,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 cause,
             )))
         };
-        match self.contact_read(reach, band) {
+        match self.contact().read(reach, band) {
             None if tangency => Err(span(crate::dihedral_side::unread(
                 WedgeChartRead::Span,
                 band,
@@ -990,99 +1147,20 @@ impl<T: Decide> WedgeWalk<'_, T> {
         }
     }
 
-    /// **What the identity means read of the walk**
-    /// ([`crate::contact::contact_over`]), a spline face's arm read off as
-    /// few of its cells as decide a crossing: any certified bound of the arm
-    /// from below that decides the sine off zero does, so the cheapest cut of
-    /// the cells is read first, and the next only where the reading is no
-    /// crossing and asked an arm that a finer cut bounds more tightly
-    /// ([`crate::ChartArmCells::beside_edge`]).
-    ///
-    /// **Which cut decided is not on the record.** A crossing's record is its
-    /// closing ends' answers, or one answer where no end closes, and whether an
-    /// end closes is one thing at every cut: a piece closes there only where
-    /// its lower orders are conceded at the reach, which reads no arm, and a
-    /// piece whose sine at the end is conceded so is no crossing whole at any
-    /// arm no longer than the reach. Over a box the arm is no longer than the
-    /// reach's bound from below ([`Self::crossing_arm`] folds it so), and that
-    /// than any member's reach, so a box and its members close at the same
-    /// ends whichever cuts they stop at. Held by
-    /// `a_closing_end_of_a_flat_wall_records_alike_at_a_short_reach`.
-    fn contact_read(
-        &self,
-        reach: crate::ReachBounds<'_, T>,
-        band: Band,
-    ) -> Option<Result<crate::contact::Contact<T>, geom_core::Indeterminate>> {
-        use crate::contact::{Contact, ContactArms, LazyArm};
-        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::held);
-        let faces = [
-            (self.plus.surface, image(0)),
-            (self.minus.surface, image(1)),
-        ];
-        // What is read at `cut`, and the cut to read next where it does not
-        // stand.
-        let read_at = |cut: crate::CellResolution| {
-            let (cell, finer) = (core::cell::OnceCell::new(), core::cell::Cell::new(None));
-            let read_arm = || {
-                let read = self.crossing_arm(reach, cut);
-                finer.set(read.finer);
-                read.arm
-            };
-            let arms = ContactArms {
-                crossing: LazyArm::new(&cell, &read_arm),
-                touching: reach,
-            };
-            let read = crate::contact::contact_over(faces, self.carrier, self.span, arms, band);
-            let crosses = matches!(read, Some(Ok(Contact::Crossing(_))));
-            (read, finer.get().filter(|_| !crosses))
+    /// The edge as its contact is read ([`EdgeContact`]).
+    fn contact(&self) -> EdgeContact<'_, T> {
+        let held = |k: usize| {
+            let image: Option<&SideImage<T>> = self.images[k].as_ref();
+            image
+                .and_then(SideImage::held)
+                .map(crate::contact::HeldImage::of)
         };
-        let mut cut = crate::CellResolution::Span;
-        loop {
-            // A step and no attempt of `read_in_turn`, which records one sign
-            // under one name: a class has its own decisions for its record.
-            let read = geom_core::k_stats::step(
-                "the contact is read again, at a longer arm",
-                || read_at(cut),
-                |(_, next)| next.is_some(),
-            );
-            match read {
-                (_, Some(finer)) => cut = finer,
-                (read, None) => return read,
-            }
+        EdgeContact {
+            faces: [(self.plus.surface, held(0)), (self.minus.surface, held(1))],
+            carrier: self.carrier,
+            span: self.span,
+            arm_reader: self.arm_reader,
         }
-    }
-
-    /// **The caller's arm a crossing is decided over**
-    /// ([`crate::contact::ContactArms`]): the reach's bound from below,
-    /// folded with each spline face's curvature arm at `cut` bounded from
-    /// below over the walk's span through the walk's arm reader
-    /// ([`crate::curvature_arm::chart_arm_over`]). An analytic face's arm
-    /// the reader folds over each piece of its cover itself. No arm where a
-    /// spline face's is not read.
-    fn crossing_arm(
-        &self,
-        reach: crate::ReachBounds<'_, T>,
-        cut: crate::CellResolution,
-    ) -> crate::curvature_arm::EdgeArm<Held<T>> {
-        let points = reach.below();
-        let mut finer = None;
-        let arm = [self.plus.surface, self.minus.surface]
-            .into_iter()
-            .try_fold(points.held_read(), |arm, surface| {
-                let Some(chart) = surface.spline_chart() else {
-                    return Some(arm);
-                };
-                let read = crate::curvature_arm::chart_arm_over(
-                    (self.arm_reader?, cut),
-                    chart,
-                    self.carrier,
-                    self.span,
-                    points,
-                );
-                finer = finer.or(read.finer);
-                read.arm.map(|below| arm.min(below.held_bound()))
-            });
-        crate::curvature_arm::EdgeArm { arm, finer }
     }
 
     /// **Whether the faces' normals carry a crease's sign across every
@@ -1132,6 +1210,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// station's sign, halving does not help, and the span is undecided
     /// at its margin whichever cap it stopped at.
     ///
+    /// **The record holds one verdict for each span carried**, whole or in
+    /// pieces: a box halves a span that its member carries whole, and the two
+    /// answer the same question alike.
+    ///
     /// # Errors
     ///
     /// [`WedgeRung::Span`] at the station of the first span not carried:
@@ -1139,6 +1221,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// ([`WedgeEscalation::spent`]), or unread where a face has no bound
     /// over it, which no cut is known to give; a middle station's own
     /// escalation where its faces are not read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F95): how a span is cut turns on how wide the box is, and the span's one verdict is logged once it is carried"
+    )]
     fn covers(
         &self,
         stations: &[StationRead<'_, T>],
@@ -1161,8 +1247,16 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     crate::dihedral_side::unread(WedgeChartRead::Span, band),
                 ));
             };
-            self.carry(span.ends, reads, 0, &mut budget, reach, band)
-                .map_err(|e| e.at_station(sample))?;
+            // How the span is cut is no decision, and the one verdict that it
+            // is carried is logged below. What a carried piece leaves open
+            // stands (`carry`).
+            let carried = geom_core::k_stats::unlogged_but_escalations(
+                "F95",
+                || self.carry(span.ends, reads, 0, &mut budget, reach, band),
+                |_| true,
+            );
+            carried.map_err(|e| e.at_station(sample))?;
+            geom_core::k_stats::answered(WedgeChartRead::Span, geom_core::Sign::Positive);
         }
         Ok(())
     }
@@ -1179,6 +1273,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<(), WedgeEscalation> {
+        use geom_core::k_stats::Wanting;
         use geom_core::ladder::{Answering, Climb, Rung, climb};
         let unread = || crate::dihedral_side::unread(WedgeChartRead::Span, band);
         let [a, b] = ends;
@@ -1202,31 +1297,49 @@ impl<T: Decide> WedgeWalk<'_, T> {
         // refused there (a normal not bounded from zero) is not cut
         // again for nothing.
         let mut bounded_before = true;
-        // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
-        let climbed = climb(
-            Answering::Any,
-            crate::CellResolution::LADDER.into_iter().enumerate(),
-            |(rung, resolution)| {
-                if rung >= 2 && !bounded_before {
-                    return Rung::kept(unread());
-                }
-                let turn = self.span_turn(&span, (resolution, length), band);
-                bounded_before = turn.is_some();
-                let Some(turn) = turn else {
-                    return Rung::kept(unread());
-                };
-                match crate::dihedral::decide_positive(
-                    WedgeChartRead::Span,
-                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read()),
-                    band,
-                ) {
-                    Ok(()) => Rung::Answers(()),
-                    Err(cause) => Rung::kept(cause.erased()),
-                }
+        let (climbed, went_without) = Wanting::reading(
+            "a span its ladder does not carry is halved, and each half carried on its own",
+            || {
+                // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
+                climb(
+                    Answering::Any,
+                    crate::CellResolution::LADDER.into_iter().enumerate(),
+                    |(rung, resolution)| {
+                        if rung >= 2 && !bounded_before {
+                            return Rung::kept(unread());
+                        }
+                        let turn = self.span_turn(&span, (resolution, length), band);
+                        bounded_before = turn.is_some();
+                        let Some(turn) = turn else {
+                            return Rung::kept(unread());
+                        };
+                        // The turn is a bound from above on what the sine may
+                        // lose inside the span, so a length not past the band,
+                        // below zero too, is open: the sine may lose less.
+                        match crate::dihedral::decide_positive(
+                            WedgeChartRead::Span,
+                            Margin::held_levered(
+                                Held::read(carried) - turn,
+                                arm.below().held_read(),
+                            )
+                            .lower_bound(),
+                            band,
+                        ) {
+                            Ok(()) => Rung::Answers(()),
+                            Err(cause) => Rung::kept(cause.erased()),
+                        }
+                    },
+                )
             },
         );
         let cause = match climbed {
-            Climb::Answered { .. } => return Ok(()),
+            Climb::Answered { .. } => {
+                // The size that carries the span may read past something it
+                // left undecided, as whether a wall closes at a seam that
+                // the span may reach. Its bound holds only where that is so.
+                let _ = went_without.rests();
+                return Ok(());
+            }
             Climb::Undecided(cause) => cause,
             Climb::Passed => unread(),
         };
@@ -1236,6 +1349,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             (!budget.admits(1)).then_some(SpanCap::Stations)
         };
         if let Some(out) = ran_out {
+            let _ = went_without.rests();
             // A turn never bounded is no margin that a cut narrows, and no
             // cut carries a span whose ends would not with nothing turned.
             let still = |r: SineReading<T>| kept_across(r.x, r.off, T::zero());
@@ -1244,9 +1358,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     WedgeChartRead::Span,
                     Margin::levered(still(held[0]).max(still(held[1])), arm.below()),
                     band,
-                    "the span is refused either way: this picks which end is said",
+                    "a proof: the span is refused either way, and this picks which end is said",
                 )
-                .shows_positive();
+                .prunes(geom_core::SizedPass::Positive)
+                .is_some();
             return Err(if carriable {
                 WedgeEscalation::spent(cause, out)
             } else {
@@ -1254,6 +1369,39 @@ impl<T: Decide> WedgeWalk<'_, T> {
             });
         }
         budget.spend(1);
+        #[cfg(test)]
+        HALVED.with(|halved| halved.set(halved.get() + 1));
+        let (carried, left) = Wanting::reading(
+            "what the halves leave undecided is said after what the span whole did",
+            || self.carry_halves(ends, reads, held[0].about, depth, budget, reach, band),
+        );
+        // Halves that carry the span and leave nothing open say what its own
+        // ladder did not. Otherwise the span's reading leads: a narrower box
+        // may carry it whole, and then reads no middle.
+        if carried.is_err() || left.undecided().is_some() {
+            let _ = went_without.then(left).rests();
+        }
+        carried
+    }
+
+    /// [`Self::carry`] over each half of a span, its ends read `reads`, about
+    /// a station read at its middle, which must read the sign of `reference`,
+    /// its ends'.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "`carry`'s own, and the sign that the middle is held against"
+    )]
+    fn carry_halves(
+        &self,
+        [a, b]: [Station<T>; 2],
+        reads: [Option<SineReading<T>>; 2],
+        reference: T,
+        depth: usize,
+        budget: &mut Counter,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<(), WedgeEscalation> {
+        let (ta, tb) = (a.param(), b.param());
         let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
         let faces = self
             .faces_at(&middle, reach.below().length(), band)
@@ -1263,8 +1411,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .map(|faces| sine_reading(&middle, faces, reach))
             .reduce(SineReading::least)
             .unwrap_or_else(|| unreachable!("a station's faces are read in one pair at least"));
-        // The middle must read the crease's sign, the sign its ends read.
-        let reference = held[0].about;
         crate::dihedral::decide_positive(
             WedgeChartRead::Span,
             Margin::levered(read.about * reference / reference.abs(), read.arm.below()),
@@ -1288,6 +1434,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
             band,
         )
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How many spans the walks of this thread have halved.
+    static HALVED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
@@ -1410,7 +1562,7 @@ fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
 /// the cone a point that far from the axis is `|h| ≥ ρ·cot α − δ/sin α`
 /// from the apex plane, on the side it started: the bound is
 /// `cos α·length/(ρ(at) − length − δ/cos α)`, none where that reaches the
-/// axis. `None` for a spindle and a face with no implicit form
+/// axis. `None` for a spheroid, a spindle and a face with no implicit form
 /// (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`).
 fn implicit_turn<T: Decide>(
     surface: &geom::Surface<T>,
@@ -1426,14 +1578,18 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (_, c_a) = slope.sin_cos();
-            let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (_, c_a) = cone.slope().sin_cos();
+            let (_, w) = crate::implicit::axial_radial(at, cone.held_point(), cone.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 
@@ -1530,16 +1686,17 @@ pub(crate) struct ClassRead<'f, T: Real> {
 /// schedule order; the first escalation is the pass's, with its
 /// station's sample. The one first-order loop of the fold and of the
 /// must-carry rule over an edge ([`crate::must_carry_over_edge`]), so
-/// the two read one class at one schedule. Its escalation is the levered
-/// reading's, the arm or the wedge, the only rungs a class raises.
+/// the two read one class at one schedule. Its escalation is the
+/// first-order reading's: a face's kind, the arm or the wedge, the only
+/// rungs a class raises.
 pub(crate) fn class_pass<'f, T: Decide>(
     stations: impl Iterator<Item = (u32, Station<T>, [FaceJet<'f, T>; 2])>,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
-) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::LeverEscalation)> {
+) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::dihedral::FirstOrderEscalation)> {
     stations
         .map(|(sample, station, [f1, f2])| {
-            classify_faces(
+            read_faces(
                 f1,
                 f2,
                 station.point(),
@@ -1547,12 +1704,12 @@ pub(crate) fn class_pass<'f, T: Decide>(
                 reach,
                 band,
             )
-            .map(|(dihedral, margin)| ClassRead {
+            .map(|(dihedral, decided)| ClassRead {
                 sample,
                 station,
                 faces: [f1, f2],
                 dihedral,
-                margin,
+                margin: decided.margin,
             })
             .map_err(|e| (sample, e))
         })
@@ -1759,6 +1916,9 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    #[cfg(test)]
+    mod carry_rows;
+
     use super::*;
     use geom::Surface;
     use geom_core::test_support::fixture_lever;
@@ -2110,7 +2270,7 @@ mod tests {
             ),
             (
                 WedgeRung::End,
-                Some(WedgeRead::CuspSide.erased()),
+                WedgeRead::CuspSide.erased(),
                 Some(Sign::Zero),
                 false
             )
@@ -2640,7 +2800,7 @@ mod tests {
         match edge_wedge_over(&walk, reach, band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Span);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Span.erased()));
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Span.erased());
                 assert!(stop.diag().margin.is_invalid(), "unread: {stop:?}");
             }
             other => panic!("a spline face's crease certified unbounded: {other:?}"),
@@ -2741,7 +2901,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Image);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Image.erased()));
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Image.erased());
                 assert_eq!(stop.station(), Some(1));
             }
             other => panic!("no image: {other:?}"),
@@ -2779,10 +2939,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(
-                    stop.diag().predicate,
-                    Some(WedgeChartRead::Conditioning.erased())
-                );
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Conditioning.erased());
             }
             other => panic!("sheared: {other:?}"),
         }
@@ -2814,10 +2971,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(
-                    stop.diag().predicate,
-                    Some(crate::SideRead::Regular.erased())
-                );
+                assert_eq!(stop.diag().predicate, crate::SideRead::Regular.erased());
             }
             other => panic!("irregular: {other:?}"),
         }
@@ -3062,10 +3216,10 @@ mod tests {
             implicit_turn(&flat, Point3::new(0.0, 0.0, 0.0), 5.0, band()),
             Some(0.0)
         );
-        let cone = Surface::Cone {
+        let cone = Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
         // at most `cos α·¼/(3 − ¼ − δ/cos α)`, and a metre from one
@@ -3257,8 +3411,9 @@ mod tests {
     /// **A crossing's refusal is final only where its arm is read**: the
     /// spline cylinder's arm over the walk is the reader's bound, shorter
     /// than a reach of 10 m, which a smaller box may lengthen, so a sine
-    /// in band there stays open; at the reach alone, a reading, the same
-    /// margin is final. Red where the bound is taken for a reading.
+    /// in band there stays open, running up without end; at the reach alone,
+    /// a reading, the same margin is final. Red where the bound is taken for
+    /// a reading.
     #[test]
     fn a_crossing_arm_off_a_chart_leaves_its_refusal_open() {
         type I = geom_core::Interval;
@@ -3266,19 +3421,23 @@ mod tests {
         let (bounded, at) = over_the_spline_cylinder(|walk| {
             let reach = crate::ReachBounds::exact(fixture_lever(i(10.0)));
             let arm = walk
+                .contact()
                 .crossing_arm(reach, crate::CellResolution::Sixteenths)
                 .arm
                 .expect("the chart's arm is read");
             let at = arm.length().ends().expect("a number").lo();
             assert!(at < 2.0, "the premise, the chart's arm the shorter: {at}");
             let sine = Held::read(i(in_band() / at));
-            (refused_in_band(Margin::held_levered(sine, arm)), at)
+            (
+                refused_in_band(Margin::held_levered(sine, arm).lower_bound()),
+                at,
+            )
         });
-        assert_eq!(bounded, (true, false), "at the chart's bound: open");
+        assert_eq!(bounded, (false, false), "at the chart's bound: open");
         let read = fixture_lever(i(at)).held_read();
         let sine = Held::read(i(in_band() / at));
         assert_eq!(
-            refused_in_band(Margin::held_levered(sine, read)),
+            refused_in_band(Margin::held_levered(sine, read).lower_bound()),
             (true, true),
             "at a reading of the same length: final"
         );
@@ -4228,7 +4387,7 @@ mod tests {
                 lazy,
                 WedgeVerdict::InBand(e)
                     if e.rung() == WedgeRung::Span
-                        && e.diag().predicate == Some(ContactRead::TouchStraddle.erased())
+                        && e.diag().predicate == ContactRead::TouchStraddle.erased()
             ),
             "{lazy:?}"
         );
@@ -4344,10 +4503,10 @@ mod cone_ruling_rows {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        ))
     }
 
     /// The cone's ruling in the `xz` plane, from its apex.
@@ -4578,7 +4737,7 @@ mod a_crease_within_a_bracketed_reach {
         fn over<T: Decide>(
             reach: T,
             lane: impl crate::NurbsLaneOf<T>,
-        ) -> (String, Vec<String>, Vec<Option<geom_core::Predicate>>) {
+        ) -> (String, Vec<String>, Vec<geom_core::Predicate>) {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
             let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let prof = [(0.0, 0.0), (0.0, 0.5), (0.0, 1.0), (0.5, 1.5), (1.0, 2.0)];
@@ -4643,7 +4802,7 @@ mod a_crease_within_a_bracketed_reach {
             Interval::from_bounds(0.5, 1.5),
             crate::NurbsLane::certified(),
         );
-        let unread = vec![Some(crate::contact::ContactRead::Crossing.erased())];
+        let unread = vec![crate::contact::ContactRead::Crossing.erased()];
         assert_eq!(
             (witness.2, boxed.2),
             (unread.clone(), unread),

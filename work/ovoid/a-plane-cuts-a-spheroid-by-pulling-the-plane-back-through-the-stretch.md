@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis]
+blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis, a-spheroid-face-is-read-by-every-reader-at-rest]
 ---
 
 
@@ -47,6 +47,12 @@ The bar: "is cut by a plane".
   oblique to the axis has an ellipse rim.
 - Every other curved pair against a spheroid refuses typed, naming the
   pair (unit 1's refusals unchanged).
+
+- **A corner's wedge is not read from its first direction alone where the profile's arc
+  stood off it.** Validation accepts a corner whose two legs cross again within ε of each
+  other (`crates/profile/src/meeting.rs`, `read`), and past that crossing the side of the
+  one that the other lies on is the reverse. Convex or concave read by directions at the
+  vertex can then be wrong for the edge that a revolve makes of it. Try one.
 
 ## Check first
 

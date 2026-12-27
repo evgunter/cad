@@ -12,7 +12,10 @@
 //! parameters in common are walked whole. Copies of one curve on two nets
 //! (reversed, or with a knot inserted), two copies of one periodic cubic, a
 //! closed spline read from two starts, and a closed spline with no ends
-//! against a span of it with ends are not read so, and spend it.
+//! against a span of it with ends are not read so. Where a few pieces show
+//! the one on the other all along a run, the walk stops before the bisection
+//! with the refusal its budget would give ([`runs_on`]); a run whose two
+//! parameters do not keep step spends the budget.
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
@@ -35,8 +38,10 @@
 //! component along a unit `n` less each piece's run along `n` and its bend
 //! (`|n·C′|·h + |C″|·h²/2`, [`geom::carrier_speed::accel_hi_over`]), read along
 //! the gap and across each piece's tangent. The bend needs each carrier `C¹`
-//! across its piece, and its bound is finite only where it is: a spline with
-//! a crease clears on the first reading alone. Pieces stop at
+//! across its piece, and its bound is finite only where it is: a piece that holds
+//! a crease clears on the first reading alone, and **is cut at the crease**
+//! (`Piece::halves`, `PairWalkRead::CreaseInside`), so that no piece the walk
+//! stops at has to hold one. Pieces stop at
 //! [`geom_core::bisect::tangency_floor`] of `1/κ`, `κ` the two pieces'
 //! summed curvature bound, or once their reach is not proved past the band
 //! (`PairWalkRead::Piece`, [`stops`]). Where the curvature bound is not
@@ -44,7 +49,8 @@
 //! the floor is zero, poison, or at `Interval` an enclosure reaching zero,
 //! and the band alone stops a piece. A pair that
 //! stops is polished toward the meeting by Gauss–Newton held to the two spans
-//! (`polish::pair_held`; an endless span holds nothing), and the polished
+//! (`polish::pair_held`; an endless span holds nothing, but where a polish is
+//! held to a leg), and the polished
 //! pair is read as that pair (`Found::read_pair`): its own gap and each
 //! parameter's place on its span, with no foot, under the window the pieces
 //! make: the pair's gap bound and reach (`pose`'s module docs, "The gap's
@@ -57,9 +63,17 @@
 //! `PairWalkRead::Basin`, or its move not proved), a pair held at an end of
 //! each span reads the one-sided window (`PairWalkRead::BasinHeld`,
 //! [`window`]); where neither bounds a reach the window is undecided and the
-//! Off escalates. Every piece the walk does not clear ends at such a pair, or is
-//! answered for by a meeting already found (below), so no meeting is left
-//! unread; an escalated clearing keeps its piece. Every
+//! Off escalates. There the pair is first asked whether it can stand for its
+//! pieces at all ([`strayed`], `PairWalkRead::OneStretch`): a polish can leave
+//! them for another meeting, and the pair says nothing of theirs then. The pair
+//! is asked as it was snapped to a span's end, and where it does not stand for
+//! them, as it was polished. Where neither does the pieces are cut finer, down to
+//! the band's own size, and there the pair of spans refuses. **A polish that runs
+//! over a corner is held to its pieces' own legs** (`Leg`) and ends at
+//! that corner, which can be the nearest that a leg comes to the other curve.
+//! Every piece the walk does not clear ends at such a pair, or is answered for
+//! by a meeting already found (below), so no meeting is left unread; an
+//! escalated clearing keeps its piece. Every
 //! point read is read under the reader's stretch rule (the parent module's
 //! docs). A walk past [`geom_core::bisect::PIECE_BUDGET`] refuses typed
 //! ([`Unsettled::Exhausted`]).
@@ -178,12 +192,12 @@
 
 use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
-use geom_core::bisect::{Step, bisect};
+use geom_core::bisect::{Budget, Step, bisect, bisect_within};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, Wanting, decide, decide_reported, prove_one_sided,
-    proved, steer, straddle,
+    Answer, Answered, Pick, Says, Wanting, decide, decide_reported, prove_one_sided, proved, steer,
+    straddle,
 };
-use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SizedPass, SupSpeed, Vec3};
 
 use super::span::Span;
 use super::{Both, CandidateRead, Found, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings};
@@ -220,6 +234,10 @@ geom_core::decisions! {
         SpanOrder,
         /// Two pieces stand apart.
         Clear,
+        /// A run of one span lies on the other.
+        Run,
+        /// A run is longer than the meetings at its ends are wide.
+        RunLength,
         /// Two splines are one over an interval.
         OneSpline,
         /// A basis function's support meets the interval.
@@ -241,6 +259,8 @@ geom_core::decisions! {
         Piece,
         /// Two curves cannot part between a polished pair and its pieces.
         OneStretch,
+        /// A crease lies inside a piece, or between it and a parameter.
+        CreaseInside,
     }
 }
 
@@ -254,6 +274,10 @@ struct Read<'r, 's, T: Decide> {
     /// ([`geom::NurbsCurve3::speeds_by_span`]); none on every other
     /// carrier, whose bound is the span's.
     speeds: Option<geom::SpeedsBySpan<T>>,
+    /// Where a spline's direction may turn at once
+    /// ([`geom_core::spline::Knots::crease_values`]); none on every other
+    /// carrier.
+    creases: Vec<T>,
 }
 
 impl<'r, 's, T: Decide> Read<'r, 's, T> {
@@ -265,6 +289,8 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
                 (CurveKind::Nurbs, Some(net)) => Some(net.speeds_by_span()),
                 _ => None,
             },
+            creases: (span.carrier().whole_net())
+                .map_or_else(Vec::new, |net| net.knot_values().crease_values()),
         }
     }
 
@@ -276,9 +302,22 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         self.span.speed_sup()
     }
 
+    /// **The leg that the piece `p` lies on** ([`Leg`]). No crease is inside a
+    /// piece that the walk stops at ([`Piece::halves`]), but in one that is no
+    /// longer than the band.
+    fn leg(&self, p: Piece<T>) -> Leg<T> {
+        let (lo, hi) = p.run();
+        let creases = || self.creases.iter().copied();
+        Leg {
+            from: creases().filter(|&c| !shown_before(lo, c)).last(),
+            to: creases().find(|&c| !shown_before(c, hi)),
+        }
+    }
+
     /// **A bound on the speed over the piece `p`**: on a spline the
-    /// greatest over the knot spans the piece meets
-    /// ([`geom::SpeedsBySpan::over`]). A slow stretch is then not charged
+    /// greatest over the knot spans the piece meets, and over a box whose
+    /// members meet different ones an enclosure of theirs, whose upper end is
+    /// the bound ([`geom::SpeedsBySpan::over`]). A slow stretch is then not charged
     /// for a fast one elsewhere, which leaves the pieces about a meeting
     /// several times too long to clear. The whole carrier's bound where the
     /// net gives none, and on every other carrier.
@@ -485,8 +524,21 @@ impl<T: Decide> Piece<T> {
         geom_core::bisect::reach(hi, (self.a, self.b))
     }
 
-    fn halves(self) -> [Self; 2] {
-        let (m, depth) = (self.mid(), self.depth + 1);
+    /// The piece in two, **cut at a crease of `creases` that it holds**, the
+    /// middle one, and else at its middle. Nothing bounds the turn of a piece
+    /// that holds a crease, however small it is, and a cut at the middle lands on
+    /// one by chance alone. The two cover the piece wherever the crease lies, so
+    /// no meeting falls between them. Which is taken does say what the walk stops
+    /// at: a straight leg stops whole, and what is read of it is its polished pair
+    /// ([`strayed`]).
+    fn halves(self, creases: &[T]) -> [Self; 2] {
+        let (lo, hi) = self.run();
+        let inside = |&&c: &&T| shown_before(lo, c) && shown_before(c, hi);
+        let inside: Vec<_> = creases.iter().filter(inside).collect();
+        let m = inside
+            .get(inside.len() / 2)
+            .map_or_else(|| self.mid(), |c| **c);
+        let depth = self.depth + 1;
         [
             Self {
                 a: self.a,
@@ -502,15 +554,73 @@ impl<T: Decide> Piece<T> {
     }
 }
 
-/// Whether a walk decision definitely came out `sign`; an escalation
-/// keeps the piece open.
-fn surely<N: geom_core::decision::Names, T: Decide>(
+/// **The stretch of a carrier between the creases next to a piece**, at the
+/// piece's own ends or past them; `None` on a side that has none.
+#[derive(Clone, Copy, Debug)]
+struct Leg<T> {
+    from: Option<T>,
+    to: Option<T>,
+}
+
+impl<T: Decide> Leg<T> {
+    /// Whether `u` is shown on it.
+    fn holds(self, u: T) -> bool {
+        let in_order = |s, t| {
+            matches!(
+                super::compare(PairWalkRead::CreaseInside, s, t),
+                Some(Sign::Negative | Sign::Zero)
+            )
+        };
+        self.from.is_none_or(|c| in_order(c, u)) && self.to.is_none_or(|c| in_order(u, c))
+    }
+
+    /// The run that a polish on `span` is held to on this leg: the leg's own
+    /// ends, and the span's where no crease is shown inside of them. `None`
+    /// where neither has an end.
+    ///
+    /// An endless span has no end to hold it on a side with no crease. A conic
+    /// has no crease and is held nowhere. An endless spline is let run a turn
+    /// past there. *Not yet* held is one whose net turns a corner at its seam,
+    /// which is a leg's end that no crease names
+    /// (`work/boxfinish/an-endless-splines-seam-that-is-a-corner-is-no-legs-end.md`).
+    fn run(self, span: &Span<'_, T>) -> super::polish::Hold<T> {
+        let (t0, t1) = span.params();
+        let (lo, hi) = (t0.min(t1), t0.max(t1));
+        if span.ended() {
+            let from = self.from.filter(|&c| shown_before(lo, c));
+            let to = self.to.filter(|&c| shown_before(c, hi));
+            return Some((from.unwrap_or(lo), to.unwrap_or(hi)));
+        }
+        if self.from.is_none() && self.to.is_none() {
+            return None;
+        }
+        let turn = hi - lo;
+        Some((self.from.unwrap_or(lo - turn), self.to.unwrap_or(hi + turn)))
+    }
+}
+
+/// Whether the parameter `s` is shown before `t`, one of them a crease's.
+fn shown_before<T: Decide>(s: T, t: T) -> bool {
+    super::compare(PairWalkRead::CreaseInside, s, t) == Some(Sign::Negative)
+}
+
+/// Whether a walk decision definitely came out positive; an escalation
+/// keeps the piece open, and so does a zero.
+fn surely<N: geom_core::decision::Names, T: Decide>(name: N, margin: T, band: Band) -> bool {
+    came_out(name, margin, Sign::Positive, band)
+}
+
+/// Whether a walk decision definitely came out `sign`: an escalation is no
+/// sign. No reader of it tells a proven zero from one read, so at `Sym` no
+/// proof of one is asked ([`Margin::zero_as_read`]).
+fn came_out<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: T,
-    band: Band,
     sign: Sign,
+    band: Band,
 ) -> bool {
-    matches!(decide(name, Margin::of(margin), band), Ok(read) if read == sign)
+    let margin = Margin::of(margin).zero_as_read();
+    matches!(decide(name, margin, band), Ok(read) if read == sign)
 }
 
 /// Whether a polish step that moves its point `moved` metres is taken:
@@ -559,10 +669,12 @@ fn within<N: geom_core::decision::Names, T: Decide>(row: N, margin: T, band: Ban
 /// A stopped piece claims nothing by its size. Its pair is polished and
 /// read under a window that proves its own basin and move ([`window`]), and
 /// the walk refuses where that is not proved. So a piece stopped too early
-/// can cost an answer and cannot make a wrong one.
+/// can cost an answer. It makes a wrong one only by a pair whose polish
+/// strays into another meeting's ring, and [`strayed`] asks of each whether it
+/// did: a longer piece allows the polish a longer step ([`step_taken`]).
 fn stops<T: Decide>(reach: T, floor: T, band: Band) -> bool {
     (geom_core::is_finite_length(floor) && within(PairWalkRead::Piece, reach - floor, band))
-        || !surely(PairWalkRead::Piece, reach, band, Sign::Positive)
+        || !surely(PairWalkRead::Piece, reach, band)
 }
 
 /// The middle of the first piece of each run `q` may rest on
@@ -615,7 +727,7 @@ fn near_runs<T: Decide>(
         span.speed_sup(),
         |p| -> PieceStep<core::convert::Infallible> {
             let (floor, ceiling) = (p.gap - p.reach, p.gap + p.reach);
-            let clear = surely(PairWalkRead::FootClear, floor, band, Sign::Positive);
+            let clear = surely(PairWalkRead::FootClear, floor, band);
             if !clear && !within(PairWalkRead::FootPiece, p.reach, band) {
                 return PieceStep::Halve;
             }
@@ -705,6 +817,10 @@ fn polished_feet<T: geom::StoresFoot>(
 ) -> Result<Vec<T>, geom_core::bisect::Exhausted> {
     let mut out: Vec<T> = Vec::new();
     for seed in feet(r, q, band)? {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: where a place lies along the carrier, past the span too; `read_both` starts there and reads the span's certificate"
+        )]
         let t = r.curve().foot(q, seed, band).seed();
         if !out.iter().any(|&u| same(u, t)) {
             out.push(t);
@@ -804,10 +920,7 @@ fn window_over<T: Decide>(
     };
     let bound = super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided);
     let gap = (pair.b.2.0 - pair.a.2.0).norm();
-    super::WindowBound {
-        strays: pair.along().strays(gap, curvature, span),
-        ..bound
-    }
+    bound.over_members(pair.along().members(gap, curvature, span))
 }
 
 /// **A found meeting that answers for its stretch** (module docs), and how
@@ -1085,11 +1198,16 @@ fn witnessed<T: geom::StoresFoot>(
     if !crossed_beside(&PairAt::of((ra, s), (rb, t)), listed.band) {
         return Witnessed::Itself;
     }
-    Witnessed::Root(polished_from((a, b), (s, t), |_| true))
+    Witnessed::Root(polished_from(
+        (a, b),
+        (s, t),
+        |_| true,
+        (held_to(a), held_to(b)),
+    ))
 }
 
-/// The closest pair of the two carriers from `from`, held to the two spans, a
-/// step taken where `keep` accepts the metres.
+/// The closest pair of the two carriers from `from`, held to `holds`, a step
+/// taken where `keep` accepts the metres.
 ///
 /// A whole turn's two ends hold it as any others do, and lose nothing
 /// ([`Span::search_run`] says where they would). A stop's pair past the seam is
@@ -1100,14 +1218,14 @@ fn polished_from<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     from: (T, T),
     keep: impl Fn(T::Value) -> bool,
+    holds: (super::polish::Hold<T>, super::polish::Hold<T>),
 ) -> [T; 2] {
-    let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-    super::tangent::placed(super::tangent::closest_pair(
-        (a, b),
-        from,
-        keep,
-        (hold(a), hold(b)),
-    ))
+    super::tangent::placed(super::tangent::closest_pair((a, b), from, keep, holds))
+}
+
+/// The run that `span`'s ends hold a polish to.
+fn held_to<T: Decide>(span: &Span<'_, T>) -> super::polish::Hold<T> {
+    span.ended().then(|| span.params())
 }
 
 /// **Whether the meeting `m` is placed within the band of every other
@@ -1147,6 +1265,60 @@ pub(super) fn placed<T: Decide>(
         }));
     };
     super::pose::spread_held(two * off, band)
+}
+
+/// **Each member's own meeting, of the pair `(s, t)`** ([`super::own_meeting`]).
+///
+/// The region is [`crosses`]'s `r = 4(σ + e)/g`, which every pair in the
+/// band beside this one lies within. In it the closest pair is within `off`
+/// of this one ([`PairAt::beside`]), and the step of its two equations from
+/// here leaves at most `K·off²/μ`, decided within the band's zero on
+/// `PolishRead::Closed`. `μ = g/√2` is the least stretch of the equations.
+/// `K` sums over the carriers a bound on `|C″|/|C′|²` within the region
+/// (`Read::curvature_near`), and not on the curvature alone: the step is
+/// taken in the parameters, so a speed that varies along a carrier counts.
+///
+/// # Errors
+///
+/// How far the place may stand from a member's closest pair, open: none is
+/// proved, so that one may lie anywhere in the region, or `K·off²/μ` is past
+/// the band's zero. A bound past the zero says nothing of the distance itself, so
+/// it straddles with nothing at all ([`geom_core::k_stats::straddle`]), and a
+/// smaller box may settle it.
+pub(super) fn own_meeting<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    (s, t): (T, T),
+    band: Band,
+) -> Result<(T, Point3<T>), geom_core::Indeterminate> {
+    // Asked of the scalar and never of the pair: over a box two curves can turn
+    // about points that stand still, a gap apart, and cross at a moving place.
+    if matches!(T::WITNESS, geom_core::Witness::Inexact) {
+        return Ok((s, a.carrier().eval(s)));
+    }
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    let pair = PairAt::of((&ra, s), (&rb, t));
+    let (along, two) = (pair.along(), T::from_f64(2.0));
+    let e = band.escalate_width().at::<T>();
+    let span = T::from_f64(4.0) * along.excess(e) / along.sine();
+    let within = pair
+        .beside(span)
+        .map_err(geom_core::decision::Escalation::erased)?
+        .map_or(span, |off| {
+            pair.curvature(span) * off.powi(2) * two.sqrt() / along.sine()
+        });
+    let row = super::PolishRead::Closed;
+    let settled = |distance: T| {
+        geom_core::k_stats::decide_reported(row, Margin::of(distance), band)
+            .map_err(geom_core::decision::Escalation::erased)
+    };
+    let most = settled(within)?;
+    if most.sign != Sign::Zero {
+        let least = settled(T::from_f64(0.0))?;
+        return Err(geom_core::k_stats::straddle(row, least, most, band).erased());
+    }
+    let ([ds, _], _) = super::tangent::crossing(a, b, (s, t));
+    let own = s + ds;
+    Ok((own, a.carrier().eval(own)))
 }
 
 /// **A polished parameter at its span's end is that end**: where the
@@ -1189,7 +1361,7 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
         end,
         super::PlaceRead {
             place: Ok(super::Place::End(which)),
-            record: read.record,
+            open: read.open,
         },
     )
 }
@@ -1202,36 +1374,28 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
 /// **The end that is snapped to can be another point than the one polished
 /// to**: on a span that comes back through its own end, the nearer end by
 /// parameter may be the other. Where the snapped pair strays from its pieces
-/// the polished one is read instead.
+/// the one that was polished to is read.
 ///
-/// # Errors
-///
-/// The pair may stand for another meeting than its pieces' ([`strayed`]), and
-/// nothing is read of it.
+/// **Where neither is shown to stand for its pieces** ([`strayed`]), whatever ring
+/// the pair is in, nothing is read of it, and whether anything was is the answer:
+/// pieces half the size may be shown for. At the `last` size the walk cuts to, the
+/// pair of spans refuses (`Found::strayed`), and the pair is read all the same: a
+/// meeting that it stands on is one, though not its pieces', and a reader that
+/// asks only whether the spans meet takes it from the refusal.
 fn read_polished<T: geom::StoresFoot>(
     found: &mut Found<T>,
     (ra, pa): (&Read<'_, '_, T>, Piece<T>),
     (rb, pb): (&Read<'_, '_, T>, Piece<T>),
     [s, t]: [T; 2],
-    band: Band,
-) -> Result<(), Wanting> {
-    let snapped = |s, t| (at_end(ra.span, s, band), at_end(rb.span, t, band));
-    let found_at = |s, t| {
-        let of = super::PlaceRead::of;
-        ((s, of(ra.span, s, band)), (t, of(rb.span, t, band)))
-    };
-    let mut wanting = Wanting::default();
-    for at in [&snapped as &dyn Fn(T, T) -> _, &found_at] {
-        let ((s, on_a), (t, on_b)) = at(s, t);
+    (last, band): (bool, Band),
+) -> bool {
+    let at = |((s, on_a), (t, on_b))| {
         let bound = window((ra, pa, s), (rb, pb, t), band);
-        let places = Box::new((on_a, on_b));
-        if !geom_core::is_finite_length(bound.reach)
-            && let Some(more) = strayed((ra, pa, s), (rb, pb, t), band)
-        {
-            wanting = wanting.then(more);
-            CandidateRead::Pair(places).supersede();
-            continue;
-        }
+        let more = if geom_core::is_finite_length(bound.reach) {
+            None
+        } else {
+            strayed((ra, pa, s), (rb, pb, t), band)
+        };
         let candidate = super::Candidate {
             point: ra.curve().eval(s),
             ta: s,
@@ -1239,10 +1403,41 @@ fn read_polished<T: geom::StoresFoot>(
             bound: Some(bound),
             root: super::Root::Unread,
         };
-        found.read_pair(ra.span, rb.span, candidate, *places, band);
-        return Ok(());
+        (candidate, (on_a, on_b), more)
+    };
+    let passed = |places, why| CandidateRead::Pair(Box::new(places)).passed(why);
+    let (mut pair, mut places, mut more) = at((at_end(ra.span, s, band), at_end(rb.span, t, band)));
+    if let Some(left) = more
+        && !(same(pair.ta, s) && same(pair.tb, t))
+    {
+        let of = super::PlaceRead::of;
+        let polished = at(((s, of(ra.span, s, band)), (t, of(rb.span, t, band))));
+        if let Some(own) = polished.2 {
+            passed(
+                polished.1,
+                "the snapped pair is the one that a refusal reads",
+            );
+            more = Some(left.then(own));
+        } else {
+            let snapped = core::mem::replace(&mut places, polished.1);
+            passed(snapped, "the pair as polished is the one that is read");
+            (pair, more) = (polished.0, None);
+        }
     }
-    Err(wanting)
+    if more.is_some() && !last {
+        passed(places, "pieces half the size are read in its place");
+        return false;
+    }
+    found.read_pair(ra.span, rb.span, pair, places, band);
+    if let (Some(more), None) = (more, &found.strayed) {
+        found.strayed = Some(more.rests().map_or(
+            MeetFault::Unsettled(Unsettled::Meter {
+                row: PairWalkRead::OneStretch.erased(),
+            }),
+            MeetFault::Escalated,
+        ));
+    }
+    true
 }
 
 /// **Whether the polished pair `(s, t)` may stand for another meeting than its
@@ -1251,19 +1446,21 @@ fn read_polished<T: geom::StoresFoot>(
 ///
 /// A polished pair is a place that a search found. In a found meeting's ring
 /// it is taken for that meeting, and nothing is read of its pieces; and a
-/// refusal at it goes where a found meeting's ring holds it. Both are right,
-/// at every member of a box, by either of two proofs:
+/// refusal at it goes where a found meeting's ring holds it. No definite
+/// meeting is lost so, at any member of a box, by either of two proofs:
 ///
 /// - **The pieces hold no meeting**: no two points of them are within the zero.
+///   This does not say that they pass within the band's gap, where the pair's own
+///   reading says it if the polish ends at that place, as at a leg's corner
+///   ([`Leg`])
+///   (`work/attempts/a-piece-that-passes-in-the-bands-gap-is-settled-unread.md`).
 /// - **What they hold is one stretch with the pair.** Run both parameters
 ///   evenly from the pair to a meeting of the pieces. The two points then part
-///   by no more than the pair's own gap `g`, the meeting's `z`, and
-///   `(A·w² + B·v²)/8`: `w` and `v` are the parameters run on each carrier, to
-///   the far end of its piece at most, and `A` and `B` bound `|C″|` over just
-///   those, as a curve keeps within `A·w²/8` of the even run along its chord.
-///   Nor by more than `g + 2·span`, however the two turn, every point of the
-///   pieces lying within `span` metres of the pair along its carrier. That is
-///   short of the band's far edge.
+///   by no more than the greater of the pair's own gap `g` and the meeting's
+///   `z`, and how far each carrier stands from the even run along its own chord.
+///   Over `w` of its parameter, to the far end of its piece at most, that is
+///   `A·w²/8`, `A` a bound on `|C″|` over just those; and half the arc's length,
+///   however it turns. That is short of the band's far edge.
 ///
 /// Where the window bounds a reach its basin is proved, which holds one stretch
 /// at most.
@@ -1273,21 +1470,22 @@ fn strayed<T: geom::StoresFoot>(
     band: Band,
 ) -> Option<Wanting> {
     let [zero, far] = [band.zero_width(), band.escalate_width()].map(|w| w.at::<T>());
-    let why = "another proof is tried, and past the last the pieces are cut finer";
+    let why = "another proof is tried, and past the last the pieces are cut finer, or refuse";
     let mut wanting = Wanting::default();
     let mut shown = |margin: T| {
         let read = prove_one_sided(PairWalkRead::OneStretch, Margin::of(margin), why);
         wanting.note(&read);
-        read.shows_positive()
+        read.prunes(SizedPass::Positive).is_some()
     };
     let (own, route) = Wanting::reading(why, || {
-        let span = window_span((ra, pa, s), (rb, pb, t));
-        // From the pair to the far end of its piece, on each carrier.
-        let (to_a, to_b) = (pa.out_to(s), pb.out_to(t));
-        let bend = (ra.accel_over(to_a) * to_a.half().powi(2)
-            + rb.accel_over(to_b) * to_b.half().powi(2))
-            * T::from_f64(0.5);
-        let part = bend.min(span * T::from_f64(2.0));
+        // How far a carrier stands from the even run along its chord, over the
+        // arc from the pair to the far end of its piece.
+        let part = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
+            let arc = p.out_to(u);
+            let bend = r.accel_over(arc) * arc.half().powi(2) * T::from_f64(0.5);
+            bend.min(r.reach(arc))
+        };
+        let part = part(ra, pa, s) + part(rb, pb, t);
         let gap = (ra.curve().eval(s) - rb.curve().eval(t)).norm();
         shown(far - zero - gap - part)
             || any_apart_by((ra, pa), (rb, pb), |bound| shown(bound - zero))
@@ -1383,9 +1581,7 @@ fn pieces_apart<T: Decide>(
     b: (&Read<'_, '_, T>, Piece<T>),
     band: Band,
 ) -> bool {
-    any_apart_by(a, b, |bound| {
-        surely(PairWalkRead::Clear, bound, band, Sign::Positive)
-    })
+    any_apart_by(a, b, |bound| surely(PairWalkRead::Clear, bound, band))
 }
 
 /// Whether `clear` holds of a lower bound on the distance between the pieces
@@ -1555,8 +1751,23 @@ fn common<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, band: Band) -> Option<(T,
 /// Whether the parameter `t` lies inside `span`, clear of its ends: `None`
 /// where its place is not decided.
 fn inside<T: Decide>(span: &Span<'_, T>, t: T, band: Band) -> Option<bool> {
-    let read = super::PlaceRead::of(span, t, band);
-    read.place.ok().map(|place| place == super::Place::Inside)
+    let place = place_choosing(span, t, band).ok()?;
+    Some(place == super::Place::Inside)
+}
+
+/// **A parameter's place, read to choose a road**: off the record, since the
+/// road taken reads its own (ledger row F84). A shared run's witness reads its
+/// two places again, and a part of one is read by its leaving or its returns.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the road that the place chooses reads by its own record (ledger row F84)"
+)]
+fn place_choosing<T: Decide>(
+    span: &Span<'_, T>,
+    t: T,
+    band: Band,
+) -> Result<super::Place, geom_core::Indeterminate> {
+    geom_core::k_stats::sealed(|| span.place_param(t, band)).dropped_under("F84")
 }
 
 /// **Two spans of one spline that share parameters** ([`common`],
@@ -1679,8 +1890,7 @@ fn beside_the_run<T: geom::StoresFoot>(
         // The run reaches this end: no part is left past it. The end's
         // point alone does not say so, since a part that closes on itself
         // starts at the point it was cut at.
-        let read = super::PlaceRead::of(own, at, band);
-        if read.place == Ok(super::Place::End(keep)) {
+        if place_choosing(own, at, band) == Ok(super::Place::End(keep)) {
             match leaves(&part, at, band) {
                 Ok(true) => {}
                 Ok(false) => continue,
@@ -1837,10 +2047,7 @@ fn return_in<T: geom::StoresFoot>(
     let back = geom_core::k_stats::ask(
         PairWalkRead::Return,
         || return_steps(part, carrier.eval(at), run, keep, band),
-        |fault| match fault {
-            MeetFault::Escalated(diag) | MeetFault::Touch(diag) => AttemptEnd::Undecided(*diag),
-            _ => AttemptEnd::Unsettled,
-        },
+        MeetFault::ending,
     )?;
     Ok(match (back.answer, back.value) {
         (Back::Kept(end), _) => {
@@ -1953,6 +2160,13 @@ fn return_steps<T: geom::StoresFoot>(
         // The carrier's own certificate names the parameter: this foot where
         // it was admitted, and where not a foot it found from another place,
         // which is a return of this run only inside it.
+        //
+        // Its reach is not carried on. `On` holds it, with the gap, in the zero
+        // along the carrier, so another candidate's point is within the zero of
+        // `q` too, on a piece that no reading cleared: it is in this run, and
+        // the meeting named here is that one to the zero. Round a clamped loop
+        // the way can cross the seam, whose two sides are two runs: a foot of
+        // this run is held to it, and the other side's is the other run's.
         let beyond =
             |s: T, t: T| super::compare(PairWalkRead::ReturnRun, s, t) == Some(Sign::Negative);
         let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
@@ -2033,6 +2247,9 @@ fn one_spline_run_back<T: geom::StoresFoot>(
             shared: turned(met.shared),
             points: all(met.points),
             beside: all(met.beside.into()).into(),
+            took_in: (met.took_in.iter())
+                .map(|&(k, m)| (k, forward(m)))
+                .collect(),
             undecided: met.undecided,
         })),
         Err(refusal) => Err(MeetRefusal {
@@ -2045,12 +2262,71 @@ fn one_spline_run_back<T: geom::StoresFoot>(
     }
 }
 
+/// The pieces [`runs_on`] reads of a run: enough for two spans whose
+/// parameters keep step, which one piece shows, and for a run some tens of
+/// touches long.
+// work-bound: construction — the run is not shown, and the walk reads the pair by its own bisection
+const RUN_PIECES: usize = 64;
+
+/// **Whether `a` runs on `b` for a length**, every point of the run shown
+/// within the band's zero of `b`, between two of `ends`: a parameter on each
+/// span for each end of either and its feet on the other, held to it, since a
+/// run starts and stops at an end.
+///
+/// **Such a pair is refused, whatever else its spans do**, so the bisection
+/// has nothing to add. The run's two ends are meetings, farther apart than a
+/// ring joins. However many more are found between them, some two next along
+/// `a` have the point halfway between them within the zero band of `b`, and
+/// two meetings that no point parts are one stretch's (`stretches`).
+///
+/// **What shows it.** `u ∈ [0, 1]` runs both spans' parameters in step from
+/// one end of the run to the other. `D(u)`, the way from the one point to
+/// the other, falls off its chord over a piece by at most the two
+/// accelerations' `|C″|·h²/8`, so it is no longer than at the piece's ends
+/// and that. A middle off the zero band answers `false`, as does a run past
+/// [`RUN_PIECES`]: `false` claims nothing, and the walk reads the pair.
+fn runs_on<T: Decide>(
+    a: &Read<'_, '_, T>,
+    b: &Read<'_, '_, T>,
+    ends: &[(T, T)],
+    band: Band,
+) -> bool {
+    let zero = |gap: T| came_out(PairWalkRead::Run, gap, Sign::Zero, band);
+    let runs = |(s0, t0): (T, T), (s1, t1): (T, T)| {
+        let (ds, dt) = (s1 - s0, t1 - t0);
+        let on_a = |u: T| a.curve().eval(s0 + ds * u);
+        let long = (on_a(T::one()) - on_a(T::zero())).norm()
+            - band.escalate_width().at::<T>() * T::from_f64(4.0);
+        if !surely(PairWalkRead::RunLength, long, band) {
+            return false;
+        }
+        let gap = |u: T| (on_a(u) - b.curve().eval(t0 + dt * u)).norm();
+        let over = |a: T, b: T| Piece { a, b, depth: 0 };
+        let (accel_a, accel_b) = (a.accel_over(over(s0, s1)), b.accel_over(over(t0, t1)));
+        let bend = (accel_a * ds.powi(2) + accel_b * dt.powi(2)) * T::from_f64(0.125);
+        let mut budget = Budget::new(RUN_PIECES);
+        let walk = bisect_within([(T::zero(), T::one())], &mut budget, |(l, r)| {
+            let m = geom::mid_param(l, r);
+            if zero(gap(l).max(gap(r)) + bend * (r - l).powi(2)) {
+                Step::Settled
+            } else if zero(gap(m)) {
+                Step::Halve([(l, m), (m, r)])
+            } else {
+                Step::Stop(())
+            }
+        });
+        matches!(walk, Ok(None))
+    };
+    (ends.iter().enumerate()).any(|(k, &x)| ends[k + 1..].iter().any(|&y| runs(x, y)))
+}
+
 /// [`meet`] for two spans that share no run of one spline: the ends, the
 /// witnesses and the bisection (module docs).
 ///
 /// # Errors
 ///
-/// As [`meet`].
+/// As [`meet`]; and a polished pair not shown to stand for its pieces'
+/// meeting ([`strayed`], `PairWalkRead::OneStretch`).
 fn walked<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -2058,6 +2334,7 @@ fn walked<T: geom::StoresFoot>(
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let (ra, rb) = (Read::of(a), Read::of(b));
     let mut listed = Listed::new((a, &ra), (b, &rb), band);
+    let mut ends = Vec::new();
     let exhausted =
         |found: Found<T>| found.refused((a, b), MeetFault::Unsettled(Unsettled::Exhausted), band);
     // Each span's ends against the other, first: none of an endless one.
@@ -2074,6 +2351,10 @@ fn walked<T: geom::StoresFoot>(
                 }
             };
             listed.list(|found| found.offer((a, b), (q, super::Root::Own), read, band));
+            ends.extend((feet.iter()).map(|&foot| {
+                let foot = other.span.held_param(foot);
+                if first { (t, foot) } else { (foot, t) }
+            }));
         }
     }
     let Ok(points) = witnesses(&ra, &rb, band) else {
@@ -2103,12 +2384,15 @@ fn walked<T: geom::StoresFoot>(
                 let (pa, pb) = (Piece::point(s), Piece::point(t));
                 // A pair not shown to be its own says nothing, and the witness
                 // is read where it stands, as one with no crossing proved.
-                if read_polished(found, (&ra, pa), (&rb, pb), [s, t], band).is_err() {
+                if !read_polished(found, (&ra, pa), (&rb, pb), [s, t], (false, band)) {
                     found.offer((a, b), (q, super::Root::Unread), read, band);
                 }
             }
             Witnessed::Itself => found.offer((a, b), (q, super::Root::Unread), read, band),
         });
+    }
+    if runs_on(&ra, &rb, &ends, band) {
+        return Err(exhausted(listed.into_found()));
     }
     let walk = bisect(
         [(Piece::whole(a.params()), Piece::whole(b.params()))],
@@ -2131,37 +2415,31 @@ fn walked<T: geom::StoresFoot>(
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm() + reach_a + reach_b;
                 let slack = slack.without_tangent();
-                let polished = polished_from((a, b), (ma, mb), |m| step_taken(m, slack));
+                let polish =
+                    |holds| polished_from((a, b), (ma, mb), |m| step_taken(m, slack), holds);
+                let mut polished = polish((held_to(a), held_to(b)));
+                // One that runs over a corner says nothing of its pieces' leg,
+                // whose nearest place can be that corner.
+                let (on_a, on_b) = (ra.leg(pa), rb.leg(pb));
+                if !(on_a.holds(polished[0]) && on_b.holds(polished[1])) {
+                    polished = polish((on_a.run(a), on_b.run(b)));
+                }
                 #[cfg(test)]
                 stop_log::record(pa, pb, polished);
-                let read =
-                    listed.list(|found| read_polished(found, (&ra, pa), (&rb, pb), polished, band));
-                let Err(wanting) = read else {
-                    return Step::Settled;
-                };
-                // The pair says nothing of its pieces, so they are cut finer,
-                // down to the band's own size ([`stops`]).
-                let past = |reach| surely(PairWalkRead::Piece, reach, band, Sign::Positive);
-                if !past(reach_a) && !past(reach_b) {
-                    listed.list(|found| {
-                        if found.strayed.is_none() {
-                            found.strayed = Some(wanting.rests().map_or(
-                                MeetFault::Unsettled(Unsettled::Meter {
-                                    row: PairWalkRead::OneStretch.erased(),
-                                }),
-                                MeetFault::Escalated,
-                            ));
-                        }
-                    });
+                // Down to the band's own size ([`stops`]).
+                let past = |reach| surely(PairWalkRead::Piece, reach, band);
+                let last = !past(reach_a) && !past(reach_b);
+                let at = ((&ra, pa), (&rb, pb));
+                if listed.list(|found| read_polished(found, at.0, at.1, polished, (last, band))) {
                     return Step::Settled;
                 }
             }
             let shorter = super::compare(PairWalkRead::Piece, reach_a, reach_b);
             let both = stop_a == stop_b;
             if (!stop_a && stop_b) || (both && shorter != Some(Sign::Negative)) {
-                Step::Halve(pa.halves().map(|h| (h, pb)))
+                Step::Halve(pa.halves(&ra.creases).map(|h| (h, pb)))
             } else {
-                Step::Halve(pb.halves().map(|h| (pa, h)))
+                Step::Halve(pb.halves(&rb.creases).map(|h| (pa, h)))
             }
         },
     );
@@ -2638,7 +2916,7 @@ mod tests {
         ));
         let under = Curve3::Line(geom::Line {
             origin: Point3::new(Dual::variable(0.0), c(-5e-10), c(0.0)),
-            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+            dir: geom_core::UnitVec3::along(Vec3::unit_x()),
         });
         let (a, b) = (
             Span::new(&bow, (c(0.0), c(1.0))),
@@ -2652,7 +2930,14 @@ mod tests {
             depth: 0,
         };
         let (pa, pb) = (piece(0.5), piece(0.0));
-        read_polished(&mut found, (&ra, pa), (&rb, pb), [c(0.5), c(0.0)], band).unwrap();
+        read_polished(
+            &mut found,
+            (&ra, pa),
+            (&rb, pb),
+            [c(0.5), c(0.0)],
+            (true, band),
+        );
+        assert!(found.strayed.is_none());
         let [m] = found.points.as_slice() else {
             panic!("one meeting: {:?}", found.points)
         };
@@ -2684,7 +2969,7 @@ mod tests {
         let back = Curve3::Nurbs(std::sync::Arc::new(back.unwrap()));
         let across = Curve3::line(
             Point3::new(0.0, 0.0, 0.0),
-            geom_core::UnitVec3::squared(Vec3::new(1.0, -1.0, 0.0)),
+            geom_core::UnitVec3::along(Vec3::new(1.0, -1.0, 0.0)),
         );
         let (a, b) = (
             Span::new(&back, (0.0, 1.0)),
@@ -2698,14 +2983,14 @@ mod tests {
             depth: 0,
         };
         let mut found = crate::curve_pair::Found::default();
-        let read = read_polished(
+        read_polished(
             &mut found,
             (&ra, piece(0.75)),
             (&rb, piece(0.0)),
             [0.75, 0.0],
-            band,
+            (true, band),
         );
-        assert!(read.is_ok(), "the pieces are answered");
+        assert!(found.strayed.is_none(), "the pieces are answered");
         let [m] = found.points.as_slice() else {
             panic!("one meeting: {:?}", found.points)
         };
@@ -2713,7 +2998,7 @@ mod tests {
     }
 
     /// **A found meeting stands for no pair that has one point at it**
-    /// ([`Found::answers_for`]): a line met at its start, and a second line
+    /// (`Seat`): a line met at its start, and a second line
     /// across it `9e-3` on. A polish of the pieces about that crossing which
     /// ends at the first's start and the second's stop is a gap of `9e-3`, with
     /// its first point in the found meeting's ring; the window bounds a reach,
@@ -2724,7 +3009,7 @@ mod tests {
     fn a_found_meeting_stands_for_no_pair_with_one_point_at_it() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let line = |x: f64, d: [f64; 2]| {
-            let u = geom_core::UnitVec3::squared(Vec3::new(d[0], d[1], 0.0));
+            let u = geom_core::UnitVec3::along(Vec3::new(d[0], d[1], 0.0));
             Curve3::line(Point3::new(x, 0.0, 0.0), u)
         };
         let (along, at_start) = (line(0.0, [1.0, 0.0]), line(0.0, [0.0, 1.0]));
@@ -2746,13 +3031,147 @@ mod tests {
                 depth: 0,
             };
             let met = (&Read::of(&first), start);
-            assert!(read_polished(&mut found, (&ra, start), met, [0.0, 0.0], band).is_ok());
+            read_polished(&mut found, (&ra, start), met, [0.0, 0.0], (true, band));
+            assert!(found.strayed.is_none());
             assert_eq!(found.points.len(), 1);
             let pieces = ((&ra, piece(9e-3)), (&Read::of(&b), piece(0.0)));
-            assert!(read_polished(&mut found, pieces.0, pieces.1, polished, band).is_ok());
+            read_polished(&mut found, pieces.0, pieces.1, polished, (true, band));
+            assert!(found.strayed.is_none());
             let said = found.finish(&a, &b, None, band).map(|m| m.points.len());
             assert_eq!(said.ok(), meets.then_some(2), "polished to {polished:?}");
         }
+    }
+
+    /// **A pair counts its own gap against what its pieces may hold**
+    /// ([`strayed`]): two lines that cross, and a pair `9.5e-9` apart along them.
+    /// The pieces hold the crossing, and the lines part nowhere else, but the pair
+    /// itself is past the band's far edge less the zero. One `5e-9` apart is not.
+    /// Red where the gap is left out of the bound.
+    #[test]
+    fn a_pair_too_far_apart_is_in_no_stretch_with_its_pieces() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let line = |y: f64| {
+            let u = geom_core::UnitVec3::along(Vec3::new(1.0, y, 0.0));
+            Curve3::line(Point3::new(0.0, 0.0, 0.0), u)
+        };
+        let (along, across) = (line(0.0), line(1.0));
+        let (a, b) = (
+            Span::new(&along, (-1.0, 1.0)),
+            Span::new(&across, (-1.0, 1.0)),
+        );
+        let (ra, rb) = (Read::of(&a), Read::of(&b));
+        let piece = Piece {
+            a: -1e-9,
+            b: 1e-9,
+            depth: 0,
+        };
+        let strays = |s: f64| strayed((&ra, piece, s), (&rb, piece, 0.0), band).is_some();
+        assert!(!strays(5e-9) && strays(9.5e-9));
+    }
+
+    /// **A polish held to a leg is held to the span too** ([`Leg::run`]): of a
+    /// polyline with corners at 1 and 2, trimmed between its knots, a piece's
+    /// leg runs from the nearer of a corner and the span's end, on either side.
+    /// Red where a corner past a trimmed end stands for that end.
+    #[test]
+    fn a_leg_ends_no_farther_than_its_span() {
+        let corners = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0], [3.0, 1.0]];
+        let bent = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
+            corners.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec(),
+            vec![1.0; 4],
+        );
+        let bent = Curve3::Nurbs(std::sync::Arc::new(bent.unwrap()));
+        let run = |(t0, t1): (f64, f64), (a, b): (f64, f64)| {
+            let span = Span::new(&bent, (t0, t1));
+            Read::of(&span).leg(Piece { a, b, depth: 0 }).run(&span)
+        };
+        // Between the corners: past both ends of the span.
+        assert_eq!(run((1.2, 1.8), (1.4, 1.5)), Some((1.2, 1.8)));
+        // A corner inside the span, and one past its end.
+        assert_eq!(run((0.5, 1.8), (1.4, 1.5)), Some((1.0, 1.8)));
+        assert_eq!(run((1.2, 2.5), (1.4, 1.5)), Some((1.2, 2.0)));
+        // Both inside, and none on one side.
+        assert_eq!(run((0.5, 2.5), (1.0, 2.0)), Some((1.0, 2.0)));
+        assert_eq!(run((0.5, 2.5), (0.5, 1.0)), Some((0.5, 1.0)));
+    }
+
+    /// **What the pieces may hold is charged for how far each curve stands from
+    /// its chord** ([`strayed`]): `w²/8` for an arc of the unit circle that leaves
+    /// a line at the pair, `w` long, and half its length for a polyline that turns
+    /// a corner there, which nothing bounds the turn of. Each piece is a tenth
+    /// longer than the room that the band leaves (nine zeros), or a tenth shorter.
+    /// Red where either is counted at a part of that.
+    #[test]
+    fn a_pair_is_charged_for_the_bend_of_its_pieces_and_no_more() {
+        use geom_core::spline::{KnotVector, Knots};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let room: f64 = 9e-9;
+        let along = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+        let round = super::super::meet_rows::circle([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], 1.0);
+        let start = -core::f64::consts::FRAC_PI_2;
+        let bent = geom::NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 2.0], 1).unwrap()),
+            [[-1.0, 0.0], [0.0, 0.0], [0.0, 1.0]]
+                .map(|[x, y]| Point3::new(x, y, 0.0))
+                .to_vec(),
+            vec![1.0; 3],
+        );
+        let bent = Curve3::Nurbs(std::sync::Arc::new(bent.unwrap()));
+        let arc = |w: f64| (Span::new(&round, (start, start + 1.0)), (start, start + w));
+        let corner = |w: f64| (Span::new(&bent, (0.0, 2.0)), (1.0 - 0.3 * w, 1.0 + 0.7 * w));
+        let line = Span::new(&along, (-1.0, 1.0));
+        let strays = |(span, (a, b)): (Span<'_, f64>, (f64, f64))| {
+            let piece = |a, b| Piece { a, b, depth: 0 };
+            let (own, other) = (Read::of(&span), Read::of(&line));
+            // The line's point under the pair, so that the two stand no way apart.
+            let under = span.carrier().eval(a).x;
+            let on_line = (&other, piece(under, under), under);
+            strayed((&own, piece(a, b), a), on_line, band).is_some()
+        };
+        for (long, over) in [(true, 1.1), (false, 0.9)] {
+            assert_eq!(strays(arc((8.0 * room * over).sqrt())), long, "an arc");
+            assert_eq!(strays(corner(2.0 * room * over)), long, "a corner");
+        }
+    }
+
+    /// **A pair that strayed refuses, and is a meeting all the same where it
+    /// stands on one** ([`read_polished`]): a polyline that crosses a line twice,
+    /// a corner between, and pieces about the second crossing whose polish ended
+    /// at the first. The first is found, and the pair of spans refuses. Red where
+    /// the refusal is dropped, which answers the first crossing alone, and where
+    /// the pair is not read, which finds none.
+    #[test]
+    fn a_pair_that_strayed_onto_a_meeting_finds_it_and_refuses() {
+        use geom_core::spline::{KnotVector, Knots};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let twice = geom::NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap()),
+            [[-1.0, -1.0], [1.0, 1.0], [3.0, -1.0]]
+                .map(|[x, y]| Point3::new(x, y, 0.0))
+                .to_vec(),
+            vec![1.0; 3],
+        );
+        let twice = Curve3::Nurbs(std::sync::Arc::new(twice.unwrap()));
+        let along = Curve3::line(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)),
+        );
+        let (a, b) = (
+            Span::new(&along, (-1.0, 3.0)),
+            Span::new(&twice, (0.0, 1.0)),
+        );
+        let piece = |mid: f64| Piece {
+            a: mid - 1e-9,
+            b: mid + 1e-9,
+            depth: 0,
+        };
+        let mut found = crate::curve_pair::Found::default();
+        let pieces = ((&Read::of(&a), piece(2.0)), (&Read::of(&b), piece(0.75)));
+        read_polished(&mut found, pieces.0, pieces.1, [0.0, 0.25], (true, band));
+        let refusal = found.finish(&a, &b, None, band).unwrap_err();
+        assert_eq!(refusal.found.len(), 1, "{refusal:?}");
+        assert!(refusal.found[0].point.x.abs() < 1e-12, "{refusal:?}");
     }
 
     /// **A pair stands for its pieces whatever its curves do on its other
@@ -2776,7 +3195,7 @@ mod tests {
         let bent = Curve3::Nurbs(std::sync::Arc::new(bent.unwrap()));
         let along = Curve3::line(
             Point3::new(1.0 - 2e-6, 0.0, 0.0),
-            geom_core::UnitVec3::squared(Vec3::new(1.0, 2e-5, 0.0)),
+            geom_core::UnitVec3::along(Vec3::new(1.0, 2e-5, 0.0)),
         );
         let (a, b) = (Span::new(&bent, (0.0, 1.0)), Span::new(&along, (-1.0, 1.0)));
         let (ra, rb) = (Read::of(&a), Read::of(&b));
@@ -2836,7 +3255,8 @@ mod tests {
         let mut found = crate::curve_pair::Found::default();
         let piece = |a: f64, b: f64| Piece { a, b, depth: 0 };
         let (pa, pb) = (piece(1.0 - 1e-6, 1.0), piece(-1e-6, 1e-6));
-        read_polished(&mut found, (&ra, pa), (&rb, pb), [0.75, 0.0], band).unwrap();
+        read_polished(&mut found, (&ra, pa), (&rb, pb), [0.75, 0.0], (true, band));
+        assert!(found.strayed.is_none());
         assert!(
             matches!(
                 found.points.as_slice(),
@@ -2971,7 +3391,7 @@ mod tests {
             floor: f64::NEG_INFINITY,
             reach: 10.0,
             bend: 0.0,
-            strays: f64::INFINITY,
+            members: f64::INFINITY,
             spans: crate::curve_pair::WindowSpans::MayPass,
         };
         for (crossing, cleared) in [(1.5, true), (0.5, false)] {
@@ -3467,3 +3887,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod member_rows;

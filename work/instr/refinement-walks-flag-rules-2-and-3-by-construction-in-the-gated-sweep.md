@@ -73,3 +73,6 @@ two designers and then Ev. It also waits on the owners' reading: if a
 walk's samples turn out to be wrong, there is nothing to rule. The
 lily's scenes are not recorded at 1e-12 (the stem's pinned stop), so
 the walks' 1e-12 population is unknown.
+
+- 2026-12-26 (DEMOS) — The three walks here are read on `demo/lily_walls`, so they cannot be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").
+- 2026-12-27 (CIW) — A fourth walk is now nine in ten of the sweep's flags: `geom_brep::LinePatchRead::Winding` (`crates/geom-brep/src/curve_face/line_patch.rs`), 344,755 of 385,434 over the three ε. The counts by decision are in `k-lint-dev-probe-large-k-gate-fails-on-51730-margins-once-the-sweep-runs`.

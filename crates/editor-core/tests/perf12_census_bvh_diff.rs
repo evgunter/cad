@@ -20,7 +20,8 @@
 //!
 //! The adversarial rows are deliberately NOT axis-aligned bricks
 //! (PERF-PLAN §2.1's gap): a torus resting on a cylinder's cap, a
-//! three-arc boss standing on a plate, two cylinders tangent along a
+//! three-arc boss standing on a plate, a wedge with its edge in
+//! a plate's side, two cylinders tangent along a
 //! line, a NURBS-walled loft with a brick flush on its cap, and an
 //! L-shaped face with an edge that crosses its box through the notch
 //! (a candidate the box keeps and the exact predicate rejects). The
@@ -143,7 +144,11 @@ fn torus_on_cylinder() -> ProfileDoc {
     });
     r.place(body);
     let disc = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle_split(0.0, 0.0, 3.0, 3, 0.0).unwrap()],
+        loops: vec![
+            LoopProgram::circle_split(0.0, 0.0, 3.0, 3, 0.0)
+                .unwrap()
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -152,18 +157,19 @@ fn torus_on_cylinder() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, -1.5]));
+    r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, -1.5]));
     r.doc
 }
 
 /// A 3×3×0.8 plate and a three-arc boss (r = 0.35) standing on it,
-/// undeclared: the boss's cap rests flush on the plate's top, and the
-/// boss's arc-joint vertices lie in the plate's top face.
+/// undeclared: the boss's cap rests flush on the plate's top.
 fn boss_on_plate() -> ProfileDoc {
     let mut r = Recorder::new();
     let plate = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -175,7 +181,11 @@ fn boss_on_plate() -> ProfileDoc {
     });
     r.place(body);
     let boss = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle_split(1.2, 1.7, 0.35, 3, 0.0).unwrap()],
+        loops: vec![
+            LoopProgram::circle_split(1.2, 1.7, 0.35, 3, 0.0)
+                .unwrap()
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -184,7 +194,7 @@ fn boss_on_plate() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 0.8]));
+    r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, 0.8]));
     r.doc
 }
 
@@ -194,7 +204,11 @@ fn tangent_cylinders() -> ProfileDoc {
     let mut r = Recorder::new();
     for cx in [0.0, 2.0] {
         let disc = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle_split(cx, 0.0, 1.0, 3, 0.0).unwrap()],
+            loops: vec![
+                LoopProgram::circle_split(cx, 0.0, 1.0, 3, 0.0)
+                    .unwrap()
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -214,7 +228,7 @@ fn loft_with_brick() -> ProfileDoc {
     let mut r = Recorder::new();
     let section = |r: &mut Recorder, pts: [(f64, f64); 4]| {
         r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(pts).unwrap()],
+            loops: vec![LoopProgram::polygon(pts).unwrap().into()],
             ids: Vec::new(),
             on: None,
         }))
@@ -240,7 +254,9 @@ fn loft_with_brick() -> ProfileDoc {
     r.place(body);
     let brick = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]).unwrap(),
+            LoopProgram::polygon([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -250,7 +266,7 @@ fn loft_with_brick() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 2.0]));
+    r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, 2.0]));
     r.doc
 }
 
@@ -270,7 +286,8 @@ fn grazing_notch() -> ProfileDoc {
                 (1.0, 2.0),
                 (0.0, 2.0),
             ])
-            .unwrap(),
+            .unwrap()
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -283,7 +300,9 @@ fn grazing_notch() -> ProfileDoc {
     r.place(body);
     let brick = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(1.25, 1.25), (1.75, 1.25), (1.75, 1.75), (1.25, 1.75)]).unwrap(),
+            LoopProgram::polygon([(1.25, 1.25), (1.75, 1.25), (1.75, 1.75), (1.25, 1.75)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -293,12 +312,42 @@ fn grazing_notch() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, 1.0]));
+    r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, 1.0]));
+    r.doc
+}
+
+/// A wedge standing beside a plate with its edge in the plate's side face,
+/// clear of that face's own edges: nothing of the wedge rests on the plate
+/// but the edge, so its two ends are touches of their own.
+fn wedge_on_a_side() -> ProfileDoc {
+    let mut r = Recorder::new();
+    let solids = [
+        (
+            vec![(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)],
+            0.8,
+            0.0,
+        ),
+        (vec![(3.0, 1.5), (4.0, 1.2), (4.0, 1.8)], 0.4, 0.2),
+    ];
+    for (outline, height, up) in solids {
+        let profile = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(outline).unwrap().into()],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let body = r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(height),
+            slide: editor_core::straight(),
+        });
+        r.in_world(body, &editor_core::test_support::shift([0.0, 0.0, up]));
+    }
     r.doc
 }
 
 fn adversarial() -> Vec<(&'static str, ProfileDoc)> {
     vec![
+        ("wedge_on_a_side", wedge_on_a_side()),
         ("torus_on_cylinder", torus_on_cylinder()),
         ("boss_on_plate", boss_on_plate()),
         ("tangent_cylinders", tangent_cylinders()),
@@ -371,10 +420,10 @@ fn the_forty_and_hundred_sixty_fin_heat_sinks_are_bit_equal_superset_and_ordered
 /// superset pin MUST report the loss (`m5_pr8_bvh_diff`'s pin 3).
 #[test]
 fn planted_degradation_is_caught() {
-    let doc = boss_on_plate();
+    let doc = wedge_on_a_side();
     let tol = Tol::witness();
     let ev = eval::<f64>(&doc);
-    let product = product_recorded(&doc, &ev, tol).expect("the boss gathers");
+    let product = product_recorded(&doc, &ev, tol).expect("the wedge gathers");
     let records = carried_records(&product);
     let (_, ideal) = census_traces(
         &product.body,
@@ -388,7 +437,7 @@ fn planted_degradation_is_caught() {
         .vf
         .accepted()
         .first()
-        .expect("the boss's arc joints rest in the plate's top face")
+        .expect("the wedge's corners are in the plate's side face")
     else {
         panic!("a vf pair names a face");
     };

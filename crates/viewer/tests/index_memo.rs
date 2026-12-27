@@ -169,9 +169,11 @@ fn request_at(session: &DocSession, at: DisplayTolerance) -> IndexRequest {
             at,
             viewer::world::Shown::none(),
         ),
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         evaluation: Arc::clone(session.evaluation_arc().expect("a landed run")),
         tol: session.tol(),
+        last: viewer::pickindex::LastDrawn::default(),
+        since: None,
     }
 }
 

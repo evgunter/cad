@@ -116,8 +116,9 @@ impl Frame {
                     },
                 )
             }
-            Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
                 (apex, axis, u_ref, Kind::Cone { slope })
             }
             Surface::Sphere { frame, radius } => {
@@ -232,7 +233,12 @@ fn circle_arc<T: Scalar>(
         geom_core::Size::fixture(T::from_f64(radius)),
         vc(u_ref),
     );
-    EdgeCurveSpec::arc_of_circle(carrier, T::from_f64(t0), T::from_f64(t1)).expect("an arc")
+    EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        T::from_f64(t0),
+        T::from_f64(t1),
+    )
+    .expect("an arc")
 }
 
 /// The face of `body` on the surface `kind` picks, and its frame turned
@@ -336,7 +342,7 @@ fn is_cylinder(s: &Surface<f64>) -> bool {
 }
 
 fn is_cone(s: &Surface<f64>) -> bool {
-    matches!(s, Surface::Cone { .. })
+    matches!(s, Surface::Cone(_))
 }
 
 fn is_sphere(s: &Surface<f64>) -> bool {
@@ -1063,8 +1069,9 @@ fn a_torus_window_read_in_band_escalates_with_its_margin_at_the_certified_scalar
 /// so the ring read against the pair passes; each parallel read against
 /// the ring alone lies outside the rectangle, off the face's side, and is
 /// refused. Drop those two readings and the wall draws no finding. The
-/// plug, its outer loop now wound as a ring, is check 6's
-/// (`CurvedSenseInverted`), a different face.
+/// plug, its outer loop now wound as a ring, is by its bit all of the torus
+/// outside it, which is check 6's (`TorusFaceOutsideItsLoops`), a different
+/// face.
 fn a_ring_wound_as_an_outer_loop<T: Scalar>(scalar: &str) {
     let at_f64 = donut::<f64>();
     let (face64, frame) = wall(&at_f64, is_torus);
@@ -1096,10 +1103,13 @@ fn a_ring_wound_as_an_outer_loop<T: Scalar>(scalar: &str) {
             )),
         "[{scalar}] the wall is refused at the pair's vertices, read against the ring: {errors:?}"
     );
+    // The plug's bit is turned, and with it the torus is claimed twice.
     assert!(
-        elsewhere
-            .iter()
-            .all(|e| matches!(e, ValidationError::CurvedSenseInverted { face: f } if *f == plug)),
+        elsewhere.iter().all(|e| matches!(
+            e,
+            ValidationError::TorusFaceOutsideItsLoops { face: f }
+            | ValidationError::SeamRegionOvercovered { face: f, times: 2 } if *f == plug
+        )),
         "[{scalar}] nothing else refuses but check 6 on the plug: {errors:?}"
     );
 }
@@ -1367,8 +1377,8 @@ fn a_frustums_apex<T: Scalar>(scalar: &str) {
     let (k, apex) = at_f64
         .faces()
         .find_map(|(k, _)| match at_f64.face_surface(k) {
-            Ok(Surface::Cone { frame, .. }) => {
-                let apex = frame.origin();
+            Ok(Surface::Cone(cone)) => {
+                let apex = cone.apex();
                 Some((k, apex))
             }
             _ => None,

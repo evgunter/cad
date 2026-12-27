@@ -29,7 +29,7 @@ from pncad import (
     Frame,
     LoftMatch,
     Node,
-    Open,
+    start,
     ReachedCap,
     Start,
     StationMove,
@@ -43,7 +43,7 @@ from placing import against
 
 def polygon(corners):
     at = [(x * m, y * m) for x, y in corners]
-    path = Open.at(at[0])
+    path = start(at[0])
     for corner in at[1:]:
         path = path.line_to(corner)
     return path.line_to(Start)
@@ -201,7 +201,7 @@ class TestWorkFactor(unittest.TestCase):
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         store = Workspace(str(directory))
-        store.create(part)
+        store.create(part, missing="refuse")
         doc = Doc("host-of-a-capped-part")
         ref = DocRef(part.id, pncad.content_pin(part))
         doc.set_product(doc.insert(Node.instantiate_part(ref, doc.world)))

@@ -1,10 +1,11 @@
 //! **Every walk over a [`StableName`] carries its own stack.**
 //!
-//! A name nests one whole name per derivation level: a boolean's
-//! survivor holds its operand's name ([`RoleSeg::From`]), a pattern
-//! copy its master's ([`RoleSeg::Member`]), and so on down the chain.
-//! Nothing bounds the depth: a document of a thousand booleans nests
-//! its survivors a thousand deep.
+//! A name nests one whole name per derivation level: what a union
+//! keeps holds its member's name ([`RoleSeg::From`]), a pattern
+//! copy its master's ([`RoleSeg::Member`]), a wall that a cut makes its
+//! tool's, and so on down the chain. A body that a cut, a blend or a
+//! shell continues adds no level. Nothing bounds the depth all the same:
+//! a chain of a thousand unions nests its survivors a thousand deep.
 //! A walk that recursed once per level would need a stack proportional
 //! to that depth, and the smallest stack a door runs on (the wasm32
 //! build's one mebibyte) holds a few hundred levels at most.
@@ -358,7 +359,8 @@ impl RoleSeg {
             | RoleSeg::Rim(n)
             | RoleSeg::HoleRim { of: n, .. }
             | RoleSeg::Member { of: n, .. }
-            | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
+            | RoleSeg::ConventionalVertex(n)
+            | RoleSeg::Copy(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names(sense, f);
@@ -419,7 +421,8 @@ impl RoleSeg {
             | RoleSeg::Rim(n)
             | RoleSeg::HoleRim { of: n, .. }
             | RoleSeg::Member { of: n, .. }
-            | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
+            | RoleSeg::ConventionalVertex(n)
+            | RoleSeg::Copy(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names_mut(sense, f);
@@ -1876,6 +1879,7 @@ pub(super) mod tests {
                 R::SubArc(1),
                 R::SubArcJoint(2),
                 R::Between(PartEnd::Vertex, PartEnd::Strut(StrutId::new(5, 5))),
+                R::Turn(crate::names::EdgeTurnTo::Convex),
                 R::AtStrut(StrutId::new(6, 6)),
                 R::Between(
                     PartEnd::Facing(SectionId::new(1, 1), LoftFacing::Side(e())),
@@ -1991,6 +1995,7 @@ pub(super) mod tests {
                 },
                 R::BandCut(r(a)),
                 R::ConventionalVertex(r(b)),
+                R::Copy(r(a)),
                 R::BandSlit {
                     edge: r(b),
                     band: vec![a.clone(), b.clone()],

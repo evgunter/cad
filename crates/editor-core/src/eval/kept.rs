@@ -237,6 +237,34 @@ impl<N: Ord + Clone, K: Eq, V> Versions<N, K, V> {
         }
     }
 
+    /// **Another store that holds what this one does by now**, for a test
+    /// that runs one request twice: nothing worked out over either is in
+    /// the other.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn forked(&self) -> Self {
+        let from = self.lock();
+        let held = |node: &Node<K, V>| Node {
+            working: Vec::new(),
+            held: (node.held.iter())
+                .map(|version| Version {
+                    key: Arc::clone(&version.key),
+                    value: Arc::clone(&version.value),
+                    ..*version
+                })
+                .collect(),
+            waiting: Vec::new(),
+        };
+        Self(Arc::new(Mutex::new(Store {
+            nodes: (from.nodes.iter())
+                .map(|(at, node)| (at.clone(), held(node)))
+                .collect(),
+            going: BTreeMap::new(),
+            states: from.states.clone(),
+            tried: from.tried.clone(),
+            ..*from
+        })))
+    }
+
     /// How many results are held.
     pub(crate) fn held(&self) -> usize {
         self.lock().nodes.values().map(|node| node.held.len()).sum()

@@ -9,7 +9,7 @@
 //! thin drums, each also inside out.
 //!
 //! At a dual, whose lane holds no values, the role is its base's read on
-//! the body copied out (`AtRestPolicy::roles_at_base`): the rows below pin
+//! the body copied out (`props::roles_at_base`): the rows below pin
 //! that too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -439,7 +439,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
 
 /// **A dual's structural door reads a needle as its base does**: no
 /// aimed ray reads the needle, so its role is read at the base on the
-/// body copied out ([`crate::props::AtRestPolicy::roles_at_base`]), and
+/// body copied out ([`crate::props::roles_at_base`]), and
 /// the needle validates at both scalars.
 #[test]
 fn a_duals_structural_door_reads_a_needle_as_its_base() {

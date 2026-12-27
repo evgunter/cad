@@ -6731,6 +6731,7 @@ differ in whose finality speaks. That is the lane's next PR.
 - **PR 10873's own tests ended after I had merged it**, 555 of 555: the merged tree had compiled, which is the
   bar, but I had said that I would wait.
 - 2026-12-25 — From HONEONE: four of your new rows (PRs 10925 and 10873) cost 1.3 to 4.6 s alone in the fast set, whose bar is 1 s, and PR 10925 renamed a row that the slow set still listed. Each PR whose tests take in `geom-brep` or `editor-core` went red on it. I moved the four to the slow set and dropped the dead entry. Take them back if you make them faster. (HONEONE orchestrator)
+- 2026-12-25 — PR 11138 (draft): a line beside a cylinder wall and a spiric beside a plane are asked first whether they stand clear, so a run parallel at the nominal alone leaves nothing open. No document shows it on main; what stops the leaning blocks driven for it is `a-leaning-wall-beside-a-round-hole-is-asked-whether-it-runs-along-it`. (crossing-arm lane)
 
 ### 2026-12-25 09:02Z — two merges of ours broke other gates; 11017 and 11047 read
 
@@ -7044,3 +7045,940 @@ differ in whose finality speaks. That is the lane's next PR.
 - **`depth_gap::toward` blocks nothing**: main certifies a union that takes such an
   assembly, so its row is P2.
 - **Hosted slow probes**: five slots for every program, and a run can wait two hours.
+- 2026-12-25 — **From BORDERS:** `borders/tori-are-regions-again` (PR 11213) cuts a shell's quadrature region along its spirics where it is long, each piece read about a point of the planes it is cut along (`topo::props`' `References`, "Cut where an edge states its plane"). It touches `crates/topo/src/props.rs` there alone.
+
+## 2026-12-25 ~15:20Z — leaning slabs are in, and the seal is read
+
+- **PR 11141 merged** (8b41f735ddb). Over a box, the distance of a
+  corner or an edge from its plane is one question, read by its number
+  and then by whether every signed height over the stored plane is
+  `Zero`. Its lint job was red on two gates that count what main had
+  since moved in three files that the branch does not touch.
+- **PR 11128 is read whole, and right** (`k_stats::sealed`; each row that
+  a scope cites states one kind; `trial` takes a row). My read is its
+  review. It merges once the merged tree is clean and the fast tests of
+  its seven crates are green on it.
+- **PR 11138 is in review.** Known for its fix pass: `line_wall_roots`
+  parts, since a member parallel to the axis leaves a drift and an
+  offset on the record where the box leaves nothing.
+- **26 picks are made inside unlogged scopes**, and the row
+  `the-picks-made-inside-an-unlogged-scope-…` has the table. It is P2,
+  and the lane of PR 11138 takes it next.
+- **PR 10984's late checks are done**: 26 of 26 mutants red, and no `f64`
+  answer moved back.
+
+## 2026-12-25 ~15:50Z — the seal is in, and an aim over two segments comes before the deletion
+
+- PR 11128 merged (9d271fca74e): what a recording seals is read in one door,
+  and every scope's ledger row states one kind. Hosted fast sets of the merged
+  tree: 21,516 of 21,516. The next unit there is the reach that covers
+  (F32, F55), dual tier, letter M, its cost measured first.
+- That PR closed the row of the picks in unlogged scopes. A second table of
+  them, made beside it by reading, agreed but for a draft's refusal, which can
+  name the wrong wall:
+  `a-drafts-refusal-names-a-wall-though-another-may-have-turned-over-the-point`.
+- The deletion's tour row is red through `depth_gap::toward`: the point's
+  `Toward` stands Positive on the record, and the box's does not. So the aim
+  picks its segment off the record first, as a PR of its own on main, P1.
+- PR 11116 (a junction about one axis) reviewed at 607a7b11bf2:
+  APPROVE-WITH-FIXES, no MAJOR; 1,187 -> 1,807 right of 8,472 operations, none
+  wrong. A cover whose side is unread refuses 36 operations that main builds;
+  that is mended before it lands.
+- PR 11065 (an edge's carrier is one statement): fix pass at dfc03fbad09 read;
+  with its reviewer again.
+- PR 11002 (a walk's answers): its second review is done, three small fixes
+  taken; it waits for PR 11050.
+
+## 2026-12-25 ~15:55Z — a union on a shared rim certifies, in review
+
+- PR 11148: a path that answers a point's side keeps nothing that its windows
+  left open. A half ball on a rod certifies over the rod's length, in one leaf
+  to a half-width of 1e-6. Read whole, right; its FULL review is out.
+- Ledger numbers handed out: F90 to PR 11148, F91 to the aim over two
+  segments.
+- PR 11138 (whether a run stands clear is asked first): its review found the
+  crate's own drawn row red for one seed in ten, box against member. Its cause
+  as read: an answer named by what a walk touched off the run. Back with its
+  author.
+
+## 2026-12-25, ~16:05Z — what a check says of a curve is not what it says of the curve's run
+
+- **PR 11138** (a run shown clear of a face before the drift is asked) was reviewed at 18d0d02b852: not mergeable as it
+  is, 1 MAJOR, 4 MINOR. The bounds held over 2.3 million boxes. The faults sit on one seam: the type that says what the
+  walk answered mixes facts of the RUN with facts of its whole CARRIER, so a box and its members part on a touch past the
+  run's end (about one seed in ten of a row that is already in the crate). Decided: the answer speaks of the run alone. A
+  touch past the run answers nothing, and the clearance keeps what it left open.
+- **That row was green on the hosted run**, since it draws one new seed each time. Ask for the count of reds over many
+  seeds from every lane that touches what a drawn row compares; the brief for a review now does.
+- **PR 11065** (an edge's curve is one statement): re-read by its reviewer, the MAJOR closed. SECTARMS' PR 11095 has since
+  given the same join another rule for which edge it keeps, so the merge with main is real work: the lane says how the two
+  rules stand together, and runs topo and sweep on the merged head.
+- **PR 11154 merged (6d988e2e3f0)**: a crossing beside a whole circle's seam is found from either side of it. The search for
+  the closest pair was held to the ends of a span that goes on past them. Of 240,000 drawn pairs 3 refusals answer, and
+  nothing else changes. No document that shows it is known; the pairs were drawn curves, not documents.
+- **PR 11155** (which side of a solid a piece lies on is one question) is in review: a plate whose square hole slides, or
+  whose round hole grows or moves, certifies in one leaf once it is cut. The claim to break is its premise, that no piece
+  that gets there crosses the other solid at any member.
+
+## 2026-12-25, ~16:10Z — a join's order is no question, and a skip that only width causes
+
+- **PR 11156** (a join takes its pairs in list order where the matching cannot depend on it) is read and in review. An L,
+  a T, a U, a step and a cross whose walls draw equal certify in one leaf once they are cut. At `f64` every such join now
+  runs in another order than on main, so the claim that counts is that nothing which main builds refuses now. Asked of the
+  lane: main's own answer beside the 5,428 random operations.
+- **PR 11155 waits for a fix that its own question brought up**: `stands::across_edges` passes over a point silently where a
+  length is not finite. At a point that says "parallel"; over a box it may say only "wide". A box is then offered no witness
+  where a member is, and could answer "on the boundary" with nothing left open. The class: a test for finiteness or poison
+  that turns into a skip, in a search over a box.
+
+## 2026-12-25, ~17:05Z — an order that is free for the solid is not free for its edges
+
+Reviews of PR 11155 and PR 11156 came in. What they found is a class each:
+
+- **A comparison that redraws one operation at a time cannot see a chain.**
+  PR 11156 joins a cut's segments in list order. Each operation redrawn gave
+  one body, and two chains of wedges that main builds refused all the same:
+  an EARLIER union, joined in another order, left the same shape with other
+  keys, and a later operation reads the keys. A change to an order is
+  compared by whole chains, main against head, from here on.
+- **The solid is one whichever order; its edges are not.** Which of two seam
+  pieces a sphere's annulus keeps, and which coplanar faces share a surface
+  record, follow the order in which cells were minted, on main too. The order
+  stays off the record (main's turns on lengths), and the page and a P2 row
+  say what follows it.
+- **"Which point it is does not matter" holds only for the reading that uses
+  the premise.** PR 11155 superseded a face's undecided candidates once
+  another certified. The premise makes every point OFF the boundary say one
+  side, and the certified point then read `On`, which says nothing about the
+  others: the box said `On` clean and members said `Out`. What a search left
+  open goes only when its point reads a side. I had read this past twice.
+- **"The escalation that says so is live" is a claim to check at each
+  refusal.** Two of `point_in_face`'s inconclusive refusals leave none.
+- **A straddle is final where the value alone lies in a sliver whose two
+  sides answer differently** (the correction to the rule of ~13:00Z; it is
+  stated at the reader by the lane that moves the sites onto PR 11066's door).
+- A length bounded from below in the band and from above past it is not
+  final: a smaller box raises the lower bound (`runs_along::run_of`).
+
+## 2026-12-25, ~17:40Z — a touch along a circle about one axis is that circle and nothing else
+
+PR 11116 is in main (779c445575). Two walls turned about one axis that touch along a circle meet there and nowhere else, so an edge
+at such a junction is read against the circle, and either of its two faces says how it leaves. The bell, its quarter and the quarter
+ball leave nothing open at the junction. What stops them now has a row each (`HarmonicCrest`: PR 11110; `SeparatingRead::Gap`: being
+built; `BellyGraze`: next in that lane). A ball on a cone unites, and refuses ∖ and ∩ as on main.
+
+**A red row was pushed by a lane that wanted a hosted compile, and the reviewer took that head.** A head that a reviewer may read holds
+no row that has not been seen to pass. A compile goes to a throwaway branch.
+
+**One point in band silences the points that decide.** `read_cover_side` reads one fact at several points and stops at the first in
+band. That shape (first undecided reading ends a search whose readings all say one thing) was found again in a reader that a review had
+just passed; it is filed (`one-corner-in-band-of-the-other-surface-…`), and is worth a look wherever a loop over points returns on `Err`.
+
+## 2026-12-25, ~17:45Z — an edge's curve is stated once, and two pieces of it know it
+
+PR 11065 is in main (c5e5012bc7), merged with main by the orchestrator: a row of PR 11116 states one more carrier. An edge's carrier is
+a reading of a `geom_brep::StatedCurve`, a split's children share the statement, and the join of two pieces asks for it by address in
+every lane. An `EdgeCurveSpec` literal says `StatedCurve::new`. Equal bits still join behind it (`carried_by_bits`), marked *Not yet*
+with its P1 row. Next in that lane: a wall's section is read once for all the wall's faces.
+
+PR 11047 (two flat faces that stand clear) was approved after its fix pass. Its reviewer found that a gap may ask for a split although
+neither side of the edge it stands on is clear: 7 to 13 splits, then the refusal that main gives at once. Bounded, a row goes with it.
+**A search that asks for a smaller box should first know that some part of the box can answer.**
+
+A merge pushed with its conflict markers in a test file (PR 11148) went unseen, since a draft PR compiles nothing. Seen by reading the
+lane's own resolution (`git show --remerge-diff`). `git diff --check` finds it before the commit.
+
+## 2026-12-25, ~17:55Z — what pairs of plain solids do over a box
+
+PR 11047 (two flat faces that stand clear) is in main (0015ead908).
+
+**A survey through the editor's drive** (main dd5bc9d18e, 13 poses of two primitives, one length boxed): two certify at ±1e-3 (a plate and a
+square tube, turned or tilted), one more at ±1e-6 (a box and a rod), one refuses at `f64`. The stoppers, and where each is held:
+- the records part between `SolidPointRead::Read` and `LoopRead::ConicWound` (box and rod): PR 11155;
+- `SpanRead::EndChord` over `[0, w²]`, and probably `VertexFaceRead::Plane` at ± w² (box and ball, ball and square tube): the angle that goes
+  through `atan2` and back, `work/conic/a-circles-closed-foot-…` (P1). Its prototype rule runs on these poses next;
+- a section that is marched, so has no lane over a box (crossing rods): `work/tier/param-box-certification-of-implicit-quantities.md` (P2, design);
+- `ConicQuadricRead::SubSide` as wide as the box (ball and rod off centre): `work/sectarms/a-donut-and-drum-…`, not traced;
+- `ContainRead::CurvedCarrier` (parallel rods) and `ContainRead::Edge` (crossing rods, a radius boxed): no row yet, being traced.
+**The rows of this program came from documents that were at hand. A table of plain pairs says more of what a user meets first.**
+
+## 2026-12-25, ~18:08Z — the join's order costs plain tubes, and two PRs wait for a third
+
+**PRs 11156 and 11167 are held.** Their re-check (85,700 operations on fresh seeds) finds no other solid, and 14 more documents that main builds
+and the pair refuses, six of them bored tubes against a ball or a cylinder; 52 the other way. The cause is a ring that no point of it places. A third
+unit (a held ring goes to the face that holds its partner halves) is stacked on them, and it runs the 14 now: the three land together, or the ring's
+own row is built first. **A pair of PRs whose own generator says "one lost" is asked again on a reviewer's seeds before it lands: over tubes the
+balance turned.**
+
+**PR 11065 went in without three small fixes of its re-review** (a row for a surviving mutant and two sentences of doc): the head that was merged was
+taken for the one that held them. They follow as a PR of their own. **"The fixes are in" is read off the diff since the reviewed head, not off the
+lane's branch being ahead of it.**
+
+## 2026-12-25, ~19:06Z — what stops plain pairs is one identity, and a bound that looked only ahead
+
+**The table of plain pairs, traced.** The `atan2` rule removes no first stopper, so it stays CONIC's row and is not staffed. A box with a ball,
+two parallel rods and two crossing rods stop on the sine and cosine of twice an arcsine: a circle's crossings are placed at `φ ± 2·asin(…)`, and
+the point read there does not fold back onto its plane, so its distance reads as wide as the square of the box
+(`a-point-at-twice-an-arcsine-…`, P1, in work). Behind it stands a magnitude whose sign the pose has already decided.
+
+**PR 11138 (a line asked first whether it stands clear of a wall): 25 reds on its merged tree.** A ray aimed from outside a solid is read from both
+sides of its datum, and the clearance had been asked over the forward half alone, so crossings behind were lost and solids counted inside out. Cured
+over the whole window. **A bound asked first bounds exactly the window that its caller reads.** geom-brep's rows could not see it, sweep's did.
+
+**PR 11167's review is closed** (a fate cut places a ring by its middles): the first version could name the wrong face where two middles
+disagreed. It waits for the third unit with PR 11156, as before.
+
+**A held value is compared with one derived again by its debug text**, and a marched point gets a fresh symbolic node at each derivation, so the
+check panicked on crossing rods in a debug build. Ruled: the check stays, and two derivations of the same kind are compared.
+
+**PR 11199 (check 9 is one question at its door) is with its reviewer.** A plate with a round hole or a slot, cut, certifies whole over ±1e-3,
+where main certifies nothing. Filed from it: a plate of 196 holes cut over a box runs out of 14 GB.
+
+**PR 11011 moved three slow counts on main** (`chord_join::torus_ring_rows`), measured by ATTEMPTS. In work: those rows are to hold what they are
+for, and no totals that every change to a reader moves. PR 11202 cured a red of main that was not ours (a list of who reads a foot's seed).
+
+## 2026-12-25, ~19:36Z — PR 11148 merged; PR 11169's tier
+
+**PR 11169 (over a box, a kept foot stands for the other one of a tie): letter M, DUAL tier.** Reason: every reading of a foot on a curve goes
+through this pick, and a reach that misses a member's foot is a false certificate wherever it is used. Frozen at `61a343ac785b`. Logged before the draw.
+
+**PR 11148 merged** (081c7f8928d): a half ball on a rod certifies. Its ledger row is F93, since LEVER's `plane_misses` took F90 on main.
+
+**PR 11155's re-read**: approved with fixes. One gap stays and gets a P1 row: a candidate that the witness and the leaf BOTH leave unread is no
+difference to the driver, so the leaf certifies over an open search. No document is known that reaches it.
+
+**The plate of 196 holes, traced**: the symbolic session's tables, which only grow. Two askers grow as the square of the holes (a face's ball
+about each of its vertices; each new loop's side asked of each ring) and are nearly four fifths of an estimated 47 GB. The first is in work as a unit
+of its own, the second after the ring trio (11156, 11167 and the unit on them). The linear part (about 160,000 nodes a hole) is a design row.
+
+## 2026-12-25, ~20:10Z — PR 11110 merged; PR 11169's first review found two majors
+
+**PR 11110 merged** (b04718b383d): two conics in different planes are read by whichever of them can be followed, and every doubt of the way that
+answered stays beside the answer. No answer at `f64` moves; 46 known refusals now answer. It filed six rows. The next one in work is
+`a-meetings-point-over-a-box-is-not-where-each-member-meets` (P1): over a box, a meeting's point is the curve at one parameter, and its readers have
+to be asked one by one whether they rely on more.
+
+**PR 11169's first review: not mergeable, two MAJORs.** A decided pick made after a tie dropped what the tie had left open, and a closed clamped
+spline that moves with its point was read off at its join at every size of box, where main reads it. Both are taken, and the fix pass is on. As the
+unit is sequential, a second reviewer reads the whole of it afterwards. **A pick that is folded over more than two candidates has to carry, with
+what it keeps, the range in which a member's own answer can lie.**
+
+**PR 11138**: what a clearance answers is now truly further than the tolerance at every tolerance allowed. The room it kept for rounding had cost 217
+answers at `f64` at the least tolerance, against main.
+
+## 2026-12-25 20:23Z — PRs 11217, 11221 and 11155 merged; PR 11211 in review
+
+- **PR 11155 merged** (f070351d4f1): which side a complex lies on is one question on the record. A plate whose hole
+  moves or grows certifies whole once it is cut. Its review left a P1 row on a class: a candidate that witness and
+  leaf both leave unread is certified over (`a-candidate-that-witness-and-leaf-both-leave-unread-is-certified-over`).
+- **PR 11217 merged** (f0c54b3c50b): the small fixes of PR 11065's re-review, which I had merged without.
+- **PR 11211 is in a single FULL review** at 273703a0cb8: a reading over a reach is one decision at one door. Ruled:
+  a landing past a leg's open end by less than the band's edge is off the leg at `f64` too.
+- **The arcsine unit is three parts** (the fold, the split of the sum, the azimuth spelled over its length) and writes
+  no decided sign in place of a magnitude: other readers make the same magnitude as a distance, and the two then no
+  longer cancel (rows, PR 11221).
+- **A corner that a round leaves**: the cure (the sine between a line in and another edge asked before the meeting
+  that divides by it) is read and right, on my own reading. It goes to its own PR.
+
+## 2026-12-25 20:39Z — PR 11225 merged; PR 11199 back from review; PR 11227 in review
+
+- **PR 11225 merged** (1cbb585ac27): which side a section's cover lies on is asked of every point, and all that
+  decide must agree. One point in the band no longer silences the others.
+- **PR 11199's review: approve with fixes, two MAJORs, both taken.** Two pins of whole records in editor-core's slow
+  set had moved unseen by the hosted fast set. And the arm for two whole circles was chosen on a reading whose open
+  answer was then dropped. **Where a reading replaces another, every crate's tests are searched for a pin that names
+  it, slow set included. What is left open beside an answer stands, unless the place that goes past it says why.**
+- **PR 11227 is in a single FULL review** at 8dea99871d8: the drive's ladder ends with an attempt at a 1024-bit ring,
+  asked only what the 256-bit bound stopped. By its author's count 1,462 of 1,600 random operations certify, where
+  1,350 did, none is lost, and the documents measured cost the same.
+- **The quarter ball's cure** is written, stacked on PR 11138: against a plane, a conic arc is bounded over its own run.
+
+## 2026-12-25 20:59Z — PR 11231 merged; slow probes are hours behind
+
+- **PR 11231 merged** (1173520bc21): an aim over a tie between two boundary segments keeps the first at every scalar
+  (ledger row F91). A pin on a ring's axis no longer keeps a drive from certifying. It was a blocker of the deletion.
+- **PR 11138's re-read: approve, with docs to fix.** About 14 million boxes and no false clear.
+- **PR 11233 read and right** (a curved pair that one direction parts leaves nothing open).
+- **Ruled, the wall's section** (row `a-split-reads-one-walls-section-once-…`): each face reads its class at its own
+  reach, and only the conic is the wall's. One class for the wall, at the union of the reaches, refuses a rod with a
+  waist that main splits.
+- **Ruled, a meeting's point over a box**: a reader may ask a side of the point only of a thing that is decided clear of
+  the second curve; else it asks the whole stretch where a member's meeting can lie. Stays P1 unless an operation is
+  found that writes such a record.
+- **A document that dies of memory** is now on file with its stack
+  (`after-two-arcs-are-left-unread-over-a-box-a-search-spends-seconds-and-settles-nothing`, raised to P1): the search past
+  shared ends writes each piece's points as new expressions, and the drive's table keeps them all.
+- **Slow probes wait about four hours**: five slots for every program, 20 runs waiting. Seven stale runs of ours are
+  cancelled. Rows that compare whole records are run by name on the lanes' own boxes meanwhile.
+
+## 2026-12-25 21:05Z — PR 11235 in review; the arcsine unit goes into the ladder; PR 11053 is on main
+
+- **PR 11235** (two lines over a short overlap are read by its length) is open, read, and in a single FULL review at
+  a97da85e8ea.
+- **The arcsine and `atan2` folds do not land as built.** Asked in the first attempt, they take a die with pips that main
+  certifies from 3.7 s to 52.5 s, and a box less a ball at ±5e-7 from 3.4 s to 33.4 s. Ruled: they become an attempt of their
+  own in the drive's ladder, on the mechanism of PR 11227: asked only where the first attempt passed a fold over. The bar is
+  5 % on every document that main certifies.
+- **ATTEMPTS' PR 11053 landed** (20:57Z): over a box, `climb_agreeing` passes an undecided rung only where every member
+  leaves it undecided. Units of ours that ask through it are measured again: the ring trio (PRs 11156, 11167 and the third)
+  and the edge's end near a rim (`off_the_rim`). The deletion counts from a main that has it.
+- **main is on rustc 1.97.1** (BORDERS, PR 11223): 1.97.0 could answer a comparison wrongly in an optimised build.
+
+## 2026-12-25 21:40Z — PRs 11138, 11240 and 11242 merged; a chain of cuts that main has lost
+
+- **main did not compile** from 20:57Z to 21:06Z: PRs 11053 and 11225 were each green alone. SCALAR's PR 11239 named the
+  missing type, and with that a cover's points were read by a ladder again that stops at the first point in the band.
+  **PR 11240** (498ad5c4e59) gives back what 11225 gained: the points are read under a certificate (one closed side holds
+  them all, so one that decides speaks for every member).
+- **PR 11138 merged** (03d01438f6a): a line beside a cylinder's wall, and a spiric beside a plane, are asked first whether
+  they stand clear.
+- **PR 11242 merged** (f1e847bd103): three slow torus rows hold, per run, which paths a ring's side is read off, and no
+  longer a total of verdicts that every change to a reader moves.
+- **A regression on main, being traced**: two steps in chains of cuts (`chain/50` step 11, `chain/70` step 9) build at
+  838908d89da and refuse at fd87bd8bc9d with `CarryRefused { refusal: Unread }`, at `f64`. P0 until shown otherwise.
+- **PR 11227's review: approve with fixes, no MAJOR.** About one draw in a hundred pays three to five times its cost; the
+  fix pass bounds what an attempt hands on.
+- **PR 11235's review: not mergeable, one MAJOR**: two lines are not asked, before their overlap's length, whether they
+  meet at one point, as two arcs are. Its author also counted main's own answers on short tilted pairs that a box and its
+  member give differently (106 at 1e-9); first question of the fix pass is whether a body can hold such a pose.
+- **PR 11247 opened** (a separating test that did not part a pair leaves nothing where the pair itself is answered): the
+  bell at ±1 mm leaves nothing open. Read and right but for one place: the directions proposed to all pairs were read
+  inside the first pair's test, so a direction left undecided was lost with it. **What several candidates share is asked
+  outside any one candidate's scope that may be dropped.**
+- **The arcsine unit's cost is found**: the retries with fewer atoms ran with the folds on, on four asks of one reading
+  (`SphereFaceRead::LoopCusp`) that never prove anything. Those asks are already four fifths of what main spends on a die
+  with pips, so they are looked at first.
+- **Far origins**: a section's height is read from the run's own start in the quarter ball's PR. Main's other readers of
+  that shape are held by the scaled session box (geom-core README, "Stored lengths").
+
+## 2026-12-25 22:07Z — PRs 11228 and 11249 merged; the die's slow check has a cause
+
+- **PR 11228** (a tool that moves in the corner a round leaves) and **PR 11249** (a divider asks for its window only where
+  it reads one) are in. PR 11211 compiles on main with them.
+- **What the die paid for was one reader.** Check 6's seam region reads each member's raw loop, with the spurs that the
+  other readers take out, so a sphere face with a wrap tip always refuses, after 3.2 of the 3.9 s of one leaf. The row
+  came over from MEASUREDOOR (PR 11251). On the prototype the die's leaf goes from 13.6 to 2.7 s in a dev build. So
+  most of the cost that the folds of `sin`, `cos` and `asin` were given an attempt of their own for was not theirs.
+  Ruled: this PR first, then a table of the folds as plain rules; an attempt of their own only if a document that main
+  certifies pays more than 5 %. SCALAR's PR 11204 changes the same functions and has been told.
+- **PR 11169, second review** (a fresh session, on the fix pass): one MAJOR so far, DEMONSTRATED, that neither the first
+  review nor my read had. Two feet at the upper ends of two different pieces were taken for one place, since the label
+  says which end and not of which interval. **A label that is unique inside one search is no name outside it.**
+- The four source gates that are red on main came with SCALAR's PR 11129, and three programs have told them.
+
+## 2026-12-25 23:01Z — PR 11233 merged; six reviews in flight or read; the press fit has a cause
+
+- **PR 11233** (a curved pair that is proved apart leaves nothing) is in.
+- **The deletion's one blocker, the press fit, is `topo::cover::face_nearest`**: where a pierce is proved outside the face
+  it hands on the greater of the cover's bound and the boundary's nearest, though the boundary's alone is the answer, so
+  the gap's expression keeps a `max` that hides its symbolic zero. Ruled: a small PR of its own from main, with a count
+  first of how often the cover's bound is the greater one.
+- **PR 11263** (a ring whose corners are all on the cut) completes the ring stack, 11156, 11167, 11263. All three are
+  frozen and land together, bottom first; the third is in review. Two readers of a ring on a round face remain (P2 row).
+- **PR 11169**: second review and its re-read are done. A counting patch run over the fast sets finds a tied foot lost
+  only in `geom`'s own rows, a mirrored start in three rows of `geom-brep`, and nothing in `topo` (of 12,030 tests), nor in
+  `sweep` or `editor-core` (6,978 of 6,978 clean). So the row on mirrored starts stays P2.
+- **PR 11199**: fix pass read. The arm for two whole circles is gone, since the general one answers it. Kept from its
+  review: what is left open beside an answer stands, unless the place that goes past it says why it may.
+- **PR 11211**: reviewed, no MAJOR. A search for pins by the reading's name found three slow torus rows that count it.
+- **PR 11235**: re-read, approve with two test fixes. **PRs 11247 and 11260** are in review.
+- **PR 11227**: 1,467 of 1,600 drawn prisms certify against 1,354 on main, none lost.
+- **The edge's end near a parting rim**: my approval of "on the rim if any face says so" was withdrawn. With ε a vertex can
+  be on one face's rim and about √(4εR) off the other's, both decided. The ladder stays, and both faces are asked.
+- **A radius typed with a tolerance** has three causes. A centre's arc takes the signed length that the axis reading has
+  (now); a tangent arc says one chord three ways (next); a bulge waits on OVOID's plane instance.
+- **PR 11208** (two parallel edges) went back before review. By my reading, a shared length of zero beside an open
+  parallel screen says "nowhere" where a member crosses square: the argument there is made for a tilt in the band at a
+  point, and over a box the screen may be open by width alone. **An open reading is dropped only with a reason that holds
+  for a member at which it comes out the other way, and not only for one in the band.** The lane prints it first.
+
+## 2026-12-26 00:06Z — PR 11169 merged; PR 11227 held on its price; the press fit takes two cures
+
+- **PR 11169** (two feet that tie) is in, with its experiment row. Its author's session is closed.
+- **PR 11227** (a wider ring in the drive's ladder) was stopped by its own lane: one ask, a root placed on a turn, costs
+  minutes, so `the_lanes_record_alike::vessel` takes 433 to 500 s against 50 s on main. Asked: trace that ask, then a bound
+  that counts the attempt's whole work, or a reason why the ask should not come there. The deletion no longer waits for it.
+- **The press fit.** The face's bound alone (`cover::face_nearest`) is right and does not certify the document. All ten
+  gaps then reduce to one constant by the tier's rules, and the read door has no method that reads the reduced form. Ruled:
+  two PRs, the bound first, then a third method in the door (the enclosure of the early form that the identity test has
+  built already). ERROR-DESIGN E12 names one door and no list of methods, so it needs no answer from Ev. The row in work/sym
+  that said this case was cured was closed without a run, and is reopened. **A row is closed on a run and not on an argument.**
+- **Seam region** (check 6 reads each member of a sphere's region as its chart image): read. The tips' datum goes, since
+  the one caller never acts on it. `die_pips` 3.7 to 5.5 s → 0.5 s a leaf. My own read is its review.
+- **A radius typed with a tolerance**: the centre's arc certifies nothing more by itself and is parked on OVOID's row.
+  The tangent arc goes first: 27 s → 0.5 s for one evaluation, and its document builds over ±1 mm but parts from its
+  nominal. The lane traces that first.
+- **The ring stack** (11156, 11167, 11263) conflicts with BORDERS' PR 11206, which rewrote `path_ring_side`. The lane first
+  says whether main would hold two readers of one question, then merges on side branches. Review of 11263 goes on.
+- **PR 11247**: reviewed, two MAJORs, cures approved. A test kept back and left later stands on the record ahead of the
+  reading behind it, because the drive acts on a node's first escalation. **PR 11260**: approve with fixes. **PR 11208**: the
+  doubt was confirmed by a print (a false "nowhere" over a box), and its cure is approved.
+- **A piece parted off a merged face** is written down as held by one face of the group, though it may lie in another. The
+  lane looks whether a wrong name comes of it.
+- **The panic on a rod less a cross pin** needs debug assertions: the reading is one number's two bounds, taken for a box.
+  The facts are in ATTEMPTS' row (PR 11273). Their sweep row `a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap`
+  is red by it.
+- **Two new lanes** on P1 rows: the candidate that witness and leaf both leave unread, and the searches that hold gigabytes.
+
+## 2026-12-26 00:21Z — A wrong name in a document (P0); PR 11211 merged; the ring review is in
+
+- **P0: a Boolean's face named for an operand face that it does not touch.** The document builds with no refusal. A piece
+  parted off a merged face descends, in the rows, from the one key that the merge kept, and may lie in another face of the
+  group. Row `which-operand-faces-a-booleans-face-holds-follows-how-the-operand-was-written`, taken from the ring stack's
+  branch, where it was P1. A fresh lane takes it from main, so that the ring stack's lane keeps to its merge.
+- **PR 11211** (one reader at both ends of a reach) merged, 58ba62d6652. Its lane goes on with the margin doors.
+- **PR 11263's review**: approve with fixes, no MAJOR. Over 69,958 operations 1,140 are newly built and seven lost, no wrong
+  body. A ring that one run placed and a second passes through loses its partners. Three loops ask which rings go
+  together: they become one grouping, with every segment in the list. The seven are bisected.
+- **The ring stack and PR 11206**: on a curved face both read whether a ring is in the piece just walled off. Ours
+  (`ring_in_face`) goes, and `path_ring_side` takes the ring's middles after its vertices.
+- **The tangent arc's leaf that parts from its nominal** is a tangent edge's touch: `contact.rs`'s `bound_or_identity` has
+  two ways to one answer and leaves the way on the record. Every tangent edge's record is made there. It is that lane's
+  next unit, after the arc's own PR (27 s → 0.5 s).
+- **Check 6's seam region** is PR 11279, read. The folds of the inverse trigonometry go on without PR 11227: plain rules,
+  off in the attempts that keep atoms.
+
+## 2026-12-26 00:52Z — Five merges; main's topo tests; the wrong names traced
+
+- **Merged:** PR 11287 (main's topo tests did not compile from 65730a7e312 to ebda2db3d9c: PR 11100 gave `validate_geometric_certified` an argument, and a row that landed beside it calls it with two), PR 11199, PR 11279, PR 11281, PR 11289. *Class*: two green heads that meet in a signature. The compile of the merged tree found it, ten minutes after it landed.
+- **P0 names, traced** by its lane, on main. Where a Boolean merges flush faces and then parts the merged face, `name_parted` writes the new piece as the kept key's, and both halves are read wrongly: 392 of 395 such operations in a family of grooves and flush steps, 9 of 10 among wedges. The least is a block with a V-groove and a step, trimmed at the groove's apex: a half is named for the step two units away, and with the box over the block alone the naming panics. The cure is approved: what a final face holds is written once, where the body is final, and read by one reader. The ring stack does not wait for it (3 wrong of 1,707 on main, 4 of 1,730 with the stack).
+- **Asked of that lane too:** why 620 of the family's 1,473 operations refuse.
+- **Closed on a run:** `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not` (P0) and GREEN's row of the same finding. It was cured by PR 10798, and the row had stayed open.
+- **PR 11235** gives up its charge for a tilt; its lane has yet to say why none is needed.
+- **Dispatched:** the join's order of two germ pairs (P1), to the lane of PR 11281, a report first.
+- **PR 11234** (ATTEMPTS) has a note that our cure of the held-value panic closes their row of it.
+- **The join's order is cured on the ring stack already** (PR 11156), so that dispatch was mine to check first: *before a row goes to a lane, look whether a branch of ours closes it*. The lane takes CLEAVETAIL's `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced` in its place, moved here and P0: 142 of 2,100 lumps of wedges refuse with it first.
+- **The stack against main over the 2,100 wedges:** 10 documents more are named, none fewer.
+
+## 2026-12-26 01:02Z — Check-in
+
+- Main at eb22d577bfa. SCALAR's PR 11219 landed on the census and the cover; told to the lanes of the backstop's solid pair and of the press fit, which read the same two.
+- **PR 11235 lands without the charge on the longer length**: the length is a projection of the distance between the overlap's two ends, "no run" stands only where that distance read short at every member, and an end left undecided refuses before it. No mutant could hold the charge, and it cost 10 refusals of 8,000 against 2.
+- Nothing new from Ev or for us on the open PRs. CI mindful, nothing queues.
+
+- 2026-12-26 01:07Z — **PR 11260 merged** (an arc is asked first whether it stands clear of a plane): a rod and a quarter ball certify within a tenth of a millimetre, where main left a reading open at a thousandth of one. At one millimetre a separating gap is left, PR 11247's.
+- **The tangent arc's cure waits for the touch's** (rows `a-radius-typed-with-a-tolerance-…`, `a-touch-decided-by-its-identity-…`): a cure that lets a box build whole can lose what main reached by splitting, since a parted leaf is refused and not split. *So the table of widths, main against head, is made before the PR and not after.*
+- 2026-12-26 12:29Z — **From ONEROUND: PR 11024's rounding charges are on our census.** `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle` add a rounding charge to a margin, which the README retires ("No site holds a rounding bound", Ev, PR 8299). They are right to have today, since your rows are red without them. The cure is another reading of an arc whose centre is far, and it is ours (U10 on `work/oneround/site-rounding-charges-owed-a-re-posing.md`). Nothing to do on your side but to add no more of them.
+
+## 2026-12-26 16:55Z — The account's usage is back
+
+- It ran out at about 01:16Z. All twenty sessions were woken at 16:55Z, each with what it was last asked and what main took meanwhile (well over 100 merges).
+- **PR 11260 broke main, and we mend it first** (`main-red-a-graze-of-a-far-centred-conic-is-read-wrong-by-a-plane-at-every-seed`): the bound that is asked first is read from the run's start, which may be far from the graze. *So the hosted run of a change to a reader has the slow set in, or its slow rows by name.* No rounding charge is the cure: "No site holds a rounding bound" (Ev, PR 8299).
+- **An unread candidate** (`a-…-unread` unit): of 25 certified leaves of the cut sketches 9 stand on one, and all 9 are one false "unread", a plane decided across a cylinder that the glue's door calls unsupported. Decided: the readers answer what they decided, and then the drive takes what is unread, or unanswered, as undecided (ERROR-DESIGN E6 as it stands). Not taken: a second kind of "unread" that still certifies over kinds nobody built.
+- **The flare's rim**: a touch may also be shown by the sum of the two closed distances, decided against the zero. It proves a touch and refutes none.
+- **DESIGN `[one-way.region]` is new and bears on the wall's one section**: which curve stands for a section is a choice, made once over everywhere that the pair's faces can meet. The lane is asked whether a face's class, read at its own reach, is a claim or a choice.
+- 2026-12-26 17:02Z — **PR 11656 merged** (2b16c5ed8ab): a clearance left open stands on the record ahead of the reading behind it, in `past_a_clearance`, as PR 11247's review asked for the Boolean's separating test. My own read.
+
+## 2026-12-26 17:50Z — Reviews move onto machines that we already have
+
+- **The account's limit on running sessions refuses new ones** (three starts between 17:31Z and 17:44Z). So reviews run as agents: of PRs 11671, 11301 and 11677 on the orchestrator's box, of PR 11208 on another lane's.
+- **PR 11674 merged** (01217e5a5c8): a walk over marks asks a side as a pick, with no proof, which is the first half of the wider ring's price.
+- **Read and under review:** PR 11671 (a crossing's point over a box says what it promises), PR 11301 (a tangent arc's quarter turn; it lands after the touch, with the table of widths made again), PR 11208 (whether two straight edges meet is one question), PR 11677 (a bare bound never ends a leaf, and a claim leaves its answer on the record and not its margin's sign).
+- **The fate cut's touching end (P0):** one cause for 208 of 2,000 drawn lumps. The cut takes a kept edge as one chord or one held edge, where it runs along the division over a part or over several. Decided: the edge is walked as stretches, and the division's edge is split on the one side. It is built on the ring stack.
+- **The ring stack against main, merged tree:** 0 operations lost of 11,913 in the documents drawn, 147 gained; the named list of lost ones (holes 139, 195, 210, 759, tilt 1067, eight of wlong) goes into the body.
+- **The margin of a press fit is read in the read door**, by a third method there, and by no second reading at the site: it feeds no rule, and ERROR-DESIGN E12's text covers it.
+
+## 2026-12-26 18:35Z — Four more read, and the press fit's first half
+
+- **Read, right, and under one full review each:** PR 11685 (an edge's end near a parting rim is asked whether it is on the rim, of both parents) and PR 11693 (a Boolean's face is named for the operand faces that it holds, also where a merged face was parted; P0). **To merge on their own CI:** PR 11235 (two lines over a short overlap), PR 11694 (the far conic, our main red from PR 11260) and PR 11697 (a flat ring stands from its bore's axis by the bore's radius: the first half of the press fit).
+- **Main's geom-brep tests did not compile** from 17:50Z to 18:18Z (PR 11656, ours, met CIW's PR 11617 in a signature). Mended by PR 11691. *Two green heads can meet in a signature: the merged tree is compiled when main moved in the same crates.*
+- **An extruded bore is likely a second blocker of the switch's deletion** (`a-bores-rim-of-two-half-circles-is-not-seen-to-stand-at-its-radius`, P1 now): its rim is two half circles, which tie at the crest. A document first, on main and on the deletion.
+- **Two lines tilted over an overlap of about the escalation:** the pose refuses unless one of the three conditions is false at every member. The distance between the overlap's two ends is tried before a charge for the tilt, and what f64 loses is counted first.
+- **The touch is one question now** (the bound first, then the form's identity), in `contact.rs::touch` alone. A fold's own weighing near its points is a row of its own.
+- **DESIGN `[verdicts.apart]`** (Ev, PR 11431) was told to the lanes of the separating gap and of the faces that stand clear, which read distances.
+
+## 2026-12-26 18:50Z — Three merged, and when a sliver is final
+
+- **Merged:** PR 11694 (the far conic, our main red from PR 11260), PR 11235 (two lines over a short overlap: the run is read by its length), PR 11697 (a face's least is its boundary's where the boundary bounds it: the first half of the press fit). Each on its own CI. PR 11700 (a test build's check of a held value compares two derivations that name their unknowns alike) waits for its own.
+- **A refusal under a solved place's reach is final only where the reading moved outward by the reach stays in one sliver** (review of PR 11677; main has the fault too). The rule so far put the reach back and asked for the reading alone, which holds only while the place stays put. A smaller box draws another candidate: [9, 10.6]ε was refused for good, and [10.4, 10.6]ε decides. The price, in leaves, is measured before it lands.
+- **A wall's section against a plane is one choice** for all the wall's faces that the plane crosses, and held (DESIGN `[one-way.region]`). A face's class read at its own reach is withdrawn, and with it the promise that nothing which main splits may refuse: grooved rods whose lean puts two of their faces in different classes refuse by type.
+- **A tilted overlap leaves no record of which pair of ends settled it.** The crossing's own record is what a member shares, and the way to "no run" is a route.
+- *A new row over a box is timed alone before the PR is marked ready*: PR 11697's took 0.42 s against the gate's 0.25 s, and only the gate said so.
+
+## 2026-12-26 22:10Z — A kept edge is laid along its dropped face (the touching end, P0)
+
+- **One walk, for every place that a kept edge stands in on the face's division.** It goes along the division's edges where they run with it and draws a chord for what is left. An edge of the division that it ends inside is broken there, on the one side; the discard is told, since it alone reads both. Of 824 refusals in 4,000 drawn lumps 749 build; 75 come to four other refusals, each with a row and a least document.
+- **Two conditions of the walk were taken out again:** no document of 72,000 operations turned on them. *A condition that no mutant needs is looked for before the review, and not by it.*
+- **The three holdings that differed by the operands' order** were a parted merge's, which PR 11693 cures: with its head merged in none is left.
+- **A pierced corner had the same want**, and closes with it: a piece that passes a point twice named one of its two vertices there, which one by the join's order. Each vertex comes with its null-edge copies now, to every reader.
+- **Over a box both new questions are read as at the nominal** where a wedge slides along the line. Where the line itself moves, `solid_pair_within_reach` parts, on what was there before as well (`two-solids-reach-for-each-other-is-parted-where-the-line-they-touch-on-moves`).
+## 2026-12-26 (19:05Z)
+
+- **Two coaxial tori: PR 11704 merged.** Rows only: PR 10471's arm in `coaxial_tangent` answers all
+  eight ogee poses, so the row `two-tori-about-one-axis-…` closes with no code of ours.
+- **Two solids shown apart leave no name: PR 11705**, read whole, right to my reading; a single FULL
+  review waits for a session slot. Tier: it decides what a certificate may leave unsaid.
+- **Shares: PR 11702** read whole; waits on its hosted figures. The loft cut level: what holds the
+  memory is `spline_incidence::read_samples_as` (4,096 cell visits a sample). The lane first looks
+  whether the wall is flat, since then the plane ruling (PR 10347) takes it.
+- **One holder for open records** (`chain_parity::Pending` into `k_stats`) approved for the lane of
+  PR 11700, after that merges.
+- **PR 11671's review, first findings:** `Meeting::point` is within the band of both curves and not
+  on the first; the sentence changes, and each reader is looked at once.
+
+## 2026-12-26 (19:35Z)
+
+- **Merged**: PR 11700 (the check of a held value derives beside it in a
+  scope that gives its names back) and PR 11702 (a walk past two edges'
+  shared end cuts its pieces at shares and stops at its floor).
+- **A loft cut level over a box** ran out of memory because of one sum.
+  `pcurve_cache::seam_envelope` adds how far the span leaves the domain,
+  zero by value and not by form, to a hull that is zero by form and wide
+  by value, and the sum is shown zero by neither. The cure asks first
+  whether the domain covers the span, and adds nothing where it does. It
+  certifies no loft by itself: a plane is still not marched against a
+  spline wall over a box.
+- **PR 11301** (a tangent arc's half angle) was reviewed: no MAJOR, but
+  its spelling is wider than main's on ordinary families. Decided:
+  √(1 + t²) with t the ratio of the two lengths, which loses no width. A
+  new spelling of a construction is measured for its width on ordinary
+  families, and not only on the document that it cures.
+- **PR 11671** (where two curves meet, over a box) was reviewed: two
+  MAJORs. A step at a point-valued place was taken for exact where the
+  curve turned about it (cured: the scalar is asked whether it is a
+  point). And the promise that the place is on the first curve is false at
+  the second curve's end: it is within the band of both.
+- **PR 11685** (an edge's end near a parting rim) was reviewed: no MAJOR,
+  nothing lost over some 10,000 operations. The side that it keeps for an
+  end on the rim guards nothing and goes.
+- **PR 11693** (face names) lands before the ring stack (PRs 11156, 11167,
+  11263): together they lose nothing on the wedge series, and over a box
+  it refuses nothing that main certifies.
+
+## 2026-12-26 (20:38Z)
+
+- **Merged**: PR 11723. On a cylinder, a path up a ruling that turns by
+  nothing is the ruling alone, with no arc whose way round is the sign of
+  a rounding. The bell on a stepped rod still leaves one leaf undecided:
+  the cuts that make the step leave `SectorUnaskedRead::DividerSection`
+  open (row `a-cut-that-leaves-a-step-in-a-rods-wall-leaves-its-divider-section-open-over-a-box`).
+- **PR 11728** mends two reds of main in `sweep` (a fixture's system-libm
+  calls, and a row over the time bar), both from SHELL's merges of today.
+- **The ring stack** (PRs 11156, 11167, 11263) is read whole and held:
+  `verbs_shell::an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door`
+  passes on main and names another cause on the second and third heads. A
+  change of the edges' order alone would not block it; a changed body would.
+  A red put down to main is run on plain main before it is believed.
+- **One section for one wall** (a section read once for each pair of
+  walls, and held) is read whole at 73a7c2c804f and right. It merges with
+  SHELL's open conics next.
+- **The folds of arcsine and arctangent** go in as plain rules with a
+  dial, and no ladder: no document that main certifies grows by more than
+  3 %, and two dies shrink by 12 % and 21 %.
+- **The incidence walk after a refusal** (a loft, 4 GB) becomes a choice of
+  its reader: not shown, unless the refusal's kind depends on its answer.
+  It is a small PR after the loft's cut level.
+- **`two-meetings-of-one-stretch-…`** goes to P2, with PR 11671.
+- **PR 11726** settles two slow reds about a body on a rod's cap. In one the
+  row was wrong and the kernel right. In the other a reference that was
+  read in band stays open though the next one answers (PR 10991); that goes
+  to ATTEMPTS.
+
+## 2026-12-26 (20:59Z)
+
+- **Merged**: PR 11728 (two reds of main in `sweep`).
+- **The ring stack's hold is off.** The shelled lip is a union, the stack
+  mints its cells in another order, and the shell names the first edge that
+  it meets: same body, same four edges, same cause at each. The row takes
+  either cause, and a P3 row goes to SHELL. The re-read of PR 11263 raised
+  no MAJOR. The three land together after PR 11693, which is under review.
+- **PR 11208** is reviewed, with no MAJOR. Its fixes are with the lane.
+- **PR 11730** (new): a touch is one question whose record is its answer. A
+  fillet of 0.5 m on a corner of 45° certifies at ± 1e-2, where main stops
+  at ± 2e-5. Under review.
+- **PR 11677** meets CIW's `decide_apart` (PR 11703): its rule for when a
+  refusal is final has to know the new kind of question, for which zero and
+  negative are one answer.
+
+## 2026-12-26 (21:35Z)
+
+- **Merged**: PR 11685 (an edge's end off a face's rim is off the other
+  wall) and PR 11732 (two rows for what parts every leaf of a tangent
+  contact).
+- **PR 11737** (new, read by the orchestrator): a pair whose pose is decided
+  answers a Boolean's searches and is no longer "read by nobody". Of 25
+  certified leaves of cut sketches, 9 had stood on such a mark at their
+  witness. With it none of 38 does. The second half makes the drive refuse a
+  leaf that leaves a real one. A torus off the other carrier's axis stays
+  unread, and will then cost a certificate.
+- **PR 11731** (a loft cut level) is read. One pin of its own is owed.
+- **PR 11693** is reviewed, with no MAJOR. Its reviewer found three faults
+  that are older than it: a cut names every tool face for each piece, a line
+  shared by two regions is left open at a tilt, and a stepped bar with a
+  square hole refuses `RingOutsideOuter`.
+- **PR 11705** is reviewed, with no MAJOR left. Two solids that touch at a
+  crossing of two edges read "shown apart", though the touch is on record:
+  the answer will ask every contact on record.
+- **PR 11671** turned up an older gap: a meeting decided at a boundary's
+  vertex can close a box as "in" with nothing logged, where the crossing of
+  some members says otherwise. In the drawn pose a rounding charge keeps
+  those members from building. It is filed P0, and is that lane's next unit.
+- **The deletion has a second blocker, now with a document**: a plate and a
+  pin of one radius, both extruded. Main certifies ± 1e-3 in one leaf, the
+  deletion none of 16. The last arm of the census asks a vertex on the
+  shared wall for its distance to the rim's circle. The first blocker, the
+  turned press fit, certifies in one leaf with a third way to read a margin
+  (the early form's enclosure), which goes in as a small PR.
+- **OVOID's PR 10651** is on main: a drawn row of PR 11671 and the plane
+  instance of PR 11301 are checked against it.
+
+## 2026-12-26 (21:59Z)
+
+- **Merged**: PR 11737, with a row of PR 11724 moved to the new answer. Git
+  saw no conflict there, and main would not have compiled.
+- **Its second half** (no leaf certifies over a question that its replay left
+  open, and a witness that leaves one refuses the drive once) is read and
+  under a single full review, by an agent on this box, since the account's
+  session limit refused a new session again.
+- **PR 11730** (a touch is one question) is reviewed. The kernel change held
+  in all that was driven. One drawn row asserts a floor over a seed that
+  varies, and goes. Its follow-up row becomes P1: a 45° turn filleted at a
+  radius longer than its flats parts its records at every width, main too,
+  by two readings and not by one.
+- **The extruded press fit**: the cause named in the last entry was read off
+  another document's trace. The document and its 16 open readings stand, and
+  the cause is being traced again.
+- **Lofts that hold gigabytes** (PR 11731's second part): a walk begun at a
+  foot whose brackets' middles lie on the sample can never show it off, so
+  it is not taken. No answer moved in 3,501 drawn reads on bilinear walls.
+- **PR 11726** files a P1 on ATTEMPTS with a document: a half bell on a
+  notched rod certified at ± 1e-6 before PR 10991, and is refused for good
+  since, by a reference that is read in band though the next one answers.
+
+## 2026-12-26 (23:01Z)
+
+- **Merged**: PR 11726 (main's two red rows about a glued rim), PR 11671 (a
+  crossing's point says what it promises over a box, and the one reader that
+  asked more asks the whole stretch) and PR 11750 (a probe's build runs under
+  the nightly's memory cap: four probes of topo, sweep and editor-core
+  together had lost their runner while compiling).
+- **PR 11671 leaves a P0**, which its lane has now shown to be main's: a
+  landing on a glued tangent line asks a face of the one place found, and
+  past a vertex of the boundary nothing is logged. Boxes were found whose
+  members answer otherwise, each held open by another reading so far.
+  `first_landing` will ask the whole stretch.
+- **No leaf certifies over an open question** (the second half of PR 11737):
+  the review showed that it refuses documents which main certifies rightly. A
+  rod or a ball standing clear in a ring's hole has no reader at the glue
+  door, so the pair is unread at every width. It waits for a small PR first:
+  a ball or a rod beside a ring by its radii, and any pair with no reader by
+  being shown apart.
+- **The ring in the ladder (PR 11227)**: the ring is asked where the number
+  leaves the decision open, or where the caller keeps the proof, said at the
+  ask. Two readers act on the mark of proof (`corner_on_its_anchor`'s sum
+  and a pcurve's kept envelope), so leaving it to the number alone would let
+  a narrow leaf hold less than the wide one it was split from.
+- **The folds of an arcsine** are held: box × ball no longer certifies at
+  ± 1e-6 on the merged tree, by an angle that keeps an unresolved `select`.
+  The lane bisects main for the change.
+- **PR 11747** (a kept edge laid along its dropped face, P0) is read; its
+  lane answers five points, then a single full review.
+- **A search left open** is to be a rung of its own in the agreeing ladder
+  over an edge's faces, ahead of its point's. Whether two readers of a rim
+  should share one rule was driven: they should not, and share one walk.
+
+## 2026-12-26 (23:59Z)
+
+- **Merged**: PR 11730 (whether two solids touch is one question, and its
+  record is the answer alone) and PR 11756 (a tangent contact read at both
+  ends of its run leaves one table over a box). PR 11754, a mend of main's
+  build, was closed unmerged: IMPORTGATE's PR 11755 had put the same two
+  lines on main first.
+- **Main's red edge-face row is traced.** PR 9980 uncovered it and did not
+  cause it. A straight corner is divided at a direction that the walk
+  chooses, and `Around::doubts` asks by the middles of enclosures whether a
+  reader is in doubt of it. An offset that is zero at every member read as in
+  the band, so the box moved a divider that its nominal keeps. The cure: ask
+  at the scalar. A decided offset keeps the cut, one in the band at every
+  member moves it, and one left open by its width alone keeps it, since the
+  reader then finds that side open itself and the box is split.
+- **The press fit of an extruded pin** has its cause and its cure: two
+  readings of the census's last arm lose what every member decides (a ray
+  that crosses exactly on a seam's line, and a cylinder's foot that loses a
+  cancellation). With both, one leaf certifies at ± 1e-3. It is one PR on
+  main, ahead of the deletion.
+- **A pair that is tangent along no curve** is to be read by its pose's
+  critical gap, for a ball, a rod, a cone or a ring against a ring. No leaf
+  certifying over an open question waits for it.
+- **PR 11247** (a separating test in front of a pair) is frozen with its
+  review's fixes: the test's reading stands ahead of the pair's own, and an
+  end that another face holds is no point of this one. Its reviewer re-reads.
+- **PR 11757** is open: a plane split chooses a wall's section once, for all
+  the wall's faces. It loses poses that lean some 2.5e-11 to 5e-7 off a long
+  wall's rulings, and says so in a row.
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11757, 11747, 11731, 11002 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+## 2026-12-27 (00:52Z)
+
+- **Merged**: PR 11731 (a loft's split at a level over a box no longer runs
+  out of memory) and PR 11766 (an edge refused on a spline wall is not then
+  walked for gigabytes to choose the refusal's kind).
+- **The third way to read a margin** is PR 11768, in review: where the
+  number leaves a margin open and the expanded form does not settle it, the
+  form as it was first written is enclosed too.
+- **A name taken from every tool face costs a user a selection.** Two towers
+  trimmed by two boxes that touch: given as an assembly, each top is named
+  for both boxes, and an edit of the one box loses a fillet on the tower that
+  it never meets. A region is to hold what it meets, read by one function.
+  First comes whether two turned faces beside one line share area.
+- **A test and the reading behind it are two ways to one answer**, so what
+  they leave open is final only where both are final. PR 11656 and PR 11247
+  each put one of them ahead of the other, and either order refuses some box
+  that a split would settle. A row and one cure follow PR 11247.
+- **Lessons of these reviews**: where conditions must all hold, one decided
+  no settles it whichever it is. A driver's rule copied into another crate's
+  test goes stale in silence. A witness in the band is a question for the
+  leaves, an unread one is not. An answer of three kinds must not become a
+  yes or no at its caller.
+
+## 2026-12-27 01:25Z
+
+- **PR 11693 landed** (P0): a piece of a parted face is named for the faces
+  that it holds. The ring stack (PRs 11156, 11167 and 11263) makes its last
+  merge of main now, and PR 11747 follows it.
+- **Why two turned faces beside one line are left open** is known: the pass
+  has read that their edges run along each other, and the point reader is not
+  told, so it asks where the two carriers cross, 1e8 m out. The row moved here
+  from ATREST with its cure.
+- **PR 11768 is reviewed**: approve with fixes. A debug assertion that rested
+  on a fact of one session goes, and a drawn row holds the claim.
+- **PR 11227 is read whole.** One reader in geom-brep (`one_curve`) acts on
+  the mark of proof and did not say so at its ask. It is to be closed to the
+  next such reader too.
+- **PR 11301** has its hosted runs on the tree merged with main.
+- **PR 11693 broke a doc link** in `nary.rs`, since a type had moved. The
+  documentation gate is in the lint job, and a draft PR does not run it. A
+  lane runs `scripts/doc-gate.sh --workspace-pass` on its last head.
+
+## 2026-12-27 01:35Z
+
+- **`Link::lowest_on` gives a false enclosure at an edge link**, on the road
+  that the measure of two edges takes. Its row is P0 and has the pose. The
+  cure (bound what a lost root can be worth) is approved and being built.
+- **PR 11779** is open: `k_stats::OpenRuns`, one holder for runs kept back for
+  a later answer. Read whole, no reviewer.
+- **PR 11677 is ready.** The red that its lane could not place is main's
+  (`green/main-red-a-shared-runs-members-disagree-with-the-box`). Its lane
+  looks next at whether that box's answer is false at a member.
+- **The ring stack** has main `7c4146d9eb2` merged on its three side branches.
+
+## 2026-12-27 01:50Z
+
+- **Merged:** PR 11301 (3e1411ad6f3, a tangent arc's quarter turn), PR 11677
+  (e89bcab3980, a margin says by its door whether its refusal is final),
+  PR 11780 (two of main's rows into the slow set, both over the time bar) and
+  PR 11777 (main's two broken doc links).
+- **PR 11677 was merged with a red step that had not been read**, since the
+  merge stood in the same command as the look at the jobs. It was the time bar
+  of a row that PR 11780 had moved meanwhile. The merge cancelled the rest of
+  that job, so editor-core's fast set runs on main at 1e-6 and at the least ε.
+  A merge is a command of its own, after the jobs have been read.
+- **PR 11779** (one holder for open records) waits for one more merge of main.
+  Its hosted run found that the ledger census took `OpenRuns::passed` for a
+  door that cites a row. The other red row there,
+  `two_arc_held_ellipses_through_one_point_meet`, is red on plain main.
+- **`green/main-red-a-shared-runs-members-disagree-with-the-box` had the box
+  and its members swapped.** Every member runs and the box says "no run", in
+  926 of 400,000 drawn pairs. The branch
+  `boxfinish/a-bound-is-read-at-its-number` has `pose` ask `run_left_open`
+  itself; whether it cures this row is being run.
+- **Lofts, first table:** 3 of the 28 certify. The 25 others stop on weights or
+  breakpoints wider than a point (8), on a march that is not made (7), on a
+  crossing held at one parameter while each member's slides (5), on edges
+  parallel at the nominal alone (3), and at f64 (2).
+- **`Link::lowest_on` gives a false answer to a user (P0):** one document's
+  assertion on a gap answers `Holds` over its box and `Violated` at the box's
+  low end. No drive's certificate is shown false. The cure is being built.
+- **One more blocker for deleting the shortcut:** a pin off its hole's axis by
+  a variable that crosses zero. With the deletion 14 of 16 leaves certify, and
+  the two at zero never do (`DepthGapRead::Across`, `SeparatingRead::Apart`).
+- **A plane and a curved wall along a conic edge** (339 chords of sweep's fast
+  suite) read their section for each chord, though the operation holds it. The
+  unit starts with the question which statement ought to win along an edge.
+
+2026-12-27, 02:40Z
+
+- **PR 11779 is merged** (4af55431ce0): records held for a later answer have one
+  holder, `k_stats::OpenRuns`. **PR 11705 is merged** (e12c7d20774): two solids
+  shown apart leave no name. Each was tested with today's main merged in, and the
+  reds that were left are main's, or rows over the time bar.
+- **PR 11784** (a face's search for a point is a rung of its own) is under its
+  review. No measured document reaches a face in that ladder, so the reviewer is
+  asked to build one that does.
+- **The shared run's red row is cured by the tilted lines' branch**: 926 wrong
+  boxes of 400,000 draws on main, none at its head, and the six readers of the
+  pose take its refusal as no answer. That PR closes the row, and carries a P3
+  for `meetings_of`, which can still hand on "no overlap" beside an open reading.
+- **An open question on a node that reads nothing of the box** need not stop a
+  certificate, since the node is one build at every member; the same is true of a
+  part. The drive's half of `an-unread-candidate-certifies-nothing` takes that as
+  one rule, if the drive already knows which nodes those are.
+- **Not placed:** a ring and a cone side by side over ± 1e-3 refuse after 0.17 s
+  at f082b1826d4 and after 16 s at deb9561035e, with another refusal.
+- `a-substitution-row-names-a-kept-face-the-dropped-one-does-not-meet` is
+  dispatched, findings first.
+
+2026-12-27, 03:25Z
+
+- **PR 11795 is merged** (8a9ecd91dc8): main's two red source checks are green,
+  and eight rows that were over the time bar are in the slow set.
+- **Whether a corner's cut is in doubt** was read off the middles of enclosures,
+  so a box could move a cut that its nominal kept. PR 11794 asks it at the scalar.
+  It turns two of main's rows green: the edge-face search over a wide box, and the
+  slab cut level and then upright. It is under review.
+- **What a record leaves open is worked out in nine places that differ**
+  (`a-records-open-questions-are-worked-out-in-many-places-that-differ`). The form
+  is settled there: one function reads all three ways of being open. Its first step
+  waits for the drive's `open_question` and for PR 11247.
+- **PR 11208 and the ring stack** (11156, 11167, 11263) are reviewed and read, and
+  wait for their runs on today's main.
+
+2026-12-27, 03:35Z
+
+- **PR 11800 is merged** (51db659b9fc): one function asks an edge's faces about
+  their rims, and its two callers keep their own rules. **PR 11801 is merged**
+  (9f4704fbe63): a gather's drive takes two leaves where four were pinned, since a
+  direction made over a box is narrower (PR 11713), and two are right.
+- **The false substitution row has a face that touches itself at a point**: an edge
+  of the kept face runs through one of its own corners. Beside such a point four of
+  the six operations refuse, 45 of 45 drawn. That is traced first
+  (`a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations`),
+  since both may be one belief: that a site reads one corner for the whole point.
+- **An end's run left open at every member** is one reading that its answer does
+  not rest on (`recorded_run` in `carrier_distance.rs`). Dropped, 176 open boxes of
+  2,500 become 0. Whether the box and its members then leave one record is being
+  counted before the form is chosen.
+
+2026-12-27, 04:08Z
+- **The ring stack is on main** (PRs 11156, 11167, 11263): a ring that a run's cut
+  leaves waiting is placed by its partner, whatever the order of a join's segments.
+- **PR 11757 reviewed** (a wall's section read once): approve with fixes. **PR 11747
+  reviewed** (a fate cut's touching end): one MAJOR. "The same place" was decided in
+  four ways in one file; two solids of one body that meet at a corner share no record
+  of the point, and the harness drew no body of several solids at rest. It becomes one
+  question with one reader.
+- **PR 11794's reviewer found a post on a plate** that certified whole under the old
+  doubt and half under the new one. Members and base are being compared.
+- **An end's run as one question** parts no box from its members (0 of 1,398); left out
+  one reading at a time it parted 3.
+- **PR 11705 has a gap** (its author's count, 4 of 1,049 readings): a pair of solids
+  read clear beside a face pair left unexamined and a finding of the arm's own. Nothing
+  certified on it, since the finding refuses the body. A small PR follows.
+- **PR 11227 is under review** (a wider ring in the drive's ladder).
+- A hosted run of named slow tests with the slow set left out runs none of them and is
+  green. Read the count.
+
+2026-12-27, 04:27Z
+- **PR 11208 is on main** (two edges that share a run or a line are one question). Two slow
+  rows of editor-core that were red on it are red on main in the same words, and green on
+  main of 12-26 18:53Z. They are being bisected.
+- **PR 11794 may lose its doubt.** Its author measured a rule with no choice in the band:
+  a divided corner is always cut anew. The reviewer's four boxes then record as their
+  nominals do. The suites decide.
+- **The lofts' survey is in**: 28 cut or joined lofts, and what each needs. Three stop at
+  the census's question of two parallel edges and nothing else, on a main without PR 11208,
+  which should cure them: run again. Six need
+  SECTARMS' PR 11433, which loses one that main certifies: `a-wall-images-feet-are-counted-…`
+  (P1, dispatched).
+- **A sliver asked ahead of a reading that a split settles** is not given its split now: 103
+  boxes of 60,000 gained, 328 that spend the budget for nothing, and no document.
+- **The arcsine's folds** buy the box and ball 1e-7 of width. What stops it is a read door
+  that looks only at the expression as built, which PR 11768 ends. Measured again with it.
+
+2026-12-27, 04:40Z
+- **PR 11247 is on main** (whether a shared run is the pair's whole meeting is asked behind
+  the separating gap; the rod with a bell). Its lint found a new type name that an engine
+  had already declared: `engine-leaves.sh` compares with a base, so a lane runs the gates as
+  `GATE_BASE=$(git merge-base origin/main HEAD)`, and without it they count nothing.
+- **PR 11208 certifies three lofts more** (30 of 52 at every width tried, none lost).
+- **PR 11794's doubt is out.** Its reviewer has a document that main certifies and it
+  refuses for good: a divider in doubt only through another divider. A choice of construction
+  read off a verdict that nobody reads again parts a box from its members. The rule without
+  the choice in the band (always cut anew) has to pass the reviewer's hunts.
+- **PR 11788 loses a document** that main certifies up to ±5 cm: what is read at a box alone
+  stands on its record as verdicts. Whether main's `own_place` (PR 11671) does the same is
+  being measured.
+
+- 2026-12-27 04:50Z — **What an operation reads about two solids at one point is with two designers** (brief `probe/briefs/design/what-a-point-holds.md` on `boxfinish/briefs`). Two faults led there. PR 11794 is held: three rules for where a corner's divider stands were tried, and each parts a box from its members with nothing open, so the question is what a direction that no user drew may put on the record. And a Boolean hands a point out by pair of vertices, so a face that touches itself there is read by one of its two corners (`a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations`, traced: 194 of 3,782 drawn documents, no wrong body, most operations refuse). **PR 11788 reviewed: not mergeable**, by a fault that main has from PR 11671: what `own_meeting` reads to place a touch stands on the record over a box and not at `f64`, so no leaf certifies. A union of two discs is lost on main by it; a small PR cures main first. **PR 11768 is held by its own lane**: three slow rows move, one of them perhaps a loss. A wall image's feet leave the record where the certificate of that image holds, and nowhere else. PR 11247 landed (`defc1d09c3f`).
+- 2026-12-27 05:06Z: **What a point holds is decided.** Two designers, two rounds, agreed: a solid at a point is its link, a face's part of it is a set of arcs between real edges, and no corner is ever cut by a direction that the kernel draws. Decision, steps and both reports: `probe/briefs/design/what-a-point-holds-decision.md` on `boxfinish/briefs` at 606c565d19e. Steps 1 and 2 (the arc; the Boolean's readers) and step 3 (undivided corners) are dispatched, as three PRs; steps 2 and 3 are letter H, dual, since they change what every Boolean and split reads at a vertex. PR 11794, which placed the cut better, is superseded. Only DESIGN's row for `topo::star` asks Ev.
+- 2026-12-27 05:06Z: **A regression of ours, P0**: since PR 11671 the union of two discs certifies at no leaf over the first one's height, where it certified whole before (measured by PR 11788's reviewer, by switching the readings back). `own_meeting` leaves verdicts on the record at a box alone. A small PR from main goes first.
+- 2026-12-27 05:06Z: asked on PR 11050 whether ATTEMPTS is at work on it (still since 12-26 11:35Z; PR 11002 waits for it). With no answer by 07:00Z a lane of ours finishes it from a copy.
+- 2026-12-27 05:09Z: the ring stack's open rows are traced: `an-edge-in-a-face-is-parted-or-refused-by-the-order-…` is dispatched (a divided face's records are read again on both halves at every parting), the slit tip follows PR 11747. **The class**: an operation may return the same faces in another key order, and a later reader depends on which half of a face kept the key. Three rows of ours are this (the edge in a face, the slit tip's ring, `a-difference-taken-in-another-order-…`, the last not traced).
+- PR 11819 (`[ev]`): what a solid holds at a point is read from the solid alone. PR 11820: a divider's turn is a share of the whole turn.
+- 2026-12-27 05:33Z: PR 11820 is on main. **PR 11794 closes unmerged**, superseded by the decision on what a point holds. Kept from it: who needs a corner under half a turn, and the poses that step 3 is measured on (`a-corner-is-divided-by-a-direction-that-the-kernel-draws`). Its cure of main's wide-box red goes with it, so that row is parked on step 3. Under "always cut anew" editor-core has 3 reds of 3,892 at each of three ε, and two documents that main certifies are lost. PR 11811 is reviewed (approve with fixes). **PR 11768 loses no leaf**: the slow row that went red lost its mark of proof, and its answer stands.
+- 2026-12-27 06:14Z: PR 11826 is on main (a pair whose reading was left open is unread behind the containment gate). PR 11827 is up and under review: two lines share a run whichever comes first, and a box says "no run" only where no member runs. It cures ONEROUND's red row on a shared run's members. The CoincidentShell refusal (P0) has a cure that builds 1,428 of 1,428 refused operations, none lost; it is on its way to a PR. PRs 11784, 11811 and 11757 are read after their fixes and wait for hosted jobs.
+- 2026-12-27 06:36Z: **Ev approved what a solid holds at a point** (PR 11819, "sounds good!"): it is on main, and steps 1 to 3 go on. PR 11829 is on main: two slow editor-core rows are re-pinned since a stored direction is a unit vector (ONEROUND's PR 11713). **A new find, from a draw of whole records**: the glue door's tangent branch says that two faces stand on each other wherever their carriers are tangent, and never asks whether the faces reach the tangent line, as its branch for one carrier does. A rod beside a triangle, 0.1 apart, then refuses over a box. In work, stacked on PR 11821. The die's corner that led there is gone on main. PRs 11784, 11811, 11757 and 11768 compile together on main.
+- 2026-12-27 06:48Z: **PR 11768 is on main**: the read door takes a margin's early form as a third enclosure, so two spellings of one length leave only what lies between them. It is the second cure for the press fit in a revolved bore; the extruded bore's PR follows. PR 11833: three curve-face rows are slow, and turned the gate red for any PR that edits `curve_face`. The search over a loop's edges that took gigabytes is cured on main already (0.47 GB, one leaf at ± 1e-3), and its row closes on that run. In PR 11827 one order of two lines can still refuse where the other answers (407 of 100,000 draws at the band's edge, 501 before it): the follow-up asks each line, and is open only where neither answers.
+- 2026-12-27 07:45Z: **A regression of ours is cured in PR 11843** (P0): a member's own meeting leaves no verdict on the record, so the union of two discs certifies again at ±1e-6 to ±5 cm. PR 11671 took it. PR 11227 (a wider ring in the drive's ladder) is reviewed: no false proof in some 28,000 cases, none lost in 369 draws; one ask in a narrow window depends on what was asked before it, and that goes first. PR 11840: a round L certifies to ±1e-3, and the search that took gigabytes is closed. **Three rulings.** The glue door's two arms glue no faces shown apart, whatever their carriers do; at `f64` it also refuses a rod that touches a wider rod's bore from inside along a line. The stages by which two faces are shown apart become attempts, for every caller, so that a stage which shows nothing leaves nothing. A critical value is asked only at an end that is not shown to be far from the node, and the distance is asked first. PR 11301's slow run stopped at its limit after 7,049 rows; every red in it is held by a row, but for one gather whose rows are all closed, which is being run again on main. ATTEMPTS' PR 11050 is carried on by us from a copy.
+- 2026-12-27 07:56Z: **PR 11843 is on main**: the union of two discs that touch certifies again. PR 11845 (the feet that place a wall image leave with its certificate) is read and under review. The search for such an image over a box is to be run at the box's middles (it is a proposal); where it refuses there, only the place where it stopped is asked over the box, since a middle is no member. PR 11784's own new row is red on main since PR 11768 answers the reading that it needs open; the row is posed again.
+- 2026-12-27 08:05Z: **PRs 11757 and 11811 are on main**: a cut wall's section is read once for the whole wall, and two faces on one carrier that share an edge ask their corners there and not carriers followed 1e8 m away. The fast tests of the three PRs merged together: 15,127 of 15,128 (the one is PR 11784's own row, posed again). topo's whole slow set on a merge with them: 8,205 of 8,217, and the 11 reds are all main's, two of them with other words than their row has. PR 11849 is up and under review (P0): a gap over a box covers every member; an assertion held over a box with a member that violates it.
+- 2026-12-27 08:33Z: **PR 11848 is on main**, step 1 of what a point holds. **Step 2 cuts into two units, 2a (`pair_search` reads true arcs) and 2b (`cone_classes`), both dual tier, letter H**: many readers rest on what `pair_search` records, and a wrong record there is a wrong body. The prototype of 2a answers 163 of the 194 self-touching unions right (main 141) and 145 of the other three orders where main answers 39 to 47, with nothing lost and no volume wrong. Four reviews are in: PRs 11821, 11227 and 11845 approve with fixes, none with a MAJOR. In PR 11845 the search for a wall image also decides whether the wall closes, and that verdict stays on the record, read once before the search. PR 11747 is read after its fixes: on 135,678 operations it builds 1,030 more and loses none; among poses made up to 30 ε off it loses 21, whose outline turns in band. **A plate less two holes that touch its sides at a corner refuses on main in every order of its operands**, so that row is P0, and its cure is measured. The CoincidentShell cure builds 8,319 more of 207,151 operations and loses none.
+- 2026-12-27 08:55Z: PR 11854 landed GREEN's notes on topo's slow reds. PR 11855 (over a box, a pole is read off the whole circle first) is read and under review. PR 11227 is read after its fixes and lands once it is merged with today's main. **PR 11740 was marked ready with a clean text merge and did not compile on main**, which had gained a surface kind (PR 10460); a merged tree is compiled before a PR is marked ready. The last fit that the switch's deletion refused, a pin off its hole's axis, is one leaf with the stages of `parted_allowing` read as attempts of one question; that goes to main as a PR of its own first. An edge's germ on the held section: 1,003 of sweep's joins have one statement (main 827), and at ±1e-5 four second operations of 16 refuse that main's rule builds, which its lane explains before it goes on. PR 11851's slow run: four byte pins of `mesh` are red, not yet sorted from main's.
+- 2026-12-27 09:18Z: **PR 11857 is on main**: a corner is divided by a line that ends at it, whoever's face the line runs in, so the two documents that PR 11693 left refused build again (its escape is in `docs/OPUS-FIRST-LOG.md`). PR 11859 files 25 mesh digests that are off on main, 13 of them back where they stood before PR 10790; PR 11851's slow run met them and did not cause them. PR 11827 is reviewed (approve with fixes): over a box, how two lines stand must be one question with its answer on the record, or a box that is now answered parts from its members where main split it. The rewrite that asks each line in turn goes into the same PR. PR 11845's slow run ended at its time limit after 9,800 tests, with main's reds alone.
+
+## 2026-12-27, 09:51Z
+
+- **PR 11747** (the fate cut's touching end): a corner now asks its turn only
+  where the direction's two sides differ. Against main over 135,678 drawn
+  operations: 1,031 newly built, none lost, none with another volume. Over
+  18,000 of the family with several solids: 136 newly built, one lost, which is
+  the row `three-blocks-in-band-of-one-line-less-their-slab-refuse-under-one-order-of-the-blocks`.
+- **The folds unit goes on.** On main with PR 11768 in, box less ball certifies
+  to ±5e-7 on main and ±1e-6 with the unit, the flared rod to ±3e-6 and ±5e-6.
+  What stops both next is an end's run, open twice.
+- **PR 11827 takes the order unit in.** How two lines lie becomes one question
+  with its answer alone on the record, since a list of meetings that differs
+  between a box and its member parts a leaf that main refused as open and split.
+- **Blocker 3 of the switch's deletion** (a face pair is apart by any one of its
+  tests): the whole fast suite at three tolerances passes but for main's own two
+  reds at 1e-6.
+- **`carrier_image`'s search over a box** (form B) is written: a search run at
+  the box's middles is a proposal, and the place where it stopped is read over
+  the box.
+- **Probe slots** (asked by CIW on PR 11747): a lane of ours runs at most two
+  mutant probes at once, or several mutants in one run, and cancels a probe of
+  its own once its head or its question is gone.
+- 2026-12-27 10:04Z (from IMPORTGATE's survey lane): **four cuts of a loft that built before PR 11156 refuse `RingIslandUnread` since**, found by building the same 2,600 drawn bodies on both mains; one that refused so before builds now. Row `a-loft-cut-by-a-leaning-rod-refuses-its-ring-since-pr-11156`, P1 proposed, with the poses. No cure is under way with us.
+
+## 2026-12-27, 10:32Z
+
+- **PR 11740 is on main**: a touch of a circle and a round wall is shown by its
+  two distances, so a rod joined to a flare certifies over a box on its radius.
+- **PR 11784 is on main**: an agreeing ladder says when a face's search for a
+  point was left open.
+- **PR 11156 took four cuts of a loft** (IMPORTGATE's note above). The row is P0
+  now, and goes to the lane that wrote the ring stack. What its counts did not
+  contain is the class: none of the drawn families that its body lists has a
+  spline wall.
+- **Dividers (step 3 of what a point holds)**: over 19,000 corners cut today are
+  flat corners in a flat face, and seven unit tests rest on one. Of 110 `sweep`
+  rows that rest on a divider's side at second order, 87 are crossing planes,
+  which first order answers, and 23 touch or are not told apart; each class has
+  an answer from the solid. The split goes first (PR A), with a reading of the
+  difference of two second forms.
+- **PR 11867 carries PR 11050 on** (ATTEMPTS'): a found meeting answers for a
+  polished pair only where every member's pair is its own. PR 11868 (seams, once
+  a line) is read and waits for PR 11849. PR 11871 (a rounded corner beside short
+  walls) is read and under review.
+- **PR 11845's fix**: whether a wall closes on itself is read once, by the
+  certificate that replays its limbs, and not by the search whose feet go.
+- **A bore's rim made of two half circles**: `atan 1` had no enclosure, so a gap
+  that is zero by form was not seen to be. One arm encloses a closed function
+  atom over an empty table of parameters, which reads no sign off the box.
+
+## 2026-12-27, 10:45Z
+
+- **PR 11227 is on main**: the drive's default ladder tries a second rung (two
+  kept atoms, 1,024 bits), and an answer that acts on a proof has to say so
+  where it asks.
+- **PR 11874 is open** (draft, under review): two edges of a result in one face
+  are parted whichever comes first. A record follows each parting as it is made,
+  so that it names the piece of a face that holds the edge.
+- **The glue door's tangent arm** glued faces that stand apart. It asks now
+  whether the two meet along the tangency. The cure is built and not up yet.
+  Two P1 rows come with it: a shared run's far end is decided by the box's own
+  width, and four drawn Booleans part from their nominals with nothing open.
+- **A walk that keeps too much**: with the folds of an arcsine, a ball less an
+  off-seam square tube at ±1e-3 goes from a refusal in 2 s to 4.6 GB. The walk
+  between two ends halves with no bound on what it keeps. Main does the same for
+  a ball and a rod. P1 row on the unit's branch.

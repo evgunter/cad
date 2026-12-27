@@ -111,7 +111,7 @@ fn seam_delta(
     let p1 = carrier.eval(t1);
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(keys[0]),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -169,10 +169,10 @@ fn r2_probe_sphere_seam_bit_move() {
 fn r2_probe_cone_seam_bit_move() {
     let half_angle = 0.5_f64;
     let d = DRIFT;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ));
     let (s, c) = half_angle.sin_cos();
     // Ruling direction in the seam halfplane; drift along the outward
     // normal (c, 0, -s).

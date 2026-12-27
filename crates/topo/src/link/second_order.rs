@@ -48,7 +48,7 @@ fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>
 /// vector, unit by its construction (a sector's outward normal, a
 /// normalized direction), as the unit the door's readings take.
 fn unit<T: Decide>(v: Vec3<T>) -> UnitVec3<T> {
-    UnitVec3::squared(v)
+    UnitVec3::along(v)
 }
 
 /// **Two unit directions' first-order parting off the plane of unit
@@ -214,7 +214,7 @@ pub(super) fn thorns<T: Decide>(
         // pair, so an agreement read past an unread pair would claim a
         // convexity no reading showed.
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let side = match climb_agreeing(
+        let side = match climb_agreeing::<T, _, _, _>(
             pairs,
             |(i, j)| {
                 let (ta, a) = vertex(i);
@@ -1147,13 +1147,10 @@ fn along_a_line<T: Decide>(
     Some(one_wedge(link, [i, j], (c, d), ends, vec![rest], rd))
 }
 
-/// Whether sector `k`'s face is developable: a plane, a cylinder or a
-/// cone, whose tangent plane is one along each line it holds.
+/// Whether sector `k`'s face is developable
+/// ([`geom::SurfaceKind::developable`]).
 fn developable<T: Decide>(link: &TangentLink<T>, k: usize) -> bool {
-    matches!(
-        link.faces[k].surface,
-        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. }
-    )
+    link.faces[k].surface.kind().developable()
 }
 
 /// **A pair's kind** ([`pair`]). Along `W` from `u₀` to `u₁`, the second

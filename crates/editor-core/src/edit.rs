@@ -39,8 +39,8 @@ use geom_core::Tol;
 pub enum SlotValue {
     /// An expression, lowered to the variable the slot reads.
     Formula(Formula),
-    /// A read of a variable, as written.
-    Read(crate::Operand),
+    /// A read of a variable as written, with its role or its indices.
+    Read(crate::SeatRead),
 }
 
 impl From<Formula> for SlotValue {
@@ -49,9 +49,9 @@ impl From<Formula> for SlotValue {
     }
 }
 
-impl From<crate::Operand> for SlotValue {
-    fn from(read: crate::Operand) -> Self {
-        Self::Read(read)
+impl<R: Into<crate::SeatRead>> From<R> for SlotValue {
+    fn from(read: R) -> Self {
+        Self::Read(read.into())
     }
 }
 
@@ -264,7 +264,7 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         node: RecipeNodeId,
         /// The whole new program, outer loop first then holes in
         /// description order — every loop stated in full.
-        loops: Vec<crate::program::LoopProgram<Formula>>,
+        loops: Vec<crate::program::LoopEntry<Formula>>,
         /// Per new loop, per step in program order: the id of the old
         /// step it keeps, or `None` for a new step.
         ids: Vec<Vec<Option<StepId>>>,
@@ -307,7 +307,10 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
     ///
     /// At a scalar slot the value is a formula, its dimension re-checked
     /// (a read there is the formula of one variable). At an operand
-    /// ([`SlotId::Operand`]) it is a read, lowered to a variable of the
+    /// ([`SlotId::Operand`]) it is a read as an insert writes one there
+    /// ([`crate::SeatRead`]), which replaces the read held whole, its role
+    /// and its indices included; a splice stays one, less the members it
+    /// leaves out already ([`crate::Spell`]). It is lowered to a variable of the
     /// slot's kind ([`SlotId::kind`]; [`EditError::SlotVarKind`]
     /// otherwise) that is live, and the rewritten node passes the checks
     /// the insert door makes of a node's reads: DM5's distinctness and
@@ -1405,30 +1408,74 @@ fn lower_reads<P: crate::program::ProfilePayload>(
                 (crate::OperandSlot::Input, Some(kind)) => crate::SlotKind::Is(kind),
                 _ => node.seat_kind(slot),
             };
-            // A line's numbers read the edit's fresh table, as a slot's do.
-            let var = match read {
-                crate::Operand::Pose2(def) if slot == crate::OperandSlot::AxisLine => {
-                    mint_pose2(doc, lowering, spoken, def)?
-                }
-                _ => lower_operand(doc, spoken, SlotId::Operand(slot), read, expected)?,
-            };
-            // A read through a role reads the kind the role yields.
-            if let Some((at, found)) = node.seat_role_fault()
-                && at == slot
-            {
-                return Err(EditError::SlotVarKind {
-                    var: Box::new(doc.spoken_var(var)),
-                    node: spoken(),
-                    slot: SlotId::Operand(slot),
-                    found,
-                    expected: slot.kind(),
-                });
-            }
+            let read = (read, node.seat_role(slot));
+            let var = lower_seat(doc, lowering, spoken, slot, read, expected)?;
             reads.push(var);
             Ok(var)
         },
     )?;
     Ok(reads)
+}
+
+/// **The read of one operand seat as the doors write it**, a node's
+/// insert and the slot door alike ([`lower_operand`]): `read`, through
+/// `role`, lowered to a variable of the kind that offers the role, or read
+/// plainly of a kind `plain` admits. A line's
+/// numbers read the edit's fresh table, as a slot's do. A read through a
+/// role reads the kind the role yields, refused where the seat takes no
+/// such kind.
+fn lower_seat<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    lowering: &Lowering,
+    spoken: &impl Fn() -> SpokenNode,
+    slot: crate::OperandSlot,
+    (read, role): (&crate::Operand, Option<crate::pose::PoseRole>),
+    plain: crate::SlotKind,
+) -> Result<VarId, EditError> {
+    let expected = role.map_or(plain, |role| crate::SlotKind::Is(role.of()));
+    let var = match read {
+        crate::Operand::Pose2(def) if slot == crate::OperandSlot::AxisLine => {
+            mint_pose2(doc, lowering, spoken, def)?
+        }
+        _ => lower_operand(doc, spoken, SlotId::Operand(slot), read, expected)?,
+    };
+    match role {
+        Some(role) if crate::pose::role_kind(role.of(), role, slot.kind()).is_none() => {
+            Err(EditError::SlotVarKind {
+                var: Box::new(doc.spoken_var(var)),
+                node: spoken(),
+                slot: SlotId::Operand(slot),
+                found: role.kind(),
+                expected: slot.kind(),
+            })
+        }
+        _ => Ok(var),
+    }
+}
+
+/// **A read written at a slot that holds a number**: the variable it
+/// lowers to. A number has no part, so a read through a role or of a
+/// member is refused by the kind that part is.
+fn lower_number<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    spoken: &impl Fn() -> SpokenNode,
+    slot: SlotId,
+    read: &crate::SeatRead,
+) -> Result<VarId, EditError> {
+    let (read, role, at) = read.parts();
+    let (of, found) = match role {
+        None if at.is_empty() => return lower_operand(doc, spoken, slot, read, slot.kind()),
+        None => (VarKind::Bodies, VarKind::Body),
+        Some(role) => (role.of(), role.kind()),
+    };
+    let var = lower_operand(doc, spoken, slot, read, crate::SlotKind::Is(of))?;
+    Err(EditError::SlotVarKind {
+        var: Box::new(doc.spoken_var(var)),
+        node: spoken(),
+        slot,
+        found,
+        expected: slot.kind(),
+    })
 }
 
 /// **One operand as the door writes it** (DM6): the variable `read`
@@ -1447,6 +1494,26 @@ fn lower_operand<P: crate::program::ProfilePayload>(
     expected: crate::SlotKind,
 ) -> Result<VarId, EditError> {
     lower_read(doc, spoken, slot, read, expected, Reader::of(expected))
+}
+
+/// **A mate's side minted in `doc` with no bundle to hold it**, as the
+/// door writing the mate at `seat` mints it: what a reader of two mates no
+/// placement holds yet evaluates ([`crate::mate::finer_mate`]). `None`
+/// where the door would refuse the read.
+pub(crate) fn mint_side<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    seat: crate::OperandSlot,
+    side: &crate::pose::RoleRead<crate::Operand>,
+) -> Option<crate::pose::RoleRead<VarId>> {
+    // Whoever reads this drops the refusal, so the node it would name is
+    // no placement's.
+    let spoken = || SpokenNode::absent(RecipeNodeId::WORLD);
+    let read = (&side.read, side.role);
+    let read = lower_seat(doc, &Lowering::none(), &spoken, seat, read, seat.kind()).ok()?;
+    Some(crate::pose::RoleRead {
+        read,
+        role: side.role,
+    })
 }
 
 /// [`lower_operand`] read as `reader` reads: the seat's own reader,
@@ -1563,10 +1630,10 @@ fn lower_read<P: crate::program::ProfilePayload>(
     check_read(doc, spoken, slot, var, expected, reader, unresolved)
 }
 
-/// **A line of a profile defined at a revolve's axis, minted**
+/// **A line of a profile defined at an axis seat, minted**
 /// ([`crate::Pose2Def`]): each number lowered as the slot of its address
 /// lowers a formula ([`SlotId::AxisLine`]), and one anonymous variable
-/// minted for the seat to read. Whether the line is one the revolve may
+/// minted for the seat to read. Whether the line is one the node may
 /// turn about is the written node's to answer ([`check_written_node`]).
 fn mint_pose2<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
@@ -1727,19 +1794,19 @@ fn mint_pose<P: crate::program::ProfilePayload>(
     {
         return Err(shape(PoseFault::NotACopy { var: *copy }));
     }
-    let kind = match (stored.kind(), stored.kept()) {
-        (Some(kind), _) => kind,
-        (None, Some(kept)) => kept.role.map_or_else(
-            || {
-                doc.var(kept.read)
-                    .map(Var::kind)
-                    .unwrap_or_else(|| unreachable!("a lowered read is live"))
-            },
-            crate::pose::PoseRole::kind,
-        ),
-        (None, None) => {
-            unreachable!("every arm but a move, a flip and a carried pose states its kind")
-        }
+    let Some(kind) = stored.kind_over(|&read| doc.var(read).map(Var::kind)) else {
+        // A lowered read is live, so only a cut's pair makes no kind.
+        let PoseDef::Cut { pose, by } = &stored else {
+            unreachable!("every definition but a cut has a kind over live reads")
+        };
+        let of = |read: &RoleRead<VarId>| {
+            crate::mate::side_kind(doc, *read)
+                .unwrap_or_else(|| unreachable!("a lowered read is live"))
+        };
+        return Err(shape(PoseFault::NoCut {
+            pose: of(pose),
+            by: of(by),
+        }));
     };
     mint_anonymous(doc, WrittenDef::Pose(kind, stored))
 }
@@ -1876,7 +1943,13 @@ fn mint_selection<P: crate::program::ProfilePayload>(
             SlotId::Operand(seat) => SlotId::Index { seat, k },
             other => other,
         };
-        at.push(lower_index(doc, &spoken(), index, formula)?);
+        at.push(lower_index(
+            doc,
+            &Lowering::none(),
+            &spoken(),
+            index,
+            formula,
+        )?);
     }
     let body = crate::BodyRead { read, at };
     let shape = |fault| EditError::SelectionShape {
@@ -2015,7 +2088,13 @@ fn mint_source<P: crate::program::ProfilePayload>(
             SlotId::Operand(seat) => SlotId::Index { seat, k },
             other => other,
         };
-        at.push(lower_index(doc, &spoken(), index, formula)?);
+        at.push(lower_index(
+            doc,
+            &Lowering::none(),
+            &spoken(),
+            index,
+            formula,
+        )?);
     }
     mint_anonymous(doc, WrittenDef::Source(crate::BodyRead { read, at }))
 }
@@ -2301,32 +2380,20 @@ pub fn line_into<P>(doc: &mut Doc<P>, line: crate::Pose2Def) -> VarId {
 }
 
 /// **A pose definition minted into `doc` as given**, outside any edit:
-/// of the definition's kind (a flip's is its read's), reading what it
+/// of the definition's kind ([`crate::pose::PoseDef::kind_over`]), reading what it
 /// reads, with no door around it. The test support's rows build their
 /// poses through it.
 ///
 /// # Panics
 ///
-/// If a flip's read is not live.
+/// If a read is not live, or a cut's two make no pose.
 #[doc(hidden)]
 #[track_caller]
 #[allow(clippy::expect_used)]
 pub fn pose_into<P>(doc: &mut Doc<P>, def: crate::pose::PoseDef) -> VarId {
-    let kind = match def.kind() {
-        Some(kind) => kind,
-        None => {
-            let Some(kept) = def.kept() else {
-                unreachable!("every arm but a move, a flip and a carried pose states its kind")
-            };
-            match kept.role {
-                Some(role) => crate::pose::PoseRole::kind(role),
-                None => doc
-                    .var(kept.read)
-                    .map(Var::kind)
-                    .expect("a move, a flip or a carried pose reads a live pose"),
-            }
-        }
-    };
+    let kind = def
+        .kind_over(|&read| doc.var(read).map(Var::kind))
+        .expect("a pose definition reads live poses, and a cut a pair that makes one");
     let def = WrittenDef::Pose(kind, def);
     let id = doc.mint.declare_anonymous(&def);
     doc.vars_mut().insert(id, Var::written(def));
@@ -2543,8 +2610,8 @@ fn lower_loops<P>(
     new: &mut Doc<P>,
     lowering: &Lowering,
     node: SpokenNode,
-    loops: &[crate::LoopProgram<Formula>],
-) -> Result<Vec<crate::LoopProgram>, EditError> {
+    loops: &[crate::LoopEntry<Formula>],
+) -> Result<Vec<crate::LoopEntry>, EditError> {
     let mut lowered = Vec::with_capacity(loops.len());
     for (li, lp) in loops.iter().enumerate() {
         let mut lp = lp.clone();
@@ -3140,12 +3207,14 @@ pub enum EditError {
         /// Why.
         fault: crate::pose::PoseFault,
     },
-    /// The line a revolve this edit writes would turn about is not one of
-    /// its own profile ([`crate::LineFault`]): the edit writes the
-    /// revolve, or the program of the profile it turns.
+    /// The line a node this edit writes would turn about is not one of
+    /// its own section ([`crate::LineFault`]): the edit writes the
+    /// revolve or the screw, or the program of the section it turns.
     AxisLine {
-        /// The revolve.
+        /// The revolve or the screw.
         node: SpokenNode,
+        /// How it turns about the line.
+        reader: crate::LineReader,
         /// Why.
         fault: crate::LineFault,
     },
@@ -3964,7 +4033,7 @@ pub enum EditError {
     },
     /// **A placement frame's ROTATION AXIS has no definite
     /// direction** — the [`crate::AxisRefusal`]
-    /// [`crate::Frame::rotate_then_translate`] raises where the axis
+    /// [`crate::rotate_then_translate`] raises where the axis
     /// is decided, carried into this vocabulary unaltered so an
     /// author building a frame and setting it speaks ONE error type
     /// from the constructor through the door.
@@ -4123,7 +4192,7 @@ impl From<crate::ident::Mispaired> for EditError {
 // has one prose spelling of its own, so a message reads "slot axis slide x"
 // rather than "slot AxisLine(SlideX)".
 /// The AXIS's refusal, in the authoring vocabulary — what makes
-/// `Frame::rotate_then_translate(..)?` compose with
+/// `rotate_then_translate`'s refusal compose with
 /// `apply(.., DocEdit::AddConstraint { .. })?` in one function.
 ///
 /// It converts from [`crate::AxisRefusal`] and from nothing else. A
@@ -4383,7 +4452,7 @@ impl EditError {
                 slot: _,
                 fault: _,
             }
-            | Self::AxisLine { node, fault: _ }
+            | Self::AxisLine { node, .. }
             | Self::IndexedRead { node, fault: _ }
             | Self::SetMembersOnNonList { node }
             | Self::SetLoftSectionsOnNonLoft { node }
@@ -4798,14 +4867,18 @@ impl EditError {
                              axis";
                 tail.recourse(f, format_args!("{}", fault.own_recourse().unwrap_or(kinds)))
             }
-            Self::AxisLine { node, fault } => {
+            Self::AxisLine {
+                node,
+                reader,
+                fault,
+            } => {
                 say!(
                     f,
                     by.mention(node),
                     " cannot turn about this line: ",
                     Said(fault, by)
                 )?;
-                tail.recourse(f, format_args!("{}", fault.recourse()))
+                tail.recourse(f, format_args!("{}", fault.recourse(*reader)))
             }
             Self::SelectionNameKind {
                 node,
@@ -6339,14 +6412,14 @@ pub enum Maintenance {
         /// Which of those the edit took.
         took: Took,
     },
-    /// **A revolve this edit left without its axis**: `node` turns about
+    /// **A revolve or a screw this edit left without its axis**: `node` turns about
     /// the line along `piece`, and the edit dropped the piece's step or
     /// deleted the profile holding it. The line is never pointed at
     /// another piece: evaluation refuses `node` as
     /// [`crate::NodeErrorKind::AxisPiece`] until an edit names its axis
     /// again.
     StrandedAxis {
-        /// The surviving revolve.
+        /// The surviving revolve or screw.
         node: SpokenNode,
         /// The profile that held the piece's step, spoken from the
         /// document the edit entered.
@@ -7123,7 +7196,7 @@ fn check_strut_ids(
 fn settle_step_ids(
     node: &SpokenNode,
     old: &[Vec<StepId>],
-    new: &[crate::program::LoopProgram],
+    new: &[crate::program::LoopEntry],
     ids: &[Vec<Option<StepId>>],
     mint: &mut crate::mint::Mint,
 ) -> Result<(Vec<Vec<StepId>>, std::collections::BTreeSet<StepId>), EditError> {
@@ -7436,7 +7509,7 @@ pub struct Applied<P> {
 ///   and the end document's does not: a later reshaping that draws it
 ///   again takes the strand back, and a name that denoted something
 ///   only between two edits of the action strands nothing.
-/// - A [`Maintenance::StrandedAxis`] survives when its revolve is live
+/// - A [`Maintenance::StrandedAxis`] survives when its node is live
 ///   at the end, still turns about the piece, and no profile draws it.
 /// - A [`Maintenance::StrandedStrut`] survives when its loft is live at
 ///   the end, its match still ends a strut on that section at the piece,
@@ -8346,14 +8419,55 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
 /// at its slot, or its variable's number written, can make two keys one.
 /// No door that writes a list sees either.
 ///
+/// A key written for a family of one rank is refused once the family has
+/// another, though it is short enough to be a row's of the new one
+/// ([`crate::Spell`]): what was member 0 is not row 0.
+///
 /// *Not yet*: a member that is read is not asked again
 /// (work/refs/a-rank-change-leaves-readers-unsaveable.md).
-fn check_left_out<P: crate::program::ProfilePayload>(new: &Doc<P>) -> Result<(), EditError> {
+fn check_left_out<P: crate::program::ProfilePayload>(
+    old: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
     for (&id, node) in new.nodes.iter() {
-        let leaves_out = |&(seat, _): &(crate::OperandSlot, &crate::BodyRead<VarId>)| {
-            node.family_read(seat).is_some_and(|less| !less.is_empty())
-        };
-        if node.body_reads().iter().any(leaves_out) {
+        let mut keyed = false;
+        for (seat, read) in node.body_reads() {
+            let Some(less) = node.family_read(seat) else {
+                continue;
+            };
+            let row = read.at.len();
+            if row == 0 && less.is_empty() {
+                continue;
+            }
+            keyed = true;
+            let ranks = (old.member_rank(read.read), new.member_rank(read.read));
+            let (Some(was), Some(rank)) = ranks else {
+                continue;
+            };
+            if old.var(read.read).is_none() || was == rank {
+                continue;
+            }
+            let fault = if row > 0 {
+                crate::node::InputFault::IndexRank {
+                    seat,
+                    found: row,
+                    rank,
+                }
+            } else {
+                // Every key was written for the old rank: the first is said.
+                crate::node::InputFault::LeftOutRank {
+                    seat,
+                    key: 0,
+                    found: less.first().map_or(0, Vec::len),
+                    rank,
+                }
+            };
+            return Err(EditError::IndexedRead {
+                node: written(new, id, node),
+                fault,
+            });
+        }
+        if keyed {
             check_node_inputs(new, id, node)?;
         }
     }
@@ -8506,7 +8620,9 @@ enum Writes {
 ///
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
-/// - DM5 and the list floor ([`check_node_inputs`]);
+/// - DM5 and the list floor ([`check_node_inputs`]), and no entry of a
+///   list that names one member as a row, or nothing
+///   ([`Node::written_splice_fault`]);
 /// - a loft's sections ([`loft_structure_fault`]) and the pieces its
 ///   struts end on ([`undrawn_strut`]);
 /// - the world, which no edit writes;
@@ -8536,6 +8652,12 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     // Asked of the written document: a read this edit minted (a source
     // or a selection written in place) is held there.
     check_node_inputs(new, id, node)?;
+    if let Some(fault) = node.written_splice_fault(new, doc.nodes.get(&id)) {
+        return Err(EditError::IndexedRead {
+            node: spoken(),
+            fault,
+        });
+    }
     if let Some(fault) =
         loft_structure_fault(new, node).or_else(|| undrawn_strut(new, node, doc.nodes.get(&id)))
     {
@@ -8556,12 +8678,14 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     };
     check_node_slots(new, doc, id, node, &kept)?;
     if let Some((_, line)) = new.axis_line(node)
+        && let Some(reader) = node.line_reader()
         && let Some(fault) = new
             .line_shape_fault(line)
             .or_else(|| new.line_fault(id, node))
     {
         return Err(EditError::AxisLine {
             node: spoken(),
+            reader,
             fault,
         });
     }
@@ -8599,17 +8723,21 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     Ok(())
 }
 
-/// **[`DocEdit::SetParam`] at an operand** (DM6): `read` lowered at
-/// the slot's kind — a placer's operand at the shape its output was
-/// minted with (VR3) — and written over the node's read, under every
-/// check the insert door makes of a node ([`write_reads`]).
+/// **[`DocEdit::SetParam`] at an operand** (DM6): `read` lowered as an
+/// insert lowers it ([`lower_seat`]) and written over the node's read,
+/// under every check the insert door makes of a node ([`write_reads`]).
+/// The read held is replaced whole, its role and its indices with it. A
+/// role at a seat that reads no pose is refused by the kind it yields,
+/// and an index at one that reads no body as a slot the node does not
+/// have.
 fn set_operand<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
     reported: &mut Vec<Maintenance>,
     node: RecipeNodeId,
     slot: crate::OperandSlot,
-    read: &crate::Operand,
+    read: &crate::SeatRead,
+    fresh: &[FreshEntry],
 ) -> Result<EditRecord, EditError> {
     let Some(current) = new.nodes.get(&node).cloned() else {
         return Err(EditError::UnknownNode {
@@ -8622,37 +8750,62 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
             slot: SlotId::Operand(slot),
         });
     }
-    // The read as written, a body seat's indices kept.
-    let mut rewritten = current;
-    // A re-point replaces the read whole, so a role the old read was
-    // read through goes with it.
-    if let Some(role) = rewritten.seat_role_mut(slot) {
-        *role = None;
-    }
-    let expected = rewritten.seat_kind(slot);
     let spoken = || doc.spoken(node);
-    let var = lower_operand(new, &spoken, SlotId::Operand(slot), read, expected)?;
+    let (read, role, indices) = read.parts();
+    // An index may read a deleted variable that the node reads already.
+    let lowering = Lowering::start(new, fresh)?.rewriting(doc, &current);
+    let mut rewritten = current;
+    if let Some(held) = rewritten.seat_role_mut(slot) {
+        *held = role;
+    }
+    if let Some(body) = rewritten.body_read_mut(slot) {
+        // As many as are written, which is what the seat's kind asks; each
+        // is lowered below, after the read, as an insert's is.
+        body.at = vec![VarId::new(0, 0); indices.len()];
+    } else if !indices.is_empty() {
+        return Err(EditError::UnknownSlot {
+            id: spoken(),
+            slot: SlotId::Index { seat: slot, k: 0 },
+        });
+    }
+    let plain = rewritten.seat_kind(slot);
+    let var = lower_seat(new, &lowering, &spoken, slot, (read, role), plain)?;
     for (at, held) in rewritten.operand_rows_mut() {
         if at == slot {
             *held = var;
         }
     }
-    write_reads(doc, new, reported, node, rewritten)
+    let indices = (indices.iter().enumerate())
+        .map(|(k, index)| {
+            let slot = SlotId::Index { seat: slot, k };
+            lower_index(new, &lowering, &spoken(), slot, index)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if let Some(body) = rewritten.body_read_mut(slot) {
+        body.at = indices;
+    }
+    let record = write_reads(doc, new, reported, node, rewritten)?;
+    Ok(EditRecord {
+        fresh: lowering.finish(new)?,
+        ..record
+    })
 }
 
-/// **Every revolve of `new` turns about a line in its profile's
-/// coordinates** ([`crate::LineFault`]): what an edit of a profile a line
-/// is of is held to, the revolves it moves being other nodes.
+/// **Every line of `new` that a section is turned about can be its
+/// axis** ([`crate::LineFault`]): what an edit of a profile a line
+/// is of is held to, the nodes that read the line being others.
 fn check_lines<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
 ) -> Result<(), EditError> {
-    new.first_line_fault().map_or(Ok(()), |(at, fault)| {
-        Err(EditError::AxisLine {
-            node: before.spoken(at),
-            fault,
+    new.first_line_fault()
+        .map_or(Ok(()), |(at, reader, fault)| {
+            Err(EditError::AxisLine {
+                node: before.spoken(at),
+                reader,
+                fault,
+            })
         })
-    })
 }
 
 /// **The profile an edit took `piece` from**: the one that drew it
@@ -8670,7 +8823,7 @@ fn taken_from<P: crate::program::ProfilePayload>(
     before.profile_drawing(piece).map(|was| before.spoken(was))
 }
 
-/// **Every revolve the edit left turning about a piece no profile draws**
+/// **Every node the edit left turning about a piece no profile draws**
 /// ([`Maintenance::StrandedAxis`]), in document order. An edit that keeps
 /// the piece's step and stops drawing the piece is refused
 /// ([`check_lines`]) and so reports none.
@@ -8775,7 +8928,7 @@ fn write_reads<P: crate::program::ProfilePayload>(
     new.nodes_mut().insert(id, rewritten);
     check_acyclic(new, Some(id))?;
     // A profile re-pointed to another frame leaves the coordinates a
-    // revolve's line was in.
+    // line turned about was in.
     check_lines(doc, new)?;
     reported.extend(stranded_by_repoint(doc, new, id));
     Ok(EditRecord {
@@ -9074,7 +9227,7 @@ impl Recording<'_, crate::ProfileProgram> {
         &mut self,
         body: crate::BodyRead<Formula>,
         face: crate::StableName,
-        loops: Vec<crate::LoopProgram<Formula>>,
+        loops: Vec<crate::LoopEntry<Formula>>,
         on: OnFace,
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> Result<RecipeNodeId, EditError> {
@@ -9543,7 +9696,7 @@ pub fn nearest_to_face(
         .ok()
         .and_then(|band| {
             crate::mate::seat::seated(
-                &geom_core::linalg::Mat3::identity(),
+                geom_core::RigidMotion::identity(),
                 geom_core::linalg::Vec3::new(0.0, 0.0, 1.0),
                 outward,
                 band,
@@ -9614,7 +9767,7 @@ pub fn draw_on_face(
     doc: &Doc<crate::ProfileProgram>,
     body: crate::BodyRead<Formula>,
     face: crate::StableName,
-    loops: Vec<crate::LoopProgram<Formula>>,
+    loops: Vec<crate::LoopEntry<Formula>>,
     on: OnFace,
     opts: &crate::EvalOptions,
     cancel: &crate::CancelToken,
@@ -10001,7 +10154,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
-    check_left_out(&new)?;
+    check_left_out(doc, &new)?;
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.
@@ -10111,7 +10264,7 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         for formula in held.own_exprs_mut() {
             *formula = formula.lower_held(&scope);
         }
-        if let Node::Revolve { axis, .. } = &mut held {
+        if let Some(axis) = held.turned_line_mut() {
             *axis = axis.lower_held(&scope);
         }
         let would = before_lowering.clone().insert(&held);
@@ -10790,7 +10943,9 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     let mut indices = members
                         .rows(seats)
                         .into_iter()
-                        .map(|(slot, formula)| lower_index(new, &spoken(), slot, formula))
+                        .map(|(slot, formula)| {
+                            lower_index(new, &Lowering::none(), &spoken(), slot, formula)
+                        })
                         .collect::<Result<Vec<_>, _>>()?
                         .into_iter();
                     let next = |of: Option<VarId>| {
@@ -10985,7 +11140,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             new.nodes_mut().insert(*node, probe);
             new.mint = mint;
             // A step that keeps its id keeps drawing the straight piece a
-            // revolve turns about; a dropped step's read is reported.
+            // node turns about; a dropped step's read is reported.
             check_lines(doc, new)?;
             let fresh = lowering.finish(new)?;
             *reported = stranded_steps(doc, new, &dropped, reshaped.as_ref());
@@ -11045,10 +11200,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             }
             let formula = match (slot, value) {
                 (SlotId::Operand(operand), SlotValue::Read(read)) => {
-                    if !fresh.is_empty() {
-                        return Err(EditError::FreshUnread { index: 0 });
-                    }
-                    let record = set_operand(doc, new, reported, *node, *operand, read)?;
+                    let record = set_operand(doc, new, reported, *node, *operand, read, fresh)?;
                     // A mate's pose re-pointed is a mate written: its
                     // two kinds must still agree. A value's direction
                     // re-pointed is a value written.
@@ -11071,7 +11223,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     // At a bound any number is read here, and
                     // `set_slot` holds its dimension to the claim's, in
                     // the words a formula's is refused in.
-                    let var = lower_operand(new, &spoken, *slot, read, slot.kind())?;
+                    let var = lower_number(new, &spoken, *slot, read)?;
                     let Some(dim) = new.vars.get(&var).and_then(|v| v.kind().dimension()) else {
                         return Err(EditError::SlotUnresolvedVar {
                             var: doc.spoken_var(var),
@@ -12033,6 +12185,7 @@ fn check_witness_site<P>(doc: &Doc<P>, id: RecipeNodeId) -> Result<(), EditError
 /// held to the reads a slot's are.
 fn lower_index<P>(
     new: &mut Doc<P>,
+    lowering: &Lowering,
     spoken: &SpokenNode,
     slot: SlotId,
     formula: &Formula,
@@ -12041,15 +12194,17 @@ fn lower_index<P>(
     zero_at(slot.dimension(), &mut formula);
     let formula = &formula;
     slot_admits(slot, profile::ReadAs::default(), formula)?;
-    let var = Lowering::none()
+    let var = lowering
         .slot(new, formula)
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
-    check_reads(
-        new,
-        spoken,
-        ExprSite::Slot(slot),
-        &Expr::var(var, slot.expr_dimension()),
-    )?;
+    if !lowering.kept.contains(&var) {
+        check_reads(
+            new,
+            spoken,
+            ExprSite::Slot(slot),
+            &Expr::var(var, slot.expr_dimension()),
+        )?;
+    }
     Ok(var)
 }
 
@@ -12120,7 +12275,7 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
     let reader = Expr::var(var, dim);
     check_reads(new, &spoken, ExprSite::Slot(slot), &reader)?;
-    // A line's number is held by the line the revolve reads.
+    // A line's number is held by the line the node reads.
     let line = new.nodes.get(&id).and_then(|n| Some(new.axis_line(n)?.0));
     let target = match slot {
         SlotId::AxisLine(at) => line
@@ -12358,7 +12513,7 @@ mod tests {
                     constraint,
                     side: crate::mate::MateSide::To,
                 }),
-                value: crate::SlotValue::Read(plane(crate::node::RecipeNodeId::new(0, 5))),
+                value: plane(crate::node::RecipeNodeId::new(0, 5)).into(),
                 fresh: Vec::new(),
             },
         ];

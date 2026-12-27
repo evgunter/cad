@@ -34,7 +34,7 @@ use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
-use crate::star::{Bound, Datum, Star, StarFault};
+use crate::star::{Around, Bound, Datum, Star, StarFault};
 use geom_brep::sector_shape::SectorFault;
 
 impl SectorFaceError {
@@ -126,6 +126,7 @@ pub(super) fn split_star<T: Decide>(
         };
         return Err(SplitReduceError::CurvedBooleanUnsupported { face: s.face, kind });
     }
+    crate::star::place(&mut [(body, &mut star)], Around::plane(normal), band);
     star.refine(&[Datum::Plane(normal)], band)
         .map_err(refused)?;
     Ok(star)
@@ -356,10 +357,10 @@ mod tests {
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )

@@ -9,7 +9,9 @@
 //! that node's one output (`Operand::Node`), a port spelled out, or a
 //! variable by id or by name. The slot door
 //! ([`crate::DocEdit::SetParam`] with a [`crate::SlotValue::Read`])
-//! lowers it to the id the document stores.
+//! lowers it to the id the document stores. A read at a seat is an
+//! operand and, where the seat takes one, a role or a member's indices
+//! ([`SeatRead`]).
 
 use crate::doc::VarName;
 use crate::node::RecipeNodeId;
@@ -215,6 +217,9 @@ impl core::fmt::Display for Operand {
                 None if matches!(def.as_ref(), crate::pose::PoseDef::Carried { .. }) => {
                     f.write_str("a carried pose defined here")
                 }
+                None if matches!(def.as_ref(), crate::pose::PoseDef::Cut { .. }) => {
+                    f.write_str("a cut pose defined here")
+                }
                 None => f.write_str("a flipped pose defined here"),
             },
         }
@@ -236,9 +241,13 @@ pub enum OperandSlot {
     Section(usize),
     /// The path a sweep reads.
     Path,
+    /// The open outline a screw closes about its axis
+    /// ([`crate::ScrewStance::Around`]).
+    Outline,
     /// The axis a circular rule turns about.
     Axis,
-    /// The line of its profile a revolve turns about.
+    /// The line, in its section's coordinates, that a revolve or a screw
+    /// turns about.
     AxisLine,
     /// The frame a tube is built in or a profile is drawn on: the one
     /// operand kind a field of each reads, so one slot.
@@ -336,6 +345,7 @@ impl OperandSlot {
             Self::Profile => "profile".to_owned(),
             Self::Section(i) => format!("section {}", ordinal(i)),
             Self::Path => "path".to_owned(),
+            Self::Outline => "outline".to_owned(),
             Self::Axis | Self::AxisLine => "axis".to_owned(),
             Self::Frame => "frame".to_owned(),
             Self::Target => "target".to_owned(),
@@ -372,7 +382,7 @@ impl OperandSlot {
     pub fn kind(self) -> SlotKind {
         match self {
             Self::Profile | Self::Section(_) => SlotKind::Is(VarKind::Profile),
-            Self::Path => SlotKind::Is(VarKind::Path),
+            Self::Path | Self::Outline => SlotKind::Is(VarKind::Path),
             Self::Axis => SlotKind::Is(VarKind::Axis),
             Self::AxisLine => SlotKind::Is(VarKind::Axis2),
             Self::Frame => SlotKind::Is(VarKind::Frame),
@@ -557,10 +567,34 @@ pub enum Bodies<S: crate::expr::Slot> {
 
 impl<S: crate::expr::Slot + Eq> Eq for Bodies<S> where S::Read: Eq {}
 
+/// **Whether the key `key` covers the key `other` of one family**: it is a
+/// prefix of it, outermost index first (D10 `[repetition]`: "`xs[i, j]` of a
+/// grid, while `xs[i]` is row `i`"). So a member's key covers that member
+/// alone, a shorter key every member and every row under it, and the empty
+/// key all of the family. `same` says when two indices are one.
+///
+/// The one statement of the rule: every reader of a key asks it, by the
+/// values it knows the indices by.
+pub fn key_covers<A, B>(key: &[A], other: &[B], same: impl Fn(&A, &B) -> bool) -> bool {
+    key.len() <= other.len() && key.iter().zip(other).all(|(a, b)| same(a, b))
+}
+
+/// Whether two keys of one family name a member in common: one of them
+/// covers the other ([`key_covers`]).
+pub(crate) fn keys_meet<A>(a: &[A], b: &[A], same: impl Fn(&A, &A) -> bool) -> bool {
+    key_covers(a, b, &same) || key_covers(b, a, &same)
+}
+
 /// **One entry of a spelled list** ([`Bodies::Spelled`]): one body, or
 /// a family spliced in, `…xs` (D10 `[repetition]`), its members in index
 /// order at the splice's place, less those it leaves out by key,
 /// `…xs less xs[k]`.
+///
+/// **A key shorter than the family's is a row** (D10 `[repetition]`:
+/// "`xs[i, j]` of a grid, while `xs[i]` is row `i`"): a prefix, outermost
+/// index first, that names every member under it. So `…g[i]` splices one
+/// row of a grid in, `…g less g[i]` all but one, and both follow the inner
+/// count. A row the outer indices reach is there with no member in it.
 ///
 /// Serialized and debug-printed as the bare read for one body, and as
 /// `{"All": …}` (debug `…read`) for a splice, with the keys it leaves
@@ -572,14 +606,17 @@ pub enum Spell<S: crate::expr::Slot> {
     One(BodyRead<S>),
     /// A family's every member but those at the keys of `less`.
     All {
-        /// The family.
+        /// The family, or by a key shorter than its members' a row of
+        /// it.
         family: BodyRead<S>,
-        /// The keys left out, each one `Count` per index of the family,
-        /// outermost first, as a member read's is ([`BodyRead::at`]):
-        /// none for `…xs`. A key is the member's own, so the members
-        /// that stay keep their keys and names, and a key the family
-        /// has no member at leaves the reader unresolved. No key is
-        /// written twice ([`crate::InputFault::LeftOutTwice`]).
+        /// The keys left out, each a member's, one `Count` per index of
+        /// the family, outermost first, as a member read's is
+        /// ([`BodyRead::at`]), or a row's, fewer: none for `…xs`. A key is
+        /// the family's own, in a row too, so the members that stay keep
+        /// their keys and names, and a key that names no member and no row
+        /// of what is spliced leaves the reader unresolved. No key is
+        /// written twice, by itself or within a row
+        /// ([`crate::InputFault::LeftOutTwice`]).
         less: Vec<Vec<S>>,
     },
 }
@@ -594,7 +631,7 @@ impl<S: crate::expr::Slot> Spell<S> {
     }
 
     /// **A family less the members at `less`**, `…xs less xs[k]`, each
-    /// key one `Count` per index of the family.
+    /// key one `Count` per index of the family, or fewer for a row.
     #[must_use]
     pub fn less(family: impl Into<BodyRead<S>>, less: Vec<Vec<S>>) -> Self {
         Self::All {
@@ -645,9 +682,10 @@ impl<S: crate::expr::Slot> Spell<S> {
 
     /// **Whether this entry lists the member at the index values
     /// `member`** of the family it reads: the one a member read names, and
-    /// every one of a family but those left out. `value` answers a key's
-    /// index values, as its reader knows them: evaluated, at a document's
-    /// nominal, or as written. `None` where a key that has none decides it.
+    /// every one of a family, or of a row of it, but those left out
+    /// ([`key_covers`]). `value` answers a key's index values, as its reader
+    /// knows them: evaluated, at a document's nominal, or as written. `None`
+    /// where a key that has none decides it.
     ///
     /// The one answer to "which members does this entry list", for the
     /// at-rest checks, the walk of a mate's names and the viewer.
@@ -661,14 +699,14 @@ impl<S: crate::expr::Slot> Spell<S> {
         match self {
             Self::One(read) if read.is_indexed() => value(&read.at).map(|at| at == member),
             Self::One(_) => Some(true),
-            Self::All { less, .. } => {
-                let keys: Vec<Option<bool>> = (less.iter())
-                    .map(|key| value(key).map(|at| at == member))
-                    .collect();
-                if keys.contains(&Some(true)) {
+            Self::All { family, less } => {
+                let under = |key: &[S]| value(key).map(|at| key_covers(&at, member, |a, b| a == b));
+                let row = under(&family.at);
+                let out: Vec<Option<bool>> = less.iter().map(|key| under(key)).collect();
+                if row == Some(false) || out.contains(&Some(true)) {
                     Some(false)
                 } else {
-                    (!keys.contains(&None)).then_some(true)
+                    (row.is_some() && !out.contains(&None)).then_some(true)
                 }
             }
         }
@@ -1137,6 +1175,20 @@ impl<S: crate::expr::Slot> BodyRead<S> {
 }
 
 impl BodyRead<crate::Formula> {
+    /// **This read as a placement reads it** (VARIABLES VR4): through a
+    /// source, written in place unless it is one already. The index of a
+    /// member read stays the placement's own.
+    #[must_use]
+    pub fn sourced(self) -> Self {
+        Self {
+            read: match self.read {
+                read @ Operand::Source(_) => read,
+                read => Operand::source(Self::plain(read)),
+            },
+            at: self.at,
+        }
+    }
+
     /// **One member of the family `read`, at the index values `member`**
     /// written as counts (`xs[i]`); the plain read where `member` is
     /// empty. The one spelling of a member read at known values.
@@ -1397,5 +1449,126 @@ impl<'de, S: crate::expr::Slot> serde::Deserialize<'de> for BodyRead<S> {
 impl From<crate::SitedRef> for Operand {
     fn from(r: crate::SitedRef) -> Self {
         Self::select(r.at, vec![r.name])
+    }
+}
+
+/// **A read as an author writes it at one operand seat, whole**, in the
+/// form that an insert writes it in there: what the slot door takes
+/// ([`crate::SlotValue::Read`]). A list's splice is an entry and no read
+/// ([`Spell`]); [`crate::DocEdit::SetMembers`] writes one.
+///
+/// Serialized as the form it holds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SeatRead {
+    /// All of what is read.
+    Whole(Operand),
+    /// A pose, through a role.
+    Pose(crate::pose::RoleRead<Operand>),
+    /// One member of a family, or at a splice a row of it, at its indices.
+    Body(BodyRead<crate::Formula>),
+}
+
+impl SeatRead {
+    /// **This read re-pointed to `read`**, its role or its indices kept: how
+    /// an edit that follows a read to where it went writes it.
+    #[must_use]
+    pub fn over(self, read: Operand) -> Self {
+        match self {
+            Self::Whole(_) => Self::Whole(read),
+            Self::Pose(held) => Self::Pose(crate::pose::RoleRead { read, ..held }),
+            Self::Body(held) => Self::Body(BodyRead { read, ..held }),
+        }
+    }
+
+    /// What is read, the role it is read through, and the indices it is
+    /// read at.
+    #[must_use]
+    pub fn parts(&self) -> (&Operand, Option<crate::pose::PoseRole>, &[crate::Formula]) {
+        match self {
+            Self::Whole(read) => (read, None, &[]),
+            Self::Pose(held) => (&held.read, held.role, &[]),
+            Self::Body(held) => (&held.read, None, &held.at),
+        }
+    }
+}
+
+impl<R: Into<Operand>> From<R> for SeatRead {
+    fn from(read: R) -> Self {
+        Self::Whole(read.into())
+    }
+}
+
+impl From<crate::pose::RoleRead<Operand>> for SeatRead {
+    fn from(read: crate::pose::RoleRead<Operand>) -> Self {
+        match read.role {
+            Some(_) => Self::Pose(read),
+            None => Self::Whole(read.read),
+        }
+    }
+}
+
+impl From<BodyRead<crate::Formula>> for SeatRead {
+    fn from(read: BodyRead<crate::Formula>) -> Self {
+        if read.is_indexed() {
+            Self::Body(read)
+        } else {
+            Self::Whole(read.read)
+        }
+    }
+}
+
+impl serde::Serialize for SeatRead {
+    fn serialize<Z: serde::Serializer>(&self, ser: Z) -> Result<Z::Ok, Z::Error> {
+        match self {
+            Self::Whole(read) => read.serialize(ser),
+            Self::Pose(read) => read.serialize(ser),
+            Self::Body(read) => read.serialize(ser),
+        }
+    }
+}
+
+/// One forward pass, no retry (`persist::refusal`'s premise): a map whose
+/// first key is `read`, `role` or `at` is a read in parts, and any other
+/// is the bare read, handed on whole ([`Prepended`]). No [`Operand`] has a
+/// key of those names.
+impl<'de> serde::Deserialize<'de> for SeatRead {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        use serde::de::value::MapAccessDeserializer;
+        use serde::de::{Error as _, MapAccess, Visitor};
+
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Parts {
+            read: Operand,
+            role: Option<crate::pose::PoseRole>,
+            at: Option<Vec<crate::Formula>>,
+        }
+
+        struct Written;
+
+        impl<'de> Visitor<'de> for Written {
+            type Value = SeatRead;
+            fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str("a read, alone or with its `role` or its indices `at`")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<SeatRead, A::Error> {
+                let first = map.next_key::<String>()?;
+                let in_parts = matches!(first.as_deref(), Some("read" | "role" | "at"));
+                let map = MapAccessDeserializer::new(Prepended { first, rest: map });
+                if !in_parts {
+                    return <Operand as serde::Deserialize>::deserialize(map).map(SeatRead::Whole);
+                }
+                let Parts { read, role, at } = serde::Deserialize::deserialize(map)?;
+                match (role, at) {
+                    (Some(role), None) => Ok(crate::pose::RoleRead::through(read, role).into()),
+                    (None, Some(at)) if !at.is_empty() => Ok(BodyRead::indexed(read, at).into()),
+                    _ => Err(A::Error::custom(
+                        "a read in parts has a role, or at least one index, and not both",
+                    )),
+                }
+            }
+        }
+
+        de.deserialize_any(Written)
     }
 }

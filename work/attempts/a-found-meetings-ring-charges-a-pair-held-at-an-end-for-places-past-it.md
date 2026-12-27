@@ -9,10 +9,10 @@ priority: P2
 
 ## What is so
 
-Over a box, `Found::answers_for` (`crates/geom-brep/src/curve_pair.rs`) takes a
+Over a box, `Seat::members` (`crates/geom-brep/src/curve_pair.rs`) takes a
 polished pair for the found meeting whose ring it is in only where the ring
 holds every place that a member's pair can lie. How far that is comes from
-`Along::strays` (`crates/geom-brep/src/curve_pair/polish.rs`), the bound of
+`Along::members` (`crates/geom-brep/src/curve_pair/polish.rs`), the bound of
 `Along::beside`. It bounds the closest pair of the two whole **carriers**. Where
 the pair is held at a span's end, the carriers' own closest pair can lie past
 that end, where no pair of the spans is, and the ring is charged for it. So the
@@ -34,11 +34,21 @@ None is held by the rule that a distance nothing bounds leaves the ring open.
 The draw is aimed at this place. Ordinary draws close as many boxes with the
 charge as without it. No document is known to be refused by it.
 
+**A box of no width is charged too** (a review of PR 11050). A line that ends
+within the zero of an ellipse at a lean of 0.01, held still 0.8 of the zero off,
+answers one meeting at `f64`, and at `Interval` leaves the ring open. The charge
+goes by the scalar, and an enclosure of one pose holds rounding, so its width
+does not say that it is one member. No cut of the box settles such a pair, so no
+leaf that reads one closes. The same bound cures both: held at the line's end, a
+member's pair cannot lie past it. The row is `a_still_pair_closes_over_a_box_as_it_does_at_its_value`
+on the branch `attempts/review-strayed-b` (d1c5a85522).
+
 ## Owed
 
 A bound for a pair held at an end of a span that charges only for pairs of the
 spans. The one-sided window (`Along::one_sided`) reads such a pair already, from
 the half-tangents into the spans, and may give it.
 
-**Closes when** the draw above closes the 296 and still none of the 12. The
+**Closes when** the draw above closes the 296 and still none of the 12, and the
+still pair answers. The
 instrument is `draws_of_ends_on_a_conic` on the branch `attempts/meet-oracle`.

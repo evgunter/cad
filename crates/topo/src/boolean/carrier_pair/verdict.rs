@@ -352,7 +352,7 @@ pub enum PairVerdict<T: ScalarLanes> {
     /// readings, the first seat's face's first. It claims no more, and in
     /// particular not that the two do not meet: two walls that share an
     /// edge read so, and so do two faces that overlap along part of each.
-    NoOneRecord([Decided; 2]),
+    NoOneRecord([geom_core::SettledSign; 2]),
     /// Two spline faces read neither one nor on no one record, with why
     /// their nets did not decide them one.
     NetsUndecided(NetsUndecided),
@@ -406,10 +406,7 @@ pub(super) enum Over<'a, 'b, T: ScalarLanes> {
     Held(&'a mut FaceBalls<'b, T>),
     /// The two faces and every face the verdict moves, on the moving
     /// side ([`glue_extent`]).
-    Moved(
-        crate::boolean::Operand,
-        &'a std::collections::BTreeSet<FaceKey>,
-    ),
+    Moved(geom_brep::PairSide, &'a std::collections::BTreeSet<FaceKey>),
 }
 
 /// **The face-pair reading**: the carrier ladder on the two faces'
@@ -450,7 +447,9 @@ pub(super) fn read<T: ScalarLanes>(
         },
     ];
     if let Over::Moved(side, moved) = over {
-        sides[side.index()].faces.extend(moved.iter().copied());
+        side.of(sides.each_mut())
+            .faces
+            .extend(moved.iter().copied());
     }
     let extent: PairExtent<T> = match over {
         Over::Pair => seated_extent((a, fa), (b, fb), band),
@@ -628,7 +627,7 @@ fn spline_pair<T: ScalarLanes>(
         Ok(Answered {
             answer: SplinePair::NoOneRecord,
             value: Some((first, second)),
-        }) => PairVerdict::NoOneRecord([first, second].map(|margin| Decided {
+        }) => PairVerdict::NoOneRecord([first, second].map(|margin| geom_core::SettledSign {
             sign: Sign::Positive,
             margin,
         })),

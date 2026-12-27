@@ -102,71 +102,35 @@ geom_core::decisions! {
         /// A cone's `sin α` levered across the region, definitely
         /// positive.
         ApertureSin,
-        /// [`ConeDecision::ApertureSin`]'s reading across the
-        /// swing, from below.
-        ApertureSinFloor,
         /// Its `cos α`, likewise.
         ApertureCos,
-        /// [`ConeDecision::ApertureCos`]'s reading across the
-        /// swing, from below.
-        ApertureCosFloor,
         /// `|d·â| − cos α` levered across the region, a generator
         /// along the cylinder's axis at `Zero`.
         GeneratorAlongAxis,
-        /// [`ConeDecision::GeneratorAlongAxis`]'s reading across
-        /// the swing, from below.
-        GeneratorAlongAxisFloor,
         /// Two cones' apexes' distance.
         ApexesApart,
-        /// [`ConeDecision::ApexesApart`]'s reading across the
-        /// swing, from below.
-        ApexesApartFloor,
         /// Two cones' `‖â₁ × â₂‖` levered across the region.
         AxesParallel,
-        /// [`ConeDecision::AxesParallel`]'s reading across the
-        /// swing, from below.
-        AxesParallelFloor,
         /// Parallel axes, `cos²α₁ − cos²α₂` levered.
         ApertureEquality,
-        /// [`ConeDecision::ApertureEquality`]'s reading across
-        /// the swing, from below.
-        ApertureEqualityFloor,
         /// The partner's residual at the ruled cone's apex, in
         /// metres.
         ApexOnPartner,
-        /// [`ConeDecision::ApexOnPartner`]'s reading across the
-        /// swing, from below.
-        ApexOnPartnerFloor,
         /// The ruled cone's residual at the partner cone's apex.
         PartnerApexOnCone,
-        /// [`ConeDecision::PartnerApexOnCone`]'s reading across
-        /// the swing, from below.
-        PartnerApexOnConeFloor,
         /// The determinant of the cone's form on the partner's
         /// tangent plane at the apex, levered.
         ApexForm,
-        /// [`ConeDecision::ApexForm`]'s reading across the swing,
-        /// from below.
-        ApexFormFloor,
         /// The sphere's centre's distance from the cone's axis,
         /// the coaxial pose at `Zero`.
         SphereOnAxis,
-        /// [`ConeDecision::SphereOnAxis`]'s reading across the
-        /// swing, from below.
-        SphereOnAxisFloor,
         /// `|g±| − R`, the sphere's centre's distance from each
         /// of the cone's two lines in its meridian plane, less
         /// the radius.
         SphereTangency,
-        /// [`ConeDecision::SphereTangency`]'s reading across the
-        /// swing, from below.
-        SphereTangencyFloor,
         /// `ρ cos α − |h| sin α`, the sphere's centre's elevation
         /// off the double cone, positive between the nappes.
         SphereBetweenNappes,
-        /// [`ConeDecision::SphereBetweenNappes`]'s reading across
-        /// the swing, from below.
-        SphereBetweenNappesFloor,
         /// Two cones of one aperture on parallel axes, the first
         /// apex's stand-off from their common plane, read across the
         /// plane's rounding: `Zero` puts both apexes on it, the cones
@@ -187,26 +151,14 @@ geom_core::decisions! {
 }
 
 impl ConeDecision {
-    /// The decision's floor row, where it is read across its rounding
-    /// (`decide_across_reported`): its far row's name, `_floor`.
+    /// The floor row of a decision read across its rounding
+    /// (`decide_across_reported`), which decides its definite side.
     #[must_use]
     pub const fn floor(self) -> Self {
         match self {
-            Self::ApertureSin => Self::ApertureSinFloor,
-            Self::ApertureCos => Self::ApertureCosFloor,
-            Self::GeneratorAlongAxis => Self::GeneratorAlongAxisFloor,
-            Self::ApexesApart => Self::ApexesApartFloor,
-            Self::AxesParallel => Self::AxesParallelFloor,
-            Self::ApertureEquality => Self::ApertureEqualityFloor,
-            Self::ApexOnPartner => Self::ApexOnPartnerFloor,
-            Self::PartnerApexOnCone => Self::PartnerApexOnConeFloor,
-            Self::ApexForm => Self::ApexFormFloor,
-            Self::SphereOnAxis => Self::SphereOnAxisFloor,
-            Self::SphereTangency => Self::SphereTangencyFloor,
-            Self::SphereBetweenNappes => Self::SphereBetweenNappesFloor,
             Self::ParallelApexGap => Self::ParallelApexGapFloor,
             Self::ParallelConicType => Self::ParallelConicTypeFloor,
-            floor => floor,
+            other => other,
         }
     }
 }
@@ -302,7 +254,11 @@ fn read_across<T: Decide>(
     band: Band,
 ) -> Result<Decided, SectionError> {
     decide_across_reported([decision, decision.floor()], datum, swing, band)
-        .map(|(sign, margin)| Decided { sign, margin })
+        .map(|(sign, margin)| Decided {
+            sign,
+            margin,
+            predicate: decision.erased(),
+        })
         .map_err(SectionError::undecided)
 }
 
@@ -322,10 +278,11 @@ fn carrier<T: Decide>(
     region: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Carrier<T>>, SectionError> {
-    let &Surface::Cone { frame, slope } = s else {
+    let &Surface::Cone(cone) = s else {
         return Ok(None);
     };
-    let apex = frame.origin();
+    let slope = cone.slope();
+    let apex = cone.apex();
     let sc = decided_open(
         [ConeDecision::ApertureSin, ConeDecision::ApertureCos],
         slope,
@@ -334,9 +291,9 @@ fn carrier<T: Decide>(
     )?;
     Ok(Some(Carrier {
         apex,
-        axis: frame.axis(),
-        axis_unit: frame.axis_unit(),
-        seam: frame.u_ref(),
+        axis: cone.axis(),
+        axis_unit: cone.axis_unit(),
+        seam: cone.u_ref(),
         slope,
         sc,
     }))
@@ -425,8 +382,8 @@ pub(super) fn parallel_plane<T: Decide>(
     let mid = two.apex + delta * T::from_f64(0.5);
     let site = crate::intersect::PlaneSite::new(
         mid,
-        // `n / |n|`, a normalization: checked.
-        geom_core::UnitVec3::checked(normal),
+        // `n / |n|`, a normalization.
+        geom_core::UnitVec3::along(normal),
     );
     // The normal is computed from the apexes' coordinates, at most `scale`
     // in size, and its rounding over its length tilts the plane; the
@@ -474,8 +431,8 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
         match (a, b) {
-            (Surface::Cone { .. }, Surface::Cylinder { .. } | Surface::Cone { .. })
-            | (Surface::Cylinder { .. }, Surface::Cone { .. }) => {}
+            (Surface::Cone(_), Surface::Cylinder { .. } | Surface::Cone(_))
+            | (Surface::Cylinder { .. }, Surface::Cone(_)) => {}
             _ => return None,
         }
         Some(Self::decide_read(a, b, region, band))
@@ -496,8 +453,8 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
         let (sphere, radius) = match (a, b) {
-            (Surface::Cone { .. }, &Surface::Sphere { radius, .. }) => (b, radius),
-            (&Surface::Sphere { radius, .. }, Surface::Cone { .. }) => (a, radius),
+            (Surface::Cone(_), &Surface::Sphere { radius, .. }) => (b, radius),
+            (&Surface::Sphere { radius, .. }, Surface::Cone(_)) => (a, radius),
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
@@ -605,22 +562,13 @@ impl<T: Decide> ConeRuledPose<T> {
         };
         let c = frame.origin();
         let (w, h, out, rho) = off_the_cone_axis(c, cone.apex, cone.axis);
-        // `w`, `h` and `ρ` are read off the centre and the apex, and the
-        // axis's rounding moves them by its size times `|w|`: each length
-        // here is read across that charge.
-        // Twice the charge at the larger of the two scales bounds the
-        // charge at their sum.
-        let at = (c - Point3::origin()).norm() + (cone.apex - Point3::origin()).norm();
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let swing = geom_core::rounding_charge(at.max(radius.get())) * T::from_f64(2.0);
-        if read_across(ConeDecision::SphereOnAxis, rho, swing, band)?.sign == Sign::Zero {
+        if read(ConeDecision::SphereOnAxis, Margin::of(rho), band)?.sign == Sign::Zero {
             return Ok(None);
         }
         let ruled = ruled(cone, Form::sphere(c, cone.axis, radius.get()), region);
-        let apex = read_across(
+        let apex = read(
             ConeDecision::ApexOnPartner,
-            ruled.partner_residual(ruled.apex),
-            swing,
+            Margin::of(ruled.partner_residual(ruled.apex)),
             band,
         )?;
         if apex.sign == Sign::Zero {
@@ -633,10 +581,9 @@ impl<T: Decide> ConeRuledPose<T> {
             // The line `apex + t·v`, `v = cos α·â ± sin α·ê`, at distance
             // `|ρ cos α ∓ h sin α|` from the centre.
             let g = generator_stand_off((rho, h), (s, co), side);
-            let decided = read_across(
+            let decided = read(
                 ConeDecision::SphereTangency,
-                g.abs() - radius.get(),
-                swing,
+                Margin::of(g.abs() - radius.get()),
                 band,
             )?;
             match decided.sign {
@@ -653,10 +600,9 @@ impl<T: Decide> ConeRuledPose<T> {
         // `δ`; inside a nappe one is the most, `δ` within the band of `R`
         // round the whole turn, which no two points describe.
         if zeros.len() == 2
-            && read_across(
+            && read(
                 ConeDecision::SphereBetweenNappes,
-                generator_stand_off((rho, h.abs()), (s, co), T::one()),
-                swing,
+                Margin::of(generator_stand_off((rho, h.abs()), (s, co), T::one())),
                 band,
             )?
             .sign
@@ -948,16 +894,16 @@ impl<T: Real> RuledCone<T> {
     /// **The partner's residual at `p`, in metres**: its distance from
     /// the cylinder's axis less the radius, or its signed distance from
     /// the partner's double cone ([`crate::cone_elevation`]).
-    fn partner_residual(&self, p: Point3<T>) -> T {
+    pub(crate) fn partner_residual(&self, p: Point3<T>) -> T {
         let Form { at, d, .. } = self.partner;
         match self.partner.kind {
             FormKind::Sphere(r) => (p - at).norm() - r,
             // `d` is the partner line's own unit direction, as `Form`
-            // took it ([`Form::cylinder`]): checked, its bits kept.
+            // took it ([`Form::cylinder`]).
             FormKind::Cylinder(r) => {
                 geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }
                 .distance(p)
                     - r
@@ -965,9 +911,9 @@ impl<T: Real> RuledCone<T> {
             FormKind::Cone(slope) => {
                 let axis = geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 };
-                crate::cone_elevation(axis, slope, None, p)
+                crate::implicit::elevation_from_apex(axis, slope, None, p)
             }
         }
     }
@@ -1009,15 +955,16 @@ pub(crate) fn cone_ruled<T: Decide>(
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     let region = pose.region;
-    let apex = pose.ruled.apex;
+    let apex = pose.ruled.apex.projected();
     let mut decided = Vec::new();
     let mut listed = Vec::new();
-    let held = |p: Point3<T>| {
-        super::cylinders::placement(super::cylinders::Occupant::point(p), region, band)
+    let within = region.projected();
+    let held = |p: Point3<T::Value>| {
+        super::cylinders::placement(super::cylinders::Occupant::point(p), within, band)
             != RegionPlacement::Outside
     };
-    let point = |at: Point3<T>, why: NoCarrier| {
-        SectionComponent::closed_form(
+    let point = |at: Point3<T::Value>, why: NoCarrier| {
+        SectionComponent::witnessed(
             ComponentShape::Point,
             [false, false],
             Some(at),
@@ -1032,11 +979,12 @@ pub(crate) fn cone_ruled<T: Decide>(
     // The axis a loop winds about on the partner: a cylinder's or a
     // cone's. A partner with no essential channel claims none.
     let about = match partner {
-        Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. } => Some(*frame),
+        Surface::Cylinder { frame, .. } => Some(*frame),
+        Surface::Cone(cone) => Some(cone.held_frame()),
         _ => None,
     };
     let unclaimed;
-    let (arcs, found): (Vec<Witnessed<T>>, _) = match pose.stance {
+    let (arcs, found): (Vec<Swept<T::Value>>, _) = match pose.stance {
         // The coaxial circles, winding about both axes.
         ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
             for circle in circles {
@@ -1067,7 +1015,7 @@ pub(crate) fn cone_ruled<T: Decide>(
                     decision: SectionDecision::Tangency(ConeDecision::SphereTangency.erased()),
                     margin,
                 });
-                listed.push(point(at, NoCarrier::Tangent));
+                listed.push(point(at.projected(), NoCarrier::Tangent));
             }
             unclaimed = Vec::new();
             (Vec::new(), Found::Crossings)
@@ -1085,7 +1033,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             // verdict follows `held` too, while its node is the sweep's
             // to list, on the arcs that reach it.
             for t in &swept.touches {
-                let at = pose.ruled.double_root(t.phi, band)?.point;
+                let at = pose.ruled.double_root(t.phi, band)?.point.projected();
                 let reached = held(at);
                 decided.extend(super::where_reached(
                     Some(ZeroVerdict {
@@ -1099,9 +1047,7 @@ pub(crate) fn cone_ruled<T: Decide>(
                 }
             }
             unclaimed = swept.unclaimed;
-            let arcs = swept.components.into_iter();
-            let arcs = arcs.map(|c| (c, c.witness.on(&pose.ruled))).collect();
-            (arcs, Found::Crossings)
+            (swept.components, Found::Crossings)
         }
         ConeStance::Node { .. } | ConeStance::Touch { .. } => {
             decided.push(ZeroVerdict {
@@ -1135,10 +1081,7 @@ pub(crate) fn cone_ruled<T: Decide>(
                 ConeStance::Touch { .. } | ConeStance::Sheets => Found::Crossings,
             };
             unclaimed = divided.unclaimed;
-            let sheet = ruling::DividedCone(&pose.ruled);
-            let arcs = divided.arcs.into_iter();
-            let arcs = arcs.map(|c| (c, c.witness.on(&sheet))).collect();
-            (arcs, found)
+            (divided.arcs, found)
         }
     };
     let partner_arm = match partner {
@@ -1146,21 +1089,19 @@ pub(crate) fn cone_ruled<T: Decide>(
         _ => region.lever_from(pose.ruled.partner.at),
     };
     let lever = pose.ruled.lever.min(partner_arm);
-    let nodes = Nodes::read(&pose, arcs.iter().map(|(arc, _)| arc), found, lever, band)?;
-    for &(arc, witness) in &arcs {
+    let nodes = Nodes::read(&pose, arcs.iter(), found, lever, band)?;
+    for arc in &arcs {
         let Some([from, to]) = arc.ends else {
-            listed.push(SectionComponent::closed_form(
+            listed.push(SectionComponent::witnessed(
                 ComponentShape::Loop,
                 pose.order([arc.encircles, arc.winds_partner]),
-                Some(witness),
+                Some(arc.witness),
                 ClassCarrier::General,
             ));
             continue;
         };
         let end = |e: End<T::Value>, start: bool| match e {
-            End::Node(pass) => nodes
-                .end(&pose, pass, start, arc.witness.at, band)
-                .map(Some),
+            End::Node(pass) => nodes.end(&pose, pass, start, arc.witness, band).map(Some),
             End::Cut(_) => Ok(None),
         };
         if pose.sphere().is_some() && arc.cut_ends().is_some() {
@@ -1172,7 +1113,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         }
         listed.push(SectionComponent {
             cut_ends: arc.cut_ends(),
-            ..SectionComponent::closed_form(
+            ..SectionComponent::witnessed(
                 ComponentShape::Open {
                     ends: ComponentEnds {
                         cut: matches!(from, End::Cut(_)) || matches!(to, End::Cut(_)),
@@ -1184,7 +1125,7 @@ pub(crate) fn cone_ruled<T: Decide>(
                     },
                 },
                 [false, false],
-                Some(witness),
+                Some(arc.witness),
                 ClassCarrier::General,
             )
         });
@@ -1193,7 +1134,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     let node_sets = node_joined(&listed, nodes.len(), [false, false]);
     pose.unclaimed = unclaimed;
     let pose = match (&pose.first, &pose.second) {
-        (Surface::Cone { .. }, Surface::Cone { .. }) => PairPose::ConeCone(pose),
+        (Surface::Cone(_), Surface::Cone(_)) => PairPose::ConeCone(pose),
         (Surface::Sphere { .. }, _) | (_, Surface::Sphere { .. }) => PairPose::ConeSphere(pose),
         _ => PairPose::ConeCylinder(pose),
     };
@@ -1206,10 +1147,6 @@ pub(crate) fn cone_ruled<T: Decide>(
         pose,
     })
 }
-
-/// An arc or a loop with its witness as the listing holds it, at `T`
-/// ([`ruling::Chosen::on`]).
-type Witnessed<T> = (Swept<<T as Real>::Value>, Point3<T>);
 
 /// What the sweep's passes through nodes pass: crossing tangencies, or
 /// the apex with its two rulings in the partner's tangent plane (each
@@ -1600,7 +1537,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(in_band())], n, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingTurn.erased())
+                Err(SectionError::Escalated(why)) if why.predicate == RulingRead::CrossingTurn.erased()
             ),
             "a sine in band"
         );
@@ -1657,7 +1594,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingSide.erased())
+                Err(SectionError::Escalated(why)) if why.predicate == RulingRead::CrossingSide.erased()
             ),
             "a sagitta in band"
         );
@@ -1724,117 +1661,6 @@ mod crossing_rows {
                     "the form {}, outward {outward}",
                     sign * form
                 );
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod chosen_rows {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-    use geom::Surface;
-    use geom_core::{Band, Point3, Tol, Vec3};
-
-    use super::super::{CylinderCylinderPose, CylinderSpherePose};
-    use super::ruling::{self, Chosen, Ruled};
-    use super::{ConeRead, ConeRuledPose};
-    use crate::{ExtentBall, Reach};
-
-    fn band() -> Band {
-        Band::linear(Tol::witness()).unwrap()
-    }
-
-    fn frame(o: [f64; 3], axis: Vec3<f64>) -> geom::Frame<f64> {
-        let axis = axis.normalize();
-        geom::Frame::new(
-            Point3::new(o[0], o[1], o[2]),
-            axis,
-            axis.orthonormal_basis().0,
-        )
-    }
-
-    fn rod(o: [f64; 3], axis: Vec3<f64>, r: f64) -> Surface<f64> {
-        Surface::Cylinder {
-            frame: frame(o, axis),
-            radius: geom::Radius::fixture(r, Tol::witness()),
-        }
-    }
-
-    fn ball(o: [f64; 3], r: f64) -> Surface<f64> {
-        Surface::Sphere {
-            frame: frame(o, Vec3::unit_z()),
-            radius: geom::Radius::fixture(r, Tol::witness()),
-        }
-    }
-
-    fn cone(o: [f64; 3], axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
-        Surface::Cone {
-            frame: frame(o, axis),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        }
-    }
-
-    /// Each meeting read again is the sweep's own, to the bit.
-    fn same(what: &str, ruled: &impl Ruled<f64>, chosen: &[Chosen<f64>]) {
-        assert!(!chosen.is_empty(), "{what}: nothing chosen");
-        let bits = |p: Point3<f64>| [p.x, p.y, p.z].map(f64::to_bits);
-        for c in chosen {
-            let on = c.on(ruled);
-            assert_eq!(bits(on), bits(c.at), "{what}: {on:?} for {:?}", c.at);
-        }
-    }
-
-    /// **A chosen meeting read again on its ruled side is the point the
-    /// sweep chose**, bit for bit, on each kind of ruled side: two walls, a
-    /// wall and a sphere, a cone against a wall and against a cone, and a
-    /// cone whose apex lies on its partner. Red where the second reading
-    /// takes the other sheet, or another angle.
-    #[test]
-    fn a_chosen_meeting_read_again_is_the_sweeps_point() {
-        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
-        let region = ExtentBall::fixture(Point3::origin(), 5.0);
-        let wall = rod([0.0; 3], z, 1.0);
-        let pose = CylinderCylinderPose::decide(
-            &wall,
-            &rod([0.0, 0.2, 0.0], x, 0.5),
-            &Reach::Ball(region),
-            band(),
-        );
-        let ruled = pose.unwrap().unwrap().ruled().expect("a ruled side");
-        let swept = ruling::sweep(&ruled, region, band()).unwrap();
-        let of = |c: &[ruling::Swept<f64>]| c.iter().map(|c| c.witness).collect::<Vec<_>>();
-        same("two walls", &ruled, &of(&swept.components));
-
-        let pose = CylinderSpherePose::decide(&wall, &ball([0.2, 0.0, 0.3], 1.5), band());
-        let pose = pose.unwrap().unwrap();
-        let ruled = pose.ruled().expect("an off-axis centre");
-        let swept = ruling::sweep(&ruled, pose.sweep_ball(band()), band()).unwrap();
-        same("a wall and a sphere", &ruled, &of(&swept.components));
-
-        let unit = cone([0.0; 3], z, core::f64::consts::FRAC_PI_4);
-        for (what, partner, divided) in [
-            ("a cone and a wall", rod([0.0, 0.3, 1.0], x, 0.4), false),
-            (
-                "a cone and a cone",
-                cone([0.0, 0.3, 3.0], x + z, 0.3),
-                false,
-            ),
-            (
-                "an apex on a wall",
-                rod([0.5, 0.0, 0.0], Vec3::unit_y(), 0.5),
-                true,
-            ),
-        ] {
-            let read = ConeRuledPose::decide(&unit, &partner, region, band());
-            let ConeRead::Pose(pose) = read.expect("a cone").unwrap() else {
-                panic!("{what}: a ruled pose");
-            };
-            if divided {
-                let swept = ruling::sweep_divided(&pose.ruled, region, band(), None).unwrap();
-                same(what, &ruling::DividedCone(&pose.ruled), &of(&swept.arcs));
-            } else {
-                let swept = ruling::sweep(&pose.ruled, region, band()).unwrap();
-                same(what, &pose.ruled, &of(&swept.components));
             }
         }
     }

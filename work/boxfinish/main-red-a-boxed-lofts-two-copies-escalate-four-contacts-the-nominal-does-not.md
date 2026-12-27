@@ -6,7 +6,8 @@ status: closed
 opened: 2026-12-24
 priority: P0
 cost: M
-closed: 2026-12-25
+closed: 2026-12-26
+pr: 10798
 ---
 
 
@@ -49,9 +50,5 @@ Not bisected.
   is refused and the pair stands `1.02e-8` from the corner, just off the found meeting's ring, where no
   window clears it.
 
-## Closed (2026-12-25): cured by PR 10798
-
-That PR sizes the walk's pieces by their own speed. On main at `3a8abf3b42`, which holds it, the test
-passes (hosted run 51715429246, 18.4 s), and so does the same census with the side aslant (measured at
-`2154c9bc09`). Which of its changes does it was not traced. The walk's own fault, traced above, stands
-in other shapes and is `beside-a-corner-found-first-the-walk-refuses-where-the-corner-is-the-answer`.
+**Closed 2026-12-26.** The row passes on main at 6f56cef9e00 (default ε, 60 s): the same
+findings over the box as at `f64`. PR 10798 cured it.

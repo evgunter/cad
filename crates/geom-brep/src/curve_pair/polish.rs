@@ -9,12 +9,13 @@
 //! [`bound`], never off whether the polish converged. **One reader takes
 //! the place as it is**: a pair with both its points in the ring of a meeting
 //! already found (`Seat`) is taken for that meeting, and neither its gap nor
-//! its window is read (`Found::read_with`). Two things hold that. A polish that ran
-//! from another meeting into that ring would lose the other, so the walk reads
-//! first whether the pair can stand for another than its pieces' (`walk`'s
-//! `strayed`); the pose's basin is proved, or the pose refuses. And over a box
-//! the polish lands at one place and a member's at another, so the ring is
-//! asked about every place where a member's can lie ([`Along::strays`]).
+//! its window is read (`Found::read_with`). Two things hold that. A polish
+//! that ran from another meeting into that ring would lose the other, so the
+//! walk reads first whether the pair can stand for another than its pieces'
+//! (`walk`'s `strayed`); the pose's basin is proved, or the pose refuses. And
+//! over a box the polish lands at one place and a member's at another, so the
+//! ring is asked about every place where a member's can lie
+//! ([`Along::members`]).
 //!
 //! **It runs on the value channel** (`T: Decide<Value = T>`), so no pair
 //! leaves it with a tangent that is not true: its callers read it through
@@ -32,9 +33,9 @@
 //! over `f64`, where the iterate keeps its symbols. At `f64` the two are
 //! the same bits.
 //!
-//! **A selection that moves with the inputs** where it is structure, so
-//! at `Sym` over an enclosure the polished pair is a literal: #874's class
-//! (`geom::projection_policy`'s `mid`). At `Sym` over `f64` it is not:
+//! **No dual reaches the search** (it is bounded `Decide<Value = T>`), and
+//! at `Sym` over an enclosure the polished pair is structure, an unknown of
+//! its own over which no identity is proved. At `Sym` over `f64` it is not:
 //! `editor-core`'s coincidence door reads the pair's symbols through a
 //! vertex's residual (`coincidence_door::two_copies_on_one_axis_glue_their_walls_on_one_axis`
 //! names the recourse that residual's form gives). What a consumer reads
@@ -44,7 +45,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::prove;
-use geom_core::{Decide, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Decide, Lever, Margin, Point3, Sign, SizedPass, Vec3};
 
 use super::pose::WindowBound;
 
@@ -53,8 +54,15 @@ geom_core::decisions! {
     pub enum PolishRead {
         /// The step's premise holds.
         Move,
+        /// The way from a meeting to where the curves run level leaves the
+        /// band.
+        LevelDip,
+        /// The curves stand apart where they run level.
+        LevelGap,
         /// The closest pair beside a pair is one.
         Placed,
+        /// A step from a pair closes on it.
+        Closed,
     }
 }
 
@@ -171,12 +179,30 @@ pub(super) mod wild {
     use super::Hold;
 
     std::thread_local! {
-        static DRAWS: RefCell<Option<Rng>> = const { RefCell::new(None) };
+        static DRAWS: RefCell<Option<Draws>> = const { RefCell::new(None) };
+    }
+
+    /// The draws, how many polishes in a hundred are wild, and whether the one
+    /// whose first parameter was asked for last is.
+    struct Draws {
+        rng: Rng,
+        percent: usize,
+        second: Option<bool>,
     }
 
     /// `f`, every held polish on this thread wild, drawn from `seed`.
     pub(in super::super) fn during<R>(seed: u64, f: impl FnOnce() -> R) -> R {
-        DRAWS.set(Some(Rng::from_seed(seed)));
+        among(seed, 100, f)
+    }
+
+    /// `f`, `percent` in a hundred of its held polishes on this thread wild, drawn
+    /// from `seed`: the others read what they find, so that some readings answer.
+    pub(in super::super) fn among<R>(seed: u64, percent: usize, f: impl FnOnce() -> R) -> R {
+        DRAWS.set(Some(Draws {
+            rng: Rng::from_seed(seed),
+            percent,
+            second: None,
+        }));
         let out = f();
         DRAWS.set(None);
         out
@@ -185,13 +211,26 @@ pub(super) mod wild {
     /// `x`, or where the thread draws and `hold` holds it a place on that
     /// run: either end once in four, else anywhere along it.
     pub(super) fn drawn<T: Decide>(x: T, hold: Hold<T>) -> T {
-        DRAWS.with_borrow_mut(|draws| match (draws, hold) {
-            (Some(rng), Some((lo, hi))) => match rng.below(8) {
+        DRAWS.with_borrow_mut(|draws| {
+            let (Some(draws), Some((lo, hi))) = (draws, hold) else {
+                return x;
+            };
+            let wild = match draws.second.take() {
+                Some(wild) => wild,
+                None => {
+                    let wild = draws.percent == 100 || draws.rng.below(100) < draws.percent;
+                    draws.second = Some(wild);
+                    wild
+                }
+            };
+            if !wild {
+                return x;
+            }
+            match draws.rng.below(8) {
                 0 => lo,
                 1 => hi,
-                _ => lo + (hi - lo) * T::from_f64(rng.range(0.0, 1.0)),
-            },
-            _ => x,
+                _ => lo + (hi - lo) * T::from_f64(draws.rng.range(0.0, 1.0)),
+            }
         })
     }
 }
@@ -227,7 +266,7 @@ fn least_norm<T: Decide>(w: Vec3<T>, da: Vec3<T>, db: Vec3<T>) -> (T, T) {
 }
 
 /// Whether `x` is one point.
-fn is_point<T: Decide>(x: T) -> bool {
+pub(super) fn is_point<T: Decide>(x: T) -> bool {
     x.point_value().is_some()
 }
 
@@ -295,7 +334,7 @@ impl<T: Decide> Along<T> {
     /// [`Self::beside`] as a length, asked of the search and not of the pair, so
     /// nothing of it is on the record: `+∞` where it bounds none, or where that
     /// is not decided.
-    pub(super) fn strays(&self, gap: T, curvature: T, span: T) -> T {
+    pub(super) fn members(&self, gap: T, curvature: T, span: T) -> T {
         let unbounded = T::from_f64(f64::INFINITY);
         if !geom_core::is_finite_length(curvature) {
             return unbounded;
@@ -303,7 +342,7 @@ impl<T: Decide> Along<T> {
         let left = self.left(gap, curvature, span);
         let why = "the ring of a found meeting is open";
         let placed = geom_core::k_stats::prove_one_sided(PolishRead::Placed, Margin::of(left), why);
-        if placed.shows_positive() {
+        if placed.prunes(SizedPass::Positive).is_some() {
             self.bounded_by(left)
         } else {
             unbounded
@@ -324,7 +363,7 @@ impl<T: Decide> Along<T> {
     /// `db`: `g = sin φ` between the tangents, `n̂ = da×db/|da×db|`, the
     /// slack `σ_w = |w − n̂(n̂·w)|` and the height `|w·n̂|`.
     pub(super) fn two_sided((p, da): (Point3<T>, Vec3<T>), (q, db): (Point3<T>, Vec3<T>)) -> Self {
-        let n = UnitVec3::squared(da.cross(db));
+        let n = UnitVec3::along(da.cross(db));
         let (along, slack) = geom::Line { origin: p, dir: n }.height_and_distance(q);
         Self {
             g: da.normalize().cross(db.normalize()).norm(),
@@ -413,7 +452,7 @@ pub(super) fn bound<N: geom_core::Names, T: Decide>(
             .map_or_else(|| T::from_f64(f64::NEG_INFINITY), |h| h - bend),
         reach,
         bend,
-        strays: T::from_f64(f64::INFINITY),
+        members: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     })
 }
@@ -450,7 +489,7 @@ pub(super) fn undecided<T: Decide>() -> WindowBound<T> {
         floor: T::from_f64(f64::NEG_INFINITY),
         reach: T::from_f64(f64::INFINITY),
         bend: T::from_f64(f64::INFINITY),
-        strays: T::from_f64(f64::INFINITY),
+        members: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     }
 }

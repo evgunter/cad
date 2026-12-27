@@ -41,11 +41,12 @@ What follows from the split, each held by a type:
 
 ## Sketch editing (G2)
 
-*Not yet built* (`work/doors/the-viewer-has-no-sketcher.md`). The
-sketcher is an `editor-core` instance one level down: its own document,
-edits and preview loop, and committing a sketch is one recipe edit.
-Whether the constraints or the solved numbers are authoritative is the
-witness question (W1–W9 in `crates/editor-core/README.md`).
+*Not yet built* (`work/sketching/the-viewer-has-no-sketcher.md`).
+**Sketching is the profile editor**, with drawn numbers and relations
+(DESIGN `[sketches]`), and not a document of its own. It drafts steps and
+relations together, and committing them is one recipe edit. A clicked
+number is sketched, a typed one is not, and what no relation fixes is
+shown as held where it was drawn.
 
 ## What v1 is (G3)
 
@@ -138,8 +139,8 @@ the letter. Ask:
 
 ## The GUI questions
 
-**GQ1 — The solver proposes and the kernel certifies.** Solver output is
-a stored witness that selects a branch (W1–W9,
+**GQ1 — The solver proposes and the kernel certifies.** The drawing that
+a person accepted says which solution is meant (W1–W9,
 `crates/editor-core/README.md`).
 
 **GQ2 — A partial build is shown as far as it got.** Evaluation returns
@@ -231,10 +232,13 @@ nothing else, so what is ready is shown beside what is not. Evaluation,
 the display budget's fit and the pick index each have their own worker
 (`src/evalseam.rs`), since one that cannot be interrupted must not hold
 up another's cancel. The fit comes before the index, which waits for the
-δ it chooses. *Not yet:* a run is shown whole, once its slowest
-operation has ended, and until then the window keeps the older picture,
-which only the toolbar says
-(`work/ux/a-cheap-result-waits-for-the-slow-one-beside-it.md`).
+δ it chooses. *Not yet:* an edit made while an operation runs is worked
+out once that operation has ended
+(`work/ux/a-cheap-result-waits-for-the-slow-one-beside-it.md`); one made
+while a body is tessellated is drawn once that has ended
+(`work/ux/an-edit-waits-for-the-one-body-being-tessellated.md`); and the
+browser build shows a run whole, since it has one thread
+(`work/offer/the-web-build-has-one-thread.md`).
 
 - **While a node's body is being worked out again, its place shows the
   last body that the node finished, as a picture and marked as one.** It
@@ -244,9 +248,12 @@ which only the toolbar says
   inputs are drawn, as GQ2 says. Today's means: the picture is faded and
   captioned with the node that it waits for, once it has been out of
   date for longer than a glance (0.2 s), so a body that trails a drag
-  closely is not marked. It is triangles and a node. No face, edge or
-  name can be read off it, so nothing that takes a body can be handed
-  it. A click on it refuses, naming the node.
+  closely is not marked. *Not yet:* the picture says nothing of what the
+  new body will be
+  (`work/ux/a-drag-over-a-slow-operation-shows-only-the-number.md`).
+  The picture is triangles and a node. No face, edge or name can be
+  read off it, so nothing that takes a body can be handed it. A click on
+  it refuses, naming the node.
 - **A tool does not take what stands in for a running node.** Its inputs,
   where they are drawn in its place, can be selected, and a tool's pick
   of one refuses until the node has its result. Otherwise one click

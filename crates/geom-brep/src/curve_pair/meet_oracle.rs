@@ -152,7 +152,7 @@ struct Drawn {
     meets: bool,
 }
 
-/// Whether `t` lies inside `(t0, t1)` by `margin`, on the branch about
+/// Whether `t` lies inside `(t0, t1)` by `margin`, on the turn about
 /// its middle.
 fn inside(t: f64, (t0, t1): (f64, f64), margin: f64) -> bool {
     let mid = (t0 + t1) / 2.0;
