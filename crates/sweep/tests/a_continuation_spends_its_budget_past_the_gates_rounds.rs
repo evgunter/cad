@@ -8,26 +8,27 @@
 
 #![allow(clippy::panic)]
 
-use crate::common::{moving_strip_sections, stacked};
+use crate::common::{bowed_strip_section, stacked};
 use geom_core::Tol;
 use sweep::test_support::finished;
 
 /// **At `readings(1)` the continuation refines past the reading and the
 /// fresh door does not.** A bar 2 wide, 1 thick and 2 long, bowed one way
-/// across and lofted between two bows, so that its walls' weights move along
-/// `v` and its measure takes rounds. It is asked
+/// across and lofted through five bows of two bulges by turns, so that its
+/// walls' weights move along `v` and its measure takes rounds, and so that a
+/// reading's worth buys a round of some of its walls' cells. It is asked
 /// a resolution of ε, which no budget here reaches: fresh, the budget is
 /// spent on the reading and the walk stops at it; continued, it is spent
 /// past the gate's rounds, so the bracket is narrower. Both hold its volume,
-/// 4 ([`moving_strip_sections`]).
+/// 4 ([`bowed_strip_section`]).
 #[test]
 fn one_readings_budget_refines_a_continuation_and_not_a_fresh_measurement() {
     let t = Tol::witness();
     let bar = sweep::loft_body::<f64>(
-        &moving_strip_sections(1.0, 1.0, false),
-        &stacked(&[0.0, 2.0], 1.0),
+        &[0.4, 0.3, 0.4, 0.3, 0.4].map(|bulge| bowed_strip_section(1.0, 1.0, false, bulge)),
+        &stacked(&[0.0, 0.5, 1.0, 1.5, 2.0], 1.0),
         &sweep::LoftMatch::InOrder,
-        1,
+        2,
         t,
     )
     .unwrap_or_else(|e| panic!("the bar lofts: {e:?}"))

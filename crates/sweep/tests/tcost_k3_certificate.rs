@@ -105,6 +105,11 @@ use topo::{Body, MassProperties};
 /// here reads (the extrusion oracle is `m8_3_rational_volume`'s claim,
 /// and that row keeps the three-section spelling for it).
 fn arc_prism(s: f64) -> Body<f64> {
+    try_arc_prism(s).expect("the arc prism lofts")
+}
+
+/// [`arc_prism`], its refusal handed back.
+fn try_arc_prism(s: f64) -> Result<Body<f64>, sweep::LoftError> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0], s),
@@ -112,9 +117,7 @@ fn arc_prism(s: f64) -> Body<f64> {
         1,
         Tol::witness(),
     )
-    .expect("the arc prism lofts")
-    .body
-    .into_body()
+    .map(|r| r.body.into_body())
 }
 
 /// The bowed prism ([`try_bowed_prism_at`]) at scale `s`, translated `dx·s`
@@ -189,10 +192,10 @@ const EXHAUSTING: f64 = 2.0e13;
 /// they scale their prisms by, `1024·unit` the resolution they measure
 /// at. A prism's posture is the ratio of its size to the resolution, so
 /// scaling both by one factor keeps it. The exhausting prism at the
-/// origin reaches `√2·2e13` units (its bulge's crest, `√2` widths out),
-/// and its walls' control net, the cover the session box reads, `√2`
-/// times farther ([`EXHAUSTING_NET_REACH`]); so the unit is ε where the
-/// net fits the far end of the session box (ε = 1e-12), and shrunk to fit
+/// origin reaches `2e13` units, its half width, and so does its walls'
+/// control net, the cover the session box reads; the small prism beside it
+/// reaches a little farther ([`PAIR_REACH`]). So the unit is ε where the
+/// pair fits the far end of the session box (ε = 1e-12), and shrunk to fit
 /// at 1e-9. Two floors hold it from below: the resolution is never finer
 /// than ε (`Settle::Resolution`), and the small prism at `1e5` units must
 /// stay over ~1e3·ε, below which its edges' meetings go unread
@@ -200,30 +203,25 @@ const EXHAUSTING: f64 = 2.0e13;
 /// ε/64; at 1e-6 that leaves the exhausting prism past the box, and the
 /// rows assert its loft's refusal there.
 fn split_unit(eps: f64) -> f64 {
-    crate::common::box_unit(EXHAUSTING_NET_REACH, crate::common::FAR_END, eps / 64.0)
+    crate::common::box_unit(PAIR_REACH, crate::common::FAR_END, eps / 64.0)
 }
 
-/// The exhausting prism's largest `|coordinate|`, in [`split_unit`]s.
-const EXHAUSTING_REACH: f64 = core::f64::consts::SQRT_2 * EXHAUSTING;
+/// How far the exhausting prism's partner stands to its side, in its half
+/// widths: clear of it.
+const BESIDE: f64 = 1.2;
 
-/// **The reach of the exhausting prism's cover**, in [`split_unit`]s:
-/// its spline walls' control net, whose bulge's middle control point
-/// stands `√2` times as far out as the crest (a rational arc's middle
-/// control point, at the corner of its end tangents).
-const EXHAUSTING_NET_REACH: f64 = core::f64::consts::SQRT_2 * EXHAUSTING_REACH;
+/// The largest `|coordinate|` of the exhausting prism and its partner, in
+/// [`split_unit`]s, the partner's own size in it.
+const PAIR_REACH: f64 = 1.21 * EXHAUSTING;
 
 /// **Whether the exhausting prism lofts in the session box**, its loft's
 /// refusal by the box asserted where it does not (ε = 1e-6, where the
 /// unit's floor leaves it past the box).
 fn exhausting_lofts(what: &str, unit: f64, got: &Result<Body<f64>, sweep::LoftError>) -> bool {
-    if crate::common::in_the_box(EXHAUSTING_REACH, unit) {
+    if crate::common::in_the_box(EXHAUSTING, unit) {
         return true;
     }
-    crate::common::refused_by_the_session_box(
-        what,
-        EXHAUSTING_REACH * unit,
-        got.as_ref().map(|_| ()),
-    );
+    crate::common::refused_by_the_session_box(what, EXHAUSTING * unit, got.as_ref().map(|_| ()));
     test_utils::vacuity::stood_down(
         what,
         "past the session box; the loft's refusal by the box is asserted instead",
@@ -231,9 +229,11 @@ fn exhausting_lofts(what: &str, unit: f64, got: &Result<Body<f64>, sweep::LoftEr
     false
 }
 
-/// **The exhausting prism whose crest is in the session box and whose
+/// **The arc prism whose crest is in the session box and whose
 /// net is not refuses as the box's limit**: scaled so its crest stands at
-/// the far end, 900 m, its walls' net reaches 1272.8 m. The body lies in
+/// the far end, 900 m, `√2` half widths out, its walls' net reaches `√2` times
+/// farther, 1272.8 m, its bulge's middle control point at the corner of the
+/// end tangents. The body lies in
 /// the box; its cover, the net, does not, and no point of it is past, so
 /// the box refuses it as a limit
 /// (`work/boxes/a-spline-faces-cover-is-its-whole-control-net.md`). Its
@@ -244,11 +244,11 @@ fn exhausting_lofts(what: &str, unit: f64, got: &Result<Body<f64>, sweep::LoftEr
 /// *Breaks if* the box reads a spline face's net as points of it (then
 /// past the box) or admits a cover past it.
 #[test]
-fn the_exhausting_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit() {
-    let s = crate::common::FAR_END / EXHAUSTING_REACH * EXHAUSTING;
+fn the_arc_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit() {
+    let s = crate::common::FAR_END / core::f64::consts::SQRT_2;
     let tol = Tol::witness();
     if tol.eps() <= test_utils::least_eps() {
-        let got = try_bowed_prism_at(s, 0.0).map(|_| ());
+        let got = try_arc_prism(s).map(|_| ());
         assert!(
             format!("{got:?}").contains("PastRoundingReach { past: PastReach { what: Centre"),
             "the least ε: an arc's centre is refused by its extent: {got:?}"
@@ -256,9 +256,9 @@ fn the_exhausting_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit() {
         return;
     }
     crate::common::refused_as_a_session_box_limit(
-        "the exhausting prism, crest at the far end",
-        EXHAUSTING_NET_REACH / EXHAUSTING * s,
-        try_bowed_prism_at(s, 0.0).map(|_| ()),
+        "the arc prism, crest at the far end",
+        2.0 * s,
+        try_arc_prism(s).map(|_| ()),
     );
 }
 
@@ -608,10 +608,9 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
         ("small then fine", grafted(&[small(), fine()])),
         ("fine then small", grafted(&[fine(), small()])),
     ];
-    // The exhausting prism at the origin, its partner 1.2 of its widths
-    // along −x, clear of it and inside its reach.
+    // The exhausting prism at the origin, its partner along −x, clear of it.
     let exhausting = try_bowed_prism_at(EXHAUSTING * unit, 0.0);
-    let beside = |k: f64| bowed_prism_at(k * unit, -1.2 * EXHAUSTING / k);
+    let beside = |k: f64| bowed_prism_at(k * unit, -BESIDE * EXHAUSTING / k);
     if exhausting_lofts(
         &format!("ROUND SPLIT: the exhausting prism at ε {eps:e}"),
         unit,

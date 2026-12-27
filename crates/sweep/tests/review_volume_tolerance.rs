@@ -60,7 +60,7 @@ fn contains(lo: f64, hi: f64) -> Settle<f64> {
 /// that `HoldsAt` allows itself).
 #[test]
 fn an_eighth_of_the_change_under_what_it_was_told_the_claim_does_not_hold() {
-    let (body, volume) = bar(4e8, 6e8);
+    let (body, volume) = bar(3e6, 4.5e6);
     let budget = topo::test_support::pinned_budget();
     let began = std::time::Instant::now();
     let (width, change, least) = match asked(&body, at_most(volume, 0.0), budget) {
@@ -91,8 +91,8 @@ fn an_eighth_of_the_change_under_what_it_was_told_the_claim_does_not_hold() {
 /// same budget holds with what it was told.**
 #[test]
 fn told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget() {
-    let (body, volume) = bar(1e7, 5e7);
-    let budget = Budget::readings(128.0);
+    let (body, volume) = bar(1e5, 5e5);
+    let budget = Budget::readings(512.0);
     let (width, change, least) = match asked(&body, at_most(volume, 0.0), budget) {
         Err(MassPropsError::Undetermined {
             volume: (lo, hi),
@@ -118,7 +118,7 @@ fn told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget() {
 /// eighth of the change narrower at either end.**
 #[test]
 fn a_containment_holds_with_the_range_it_is_told_and_no_narrower() {
-    let (body, volume) = bar(4e8, 6e8);
+    let (body, volume) = bar(3e6, 4.5e6);
     let budget = topo::test_support::pinned_budget();
     let (change, lo, hi) = match asked(&body, contains(volume, volume), budget) {
         Err(MassPropsError::Undetermined {

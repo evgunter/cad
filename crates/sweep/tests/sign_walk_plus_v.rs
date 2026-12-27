@@ -104,7 +104,7 @@ fn unit(reach: f64) -> f64 {
 /// at [`STRIP_SIGN_WORK`] and at `geom_brep::props::quad::KERNEL_QUESTION_WORK`,
 /// so the first leaves its sign open and the second settles it. A strip of
 /// `1e-10` the second leaves open too, and tier 3 admits it by its aimed rays.
-const THIN: f64 = 3e-6;
+const THIN: f64 = 2e-7;
 
 /// **The work the strip's sign is asked within**
 /// ([`an_undecided_sign_with_the_schedule_run_out_refuses`]): the `1e-1` strip
