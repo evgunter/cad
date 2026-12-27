@@ -23,7 +23,7 @@ use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::curve_pair::MeetFault;
 
@@ -195,10 +195,10 @@ pub fn piece_curl<T: Real>(
     }
 }
 
-/// The distance's derivative along a curve, in magnitude: the unit
-/// normal at the foot against the curve's unit tangent.
-pub fn slope_along<T: Real>(normal: Vec3<T>, tangent: Vec3<T>) -> T {
-    (normal.dot(tangent) / tangent.norm()).abs()
+/// The distance's derivative along a curve, in magnitude: the surface's
+/// normal at the foot against the curve's tangent.
+pub fn slope_along<T: Real>(normal: UnitVec3<T>, tangent: UnitVec3<T>) -> T {
+    normal.get().dot(tangent.get()).abs()
 }
 
 /// **The range of `|dist|` over a piece of a curve**, the least it can be
@@ -300,8 +300,8 @@ pub const fn uncertified_fault(diag: Option<geom_core::Indeterminate>) -> MeetFa
 
 /// **Whether every point of `carrier` over `run` is decided on
 /// `surface`**: within the band's zero of it. `false` on a surface with no
-/// distance here (a spline, and a cone but for a line's run). Both of the
-/// run's ends are read, so `run.root` need not be held on the surface.
+/// distance here ([`foot`]). Both of the run's ends are read, so `run.root`
+/// need not be held on the surface.
 pub fn run_on<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -332,9 +332,8 @@ pub enum RunReading {
     /// band's gap (with its diagnosis), or its certificate ran out though
     /// every point read was within the band's zero (`None`).
     Uncertified(Option<geom_core::Indeterminate>),
-    /// The surface has no distance here (a spline, and a cone but for a
-    /// line's run): no run is read, and an end rule reads its chords alone,
-    /// as it always has there.
+    /// The surface has no distance here ([`foot`]): no run is read, and an
+    /// end rule reads its chords alone.
     Unread,
 }
 
@@ -347,6 +346,10 @@ pub enum RunReading {
 /// [`ConvexLine`] reads rests on that: the root's own point is not read, so
 /// a root enclosed over a long stretch of a line at a shallow tilt is
 /// joined as the exact root is. Any other run reads it.
+///
+/// A conic's or a spline's run on a cone is read by the cone's reach over
+/// that run ([`reach_over`]), and near the apex, where that is no length, by
+/// how far the run goes alone.
 pub fn run_reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -364,12 +367,10 @@ pub(super) enum Root {
     Read,
 }
 
-/// Whether an end rule reads a run of `carrier` on `surface`: on every
-/// surface of one reach, and a line's on a cone.
-fn reads<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T>) -> bool {
-    let line_on_a_cone =
-        || surface.kind() == geom::SurfaceKind::Cone && carrier.as_line().is_some();
-    reach(surface).is_some() || line_on_a_cone()
+/// Whether a point's distance from `surface` is read here ([`foot`]): on
+/// every surface of one reach, and on a cone.
+fn reads<T: Real>(surface: &geom::Surface<T>) -> bool {
+    reach(surface).is_some() || surface.kind() == geom::SurfaceKind::Cone
 }
 
 /// A run read at its ends ([`ends_then`]) and then between them
@@ -383,15 +384,17 @@ fn reading<T: Decide>(
     most: usize,
     band: Band,
 ) -> RunReading {
-    if !reads(surface, carrier) {
+    if !reads(surface) {
         return RunReading::Unread;
     }
     let line = ConvexLine::of(surface, carrier);
-    let rho = reach(surface);
     let dist = |q| height(surface, q);
     let read_root = !(root == Root::Held && line.is_some());
     let ends = (run.end, read_root.then_some(run.root));
-    let pieces = || walk_within(dist, rho, carrier, run, most, band);
+    let pieces = || {
+        let rho = reach_over(surface, carrier, (run.root, run.end), band);
+        walk_within(dist, rho, carrier, run, most, band)
+    };
     let inner = |open| between_ends(line, (run, root), pieces, open, band);
     ends_then(dist, carrier, ends, inner, band)
 }
@@ -841,16 +844,15 @@ impl<T: Decide> ConeLine<T> {
 /// **The carrier's point at `t` read by its distance from the surface**:
 /// on within the band's zero, off past it, [`RunReading::EndInGap`] in
 /// its gap, and [`RunReading::Unread`] on a surface with no distance here
-/// (a spline, and a cone but for a line's). A line's height over a plane is
-/// read off its stored terms, as its pose reads it
-/// ([`crate::within_band::line_height`]).
+/// ([`foot`]). A line's height over a plane is read off its stored terms, as
+/// its pose reads it ([`crate::within_band::line_height`]).
 pub(super) fn end_reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     t: T,
     band: Band,
 ) -> RunReading {
-    if !reads(surface, carrier) {
+    if !reads(surface) {
         return RunReading::Unread;
     }
     let dist = match (surface, carrier) {
@@ -1314,7 +1316,13 @@ fn run_piece_bound<T: Decide>(
             Ok(Sign::Positive)
         )
     });
-    piece_range(dist, slope_along(normal, velocity), ell, curl).1
+    piece_range(
+        dist,
+        slope_along(UnitVec3::along(normal), UnitVec3::along(velocity)),
+        ell,
+        curl,
+    )
+    .1
 }
 
 /// Whether a piece whose distance from the surface is at most `bound` is
@@ -1376,8 +1384,7 @@ pub enum Between {
 ///
 /// An end rule's reading ([`run_reading`]) is not this one. It reads the
 /// run's ends as one question, which a held root's gap would leave open,
-/// so of a line it reads the end alone; and of a conic or a spline on a
-/// cone it reads no run ([`RunReading::Unread`]).
+/// so of a line it reads the end alone.
 ///
 /// The reading's decisions stand on the node; its escalations do so only
 /// where the answer is `Undecided`. A piece whose bound did not decide is
@@ -1607,10 +1614,11 @@ where
         && meetings.iter().any(|m| m.on_span.end().is_some())
         && {
             let point = |t| span.carrier().value_view().eval(t);
-            // An open ring is told to nobody here: its distance stands on the
-            // record, and the corners that ask this side
+            // An open ring counts as one, and is told to nobody here: its distance
+            // stands on the record, and the corners that ask this side
             // (`topo::boolean::sectors`) keep that record whole.
-            crate::curve_pair::ringed_by([point(other)], point(end), band).ringed
+            crate::curve_pair::ringed_by([point(other)], point(end), band)
+                != crate::curve_pair::Ringed::Out
         };
     // The stretch: past the end's own meeting, to the next one.
     let start = held
@@ -1771,9 +1779,9 @@ mod run_on_curve_rows {
     fn line_on_line<T: crate::ScalarLanes>(phi: f64, at: f64, root: f64, end: f64) -> bool {
         let f = T::from_f64;
         let point = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
-        let own = Curve3::line(point(0.0), UnitVec3::squared(Vec3::unit_x()));
+        let own = Curve3::line(point(0.0), UnitVec3::along(Vec3::unit_x()));
         let along = Vec3::new(f(phi.cos()), f(phi.sin()), f(0.0));
-        let other = Curve3::line(point(at), UnitVec3::squared(along));
+        let other = Curve3::line(point(at), UnitVec3::along(along));
         let run = Run {
             root: f(root),
             end: f(end),
@@ -1811,7 +1819,7 @@ mod run_on_curve_rows {
     /// on a plane that nothing names.
     #[test]
     fn a_conics_run_is_read_on_a_line_that_its_plane_leans_on() {
-        let line = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
+        let line = Curve3::line(Point3::origin(), UnitVec3::along(Vec3::unit_x()));
         for r in [1e-2, 1.0, 100.0] {
             let half = 0.4 * (band().zero() / r).sqrt();
             let run = Run {

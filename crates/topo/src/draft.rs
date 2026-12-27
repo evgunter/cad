@@ -1137,7 +1137,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     // farthest point.
     let line = geom::Line {
         origin: pivot,
-        dir: UnitVec3::checked(t),
+        dir: UnitVec3::along(t),
     };
     let arm = faces
         .iter()
@@ -1196,7 +1196,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         return Err(DraftError::MeetsNeutral { wall });
     }
 
-    let outward = UnitVec3::checked(after);
+    let outward = UnitVec3::along(after);
     let axis = if record.sense.same_sense() {
         outward
     } else {

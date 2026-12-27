@@ -143,7 +143,7 @@ fn a_minted_plane_faces_cover_holds_its_interior() {
     let boundary: Vec<_> = (0..4)
         .map(|i| {
             let (a, b) = (corners[i], corners[(i + 1) % 4]);
-            (geom::Curve3::line(a, UnitVec3::checked(b - a)), 0.0, 1.0)
+            (geom::Curve3::line(a, UnitVec3::along(b - a)), 0.0, 1.0)
         })
         .collect();
     let plane = geom::Surface::Plane {

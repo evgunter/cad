@@ -114,7 +114,7 @@ fn reading(d: f64, psi: f64) -> Reading {
 /// number.
 fn reported(diag: &geom_core::Indeterminate) -> (geom_core::Predicate, f64) {
     (
-        diag.predicate.expect("a named decision"),
+        diag.predicate,
         diag.margin
             .diagnostic_f64_for_error_text()
             .value()
@@ -512,14 +512,16 @@ fn a_far_stated_planes_section_reading_is_the_stored_planes() {
 /// Kε: the vertex refuses on its section, reporting that reading. The
 /// witnesses are the run's ε's (at 1e-9, `(1e-5, 175)` and `(1e-5, 270)`
 /// built before the reading was posed); at an ε with none listed the row
-/// reads nothing.
+/// reads nothing. The least ε's stay between ε and Kε when any one stored
+/// number of the plane, a coordinate of its origin or of its normal, moves
+/// by an ulp.
 #[test]
 fn a_far_stated_planes_in_band_reading_refuses_on_its_section() {
     let (e, k) = (tol().eps(), tol().k());
     let witnesses: &[(f64, f64)] = if (e - 1e-9).abs() < 1e-24 {
         &[(1e-5, 175.0), (1e-5, 270.0)]
     } else if e == test_utils::least_eps() {
-        &[(3e-5, 1.0), (3e-4, 30.0)]
+        &[(5e-4, 23.0), (1e-2, 482.0)]
     } else {
         &[]
     };

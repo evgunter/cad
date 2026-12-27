@@ -112,7 +112,7 @@ pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
 use geom_core::k_stats::{Pick, steer, steer_at};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::solved::Reach;
+use geom_core::solved::{Reach, Room};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -129,6 +129,7 @@ use crate::stated_curve::StatedCurve;
 
 mod cells;
 pub mod closed_door;
+pub mod coaxial;
 pub mod cone_torus;
 pub mod cones;
 pub mod conic_pairs;
@@ -146,6 +147,10 @@ pub mod torus_coincidence;
 pub mod winds;
 
 pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
+pub use coaxial::{
+    CoaxialRead, CoaxialTangent, TouchSite, coaxial_tangent, coaxial_tangent_kinds,
+    coaxial_touch_sites,
+};
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
 pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
@@ -1484,20 +1489,21 @@ impl<T: Real> PairPose<T> {
 impl<T: Decide> PairPose<T> {
     /// **The one parallel the pose decided the two surfaces tangent
     /// along**, where it decided them coaxial: a cylinder and a sphere of
-    /// one radius, or a sphere or a cylinder against a ring torus whose
-    /// coaxial tube or wall row reads `Zero`. The same circle
-    /// [`coaxial_tangent_circle`] builds from the surfaces, read off the
+    /// one radius, or a sphere, a cylinder or a ring torus against a ring
+    /// torus whose coaxial tube or wall row reads `Zero`. The same circle
+    /// [`coaxial_tangent`] builds from the surfaces, read off the
     /// pose a held section already decided. `None` for every other pose.
     ///
     /// # Errors
     ///
-    /// A sphere × torus contact whose distance from the axis is no size
+    /// A sphere × torus or torus × torus contact whose distance from the axis is no size
     /// ([`SectionError::Size`]).
     pub fn tangent_parallel(&self) -> Result<Option<Curve3<T>>, SectionError> {
         match self {
             Self::CylinderSphere(p) => Ok(p.tangent_circle()),
             Self::SphereTorus(p) => p.tangent_parallel(),
             Self::CylinderTorus(p) => Ok(p.tangent_parallel()),
+            Self::TorusTorus(p) => p.tangent_parallel(),
             _ => Ok(None),
         }
     }
@@ -2005,160 +2011,6 @@ pub fn builds(a: SurfaceKind, b: SurfaceKind) -> bool {
 pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
     use crate::ssi::enclose::has_implicit_enclosure;
     has_implicit_enclosure(a) && has_implicit_enclosure(b)
-}
-
-/// **The tangent circle of a coaxial pair**, where the pair's own pose
-/// reading decides the two surfaces coaxial and tangent along one
-/// parallel: a cylinder and a sphere of one radius (the sphere's equator),
-/// a sphere and a torus or a cylinder and a torus whose coaxial tube or
-/// wall row reads `Zero` (the contact parallel in the meridian
-/// half-plane), and a plane normal to a torus's axis touching its tube
-/// ([`crate::plane_torus_section`]'s tangent circle, read at `extent`,
-/// its axis rows structural here: an in-band tilt escalates). It is the
-/// curve the section lists the tangency's component with
-/// ([`ClassCarrier::Tangent`]), with the margins that decided it, and the
-/// locus of the pair's tangency: the two surfaces meet there and nowhere
-/// else, each in one closed side of the other (coaxial surfaces of
-/// revolution meet where their meridian profiles do, and two circles, or
-/// a circle and a line, tangent in the meridian half-plane meet once).
-///
-/// `Ok(None)` for any other pose or kind pair.
-///
-/// # Errors
-///
-/// The pose readings' refusals ([`SectionError`]).
-pub fn coaxial_tangent<T: Decide>(
-    a: &Surface<T>,
-    b: &Surface<T>,
-    extent: geom_core::Lever<T>,
-    band: Band,
-) -> Result<Option<CoaxialTangent<T>>, SectionError> {
-    let of = |circle: Option<Curve3<T>>, margin: Option<MarginDiag>| {
-        circle.zip(margin).map(|(circle, margin)| CoaxialTangent {
-            parting: parting(a, b),
-            circle,
-            margin,
-        })
-    };
-    match coaxial_arm(a.kind(), b.kind()) {
-        Some(CoaxialArm::CylinderSphere) => match CylinderSpherePose::decide(a, b, band) {
-            Some(pose) => {
-                let p = pose?;
-                Ok(of(p.tangent_circle(), p.tangent_margin()))
-            }
-            None => Ok(None),
-        },
-        Some(CoaxialArm::SphereTorus) => match SphereTorusPose::decide(a, b, band) {
-            Some(pose) => {
-                let p = pose?;
-                Ok(of(p.tangent_parallel()?, p.tangent_margin()))
-            }
-            None => Ok(None),
-        },
-        Some(CoaxialArm::CylinderTorus) => match CylinderTorusPose::decide(a, b, band) {
-            Some(pose) => {
-                let p = pose?;
-                Ok(of(p.tangent_parallel(), p.tangent_margin()))
-            }
-            None => Ok(None),
-        },
-        Some(CoaxialArm::PlaneTorus) => {
-            let (plane, torus) = if a.kind() == SurfaceKind::Plane {
-                (a, b)
-            } else {
-                (b, a)
-            };
-            crate::intersect::plane_torus_tangent_circle(plane, torus, extent, band).map(|t| {
-                t.map(|(circle, margin)| CoaxialTangent {
-                    parting: parting(a, b),
-                    circle,
-                    margin,
-                })
-            })
-        }
-        None => Ok(None),
-    }
-}
-
-/// **The radius two coaxial carriers part at across their tangent
-/// circle**, read from above: the relative curvature radius in the
-/// meridian half-plane, where each carrier's profile is a circle (a
-/// sphere's, a torus's tube) or a line (a plane, a cylinder's ruling). With one
-/// curved profile it is that profile's radius; with two (a sphere and a
-/// torus) it is `r₁r₂ / |r₁ − r₂|`, the internal kiss's, which is never
-/// less than the external kiss's `r₁r₂ / (r₁ + r₂)`, so the bound holds
-/// without reading which. Two carriers part from the circle by
-/// `s² / (2ρ)` at a distance `s` across it, so an edge within the strip
-/// `√(2ρ·m)` of the circle stands within `m` of the other carrier.
-/// `None` where neither profile is curved, so they do not part.
-fn parting<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> Option<T> {
-    let meridian = |s: &Surface<T>| match s {
-        Surface::Sphere { radius, .. } => Some(radius.get()),
-        Surface::Torus { ring, .. } => Some(ring.minor_radius()),
-        _ => None,
-    };
-    match (meridian(a), meridian(b)) {
-        (Some(r), None) | (None, Some(r)) => Some(r.abs()),
-        (Some(r1), Some(r2)) => Some((r1 * r2).abs() / (r1.abs() - r2.abs()).abs()),
-        (None, None) => None,
-    }
-}
-
-/// The pose arm [`coaxial_tangent`] reads a pair of kinds by.
-enum CoaxialArm {
-    CylinderSphere,
-    SphereTorus,
-    CylinderTorus,
-    PlaneTorus,
-}
-
-/// The arm [`coaxial_tangent`] reads carriers of kinds `a` and `b` by,
-/// either order; `None` for a pair it gives no circle.
-fn coaxial_arm(a: SurfaceKind, b: SurfaceKind) -> Option<CoaxialArm> {
-    use SurfaceKind::{Cylinder, Plane, Sphere, Torus};
-    match (a, b) {
-        (Cylinder, Sphere) | (Sphere, Cylinder) => Some(CoaxialArm::CylinderSphere),
-        (Sphere, Torus) | (Torus, Sphere) => Some(CoaxialArm::SphereTorus),
-        (Cylinder, Torus) | (Torus, Cylinder) => Some(CoaxialArm::CylinderTorus),
-        (Plane, Torus) | (Torus, Plane) => Some(CoaxialArm::PlaneTorus),
-        _ => None,
-    }
-}
-
-/// Whether carriers of kinds `a` and `b` are a pair [`coaxial_tangent`]
-/// can read a tangent circle of: every other pair is `Ok(None)` before
-/// any pose is read, so a caller can leave it unasked.
-#[must_use]
-pub fn coaxial_tangent_kinds(a: SurfaceKind, b: SurfaceKind) -> bool {
-    coaxial_arm(a, b).is_some()
-}
-
-/// **A coaxial pair's tangency** ([`coaxial_tangent`]).
-#[derive(Clone, Debug)]
-pub struct CoaxialTangent<T: Real> {
-    /// The tangent circle, centred on the shared axis.
-    pub circle: Curve3<T>,
-    /// The margins that decided the pair coaxial and tangent, jointly.
-    pub margin: MarginDiag,
-    /// The radius the two carriers part at across the circle, read from
-    /// above ([`parting`]): an edge within `√(2ρ·m)` of the circle stands
-    /// within `m` of the other carrier; `None` where the profiles do
-    /// not part, which bounds nothing.
-    pub parting: Option<T>,
-}
-
-/// [`coaxial_tangent`]'s circle alone.
-///
-/// # Errors
-///
-/// As [`coaxial_tangent`].
-pub fn coaxial_tangent_circle<T: Decide>(
-    a: &Surface<T>,
-    b: &Surface<T>,
-    extent: geom_core::Lever<T>,
-    band: Band,
-) -> Result<Option<Curve3<T>>, SectionError> {
-    coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
@@ -5032,6 +4884,9 @@ impl<T: Decide> CarriedComponent<T> {
             // The arc to the foot in metres: the residual, a projection
             // onto the unit tangent, lengthened by the pure number
             // `1 / fall ≥ 1`. A length scaled by a dimensionless factor.
+            // Another candidate's differs by the reach to first order alone,
+            // since its fall is another too: in the band, by some 1e-8 of the
+            // reach at a metre's radius.
             let to_foot = geom_core::solved::decide_lengthened(
                 SectionSiteRead::SiteFootAlong,
                 Margin::of(along.abs() / fall),
@@ -5147,7 +5002,9 @@ impl<T: Decide> CarriedComponent<T> {
             // `foot_along` decides what it reads there.
             Err(_) => return Ok(witness),
         };
-        let window = self.pad + band.escalate();
+        // A smaller box may have a shorter pad: a steer refuses nothing, so
+        // whether its refusal is final is not read.
+        let window = Room::at_every_box(self.pad + band.escalate());
         // Either place is read by `foot_along`, so which one is no reading.
         let pick = foot.read_by(|at, along| {
             let moved = Margin::of(-(self.carrier.eval(at) - self.carrier.eval(t)).norm());
@@ -5622,7 +5479,9 @@ fn clear_of<T: Decide>(
     }
     // The foot the witness stands for lies within twice the zero of it, and
     // the foot's own candidates within their reach of that.
-    let of_witness = 2.0 * band.zero();
+    let of_witness = Room::at_every_box(2.0 * band.zero());
+    // Metered at the greatest speed over the gap, a gap moves by the reach to
+    // first order alone: in the band, some 1e-8 of it more at a metre's radius.
     let past = |meter| span.end_gap(t, end, meter).plus_reach_in(of_witness, along);
     let far = decide_nonzero_reported(SectionSiteRead::SiteInSpanPast, past(GapMeter::Clear), band)
         .map_err(|e| SiteRefusal::undecided(e.erased()))?;
@@ -6265,7 +6124,7 @@ mod wiring {
             let read = shared.site(site, band());
             assert!(
                 matches!(&read, Err(SiteRefusal::Escalated(e))
-                    if e.predicate == Some(super::SectionSiteRead::SiteAtNode.erased())),
+                    if e.predicate == super::SectionSiteRead::SiteAtNode.erased()),
                 "{order:?}: between two arcs of one node: {read:?}"
             );
             let at = shared.site(Point3::origin(), band());
@@ -6319,7 +6178,7 @@ mod wiring {
         };
         let got = component.reads(Point3::new(2000.5, 0.0, 0.0), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteFootAlong.erased()),
             "{got:?}"
         );
     }
@@ -6459,7 +6318,7 @@ mod wiring {
             band(),
         );
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteFootAlong.erased()),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }
@@ -6552,19 +6411,23 @@ mod wiring {
         assert_eq!(got, Ok(true), "at the start, no reach");
     }
 
-    /// **A site that moves along its arc is placed where its foot has no
-    /// reach, and not under a reach of zero**
+    /// **A site that moves along its arc is placed over the whole of its
+    /// box, where its foot has no reach and under a reach of zero alike**
     /// ([`super::CarriedComponent::foot_along`],
     /// `SectionSiteRead::SiteFootAlong`): a unit circle's arc and a site turned
     /// round it with its foot, by an angle in a box. The residual along
-    /// the circle is zero by `sin² + cos² = 1`, which the identity test
-    /// proves at any width where it is read alone. Under a bound nothing
-    /// is proved, and its enclosure is second order in the box.
+    /// the circle is zero by `sin² + cos² = 1`. Read alone, the identity test
+    /// proves it at any width. Under a bound nothing is proved, and the
+    /// answer is a measured zero: the residual's early form is zero, and so
+    /// is that form's enclosure (`geom_core`'s `sym::read`, its third method).
     ///
-    /// Red against: no reach read as a reach of zero
-    /// (`decide_lengthened`), over the wider boxes.
+    /// Red against: the read door without its third method, whose enclosures
+    /// of the residual are second order in the box, under the reach of zero.
+    /// The two answers still part where only a retry's form is zero
+    /// (`geom_core`'s
+    /// `a_zero_that_only_a_retry_shows_is_no_answer_under_a_reach`).
     #[test]
-    fn a_site_turned_along_its_arc_is_placed_only_by_a_foot_with_no_reach() {
+    fn a_site_turned_along_its_arc_is_placed_over_its_whole_box() {
         use geom_core::sym::with_session;
         use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, Vec3};
         type Boxed = Sym<Interval>;
@@ -6611,13 +6474,8 @@ mod wiring {
         };
         for w in [1e-6, 1e-3, 1e-1] {
             assert_eq!(placed(w, None), Ok(()), "±{w:e}, no reach");
-        }
-        for w in [1e-3, 1e-1] {
-            assert_eq!(
-                placed(w, Some(geom_core::solved::Reach::metres(0.0))),
-                Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
-                "±{w:e}, a reach of zero"
-            );
+            let zero = Some(geom_core::solved::Reach::metres(0.0));
+            assert_eq!(placed(w, zero), Ok(()), "±{w:e}, a reach of zero");
         }
     }
 
@@ -6655,7 +6513,7 @@ mod wiring {
         component.span = (t - 0.5 * along, 1.0);
         let got = component.within_span(t, Some(geom_core::solved::Reach::metres(along)), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased()),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }

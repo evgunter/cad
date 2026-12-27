@@ -203,7 +203,7 @@ fn a_fillets_rims_are_smooth() {
 fn lip() -> LoopProgram<Formula> {
     let quarter = std::f64::consts::FRAC_PI_2;
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(4.0)]),
+        ProgramStep::Start([len(0.0), len(4.0)]),
         ProgramStep::Angle(ang(-quarter)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(quarter)),
@@ -264,10 +264,10 @@ fn a_moved_body_and_its_mirror_image_turn_the_same() {
     let (doc, copy) = fixture::in_world(
         doc,
         pocket,
-        &editor_core::Frame {
-            columns: [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
-            translation: [310.3, -120.7, 77.1],
-        },
+        &editor_core::test_support::pose(
+            [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
+            [310.3, -120.7, 77.1],
+        ),
     );
     let ev = eval::<f64>(&doc);
     for at in [pocket, image, copy] {

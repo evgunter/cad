@@ -618,6 +618,14 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// the CANDIDATES, whose difference is enclosed, not in a factor of
     /// unbounded slope).
     fn select_le_zero_kink(self) -> Kink<Self>;
+
+    /// `self`, a slot of a number that holds only while a gap stays zero,
+    /// where the gap's own slot `gap` is exactly zero, and poison anywhere
+    /// else ([`Decide::slope_resting_on`]). `f64`: either signed zero is
+    /// still, and NaN is not. `Interval`: the point enclosure of zero is
+    /// still, with its decoration trusted; one that merely holds zero is
+    /// not.
+    fn known_while_still(self, gap: Self) -> Self;
 }
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
@@ -637,6 +645,10 @@ impl KinkJacobian for f64 {
         } else {
             -1.0
         }
+    }
+
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap == 0.0 { self } else { f64::NAN }
     }
 
     type Settle = ();
@@ -896,6 +908,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value.told_reading()
     }
 
+    /// The value channel's: the derivative takes no part (DUAL-DESIGN
+    /// DL3).
+    fn same_number(self, other: Self) -> bool {
+        self.value.same_number(other.value)
+    }
+
     /// `(0, 0)`.
     fn zero() -> Self {
         Self::still(T::zero())
@@ -970,6 +988,17 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         core::array::from_fn(|r| Self {
             value: value[r],
             ..v[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::unit_along`]); the derivative the
+    /// quotient's own.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
         })
     }
 
@@ -1564,6 +1593,15 @@ where
     /// The value channel's: the sign is decided on it.
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         self.value.enclosure_probe()
+    }
+
+    /// Each slot of the tangent kept where `gap`'s is exactly zero, and
+    /// unknown ([`KinkJacobian::known_while_still`]) where it is not.
+    fn slope_resting_on(self, gap: Self) -> Self {
+        Self {
+            value: self.value,
+            deriv: (self.deriv).zip(gap.deriv, KinkJacobian::known_while_still),
+        }
     }
 }
 

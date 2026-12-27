@@ -24,7 +24,7 @@ use crate::pcurve_cache::FidelityLegs;
 const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name.
-pub(super) const SITES: [&str; 62] = [
+pub(super) const SITES: [&str; 63] = [
     "class-circle",
     "beside-placed-as-stated",
     "fit-held-as-stated",
@@ -87,6 +87,7 @@ pub(super) const SITES: [&str; 62] = [
     "pair-enters-one-image",
     "exact-tube-unrefused",
     "sector-nearest-edge-only",
+    "spline-walk-past-a-met-foot",
 ];
 
 fn on(site: &str) -> bool {
@@ -233,6 +234,13 @@ pub(super) fn skip_incidence() -> bool {
 /// lies on (its rows are `spline_incidence_rows`).
 pub(super) fn spline_floor_net() -> bool {
     on("spline-floor-net")
+}
+
+/// A spline chart's cells are walked past a foot that the brackets' middles
+/// stand on (its row is
+/// `spline_incidence::rows::a_foot_the_middles_stand_on_ends_the_read`).
+pub(super) fn spline_walk_past_a_met_foot() -> bool {
+    on("spline-walk-past-a-met-foot")
 }
 
 /// A spline chart's walk stopped four cells past its first point read in
