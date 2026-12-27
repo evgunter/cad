@@ -8344,6 +8344,15 @@ impl BooleanError {
                 operand_word(*operand)
             ),
             Self::ShellWitnessExhausted {
+                open: ShellOpen::Pair { .. },
+                ..
+            } => write!(
+                f,
+                "the solids share a surface, and whether two of its faces lie on one \
+                 another or only touch is too close to tell. Recourse: move the two \
+                 clearly together or apart"
+            ),
+            Self::ShellWitnessExhausted {
                 operand,
                 on_boundary,
                 in_band,
