@@ -1844,7 +1844,9 @@ pub enum PlanePlaneSection<T: Real> {
 /// so a caller that acts on the line reads it from below. The line is
 /// placed at its point nearest `at`, solved from the three planes (the
 /// two given and the one across the line through `at`), so a point read
-/// near `at` carries no lever from a far origin.
+/// near `at` carries no lever from a far origin. The line is on both
+/// planes to a few roundoffs however near parallel they are
+/// ([`UnitVec3::cross`], [`UnitVec3::meet`]).
 ///
 /// # Errors
 ///
@@ -1861,11 +1863,11 @@ pub fn plane_plane_section<T: Decide>(
             expected: "plane×plane",
         });
     };
-    let (n1, n2) = (fa.axis(), fb.axis());
+    let (n1, n2) = (fa.axis_unit(), fb.axis_unit());
     if crate::carrier_pose::directions_parallel(
         crate::carrier_pose::Directions::PlaneNormals.name(),
-        n1,
-        n2,
+        n1.get(),
+        n2.get(),
         arm,
         band,
     )
@@ -1874,13 +1876,9 @@ pub fn plane_plane_section<T: Decide>(
         return Ok(PlanePlaneSection::Parallel);
     }
     let dir = UnitVec3::along(n1.cross(n2));
-    // Solved for the offset `x` from `at`: the third plane, across the
-    // line through `at`, has a zero right-hand side.
-    let d = dir.get();
-    let (d1, d2) = (T::zero() - fa.height(at), T::zero() - fb.height(at));
-    let det = n1.dot(n2.cross(d));
-    let x = (n2.cross(d) * d1 + d.cross(n1) * d2) / det;
-    Ok(PlanePlaneSection::Line(Curve3::line(at + x, dir)))
+    let [to_a, to_b] = [fa, fb].map(|plane| T::zero() - plane.height(at));
+    let foot = at + UnitVec3::meet([n1, n2, dir], [to_a, to_b, T::zero()]);
+    Ok(PlanePlaneSection::Line(Curve3::line(foot, dir)))
 }
 
 /// The classified plane×sphere section — every configuration's closed
@@ -5273,6 +5271,44 @@ mod plane_pair_rows {
                 == crate::carrier_pose::PoseRead::PlanesParallel.erased()),
             "a tilt in band escalates on the pose's parallelism, got {got:?}"
         );
+    }
+
+    /// **Two planes' line stays on both, however near parallel they are**: past
+    /// the parallel band by a little and by a lot, in turned poses, 2 m either
+    /// way along it. Red where its direction, or its point, is a quotient by the
+    /// planes' sine of what cancels there: off a plane by 1e-10 or more at the
+    /// default ε.
+    #[test]
+    fn two_planes_line_stays_on_both_however_near_parallel() {
+        let arm = crate::edge_extent_inf(&segment(), 0.0, 1.0);
+        for (aim, about) in [
+            (Vec3::new(0.3, -0.5, 0.7), Vec3::new(0.8, 0.31, 0.1)),
+            (Vec3::new(-0.6, 0.2, 0.9), Vec3::new(0.1, 0.7, -0.4)),
+            (Vec3::new(0.9, 0.8, -0.1), Vec3::new(-0.2, 0.5, 0.6)),
+        ] {
+            let normal = UnitVec3::along(aim).get();
+            let toward = UnitVec3::along(normal.cross(about)).get();
+            for tilt in [40.0 * band().zero(), 1e4 * band().zero(), 0.1] {
+                let a = plane(Point3::new(0.1, 0.2, -0.3), normal);
+                let b = plane(
+                    Point3::new(0.1, 0.2, -0.3) + toward * 0.4,
+                    UnitVec3::along(normal + toward * tilt).get(),
+                );
+                let at = Point3::new(0.4, -0.1, 0.2);
+                let Ok(PlanePlaneSection::Line(Curve3::Line(line))) =
+                    plane_plane_section(&a, &b, arm, at, band())
+                else {
+                    panic!("{tilt:e}: planes apart past the band hold a line")
+                };
+                for along in [-2.0, 0.0, 2.0] {
+                    let p = line.origin + line.dir.get() * along;
+                    for surface in [&a, &b] {
+                        let off = surface.frame().unwrap().height(p);
+                        assert!(off.abs() < 1e-14, "{tilt:e}, {along}: {off:e} off a plane");
+                    }
+                }
+            }
+        }
     }
 
     /// **The gate reads the sphere pair's and the plane pair's poses**: a

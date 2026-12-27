@@ -38,6 +38,15 @@ reading refuses it.**
   edge between two planes. Off its planes by more than the band, does the edge's
   certification refuse it, or is it stored?
 
+**Traced, `plane_plane_section`** (2026-12-27, at `e9d4b886fc`): a refusal at
+worst, and the line is **cured** (`UnitVec3::cross`, `UnitVec3::meet`). The offset
+door reaches it when one wall of a bent side is moved (`replace_face_offset`):
+prisms 1 and 100 m long, bent by 40, 1e3 and 1e5 ε, square and turned, moved by a
+tenth and three tenths of the bend. 64 of 96 build at 1e-6, 47 at 1e-9 and none at
+the least ε, and all that build pass tier 3. Its line leaves a plane by up to
+2.3e-5 over a metre at the least ε, and by 1e-16 cured. No answer moved: at the
+least ε, 88 refuse at `VertexDisagreement`, where the corner's own roots part first.
+
 **The two that can.** Unit normals `12ε/arm` apart, just past the parallel band,
 against exact arithmetic, 1,500 draws a line. The cap line is read against a
 normal within the band of square to it.
