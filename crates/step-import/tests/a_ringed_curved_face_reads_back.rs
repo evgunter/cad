@@ -13,11 +13,11 @@
 
 use crate::common::{arena_census, at_rest};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
-use step_import::{ImportOptions, StepImport, import_step};
+use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 use sweep::test_support as ts;
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
 use topo::{AtRestBody, Body, BooleanResult};
@@ -213,6 +213,82 @@ impl File {
         let (face, mut bounds, _) = self.ringed();
         bounds.reverse();
         self.set_bounds(face, &bounds);
+        self
+    }
+
+    /// The ringed wall's surface moved by `by` along `x`, its bounds left.
+    fn wall_moved(mut self, by: f64) -> Self {
+        let (_, _, surface) = self.ringed();
+        for p in self.refs(surface) {
+            let e = &self.data[&p];
+            let at = e.rfind('(').unwrap() + 1;
+            let end = at + e[at..].find(',').unwrap();
+            let x: f64 = e[at..end].parse().unwrap();
+            let moved = format!("{}{:?}{}", &e[..at], x + by, &e[end..]);
+            self.data.insert(p, moved);
+        }
+        self
+    }
+
+    fn shell(&self) -> u64 {
+        let shell = |&&id: &&u64| self.is(id, "CLOSED_SHELL");
+        *self.data.keys().find(shell).expect("a shell")
+    }
+
+    /// The edges of a bound.
+    fn edges(&self, bound: u64) -> Vec<u64> {
+        let uses = self.refs(self.refs(bound)[0]);
+        uses.iter().map(|&u| self.refs(u)[0]).collect()
+    }
+
+    /// This pocketed body with the pocket of `other` as well, which is the
+    /// same body with one pocket elsewhere: `other`'s ring on the ringed wall,
+    /// and the faces of its pocket in the shell.
+    fn with_the_pocket_of(mut self, other: &Self) -> Self {
+        let off = self.data.keys().last().unwrap() + 1000;
+        let shift = |e: &str| {
+            let mut parts = e.split('#');
+            let mut out = parts.next().unwrap().to_owned();
+            for part in parts {
+                let end = part.find(|c: char| !c.is_ascii_digit());
+                let (id, rest) = part.split_at(end.unwrap_or(part.len()));
+                out += &format!("#{}{rest}", id.parse::<u64>().unwrap() + off);
+            }
+            out
+        };
+        let (wall, bounds, _) = other.ringed();
+        let ring = *bounds.last().unwrap();
+        assert!(other.is(ring, "FACE_BOUND"), "the ring is stated last");
+        // The pocket is the ring's neighbours and theirs.
+        let faces = other.refs(other.shell());
+        let around = |f: u64| -> Vec<u64> {
+            let refs = other.refs(f);
+            let bounds = &refs[..refs.len() - 1];
+            bounds.iter().flat_map(|&b| other.edges(b)).collect()
+        };
+        let mut pocket: Vec<u64> = Vec::new();
+        let mut reached = other.edges(ring);
+        for _ in 0..2 {
+            for &f in faces.iter().filter(|&&f| f != wall) {
+                if !pocket.contains(&f) && around(f).iter().any(|e| reached.contains(e)) {
+                    pocket.push(f);
+                }
+            }
+            reached = pocket.iter().flat_map(|&f| around(f)).collect();
+        }
+        let mut open: Vec<u64> = pocket.iter().copied().chain([ring]).collect();
+        while let Some(id) = open.pop() {
+            if let Entry::Vacant(at) = self.data.entry(id + off) {
+                at.insert(shift(&other.data[&id]));
+                open.extend(other.refs(id));
+            }
+        }
+        let (face, mut bounds, _) = self.ringed();
+        bounds.push(ring + off);
+        self.set_bounds(face, &bounds);
+        let shell = self.shell();
+        let more: String = pocket.iter().map(|f| format!(",#{}", f + off)).collect();
+        self.rewrite(shell, "))", &format!("{more}))"));
         self
     }
 
@@ -464,6 +540,11 @@ fn a_ringed_spline_wall_reads_back() {
     ] {
         reads_back(&format!("a bulged wall, {how}"), &native, &text);
     }
+    let off = file().unstated().wall_moved(1e-3);
+    let said = read(&off.text()).expect_err("a wall a millimetre off its bounds");
+    let (_, bounds, _) = off.ringed();
+    let names = bounds.iter().any(|b| said.contains(&format!("#{b}:")));
+    assert!(names && said.contains("BoundOnWall"), "{said}");
     let mut ring_outer = file().unstated();
     let (_, bounds, _) = ring_outer.ringed();
     ring_outer.rewrite(*bounds.last().unwrap(), "FACE_BOUND", "FACE_OUTER_BOUND");
@@ -472,6 +553,72 @@ fn a_ringed_spline_wall_reads_back() {
         said.contains("is not the bound its own geometry makes outer"),
         "{said}"
     );
+}
+
+/// **A pocket in a spline wall that ends in a point reads back**, its outer
+/// bound stated, and unsaid and last: the pole is a whole side of the wall's chart,
+/// which the outer bound runs up to and down from.
+#[test]
+fn a_pocket_in_a_wall_that_ends_in_a_pole_reads_back() {
+    let dome = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/spline-pole/dome.step"
+    );
+    let dome = at_rest(&read(&std::fs::read_to_string(dome).unwrap()).unwrap());
+    let corners = dome
+        .vertices()
+        .map(|(_, v)| *dome.get_point(v.point).unwrap());
+    let corners: Vec<_> = corners.collect();
+    let reach = |of: fn(&Point3<f64>) -> f64| {
+        let all = corners.iter().map(of);
+        let lo = all.clone().fold(f64::INFINITY, f64::min);
+        (lo, all.fold(f64::NEG_INFINITY, f64::max))
+    };
+    let (x, y, z) = (reach(|p| p.x), reach(|p| p.y), reach(|p| p.z));
+    let size = (x.1 - x.0).max(z.1 - z.0);
+    let at = |(lo, hi): (f64, f64), off: f64| {
+        let mid = 0.5 * (lo + hi) + off * size;
+        (mid - 0.03 * size, mid + 0.03 * size)
+    };
+    let post = (z.0 + 0.45 * (z.1 - z.0), z.1 + size);
+    let post = ts::brick(at(x, 0.17), at(y, 0.13), post, tol());
+    let native = cut(&dome, &at_rest(&post));
+    let text = exported(&native);
+    reads_back("a dome, as exported", &native, &text);
+    let unsaid = File::of(&text).unstated().reversed_bounds().text();
+    reads_back(
+        "a dome, the ring first and none stated outer",
+        &native,
+        &unsaid,
+    );
+}
+
+/// **Two pockets in one another's way refuse at the at-rest gate**: a ring
+/// inside another ring's void, and one across it. The inference asks of each
+/// ring only whether the outer bound holds it, so nothing before the gate
+/// reads the two against each other. Two that stand clear read back.
+#[test]
+fn pockets_in_one_anothers_way_refuse_at_the_gate() {
+    let wall = lofted([(1.0, 0.8, -1.0), (1.4, 1.12, 0.0), (1.0, 0.8, 1.2)]);
+    let pocket = |y: (f64, f64), z: (f64, f64), from: f64| {
+        let post = at_rest(&ts::brick((from, 3.0), y, z, tol()));
+        File::of(&exported(&cut(&wall, &post)))
+    };
+    let wide = || pocket((-0.4, 0.4), (-0.3, 0.5), 0.8);
+    for (what, other) in [
+        ("inside", pocket((-0.15, 0.15), (-0.05, 0.25), 1.1)),
+        ("across", pocket((0.15, 0.55), (-0.1, 0.3), 1.1)),
+    ] {
+        let both = wide().with_the_pocket_of(&other);
+        let got = import_step(both.unstated().text(), &ImportOptions::default(), tol());
+        assert!(
+            matches!(got, Err(StepImportError::TierInvalid { .. })),
+            "a pocket {what} another: {got:?}"
+        );
+    }
+    let clear = pocket((0.5, 0.8), (-0.2, 0.2), 1.1);
+    let both = wide().with_the_pocket_of(&clear);
+    read(&both.unstated().text()).expect("two pockets that stand clear");
 }
 
 /// **A file that contradicts itself about the outer bound refuses**: the
@@ -554,11 +701,7 @@ fn a_ringed_wall_misstated_refuses_typed() {
             ring_outer(File::of(&text).seamless()),
             "whose stated FACE_OUTER_BOUND is an interior ring and neither of its rims",
         ),
-        (
-            "bounds off their spline wall",
-            spline.text(),
-            "a face bound whose ring does not lie on the face's own surface chart",
-        ),
+        ("bounds off their spline wall", spline.text(), "BoundOnWall"),
     ] {
         let said = read(&text).expect_err(what);
         assert!(said.contains(says), "{what}: {said}");

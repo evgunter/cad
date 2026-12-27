@@ -264,6 +264,8 @@ impl FaceSpec {
 /// `VERTEX_LOOP` — the single vertex that bounds a closed face.
 #[derive(Debug)]
 pub(crate) struct BoundSpec {
+    /// The bound's record.
+    pub(crate) id: u64,
     /// True iff the record was a `FACE_OUTER_BOUND`.
     pub(crate) stated_outer: bool,
     /// The oriented edge uses, in traversal order (empty for a vertex
@@ -442,8 +444,6 @@ struct Interpreted {
     /// The promotion, its residual, and whether it turned the chart
     /// over (composed into each citing face's sense).
     promoted: Option<(recognize::PromotedKind, f64, bool)>,
-    /// The kind whose estimator declined, and its margin.
-    ill_conditioned: Option<(recognize::PromotedKind, f64)>,
 }
 
 impl<'a> Resolver<'a> {
@@ -1606,7 +1606,6 @@ impl Within<'_, '_> {
             surface,
             healed: healed.clone(),
             promoted: None,
-            ill_conditioned: None,
         };
         if let Surface::Nurbs(ref patch) = read.surface {
             match recognize::recognize(patch.as_ref(), self.budget()) {
@@ -1620,13 +1619,10 @@ impl Within<'_, '_> {
                         surface: promoted,
                         healed,
                         promoted: Some((kind, residual, flipped)),
-                        ill_conditioned: None,
                     };
                 }
-                recognize::Recognition::StaysNurbs => {}
-                recognize::Recognition::IllConditioned { kind, margin } => {
-                    read.ill_conditioned = Some((kind, margin));
-                }
+                recognize::Recognition::StaysNurbs
+                | recognize::Recognition::IllConditioned { .. } => {}
             }
         }
         self.kept
@@ -1667,7 +1663,6 @@ impl Within<'_, '_> {
             surface,
             healed,
             promoted,
-            ill_conditioned,
         } = self.interpreted(id, surface_id)?;
         let mut sense = as_bool(id, same_sense, expected)?;
         let mut bound_specs = Vec::new();
@@ -1764,24 +1759,15 @@ impl Within<'_, '_> {
                 self.budget(),
             )
         {
-            return Err(chart::OuternessRefusal::RoundTheTorus.refused(id, self.budget()));
+            return Err(chart::OuternessRefusal::RoundTheTorus.refused(
+                id,
+                &[only.id],
+                self.budget(),
+            ));
         }
         let outer = match bounds {
             CurvedBounds::Nested => {
-                let unpromoted =
-                    ill_conditioned.map(|(kind, margin)| StepImportError::RecognitionAmbiguous {
-                        id,
-                        surface: surface_id,
-                        kind,
-                        margin,
-                    });
-                CurvedBounds::Outer(self.outer_bound_index(
-                    id,
-                    &surface,
-                    &bound_specs,
-                    edges,
-                    unpromoted,
-                )?)
+                CurvedBounds::Outer(self.outer_bound_index(id, &surface, &bound_specs, edges)?)
             }
             decided => decided,
         };
@@ -1841,18 +1827,13 @@ impl Within<'_, '_> {
     }
 
     /// Which bound is outer (module docs' Leg B rule; the inference
-    /// itself is [`crate::chart::infer_outer`]). `unpromoted` is the
-    /// recognizer's ambiguity on a spline surface whose promotion it could
-    /// not decide at ε_in: where the spline's own chart does not take the
-    /// bounds and the file states none outer, a promotion was the only
-    /// reader left.
+    /// itself is [`crate::chart::infer_outer`]).
     fn outer_bound_index(
         &self,
         id: u64,
         surface: &Surface<f64>,
         bounds: &[BoundSpec],
         edges: &BTreeMap<u64, EdgeSpec>,
-        unpromoted: Option<StepImportError>,
     ) -> Result<usize, StepImportError> {
         let stated: Vec<usize> = bounds
             .iter()
@@ -1866,7 +1847,8 @@ impl Within<'_, '_> {
         if bounds.len() == 1 {
             return Ok(0);
         }
-        let rings: Vec<Vec<Point3<f64>>> = bounds
+        let ids: Vec<u64> = bounds.iter().map(|b| b.id).collect();
+        let rings: Vec<chart::Ring> = bounds
             .iter()
             .map(|b| ring_samples(&b.uses, edges))
             .collect::<Result<_, _>>()?;
@@ -1877,9 +1859,9 @@ impl Within<'_, '_> {
         // that holds the rest in the chart leads where one does.
         if matches!(surface, Surface::Sphere { .. }) {
             return match inferred {
-                Ok(i) => Ok(i),
+                Ok(read) => Ok(read.outer),
                 Err(refusal @ chart::OuternessRefusal::OrientationContradicts) => {
-                    Err(refusal.refused(id, self.budget()))
+                    Err(refusal.refused(id, &ids, self.budget()))
                 }
                 Err(_) => Ok(stated.first().copied().unwrap_or(0)),
             };
@@ -1887,40 +1869,41 @@ impl Within<'_, '_> {
         // **Several stated outer bounds** are no statement of which is
         // outer (some writers mark every bound so): the geometry says,
         // and where it cannot, taking one of them would be a guess. A
-        // geometry that names a bound the file did not state outer is a
-        // contradiction.
+        // geometry that rules each of them out is a contradiction.
         if stated.len() > 1 {
             return match inferred {
-                Ok(i) if stated.contains(&i) => Ok(i),
-                Ok(_) => Err(StepImportError::Topology {
-                    id,
-                    what: "an ADVANCED_FACE with several FACE_OUTER_BOUNDs, none of \
-                           which is the bound its own geometry makes outer — the file \
-                           contradicts itself",
-                }),
-                Err(refusal) => Err(refusal.refused(id, self.budget())),
+                Ok(read) if stated.contains(&read.outer) => Ok(read.outer),
+                Ok(read) if stated.iter().all(|&s| read.ruled_out[s]) => {
+                    Err(StepImportError::Topology {
+                        id,
+                        what: "an ADVANCED_FACE with several FACE_OUTER_BOUNDs, none of \
+                               which is the bound its own geometry makes outer — the file \
+                               contradicts itself",
+                    })
+                }
+                Ok(_) => {
+                    Err(chart::OuternessRefusal::BetweenSamples.refused(id, &ids, self.budget()))
+                }
+                Err(refusal) => Err(refusal.refused(id, &ids, self.budget())),
             };
         }
         match (stated.first().copied(), inferred) {
             // The kernel's own dialect: honored AND cross-checked. A
             // disagreement between what the file says and what its own
             // geometry says is a typed error, not a preference.
-            (Some(s), Ok(i)) if s == i => Ok(s),
+            (Some(s), Ok(read)) if !read.ruled_out[s] => Ok(s),
             (Some(_), Ok(_)) => Err(StepImportError::Topology {
                 id,
                 what: "an ADVANCED_FACE whose stated FACE_OUTER_BOUND is not the bound \
                        its own geometry makes outer — the file contradicts itself",
             }),
-            (None, Ok(i)) => Ok(i),
+            (None, Ok(read)) => Ok(read.outer),
             // A stated outer bound stands where the inference cannot
             // answer: the file said it, and refusing there would narrow the
             // subset the kernel's own writer emits. One the geometry
             // decides against is a contradiction as above.
             (Some(s), Err(refusal)) if !refusal.decided() => Ok(s),
-            (_, Err(refusal)) => Err(match (refusal, unpromoted) {
-                (chart::OuternessRefusal::NotOnChart, Some(ambiguity)) => ambiguity,
-                (refusal, _) => refusal.refused(id, self.budget()),
-            }),
+            (_, Err(refusal)) => Err(refusal.refused(id, &ids, self.budget())),
         }
     }
 
@@ -2135,6 +2118,7 @@ impl Within<'_, '_> {
             // vertices the assembled complex reaches.
             self.vertex(loop_id, vid)?;
             return Ok(BoundSpec {
+                id,
                 stated_outer: outer,
                 uses: Vec::new(),
                 vertex_loop: Some(vid),
@@ -2191,6 +2175,7 @@ impl Within<'_, '_> {
             }
         }
         Ok(BoundSpec {
+            id,
             stated_outer: outer,
             uses,
             vertex_loop: None,
@@ -2554,18 +2539,24 @@ fn quasi_uniform_knots(
     })
 }
 
-/// A run of uses' 3-D sample polygon, in traversal order: each edge's
+/// A run of uses' samples, in traversal order: each edge's
 /// carrier sampled over its own interval, the far endpoint left to the
-/// next edge (the ring closes on itself).
+/// next edge (the ring closes on itself). A spline carrier that runs far from
+/// the straight side between two samples is sampled again between them.
 pub(crate) fn ring_samples(
     uses: &[EdgeUse],
     edges: &BTreeMap<u64, EdgeSpec>,
-) -> Result<Vec<Point3<f64>>, StepImportError> {
+) -> Result<chart::Ring, StepImportError> {
     /// Samples per edge. Enough that a full-circle edge's azimuth
     /// steps stay well inside the chart unwrapper's quarter-period
     /// window (τ/16 there), so a wrap is detected as a wrap.
     const PER_EDGE: usize = 16;
-    let mut out = Vec::with_capacity(uses.len() * PER_EDGE);
+    /// How many times a side between two samples is halved.
+    const HALVINGS: usize = 4;
+    let mut ring = chart::Ring {
+        points: Vec::with_capacity(uses.len() * PER_EDGE),
+        arcs: Vec::with_capacity(uses.len() * PER_EDGE),
+    };
     for use_ in uses {
         // The miss is impossible (`bound` inserts every use's edge), but
         // its surfacing stays a typed refusal — the conservative choice
@@ -2574,16 +2565,38 @@ pub(crate) fn ring_samples(
             id: use_.edge,
             what: "internal: an edge use without a resolved edge",
         })?;
-        for k in 0..PER_EDGE {
+        let at = |k: usize| {
             #[allow(clippy::cast_precision_loss)]
             let f = k as f64 / PER_EDGE as f64;
             // Traversal order: the reversed use walks the interval
             // backwards, so the polygon is the loop's own cycle.
             let f = if use_.forward { f } else { 1.0 - f };
-            out.push(spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * f));
+            spec.t0 + (spec.t1 - spec.t0) * f
+        };
+        for k in 0..PER_EDGE {
+            // The sides still to walk, the next one last.
+            let mut sides = vec![(at(k), at(k + 1), 0)];
+            while let Some((a, b, halved)) = sides.pop() {
+                let from = spec.carrier.eval(a);
+                let chord = from.distance(spec.carrier.eval(b));
+                let arc = match &spec.carrier {
+                    geom::Curve3::Nurbs(n) => n.length_upper_bound(a, b),
+                    geom::Curve3::Periodic(n) => n.length_upper_bound(a, b),
+                    // A conic's sixteenth is followed by its side.
+                    _ => chord,
+                };
+                if !chart::Ring::followed(chord, arc) && halved < HALVINGS {
+                    let mid = geom::mid_param(a, b);
+                    sides.push((mid, b, halved + 1));
+                    sides.push((a, mid, halved + 1));
+                    continue;
+                }
+                ring.points.push(from);
+                ring.arcs.push(arc);
+            }
         }
     }
-    Ok(out)
+    Ok(ring)
 }
 
 /// What a curved face's several bounds are to one another
@@ -2619,9 +2632,9 @@ enum CurvedBounds {
 ///
 /// Any other count bounds no region of the surface, and a bound that
 /// winds a torus's tube, or a spline wall that closes on itself, has no
-/// re-mint: each refuses. A spline has no pole a wrap edge runs to, so a
-/// bound that is wrap edges alone is read as any other there. A bound that
-/// passes through a pole or an apex, or whose samples are too sparse to
+/// re-mint: each refuses. On a spline wall a bound that is wrap edges
+/// alone is read as any other. A bound whose place in the chart is not read
+/// ([`crate::chart::image`]), or whose samples are too sparse to
 /// unwrap, reads no winding. Where no other winds it is left to
 /// [`CurvedBounds::Nested`], which refuses it unless the file states one
 /// outer bound; beside one that does, what the two bound is not read, and
@@ -2652,9 +2665,9 @@ fn curved_bounds(
             Some(_) if spline => {
                 return Err(
                     "a face with more than one bound on a spline wall that closes on itself, one \
-                            of which goes all the way round it: a band of such a wall stated \
-                            without a seam has no re-mint. Recourse: state the wall with a seam \
-                            edge",
+                            of which goes all the way round it: a band or a cap of such a wall is \
+                            not read. Recourse: state the wall in parts, none going all the way \
+                            round",
                 );
             }
             Some((u, 0)) if u.abs() == 1 => winding.push((i, u)),
@@ -2681,7 +2694,7 @@ fn curved_bounds(
         _ if unread => Err(
             "a curved ADVANCED_FACE with a bound that goes round the surface's axis \
                   beside one whose own winding is not read (it passes through a pole or an \
-                  apex, or its samples are too sparse to follow): which part of the \
+                  apex, leaves the surface, or its samples are too sparse to follow): which part of the \
                   surface the face covers is not decided. Recourse: state the wall with a \
                   seam edge",
         ),

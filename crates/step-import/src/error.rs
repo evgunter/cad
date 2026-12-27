@@ -435,17 +435,11 @@ pub enum StepImportError {
         /// counts along the extracted COLUMN, not through the net.
         source: geom_core::spline::Built<geom_core::spline::SplineError>,
     },
-    /// D7's typed ambiguity at ε_in (stage-1 surface recognition,
-    /// ruling #256): a face that cannot import WITHOUT promotion (one
-    /// with several bounds, none stated outer, a point of which has no one
-    /// place on the spline's own chart) sits on a NURBS surface whose recognition estimator is ill-conditioned by its
-    /// own margin trilean (e.g. a cylinder axis from a patch whose
-    /// azimuth samples are collinear within ε_in). No answer exists at
-    /// the interpretation budget, so the refusal names the condition
-    /// rather than guessing a kind or falling back to the bare
-    /// topology refusal. An IMPORTABLE face with the same marginal
-    /// recognition stays NURBS instead — this variant fires only where
-    /// promotion was the face's only door.
+    /// A face that cannot import without promoting its NURBS surface, whose
+    /// recognition estimator is ill-conditioned at ε_in. The import refuses
+    /// no face with it: a surface that no estimator answers for stays NURBS,
+    /// and the face's bounds are read on the spline's own chart
+    /// (`work/importgate/no-import-refuses-recognition-ambiguous.md`).
     RecognitionAmbiguous {
         /// The `ADVANCED_FACE` entity instance that needed promotion.
         id: u64,

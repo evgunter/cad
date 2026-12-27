@@ -37,9 +37,10 @@ is a face a sound file may state, and each refuses typed. No file of the
   axes for a pocketed zone, 4 refuse with one bound stated outer and 1 with
   any other or none. Trying each bound in turn would leave no refusal to the
   choice.
-- **A band of a spline wall that closes on itself**, stated without its seam.
-  The re-mint reads the round kinds only.
+- **A band or a cap of a spline wall that closes on itself**, with several
+  bounds, one of which goes all the way round. The re-mint reads the round
+  kinds only, and the cap refuses with its seam to the pole stated as well.
 
 A spline wall's other bounds are read on its own chart since 2026-12-26
 (`crates/step-import/src/chart.rs`, `one_foot`), so a pocket in a loft's wall
-comes back.
+comes back, and one in a wall that ends in a pole.

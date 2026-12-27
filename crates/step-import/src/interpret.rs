@@ -52,6 +52,9 @@ geom_core::decisions! {
         /// Whether a rim vertex already sits at a band's seam azimuth: Zero uses
         /// it, apart splits the rim there.
         BandSeamVertex,
+        /// How far a point of a face's bound stands off the face's spline
+        /// wall, in metres, read at the file's band.
+        BoundOnWall,
         /// The cosine between a built carrier and the printed one at the printed
         /// middle: its sign is the built carrier's sense.
         BuiltSense,
