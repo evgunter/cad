@@ -410,14 +410,20 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 /// 1,388 and 512 bits 1,416, and neither proved a decision of `die_composed`;
 /// 2048 bits added nothing to 1024 on either.
 ///
-/// **What one ask may cost is bounded, whatever its form**
-/// (`geom_core::SymRetry`). The bound is 3.1 million units of coefficient
-/// work, two or three seconds of a dev build. It stands between the dearest
-/// ask that the ring proves, 1.1 million units on either set of draws, and the
-/// cheapest of six that it cannot, 8.4 million: the marks that a period's copy
-/// was named by in the corpus's `vessel`, before those were asked for no
-/// proof. The dearest of the six was 153 million, and with no bound they took
-/// that document's evaluation from 49 s to 426 s.
+/// **The ring is asked where its answer can be used**: the margin's number
+/// leaves the decision open, or the caller keeps the proof of its zero
+/// (`geom_core::sym::Asks`). Nothing else that the draws gain needs it. Asked
+/// of every zero, it took the corpus's `die_composed_tour` from 2,097 s to
+/// 2,956 s for no proof: the tangencies of its blends, whose numbers are zeros
+/// already.
+///
+/// **What one ask may cost is bounded, whatever its form.** The bound is
+/// 8,388,608 units of coefficient work, some five seconds of a dev build. It
+/// stands between the dearest ask that the ring proves, 3,300,624 units on the
+/// two sets of draws, and the cheapest of six that it cannot, 21,433,188: the
+/// marks that a period's copy was named by in the corpus's `vessel`, before
+/// those were asked for no proof. The dearest of the six was 384 million, and
+/// with no bound they took that document's evaluation from 49 s to 427 s.
 ///
 /// **The kept atoms are two attempts and not one**: rule A and rule G shut
 /// together lost what rule G's alone recovered, where the two were measured
