@@ -115,13 +115,14 @@ fn certifies(half: f64, made: Made) {
     assert!(!verdict.certified().is_empty(), "the drive has a leaf");
 }
 
-/// **Their union certifies**, within 1e-6 of the height and within 1e-3. Red
+/// **Their union certifies**, within 1e-6 of the height, 1e-3 and 0.05. Red
 /// where the census's reading of the touch leaves a box's own verdicts on the
 /// record.
 #[test]
 fn a_union_of_discs_that_touch_certifies() {
-    certifies(1e-6, Made::United);
-    certifies(1e-3, Made::United);
+    for half in [1e-6, 1e-3, 0.05] {
+        certifies(half, Made::United);
+    }
 }
 
 /// **The union reads alike on both lanes with the second's height the
