@@ -6155,7 +6155,7 @@ pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
         Rung::Answers(Ok(SideCode::In))
     } else if sides.contains(&Err(())) {
         Rung::InBand(())
-    } else if !sides.is_empty() && sides.iter().all(|s| *s == Ok(Some(SideCode::Out))) {
+    } else if !sides.is_empty() && sides.iter().any(|s| *s == Ok(Some(SideCode::Out))) {
         Rung::Answers(Ok(SideCode::Out))
     } else {
         Rung::Passes
