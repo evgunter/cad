@@ -8143,3 +8143,19 @@ are inside, now none.
 - PR 11747's sweep slow set: 40 reds, all main's.
 - PRs 11907 (a tangent glue asked where the faces meet) and 11908 (an end's run)
   are open and in review.
+
+## 2026-12-27 15:50Z — a seam ties nothing, and what the hosted runs found
+
+- **PR 11868 merged** (f3edc2c5cfb): a link's least over a box ties a line once and a seam not at all.
+- **PR 11827's fix pass read.** How two lines lie is one answer on the record. Its delta review is
+  running. Its counts name one kind that rose: `MeetRead::Same` on the member's record alone, 10 to 20,
+  on the two drawn pairs that main has it on, since both orders now answer. In the row (P2).
+- **PR 11902 decides two balls 20 ε apart**, which a slow sweep row had as its open pose. The row gets a
+  new pose past what the reader proves. Found only by sweep's slow set: a reader's change has the slow
+  sets of the crates above it run before its merge.
+- **PR 11907 has a red at 1e-6** in a drawn row of its own (547 answers where the row wants 580, and
+  97 s in the fast set), found by the hosted run of the unit stacked on it. The unit's own gate runs
+  1e-6 only once the PR is ready, so new rows are run at the three ε before the head is frozen.
+- **The shell's cavity gate**: over a box, a shelled block certifies nothing on main at any width from
+  ±1e-7 to ±1e-3, and is one leaf with the gate's readings in one step. Behind the gate stand two more:
+  its search passes 7 GB where a rod's wall moves, and an offset's edge agreement is open at ±1e-3.
