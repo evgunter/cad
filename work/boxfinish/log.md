@@ -8520,3 +8520,16 @@ are inside, now none.
 - **A round part that touches a wall** is split: a lump of one solid is cured by a vertex at the recorded touch; a
   lump of two solids joined by the touch alone stops at a face that lies in another's hole, which
   `a-face-in-anothers-notch-is-not-shown-clear-of-it` holds and which comes next.
+
+## 2026-12-27T23:51Z
+
+- **PR 11877** (a face that touches itself is read by its true arcs) is read whole and ready. A kept edge on a horn's
+  own ray is read by its bend against the other edge, and refuses where it does not bend in between the two. Seven
+  unions there still lose a name, as on main; the cause is on its row.
+- **PR 11958's shared run**: a gap that rounding makes a last bit wide kept a moving ring's side open at every width.
+  Each gap is taken off once by the tolerance along the run.
+- **The join asks the one solid whose wall cuts, the shell all of them**: with one question for both, six bodies in
+  45,000 were lost where an operand holds several flush solids.
+- **A round boss that touches a wall, cut away**, is TANG's: the row there names the poses.
+- **The tour's bearing plate** answers by budget where it said *violated*, on plain main. The merge that brought it is
+  being looked for among those of 12-27 up to 53876bd0df, PR 11902 of ours in them.
