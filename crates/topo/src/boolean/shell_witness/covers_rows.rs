@@ -13,7 +13,7 @@ use super::{CarrierUse, Uncovered, covers};
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::euler::FaceSurface;
-use crate::test_support_fixtures::brick;
+use crate::test_support_fixtures::{FaceGeometry, brick, prism_ops};
 use geom::NurbsSurface;
 use geom_brep::CarrierRelation;
 use geom_core::spline::{KnotVector, Knots};
@@ -87,9 +87,13 @@ fn a_pair_covers_by_the_area_it_shares() {
 #[test]
 fn a_pair_of_spline_faces_counts_unread() {
     let band = Band::linear(tol()).unwrap();
-    let unit = (0.0, 1.0);
     let topped = |x: f64| {
-        let mut body = brick::<f64>((x, x + 1.0), unit, unit, tol());
+        // Its edges are chords, on neither face's record, so its top moves.
+        let mut body = Body::new();
+        let corners = [(x, 0.0), (x + 1.0, 0.0), (x + 1.0, 1.0), (x, 1.0)];
+        let at = |x, y, z| Point3::new(x, y, z);
+        let faces = FaceGeometry::Certified;
+        prism_ops(&mut body, &corners, (0.0, 1.0), at, faces, tol());
         let top = facing(&body, [0.0, 0.0, 1.0]);
         let flat = || Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap());
         let net = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
