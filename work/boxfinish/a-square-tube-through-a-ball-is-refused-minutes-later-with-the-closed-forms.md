@@ -20,6 +20,8 @@ do not end within 120 s and 4.6 GB with the folds. No pose here certifies on eit
 | the same | the folds and the crest reading of `a-run-between-two-ends-is-halved-over-a-box-until-memory-runs-out` | refused, the start of a minted edge reads 1.3e-5 off its carrier (`Join`) | 78 to 88 |
 | axis 0.3 off the seam, height ±1e-6 | main `883445cd422` | refused, `SpanRead::EndChord` at 1.3e-9 | 41 |
 | the same | the folds alone, `da553cfe61` | refused, "which way a ring run of the section winds", ±1.01e-9 (`EndRunRead::Off`) | 416 |
+| axis through the middle, bore ±1e-6 | main `883445cd422` | refused, which way a ring run winds, ±4.2e-9 | 64 |
+| the same | the folds alone, `da553cfe61` | refused, the same decision | 522 |
 
 **The time is not the size of a form.** On the tree with the crest reading, a fold was left out where its argument squared has more terms than a cap,
 numerator and denominator together. The bore at ±1e-3 refuses in 0.7 and 0.8 s at caps 0 and 1, main's refusal at cap 0, and in 78 to 88 s at every cap of
