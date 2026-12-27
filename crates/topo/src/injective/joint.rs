@@ -16,9 +16,10 @@
 //!
 //! [`Zero::Point`]: super::Zero::Point
 
+use super::at as value;
 use super::{
     Axis, Boundary, ChartRect, Clip, OnSide, Side, certified_hi, certified_lo, chart_ball,
-    copies_near, line_on_side, span_of,
+    copies_near, line_on_side, rect_jet, span_of,
 };
 use crate::VertexKey;
 use geom::Surface;
@@ -106,7 +107,8 @@ pub(super) struct GivenUp(JointEnd);
 /// - *That the way ends on an edge of the line* is the readers' to ask.
 ///   - Of an empty cell ([`super::vacuous`]) the way is asked over one stretch of
 ///     the edge, which it covers at every value. No edge runs through the cell, so
-///     it is all face or none, and one stretch answers for all of it.
+///     it is all face or none, and one stretch answers for all of it. It is to be
+///     longer than two readings of a vertex may lie apart ([`Stretch`]).
 ///   - Of a clip ([`super::sides_are_the_faces`]) it is asked over the whole
 ///     side ([`super::covered`]). An edge covers to its ends' near bounds, and
 ///     past one only what lies in a joint's box both ways
@@ -127,7 +129,10 @@ pub(super) struct GivenUp(JointEnd);
 ///   each edge's end off its own map
 ///   (`work/embedsmooth/a-poses-uses-read-their-ends-off-the-map-not-the-joints-enclosure.md`),
 ///   and so does the joint that closes a loop round a period: there two readings
-///   of one vertex may part by what the body's certificates bind, `4ε`.
+///   of one vertex may part by what the body's certificates bind, `4ε`. A clip
+///   may then drop a strip of the face as high as they are apart and as long as
+///   the cell, which is what the joint concedes there (the parent's docs, "the
+///   joint"); and an empty cell no more.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Behind {
     side: Side,
@@ -165,6 +170,86 @@ impl Behind {
     /// A rectangle's side moved to the line, its bound outward.
     pub(super) fn clip(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
         super::move_side(x, y, self.side, self.line);
+    }
+}
+
+/// **A stretch of a line that an edge runs over by its own ends**, every value
+/// of them ([`super::Reach::Certain`]). It says that the edge is there only
+/// where it is longer than a joint ([`Self::holds_the_edge`]): the edge's
+/// own reading of its vertex may lie up to `4ε` from what the edges that it meets
+/// there read, where each reads its own image (the joint that closes a loop
+/// round a period, and a pose). A shorter stretch may then lie between the two
+/// readings, where by the others the edge has not begun and the face goes on.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Stretch {
+    along: Axis,
+    over: (f64, f64),
+}
+
+impl Stretch {
+    /// What `over`, a range the edge certainly covers `along` the axis it
+    /// runs on, has in common with `want`; `None` where that has no width.
+    pub(super) fn within(along: Axis, over: (f64, f64), want: (f64, f64)) -> Option<Self> {
+        let over = (max_bound(over.0, want.0), min_bound(over.1, want.1));
+        (over.0 < over.1).then_some(Self { along, over })
+    }
+
+    /// Whether some of the edge itself is in the stretch, whichever reading of
+    /// its vertices is taken: two places in it lie more than `4ε` apart in
+    /// metres, on every line of the chart over `across`. Those are the cell's, the
+    /// line's and any between, where another edge's end may be read twice too.
+    ///
+    /// The least the two may lie apart is their distance in the chart by the
+    /// least norm of the chart's derivative along it, enclosed over the rectangle
+    /// between them. Where the stretch is long the derivative turns, so a shorter
+    /// one about its middle is asked as well.
+    pub(super) fn holds_the_edge(
+        self,
+        surface: &Surface<Interval>,
+        across: (f64, f64),
+        band: Band,
+    ) -> Option<EdgeThere> {
+        let (mut lo, mut hi) = self.over;
+        for _ in 0..NARROWINGS {
+            let (u, v) = match self.along {
+                Axis::U => ((lo, hi), across),
+                Axis::V => (across, (lo, hi)),
+            };
+            let (du, dv, _) = rect_jet(surface, u, v);
+            let rate = match self.along {
+                Axis::U => du,
+                Axis::V => dv,
+            };
+            let apart = rate.norm() * (value(hi) - value(lo));
+            if apart.is_certified() && certified_lo(apart) > 4.0 * band.zero() {
+                return Some(EdgeThere(()));
+            }
+            let (middle, half) = (geom::mid_param(lo, hi), 0.125 * (hi - lo));
+            (lo, hi) = (middle - half, middle + half);
+        }
+        None
+    }
+}
+
+/// How often [`Stretch::holds_the_edge`] takes a quarter of a stretch: from a
+/// whole turn to a sixth of a degree.
+const NARROWINGS: usize = 6;
+
+/// **Some of an edge is beside a cell**, wherever each of its vertices is read
+/// ([`Stretch::holds_the_edge`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct EdgeThere(());
+
+/// **A cell holds none of the face** ([`super::vacuous`]): no edge runs through
+/// it, some of a line's edge is beside it, and it lies behind that line. Each
+/// is a proof the claim takes, so none can be left out.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct EmptyCell(());
+
+impl EmptyCell {
+    /// The one door.
+    pub(super) fn of(_: Behind, _: EdgeThere) -> Self {
+        Self(())
     }
 }
 
@@ -311,8 +396,14 @@ impl CornerAt {
     /// is that its corner stands for the vertex, and both lie in the two lines'
     /// box, so that only where the box is a [`JointEnd`]'s. The separator is then
     /// read by its value at the corner, zero within ε, as at a corner of two exact
-    /// lines whose vertex is stored within ε of them ([`super::sign_on`]). `None`
-    /// where the lines are neither.
+    /// lines whose vertex is stored within ε of them ([`super::sign_on`]).
+    ///
+    /// **That concession has a depth and no length.** Where the two faces cross no
+    /// deeper than ε inside the lines' enclosure, this cell is certified though the
+    /// crossing runs as far from the vertex as the cell does; with exact lines it
+    /// is too. That they meet at the vertex alone is the pair's to say and not this
+    /// cell's: past the enclosure a face that goes on through the other is in the
+    /// next cell. `None` where the lines are neither.
     pub(super) fn of_lines(
         surface: &Surface<Interval>,
         vertex: VertexKey,

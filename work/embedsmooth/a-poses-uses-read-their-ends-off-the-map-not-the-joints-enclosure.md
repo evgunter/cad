@@ -38,12 +38,15 @@ are minted from the same vertex.
 
 One reader rests on the joint's one enclosure:
 `injective::joint::Behind`, which says that none of a face lies behind a
-line that a cell is cut at. Where two lines cut one corner off a cell, that
-needs the two to meet at one place of the vertex. Read by two boxes, one exact
-and one `0.01` wide, a strip under `4ε` high and as long as the cell was
-dropped, on faces made by hand (a review of PR 9588, probe `rv_holds`, 1 of
-123,821 cells read). The joint that closes a loop round a period
-reads two ends the same way.
+line that a cell is cut at. Where two edges read their vertex at two places,
+each within `2ε` of it, a clip may drop a strip under `4ε` high and as long as
+the cell, on faces made by hand (a review of PR 9588, probe `rv_holds` with
+`RVPART`; `presented_face_rows` draws the same). That is inside what the joint
+concedes, and no more is lost: an empty cell is claimed only from a stretch of
+an edge longer than the two may lie apart (`injective::joint::Stretch`). With
+each joint read as one enclosure the strip would go too. The joint that closes
+a loop round a period reads two ends the same way
+(`crate::pcurves::Lift::joint_reading`).
 
 ## What a fix needs
 

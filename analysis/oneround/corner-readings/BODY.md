@@ -25,6 +25,8 @@ meeting at the vertex.
 |---|---|---|
 | `JointEnd` | the two faces meet, if at all, at one vertex in here | `of`: the enclosure's own box lies in a ball of `2ε` |
 | `GivenUp` | this rectangle may go unread, or be named by the vertex | `JointEnd::gives_up`: the rectangle lies in the box on both axes |
+| `Stretch`, `EdgeThere` | an edge certainly runs here; some of the edge itself is here, wherever its vertices are read | `within`; `Stretch::holds_the_edge`: the stretch is longer than `4ε` in metres, on every line between the cell and the edge's |
+| `EmptyCell` | the cell holds none of the face | `of`: takes a `Behind` and an `EdgeThere` |
 | `Behind` | none of the face is behind this line, up to it | `of`: every line facing it that may reach the cell, or between it and the line, lies past it whatever the two values are; or the line cuts nothing off |
 | `Cover` | this stretch of a line is boundary | `edge`: each end at its near bound, at its far one only where a joint gives up what the side cuts off there; `across_vertex`, true at every value; `past_corner`, the same, and only the way the edge came; `WHOLE` |
 | `CornerAt` (`Zero::Point`'s vertex) | this corner of the rectangle stands for the vertex | `of_clips` and the beside case of `of_lines`, true at every value; `of_lines` inside an enclosure, where both lines' box is a `JointEnd`; `built_at`, where the map is built at the vertex, or at an edge's end there |
@@ -42,7 +44,7 @@ meeting at the vertex.
 | the cover across a vertex two edges share (`joints`) | every value: the one edge runs up to the vertex, the other on from it |
 | a side run on past a corner (`run_on`) | every value: what is past the vertex is past the other line, for an edge that comes to it from that line's face side |
 | a side left open (`sides_are_the_faces`) | every value beside the line; inside its enclosure it is not open |
-| an empty cell past a line (`vacuous`) | every value: an edge of the line certainly runs beside some of the cell, and a `Behind`. No joint |
+| an empty cell past a line (`vacuous`) | an `EmptyCell`: some of an edge of the line is beside the cell, and a `Behind`. No joint |
 | what a clip cuts off a cell (`present_chart`) | a `Behind`, asked of every edge that may reach the cell, read or not |
 | a cell off the extent (`sheets`) | every value of the extent's ends |
 
@@ -73,7 +75,10 @@ is conceded there.
   being read as empty, as a joint does whose edge may run through all of it.
 - **An empty cell** (`vacuous`) has no edge running through it at any value,
   so it is all face or none, and one certain stretch of one line answers for
-  all of it. The line's edges need not cover the cell's side.
+  all of it. The line's edges need not cover the cell's side. The stretch is
+  longer than `4ε` in metres: where two edges read their vertex at two places,
+  as at the joint that closes a loop round a period, a shorter one may lie
+  between the two readings, beside a cell full of the face.
 - **A shared edge near its end** is named past its certain run only where
   the cell's run along the edge, and whatever its line cuts off the cell, lie
   inside a `JointEnd`'s box, and the edge is itself the whole line or circle.
@@ -167,6 +172,7 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `an_edge_runs_on_past_a_corner_only_the_way_it_came` | an edge is run on past a corner whichever way it leaves it |
 | `a_cell_beside_an_edges_wide_end_is_not_empty_by_it` | an empty cell is read by an edge's cover, its joint or its run past a corner |
 | `a_cell_inside_a_convex_corners_wide_enclosure_is_not_empty_by_its_edge` | the same, by the run past a convex corner |
+| `a_cell_beside_a_closing_joints_gap_is_not_empty` | an empty cell is read by a stretch of any length, or by one longer in the chart alone |
 | `a_joint_gives_up_no_strip_longer_than_itself` | a joint is asked of a cell's height alone |
 | `every_point_of_a_face_is_in_what_presents_its_cell`, and `every_point_of_many_faces_…` (slow) | any of the claims above drops a part of a face outside a joint's box |
 | `faces_that_cross_along_a_thin_line_are_not_certified` | a side is open inside a line's enclosure |

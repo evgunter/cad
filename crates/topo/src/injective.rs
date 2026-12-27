@@ -1253,7 +1253,7 @@ pub(crate) mod near_run;
 mod one_run;
 mod quadric;
 mod wall_row;
-use joint::{Behind, CornerAt, Cover, JointEnd};
+use joint::{Behind, CornerAt, Cover, EmptyCell, JointEnd, Stretch};
 use one_run::{StraightRun, straight_run};
 
 /// **A loop's row**: an index into [`Boundary::edges`], and whether the
@@ -8989,8 +8989,9 @@ fn placed(
 /// however far off it is: an edge of the line certainly runs beside some of the
 /// cell ([`Reach::Certain`]), and no line facing it may stand between the two
 /// ([`beyond`]). One stretch answers for the whole cell, so an end's enclosure
-/// is asked for nothing, and a cell beside no more of the edge than that is not
-/// read.
+/// is asked for nothing. The stretch is to be longer than two readings of one
+/// vertex may lie apart ([`Stretch::holds_the_edge`]): a shorter one may lie
+/// between them, beside a cell full of the face.
 ///
 /// What is read is `rect`, the cell clipped to the face's sheet
 /// ([`sheets`]): the face's part of the cell lies in it, so a cell
@@ -9008,13 +9009,18 @@ fn vacuous(
     outside: &[(Side, Interval, usize)],
     band: Band,
     behind: impl Fn(Side, Interval) -> Option<Behind>,
-) -> bool {
+) -> Option<EmptyCell> {
     let lines = Lines::of(surface, band);
-    outside.iter().any(|&(side, line, ei)| {
-        matches!(
-            reach_into(b, lines, &[ei], side.axis(), ei, rect),
-            Some(Reach::Certain)
-        ) && behind(side, line).is_some()
+    outside.iter().find_map(|&(side, line, ei)| {
+        let Reach::Certain(over) = reach_into(b, lines, &[ei], side.axis(), ei, rect)? else {
+            return None;
+        };
+        let ((lo, hi), (near, far)) = (side.axis().of(rect), span_of(line));
+        let across = (min_bound(lo, near), max_bound(hi, far));
+        let there = over
+            .into_iter()
+            .find_map(|s| s.holds_the_edge(surface, across, band))?;
+        Some(EmptyCell::of(behind(side, line)?, there))
     })
 }
 
@@ -9316,8 +9322,11 @@ fn line_ranges(
 /// three ways ([`reach_into`]).
 enum Reach {
     /// What they certainly cover runs into the span: the line is a line
-    /// of the cell.
-    Certain,
+    /// of the cell, as far as each [`Stretch`] goes. A clip asks its whole side
+    /// covered, so of a stretch that is no more than two readings of a vertex apart
+    /// it can cut off no more than that; an empty cell asks a longer one
+    /// ([`vacuous`]).
+    Certain(Vec<Stretch>),
     /// They run in only inside the enclosures of the edge's own ends,
     /// each no wider than a joint.
     Joint(Vec<JointEnd>),
@@ -9349,12 +9358,13 @@ fn reach_into(
     let near = geom::mid_param(want.0, want.1);
     let meets = |(lo, hi): (f64, f64)| lo < want.1 && want.0 < hi;
     let run = line_run(b, lines, same, held, Some(ei), EndsAt::Near)?;
-    if want.0 >= want.1
-        || run
-            .into_iter()
-            .any(|r| copies_near(r.span(), near, periodic).any(|c| meets(c.certain)))
-    {
-        return Some(Reach::Certain);
+    let over: Vec<Stretch> = run
+        .into_iter()
+        .flat_map(|r| copies_near(r.span(), near, periodic))
+        .filter_map(|c| Stretch::within(along, c.certain, want))
+        .collect();
+    if want.0 >= want.1 || !over.is_empty() {
+        return Some(Reach::Certain(over));
     }
     let e = b.edges.get(ei)?;
     let ends: Vec<(VertexKey, ChartRect)> = e
@@ -9898,7 +9908,7 @@ fn present_chart<'a>(
             reaching.push((side, line));
         }
         match reached {
-            Reach::Certain => {
+            Reach::Certain(_) => {
                 inside = true;
                 if clips_it {
                     clips.push(Clip::line(side, line, vec![ei]));
@@ -9963,7 +9973,7 @@ fn present_chart<'a>(
         Behind::of(side, line, rect, &facing)
     };
     if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, rect, &outside, band, behind) {
+        return if vacuous(b, piece.surface, rect, &outside, band, behind).is_some() {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local(None))
