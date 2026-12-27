@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-27
 branch: boxfinish/a-corner-is-divided-by-a-line-that-ends-at-it
+pr: 11857
 ---
 
 **Found** by the ring-stack lane's run of 2,100 wedge documents, after PR 11693 merged, and run again here.
