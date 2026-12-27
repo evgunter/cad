@@ -2015,6 +2015,8 @@ mod walls_of_one_solid_that_cross;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_spheroid_meets_a_plane_wherever_a_sphere_does.rs"]
+mod a_spheroid_meets_a_plane_wherever_a_sphere_does;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]

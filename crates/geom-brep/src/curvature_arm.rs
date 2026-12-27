@@ -108,40 +108,80 @@ fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
     q.sqrt() * q.min(a2) / (a * c)
 }
 
-/// **A length that no radius of curvature of a spheroid is under within
-/// itself of its point `p`**: at every point whose distance from `p` is at
-/// most `0.56` of the length answered, each principal radius is at least it.
-/// A tangent ray's sagitta charged at it is read out to half of it, where
-/// the face stands under a quarter of it off the ray, so within that
-/// distance.
-///
-/// It is never under the least radius of all
-/// ([`geom::SpheroidRadii::least_curvature_radius`]), and near `p` it is of
-/// the size of `p`'s own: with `w = √q` the meridian's rate in the latitude
-/// at `p` ([`spheroid_radius`]),
-/// - on a long spheroid the lesser radius is `a·w/c`, which moves by no more
-///   than `ρ` does and so than the point does (`(a/c)·∂w/∂ρ ≤ √(c² − a²)/c`),
-///   and at most half of it is answered;
-/// - on a flat one it is `w³/ac`, and `w` moves by at most `k =
-///   √(a² − c²)/c` of the height. At `w/2k` the rate keeps `0.72` of itself,
-///   and so the radius over `8/27`: the lesser of `w/2k` and `8/27` of the
-///   radius is answered.
-///
-/// The two are one formula, `min(8w³/27ac, w/(2·max(k, c/a)))`: a long one
-/// has no `k`.
-///
-/// `None` on any other kind.
-#[must_use]
-pub fn spheroid_radius_beside<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T> {
-    let Surface::Spheroid { radii, .. } = *s else {
-        return None;
-    };
-    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
-    let (a2, c2) = (a.powi(2), c.powi(2));
-    let w = (a2 + (c2 - a2) * (parallel_radius(s, p) / a).powi(2)).sqrt();
-    let rate = ((a2 - c2).max(T::zero()).sqrt() / c).max(c / a);
-    let near = (w.powi(3) / (a * c) * T::from_f64(8.0 / 27.0)).min(w / (T::from_f64(2.0) * rate));
-    Some(near.max(radii.least_curvature_radius()))
+/// **A spheroid beside one of its points**, for the radii of curvature that
+/// a tangent ray's sagitta there is charged at.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct BesideSpheroid<T: Real> {
+    radii: geom::SpheroidRadii<T>,
+    /// The radius of the point's parallel.
+    rho: T,
+}
+
+impl<T: Real> BesideSpheroid<T> {
+    /// The spheroid `s` beside its point `p`. `None` on any other kind.
+    #[must_use]
+    pub fn at(s: &Surface<T>, p: Point3<T>) -> Option<Self> {
+        let Surface::Spheroid { radii, .. } = *s else {
+            return None;
+        };
+        let rho = parallel_radius(s, p);
+        Some(Self { radii, rho })
+    }
+
+    /// **A length that no radius of curvature is under within itself of the
+    /// point**: at every point whose distance from it is at most `0.56` of
+    /// the length answered, each principal radius is at least it. A tangent
+    /// ray's sagitta charged at it is read out to half of it, where the face
+    /// stands under a quarter of it off the ray, so within that distance.
+    ///
+    /// It is never under the least radius of all
+    /// ([`geom::SpheroidRadii::least_curvature_radius`]). With `w = √q` the
+    /// meridian's rate in the latitude at the point ([`spheroid_radius`]),
+    /// - on a long spheroid the lesser radius is `a·w/c`, which moves by no
+    ///   more than `ρ` does and so than the point does (`(a/c)·∂w/∂ρ ≤
+    ///   √(c² − a²)/c`), and at most half of it is answered;
+    /// - on a flat one it is `w³/ac`, and `w` moves by at most `k =
+    ///   √(a² − c²)/c` of the height. At `w/2k` the rate keeps `0.72` of
+    ///   itself, and so the radius over `8/27`: the lesser of `w/2k` and
+    ///   `8/27` of the radius is answered. That is far under the radius
+    ///   itself where the spheroid is much flatter than it is wide.
+    ///
+    /// The two are one formula, `min(8w³/27ac, w/(2·max(k, c/a)))`: a long
+    /// one has no `k`.
+    #[must_use]
+    pub fn radius(self) -> T {
+        let Self { radii, rho } = self;
+        let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+        let (a2, c2) = (a.powi(2), c.powi(2));
+        let w = (a2 + (c2 - a2) * (rho / a).powi(2)).sqrt();
+        let rate = ((a2 - c2).max(T::zero()).sqrt() / c).max(c / a);
+        let near =
+            (w.powi(3) / (a * c) * T::from_f64(8.0 / 27.0)).min(w / (T::from_f64(2.0) * rate));
+        near.max(radii.least_curvature_radius())
+    }
+
+    /// **The radius that a ray leaving at `slope` (a sine) is charged at
+    /// within `reach`**: no radius of curvature is under it at any point
+    /// that the charge reads.
+    ///
+    /// The charge at a radius `L` reads the ray at `l = min(slope·L/2,
+    /// reach)`, where the face stands at most `l²/L ≤ l/2` off it: within
+    /// `1.12·l` of the point. No answer is over the point's own lesser
+    /// radius `R`, so `l ≤ min(slope·R/2, reach)` whatever is answered. The
+    /// lesser radius is monotone in the parallel's ([`spheroid_radius`]),
+    /// which moves by no more than the point does, so the least one there
+    /// is at an end of the parallels in reach. [`Self::radius`] holds for
+    /// any slope and reach, and stands where it is the greater.
+    #[must_use]
+    pub fn charged_radius(self, slope: T, reach: T) -> T {
+        let Self { radii, rho } = self;
+        let own = spheroid_radius(radii, rho);
+        let read = (slope * own * T::from_f64(0.5)).min(reach);
+        let step = read * T::from_f64(1.12);
+        let inner = spheroid_radius(radii, (rho - step).max(T::zero()));
+        let outer = spheroid_radius(radii, (rho + step).min(radii.equatorial_radius()));
+        self.radius().max(inner.min(outer))
+    }
 }
 
 /// **A spheroid's curvature arm that no point of it is under**: its
@@ -423,7 +463,11 @@ mod tests {
     /// length answered there**, at any latitude and ratio, and on a long one
     /// that length is near the point's own.
     ///
-    /// Mutant: the point's own lesser radius answered.
+    /// What a shallow ray is charged at is the point's own, on a flat one
+    /// too.
+    ///
+    /// Mutants: the point's own lesser radius answered; the parallels in
+    /// reach read on one side of the point alone.
     #[test]
     fn a_spheroids_radius_beside_a_point_bounds_the_ones_near_it() {
         use core::f64::consts::FRAC_PI_2;
@@ -441,24 +485,37 @@ mod tests {
             };
             // Finest at the poles, where a flat one's latitude runs fastest.
             let latitudes =
-                || (0..=6000).map(|i| FRAC_PI_2 * (1.0 - (f64::from(i) / 6000.0).powi(3)));
-            for v in latitudes().step_by(37) {
+                || (0..=1500).map(|i| FRAC_PI_2 * (1.0 - (f64::from(i) / 1500.0).powi(3)));
+            for v in latitudes().step_by(15) {
                 let p = s.eval(0.4, v);
                 let own = super::principal_radius(&s, p);
-                let beside = super::spheroid_radius_beside(&s, p).unwrap();
-                assert!(beside <= own * (1.0 + 1e-12), "({a}, {c}) at {v}");
-                for near in latitudes().map(|v| s.eval(0.4, v)) {
-                    if near.distance(p) <= 0.56 * beside {
-                        let radius = super::principal_radius(&s, near);
-                        assert!(
-                            radius >= beside * (1.0 - 1e-9),
-                            "({a}, {c}) at {v}: {radius} beside {beside}"
-                        );
+                let at_p = super::BesideSpheroid::at(&s, p).unwrap();
+                let mut held = vec![(0.56 * at_p.radius(), at_p.radius())];
+                for (slope, reach) in [(1e-3, 1e3), (0.2, 1e3), (1.0, 1e3), (1.0, 0.05)] {
+                    let charged = at_p.charged_radius(slope, reach);
+                    held.push((1.118 * (slope * charged / 2.0).min(reach), charged));
+                }
+                for (within, beside) in held {
+                    assert!(beside <= own * (1.0 + 1e-12), "({a}, {c}) at {v}");
+                    for near in latitudes().map(|v| s.eval(0.4, v)) {
+                        if near.distance(p) <= within {
+                            let radius = super::principal_radius(&s, near);
+                            assert!(
+                                radius >= beside * (1.0 - 1e-9),
+                                "({a}, {c}) at {v}, within {within}: {radius} beside {beside}"
+                            );
+                        }
                     }
                 }
                 if c > a {
+                    let beside = at_p.radius();
                     assert!(beside >= 0.29 * own, "({a}, {c}) at {v}: {beside} of {own}");
                 }
+                let shallow = at_p.charged_radius(1e-6, 1e3);
+                assert!(
+                    shallow >= 0.99 * own,
+                    "({a}, {c}) at {v}: {shallow} of {own}"
+                );
             }
         }
     }

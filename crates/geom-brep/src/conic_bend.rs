@@ -43,23 +43,18 @@ pub struct ConicBend<T: Real> {
 /// everywhere on its carrier, or how far a spline edge runs.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum BendBounds<T: Real> {
-    /// A circle or an ellipse: a plane curve whose curvature is at
-    /// least `least`, positive, and whose points all lie within `reach`
-    /// of the vertex and within `rise` of its tangent line there.
+    /// A circle or an ellipse, whose every point is known off its jet at
+    /// the vertex ([`ConicBend::of`]).
     Planar {
-        /// The least curvature anywhere on the carrier.
-        least: T,
-        /// A bound on every point's distance from the vertex.
+        /// A bound on every point's offset along the tangent at the
+        /// vertex.
         reach: T,
-        /// A bound on every point's distance from the tangent line at
-        /// the vertex, toward the principal normal.
+        /// The farthest any point of the edge stands off the tangent line
+        /// at the vertex, toward the principal normal.
         rise: T,
-        /// A lower bound on the edge's arc length.
-        arc: T,
-        /// The arc length from the vertex over which the carrier rises
-        /// at least `2·sin²(least·s/2)/least` off its tangent line at
-        /// `s` ([`conic_bend_side`]).
-        lifts_to: T,
+        /// A bound on the offset along the tangent of the point that
+        /// stands `rise` off it.
+        along: T,
     },
     /// A spline or a spiric section: how far the WHOLE edge runs from the
     /// vertex along three directions square to one another, off its cover
@@ -215,42 +210,22 @@ impl<T: Decide> ConicBend<T> {
     pub fn of(carrier: &geom::Curve3<T>, deriv: Vec3<T>, deriv2: Vec3<T>, span: T) -> Self {
         let curvature = curvature_vector(deriv, deriv2);
         let bounds = match *carrier {
-            // The parameter is the angle, so the arc is `radius·span`
-            // long, no point lies further than the diameter, and the arc
-            // rises exactly `radius·(1 − cos θ) = 2·radius·sin²(θ/2)` off
-            // its tangent at angle `θ`, which grows to `θ = π`; most at
-            // `θ = min(span, π)` (the sine form, since `1 − cos θ`
-            // cancels to nothing at a small `θ`).
-            geom::Curve3::Circle(circle) => {
-                let radius = circle.radius();
+            // The parameter is the (eccentric) angle, so the point `φ` on
+            // from the vertex is `d′·sin φ + d″·(1 − cos φ)` off it
+            // exactly. Its rise off the tangent line is `|d″ − t̂·(d″·t̂)|`
+            // times `1 − cos φ`, which grows to `φ = π`, and is written
+            // `2·sin²(φ/2)`, since `1 − cos φ` cancels to nothing at a
+            // small `φ`.
+            geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => {
+                let speed = deriv.norm();
+                let turned = span.min(T::pi());
+                let versed = (turned * T::from_f64(0.5)).sin().powi(2) * T::from_f64(2.0);
+                let slid = (deriv2.dot(deriv) / speed).abs() * versed;
+                let quarter = T::pi() * T::from_f64(0.5);
                 BendBounds::Planar {
-                    least: T::one() / radius,
-                    reach: (radius * span).min(radius * T::from_f64(2.0)),
-                    rise: radius
-                        * T::from_f64(2.0)
-                        * (span.min(T::pi()) * T::from_f64(0.5)).sin().powi(2),
-                    arc: radius * span,
-                    lifts_to: radius * T::pi(),
-                }
-            }
-            // Semi-axes `a ≥ b`: the curvature runs from `b/a²` at the
-            // ends of the minor axis to `a/b²` at the ends of the major,
-            // and no point lies further than the major diameter. Off its
-            // tangent the arc rises `y' = sin φ ≤ φ ≤ most·s`, so at most
-            // `most·S²/2` over its length `S ≤ a·span` (the speed is at
-            // most `a`), and never past the major diameter. The speed is
-            // at least `b`, so the arc is at least `b·span` long. The
-            // lift bound holds while the tangent turns at most a quarter
-            // turn at the greatest curvature.
-            geom::Curve3::Ellipse(e) => {
-                let (a, b) = e.semi_axes_by_size();
-                let most = geom::carrier_speed::curvature_hi(carrier);
-                BendBounds::Planar {
-                    least: b / a.powi(2),
-                    reach: a * T::from_f64(2.0),
-                    rise: (most * (a * span).powi(2) * T::from_f64(0.5)).min(a * T::from_f64(2.0)),
-                    arc: b * span,
-                    lifts_to: T::pi() * T::from_f64(0.5) / most,
+                    reach: speed * turned.min(quarter).sin() + slid,
+                    rise: curvature.norm() * speed.powi(2) * versed,
+                    along: speed * turned.sin().abs() + slid,
                 }
             }
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
@@ -267,33 +242,30 @@ impl<T: Decide> ConicBend<T> {
 /// **A curved edge's side of a plane one order down**, where its
 /// departure tangent `dir` read `Zero` against the plane: which side
 /// the arc BENDS to. `extent` is the edge's extent
-/// from below ([`crate::edge_extent_inf`]): no longer than its arc, so
-/// a point at that arc length lies on the edge.
+/// from below ([`crate::edge_extent_inf`]), which a spline's or a spiric
+/// section's refusal quotes its residue at.
 ///
 /// Put the arc in its own plane, in the frame of its unit tangent `t̂`
-/// and principal normal `N̂` at the vertex: a point at arc length `s`
-/// sits at `x·t̂ + y·N̂`, so its height over the plane is
-/// `x·(t̂·n̂) + y·(N̂·n̂)` exactly. The first term is the first-order
-/// residue the Zero left (`|x| ≤ s`), the second the bend.
+/// and principal normal `N̂` at the vertex: its point `x·t̂ + y·N̂` stands
+/// `x·(t̂·n̂) + y·(N̂·n̂)` over the plane exactly. The first term is the
+/// first-order residue the Zero left, the second the bend.
 ///
-/// **The bend's lower bound.** The tangent turns at the curvature
-/// `κ(s) ∈ [least, most]` (`most` the greatest), so its angle `φ(s)` lies between `least·s`
-/// and `most·s`. While `most·s ≤ π/2`, `sin φ ≥ sin(least·s)`, and
-/// integrating, `y(s) ≥ (1 − cos(least·s))/least
-/// = 2·sin²(least·s/2)/least`; on a circle that is the exact rise, out
-/// to a half turn (`lifts_to`). So at `l = min(max(extent, arc),
-/// lifts_to)` the arc stands at least
+/// **The bend.** A circle's and an ellipse's point that stands farthest
+/// off its tangent line is known ([`BendBounds::Planar`]): `rise` off it,
+/// and no more than `along` along it. So that point of the edge stands at
+/// least
 ///
-/// `|N̂·n̂|·2·sin²(least·l/2)/least − |t̂·n̂|·l`
+/// `|N̂·n̂|·rise − |t̂·n̂|·along`
 ///
 /// off the plane on the side `N̂·n̂` names, and a margin that clears the
 /// band is the verdict: bending against `n̂` is
-/// [`EntersMaterial::Enters`], along it [`EntersMaterial::Exits`]. `l`
-/// is no longer than the arc (`extent` and `arc` both bound it from
-/// below), so the witness point lies on the edge.
+/// [`EntersMaterial::Enters`], along it [`EntersMaterial::Exits`]. A bound
+/// off the least curvature of the whole carrier would not do: an ellipse
+/// at the end of its major axis bends by the cube of its ratio more than
+/// where it is flattest.
 ///
 /// **Tangent.** Every point of the arc lies in its own plane, within
-/// `reach` of the vertex and within `rise` of the tangent line there
+/// `reach` of the vertex along the tangent and within `rise` of the tangent line there
 /// toward `N̂` ([`BendBounds::Planar`]), so its height is at most
 /// `|t̂·n̂|·reach + |N̂·n̂|·rise`; where that reads `Zero` the whole edge
 /// lies in the plane to the band, and the verdict is
@@ -318,7 +290,7 @@ pub fn conic_bend_side<T: Decide>(
     band: Band,
 ) -> Result<EntersMaterial, Escalation<ConicBendRead>> {
     let n = reference_normal.vec();
-    // The first-order residue at arc length `x`: the departure's unit
+    // The first-order residue `x` along the tangent: the departure's unit
     // component along `n̂`, times `x`.
     let slope = dir.normalize().dot(n);
     let residue = |x: T| slope * x;
@@ -327,26 +299,15 @@ pub fn conic_bend_side<T: Decide>(
         let read = crate::dihedral::decide(ConicBendRead::Flat, Margin::of(height), band);
         matches!(read, Ok(Sign::Zero))
     };
-    // The bend's lower bound, signed as `N̂·n̂` is. A spiric section and a
+    // The rise off the plane, signed as `N̂·n̂` is. A spiric section and a
     // spline have no bend this reading certifies: they lift nothing, and
     // the margin below cannot clear.
     let (lift, l) = match bend.bounds {
-        BendBounds::Planar {
-            least,
-            reach,
-            rise,
-            arc,
-            lifts_to,
-        } => {
+        BendBounds::Planar { reach, rise, along } => {
             if flat(residue(reach).abs() + normal_part.abs() * rise) {
                 return Ok(EntersMaterial::Tangent);
             }
-            let l = extent.max(arc).min(lifts_to);
-            let half_turn = (least * l * T::from_f64(0.5)).sin();
-            (
-                normal_part * half_turn.powi(2) * T::from_f64(2.0) / least,
-                l,
-            )
+            (normal_part * rise, along)
         }
         BendBounds::Within {
             side,
@@ -432,6 +393,47 @@ mod rows {
             let reference = ReferenceNormal::of_split_plane(n);
             conic_bend_side(tangent, extent, bend, reference, band()).ok()
         })
+    }
+
+    /// **A conic's rise and its offsets along its tangent bound every point
+    /// of the edge, and the rise is met**: from the ends of either axis and
+    /// between them, on a circle and on a long ellipse, over a short arc, a
+    /// quarter, past a half and a whole turn.
+    ///
+    /// Mutants: the rise at the least curvature of the carrier; the slide of
+    /// `d″` along the tangent left out.
+    #[test]
+    fn a_conics_rise_is_its_farthest_points() {
+        use core::f64::consts::{FRAC_PI_2, TAU};
+        for (a, b) in [(1.0, 1.0), (1.0, 0.7), (1.0, 0.01), (0.01, 1.0)] {
+            let point = |t: f64| Vec3::new(a * t.cos(), b * t.sin(), 0.0);
+            let carrier = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            ));
+            for t0 in [0.0, 0.3, FRAC_PI_2, 2.5] {
+                for span in [0.02, 0.9, FRAC_PI_2, 2.8, 4.0, TAU] {
+                    let at = format!("({a}, {b}) from {t0} over {span}");
+                    let (d1, d2) = (carrier.deriv(t0), carrier.deriv2(t0));
+                    let bend = ConicBend::of(&carrier, d1, d2, span);
+                    let BendBounds::Planar { reach, rise, along } = bend.bounds else {
+                        panic!("{at}: planar")
+                    };
+                    let (t, n) = (d1.normalize(), bend.curvature.normalize());
+                    let (mut top, mut there) = (0.0_f64, 0.0);
+                    for k in 0..=2000 {
+                        let run = point(t0 + span * f64::from(k) / 2000.0) - point(t0);
+                        assert!(run.dot(t).abs() <= reach + 1e-12, "{at}: reach");
+                        if run.dot(n) > top {
+                            (top, there) = (run.dot(n), run.dot(t).abs());
+                        }
+                    }
+                    assert!((top - rise).abs() <= 1e-5 * rise, "{at}: {top} of {rise}");
+                    assert!(there <= along + 2e-3, "{at}: {there} along of {along}");
+                }
+            }
+        }
     }
 
     const IN_IT: [Option<EntersMaterial>; 2] = [Some(EntersMaterial::Tangent); 2];

@@ -1272,9 +1272,9 @@ pub(super) struct OnReading {
 /// charge reads where that is shorter. It is positive wherever the
 /// pierce normal is, since that door certified `ρ` definitely positive.
 ///
-/// A spheroid's is likewise its bend beside the point
-/// ([`geom_brep::spheroid_radius_beside`]): its least radius anywhere is a
-/// long one's at the poles, whose ratio to the equator's is the radii's.
+/// A spheroid's is likewise its bend beside the point, as far as the charge
+/// reads it ([`geom_brep::BesideSpheroid::charged_radius`]): its least
+/// radius anywhere is under one point's by as much as the cube of its ratio.
 ///
 /// A cone's bounds the bend of the pierced point's own nappe only. The charge
 /// does not see the other sheet of the double cone, which on a wide
@@ -1283,9 +1283,10 @@ pub(super) struct OnReading {
 /// far-nappe verdict, not this lever.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PierceLever<T: geom_core::Real> {
-    /// A bound on every bend the face makes, or on a spheroid on every one
-    /// that a charge at it reads ([`geom_brep::spheroid_radius_beside`]).
+    /// A bound on every bend the face makes.
     Everywhere(T),
+    /// A spheroid at the pierce point.
+    Spheroid(geom_brep::BesideSpheroid<T>),
     /// A cone's `ρ` at the pierce point.
     ConeAt(T),
     /// A bound on every bend within this radius of the pierce point (a
@@ -1300,7 +1301,8 @@ impl<T: Decide> PierceLever<T> {
         let at_p = geom_brep::min_radius_of_curvature(surface, p);
         match surface {
             geom::Surface::Cone(_) => Self::ConeAt(at_p),
-            _ => Self::Everywhere(geom_brep::spheroid_radius_beside(surface, p).unwrap_or(at_p)),
+            _ => geom_brep::BesideSpheroid::at(surface, p)
+                .map_or(Self::Everywhere(at_p), Self::Spheroid),
         }
     }
 
@@ -1308,6 +1310,7 @@ impl<T: Decide> PierceLever<T> {
     pub(super) fn within(self, reach: T) -> ChargeLever<T> {
         match self {
             Self::Everywhere(lever) => ChargeLever::Read(lever),
+            Self::Spheroid(beside) => ChargeLever::Spheroid(beside),
             Self::Within(arm) => ChargeLever::Bound(arm),
             Self::ConeAt(rho) => ChargeLever::Read((rho - reach).max(rho * T::from_f64(2.0 / 3.0))),
         }
@@ -4448,12 +4451,12 @@ fn carrier_side_code<T: geom_brep::ScalarLanes>(
     leaves: geom_brep::curve_face::carrier_distance::Leaves,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{Leaves, distance};
+    use geom_brep::curve_face::carrier_distance::{Leaves, side_at};
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
         geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
     });
-    let Some((_, _, along)) = distance(surface, at) else {
+    let Some((_, along)) = side_at(surface, at) else {
         return Ok(None);
     };
     let sense = decide(
@@ -4949,11 +4952,9 @@ mod tests {
             bend: ConicBend {
                 curvature: y,
                 bounds: geom_brep::BendBounds::Planar {
-                    least: 1.0,
-                    reach: core::f64::consts::FRAC_PI_2,
-                    rise: 1.0,
-                    arc: 1.0,
-                    lifts_to: core::f64::consts::PI,
+                    reach: 1.0_f64.sin(),
+                    rise: 1.0 - 1.0_f64.cos(),
+                    along: 1.0_f64.sin(),
                 },
             },
             arc: None,
@@ -6501,27 +6502,14 @@ mod tests {
         let BoundSupport::Conic { extent, bend, .. } = reach else {
             unreachable!("`quarter_arc` mints a conic reach")
         };
-        // The arc's length and extent bounded loosely, but soundly, by
-        // a length whose lift `2·sin²(short/2) ≈ short²/2` is a third
-        // of the zero band.
-        let short = (2.0 * b.zero() / 3.0).sqrt();
-        let geom_brep::BendBounds::Planar {
-            least,
-            reach,
-            rise,
-            lifts_to,
-            ..
-        } = bend.bounds
-        else {
-            unreachable!("a circle's bend is planar")
-        };
-        let loose = ConicBend {
+        // The same arc cut short, where its rise `2·sin²(short/2) ≈
+        // short²/2` is midway through the band's gap.
+        let short = (b.zero() + b.escalate()).sqrt();
+        let gray = ConicBend {
             bounds: geom_brep::BendBounds::Planar {
-                least,
-                reach,
-                rise,
-                arc: short,
-                lifts_to,
+                reach: short.sin(),
+                rise: 2.0 * (short / 2.0).sin().powi(2),
+                along: short.sin(),
             },
             ..bend
         };
@@ -6530,7 +6518,7 @@ mod tests {
             BoundSupport::Conic {
                 extent: geom_core::test_support::fixture_lever(short),
                 reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(short)),
-                bend: loose,
+                bend: gray,
                 arc: None,
             },
             n,
@@ -6539,7 +6527,7 @@ mod tests {
             Reading::plain(b),
         )
         .map(|(code, _)| code);
-        assert!(conic_bend(&got), "a lift inside the band: {got:?}");
+        assert!(conic_bend(&got), "a rise inside the band: {got:?}");
         let spiric = BoundSupport::Conic {
             extent,
             reach: geom_brep::LeverBounds::Exact(extent),

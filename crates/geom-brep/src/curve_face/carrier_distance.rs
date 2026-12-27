@@ -1508,6 +1508,17 @@ fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<
     foot(surface, q).map(|(dist, _, normal)| (dist, normal))
 }
 
+/// **How far a point stands off a surface, and to which side**: its signed
+/// distance and the unit normal beside it, [`distance`]'s, and a spheroid's,
+/// whose distance is read to one of its points ([`height`]) and so has the
+/// sign of the exact one. `None` where neither is.
+pub fn side_at<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
+    if surface.kind() == geom::SurfaceKind::Spheroid {
+        return height(surface, q);
+    }
+    distance(surface, q).map(|(dist, _, normal)| (dist, normal))
+}
+
 /// **A point's signed distance from the surface, its foot and the unit
 /// normal there, for a reader that stays within the surface's reach**
 /// ([`reach_over`]): [`distance`]'s, and a cone's, whose implicit residual
@@ -1565,11 +1576,11 @@ fn cone_reach<T: Decide>(
 }
 
 /// **Which side of a surface a span leaves one of its ends to**
-/// ([`departure`]), by the surface's [`distance`]: along its normal, or
+/// ([`departure`]), by the surface's [`side_at`]: along its normal, or
 /// against it, or on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leaves {
-    /// Along the normal at the foot: `distance` positive.
+    /// Along the normal at the foot: the distance positive.
     Above,
     /// Against it.
     Below,
@@ -1580,7 +1591,7 @@ pub enum Leaves {
 /// Why [`departure`] read no side.
 #[derive(Clone, Copy, Debug)]
 pub enum DepartureRefusal<E> {
-    /// The surface has no [`distance`] here (a cone, a spline).
+    /// The surface has no [`side_at`] here (a cone, a spline).
     Unread,
     /// The crossing reading refused: its leading window's why
     /// ([`super::CrossRefusal::leading`]).
@@ -1602,7 +1613,7 @@ pub enum DepartureRefusal<E> {
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
-/// by its [`distance`] (`name`, the caller's reading): its far end where that
+/// by its [`side_at`] (`name`, the caller's reading): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
@@ -1622,7 +1633,7 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     band: Band,
 ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
     use super::cross::Past;
-    if reach(surface).is_none() {
+    if side_at(surface, span.carrier().eval(span.params().0)).is_none() {
         return Err(DepartureRefusal::Unread);
     }
     match super::cross::unrested(span, surface, band) {
@@ -1809,7 +1820,7 @@ where
     };
     let mut in_band = None;
     for t in samples {
-        let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
+        let Some((dist, _)) = side_at(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
         match decide(name, Margin::of(dist), band) {

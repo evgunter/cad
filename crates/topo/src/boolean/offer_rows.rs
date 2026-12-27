@@ -557,9 +557,8 @@ fn pierce_curvature(margin: f64) -> Result<(), BooleanError> {
     .map(|_| ())
 }
 
-/// A unit-radius arc leaving a plane along it, short enough that the
-/// least lift its bend gives it at its extent, `2·sin²(extent/2)`, is
-/// `margin`.
+/// A unit-radius arc leaving a plane along it, short enough that its rise
+/// off its tangent, `2·sin²(extent/2)`, is `margin`.
 fn conic_bend(margin: f64) -> Result<(), BooleanError> {
     use super::super::sectors::pierce_side;
     use geom_brep::{BendBounds, ConicBend};
@@ -568,11 +567,9 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
     let bend = ConicBend {
         curvature: Vec3::new(0.0, 0.0, 1.0),
         bounds: BendBounds::Planar {
-            least: 1.0,
-            reach: core::f64::consts::FRAC_PI_2,
-            rise: 1.0,
-            arc: extent,
-            lifts_to: core::f64::consts::PI,
+            reach: extent.sin(),
+            rise: margin,
+            along: extent.sin(),
         },
     };
     pierce_side(
