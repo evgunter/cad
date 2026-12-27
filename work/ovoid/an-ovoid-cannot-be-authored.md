@@ -6,7 +6,7 @@ status: parked
 opened: 2026-10-25
 priority: P1
 cost: M
-blocked_on: [the-lily-bud-is-an-ovoid-and-wall-4-is-deleted, the-egg-and-the-elliptic-prism-meet-the-bar]
+blocked_on: [the-egg-and-the-elliptic-prism-meet-the-bar]
 ---
 
 
