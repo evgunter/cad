@@ -31,8 +31,8 @@ pub(crate) fn v3<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
 }
 
 /// A fixture's unit direction: checked at `f64`
-/// ([`geom_core::UnitVec3::checked`]) and lifted into `T` as a direction
+/// ([`geom_core::UnitVec3::along`]) and lifted into `T` as a direction
 /// (`UnitVec3`'s walk), not entry by entry.
 pub(crate) fn unit3<T: Real>(x: f64, y: f64, z: f64) -> geom_core::UnitVec3<T> {
-    geom_core::UnitVec3::checked(Vec3::new(x, y, z)).fixture_at(T::from_f64)
+    geom_core::UnitVec3::along(Vec3::new(x, y, z)).fixture_at(T::from_f64)
 }

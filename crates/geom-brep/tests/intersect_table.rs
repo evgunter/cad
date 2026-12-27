@@ -3199,7 +3199,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
                  b: &Surface<f64>,
                  extent: geom_core::Lever<f64>,
                  band: geom_core::Band| {
-        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
+        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.along().map(|t| t.circle))
     };
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);

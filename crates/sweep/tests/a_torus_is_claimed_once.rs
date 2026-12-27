@@ -273,17 +273,21 @@ fn a_groove_whose_torus_faces_are_turned_is_refused() {
 #[test]
 fn a_cut_donut_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
-    // Nothing else sees the first two. The last leaves one torus face between
-    // loops of arcs, and other checks place its caps' loops too.
+    // Nothing else sees the first. The second's faces pass a point twice, and
+    // turned they cross themselves there. The last leaves one torus face
+    // between loops of arcs, and other checks place its caps' loops too.
+    let pinched = ["PinchCornerCrossed"; 2];
     let ringed = [
         "CurvedSenseInverted",
+        "PinchCornerCrossed",
+        "PinchCornerCrossed",
         "PinchCornerCrossed",
         "PinchCornerCrossed",
         "CycleOffFaceSide",
         "CycleOffFaceSide",
         "CycleOffFaceSide",
     ];
-    for (c, beside) in [(0.5, &[][..]), (1.2, &[]), (1.6, &ringed)] {
+    for (c, beside) in [(0.5, &[][..]), (1.2, &pinched), (1.6, &ringed)] {
         let piece = less(donut(tol), slab(c, 9.0, tol), tol);
         let faces = torus_faces(&piece).len();
         claimed_once(
@@ -296,22 +300,18 @@ fn a_cut_donut_whose_torus_faces_are_turned_is_refused() {
 }
 
 /// A rod through the tube leaves two torus faces that share the donut's own
-/// circles. With both turned, no edge between them disagrees and, for the
-/// round rod across the ring, no other check says a word.
+/// circles. With both turned no edge between them disagrees, and each crosses
+/// itself where its loop passes a point twice.
 #[test]
 fn a_drilled_donut_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
-    let pinched = ["PinchCornerCrossed"; 2];
-    for (round, tilt, beside) in [
-        (true, 0.0, &[][..]),
-        (true, 0.3, &pinched),
-        (false, 0.3, &pinched),
-    ] {
+    let pinched = ["PinchCornerCrossed"; 4];
+    for (round, tilt) in [(true, 0.0), (true, 0.3), (false, 0.3)] {
         let body = drilled(round, tilt, tol);
         let faces = torus_faces(&body).len();
         assert_eq!(faces, 2, "round {round}, tilt {tilt}");
         let what = format!("a round ({round}) rod tilted {tilt}");
-        claimed_once(&what, &body, (faces, beside), tol);
+        claimed_once(&what, &body, (faces, &pinched), tol);
     }
 }
 
@@ -386,7 +386,7 @@ impl Tube {
     /// The meridian at `u` over the tube angles `span`, stored so.
     fn meridian(&self, u: f64, span: (f64, f64), turns: f64) -> EdgeCurveSpec<f64> {
         let (major, minor) = (self.ring.major_radius(), self.ring.minor_radius());
-        let r = self.frame.radial(u);
+        let r = self.frame.radial(u).get();
         let centre = self.frame.origin() + r * major;
         arc((centre, r.cross(self.frame.axis()), minor, r), span, turns)
     }
@@ -496,10 +496,10 @@ fn notched(us: &[(f64, f64)], v0: f64, turns: [f64; 4], tol: Tol) -> (Body<f64>,
         let [low, high] = [v0, v1].map(|v| [tube.at(u.0, v), tube.at(u.1, v)]);
         let near = part(e4.he_plus, e1.he_plus, high[0], low[0]);
         let far = part(e2.he_plus, e3.he_plus, low[1], high[1]);
-        let along = |u: f64| Vec3::unit_z().cross(tube.frame.radial(u));
+        let along = |u: f64| Vec3::unit_z().cross(tube.frame.radial(u).get());
         planes.extend([
-            (near, low[0], along(u.0), tube.frame.radial(u.0)),
-            (far, low[1], -along(u.1), tube.frame.radial(u.1)),
+            (near, low[0], along(u.0), tube.frame.radial(u.0).get()),
+            (far, low[1], -along(u.1), tube.frame.radial(u.1).get()),
             (patch, low[0], Vec3::unit_z(), Vec3::unit_x()),
         ]);
         if let Some(next) = us.get(k + 1) {

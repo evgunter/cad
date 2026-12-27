@@ -3,7 +3,7 @@ id: a-parts-uses-are-not-counted-where-nothing-followed-says-whose-its-shape-is
 kind: issue
 title: A lost copy of a part is reported and does not refuse where only an unlinked placement could say whose its shape is
 status: open
-priority: P1
+priority: P3
 opened: 2026-12-26
 ---
 
@@ -34,6 +34,27 @@ place, and a file that is read right today would refuse.
 twice and placed twice, whose representation neither a record nor a link says
 is its own. Its uses are then counted as its parts'
 (`uses::holders`), and the part is placed in it once.
+
+## Whether a file does either: none found (2026-12-26)
+
+Both halves are for files that nobody is known to write, so the row is P3
+and nothing was built.
+
+- **The 152 STEP files in the tree** were searched for both. Eight have an
+  assembly, with 47 uses and 47 placements. Every placement is linked to a
+  use, a record of its own shows a shape of every part used, no two product
+  definitions share a formation, and every representation that is placed, or
+  placed into, is shown as a product's or tied to one that is. A file
+  written with both faults is caught by the same search.
+- **Exporters.** The committed assemblies hold no other spelling. STEP
+  Tools' guide to assemblies, read as a search summary only, asks for the
+  link in every file, since nothing else tells two uses of one part apart. A
+  search found no exporter that omits it, and none that states a part's
+  shape of another definition than the one it uses. That is no proof that
+  none does.
+
+A file from a real tool that reports `NoShapeRead` beside a shape that it
+has, or that refuses `UsesUnplaced` and is sound, raises this.
 
 ## Fix
 
