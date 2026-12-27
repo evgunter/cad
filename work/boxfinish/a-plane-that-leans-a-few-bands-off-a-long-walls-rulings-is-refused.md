@@ -1,7 +1,7 @@
 ---
 id: a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused
 kind: issue
-title: A plane that leans a few hundred bands off a long wall's rulings is refused
+title: A plane that runs nearly along the rulings of a cylinder or a cone is refused
 status: open
 opened: 2026-12-25
 priority: P2
@@ -29,6 +29,26 @@ rulings of one stretch are off by more than the band at the other, and the
 kernel holds no curve that is not. The leaned cylinder lost none there. The strips
 above 1.6 were refused before that too.
 
+**Which leans.** Measured by the review of PR 11757, on the grooved rod in 8 poses
+at each lean from 1e-13 to 1e-1. The lower end goes as the band over the wall's
+length: at ε = 1e-9 it is 2.5e-10, 2.5e-11 and 2.5e-12 over walls 4, 40 and 400
+long. So a short wall has the strip too: the rod 4 long is refused from 2.5e-10,
+where main still split it at 1e-9. The upper end is rounding. It goes as about
+6e-16 over ε and hardly turns on the length:
+
+| ε | refused up to about | in bands |
+|---|---|---|
+| 1e-10 | 4e-6 to 6e-6 | 40,000 to 60,000 |
+| 1e-9 | 4e-7 to 6e-7 | 400 to 600 |
+| 1e-7 | 6e-9, and only over 400 | under 1 |
+| 1e-6 | none past the undecided strip | |
+
+**A cone has it too**, where the plane is nearly parallel to one of its rulings.
+In the same review, on grooved cones at ε = 1e-9, choosing once for the wall
+lost 8 poses and gained 15 of 636 on cones with a flat top, and lost 9 and
+gained 23 of 480 on cones with a tip. On one side or the other, each reads
+`JoinError::Escalated` on `SectionPoseRead::PlaneConeType`.
+
 That the last strip is rounding is inferred, not traced: a chord's end misses its
 vertex by one to a few times the band's zero, about the unit in the last place
 over the lean. Moving the plane by `1e-7` changed 26 answers of 960.
@@ -37,5 +57,5 @@ over the lean. Moving the plane by `1e-7` changed 26 answers of 960.
 leans: an arc of such an ellipse over the face stands within the band of a curve
 with a small second order, so it need not be read off a centre `1e8` away.
 
-**Done** when every lean up to 512 zeros splits on that rod, or refuses because
-a rim vertex's side of the plane is in the band.
+**Done** when every lean splits on that rod and on a grooved cone, or refuses
+because a rim vertex's side of the plane is in the band.

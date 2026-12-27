@@ -23,9 +23,10 @@
 //! a null edge once both its halves are joined.
 //!
 //! **A wall's chords are arcs of one statement of its section**: the
-//! pairing reads the section over the whole face, and hands it to each
-//! chord with its pair ([`Pair`]). So the pairing and its chords stand on
-//! one verdict of what the plane cuts the wall in. A spline wall's section
+//! section is chosen once for the wall, over every face on it that the plane
+//! crosses, and held ([`CutWall`]), and each pair hands it to its chord
+//! ([`Pair`]). So the pairing and the chords, in all of those faces, stand on
+//! one choice of what the plane cuts the wall in. A spline wall's section
 //! is read in the reduction, for its germs, and its pairs and their arcs
 //! are taken from there (`super::wall_runs`).
 //!
@@ -256,7 +257,10 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 curve
             }
             None => {
-                let lane = JoinLane::Split(section, SectionSource::OfWall(wall.as_deref()));
+                let lane = match &wall {
+                    Some(wall) => JoinLane::Split(section, SectionSource::OfWall(wall)),
+                    None => JoinLane::Planar,
+                };
                 joiner.segment_curve(&mut red.body, &plan, lane, leave)?
             }
         };
@@ -389,7 +393,7 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
             }
         }
     }
-    let walls = cut_walls(body, &faces, band)?;
+    let walls = cut_walls(body, (red.plane.origin, red.plane.normal), &faces, band)?;
     let mut all = Vec::new();
     for (face, halves) in faces {
         let is_down = |h| {
@@ -425,8 +429,8 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
 }
 
 /// **The curved walls among `faces`, each with all of `faces` on it**
-/// ([`CutWall`]), by its surface. Each face comes with the halves the plane
-/// crosses it at. A spline wall is none: its section is traced, and its chords
+/// ([`CutWall`]), by its surface. Each face comes with the halves that
+/// `plane`, a point and a normal, crosses it at. A spline wall is none: its section is traced, and its chords
 /// are carried.
 ///
 /// # Errors
@@ -434,6 +438,7 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
 /// [`JoinError::Corrupt`], where a face or a half does not resolve.
 fn cut_walls<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
+    plane: (Point3<T>, UnitVec3<T>),
     faces: &[(FaceKey, Vec<HalfEdgeKey>)],
     band: Band,
 ) -> Result<BTreeMap<SurfaceKey, Rc<CutWall<T>>>, JoinError> {
@@ -464,7 +469,8 @@ fn cut_walls<T: geom_brep::ScalarLanes>(
         *at = least.min(*at);
     }
     let wall = |(key, (surface, all, at)): (_, OnOne<'_, T>)| {
-        (key, Rc::new(CutWall::of(body, surface, (&all, at), band)))
+        let cut = CutWall::of(body, surface, plane, (&all, at), band);
+        (key, Rc::new(cut))
     };
     Ok(on.into_iter().map(wall).collect())
 }
@@ -511,7 +517,7 @@ fn pairs_along_section<T: geom_brep::ScalarLanes>(
             what: "a curved face the plane crosses is not among those the split cuts",
         });
     };
-    let section = cut.section((red.plane.origin, red.plane.normal), face, band)?;
+    let section = cut.section(face)?;
     match &section.case {
         SectionCase::Conic(conic) => conic_pairs(face, &section.wall, conic, &crossings, band),
         SectionCase::Straight(rulings) => ruling_pairs(face, rulings, &crossings, band),
@@ -1633,6 +1639,64 @@ mod tests {
         // A run of two entries cannot alternate: it keeps its insertion
         // order, for the caller to refuse.
         assert_eq!(touch_order(&[vec![1], vec![2, 0]], d), [1, 2, 0]);
+    }
+}
+
+/// Which vertex a wall's section is chosen from ([`cut_walls`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod cut_wall_rows {
+    use super::*;
+    use crate::construction::{Construct as _, FaceSurface, MevSite};
+    use geom_core::Vec3;
+
+    /// **A wall's section is chosen from its crossing vertex of least key,
+    /// however its faces and their halves are listed.** Two faces of one
+    /// cylinder, each crossed at both ends of its one edge. Red where the
+    /// first face listed names the vertex, or a face's first half does.
+    #[test]
+    fn a_wall_is_read_from_its_least_vertex_in_every_order() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = Body::<f64>::new();
+        let mut face = |azimuth: f64, foot: f64| {
+            let at = |z: f64| Point3::new(azimuth.cos(), azimuth.sin(), z);
+            let seed = body.mvfs(at(foot), geom_brep::FaceSense::ALONG).unwrap();
+            let wall = FaceSurface::New {
+                surface: geom::Surface::Cylinder {
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    radius: geom::Radius::fixture_at(1.0, tol),
+                },
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            body.set_face_surface(seed.face, wall).unwrap();
+            let site = MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            let edge = body.mev_line(site, at(foot + 1.0), tol).unwrap().edge;
+            let edge = body.get_edge(edge).unwrap();
+            (seed.face, [edge.he_plus, edge.he_minus])
+        };
+        let (one, two) = (face(1.0, 0.0), face(2.0, 3.0));
+        // Both on the one record.
+        let record = body.get_face(one.0).unwrap().surface;
+        body.get_face_mut(two.0).unwrap().surface = record;
+
+        let starts = [one, two].map(|(_, on)| on.map(|h| body.get_half_edge(h).unwrap().start));
+        let least = *starts.iter().flatten().min().unwrap();
+        let least = body.resolve_vertex_point(least, crate::live::Proven);
+        let plane = (Point3::origin(), UnitVec3::along(Vec3::new(1.0, 0.0, 1.0)));
+        for faces in [[one, two], [two, one]] {
+            for turned in [false, true] {
+                let listed = faces
+                    .map(|(face, [a, b])| (face, if turned { vec![b, a] } else { vec![a, b] }));
+                let walls = cut_walls(&body, plane, &listed, band).unwrap();
+                let [wall] = Vec::from_iter(walls.values())[..] else {
+                    panic!("the two faces are on one wall")
+                };
+                assert_eq!(wall.read_from(), least, "{listed:?}");
+            }
+        }
     }
 }
 

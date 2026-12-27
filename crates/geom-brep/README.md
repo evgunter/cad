@@ -1070,9 +1070,12 @@ numbers are cited from code.
 3. **Splitting an edge** divides its interval and keeps its carrier
    (`EdgeCurve::split_specs`): both pieces hold the one statement of the
    curve (`StatedCurve`). So do the chords cut from one reading of a
-   section, whichever way each runs. A plane split chooses a wall's section
-   once, over every face on it that the plane crosses, and each face takes
-   its part (`[one-way.region]`). The join of two edges asks whether they
+   section, whichever way each runs. A plane split chooses once what it cuts
+   a wall in, over every face on it that the plane crosses, and each face
+   takes its part (`[one-way.region]`). The choice is read from the crossing
+   vertex of least key, a fact of the body and the same over a box. It is no
+   fact of the shape: inside the band, another vertex can leave open what this
+   one decides. The join of two edges asks whether they
    hold one statement. That is no measurement, so a box joins them where its
    witness does (`src/stated_curve.rs` says which doors keep the statement).
    A spline can pass one point twice, so there it also reads that the two
@@ -1085,11 +1088,16 @@ numbers are cited from code.
    some doors move each edge's curve by itself
    (`work/boxfinish/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
    Two edges so made are walked, which a wide box can leave undecided.
-   *Not yet*: a plane is refused that leans off a long wall's rulings by
-   enough to show over the wall, and by less than a few hundred times the
-   band, since the kernel holds no curve that runs so nearly along a ruling.
-   At ε = 1e-9 and over a wall 40 long, those are the leans from about
-   2.5e-11 to 5e-7
+   *Not yet*: before the split joins, two readers still read a wall over one
+   face's own reach, for a germ at a cone's apex and for the angle that a
+   section leaves a vertex at, so near the band they can differ from the
+   wall's choice
+   (`work/boxfinish/a-split-reads-a-walls-section-over-one-face-for-an-apex-germ-and-a-sections-angle.md`).
+   *Not yet*: a plane that runs nearly along the rulings of a cylinder or a
+   cone is refused where neither kind of section can be held to the band. Off
+   the rulings by more than the band over the wall, it cuts no rulings, and
+   the conic that it does cut is held about a centre so far off that its own
+   rounding is past the band. The row has the leans
    (`work/boxfinish/a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused.md`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a

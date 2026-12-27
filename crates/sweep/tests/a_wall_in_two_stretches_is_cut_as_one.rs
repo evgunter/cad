@@ -4,6 +4,10 @@
 //! runs within it along the rulings of each stretch, and over the length of
 //! the rod the lean shows. No curve that the kernel holds is the section of
 //! both, so the split refuses, and says which of two things stopped it.
+//!
+//! The rows hold that the choice is one and shared. That it is read over the
+//! hull of the faces is held in topo (`chord_join`,
+//! `the_faces_of_a_wall_take_its_one_section`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

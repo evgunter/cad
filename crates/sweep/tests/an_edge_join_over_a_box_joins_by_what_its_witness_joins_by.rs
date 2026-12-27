@@ -262,8 +262,9 @@ where
 
 /// **A split edge is joined back by its parent's statement, over a box as at
 /// `f64`.** Red where a split's children state their curves apart, and the
-/// second half is that case: over a box, two equal curves are no fact, so
-/// the join walks one piece onto the other and reads it.
+/// second half is that case: two curves stated apart are no fact, so the join
+/// walks one piece onto the other and reads it. It does at `f64` too, where the
+/// two hold equal numbers. Red there where equal numbers join.
 #[test]
 fn a_split_edge_joins_back_unmeasured_and_one_stated_again_is_walked() {
     // Wider than a point, and narrow against the band, so the pieces certify.
@@ -272,6 +273,7 @@ fn a_split_edge_joins_back_unmeasured_and_one_stated_again_is_walked() {
     for kind in [CurveKind::Circle, CurveKind::Line] {
         assert_eq!(readings_of_a_join(|x: f64| x, kind, false), 0, "{kind:?}");
         assert_eq!(readings_of_a_join(narrow, kind, false), 0, "{kind:?}");
+        assert!(readings_of_a_join(|x: f64| x, kind, true) > 0, "{kind:?}");
         assert!(readings_of_a_join(narrow, kind, true) > 0, "{kind:?}");
     }
 }

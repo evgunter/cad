@@ -9,9 +9,10 @@ priority: P1
 
 Size M.
 
-**What is wrong.** Where an operation's section table does not carry a pair, the
-Boolean joins a plane's germs against a curved wall chord by chord, and each
-chord reads the pair's section for itself: in the plane face through
+**What is wrong.** Where a plane's germ against a curved wall runs along a conic
+edge of one solid, the Boolean joins it chord by chord, and each chord reads the
+pair's section for itself, though the operation's section table holds it
+(`germ_branch` in `crates/topo/src/boolean/join.rs` passes such an edge by): in the plane face through
 `chord_join::bool_planar_chord_spec`, in the wall through `chord_join::chord_spec`
 with `SectionSource::OfChord` (`crates/topo/src/boolean/join.rs`,
 `split_curve`). Two arcs of one circle that meet at a vertex then hold two
@@ -23,17 +24,19 @@ can leave undecided.
 numbers and no statement in common, 27 circles are the Boolean's: 22 from the plane face's
 chord and 5 from the wall's (the counts are in
 `a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries`).
-Traced to the two functions; that all 27 come by the pairs the table does not
-carry, and not by another caller, is inferred from reading `germ_branch` and its
-callers. A document of editor-core's fast suite meets one such join, in the plane
+Counted again on 2026-12-27, at 05a0202232b: 339 chords of that suite take the
+two lanes at `f64`. Every one runs along an edge of one solid, and the table holds
+the section of its pair. A document of editor-core's fast suite meets one such join, in the plane
 face.
 
-**What to build.** One reading for the pair of surfaces, held by the operation
-beside the sections it carries (`boolean::section_table`), which both operands'
-chords take. As a plane split chooses once for a wall (`chord_join::CutWall`), it is
-one choice for the pair, over everywhere that the pair's faces can meet, held
-(`[one-way.region]`). The type can say it: a chord
-that is handed a reading has nothing to make one from, and with this row built
-`SectionSource::OfChord` goes.
+**What to build.** One curve for the pair, which both operands' chords take,
+chosen once over everywhere that the pair's faces can meet, and held
+(`[one-way.region]`). The table's section is one already, and a germ inside a
+face of each solid rides it. Along an edge the other candidate is the edge's own
+curve, which its solid holds. Which of the two it is has to be settled first,
+and by one rule for the edge-plane lane (`GermLane::EdgePlane`), which cuts by
+the edge's plane. `SectionSource::OfChord` goes when its other callers do: two
+cones through one apex, a plane and a cone held off the value, and a door whose
+table is empty.
 
 **Done** when the 27 circles join by their statement.
