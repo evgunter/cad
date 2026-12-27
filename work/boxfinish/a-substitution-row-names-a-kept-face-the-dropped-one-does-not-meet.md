@@ -55,8 +55,8 @@ join's segments and no choice by carrier comes into it.
 - `FateCuts::is_substituted`, by which a face with such a row is in no discard
   row either: here the box's lost face is in none.
 
-**How often.** `chain` 5000 to 5900 (9,900 operations): 207 have an operand with
-such a face, and the one false row is among them. Of 24,000 unions of the least
+**How often.** `chain` 5000 to 5900 (9,900 operations): 206 have an operand with
+such a face, and the one false row is among them. Of 18,000 unions from the least
 document with its bounds moved by a quarter, 273 have one, and 121 of those
 lose their names. No holding refused without such a face in either draw.
 

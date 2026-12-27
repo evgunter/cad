@@ -21,10 +21,10 @@ quarter grid:
 | `a ∪ b` | builds the right body, and loses its names (the row above) |
 | `a ∩ b`, `a − b`, `b ∪ a` | `Join(UnpairedLooseEnds { count: 2 })`, all 45 |
 | `b ∩ a` | `ClassificationInvariant`, all 45: in 39, "the side of a fate edge the kept face holds lies in no piece of the dropped face" |
-| `b − a` | builds, or is empty where `a` holds `b` |
+| `b − a` | builds in 38, empty in 7 |
 
-In the family `chain`, 34 of 207 operations with such a face in an operand
-refuse, against about one in twenty-five of the others.
+In the family `chain`, 31 of the 206 operations with such a face in an operand
+refuse (15 %), and 371 of the other 9,694 (4 %).
 
 **Not traced.** That it is one cause is a guess: a site reads each corner of `a`
 at the point by itself, where `a`'s material there is that of all of them.
