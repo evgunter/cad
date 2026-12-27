@@ -43,6 +43,7 @@
 //! `u·a` and not to its own extent's rounding
 //! (`work/nearpoint/a-small-face-of-a-spheroid-rounds-its-offset-at-the-radius.md`).
 
+mod apart;
 mod aslant;
 mod carried;
 
@@ -451,12 +452,14 @@ impl<T: Decide> OnSphere<T> {
         })
     }
 
-    /// The sphere's face that the loops bound.
+    /// The sphere's face that the loops bound, none of them meeting another
+    /// ([`apart`]).
     fn region(
         &self,
         sense: crate::FaceSense,
         band: Band,
     ) -> Result<super::SphereRegion<T>, PropsError> {
+        self.loops_apart(band)?;
         let by = self.by;
         sphere_region(
             by.center,
