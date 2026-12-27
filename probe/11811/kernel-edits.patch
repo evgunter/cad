@@ -1,0 +1,227 @@
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index eff06deaba..f96fd8f0c1 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -1945,7 +1945,7 @@ mod role_battery_tests;
+ #[cfg(test)]
+ mod tier3_tests;
+ pub(crate) mod torus_region;
+-pub(crate) mod touch_arc;
++pub mod touch_arc;
+ pub mod transform;
+ #[cfg(test)]
+ mod turn_rows;
+diff --git a/crates/topo/src/touch_arc.rs b/crates/topo/src/touch_arc.rs
+index 472d965e16..a8d2523fa7 100644
+--- a/crates/topo/src/touch_arc.rs
++++ b/crates/topo/src/touch_arc.rs
+@@ -56,11 +56,11 @@ pub enum Facing {
+ }
+ 
+ /// A face and an edge of its boundary.
+-pub(crate) type Side<'b, T> = (&'b Body<T>, FaceKey, EdgeKey);
++pub type Side<'b, T> = (&'b Body<T>, FaceKey, EdgeKey);
+ 
+ /// Which halves of an edge bound a face.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-pub(crate) enum Halves {
++pub enum Halves {
+     /// The plus one alone.
+     Plus,
+     /// The minus one alone.
+@@ -71,7 +71,7 @@ pub(crate) enum Halves {
+ 
+ impl Halves {
+     /// The halves of `e` that bound `f`; `None` where neither does.
+-    pub(crate) fn of<T: Real>((body, f, e): Side<'_, T>) -> Option<Self> {
++    pub fn of<T: Real>((body, f, e): Side<'_, T>) -> Option<Self> {
+         let bounds = |he: HalfEdgeKey| body.face_of_half_edge(he) == Some(f);
+         let edge = body.get_edge(e)?;
+         match (bounds(edge.he_plus), bounds(edge.he_minus)) {
+@@ -85,7 +85,7 @@ impl Halves {
+ 
+ /// Why a touch says nothing of a point that it may hold.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-pub(crate) enum TouchUnsaid {
++pub enum TouchUnsaid {
+     /// No arc is decided to hold the point, and one may.
+     Undecided,
+     /// The plane of the touch is not the faces' tangent plane, as two
+@@ -97,20 +97,20 @@ pub(crate) enum TouchUnsaid {
+ /// **A curve as it runs by a corner's point**: its carrier over its span, and
+ /// the point's parameter on it. The span is a spline's whole extent; any other
+ /// carrier is read past it ([`about`]).
+-pub(crate) struct Course<T: Real> {
+-    pub(crate) curve: geom::Curve3<T>,
+-    pub(crate) span: (T, T),
+-    pub(crate) at: T,
++pub struct Course<T: Real> {
++    pub curve: geom::Curve3<T>,
++    pub span: (T, T),
++    pub at: T,
+     /// Whether it stops at the span's ends, as an edge does. A line that two
+     /// faces touch along does not.
+-    pub(crate) stops: bool,
++    pub stops: bool,
+ }
+ 
+ impl<T: geom::StoresFoot> Course<T> {
+     /// The edge `e` by the point `q`, which is on it, read as
+     /// [`crate::straight_edge::carrier_read`] hands it. `None` for an edge with
+     /// no certified curve.
+-    pub(crate) fn of_edge(body: &Body<T>, e: EdgeKey, q: Point3<T>, band: Band) -> Option<Self> {
++    pub fn of_edge(body: &Body<T>, e: EdgeKey, q: Point3<T>, band: Band) -> Option<Self> {
+         let curve = body.edge(e)?.certified()?;
+         let read = crate::straight_edge::carrier_read(body, e, curve);
+         let near = geom::mid_param(read.params.0, read.params.1);
+@@ -169,7 +169,7 @@ pub(crate) fn bend_slowly<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, ban
+ 
+ /// What two curves do about a point of both ([`about`]).
+ #[derive(Clone, Copy, Debug)]
+-pub(crate) enum About<T: Real> {
++pub enum About<T: Real> {
+     /// No touch's arc holds the point, so the curves' tangents there say
+     /// which side of each the other is on.
+     Tangents,
+@@ -194,7 +194,7 @@ pub(crate) enum About<T: Real> {
+     clippy::disallowed_methods,
+     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; its escalations are the node's cue only where no reading decided the point"
+ )]
+-pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> About<T> {
++pub fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> About<T> {
+     use geom_brep::curve_pair::{at_an_angle, carriers_meet};
+     let (sa, sb) = (Span::new(&a.curve, a.span), Span::new(&b.curve, b.span));
+     let read = || {
+@@ -349,7 +349,7 @@ pub(crate) fn beside<T: geom::StoresFoot>(
+ ///
+ /// `corners`'s and [`shares`]'s, and [`TouchUnsaid::Undecided`] where the
+ /// carriers do not say either.
+-pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
++pub fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
+     met: &WithEdge<T>,
+     sides: [Side<'_, T>; 2],
+     courses: [&Course<T>; 2],
+@@ -359,13 +359,46 @@ pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
+ ) -> Result<bool, E> {
+     let [a, b] = courses;
+     let touch = |parting| Ok(shares(sides, &parting, courses, (axis, facing), band)?);
+-    // Two edges on one curve touch over no arc: what an end left undecided
+-    // beside their run leaves open is a meeting at that end.
+-    let settled = met.settled || met.one_curve;
++    let m = probe11811::mutant();
++    let settled = met.settled || (met.one_curve && m != 6);
++    let run = match m {
++        1 => false,
++        3 => met.one_curve,
++        _ => met.shares_a_run,
++    };
+     let kinds = met.kinds.iter().copied();
+-    match holding(kinds, settled, &[a.round(), b.round()]) {
++    let held = holding(kinds, settled, &[a.round(), b.round()]);
++    if probe11811::tracing() {
++        let holds = match &held {
++            Ok(Some(_)) => 'T',
++            Ok(None) => '-',
++            Err(_) => 'U',
++        };
++        let (carriers, touch_says) = match about(a, b, band) {
++            About::Touch(p) => ('T', shares(sides, &p, courses, (axis, facing), band).ok()),
++            About::Tangents => ('X', None),
++            About::Along => ('A', None),
++            About::Undecided => ('U', None),
++        };
++        probe11811::push(probe11811::Read {
++            kinds: [a.curve.kind(), b.curve.kind()].map(|k| format!("{k:?}")),
++            listed: met.kinds.len(),
++            one_curve: met.one_curve,
++            run: met.shares_a_run,
++            settled: met.settled,
++            holds,
++            carriers,
++            touch_says,
++        });
++    }
++    if m == 2 && run {
++        return corners();
++    }
++    match held {
+         Ok(Some(parting)) => return touch(parting),
+-        Ok(None) if met.shares_a_run => return corners(),
++        Ok(None) if run && m == 5 => return Ok(false),
++        Ok(None) if run => return corners(),
++        Err(_) if run && m == 4 => return corners(),
+         // discard: not-a-search — the carriers are asked the same thing, whole
+         Ok(None) | Err(_) => {}
+     }
+@@ -393,7 +426,7 @@ pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
+ /// [`TouchUnsaid::Undecided`] where no arc is decided to hold it and one
+ /// may: the list is cut short, a meeting is undecided, which gives no arc to
+ /// place the point by, or a box of a parameter lies over an arc's end.
+-pub(crate) fn holding<T: Decide>(
++pub fn holding<T: Decide>(
+     met: impl IntoIterator<Item = MeetingKind<T>>,
+     settled: bool,
+     at: &[(T, Option<Period<T>>)],
+@@ -450,7 +483,7 @@ pub(crate) fn holding<T: Decide>(
+ /// [`TouchUnsaid::Unbuilt`] where the touch is out of the faces' tangent plane,
+ /// or an edge does not bound its face, and [`TouchUnsaid::Undecided`] where how
+ /// far the two part is in the band and it matters.
+-pub(crate) fn shares<T: geom::StoresFoot>(
++pub fn shares<T: geom::StoresFoot>(
+     [x, y]: [Side<'_, T>; 2],
+     parting: &Parting<T>,
+     courses: [&Course<T>; 2],
+@@ -502,3 +535,53 @@ pub(crate) fn faces_as<T: Decide>(axis: Vec3<T>, normal: Vec3<T>) -> Option<bool
+         past(-cosine).then_some(false)
+     }
+ }
++
++/// Review probe for PR 11811: mutants chosen at run time, and a trace.
++pub mod probe11811 {
++    use core::cell::RefCell;
++    use core::sync::atomic::{AtomicU8, Ordering};
++    /// Which mutant [`super::reads`] runs as; 0 is the code as shipped.
++    pub static MUTANT: AtomicU8 = AtomicU8::new(0);
++    /// What one call of [`super::reads`] saw.
++    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
++    pub struct Read {
++        /// The two carriers' kinds.
++        pub kinds: [String; 2],
++        /// How many meetings the pass listed.
++        pub listed: usize,
++        /// `WithEdge::one_curve`.
++        pub one_curve: bool,
++        /// `WithEdge::shares_a_run`.
++        pub run: bool,
++        /// `WithEdge::settled`.
++        pub settled: bool,
++        /// What `holding` said.
++        pub holds: char,
++        /// What `about` says.
++        pub carriers: char,
++        /// What the carriers' touch says of the faces.
++        pub touch_says: Option<bool>,
++    }
++    thread_local! {
++        static TRACE: RefCell<Option<Vec<Read>>> = const { RefCell::new(None) };
++    }
++    pub(super) fn mutant() -> u8 {
++        MUTANT.load(Ordering::Relaxed)
++    }
++    pub(super) fn tracing() -> bool {
++        TRACE.with_borrow(Option::is_some)
++    }
++    pub(super) fn push(read: Read) {
++        TRACE.with_borrow_mut(|t| {
++            if let Some(t) = t {
++                t.push(read);
++            }
++        });
++    }
++    /// Runs `f` with every call of [`super::reads`] on this thread traced.
++    pub fn traced<R>(f: impl FnOnce() -> R) -> (R, Vec<Read>) {
++        TRACE.set(Some(Vec::new()));
++        let out = f();
++        (out, TRACE.take().unwrap_or_default())
++    }
++}
