@@ -192,3 +192,7 @@ geom-core = { path = "../geom-core", features = [
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "rv_docs"
+path = "tests/rv_docs.rs"

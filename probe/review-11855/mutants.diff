@@ -1,18 +1,33 @@
-976a977,979
+915c915
+<     mark_search(EDGES_THROUGH);
+---
+>     if !rv(99) { mark_search(EDGES_THROUGH); }
+976a977,980
 > fn rv(k: u32) -> bool {
->     std::env::var("RV_MUT").is_ok_and(|v| v == k.to_string())
+>     static MUT: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+>     *MUT.get_or_init(|| std::env::var("RV_MUT").ok().and_then(|v| v.parse().ok())) == Some(k)
 > }
-977a981,983
->     if rv(1) || (rv(5) && site == EDGES_ON_LOOP) {
+977a982,984
+>     if rv(1) || rv(99) || (rv(5) && site == EDGES_ON_LOOP) {
 >         return near();
 >     }
-1003a1010
+1003a1011
 >             Self::On { .. } if rv(10) => CandidateRead::Clear,
-1065c1072
+1063a1072,1080
+>     if rv(99) {
+>         // Main's order: the ends, then the distance.
+>         let span = Span::new(&e.carrier, (t0, t1));
+>         let inside = |end| strictly_inside(span.end_gap(t, end, GapMeter::Clear)) == Some(true);
+>         if !(inside(SpanEnd::Start) && inside(SpanEnd::Stop)) {
+>             return Near::Off;
+>         }
+>         return decide_near(t, (e.carrier.eval(t) - x).norm(), band);
+>     }
+1065c1082
 <     if matches!(near.look(), Near::Off) {
 ---
 >     if !rv(3) && matches!(near.look(), Near::Off) {
-1072a1080,1089
+1072a1090,1099
 >     let turned = rv(11)
 >         && ends.look()[1] == Some(false)
 >         && e.carrier.period().is_some_and(|p| !below(t, t0 + p.length()));
@@ -23,16 +38,24 @@
 >             _ => Near::Unsettled(CarrierUnread::Floor),
 >         };
 >     }
-1074c1091
+1074c1101
 <         near.superseded();
 ---
 >         if rv(2) { near.splice(); } else { near.superseded(); }
-1078a1096,1099
+1078a1106,1109
 >     if rv(7) && ends.look().contains(&None) {
 >         ends.superseded();
 >         return Near::Off;
 >     }
-1516a1538,1545
+1511c1542
+<     mark_search(EDGES_ON_LOOP);
+---
+>     if !rv(99) { mark_search(EDGES_ON_LOOP); }
+1516a1548,1559
+>                 if rv(99) {
+>                     return !matches!(on_boundary((e.traversal_ends().0 - x).norm(), band), Ok(false))
+>                         || !matches!(nearest_on_edge(e, x, band), Near::Off);
+>                 }
 >                 if rv(4) {
 >                     let at = decide_near(e.t0, (e.traversal_ends().0 - x).norm(), band);
 >                     return !matches!(at, Near::Off)
