@@ -1246,10 +1246,10 @@ fn a_stretched_spheroids_bounds_take_each_radius_where_it_acts() {
     }
 }
 
-/// **No carrier has a projected lane on a spheroid**, a spline's
-/// included, which has one on every kind a lane is built for.
+/// **A conic has a projected lane on a spheroid and a spline has none**,
+/// which has one on a sphere.
 #[test]
-fn no_carrier_has_a_projected_lane_on_a_spheroid() {
+fn a_spline_has_no_projected_lane_on_a_spheroid() {
     let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let tol = Tol::witness();
     let circle = geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(2.0)));
@@ -1269,8 +1269,9 @@ fn no_carrier_has_a_projected_lane_on_a_spheroid() {
         frame,
         radii: geom::SpheroidRadii::fixture(2.0, 0.5, tol),
     };
-    for carrier in [circle, net] {
-        assert!(super::projected::lane_of(&carrier, &sphere).is_some());
-        assert!(super::projected::lane_of(&carrier, &spheroid).is_none());
+    for (carrier, on_the_spheroid) in [(circle, true), (net, false)] {
+        let lane = |s| super::projected::lane_of(&carrier, s).is_some();
+        assert!(lane(&sphere));
+        assert_eq!(lane(&spheroid), on_the_spheroid, "{carrier:?}");
     }
 }

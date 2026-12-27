@@ -1262,14 +1262,19 @@ pub(super) struct OnReading {
 /// charge reads where that is shorter. It is positive wherever the
 /// pierce normal is, since that door certified `ρ` definitely positive.
 ///
-/// It bounds the bend of the pierced point's own nappe only. The charge
+/// A spheroid's is likewise its bend beside the point
+/// ([`geom_brep::spheroid_radius_beside`]): its least radius anywhere is a
+/// long one's at the poles, whose ratio to the equator's is the radii's.
+///
+/// A cone's bounds the bend of the pierced point's own nappe only. The charge
 /// does not see the other sheet of the double cone, which on a wide
 /// cone (`α` above about 78.7°) comes within `ρ/3` of the pierce.
 /// What reads a crossing onto that sheet is the crossing layer's
 /// far-nappe verdict, not this lever.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PierceLever<T: geom_core::Real> {
-    /// A bound on every bend the face makes.
+    /// A bound on every bend the face makes, or on a spheroid on every one
+    /// that a charge at it reads ([`geom_brep::spheroid_radius_beside`]).
     Everywhere(T),
     /// A cone's `ρ` at the pierce point.
     ConeAt(T),
@@ -1285,7 +1290,7 @@ impl<T: Decide> PierceLever<T> {
         let at_p = geom_brep::min_radius_of_curvature(surface, p);
         match surface {
             geom::Surface::Cone { .. } => Self::ConeAt(at_p),
-            _ => Self::Everywhere(at_p),
+            _ => Self::Everywhere(geom_brep::spheroid_radius_beside(surface, p).unwrap_or(at_p)),
         }
     }
 

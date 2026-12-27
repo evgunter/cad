@@ -2542,6 +2542,7 @@ pub(crate) fn face_locus<T: Decide>(
 /// edge.
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
+        (Curve3::Nurbs(_), Surface::Spheroid { .. }) => None,
         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
         (
             Curve3::Circle(..) | Curve3::Ellipse(..),

@@ -145,6 +145,16 @@ impl<T: Decide> Stretch<T> {
         }
     }
 
+    /// The circle that the image of any plane section is read as.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the image's axes, square to the band that the edge is on the spheroid to: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
+    pub(super) fn any_section(self, image: &Image<T>) -> Round<T> {
+        let frame = Frame::new(self.center, image.p.cross(image.q), image.p);
+        Round::of(image, frame, image.radius())
+    }
+
     /// `e` along `round` for its carrier: the same span and the same vertices'
     /// stored points, carried.
     ///

@@ -1,8 +1,8 @@
 //! **A solid spheroid against a plane-faced body, through the public
 //! boolean**: a slab square to its axis over a pole builds under every op,
 //! at ratios from a hundredth to a hundred, and measures its closed form,
-//! as does a brick wholly inside; a cut whose rim is no parallel, a curved
-//! partner, and a blend or a shell of the result refuse typed.
+//! as does a brick wholly inside; a curved partner, and a blend or a shell of
+//! the result, refuse typed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -213,13 +213,9 @@ fn a_slab_and_a_brick_build_at_interval() {
     }
 }
 
-/// **What is not built yet refuses typed**, under every op: a rim that is
-/// no parallel, however slight its slope, and a curved partner.
-///
-/// Mutant: an aslant section read as the parallel beside it, which builds
-/// a rim off the plane.
+/// **A curved partner refuses typed**, under every op.
 #[test]
-fn an_aslant_rim_and_a_curved_partner_refuse_typed() {
+fn a_curved_partner_refuses_typed() {
     let shifted = |b: &AtRestBody<f64>| {
         let by = Affine3::translation(Vec3::new(0.7, 0.1, 0.2));
         let rigid = geom_core::test_support::rigid(&by, tol());
@@ -235,28 +231,11 @@ fn an_aslant_rim_and_a_curved_partner_refuse_typed() {
     let rod = finished("rod", rod, tol());
     for radii in [(1.0, 1.5), (1.5, 1.0)] {
         let whole = egg(radii);
-        let mut poses = Vec::new();
-        for tilt in [0.5, 1e-2, 1e4 * tol().eps()] {
-            let turn = Affine3::rotation_about_axis(
-                Point3::origin(),
-                Vec3::new(1.0, 0.2, 0.7).normalize(),
-                tilt,
-            ) * Affine3::translation(Vec3::new(0.0, 0.3, 0.0));
-            let half = brick::<f64>((-9.0, 9.0), (0.0, 9.0), (-9.0, 9.0), tol());
-            let rigid = geom_core::test_support::rigid(&turn, tol());
-            let half = topo::transform_rigid(&half, &rigid).unwrap();
-            poses.push((
-                format!("half-space tilted {tilt}"),
-                finished("half", half, tol()),
-            ));
-        }
-        for (name, x) in [("off the seam", (-2.0, -0.5)), ("on the seam", (0.5, 2.0))] {
-            let across = block(radii, [x, (-0.3, 0.35), (-0.32, 0.3)]);
-            poses.push((format!("brick through the wall {name}"), across));
-        }
-        poses.push(("a ball".into(), shifted(&egg((1.0, 1.0)))));
-        poses.push(("a rod".into(), shifted(&rod)));
-        poses.push(("a spheroid".into(), shifted(&egg((1.0, 1.5)))));
+        let poses = [
+            ("a ball", shifted(&egg((1.0, 1.0)))),
+            ("a rod", shifted(&rod)),
+            ("a spheroid", shifted(&egg((1.0, 1.5)))),
+        ];
         for (name, other) in &poses {
             for (op, run) in [
                 ("∪", topo::union as Op),
@@ -270,10 +249,6 @@ fn an_aslant_rim_and_a_curved_partner_refuse_typed() {
                         | BooleanError::CurvedPierceUnsupported { .. }
                         | BooleanError::GermFrameUnsupported { .. },
                     ) => {}
-                    // The rim's image, which says that it is not written yet.
-                    Err(e @ BooleanError::ResultInvalid { .. }) => {
-                        assert!(format!("{e:?}").contains("gap: Unwritten"), "{at}: {e:?}");
-                    }
                     other => panic!("{at}: {other:?}"),
                 }
             }

@@ -313,6 +313,46 @@ impl<T: Decide> Stretch<T> {
         Ok(IsoFace { on, iso })
     }
 
+    /// **The side that a face's loops encode** ([`OnSphere::side`]), its
+    /// edges any plane sections: one that is no parallel and no meridian is
+    /// read as the measure reads it ([`Self::any_section`]), and is on the
+    /// spheroid where the bound on its distance over its whole turn is
+    /// nothing to the band. The circles bound the side as the edges do; what
+    /// they leave out moves only a measure.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError::KindUnbuilt`] for an edge that is no conic;
+    /// [`PropsError::OffSurface`] for one off the spheroid;
+    /// [`PropsError::Escalated`] in the band; and as [`OnSphere::side`].
+    pub(super) fn side(
+        self,
+        surface: &geom::Surface<T>,
+        loops: &[&[LoopEdge<T>]],
+        held: &[Point3<T>],
+        band: Band,
+    ) -> Result<MaterialSign, PropsError> {
+        let any = |e: &LoopEdge<T>| {
+            if let Ok(iso) = self.edge(e, band) {
+                return Ok(iso.carried);
+            }
+            let conic = e.carrier.conic().ok_or_else(unbuilt)?;
+            let form = crate::implicit::conic_form_sup(surface, conic).ok_or_else(unbuilt)?;
+            // `||Dξ| − a| ≤ | |Dξ|² − a² |/a`, `D` the carry back, and a
+            // length is at most the greater of `1` and `c/a` of its own.
+            let off = form / self.radius.get() * self.ratio().max(T::one());
+            require_zero(RimRead::Fit, Margin::of(off), band, Premise::OnSurface)?;
+            self.read_as(e, &self.any_section(&self.image(conic)), T::zero())
+        };
+        let mut carried = Vec::with_capacity(loops.len());
+        for lp in loops {
+            self.closed(lp, band)?;
+            let edges = with_vertices(lp);
+            carried.push(edges.iter().map(any).collect::<Result<Vec<_>, _>>()?);
+        }
+        self.on_sphere(carried, held).side(band)
+    }
+
     /// The face whose loops the sphere reads as these.
     fn on_sphere(self, loops: Vec<Vec<Carried<T>>>, held: &[Point3<T>]) -> OnSphere<T> {
         let strips = loops
@@ -409,7 +449,7 @@ impl<T: Decide> OnSphere<T> {
 
     /// The side the loops encode ([`super::sphere_loop_side`]), which the
     /// stretch keeps.
-    pub(super) fn side(&self, band: Band) -> Result<MaterialSign, PropsError> {
+    fn side(&self, band: Band) -> Result<MaterialSign, PropsError> {
         sphere_loop_side(
             self.by.center,
             self.by.radius.get(),
@@ -485,11 +525,6 @@ impl<T: Decide> IsoFace<T> {
     /// [`OnSphere::gauss`].
     pub(super) fn gauss(&self, band: Band) -> Result<Vec<SphereLoop<T>>, PropsError> {
         self.on.gauss(band)
-    }
-
-    /// [`OnSphere::side`].
-    pub(super) fn side(&self, band: Band) -> Result<MaterialSign, PropsError> {
-        self.on.side(band)
     }
 
     /// Each edge's iso family, in loop order, over every loop, where every

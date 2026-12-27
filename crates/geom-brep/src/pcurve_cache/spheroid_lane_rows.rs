@@ -236,3 +236,79 @@ fn a_section_through_a_pole_certifies_from_its_end() {
         }
     }
 }
+
+/// **An image read past its pole is charged for the turn it reads there**:
+/// over a span that starts before the pole that the edge leaves, the azimuth
+/// is half a turn off up to it, though the stored carrier is exact.
+///
+/// Mutant: the pole term's factor zero.
+#[test]
+fn the_envelope_covers_an_image_read_past_its_pole() {
+    let (centre, axis, _) = placed();
+    let mut tightest = f64::INFINITY;
+    for radii in radii() {
+        let surface = spheroid(radii);
+        let carrier = section(radii, 0.7, (0.0, 1.0));
+        let conic = carrier.conic().unwrap();
+        let (x, y) = conic.unit_in_plane(centre + axis * radii.1);
+        let span = (y.atan2(x), y.atan2(x) + 2.0);
+        let (wide_carrier, wide_surface) = (
+            carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64)),
+            surface.fixture_at(geom_core::lift::Stated(&Interval::from_f64)),
+        );
+        let at_start = SingularEnds {
+            start: true,
+            end: false,
+        };
+        let (t0, t1) = (Interval::from_f64(span.0), Interval::from_f64(span.1));
+        let (Ok(image), Ok(wide)) = (
+            chart_pcurve_over_ends(&carrier, span.0, span.1, at_start, &surface, band()),
+            chart_pcurve_over_ends(&wide_carrier, t0, t1, at_start, &wide_surface, band()),
+        ) else {
+            panic!("{radii:?}: derives")
+        };
+        let early = 1e-4;
+        let span = (span.0 - early, span.1);
+        let (envelope, wide) = lemma_envelopes(&image, &wide, &carrier, span, &surface)
+            .unwrap_or_else(|e| panic!("{radii:?}: {e:?}"));
+        let near = (span.0, span.0 + early);
+        let sup = sampled_residual(&image, near, &carrier, &surface, 4096);
+        assert!(
+            sup <= envelope && sup <= wide,
+            "{radii:?}: {envelope:e} and {wide:e} against {sup:e}"
+        );
+        tightest = tightest.min(envelope / sup);
+    }
+    assert!(tightest < 3.0, "the tightest is {tightest} times its miss");
+}
+
+/// **An aslant section's image moves no faster than its bound**, and near a
+/// long body's tip, where the point is far from the centre and its image on
+/// the sphere is not, the latitude's is reached.
+///
+/// Mutant: the latitude's lever read with its heights unscaled.
+#[test]
+fn an_aslant_sections_image_is_no_faster_than_its_bound() {
+    let mut reached = 0.0_f64;
+    for radii in radii() {
+        for (turn, at) in CUTS.into_iter().chain([(0.1, (0.0, 0.98))]) {
+            let carrier = section(radii, turn, at);
+            let (Ok(image), _) =
+                super::circle_lane_rows::derived(&carrier, (0.0, TAU), &spheroid(radii))
+            else {
+                panic!("{radii:?}, {turn}: derives")
+            };
+            let what = format!("{radii:?}, cut {turn} at {at:?}");
+            let bound = image.speed_bound(0.0, TAU).unwrap();
+            let moves = super::speed_rows::sampled(&image, (0.0, TAU), 16_000, (true, false));
+            let (_, rv) = super::speed_rows::dominates(&what, moves, bound);
+            if radii.1 > radii.0 {
+                reached = reached.max(rv);
+            }
+        }
+    }
+    assert!(
+        reached > 0.05,
+        "the latitude's bound is reached to {reached}"
+    );
+}

@@ -813,27 +813,35 @@ pub fn conic_sphere_form<T: Real>(
     quadric_form(conic, s_center, s_radius, None)
 }
 
-/// The form of `conic` along the spheroid of `radii` about `(centre,
-/// axis)`: `(|⊥q|² + (a/c)²·(q·â)² − a²)/2a`, `q = C(θ) − centre`, the
-/// residual of the sphere of radius `a` at the point with its height
-/// scaled by `a/c`. It is not the spheroid's [`implicit_residual`], and
-/// how the two compare is not stated, so [`ConicForm::floor`] is not
-/// answered here and the form is for this file's sup alone.
-fn conic_spheroid_form<T: Real>(
+/// [`ConicForm`] of `conic` against the spheroid of `radii` about
+/// `(centre, axis)`: `(|⊥q|² + (a/c)²·(q·â)² − a²)·m/2a²`, `q = C(θ) −
+/// centre` and `m` the lesser radius. It is the residual of the sphere of
+/// radius `m` at the point's image there ([`geom::ToSphere`]), and not the
+/// spheroid's [`implicit_residual`].
+///
+/// The map draws points together, by `m` over the greater radius at most.
+/// So how far an image stands off the sphere is at most how far its point
+/// stands off the spheroid, and at least that times
+/// [`ConicForm::floor`], the ratio.
+#[must_use]
+pub fn conic_spheroid_form<T: Real>(
     conic: &dyn Conic<T>,
     (centre, axis): (Point3<T>, geom_core::UnitVec3<T>),
     radii: geom::SpheroidRadii<T>,
-) -> (geom::ConicPoly<T>, T) {
+) -> ConicForm<T> {
     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
-    let per = T::from_f64(2.0) * a;
+    let per = T::from_f64(2.0) * a * (a / radii.least());
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let a = Rounded::exact(a);
     let position = conic.position();
     let across = position.squared_distance(centre, Some(axis));
     let along = position.height(centre, axis.get()).square();
     let square = FormTerm::plus(&across, &FormTerm::scaled(&along, a.div_exact(c).square()));
-    let f = canonical_form::round(a.square(), &square, &Unweighted).divided(per);
-    (f, per)
+    ConicForm {
+        f: canonical_form::round(a.square(), &square, &Unweighted).divided(per),
+        per,
+        floor: radii.least() / radii.equatorial_radius().max(c),
+    }
 }
 
 /// [`ConicForm`] of `conic` against the cone `(apex, c_axis,
@@ -902,10 +910,11 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             let center = frame.origin();
             quadric(conic_sphere_form(conic, center, radius.get()))
         }
-        Surface::Spheroid { frame, radii } => {
-            let (f, per) = conic_spheroid_form(conic, (frame.origin(), frame.axis_unit()), radii);
-            sup(&f) * per
-        }
+        Surface::Spheroid { frame, radii } => quadric(conic_spheroid_form(
+            conic,
+            (frame.origin(), frame.axis_unit()),
+            radii,
+        )),
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
             quadric(conic_cylinder_form(

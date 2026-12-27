@@ -834,6 +834,11 @@ pub(super) fn culled<T: Decide>(
         geom::Surface::Sphere { frame, radius, .. } => {
             ((m - frame.origin()).norm() - radius.get(), T::one())
         }
+        // The image's distance from its sphere, at most the point's.
+        geom::Surface::Spheroid { frame, radii } => {
+            let onto = geom::ToSphere::of(frame, radii);
+            (onto.offset(m).norm() - onto.radius(), T::one())
+        }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());
             (rho - radius.get(), T::one())
@@ -2629,7 +2634,7 @@ pub(crate) enum QuadricHarmonics<T: Real> {
     /// second harmonic is zero by kind.
     First(super::circle_roots::FirstHarmonic<T>),
     /// The form the lane choice reads ([`lane_first_as`]), and on a cone
-    /// its floor on `|F|/|res|`.
+    /// and a spheroid its floor on `|F|/|res|`.
     Lane {
         h: crate::ConicForm<T>,
         cone: Option<T>,
@@ -2673,9 +2678,10 @@ pub(crate) fn quadric_harmonics<T: Decide>(
         }
         _ => {
             let ladder = door::quadric_ladder(conic, surface)?;
+            let short = matches!(surface, geom::Surface::Spheroid { .. });
             QuadricHarmonics::Lane {
                 h: ladder.h,
-                cone: None,
+                cone: short.then_some(ladder.h.floor),
             }
         }
     })
@@ -2734,6 +2740,10 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
             let ladder = door::quadric_ladder(&conic, surface)?;
             Some(lane_noise(&ladder.h))
         }
+        (_, geom::Surface::Spheroid { .. }) => {
+            let ladder = door::quadric_ladder(&conic, surface)?;
+            Some(lane_noise(&ladder.h) / ladder.h.floor)
+        }
         _ => None,
     }
 }
@@ -2745,8 +2755,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// the within-band reader has excluded `Lies` ([`unless_lies`]). It
 /// records nothing: either lane is
 /// sound on either reading (the forced-ladder row,
-/// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
-/// `|F|/|res|` where `F` is a cone's form.
+/// `conic_quadric::ladder_lane_fuzz`). `cone` is the floor on `|F|/|res|`
+/// where `F` is a cone's form or a spheroid's.
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,

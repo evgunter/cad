@@ -310,6 +310,7 @@ fn closed_form_lies<T: Decide>(
         // reads Lies (`topo`'s `boxes` rows, `sweep`'s
         // `SessionBoxRead::Reach`, red without this arm).
         geom::Surface::Sphere { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Cylinder { .. }
         | geom::Surface::Cone { .. } => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {

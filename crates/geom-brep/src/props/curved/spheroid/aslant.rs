@@ -9,13 +9,13 @@
 //! method and never of its measure. What an edge off the spheroid adds is
 //! held as the closed form's is ([`super::carried`]).
 
-use geom::{Frame, Surface};
+use geom::Surface;
 use geom_core::interval::Interval;
 use geom_core::{Band, Decide, Margin, Point3, Real};
 
 use super::super::loops_vector_area;
 use super::super::{Premise, RimRead, require_zero};
-use super::carried::{Carried, Image, Round};
+use super::carried::{Carried, Image};
 use super::{Stretch, unbuilt, whole_mean, with_vertices};
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid, pt};
 use crate::props::quad::spheroid_rim::{Wave, integral};
@@ -89,10 +89,6 @@ impl Stretch<Interval> {
     /// The kind's refusal for an edge that is no conic;
     /// [`PropsError::OffSurface`] for one off the spheroid, and
     /// [`PropsError::Escalated`] in the band.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the image's axes, square to the band that the edge is on the spheroid to: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn section(self, e: &LoopEdge<Interval>, band: Band) -> Result<Section, PropsError> {
         let conic = e.carrier.conic().ok_or_else(unbuilt)?;
         let image = self.image(conic);
@@ -103,8 +99,7 @@ impl Stretch<Interval> {
             band,
             Premise::OnSurface,
         )?;
-        let frame = Frame::new(self.center, image.p.cross(image.q), image.p);
-        let round = Round::of(&image, frame, image.radius());
+        let round = self.any_section(&image);
         let (d, r, k) = (round.height, round.radius, self.axis.get());
         let along = [round.frame.axis(), round.frame.u_ref(), round.frame.v_ref()];
         let [n, u, v] = along.map(|axis| axis.dot(k));
@@ -288,7 +283,7 @@ pub fn spheroid_face_rounds<T: Decide>(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use geom::Curve3;
+    use geom::{Curve3, Frame};
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Size, Tol, Vec3};
 
