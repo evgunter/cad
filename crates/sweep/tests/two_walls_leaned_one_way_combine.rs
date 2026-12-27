@@ -6,8 +6,10 @@
 
 use core::f64::consts::PI;
 
-use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{OPS, combine, encloses, four, same};
-use crate::a_plane_splits_a_leaned_wall::{LEAN, tol, volume};
+use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{
+    OPS, combine, encloses, four, held, same,
+};
+use crate::a_plane_splits_a_leaned_wall::{LEAN, volume};
 use crate::a_round_wall_clear_of_a_leaned_one_combines::{Loop, disc, slab, solid};
 use geom_core::Interval;
 use topo::BooleanError;
@@ -54,8 +56,6 @@ const HEIGHTS: [(f64, f64); 2] = [(-0.5, 2.5), (0.6, 1.4)];
 
 /// **A post of radius one, and a slab that it bores, against a second post
 /// leaned with it**, across its flank, inside it, about it and clear of it.
-///
-/// Mutant: the rulings listed off the second body's foot at another height.
 #[test]
 fn two_leaned_posts_combine() {
     let tall = (0.0, 2.0);
@@ -137,17 +137,37 @@ fn two_leaned_posts_combine_at_the_enclosure_scalar() {
     }
 }
 
-/// **Two that touch along a ruling refuse**, from outside and from inside.
+/// **Two that touch along a ruling combine as they must or refuse**: from
+/// outside, where they refuse, and from inside, where the tool that runs past
+/// both the post's caps is united with it and cut by it, and the one that ends
+/// inside it refuses. Two round posts combine in every one of these
+/// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`).
 #[test]
-fn two_leaned_posts_that_touch_refuse() {
+fn two_leaned_posts_that_touch_combine_right_or_refuse() {
     let post = leaned::<f64>(&[disc(0.0, 0.0, 1.0)], (0.0, 2.0));
-    for (r, x) in [(0.5, 1.5), (0.5, 0.5)] {
-        let tool = leaned::<f64>(&[disc(x, 0.0, r)], HEIGHTS[0]);
-        for (op, name) in OPS.iter().enumerate() {
-            let got = combine(op, &post, &tool);
-            assert!(got.is_err(), "{r} at {x}, {name}: {got:?}");
-            let bug = matches!(got, Err(BooleanError::JoinDesync { .. }));
-            assert!(!bug, "{r} at {x}, {name}: {got:?}");
+    let (r, of) = (0.5, 2.0 * PI);
+    for (x, heights, inside, built) in [
+        (1.5, HEIGHTS[0], 0.0, false),
+        (1.5, HEIGHTS[1], 0.0, false),
+        (0.5, HEIGHTS[0], 2.0, true),
+        (0.5, HEIGHTS[1], 0.8, false),
+    ] {
+        let tool = leaned::<f64>(&[disc(x, 0.0, r)], heights);
+        let area = PI * r * r;
+        let (whole, shared) = (area * (heights.1 - heights.0), area * inside);
+        let want = [of + whole - shared, shared, of - shared, whole - shared];
+        for (op, want) in want.into_iter().enumerate() {
+            let what = format!("at {x} over {heights:?}, {}", OPS[op]);
+            match combine(op, &post, &tool) {
+                Ok(got) => {
+                    assert!(built, "{what}: built");
+                    same(&what, held(&what, got).volume, (want, 0.0));
+                }
+                Err(e) => {
+                    let named = matches!(e, BooleanError::FallbackExtentUnsupported { .. });
+                    assert!(named && !built, "{what}: {e:?}");
+                }
+            }
         }
     }
 }

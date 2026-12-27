@@ -583,7 +583,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                 implemented: true,
                 note: "crossing axes on the section value (pair_section), marched as the \
                        implicit pair in ℝ³ over the pair's ball cut by the region; parallel \
-                       axes, and equal half-widths on meeting ones, have no section yet",
+                       axes in rulings, counted by the certified walk of one section on the \
+                       other wall; equal half-widths on meeting axes have no section yet",
             }
         }
         (EllipticCylinder, Sphere | Torus) | (Sphere | Torus, EllipticCylinder) => PairRoute {

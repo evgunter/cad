@@ -726,8 +726,8 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 ///
 /// **An elliptic cylinder is on it against a plane, a cylinder of either
 /// kind, a cone, a sphere and a torus.** Those sections are section values, and a straight edge
-/// meets the wall by certified roots. A cylinder on a parallel axis has no
-/// section with it yet
+/// meets the wall by certified roots. A cylinder on a parallel axis that
+/// touches it has no section with it yet
 /// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`),
 /// which the section table says of the pair. Its section with any other
 /// curved surface

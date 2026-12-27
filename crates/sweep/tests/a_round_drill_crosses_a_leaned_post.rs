@@ -122,12 +122,8 @@ fn a_disc_a_hair_inside_a_post_is_told_by_how_far_in_it_is() {
     }
 }
 
-/// **Walls on one lean that are proved apart combine**, though walls on
-/// parallel axes have no section yet: a pin run through a leaned post along the
-/// post's own lean, and past both its ends.
-///
-/// Mutant: the interior-loop guard asking the pair's section ahead of the proof
-/// that the faces are apart (`ops::walk_pairs`), which refuses.
+/// **A pin run through a leaned post along the post's own lean**, and past both
+/// its ends, is in it by its length there.
 #[test]
 fn a_pin_along_a_posts_own_lean_runs_through_it() {
     let [post, _] = both::<f64>(&[DISC], LEAN);
@@ -139,4 +135,22 @@ fn a_pin_along_a_posts_own_lean_runs_through_it() {
         held("the pin", got).volume,
         (PI * 0.04 * LEAN[2], 0.0),
     );
+}
+
+/// **Walls that are proved apart combine, whatever their section**: a leaned
+/// post and an upright one as wide, whose axes meet far above them both, a pose
+/// that has no section yet
+/// (`work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`).
+///
+/// Mutant: the interior-loop guard asking the pair's section ahead of the proof
+/// that the faces are apart (`ops::walk_pairs`), which refuses.
+#[test]
+fn a_post_beside_a_leaned_one_as_wide_combines() {
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    let (x, y) = (5.0 * LEAN[0], 5.0 * LEAN[1]);
+    let beside: Loop = vec![(x + 1.0, y, 1.0), (x - 1.0, y, 1.0)];
+    let beside = solid::<f64>(&[beside], 0.0, [0.0, 0.0, LEAN[2]]);
+    let got = combine(0, &post, &beside).unwrap_or_else(|e| panic!("{e}"));
+    let want = 2.0 * PI * LEAN[2];
+    same("the two", held("the two", got).volume, (want, 0.0));
 }

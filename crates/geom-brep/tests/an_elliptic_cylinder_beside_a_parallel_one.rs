@@ -163,6 +163,12 @@ fn pairs() -> Vec<(&'static str, Wall, Wall, usize)> {
             4,
         ),
         (
+            "across the end of the longer axis",
+            wall([0.0, 0.0], 0.0, [0.5, 0.2]),
+            wall([0.5, 0.3], 0.0, [0.3, 0.3]),
+            2,
+        ),
+        (
             "turned a little",
             slim,
             wall([0.0, 0.0], 0.31, [0.5, 0.2]),

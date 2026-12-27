@@ -23,7 +23,11 @@ four ways, and with a bore
 *Not yet*: a touch has no ruling listed. The walk leaves the stretch about a
 double root unread, so the pose refuses by name
 (`CcDecision::ParallelTurn`), also where two other rulings stand beside the touch.
-Two round walls that touch list the tangent ruling.
+Two round walls that touch list the tangent ruling. So two leaned posts that touch
+from outside refuse in all four ways (`FallbackExtentUnsupported`), and so does
+one that touches the other from inside and ends within it, where two upright ones
+combine. One that touches from inside and runs past both caps combines as its
+upright twin.
 
 ## Done when
 

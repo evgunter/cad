@@ -3042,8 +3042,8 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                 // operand gate let the pair in on this proof that the two are
                 // apart ([`super::reduce::gate_operand_pairs`]). An elliptic
                 // wall's is asked whatever its partner: the proof is a closed
-                // form, where the section may have no reading in the pose
-                // (parallel axes) or none at the scalar.
+                // form, where the section may have no reading in the pose (walls
+                // that touch along a ruling) or none at the scalar.
                 let kinds = [fa.surface.kind(), fb.surface.kind()];
                 if (!super::reduce::boolean_arm_exists(kinds[0], kinds[1])
                     || kinds.contains(&geom::SurfaceKind::EllipticCylinder))
