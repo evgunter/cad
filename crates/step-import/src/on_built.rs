@@ -687,6 +687,41 @@ mod tests {
         );
     }
 
+    /// Two statements of one nearly round ellipse, or of it and the circle
+    /// it nearly is, name their axes apart, and are read by how far the
+    /// curves stand apart and not by the turn between their axes.
+    #[test]
+    fn a_nearly_round_ellipse_is_read_by_its_locus_whatever_its_axes() {
+        let (c, n) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let size = geom_core::Size::fixture;
+        let ellipse =
+            |gap: f64, axis, u| Curve3::ellipse(c, axis, size(2.0 + gap), size(2.0), u).unwrap();
+        for gap in [1e-13, 1e-9, 1e-4] {
+            for turn in [1e-5_f64, 0.3, 0.8, 2.0, -2.5] {
+                for axis in [n, n * -1.0] {
+                    let built = ellipse(gap, axis, Vec3::new(turn.cos(), turn.sin(), 0.0));
+                    let x = Vec3::new(1.0, 0.0, 0.0);
+                    for printed in [ellipse(gap, n, x), Curve3::circle(c, n, size(2.0), x)] {
+                        let printed = spec(printed, (0.0, 3.0));
+                        let bound = closed_form(&printed, &built).unwrap();
+                        // The built ellipse's radius along an azimuth, to
+                        // first order in `gap`.
+                        let true_sup = dense(&printed, |p| {
+                            let along = (p.y.atan2(p.x) - turn).cos();
+                            (p.x.hypot(p.y) - (2.0 + gap * along.powi(2))).abs()
+                        });
+                        let slack = 1e-14 + gap * gap;
+                        assert!(bound + slack >= true_sup, "{bound:e} < {true_sup:e}");
+                        assert!(
+                            bound <= 4.0 * gap + 1e-14,
+                            "turned {turn}: {bound:e} at {gap:e} from round"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn an_arc_on_a_circle_is_read_over_its_trim_not_its_whole_turn() {
         // A printed circle of radius 1 + δ tangent inside the built unit

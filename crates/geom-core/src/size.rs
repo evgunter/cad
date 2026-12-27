@@ -154,6 +154,12 @@ impl<T: Real> Size<T> {
         Self(self.0.max(other.0))
     }
 
+    /// The smaller of two sizes.
+    #[must_use]
+    pub fn lesser(self, other: Self) -> Self {
+        Self(self.0.min(other.0))
+    }
+
     /// **This size at another scalar**, through a sealed lift
     /// ([`Lift`]), minted there by the one mint.
     ///
