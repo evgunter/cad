@@ -1357,7 +1357,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf
-            | R::ImageClear => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            | R::ImageClear
+            | R::ImageRound => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
             // `Beside` is off the log: no refusal carries it.
             R::Parallel | R::Corner | R::OnBoundary | R::Beside => return None,
         });

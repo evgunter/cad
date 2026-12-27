@@ -1,5 +1,5 @@
-//! **A ring lane's chart-free reading on a cylinder, a sphere, a cone
-//! or a torus face**: the parity of a path on the face's surface across
+//! **A ring lane's chart-free reading on a cylinder, a sphere, a
+//! spheroid, a cone or a torus face**: the parity of a path on the face's surface across
 //! a closed curve of loop arcs, which says whether the path's ends lie
 //! on one side of the curve or on opposite sides. A spline wall is read
 //! the same way along its chart's iso curves ([`SplineWall`]).
@@ -8,7 +8,9 @@
 //! form: on a cylinder or a cone, a segment of a ruling and an arc of a
 //! parallel (the circle at one height), in either order, on a cone on
 //! the ends' nappe and never through the apex; on a sphere, the short
-//! great-circle arc between its ends; on a torus, an arc of a meridian
+//! great-circle arc between its ends; on a spheroid, a sphere's, between
+//! the ends' images on the sphere that [`geom::ToSphere`] maps it to,
+//! where its sections' images are circles; on a torus, an arc of a meridian
 //! (the tube's circle at one azimuth) and an arc of a parallel, in
 //! either order, after a segment that moves the start onto the tube
 //! through the end, so the pieces meet exactly. On a cylinder or a cone
@@ -160,6 +162,8 @@ geom_core::decisions! {
         CoplanarApart,
         /// Two edges of a loop run along one curve.
         OneCurve,
+        /// A section's image on a spheroid's sphere is a circle.
+        ImageRound,
         /// A loop runs back along itself, within the band.
         RunsBack,
         /// A ring stands farther from a piece's edges than the piece is wide.
@@ -182,6 +186,12 @@ pub(crate) enum Quadric<T: Real> {
         size: geom_core::Size<T>,
         /// The sphere's curvature arm, read off the surface.
         arm: Lever<T>,
+    },
+    /// Read on the sphere that `onto` maps it to: the paths and the loop
+    /// arcs are the images', and the map keeps which side of an arc a point
+    /// is on ([`Self::image`]).
+    Spheroid {
+        onto: geom::ToSphere<T>,
     },
     /// `axis` from the apex.
     Cone {
@@ -223,25 +233,46 @@ impl<T: Decide> Quadric<T> {
                     major: major_radius,
                 })
             }
+            geom::Surface::Spheroid { frame, radii } => Some(Self::Spheroid {
+                onto: geom::ToSphere::of(frame, radii),
+            }),
             _ => None,
         }
     }
 
+    /// **A spheroid's image**: the sphere that `onto` maps it to, as a
+    /// quadric and as the surface it is of. A point of the spheroid, a
+    /// section of it and a vector tangent to it go there by `onto`, which
+    /// is linear about the centre and turns nothing over, so what lies on a
+    /// path's or an arc's left does on the image's. It lengthens nothing: a
+    /// margin on the images is no more than the body's own.
+    fn image(onto: &geom::ToSphere<T>) -> (Self, geom::Surface<T>) {
+        let surface = onto.sphere();
+        let Some(sphere) = Self::of(&surface) else {
+            unreachable!("a sphere is a quadric the paths read")
+        };
+        (sphere, surface)
+    }
+
     /// The length a dimensionless reading at `p` on `surface`, the
     /// surface this quadric is of, is levered by: the cylinder's or the
-    /// sphere's radius, the radius of the cone's parallel through `p`,
+    /// sphere's radius, a spheroid's radius of curvature there, the radius of the cone's parallel through `p`,
     /// or the torus's tube radius or its parallel's through `p`,
     /// whichever is smaller.
     pub(crate) fn lever(&self, surface: &geom::Surface<T>, p: Point3<T>) -> Lever<T> {
         let arm = geom_brep::curvature_lever_arm(surface, p);
         match self {
-            Self::Cylinder { .. } | Self::Sphere { .. } | Self::Cone { .. } => arm,
+            Self::Cylinder { .. }
+            | Self::Sphere { .. }
+            | Self::Spheroid { .. }
+            | Self::Cone { .. } => arm,
             Self::Torus { .. } => arm.min(geom_brep::parallel_curvature_arm(surface, p)),
         }
     }
 
     /// The chart normal at `p` (the outward one for a face of sense
-    /// `true`): the cylinder's or the sphere's radial direction, or the cone's
+    /// `true`): the cylinder's or the sphere's radial direction, a
+    /// spheroid's as its image's radial comes back, or the cone's
     /// `ŵ·cos α − â·sin α·sgn h`, `ŵ` the radial direction. `p` is off a
     /// cone's apex ([`Self::off_apex`]); on a torus, the direction from
     /// the core circle's nearest point, off the axis and the core.
@@ -249,6 +280,7 @@ impl<T: Decide> Quadric<T> {
         match *self {
             Self::Cylinder { axis, radius } => axis.offset(p) / radius,
             Self::Sphere { centre, radius, .. } => (p - centre) / radius,
+            Self::Spheroid { onto } => onto.vector(onto.offset(p)).normalize(),
             Self::Cone {
                 axis: line @ geom::Line { dir: axis, .. },
                 slope,
@@ -278,11 +310,11 @@ impl<T: Decide> Quadric<T> {
 
     /// Whether `p` is decided off a cone's apex or a torus's axis (its
     /// distance from the axis, **`RingPathRead::OffApex`**, charged
-    /// the two points' [`resolution`]): always on a cylinder and a
-    /// sphere.
+    /// the two points' [`resolution`]): always on a cylinder, a sphere and
+    /// a spheroid.
     pub(crate) fn off_apex(&self, p: Point3<T>, band: Band) -> Result<bool, Indeterminate> {
         match *self {
-            Self::Cylinder { .. } | Self::Sphere { .. } => Ok(true),
+            Self::Cylinder { .. } | Self::Sphere { .. } | Self::Spheroid { .. } => Ok(true),
             Self::Cone { axis, .. } | Self::Torus { axis, .. } => Ok(decide(
                 RingPathRead::OffApex,
                 Margin::of(charge(axis.distance(p), resolution(&[axis.origin, p]))),
@@ -303,6 +335,8 @@ impl<T: Decide> Quadric<T> {
     ///   ends are decided neither equal nor antipodal
     ///   (**`RingPathRead::Span`**: the sine between them, levered at
     ///   the radius).
+    /// - A spheroid's is its image's between the ends' images, and is held
+    ///   there ([`Self::image`]).
     /// - A cone's are its two ruled paths ([`Self::ruled_paths`]), on the
     ///   ends' one nappe (each end's height along the axis decided
     ///   nonzero and of one sign, **`RingPathRead::Nappe`**) and off
@@ -358,6 +392,9 @@ impl<T: Decide> Quadric<T> {
                     arrival: axis.cross(b),
                 }])
             }
+            Self::Spheroid { onto } => Self::image(&onto)
+                .0
+                .paths((onto.point(from), onto.point(to)), band),
             Self::Cone { axis, .. } => {
                 if !self.off_apex(from, band)? || !self.off_apex(to, band)? {
                     return Ok(Vec::new());
@@ -591,7 +628,7 @@ impl<T: Decide> Quadric<T> {
                     Vec::new()
                 })
             }
-            Self::Sphere { .. } | Self::Torus { .. } => Ok(Vec::new()),
+            Self::Sphere { .. } | Self::Spheroid { .. } | Self::Torus { .. } => Ok(Vec::new()),
         }
     }
 }
@@ -857,7 +894,8 @@ impl<T: Decide> CarrierPath<T> {
     /// surface and reads none, at the arm the path states
     /// ([`spline_wall::IsoPiece::reach`]), where the normal is the
     /// chart's at the arrival's foot and the reading runs without its
-    /// tangent.
+    /// tangent. On a spheroid the whole reading is its image's
+    /// ([`Quadric::image`]), the chord's direction of travel mapped with it.
     pub(crate) fn lean(
         &self,
         surface: &geom::Surface<T>,
@@ -878,6 +916,11 @@ impl<T: Decide> CarrierPath<T> {
             .map_err(Escalation::erased)
         }
         match self {
+            Self::Quadric(Quadric::Spheroid { onto }, path, to) => {
+                let (sphere, image) = Quadric::image(onto);
+                let on_image = Self::Quadric(sphere, path.clone(), onto.point(*to));
+                on_image.lean(&image, (sense, onto.vector(travel)), band)
+            }
             Self::Quadric(quadric, path, to) => read(
                 path.arrival,
                 quadric
@@ -968,7 +1011,7 @@ impl<T: Decide> Carrier<T> {
     /// at the azimuth or the height of a point inside a loop edge, which
     /// no vertex that edge joins has, leads round them. A turn whose
     /// paths escalate is that offer's escalation alone. None on a
-    /// sphere, a torus or a spline wall.
+    /// sphere, a spheroid, a torus or a spline wall.
     pub(crate) fn detours(
         &self,
         (from, to): (Point3<T>, Point3<T>),

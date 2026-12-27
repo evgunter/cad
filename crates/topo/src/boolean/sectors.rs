@@ -380,9 +380,9 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
 /// **A divider's span on its face**: the face's section by the plane
 /// through `at` holding the divider `dir` and the face's normal `n`
 /// there, through the section doors (`geom_brep::intersect`'s plane ×
-/// sphere, cylinder and cone), from `at` along `dir` as far as the
-/// divider reaches (`reach`). `None` where the face is no sphere,
-/// cylinder or cone, its section is no carrier those doors mint (an
+/// sphere, spheroid, cylinder and cone), from `at` along `dir` as far as
+/// the divider reaches (`reach`). `None` where the face is no sphere,
+/// spheroid, cylinder or cone, its section is no carrier those doors mint (an
 /// open conic, a tangency) or they refuse: such a divider has no
 /// departure, and its side is the charged reading's ([`bound_code`]).
 ///
@@ -397,7 +397,7 @@ fn section_span<T: Decide>(
     band: Band,
 ) -> Option<BoundCurve<T, PartnerFace>> {
     use geom_brep::intersect::{
-        PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection,
+        PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection, PlaneSpheroidSection,
     };
     let normal = geom_core::UnitVec3::along(dir.cross(n));
     let plane = PlaneSite::new(at, normal);
@@ -405,6 +405,12 @@ fn section_span<T: Decide>(
         geom::SurfaceKind::Sphere => {
             match geom_brep::intersect::plane_sphere_section(&plane, surface, band).ok()? {
                 PlaneSphereSection::Circle(c) => c,
+                _ => return None,
+            }
+        }
+        geom::SurfaceKind::Spheroid => {
+            match geom_brep::intersect::plane_spheroid_section(&plane, surface, band).ok()? {
+                PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => c,
                 _ => return None,
             }
         }
