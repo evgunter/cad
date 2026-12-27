@@ -1519,7 +1519,7 @@ pub enum MergeDecision {
     /// A rung of the plane identity reading two unglued planar
     /// faces either side of an edge, as the Boolean's maximal-faces
     /// gate reads an operand's
-    /// ([`crate::boolean::BooleanDecision::Neighbours`]).
+    /// ([`crate::BooleanDecision::Neighbours`]).
     Neighbours(PlaneRung),
     /// Whether two unglued faces either side of an edge lie on one
     /// carrier: their coincidence margin, or the bound of their

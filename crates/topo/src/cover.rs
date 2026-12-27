@@ -1301,7 +1301,7 @@ fn carrier_far_point<T: Decide>(surface: &Surface<T>, pivot: Point3<T>) -> Optio
 
 /// Why a face's boundary gave no reach from below
 /// ([`boundary_reach_below`], [`boundary_reach_below_past_scaffolding`]).
-/// Public as the reason [`crate::splitting::SplitReduceError::FaceReachUnread`]
+/// Public as the reason [`crate::SplitReduceError::FaceReachUnread`]
 /// carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoundaryReachUnread {

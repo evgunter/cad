@@ -14,8 +14,8 @@
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache};
 use geom_core::{Band, Decide, Point3, Real, Tol, Vec3};
 
+use crate::BooleanError;
 use crate::EdgeJoin;
-use crate::boolean::BooleanError;
 use crate::{
     AtRestPolicy, Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement,
     LoopKey, ShellKey, SolidKey, SurfaceKey, VertexKey,
