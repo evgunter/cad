@@ -939,6 +939,51 @@ mod tests {
         );
     }
 
+    /// **A side that turns half round on its partner is a side region.** The
+    /// wall is half of a loft from a circle of radius 1 to one of 1.2, as
+    /// `sweep` writes it, a cubic of two spans round it; the sphere, its
+    /// centre a little below the foot's, holds the foot. The slope across the
+    /// foot is one-signed in pieces along it and not in one box over all of
+    /// it. Red where it is read whole: no strip then decides the foot, and
+    /// its own roots are looked for along a side that is all root.
+    #[test]
+    fn a_foot_half_round_on_a_sphere_is_a_side_region() {
+        let ku = vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0];
+        let ku = KnotVector::clamped(ku, 3).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let (y, x) = (0.691_609_371_345_924_2, 0.471_404_520_791_031_84);
+        let half = [
+            (1.0, 0.0),
+            (1.0, y),
+            (x, 1.0),
+            (-x, 1.0),
+            (-1.0, y),
+            (-1.0, 0.0),
+        ];
+        let control = half
+            .into_iter()
+            .flat_map(|(x, y)| [(1.0, 0.0), (1.2, 1.0)].map(|(r, z)| Point3::new(r * x, r * y, z)));
+        let (a, b) = (0.681_605_166_618_322, 0.630_601_937_481_870_8);
+        let weights = [1.0, a, b, b, a, 1.0].into_iter().flat_map(|w| [w, w]);
+        let wall = NurbsSurface::new(ku, kv, control.collect(), weights.collect()).unwrap();
+        let below = 0.018_f64;
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -below),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0_f64.hypot(below), geom_core::Tol::witness()),
+        };
+        let section = ImplicitSection::of(&ball, &wall, domain(), band()).unwrap();
+        let contacts = &section.pass().expect("the pass reads").contacts;
+        let foot = contacts.iter().any(|region| {
+            matches!(region, SsiBoundaryContact::Side { side, .. }
+                if (side.fixed, side.end) == (ChartAxis::V, ChartEnd::Low))
+        });
+        assert!(foot, "the foot is a side region: {contacts:?}");
+    }
+
     /// **A row that turns half way round is read in parts**: a ball through
     /// the lower rim of a flared wall that is one half turn, so the section
     /// runs along the whole side. Read over the whole side at once, the slope

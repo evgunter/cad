@@ -5142,7 +5142,7 @@ not (
   (binary_id(step-import::all) & (test(=a_lofted_arc_wall_round_trips::a_wall_of_three_angles_comes_back) | test(=a_lofted_arc_wall_round_trips::a_closed_wall_comes_back))) |
   (binary_id(editor-core::all) & test(=loft_section_ids::a_cut_half_turn_names_its_pieces_after_the_whole)) |
   (binary_id(mesh::all) & test(=lofted_circle::wall_and_cap_share_the_vertex_where_a_walls_joint_meets_the_rim)) |
-  (binary_id(geom-brep) & (test(=curve_face::spline_face::sector_rows::a_line_leaving_a_collapsed_row_away_from_the_face_is_cleared) | test(=pcurve_cache::weighted_row_rows::a_row_off_its_arc_pays_its_miss) | test(=ssi::implicit_chart::tests::a_half_turns_side_row_certifies_in_parts))) |
+  (binary_id(geom-brep) & (test(=curve_face::spline_face::sector_rows::a_line_leaving_a_collapsed_row_away_from_the_face_is_cleared) | test(=pcurve_cache::weighted_row_rows::a_row_off_its_arc_pays_its_miss) | test(=ssi::implicit_chart::tests::a_half_turns_side_row_certifies_in_parts) | test(=ssi::implicit_chart::tests::a_foot_half_round_on_a_sphere_is_a_side_region))) |
   (binary_id(sweep::all) & test(=a_seam_that_turns_is_two_edges::a_rim_that_turns_beside_a_wider_arc_is_two_edges)) |
   (binary_id(sweep::all) & test(=a_held_section_at_sym_is_the_one_derived_again::two_crossing_rods_subtract_and_intersect_at_sym)) |
   (binary_id(sweep::all) & test(=a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box)) |
