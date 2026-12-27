@@ -548,3 +548,32 @@ fn probe_dyadic_ask() {
         }
     }
 }
+
+/// How wide a constant a common factor may hold and still be cancelled under
+/// a sine: `sin((k + x)(1 + y)/(k + x)) − sin(1 + y)`, `k` of `53·n` bits over
+/// as many.
+#[test]
+fn probe_the_width_of_a_gcd() {
+    for n in 1..=16usize {
+        let mut line = format!("{} bits:", 53 * n);
+        for bits in [512, 1024, 2048, 4096] {
+            let (out, _) = with_session_retry(
+                SymBudget { max_terms: 1 << 16, max_degree: 128 },
+                SymRules::shipped(),
+                SymRetry { bits: Some(bits), ..SymRetry::none() },
+                || {
+                    let v = vars();
+                    let k = (0..n).fold(S::from_f64(1.0), |acc, i| {
+                        acc * (S::from_f64(1.1 + 0.037 * i as f64) / S::from_f64(1.7 + 0.041 * i as f64))
+                    });
+                    let one = S::from_f64(1.0);
+                    let quotient = (k + v[0]) * (one + v[1]) / (k + v[0]);
+                    let plain = (k + v[0]) * (one + v[1]) - (k + v[0]) - (k + v[0]) * v[1];
+                    [quotient.sin_cos().0 - (one + v[1]).sin_cos().0, plain].map(|m| ask(m).0.is_some())
+                },
+            );
+            line += &format!("  {bits}: under a sine {}, beside {}", out[0], out[1]);
+        }
+        println!("{line}");
+    }
+}
