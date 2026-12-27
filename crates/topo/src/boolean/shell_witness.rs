@@ -707,7 +707,7 @@ fn covers<T: crate::props::AtRestPolicy>(
         }
         OverlapRefusal::SplineCarrier { .. }
         | OverlapRefusal::KindUnbuilt { .. }
-        | OverlapRefusal::Unread(U::NoBoundaryEdge) => Ok(true),
+        | OverlapRefusal::Unread(U::NoBoundaryEdge) => Ok(false),
         why => match why.refusal() {
             Ok(Refusal::Limit) => Ok(true),
             Err(_) if !matches!(why, OverlapRefusal::Senses(_)) => Err(Uncovered::Contradicts(
