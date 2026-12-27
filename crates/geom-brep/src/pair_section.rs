@@ -166,7 +166,9 @@ pub use coaxial::{
 };
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
-pub use conic_pairs::{PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, SphereSpherePose};
+pub use conic_pairs::{
+    PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, PlaneSpheroidPose, SphereSpherePose,
+};
 pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
 pub use door_value::{DoorForm, DoorPose};
 pub use gap::Gap;
@@ -1498,6 +1500,8 @@ pub enum PairPose<T: Real> {
     SplinePair(Box<SplinePairPose<T>>),
     /// Plane × sphere.
     PlaneSphere(PlaneSpherePose<T>),
+    /// Plane × spheroid.
+    PlaneSpheroid(PlaneSpheroidPose<T>),
     /// Sphere × sphere.
     SphereSphere(SphereSpherePose<T>),
     /// Plane × cylinder.
@@ -1529,6 +1533,7 @@ impl<T: Real> PairPose<T> {
             | Self::SplineImplicit(_)
             | Self::SplinePair(_)
             | Self::PlaneSphere(_)
+            | Self::PlaneSpheroid(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
             | Self::PlaneElliptic(_)
@@ -1577,6 +1582,7 @@ impl<T: Decide> PairPose<T> {
             Self::SplineImplicit(p) => p.operands(),
             Self::SplinePair(p) => p.operands(),
             Self::PlaneSphere(p) => p.operands(),
+            Self::PlaneSpheroid(p) => p.operands(),
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
             Self::PlaneElliptic(p) => p.operands(),
@@ -1614,6 +1620,7 @@ impl<T: Decide> PairPose<T> {
             Self::SplineImplicit(p) => p.ball(),
             Self::SplinePair(p) => p.ball(),
             Self::PlaneSphere(p) => p.ball(),
+            Self::PlaneSpheroid(p) => p.ball(),
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
             Self::PlaneElliptic(p) => p.region(),
@@ -1640,6 +1647,7 @@ impl<T: Decide> PairPose<T> {
             | Self::SplineImplicit(_)
             | Self::SplinePair(_)
             | Self::PlaneSphere(_)
+            | Self::PlaneSpheroid(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
             | Self::PlaneElliptic(_)
@@ -1859,6 +1867,10 @@ pub fn pair_section<T: Decide>(
             Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_sphere(pose?))),
             None => wrong("a plane and a sphere"),
         },
+        Arm::PlaneSpheroid => match PlaneSpheroidPose::decide(a, b, band) {
+            Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_spheroid(pose?))),
+            None => wrong("a plane and a spheroid"),
+        },
         Arm::SphereSphere => match SphereSpherePose::decide(a, b, band) {
             Some(pose) => Ok(SectionRead::Built(conic_pairs::sphere_sphere(pose?))),
             None => wrong("two spheres"),
@@ -1922,6 +1934,7 @@ enum Arm {
     ConeRuled,
     ConeSphere,
     PlaneSphere,
+    PlaneSpheroid,
     SphereSphere,
     PlaneCylinder,
     PlaneElliptic,
@@ -1951,6 +1964,7 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (Cone, Cylinder | Cone) | (Cylinder, Cone) => Arm::ConeRuled,
         (Cone, Sphere) | (Sphere, Cone) => Arm::ConeSphere,
         (Plane, Sphere) | (Sphere, Plane) => Arm::PlaneSphere,
+        (Plane, Spheroid) | (Spheroid, Plane) => Arm::PlaneSpheroid,
         (Sphere, Sphere) => Arm::SphereSphere,
         (Plane, Cylinder) | (Cylinder, Plane) => Arm::PlaneCylinder,
         (Plane | Cylinder | Cone | Sphere | Torus, Nurbs | Approx)
@@ -1972,12 +1986,9 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
             Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
             EllipticCylinder,
         ) => Arm::Unlaned("elliptic cylinder×curved"),
-        (
-            Spheroid,
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-        )
-        | (Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => {
-            Arm::Unlaned("spheroid×any")
+        (Spheroid, Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => {
+            Arm::Unlaned("spheroid×curved")
         }
     }
 }
@@ -2026,6 +2037,7 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::PlaneTorus
         | Arm::CylinderCylinder
         | Arm::PlaneSphere
+        | Arm::PlaneSpheroid
         | Arm::SphereSphere
         | Arm::PlaneCylinder
         | Arm::PlaneElliptic
@@ -2062,6 +2074,7 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::PlaneTorus
         | Arm::ConeSphere
         | Arm::PlaneSphere
+        | Arm::PlaneSpheroid
         | Arm::SphereSphere
         | Arm::SplineImplicit
         | Arm::SplinePair
@@ -2848,6 +2861,7 @@ impl<T: Decide> PairSection<T> {
                         "a component the classification closes on a carrier that does not repeat",
                     )),
                 (ClassCarrier::Span { curve, span }, _) => Ok(CarriedComponent {
+                    line: None,
                     carrier: StatedCurve::new(curve.clone()),
                     span: *span,
                     shape: c.shape,
@@ -3049,6 +3063,7 @@ impl<T: Decide> PairSection<T> {
             Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
                 let span = (at, at + turn);
                 Ok(CarriedComponent {
+                    line: None,
                     span,
                     witness: component.carrier.mid_point(span.0, span.1),
                     ..component.clone()
@@ -3061,6 +3076,7 @@ impl<T: Decide> PairSection<T> {
                 let (base, _) = p.base_span_in();
                 let at = geom_core::period::Period::new(p.period()).at_or_above(at, base);
                 Ok(CarriedComponent {
+                    line: None,
                     span: (at, at + turn),
                     ..component.clone()
                 })
@@ -3183,6 +3199,7 @@ impl<T: Decide> FittedCarrier<T> {
             }
         };
         Ok(CarriedComponent {
+            line: None,
             carrier: StatedCurve::new(self.proved.carrier),
             span: self.proved.span,
             shape,
@@ -3539,6 +3556,7 @@ fn march_over_the_ball(
         }
         // Every component is a closed form, so none asks the march.
         PairPose::PlaneSphere(_)
+        | PairPose::PlaneSpheroid(_)
         | PairPose::SphereSphere(_)
         | PairPose::PlaneCylinder(_)
         | PairPose::PlaneElliptic(_)
@@ -4412,6 +4430,8 @@ pub struct CarriedComponent<T: Real> {
     /// is an exact smooth arc: a plane × cone parabola's or hyperbola's
     /// ([`crate::ConicBranch::arc`]).
     certificate: Option<T::Carries<LocusCertificate<T>>>,
+    /// [`Self::chart_line`]'s answer.
+    line: Option<(crate::ssi::ChartAxis, f64)>,
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
     /// loop's turns about each surface's axis and core read over its
@@ -4524,6 +4544,7 @@ impl geom_core::OverScalar for Branches {
                 span: c.span.projected(),
                 shape: c.shape,
                 certificate: None,
+                line: c.line,
                 winds: c.winds,
                 pad: c.pad,
                 reach: c.reach,
@@ -4690,6 +4711,15 @@ impl<T: Real> CarriedComponent<T> {
         self.certificate.as_ref()
     }
 
+    /// **The line of a screw's wall's chart that the component is**, where it
+    /// was known as one ([`crate::screw_stand`]): the parameter
+    /// that it holds, and where. Its carrier runs along it at the chart's
+    /// own parameter.
+    #[must_use]
+    pub fn chart_line(&self) -> Option<(crate::ssi::ChartAxis, f64)> {
+        self.line
+    }
+
     /// **The carrier, where the component's certificate covers it over
     /// `span`** ([`LocusCertificate::covers_curve`]): the evidence that
     /// the piece lies on both surfaces. Refused for a closed form, which
@@ -4754,6 +4784,7 @@ impl<T: Decide> CarriedComponent<T> {
     pub fn closed_loop(curve: &Curve3<T>, winds: [bool; 2]) -> Option<Self> {
         let turn = curve.period()?;
         Some(CarriedComponent {
+            line: None,
             carrier: StatedCurve::new(curve.clone()),
             span: (T::zero(), turn.length()),
             shape: ComponentShape::Loop,
@@ -4773,6 +4804,7 @@ impl<T: Decide> CarriedComponent<T> {
     #[must_use]
     pub fn uncertified(carrier: Curve3<T>, span: (T, T), shape: ComponentShape) -> Self {
         CarriedComponent {
+            line: None,
             witness: carrier.mid_point(span.0, span.1),
             carrier: StatedCurve::new(carrier),
             span,
@@ -5944,6 +5976,7 @@ mod wiring {
         .unwrap();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
         let component = super::CarriedComponent {
+            line: None,
             witness: at,
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -5995,6 +6028,7 @@ mod wiring {
     fn a_site_past_an_arcs_end_is_excluded_only_past_the_witness_reach() {
         use geom_core::{Band, Point3, Vec3};
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -6062,6 +6096,7 @@ mod wiring {
         fn on_a_ruling<T: geom::StoresFoot>(scalar: &str) {
             use geom_core::{Band, Point3, Tol};
             let component = super::CarriedComponent {
+                line: None,
                 witness: Point3::new(T::zero(), T::zero(), T::from_f64(0.5)),
                 boxes: Vec::new(),
                 runs: Vec::new(),
@@ -6131,6 +6166,7 @@ mod wiring {
             node,
         };
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(0.5, 0.0, 0.0),
             boxes: vec![
                 pad_box(-1e-3, 1e-3, Some(0)),
@@ -6192,6 +6228,7 @@ mod wiring {
         use geom_core::{Point3, Vec3};
         let turn = band().zero();
         let arc = |along: Vec3<f64>, node: usize| super::CarriedComponent {
+            line: None,
             witness: Point3::origin() + along * 0.5,
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -6267,6 +6304,7 @@ mod wiring {
         use geom_core::Point3;
         let origin = Point3::new(2000.0, 0.0, 0.0);
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(2000.5, 0.0, 0.0),
             boxes: vec![super::PadBox {
                 lo: [2000.4, -1e-2, -1e-2],
@@ -6312,6 +6350,7 @@ mod wiring {
     ) {
         use geom_core::{Point3, Vec3};
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -6464,6 +6503,7 @@ mod wiring {
                     1.01,
                 );
                 let component = super::CarriedComponent {
+                    line: None,
                     witness: Point3::new(Boxed::one(), Boxed::zero(), Boxed::zero()),
                     boxes: Vec::new(),
                     runs: Vec::new(),
@@ -6499,6 +6539,7 @@ mod wiring {
     fn a_site_at_its_arcs_start_with_no_reach_is_inside() {
         use geom_core::{Point3, Size, Vec3};
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -6558,6 +6599,7 @@ mod wiring {
                 let (s, c) = turn.sin_cos();
                 let site = Point3::new(c, s, Boxed::zero());
                 let component = super::CarriedComponent {
+                    line: None,
                     witness: site,
                     boxes: Vec::new(),
                     runs: Vec::new(),
@@ -6650,6 +6692,7 @@ mod wiring {
             node: None,
         };
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(0.5, 0.0, 0.0),
             boxes: vec![pad_box(0.4, 0.6, 1e-3), pad_box(0.45, 0.55, 5e-3)],
             runs: Vec::new(),
@@ -6717,6 +6760,7 @@ mod wiring {
         };
         let (near, far) = (piece((0.0, 0.3)), piece((0.7, 1.0)));
         let component = super::CarriedComponent {
+            line: None,
             witness: carrier.eval(0.5),
             boxes: Vec::new(),
             runs: vec![near, far],
@@ -6811,6 +6855,7 @@ mod wiring {
             piece((joint, 1.0 + 1e-3), (0.5, 1.0)),
         );
         let component = super::CarriedComponent {
+            line: None,
             witness: carrier.eval(0.25),
             boxes: Vec::new(),
             runs: vec![first, second],
@@ -6880,6 +6925,7 @@ mod wiring {
         .unwrap();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
         let component = super::CarriedComponent {
+            line: None,
             witness: carrier.eval(c(0.25)),
             boxes: Vec::new(),
             runs: vec![super::TubeRun {
@@ -6935,6 +6981,7 @@ mod wiring {
             }
         }
         super::CarriedComponent {
+            line: None,
             witness: carrier.eval(0.5),
             boxes: Vec::new(),
             runs: vec![super::TubeRun { lo, hi, run }],
@@ -8154,6 +8201,7 @@ mod end_at_rows {
             }),
         };
         CarriedComponent {
+            line: None,
             carrier: crate::StatedCurve::new(Curve3::Line(Line {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
@@ -8417,6 +8465,7 @@ mod ended_by_rows {
     fn arc(origin: Point3<f64>, dir: Vec3<f64>, len: f64) -> CarriedComponent<f64> {
         let end = len / 10.0;
         CarriedComponent {
+            line: None,
             carrier: crate::StatedCurve::new(Curve3::Line(Line {
                 origin,
                 dir: geom::stated_direction(dir),

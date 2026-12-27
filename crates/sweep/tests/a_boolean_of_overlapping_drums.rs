@@ -132,7 +132,9 @@ fn a_cut_by_drums_that_share_a_lens_drills_their_material() {
 /// ends where the other begins says that they hold nothing in common, and
 /// their union is not asked.
 ///
-/// Twenty ε apart, each leaves a cavity. Tangent at a point, the two would be
+/// Twelve ε apart, a gap that the faces' own error brings into the band, the
+/// census leaves each pair open and each piece leaves a cavity. So does each
+/// twenty ε apart, whatever the census makes of them. Tangent at a point, the two would be
 /// two walls of one solid that touch where nothing states it, so the cut
 /// refuses and names them (DESIGN `[topology.tiers]`). Red where every pair not
 /// certified apart is united first: the union refuses the touch in its own
@@ -156,7 +158,8 @@ fn a_cut_by_round_pieces_near_each_other_leaves_a_cavity_each_unless_they_kiss()
         let beside = topo::transform_rigid(&lying, &by).unwrap();
         finished("a rod across", spin(&beside, Vec3::unit_z(), 0.6), tol)
     };
-    for gap in [0.0, 20.0 * tol.eps()] {
+    for (gap, open) in [(0.0, true), (12.0, true), (20.0, false)] {
+        let gap = gap * tol.eps();
         let d = 0.8 + gap;
         for (what, x, y, less) in [
             ("two balls", ball(0.0), ball(d), 2.0 * of_a_ball),
@@ -171,7 +174,9 @@ fn a_cut_by_round_pieces_near_each_other_leaves_a_cavity_each_unless_they_kiss()
             for pieces in [[&x, &y], [&y, &x]] {
                 let what = format!("{what}, {gap:e} apart");
                 let tool = censused(&pieces);
-                assert!(!tool.findings.is_empty(), "{what}: the census decides it");
+                if open {
+                    assert!(!tool.findings.is_empty(), "{what}: the census decides it");
+                }
                 let tool = tool.body;
                 if gap > 0.0 {
                     let (shells, volume) = built(&what, BooleanOp::Subtract, &block, &tool);

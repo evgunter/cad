@@ -129,7 +129,8 @@ use super::refusal_routes::AskedReading;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
-    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
+    Settled, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
+    shell_verdict,
 };
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 use crate::face_boxes::Indexed;
@@ -150,7 +151,7 @@ use crate::census::Restated;
 use crate::coincidence::{Backing, Cited, Cites};
 use crate::contain::{ContainError, FaceContainment, contfp};
 #[cfg(test)]
-use crate::describe::{SeamReading, SeamRefusal, must_carry_reading, of_attachment, unread_kind};
+use crate::describe::{SeamReading, SeamRefusal, must_carry_reading, of_attachment};
 use crate::describe::{boundary_edges, describe_edges};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopBoundary, ShellKey, VertexKey};
 use crate::geometry::{PointKey, SurfaceKey};
@@ -362,8 +363,10 @@ pub struct BooleanNaming {
     /// Face absorption groups `(kept, absorbed…)`, result keys:
     /// `merge_coplanar_faces`'.
     pub merge_groups: Vec<(FaceKey, Vec<FaceKey>)>,
-    /// What each piece of a merged face that was parted holds, and what
-    /// holds each line it was parted along: asked of [`super::FaceDescent`].
+    /// What each region holds that a key's history leaves open: a piece of a
+    /// merged face that was parted, a line it was parted along, and of a cut by
+    /// several solids, a region under a face that several of them made. Asked
+    /// of [`super::FaceDescent`].
     pub parted: super::PartedRegions,
     /// The output stage's substitutions, `(dead, by)` in stage order,
     /// result keys: first the merge's lineage, each cell a group killed
@@ -3244,6 +3247,21 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Side, certify_section_pair, classify_known, of_carried, of_pair_section,
     };
     use super::section_table::Uncarried;
+    // A face past an end of a screw's wall meets it on its boundary alone,
+    // whose edges the sweep reads.
+    {
+        use super::screw_parts::{Part, screw_heights};
+        let past = |wall, part| {
+            screw_heights(wall, part, band)
+                .map(|heights| heights != geom_brep::screw_stand::Heights::Shared)
+                .map_err(|diag| BooleanError::Escalated(AskedReading::of_screw_stand(diag)))
+        };
+        if past((a, fa.face), (b, Part::Face(fb.face)))?
+            || past((b, fb.face), (a, Part::Face(fa.face)))?
+        {
+            return Ok(Ok(Vec::new()));
+        }
+    }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
     // Plane × cone is held for the join (its germs ride the carried
     // lane), and certified on the certificate's own cone × plane
@@ -3495,6 +3513,20 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
             let Some(pair) = crate::separating::unparted(axes, (a, b), band, apart) else {
                 return (CandidateRead::Clear, Ok(None));
             };
+            // Two kinds with no arm have no section to read, and the operand
+            // gate let the pair in on this proof that the two are apart
+            // ([`super::reduce::gate_operand_pairs`]).
+            if !super::reduce::boolean_arm_exists(fa.surface.kind(), fb.surface.kind())
+                && crate::census::faces_apart(
+                    (a, fa.face),
+                    (b, fb.face),
+                    axes.of(a, b, band),
+                    pad,
+                    band,
+                )
+            {
+                return (CandidateRead::Clear, Ok(None));
+            }
             let certify = || {
                 let verdict = pair_verdict(
                     (a, fa),
@@ -4708,7 +4740,6 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     )
     .map_err(|refusal| match refusal {
         crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-        crate::pcurves::SeamUnread::Kind(kind, diag) => seam_refusal(unread_kind(kind, diag)),
         crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
             unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
         }
@@ -4717,14 +4748,11 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 
 /// The boolean's refusal for an undecided seam reading: the seam's
 /// first-order arm or wedge, by rung, or its second-order bend; a span
-/// no bound carries and a kind not read yet are limits of the kernel. The
+/// no bound carries is a limit of the kernel. The
 /// boolean's decision reads the rung and the margin alone, so no
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
 pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> BooleanError {
-    if let geom_brep::MustCarryRung::Kind(kind) = escalation.rung() {
-        return BooleanError::SeamKindUnbuilt { kind };
-    }
     AskedReading::of_seam(&escalation).map_or_else(
         |diag| BooleanError::SeamUnspanned {
             diag,
@@ -8930,10 +8958,19 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // every kind, so a new one is placed there or does not
                     // compile.
                     other if section_pass_takes(other) => {}
+                    // No arm of the section pass takes an elliptic
+                    // cylinder against a sphere, and faces certified apart
+                    // from it pose no escape through it, as through a
+                    // plane. The walk skips a pair of kinds with no arm
+                    // where the shared proof parts it.
+                    other
+                        if other.kind() == geom::SurfaceKind::EllipticCylinder
+                            && faces()?.is_empty() => {}
                     // Neither the scan nor the section pass has a section
                     // for the rest: an approximated face (the pair-scoped
                     // operand gate refuses it by kind before this scan
-                    // runs) and a spindle.
+                    // runs), a spindle, and an elliptic cylinder that the
+                    // sphere's faces are not shown clear of.
                     _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;
@@ -10051,13 +10088,13 @@ fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    coincident: &[super::SettledPair],
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Vec<(ShellKey, ShellVerdict)>, BooleanError> {
     body.shells()
         .map(|(shell, _)| {
-            let verdict = shell_verdict((body, shell, operand), other, coincident, band, tol)?;
+            let verdict = shell_verdict((body, shell, operand), other, settled, band, tol)?;
             Ok((shell, verdict))
         })
         .collect()
@@ -10088,8 +10125,16 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     );
-    let a_sides = classify_shells(&red.a, b_pristine, Operand::A, &red.coincident, band, tol)?;
-    let b_sides = classify_shells(&red.b, a_pristine, Operand::B, &red.coincident, band, tol)?;
+    let settled = |working| {
+        let (pairs, riding) = (&red.coincident[..], &red.riding[..]);
+        Settled {
+            pairs,
+            riding,
+            working,
+        }
+    };
+    let a_sides = classify_shells(&red.a, b_pristine, Operand::A, settled(&red.b), band, tol)?;
+    let b_sides = classify_shells(&red.b, a_pristine, Operand::B, settled(&red.a), band, tol)?;
     check_mutual(
         [(&red.a, &a_sides), (&red.b, &b_sides)],
         [a_pristine, b_pristine],
@@ -13230,6 +13275,48 @@ mod torn_hop_rows {
                 let (a, b) = (Indexed::fresh(a, band), Indexed::fresh(&b, band));
                 sphere_extent_scan(&a, &b, &Evidence::NONE, band).map(|(r, _)| r.len())
             },
+        );
+    }
+
+    /// **A ball that crosses an elliptic wall escapes past it**: the scan
+    /// refuses the wall, and lets by one that goes round the ball. The operand
+    /// gate refuses such a pair first, so the scan is asked itself.
+    ///
+    /// Mutant: the wall let by unasked.
+    #[test]
+    fn the_extent_scan_asks_an_elliptic_wall_whether_the_ball_is_clear() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // The unit ball, short of its top, and a brick whose side at `x` is
+        // held as an elliptic wall through it.
+        let (ball, _) = crate::test_support_fixtures::sphere_cap(0.9, tol);
+        let scan = |x: f64| {
+            let far = (-9.0, 9.0);
+            let mut brick = crate::test_support_fixtures::brick::<f64>((-9.0, x), far, far, tol);
+            let side = brick
+                .faces()
+                .find(|&(f, _)| {
+                    let n = crate::face_normal::face_outward_normal(&brick, f).unwrap();
+                    n.vec().x > 0.5
+                })
+                .map(|(_, f)| f.surface)
+                .unwrap();
+            let frame = geom::Frame::new(
+                Point3::new(x - 4.0, 0.0, 0.0),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            );
+            let section = geom::SectionAxes::fixture(4.0, 3.2, tol);
+            let wall = geom::Surface::EllipticCylinder { frame, section };
+            assert!(brick.describe_slot_for_tests(side, wall));
+            let (ball, brick) = (Indexed::fresh(&ball, band), Indexed::fresh(&brick, band));
+            sphere_extent_scan(&ball, &brick, &Evidence::NONE, band).map(|(cut, _)| cut.len())
+        };
+        assert_eq!(scan(2.0).unwrap(), 0, "the wall goes round the ball");
+        let crossed = scan(0.5);
+        assert!(
+            matches!(crossed, Err(BooleanError::CurvedBooleanUnsupported { .. })),
+            "the ball crosses the wall: {crossed:?}"
         );
     }
 

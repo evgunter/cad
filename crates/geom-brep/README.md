@@ -340,8 +340,9 @@ returns. A curve that no route can image refuses where the body is made.
   general lane, nor has a curve on an elliptic cylinder that is no ruling
   and no plane cut
   (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`),
-  and a curve on a spheroid has no lane of either kind
-  (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`).
+  and a curve on a spheroid has an image only where it is a
+  parallel or a meridian of it
+  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -397,8 +398,8 @@ close to a cone's apex refuses in the band
 *Which rung.* `intersect::route` is the table. It gives each pair of
 kinds its rung, and the pose then says whether a closed form serves.
 
-- **Rungs 1 and 2**: a plane with a plane, sphere, cylinder, elliptic
-  cylinder or cone, or with a torus, where the plane holds the axis, is square to it, or is
+- **Rungs 1 and 2**: a plane with a plane, sphere, spheroid, cylinder,
+  elliptic cylinder or cone, or with a torus, where the plane holds the axis, is square to it, or is
   parallel to it and nearer than the inner equator; two spheres; the
   coaxial pairs that cut circles; and two cylinders that are parallel,
   or equal with axes that meet.
@@ -406,9 +407,7 @@ kinds its rung, and the pose then says whether a closed form serves.
   anything.
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
-  a spheroid with a plane
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`)
-  or with a curved surface
+  a spheroid with a curved surface
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
   an elliptic cylinder with a curved surface
   (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`);
@@ -716,18 +715,26 @@ The fourth has one question and one answer, for every reader:
   equation that it solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
-  distance.
+  distance. An elliptic cylinder's is the root of a quartic, which is not
+  solved for: a few moves bring a wall point to the foot (`foot`), from as
+  deep as half the radius that the section bends at at its sharpest, which is
+  the reach that a reader is handed. Farther off, it answers no distance but a
+  length under it and one over it, each by its own name (`Nearest::least`,
+  `Nearest::most`); and a distance in closed form is refused (`distance`).
 
 *Not yet*:
 
 - a `Spiric` against any face but a plane
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`) or a
-  spheroid face
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`),
-  and any span but a line's against an elliptic cylinder's face
-  (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`);
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), any but a
+  line against a spheroid face
+  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`),
+  and against an elliptic cylinder's face the roots and touches of a circle
+  or an ellipse, which is read as clear of it or lying on it, or refused
+  (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`),
+  and any span of a general curve
+  (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is
@@ -1320,6 +1327,8 @@ span, and each vertex's one stored point.
   the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
   and the sphere, and so a spheroid, whose face is read on its sphere
   (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
+  A spheroid's enclosures hold this real all the same: they are widened
+  by the most that the strip can move it (`props/curved/spheroid/carried.rs`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its
@@ -1393,8 +1402,10 @@ congruent, and what is asked of the wall is read off its flat section
 (`geom::surfaces::screw_fit`). A stage that reads one the general way is
 reported (`geom::surfaces::screw`). A plane square to the axis meets the
 wall in one row of its chart, which is known from the plane's height and
-proved from its own control points, with nothing marched
-(`src/screw_stand.rs`, `src/ssi/square_row.rs`).
+proved from its own control points, with nothing marched. A cylinder about
+the axis meets it in a column wherever the section's distance from the axis
+passes the radius, and the column is one point of the section moved by the
+screw (`src/screw_stand.rs`, `src/ssi/known_line.rs`).
 
 *Not yet*: any other description. The blend along a general spine would
 be the next, and what it describes is decided (C8;

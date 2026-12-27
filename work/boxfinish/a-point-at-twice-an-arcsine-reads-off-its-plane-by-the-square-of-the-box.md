@@ -2,12 +2,14 @@
 id: a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box
 kind: issue
 title: The sine and cosine of an arcsine's multiple are not written in closed form, so a point where a circle meets a plane reads off that plane by the square of the box
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 branch: boxfinish/the-sine-and-cosine-of-an-arcsine
 refs: [a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box]
+closed: 2026-12-27
+pr: 11896
 ---
 
 
@@ -51,9 +53,8 @@ stopper of nine poses at ±1e-3 or five at ±1e-6.
    with its premise written by the construction and read off no box.
 
 They land together: none certifies a document measured here alone. The prototypes of the three certify the
-box and the ball over ±1e-6 for −, ∩ and ∪, with the premise written and no value read. Main certifies − over ±5e-7 already,
-and the prototypes leave it undecided at ±1e-5 (measured with the premise read over the box), so what they buy there
-is a factor of between 2 and 20 in width.
+box and the ball over ±1e-6 for −, ∩ and ∪, with the premise written and no value read. What they buy there, and on a
+second document, is in the tables of 2026-12-27 below.
 
 **Review: DUAL tier, letter M.** A wrong fold is a false certificate in every document that reaches it.
 
@@ -75,3 +76,54 @@ component is zero as a function:
 that no construction decided: a distance is `√(u²)`, which the tier writes `|u|` (the rods' axes are one).
 Writing the sign at one site parts it from those. So the unit writes none, and `u − |u|` is still what stops the ball
 over ±1e-3, and the cone's `Envelope` holds a magnitude whose maker was not found.
+
+## Plain rules with a dial of their own (2026-12-26)
+
+The folds cost the die 52 s for 3.7 s when they were first timed. 50 of those were one reading of check 6's,
+which walked a ball's seam out and back and asked it for a zero that no attempt proves; PR 11279 took the question away.
+What is left is an identity that no attempt proves, asked again in each: the closed form is wider than the
+atom, so the two kept-atom attempts paid for it twice more (`EnvelopeRead::MapResidual` on the tube's elbow). So the
+folds are `SymRules::root_angles`, on in the shipped rules and shut in the kept-atom masks. A zero that needs
+a fold and a kept atom together is not proved.
+
+**A quarter turn came in beside them**: `atan2(Y, 0) = ±π/2` for a `Y` with a sign by its form. A lane that searches
+over a box traced a rounded corner whose arc starts at `min(atan2(r², 0), 0)` and found nothing to fold it. A radius
+that is boxed itself has no sign in its form and stays as it was.
+
+## What the folds buy (2026-12-27)
+
+**Measured** at ε 1e-9, one leaf, release, on main as of PR 11768's head `9f0db1fcd5d` with PR 11740 at `12686d20248` and
+the folds; "off" is the dial `root_angles` shut, and nothing else.
+
+| ± | box and ball, −, folds on | off | flared rod, folds on | off |
+|---|---|---|---|---|
+| 6e-7, 7e-7 | certifies | refused | not run | not run |
+| 1e-6 | certifies | refused | certifies | certifies |
+| 2e-6, 3e-6 | refused at 2e-6 | refused at 2e-6 | certifies | certifies |
+| 4e-6, 5e-6 | not run | not run | certifies | refused |
+| 7e-6 | not run | not run | refused | refused |
+| 1e-5 | refused | refused | refused | refused |
+
+∩ and ∪ of the box and the ball answer as − does, at 6e-7, 7e-7, 1e-6, 2e-6, 1e-5, 1e-4 and 1e-3. The rod is the document
+of `a_flared_rod_certifies_over_a_box_on_its_radius`: a rod of radius 1 ± and length 2 with a 60° flare of tube radius 0.5.
+
+**The box and ball at 6e-7, 7e-7 and 1e-6 answer alike without PR 11768**, on main `bc19e36a7b` with the folds alone (−;
+at 1e-6 ∩ and ∪ too). On main `e3c2872b30` they did not: PR 10478 had placed a corner's divider beside the ball at an eighth
+of a turn, which came in as `f64`'s number for it, and ±1e-6 was refused until the divider's turn was written as a share of the
+whole one (PR 11820) and more besides. Which later merge took the rest away was not looked for.
+
+**An eighth of a turn's cosine, read as `√2/2` where rule H reads `sin(π/6)`,** was needed on that earlier main and moves
+none of the widths above on this one, so it is not in the unit.
+
+## Closed (PR 11896)
+
+The three parts landed as one, with the quarter turn. On main `883445cd422`, which holds PR 11227, one leaf at ε 1e-9:
+
+| | main | with the closed forms |
+|---|---|---|
+| the ball in the box, −, ∩ and ∪ | ±5e-7 | ±1e-6 |
+| the flared rod | ±3e-6 | ±5e-6 |
+
+Past ±1e-6 the ball stops on `EndRunRead::At`, twice `u − |u|`. None of the four poses of the first table certifies at ±1e-3. What the closed forms
+cost has rows of its own: `a-run-between-two-ends-is-halved-over-a-box-until-memory-runs-out` and
+`the-wide-ring-attempt-asks-again-what-no-fold-of-an-arcsine-proves`.

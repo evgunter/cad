@@ -18,6 +18,27 @@ fn import(text: &str) -> Result<AtRestBody<f64>, StepImportError> {
     }
 }
 
+/// `body`'s conic walls are all of one kind: circular where `round`, and
+/// elliptic where not.
+fn assert_walls(what: &str, body: &Body<f64>, round: bool) {
+    use geom::SurfaceKind::{Cylinder, EllipticCylinder};
+    let count = |want| {
+        body.faces()
+            .filter(|(_, f)| body.get_surface(f.surface).unwrap().kind() == want)
+            .count()
+    };
+    let (circular, elliptic) = (count(Cylinder), count(EllipticCylinder));
+    let (kept, other) = if round {
+        (circular, elliptic)
+    } else {
+        (elliptic, circular)
+    };
+    assert!(
+        kept > 0 && other == 0,
+        "{what}: {circular} circular, {elliptic} elliptic"
+    );
+}
+
 /// **A void pinched against its block's side is refused**: its wall touches
 /// the side along a ruling, material on both sides and no edge on it.
 ///
@@ -72,9 +93,9 @@ fn a_void_a_hair_short_of_its_blocks_side_is_undecided() {
             import(&void_at(text, 2.0 - 3.0 * eps)).is_err(),
             "{what}: 3 ε"
         );
-        if let Err(e) = import(&void_at(text, 2.0 - 1e3 * eps)) {
-            panic!("{what}: 1000 ε clear: {e}");
-        }
+        let clear = import(&void_at(text, 2.0 - 1e3 * eps))
+            .unwrap_or_else(|e| panic!("{what}: 1000 ε clear: {e}"));
+        assert_walls(what, &clear, what == "round");
     }
 }
 
@@ -115,6 +136,7 @@ fn a_plug_through_the_far_side_of_its_bore_is_an_overlap() {
             true,
         ),
     ] {
+        assert_walls(what, &import(bore).unwrap(), what.starts_with("round"));
         let found = plugged(bore, plug, x);
         if overlaps {
             assert!(
@@ -228,6 +250,7 @@ fn round_trips(bodies: [(&str, &str); 2]) {
     };
     for (what, text) in bodies {
         let body = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_walls(what, &body, what == "round");
         let written = step_export::step_string(&body, &step_export::StepOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{what}: exports: {e}"));
         let back = import(&written).unwrap_or_else(|e| panic!("{what}: comes back: {e}"));
@@ -297,17 +320,16 @@ fn leaned_post(over: f64, eps: f64) -> String {
     text
 }
 
-/// **A post imports under a leaned cap however near round it is**: across
-/// the whole range where the wall is stored as its mean circle, over the
-/// edge of that range and past it. The mean circle's cut has its axes
-/// elsewhere than the file's ellipse, which says nothing of how far apart
-/// the two stand.
+/// **A post imports under a leaned cap however near round it is**: on a
+/// circular wall where its section is a circle, and on an elliptic one the
+/// least off it. A nearly round cut has its axes elsewhere than the file's
+/// ellipse, which says nothing of how far apart the two stand.
 fn leaned_posts_import(overs: &[f64]) {
     let eps = Tol::witness().eps();
     for &over in overs {
-        if let Err(e) = import(&leaned_post(over * eps, eps)) {
-            panic!("{over} ε from round: {e}");
-        }
+        let what = format!("{over} ε from round");
+        let post = import(&leaned_post(over * eps, eps)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_walls(&what, &post, over == 0.0);
     }
 }
 
@@ -562,6 +584,149 @@ fn an_egg_is_refused_for_the_section_that_is_not_built() {
             }
             Err(e) => panic!("{b}, {apart}: {e}"),
             Ok(_) => panic!("{b}, {apart}: imports"),
+        }
+    }
+}
+
+/// **A post whose wall holds a pocket's mouth is cut across the mouth and
+/// beside it**, where the mouth stays whole in one piece of the wall. Which
+/// piece holds it is read by the ring lane on the wall's round image. No
+/// split of an extruded wall leaves a hole in it, so none needs the lane.
+///
+/// The oval post is the round one with `x` stretched by half again, and its
+/// volumes with it.
+///
+/// Mutant: the mouth's side read as the other piece's.
+#[test]
+fn a_cut_across_or_beside_a_hole_in_an_oval_wall_holds_its_volumes() {
+    let tol = Tol::witness();
+    let cut = |body: &AtRestBody<f64>, z: f64| {
+        let plane = topo::test_support::split_plane(
+            Point3::new(0.0, 0.0, z),
+            geom_core::Vec3::unit_z(),
+            tol,
+        );
+        topo::splitting::split(body, &plane, tol)
+    };
+    let volumes = |cut: &topo::splitting::SplitResult<f64>| {
+        [&cut.above, &cut.below].map(|side| {
+            topo::test_support::pinned_volume("a half", side.body().unwrap(), tol).volume
+        })
+    };
+    let round = import(include_str!(
+        "fixtures/elliptic-wall/pocketed_post_round.stp"
+    ))
+    .unwrap();
+    let oval = import(include_str!(
+        "fixtures/elliptic-wall/pocketed_post_oval.stp"
+    ))
+    .unwrap();
+    assert_walls("round", &round, true);
+    assert_walls("oval", &oval, false);
+
+    for z in [1.0, 1.6, 0.4] {
+        let [round, oval] = [&round, &oval]
+            .map(|post| volumes(&cut(post, z).unwrap_or_else(|e| panic!("at {z}: {e}"))));
+        for (round, oval) in round.into_iter().zip(oval) {
+            assert!(
+                (1.5 * round - oval).abs() <= 1e-6,
+                "at {z}: {round}, {oval}"
+            );
+        }
+    }
+}
+
+/// **A box combines with a body that has a round wall and a leaned one**,
+/// across both and across the ledge between them: a post leaned along
+/// `(0.7, −0.4, 2)` that stands on an upright base half again as wide. Three
+/// kinds of surface are in the one operation, and each pair of them that
+/// may meet has a plane in it. (An extruded body whose two walls share an edge
+/// is `sweep`'s, `a_body_of_round_and_elliptic_walls_combines_as_its_twin`.)
+///
+/// What the box and the body share is what the box shares with each of the
+/// two posts, which stand apart in the oracle. The union and both
+/// differences follow by addition.
+#[test]
+fn a_box_across_a_leaned_post_and_the_round_base_under_it_holds_its_volumes() {
+    let tol = Tol::witness();
+    let both = import(include_str!(
+        "fixtures/elliptic-wall/leaned_post_on_a_round_base.stp"
+    ))
+    .unwrap();
+    let kinds: Vec<_> = both
+        .faces()
+        .map(|(f, _)| both.face_surface(f).unwrap().kind())
+        .collect();
+    for (kind, many) in [
+        (geom::SurfaceKind::Cylinder, 2),
+        (geom::SurfaceKind::EllipticCylinder, 2),
+    ] {
+        let got = kinds.iter().filter(|&&k| k == kind).count();
+        assert_eq!(got, many, "walls that are a {kind:?}");
+    }
+    let half = |x: f64| {
+        let arc = geom_core::Arc2 {
+            centre: geom_core::Point2::new(0.0, 0.0),
+            radius: x.abs(),
+            sweep: core::f64::consts::PI,
+        };
+        (geom_core::Point2::new(x, 0.0), profile::Segment::Arc(arc))
+    };
+    let post = |r: f64, v: [f64; 3]| {
+        let disc = profile::RawLoop::new([half(r), half(-r)]);
+        let disc = profile::Profile::new(profile::SketchPlane::xy(), vec![disc]);
+        let along = sweep::Extrusion::Vector(geom_core::Vec3::new(v[0], v[1], v[2]));
+        let made = sweep::extrude(&disc.validate(tol).unwrap(), along, tol).unwrap();
+        topo::test_support::finished("a post", made.body, tol)
+    };
+    let (leaned, round) = (post(1.0, [0.7, -0.4, 2.0]), post(1.5, [0.0, 0.0, -1.0]));
+    let volume = |what: &str, body: &AtRestBody<f64>| {
+        topo::test_support::pinned_volume(what, body, tol).volume
+    };
+    let made = |what: &str, made: Result<topo::BooleanResult<f64>, topo::BooleanError>| match made
+        .unwrap_or_else(|e| panic!("{what}: {e}"))
+    {
+        topo::BooleanResult::Body(made) => volume(what, &made.body),
+        topo::BooleanResult::Empty => 0.0,
+    };
+    let whole = volume("the two of them", &both);
+    assert!(
+        (whole - 4.25 * core::f64::consts::PI).abs() < 1e-9,
+        "{whole}"
+    );
+    for (name, x, y, z) in [
+        ("across the ledge", (0.3, 6.0), (-0.25, 0.5), (-0.5, 0.8)),
+        ("right through both", (-6.0, 6.0), (-0.3, 0.25), (-0.5, 0.8)),
+        ("a corner on both", (0.3, 6.0), (0.1, 6.0), (-0.5, 0.8)),
+        ("a slab about it", (-6.0, 6.0), (-6.0, 6.0), (-0.5, 0.8)),
+        ("down through all", (0.0, 0.4), (-0.3, 0.2), (-6.0, 6.0)),
+        ("on the ledge", (0.3, 6.0), (-0.25, 0.5), (0.0, 0.8)),
+        ("under the ledge", (0.3, 6.0), (-0.25, 0.5), (-0.5, 0.0)),
+    ] {
+        let brick = topo::test_support::brick::<f64>(x, y, z, tol);
+        let brick = topo::test_support::finished(name, brick, tol);
+        let say = |op: &str| format!("{name}, {op}");
+        let shared: f64 = [&leaned, &round]
+            .map(|post| made(&say("one post"), topo::intersect(post, &brick, tol)))
+            .iter()
+            .sum();
+        let own = volume(name, &brick);
+        for (op, got, want) in [
+            ("the meet", topo::intersect(&both, &brick, tol), shared),
+            (
+                "the union",
+                topo::union(&both, &brick, tol),
+                whole + own - shared,
+            ),
+            (
+                "the cut",
+                topo::subtract(&both, &brick, tol),
+                whole - shared,
+            ),
+            ("the rest", topo::subtract(&brick, &both, tol), own - shared),
+        ] {
+            let got = made(&say(op), got);
+            assert!((got - want).abs() < 1e-6, "{name}, {op}: {got}, not {want}");
         }
     }
 }

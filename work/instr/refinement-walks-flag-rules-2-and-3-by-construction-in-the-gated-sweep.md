@@ -107,11 +107,15 @@ piece; `FootPiece` settles only on "short enough"; and
 foot on it. Any other reading halves again and costs only work. Each of
 the three moves only if a fixture other than the lily exercises it.
 
-**What is to be built.** `one_sided` already keeps a step out of the record
-of decisions, and only its K sample still reads as one. A step that
-settles nothing is to leave `not_shown`, and a walk that ends in a refusal
-puts the judged reading back (`rests`), or a real refusal in the band is
-hidden. No answer, refusal, order or count of steps changes.
+**What is built.** A step that settles nothing leaves its samples as
+`not_shown` (`k_stats::search_step`), and a walk that ends in a refusal
+puts the judged reading back (`Wanting::rests`), so a real refusal in the
+band is still flagged. No answer, refusal, order or count of steps
+changes. k-lint tallies what was set aside, by decision.
+
+**What is left.** This row's own three walks are as they were: no scene in
+the sweep records them while `demo/lily_walls` is pinned. Each takes the
+same door once a scene other than the lily's exercises it, or the pin goes.
 
 **What stays.** The stopping answers are decisions at small margins, and
 rules 2 and 3 go on judging them.

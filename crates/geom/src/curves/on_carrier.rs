@@ -143,7 +143,7 @@ use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
-    decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
+    decide_reported, one_sided, prove_one_sided, read_in_turn_with, search_step, steer, straddle,
 };
 use geom_core::solved::{Reach, decide_lengthened};
 use geom_core::spline::SpanLocate as _;
@@ -1102,8 +1102,8 @@ impl<T: Decide> Curve3<T> {
 
     /// **The kinds whose foot is their nearest point, found in closed
     /// form** (a line, a circle): the one list [`Self::foot_is_nearest`],
-    /// [`Self::foot_holds_its_members`] and [`Self::distance_within`] read, matched exhaustively so a new
-    /// kind decides here.
+    /// [`Self::foot_holds_its_members`] and [`Self::distance_within`] read,
+    /// matched exhaustively so a new kind decides here.
     fn closed_form(&self) -> Option<ClosedForm<'_, T>> {
         match self {
             Self::Line(line) => Some(ClosedForm::Line(line)),
@@ -1994,32 +1994,37 @@ impl<T: Decide> Curve3<T> {
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
                 let floor = p.gap - p.reach;
-                let clear = one_sided(
-                    row,
-                    Margin::of(radius.map_or(floor, |radius| floor - radius)),
-                    band,
-                    "a proof: a member's piece past the band has both its halves past it, and a \
-                     walk that stops at one not shown so rests on it",
-                );
-                if clear.prunes(SizedPass::Positive).is_some() {
-                    return PieceStep::Settled;
-                }
-                let reach = one_sided(
-                    CarrierRead::Piece,
-                    Margin::of(p.reach),
-                    band,
-                    "a piece whose reach is not shown within the band is halved",
-                );
                 let mut want = Wanting::default();
-                want.note(&clear);
-                want.note(&reach);
-                // The walk stops on a reach within the band, and one that is not
-                // shown so is halved, which may clear it: a box that straddles
-                // holds members that stop where it goes on.
-                if (reach.answers_among(SizedPass::NonPositive, &mut parted)).is_some() {
-                    return PieceStep::Stop((p, clear));
-                }
-                PieceStep::HalveWanting(want)
+                let read = || {
+                    let clear = one_sided(
+                        row,
+                        Margin::of(radius.map_or(floor, |radius| floor - radius)),
+                        band,
+                        "a proof: a member's piece past the band has both its halves past it, \
+                         and a walk that stops at one not shown so rests on it",
+                    );
+                    if clear.prunes(SizedPass::Positive).is_some() {
+                        return Some(PieceStep::Settled);
+                    }
+                    let reach = one_sided(
+                        CarrierRead::Piece,
+                        Margin::of(p.reach),
+                        band,
+                        "a piece whose reach is not shown within the band is halved",
+                    );
+                    want.note(&clear);
+                    want.note(&reach);
+                    // The walk stops on a reach within the band, and one that is not
+                    // shown so is halved, which may clear it: a box that straddles
+                    // holds members that stop where it goes on.
+                    reach
+                        .answers_among(SizedPass::NonPositive, &mut parted)
+                        .map(|_| PieceStep::Stop((p, clear)))
+                };
+                // Neither clear nor short enough to stop at, the piece is
+                // halved, and neither reading decided anything.
+                let step = search_step(row, || search_step(CarrierRead::Piece, read));
+                step.unwrap_or(PieceStep::HalveWanting(want))
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         let _ = parted.rests();

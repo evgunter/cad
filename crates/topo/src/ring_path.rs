@@ -1191,17 +1191,18 @@ impl<T: Decide> CertifiedArc<T> {
     /// nothing that puts the edge on the face's surface.
     ///
     /// The evidence is one fact, that the edge lies on this surface within
-    /// the band, and an edge's own certificate or its side's row states it.
-    /// A section's edge is described as the intersection of the surface with
-    /// another, and the edge door certified its carrier against each. It is
-    /// the one a face may hold with no row yet: a chord that a join has just
-    /// minted, whose row the finish writes. An edge that the surface came
-    /// with (a cap's rim on a loft's wall, described on the cap's plane, or a
-    /// seam, described on its own wall) is no such intersection, and has the
-    /// row that a finished curved face stores for each side it owes one, which
-    /// the row's door certified as the edge's image on this chart. A row is
-    /// never one of another carrier, interval or chart: a door that moves any
-    /// of them mints it again or drops it (`pcurves/staleness_posture.rs`).
+    /// the band, and an edge's own certificate or its side's row states it:
+    ///
+    /// - its description, of a section as the intersection of the surface with
+    ///   another, or of a seam as an image in the surface's chart. The edge door
+    ///   certified its carrier against that. It is all that a chord a join has just
+    ///   minted has, whose row the finish writes;
+    /// - the row, where the edge is described elsewhere (a cap's rim on a loft's
+    ///   wall, on the cap's plane). A finished curved face stores one for each side
+    ///   it owes one, and the row's door certified it as the edge's image on this
+    ///   chart. A row is never one of another carrier, interval or chart: a door
+    ///   that moves any of them mints it again or drops it
+    ///   (`pcurves/staleness_posture.rs`).
     ///
     /// `row` is this side's own and never its twin's, whose face is another
     /// wherever the edge is no seam.
@@ -1210,11 +1211,12 @@ impl<T: Decide> CertifiedArc<T> {
         surface: crate::geometry::SurfaceKey,
         row: Option<&geom_brep::PcurveCache<T>>,
     ) -> Option<Self> {
-        let section = matches!(
-            curve.description(),
-            geom_brep::EdgeDescription::Intersection { pair, .. } if pair.contains(surface)
-        );
-        if !section && row.is_none() {
+        let stated = match curve.description() {
+            geom_brep::EdgeDescription::Intersection { pair, .. } => pair.contains(surface),
+            geom_brep::EdgeDescription::Chart(own) => own.surface == surface,
+            _ => false,
+        };
+        if !stated && row.is_none() {
             return None;
         }
         Self::held(curve.carrier(), curve.params())
@@ -1230,6 +1232,26 @@ impl<T: Decide> CertifiedArc<T> {
                 span: (t0.min(t1), t0.max(t1)),
             }),
         }
+    }
+
+    /// The arc of `curve`, a certified edge stated as a column of `wall`'s
+    /// chart, a screw's, where that column lies on `surface`, the face's
+    /// ([`geom_brep::screw_stand::column_on`]); `None` for any other.
+    pub(crate) fn of_column(
+        curve: &geom_brep::EdgeCurve<T>,
+        wall: &geom::Surface<T>,
+        surface: &geom::Surface<T>,
+        band: Band,
+    ) -> Option<Self> {
+        let geom_brep::EdgeDescription::Chart(row) = curve.description() else {
+            return None;
+        };
+        let geom_brep::Pcurve::IsoLine { line, .. } = &*row.pcurve else {
+            return None;
+        };
+        (line.axis == geom_brep::ssi::ChartAxis::U
+            && geom_brep::screw_stand::column_on(wall, line.value, surface, band) == Some(true))
+        .then(|| Self::spline(curve.carrier(), curve.params()))?
     }
 
     /// The arc of `component`, a component of a section of the face's
