@@ -26,7 +26,9 @@ are right read a wider pad for it:
 | donut ∪ prism | 1e-9 | 4.4e-9 | 5.1e-8 |
 | wavy loft ∩ cone frustum | 1e-6 | 4.3e-9 | 1.08e-6 |
 
-- The donut's volume is within the pad of a figure read by slices, at both.
+- The donut's volume is within the pad of a figure read by slices, at both,
+  with the donut first. The row's limit on the pad is moved at 1e-6 alone, so
+  at 1e-9 the row fails.
 - The loft's stops at its floor short of the resolution, so
   `spline_subtract_intersect_census` lists it as unmeasured. Its volume is
   main's to 1e-10.

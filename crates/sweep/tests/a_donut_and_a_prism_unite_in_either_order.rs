@@ -110,10 +110,11 @@ fn a_donut_and_a_prism_unite_in_either_order() {
     let tol = Tol::witness();
     let (donut, prism) = (donut(tol), hexagonal(tol));
     let expected = volume_by_slices();
-    // The pad measured 1.1e-5 at ε 1e-6 and 5.1e-8 at 1e-9: the envelopes of
-    // the cut edges' images, which stand near ε
+    // The pad measured 1.1e-5 at ε 1e-6: the envelopes of the cut edges'
+    // images, which stand near ε
     // (`work/sect/a-long-spans-image-envelope-is-left-near-eps-so-a-volumes-pad-stands-there.md`).
-    let pad_at_most = 60.0 * tol.eps() + 2e-10;
+    let share = if tol.eps() > 1e-7 { 12.0 } else { 10.0 };
+    let pad_at_most = share * tol.eps() + 2e-10;
     for (order, a, b) in [
         ("donut first", &donut, &prism),
         ("prism first", &prism, &donut),
