@@ -655,18 +655,29 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 ///
 /// The closest pair beside a pair is proved to lie within a length of it, and
 /// one step of its two equations closes on it to second order in that length
-/// (`walk::own_meeting`). `None` where no closest pair is proved, as on a
-/// touch's arc, or where the step may stand past the zero from it.
+/// (`walk::own_meeting`).
+///
+/// **It leaves no verdict on the record** (audit row F102). A box reads where
+/// to ask, and a member asks at the place it found, so these verdicts are a
+/// box's alone. What a reader builds from is its own answer at the place, which
+/// is on the record in both. What stays open here does reach the record.
 ///
 /// # Errors
 ///
-/// Either undecided, which a smaller box may settle.
+/// No such place is proved, as on a touch's arc, or it may stand past the zero
+/// from a member's: an open reading, which a smaller box may settle.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F102): where a box asks is read off a proof that no member needs, so its verdicts are off the log; what the reader answers there is on it, and what is left open is handed on"
+)]
 pub fn own_meeting<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     m: &Meeting<T>,
     band: Band,
-) -> Result<Option<(T, Point3<T>)>, Indeterminate> {
-    walk::own_meeting((a, b), (a.at(m.on_a), b.at(m.on_b)), band)
+) -> Result<(T, Point3<T>), Indeterminate> {
+    let at = (a.at(m.on_a), b.at(m.on_b));
+    let place = || walk::own_meeting((a, b), at, band);
+    geom_core::k_stats::unlogged_but_escalations("F102", place, Result::is_err)
 }
 
 /// **Whether, and where, `a` and `b` meet**: the pair's method from the
