@@ -2894,25 +2894,6 @@ impl BooleanDecision {
     }
 }
 
-/// What an undecided corner says at a build, for the rows of the reading
-/// that raised it.
-#[cfg(test)]
-pub(crate) fn corner_words(rung: SectorRung, diag: &Indeterminate) -> String {
-    BooleanDecision::Corner(rung)
-        .written(diag, Some(Reading::Build.into()))
-        .to_string()
-}
-
-/// The refusal of an edge undecided on a plane that nothing declares, for
-/// the rows of the reading that raised it.
-#[cfg(test)]
-pub(crate) fn undecided_on_a_plane(diag: Indeterminate) -> super::BooleanError {
-    super::BooleanError::escalated_on(
-        BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
-        diag,
-    )
-}
-
 #[cfg(test)]
 #[path = "offer_rows.rs"]
 mod offer_rows;
@@ -2938,6 +2919,49 @@ pub(in crate::boolean) mod tests {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness band forms")
+    }
+
+    /// **The straightness margin's sign is the recourse's polarity.** A
+    /// corner whose bounds are too short to read decides `geom_brep::SectorRead::Straight`
+    /// in band; the Boolean's ending offers a tighter tolerance exactly
+    /// when a tighter one would decide the corner PASSING — a negative
+    /// `cos θ`, a straight corner — and nothing on the spike side, where
+    /// no tolerance makes it pass. Flipping the metered sign here reds
+    /// this row while the ending table still reads `Negative`.
+    #[test]
+    fn a_straight_corner_offers_to_tighten_and_a_spike_does_not() {
+        // At the least ε the straight corner's offer is withheld (its
+        // ending says no tolerance decides it); the rung rows still run.
+        let tightens = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_straight_corner_offers_to_tighten_and_a_spike_does_not",
+        );
+        // Arm just past the escalation band, so `sin θ` and `cos θ` at
+        // 45° off either axis both land in band.
+        let arm = 1.2 * crate::sector_shape::tests::band().escalate();
+        let next = Vec3::new(arm, 0.0, 0.0);
+        for (theta_deg, offers) in [(135.0_f64, true), (45.0, false)] {
+            let theta = theta_deg.to_radians();
+            let own = Vec3::new(arm * theta.cos(), arm * theta.sin(), 0.0);
+            let Err(geom_brep::sector_shape::SectorFault::Rung { rung, diag }) =
+                crate::sector_shape::tests::shape(own, next, false)
+            else {
+                panic!("{theta_deg}°: an in-band corner is a rung refusal");
+            };
+            assert_eq!(
+                rung,
+                SectorRung::Straight { full_circle: false },
+                "{theta_deg}°"
+            );
+            let text = BooleanDecision::Corner(rung)
+                .written(&diag, Some(geom_brep::recourse::Reading::Build.into()))
+                .to_string();
+            assert_eq!(
+                text.contains("tighten the tolerance"),
+                offers && tightens,
+                "{theta_deg}°: {text}"
+            );
+        }
     }
 
     /// **The maximal-faces gate and the merge door end two neighbours'

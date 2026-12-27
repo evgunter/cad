@@ -1066,7 +1066,7 @@ fn open_conic_pairs<T: Decide>(
 
 /// [`conic_pairs`] over [`paired_sites`].
 #[cfg(test)]
-pub(crate) fn conic_pairs_of_sites<T: Decide>(
+pub(super) fn conic_pairs_of_sites<T: Decide>(
     wall: &geom::Surface<T>,
     conic: &SectionConic<T>,
     sites: &[(Point3<T>, bool, geom_core::Vec3<T>)],

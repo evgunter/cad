@@ -12161,7 +12161,7 @@ mod tests {
                 let mut vertex_map = fin.vertex_map.clone();
                 for &(a_face, b_face) in &fin.seams {
                     let mut oracle = body.clone();
-                    crate::splitting::reglue_pair(&mut oracle, a_face, b_face, tol);
+                    crate::fixtures::reglue_pair(&mut oracle, a_face, b_face, tol);
                     let rep = zip_seam(&mut body, a_face, b_face, &vertex_map, tol).unwrap();
                     assert_eq!(
                         topology(&body),

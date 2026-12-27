@@ -87,19 +87,16 @@ pub mod parallel_face;
 mod parallel_face_rows;
 #[cfg(test)]
 mod reassembly;
-#[cfg(test)]
-mod section_restatement_rows;
-// Rows of the Boolean's compare its walk and its zip with these.
-#[cfg(test)]
-pub(crate) use join::conic_pairs_of_sites;
-#[cfg(test)]
-pub(crate) use reassembly::reglue_pair;
 pub mod rules;
 mod section;
 mod section_cones;
 mod section_loops;
 #[cfg(test)]
+mod section_restatement_rows;
+#[cfg(test)]
 mod still_edge_rows;
+#[cfg(test)]
+mod walk_order_rows;
 mod wall_runs;
 pub use section_loops::UnplacedHole;
 pub use wall_runs::WallSectionFault;

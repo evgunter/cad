@@ -260,16 +260,6 @@ mod r2_probes;
 pub(in crate::boolean) mod recl;
 pub(in crate::boolean) mod reduce;
 pub(in crate::boolean) mod refusal_routes;
-// Rows outside the engine read these.
-use refusal_routes::loop_turn_refused;
-pub use refusal_routes::{
-    AskedReading, BooleanDecision, Coincide, CrossingDecision, DeclarationRead, EndAtFace,
-    LeverArm, SectorRung, SelfCheck, Settling, SphereQuestion, WallRung,
-};
-#[cfg(test)]
-pub(crate) use refusal_routes::{corner_words, undecided_on_a_plane};
-#[cfg(test)]
-pub(crate) use section_cert::section_cert_rows::torus_sheet;
 pub(in crate::boolean) mod sectors;
 mod shell_witness;
 mod site;
