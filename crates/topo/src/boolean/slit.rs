@@ -3482,6 +3482,9 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     if let Some(piece) = divided {
         let own = match remainder {
             Some(around) => around,
+            // A line divides the outline alone: one with both ends on a ring
+            // refuses `Pocket` before this, at `close_strut` or at the joint
+            // above. Whoever builds that hands in the loop that stays here.
             None => body.get_face(face).ok_or_else(desync)?.outer,
         };
         super::fate::home_whole_rings(body, (face, own), piece, (band, tol))?;

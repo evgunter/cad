@@ -480,6 +480,41 @@ fn a_closed_rim_divides_a_face_with_holes_and_each_goes_to_its_piece() {
     }
 }
 
+/// **A line from a hole to itself refuses `Pocket`**: the block bored through
+/// its top by a U, less a groove whose tip lies in the top and crosses the U's
+/// mouth from arm to arm. The line would part the mouth off the face and divide
+/// the hole's ring, not the outline, and which of the hole's two loops then
+/// stays on the face is not read (`topo`'s `slit::part`).
+#[test]
+fn a_line_from_a_hole_to_itself_refuses_pocket() {
+    let u = [
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (0.6, 1.0),
+        (0.6, -0.6),
+        (-0.6, -0.6),
+        (-0.6, 1.0),
+        (-1.0, 1.0),
+    ];
+    let bored = match subtract(&block(), &along_y(&u, (-1.0, 2.0)), tol()) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("{:?}", other.map(drop)),
+    };
+    let groove = prism(
+        Point3::new(-0.8, 0.0, 0.0),
+        [Vec3::unit_y(), Vec3::unit_z()],
+        [(1.0, 0.5), (0.5, 0.3), (0.5, 0.7)].into_iter(),
+        1.6,
+    );
+    refuses(
+        "the block bored by a U, less a groove across its mouth",
+        &bored,
+        &groove,
+        &EdgeInFaceGap::Pocket,
+    );
+}
+
 /// The prism along `y` over `outline` of `(x, z)`, from `y.0` to `y.1`.
 fn along_y(outline: &[(f64, f64)], y: (f64, f64)) -> AtRestBody<f64> {
     let start = Point3::new(0.0, y.0, 0.0);
