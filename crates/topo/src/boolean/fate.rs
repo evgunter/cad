@@ -532,7 +532,8 @@ impl super::refusal_routes::OneQuestion for FateRead {
             | Self::WedgeBendStraddle
             | Self::RingSide
             | Self::RunEnd
-            | Self::RunOn => super::BooleanDecision::Coincidence(
+            | Self::RunOn
+            | Self::RunStands => super::BooleanDecision::Coincidence(
                 super::Coincide::Sectors,
                 super::DeclarationRead::Moot,
             ),
@@ -1454,6 +1455,41 @@ impl<T: Decide> Run<T> {
         Ok(read == Sign::Positive)
     }
 
+    /// **Whether `p` stands on its line, and short of its ends as `short` asks**
+    /// (`FateRead::RunStands`): each of them an end and whether `p` is to be short
+    /// of it. One that is decided against says no, whatever the others leave open:
+    /// a point clear past an end is not on the edge, however near its line it is.
+    /// No is said too of an edge that is no line.
+    ///
+    /// # Errors
+    ///
+    /// None is decided against, and one reads in band.
+    fn stands<const N: usize>(
+        &self,
+        p: Point3<T>,
+        short: [(usize, bool); N],
+        band: Band,
+    ) -> Result<bool, BooleanError> {
+        let Some(line) = self.curve.carrier().as_line() else {
+            return Ok(false);
+        };
+        let asked = core::iter::once(None).chain(short.into_iter().map(Some));
+        // any-climb: pin — wedges_a_gap_apart_and_in_band_of_one_line_build
+        geom_core::ladder::climb_every(
+            FateRead::RunStands,
+            asked,
+            |ask| match ask {
+                None => {
+                    let off = Margin::of(line.distance(p));
+                    let on = crate::validate::decide(FateRead::RunOn, off, band)?;
+                    Ok(on == Sign::Zero)
+                }
+                Some((toward, short)) => Ok(self.short_of(p, toward, band)? == short),
+            },
+            BooleanError::refusal,
+        )
+    }
+
     /// **How it leaves `p`, a point inside it, for its end `toward`**, by its
     /// tangent and then its secant, which a line's both are; and the parameter
     /// of its curve there.
@@ -1486,10 +1522,10 @@ impl<T: Decide> Run<T> {
 /// vertex. Drawn whole, the two chords would lie on each other, and where the two
 /// edges end at one point there would be a corner of no angle between them.
 ///
-/// Each end is asked whether it lies on the edge's line (`FateRead::RunOn`), and
-/// where it does, whether it stands short of both ends of the edge
-/// (`FateRead::RunEnd`). The distance is the line's and not the edge's own: that
-/// one's foot is held between the edge's ends, and is no expression that is zero.
+/// Each end is asked whether it lies on the edge's line and short of both ends of
+/// the edge ([`Run::stands`]). The distance is the line's and not the edge's own:
+/// that one's foot is held between the edge's ends, and is no expression that is
+/// zero.
 /// One kept face's own edges are not asked against each other: they bound it, and
 /// meet at their ends.
 ///
@@ -1532,15 +1568,8 @@ fn part<T: Decide>(
             if known.into_iter().any(|known| meet(known, ws)) {
                 continue;
             }
-            let Some(line) = run.curve.carrier().as_line() else {
-                unreachable!("a run that is no line has no others")
-            };
-            let off = Margin::of(line.distance(p));
-            // question-mark: not-a-search — every other edge's end is read, on the line or off it.
-            if crate::validate::decide(FateRead::RunOn, off, band)? != Sign::Zero
-                || !run.short_of(p, 0, band)?
-                || !run.short_of(p, 1, band)?
-            {
+            // question-mark: not-a-search — every other edge's end is read, on the edge or off it.
+            if !run.stands(p, [(0, true), (1, true)], band)? {
                 continue;
             }
             let mut at = stops.len();
@@ -1606,20 +1635,19 @@ struct Laid<T> {
 
 /// **Whether a piece's boundary leads from `h` to one of `end` along the kept
 /// edge's line**: on from `h`'s end (`onward`), or back from its start, through
-/// vertices that all stand on the line. `h` runs past the kept edge's end, so the
-/// boundary turns back on itself there, with nothing between.
+/// vertices that all stand on the line past that end, which is its end `toward`.
+/// `h` runs past it, so the boundary turns back on itself there, with nothing
+/// between. A vertex short of the end says no however near the line it is: the
+/// boundary has gone by the end and not to it.
 fn back_to<T: Decide>(
     body: &Body<T>,
     h: HalfEdgeKey,
     end: &[VertexKey],
-    (run, onward): (&Run<T>, bool),
+    (run, toward, onward): (&Run<T>, usize, bool),
     band: Band,
 ) -> Result<bool, BooleanError> {
     let desync = || BooleanError::JoinDesync {
         what: "a fate cut's piece does not walk",
-    };
-    let Some(line) = run.curve.carrier().as_line() else {
-        return Ok(false);
     };
     let mut at = h;
     loop {
@@ -1641,9 +1669,8 @@ fn back_to<T: Decide>(
             .get_vertex(v)
             .and_then(|v| body.get_point(v.point))
             .ok_or_else(desync)?;
-        let off = Margin::of(line.distance(*p));
         // question-mark: not-a-search — a walk: every vertex up to the end has to stand on the line.
-        if crate::validate::decide(FateRead::RunOn, off, band)? != Sign::Zero {
+        if !run.stands(*p, [(toward, false)], band)? {
             return Ok(false);
         }
     }
@@ -1764,7 +1791,7 @@ fn lay<T: Decide>(
             let past = !ended(v) && !run.short_of(point(v)?, toward, band)?;
             let end = &run.owed.ends[toward];
             // question-mark: not-a-search — how the walk ends here: the edge is laid either way.
-            if past && !back_to(body, h, end, (run, from == first), band)? {
+            if past && !back_to(body, h, end, (run, toward, from == first), band)? {
                 // The corner on the left of `h` at this end: a corner is named
                 // by the half-edge that leaves it.
                 let leaves = if from == first {

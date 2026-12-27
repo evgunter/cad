@@ -498,6 +498,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a cut across its face a hole lies on",
     ),
     (
+        crate::rows::FateRead::RunStands.erased(),
+        "whether a point lies on an edge that two solids' shared face is divided along",
+    ),
+    (
         crate::chord_join::ChordJoinRead::RingSide.erased(),
         "which side of a section across its face a hole lies on",
     ),
@@ -1144,7 +1148,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::RunEnd => {
                 "whether a corner on a dropped face lies short of an end of an edge along it"
             }
-            R::RingSide => return None,
+            R::RingSide | R::RunStands => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

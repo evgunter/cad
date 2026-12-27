@@ -566,6 +566,10 @@ geom_core::decisions! {
         /// Whether a point lies on a kept edge's line: another's end, or a
         /// vertex that its face's boundary turns back at.
         RunOn,
+        /// Whether a point stands where it is asked for against a kept edge: on
+        /// its line, and beside its ends as asked. Asked of all of these
+        /// together.
+        RunStands,
     }
 }
 

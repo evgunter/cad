@@ -161,6 +161,27 @@ fn an_edge_of_the_division_may_run_past_the_kept_edges_end() {
     );
 }
 
+/// **Two wedges a gap apart whose edges are in band of one line** are no edges
+/// that overlap, since each is clear past the other's end: whether their lines are
+/// one is left open, and nothing asks it. The second stands on either side of the
+/// line.
+///
+/// Red where the line is asked first and refuses.
+#[test]
+fn wedges_a_gap_apart_and_in_band_of_one_line_build() {
+    let off = 5.0 * tol().eps();
+    let first = prism(&[(2.0, 1.0), FLUSH[0], FLUSH[1]], (0.0, 0.5));
+    let slab = slab();
+    for outline in [
+        [(2.0, 1.0), (2.5, 0.5), (2.5, 1.0)],
+        [(2.0, 1.0), (1.5, 1.0), (1.5, 0.5)],
+    ] {
+        let second = prism(&outline.map(|(y, z)| (y + off, z)), (1.5, 2.0));
+        let lump = united([first.clone(), second]);
+        parts(&lump, &slab, 0.125);
+    }
+}
+
 /// **A corner that pierces a divided face where one piece passes the point
 /// twice** is held by the piece's corner at either of its two vertices there. Two
 /// of the lump's corners stand on the slab's top at `(1.75, 2, 1)`.
