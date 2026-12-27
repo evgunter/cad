@@ -10,6 +10,7 @@ design: true
 parent: site-rounding-charges-owed-a-re-posing
 closed: 2026-12-26
 branch: oneround/crossing-lines-gap
+pr: 11767
 ---
 
 Found by the span-projection unit (U9 of the re-posing census). U5
