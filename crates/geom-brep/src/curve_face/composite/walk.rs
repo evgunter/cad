@@ -945,7 +945,7 @@ fn pieces<T: Decide>(
 /// `max((a + r)·(b² + r²), (b + r)·(a² + r²))`: about `8R²r` on a box
 /// near the tube, and about `8R³` on one that reaches the axis. One on
 /// the plane.
-fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
+pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
     // Each coordinate's least and greatest over the points.
     let mut lo = [T::zero(); 3];
     let mut hi = [T::zero(); 3];
