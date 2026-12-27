@@ -2164,17 +2164,8 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
         )
     };
     let start = carrier.eval(seed);
-    let at_a_point = T::WITNESS == geom_core::Witness::Inexact;
-    let was = geom_core::k_stats::step(
-        "in the band at a point the answer rests on the Newton's own readings",
-        || sense(was, start),
-        |read| at_a_point && read.is_err(),
-    );
-    let was = match was {
-        Ok(Sign::Zero) => return Ok(Ok(found)),
-        Ok(way) => way,
-        Err(_) if at_a_point => return Ok(Ok(found)),
-        Err(undecided) => return Err(undecided.erased()),
+    let Some(was) = old_sense::<T>(|| sense(was, start)).map_err(Escalation::erased)? else {
+        return Ok(Ok(found));
     };
     let (p, d) = carrier.ders1(found);
     if sense(sine_between(surface, p, d), p).map_err(Escalation::erased)? == was {
@@ -2184,6 +2175,27 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     match own_crossing(surface, carrier, (seed, far), (was, &sense), band)? {
         Ok(t) => from(t),
         refused => Ok(refused),
+    }
+}
+
+/// **The sense the old corner crossed its wall in**, by `read`; `None` where
+/// it has none to keep and the Newton's root is the answer: at a touch, and in
+/// the band at a point, where the reading leaves the record. Undecided over a
+/// box, it is the refusal ([`kept_root`]).
+fn old_sense<T: Real>(
+    read: impl FnOnce() -> Result<Sign, Escalation<OffsetDeriveRead>>,
+) -> Result<Option<Sign>, Escalation<OffsetDeriveRead>> {
+    let at_a_point = T::WITNESS == geom_core::Witness::Inexact;
+    let read = geom_core::k_stats::step(
+        "in the band at a point the answer rests on the Newton's own readings",
+        read,
+        |read| at_a_point && read.is_err(),
+    );
+    match read {
+        Ok(Sign::Zero) => Ok(None),
+        Ok(way) => Ok(Some(way)),
+        Err(_) if at_a_point => Ok(None),
+        Err(undecided) => Err(undecided),
     }
 }
 
@@ -4626,7 +4638,9 @@ mod graze_reach {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod own_crossing_rows {
-    use super::{CornerVerdict, OffsetDeriveRead, kept_root, own_crossing, sine_between};
+    use super::{
+        CornerVerdict, OffsetDeriveRead, decide, kept_root, old_sense, own_crossing, sine_between,
+    };
     use geom::{Curve3, Surface};
     use geom_core::test_support::fixture;
     use geom_core::test_support::members::{Draw, Tally, band, off, trial};
@@ -4839,17 +4853,23 @@ mod own_crossing_rows {
     }
 
     /// **An old corner whose sense a box leaves open has no answer over it**,
-    /// where its members keep one crossing or the other. In the band at a
-    /// point the Newton's crossing is the answer, with nothing left open.
+    /// where its members keep one crossing or the other; a box of one sense
+    /// has that one. The reading is asked by itself, since the Newton settles
+    /// no root over a box for [`kept_root`] to ask it of
+    /// (`work/boxfinish/a-moved-corner-on-a-round-wall-is-never-found-over-a-box.md`).
+    /// In the band at a point the Newton's crossing is the answer, with nothing
+    /// left open.
     #[test]
     fn an_undecided_sense_is_open_over_a_box_alone() {
-        let (wall, line) = over_a_wall::<Interval>(fixture(0.0), 0.0);
         let tol = Tol::witness();
-        let span = |f: fn(f64) -> Interval| (f(-3.0), f(3.0));
-        let seed = fixture::<Interval>(0.7);
-        let was = Interval::from_bounds(-0.2, 0.3);
-        let boxed = kept_root(&wall, &line, (seed, was), span(fixture), band(tol));
-        assert!(boxed.is_err(), "{boxed:?}");
+        let boxed = |lo, hi| {
+            let was = Margin::of(Interval::from_bounds(lo, hi));
+            old_sense::<Interval>(|| decide(OffsetDeriveRead::CornerSense, was, band(tol)))
+        };
+        let open = boxed(-0.2, 0.3);
+        assert!(open.is_err(), "{open:?}");
+        assert!(matches!(boxed(0.2, 0.3), Ok(Some(Sign::Positive))));
+        assert!(matches!(boxed(-0.3, -0.2), Ok(Some(Sign::Negative))));
         let (wall, line) = over_a_wall::<f64>(0.0, 0.0);
         let at = |was: f64| {
             let bracket = geom_core::k_stats::Bracket::open();
