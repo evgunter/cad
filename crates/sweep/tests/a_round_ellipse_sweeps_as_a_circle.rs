@@ -8,7 +8,7 @@
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use geom_core::{Arc2, Ellipse2, Point2, Point3, Tol, UnitVec2, Vec2};
-use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
+use profile::{Profile, ProfileLoop, RawLoop, Segment, SegmentKind, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis};
 
 /// Distances of the stretch from 1, in ε, that a circle stands in for.
@@ -34,6 +34,12 @@ fn validated(lp: ProfileLoop<f64>) -> ValidatedProfile<f64> {
     Profile::new(SketchPlane::xy(), vec![lp])
         .validate(Tol::witness())
         .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Whether a validated profile holds an ellipse arc, which no sweep takes.
+fn holds_an_ellipse(profile: &ValidatedProfile<f64>) -> bool {
+    let mut segments = profile.loops().iter().flat_map(|lp| lp.segments());
+    segments.any(|s| matches!(s.kind, SegmentKind::Ellipse { .. }))
 }
 
 fn sound(body: &topo::Body<f64>, what: &str) {
@@ -139,8 +145,9 @@ fn a_round_leg_between_walls_builds_smooth() {
 /// into an arc of radius `rho` at an eighth of a turn from the axes, where
 /// the change of form turns the joint, and the certificate of the edge there
 /// reads that turn at a lever which grows as the two radii near each other.
-/// Where the lever takes it past ε the profile keeps the ellipse arc and
-/// says that its pairs are unbuilt, and nothing refuses for any other reason.
+/// Where the lever takes it past ε the profile keeps the ellipse arc, which
+/// validates or is too near its neighbour to be told from it, and nothing
+/// refuses for any other reason.
 ///
 /// Red where the turn is read over the leg's own radius alone, and where
 /// nothing is left for the bounds that the readers put above it.
@@ -177,7 +184,7 @@ fn a_round_leg_beside_an_arc_builds_or_stays_an_ellipse() {
         ]);
         let profile = Profile::new(SketchPlane::xy(), vec![lp.clone()]);
         match profile.validate(tol) {
-            Ok(profile) => {
+            Ok(profile) if !holds_an_ellipse(&profile) => {
                 extruded(lp, &what);
                 let axis = RevolveAxis {
                     origin: Point2::new(-3.0, 0.0),
@@ -188,7 +195,11 @@ fn a_round_leg_beside_an_arc_builds_or_stays_an_ellipse() {
                 sound(&turned.body, &what);
                 built += 1;
             }
-            Err(profile::ProfileError::EllipsePairUnbuilt { .. }) => {
+            Ok(_)
+            | Err(
+                profile::ProfileError::MeetingUndecided { .. }
+                | profile::ProfileError::MeetingUnread { .. },
+            ) => {
                 assert!(step != 0.0 || turn != 0.0, "{what}: a circle is one");
                 kept += 1;
             }

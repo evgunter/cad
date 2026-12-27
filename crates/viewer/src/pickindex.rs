@@ -75,9 +75,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::resolve::RimNameFault;
 use pncad::document::{
-    Doc, Evaluation, Frame, ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, VarId,
+    Doc, Evaluation, ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, VarId,
 };
-use pncad::geom_core::{Affine3, Point3, Tol};
+use pncad::geom_core::{Point3, RigidMotion, Tol, Vec3};
 use pncad::prelude::StableName;
 use pncad::select::{
     HitTestError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget, Ray,
@@ -2471,7 +2471,7 @@ impl PickIndex {
                 probe: display.space_frame(part.node()),
                 placed: crate::scene::composed(
                     display.preview_carry(part.node()),
-                    in_space_of(part),
+                    composed_map(part),
                 ),
                 outside: self.is_outside(part.node(), part.body()),
                 stand_in: !not_reached && self.stands_in_for(part.node(), part.body()).is_some(),
@@ -2482,7 +2482,7 @@ impl PickIndex {
             outside: self.is_outside(part.node(), part.body()),
             faded: waiting.contains_key(&(part.node(), part.body())),
             probe: display.space_frame(part.node()),
-            placed: crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
+            placed: crate::scene::composed(display.preview_carry(part.node()), composed_map(part)),
             ..ScenePart::plain(part.mesh(), &[])
         }));
         if parts.is_empty() {
@@ -2680,12 +2680,15 @@ impl PickIndex {
         eval: &Evaluation<f64>,
         copy: (RecipeNodeId, u32),
         source: (RecipeNodeId, u32),
-    ) -> Option<Affine3<f64>> {
+    ) -> Option<RigidMotion<f64>> {
         let part = self.part_of(copy.0, copy.1)?;
         let (var, at) = eval.body_read_of(source.0, source.1)?;
         let source = eval.read_body(var, at).ok()?.ok()?;
-        let back = composed_map(source).map(|map| map.inverse());
-        Some(crate::scene::composed(in_space_of(part), back).unwrap_or_else(Affine3::identity))
+        let back = composed_map(source)
+            .map(|map| map.inverse())
+            .transpose()
+            .ok()?;
+        Some(crate::scene::composed(composed_map(part), back).unwrap_or(RigidMotion::identity()))
     }
 
     /// **The middle of `node`'s drawing**, in its space's coordinates: of
@@ -2696,7 +2699,7 @@ impl PickIndex {
             .iter()
             .filter(|part| part.node() == node)
             .flat_map(|part| {
-                let map = in_space_of(part);
+                let map = composed_map(part);
                 part.mesh()
                     .positions
                     .iter()
@@ -3258,10 +3261,13 @@ impl PickIndex {
 
     /// **The frame this index draws `node`'s one body at** in its
     /// space; `None` where `node` draws no part or several.
-    fn one_body_frame(&self, node: RecipeNodeId) -> Option<Frame> {
+    fn one_body_frame(&self, node: RecipeNodeId) -> Option<RigidMotion<f64>> {
         let mut parts = self.every().filter(|part| part.node() == node);
         let part = parts.next()?;
-        parts.next().is_none().then(|| as_frame(in_space_of(part)))
+        parts
+            .next()
+            .is_none()
+            .then(|| composed_map(part).unwrap_or(RigidMotion::identity()))
     }
 
     /// [`PickIndex::edge_at_for`] with nothing hidden or free-moved.
@@ -4189,7 +4195,7 @@ pub fn clear_of_drawn(
     space: VarId,
     ignored: &BTreeSet<VarId>,
     tol: Tol,
-) -> Option<Frame> {
+) -> Option<RigidMotion<f64>> {
     // The drawn points of `space`, and of everything else, at `delta`.
     let points = |delta: f64| -> Result<_, ()> {
         let delta = DisplayTolerance::new(delta).map_err(drop)?;
@@ -4235,8 +4241,11 @@ pub fn clear_of_drawn(
         chord,
         tol,
     );
-    (step.is_finite() && step > 0.0 && others.max_x > inserted.min_x)
-        .then(|| Frame::translation(crate::combine::STEP_DIRECTION.map(|d| d * step)))
+    if !(step > 0.0 && others.max_x > inserted.min_x) {
+        return None;
+    }
+    let by = Vec3::from_array(crate::combine::STEP_DIRECTION.map(|d| d * step));
+    RigidMotion::translation(by).ok()
 }
 
 /// **Where a drawn part's tessellation is drawn**: its body's frame
@@ -4245,8 +4254,8 @@ pub fn clear_of_drawn(
 /// owning node under ([`DisplayView::display_map`]). `None` where it is
 /// under neither,
 /// so a part computed in its space's coordinates is drawn as tessellated.
-fn drawn(display: &DisplayView, part: &NodePick) -> Option<Affine3<f64>> {
-    crate::scene::composed(display.display_map(part.node()), in_space_of(part))
+fn drawn(display: &DisplayView, part: &NodePick) -> Option<RigidMotion<f64>> {
+    crate::scene::composed(display.display_map(part.node()), composed_map(part))
 }
 
 /// **A clearance witness's leg, where the picture draws it**: each end,
@@ -4260,7 +4269,7 @@ pub(crate) fn witness_leg(
     computing: &pncad::document::Framed<f64>,
     ends: [(RecipeNodeId, Point3<f64>); 2],
 ) -> [Point3<f64>; 2] {
-    let placed = pncad::document::in_space(computing).map(|map| map.to_affine());
+    let placed = pncad::document::in_space(computing);
     ends.map(|(node, at)| {
         let in_space = placed.map_or(at, |placed| placed.transform_point(at));
         display
@@ -4397,12 +4406,6 @@ fn face_boxes((at, part): (usize, &NodePick)) -> Vec<FaceBox> {
         .collect()
 }
 
-/// The part's frame in its space, `None` where its body is in its
-/// space's coordinates already.
-fn in_space_of(part: &NodePick) -> Option<Affine3<f64>> {
-    composed_map(part)
-}
-
 /// **The one composing read of the picture's bodies**: a body's map
 /// into its space's coordinates ([`pncad::document::in_space`]), `None`
 /// where it is in them already. The parts drawn and the placement
@@ -4410,13 +4413,8 @@ fn in_space_of(part: &NodePick) -> Option<Affine3<f64>> {
 /// carry between them compares like with like.
 pub(crate) fn composed_map<'a>(
     value: impl Into<pncad::document::Composing<'a, f64>>,
-) -> Option<Affine3<f64>> {
-    pncad::document::in_space(value).map(|map| map.to_affine())
-}
-
-/// A composed map as a frame, the identity for none.
-fn as_frame(map: Option<Affine3<f64>>) -> Frame {
-    map.map_or(Frame::IDENTITY, Frame::from_affine)
+) -> Option<RigidMotion<f64>> {
+    pncad::document::in_space(value)
 }
 
 /// **The copies the placement editor's draft stands elsewhere than the
@@ -4440,15 +4438,12 @@ pub fn preview_copies(
             let Some(Some(body)) = stood.evaluation.value(copy)?.payload.one_body() else {
                 return None;
             };
-            let stands = as_frame(composed_map(body));
-            (landed.node_space(copy) != Some(space) || !drawn.bit_eq(&stands)).then_some((
-                copy,
-                crate::display::PreviewedCopy {
-                    space,
-                    drawn,
-                    stands,
-                },
-            ))
+            let stands = composed_map(body).unwrap_or(RigidMotion::identity());
+            if landed.node_space(copy) == Some(space) && drawn.bit_eq(&stands) {
+                return None;
+            }
+            let previewed = crate::display::PreviewedCopy::of(space, drawn, stands)?;
+            Some((copy, previewed))
         })
         .collect()
 }
@@ -4572,7 +4567,7 @@ pub(crate) fn ray_segment_closest(ray: &Ray, a: Point3<f64>, b: Point3<f64>) -> 
     let (segment, length) = pncad::geom::Line::chord(a, b);
     let pair = segment.closest_params(&pncad::geom::Line {
         origin: ray.origin,
-        dir: pncad::geom_core::UnitVec3::squared(ray.dir),
+        dir: pncad::geom_core::UnitVec3::along(ray.dir),
     });
     // A pick's policy, not the kernel's: a segment within PARALLEL_REL of
     // the ray's direction (or of no length, NaN) answers its own start,

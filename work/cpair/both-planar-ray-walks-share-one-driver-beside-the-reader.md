@@ -2,11 +2,10 @@
 id: both-planar-ray-walks-share-one-driver-beside-the-reader
 kind: unit
 title: both planar ray walks share one driver beside the curve-pair reader, and seg::ray_crossings is deleted
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: H
-blocked_on: [the-seg-differential-agrees-with-the-plane-instance]
 ---
 
 

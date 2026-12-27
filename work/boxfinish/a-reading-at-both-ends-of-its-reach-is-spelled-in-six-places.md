@@ -53,8 +53,8 @@ and `edge_join::past` on it. `decide_reaching_signed` and `within_eps_along`
 are on it now.
 
 Two readings are no one sign over both ends: whether a gap is past ε, and
-whether a place is short of a leg's open end. They ask for one sign against
-the rest, `k_stats::decide_whether_negative` and `decide_whether_positive`.
+whether a place is past a leg's open end. They are claims
+(`k_stats::decide_bound`), read over the same margin.
 
 **"Final where the reading alone lies in the band" is too wide for those.** A
 landing 3 nm past a leg's open end, within 4.5 nm, may be on the leg or off it,
@@ -70,7 +70,7 @@ lies in a side of the band whose two edges answer differently.
   slack hides that answer. Its slack is no reach that goes to none, so nothing
   under it is final.
 
-`within_span` and `clear_of` read two meters, and `curve_pair::arcs_run`
+`within_span` and `clear_of` read two meters, and `curve_pair::runs_along`
 `run_of` two lengths, one from below and one from above. None is one value at
 both its ends. (`run_of` was also final on the first of those lengths alone,
 which grows on a smaller box; its own lane cures that as it rewrites it.)

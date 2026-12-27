@@ -853,7 +853,7 @@ fn cube_on_frame(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileD
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::from(source),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, placed) = fixture::insert(
@@ -1249,7 +1249,7 @@ fn a_measure_from_a_point_to_a_datums_plane_is_levered_at_its_foot() {
         let editor_core::ValuePayload::Datum(d) = &v.payload else {
             panic!("the datum's value is a frame")
         };
-        let (o, u) = (d.frame().origin(), d.frame().u().get());
+        let (o, u) = (d.frame().origin(), d.frame().linear().c0);
         let got = outcome(&ev, measure);
         if builds {
             let Ok(m) = ev.usable(measure) else {

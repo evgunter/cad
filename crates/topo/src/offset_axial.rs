@@ -3749,7 +3749,7 @@ fn param_on<T: Decide>(
         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
             let frame = the_circle.frame();
             let (center, axis) = (frame.origin(), frame.axis());
-            let n = UnitVec3::squared(axis);
+            let n = UnitVec3::along(axis);
             let axis_line = geom::Line {
                 origin: center,
                 dir: n,
@@ -3783,7 +3783,10 @@ fn param_on<T: Decide>(
 /// nearest the old span ([`keep_turn`], the rule an arc's re-authored
 /// sweep keeps in [`reauthor`]). A read span already nearest the old
 /// one is returned as read. Whether the span then runs forward is
-/// [`crate::replace_face::corners_in_order`]'s question.
+/// [`crate::replace_face::corners_in_order`]'s question. An arc of a
+/// marched loop has no old span to keep, since a corner can slide most of
+/// the way round, and is named by what it holds
+/// (`replace_face::on_its_turn`).
 fn on_the_old_turn<T: Decide>(
     carrier: &Curve3<T>,
     old_span: (T, T),
@@ -3878,11 +3881,14 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let h = frame.station(p) - frame.station(center);
             Vec3::new(rho - major_radius, h, T::zero()).norm() - minor_radius
         }
-        // No edge is moved with a spindle sheet or a spheroid (the offset
-        // door mints neither), and the meter answers poison rather than a
-        // zero that would certify an edge it never measured.
-        Surface::Spindle { .. } | Surface::Spheroid { .. } => geom_core::poison(),
-        Surface::Nurbs(_) | Surface::Approx(_) => T::zero(),
+        // No edge is moved with a face of these kinds (the offset doors
+        // mint none), and the meter answers poison rather than a zero that
+        // would certify an edge it never measured.
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => geom_core::poison(),
     }
 }
 
@@ -3955,7 +3961,7 @@ mod tests {
         let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.erased()),
+            predicate: geom_brep::SectionLimbRead::TubeOneArc.erased(),
             terminal_sliver: false,
         };
         let straddle = Refused::Negative {
@@ -4029,9 +4035,7 @@ mod tests {
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
                         margin: MarginDiag::enclosure(-1e-3, 1e-3),
-                        predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.erased(),
-                        ),
+                        predicate: geom_brep::SectionLimbRead::TubeTransversalityStraddle.erased(),
                         ..undecided
                     },
                 },
@@ -4043,9 +4047,8 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
-                        ),
+                        predicate: geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd
+                            .erased(),
                         ..undecided
                     },
                 },
@@ -4057,7 +4060,7 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.erased()),
+                        predicate: geom_brep::SectionLimbRead::TubeTransversality.erased(),
                         ..undecided
                     },
                 },
@@ -4328,7 +4331,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CornerStraddle.erased())),
+                if source.predicate == OffsetAxialRead::CornerStraddle.erased()),
             "the two bounds straddle the band: {got:?}"
         );
     }
@@ -4373,7 +4376,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.erased())),
+                if source.predicate == OffsetAxialRead::CapPairStraddle.erased()),
             "the cap pair's sine straddles the band: {got:?}"
         );
     }
@@ -4994,7 +4997,7 @@ mod frame_extent_rows {
     fn tilted_axis(center: Point3<f64>, theta: f64) -> geom::Line<f64> {
         geom::Line {
             origin: center,
-            dir: geom_core::UnitVec3::checked(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
+            dir: geom_core::UnitVec3::along(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
         }
     }
 
@@ -5178,10 +5181,10 @@ mod latitude_radius_rows {
         )
     }
 
-    /// **How far a point stands off a spheroid is not read**, neither as
-    /// zero, which is on it, nor as a sphere's distance.
+    /// **How far a point stands off a spheroid or an elliptic cylinder is not
+    /// read**, neither as zero, which is on it, nor as a round one's distance.
     #[test]
-    fn a_spheroid_has_no_radial_residual() {
+    fn a_spheroid_and_an_elliptic_wall_have_no_radial_residual() {
         let frame = Frame {
             axis: geom::Line {
                 origin: Point3::origin(),
@@ -5192,11 +5195,18 @@ mod latitude_radius_rows {
                 vertices: Vec::new(),
             },
         };
-        let s: Surface<f64> = Surface::Spheroid {
-            frame: geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+        let at = geom::Frame::of_motion(&geom_core::RigidMotion::world());
+        let spheroid: Surface<f64> = Surface::Spheroid {
+            frame: at,
             radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
         };
-        assert!(surface_residual(&s, Point3::new(1.0, 0.0, 3.0), &frame).is_nan());
+        let wall = Surface::EllipticCylinder {
+            frame: at,
+            section: geom::SectionAxes::fixture(2.0, 0.5, Tol::witness()),
+        };
+        for s in [spheroid, wall] {
+            assert!(surface_residual(&s, Point3::new(1.0, 0.0, 3.0), &frame).is_nan());
+        }
     }
 
     /// **A latitude past the float range refuses as one, typed**: its
@@ -5243,9 +5253,8 @@ mod latitude_radius_rows {
     /// `MovedCircleBeyondRange`.
     #[test]
     fn a_latitude_through_a_corner_of_no_number_escalates() {
-        let escalates = |predicate: Option<geom_core::Predicate>| {
-            predicate == Some(ReplaceFaceRead::MovedRadius.erased())
-        };
+        let escalates =
+            |predicate: geom_core::Predicate| predicate == ReplaceFaceRead::MovedRadius.erased();
         let got = latitude_at::<f64>(f64::NAN);
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
@@ -5311,7 +5320,7 @@ mod frame_route_rows {
         ] {
             match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
                 ReplaceFaceError::Escalated { source } => {
-                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.erased()));
+                    assert_eq!(source.predicate, geom::SpiricFrame::Basis.erased());
                 }
                 other => panic!("a frame escalation escalates: {other:?}"),
             }
