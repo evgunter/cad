@@ -704,7 +704,7 @@ fn unsupported<T: geom_core::Real, X>(
     Err(PrimitiveRefusal::Unsupported(MeasureUnsupported {
         verb,
         a: a.class(),
-        b: b.class(),
+        b: Some(b.class()),
     }))
 }
 
