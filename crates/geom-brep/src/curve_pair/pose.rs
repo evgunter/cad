@@ -2479,7 +2479,8 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         let (read, kept) = geom_core::k_stats::detached(read);
         (read == Ok(Sign::Positive), kept)
     };
-    let (read, record) = geom_core::k_stats::detached(|| {
+    let mut open = geom_core::k_stats::OpenRuns::default();
+    let read = open.hold(|| {
         // A no needs no charge, as for [`past_less`], and an overlap is
         // claimed on the charged length. The record keeps the reading that
         // answered, with its sign, so here the bare one is asked first: a box
@@ -2512,12 +2513,9 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         })
     });
     match read {
-        Err(first) => Beside::Open(Some(OpenDistance {
-            first,
-            records: vec![record],
-        })),
+        Err(first) => Beside::Open(Some(OpenDistance { first, open })),
         Ok(read) => {
-            geom_core::k_stats::splice_superseded(record);
+            open.passed("the overlap and its ends' offsets answer, or the tilt does");
             read
         }
     }
@@ -2562,7 +2560,7 @@ struct Laid<T: geom_core::Real> {
 impl<T: Decide> Laid<T> {
     fn of(a: &Span<'_, T>, b: &Span<'_, T>) -> Result<Self, MeetFault> {
         let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
-        let units = [la, lb].map(|l| UnitVec3::squared(l.dir.get()));
+        let units = [la, lb].map(|l| l.dir);
         let ends = [line_ends(a)?, line_ends(b)?];
         // How each end was evaluated: `origin + dir·t` rounds at
         // `|origin| + |dir|·|t|`, which a far origin makes far larger than the
@@ -2801,7 +2799,7 @@ fn line_line<T: Decide>(
     ) {
         (Ok(Route::Crossing), held) => {
             if let Some(held) = held {
-                held.passed();
+                held.passed("the tilt crosses, whatever the offset");
             }
             Ok(crossing())
         }
@@ -2849,9 +2847,8 @@ fn line_conic<T: geom::StoresFoot>(
 ) -> Result<Pose<T>, MeetFault> {
     let line = line_of(a.carrier())?;
     let k = conic_of(b.carrier())?;
-    let geom::Line { origin: o, dir: d } = line;
-    let u = UnitVec3::squared(d.get());
-    let unit = geom::Line { origin: o, dir: u };
+    let geom::Line { origin: o, dir: u } = line;
+    let unit = line;
     let e = band.escalate_width().at::<T>();
     let n = k.axis();
     // Where they can meet (module docs): the line's span and the conic's
@@ -2933,7 +2930,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let o = line.origin;
-    let u = UnitVec3::squared(line.dir.get());
+    let u = line.dir;
     let unit = geom::Line { origin: o, dir: u };
     let n = k.axis();
     // The line's cosine with the conic's axis: none in one plane.
@@ -4752,7 +4749,7 @@ fn reflected<T: Decide>(
     let ring = e / k.speed_hi();
     let angle = geom_core::k_stats::param_order(EdgePairPose::ReflectionFar, least, ring);
     match (open, angle.is_ok()) {
-        (Some(open), true) => open.passed(),
+        (Some(open), true) => open.passed("the angle says which branch the ring is on"),
         (Some(open), false) => {
             open.stands();
         }
@@ -5278,7 +5275,7 @@ mod one_line_rows {
         let b = (p(0.0, 3e-9), p(1.0, 1.0 + 3e-9));
         let lb = geom::Line {
             origin: b.0,
-            dir: geom_core::UnitVec3::squared(b.1 - b.0),
+            dir: geom_core::UnitVec3::along(b.1 - b.0),
         };
         let first = lb.distance(a.0);
         assert!(
@@ -5349,7 +5346,7 @@ mod root_rows {
         ));
         let line = Curve3::Line(geom::Line {
             origin: at,
-            dir: geom_core::UnitVec3::squared(along),
+            dir: geom_core::UnitVec3::along(along),
         });
         let (l, k) = (
             Span::new(&line, (-half, half)),

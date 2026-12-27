@@ -1779,6 +1779,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::TouchesItself => "touches_itself",
         BooleanErrorKind::SolidsOverlap => "solids_overlap",
         BooleanErrorKind::JoinedRestUnread => "joined_rest_unread",
+        BooleanErrorKind::JoinedTouchUnsettled => "joined_touch_unsettled",
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",
@@ -1838,7 +1839,6 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
         TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
-        TransformError::Unrestated { .. } => "unrestated",
         TransformError::Band(_) => "band",
         TransformError::Unplaced { .. } => "unplaced",
         TransformError::PlacedOffItsRow { .. } => "placed_off_its_row",
