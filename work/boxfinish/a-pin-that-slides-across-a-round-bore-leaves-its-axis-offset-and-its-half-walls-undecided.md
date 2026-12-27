@@ -2,10 +2,12 @@
 id: a-pin-that-slides-across-a-round-bore-leaves-its-axis-offset-and-its-half-walls-undecided
 kind: issue
 title: A pin whose axis may move across the bore's reads two unanswered questions: which way the axes stand off, and whether two half walls part
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2026-12-27
+pr: 11902
 ---
 
 A ring's bore of radius 0.25 and a pin of radius 0.2495, both extruded, assembled, and the assembly taken by a union. The
@@ -30,3 +32,10 @@ At 1e-9 and 1e-8 the record is longer by eight.
 
 Main certifies the assembly alone, since nothing there asks whether its parts fit. A document that keeps that record at the
 assembly's own node loses it.
+
+## Closed 2026-12-27
+
+Both questions come off with the face pair's tests read as attempts at one question (PR 11902): the depth
+clears every pair, and the directions tried ahead of it leave nothing. The rays that PR 11851 took off were the third.
+With both, the document certifies its whole slide in one leaf
+(`a_pin_that_slides_across_a_wider_bore_certifies_in_one_leaf`).

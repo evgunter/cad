@@ -195,6 +195,10 @@ failure-output = "immediate-final"
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
 #   0.37 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_sliding_along_another_on_a_slabs_top_certifies_whole
 #   0.33 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line
+# Names read in two orders and over a box (this box, alone):
+#   1.91 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_keeps_its_names_and_its_record_as_the_wedges_grow
+#   0.30 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_that_leaves_the_slab_ends_at_a_crossing_of_both_edges
+#   0.28 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_member_whose_corner_is_a_set_is_joined_by_name
 # The font readers' tests that compile a reader or run it many times (the hosted
 # gate, alone, scaled to the median runner):
 #   0.53 s  text-outlines tests::a_damaged_font_never_panics
@@ -5347,9 +5351,11 @@ failure-output = "immediate-final"
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
 # A pin on a ring's axis, assembled, under a union with a block that turns:
 #    2.5 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box
+# A revolved fit shown apart by its depth, assembled under a union:
+#   10.0 s  editor-core::all a_fit_is_shown_apart_by_its_depth_over_a_box::a_revolved_clearance_fit_certifies_in_one_leaf
 # The two beside it, a pin that fills an extruded bore and one that slides across a wider one:
 #   23.0 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share
-#   14.7 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open
+#   14.7 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_certifies_in_one_leaf
 # Boxes of a ray's crossing against their members, on four kinds of edge (this box, ε 1e-9):
 #   36 s    topo solid_contain::curved_edges::straddle_rows::a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members
 # A rod's rim and a flare's over a box on the radius they share, and the touch
@@ -5468,9 +5474,17 @@ failure-output = "immediate-final"
 # crescent, each in eight poses at two radii, either arc shared and the tie
 # stored either way (PR 11444's hosted gate, alone, fastest of three):
 #    0.426 s topo injective::lens_reading_rows::two_arc_horn_rows::a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied
+#    0.605 s  topo census::face_pair::face_parted_rows::a_final_offset_beside_a_wide_gap_asks_for_a_smaller_box (hosted gate, alone)
+#    0.457 s  topo census::face_pair::face_parted_rows::a_pair_that_its_depth_clears_leaves_no_direction_open (hosted gate, alone)
+#    0.347 s  topo census::face_pair::face_parted_rows::a_depth_that_clears_leaves_no_other_depth_open (hosted gate, alone)
+#    0.406 s  sweep::all a_touching_pair_is_asked_no_gap_over_a_box::a_touching_pair_is_asked_no_gap_over_a_box (hosted gate, alone)
 #    4.3 s  profile passed_over_rows::a_pair_is_passed_over_past_the_escalation_and_the_reader_names_no_meeting_of_it (hosted closure run, alone)
 default-filter = """
 not (
+  (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_final_offset_beside_a_wide_gap_asks_for_a_smaller_box)) |
+  (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_pair_that_its_depth_clears_leaves_no_direction_open)) |
+  (binary_id(topo) & test(=census::face_pair::face_parted_rows::a_depth_that_clears_leaves_no_other_depth_open)) |
+  (binary_id(sweep::all) & test(=a_touching_pair_is_asked_no_gap_over_a_box::a_touching_pair_is_asked_no_gap_over_a_box)) |
   (binary_id(profile) & test(=passed_over_rows::a_pair_is_passed_over_past_the_escalation_and_the_reader_names_no_meeting_of_it)) |
   (binary_id(topo) & test(=boolean::reduce::planar_lane_carrier_rows::the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends)) |
   (binary_id(geom-brep) & test(=ssi::residual::tests::a_partner_form_reads_a_stored_frame_on_its_polar_factor)) |
@@ -5512,6 +5526,7 @@ not (
   (binary_id(sweep::all) & test(=a_held_section_at_sym_is_the_one_derived_again::two_crossing_rods_subtract_and_intersect_at_sym)) |
   (binary_id(sweep::all) & test(=a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box)) |
   (binary_id(editor-core::all) & (test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_sliding_along_another_on_a_slabs_top_certifies_whole) | test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line))) |
+  (binary_id(editor-core::all) & (test(=two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_keeps_its_names_and_its_record_as_the_wedges_grow) | test(=two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_that_leaves_the_slab_ends_at_a_crossing_of_both_edges) | test(=two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_member_whose_corner_is_a_set_is_joined_by_name))) |
   (binary_id(editor-core::all) & (test(=a_document_sweeps_along_a_screw::the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls) | test(=a_document_sweeps_along_a_screw::an_edit_of_any_number_builds_what_a_fresh_run_does) | test(=a_document_sweeps_along_a_screw::an_axis_along_a_drawn_leg_follows_it) | test(=a_document_sweeps_along_a_screw::the_names_survive_the_climb_the_hand_the_axis_and_the_turns) | test(=a_document_sweeps_along_a_screw::the_climbs_sign_is_the_hand) | test(=a_document_sweeps_along_a_screw::the_stance_is_in_the_key) | test(=a_document_sweeps_along_a_screw::a_screw_is_saved_and_loaded_as_it_was_written) | test(=a_document_sweeps_along_a_screw::a_square_wire_spring_keeps_a_face_to_its_axis) | test(=a_document_sweeps_along_a_screw::a_derivative_of_a_screw_is_refused_as_not_yet) | test(=a_document_sweeps_along_a_screw::an_outline_closes_about_its_axis_into_a_threaded_rod) | test(=a_document_sweeps_along_a_screw::a_round_wires_halves_are_walls_of_their_own) | test(=a_document_sweeps_along_a_screw::an_edit_of_the_outline_builds_the_rod_again) | test(=a_document_sweeps_along_a_screw::a_bar_twists_about_an_axis_across_its_section) | test(=a_document_sweeps_along_a_screw::a_rods_walls_are_its_outlines_legs) | test(=a_document_sweeps_along_a_screw::a_line_that_is_no_axis_of_a_screw_is_told_the_way_through) | test(=a_document_sweeps_along_a_screw::a_tangency_to_a_rods_wall_is_unproven) | test(=a_document_sweeps_along_a_screw::a_rods_corners_are_its_outlines_wound_onto_its_caps) | test(=a_document_sweeps_along_a_screw::an_outline_that_meets_itself_is_told_the_way_through) | test(=a_document_sweeps_along_a_screw::a_segment_too_short_for_its_wall_is_told_to_be_longer) | test(=intent_s6_d_tangency::a_boss_traced_on_a_parts_wall_is_tangent_by_construction))) |
   (binary_id(editor-core) & test(=names::emit_sweep::tests::a_one_segment_loop_swept_along_a_screw_is_named_in_two_parts)) |
   (binary_id(viewer) & test(=app::drive::axis_pick_review::a_screws_axis_is_said_and_not_picked)) |
@@ -5607,7 +5622,8 @@ not (
   (binary_id(sweep::all) & (test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_chevron_hole_splits_wherever_its_crossings_tie) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_four_lobed_hole_splits_under_a_tilted_plane) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_spline_walls_ring_crossed_four_times_splits) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_walls_ring_crossed_four_times_splits_wherever_it_lies) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::interlocked_holes_split_whatever_corner_their_loops_start_at) | test(=split_section_rings::a_cut_at_the_edge_two_walls_meet_in_copies_it) | test(=split_section_rings::crossings_that_share_a_coordinate_cut_at_interval))) |
   (binary_id(topo::all) & (test(=a_band_cut_at_its_hole_alone::a_cut_level_with_a_pockets_floor_runs_round_the_wall) | test(=a_band_cut_at_its_hole_alone::a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up) | test(=a_band_cut_at_its_hole_alone::an_undecided_side_of_a_divided_ring_escalates_at_interval))) |
   (binary_id(editor-core::all) & test(=a_body_cut_twice_certifies_over_its_box::a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf)) |
-  (binary_id(editor-core::all) & (test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box) | test(=a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share) | test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_leaves_no_ray_open))) |
+  (binary_id(editor-core::all) & test(=a_fit_is_shown_apart_by_its_depth_over_a_box::a_revolved_clearance_fit_certifies_in_one_leaf)) |
+  (binary_id(editor-core::all) & (test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box) | test(=a_pin_in_a_ring_certifies_over_a_box::a_press_fit_in_an_extruded_bore_certifies_over_the_radius_its_parts_share) | test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_that_slides_across_a_wider_bore_certifies_in_one_leaf))) |
   (binary_id(editor-core::all) & test(=a_flared_rod_certifies_over_a_box_on_its_radius::a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius)) |
   (binary_id(geom-brep::all) & (test(=a_touch_is_shown_by_its_two_distances::a_drawn_rim_reads_no_touch_that_its_members_do_not_have) | test(=a_touch_is_shown_by_its_two_distances::a_rim_of_a_boxed_radius_touches_by_its_two_distances) | test(=a_touch_is_shown_by_its_two_distances::two_distances_within_eps_whose_sum_is_past_it_show_no_touch))) |
   (binary_id(topo::all) & test(=a_split_past_a_cut_certifies_over_the_height_of_its_plane::a_split_past_a_cut_certifies_over_the_height_of_its_plane)) |
