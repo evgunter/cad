@@ -47,7 +47,7 @@ fn dump_bounds() {
             let w = g.of(&[0.0, 1e-9, 1e-4, 0.1]) * a.min(c);
             let iv = |x: f64| Interval::from_bounds(x - w, x + w);
             let (ir, ih) = (iv(rho), iv(h));
-            let ilo = geom::cover::off_spheroid(iradii, ir.powi(2), ih);
+            let ilo = geom::cover::off_spheroid(iradii, geom_core::Arithmetic::powi(ir, 2), ih);
             let ihi = geom::cover::to_spheroid(ifr, iradii, Point3::new(ir, Interval::from_f64(0.0), ih));
             let e = |x: Interval| x.ends().map_or((f64::NAN, f64::NAN), |e| (e.lo(), e.hi()));
             println!("B {a:e} {c:e} {rho:e} {h:e} {lo:e} {hi:e} {w:e} {:e} {:e} {:e} {:e}", e(ilo).0, e(ilo).1, e(ihi).0, e(ihi).1);
@@ -243,7 +243,7 @@ fn cavities_out() {
 fn cavity_through_a_wall() {
     let p = |x: f64, y: f64| Point2::new(x, y);
     let says = |m: &Body<f64>| topo::validate_geometric(m, tol()).err().map_or("PASSES".into(), |e| format!("{e:?}").chars().take(60).collect::<String>());
-    let emb = verdict;
+    let emb = |m: &Body<f64>| if std::env::var("W5_EMB").is_ok() { verdict(m) } else { String::new() };
     let l = RawLoop::new([(p(0.0, -2.0), Segment::Line), (p(1.0, -2.0), Segment::Line), (p(1.0, 2.0), Segment::Line), (p(0.0, 2.0), Segment::Line), (p(0.0, 0.31), arc((0.31, 0.31), -PI)), (p(0.0, -0.31), Segment::Line)]);
     let vp = Profile::new(SketchPlane::xy(), vec![l]).validate(tol()).unwrap();
     let b = sweep::revolve(&vp, RevolveAxis { origin: p(0.0, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Full, tol()).unwrap().body.into_body();
@@ -267,7 +267,10 @@ fn verdict(m: &Body<f64>) -> String {
 #[test]
 fn thin_bowls() {
     for r in [(1.0, 1.0), (1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0), (1.0, 100.0), (100.0, 1.0)] {
-        for wall in [0.3, 0.2, 0.03, 0.01, 0.003, 0.001] {
+        let only = |k: &str, x: f64| std::env::var(k).map_or(true, |v| v.split(',').any(|v| v.parse::<f64>().unwrap() == x));
+        if !only("W5_A", r.0) || !only("W5_C", r.1) { continue }
+        for wall in [0.3, 0.2, 0.1, 0.03, 0.01, 0.003, 0.001] {
+            if !only("W5_WALL", wall) { continue }
             for bored in [false, true] {
                 for turn in [None, Some(1.0)] {
                     let (a, c) = r;
