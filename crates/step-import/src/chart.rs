@@ -231,16 +231,10 @@ enum Place {
 /// [`OuternessRefusal::UnsupportedChart`].
 fn placed(surface: &Surface<f64>, p: Point3<f64>, band: Band) -> Result<Place, OuternessRefusal> {
     if let Surface::Nurbs(wall) = surface {
-        for (side, pole) in geom_brep::chart_singularity::collapsed_sides(wall) {
-            let off = p.distance(pole);
-            if off <= band.zero() {
-                return Ok(Place::Pole(side));
-            }
-            if off < band.escalate() {
-                return Err(OuternessRefusal::NotOnePlace);
-            }
-        }
-        return one_foot(surface, wall, p, band).map(Place::At);
+        return match pole_at(wall, p, band)? {
+            Some(side) => Ok(Place::Pole(side)),
+            None => one_foot(surface, wall, p, band).map(Place::At),
+        };
     }
     let read = surface.chart_point(p, band);
     let read = read.map_err(|_| OuternessRefusal::UnsupportedChart)?;
@@ -249,6 +243,29 @@ fn placed(surface: &Surface<f64>, p: Point3<f64>, band: Band) -> Result<Place, O
     } else {
         Err(OuternessRefusal::ThroughPole)
     }
+}
+
+/// The pole of the spline `wall` that `p` is, by the side of the chart it is.
+///
+/// # Errors
+///
+/// [`OuternessRefusal::NotOnePlace`] where the band does not say whether `p`
+/// is one.
+fn pole_at(
+    wall: &geom::NurbsSurface<f64>,
+    p: Point3<f64>,
+    band: Band,
+) -> Result<Option<geom_brep::ChartSide>, OuternessRefusal> {
+    for (side, pole) in geom_brep::chart_singularity::collapsed_sides(wall) {
+        let off = p.distance(pole);
+        if off <= band.zero() {
+            return Ok(Some(side));
+        }
+        if off < band.escalate() {
+            return Err(OuternessRefusal::NotOnePlace);
+        }
+    }
+    Ok(None)
 }
 
 /// **The one place of `surface`, the spline `wall`, at `p`**: its foot within the
@@ -901,7 +918,7 @@ fn unread_area(surface: &Surface<f64>, image: &Image, sides: Sides) -> f64 {
             let unit = min_bound(flat.area(), Flat::at(surface, b).area());
             // No arc, no area, at a pole as anywhere.
             if around > 0.0 {
-                around * around / (4.0 * core::f64::consts::PI * unit)
+                around.powi(2) / (4.0 * core::f64::consts::PI * unit)
             } else {
                 0.0
             }
