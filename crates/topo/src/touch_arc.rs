@@ -362,6 +362,9 @@ pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
     // Two edges on one curve touch over no arc: what an end left undecided
     // beside their run leaves open is a meeting at that end.
     let settled = met.settled || met.one_curve;
+    if met.shares_a_run {
+        return corners();
+    }
     let kinds = met.kinds.iter().copied();
     match holding(kinds, settled, &[a.round(), b.round()]) {
         Ok(Some(parting)) => return touch(parting),
