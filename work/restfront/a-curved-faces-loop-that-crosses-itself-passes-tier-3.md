@@ -102,3 +102,27 @@ either side, half way to the rest of the loops. The loops of a face share
   from;
 - **two lobes that wind alike** (a loop run through itself the same way
   round), but where they overlap, by a winding of 2.
+
+## On a cylinder, a cone and a sphere (OVOID, 2026-12-27)
+
+One face of one loop, planted by topo's Euler operators in the wall of a
+solid between two rims, on iso lines of the wall's chart. `ε = 1e-9`, `f64`.
+Two loops that cross themselves once:
+
+- **the walk above**, whose lobes wind opposite ways, and
+- **a loop run through itself the same way round**, over the corners (0, 0),
+  (3, 0), (3, 3), (1, 3), (1, 1), (2, 1), (2, 2), (0, 2) of a chart's grid. It
+  crosses at (1, 2), and winds twice round the square from (1, 1) to (2, 2).
+
+| Wall | Lobes opposite | The same way round |
+|---|---|---|
+| cylinder | refused, `CycleOffFaceSide` | **`validate_geometric` answers `Ok(())`, the finish passes, volume π** |
+| cone | refused, `CycleOffFaceSide` and `ChartSingularityNotAVertex` | **`Ok(())`, the finish passes, with a volume** |
+| sphere | refused, `VolumeUncomputable` (`HoleArea`) one way round, by the sides the other | refused, `VolumeUncomputable` (`FaceArea` undecided) |
+
+Each loop was run both ways round, and the better answer is in the table. A
+plain loop beside them passes on all three. So the third case under "Not
+seen" is met on a cylinder and on a cone: the face counts its square twice and
+the wall about it leaves it out twice, and the body's volume is the sum. What
+refuses the rest is a side or a measure that comes out wrong, and none of it
+says that a loop crosses itself.
