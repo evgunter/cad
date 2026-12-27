@@ -21,11 +21,12 @@ use crate::fixture::{self, ang, len, scl};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseConstruction, PoseDef, PoseReadFault, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EditError, EvalOptions, Evaluation,
     Formula, FreeVar, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PoseValue,
     ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotKind, UnitSym, VarId, VarKind, VarName,
-    all_faces, evaluate, face_carrier_kind,
+    all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
 use geom_core::test_support::RawEnds as _;
@@ -61,6 +62,7 @@ fn cylinder() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -79,6 +81,7 @@ fn unit_box() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -504,6 +507,7 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let own = frame_on(&doc, block, &editor_core::Frame::IDENTITY);
@@ -523,10 +527,11 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
                 by: len(by),
             })
         });
-    let meet = RoleRead::plain(pose(PoseDef::Meet {
-        a: plain(a),
-        b: axis(PoseRole::Zx),
-    }));
+    let cut = pose(PoseDef::Cut {
+        pose: plain(a),
+        by: axis(PoseRole::Zx),
+    });
+    let meet = RoleRead::through(cut, PoseRole::Line);
     let (doc, _, ring) = fixture::circular(doc, block, meet, std::f64::consts::FRAC_PI_2, 3);
     let ev = eval(&doc);
     format!("{:?}", fixture::gathered(&ev, ring))
@@ -646,10 +651,13 @@ fn a_meets_representative_is_a_function_of_its_definition() {
 fn meet_through_tool(f1: &Operand, f2: &Operand, point_frame: &Operand) -> Operand {
     let through = || {
         pose(PoseDef::Through {
-            axis: plain(pose(PoseDef::Meet {
-                a: RoleRead::through(f1.clone(), PoseRole::Yz),
-                b: RoleRead::through(f2.clone(), PoseRole::Xy),
-            })),
+            axis: RoleRead::through(
+                pose(PoseDef::Cut {
+                    pose: RoleRead::through(f1.clone(), PoseRole::Yz),
+                    by: RoleRead::through(f2.clone(), PoseRole::Xy),
+                }),
+                PoseRole::Line,
+            ),
             point: plain(pose(PoseDef::point_in(point_frame, [0.5; 3].map(len)))),
         })
     };

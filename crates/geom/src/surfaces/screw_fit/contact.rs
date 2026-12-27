@@ -22,8 +22,10 @@ use geom_core::{Bounds, Interval, Real, Vec3};
 use super::measure::{FirstSpan, at, derived};
 use super::{C, DEGREE, ScrewNet, mul, piece_series, point, points, scale, size, sub};
 
-/// Into how many equal parts a span of the section is cut to read a row.
-const PARTS: u32 = 8;
+/// Into how many equal parts a span of the section is cut to read a row:
+/// as many as keep a crossing's sign, whatever the other readers take.
+// work-bound: unspendable — every part is always read; the number is how close the row's bound stands
+const ROW_PARTS: u32 = 8;
 
 type V = Vec3<Interval>;
 
@@ -60,8 +62,8 @@ impl ScrewNet {
             let d = derived(&c);
             let half = held[k + 1] - mid;
             let from = held[k] - mid;
-            let part = Interval::integer(PARTS);
-            for i in 0..PARTS {
+            let part = Interval::integer(ROW_PARTS);
+            for i in 0..ROW_PARTS {
                 let over = Interval::from_bounds(f64::from(i), f64::from(i + 1)) / part;
                 let x = from + (half - from) * over;
                 out.push((
@@ -81,7 +83,7 @@ impl ScrewNet {
 
     /// How far the net's `S_u` is from `a`, the product's.
     fn section_slack(&self, a: C<Interval>) -> f64 {
-        self.slack().0 + self.skew() * size(a)
+        self.slack.0 + self.skew * size(a)
     }
 
     /// `S_s` where the section is `q`.
@@ -95,7 +97,7 @@ impl ScrewNet {
 
     /// How far the net's `S_s` is from `a` and the climb, the product's.
     fn screw_slack(&self, a: C<Interval>) -> f64 {
-        self.slack().1 + self.skew() * (size(a) + certified_hi(self.climb().abs()))
+        self.slack.1 + self.skew * (size(a) + certified_hi(self.climb().abs()))
     }
 
     /// Whether `other` is the same screw's, turned by the same spline: the
@@ -195,7 +197,7 @@ impl ScrewNet {
         // The point is `apart` from where the radius is read, and the other
         // axis leans by twice that over the rise at the most.
         let twice = point(apart) * Interval::integer(2);
-        let lean = certified_hi(twice / far + twice / self.of.rise.abs() + point(self.skew()));
+        let lean = certified_hi(twice / far + twice / self.of.rise.abs() + point(self.skew));
         let n = grown(Vec3::new(q.0 / far, q.1 / far, Interval::zero()), lean);
         let turned = s_u.cross(s_s).cross(n).dot(s_s);
         turned.ends().map(|_| turned)
@@ -221,7 +223,7 @@ impl ScrewNet {
         let axial = n.dot(frame.axis());
         // What of `n` lies across the axis turns with the row, so every
         // direction of it is held at once.
-        let across = size((n.dot(frame.u_ref()), n.dot(frame.v_ref()))) + self.skew();
+        let across = size((n.dot(frame.u_ref()), n.dot(frame.v_ref()))) + self.skew;
         let side = Interval::from_bounds(-across, across);
         let n = Vec3::new(side, side, axial);
         let mut out: Option<(f64, f64)> = None;

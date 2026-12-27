@@ -25,9 +25,7 @@ Review B of that PR asked whether the new `Structural` reaches `end_exit`'s refu
 
 So this is a **loss of reach, not of soundness**: a refusal is typed where a split might have certified.
 
-Pinned by the row `an_end_beside_a_pinched_vertex_splits_where_read_and_refuses_where_not`, in `presentation_rows`:
-- with the walk, the pair splits (`SecondOrder`);
-- with no walk, it refuses `Uncertified{SecondOrder}`.
+No row pins the exit now. Beside a tangent contact the certificate reads the contact's point first (`docs/DESIGN.md` `[topology.tiers]`, decision 5 of PR 8533). On the presentation fixture, `an_end_beside_a_pinched_vertex_refuses_at_its_point` in `presentation_rows`, two planes have no relative curvature there, so the pair refuses `TangentContact` at the point, walk or not, before `end_exit` reads the stuck face. A pin needs a curved partner whose end reads undecided over the cell and passes at its point.
 
 **What a lane needs to establish:**
 - Is the shape reachable from a built body? No witness is known: the pinched face's `Structural` arms are fail-closed guards for shapes that a consistent walk does not build.

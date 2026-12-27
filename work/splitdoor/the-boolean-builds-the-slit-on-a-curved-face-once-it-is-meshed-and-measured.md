@@ -20,7 +20,7 @@ commits, where `block ∖ trench`
 each bounding the bore. It refuses only because two consumers do not
 read the result:
 
-- `work/tesslie/the-walk-panics-on-a-slit-in-a-curved-face.md`: the open
+- `work/tesslane/the-walk-panics-on-a-slit-in-a-curved-face.md`: the open
   slit;
 - `work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`:
   the closed ring.
@@ -87,7 +87,7 @@ A wall tangent to a curved face now refuses `Tangent` rather than
 
 Vetted against main `f1ad5e4675`. Of the two consumers this row waits
 on, the slit's has landed
-(`work/tesslie/the-walk-panics-on-a-slit-in-a-curved-face.md`, closed
+(`work/tesslane/the-walk-panics-on-a-slit-in-a-curved-face.md`, closed
 2026-11-20, PR 7195) and the ring's has not
 (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`,
 open). The gate in `crates/topo/src/boolean/slit.rs` (the loop over

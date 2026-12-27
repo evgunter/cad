@@ -2,8 +2,9 @@
 id: a-cut-just-below-a-closed-walls-seam-refuses-edge-in-face
 kind: issue
 title: A cut close to a closed spline wall's seam on its low side refuses, where the same cut on the other side builds
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: M
 ---
@@ -62,3 +63,10 @@ nearer foot is the wall's. One home for both, and for the other callers of
 `project` on a wall that may close:
 `a-closed-spline-walls-projection-stops-at-its-seam` is the same stop at
 `ring_path::SplineWall::foot`.
+
+## Closed (2026-12-24)
+
+`NurbsSurface::project` reads a foot from both sides of a seam and then asks
+the surface for a nearer one, so an end just below the seam has its own foot
+and the span reads its state. The cut builds on either side of the seam, to
+its closed form (`sweep`, `a_half_space_beside_the_seam_leaves_its_closed_form`).

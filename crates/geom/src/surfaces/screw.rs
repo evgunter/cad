@@ -69,6 +69,11 @@ impl<T: Real> Screw<T> {
 
 /// **A curve carried by a screw between two planes square to its axis**
 /// (module docs): what a wall of a screw sweep is.
+///
+/// The wall's fit has a chart of its own: `u` runs over `[0, 1]`, and `v`
+/// from 0 to an end in `(1/2, 1]` that is 1 only for some counts of spans,
+/// where `h` reaches `rise`. So a reader takes the end from the fit's
+/// knots (`knot_values_v().domain()`), and never as 1.
 #[derive(Clone, Debug)]
 pub struct SweptByScrew<T: Real> {
     /// The motion.
@@ -127,11 +132,20 @@ impl<T: geom_core::SpanLocate> SweptByScrew<T> {
         self.screw.carry(p, h - self.screw.frame.height(p))
     }
 }
+
 /// **Reports a stage that read a screw's wall as any other net**, whose
-/// cost its turns set, where `surface` is one. A reader of a surface that
-/// has a way of its own for a screw's wall calls this on the way that it
-/// takes for the rest, so that a wall that falls to it is seen
-/// ([`general_routes_of`]) and not only slow.
+/// cost its turns set, where `surface` is one: a test then sees the wall
+/// fall to the general way ([`general_routes_of`]) and not only the time
+/// that it takes.
+///
+/// It sees no more than the readers that call it, and those in a test build
+/// alone. A reader calls it where it holds the wall's surface, on the way
+/// that it takes for any net, whether or not it has another for a screw's.
+/// One that is handed the net without its surface cannot
+/// (`geom_brep::iso_boundary_row`, a trim's joints on a collapsed side, the
+/// certificate of a marched intersection), and one that looks at each stored
+/// pole or knot once does not (a box, a side that closes or is one point),
+/// as storing them did. So no report is not a proof that none was made.
 pub fn screw_took_general_route<T: Real>(surface: &crate::Surface<T>, stage: &'static str) {
     #[cfg(any(test, feature = "test-support"))]
     if surface.screw().is_some() {
@@ -144,14 +158,16 @@ pub fn screw_took_general_route<T: Real>(surface: &crate::Surface<T>, stage: &'s
     let _ = (surface, stage);
 }
 
-/// The stages reported ([`screw_took_general_route`]). A stage may run on
-/// another thread than the one that asked, so they are the process's.
+/// The stages reported ([`screw_took_general_route`]): one list for the
+/// process, as a stage may run on another thread than the one that asked.
 #[cfg(any(test, feature = "test-support"))]
 static GENERAL_ROUTES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
 
 /// `run`'s answer, and the stages that read a screw's wall by the general
-/// route while it ran. One such run stands at a time, so a test that takes
-/// the general route on purpose takes it under one.
+/// route while it ran, on any thread of the process: one that ran beside
+/// `run` for another caller is charged to it. One such run stands at a
+/// time, so a test that takes the general route on purpose takes it under
+/// one.
 #[cfg(any(test, feature = "test-support"))]
 pub fn general_routes_of<R>(run: impl FnOnce() -> R) -> (R, Vec<&'static str>) {
     use std::sync::{Mutex, PoisonError};

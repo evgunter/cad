@@ -30,3 +30,4 @@ bound. Which one is a design question about what `reach` is for: read
 its callers (`policy_lane::certify`) before choosing.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+- 2026-12-24 — (PERF) A cut pays the same fold: 8M instructions of one cut through a plate with 99 holes and 28M with 199, 0.7% of it, over the description pass and tier 3 together. The walk that collected the points for each edge is gone there too (`wedge_reach::Describing`); the fold is what is left. `BoundaryStations` holds a face's stations in blocks and passes over those that cannot hold the farthest (`crates/geom-brep/src/extent/far_points.rs`), giving the number that a read of all gives, so the design question above may not need asking.

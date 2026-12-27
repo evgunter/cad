@@ -91,16 +91,9 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let b = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let b = extrude(&p, Extrusion::straight(z1 - z0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     spin(&b, Vec3::new(0.0, 0.0, 1.0), phi())
 }
 
@@ -279,15 +272,12 @@ struct Shape {
 }
 
 /// A cell's valences off the seams' edges and its vertex–vertex and
-/// edge–edge records, with the seams at the nodes, and whether tier 3′
-/// then answers only a self-touch at each node unread
-/// (`work/censusread/a-pair-with-a-mouth-on-each-sheet-is-unread.md`).
+/// edge–edge records, with the seams at the nodes.
 #[derive(Clone, Copy, Debug)]
 struct Seamed {
     valences: &'static [usize],
     vertex_vertex: usize,
     edge_edge: usize,
-    unread: bool,
 }
 
 const fn one(valences: &'static [usize]) -> Shape {
@@ -343,22 +333,6 @@ const fn at_seams(shape: Shape, valences: &'static [usize], vv: usize, ee: usize
             valences,
             vertex_vertex: vv,
             edge_edge: ee,
-            unread: false,
-        }),
-        ..shape
-    }
-}
-
-/// [`at_seams`], where tier 3′ answers only the self-touch at each node
-/// unread: the seam passes through the vertex the solid touches itself
-/// at.
-const fn unread_at_seams(shape: Shape, valences: &'static [usize], vv: usize) -> Shape {
-    Shape {
-        seamed: Some(Seamed {
-            valences,
-            vertex_vertex: vv,
-            edge_edge: 0,
-            unread: true,
         }),
         ..shape
     }
@@ -431,19 +405,16 @@ fn assert_class(what: &str, x: &Body<f64>, vx: f64, partners: Vec<Partner>, seam
                     "seams off"
                 };
                 let cut = format!("{what} (x), {name} (y), {at}, {posed}, {op}");
-                let (shape, unread) = match shape.seamed {
-                    Some(s) if seams => (
-                        Shape {
-                            valences: s.valences,
-                            vertex_vertex: s.vertex_vertex,
-                            edge_edge: s.edge_edge,
-                            ..shape
-                        },
-                        s.unread,
-                    ),
-                    _ => (shape, false),
+                let shape = match shape.seamed {
+                    Some(s) if seams => Shape {
+                        valences: s.valences,
+                        vertex_vertex: s.vertex_vertex,
+                        edge_edge: s.edge_edge,
+                        ..shape
+                    },
+                    _ => shape,
                 };
-                assert_cell(r, want, (shape, unread), nodes, &cut);
+                assert_cell(r, want, shape, nodes, &cut);
             }
         }
     }
@@ -452,7 +423,7 @@ fn assert_class(what: &str, x: &Body<f64>, vx: f64, partners: Vec<Partner>, seam
 fn assert_cell(
     r: Result<BooleanResult<f64>, topo::BooleanError>,
     want: f64,
-    (shape, unread): (Shape, bool),
+    shape: Shape,
     nodes: [Point3<f64>; 2],
     cut: &str,
 ) {
@@ -517,24 +488,7 @@ fn assert_cell(
     );
     let three = topo::validate_geometric(body, tol);
     assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
-    let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
-    if unread {
-        let at_nodes = prime.as_ref().err().is_some_and(|e| {
-            e.len() == 2
-                && nodes.iter().all(|&n| {
-                    e.iter().any(|f| {
-                        matches!(f, topo::ValidationError::BoundaryCrossesItselfUndecided { why, witness, .. }
-                            if format!("{why:?}").contains("Unreadable") && witness_at(witness, n))
-                    })
-                })
-        });
-        assert!(
-            at_nodes,
-            "{cut}: tier 3′ reads each node's self-touch unread, got {prime:?}"
-        );
-        return;
-    }
-    match prime {
+    match topo::validate_pseudomanifold(body, out.contacts(), tol) {
         Ok(_) => assert!(
             !shape.frontier,
             "{cut}: tier 3′ reads the frontier's pairs now"
@@ -738,10 +692,8 @@ fn a_rods_steep_end_through_the_nodes_builds() {
 /// rims' edge–edge touches. With the seams at the nodes each rim keeps
 /// its seam's vertex there: the foot's in `∪`, the rod's in `∩`, and in
 /// foot `∖` rod both, a vertex–vertex record each. That last body's
-/// self-touch is unread at tier 3′: past the edge where each sheet of the
-/// pair ends the other runs on, so the wedge they share is a mouth at both
-/// ends, one on each sheet
-/// (`work/censusread/a-pair-with-a-mouth-on-each-sheet-is-unread.md`).
+/// self-touch is a lune with a mouth on each sheet: past the edge where
+/// each of its two walls ends, the other runs on.
 #[test]
 fn a_rod_on_a_steep_slab_through_the_nodes_builds() {
     let inside = Shape {
@@ -764,7 +716,7 @@ fn a_rod_on_a_steep_slab_through_the_nodes_builds() {
                     [
                         at_seams(one(&[]), &[2], 0, 0),
                         at_seams(one(&[]), &[2], 0, 0),
-                        unread_at_seams(inside, &[2, 2], 2),
+                        at_seams(inside, &[2, 2], 2, 0),
                         EMPTY,
                     ],
                     [one(&[4]), one(&[4]), one(&[6]), one(&[2])],
@@ -1310,8 +1262,11 @@ fn tangent_rims_at_a_node_refuse_by_name() {
 /// rim's operand first and `VertexOnCurvedFace` with the rod first at
 /// `z = y/2`; at `z = 0`, from one zero off to ten either side,
 /// `VertexOnVertex` (to four zeros) or `Containment` (past them) with the
-/// rim's operand first and `Crossing(OnEdge)` with the rod first
-/// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
+/// rim's operand first and, with the rod first, `EdgeEnd` on the cap's
+/// plane where the rod's end lies in the band's gap of it (read as its
+/// vertex's since PR 10851; the square mouth at every ε, the foot at the
+/// default ε) and `Crossing(OnEdge)` where the foot's crossing is read
+/// first (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
 #[test]
 fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
     let tol = Tol::witness();
@@ -1372,23 +1327,44 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                     continue;
                 }
                 let kinds = [&ab, &ba].map(|r| r.as_ref().err().map(kind));
-                let by_order = if what.ends_with("z = y/2") && (0.5..10.0).contains(&k.abs()) {
-                    Some("Coincidence(VertexOnCurvedFace, Moot)")
-                } else if what != "the steep end" && (1.0..=10.0).contains(&k.abs()) {
-                    Some("Crossing(OnEdge)")
-                } else {
-                    None
-                };
+                // Since PR 10851 the rod's end in the band's gap of the cap's
+                // plane is read as its vertex's, `EdgeEnd` on that plane,
+                // where it read `Crossing(OnEdge)` before. Against the square
+                // mouth it is in the gap at every ε; against the foot at the
+                // default ε, and at `1e-6` and the least ε the foot's crossing
+                // is read first.
+                const END: &str = "EdgeEnd(EndAtFace { operand: A, ";
+                let by_order: Option<&[&str]> =
+                    if what.ends_with("z = y/2") && (0.5..10.0).contains(&k.abs()) {
+                        Some(&["Coincidence(VertexOnCurvedFace, Moot)"])
+                    } else if what == "the square mouth" && (1.0..=10.0).contains(&k.abs()) {
+                        Some(&[END])
+                    } else if what == "the foot" && (1.0..=10.0).contains(&k.abs()) {
+                        Some(&[END, "Crossing(OnEdge)"])
+                    } else if what != "the steep end" && (1.0..=10.0).contains(&k.abs()) {
+                        Some(&["Crossing(OnEdge)"])
+                    } else {
+                        None
+                    };
                 if let Some(rod_first) = by_order {
                     let rim_first = if k.abs() > 4.5 {
                         "Containment { decision: None, escalation: Margin }"
                     } else {
                         "VertexOnVertex"
                     };
-                    assert_eq!(
-                        [kinds[0].as_deref(), kinds[1].as_deref()],
-                        [Some(rim_first), Some(rod_first)],
-                        "{cut}, {op}: the rim's operand first, then the rod"
+                    let reads = |g: &str| {
+                        rod_first.iter().any(|&want| {
+                            g == want
+                                || (want == END
+                                    && g.starts_with(END)
+                                    && g.ends_with("read: Plane })"))
+                        })
+                    };
+                    let got = [kinds[0].as_deref(), kinds[1].as_deref()];
+                    assert!(
+                        got[0] == Some(rim_first) && got[1].is_some_and(reads),
+                        "{cut}, {op}: the rim's operand first, then the rod: got {got:?}, \
+                         want {rim_first} and one of {rod_first:?}"
                     );
                 } else if kinds[0] != kinds[1] {
                     unlike.push(format!("{cut}, {op}: {kinds:?}"));
@@ -1534,16 +1510,6 @@ fn a_rim_through_one_node_touching_itself_passes_tier_3_prime() {
             }
         }
     });
-}
-
-/// Whether a finding's witness, written `(x, y, z)`, is the point `p`.
-fn witness_at(witness: &str, p: Point3<f64>) -> bool {
-    let c: Vec<f64> = witness
-        .trim_matches(|c| c == '(' || c == ')')
-        .split(',')
-        .filter_map(|x| x.trim().parse().ok())
-        .collect();
-    c.len() == 3 && (Point3::new(c[0], c[1], c[2]) - p).norm() < 1e-9
 }
 
 /// **A rod about `y` built of two pieces, its seams at the nodes, builds

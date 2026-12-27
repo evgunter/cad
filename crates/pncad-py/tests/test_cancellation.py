@@ -186,9 +186,8 @@ class TestCanceledEvaluation(unittest.TestCase):
 
     def test_a_run_with_no_token_is_never_canceled(self):
         """The default is a fresh token nobody holds — so the outcome
-        of an ordinary Python evaluation is a constant, which is
-        exactly why `EvalOutcome` needed no Python shape until this
-        keyword existed."""
+        of an ordinary Python evaluation is a constant, so
+        only this keyword can make a run answer `canceled`."""
         self.assertFalse(evaluate(self.doc).canceled)
 
     def test_a_token_that_was_never_set_leaves_the_run_complete(self):

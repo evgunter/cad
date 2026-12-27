@@ -6,8 +6,8 @@
 //! are functions of its parameter in whatever basis the reader holds them
 //! ([`FormTerm`]): Bernstein rows, a patch's cells, powers of a parameter. A
 //! reader brings its carrier's channels to [`CanonicalSurface::along`], or
-//! the squares a form is made of to the form's own function
-//! ([`torus_by_centre`]). How those inputs are formed is the reader's,
+//! the squares a form is made of to the form's own function ([`round`],
+//! [`cone`], [`torus_by_centre`]). How those inputs are formed is the reader's,
 //! since that is where its conditioning lies: an offset taken from a
 //! near point, a square read without dependence.
 //!
@@ -17,6 +17,8 @@
 //! channels. The form's numerator is then its polynomial with each term
 //! raised to the form's degree by powers of `w`, and its denominator is
 //! that power: `w` on the plane, `w²` on the quadrics, `w⁴` on the torus.
+//! A carrier with no weight says so ([`Unweighted`]), and no power of it is
+//! formed.
 //!
 //! # The torus has two associations
 //!
@@ -39,11 +41,22 @@
 //! # A further kind
 //!
 //! It is a variant of [`CanonicalSurface`], a function beside the others
-//! here, and an arm of [`CanonicalSurface::along`]: every reader of
-//! `along` then has it.
+//! here, and an arm of [`CanonicalSurface::along`] and of
+//! [`CanonicalSurface::gradient`]. It then reaches readers by two doors:
+//!
+//! - **a reader of `along`** has it with no change, and the compiler asks
+//!   for its pose and its gradient;
+//! - **a reader that calls a form's own function** ([`round`], [`cone`],
+//!   [`torus_by_centre`]) needs an arm of its own, on the squares as it
+//!   forms them. Where it chooses the function by a match on the kind, the
+//!   compiler asks for that arm too. Where each kind has a function of its
+//!   own there (a conic's forms, a line's quartic), nothing asks: to
+//!   find those, look for the callers of the three.
 
 use crate::interval::Interval;
+use crate::linalg::Vec3;
 use crate::real::Real;
+use core::ops::Neg;
 
 /// **A polynomial along a carrier, in some basis, with coefficients at the
 /// scalar `S`.** An implementor's operations are those of the functions it
@@ -71,6 +84,77 @@ pub trait FormTerm<S>: Clone {
     /// `c · self`.
     #[must_use]
     fn scaled(&self, c: S) -> Self;
+}
+
+/// A basis that holds the constants.
+pub trait Constants<S>: FormTerm<S> {
+    /// `self + c`.
+    #[must_use]
+    fn raised(&self, c: S) -> Self;
+}
+
+/// **The weight a carrier's channels are over**, or a power of it, as a
+/// form reads it (module docs, "Weights"): [`Over`] a polynomial, or
+/// [`Unweighted`], which is no factor at all. A product by a weight of one
+/// is not that: at a scalar that charges each operation it is charged.
+pub trait Weight<S, P>: Clone {
+    /// `W²`.
+    #[must_use]
+    fn squared(&self) -> Self;
+    /// `p·W`.
+    #[must_use]
+    fn on(&self, p: &P) -> P;
+    /// `p + c·W`.
+    #[must_use]
+    fn more(&self, p: &P, c: S) -> P;
+    /// `p − c·W`.
+    #[must_use]
+    fn less(&self, p: &P, c: S) -> P;
+}
+
+/// A rational carrier's weight, in the basis of its channels.
+#[derive(Clone, Debug)]
+pub struct Over<P>(pub P);
+
+impl<S, P: FormTerm<S>> Weight<S, P> for Over<P> {
+    fn squared(&self) -> Self {
+        Self(self.0.squared())
+    }
+
+    fn on(&self, p: &P) -> P {
+        p.times(&self.0)
+    }
+
+    fn more(&self, p: &P, c: S) -> P {
+        p.plus(&self.0.scaled(c))
+    }
+
+    fn less(&self, p: &P, c: S) -> P {
+        p.minus(&self.0.scaled(c))
+    }
+}
+
+/// The weight of a carrier that has none: its channels are its
+/// coordinates.
+#[derive(Clone, Copy, Debug)]
+pub struct Unweighted;
+
+impl<S: Neg<Output = S>, P: Constants<S>> Weight<S, P> for Unweighted {
+    fn squared(&self) -> Self {
+        Self
+    }
+
+    fn on(&self, p: &P) -> P {
+        p.clone()
+    }
+
+    fn more(&self, p: &P, c: S) -> P {
+        p.raised(c)
+    }
+
+    fn less(&self, p: &P, c: S) -> P {
+        p.raised(-c)
+    }
 }
 
 /// An analytic implicit surface in its own **canonical chart frame** —
@@ -175,45 +259,54 @@ impl TorusPose {
     }
 }
 
-/// `radial − R²·W²`, `radial = x² + y²`.
-fn cylinder<S: Real, P: FormTerm<S>>(radius: S, radial: &P, w2: &P) -> P {
-    radial.minus(&w2.scaled(radius.powi(2)))
+/// **The wall's and the sphere's form**: `square − r²·W²`, `square` the
+/// squared distance from the axis or from the centre, and `r2 = r²`.
+#[must_use]
+pub fn round<S, P: FormTerm<S>, W: Weight<S, P>>(r2: S, square: &P, w2: &W) -> P {
+    w2.less(square, r2)
 }
 
-/// `norm2 − r²·W²`, `norm2 = |q|²`.
-fn sphere<S: Real, P: FormTerm<S>>(radius: S, norm2: &P, w2: &P) -> P {
-    norm2.minus(&w2.scaled(radius.powi(2)))
-}
-
-/// `cos²α·radial − sin²α·z2`, `radial = x² + y²` and `z2 = z²`.
-fn cone<S: Real, P: FormTerm<S>>((cos2, sin2): (S, S), radial: &P, z2: &P) -> P {
+/// **The cone's form**: `cos²α·radial − sin²α·z2`, `radial = x² + y²` and
+/// `z2 = z²`.
+#[must_use]
+pub fn cone<S, P: FormTerm<S>>((cos2, sin2): (S, S), radial: &P, z2: &P) -> P {
     radial.scaled(cos2).minus(&z2.scaled(sin2))
 }
 
 /// **The torus's form by its centre** (module docs):
 /// `(norm2 + (R² − r²)·W²)² − 4R²·radial·W²`, of `norm2 = |q|²`,
-/// `radial = x² + y²` and the weight's square.
+/// `radial = x² + y²` and the weight's square, with `(R² − r², 4R²)` as
+/// [`centre_radii`] makes them.
 #[must_use]
-pub fn torus_by_centre<S: Real, P: FormTerm<S>>(
-    (major, minor): (S, S),
+pub fn torus_by_centre<S, P: FormTerm<S>, W: Weight<S, P>>(
+    (apart, four_major2): (S, S),
     norm2: &P,
     radial: &P,
-    w2: &P,
+    w2: &W,
 ) -> P {
-    let shifted = norm2.plus(&w2.scaled(major.powi(2) - minor.powi(2)));
-    shifted
-        .squared()
-        .minus(&radial.times(w2).scaled(four_major2(major)))
+    let shifted = w2.more(norm2, apart);
+    shifted.squared().minus(&w2.on(radial).scaled(four_major2))
 }
 
 /// **The torus's form by its tube** (module docs):
 /// `A² + 4R²·(z² − r²·W²)·W²`, of `excess = A = |q|² − (R² + r²)·W²`,
 /// `z2 = z²` and the weight's square.
-fn torus_by_tube<S: Real, P: FormTerm<S>>((major, minor): (S, S), excess: &P, z2: &P, w2: &P) -> P {
-    let axial = z2.minus(&w2.scaled(minor.powi(2)));
+fn torus_by_tube<S: Real, P: FormTerm<S>, W: Weight<S, P>>(
+    (major, minor): (S, S),
+    excess: &P,
+    z2: &P,
+    w2: &W,
+) -> P {
+    let axial = w2.less(z2, minor.powi(2));
     excess
         .squared()
-        .plus(&axial.times(w2).scaled(four_major2(major)))
+        .plus(&w2.on(&axial).scaled(four_major2(major)))
+}
+
+/// `(R² − r², 4R²)`, what [`torus_by_centre`] takes of the radii.
+#[must_use]
+pub fn centre_radii<S: Real>(major: S, minor: S) -> (S, S) {
+    (major.powi(2) - minor.powi(2), four_major2(major))
 }
 
 fn four_major2<S: Real>(major: S) -> S {
@@ -236,35 +329,61 @@ impl<S: Real> CanonicalSurface<S> {
         }
     }
 
+    /// **The form's gradient at a point `q` of the chart frame**, in that
+    /// frame: at an interval scalar an enclosure over the box `q`. Each
+    /// component reads one factor times its coordinate: a torus's
+    /// `4s·x − 8R²·x` as two terms spreads three times as wide over a box,
+    /// both of size `8R³`.
+    #[must_use]
+    pub fn gradient(&self, q: Vec3<S>) -> Vec3<S> {
+        let two = S::from_f64(2.0);
+        match *self {
+            Self::Plane => Vec3::new(S::zero(), S::zero(), S::one()),
+            Self::Cylinder { .. } => Vec3::new(two * q.x, two * q.y, S::zero()),
+            Self::Sphere { .. } => Vec3::new(two * q.x, two * q.y, two * q.z),
+            Self::Cone { cos2, sin2 } => {
+                let (across, along) = (two * cos2, two * sin2);
+                Vec3::new(across * q.x, across * q.y, -(along * q.z))
+            }
+            Self::Torus { major, minor } => {
+                let shifted =
+                    q.x.powi(2) + q.y.powi(2) + q.z.powi(2) + major.powi(2) - minor.powi(2);
+                let four = S::from_f64(4.0) * shifted;
+                let radial = four - S::from_f64(8.0) * major.powi(2);
+                Vec3::new(radial * q.x, radial * q.y, four * q.z)
+            }
+        }
+    }
+
     /// **The form along a carrier**, as its numerator and its denominator
     /// (module docs): `[x, y, z]` the carrier's homogeneous channels in
     /// the chart frame and `w` its weight, all of one degree. Only a torus
     /// reads `pose`.
     #[must_use]
-    pub fn along<P: FormTerm<S>>(&self, [x, y, z]: [&P; 3], w: &P, pose: TorusPose) -> (P, P) {
+    pub fn along<P: FormTerm<S>, W: Weight<S, P>>(
+        &self,
+        [x, y, z]: [&P; 3],
+        w: &W,
+        pose: TorusPose,
+    ) -> (P, W) {
         let radial = || x.squared().plus(&y.squared());
-        match *self {
-            Self::Plane => (z.clone(), w.clone()),
-            Self::Cylinder { radius } => {
-                let w2 = w.squared();
-                (cylinder(radius, &radial(), &w2), w2)
-            }
-            Self::Sphere { radius } => {
-                let w2 = w.squared();
-                (sphere(radius, &radial().plus(&z.squared()), &w2), w2)
-            }
-            Self::Cone { cos2, sin2 } => (cone((cos2, sin2), &radial(), &z.squared()), w.squared()),
+        let w2 = w.squared();
+        let num = match *self {
+            Self::Plane => return (z.clone(), w.clone()),
+            Self::Cylinder { radius } => round(radius.powi(2), &radial(), &w2),
+            Self::Sphere { radius } => round(radius.powi(2), &radial().plus(&z.squared()), &w2),
+            Self::Cone { cos2, sin2 } => cone((cos2, sin2), &radial(), &z.squared()),
             Self::Torus { major, minor } => {
                 let radii = (major, minor);
-                let (w2, z2) = (w.squared(), z.squared());
+                let z2 = z.squared();
                 let num = match pose {
                     TorusPose::Centre => {
                         let radial = radial();
-                        torus_by_centre(radii, &radial.plus(&z2), &radial, &w2)
+                        torus_by_centre(centre_radii(major, minor), &radial.plus(&z2), &radial, &w2)
                     }
                     TorusPose::Tube => {
                         let sum = major.powi(2) + minor.powi(2);
-                        let excess = radial().plus(&z2).minus(&w2.scaled(sum));
+                        let excess = w2.less(&radial().plus(&z2), sum);
                         torus_by_tube(radii, &excess, &z2, &w2)
                     }
                     TorusPose::Core(k) => {
@@ -274,18 +393,19 @@ impl<S: Real> CanonicalSurface<S> {
                         //   from S; the form is the same polynomial about any point, at every
                         //   valuation, so the anchor owes S no tangent and no symbol
                         let [kx, ky] = [S::from_f64(k[0]), S::from_f64(k[1])];
-                        let (px, py) = (x.minus(&w.scaled(kx)), y.minus(&w.scaled(ky)));
+                        let (px, py) = (w.less(x, kx), w.less(y, ky));
                         let two = S::from_f64(2.0);
                         let dot = px.scaled(two * kx).plus(&py.scaled(two * ky));
                         let c = kx.powi(2) + ky.powi(2) - major.powi(2) - minor.powi(2);
                         let p2 = px.squared().plus(&py.squared()).plus(&z2);
-                        let excess = w2.scaled(c).plus(&dot.times(w)).plus(&p2);
+                        let excess = w2.more(&w.on(&dot), c).plus(&p2);
                         torus_by_tube(radii, &excess, &z2, &w2)
                     }
                 };
-                (num, w2.squared())
+                return (num, w2.squared());
             }
-        }
+        };
+        (num, w2)
     }
 }
 
@@ -306,6 +426,17 @@ impl<T: Real> Powers<T> {
     fn zip(&self, other: &Self, op: impl Fn(T, T) -> T) -> Self {
         let n = self.0.len().max(other.0.len());
         Self((0..n).map(|j| op(self.at(j), other.at(j))).collect())
+    }
+}
+
+impl<T: Real> Constants<T> for Powers<T> {
+    fn raised(&self, c: T) -> Self {
+        let mut out = self.0.clone();
+        match out.first_mut() {
+            Some(c0) => *c0 = *c0 + c,
+            None => out.push(c),
+        }
+        Self(out)
     }
 }
 
@@ -360,7 +491,7 @@ impl<T: Real> FormTerm<T> for Powers<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{CanonicalSurface, Powers, TorusPose};
+    use super::{CanonicalSurface, Powers, TorusPose, Unweighted};
     use crate::test_support::RawEnds as _;
     use crate::{Dual, Interval, ParamSymbol, Real, Sym, SymBudget};
 
@@ -397,14 +528,47 @@ mod tests {
             let (q, form, pose) = posed(ring, |i, v| {
                 Dual::new(Interval::from_f64(v), Interval::from_f64(moves[i]))
             });
-            let one = Powers(vec![Dual::<Interval>::one()]);
-            let along = |pose| form.along([&q[0], &q[1], &q[2]], &one, pose).0;
+            let along = |pose| form.along([&q[0], &q[1], &q[2]], &Unweighted, pose).0;
             let (core, centre) = (along(pose), along(TorusPose::Centre));
             for j in 0..=4 {
                 let (a, b) = (core.at(j).deriv, centre.at(j).deriv);
                 assert!(
                     a.lo() <= b.hi() && b.lo() <= a.hi(),
                     "{ring:?} s^{j}: {a:?} {b:?}"
+                );
+            }
+        }
+    }
+
+    /// **The gradient is the form's slope along each axis**, component by
+    /// component and in sign: the coefficient of `s` along `q + s·e_i`.
+    #[test]
+    fn a_gradients_components_are_the_forms_slopes() {
+        use crate::Vec3;
+        let q = [0.7, -0.4, 1.1];
+        let forms = [
+            CanonicalSurface::Plane,
+            CanonicalSurface::Cylinder { radius: 0.6 },
+            CanonicalSurface::Sphere { radius: 0.9 },
+            CanonicalSurface::Cone {
+                cos2: 0.75,
+                sin2: 0.25,
+            },
+            CanonicalSurface::Torus {
+                major: 1.3,
+                minor: 0.4,
+            },
+        ];
+        for form in forms {
+            let gradient = form.gradient(Vec3::new(q[0], q[1], q[2])).to_array();
+            for (i, got) in gradient.into_iter().enumerate() {
+                let [x, y, z] =
+                    [0, 1, 2].map(|k| Powers(vec![q[k], if k == i { 1.0 } else { 0.0 }]));
+                let along = form.along([&x, &y, &z], &Unweighted, TorusPose::Centre).0;
+                let slope: f64 = along.at(1);
+                assert!(
+                    (got - slope).abs() < 1e-13,
+                    "{form:?}, axis {i}: {got} against {slope}"
                 );
             }
         }
@@ -427,8 +591,7 @@ mod tests {
                     let symbol = ParamSymbol::new(0xca0 + i as u64);
                     Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
                 });
-                let one = Powers(vec![Sym::<Interval>::one()]);
-                let along = |pose| form.along([&q[0], &q[1], &q[2]], &one, pose).0;
+                let along = |pose| form.along([&q[0], &q[1], &q[2]], &Unweighted, pose).0;
                 let (core, centre) = (along(pose), along(TorusPose::Centre));
                 let band = Band::linear(Tol::witness()).unwrap();
                 for j in 0..=4 {

@@ -13,8 +13,8 @@
 //! - what such a net is downstream: evaluation carries the poison in
 //!   the one channel and finite values in the others, and the
 //!   projection door refuses rather than returning a foot;
-//! - the box screen answers the poison box for it, and for a net with
-//!   a `±∞` coordinate.
+//! - its cover refuses, and so does that of a net with a `±∞`
+//!   coordinate, and a curve's box is the poison box.
 //!
 //! The interval lane's twin is `net_finiteness_interval.rs`.
 
@@ -24,9 +24,9 @@ use geom_core::spline::{Knots, SpanLocate};
 use std::sync::Arc;
 
 use bvh::{Aabb, Axis};
+use geom::cover::{Entity, Uncovered, Unknown};
 use geom::curves::boxes::nurbs_curve_aabb;
-use geom::surfaces::boxes::nurbs_surface_aabb;
-use geom::{NurbsCurve3, NurbsSurface, Surface};
+use geom::{NurbsCurve3, NurbsSurface, Surface, SurfaceKind};
 use geom_core::spline::KnotVector;
 use geom_core::{Dual, Point3, Real};
 
@@ -164,14 +164,18 @@ fn the_widened_answer_survives_a_lift() {
     assert!(matches!(&sd, Surface::Nurbs(n) if !n.is_finite()));
 }
 
-/// The box doors are the second member of the same class, and the one
-/// that lives in this crate: a box over a net poisoned in ONE channel
-/// must be poison on every axis, or its finite axes would witness
-/// disjointness and the box would prune on geometry it cannot bound —
-/// the module's own contract (poison never prunes) is what that
-/// violates.
+/// The refusal of a spline surface whose net is not finite.
+fn net_refused() -> Uncovered {
+    Uncovered::new(Entity::Surface(SurfaceKind::Nurbs), Unknown::PoisonedNet)
+}
+
+/// The region readings are the second member of the same class: a box
+/// over a net poisoned in ONE channel, finite on the other axes, would
+/// witness disjointness there and prune on geometry it cannot bound. A
+/// surface's cover refuses such a net whole, so there is no box to read,
+/// and a curve's box is poison on every axis, which never prunes.
 #[test]
-fn a_net_poisoned_in_one_channel_yields_the_poison_box_on_every_axis() {
+fn a_net_poisoned_in_one_channel_has_no_box_that_prunes() {
     // A box far away on y and z, disjoint from the masquerade's finite
     // lanes: the witness a partially poisoned box would answer with.
     let elsewhere = Aabb::from_points([
@@ -180,35 +184,37 @@ fn a_net_poisoned_in_one_channel_yields_the_poison_box_on_every_axis() {
     ])
     .unwrap();
 
-    for (what, b) in [
-        (
-            "surface",
-            nurbs_surface_aabb(&masquerading_surface::<f64>()),
-        ),
-        ("curve", nurbs_curve_aabb(&masquerading_curve::<f64>())),
-    ] {
-        for axis in [Axis::X, Axis::Y, Axis::Z] {
-            assert!(
-                b.min(axis).is_nan() && b.max(axis).is_nan(),
-                "{what}: a net carrying poison anywhere has no honest box on any axis"
-            );
-        }
-        assert!(
-            b.overlaps(&elsewhere),
-            "{what}: the poison box must never prune — that is the whole of its contract"
+    for surface in [masquerading_surface::<f64>(), mirrored_surface()] {
+        assert_eq!(
+            Surface::Nurbs(Arc::new(surface)).cover().unwrap_err(),
+            net_refused(),
+            "a net carrying poison anywhere has no cover"
         );
     }
+    let b = nurbs_curve_aabb(&masquerading_curve::<f64>());
+    for axis in [Axis::X, Axis::Y, Axis::Z] {
+        assert!(
+            b.min(axis).is_nan() && b.max(axis).is_nan(),
+            "a net carrying poison anywhere has no honest box on any axis"
+        );
+    }
+    assert!(
+        b.overlaps(&elsewhere),
+        "the poison box must never prune — that is the whole of its contract"
+    );
 
-    // A net with an infinite coordinate is not finite either, and the
-    // screen answers the poison box for it too.
+    // A net with an infinite coordinate is not finite either, and its
+    // cover refuses it too.
     let inf = bilinear(
         (0..4)
             .map(|i| Point3::new(f64::from(i), f64::INFINITY, 2.0))
             .collect(),
     );
     assert!(!inf.is_finite());
-    let b = nurbs_surface_aabb(&inf);
-    assert!(b.min(Axis::X).is_nan() && b.overlaps(&elsewhere));
+    assert_eq!(
+        Surface::Nurbs(Arc::new(inf)).cover().unwrap_err(),
+        net_refused()
+    );
 
     // And a fully described net still gets its real, pruning box.
     let described = bilinear(
@@ -217,7 +223,11 @@ fn a_net_poisoned_in_one_channel_yields_the_poison_box_on_every_axis() {
             .collect(),
     );
     assert!(
-        !nurbs_surface_aabb(&described).overlaps(&elsewhere),
+        !Surface::Nurbs(Arc::new(described))
+            .cover()
+            .unwrap()
+            .aabb(0.0)
+            .overlaps(&elsewhere),
         "the screen must not cost a described net its pruning power"
     );
 }

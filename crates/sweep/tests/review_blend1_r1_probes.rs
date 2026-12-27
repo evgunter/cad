@@ -411,14 +411,7 @@ fn r1_a_near_collinear_profile_vertex_and_the_convexity_arm() {
                 continue;
             }
         };
-        let built = match extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: h,
-                side: ExtrudeSide::Along,
-            },
-            tol(),
-        ) {
+        let built = match extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol()) {
             Ok(b) => b,
             Err(e) => {
                 eprintln!(
@@ -557,10 +550,7 @@ fn r1_a_boss_on_an_in_band_tilted_sketch_plane_through_the_union() {
             .unwrap();
         let base = extrude(
             &profile,
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
             tol(),
         )
         .unwrap()

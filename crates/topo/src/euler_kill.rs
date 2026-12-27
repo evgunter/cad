@@ -998,7 +998,7 @@ impl<T: Decide> Body<T> {
         };
         // A null edge is a point: crossing one of its halves whole moves
         // nothing.
-        let turns = if self.proven_edge(edge).curve().has_no_carrier() {
+        let turns = if self.proven_edge(edge).curve().stands_at_no_locus() {
             [Some(JointElement::IDENTITY); 2]
         } else {
             [None; 2]
@@ -1063,8 +1063,8 @@ impl<T: Decide> Body<T> {
             return false;
         }
         match self.get_curve_geom(plan.curve) {
-            Some(crate::null::CurveGeom::NoCarrier(_)) => false,
-            Some(crate::null::CurveGeom::Certified(_)) => true,
+            // A withheld edge has a locus, so its two ends are two points.
+            Some(curve) => !curve.stands_at_no_locus(),
             None => dangling_link(
                 EntityId::Edge(plan.edge),
                 "curve",
@@ -1226,6 +1226,7 @@ impl<T: Decide> Body<T> {
         };
         let mut listed: Vec<EdgeKey> = Vec::with_capacity(redescriptions.len());
         let mut certified = Vec::with_capacity(redescriptions.len());
+        let points = crate::wedge_reach::FacePoints::of(self);
         for (edge, spec) in redescriptions {
             let edge = *edge;
             if !plan.members.contains(&edge) {
@@ -1237,7 +1238,8 @@ impl<T: Decide> Body<T> {
             listed.push(edge);
             self.check_description_adjacent(edge, &spec.description)?;
             let (p_start, p_end) = self.rebased_endpoints(edge, &plan.fan, survivor_point());
-            let curve = self.certify_edge_spec(
+            let curve = Self::certify_edge_spec(
+                &points,
                 crate::policy_lane::Origin::Callers,
                 EdgeSubject::Keyed(edge),
                 Some(edge),
@@ -1411,7 +1413,8 @@ impl<T: Decide> Body<T> {
     }
 
     /// **The rows a kill owes the loops it releases**: where the killed
-    /// edge is a null edge, the site mint over each face of `read` — the
+    /// edge has no carrier (a null edge, or one the merge withholds the
+    /// curve of), the site mint over each face of `read` — the
     /// faces its halves are on that the kill keeps — that a loop it
     /// releases leaves with a gap ([`crate::pcurves::releases_a_gap`]),
     /// `site` describing the face as the kill leaves it, its rewired

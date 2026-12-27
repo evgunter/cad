@@ -8,6 +8,14 @@ priority: P3
 cost: E
 ---
 
+## Since the cone holds its slope
+
+The decline that this row describes is gone. A cone stores `tan α`
+(`geom::ConeSlope`), so the estimator mints its slope with no
+arctangent, `estimate_cone` answers `None` where the mint refuses, and no
+`IllConditioned` carries a cone's margin. The mint now refuses only a
+slope of `2^52` or more, about where the old one did. What follows is
+the row as it was found.
 
 ## What
 

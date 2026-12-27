@@ -543,10 +543,23 @@ fn review_open_chains_are_unrepresentable_and_close_by_construction() {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
     let sections = [was_open.clone(), was_open];
-    let params = sweep::loft_parameters(&sections, &places, 1, Tol::witness())
-        .expect("the closed-by-construction pair parameterizes");
-    let g = sweep::skin::loft_geometry(&sections, &places, 1, &params, Tol::witness())
-        .expect("the closed-by-construction pair skins to a tube");
+    let params = sweep::loft_parameters(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the closed-by-construction pair parameterizes");
+    let g = sweep::skin::loft_geometry(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        &params,
+        Tol::witness(),
+    )
+    .expect("the closed-by-construction pair skins to a tube");
     assert_eq!(g.walls[0].len(), 4, "four vertices, four walls — closed");
 }
 
@@ -569,7 +582,14 @@ fn the_loft_door_refuses_a_bad_caller_parameterization() {
     ];
     let sections = [quad.clone(), quad.clone(), quad];
     for params in [vec![0.0, 0.7, 0.3], vec![0.1, 0.5, 1.0], vec![0.0, 1.0]] {
-        let refused = sweep::skin::loft_geometry(&sections, &places, 1, &params, Tol::witness());
+        let refused = sweep::skin::loft_geometry(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            &params,
+            Tol::witness(),
+        );
         let Err(e @ SkinError::ParametersInvalid { .. }) = refused else {
             panic!(
                 "{params:?}: refused as the caller's parameterization: {:?}",
@@ -631,10 +651,23 @@ fn a_sub_tolerance_arc_lofts_as_a_line() {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
     let sections = [section(), section()];
-    let params = sweep::loft_parameters(&sections, &places, 1, Tol::witness())
-        .expect("the square parameterizes");
-    let geometry = sweep::skin::loft_geometry(&sections, &places, 1, &params, Tol::witness())
-        .expect("the square lofts");
+    let params = sweep::loft_parameters(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the square parameterizes");
+    let geometry = sweep::skin::loft_geometry(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        &params,
+        Tol::witness(),
+    )
+    .expect("the square lofts");
     for (i, place) in places.iter().enumerate() {
         let curve = &geometry.sections[0][0][i];
         assert_eq!(curve.degree(), 1, "section {i}: {curve:?}");

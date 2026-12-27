@@ -90,6 +90,7 @@ pub fn document() -> CorpusDoc {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(L),
+        slide: editor_core::straight(),
     });
     // Every edge of the cube, AUTHORED: the recipe STATES the set
     // instead of meaning "whatever edges exist". The bump stretches

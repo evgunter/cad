@@ -172,7 +172,7 @@ fn check<T: Decide + AtRestPolicy + Bounds>() {
     for (what, mut body, edge, carrier, chart) in rows::<T>() {
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(chart),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: T::from_f64(0.0),
             param_end: T::from_f64(core::f64::consts::PI),
         };

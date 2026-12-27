@@ -10,8 +10,8 @@ use sweep::ExtrudeSide;
 
 use crate::revolve_common::{axis_y, validated};
 use geom_core::{Affine3, Mat3, Point2, Point3, Tol, Vec3};
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
-use sweep::test_support::{brick, finished};
+use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
+use sweep::test_support::{brick, corners, finished};
 use sweep::{Extrusion, Revolution, extrude, revolve};
 use topo::Body;
 
@@ -28,19 +28,7 @@ fn prism(origin: Point3<f64>, x: Vec3<f64>, y: Vec3<f64>, pts: &[(f64, f64)], h:
         ),
         geom_core::Tol::witness(),
     ));
-    let lp = bulge_loop(pts.iter().map(|&(a, b)| (Point2::new(a, b), 0.0)).collect());
-    let p = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body()
+    sweep::test_support::prism_on(plane, corners(pts), h, tol())
 }
 
 fn zprism(pts: &[(f64, f64)], z: (f64, f64)) -> Body<f64> {
@@ -59,17 +47,10 @@ fn rod() -> Body<f64> {
     let p = Profile::new(SketchPlane::xy(), vec![disc.into()])
         .validate(tol())
         .unwrap();
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&p, Extrusion::straight(4.0, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body
+        .into_body()
 }
 
 fn seg(d: f64) -> f64 {

@@ -71,7 +71,8 @@ fn gap_at(a: &Surface<f64>, b: &Surface<f64>, band: geom_core::Band) -> Option<b
         TorusPoseRefusal::Undecided {
             question: TorusQuestion::Gap,
             ..
-        } => None,
+        }
+        | TorusPoseRefusal::Spent(_) => None,
         other => panic!("refused before the gap: {other:?}"),
     };
     match (a, b) {
@@ -1364,8 +1365,10 @@ fn tubes_whose_cores_cross_read_the_nearest_of_close_values() {
 /// first's axis, so the spine distance moves by some tens of ε over the
 /// whole turn, and its level is crossed half way between its least and its
 /// greatest value, each `36 ε` off. Only a short cell shows a slope that
-/// small there. At ε 1e-6 the sweep has the budget for the cells that takes,
-/// and at 1e-12 it has not, and escalates naming the budget.
+/// small there. At ε 1e-6 the sweep has the cells that takes, and at 1e-12
+/// it has not: it spends them with no cell at its floor, and refuses on that
+/// cap, which no margin is read by. The section says the same. Mutant: the
+/// spent sweep told as a reading of the gap.
 #[test]
 fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one() {
     let tol = geom_core::Tol::witness();
@@ -1386,13 +1389,15 @@ fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one
         pose.map(|pose| matches!(pose.gap(), TorusGap::Tangent { .. }))
     };
     assert_eq!(read(1e-6).ok(), Some(false));
+    let refused = read(1e-12).expect_err("the sweep runs out of cells");
+    let TorusPoseRefusal::Spent(cap) = refused.clone() else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(cap.cap().name(), "gap_cells");
+    let section = geom_brep::SectionError::from(refused);
     assert!(
-        matches!(
-            read(1e-12),
-            Err(TorusPoseRefusal::Undecided { diag, .. })
-                if diag.predicate == Some(geom_brep::TorusPairRead::ToriGapBudget.erased())
-        ),
-        "{:?}",
-        read(1e-12)
+        matches!(section, geom_brep::SectionError::Spent(got) if got == cap),
+        "{section:?}"
     );
+    assert_eq!(section.refusal(), Ok(geom_core::ladder::Refusal::Unsettled));
 }

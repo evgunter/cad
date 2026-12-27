@@ -2,8 +2,7 @@
 id: a-built-sliver-is-not-a-legal-operand
 kind: issue
 title: A boolean result a sliver thick passes the result gate though its at-infinity side cannot be decided, so it is not a legal operand
-status: parked
-blocked_on: [a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area]
+status: open
 opened: 2026-10-09
 priority: P1
 cost: M
@@ -167,3 +166,7 @@ and this row still waits on FLUXTAIL.
 ## Slate triage
 
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). it is HELDRECORDS' charter (every door gates what it returns); id and body unchanged. (CLEAVE orchestrator)
+
+## Unparked (2026-12-25)
+
+Its trigger, `a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area`, closed with nearpoint's sphere PR 10193 (`ecf6893136`), which narrows the thin cap's volume enclosure. Whether the sliver's at-infinity side now decides is not measured; that is the first step.

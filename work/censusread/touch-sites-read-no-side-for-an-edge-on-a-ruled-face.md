@@ -2,9 +2,11 @@
 id: touch-sites-read-no-side-for-an-edge-on-a-ruled-face
 kind: issue
 title: Arm 2's touch sites read no side for a line edge one of whose faces is a cylinder or cone it is a ruling of
-status: open
+status: closed
 opened: 2026-11-03
-priority: P3
+closed: 2026-12-25
+pr: 11035
+priority: P1
 cost: M
 ---
 
@@ -45,3 +47,51 @@ amended. For `EdgeEdge`, `line_wedges` reads a ruled face by its tangent
 at the edge's length, the window PR 9625's review found for an edge in a
 face (`work/censusread/tier-3-prime-reads-two-coincident-pi-seams-on-a-material-crescent-ruling-as-disjoint.md`
 holds pass 5's own case of it), so it stays refused.
+
+## A body that reaches the `EdgeInFace` arm (2026-12-24)
+
+Measured by ATREST's `atrest/seams-crossing-on-an-overlap`, default ε. A
+block (half-width 1, `z` from 0 to 1) and a rod of radius 0.2 revolved a
+full turn about `y` (`y` from -0.5 to 0.5), placed with its axis at
+`z = 1.1` and turned about it so that its seam lies in the block's top
+(30 degrees below the horizontal). The two overlap by a segment 0.1 deep.
+The at-rest census reports the seam in the top (`EdgeFaceOverlap`), its
+two ends on it (`VertexOnFace`), and then `CensusUndecidable` on the two
+solids: "they touch at a curved face or edge, and the check cannot yet
+tell which side each is on". Turned 1 radian further, the same two solids
+are decided to interfere and a `Gap` quiets the finding. With the axis at
+`z = 1` or `0.9` the aligned rod reads the same way, and so does a rod
+longer than the block.
+
+Raised P3 to P1 for that: where a chart is cut decides whether an overlap
+is found at all, on an everyday pose, and the finding that the author
+gets instead can be neither quieted nor refused. It is the reason that
+`work/atrest/a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable.md`
+was P1, one step earlier.
+
+## Closed (2026-12-25)
+
+**`EdgeInFace` is read.** `TouchSite::touch_verdict_at` reads a ruled edge
+in a planar face by `touch_reading`, at the middle of each cell. The one
+line that the seam note above proposed would have been wrong:
+`edge_in_face_sides` reads the ruled wall by its tangent. The chord itself
+needed a bound for each verdict (`link::ChordReach`,
+`crates/topo/src/link/README.md`): at the wall's own lever, a wide bore
+over a narrow post read as a crossing where the two overlap within the band.
+
+- `crates/sweep/tests/a_ruled_edge_in_another_solids_face.rs`: a cylinder
+  and a cone, seam in the top, sunk at every turn from just past the band
+  to the whole rod, and off it, dipping within the band, at rest, and
+  against a narrow post, at `f64` and `Interval`.
+- `editor-core`'s `intent_s5_c_quietable::a_rod_whose_seam_alone_meets_the_top_is_quietable`:
+  a `Gap` quiets that overlap, the seam in the top or off it.
+- `link::chord_rows::a_chord_for_a_crossing_stops_where_the_planes_face_does`
+  and `census::edge_in_face_agreement::a_drums_seam_resting_on_a_slab_reads_a_rest`.
+
+**What is left has rows of its own:**
+
+- the pose measured above, a rod *shorter* than its block, needed a ruling
+  too, and is read in the same PR:
+  `an-unread-seam-end-hides-the-overlap-its-seam-decides`;
+- `EdgeEdge`, `EdgeCross` and the seam's ends:
+  `two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side`.

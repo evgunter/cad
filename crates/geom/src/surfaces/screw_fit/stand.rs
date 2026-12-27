@@ -12,6 +12,7 @@ use super::{DEGREE, ScrewNet, piece_series, point, points};
 
 /// Into how many equal parts a span of the section is cut to read how near
 /// the axis it comes.
+// work-bound: unspendable — every part is read, and how tight the radii are turns on how many
 const PARTS: u32 = 8;
 
 /// Between which distances from the axis a screw's wall lies, in metres
@@ -37,37 +38,46 @@ impl ScrewNet {
 
     /// [`Self::radii`]'s answer, read off the section.
     fn read_radii(&self) -> Option<WallRadii> {
-        let (p, knots) = (DEGREE, self.knots());
-        let held = points(&knots);
         let (mut near, mut far) = (f64::INFINITY, 0.0_f64);
-        for k in p..knots.len() - p - 1 {
-            let mid = point(bracket_mid((knots[k], knots[k + 1])));
-            let c = piece_series(&held, k, &self.section[k - p..=k], mid);
-            let d = derived(&c);
-            let step = (held[k + 1] - held[k]) / Interval::integer(PARTS);
+        for span in self.section_spans() {
+            let step = (span.over.1 - span.over.0) / Interval::integer(PARTS);
             for i in 0..PARTS {
-                let from = held[k] - mid + step * Interval::integer(i);
-                let over = from + step * Interval::from_bounds(0.0, 1.0);
-                // The square about the part's middle, whose slope `2·q·q'`
-                // is nearly nothing where the section runs round the axis.
-                let (q, slope) = (at(&c, over), at(&d, over));
-                let rate = q.0 * slope.0 + q.1 * slope.1;
-                let half = step * Interval::from_bounds(-1.0, 1.0);
-                let m = at(&c, from + step / point(2.0));
-                let r = (m.0.powi(2) + m.1.powi(2) + rate * half)
-                    .max(Interval::zero())
-                    .sqrt();
+                let from = span.over.0 + step * Interval::integer(i);
+                let r = self.stored(span.over((from, from + step)).from_axis);
                 near = min_bound(near, certified_lo(r));
                 far = max_bound(far, certified_hi(r));
             }
         }
-        // The section's coordinates are in a frame that is square only as
-        // far as its numbers are.
-        let turn = self.turn().square_range.sqrt();
-        let (off, skew, one) = (point(self.net_sup), point(self.skew()), point(1.0));
-        let near = certified_lo((point(near) * turn - off) / (one + skew)).max(0.0);
-        let far = certified_hi((point(far) * turn + off) / (one - skew));
+        let near = near.max(0.0);
         (near.is_finite() && far.is_finite()).then_some(WallRadii { near, far })
+    }
+
+    /// The spans of the flat section, in order.
+    fn section_spans(&self) -> Vec<SectionSpan> {
+        let (p, knots) = (DEGREE, self.knots());
+        let held = points(&knots);
+        (p..knots.len() - p - 1)
+            .map(|k| {
+                let mid = point(bracket_mid((knots[k], knots[k + 1])));
+                let at = piece_series(&held, k, &self.section[k - p..=k], mid);
+                SectionSpan {
+                    slope: derived(&at),
+                    at,
+                    over: (held[k] - mid, held[k + 1] - mid),
+                    mid,
+                }
+            })
+            .collect()
+    }
+
+    /// **How far from the axis the stored wall's points are whose section
+    /// stands `r` from it**: the one place that charges what the turn's spline
+    /// is off a turn, what a stored pole is off the product, and what the
+    /// frame's numbers, in which the section's coordinates are, are off square.
+    fn stored(&self, r: Interval) -> Interval {
+        let turned = r * self.turn().square_range.sqrt();
+        let off = certified_hi(point(self.net_sup) + turned * point(self.skew) * point(2.0));
+        turned + Interval::from_bounds(-off, off)
     }
 
     /// The most that a point of the stored wall is off the height that its
@@ -89,7 +99,37 @@ impl ScrewNet {
 /// How many times a part of the section that may reach a radius and does
 /// not climb or fall through it all along is halved before it is given up:
 /// past the last the part is a rounding of the chart's.
+// work-bound: cap — the columns are not shown (`ColumnsUnshown`), and the cylinder refuses
 const HALVINGS: u32 = 48;
+
+/// How many times a span is halved, at least, about a column of it: the sine
+/// that the wall crosses a cylinder at is read as the least over a part, and
+/// over a whole span, where the section may turn, that is far under what it is
+/// at the column.
+// work-bound: unspendable — every part of so many is read, and how near its value the sine is turns on it
+const PARTS_OF_A_CROSSING: u32 = 3;
+
+/// How many parts of the section are read for its columns, at most: so many,
+/// and [`PARTS_READ_A_SPAN`] more for each span. A turning point of the section takes
+/// about a hundred. A stretch that keeps one radius but for the fit's
+/// rounding, which rises and falls in every part of it, would take millions.
+// work-bound: cap — the columns are not shown (`ColumnsUnshown`), and the cylinder refuses
+const PARTS_READ: usize = 4096;
+// work-bound: cap — as `PARTS_READ`, which it adds to
+const PARTS_READ_A_SPAN: usize = 64;
+
+/// Why the columns that a cylinder about a screw's axis meets its wall in are
+/// not shown ([`ScrewNet::columns_at`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnsUnshown {
+    /// A part of the section, all of it, stands at the radius to within the
+    /// room asked for, and neither rises nor falls through it: the section
+    /// runs along the cylinder there, or comes to it and turns back.
+    Along,
+    /// The reading ended before it told: at a number that it needs and that
+    /// is not finite, or at the most parts that it reads.
+    Unread,
+}
 
 /// A column of a screw's wall where its flat section reaches a radius
 /// ([`ScrewNet::columns_at`]).
@@ -124,51 +164,133 @@ struct Against {
     speed: Interval,
 }
 
-/// One span of the section: its middle, its series about it, and the
-/// series' derivative.
-type SpanSeries = (Interval, Vec<super::C<Interval>>, Vec<super::C<Interval>>);
+/// One span of the flat section.
+struct SectionSpan {
+    /// Its middle, on the chart.
+    mid: Interval,
+    /// Its ends, about the middle.
+    over: (Interval, Interval),
+    /// Its series about the middle.
+    at: Vec<super::C<Interval>>,
+    /// The series' derivative.
+    slope: Vec<super::C<Interval>>,
+}
+
+/// What the flat section does over a part of a span.
+struct SectionPart {
+    /// Its distance from the axis.
+    from_axis: Interval,
+    /// Half the rate of that distance's square, for a unit of `u`.
+    outward: Interval,
+    /// How fast it runs.
+    speed: Interval,
+}
+
+impl SectionSpan {
+    /// The section over `(lo, hi)`, about the span's middle. The square of the
+    /// distance is read about the part's middle, since its slope is nearly
+    /// nothing where the section runs round the axis.
+    fn over(&self, (lo, hi): (Interval, Interval)) -> SectionPart {
+        let over = lo + (hi - lo) * Interval::from_bounds(0.0, 1.0);
+        let half = (hi - lo) * Interval::from_bounds(-1.0, 1.0) / point(2.0);
+        let (q, slope) = (at(&self.at, over), at(&self.slope, over));
+        let m = at(&self.at, mid_param(lo, hi));
+        let outward = q.0 * slope.0 + q.1 * slope.1;
+        SectionPart {
+            from_axis: (m.0.powi(2) + m.1.powi(2) + outward * point(2.0) * half)
+                .max(Interval::zero())
+                .sqrt(),
+            outward,
+            speed: (slope.0.powi(2) + slope.1.powi(2)).sqrt(),
+        }
+    }
+}
+
+/// Whether two places on the chart are one, to the rounding that they are
+/// read with.
+fn one_place(a: Interval, b: Interval) -> bool {
+    (a - b)
+        .ends()
+        .is_some_and(|e| e.lo() <= 0.0 && 0.0 <= e.hi())
+}
+
+/// The one column of a run of parts that rise, or fall, all along.
+fn column_of(
+    run: &[(Part, bool, Against)],
+    (start, stop): (Interval, Interval),
+    place: &impl Fn(usize, Interval) -> Interval,
+    against: &impl Fn(usize, (Interval, Interval)) -> Against,
+) -> Option<RadiusColumn> {
+    let ((first, rising, _), (last, _, _)) = (run.first()?, run.last()?);
+    let off = |span: usize, x: Interval| against(span, (x, x)).off;
+    let low = one_place(place(first.span, first.over.0), start);
+    let high = one_place(place(last.span, last.over.1), stop);
+    // Between two decided parts the run goes from one side of the
+    // radius to the other. At an end of the chart it may stop short.
+    let toward = |x: Interval| if *rising { x } else { Interval::zero() - x };
+    let before = toward(off(first.span, first.over.0));
+    let after = toward(off(last.span, last.over.1));
+    if !(low || certified_hi(before) < 0.0) || !(high || certified_lo(after) > 0.0) {
+        return None;
+    }
+    let across = run
+        .iter()
+        .map(|(_, _, a)| certified_lo(a.rate.abs() / a.speed))
+        .fold(f64::INFINITY, min_bound);
+    // The last part that starts short of the radius holds it, and the
+    // halves of it that do.
+    let short = |span: usize, x: Interval| toward(off(span, x)).middle().is_some_and(|m| m < 0.0);
+    let held = (run.iter().rev())
+        .find(|(part, _, _)| short(part.span, part.over.0))
+        .unwrap_or(&run[0]);
+    let (mut lo, mut hi) = (held.0.over.0, held.0.over.1);
+    if short(held.0.span, lo) && !short(held.0.span, hi) {
+        for _ in 0..HALVINGS {
+            let mid = point(mid_param(lo, hi).middle()?);
+            if short(held.0.span, mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+    } else if short(held.0.span, hi) {
+        lo = hi;
+    }
+    let u = place(held.0.span, lo)
+        .middle()?
+        .clamp(start.middle()?, stop.middle()?);
+    let end = match (low, high) {
+        (true, true) => return None,
+        (true, false) => Some((false, -before.middle()?)),
+        (false, true) => Some((true, after.middle()?)),
+        (false, false) => None,
+    };
+    (across.is_finite() && across > 0.0).then_some(RadiusColumn { u, across, end })
+}
 
 impl ScrewNet {
     /// **The columns of the wall's chart that a cylinder of `radius` about
     /// its axis meets it in**, in order along the section, each once: over
     /// every other part of the wall the distance from the axis is decided
     /// off the radius, and about each column it only rises or only falls.
-    /// `None` where that is not shown: the section touches the radius, runs
-    /// along it, or a number that it needs is not finite. A part of the wall
-    /// within `room` of the radius counts as one that may reach it.
+    /// A part of the wall within `room` of the radius counts as one that may
+    /// reach it.
     ///
     /// A column whose part runs to an end of the chart says how far the wall
     /// goes past the radius there: it is the caller's to say whether the
     /// column is that end, or none where the wall stops short.
-    #[must_use]
-    pub fn columns_at(&self, radius: f64, room: f64) -> Option<Vec<RadiusColumn>> {
-        let (p, knots) = (DEGREE, self.knots());
-        let held = points(&knots);
-        let series: Vec<SpanSeries> = (p..knots.len() - p - 1)
-            .map(|k| {
-                let mid = point(bracket_mid((knots[k], knots[k + 1])));
-                let c = piece_series(&held, k, &self.section[k - p..=k], mid);
-                let d = derived(&c);
-                (mid, c, d)
-            })
-            .collect();
-        let turn = self.turn().square_range.sqrt();
-        let (slack, skew) = (point(self.net_sup), point(self.skew()));
-        let wide = |x: Interval| Interval::from_bounds(-certified_hi(x), certified_hi(x));
-        let against = |span: usize, (lo, hi): (Interval, Interval)| {
-            let (_, c, d) = &series[span];
-            let over = lo + (hi - lo) * Interval::from_bounds(0.0, 1.0);
-            let half = (hi - lo) * Interval::from_bounds(-1.0, 1.0) / point(2.0);
-            let (q, slope) = (at(c, over), at(d, over));
-            let m = at(c, mid_param(lo, hi));
-            let twice = (q.0 * slope.0 + q.1 * slope.1) * point(2.0);
-            let r = (m.0.powi(2) + m.1.powi(2) + twice * half)
-                .max(Interval::zero())
-                .sqrt();
+    ///
+    /// # Errors
+    ///
+    /// [`ColumnsUnshown`] where that is not shown.
+    pub fn columns_at(&self, radius: f64, room: f64) -> Result<Vec<RadiusColumn>, ColumnsUnshown> {
+        let spans = self.section_spans();
+        let against = |span: usize, over: (Interval, Interval)| {
+            let part = spans[span].over(over);
             Against {
-                off: r * turn + wide(slack + r * turn * skew * point(2.0)) - point(radius),
-                rate: twice / point(2.0) / r,
-                speed: (slope.0.powi(2) + slope.1.powi(2)).sqrt(),
+                off: self.stored(part.from_axis) - point(radius),
+                rate: part.outward / part.from_axis,
+                speed: part.speed,
             }
         };
         let sign = |x: Interval, room: f64| {
@@ -176,36 +298,48 @@ impl ScrewNet {
                 .then_some(true)
                 .or((certified_hi(x) < -room).then_some(false))
         };
+        // Where the reading ends at a part, by whether all of it is at the
+        // radius.
+        let ends_at = |read: &Against| {
+            if certified_lo(read.off) >= -room && certified_hi(read.off) <= room {
+                ColumnsUnshown::Along
+            } else {
+                ColumnsUnshown::Unread
+            }
+        };
         // The parts that may reach the radius, in order, each rising or
         // falling all along.
         let mut parts: Vec<(Part, bool, Against)> = Vec::new();
-        for (span, (mid, _, _)) in series.iter().enumerate() {
-            let (lo, hi) = (held[p + span] - *mid, held[p + span + 1] - *mid);
-            let mut open = vec![((lo, hi), 0)];
+        let mut left = PARTS_READ + PARTS_READ_A_SPAN * spans.len();
+        for (span, of) in spans.iter().enumerate() {
+            let mut open = vec![(of.over, 0)];
             while let Some((over, depth)) = open.pop() {
                 let read = against(span, over);
+                left = left.checked_sub(1).ok_or_else(|| ends_at(&read))?;
                 if sign(read.off, room).is_some() {
                     continue;
                 }
-                if let Some(rising) = sign(read.rate, 0.0).filter(|_| depth >= 3) {
-                    parts.push((Part { span, over }, rising, read));
+                let rising = sign(read.rate, 0.0).filter(|_| depth >= PARTS_OF_A_CROSSING);
+                if let Some(rising) = rising {
+                    // It goes no farther than its ends do.
+                    let [from, to] =
+                        [over.0, over.1].map(|x| sign(against(span, (x, x)).off, room));
+                    if from.is_none() || from != to {
+                        parts.push((Part { span, over }, rising, read));
+                    }
                 } else if depth < HALVINGS {
-                    let mid = point(mid_param(over.0, over.1).middle()?);
+                    let mid = mid_param(over.0, over.1).middle();
+                    let mid = point(mid.ok_or(ColumnsUnshown::Unread)?);
                     // The later half waits under the earlier one.
                     open.push(((mid, over.1), depth + 1));
                     open.push(((over.0, mid), depth + 1));
                 } else {
-                    return None;
+                    return Err(ends_at(&read));
                 }
             }
         }
         // The chart's place of a point of a span.
-        let place = |span: usize, x: Interval| series[span].0 + x;
-        let same = |a: Interval, b: Interval| {
-            (a - b)
-                .ends()
-                .is_some_and(|e| e.lo() <= 0.0 && 0.0 <= e.hi())
-        };
+        let place = |span: usize, x: Interval| spans[span].mid + x;
         let mut runs: Vec<Vec<(Part, bool, Against)>> = Vec::new();
         for part in parts {
             let follows = runs
@@ -213,7 +347,7 @@ impl ScrewNet {
                 .and_then(|r| r.last())
                 .is_some_and(|(l, rising, _)| {
                     *rising == part.1
-                        && same(place(l.span, l.over.1), place(part.0.span, part.0.over.0))
+                        && one_place(place(l.span, l.over.1), place(part.0.span, part.0.over.0))
                 });
             if follows && let Some(run) = runs.last_mut() {
                 run.push(part);
@@ -221,71 +355,13 @@ impl ScrewNet {
                 runs.push(vec![part]);
             }
         }
-        let (start, stop) = (held[p], held[knots.len() - p - 1]);
+        let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
+            return Err(ColumnsUnshown::Unread);
+        };
+        let ends = (first.mid + first.over.0, last.mid + last.over.1);
         runs.iter()
-            .map(|run| self.column(run, (start, stop), &place, &against))
+            .map(|run| column_of(run, ends, &place, &against).ok_or(ColumnsUnshown::Unread))
             .collect()
-    }
-
-    /// The one column of a run of parts that rise, or fall, all along.
-    fn column(
-        &self,
-        run: &[(Part, bool, Against)],
-        (start, stop): (Interval, Interval),
-        place: &impl Fn(usize, Interval) -> Interval,
-        against: &impl Fn(usize, (Interval, Interval)) -> Against,
-    ) -> Option<RadiusColumn> {
-        let ((first, rising, _), (last, _, _)) = (run.first()?, run.last()?);
-        let off = |span: usize, x: Interval| against(span, (x, x)).off;
-        let equal = |a: Interval, b: Interval| {
-            (a - b)
-                .ends()
-                .is_some_and(|e| e.lo() <= 0.0 && 0.0 <= e.hi())
-        };
-        let low = equal(place(first.span, first.over.0), start);
-        let high = equal(place(last.span, last.over.1), stop);
-        // Between two decided parts the run goes from one side of the
-        // radius to the other. At an end of the chart it may stop short.
-        let toward = |x: Interval| if *rising { x } else { Interval::zero() - x };
-        let before = toward(off(first.span, first.over.0));
-        let after = toward(off(last.span, last.over.1));
-        if !(low || certified_hi(before) < 0.0) || !(high || certified_lo(after) > 0.0) {
-            return None;
-        }
-        let across = run
-            .iter()
-            .map(|(_, _, a)| certified_lo(a.rate.abs() / a.speed))
-            .fold(f64::INFINITY, min_bound);
-        // The last part that starts short of the radius holds it, and the
-        // halves of it that do.
-        let short =
-            |span: usize, x: Interval| toward(off(span, x)).middle().is_some_and(|m| m < 0.0);
-        let held = (run.iter().rev())
-            .find(|(part, _, _)| short(part.span, part.over.0))
-            .unwrap_or(&run[0]);
-        let (mut lo, mut hi) = (held.0.over.0, held.0.over.1);
-        if short(held.0.span, lo) && !short(held.0.span, hi) {
-            for _ in 0..HALVINGS {
-                let mid = point(mid_param(lo, hi).middle()?);
-                if short(held.0.span, mid) {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-        } else if short(held.0.span, hi) {
-            lo = hi;
-        }
-        let u = place(held.0.span, lo)
-            .middle()?
-            .clamp(start.middle()?, stop.middle()?);
-        let end = match (low, high) {
-            (true, true) => return None,
-            (true, false) => Some((false, -before.middle()?)),
-            (false, true) => Some((true, after.middle()?)),
-            (false, false) => None,
-        };
-        (across.is_finite() && across > 0.0).then_some(RadiusColumn { u, across, end })
     }
 
     /// **Between what distances every point of the wall's column `u` is off a
@@ -297,13 +373,9 @@ impl ScrewNet {
         let Some((q, _)) = self.section_at(u) else {
             return (0.0, f64::INFINITY);
         };
-        let r = (q.0.powi(2) + q.1.powi(2)).sqrt() * self.turn().square_range.sqrt();
-        let slack = point(self.net_sup) + r * point(self.skew()) * point(2.0);
-        let off = (r - point(radius)).abs();
-        (
-            certified_lo(off - slack).max(0.0),
-            certified_hi(off + slack),
-        )
+        let r = (q.0.powi(2) + q.1.powi(2)).sqrt();
+        let off = (self.stored(r) - point(radius)).abs();
+        (certified_lo(off).max(0.0), certified_hi(off))
     }
 
     /// About where the flat section stands at `u`, in the axis's frame.

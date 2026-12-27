@@ -46,10 +46,7 @@ fn extrude_in(
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(depth, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

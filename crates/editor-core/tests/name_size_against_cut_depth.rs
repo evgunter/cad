@@ -57,6 +57,7 @@ fn bar(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -89,6 +90,7 @@ fn boolean_chain() -> (ProfileDoc, Vec<Trim>) {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(3.0),
+                slide: editor_core::straight(),
             },
         );
         let (d, block) = slid(d, root, block, [0.0, 0.0, -1.0]);

@@ -49,7 +49,7 @@ fn the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill() {
     let p0 = topo::mass_properties(&source, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
     let v0 = 7.0 * PI / 12.0;
-    assert_brackets(p0.enclosure.volume, v0, "the source");
+    assert_brackets(p0.enclosure.volume_bracket(), v0, "the source");
 
     let out = fillet_edges(
         &sweep::test_support::at_rest(&source, tol),
@@ -67,14 +67,14 @@ fn the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill() {
         "closed-form inventory at the certified scalar too"
     );
     assert_brackets(
-        p1.enclosure.volume,
+        p1.enclosure.volume_bracket(),
         v0 + waist_fill(0.5, r),
         "the carved body",
     );
     // The sign is DEFINITE at the certified scalar: the whole enclosure
     // of the carved volume lies above the whole enclosure of the source's.
     assert!(
-        p1.enclosure.volume.lo() > p0.enclosure.volume.hi(),
+        p1.enclosure.volume_bracket().lo() > p0.enclosure.volume_bracket().hi(),
         "a concave band adds material, definitely: {:?} above {:?}",
         p1.enclosure.volume,
         p0.enclosure.volume

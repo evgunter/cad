@@ -455,6 +455,7 @@ fn found_at_the_origin() -> Found<Boxed> {
         point: Point3::origin(),
         on_a: on,
         on_b: on,
+        kind: super::MeetingKind::Undecided,
     });
     found
 }
@@ -512,7 +513,7 @@ fn a_ring_is_read_past_an_open_distance() {
             let bracket = Bracket::open();
             let ring = ring(found, Point3::origin(), band());
             let left = bracket.finish().escalations.len();
-            assert!(matches!(ring, Ring::In), "{ring:?}");
+            assert!(matches!(ring, Ring::In(_)), "{ring:?}");
             assert_eq!(left, 0, "an answered ring leaves nothing open");
         }
     });
@@ -643,7 +644,7 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 /// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
 /// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
 /// reading that a box cannot take is
-/// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
+/// `work/attempts/a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record.md`'s.
 #[test]
 fn both_runs_leave_one_record_beside_the_crossings_threshold() {
     fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(geom_core::Predicate, Sign)>, usize) {
@@ -1286,5 +1287,45 @@ fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
     for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
         let fault = met.unwrap_err().fault;
         assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
+    }
+}
+
+/// **A span centred in another of its curve is read over a box on its slide
+/// as at the nominal**: a line's and a circle's, in both orders, with the
+/// `f64` reading's decisions in its order and none left open. The two spans'
+/// middles are one point at the nominal alone, and a run read by its length
+/// asks nothing of either. Red where a run is shown by a span's middle and
+/// both are read.
+#[test]
+fn a_span_centred_in_another_reads_its_run_over_a_box_on_its_slide() {
+    type Record = Vec<(geom_core::Predicate, geom_core::Sign)>;
+    fn read<T: geom::StoresFoot>(s: T, round: bool) -> [(Met<T>, Record, usize); 2] {
+        let k = T::from_f64;
+        let c = if round {
+            circle(k(0.0), k(0.0), k(1.0))
+        } else {
+            line(Point3::origin(), [1.0, 0.0, 0.0])
+        };
+        let a = Span::new(&c, (k(0.0), k(1.0)));
+        let b = Span::new(&c, (s - k(0.25), s + k(0.25)));
+        [(&a, &b), (&b, &a)].map(|(a, b)| {
+            let bracket = Bracket::open();
+            let met = meet(a, b, band());
+            let log = bracket.finish();
+            let signs = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+            (met, signs.collect(), log.escalations.len())
+        })
+    }
+    for round in [false, true] {
+        let at_f64 = read(0.5, round);
+        let boxed = over_a_box(0.5, 1e-6, |s| read(s, round));
+        for ((_, want, _), (met, got, open)) in at_f64.iter().zip(&boxed) {
+            assert!(
+                met.as_ref().is_ok_and(Meetings::shares_a_run),
+                "round {round}: {met:?}"
+            );
+            assert_eq!(*open, 0, "round {round}: nothing is left open");
+            assert_eq!(got, want, "round {round}");
+        }
     }
 }

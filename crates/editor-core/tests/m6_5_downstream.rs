@@ -40,9 +40,10 @@ use editor_core::AuthoredNode;
 
 use std::collections::BTreeSet;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Node, NodeStanding, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, ValuePayload, apply, evaluate,
+    RecipeNodeId, RoleSeg, StableName, ValuePayload, apply,
 };
 use fixture::{len, prism_edges};
 use geom_core::Tol;
@@ -87,6 +88,7 @@ fn block(doc: &ProfileDoc, x: (f64, f64), y: (f64, f64), dz: f64) -> (ProfileDoc
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -115,7 +117,6 @@ fn filleted_blank() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 #[test]
 fn an_every_edge_fillet_emits_a_full_name_table() {
     let (doc, cube, blank) = filleted_blank();
-    let target_read = fixture::out(&doc, cube);
     let ev = eval(&doc);
     let table = table_of(&ev, blank);
     let Ok(v) = ev.usable(blank) else {
@@ -134,19 +135,19 @@ fn an_every_edge_fillet_emits_a_full_name_table() {
     );
     assert!(!table.is_empty(), "the empty-table dead end is gone");
 
-    // The roles are the fillet vocabulary, and a shrunk support reads
-    // as `FromTarget`: the surgery leaves that face in place, so it is
-    // a survivor rather than a mint and takes its source's own name.
+    // The roles are the fillet vocabulary, and a shrunk support keeps
+    // its source's own name: the surgery leaves that face in place, so
+    // it is a survivor rather than a mint.
     let mut supports = 0usize;
     for (n, _) in table.iter() {
         match n.path.first().expect("a role path") {
+            _ if n.node == cube => supports += 1,
             RoleSeg::OutputBody
             | RoleSeg::BlendFace(_)
             | RoleSeg::CornerFace(_)
             | RoleSeg::TrimEdge { .. }
             | RoleSeg::FootVertex { .. }
             | RoleSeg::EndArc { .. } => {}
-            RoleSeg::From { read, .. } if *read == target_read => supports += 1,
             other => panic!("a non-fillet role in a fillet table: {other:?}"),
         }
     }
@@ -228,14 +229,13 @@ fn an_appearance_record_on_a_fillet_minted_face_resolves() {
 fn every_fillet_minted_role_resolves_through_the_ladder() {
     use editor_core::resolve::{Resolution, RunCtx};
     let (doc, cube, blank) = filleted_blank();
-    let target_read = fixture::out(&doc, cube);
     let ev = eval(&doc);
     let table = table_of(&ev, blank);
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for (name, _) in table.iter() {
         let role = match name.path.first().expect("a role path") {
+            _ if name.node == cube => "support",
             RoleSeg::OutputBody => "body",
-            RoleSeg::From { read, .. } if *read == target_read => "support",
             RoleSeg::BlendFace(_) => "blend",
             RoleSeg::CornerFace(_) => "octant",
             RoleSeg::TrimEdge { .. } => "trim",
@@ -303,10 +303,11 @@ fn a_boolean_over_a_filleted_body_composes_downstream_of_the_fillet() {
                 ev.node_error(union).map(|e| &e.kind)
             )
         }
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+        Err(NodeStanding::NotInDocument { .. }) => {
             panic!("the union node has no result")
         }
-        Ok(_) | Err(_) => {}
+        Err(standing) => panic!("the union must stand on its own value: {standing:?}"),
+        Ok(_) => {}
     }
     // And the naming side, which was ready first: the operand's table
     // is full, so the boolean emitter has everything it needs.
@@ -320,15 +321,11 @@ fn a_boolean_over_a_filleted_body_composes_downstream_of_the_fillet() {
 #[test]
 fn the_downstream_reference_survives_an_upstream_bump() {
     let (doc, cube, blank) = filleted_blank();
-    let blank_top = editor_core::carried(
-        blank,
-        fixture::out(&doc, cube),
-        StableName {
-            kind: EntityKind::Face,
-            node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
-        },
-    );
+    let blank_top = StableName {
+        kind: EntityKind::Face,
+        node: cube,
+        path: vec![RoleSeg::Cap(CapEnd::End)],
+    };
     let before = table_of(&eval(&doc), blank);
     let bumped = apply(
         &doc,

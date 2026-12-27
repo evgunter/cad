@@ -37,6 +37,12 @@ use crate::real::ProvedZero;
 /// zero by identity is a difference of two short forms. No row holds
 /// the budget against the document corpus: that measurement needs the
 /// documents, which live above this crate.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// what it leaves unproved is spelled the other way by whoever asked (a
+/// chord's direction as a quotient and not an axis), and the body is built
+/// on that spelling. It is the question's own, and no cap of the tier's
+/// reads it.
 pub(super) const BUDGET: SymBudget = SymBudget {
     max_terms: 64,
     max_degree: 128,

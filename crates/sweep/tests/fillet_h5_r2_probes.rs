@@ -665,9 +665,8 @@ fn compose_two_rims(
 /// **Two hostless rims of one body on a SHARED mate wall, in one call.**
 /// The repaired pole-touching cylinder's two discs are each one plane
 /// face; both rims are hostless and both rest on the cylinder's one
-/// band, so the second rim's `refresh_annulus_seams` re-reads the mate
-/// seam the first band split while carrying a `Strut` through on
-/// the host side. Both sequential orders must agree bit for bit.
+/// band, so the second rim splits the piece that the first band left of
+/// the mate seam, and struts its own host foot. Both sequential orders must agree bit for bit.
 #[test]
 fn two_hostless_rims_on_a_shared_mate_wall_compose_in_one_call() {
     let source = repaired(pole_cylinder());
@@ -685,8 +684,8 @@ fn two_hostless_rims_on_a_shared_mate_wall_compose_in_one_call() {
 }
 
 /// **Two hostless rims of one body sharing NO wall, in one call** — the
-/// repaired lantern's neck (plane×sphere) and lip (plane×cone). Nothing
-/// is refreshed; the plan's own keys carry both.
+/// repaired lantern's neck (plane×sphere) and lip (plane×cone). Neither
+/// carve cuts an edge that the other's reads.
 #[test]
 fn two_hostless_rims_sharing_no_wall_compose_in_one_call() {
     let source = repaired(keyed::lantern(tol()));

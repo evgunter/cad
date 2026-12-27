@@ -24,15 +24,21 @@ check has to call:
   (`geom::SweptByScrew`). The two are one screw's where
   `SweptByScrew::same_motion` says so.
 - `topo::screw_turns::sections_meet` answers for one pair of curves, the
-  second moved along the axis by `k` climbs, for each `k` that the two
-  curves' heights allow, both ways. Where the section's plane is square to
-  the axis only `k = 0` is asked. `joined` and `beside` are read from the
-  edges and vertices that the two faces share.
+  second moved along the axis by one climb, either way, and as they stand
+  where the pair is not one curve. One climb answers for every climb of a
+  section that is connected (that module's docs prove it); two walls that
+  are not joined by others are asked for each climb that their heights
+  allow. Where the section's plane is square to the axis nothing is moved.
+  `joined` is read from the vertices that the two faces share.
 - A flat end needs no search: its plane is square to the axis at an end of
   the rise, so a wall meets it only in its own rim.
 
-The walls are fits within a quarter of ε of what they describe, so a gap
-between two sections that is decided past the band leaves the walls apart.
+**A gap between the sections is not the gap between the walls.** Walls lean
+through the section's plane, and stand nearer than their curves do by up to
+`√(1 + (climb/2πr)²)`: 160 times on a climb of 1 m at 1 mm. So a gap past
+the band in the section can be a crossing's distance on the body. The band to
+ask with is `topo::screw_turns::Stance::nearness`, given the walls' climb,
+their stance to the axis and what the two stray by.
 
 Trimmed faces, once a boolean cuts a screw's wall, are parts of the same
 walls, so "they do not meet" still holds. "They meet" would have to be read
@@ -42,4 +48,25 @@ again within the trims.
 
 The check answers a 20-turn rod and a 20-turn spring from the section, in a
 time that does not grow with the turns, and a test fails if it takes the
-general route (`geom::surfaces::screw::general_routes_of`).
+general route (`geom::surfaces::screw::general_routes_of`). That guard sees
+only the readers that call it, in a test build, and its list is the whole
+process's: whatever search the check makes has to be made to call it, and
+the test shown to fail with the search left in.
+
+**`validate_pseudomanifold` gives up on the same bodies.** Its search of a
+wall's cells returns `CensusUnsupported` for `Exhausted` on a rod of 10 turns
+and a spring of 20, and on a bar of one turn whose turns stand 40 ε apart:
+it reports that it gave up, and no contact. It has to answer these too. At
+ε 1e-6 it also escalates (`CensusEscalated`, the pair's gap) for a rim and a
+strut that leave one corner: they part by no more than the screw climbs, 2°
+on that bar, so the first stretch from the corner is within the band.
+
+**It is also undecided on a short thread turned or bored within a hair of its
+crest or its root.** Of 525 random cuts by a cylinder about the axis, 15 made
+a body whose volume, count and mesh were right and whose census answered
+`Exhausted` (a radius within about 0.1 µm of the crest's or the root's, the tool
+ending inside the thread) or `CensusUndecidable` (a cylinder 0.05 to 2 µm clear
+of a round wire, or a twisted bar left in several pieces). What is left of the
+flank there is a strip as thin as the hair, all the way round, beside a
+cylinder that it leaves at no angle to speak of. The section answers these as it
+does the rest.

@@ -128,7 +128,7 @@ fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
             }
         }
         ("cone", "along") => "Join(SectionInvariant",
-        ("cone", _) => "Join(UnpairedLooseEnds",
+        ("cone", _) => "Join(UnpairedCrossings",
         ("pit", "about") if in_band => "Reduce(SliverSector",
         _ => "Reduce(KnifeEdge(KnifeEdge",
     }

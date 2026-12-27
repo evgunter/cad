@@ -41,7 +41,7 @@ Pinned at main's reading. A hosted probe on main `5e043ae29` at 1e-12
 it passes at the default ε and 1e-6. The row is pinned at `[1e-12]`
 (`test_utils::pinned_red::row`) on the lune, `EdgeKey(3v1)` and limb
 2's bound `1.350767731087229e-12 m`. The fix row is CONIC's:
-`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`.
+`work/curve/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`.
 The two P2 rows on this test,
 `main-red-a-thin-lemons-lune-refuses-its-certificate-at-1e-12-on-the-ci-runner`
 and `main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595`,

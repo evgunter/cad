@@ -118,3 +118,36 @@ fn hostile_knot_multiplicities_refuse_typed_instead_of_aborting() {
         }
     }
 }
+
+/// The degree is part of the schema's count, so a hostile degree whose
+/// multiplicities sum to exactly `2 + degree + 1` states its own budget.
+/// Two control points carry no spline of that degree, and it refuses
+/// before anything is allocated.
+#[test]
+fn a_degree_its_control_points_cannot_carry_refuses_before_the_expansion() {
+    for (tag, degree, mults) in [
+        ("degree 2e9", 2_000_000_000, "2000000001,2"),
+        (
+            "degree 1e18",
+            1_000_000_000_000_000_000,
+            "1000000000000000001,2",
+        ),
+        ("degree equal to the count", 2, "3,2"),
+    ] {
+        let err = run(tag, &with_bspline(mults, "0.,1.", degree))
+            .expect_err("a degree past the control points must refuse");
+        match &err {
+            StepImportError::MalformedRecord { id, expected } => {
+                assert_eq!(*id, 26, "{tag}: the refusal names the curve entity");
+                assert!(
+                    expected.contains("more control points than its degree"),
+                    "{tag}: and says what the record lacks: {expected}"
+                );
+            }
+            other => panic!(
+                "{tag}: expected MalformedRecord, got: {other_at}",
+                other_at = other.render()
+            ),
+        }
+    }
+}

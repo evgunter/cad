@@ -17,19 +17,23 @@
 //! alone ([`screw_parts`]): a part past an end of the wall's meets it
 //! nowhere but in that end's plane, whatever its surface.
 //!
-//! The answers are [`ScrewStand`]'s. A pair that crosses any other
-//! way is not one that this reading serves: the Boolean refuses it before
-//! it reads an edge (`topo`'s operand gate).
+//! The answers are [`ScrewStand`]'s. A pair that crosses any other way, or
+//! that the section's certified distances do not tell apart, is not one that
+//! this reading serves: the Boolean refuses it before it reads an edge
+//! (`topo`'s operand gate).
 
-use geom::Surface;
 use geom::surfaces::screw::SweptByScrew;
-use geom::surfaces::screw_fit::ScrewNet;
+use geom::surfaces::screw_fit::{ColumnsUnshown, ScrewNet};
+use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::lift::InclusionTarget;
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign};
+use geom_core::{
+    Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SpanLocate as _,
+};
 
+use crate::curve_pair::Span;
 use crate::ssi::ChartEnd;
 
 geom_core::decisions! {
@@ -47,7 +51,7 @@ geom_core::decisions! {
         About,
         /// How far the wall runs past a cylinder's radius at an end of its
         /// section.
-        Side,
+        SectionEnd,
         /// How far past an end of the wall's heights another run of
         /// heights along the axis starts.
         Past,
@@ -57,6 +61,8 @@ geom_core::decisions! {
         /// The least that a column of the wall is off a cylinder about the
         /// axis.
         OffRadius,
+        /// How far a point of the wall stands off the surface, on one side.
+        Side,
     }
 }
 
@@ -76,11 +82,24 @@ pub enum ScrewStand<T> {
     /// order along the section.
     Columns(Vec<ScrewColumn<T>>),
     /// The surface is a cylinder about the axis, and the wall runs along it or
-    /// touches it: its section stays at the radius for a part, or comes to it
-    /// and turns back.
+    /// touches it: its section is shown to stay at the radius for a part, or to
+    /// come to it and turn back.
     Along,
-    /// None is decided: they may cross in any other way.
+    /// They cross, and not in a row: a point of the wall is shown on each
+    /// side.
     Crosses,
+    /// None of these is shown: the pair is not read.
+    Untold,
+}
+
+impl<T> ScrewStand<T> {
+    /// Whether they meet in a column that is an end of the wall's chart: the
+    /// cylinder's radius is a corner's of the section, and the edge that the
+    /// wall shares with the next lies along the cylinder.
+    #[must_use]
+    pub fn at_a_corner(&self) -> bool {
+        matches!(self, Self::Columns(columns) if columns.iter().any(|c| c.end.is_some()))
+    }
 }
 
 /// A column of a screw's wall that a cylinder about its axis meets it in.
@@ -97,8 +116,11 @@ pub struct ScrewColumn<T> {
 
 /// **How the whole of `wall`, a screw's, stands to the whole of `other`**
 /// (module docs). `None` where `wall` is no screw's wall, and
-/// [`ScrewStand::Crosses`] for a surface that is neither a plane nor a
-/// cylinder.
+/// [`ScrewStand::Untold`] for a surface that is neither a plane nor a
+/// cylinder. Each reader of a pair asks this anew: the operands' surfaces
+/// are the same ones at every stage, the reading costs a few numbers, and an
+/// answer carried from the gate would have to follow faces that a cut
+/// divides.
 ///
 /// # Errors
 ///
@@ -112,14 +134,15 @@ pub fn screw_stand<T: Decide>(
     let approx = wall.approx()?;
     let stated = approx.screw()?;
     // A net that does not read as its screw's is served by nothing here.
-    let Some((net, radii)) = approx
-        .screw_net()
-        .and_then(|n| Some((n.clone(), n.radii()?)))
-    else {
-        return Some(Ok(ScrewStand::Crosses));
+    let Some((net, radii)) = approx.screw_net().and_then(|n| {
+        let radii = n.radii()?;
+        Some((n, radii))
+    }) else {
+        return Some(Ok(ScrewStand::Untold));
     };
     let stand = Standing {
         stated,
+        wall: wall.spline_chart()?,
         net: &net,
         near: radii.near,
         far: radii.far,
@@ -130,10 +153,11 @@ pub fn screw_stand<T: Decide>(
         Surface::Cylinder { frame, radius } => stand.cylinder(frame, radius.get()),
         Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
-        | Surface::Approx(_) => Ok(ScrewStand::Crosses),
+        | Surface::Approx(_) => Ok(ScrewStand::Untold),
     })
 }
 
@@ -143,21 +167,22 @@ pub fn screw_stand<T: Decide>(
 pub fn screw_reach<T: Decide>(wall: &Surface<T>) -> Option<T> {
     let approx = wall.approx()?;
     approx.screw()?;
-    // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a certified
+    // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — a certified
     // bound on the whole wall, a length
     Some(T::from_f64(approx.screw_net()?.radii()?.far))
 }
 
-/// **The rows of a screw's wall that a point may stand within the band
-/// of**, as a run of the chart's `v`, which may run past its ends: the rows
-/// at the point's height, within twice the band's escalation and what the
-/// wall's points are off their rows' heights. Past them every point of the
-/// wall is farther from it than the band. `None` where `wall` is no screw's
-/// wall that reads as one, or a number of it or of `q` is not a point.
+/// **The rows of a screw's wall that may hold a point within `r` of `q`, or
+/// within the band past that**, as a run of the chart's `v`, which may run
+/// past its ends: the rows at `q`'s height, within `r`, twice the band's
+/// escalation and what the wall's points are off their rows' heights. Every
+/// point of the wall on another row is farther off. `None` where `wall` is no
+/// screw's wall that reads as one, or a number of it, of `q` or of `r` is not
+/// a point.
 #[must_use]
 pub fn screw_rows_near<T: Decide>(
     wall: &Surface<T>,
-    q: Point3<T>,
+    (q, r): (Point3<T::Value>, T::Value),
     band: Band,
 ) -> Option<(f64, f64)> {
     let approx = wall.approx()?;
@@ -165,11 +190,13 @@ pub fn screw_rows_near<T: Decide>(
     let net = approx.screw_net()?;
     let read = |x: T| Some(Interval::point(x.point_value()?));
     let frame = &stated.screw.frame;
-    let (from, axis) = (q - frame.origin(), frame.axis());
-    let height = read(from.x)? * read(axis.x)?
-        + read(from.y)? * read(axis.y)?
-        + read(from.z)? * read(axis.z)?;
-    let room = Interval::point(band.escalate()) * Interval::integer(2)
+    let (from, axis) = (frame.origin(), frame.axis());
+    let along =
+        |q: T::Value, o: T, n: T| Some((Interval::point(q.point_value()?) - read(o)?) * read(n)?);
+    let height =
+        along(q.x, from.x, axis.x)? + along(q.y, from.y, axis.y)? + along(q.z, from.z, axis.z)?;
+    let room = Interval::point(r.point_value()?)
+        + Interval::point(band.escalate()) * Interval::integer(2)
         + Interval::point(net.height_slack());
     let rows = |h: Interval| Some(h / read(stated.rise)? * Interval::point(net.chart_end()));
     let ends = |h: Interval| Some((certified_lo(rows(h)?), certified_hi(rows(h)?)));
@@ -273,10 +300,15 @@ const BESIDE: f64 = 0.3;
 /// standing on one ray of it ([`column_stretches`]).
 const ON_A_RAY: f64 = 0.02;
 
+/// How many times what the band and the net leave open a stretch's end keeps
+/// clear of the meeting by, at least ([`column_stretches`]): past ten of them
+/// the reader of two curves decides, and a shorter turn is read whole.
+const WELL_CLEAR: f64 = 64.0;
+
 /// **The parts of the column `u` of `wall`, a screw's, that an edge may
 /// meet**, as runs of the chart's `v` in order, none touching the next: the
-/// edge's heights along the axis are `heights`, measured as
-/// [`geom::Frame::origin`] is by its dot with it. A column passes each height
+/// edge's heights along the axis are `heights`, from the origin of the
+/// screw's frame. A column passes each height
 /// once and each ray from the axis once a turn, so an edge that keeps to one
 /// height, or a ruling, meets a short part of it and the rest, however many
 /// turns it has, is not read. `None` where a number of it is not a point, or
@@ -295,18 +327,14 @@ pub fn column_stretches<T: Decide>(
     let q = net.section_point(u.point_value()?)?;
     let turn = stated.screw.climb.point_value()?;
     let least = turn.abs().min((q.0 * q.0 + q.1 * q.1).sqrt()) * (BESIDE - 2.0 * ON_A_RAY) / 2.0;
-    let room = 64.0 * (band.escalate() + net.height_slack());
+    let room = WELL_CLEAR * (band.escalate() + net.height_slack());
     if least.partial_cmp(&room) != Some(core::cmp::Ordering::Greater) {
         return None;
     }
     // Turns from the chart's start, which run up it whichever the hand.
     let whole = (stated.rise.point_value()? / turn).abs();
-    let from = (frame.origin() - Point3::origin()).dot(frame.axis());
     let at = |h: T| {
-        Some(
-            (h - from).point_value()? / turn
-                * (stated.rise.point_value()?.signum() * turn.signum()),
-        )
+        Some(h.point_value()? / turn * (stated.rise.point_value()?.signum() * turn.signum()))
     };
     let (a, b) = (at(heights.0)?, at(heights.1)?);
     let low = (a.min(b) - BESIDE).max(0.0);
@@ -329,7 +357,7 @@ pub fn column_stretches<T: Decide>(
         None => runs.push((low, high)),
     }
     let chart = |t: f64| {
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — where a part
+        // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — where a part
         // of the chart that is read ends, which nothing rests on past what it keeps clear of
         T::from_f64(if t >= whole {
             net.chart_end()
@@ -369,8 +397,72 @@ pub(crate) fn axes_apart<T: Real>(stated: &SweptByScrew<T>, cylinder: &geom::Fra
     off(frame.origin()).max(off(frame.origin() + frame.axis() * stated.rise))
 }
 
+/// **Whether `carrier` over `(t0, t1)`, a spline that runs flat and square to
+/// the axis of `wall`'s screw, meets the wall at isolated points only.**
+///
+/// The wall has one row at that height ([`ScrewStand::Row`]), so this is a
+/// question of two curves in one plane, and no turn of the wall is read. A
+/// point within `x` of the wall is within `x` of one of its rows near that
+/// height, which runs aside of the row itself by what a row runs for each unit
+/// that it climbs: the two curves are read on a band that much wider, and
+/// where they stand apart on it the carrier stands apart from the wall on
+/// `band`.
+///
+/// `None` where nothing says so: another carrier or another wall, a carrier
+/// that is not flat to the band, one past the wall's ends, or two curves that
+/// the curve-pair reader does not find apart but at crossings.
+#[must_use]
+pub fn crosses_a_row<T: Decide + geom::StoresFoot>(
+    wall: &Surface<T>,
+    (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
+    band: Band,
+) -> Option<()> {
+    if !matches!(carrier, Curve3::Nurbs(_)) {
+        return None;
+    }
+    let approx = wall.approx()?;
+    let (stated, net) = (approx.screw()?, approx.screw_net()?);
+    let axis = stated.screw.frame.axis();
+    let read = |x: T| Some(Interval::point(x.point_value()?));
+    // How far the carrier's span runs along the axis off one point of it.
+    let on = carrier.eval(t0);
+    let window = geom::cover::ParamWindow::new(t0.min(t1), t0.max(t1));
+    let (low, high) = carrier.cover_over(window).ok()?.range_along(on, axis);
+    let off = max_bound(certified_hi(-read(low)?), certified_hi(read(high)?));
+    if off.is_nan() || off > band.zero() {
+        return None;
+    }
+    let square = Surface::Plane {
+        frame: stated.screw.frame.with_origin(on),
+    };
+    let Some(Ok(ScrewStand::Row { v, end })) = screw_stand(wall, &square, band) else {
+        return None;
+    };
+    let chart = wall.spline_chart()?;
+    let row = match end {
+        Some(end) => crate::nurbs_iso::boundary_iso_v(chart, end == ChartEnd::High).ok()?,
+        None => crate::nurbs_iso::interior_iso_u(&chart.transposed(), v).ok()?,
+    };
+    let row = Curve3::Nurbs(std::sync::Arc::new(row));
+    // What a row runs sideways for each unit that it climbs, and how far the
+    // rows stand that hold what is within the band of the carrier.
+    let run = Interval::point(net.radii()?.far) * read(stated.screw.rate())?;
+    let slack = Interval::point(net.height_slack()) * Interval::integer(2) + Interval::point(off);
+    let escalate = Interval::point(band.escalate());
+    let wide = certified_hi(escalate + run.powi(2).sqrt() * (escalate + slack) + slack);
+    let wide = Band::new(band.zero() / band.escalate() * wide, wide).ok()?;
+    let met = crate::curve_pair::meet(
+        &Span::new(carrier, (t0.min(t1), t0.max(t1))),
+        &Span::new(&row, (T::zero(), T::one())),
+        wide,
+    )
+    .ok()?;
+    met.shared.is_none().then_some(())
+}
+
 struct Standing<'a, T: Real> {
     stated: &'a SweptByScrew<T>,
+    wall: &'a NurbsSurface<T>,
     net: &'a ScrewNet,
     near: f64,
     far: f64,
@@ -380,7 +472,7 @@ struct Standing<'a, T: Real> {
 impl<T: Decide> Standing<'_, T> {
     /// A bound of the net's, in metres, as the scalar holds it.
     fn bound(x: f64) -> T {
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a certified
+        // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — a certified
         // bound on the whole wall, a length
         T::from_f64(x)
     }
@@ -414,7 +506,9 @@ impl<T: Decide> Standing<'_, T> {
         )
         .map_err(|e| e.erased())?
         {
-            Magnitude::Positive => return Ok(ScrewStand::Crosses),
+            Magnitude::Positive => {
+                return Ok(self.sides(|p| (p - plane.origin()).dot(n)));
+            }
             Magnitude::Zero => {}
         }
         let height = -low / along;
@@ -424,12 +518,12 @@ impl<T: Decide> Standing<'_, T> {
         let end = Self::bound(self.net.chart_end());
         match above(height)? {
             Sign::Zero => return row(T::zero(), Some(ChartEnd::Low)),
-            Sign::Negative => return Ok(ScrewStand::Crosses),
+            Sign::Negative => return Ok(ScrewStand::Untold),
             Sign::Positive => {}
         }
         match above(rise - height)? {
             Sign::Zero => row(end, Some(ChartEnd::High)),
-            Sign::Negative => Ok(ScrewStand::Crosses),
+            Sign::Negative => Ok(ScrewStand::Untold),
             Sign::Positive => row(height / rise * end, None),
         }
     }
@@ -459,7 +553,10 @@ impl<T: Decide> Standing<'_, T> {
         match decide_magnitude(ScrewStandRead::About, Margin::of(apart), self.band)
             .map_err(|e| e.erased())?
         {
-            Magnitude::Positive => return Ok(ScrewStand::Crosses),
+            Magnitude::Positive => {
+                let off = |p: Point3<T>| (p - cylinder.origin()).cross(axis).norm();
+                return Ok(self.sides(|p| off(p) - radius));
+            }
             Magnitude::Zero => {}
         }
         self.columns(radius)
@@ -467,10 +564,13 @@ impl<T: Decide> Standing<'_, T> {
 
     /// Against a cylinder about the axis, whose radius the wall comes to.
     fn columns(&self, radius: T) -> Result<ScrewStand<T>, Indeterminate> {
-        let found = (radius.point_value())
-            .and_then(|radius| self.net.columns_at(radius, self.band.escalate()));
-        let Some(found) = found else {
-            return Ok(ScrewStand::Along);
+        let Some(radius) = radius.point_value() else {
+            return Ok(ScrewStand::Untold);
+        };
+        let found = match self.net.columns_at(radius, self.band.escalate()) {
+            Ok(found) => found,
+            Err(ColumnsUnshown::Along) => return Ok(ScrewStand::Along),
+            Err(ColumnsUnshown::Unread) => return Ok(ScrewStand::Untold),
         };
         let mut columns = Vec::with_capacity(found.len());
         for column in found {
@@ -478,7 +578,7 @@ impl<T: Decide> Standing<'_, T> {
             if let Some((high, past)) = column.end {
                 let past = Margin::of(Self::bound(past));
                 // question-mark: which — the side names whether the wall has this column.
-                match decide(ScrewStandRead::Side, past, self.band).map_err(|e| e.erased())? {
+                match decide(ScrewStandRead::SectionEnd, past, self.band).map_err(|e| e.erased())? {
                     // The wall stops short of the radius.
                     Sign::Negative => continue,
                     Sign::Zero if high => (u, end) = (1.0, Some(ChartEnd::High)),
@@ -498,5 +598,36 @@ impl<T: Decide> Standing<'_, T> {
         } else {
             ScrewStand::Columns(columns)
         })
+    }
+
+    /// Whether the wall is shown to cross a surface, `off` a point's signed
+    /// distance from it: of a grid of the wall's points, the farthest on
+    /// each side is off it. A crossing that the grid misses is
+    /// [`ScrewStand::Untold`].
+    fn sides(&self, off: impl Fn(Point3<T>) -> T) -> ScrewStand<T> {
+        // work-bound: unspendable — every point is read, and which crossings are shown turns on how many
+        const ACROSS: u32 = 16;
+        // work-bound: unspendable — every point is read, and which crossings are shown turns on how many
+        const ALONG: u32 = 8;
+        let part = |i: u32, n: u32| T::integer(i) / T::integer(n);
+        let end = Self::bound(self.net.chart_end());
+        let mut most = [None::<T>; 2];
+        for i in 0..=ACROSS {
+            for j in 0..=ALONG {
+                let x = off(self.wall.eval(part(i, ACROSS), part(j, ALONG) * end));
+                for (most, x) in most.iter_mut().zip([x, -x]) {
+                    *most = Some(most.map_or(x, |m| m.max(x)));
+                }
+            }
+        }
+        let shown = most.into_iter().flatten().all(|x| {
+            let read = decide(ScrewStandRead::Side, Margin::of(x), self.band);
+            matches!(read, Ok(Sign::Positive))
+        });
+        if shown {
+            ScrewStand::Crosses
+        } else {
+            ScrewStand::Untold
+        }
     }
 }

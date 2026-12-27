@@ -22,6 +22,7 @@ fn block(doc: ProfileDoc, cx: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -182,6 +183,7 @@ mod interference {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(height),
+                slide: editor_core::straight(),
             },
         )
     }
@@ -295,6 +297,7 @@ mod interference {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(h),
+                    slide: editor_core::straight(),
                 },
             )
         };
@@ -370,6 +373,7 @@ mod interference {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(0.5),
+                    slide: editor_core::straight(),
                 },
             )
         };
@@ -415,6 +419,7 @@ mod interference {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(if long { 1.0 } else { 0.5 }),
+                    slide: editor_core::straight(),
                 },
             )
         };
@@ -475,6 +480,7 @@ mod interference {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.5),
+                slide: editor_core::straight(),
             },
         );
         let (doc, p) = place(doc, a);
@@ -524,6 +530,7 @@ mod interference {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(h),
+                    slide: editor_core::straight(),
                 },
             )
         };

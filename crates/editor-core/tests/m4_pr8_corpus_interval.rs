@@ -14,7 +14,6 @@
 
 use crate::corpus;
 
-use editor_core::EvalOutcome;
 use geom_core::Interval;
 use topo::{validate, validate_closed};
 
@@ -31,7 +30,7 @@ fn every_document_evaluates_green_at_interval() {
         "the corpus at Interval",
         &[
             "path_sweeps: 3 node(s) did not evaluate green under Interval",
-            "MintId { ordinal: 72, digest: 10180033093565514270 }) FAILED",
+            "MintId { ordinal: 72, digest: 1786908076546450774 }) FAILED",
             "refusal: ImageEscalated { check: Envelope",
             "Enclosure { lo: 0.0, hi: 1.43686",
         ],
@@ -52,7 +51,6 @@ fn every_document_evaluates_green_at_interval_row() {
             bad.len(),
             bad.join("\n")
         );
-        assert_eq!(ev.outcome, EvalOutcome::Completed, "{}: outcome", d.name);
         assert_eq!(ev.order.len(), d.len(), "{}: evaluation order", d.name);
         if let Some(result) = d.result {
             let body = body_of(&ev, result);

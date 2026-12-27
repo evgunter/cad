@@ -17,10 +17,11 @@ use crate::fixture;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, LoopProgram,
     Node, ProfileDoc, ProfileProgram, RecipeNodeId, ResolveFailure, ResolveFault, RoleSeg,
-    StableName, appearance::Attr, appearance::Rgba8, apply, content_pin, evaluate,
+    StableName, appearance::Attr, appearance::Rgba8, apply, content_pin,
 };
 use fixture::{insert, len, point, table, tol};
 use geom_core::Tol;
@@ -79,6 +80,7 @@ fn part() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::place(doc, ext);
@@ -388,6 +390,7 @@ fn sibling_versions_mint_two_node_ids_and_neither_resolves_the_others_names() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     let (b, taller) = insert(
@@ -395,6 +398,7 @@ fn sibling_versions_mint_two_node_ids_and_neither_resolves_the_others_names() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(5.0),
+            slide: editor_core::straight(),
         },
     );
     assert_ne!(tall, taller, "each branch mints its own node's id");

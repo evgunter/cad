@@ -387,7 +387,7 @@ fn in_band_extent_escalates_instead_of_answering() {
     let slab = finished("the slab", slab::<f64>(), Tol::witness());
     let err =
         topo::union(&slab, &b, Tol::witness()).expect_err("an in-band extent must not answer");
-    let BooleanError::Escalated { .. } = err else {
+    let BooleanError::Escalated(..) = err else {
         panic!("expected the extent trilean's escalation, got {err:?}");
     };
 }
@@ -500,10 +500,7 @@ fn a_ball_in_the_wall_boxs_corner_is_certified_separated() {
         .unwrap();
     let cyl = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.3,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.3, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -551,10 +548,7 @@ fn a_ball_above_the_cylinders_cap_is_certified_separated() {
         .unwrap();
     let cyl = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.3,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.3, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -599,10 +593,7 @@ fn a_ball_straddling_a_notched_walls_carrier_builds() {
         .unwrap();
     let slab = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.3,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.3, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

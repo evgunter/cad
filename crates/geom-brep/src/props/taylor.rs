@@ -35,6 +35,7 @@ pub(super) struct Jet<const K: usize = ORDER>(pub(super) [Interval; K]);
 
 /// Coefficients carried: the rule is exact through degree 3 and its
 /// remainder reads the degree-4 coefficient.
+// work-bound: unspendable — no loop: the coefficients of a jet
 pub(super) const ORDER: usize = 5;
 
 impl<const K: usize> Jet<K> {
@@ -140,6 +141,46 @@ pub(super) fn node(a: f64, b: f64, pieces: usize, i: usize) -> f64 {
     }
 }
 
+/// The `pieces` equal pieces `[p, q]` from `a` to `b`, in order, but for
+/// those of no width: an interval a few roundings long, as an edge that ends
+/// beside a knot leaves, holds fewer numbers than pieces. Nothing is
+/// integrated over such a piece, and a form carried to it divides by its
+/// width.
+pub(super) fn pieces_between(
+    a: f64,
+    b: f64,
+    pieces: usize,
+) -> impl Iterator<Item = (f64, f64)> + Clone {
+    (0..pieces)
+        .map(move |i| (node(a, b, pieces, i), node(a, b, pieces, i + 1)))
+        // An end that is no number keeps its pieces, which refuse.
+        .filter(|(p, q)| p != q)
+}
+
+/// `∫ (t − x)ᵏ dt` over `[x + le, x + ri]`, `k = 0..K`.
+pub(super) fn moments<const K: usize>(ri: Interval, le: Interval) -> [Interval; K] {
+    core::array::from_fn(|k| {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+        let e = k as i32 + 1;
+        (ri.powi(e) - le.powi(e)) / pt(f64::from(e))
+    })
+}
+
+/// **A jet's integral over one piece, and its remainder**: the terms of the
+/// jet `at` the piece's node, all but the last, by the piece's `moments`, and
+/// the last coefficient of the jet `over` the whole piece by the last
+/// moment. Taylor's theorem with the mean value theorem, for a last order
+/// `K − 1` that is even, since `(t − x)^(K−1)` then keeps one sign.
+pub(super) fn on_a_piece<const K: usize>(
+    at: &Jet<K>,
+    over: &Jet<K>,
+    moments: &[Interval; K],
+) -> (Interval, Interval) {
+    const { assert!(K % 2 == 1) }
+    let exact = (0..K - 1).fold(Interval::zero(), |acc, j| acc + at.0[j] * moments[j]);
+    (exact, over.0[K - 1] * moments[K - 1])
+}
+
 /// **The rule** (module docs) over `[t₀, t₁]` in `pieces` pieces, with
 /// per component the part of its width a later round removes (the
 /// remainders'). `prepare(p, q)` forms what the integrand reads on the
@@ -162,23 +203,15 @@ pub(super) fn composite_by<const N: usize, C>(
     }
     let mut total = [Interval::zero(); N];
     let mut removable = [0.0_f64; N];
-    for i in 0..pieces {
-        let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
+    for (p, q) in pieces_between(a, b, pieces) {
         let x = geom::bracket_mid((p, q));
         let (ri, le) = (pt(q) - pt(x), pt(p) - pt(x));
-        // `∫_p^q (t − x)ᵏ dt`, `k = 0..=4`.
-        let weight: [Interval; ORDER] = core::array::from_fn(|k| {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-            let e = k as i32 + 1;
-            (ri.powi(e) - le.powi(e)) / pt(f64::from(e))
-        });
+        let weight = moments::<ORDER>(ri, le);
         let ctx = prepare(p, q);
         let at = g(&ctx, pt(x));
         let over = g(&ctx, Interval::from_bounds(p, q));
         for k in 0..N {
-            let exact =
-                (0..ORDER - 1).fold(Interval::zero(), |acc, j| acc + at[k].0[j] * weight[j]);
-            let remainder = over[k].0[ORDER - 1] * weight[ORDER - 1];
+            let (exact, remainder) = on_a_piece(&at[k], &over[k], &weight);
             removable[k] += remainder.width();
             total[k] = total[k] + exact + remainder;
         }
@@ -281,8 +314,7 @@ pub(super) fn primitive_each<S, C, const N: usize>(
         if pieces == 0 || !(a.is_finite() && b.is_finite() && a <= b) {
             return refused();
         }
-        for i in 0..pieces {
-            let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
+        for (p, q) in pieces_between(a, b, pieces) {
             let x = geom::bracket_mid((p, q));
             let (ri, le) = (pt(q) - pt(x), pt(p) - pt(x));
             let moment =
@@ -367,10 +399,8 @@ pub(crate) fn pieces_where<C>(
 ) -> usize {
     let mut pieces = 1;
     while pieces < most
-        && !(0..pieces).all(|i| {
-            let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
-            fits(&prepare(p, q), Interval::from_bounds(p, q), q - p)
-        })
+        && !pieces_between(a, b, pieces)
+            .all(|(p, q)| fits(&prepare(p, q), Interval::from_bounds(p, q), q - p))
     {
         pieces *= 2;
     }
@@ -390,8 +420,7 @@ pub(super) fn rate_bound_over<S, C>(
 ) -> f64 {
     let mut total = 0.0_f64;
     for (a, b, item) in intervals {
-        for i in 0..pieces {
-            let (p, q) = (node(a, b, pieces, i), node(a, b, pieces, i + 1));
+        for (p, q) in pieces_between(a, b, pieces) {
             let rate = bound(&prepare(&item, p, q), Interval::from_bounds(p, q));
             total += certified_hi(pt(rate) * (pt(q) - pt(p)));
         }
@@ -466,6 +495,7 @@ pub(super) fn composite<const N: usize>(
 /// Weight of one piece of one spiric edge (and of any integrand read
 /// through the trig jets and one reciprocal: a projected circle), in
 /// [`super::quad::KERNEL_QUESTION_WORK`]'s unit.
+// work-bound: unspendable — no loop: what a piece is charged
 pub(super) const W_SPIRIC: usize = 46;
 
 /// Weight of one piece of one Bézier span of a rational rim edge

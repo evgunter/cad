@@ -63,7 +63,10 @@ fn voided_rod() -> Body<f64> {
 /// cylinder a whole number of times, here none
 /// (`geom_brep::ChartLoopRead::LoopTurns` Positive: short of a half turn, and
 /// `geom_brep::ChartLoopRead::LoopWhole` Zero: within the slack of none) —
-/// per-junction and per-loop facts, whichever edge a walk starts at.
+/// per-junction and per-loop facts, whichever edge a walk starts at. Each
+/// rim's centre is read against the axis once
+/// (`geom_brep::CylinderFaceRead::CircleOffAxis`), which is a rim's
+/// `geom_brep::RimRead::CenterOnAxis` too.
 ///
 /// Each shell's sums are measured once (`props_*`), and its role is read
 /// off rays aimed at its faces through the reader door, which records the
@@ -97,7 +100,6 @@ fn voided_rods_verdicts_as_a_sorted_multiset() {
         ("geom_brep::MeridianRead::Axial Zero Choice", 4),
         ("geom_brep::MeridianRead::OnSurface Zero Choice", 4),
         ("geom_brep::RimRead::AxisParallel Zero Choice", 4),
-        ("geom_brep::RimRead::CenterOnAxis Zero Choice", 4),
         ("geom_brep::RimRead::Fit Zero Choice", 4),
         ("geom_brep::RimRead::SpanForward Positive Choice", 4),
         ("geom_brep::RimRead::SpanWinding Positive Choice", 4),

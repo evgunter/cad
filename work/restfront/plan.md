@@ -17,7 +17,6 @@ The board's load column counts P0, P1 and unbanded rows only (`work/README.md`, 
 | pri | item | cost |
 |---|---|---|
 | P1 | `tier3-never-checks-a-planar-loop-is-simple` | M |
-| P2 | `check-6-planar-arm-skips-ellipse-and-nurbs-loops` (spiric and NURBS) | M |
 | P3 | `a-corner-is-a-slice-has-three-homes` | M |
 | P4 | `validate-rs-reads-the-doubled-cusp-as-the-kissing-union-two-slit-edges` | E |
 
@@ -26,9 +25,7 @@ The board's load column counts P0, P1 and unbanded rows only (`work/README.md`, 
 1. **Loop simplicity**, which reads edge interiors against each other.
    Check JOIN's corner arm (`pinch_corner_errors`), which closed the
    repeated-vertex half of it.
-2. **Check 6's remaining carriers** (spiric, NURBS), following the shared
-   winding in `loop_winding.rs`, not a second winding here.
-3. **The corner rule's three homes**, and the doubled-cusp prose.
+2. **The corner rule's three homes**, and the doubled-cusp prose.
 
 Check 9's in-band readings in its line arm and its one-circle escalation
 are PLANAR's, in

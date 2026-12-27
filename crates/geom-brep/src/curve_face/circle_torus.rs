@@ -170,7 +170,7 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
         Ok(Pose::Isolated(form)) => torus_method(&span, torus, form.0, band)
             .map_err(DoorRefusal::Invariant)
             .and_then(|walked| super::circle_roots::door_shape(&span, &walked, band)),
-        Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag)),
+        Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag.reading())),
         Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
         // The reader's kernel limit: nothing decides whether the span
@@ -269,7 +269,7 @@ pub(crate) struct Axes<T: geom_core::Real> {
 /// [`Axes`] of `circle` against the torus `(center, axis)`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn axes<T: Decide>(
     circle: &geom::Circle<T>,
@@ -319,7 +319,7 @@ pub(super) fn coaxial<T: Decide>(
 /// coordinates as large as `|C| + |c|`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(super) fn meridian<T: Decide>(
     circle: &geom::Circle<T>,

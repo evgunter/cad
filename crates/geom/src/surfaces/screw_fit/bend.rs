@@ -16,6 +16,7 @@ use super::measure::{at, derived};
 use super::{C, DEGREE, ScrewNet, add, mul, piece_series, point, points, scale, size};
 
 /// Into how many equal parts a span of the section is cut.
+// work-bound: unspendable — every part is read, and how tight the bend is turns on how many
 const PARTS: u32 = 8;
 
 type V = Vec3<Interval>;
@@ -98,7 +99,7 @@ impl ScrewNet {
                     grown(
                         v,
                         certified_hi(
-                            by + point(self.skew())
+                            by + point(self.skew)
                                 * point(size((v.x, v.y)) + certified_hi(v.z.abs())),
                         ),
                     )

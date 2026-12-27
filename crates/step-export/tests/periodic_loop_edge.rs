@@ -22,7 +22,7 @@ fn a_lens_between_a_cylinder_and_a_ball_writes_its_loop_as_one_clamped_spline() 
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -1.0));
     let disc = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let side = ExtrudeSide::Along;
-    let rod = extrude(&disc, Extrusion::Distance { depth: 2.0, side }, tol)
+    let rod = extrude(&disc, Extrusion::straight(2.0, side), tol)
         .unwrap()
         .body
         .into_body();

@@ -147,7 +147,7 @@ fn probe_peg_offset_one_ulp_characterized() {
             assert!(
                 matches!(
                     err,
-                    BooleanError::Escalated { .. } | BooleanError::CurvedPierceUnsupported { .. }
+                    BooleanError::Escalated(..) | BooleanError::CurvedPierceUnsupported { .. }
                 ),
                 "typed only: {err:?}"
             );
@@ -372,10 +372,7 @@ fn lying_extrude(vertices: Vec<(Point2<f64>, f64)>) -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(4.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

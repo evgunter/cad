@@ -18,7 +18,8 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, ProfileDoc, evaluate, load, save};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, ProfileDoc, load, save};
 
 use corpus::documents;
 use geom_core::Tol;

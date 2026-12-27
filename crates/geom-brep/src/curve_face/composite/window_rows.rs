@@ -22,7 +22,7 @@ use geom_core::{Band, Point3, Vec3};
 use test_utils::fuzz;
 
 use crate::curve_face::{CrossRefusal, CrossWhy, Crossings, Door, OnSpan, cross};
-use crate::curve_pair::{MeetFault, Span};
+use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
 
 test_utils::gated_to![
@@ -430,6 +430,169 @@ fn a_crossing_on_a_crease_is_a_window_about_the_crease() {
     );
 }
 
+/// Whether `t` is on the run of an end that is found as a meeting: the
+/// carrier within the zero band at every one of [`FUZZ_SAMPLES`] even
+/// steps from that end to `t`, both included. One sample past the band
+/// breaks the run. At a grazing slope the run is many bands of arc long.
+fn ends_run_holds(
+    dist: impl Fn(f64) -> f64,
+    found: &[crate::curve_face::Meeting<f64>],
+    t: f64,
+    band: Band,
+) -> bool {
+    found.iter().filter_map(|m| m.on_span.end()).any(|end| {
+        let at = if end == SpanEnd::Start { 0.0 } else { 1.0 };
+        (0..=FUZZ_SAMPLES).all(|k| dist(sample(((at, t), FUZZ_SAMPLES), k)).abs() <= band.zero())
+    })
+}
+
+/// A cone about `z` with its apex at the origin, and the plane `z = 0`,
+/// each with a direction in it and its unit normal: a point any way along
+/// the direction from the origin and `h` along the normal is `h` from the
+/// surface.
+fn cone_and_plane() -> [(Surface<f64>, Vec3<f64>, Vec3<f64>); 2] {
+    let half = 0.4_f64;
+    [
+        (
+            Surface::Cone {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                slope: geom::ConeSlope::fixture_half_angle(half),
+            },
+            Vec3::new(half.sin(), 0.0, half.cos()),
+            Vec3::new(half.cos(), 0.0, -half.sin()),
+        ),
+        (
+            Tilted::new(Point3::origin(), Vec3::unit_z()).surface(),
+            Vec3::unit_x(),
+            Vec3::unit_z(),
+        ),
+    ]
+}
+
+/// The Bézier over `[0, 1]` of these heights over a surface of
+/// [`cone_and_plane`], a metre long; `flip` runs it the other way.
+fn along(
+    (_, g, n): &(Surface<f64>, Vec3<f64>, Vec3<f64>),
+    heights: &[f64],
+    flip: bool,
+) -> Curve3<f64> {
+    let p = heights.len() - 1;
+    let mut points: Vec<[f64; 3]> = heights
+        .iter()
+        .enumerate()
+        .map(|(i, &h)| {
+            let q = *g * (2.0 + i as f64 / p as f64) + *n * h;
+            [q.x, q.y, q.z]
+        })
+        .collect();
+    if flip {
+        points.reverse();
+    }
+    let knots: Vec<f64> = [0.0, 1.0].iter().flat_map(|&k| vec![k; p + 1]).collect();
+    Curve3::Nurbs(std::sync::Arc::new(spline(p, &knots, &points)))
+}
+
+/// **A carrier that comes down on a surface at a grazing slope, and ends a
+/// little short of it, meets it at that end**: one meeting, the end's, and
+/// no window. It is within the zero band far past the escalation's reach
+/// of the end, and that whole run is the end's. On the cone nothing else
+/// answers for the end: the table's owed-end reading takes no distance
+/// there.
+#[test]
+fn a_grazing_run_short_of_a_surface_is_its_ends_meeting() {
+    let (off, slope) = (0.13 * ZERO, 0.02);
+    let past = 0.8 * ZERO / slope;
+    assert!(past > 2.0 * band().escalate() && off + slope * past < ZERO);
+    let heights = [0.0, 1.0, 2.0, 3.0].map(|i| off + slope * i / 3.0);
+    for on in cone_and_plane() {
+        for (end, flip) in [(SpanEnd::Start, false), (SpanEnd::Stop, true)] {
+            let carrier = along(&on, &heights, flip);
+            let found = cross(&Span::new(&carrier, (0.0, 1.0)), &on.0, band())
+                .expect("no window")
+                .meetings;
+            let ends: Vec<_> = found.iter().map(|m| m.on_span.end()).collect();
+            assert_eq!(ends, [Some(end)], "{found:?}");
+        }
+    }
+}
+
+/// The Bernstein heights over `[0, 1]` of the quartic that is `off` at the
+/// start, level at `hump` a quarter of the way along and level at `dip`
+/// half way: with `u = 4x`,
+/// `off (u − 1)²(u − 2)²/4 + hump u²(u − 2)² + dip u(u − 1)²(3 − 5u/4)`.
+fn humped(off: f64, hump: f64, dip: f64) -> [f64; 5] {
+    let powers = [
+        off,
+        -3.0 * off + 3.0 * dip,
+        3.25 * off + 4.0 * hump - 7.25 * dip,
+        -1.5 * off - 4.0 * hump + 5.5 * dip,
+        0.25 * off + hump - 1.25 * dip,
+    ];
+    // `u^k` is `4^k x^k`, whose Bernstein row is `4^k C(i, k) / C(4, k)`.
+    const CHOOSE: [[f64; 5]; 5] = [
+        [1.0, 0.0, 0.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0, 0.0, 0.0],
+        [1.0, 2.0, 1.0, 0.0, 0.0],
+        [1.0, 3.0, 3.0, 1.0, 0.0],
+        [1.0, 4.0, 6.0, 4.0, 1.0],
+    ];
+    CHOOSE.map(|row| {
+        (0..5)
+            .map(|k| powers[k] * 4.0_f64.powi(k as i32) * row[k] / CHOOSE[4][k])
+            .sum()
+    })
+}
+
+/// **A hump past the zero band ends an end's run.** The carrier ends within
+/// the band, rises to 1.5 or to 12 zero bands a quarter of the way along,
+/// comes back within the band half way, short of the surface or through it,
+/// and leaves. That second contact is in a window or found inside the span,
+/// never held by the end's meeting alone; and [`ends_run_holds`], handed an
+/// end's meeting, does not reach it.
+#[test]
+fn a_contact_past_a_hump_is_not_the_ends() {
+    let grazing = [0.0, 1.0, 2.0, 3.0].map(|i| 0.13 * ZERO + 0.02 * i / 3.0);
+    for on in cone_and_plane() {
+        for flip in [false, true] {
+            let at = |x: f64| if flip { 1.0 - x } else { x };
+            // An end's meeting, to hand the oracle.
+            let end = along(&on, &grazing, flip);
+            let end = cross(&Span::new(&end, (0.0, 1.0)), &on.0, band())
+                .expect("no window")
+                .meetings;
+            for (hump, dip) in [(1.5, 0.2), (1.5, -0.2), (12.0, 0.2), (12.0, -0.2)] {
+                let heights = humped(0.1, hump, dip).map(|h| h * ZERO);
+                let carrier = along(&on, &heights, flip);
+                let dist = |t: f64| {
+                    let q = carrier.eval(t) - Point3::origin();
+                    let foot = on.1 * (2.0 + at(t));
+                    (q - foot).dot(on.2)
+                };
+                for (x, h) in [(0.0, 0.1), (0.25, hump), (0.5, dip)] {
+                    assert!((dist(at(x)) - h * ZERO).abs() < 1e-3 * ZERO);
+                }
+                let (found, windows) = match cross(&Span::new(&carrier, (0.0, 1.0)), &on.0, band())
+                {
+                    Ok(found) => (found.meetings, Vec::new()),
+                    Err(refusal) => (refusal.found, refusal.windows),
+                };
+                assert!(ends_run_holds(dist, &end, at(0.02), band()));
+                assert!(!ends_run_holds(dist, &end, at(0.5), band()));
+                let held = windows
+                    .iter()
+                    .any(|w| w.window.0 <= at(0.5) && at(0.5) <= w.window.1)
+                    || inside(&found)
+                        .iter()
+                        .any(|&t| (t - at(0.5)).abs() < 0.2 && dist(t).abs() <= ZERO);
+                assert!(
+                    held,
+                    "flip {flip} hump {hump} dip {dip}: {found:?} {windows:?}"
+                );
+            }
+        }
+    }
+}
+
 /// A clamped cubic over `[0, 1]` on `n` control points, `x` rising and
 /// `y`, `z` drawn within `scale`.
 fn random_carrier(rng: &mut fuzz::Rng, n: usize, scale: f64) -> NurbsCurve3<f64> {
@@ -457,7 +620,8 @@ fn random_carrier(rng: &mut fuzz::Rng, n: usize, scale: f64) -> NurbsCurve3<f64>
 /// - every oracle sign change outside every window is a found meeting,
 ///   and no found meeting lies in a window (W1);
 /// - every sample within the zero band of the plane lies in a window, or
-///   within the band of a found meeting or of an end (W2);
+///   by a found crossing, or on the run, within the zero band throughout,
+///   from an end that is found as a meeting (W2);
 /// - each window lies on the span, and they ascend apart (W3, W4);
 /// - no window is a fault.
 #[test]
@@ -500,12 +664,7 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
         }
         let in_window = |t: f64| windows.iter().any(|w| w.window.0 <= t && t <= w.window.1);
         let ts = inside(&found);
-        let at_end = |t: f64| {
-            (net.eval(t) - net.eval(span.0))
-                .norm()
-                .min((net.eval(t) - net.eval(span.1)).norm())
-                <= 2.0 * band.escalate()
-        };
+        let by_end = |t: f64| ends_run_holds(|x| plane.dist(&net, x), &found, t, band);
         let by_found = |t: f64, within: f64| {
             ts.iter()
                 .any(|&f| (net.eval(t) - net.eval(f)).norm() <= within)
@@ -533,7 +692,7 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
             FUZZ_SAMPLES,
         );
         for t in near(plane, &net, about, band.zero()) {
-            if !in_window(t) && !by_found(t, 1e3 * band.escalate()) && !at_end(t) {
+            if !in_window(t) && !by_found(t, 1e3 * band.escalate()) && !by_end(t) {
                 bad.push(format!(
                     "{label}: t {t} within the zero band is in no window ({ts:?}, {windows:?})"
                 ));

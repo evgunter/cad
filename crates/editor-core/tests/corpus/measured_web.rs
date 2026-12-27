@@ -66,6 +66,7 @@ pub fn document() -> CorpusDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: len(0.1),
+        slide: editor_core::straight(),
     });
 
     let hole = |cx: f64| {
@@ -82,11 +83,13 @@ pub fn document() -> CorpusDoc {
     let hole_a = r.insert(Node::Extrude {
         profile: pa.into(),
         distance: len(0.1),
+        slide: editor_core::straight(),
     });
     let pb = r.insert(hole(HOLE_X));
     let hole_b = r.insert(Node::Extrude {
         profile: pb.into(),
         distance: len(0.1),
+        slide: editor_core::straight(),
     });
     // Each hole is a construction of its own: the second, placed
     // against the first where it was drawn, joins its space, so the
@@ -101,7 +104,7 @@ pub fn document() -> CorpusDoc {
     //
     // Read AT the node that holds it: the first hole's own extrude, and
     // the second's copy — spelled explicitly rather than assumed.
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &r.doc,
         None,
         &editor_core::CancelToken::new(),
