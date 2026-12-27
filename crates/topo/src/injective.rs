@@ -92,8 +92,8 @@
 //! A presentation drops points of the face in the places below, each
 //! stated where it is decided. Every point dropped lies in one of these:
 //!
-//! - an end's or a line's enclosure no wider in metres than a joint
-//!   concedes. What a reader names a vertex by, covers a side with or
+//! - a vertex's box no larger in metres than a joint concedes, along both
+//!   axes. What a reader names a vertex by, covers a side with or
 //!   empties a cell by is built only from a measured one, or from a claim
 //!   true of every value: [`joint`]'s types, which say which;
 //! - within the band, in metres, of a corner's other edge or of a vertex
@@ -139,7 +139,8 @@
 //!   within [`few_ulps`] of the cell's side covers it ([`inward`],
 //!   `work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md`),
 //!   and an edge covers its own end's enclosure where that is a
-//!   [`JointEnd`]. A side's edge run on past a corner to the far bound of
+//!   [`JointEnd`] and what is given up there lies in its box
+//!   ([`JointEnd::gives_up`]). A side's edge run on past a corner to the far bound of
 //!   the line there ([`run_on`]) rests on the joint, below, not on
 //!   structure: the edge's end and the other line are two readings of one
 //!   vertex, read by its key, which the body's certificates alone bind;
@@ -148,10 +149,12 @@
 //!   ([`Reach::Joint`]) reaches none of it, so its line neither clips the
 //!   cell nor has it on its face side. A wider end that may run into the
 //!   cell puts the face in it, and names nothing ([`Reach::Perhaps`]).
-//!   Neither lets another line drop the face beside the edge ([`Behind`]).
-//!   An edge the pair shares is
-//!   still named there, by a cell whole inside that joint
-//!   ([`JointEnd::holds`]), and where the two lines at a vertex both hold
+//!   Neither lets another line drop the face beside the edge ([`Behind`]),
+//!   and a joint's edge that may run through the whole of a cell keeps it from
+//!   being read empty. An edge the pair shares is
+//!   still named there, where the cell runs along it inside that joint and
+//!   its line cuts nothing off past the joint's box
+//!   ([`JointEnd::gives_up`]), and where the two lines at a vertex both hold
 //!   the cell whole, and their box is a joint's, the pair meets in it at
 //!   that vertex at most ([`joint_box`]). An edge's end is read as its
 //!   joint's one enclosure (`clearance::image_ends`,
@@ -161,7 +164,7 @@
 //!   values there, and the two uses at a joint hold the same enclosure
 //!   (save a loop that winds a period, whose closure joint each use reads
 //!   as its own image's end);
-//! - **the joint** ([`joints`], read by [`vacuous`], [`run_on`] and
+//! - **the joint** ([`joints`], read by [`run_on`], [`reach_into`] and
 //!   [`present_chart`]'s merge and zero side): two edges of one family
 //!   of coordinate lines, the face on the same side of each, the one
 //!   ending at the vertex the other begins at, by key, are one line and
@@ -6664,8 +6667,8 @@ fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
 /// The corner's edge along the line may run on to a convex corner the
 /// cell also holds. The half the face leaves at the line then holds
 /// that corner on its common side, with the edge along it: no face
-/// beside the corner, which [`vacuous`] reads by running the edge on
-/// past it.
+/// beside the corner, which [`vacuous`] reads by the part of the edge
+/// it is certainly beside.
 ///
 /// A line on a periodic axis is moved to the copy nearest the cell's
 /// middle, which need not be the copy the presentation places
@@ -8974,9 +8977,11 @@ fn placed(
 /// every other edge is clear of its ball, so the cell holds no boundary
 /// in its interior: it is wholly in the face or wholly out. It is out where it
 /// lies behind one of the lines ([`Behind`]), whatever the line's width and
-/// however far off it is: the line's edges cover the cell's whole side, so an
-/// edge and not its end is what the cell is beside, and no line facing it may
-/// stand between the two ([`beyond`]).
+/// however far off it is: an edge of the line certainly runs beside some of the
+/// cell ([`Reach::Certain`]), and no line facing it may stand between the two
+/// ([`beyond`]). One stretch answers for the whole cell, so an end's enclosure
+/// is asked for nothing, and a cell beside no more of the edge than that is not
+/// read.
 ///
 /// What is read is `rect`, the cell clipped to the face's sheet
 /// ([`sheets`]): the face's part of the cell lies in it, so a cell
@@ -8987,19 +8992,6 @@ fn placed(
 /// pcurves, so a face point outside them by the body's tolerance goes
 /// unread here, as it does where [`sheets`] reads the cell
 /// [`Sheets::Missed`].
-///
-/// **The line's edges run on past the corners they end at**
-/// ([`run_on`]): an edge that ends at a vertex it shares, by key, with a
-/// near line on the other axis (`outside` or `beside`) covers the side on
-/// to that line's far bound, off its face side, as in
-/// [`sides_are_the_faces`]. What it bridges is the stretch between two
-/// readings of that vertex, the joint concession's (the module docs).
-/// No convexity is read: [`run_on`]'s direction is the guard. At a
-/// reflex vertex of two edges the line's edge leaves the way the run
-/// goes, so it covers only its own span; at a vertex of more, the edge
-/// that could bring the face in spans the cell, and the cell is not
-/// asked here. [`run_on`] judges the joints on the line's run
-/// alone, which adds at most the hull of one key's two readings.
 fn vacuous(
     b: &Boundary,
     surface: &Surface<Interval>,
@@ -9562,9 +9554,10 @@ fn corners(b: &Boundary, c: &Clip, d: &Clip) -> BTreeSet<VertexKey> {
 /// certificates bind them within `4ε` in metres. The run goes off the
 /// other line's face side only, toward the side the corner's quadrant
 /// leaves: at a reflex corner of two edges the edge leaves the vertex
-/// that way, so it is run over its own span and no further. Read only
-/// by [`sides_are_the_faces`], beside the other line's coverage and
-/// [`convex`], and by [`vacuous`].
+/// that way, and is not run on ([`Cover::past_corner`]). `cut` is what the clip
+/// cuts off the cell across its line, which is what the cover answers for. Read
+/// only by [`sides_are_the_faces`], beside the other line's coverage and
+/// [`convex`].
 fn run_on(
     b: &Boundary,
     lines: Lines<'_>,
@@ -9732,7 +9725,7 @@ fn whole_space() -> Vec3<Interval> {
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
 ///   when it misses the face's extent ([`sheets`]), or every near line
 ///   whose edges reach it ([`reach_into`]) puts it on its non-face side and
-///   it lies behind one of them whose edges cover its side
+///   it lies behind one of them, certainly beside its edge
 ///   ([`vacuous`]), or it lies on a cone's
 ///   other nappe: each a cell that lies off the face. A rectangle
 ///   however thin beside a shared line is presented and read.
@@ -9924,13 +9917,13 @@ fn present_chart<'a>(
         }
     }
     // A shared edge that reaches the cell only inside its own ends' joints
-    // is named there too, under three conditions: the side's chart line is
-    // the edge's own line or circle ([`Along::whole`]); the cell, clipped
-    // across the edge, lies whole inside one end's enclosure, so the
-    // name claims the joint and no more; and the cell does not hold the
-    // line strictly inside it. The last is read on the cell as the sheet
-    // clips it, which is what the reading claims: the cell itself runs
-    // its window's slack past the sheet's copy of the line.
+    // is named there too, under two conditions: the side's chart line is
+    // the edge's own line or circle ([`Along::whole`]); and the cell, clipped
+    // across the edge, runs along it inside one end's box, which also holds
+    // what the line cuts off the cell, if anything: so the name claims the
+    // joint and no more ([`JointEnd::gives_up`]). Both are read on the cell as
+    // the sheet clips it: the cell itself runs its window's slack past the
+    // sheet's copy of the line.
     for (side, line, ei, ends) in at_a_joint {
         let along = side.axis().other();
         let (mut mx, mut my) = (x, y);
@@ -32055,10 +32048,9 @@ mod presentation_rows {
     /// **A cell overhanging a face's extent by a rounding is read vacuous
     /// by the part of it the face can be in**: the L-shape's notch
     /// `(1, 2)×(1/2, 1)`, its cell reaching `1e-12` past the extent's
-    /// `u = 2` and `v = 1`, lies past the notch's two lines, each of which
-    /// covers the notch's side and neither the cell's. The rectangle the
-    /// sheet clips the cell to is vacuous, the raw cell is not. Red if
-    /// [`vacuous`] reads the raw cell (the notch then reads `Local`).
+    /// `u = 2` and `v = 1`, lies past the notch's two lines, neither of whose
+    /// edges runs along the whole of the cell's side. Red if a line's edges
+    /// have to.
     #[test]
     fn a_cell_past_the_extent_is_read_vacuous_by_its_clipped_rectangle() {
         let s = floor();
@@ -32066,22 +32058,6 @@ mod presentation_rows {
         let overhang = 1e-12;
         let cell = ((1.0, 2.0 + overhang), (0.5, 1.0 + overhang));
         assert_eq!(chart_near(&s, &b, &[2, 3], &[], cell), Read::Vacuous);
-        let outside: Vec<(Side, Interval, usize)> =
-            vec![(Side::YHi, iv0(0.5), 2), (Side::XHi, iv0(1.0), 3)];
-        assert!(
-            vacuous(&b, &s, ((1.0, 2.0), (0.5, 1.0)), &outside, band(), alone),
-            "the clipped rectangle"
-        );
-        assert!(
-            !vacuous(&b, &s, cell, &outside, band(), alone),
-            "the raw cell, past both lines' edges"
-        );
-    }
-
-    /// [`vacuous`]'s claim of a line nothing faces.
-    fn alone(side: Side, line: Interval) -> Option<Behind> {
-        let all = (f64::NEG_INFINITY, f64::INFINITY);
-        Behind::of(side, line, (all, all), &[])
     }
 
     /// A rectangle with a slot into it from its right side, `u` from `0.3`:
@@ -33302,24 +33278,20 @@ mod presentation_rows {
 
     /// **A cell past a reflex corner's line, at the convex corner its
     /// edge runs to, holds none of the face though the edge's end is
-    /// stored a rounding short of the corner** ([`vacuous`]'s run-on): the
+    /// stored a rounding short of the corner** ([`vacuous`]): the
     /// L's notch beside `(1, 1)`, the cell `(1, 3/2) × (3/4, 1)` that the
     /// walk's cut at the reflex corner's line `u = 1` leaves
     /// ([`corner_cut`]), its side on that line. The edge `u = 1` ends
     /// two [`few_ulps`] short of the top edge's line `v = 1`, two
-    /// enclosures of one vertex as a lift's are, so it alone does not
-    /// cover the side; run on past the convex corner to the top line it
-    /// does. On the stored sheet and a turn round, where the cell's side
+    /// enclosures of one vertex as a lift's are, or a tenth short: the cell is
+    /// beside it below its end, and no edge runs into the cell, so the whole of
+    /// it is off the face. On the stored sheet and a turn round, where the cell's side
     /// is the placed line's high bound ([`turned_onto`]); a turn round
     /// with the side at `1 + τ` rounded, an ulp under that bound, the line
     /// may lie inside the cell, so it is a clip and the cell is presented
-    /// up to the line's high bound. Red if the touching
-    /// edge is read without its run-on (the cell is then `Local` at every
-    /// depth: the revolved notch a hundred units out refuses at the
-    /// depth budget), or if the run-on reaches a line the edge shares no
-    /// vertex with: an edge that ends a tenth short at a vertex of its
-    /// own leaves a gap the face may come through (the notch's other line,
-    /// which covers the cell too, is left out there).
+    /// up to the line's high bound. Red if the edge has to run along the whole
+    /// of the cell's side (the cell is then `Local` at every depth: the
+    /// revolved notch a hundred units out refuses at the depth budget).
     #[test]
     fn a_cell_past_a_reflex_corners_cut_at_the_convex_corner_its_edge_ends_on_is_vacuous() {
         let s = cylinder();
@@ -33345,9 +33317,9 @@ mod presentation_rows {
                 "{turn} round: the edge ends a rounding short of the corner"
             );
             assert_eq!(
-                chart(&s, &l_short(0.1, false), &[3, 4], u, v),
-                Read::Local,
-                "{turn} round: the edge ends a tenth short, at no shared vertex"
+                chart(&s, &l_short(0.1, true), &[3, 4], u, v),
+                Read::Vacuous,
+                "{turn} round: the edge ends a tenth short of the corner"
             );
         }
     }
@@ -33452,20 +33424,26 @@ mod presentation_rows {
     /// bottom edge of [`bottom_into`], stored a rounding past its corner
     /// `(1, 0)`, and the cell inside that rounding, left of the edge
     /// `u = 1`. Shared, the bottom edge is named there, in the joint's own
-    /// concession. Not shared, there is nothing to name, and the cell reads
-    /// empty. Red if every joint is named.
+    /// concession. Not shared, there is nothing to name, and the edge may run
+    /// through the cell, a rounding wide and half high, with the face above
+    /// it: the cell is not read empty. Red if every joint is named, or if a
+    /// joint far shorter than the cell empties it.
     #[test]
     fn a_joint_names_a_shared_edge_alone() {
         let into = 4.0 * few_ulps(3.0 + TURN);
         let b = bottom_into(into, true, true, true);
         let cell = ((1.0 - into / 2.0, 1.0), (-0.25, 0.5));
-        let empty = |near: &[usize]| {
-            presented_near(&cylinder(), &b, &[0, 3], (near, &[]), cell, |p| {
-                matches!(p, Ok(Presentation::Vacuous))
-            })
+        let s = cylinder();
+        assert!(matches!(
+            chart_near(&s, &b, &[0, 3], &[3], cell),
+            Read::Of(..)
+        ));
+        let names = |near: &[usize]| {
+            let zero = zero_near(&s, &b, &[0, 3], near, cell);
+            matches!(zero, Some(Zero::Side(Side::YLo, _) | Zero::Corner(..)))
         };
-        assert!(empty(&[3]), "the bottom edge is not shared");
-        assert!(!empty(&[0, 3]), "shared, it is named");
+        assert!(!names(&[3]), "the bottom edge is not shared");
+        assert!(names(&[0, 3]), "shared, it is named");
     }
 
     /// **An edge whose near end does not reach a cell reaches it a turn
@@ -33530,53 +33508,19 @@ mod presentation_rows {
         }
     }
 
-    /// **A touching edge is not run on past a reflex corner**
-    /// ([`run_on`]'s direction): the edge `u = 1` ends two [`few_ulps`]
-    /// short of `(1, 1)`, where the next edge leaves along `v = 1` toward
-    /// `u > 1`, the cell's side, with the face above it, and turns up at
-    /// `u = 1.2`, inside the cell's `u` span, so no edge covers the cell's
-    /// top. The face is `u < 1 ∪ ({v > 1} ∩ {u < 1.2})`. Past the touching
-    /// edge's end is the next edge's face side: were the edge's own
-    /// reading of the vertex the true one, the face would lie in the cell
-    /// along its top. The edge `v = 1/2` below the cell, which covers it, is
-    /// left out of what is asked. On the stored sheet and a turn round. Red if the
-    /// run-on runs both ways along the side: the cell then reads
-    /// `Vacuous`.
+    /// **An edge runs on past a corner only the way it came**
+    /// ([`Cover::past_corner`]): from its end at a corner on to the far side of
+    /// a line there where it leaves the corner onto that line's face side, and
+    /// nowhere where it leaves the other way, its end then being where it may
+    /// start. Red if the way it leaves is not asked.
     #[test]
-    fn a_touching_edge_is_not_run_on_past_a_reflex_corner() {
-        let s = cylinder();
-        let short = 2.0 * few_ulps(1.0);
-        let b = Boundary {
-            closes: false,
-            unmet: None,
-            loops: [None; 2],
-            corners: Vec::new(),
-            sense: geom_brep::FaceSense::ALONG,
-            edges: vec![
-                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (2.0, 0.0)),
-                rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
-                rim(3, [3, 4], Axis::V, 0.5, (2.0, 0.5), (1.0, 0.5)),
-                rim(4, [4, 5], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0 - short)),
-                rim(5, [5, 6], Axis::V, 1.0, (1.0, 1.0), (1.2, 1.0)),
-                rim(6, [6, 7], Axis::U, 1.2, (1.2, 1.0), (1.2, 2.0)),
-                rim(7, [7, 8], Axis::V, 2.0, (1.2, 2.0), (0.0, 2.0)),
-                rim(8, [8, 1], Axis::U, 0.0, (0.0, 2.0), (0.0, 0.0)),
-            ],
-            vertices: BTreeMap::new(),
-            extent: Some([(0.0, 2.0), (0.0, 2.0)]),
-            walk: None,
-            facts: None,
-            posed: false,
-        }
-        .with_tier_3_read();
-        for turn in [0.0, TURN] {
-            let (u, v) = turned(((1.0, 1.5), (0.75, 1.0)), turn);
-            assert_eq!(
-                chart(&s, &b, &[3, 4, 5], u, v),
-                Read::Local,
-                "{turn} round: the cell past the reflex corner"
-            );
-        }
+    fn an_edge_runs_on_past_a_corner_only_the_way_it_came() {
+        let (end, line) = (Interval::from_bounds(0.4, 0.5), iv0(0.3));
+        let on = |away, side| Cover::past_corner(end, away, side, line).map(Cover::span);
+        assert_eq!(on(1.0, Side::XLo), Some((0.3, 0.5)));
+        assert_eq!(on(-1.0, Side::XHi), Some((0.4, 0.5)));
+        assert_eq!(on(-1.0, Side::XLo), None);
+        assert_eq!(on(1.0, Side::XHi), None);
     }
 
     /// **A cell an edge runs into is never read empty, however little of
@@ -33899,14 +33843,9 @@ mod presentation_rows {
         b.edges
             .push(rim(3, [5, 6], Axis::V, 0.5, (0.5, 0.5), (0.52, 0.5)));
         let s = cylinder();
-        for cell in [BELOW, ABOVE] {
-            assert_ne!(
-                chart(&s, &b, &[0, 1, 2], cell.0, cell.1),
-                Read::Vacuous,
-                "{cell:?}"
-            );
-        }
-        assert_eq!(chart(&s, &b, &[0, 1, 2], BELOW.0, BELOW.1), Read::Local);
+        let lines = Lines::of(&s, band());
+        assert_eq!(joints(&b, lines, &[0, 1], Axis::V).len(), 1, "the control");
+        assert!(joints(&b, lines, &[0, 1, 2], Axis::V).is_empty());
     }
 
     /// **Two rulings through a cone's apex are not one line**: on
@@ -34007,18 +33946,15 @@ mod presentation_rows {
 
     /// **Edges that share no vertex are not joined**: the two edges end
     /// at two vertices, an ulp apart, so the face may come through
-    /// between them. The cell below is not read; the cell above has the
+    /// between them. The cell above has the
     /// line as its own side, which cuts nothing, and is presented with
     /// that side open ([`Clip::open`]): shared, it is a side past the
-    /// shared cell, never a zero side. Where their stored ranges overlap
-    /// instead, the cell below is still not read vacuous: a join is a
-    /// vertex, never an overlap. Red if two edges are joined by their
+    /// shared cell, never a zero side. Red if two edges are joined by their
     /// ranges.
     #[test]
     fn edges_of_a_line_that_share_no_vertex_are_not_joined() {
         let s = cylinder();
         let gap = stepped([0.5, up()], [5, 6], 0.5);
-        assert_eq!(chart(&s, &gap, &[0, 1], BELOW.0, BELOW.1), Read::Local);
         assert!(
             matches!(
                 zero_near(&s, &gap, &[0, 1], &[0, 1], ABOVE),
@@ -34032,11 +33968,6 @@ mod presentation_rows {
         // pinned as it reads, not as it should.
         for ends in [[0.52, 0.48], [0.5, 0.5]] {
             let over = stepped(ends, [5, 6], 0.5);
-            assert_eq!(
-                chart(&s, &over, &[0, 1], BELOW.0, BELOW.1),
-                Read::Local,
-                "{ends:?}"
-            );
             assert!(
                 matches!(
                     zero_near(&s, &over, &[0, 1], &[0, 1], ABOVE),
@@ -34211,53 +34142,20 @@ mod presentation_rows {
 
     /// **Two lines on one side stay two lines**: the second edge is on
     /// the line `v = 0.55`, starting at a vertex of its own above the
-    /// first's end. Below both, the first covers half the cell's side
-    /// and the second is no part of its line; between them, two lines
+    /// first's end. Between them, two lines
     /// bound the cell on one side. Red if edges are one line with no
     /// vertex joining them.
     #[test]
     fn two_lines_on_one_side_stay_two_lines() {
         let b = stepped([0.5, 0.5], [5, 6], 0.55);
         let s = cylinder();
-        assert_eq!(chart(&s, &b, &[0, 1], BELOW.0, BELOW.1), Read::Local);
         assert_eq!(chart(&s, &b, &[0, 1], ABOVE.0, ABOVE.1), Read::Local);
-    }
-
-    /// **Edges with the face on opposite sides are not joined**
-    /// ([`vacuous`]'s line): a slit's two edges on one line, the one
-    /// ending where the other starts, handed to [`vacuous`] as lines the
-    /// cell lies outside of. Red if the line's edges are gathered
-    /// whatever side their face is on.
-    #[test]
-    fn edges_with_the_face_on_opposite_sides_are_not_joined() {
-        let b = stepped([0.5, 0.5], [5, 5], 0.5);
-        let s = cylinder();
-        let line = iv0(0.5);
-        assert!(
-            vacuous(
-                &b,
-                &s,
-                BELOW,
-                &[(Side::YLo, line, 0), (Side::YLo, line, 1)],
-                band(),
-                alone
-            ),
-            "the control: both edges with the face above"
-        );
-        assert!(!vacuous(
-            &b,
-            &s,
-            BELOW,
-            &[(Side::YLo, line, 0), (Side::YHi, line, 1)],
-            band(),
-            alone
-        ));
     }
 
     /// **A spline chart's edges are not joined** ([`joints`]): a closed
     /// net carries one point at two parameters of a line, so a shared
-    /// vertex does not put two ranges end to end: the cell below is not
-    /// read, and the line is the cell above's own side, open. The patch's
+    /// vertex does not put two ranges end to end: the line is the cell above's
+    /// own side, open. The patch's
     /// one edge over the whole line is the control. Red if a joint is
     /// read on a free-form chart.
     #[test]
@@ -34280,7 +34178,6 @@ mod presentation_rows {
             "the control's side above is its edge's"
         );
         let b = stepped([0.5, up()], [5, 5], 0.5);
-        assert_eq!(chart(&s, &b, &[0, 1], BELOW.0, BELOW.1), Read::Local);
         // The line is the cell's own side above, open where its edges
         // are not joined: a side past the shared cell, never a zero side.
         assert!(
@@ -69940,10 +69837,10 @@ mod presentation_rows {
         }
     }
 
-    /// **A cell inside a line's enclosure at a reflex corner has the line
-    /// on its side away from the face** ([`rect_corners`]): below the
-    /// notch, inside edge 3's line `u = ½ ± δ`, the face left of it, and up
-    /// to edge 2's line. Edge 3 alone is shared, and the vertex is named the
+    /// **A cell inside a reflex corner's enclosure has each line
+    /// on its side away from the face** ([`rect_corners`]): inside edge 3's line
+    /// `u = ½ ± δ`, the face left of it, and edge 2's, the face below it.
+    /// The vertex alone is shared, and is named the
     /// rectangle's corner `(XHi, YHi)`. Red if the corner is put on the
     /// line's other side.
     #[test]
@@ -69951,10 +69848,10 @@ mod presentation_rows {
         let d = 1e-14;
         let got = presented_near(
             &floor(),
-            &notched_wide(d),
+            &notched_about((d, d)),
             &[2, 3],
-            (&[3], &[vertex(4)]),
-            ((0.5 - d, 0.5 + d / 2.0), (0.25, 0.5)),
+            (&[], &[vertex(4)]),
+            ((0.5 - d, 0.5 + d / 2.0), (0.5 - d, 0.5 + d / 2.0)),
             |p| match p {
                 Ok(Presentation::Of(p)) => Some(p.zero),
                 _ => None,
@@ -70236,6 +70133,12 @@ mod presentation_rows {
         at: (f64, f64),
         slope: f64,
     ) -> Outcome {
+        against_a_leaning_plane(notched_about(wide), (4, &[2, 3], &[4]), cell, at, slope)
+    }
+
+    /// [`notched`] with its reflex corner enclosed `½ ± wide` on each axis, in
+    /// its two lines and every end on them.
+    fn notched_about(wide: (f64, f64)) -> Boundary {
         let about = |d: f64| Interval::from_bounds(0.5 - d, 0.5 + d);
         let (u, v) = (about(wide.0), about(wide.1));
         let mut b = notched();
@@ -70248,7 +70151,7 @@ mod presentation_rows {
                 if end.y.lo() == 0.5 { v } else { end.y },
             );
         }
-        against_a_leaning_plane(b, (4, &[2, 3], &[4]), cell, at, slope)
+        b
     }
 
     /// The cylinder face `b` in `cell`, its edges `edges` and vertices
@@ -70326,8 +70229,10 @@ mod presentation_rows {
     /// `2d` from the vertex, the plane is within ε of it by its lean alone,
     /// and the faces cross all along the cell. With the ruling `±5ε`, `±1000ε`
     /// and `±1e-3`, the parallel exact; and with both lines wide, `±5ε` by
-    /// `±1.2ε`, the cell inside both. Inside a joint, `±0.5ε`, the crossing is
-    /// the joint's own. Red if a corner is named with no width asked.
+    /// `±1.2ε`, the cell inside both. With the ruling a joint's, `±0.5ε`, the
+    /// cell is a strip twenty thousand joints long, and they cross all along it.
+    /// Only a cell inside a joint both ways has the crossing in it. Red if a
+    /// corner is named with no width asked, or one asked across the strip alone.
     #[test]
     fn a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it() {
         let eps = band().zero();
@@ -70339,8 +70244,10 @@ mod presentation_rows {
             matches!(got, Outcome::Certified { .. })
         };
         let below = (0.49, 0.5);
-        assert!(certified((0.5 * eps, 0.0), below), "inside a joint");
-        for d in [5.0 * eps, 1e3 * eps, 1e-3] {
+        let half = 0.5 * eps;
+        let joint = (0.5 - half, 0.5 + half);
+        assert!(certified((half, half), joint), "inside a joint");
+        for d in [half, 5.0 * eps, 1e3 * eps, 1e-3] {
             assert!(!certified((d, 0.0), below), "±{d:e}");
         }
         let w = 1.2 * eps;

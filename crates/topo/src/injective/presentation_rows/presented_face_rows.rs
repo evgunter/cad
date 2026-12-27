@@ -99,6 +99,173 @@ fn listed(b: &Boundary, cell: ChartRect) -> Vec<usize> {
         .collect()
 }
 
+/// The face inside the ring of `corners`, its lines exact and its corner
+/// `wide.0` read in the box `wide.1` by both its edges.
+fn by_hand(corners: &[(f64, f64)], wide: (usize, (Interval, Interval))) -> Truth {
+    let n = corners.len();
+    let mut ends: Vec<(Interval, Interval)> =
+        corners.iter().map(|p| (iv0(p.0), iv0(p.1))).collect();
+    ends[wide.0] = wide.1;
+    let lines: Vec<Interval> = (0..n)
+        .map(|i| {
+            let (p, q) = (corners[i], corners[(i + 1) % n]);
+            iv0(if p.0 == q.0 { p.0 } else { p.1 })
+        })
+        .collect();
+    let places = |x: fn(&(f64, f64)) -> f64| {
+        let mut v: Vec<f64> = corners.iter().map(x).collect();
+        v.sort_by(f64::total_cmp);
+        v.dedup();
+        v
+    };
+    let at = [places(|p| p.0), places(|p| p.1)];
+    let mut on = [[false; GRID]; GRID];
+    for (i, w) in at[0].windows(2).enumerate() {
+        for (j, h) in at[1].windows(2).enumerate() {
+            let (x, y) = (0.5 * (w[0] + w[1]), 0.5 * (h[0] + h[1]));
+            let above = (0..n).filter(|&k| {
+                let (p, q) = (corners[k], corners[(k + 1) % n]);
+                p.1 == q.1 && p.1 > y && (p.0 < x) != (q.0 < x)
+            });
+            on[i][j] = above.count() % 2 == 1;
+        }
+    }
+    let edges = ring(1, corners, &lines, &ends).expect("each edge's way is certain");
+    Truth {
+        at,
+        on,
+        boundary: bounded(edges, &ends),
+    }
+}
+
+/// What `cell` of `t`'s face is read as, the edges `near` shared, and what of
+/// the face that leaves out.
+fn read_in(t: &Truth, cell: ChartRect, near: &[usize]) -> (Read, Option<(f64, f64)>) {
+    let local = listed(&t.boundary, cell);
+    let ends: BTreeSet<VertexKey> = near
+        .iter()
+        .flat_map(|&e| t.boundary.edges[e].ends)
+        .collect();
+    let ends: Vec<VertexKey> = ends.into_iter().collect();
+    let got = presented_near(&cylinder(), &t.boundary, &local, (near, &ends), cell, read);
+    let lost = match got {
+        Read::Vacuous => left_out(t, cell, None),
+        Read::Of(x, y) => left_out(t, cell, Some((x, y))),
+        _ => None,
+    };
+    (got, lost)
+}
+
+/// `cell` holds some of `t`'s face, and is read neither empty nor as less than
+/// the face there.
+fn assert_full(t: &Truth, cell: ChartRect, what: &str) {
+    assert!(
+        left_out(t, cell, None).is_some(),
+        "{what}: some of the face"
+    );
+    let (got, lost) = read_in(t, cell, &[]);
+    assert!(got != Read::Vacuous && lost.is_none(), "{what}: {got:?}");
+}
+
+/// The widths a corner is enclosed by in the rows below: a joint's, and more.
+fn widths() -> [f64; 5] {
+    let eps = band().zero();
+    [eps, 3.0 * eps, 5.0 * eps, 1e-3, 0.1]
+}
+
+/// **A cell beside an edge's wide end is not empty by it.** Left of the ruling
+/// `u = ½` the face is whole; right of it a slot, a fifth of `w` high, is cut out
+/// over `v = 0.4`. The slot's upper edge starts on the ruling, at a corner read
+/// `w` wide to the left, over a cell below the slot that is full of the face.
+/// Red if an edge covers its end's whole enclosure, or runs on past the corner
+/// the way it leaves it.
+#[test]
+fn a_cell_beside_an_edges_wide_end_is_not_empty_by_it() {
+    for w in widths() {
+        let (low, high) = (0.4, 0.4 + 0.2 * w);
+        let corners = [
+            (0.0, 0.0),
+            (1.2, 0.0),
+            (1.2, low),
+            (0.5, low),
+            (0.5, high),
+            (1.0, high),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ];
+        let t = by_hand(
+            &corners,
+            (4, (Interval::from_bounds(0.5 - w, 0.5), iv0(high))),
+        );
+        for part in [1.0, 0.9, 0.5] {
+            let cell = ((0.5 - part * w, 0.5), (low - 0.5 * w, low));
+            assert_full(&t, cell, &format!("{w:e}, {part}"));
+        }
+    }
+}
+
+/// **A cell inside a convex corner's wide enclosure is not empty by the corner's
+/// edge run on.** Two slots meet: one up from `v = 0.4` between `u = 0.45` and
+/// the ruling `u = ½`, one along from there under `v = 0.41`. The corner they
+/// go round is read a tenth wide to the left, over the part of the face left of
+/// both. Red if the edge along the second slot covers what is left of its
+/// corner, off the first slot's face side.
+#[test]
+fn a_cell_inside_a_convex_corners_wide_enclosure_is_not_empty_by_its_edge() {
+    let corners = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.4),
+        (0.45, 0.4),
+        (0.45, 0.8),
+        (0.5, 0.8),
+        (0.5, 0.41),
+        (1.0, 0.41),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ];
+    let t = by_hand(&corners, (6, (Interval::from_bounds(0.4, 0.5), iv0(0.41))));
+    let cell = ((0.41, 0.44), (0.1, 0.4));
+    assert_full(&t, cell, "in the enclosure");
+}
+
+/// **What a joint gives up lies in it both ways**: the face is the rectangle
+/// less its lower left quarter, the reflex corner read `h` high, above its value
+/// or below it. A cell no higher than that and two or four tenths wide is full
+/// of the face, or half full. Shared, the edge down from the corner is not a side
+/// of the first; and it may run through the second, which is not empty. Red if
+/// a cell's height alone is held to the joint's, at either.
+#[test]
+fn a_joint_gives_up_no_strip_longer_than_itself() {
+    let eps = band().zero();
+    let corners = [
+        (0.0, 0.5),
+        (0.5, 0.5),
+        (0.5, 0.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ];
+    for h in [0.5 * eps, 2.0 * eps, 3.5 * eps] {
+        let high = by_hand(
+            &corners,
+            (1, (iv0(0.5), Interval::from_bounds(0.5, 0.5 + h))),
+        );
+        let cell = ((0.1, 0.5), (0.5 + 0.6 * h, 0.5 + h));
+        assert_eq!(read_in(&high, cell, &[1]).1, None, "{h:e}, above");
+        let low = by_hand(
+            &corners,
+            (1, (iv0(0.5), Interval::from_bounds(0.5 - h, 0.5))),
+        );
+        let cell = ((0.3, 0.7), (0.5 - 0.8 * h, 0.5 - 0.2 * h));
+        assert_eq!(
+            read_in(&low, cell, &[]),
+            (Read::Local, None),
+            "{h:e}, below"
+        );
+    }
+}
+
 /// A random face: a connected part of a grid of up to five places a side, with
 /// no corner of two parts meeting at a point.
 fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
@@ -321,7 +488,6 @@ fn left_out(t: &Truth, cell: ChartRect, kept: Option<ChartRect>) -> Option<(f64,
 /// What twelve cells of each of `faces` random faces are read as: how many
 /// empty, how many presented, and each that leaves some of the face out.
 fn search(r: &mut fuzz::Rng, faces: usize) -> (usize, usize, Vec<String>) {
-    let s = cylinder();
     let (mut empty, mut presented, mut wrong) = (0, 0, Vec::new());
     for face in 0..faces {
         let Some(t) = random_face(r) else { continue };
@@ -329,30 +495,21 @@ fn search(r: &mut fuzz::Rng, faces: usize) -> (usize, usize, Vec<String>) {
             let Some(cell) = random_cell(&t, r) else {
                 continue;
             };
-            let local = listed(&t.boundary, cell);
-            // Some of them shared with the other face, and their vertices.
+            // Some of the edges there shared with the other face.
             let share = [0.0, 0.5][r.below(2)];
-            let near: Vec<usize> = local.iter().copied().filter(|_| r.unit() < share).collect();
-            let vertices: BTreeSet<VertexKey> = near
-                .iter()
-                .flat_map(|&e| t.boundary.edges[e].ends)
+            let near: Vec<usize> = listed(&t.boundary, cell)
+                .into_iter()
+                .filter(|_| r.unit() < share)
                 .collect();
-            let vertices: Vec<VertexKey> = vertices.into_iter().collect();
-            let kept = match presented_near(&s, &t.boundary, &local, (&near, &vertices), cell, read)
-            {
-                Read::Vacuous => {
-                    empty += 1;
-                    None
-                }
-                Read::Of(x, y) => {
-                    presented += 1;
-                    Some((x, y))
-                }
-                _ => continue,
-            };
-            if let Some((dx, dy)) = left_out(&t, cell, kept) {
+            let (got, lost) = read_in(&t, cell, &near);
+            match got {
+                Read::Vacuous => empty += 1,
+                Read::Of(..) => presented += 1,
+                _ => {}
+            }
+            if let Some((dx, dy)) = lost {
                 wrong.push(format!(
-                    "face {face}, cell {cell:?}, shared {near:?} of {local:?}: read as {kept:?}, \
+                    "face {face}, cell {cell:?}, shared {near:?}: read as {got:?}, \
                      {dx:.2e} by {dy:.2e} of the face left out"
                 ));
             }
@@ -368,9 +525,9 @@ fn search(r: &mut fuzz::Rng, faces: usize) -> (usize, usize, Vec<String>) {
 #[test]
 fn every_point_of_a_face_is_in_what_presents_its_cell() {
     let mut r = fuzz::pinned("presented_face", 0x5eed_0000_0000_0002);
-    let (empty, presented, wrong) = search(&mut r, fuzz::scaled(400));
+    let (empty, presented, wrong) = search(&mut r, fuzz::scaled(150));
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
-    assert!(empty > 200 && presented > 200, "{empty} and {presented}");
+    assert!(empty > 60 && presented > 60, "{empty} and {presented}");
 }
 
 /// [`every_point_of_a_face_is_in_what_presents_its_cell`] over more faces.

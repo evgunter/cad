@@ -462,13 +462,12 @@ the cells it cuts:
   no value of it lies inside the cell and its bound nearest the cell is
   the side. The cell holds none of the face where every value of the
   line is at or past the cell's far side, away from the face. Where any
-  value may lie inside, it is a line in the cell, read as its enclosure,
-  except in a cell that lies whole inside one line's enclosure: there
-  the line is the cell's side away from the face, and the face may lie
-  anywhere in the cell but is certain to fill none of it. The walk cuts
-  a cell at a line's near bound, so that all but the enclosure itself is
-  read with the line on its side.
-- *A cell at a vertex.* A cell that lies whole inside a vertex's joint
+  value may lie inside, it is a line in the cell, read as its enclosure.
+  The walk cuts a cell at a line's near bound, so that all but the
+  enclosure itself is read with the line on its side.
+- *A cell at a vertex.* A joint concedes what lies inside its vertex's
+  enclosure along both axes of the chart, and nothing that runs past it
+  along either. So a cell that lies whole inside a vertex's joint
   enclosure is read at that vertex, by the joint concession: the two
   faces meet in it at most where the joint already concedes that they
   do. Both edges end at the vertex and the partner face holds it, by
@@ -477,8 +476,9 @@ the cells it cuts:
 - *An edge two faces share, near its end.* The two faces meet at most
   where the edge possibly runs. A cell names the edge where it certainly
   runs. Past that, up to the end's far bound, a cell names it only where
-  the cell lies whole inside the end vertex's joint enclosure and to one
-  side of the edge's line, and what is read along the edge holds past any
+  the cell's run along the edge, and whatever the edge's line cuts off
+  the cell, lie inside the end vertex's joint enclosure, and what is read
+  along the edge holds past any
   end: where the edge is itself the whole line or circle its chart line
   is the image of. A meeting inside the joint's enclosure is the joint's
   own concession; one past it is never excused as the shared edge. An
@@ -495,8 +495,8 @@ the cells it cuts:
   ([row](../../work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md));
 - the ask of an edge's cover allows a few roundings at each end
   (`inward`; [row](../../work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md));
-- a line in a sphere's re-posed chart is a hull, and is read as the side
-  of a cell that lies whole inside it, though part of its edge may run
+- a line in a sphere's re-posed chart is a hull, and is read as one
+  line's enclosure, though part of its edge may run
   through the cell ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md));
 - on a sphere, a box that ends a few roundings to either side of a pole's
   latitude is read as ending at the pole, and boxes of one meridian a few

@@ -2,7 +2,9 @@
 //! that it may.** A reader claims what is true of every value an enclosure
 //! holds. The one exception is the joint: two readings of one vertex may lie
 //! `4ε` apart in metres (the parent's docs, "the joint"), so what happens
-//! inside an enclosure no wider than that is a meeting at the vertex.
+//! inside a vertex's box no larger than that is a meeting at the vertex. That is
+//! the box, along both axes: a strip as narrow as a joint and as long as a cell
+//! is no meeting ([`JointEnd::gives_up`]).
 //!
 //! The types here are what a reader that names, covers or empties hands on,
 //! and their fields are private: each is built only by a door that either
@@ -96,17 +98,21 @@ pub(super) struct GivenUp(JointEnd);
 /// presentation's rectangle to a line ([`Self::clip`]) or reads a cell past one
 /// as empty ([`super::vacuous`]) holds this.
 ///
-/// It is so where the line's edges cover the cell's span along it, and no line
-/// facing it may stand behind it. Take a point of the face there and go
-/// straight to the line. It is met from the side without the face, so the face
-/// ends before it, at a line on the same axis with the face on the other side.
+/// Take a point of the face there and go straight to the line, over a place
+/// that an edge of it covers. The line is met from the side without the face, so
+/// the face ends before it, at a line on the same axis with the face on the other
+/// side. So where no such line may stand there, there is no such point.
 ///
-/// - *That the way ends on an edge of the line* is the [`Cover`]'s, which the
-///   readers ask apart ([`super::covered`]). Past an end the edge covers only
-///   as a [`JointEnd`], the way may miss it. The face is then beside the
-///   vertex's other edge, which leaves the vertex into the cell: that edge is
-///   on the cell's face side, so the cell is not read empty, and the corner is
-///   not convex, so it is not presented ([`super::convex`]).
+/// - *That the way ends on an edge of the line* is the readers' to ask.
+///   - Of an empty cell ([`super::vacuous`]) the way is asked over one stretch of
+///     the edge, which it covers at every value. No edge runs through the cell, so
+///     it is all face or none, and one stretch answers for all of it.
+///   - Of a clip ([`super::sides_are_the_faces`]) it is asked over the whole
+///     side ([`super::covered`]). An edge covers to its ends' near bounds, and
+///     past one only what lies in a joint's box both ways
+///     ([`JointEnd::gives_up`]). Beside a corner it makes with a clip on the other
+///     axis the side is run on over the part past that clip's line
+///     ([`Cover::past_corner`]), and what lies there is behind both.
 /// - *An edge on the other axis* is never crossed, and needs no asking.
 /// - *On a periodic axis* the way is under a turn, and every copy of a facing
 ///   line is asked ([`super::beyond`]).
@@ -116,7 +122,12 @@ pub(super) struct GivenUp(JointEnd);
 ///   on the same side of it as the cell, so the way never passes one.
 /// - *The rectangle's two other sides* may be cut too, by such a line each: a
 ///   part of the face in the corner both cut away ends at a line facing one of
-///   them.
+///   them. That the two lines meet at the vertex rests on its edges reading it in
+///   one box, which a stored face's do (`clearance::image_ends`). A pose reads
+///   each edge's end off its own map
+///   (`work/embedsmooth/a-poses-uses-read-their-ends-off-the-map-not-the-joints-enclosure.md`),
+///   and so does the joint that closes a loop round a period: there two readings
+///   of one vertex may part by what the body's certificates bind, `4ε`.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Behind {
     side: Side,
@@ -176,8 +187,10 @@ impl Cover {
     };
 
     /// An edge from its low end to its high one, `along` the axis it runs on:
-    /// each end at its near bound, which every value of it covers to, and at
-    /// its far bound only where it is a joint's.
+    /// each end at its near bound, which every value of it covers to. It covers
+    /// to an end's far bound only where that is a joint's, and what the side
+    /// claimed there gives up, `cut` across the line, lies in the joint's box
+    /// too ([`JointEnd::gives_up`]).
     pub(super) fn edge(
         along: Axis,
         (low, low_joint): (Interval, Option<JointEnd>),
@@ -219,14 +232,14 @@ impl Cover {
     }
 
     /// From an edge's end `end` on past the vertex there to the far bound of
-    /// `line`, a line on `side` through that vertex. **Nothing is conceded to
-    /// the line's width**: what lies past the vertex is past `line`, off its
-    /// face side, wherever in its enclosure `line` is, so none of the face is
-    /// beside it, as the edge's direction is certain (the readers of
-    /// [`super::face_side`] refuse one shorter than its ends' enclosures).
-    /// That the end and the line meet at one vertex is the key's,
-    /// as in [`Self::across_vertex`]. What bounds the face there is `line`'s own edges, which the caller asks
-    /// about apart ([`super::run_on`]).
+    /// `line`, a line on `side` through that vertex: of the side of a rectangle
+    /// that `line` cuts too. The edge leaves the vertex `away` along its line
+    /// (the sign), and only onto `line`'s face side: wherever in `end` the vertex
+    /// is, a place there is then on the edge, or past the vertex and so past
+    /// `line`, where what is cut off is `line`'s to answer for as well
+    /// ([`Behind`]). `None` for an edge that leaves the other way, which covers
+    /// nothing before its own certain start. That the end and the line meet at
+    /// one vertex is the key's, as in [`Self::across_vertex`].
     pub(super) fn past_corner(
         end: Interval,
         away: f64,
@@ -293,8 +306,8 @@ impl CornerAt {
     /// the vertex is at the corner or past it whatever it is, and `rect` in
     /// its quadrant. Where `rect` lies inside a line's enclosure
     /// ([`OnSide::Around`]) the vertex may lie anywhere across it, with the
-    /// face on past it, and that is conceded only where the vertex's place
-    /// is a [`JointEnd`]. `None` where it is neither.
+    /// face on past it, and that is conceded only where all of `rect` is a
+    /// joint's to give up ([`JointEnd::gives_up`]). `None` where it is neither.
     pub(super) fn of_lines(
         surface: &Surface<Interval>,
         vertex: VertexKey,

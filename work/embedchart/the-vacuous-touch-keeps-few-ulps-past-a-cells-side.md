@@ -17,7 +17,8 @@ the two went unread.
 
 ## How it closed
 
-A cell past a line is empty where the line's edges cover the cell's span and
+A cell past a line is empty where an edge of the line certainly runs beside
+some of the cell and
 no line facing it may stand between the two (`injective::joint::Behind`), one
 outside the cell's own list included (`beyond`). That is true at every value,
 whatever the line's width and distance, so no touch is asked and no allowance is
