@@ -49,8 +49,9 @@ The two legs run on through their corner, on two sides of a line across it, and 
 reader asks that of a pair it refuses (`InOnePlane::meet`,
 `crates/geom-brep/src/curve_pair/plane.rs`). The input validates at each ε, and so does
 every cell of 1 cm to 10 m, ratios 0.9 to 0.001 and radii of 0.5 to 1.1 of the ellipse's
-own, and from an end radius of 40 ε, down to an arc that bows by 10.5 ε. Each leg is halved by its own bend, so a short one beside a long one is read. A
-circle that runs round and crosses the arc again is refused
+own, and from an end radius of 40 ε, down to an arc that bows by 10.5 ε. Each leg is
+halved by its own bend, so a short one beside a long one is read. A circle that runs round
+and crosses the arc again is refused
 (`a_smooth_joint_of_any_two_bends_validates_unless_its_arcs_cross_again`,
 `crates/profile/tests/ellipse_pairs.rs`).
 
