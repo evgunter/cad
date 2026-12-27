@@ -1576,7 +1576,7 @@ impl<T: Decide> Unread<T> {
     /// in band, or a decided zero.
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
-            Unsettled::InBand(why) => why.predicate,
+            Unsettled::InBand(why) => Some(why.predicate),
             Unsettled::Zero(name, _) => Some(name.erased()),
             Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
         }
@@ -3548,7 +3548,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
                 (
-                    turned(outward, UnitVec3::squared(along), reach, false),
+                    turned(outward, UnitVec3::along(along), reach, false),
                     true,
                     None,
                 )
@@ -3739,7 +3739,7 @@ fn corner_fan<T: Decide>(
 ) -> Result<CornerTurn<T>, TouchUnread> {
     let rd = Reading::plain(band);
     let u = d0.unit();
-    let quarter = Dir::corner_turned(UnitVec3::squared(m.cross(u.get())), d0, d1);
+    let quarter = Dir::corner_turned(UnitVec3::along(m.cross(u.get())), d0, d1);
     let back = Dir::corner_turned(u.reversed(), d0, d1);
     let three = Dir::corner_turned(quarter.unit().reversed(), d0, d1);
     let mut rays = vec![d0];
@@ -3790,7 +3790,7 @@ fn turned<T: Decide>(
     half: bool,
 ) -> Vec<(Dir<T>, Dir<T>)> {
     octagon(outward, a.get(), half, |t| {
-        Dir::at(UnitVec3::squared(t), reach)
+        Dir::at(UnitVec3::along(t), reach)
     })
 }
 
@@ -4030,7 +4030,7 @@ impl<T: Decide> FaceSector<T> {
         // or past one of its ends.
         if let Some(apex) = apex {
             let [a, b] = face.ends;
-            let d = UnitVec3::squared(b - a);
+            let d = UnitVec3::along(b - a);
             // `Ray::ahead`'s decision, read through the touch door ([`ahead`]).
             let past = |from: Point3<T>, dir: UnitVec3<T>| {
                 metric::ray_ahead(LinkRead::Ahead, apex, from, dir, band)
@@ -4504,7 +4504,7 @@ impl<T: Decide> Link<T> {
                         })
                         .map(|(j, _)| j)
                         .collect();
-                    let u = UnitVec3::squared(r - s.apex);
+                    let u = UnitVec3::along(r - s.apex);
                     let (wp, ep) = (w - u.get() * u.get().dot(w), e - u.get() * u.get().dot(e));
                     let f = [ep.norm_squared(), two * wp.dot(ep), wp.norm_squared()];
                     rays.push((f, lies_in));
@@ -4523,7 +4523,7 @@ impl<T: Decide> Link<T> {
                 let (c, _, r) = kept[k];
                 geom::Line {
                     origin: c,
-                    dir: UnitVec3::squared(r - c),
+                    dir: UnitVec3::along(r - c),
                 }
                 .foot(x)
             }
@@ -4850,7 +4850,7 @@ impl<T: Decide> Link<T> {
         let ray = |r: Point3<T>| {
             let ray = geom::Line {
                 origin: c,
-                dir: UnitVec3::squared(r - c),
+                dir: UnitVec3::along(r - c),
             };
             (q - ray.foot_from(q, T::zero())).norm()
         };
@@ -4926,7 +4926,7 @@ fn on_foot<T: Decide>(x: Point3<T>, f: Point3<T>, point: bool, band: Band) -> bo
 fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -> Option<Sign> {
     let ray = geom::Line {
         origin: apex,
-        dir: UnitVec3::squared(r - apex),
+        dir: UnitVec3::along(r - apex),
     };
     metric::sign_as(
         LinkRead::OffsetTie,
@@ -7580,13 +7580,14 @@ mod tests {
     /// which places an own edge's far point for a partner's nappe), and
     /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
-    ///   metric` (one `Margin::held`);
+    ///   metric` (one `Margin::held`), and so would a `DistanceFloor` and
+    ///   the `decide_apart` that takes it;
     /// - no reading of two normals is called (`gradient_alignment(`,
     ///   `normals_alignment(`), and no pairing (`.pairing(`) is asked
     ///   anywhere it reads: two coplanar sectors' pairing is their facing
     ///   (`Distance::facing`);
     /// - nothing reads a bare sign: no `sign_within`, no
-    ///   `definitely_positive(` (`validate`'s unnamed door), no
+    ///   `shown_apart(` (`validate`'s door for a lower bound), no
     ///   `enclosure_probe(` (an instrument nothing may branch on), no
     ///   `is_sign_negative`, `is_sign_positive`, `signum`, `copysign`,
     ///   `select_le_zero`, `partial_cmp` or `total_cmp`, and no
@@ -7738,6 +7739,8 @@ mod tests {
         for needle in [
             "Margin::",
             "decide(",
+            "decide_apart(",
+            "DistanceFloor",
             "gradient_alignment(",
             "normals_alignment(",
             ".pairing(",
@@ -7747,7 +7750,7 @@ mod tests {
                 stray.extend(outside(child, needle, &[]));
             }
         }
-        for needle in ["Margin::", "decide("] {
+        for needle in ["Margin::", "decide(", "decide_apart(", "DistanceFloor"] {
             stray.extend(outside(module, needle, &[&metric]));
         }
         for needle in ["gradient_alignment(", "normals_alignment(", ".pairing("] {
@@ -7755,7 +7758,7 @@ mod tests {
         }
         for needle in [
             "sign_within",
-            "definitely_positive(",
+            "shown_apart(",
             "enclosure_probe(",
             "classify_dihedral",
             "is_sign_negative",
@@ -7843,12 +7846,14 @@ mod tests {
         for needle in [
             "Margin::",
             "decide(",
+            "decide_apart(",
+            "DistanceFloor",
             "gradient_alignment(",
             "normals_alignment(",
             "sign_within",
             "sign_over",
             "metric::",
-            "definitely_positive(",
+            "shown_apart(",
             "enclosure_probe(",
             "classify_dihedral",
             "signum",
@@ -8357,7 +8362,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -8387,7 +8392,7 @@ mod turn_unread_rows {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(crate::link::LinkRead::Wedge.erased()),
+            predicate: crate::link::LinkRead::Wedge.erased(),
             terminal_sliver: false,
         };
         assert_eq!(

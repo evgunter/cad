@@ -167,7 +167,7 @@ geom_core::decisions! {
         /// read for unit length within its rounding.
         LineDirectionUnit,
         /// The K row a placement frame's two directions are decided under where
-        /// `build_axes` mints it ([`crate::NormalizationKind::PlacementReMinted`]).
+        /// `build_axes` mints it.
         PlacementAxes,
         /// A recognized circle's frame: its plane's normal, a direction already,
         /// and its seam radial's part square to it, each length read at the
@@ -333,7 +333,13 @@ impl FileBand {
     /// decision `name`. A gap the band cannot read (a non-finite gap) is
     /// [`Read::InBand`]: nothing is decided from it.
     pub(crate) fn read(self, name: Reading, gap: f64) -> Read {
-        match k_stats::decide(name, Margin::of(gap.abs()), self.band) {
+        Self::read_at(name, gap, self.band)
+    }
+
+    /// [`Self::read`] at `band`: the run's own, for a reading that chooses
+    /// a form by whether it holds as it will be built.
+    pub(crate) fn read_at(name: Reading, gap: f64, band: Band) -> Read {
+        match k_stats::decide(name, Margin::of(gap.abs()), band) {
             Ok(sign) if sign.is_zero() => Read::Zero,
             Ok(_) => Read::Apart,
             Err(_) => Read::InBand,

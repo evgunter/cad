@@ -49,7 +49,7 @@ fn undecided(record: &Recorded) -> Vec<&'static str> {
     record
         .escalations
         .iter()
-        .map(|e| e.source.predicate.map_or("", |p| p.name()))
+        .map(|e| e.source.predicate.name())
         .collect()
 }
 
@@ -98,6 +98,17 @@ fn a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record() {
         );
         let (side, record) = asked(&lens::<Boxed>(top, axes, tol), q, band);
         assert_eq!(side, Ok(SolidContainment::Out));
-        assert_eq!(undecided(&record), ["geom_brep::SpanRead::On"]);
+        // Pinned red at every ε row while
+        // `work/attempts/the-corner-past-the-counts-turn-keeps-a-carrier-read-since-pr-11234.md`
+        // stays open: since ATTEMPTS PR 11234 kept on the record what a
+        // one-sided test's answer rests on, the carrier's clearing stays
+        // beside the span read.
+        test_utils::pinned_red::row(
+            tol.eps(),
+            &test_utils::pinned_red::every_row(),
+            "the corner past the count's turn",
+            &[r#"left: ["geom::CarrierRead::Clear", "geom_brep::SpanRead::On"]"#],
+            || assert_eq!(undecided(&record), ["geom_brep::SpanRead::On"]),
+        );
     });
 }

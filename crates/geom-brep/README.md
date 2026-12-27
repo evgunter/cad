@@ -262,6 +262,10 @@ accounting of the whole domain shows that none was missed.
   second holds where the walls run on smoothly into one another
   (`src/ssi/apart.rs`). A section that is tangent to a side refuses, and
   names the side.
+- **In a channel the wall closes in, its two sides are one line of the
+  wall.** A section along that seam is listed once, and reaches both
+  sides, and the two sides of the other channel, where its ends lie. A
+  wall that is not decided closed keeps two lines.
 - **More samples go only where the certificate asked for them.** When
   limb 1 or 2 refuses, it names the spans it refused, and those are
   halved. If halving does not help, the certificate's refusal stands,
@@ -322,7 +326,7 @@ returns. A curve that no route can image refuses where the body is made.
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
   general lane, and a curve on a spheroid has no lane of either kind
-  (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`).
+  (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -531,6 +535,22 @@ it, and answers where they meet.
 - **A stretch with one meeting is that meeting.** With none or several
   it escalates, since between two meetings in one stretch the curves are
   never clearly apart, and they might as well be one run.
+  A meeting names what its stretch took in beside its own point: a span's
+  far end, or a place where the curves cross or come nearest
+  (`Meetings::took_in`). So a reader that excuses a meeting, as the vertex
+  that two edges share, sees where it would excuse a fold or a crossing.
+  What cannot be told from the meeting is the meeting: a place within the
+  band of its point, a touch, and a crossing of two curves that pass each
+  other by no more than they are stored to.
+  *Not yet*: it does not say how far its stretch runs, so a sliver between
+  two edges beside their vertex is excused
+  ([row](../../work/ovoid/a-meeting-does-not-say-how-far-its-stretch-runs.md));
+  and at a fine tolerance a shallow corner's own crossing is stored past the
+  band of it, and is named or refused
+  ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md));
+  and over a box a sound corner near a tangent, or of a short line, refuses,
+  where its root comes out wider than the band
+  ([row](../../work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other
@@ -544,14 +564,14 @@ it, and answers where they meet.
   only the census and the overlap ask it at an edge's end. The cut's fate,
   the slit, the split's cones and the link read the directions there
   ([row](../../work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md)).
-  *Not yet*: of two conics the second's ends are the feet of the first's,
-  and can fall short of clear
-  ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
-  knows that they share it says so (`Span::joined`), because the two
-  ends can each be ε from the vertex and so 2ε from each other.
+  knows the vertex names it as each edge's end (`Span::joined`), because
+  the two ends can each be ε from the vertex and so 2ε from each other.
+  A caller that knows that an end of each is one vertex says that
+  (`InOnePlane::sharing`), and no distance is read there, because a
+  vertex that is a box is as far from itself as the box is wide.
 - **Whether two spans are apart is a narrower question**
   (`curve_pair::apart_past_ends`): every point of one definitely past the
   band from every point of the other, but beside an end that they share.
@@ -694,9 +714,6 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a conic's or a spline's run on a cone, whose end is read by its chord
-  alone
-  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
 - a reader that still places a root that a run joins to an end by a rule
   of its own
   (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
@@ -880,7 +897,9 @@ reader.
   the turn bound for any crease these do not decide (`contact`,
   `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline carrier is a fit,
   on its faces within its tolerance and not by construction, so along one
-  only a crease is read and never a tangency.
+  only a crease is read and never a tangency. Two planes, and one surface
+  on both sides of the edge, are the exceptions: they touch the same
+  wherever the fit runs.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -1118,7 +1137,9 @@ without one. From this:
   spheres. That number is zero where the region is claimed once, and
   tier 3 refuses any other. It counts every region of two faces or more,
   whatever its own boundary says, and the measurement refuses the same
-  regions by itself.
+  regions by itself. *Not yet* counted: a region with an edge that is no
+  circle, as where a rod is drilled across the seam
+  (`work/scalar/a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted.md`).
 - **A face with holes** reads its side from the sign of its own area.
 
 The reading of a pole within the band, and the arithmetic of the count,
@@ -1153,6 +1174,10 @@ loop, so the rest of the torus does not have it. From this:
   whole number of tori, and tier 3 and the measurement refuse any number
   but zero. *Not yet* across two regions of one surface that share no edge
   (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+  *Not yet* told: two faces that close the torus across a rim that only touches
+  it are claimed once whichever way their bits are, so they are refused, right
+  or turned
+  (`work/scalar/two-torus-faces-that-close-across-a-touching-rim-are-refused.md`).
 
 The arithmetic of the count is with the code
 (`src/props/quad/rotational/torus_cover.rs`).
@@ -1432,9 +1457,17 @@ and a cavity that crosses itself (`CavityCrosses`).
 has no closed form follows the marched section of the moved pair, off the
 section value's one carry: the component that continues the old edge, read
 at three points of it, runs as it ran about the two surfaces. Points that
-name different components, or two equally near, refuse. A corner on that pair
-alone lands on their moved section, and at its node where the walls are
-tangent there. The march runs at `f64` alone, and another scalar refuses by
+name different components, or two equally near, refuse. A corner where
+another wall crosses an edge stays at a crossing of its own sense, into that
+wall or out of it. *Not yet*: on a long thin loop the edge's end at that
+corner is not always found, and the shell refuses. A loop's arc between two
+corners is the one that holds the old arc's middle and none of the loop's
+other arcs. *Not yet*: on a long thin loop that arc can be missed or leave its
+reading, at a wall of 0.1 mm too, and a shell that exists refuses, at some
+poses as if the corners had passed each other
+(both: `work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`).
+A corner on that pair alone lands on their moved section, and at its node
+where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
 (`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
 offset that slides a wall's seam past another corner, off the loop, or into

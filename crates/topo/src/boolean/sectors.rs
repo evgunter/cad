@@ -399,7 +399,7 @@ fn section_span<T: Decide>(
     use geom_brep::intersect::{
         PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection,
     };
-    let normal = geom_core::UnitVec3::squared(dir.cross(n));
+    let normal = geom_core::UnitVec3::along(dir.cross(n));
     let plane = PlaneSite::new(at, normal);
     let carrier = match surface.kind() {
         geom::SurfaceKind::Sphere => {
@@ -5154,7 +5154,7 @@ mod tests {
         assert!(
             matches!(
                 &over,
-                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), BooleanDecision::Coincidence(Coincide::CornerCrossing, _)) && diag.predicate == Some(FanRead::Parallel.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), BooleanDecision::Coincidence(Coincide::CornerCrossing, _)) && diag.predicate == FanRead::Parallel.erased()
             ),
             "overlapping, the corner's tilt: {over:?}"
         );
@@ -5272,7 +5272,7 @@ mod tests {
             decision,
             BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
         );
-        assert_eq!(diag.predicate, Some(WithinSectorRead::Within.erased()));
+        assert_eq!(diag.predicate, WithinSectorRead::Within.erased());
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with("how two corners of the two solids overlap where they meet is ")
@@ -5372,7 +5372,7 @@ mod tests {
             );
             assert_eq!(
                 diag.predicate,
-                Some(reading.predicate.erased()),
+                reading.predicate.erased(),
                 "the caller's predicate"
             );
         }
@@ -5411,7 +5411,7 @@ mod tests {
                 matches!(
                     read(v, arm),
                     Err(BooleanError::Escalated(asked))
-                        if asked.predicate == Some(BOUNDS_PARALLEL.predicate.erased())
+                        if asked.predicate == BOUNDS_PARALLEL.predicate.erased()
                 ),
                 "{what}: {:?}",
                 read(v, arm)
@@ -5535,11 +5535,7 @@ mod tests {
                 panic!("{arm:e}: an escalation: {err:?}");
             };
             assert_eq!(decision, BooleanDecision::DirectionSense, "{arm:e}");
-            assert_eq!(
-                diag.predicate,
-                Some(GermOrderRead::Sense.erased()),
-                "{arm:e}"
-            );
+            assert_eq!(diag.predicate, GermOrderRead::Sense.erased(), "{arm:e}");
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
                 Some(arm),
@@ -6599,7 +6595,7 @@ mod tests {
     fn the_charge_resolves_the_slope_against_the_band_at_every_radius() {
         let charge_escalated = |r: Result<SideCode, BooleanError>| {
             matches!(r, Err(BooleanError::Escalated(diag))
-                if diag.predicate == Some(BoundSideRead::SectorSideCurved.erased()))
+                if diag.predicate == BoundSideRead::SectorSideCurved.erased())
         };
         let b = band();
         let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
@@ -6879,10 +6875,7 @@ mod tests {
                 DeclarationRead::Spent(GlueClass::Tangent)
             )
         );
-        assert_eq!(
-            diag.predicate,
-            Some(geom_brep::EntersRead::SectorOrder2.erased())
-        );
+        assert_eq!(diag.predicate, geom_brep::EntersRead::SectorOrder2.erased());
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -6950,11 +6943,11 @@ mod tests {
         // the least ε no offer stands and the arm keeps its own escalation.
         assert_eq!(
             diag.predicate,
-            Some(if offers {
+            if offers {
                 SectorUnaskedRead::EntersRise.erased()
             } else {
                 geom_brep::EntersRead::EntersArm.erased()
-            })
+            }
         );
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
@@ -7042,10 +7035,7 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(
-            diag.predicate,
-            Some(geom_brep::EntersRead::EntersArm.erased())
-        );
+        assert_eq!(diag.predicate, geom_brep::EntersRead::EntersArm.erased());
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -7385,10 +7375,7 @@ mod tests {
         let inband_arm = (b.zero() * b.escalate()).sqrt().sqrt();
         match run(inband_arm) {
             Err(BooleanError::Escalated(diag)) => {
-                assert_eq!(
-                    diag.predicate,
-                    Some(geom_brep::EntersRead::SectorOrder2.erased())
-                );
+                assert_eq!(diag.predicate, geom_brep::EntersRead::SectorOrder2.erased());
             }
             other => panic!("an in-band sagitta must escalate: {other:?}"),
         }
@@ -7872,7 +7859,7 @@ mod wall_side_rows {
     fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
         Curve3::line(
             Point3::new(origin[0], origin[1], origin[2]),
-            geom_core::UnitVec3::squared(Vec3::new(dir[0], dir[1], dir[2])),
+            geom_core::UnitVec3::along(Vec3::new(dir[0], dir[1], dir[2])),
         )
     }
 
@@ -8715,7 +8702,7 @@ mod edge_on_carrier_rows {
             ..sector
         };
         for (nappe, on) in [(ruling, true), (-ruling, false)] {
-            let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::squared(nappe));
+            let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::along(nappe));
             let read = |recorded| {
                 let s = leaving(&line, 1.0, Which::Start, recorded);
                 bound_code(&s, Which::Start, &face, None, b).unwrap()
@@ -8782,7 +8769,7 @@ mod edge_on_carrier_rows {
                 )
                 .unwrap()
             };
-            let line = Curve3::line(o, geom_core::UnitVec3::squared(Vec3::unit_x()));
+            let line = Curve3::line(o, geom_core::UnitVec3::along(Vec3::unit_x()));
             assert_eq!(read(&line), SideCode::On);
             for (what, lying, up, down) in [
                 ("circle", circle(y), circle(z), circle(-z)),
@@ -8803,10 +8790,7 @@ mod edge_on_carrier_rows {
     fn a_line_and_a_circle_in_a_plane_answer_alike_with_a_record() {
         let (b, floor) = (band(), floor());
         let y = Vec3::unit_y();
-        let line = Curve3::line(
-            Point3::origin(),
-            geom_core::UnitVec3::squared(Vec3::unit_x()),
-        );
+        let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::along(Vec3::unit_x()));
         let circle = Curve3::circle(
             Point3::origin() + y,
             Vec3::unit_x().cross(y),
@@ -8903,7 +8887,7 @@ mod edge_on_carrier_rows {
         let radius = || geom::Radius::fixture(1.0, Tol::witness());
         let ruling = Curve3::line(
             Point3::origin(),
-            geom_core::UnitVec3::squared(-Vec3::unit_x()),
+            geom_core::UnitVec3::along(-Vec3::unit_x()),
         );
         let meridian = Curve3::circle(
             Point3::new(0.0, 0.0, -1.0),
@@ -9226,10 +9210,7 @@ mod edge_on_carrier_rows {
     #[test]
     fn an_edge_of_a_face_undecided_against_the_plane_refuses() {
         let (b, floor) = (band(), floor());
-        let edge = Curve3::line(
-            Point3::origin(),
-            geom_core::UnitVec3::squared(Vec3::unit_x()),
-        );
+        let edge = Curve3::line(Point3::origin(), geom_core::UnitVec3::along(Vec3::unit_x()));
         let search = |tilt: f64| {
             let (sin, cos) = tilt.sin_cos();
             let up = Vec3::new(0.0, cos, sin);

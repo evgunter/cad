@@ -997,11 +997,11 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             vec![],
         ),
         (
-            // A zero vector has no direction: squared, it is poison.
+            // A zero vector has no direction, and reads as poison.
             "line, zero dir squared",
             Curve3::Line(geom::Line {
                 origin: o,
-                dir: geom_core::UnitVec3::squared(zero),
+                dir: geom_core::UnitVec3::along(zero),
             }),
             vec![D::Dir],
         ),
@@ -1009,7 +1009,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             "line, NaN origin and infinite dir squared",
             Curve3::line(
                 Point3::new(nan, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(inf, 0.0, 0.0)),
+                geom_core::UnitVec3::along(Vec3::new(inf, 0.0, 0.0)),
             ),
             vec![D::Origin, D::Dir],
         ),
@@ -2435,7 +2435,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::SecondOrder,
                 cause: Indeterminate {
-                    predicate: Some(read),
+                    predicate: read,
                     ..
                 },
                 ..
@@ -2638,7 +2638,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
+                && e.diag().predicate == geom_brep::WedgeRead::SecondOrder.erased()
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2650,7 +2650,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                 ValidationError::SliverDihedral {
                     check: crate::validate::WedgeCheck::SecondOrder,
                     cause: Indeterminate {
-                        predicate: Some(read),
+                        predicate: read,
                         ..
                     },
                     ..
@@ -3681,11 +3681,10 @@ fn volume_role_of(body: &Body<f64>, tol: Tol) -> crate::ShellRole {
 /// (`geom_core::tolerance::stored_extent_bound`; at the least ε the
 /// session box, past the 5 km these rows anchor at): if so, `body` is
 /// pinned to its refusal there, at its planes' stored origins and nothing
-/// else, and the row's reading is not reached at that anchor. A plane's origin
-/// is only where it stands, so the refusal is of a representation: the
-/// anchor unit, which holds a plane's origin at its point nearest the
-/// box's centre, turns these rows back to building (the floor unit's
-/// count, class N2).
+/// else, and the row's reading is not reached at that anchor. The refusal
+/// is right: these planes are put that far out by hand, and a carrier
+/// stays where it was put (the geom-core README, "Where a carrier is
+/// held").
 fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bool {
     let bound = geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k());
     if far <= bound {
@@ -3699,7 +3698,7 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
                 if past.what == geom::StoredPoint::PlaneOrigin
         ))),
         "{what}, anchored {far} m away: past the scaled box {bound:e}, refused at its planes' \
-         origins alone until the anchor unit lands: {got:?}"
+         origins alone: {got:?}"
     );
     true
 }

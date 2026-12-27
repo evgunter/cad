@@ -240,6 +240,12 @@ chart's radius less the hull's own width, is below zero:
 `a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss` holds that
 it is undecided there too (`Margin::lower_bound`), and not a miss.
 
+2026-12-26, PR 9980: a moving control's ends are now its read door's, so the
+hull no longer reads a plain bracket, and the second block's pair certifies at
+every width with its members' own envelope (`2.794e-4`, `4.847e-5`). The two
+rows hold that, and hold the open question on a pair whose offset has no
+expression.
+
 ## Closed by PR 10923 (2026-12-25)
 
 No hull bound is an operand of `T` arithmetic: a term that one goes into is
