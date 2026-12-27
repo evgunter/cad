@@ -885,30 +885,32 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     Curve3::Line(_) => 1,
                     _ => PIECES,
                 };
-                let mut arcs = Vec::new();
-                if let Curve3::Circle(circle) = carrier {
+                let centre = match carrier {
                     // Half way between two points half a turn apart.
-                    let centre = carrier.eval(t0).mid(carrier.eval(t0 + T::pi()));
-                    outline.middles.push(centre);
-                    let least = circle.semi_axes().0 * circle.axis().dot(pull).abs();
-                    arcs.extend((0..pieces).filter_map(|k| {
-                        let [a, b] = [k, k + 1].map(|k| T::station(t0, t1, k, pieces));
-                        let out = |t| Square::of(pull, carrier.eval(t) - centre);
-                        let ends = [out(a)?, out(b)?];
-                        // Where a piece of an edge is bounds how far its
-                        // shadow goes, and a looser cover parts less.
-                        let cover = carrier.cover_over(ParamWindow::new(a, b)).ok()?;
-                        let arc = Arc {
-                            centre,
-                            least,
-                            ends,
-                        };
-                        Some((arc, cover))
-                    }));
-                    if arcs.len() < pieces as usize {
-                        arcs.clear();
-                    }
-                }
+                    Curve3::Circle(_) => Some(carrier.eval(t0).mid(carrier.eval(t0 + T::pi()))),
+                    _ => None,
+                };
+                outline.middles.extend(centre);
+                let arc = |centre: Point3<T>, k: u32| {
+                    let [a, b] = [k, k + 1].map(|k| T::station(t0, t1, k, pieces));
+                    let out = |t| Square::of(pull, carrier.eval(t) - centre);
+                    // Where a piece of an edge is bounds how far its shadow
+                    // goes, and a looser cover parts less.
+                    let cover = carrier.cover_over(ParamWindow::new(a, b)).ok()?;
+                    let through = Site::Line(Line {
+                        origin: centre,
+                        dir: self.pull,
+                    });
+                    let arc = Arc {
+                        centre,
+                        least: cover.nearest_from(&through),
+                        ends: [out(a)?, out(b)?],
+                    };
+                    Some((arc, cover))
+                };
+                let arcs = centre
+                    .and_then(|centre| (0..pieces).map(|k| arc(centre, k)).collect())
+                    .unwrap_or_default();
                 let station = |k| carrier.eval(T::station(t0, t1, k, pieces));
                 let ends = [station(0), station(pieces)];
                 let aside = Square::of(pull, ends[1] - ends[0]).map(Square::aside);

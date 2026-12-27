@@ -492,13 +492,8 @@ struct Side<T: Real> {
 enum Inner<T: Real> {
     /// Of a line through `at`, the side that `way` goes to.
     Line { at: Point3<T>, way: Vec3<T> },
-    /// Of a circle, the inside where `inside` is one, and the outside where
-    /// it is minus one.
-    Circle {
-        centre: Point3<T>,
-        radius: T,
-        inside: T,
-    },
+    /// Of a circle, the inside or the outside.
+    Circle { centre: Point3<T>, inside: bool },
 }
 
 impl<T: geom_brep::ScalarLanes> Inner<T> {
@@ -516,23 +511,23 @@ impl<T: geom_brep::ScalarLanes> Inner<T> {
                 Some(Self::Circle {
                     // Half way between two points half a turn apart.
                     centre: curve.eval(T::zero()).mid(curve.eval(T::pi())),
-                    radius: circle.semi_axes().0,
-                    inside: round.select_le_zero(-T::one(), T::one()),
+                    inside: round.structure_positive(),
                 })
             }
             _ => None,
         }
     }
 
-    /// Whether `x`, a point of the plane, is on the other side.
-    fn leaves_out(&self, x: Point3<T>) -> bool {
+    /// Whether `x`, a point of the plane, is on the other side of the edge
+    /// that `cover` holds.
+    fn leaves_out(&self, x: Point3<T>, cover: &Cover<T>) -> bool {
         let past = match self {
             Self::Line { at, way } => (*at - x).dot(*way),
-            Self::Circle {
-                centre,
-                radius,
-                inside,
-            } => ((x - *centre).norm() - *radius) * *inside,
+            Self::Circle { centre, inside } => {
+                let off = (x - *centre).norm();
+                let (least, most) = cover.distance_range(&Site::Point(*centre));
+                if *inside { off - most } else { least - off }
+            }
         };
         past.structure_positive()
     }
@@ -759,7 +754,10 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
                 && !farther(side.cover.distance_range(&Site::Point(x)).0)
         });
         nearest
-            .map(|side| side.inner.as_ref().is_some_and(|inner| inner.leaves_out(x)))
+            .map(|side| {
+                let inner = side.inner.as_ref();
+                inner.is_some_and(|inner| inner.leaves_out(x, &side.cover))
+            })
             .reduce(|a, b| a && b)
             .unwrap_or(false)
     }
