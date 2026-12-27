@@ -337,11 +337,11 @@ pub enum CertCheck {
     /// (D4 ¶1), which must be definitely positive (the jet system's
     /// IFT denominator).
     TangentSecondOrder,
-    /// TangentIntersection: the touch between samples — a certified
-    /// enclosure of the pair's signed separation `r₁ − σ·r₂` over the
-    /// edge, each `rᵢ` the carrier's signed distance from its surface read
-    /// on one partition both share (`CertifyRead::TangentGapHullSup`), within ε:
-    /// never a sampled max pretending to be a sup.
+    /// TangentIntersection: the touch between samples — the
+    /// pair's signed separation `r₁ − σ·r₂` over the edge, each `rᵢ` the
+    /// carrier's signed distance from its surface, bounded over the whole
+    /// of it ([`crate::TouchMargin`], `CertifyRead::TangentGapHullSup`),
+    /// within ε: never a sampled max pretending to be a sup.
     TangentHull,
     /// TangentIntersection: the C2.3-style tube statement on the JET
     /// system — the sampled `|κ_rel|` minus its certified
@@ -4277,12 +4277,13 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         (self.tangent_witness)(carrier, params, operand, band)
     }
 
-    /// **A tangent carrier's touch between samples** (C7): a certified
-    /// enclosure over `params` of the pair's signed separation
-    /// `s = c₁·d₁ + c₂·d₂`, each `dᵢ` the carrier's signed distance from
-    /// its operand and `cᵢ` the side it is read from (`true` for `+1`),
-    /// read on one partition the two operands share. The caller decides
-    /// it at ε.
+    /// **A tangent carrier's touch between samples** (C7): the pair's
+    /// signed separation `s = c₁·d₁ + c₂·d₂`, each `dᵢ` the carrier's
+    /// signed distance from its operand and `cᵢ` the side it is read from
+    /// (`true` for `+1`), bounded over `params` by a certified enclosure
+    /// on one partition the two operands share and, where the scalar holds
+    /// enclosures, by the two distances in closed form. The caller decides
+    /// it at ε ([`crate::TouchMargin::decide`]).
     ///
     /// # Errors
     ///
