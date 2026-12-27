@@ -1,7 +1,7 @@
 ---
 id: a-face-between-a-hole-and-a-plug-that-touches-its-sides-is-refused-for-a-ring-that-meets-its-outline
 kind: issue
-title: A boss that touches a wall of its pocket along one line refuses, since the floor between them keeps the boss's outline as a ring that meets the pocket's
+title: A plate united with a lump whose parts touch along one line refuses, since the floor between them keeps one part's outline as a ring that meets the other's
 status: closed
 opened: 2026-12-25
 priority: P1

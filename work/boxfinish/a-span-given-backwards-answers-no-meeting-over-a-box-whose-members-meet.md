@@ -25,7 +25,18 @@ a falling span `meet` can answer `Ok` with no point and nothing open over a box,
 arithmetic confirms. With the same span rising the box refuses (`EdgePairPose::CoplanarSubSide` in band). Four of five such
 boxes in 17,731 drawn pairs had a falling span. In the fifth the box is right, and two members refuse.
 
-**No document is known to meet it.** The box's record is not its member's, so a drive refuses the leaf. Not looked at:
-whether each caller of `Span::new` hands it a rising span.
+**No document is known to meet it.** The box's record is not its member's, so a drive refuses the leaf. The
+callers that make their own two parameters were read (`topo`, main at df451704e1a), and none that was followed can hand it a
+falling span:
+
+- an edge's own parameters or a part of them, which the certificate refuses where they run backwards: `boolean/reduce.rs`,
+  `boolean/factored_crossing.rs`, `boolean/slit.rs`, `split.rs`, `splitting/classify.rs`, `census/curved.rs`,
+  `touch_arc.rs`, `loop_crossing.rs`;
+- two put in order first: `boolean/face_reading.rs` (`ascending`, `Stored::part_about`), `spline_crosses` in
+  `boolean/slit.rs`, `stretch_between` in `shell.rs`;
+- a length from 0, or from the start: `boolean/trace.rs`, `spline_crossings` in `ring_path.rs`, `offset_derive.rs`.
+
+Not traced: the `overlap` that `line_runs.rs` is handed by `rest_line_in_both_faces` in `touch_at_rest.rs`, and the
+span that `runs_in_curved_face` in `census.rs` is.
 
 **Closes when** `Span::new` holds its premise, by its type or by a refusal, and its callers are read against it.

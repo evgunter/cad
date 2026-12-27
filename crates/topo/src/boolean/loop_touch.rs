@@ -43,12 +43,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Band, Decide, NonzeroSign, Tol};
 
-use super::records::ContactPairError;
 use super::slit::{
     close_strut, corner_at, loop_leaving, on_face_loops, partners, read_on_pieces, rest_on_boundary,
 };
 use super::{BooleanError, Cell, Cited, Contact, ContactRecords};
 use crate::body::Body;
+use crate::contact_records::ContactPairError;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::MevSite;
 use crate::fuse::Joint;
