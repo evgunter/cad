@@ -6954,7 +6954,14 @@ mod tests {
                 (plain.0, plain.1, plain.2),
                 "{label}: (cells, spent, next cost) under 2500 more knots"
             );
-            assert_eq!((plain.3.len(), dense.3.len()), (3, 3), "{label}: rounds");
+            // Over weights that stand still along `v` an image of one
+            // polynomial is read once, whatever its knots.
+            let rounds = if label.contains("along u") { 1 } else { 3 };
+            assert_eq!(
+                (plain.3.len(), dense.3.len()),
+                (rounds, rounds),
+                "{label}: rounds"
+            );
             for (r, (a, b)) in plain.3.iter().zip(&dense.3).enumerate() {
                 for (what, stored) in [("plain", a), ("dense", b)] {
                     for (q, x, truth) in [("flux", stored.flux, tf), ("area", stored.area, tg)] {

@@ -72,13 +72,13 @@ fn top(p: usize, coefficients: Vec<f64>) -> (TrimChord, impl Fn(f64) -> f64) {
 }
 
 /// The face under `top` on `chart`, read for `rounds` rounds: each round's
-/// flux, held to the reference, and how the call ended.
+/// flux, held to the reference, how the call ended, and what it spent.
 fn read_under(
     what: &str,
     chart: &reference::Chart,
     (top, height): (TrimChord, impl Fn(f64) -> f64),
     rounds: usize,
-) -> (Vec<Interval>, LaneEnd) {
+) -> (Vec<Interval>, LaneEnd, usize) {
     let (ku, kv, control) = net_of(chart);
     let net = patch(&ku, &kv, &control, &chart.weights);
     let (right, left) = (mid(top.a.1), mid(top.b.1));
@@ -124,7 +124,7 @@ fn read_under(
             "{what}, round {r}: {fine} outside {x:?}"
         );
     }
-    (read, run.end)
+    (read, run.end, run.spent)
 }
 
 /// Charts whose weights stand still along `v`, with knots both ways.
@@ -154,7 +154,7 @@ fn a_cut_of_one_polynomial_is_read_once() {
         ] {
             let p = heights.len() - 1;
             let what = format!("{name} under degree {p}");
-            let (read, end) = read_under(&what, &chart, top(p, heights), 4);
+            let (read, end, _) = read_under(&what, &chart, top(p, heights), 4);
             assert_eq!((read.len(), end), (1, LaneEnd::Floor), "{what}: {read:?}");
             assert!(read[0].width() <= 1e-11, "{what}: {read:?}");
         }
@@ -164,17 +164,24 @@ fn a_cut_of_one_polynomial_is_read_once() {
 /// **A cut of many spans narrows with the fourth power of its pieces**, which
 /// is a cubic's, and each round holds the reference: a cubic of 40 spans under
 /// rounds of 8 to 64 pieces, none of which is one span. Its chords' lunes
-/// narrow with the square. Red where the arc is a chord, where what lies
+/// narrow with the square. The same height on 160 spans costs the same
+/// (`[tolerance.measure]`). Red where the arc is a chord, where what lies
 /// between it and the piece is not charged, and where it does not go through
 /// the piece's points.
 #[test]
 fn a_cut_of_many_spans_narrows_at_fourth_order() {
     for (name, chart) in charts() {
-        #[allow(clippy::cast_precision_loss)]
-        let heights: Vec<f64> = (0..43)
-            .map(|i| 0.55 + 0.3 * (7.0 * i as f64 / 42.0).sin())
-            .collect();
-        let (read, _) = read_under(name, &chart, top(3, heights), 4);
+        let heights = |spans: u32| -> Vec<f64> {
+            (0..spans + 3)
+                .map(|i| 0.55 + 0.3 * (7.0 * f64::from(i) / f64::from(spans + 2)).sin())
+                .collect()
+        };
+        let (read, _, spent) = read_under(name, &chart, top(3, heights(40)), 4);
+        let (.., on_more) = read_under(name, &chart, top(3, heights(160)), 4);
+        assert!(
+            on_more.abs_diff(spent) * 20 <= spent,
+            "{name}: {spent} on 40 spans and {on_more} on 160"
+        );
         let widths: Vec<f64> = read.iter().map(|x| x.width()).collect();
         assert_eq!(widths.len(), 4, "{name}: {widths:?}");
         for w in widths.windows(2) {
@@ -207,7 +214,7 @@ fn an_image_of_a_high_degree_takes_its_chords() {
             })
             .collect();
     }
-    let (read, _) = read_under(name, &chart, top(10, heights), 3);
+    let (read, ..) = read_under(name, &chart, top(10, heights), 3);
     assert_eq!(read.len(), 3, "{read:?}");
     assert!(read[2].width() < 0.5 * read[0].width(), "{read:?}");
     assert!(read[0].width() > 1e-6, "FIXTURE: {read:?}");
