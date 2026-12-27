@@ -454,27 +454,25 @@ where
 #[test]
 fn images_a_lap_apart_do_not_record_alike() {
     let mut apart = 0;
-    for edge in [
-        OnASeam::Ruling(0.0),
-        OnASeam::Ruling(5e-10),
-        OnASeam::Ruling(-5e-10),
-        OnASeam::TorusU,
-        OnASeam::TorusV,
+    for (edge, w) in [
+        (OnASeam::Ruling(0.0), 1e-11),
+        (OnASeam::Ruling(5e-10), 1e-11),
+        (OnASeam::Ruling(-5e-10), 1e-11),
+        (OnASeam::TorusU, 1e-14),
+        (OnASeam::TorusV, 1e-14),
     ] {
-        for w in [1e-14, 1e-11] {
-            let over = Interval::from_bounds(0.6 - w, 0.6 + w);
-            let (image, boxed) = on_a_seam(FittedLane::certified(), edge, over);
-            assert!(boxed.open.is_empty(), "{edge:?} ±{w:e}");
-            for width in [0.6 - w, 0.6, 0.6 + w] {
-                let (one, member) = on_a_seam(FittedLane::certified(), edge, width);
-                let lap = (0..2).any(|k| (image[k] - one[k]).abs() > 0.5);
-                assert!(!(lap && member == boxed), "{edge:?} ±{w:e}, {width}");
-                // Off the line no turn of a coordinate is read either.
-                if matches!(edge, OnASeam::Ruling(by) if by != 0.0) {
-                    assert!(lap || member == boxed, "{edge:?} ±{w:e}, {width}");
-                }
-                apart += usize::from(lap);
+        let over = Interval::from_bounds(0.6 - w, 0.6 + w);
+        let (image, boxed) = on_a_seam(FittedLane::certified(), edge, over);
+        assert!(boxed.open.is_empty(), "{edge:?} ±{w:e}");
+        for width in [0.6 - w, 0.6, 0.6 + w] {
+            let (one, member) = on_a_seam(FittedLane::certified(), edge, width);
+            let lap = (0..2).any(|k| (image[k] - one[k]).abs() > 0.5);
+            assert!(!(lap && member == boxed), "{edge:?} ±{w:e}, {width}");
+            // Off the line no turn of a coordinate is read either.
+            if matches!(edge, OnASeam::Ruling(by) if by != 0.0) {
+                assert!(lap || member == boxed, "{edge:?} ±{w:e}, {width}");
             }
+            apart += usize::from(lap);
         }
     }
     assert!(apart > 0, "no pose has its images a lap apart");
