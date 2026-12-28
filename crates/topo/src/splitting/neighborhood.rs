@@ -416,22 +416,8 @@ fn corner_passes<T: Decide>(
         End::Back => dirs.0.get(),
     };
     let off = |direction: Vec3<T>| Margin::levered(direction.dot(plane.normal.get()), lever);
-    // An edge that reads along the plane at its own length is along the line that the
-    // plane cuts the face along where its end is on that line. Elsewhere it is on the
-    // side that its direction is on at the corner's reach.
+    // An edge that reads along the plane at its own length, at that reach.
     let bearing = |end| {
-        if let WallReading::Clear { .. } = reading {
-            let own = match end {
-                End::Out => star.start(k),
-                End::Back => &star.bounds[k],
-            };
-            let offset = own.support().lever().length() * edge(end).dot(plane.normal.get());
-            let aside = Margin::of(offset / normal.vec().cross(plane.normal.get()).norm());
-            let on = decide(crate::rows::SplitRuleRead::Aside, aside, band);
-            if on.map_err(|why| sliver(why.erased()))?.is_zero() {
-                return Ok(geom_core::Sign::Zero);
-            }
-        }
         decide(crate::rows::SplitRuleRead::Bearing, off(edge(end)), band)
             .map_err(|why| sliver(why.erased()))
     };

@@ -32,10 +32,8 @@
 //!   the plane, so the section goes by its far end, whose own corner reads what is
 //!   past it.
 //! - *A corner under half a turn between two such edges* need not hold a ray at a
-//!   quarter turn from either, and there the table takes each edge's *bearing*. The
-//!   split's edge is along the line where its end is on it, in the face, and otherwise
-//!   on the side that its direction is on at the reach that the sweep is read at. A
-//!   section reads the corner at its own arm, no longer than either edge.
+//!   quarter turn from either, and there the table takes each edge's *bearing*: the
+//!   side that its direction is on at the reach that the sweep is read at.
 
 use geom_brep::sector_shape::CornerTurn;
 use geom_core::Sign;
