@@ -599,7 +599,8 @@ assert abs(props.volume - hull) <= props.volume_pad + 1e-9 * hull
 
 **A profile carried along a path is a sweep.** A path is a chain that
 ends open: `.end()` gives the chain, and `Node.path` makes it a node.
-`Node.sweep(profile, path, heading)` carries the profile along it
+`Node.sweep(section, motion)` moves a section by one motion, and
+`SweepMotion.path(path, heading)` carries a profile along the path
 rigidly. The path starts at the profile's origin, along the profile's
 +z. `heading` is an angle in the profile's plane, from its x axis. It
 says which way the path's left points, the side that a counterclockwise
@@ -612,7 +613,7 @@ the path's length:
 ```python
 import math
 
-from pncad import Doc, End, EvaluationError, Node, start, Settle, deg, evaluate, m
+from pncad import Doc, End, EvaluationError, Node, start, Settle, SweepMotion, deg, evaluate, m
 
 doc = Doc()
 h, r = 0.25, 2.0
@@ -625,14 +626,14 @@ s = (
     .arc_to(End((2 * r * m, 2 * r * m)))  # and a quarter turn right
     .end()
 )
-duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+duct = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(s)), 0 * deg)))
 props = evaluate(doc).value(duct).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
 assert abs(props.volume - (2 * h) ** 2 * math.pi * r) <= props.volume_pad + 1e-9
 
 # A section centred on a sharp corner reaches across the axis the corner
 # turns it about, and the refusal names the corner and the fix.
 corner = start((0 * m, 0 * m)).angle(0 * deg).line(2 * m).turn(90 * deg).line(2 * m).end()
-bent = doc.insert(Node.sweep(square, doc.insert(Node.path(corner)), 0 * deg))
+bent = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(corner)), 0 * deg)))
 try:
     evaluate(doc).value(bent)
 except EvaluationError as refused:
@@ -640,6 +641,71 @@ except EvaluationError as refused:
     assert (refused.place.variant, refused.place.index) == ("corner_after", 0)
 else:
     raise AssertionError("a section across a corner swept")
+```
+
+**A section carried along a screw is a spring or a threaded rod.**
+`SweepMotion.screw(stance, climb, turns)` turns the section about an axis
+as it rises along it, `climb` for each turn. A positive climb is a
+right-handed screw, and a negative one is left-handed. In place of `turns`,
+`length=` says how long the body is along the axis, and stays so when the
+climb changes. The stance is the
+axis and how the section stands to it:
+
+- `ScrewStance.beside(axis)` is a closed profile beside the axis, a
+  spring's wire. The same side of the wire faces the axis all the way up.
+- `ScrewStance.around(axis)` is an open outline, a `Node.path`, that
+  climbs once. The screw closes it into a rod.
+- `ScrewStance.across(at)` is a closed profile square to the axis, a
+  twisted bar.
+
+The axis is a line in the section's own coordinates, written as a
+revolve's is.
+
+```python
+import math
+
+from pncad import Doc, DocEdit, EvaluationError, Node, Pose2Def
+from pncad import ScrewStance, Settle, SweepMotion, evaluate, mm, start
+
+doc = Doc()
+axis = Pose2Def.moved("y")
+
+
+def volume(node):
+    body = evaluate(doc).value(node).body()
+    return body.mass_properties(Settle.resolution(1e-3 * mm).within(4096.0)).met().volume * 1e9
+
+
+# A spring of square wire, 1 mm on a side and 5 mm from the axis, that
+# climbs 2 mm a turn. Its volume is the wire's area times the way that
+# the wire's middle goes round.
+square = [(4.5, -0.5), (5.5, -0.5), (5.5, 0.5), (4.5, 0.5)]
+wire = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in square]))
+spring = doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(axis), 2 * mm, 3)))
+assert abs(volume(spring) - 3 * math.tau * 5) < 1e-3
+
+# An M6 x 1 threaded rod: one climb of its outline, from crest to root
+# and back to a crest 1 mm up.
+climb = (
+    start((3 * mm, 0 * mm))
+    .line_to((3 * mm, 0.125 * mm))
+    .line_to((2.459 * mm, 0.4375 * mm))
+    .line_to((2.459 * mm, 0.6875 * mm))
+    .line_to((3 * mm, 1 * mm))
+    .end()
+)
+thread = doc.insert(Node.path(climb))
+rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, length=5 * mm)))
+assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
+
+# Climbing no more than the wire is tall, one turn runs into the next.
+doc.apply(DocEdit.set_param(spring, "climb", 1 * mm))
+try:
+    evaluate(doc).value(spring)
+except EvaluationError as refused:
+    assert (refused.kind, refused.inner_kind) == ("screw_sweep", "turns_meet")
+else:
+    raise AssertionError("a spring whose turns touch was built")
 ```
 
 **In Rust**, `validated` makes loops into a profile and `extrude` makes
@@ -853,6 +919,11 @@ integrates the volume, to check orientation.
 charged again, so even `k = 1` buys refinement there. Python's
 `body.mass_properties(…)` always does this, and raises the gate's
 `ValidationError` for a body that fails it.
+
+**A document measures its own faces and edges.** `Node.measure` takes a
+`MeasurePrimitive`: the `distance`, `angle` or `gap` between two of them,
+the `diameter` of a round face or a circular edge, or the `solids` in a
+body. `Node.assertion` holds the number to a bound.
 
 ### 2.5 Tessellate
 
@@ -1417,10 +1488,11 @@ body.validate()
 fillet does. **`distance` is a setback**, measured along each face from
 the edge. So at the same number a chamfer removes more than a fillet.
 
-It takes an edge between two planes, a full circle where a cylinder
-meets a plane square to its axis, part of such a circle between flat
-faces through its axis, or a rounded outline of lines and arcs
-chamfered together. Any other edge of a curved face refuses at
+It takes an edge between two planes, a full circle where two surfaces
+about one axis meet (planes square to it, cylinders, cones, spheres and
+tori), part of such a circle between flat faces through its axis, or a
+rounded outline of lines and arcs chamfered together. Any other edge of
+a curved face refuses at
 `evaluate`.
 
 ```python

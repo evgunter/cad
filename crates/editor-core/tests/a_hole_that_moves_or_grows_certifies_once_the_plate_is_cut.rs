@@ -86,7 +86,7 @@ fn cut_plate(hole: LoopProgram<Formula>) -> ProfileDoc {
     let slab = r.against(
         plate,
         slab,
-        &editor_core::Frame::translation([0.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.0]),
     );
     r.insert(Node::Subtract {
         from: plate.into(),
@@ -113,13 +113,13 @@ fn pocketed_plate() -> ProfileDoc {
         radius: len(1.005),
     };
     let disc = extruded(&mut r, vec![disc.into()], 2.0);
-    let below = editor_core::Frame::translation([0.0, 0.0, -0.5]);
+    let below = editor_core::test_support::shift([0.0, 0.0, -0.5]);
     let disc = r.against(corner, disc, &below);
     let tool = r.insert(Node::Subtract {
         from: corner.into(),
         tool: disc.into(),
     });
-    let flush = editor_core::Frame::translation([0.0, 0.0, 0.0]);
+    let flush = editor_core::test_support::shift([0.0, 0.0, 0.0]);
     let tool = r.against(plate, tool, &flush);
     r.insert(Node::Subtract {
         from: plate.into(),

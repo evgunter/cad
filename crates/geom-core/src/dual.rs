@@ -213,7 +213,7 @@
 //! on a tangent breaks the claim for the build, and one site reads the
 //! tangent into a selection: [`crate::spline::SpanLocate::plain_constant`]
 //! here, whose readers pick a basis or a branch (`Weights::constant`,
-//! `Curve3::same_content`, `topo`'s `link`, `region` and `edge_join`,
+//! `topo`'s `link` and `region`,
 //! `geom-brep`'s `pcurve_cache`; NURBS's
 //! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
 //! The sweep for a second read every production read of a dual's tangent
@@ -908,6 +908,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value.told_reading()
     }
 
+    /// The value channel's: the derivative takes no part (DUAL-DESIGN
+    /// DL3).
+    fn same_number(self, other: Self) -> bool {
+        self.value.same_number(other.value)
+    }
+
     /// `(0, 0)`.
     fn zero() -> Self {
         Self::still(T::zero())
@@ -982,6 +988,28 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         core::array::from_fn(|r| Self {
             value: value[r],
             ..v[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::unit_along`]); the derivative the
+    /// quotient's own.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::cross_of_units`]); the derivative the plain
+    /// cross's own.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_cross(u, v);
+        let value = T::cross_of_units(u.map(|x| x.value), v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
         })
     }
 
@@ -1177,6 +1205,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self {
             value: self.value.copysign(sign.value),
             deriv: self.value.copysign_kink(sign.value).apply(self.deriv),
+        }
+    }
+
+    fn between(lo: Self, hi: Self) -> Self {
+        Self {
+            value: T::between(lo.value, hi.value),
+            deriv: lo.deriv.zip(hi.deriv, T::between),
         }
     }
 
@@ -1388,6 +1423,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s, the derivative `atan2`'s.
+    fn direction_angle(self, x: Self) -> Self {
+        Self {
+            value: self.value.direction_angle(x.value),
+            ..self.atan2(x)
+        }
+    }
+
     /// Value channel: `T::min` verbatim (f64 ties keep `self` and NaN
     /// propagates; intervals take the envelope). Derivative channel:
     /// [`KinkJacobian::min_kink`] — follows the chosen argument at `f64`,
@@ -1461,6 +1504,16 @@ where
 
     fn point_value(self) -> Option<f64> {
         self.value.point_value()
+    }
+
+    /// The value and the derivative in every slot.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        let mut same = self.value.same_in_every_channel(other.value);
+        self.deriv.zip(other.deriv, |a, b| {
+            same &= a.same_in_every_channel(b);
+            a
+        });
+        same
     }
 
     fn structure_positive(self) -> bool {

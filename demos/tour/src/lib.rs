@@ -734,7 +734,9 @@ fn run_body(
     // The STEP lane (#88): AP214 export beside every STL. The writer's
     // analytic subset is the whole elementary-surface vocabulary
     // (plane/cylinder/cone/sphere/torus) with line/circle/ellipse/NURBS
-    // carriers, all as EXACT native AP214 entities, and a solid with
+    // carriers, all as EXACT native AP214 entities. A spheroid (the
+    // lily's bud) has no entity of its own and leaves exact all the same,
+    // as a SURFACE_OF_REVOLUTION over its half meridian. A solid with
     // cavities leaves as BREP_WITH_VOIDS, so any refusal fails the tour.
     // A body that came out of a document leaves through the document's
     // door, and the body writer, handed the same body, must write the
@@ -926,7 +928,6 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in klein::stops(tol) {
         visit(&stop);
     }
-    klein::wall_probes::<f64>(tol);
 
     println!("\n-- the tilted cut (an engraved cap, an exact ellipse section) --");
     for stop in curvedcut::stops(tol) {
@@ -970,8 +971,8 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     }
 
     println!(
-        "\n-- the teapot (VERBS-TEAPOT: shell's designated demo — a shelled pot, a \
-         lifted lid, and the two unions that refuse) --"
+        "\n-- the teapot (a shelled pot joined to its spout and its handle, and a \
+         lifted lid) --"
     );
     for stop in teapot::stops(tol) {
         visit(&stop);

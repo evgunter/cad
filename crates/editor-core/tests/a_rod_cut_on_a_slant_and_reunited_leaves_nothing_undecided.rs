@@ -34,7 +34,7 @@ fn a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided() {
     let own = editor_core::test_support::frame_on(
         &r.doc,
         &Operand::from(rod),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let pose = |def| Operand::Pose(Box::new(def));

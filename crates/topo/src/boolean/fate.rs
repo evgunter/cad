@@ -25,9 +25,18 @@
 //! partner of the dropped operand's own resting on the face
 //! unimprinted), a lone vertex minted there as the ring door mints one.
 //! No null edge is paired with the chord: it lies in a face the
-//! selection drops, so no section runs along it. Where
-//! the dropped face already holds an edge along the kept edge (a
-//! section's chord), it is divided there already and nothing is cut.
+//! selection drops, so no section runs along it.
+//!
+//! **A kept edge is laid along the dropped face as stretches** ([`lay`]).
+//! Where the face's division already has an edge along it (a section's
+//! chord), the face is divided there and nothing is cut, and the chord
+//! covers what is left. The division need not turn where the kept edge
+//! ends: two lumps that touch along a line share no vertex on it, so one's
+//! corner may rest inside an edge that the other drew. Which kept vertices are
+//! at one place is asked once, before anything is put on the face ([`Touched`]).
+//! That edge is broken there ([`broken_at`]), on the side whose piece the chord
+//! divides and on no other; and where two lumps' edges overlap along one line,
+//! each is parted at the other's ends first ([`part`]).
 //!
 //! A site whose dropped sector lies wholly on the kept copy
 //! ([`FateCorner`]) needs no cut: its corner's fragment is substituted.
@@ -48,8 +57,11 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
+use crate::geometry::PointKey;
 use crate::lineage::FaceDivisions;
-use crate::loop_side::{DivisionSide, side_of_a_loop_the_division_does_not_cross};
+use crate::loop_side::{
+    DivisionSide, ToCome, side_of_a_loop_the_division_does_not_cross, side_of_what_is_to_come,
+};
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::rows::FateRead;
 
@@ -198,10 +210,13 @@ pub(crate) struct Chord {
     pub edge: EdgeKey,
     /// The kept edge, in the other operand's clone keys.
     pub along: EdgeKey,
-    /// The chord's two ends, each at the kept edge's end in `kept_ends`.
+    /// The chord's two ends, each toward the kept edge's end in `kept_ends`:
+    /// at it, or where the kept edge leaves the face's division.
     pub ends: [VertexKey; 2],
     /// The kept edge's two ends, in the other operand's clone keys.
     pub kept_ends: [VertexKey; 2],
+    /// Whether it runs to each of `kept_ends`, and not along a part alone.
+    pub reaches: [bool; 2],
 }
 
 /// [`cut`]'s product (module docs).
@@ -211,6 +226,11 @@ pub(crate) struct FateCuts {
     pub substituted: Vec<SubstitutedFace>,
     /// Every chord, in mint order.
     pub chords: Vec<Chord>,
+    /// Each vertex the cut broke an edge of a dropped face's division at, by
+    /// the operand whose clone holds it. The section face across that edge
+    /// holds it too, and its twin holds no copy of it: the kept side's edge
+    /// runs through unbroken.
+    pub broken: Vec<(Operand, VertexKey)>,
 }
 
 impl FateCuts {
@@ -219,6 +239,12 @@ impl FateCuts {
         self.chords
             .iter()
             .find(|c| c.operand == operand && c.edge == edge)
+    }
+
+    /// Whether the cut broke an edge at `v` of `operand`'s clone
+    /// ([`Self::broken`]).
+    pub(in crate::boolean) fn is_broken_at(&self, operand: Operand, v: VertexKey) -> bool {
+        self.broken.contains(&(operand, v))
     }
 
     /// Whether `face` of `operand`'s clone is substituted.
@@ -323,9 +349,10 @@ pub(super) fn border_fates<T: geom_core::Real>(
 /// **The cut's placement limits**: the poses where the rules here
 /// cannot place a chord or a ring in the dropped face as the face stands.
 /// Each is a pose the cut has no rule for, not a defect: a key that does
-/// not resolve is [`BooleanError::JoinDesync`], a reading in band is
-/// [`BooleanError::Escalated`], and an Euler operator's refusal is its
-/// own; none of those is one.
+/// not resolve is [`BooleanError::JoinDesync`], and an Euler operator's
+/// refusal is its own; neither is one. A reading in band is
+/// [`BooleanError::Escalated`] and none either, but for the middle of an
+/// edge that would have placed a ring ([`CutError::Open`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Limit {
     /// A chord's end reads in no corner of the dropped face.
@@ -338,7 +365,7 @@ pub(super) enum Limit {
     /// it.
     BesideNoPiece,
     /// A ring of a divided face lies on the new piece's boundary at
-    /// every vertex.
+    /// every vertex, and the edges at them say no side, or two.
     RingUnplaced,
     /// A closed kept edge's one vertex leaves and returns through two
     /// corners no rule here joins.
@@ -352,6 +379,10 @@ pub(super) enum Limit {
     /// edges has an area only as a certified enclosure, and no enclosure
     /// of it can be built, or no curve yet ([`Unwound`]).
     RingUnread,
+    /// A chord has one piece on both its sides once every chord is drawn: the
+    /// kept face's outline does not close on the dropped face, as where it
+    /// passes a point at which two loops of a piece meet and share no vertex.
+    DividesNothing,
 }
 
 impl Limit {
@@ -364,7 +395,8 @@ impl Limit {
                 "a fate cut's end on an edge of its face's division is held by no one piece beside it"
             }
             Self::RingUnplaced => {
-                "a ring of a face a fate cut divides is placed at none of its vertices"
+                "no vertex or edge of a ring says which piece of a face that a fate cut divides holds it, \
+                 or two edges say two"
             }
             Self::ClosedAtOneVertex => {
                 "a fate cut along a closed kept edge has both ends at one vertex of the dropped face"
@@ -372,6 +404,10 @@ impl Limit {
             Self::RingOnCurved => "a fate cut closes a ring on a curved face",
             Self::CircleOnCurved => "a fate cut closes a circular edge on a curved face",
             Self::RingUnread => "a fate cut closes a ring an edge of which has no certified area",
+            Self::DividesNothing => {
+                "a fate cut's outline does not close on the dropped face, so one of its chords divides \
+                 nothing"
+            }
         }
     }
 }
@@ -382,6 +418,14 @@ impl Limit {
 pub(super) enum CutError {
     /// A placement limit ([`Limit`]).
     Limit(Limit),
+    /// A placement limit met because a reading was left open. The section
+    /// path refuses with the reading, which a smaller box may close; a
+    /// containment fallback leaves the face uncut, as at any limit. The
+    /// reading stays on the record there, so no leaf certifies: over a box
+    /// that straddles the band's edge, a member that decides it divides the
+    /// face and names its pieces; over one all in band no member does, and
+    /// the open leaf is only conservative.
+    Open(Limit, BooleanError),
     /// Any other refusal.
     Refused(BooleanError),
 }
@@ -416,7 +460,7 @@ impl From<CutError> for BooleanError {
     fn from(e: CutError) -> Self {
         match e {
             CutError::Limit(limit) => Self::ClassificationInvariant { what: limit.what() },
-            CutError::Refused(e) => e,
+            CutError::Open(_, e) | CutError::Refused(e) => e,
         }
     }
 }
@@ -459,7 +503,7 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
     Some(if secant {
         Leaving::secant(
             &departure,
-            geom_core::UnitVec3::squared(curve.mid_point() - base),
+            geom_core::UnitVec3::along(curve.mid_point() - base),
         )
     } else {
         Leaving::of_departure(&departure)
@@ -490,7 +534,11 @@ impl super::refusal_routes::OneQuestion for FateRead {
             | Self::WedgeStraddle
             | Self::WedgeBend
             | Self::WedgeBendStraddle
-            | Self::RingSide => super::BooleanDecision::Coincidence(
+            | Self::RingSide
+            | Self::RunEnd
+            | Self::RunOn
+            | Self::RunStands
+            | Self::OnePlace => super::BooleanDecision::Coincidence(
                 super::Coincide::Sectors,
                 super::DeclarationRead::Moot,
             ),
@@ -580,9 +628,64 @@ pub(super) fn corner_holds<T: Decide>(
     )
 }
 
+/// What [`places`] reads at a chord's end.
+struct Found {
+    /// Every place the chord may start.
+    places: Vec<Place>,
+    /// Each half-edge of a face that arrives here back along the chord's
+    /// tangent: the face holds that edge along it, run the other way.
+    arriving: Vec<HalfEdgeKey>,
+    /// Whether the chord's tangent reads [`Holds::Tied`] to a bound it
+    /// leaves along.
+    tied: bool,
+}
+
+impl Found {
+    /// Each half-edge of a face that leaves here along the chord's tangent, with
+    /// the vertex it runs to.
+    fn leaving<T: geom_core::Real>(&self, body: &Body<T>) -> Vec<(HalfEdgeKey, VertexKey)> {
+        let along = |p: &Place| match *p {
+            Place::Along(h) => Some((h, body.half_edge_end(h)?)),
+            Place::Corner(_) | Place::Lone(..) => None,
+        };
+        self.places.iter().filter_map(along).collect()
+    }
+
+    /// Each that arrives here back along it, with the vertex it runs from.
+    fn arriving<T: geom_core::Real>(&self, body: &Body<T>) -> Vec<(HalfEdgeKey, VertexKey)> {
+        let from = |&h: &HalfEdgeKey| Some((h, body.get_half_edge(h)?.start));
+        self.arriving.iter().filter_map(from).collect()
+    }
+
+    /// The one corner the chord leaves in: this reading's, its tangent's, or
+    /// where that finds none or several and nothing ties, its secant's, which
+    /// `secant` reads.
+    fn corner(
+        self,
+        secant: impl FnOnce() -> Result<Option<Self>, BooleanError>,
+    ) -> Result<Option<Place>, CutError> {
+        let corners = |found: Self| -> Vec<Place> {
+            let along = |p: &Place| matches!(p, Place::Along(_));
+            found.places.into_iter().filter(|p| !along(p)).collect()
+        };
+        let tied = self.tied;
+        let mut read = corners(self);
+        if read.len() != 1 && !tied {
+            let Some(found) = secant()? else {
+                return Ok(None);
+            };
+            read = corners(found);
+        }
+        match read.as_slice() {
+            [one] => Ok(Some(*one)),
+            [] => Err(Limit::NoCorner.into()),
+            _ => Err(Limit::SeveralCorners.into()),
+        }
+    }
+}
+
 /// Every place, among the faces of `body` divided from `root`, a chord
-/// leaving `at` (or a null-edge copy of it) along `d` may start, with
-/// whether `d` reads [`Holds::Tied`] to a bound it leaves along; `None`
+/// leaving `at` (or a null-edge copy of it) along `d` may start; `None`
 /// where none of those faces holds `at`. A corner whose two bounds
 /// leave along one ray wraps the face round it where they are one
 /// dangling edge, or two straight edges at a tip ([`tip_wraps`]); two
@@ -596,9 +699,9 @@ fn places<T: Decide>(
     divisions: &FaceDivisions,
     (d, secant): (Aim<T>, bool),
     band: Band,
-) -> Result<Option<(Vec<Place>, bool)>, BooleanError> {
+) -> Result<Option<Found>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let mut found = Vec::new();
+    let (mut found, mut arriving) = (Vec::new(), Vec::new());
     let (mut held, mut tied) = (false, false);
     for &w in at {
         let vertex = body
@@ -679,6 +782,8 @@ fn places<T: Decide>(
                     tied = true;
                     if along_out {
                         found.push(Place::Along(h));
+                    } else {
+                        arriving.push(p);
                     }
                 }
                 Holds::In => found.push(Place::Corner(h)),
@@ -686,7 +791,11 @@ fn places<T: Decide>(
             }
         }
     }
-    Ok(held.then_some((found, tied)))
+    Ok(held.then_some(Found {
+        places: found,
+        arriving,
+        tied,
+    }))
 }
 
 /// Face `f`'s outward normal at `p`, where a corner is read: a
@@ -839,61 +948,22 @@ fn tip_wraps<T: Decide>(
     }
 }
 
-/// The place where a chord leaving `at` starts (`places`): an edge
-/// the face already holds from `at` to one of `beyond`, the chord's
-/// other end, along its tangent, or the one corner its tangent lies in
-/// (one order down where it leaves along a bound), else the one its
-/// secant does, the corners' bounds then read by their own secants too.
-/// `readings` are the direction's tangent, then its secant. `None` where
-/// no face divided from `root` holds `at`: the kept edge leaves the
-/// dropped face where the reduction put no vertex in it.
-///
-/// A tangent [`Holds::Tied`] to a bound that it does not run along to
-/// `beyond` places in no corner, and the secant is not read: at a tie
-/// the two secants part by how far each edge runs (two arcs of one
-/// circle, by the difference of their arc lengths), not by which side
-/// one lies on, so a secant there names a corner the edge need not lie
-/// in.
+/// The place at `at` of a direction with no edge behind it (`places`): the
+/// one corner it lies in, or a lone vertex. `None` where no face divided from
+/// `root` holds `at`.
 fn place<T: Decide>(
     (body, operand): (&Body<T>, Operand),
-    (at, beyond): (&[VertexKey], &[VertexKey]),
+    at: &[VertexKey],
     root: FaceKey,
     divisions: &FaceDivisions,
-    readings: [Aim<T>; 2],
+    d: Aim<T>,
     band: Band,
 ) -> Result<Option<Place>, CutError> {
-    let mut corners = Vec::new();
-    for (k, d) in readings.into_iter().enumerate() {
-        let read = (d, k == 1);
-        // question-mark: which — the side a corner holds names which place answers.
-        let Some((found, tied)) = places((body, operand), at, root, divisions, read, band)? else {
-            return Ok(None);
-        };
-        if k == 0
-            && let Some(&along) = found.iter().find(|p| match p {
-                Place::Along(h) => body.half_edge_end(*h).is_some_and(|v| beyond.contains(&v)),
-                Place::Corner(_) | Place::Lone(..) => false,
-            })
-        {
-            return Ok(Some(along));
-        }
-        corners = found
-            .into_iter()
-            .filter(|p| !matches!(p, Place::Along(_)))
-            .collect();
-        if let [one] = corners.as_slice() {
-            return Ok(Some(*one));
-        }
-        if tied {
-            break;
-        }
+    let read = |secant| places((body, operand), at, root, divisions, (d, secant), band);
+    match read(false)? {
+        Some(found) => found.corner(|| read(true)),
+        None => Ok(None),
     }
-    Err(if corners.is_empty() {
-        Limit::NoCorner
-    } else {
-        Limit::SeveralCorners
-    }
-    .into())
 }
 
 /// Whether a face divided from `root` holds one of `at`, a lone vertex
@@ -988,6 +1058,125 @@ fn end_at<T: crate::props::AtRestPolicy>(
         })
 }
 
+/// **A place at which kept vertices touch one dropped face**: all of them that
+/// stand together there. Two solids of one body can each have a corner at it, and
+/// a slit's open end one per wedge.
+struct Touched<T: geom_core::Real> {
+    /// The operand that holds the kept vertices.
+    holder: Operand,
+    /// The dropped face, as the join found it.
+    root: FaceKey,
+    /// The kept vertices.
+    kept: Vec<VertexKey>,
+    /// Their points, each record once.
+    points: Vec<(PointKey, Point3<T>)>,
+}
+
+/// A place with the vertices of the dropped face that stand there.
+struct Settled<T: geom_core::Real> {
+    place: Touched<T>,
+    at: Vec<VertexKey>,
+}
+
+impl<T: Decide> Touched<T> {
+    /// Whether it is one of `holder`'s on the face divided from `root`.
+    fn on(&self, holder: Operand, root: FaceKey) -> bool {
+        (self.holder, self.root) == (holder, root)
+    }
+
+    /// Whether point record `key` is one of the place's.
+    fn has(&self, key: PointKey) -> bool {
+        self.points.iter().any(|&(k, _)| k == key)
+    }
+
+    /// **Whether a vertex whose point is `p` stands at this place**. One that has a
+    /// point record of the place's does, and nothing is measured. Any other is
+    /// asked its distance from every point of the place (`FateRead::OnePlace`), so
+    /// that the points of one place are at one another, each two of them, and a
+    /// chain of points whose ends stand apart is none.
+    ///
+    /// # Errors
+    ///
+    /// A distance that reads in band: two chords from there may be one or two, and
+    /// neither is taken.
+    fn holds(&self, (key, p): (PointKey, Point3<T>), band: Band) -> Result<bool, BooleanError> {
+        if self.has(key) {
+            return Ok(true);
+        }
+        let mut held = None;
+        for &(_, q) in &self.points {
+            let apart = Margin::of((p - q).norm());
+            // question-mark: not-a-search — every point of the place is asked.
+            let one = crate::validate::decide(FateRead::OnePlace, apart, band)? == Sign::Zero;
+            // Nothing comes to this where the band escalates at ten times its zero: two
+            // points of a place are one zero apart, so one at the first is two from the
+            // second at most, and that reads in band.
+            if *held.get_or_insert(one) != one {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a kept vertex stands at one of two points that are one place, and clear of the other",
+                });
+            }
+        }
+        Ok(held == Some(true))
+    }
+
+    /// **Where the place stands**: the mean of its points, which is within the
+    /// band's zero of each. It is a fact of the points: the order they come in moves
+    /// it by no more than the rounding of a sum, and a member of a box and the box
+    /// sum in one order. Nothing of the result stands there. The vertex of the
+    /// dropped face does, and the regions that the face lost have it for a corner.
+    fn point(&self) -> Point3<T> {
+        let from = |of: fn(&Point3<T>) -> T| {
+            let mut sum = T::zero();
+            for (_, p) in &self.points {
+                sum = sum + of(p);
+            }
+            sum / T::integer(self.points.len())
+        };
+        Point3::new(from(|p| p.x), from(|p| p.y), from(|p| p.z))
+    }
+}
+
+/// Puts kept vertex `t` of `holder`, whose point is `p`, at its place on the
+/// dropped face divided from `root`: at the one of `places` that holds it, or at one
+/// of its own.
+///
+/// # Errors
+///
+/// As [`Touched::holds`].
+fn touch<T: Decide>(
+    places: &mut Vec<Touched<T>>,
+    (holder, root): (Operand, FaceKey),
+    (t, key, p): (VertexKey, PointKey, Point3<T>),
+    band: Band,
+) -> Result<(), BooleanError> {
+    let mut home = None;
+    for (i, place) in places.iter().enumerate() {
+        // Nothing is at two where the band escalates at ten times its zero: the two
+        // would be two zeros apart at most, and each was decided clear of the other.
+        if place.on(holder, root) && place.holds((key, p), band)? && home.replace(i).is_some() {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "a kept vertex stands at two places that are apart",
+            });
+        }
+    }
+    let Some(home) = home else {
+        places.push(Touched {
+            holder,
+            root,
+            kept: vec![t],
+            points: vec![(key, p)],
+        });
+        return Ok(());
+    };
+    let place = &mut places[home];
+    place.kept.push(t);
+    if !place.has(key) {
+        place.points.push((key, p));
+    }
+    Ok(())
+}
+
 /// The one face divided from `root`, null faces aside, where it is one
 /// piece: that piece holds whatever the face held.
 fn one_piece<T: geom_core::Real>(
@@ -1017,8 +1206,8 @@ fn pieces<T: geom_core::Real>(
 enum Lies {
     /// Inside this one piece.
     Inside(FaceKey),
-    /// Inside none, at these vertices of the pieces' loops, each once: a
-    /// vertex of the face's division.
+    /// Inside none, at these vertices of the pieces' loops, each once, with their
+    /// null-edge copies: a vertex of the face's division.
     AtCorners(Vec<VertexKey>),
     /// Inside none and at none of their vertices, on an edge of the
     /// face's division: each piece with the edge of its loops it lies on.
@@ -1038,10 +1227,6 @@ enum Unplaced {
 }
 
 impl Unplaced {
-    /// A touching end on an edge of its face's division
-    /// ([`Lies::OnEdge`]), which the touch placement does not place.
-    const ON_EDGE: &'static str = "a fate cut's end lies on an edge of its face's division";
-
     /// A fate cut's end placed so.
     const fn refused(self) -> BooleanError {
         BooleanError::ClassificationInvariant {
@@ -1077,10 +1262,18 @@ fn trim_at(at: super::CurvedPlacement) -> Result<Option<super::FaceContainment>,
 
 /// Where `p` lies among the faces divided from `root`: inside one, at
 /// vertices of their loops, or on edges of them.
+///
+/// The question is where the point is on the face as it is divided, and the
+/// answer names a piece, a vertex or an edge of it: [`crate::contain`]'s, from
+/// every piece. [`Run::stands`] asks another, of a kept edge that is not on the
+/// face yet.
+///
+/// A piece that passes `p` more than once names one vertex there. The others are
+/// `copies` of one that is named, and are given with it.
 fn lies<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     root: FaceKey,
-    divisions: &FaceDivisions,
+    (divisions, copies): (&FaceDivisions, &NullCopies),
     p: Point3<T>,
     band: Band,
 ) -> Result<Lies, BooleanError> {
@@ -1099,7 +1292,7 @@ fn lies<T: geom_brep::ScalarLanes>(
         })?;
         match at {
             super::FaceContainment::In => inside.push(f),
-            super::FaceContainment::OnVertex(v) => corners.push(v),
+            super::FaceContainment::OnVertex(v) => corners.extend(copies.of(v)),
             super::FaceContainment::OnEdge(e) => on_edge.push((f, e)),
             super::FaceContainment::Out => {}
         }
@@ -1146,10 +1339,10 @@ fn piece_holding<T: Decide>(
     };
     match place(
         (body, operand),
-        (at, &[]),
+        at,
         root,
         divisions,
-        [Aim::bare(geom_core::UnitVec3::squared(d)); 2],
+        Aim::bare(geom_core::UnitVec3::along(d)),
         band,
     )? {
         Some(Place::Corner(h)) => Ok(face_of_he(body, h)?),
@@ -1170,30 +1363,35 @@ fn piece_holding<T: Decide>(
     }
 }
 
-/// **The piece of the kept face beside an edge of its division that
-/// holds a dropped sector**, its interior along unit `d`, its vertex at
-/// `p` inside that edge: the one of `sides` (a piece, and the edge of
-/// its loops `p` lies on) whose corner at `p` holds `d`, its edge's
-/// half-edge in it read as a straight corner there ([`corner_holds`]),
-/// each bound reaching to the end of the edge it runs to.
+/// A piece of a divided face, and an edge of its loops.
+type Side = (FaceKey, EdgeKey);
+
+/// **How a direction out of `p`, a point inside an edge of a face's division,
+/// lies against each piece beside that edge**: for each of `sides` (a piece, and
+/// the edge of its loops `p` lies on), the edge's half-edge in it read as a
+/// straight corner there ([`corner_holds`]), each bound reaching to the end of
+/// the edge it runs to. [`Holds::Along`] and [`Holds::Tied`] are directions
+/// along the edge: out, the way the piece's own half-edge runs, or back.
+///
+/// The one reading of a point inside a division's edge: a pierced corner asks
+/// it which piece holds it ([`piece_beside`]), and a chord's end which piece's
+/// edge it breaks ([`broken_at`]).
 ///
 /// # Errors
 ///
-/// [`Limit::BesideNoPiece`] where no one piece holds `d`: an edge other
-/// than a line, whose direction at `p` is not read here, or `d` decided
-/// along the edge. A side of the edge that reads in band escalates as
-/// the corner reading does ([`corner_holds`]: the sectors'
-/// coincidence), and a piece with no normal at `p` refuses as
-/// [`normal_at`] does.
-fn piece_beside<T: Decide>(
+/// [`Limit::BesideNoPiece`] on an edge other than a line, whose direction at
+/// `p` is not read here. A side of the edge that reads in band escalates as
+/// the corner reading does ([`corner_holds`]: the sectors' coincidence), and a
+/// piece with no normal at `p` refuses as [`normal_at`] does.
+fn beside<T: Decide>(
     (body, operand): (&Body<T>, Operand),
-    sides: &[(FaceKey, EdgeKey)],
+    sides: &[Side],
     p: Point3<T>,
-    d: Vec3<T>,
+    d: Aim<T>,
     band: Band,
-) -> Result<FaceKey, CutError> {
+) -> Result<Vec<(Side, Holds)>, CutError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let mut holding = Vec::new();
+    let mut out = Vec::new();
     for &(f, e) in sides {
         if !crate::census::edge_is_line(body, e) {
             return Err(Limit::BesideNoPiece.into());
@@ -1223,26 +1421,88 @@ fn piece_beside<T: Decide>(
             let (Some(run), [Some(start), Some(end)]) = (departure(body, h), ends) else {
                 return Err(desync("a division edge's half-edge does not walk").into());
             };
-            let straight =
-                straight_corner(carrier, (at, (t0, t1)), h == plus, p, (start, end), run);
-            if corner_holds(
-                Aim::bare(geom_core::UnitVec3::squared(d)),
-                straight,
-                || Ok(false),
-                normal,
-                band,
-            )? == Holds::In
-            {
-                holding.push(f);
-            }
+            let straight = straight_corner(
+                carrier,
+                (at, (t0, t1)),
+                h == plus,
+                p,
+                (start, end),
+                run.ray(),
+            );
+            let holds = corner_holds(d.placed_at(p), straight, || Ok(false), normal, band)?;
+            out.push(((f, e), holds));
         }
     }
+    Ok(out)
+}
+
+/// **The piece of the kept face beside an edge of its division that
+/// holds a dropped sector**, its interior along unit `d`, its vertex at
+/// `p` inside that edge ([`beside`]).
+///
+/// # Errors
+///
+/// [`Limit::BesideNoPiece`] where no one piece holds `d`, decided along the
+/// edge among them; and [`beside`]'s.
+fn piece_beside<T: Decide>(
+    of: (&Body<T>, Operand),
+    sides: &[(FaceKey, EdgeKey)],
+    p: Point3<T>,
+    d: Vec3<T>,
+    band: Band,
+) -> Result<FaceKey, CutError> {
+    let aim = Aim::bare(geom_core::UnitVec3::along(d));
+    let mut holding: Vec<FaceKey> = beside(of, sides, p, aim, band)?
+        .into_iter()
+        .filter_map(|((f, _), holds)| (holds == Holds::In).then_some(f))
+        .collect();
     holding.sort();
     holding.dedup();
     match holding.as_slice() {
         [one] => Ok(*one),
         _ => Err(Limit::BesideNoPiece.into()),
     }
+}
+
+/// **The edges of `sides` that the kept edges leaving `p` break there**
+/// ([`beside`]): the edge of a piece that one of them runs into, and, for one
+/// that runs along the division, the edge of the piece on the side its kept
+/// face holds. `leaving` is each kept edge's direction, and whether its kept
+/// face lies on its left.
+///
+/// **One side of a division is broken, and the other not.** The join set a null
+/// face between two pieces, so the division is two edges, one bounding each
+/// piece, and the finish parts the null face into two section faces, one to a
+/// side. A chord of a fate cut lies in a face the selection drops, so the edge
+/// it breaks bounds the section face that goes with it. The zip pairs the kept
+/// sides' section faces and the null pairs' vertices, and reads neither. The
+/// discarded side's record is the one reader of both sides at once, and it reads a
+/// broken edge as the edge it was ([`FateCuts::broken`]).
+fn broken_at<T: Decide>(
+    of: (&Body<T>, Operand),
+    sides: &[(FaceKey, EdgeKey)],
+    p: Point3<T>,
+    leaving: &[(Aim<T>, bool)],
+    band: Band,
+) -> Result<Vec<EdgeKey>, CutError> {
+    let mut broken = Vec::new();
+    for &(d, on_left) in leaving {
+        for ((_, e), holds) in beside(of, sides, p, d, band)? {
+            // A piece lies on the left of its own half-edges.
+            let breaks = match holds {
+                Holds::In => true,
+                Holds::Out => false,
+                Holds::Along | Holds::Tied { along_out: true } => on_left,
+                Holds::Tied { along_out: false } => !on_left,
+            };
+            if breaks {
+                broken.push(e);
+            }
+        }
+    }
+    broken.sort();
+    broken.dedup();
+    Ok(broken)
 }
 
 /// **The straight corner at `p`, a point inside a line edge**, of the
@@ -1258,7 +1518,7 @@ fn straight_corner<T: Decide>(
     forward: bool,
     p: Point3<T>,
     (start, end): (Point3<T>, Point3<T>),
-    run: Leaving<T>,
+    run: Aim<T>,
 ) -> (Leaving<T>, Leaving<T>) {
     let ends = if forward { (start, end) } else { (end, start) };
     // cover-reader: refuses — a straight corner's two bounds reach, each its own half, along the line edge from the cut point to each end, read as bounds, and the corner holds only where both bounds agree (decide_levered); the margin is monotone in the arm, so a bigger cover can only turn agreement into a straddle, which refuses, never a different sign
@@ -1275,20 +1535,447 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
         })
 }
 
+/// A chord the cut has still to draw, as [`rehome`] reads it.
+#[derive(Clone)]
+struct Owed<T: geom_core::Real> {
+    /// The vertices of the dropped face that may hold each end.
+    ends: [Vec<VertexKey>; 2],
+    /// A point inside it: the middle of what it runs along.
+    middle: Point3<T>,
+}
+
+/// A kept edge [`cut`] runs, or a stretch of one between two places where the
+/// kept edges of another face end on it ([`part`]), its ends settled.
+#[derive(Clone)]
+struct Run<T: Decide> {
+    /// The edge, as the classification recorded it.
+    fe: FateEdge,
+    /// Whether one kept face lies on both its sides, so that a chord
+    /// along it would divide nothing and none is drawn.
+    across: bool,
+    /// The vertices of the dropped face that may hold each of its ends.
+    ends: [Vec<VertexKey>; 2],
+    /// The start and end of the edge's kept half, in the holder's clone keys.
+    kept_ends: [VertexKey; 2],
+    /// Whether it runs to each of them, and is not a stretch that starts or ends
+    /// where the edge was parted.
+    reaches: [bool; 2],
+    /// Its departure from each, the tangent and then the secant.
+    leaving: [[Aim<T>; 2]; 2],
+    /// Its two ends' points.
+    points: [Point3<T>; 2],
+    /// Its kept half, and whether that is the edge's plus half.
+    kept_he: HalfEdgeKey,
+    forward: bool,
+    /// The edge's curve, and the parameters of it that it runs over, ascending.
+    curve: geom_brep::EdgeCurve<T>,
+    over: (T, T),
+}
+
+impl<T: Decide> Run<T> {
+    /// The chord along it, as one still to be drawn.
+    fn owed(&self) -> Owed<T> {
+        Owed {
+            ends: self.ends.clone(),
+            middle: self.curve.carrier().mid_point(self.over.0, self.over.1),
+        }
+    }
+
+    /// Whether it lies along a line, which alone is read at a point inside it.
+    fn is_line(&self) -> bool {
+        self.curve.carrier().as_line().is_some()
+    }
+
+    /// The direction from its end `1 - toward` to its end `toward`, for a line.
+    fn dir(&self, toward: usize) -> Vec3<T> {
+        self.leaving[1 - toward][0].dir().get()
+    }
+
+    /// Whether `p`, on its line, lies short of its end `toward`
+    /// (`FateRead::RunEnd`).
+    fn short_of(&self, p: Point3<T>, toward: usize, band: Band) -> Result<bool, BooleanError> {
+        let left = (self.points[toward] - p).dot(self.dir(toward));
+        let read = crate::validate::decide(FateRead::RunEnd, Margin::of(left), band)?;
+        Ok(read == Sign::Positive)
+    }
+
+    /// **Whether `p` stands on its line, and short of its ends as `short` asks**
+    /// (`FateRead::RunStands`): each of them an end and whether `p` is to be short
+    /// of it. One that is decided against says no, whatever the others leave open:
+    /// a point clear past an end is not on the edge, however near its line it is.
+    /// No is said too of an edge that is no line. It is asked of an edge that is to
+    /// be laid, before the face holds it, where [`lies`] asks the division.
+    ///
+    /// # Errors
+    ///
+    /// None is decided against, and one reads in band.
+    fn stands<const N: usize>(
+        &self,
+        p: Point3<T>,
+        short: [(usize, bool); N],
+        band: Band,
+    ) -> Result<bool, BooleanError> {
+        let Some(line) = self.curve.carrier().as_line() else {
+            return Ok(false);
+        };
+        let asked = core::iter::once(None).chain(short.into_iter().map(Some));
+        // any-climb: pin — wedges_a_gap_apart_and_in_band_of_one_line_build
+        geom_core::ladder::climb_every(
+            FateRead::RunStands,
+            asked,
+            |ask| match ask {
+                None => {
+                    let off = Margin::of(line.distance(p));
+                    let on = crate::validate::decide(FateRead::RunOn, off, band);
+                    on.map(|on| on == Sign::Zero).map_err(BooleanError::from)
+                }
+                Some((toward, short)) => self.short_of(p, toward, band).map(|is| is == short),
+            },
+            BooleanError::refusal,
+        )
+    }
+
+    /// **How it leaves `p`, a point inside it, for its end `toward`**, by its
+    /// tangent and then its secant, which a line's both are; and the parameter
+    /// of its curve there.
+    fn leaving_inside(
+        &self,
+        p: Point3<T>,
+        toward: usize,
+    ) -> Result<([Aim<T>; 2], T), BooleanError> {
+        let (carrier, (t0, t1)) = (self.curve.carrier(), self.over);
+        let t = carrier
+            .param_near(p, geom::mid_param(t0, t1))
+            .ok_or(BooleanError::JoinDesync {
+                what: "a fate cut's kept line does not place a point on it",
+            })?;
+        let ends = (self.points[1 - toward], self.points[toward]);
+        let onward = (toward == 1) == self.forward;
+        let from = self.leaving[1 - toward][0];
+        let (ahead, _) = straight_corner(carrier, (t, (t0, t1)), onward, p, ends, from);
+        Ok(([ahead.ray(); 2], t))
+    }
+}
+
+/// **Parts each kept line where another kept edge ends inside it**, so
+/// that two kept edges that overlap run over the same stretches: the first of
+/// them to be drawn divides the face along the stretch, and the other finds it
+/// divided ([`lay`]). Two lumps that touch along a line overlap there and share no
+/// vertex. Drawn whole, the two chords would lie on each other, and where the two
+/// edges end at one point there would be a corner of no angle between them.
+///
+/// Each end is asked whether it lies on the edge's line and short of both ends of
+/// the edge ([`Run::stands`]). The distance is the line's and not the edge's own:
+/// that one's foot is held between the edge's ends, and is no expression that is
+/// zero.
+///
+/// An edge that the face `held` already, from end to end, is not parted: other
+/// edges may run along parts of it there, and it is divided along its own.
+///
+/// # Errors
+///
+/// Whether an end lies on a line, or which of two comes first along it, read in
+/// band.
+fn part<T: Decide>(
+    runs: Vec<Run<T>>,
+    root: impl Fn(&FateEdge) -> FaceKey,
+    held: impl Fn(&Run<T>) -> Result<bool, BooleanError>,
+    band: Band,
+) -> Result<Vec<Run<T>>, BooleanError> {
+    let meet = |a: &[VertexKey], b: &[VertexKey]| a.iter().any(|v| b.contains(v));
+    let mut out = Vec::with_capacity(runs.len());
+    for run in &runs {
+        // The places inside it, from its start on, each with its vertices.
+        let mut stops: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
+        let others = runs
+            .iter()
+            .filter(|o| o.fe.holder == run.fe.holder && root(&o.fe) == root(&run.fe));
+        let ends: Vec<_> = others.flat_map(|o| o.ends.iter().zip(&o.points)).collect();
+        if !ends.is_empty() && held(run)? {
+            out.push(run.clone());
+            continue;
+        }
+        for (ws, &p) in ends {
+            let known = run.ends.iter().chain(stops.iter().map(|(ws, _)| ws));
+            if known.into_iter().any(|known| meet(known, ws)) {
+                continue;
+            }
+            // question-mark: not-a-search — every other edge's end is read, on the edge or off it.
+            if !run.stands(p, [(0, true), (1, true)], band)? {
+                continue;
+            }
+            let mut at = stops.len();
+            for (i, (_, q)) in stops.iter().enumerate() {
+                let past = Margin::of((p - *q).dot(run.dir(1)));
+                // question-mark: which — two stops in order: which of them the end falls before.
+                match crate::validate::decide(FateRead::RunEnd, past, band)? {
+                    Sign::Positive => {}
+                    // Ends at one place have its vertices, and were met above. Two of
+                    // other names are each one zero off the line at most and one apart
+                    // along it, so where the band escalates at ten times its zero they
+                    // are no two places that [`touch`] told apart.
+                    Sign::Zero => {
+                        return Err(BooleanError::ClassificationInvariant {
+                            what: "two kept edges end at one place of a dropped face, at vertices of two names",
+                        });
+                    }
+                    Sign::Negative => {
+                        at = i;
+                        break;
+                    }
+                }
+            }
+            stops.insert(at, (ws.clone(), p));
+        }
+        // Each stretch from the last stop to the next, then on to the end.
+        let mut left = run.clone();
+        for (ws, p) in stops {
+            let (ahead, t) = run.leaving_inside(p, 1)?;
+            let (back, _) = run.leaving_inside(p, 0)?;
+            let mut done = left.clone();
+            let (t0, t1) = left.over;
+            (done.over, left.over) = if run.forward {
+                ((t0, t), (t, t1))
+            } else {
+                ((t, t1), (t0, t))
+            };
+            (done.ends[1], left.ends[0]) = (ws.clone(), ws);
+            (done.points[1], left.points[0]) = (p, p);
+            (done.leaving[1], left.leaving[0]) = (back, ahead);
+            (done.reaches[1], left.reaches[0]) = (false, false);
+            out.push(done);
+        }
+        out.push(left);
+    }
+    Ok(out)
+}
+
+/// **A kept edge laid along its dropped face** ([`lay`]).
+struct Laid<T> {
+    /// The half-edges of the face's pieces that it runs along already, each
+    /// with its piece on the side the kept face holds.
+    along: Vec<HalfEdgeKey>,
+    /// Whether some of those run from each of its ends.
+    walked: [bool; 2],
+    /// Where the rest of it starts and ends, from the kept half's start to its
+    /// end: inside one piece all the way, so one chord. `None` where the face
+    /// is divided along all of it.
+    rest: Option<[Place; 2]>,
+    /// The parameters of the edge's curve that the chord runs over, ascending.
+    over: (T, T),
+}
+
+/// **Whether a piece's boundary leads from `h` to one of `end` along the kept
+/// edge's line**: on from `h`'s end (`onward`), or back from its start, through
+/// vertices that all stand on the line past that end, which is its end `toward`.
+/// `h` runs past it, so the boundary turns back on itself there, with nothing
+/// between. A vertex short of the end says no however near the line it is: the
+/// boundary has gone by the end and not to it.
+fn back_to<T: Decide>(
+    body: &Body<T>,
+    h: HalfEdgeKey,
+    end: &[VertexKey],
+    (run, toward, onward): (&Run<T>, usize, bool),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let desync = || BooleanError::JoinDesync {
+        what: "a fate cut's piece does not walk",
+    };
+    let mut at = h;
+    loop {
+        let here = body.get_half_edge(at).ok_or_else(desync)?;
+        at = if onward { here.next } else { here.prev };
+        let half = body.get_half_edge(at).ok_or_else(desync)?;
+        if at == h || !crate::census::edge_is_line(body, half.edge) {
+            return Ok(false);
+        }
+        let v = if onward {
+            body.half_edge_end(at).ok_or_else(desync)?
+        } else {
+            half.start
+        };
+        if end.contains(&v) {
+            return Ok(true);
+        }
+        let p = body
+            .get_vertex(v)
+            .and_then(|v| body.get_point(v.point))
+            .ok_or_else(desync)?;
+        // question-mark: not-a-search — a walk: every vertex up to the end has to stand on the line.
+        if !run.stands(*p, [(toward, false)], band)? {
+            return Ok(false);
+        }
+    }
+}
+
+/// **Lays a kept edge along its dropped face**: the stretches at its two ends
+/// that run along the face's division, where nothing is to be cut, and the one
+/// between them, where a chord is.
+///
+/// A kept edge need not match an edge of the division. The division is what the
+/// other lumps of the kept operand drew on the face, and two lumps that touch
+/// along a line share no vertex on it: the edge can run along a part of one of
+/// the division's edges, along several, or along some and then on into a piece.
+///
+/// **It is walked on the side the kept face holds**, whose pieces are the ones
+/// that are substituted: their half-edges run with it from the end that has that
+/// side on its left. From there the walk goes on through each half-edge that
+/// leaves along it, and from the other end back through each that arrives along
+/// it, until the edge's other end is reached, or the face holds no edge that
+/// way. Each step goes by the keys and the corner readings of the vertex it is
+/// at, and asks one thing more, whether that vertex lies short of the end
+/// (`FateRead::RunEnd`).
+///
+/// **An edge that runs past the end has no vertex there.** The piece's boundary may
+/// run on and turn back along the line to the end's own vertex ([`back_to`]): the
+/// kept face's outline, which goes on from there, is joined to the edge already.
+/// Where it does not, the end is on another loop of the piece, which touches the
+/// edge at that point, and the last stretch takes a chord to it, beside the edge
+/// and on the side the kept face holds, with nothing between the two.
+///
+/// **What is left between is one chord**, though the edge may meet the division
+/// again inside it. No two edges of the kept operand cross, so it does not cross
+/// the division: it touches it there, or runs along the far side of an edge,
+/// with nothing between them.
+///
+/// Only a line is walked past a vertex inside it. Any other edge runs along the
+/// division from end to end or not at all.
+fn lay<T: Decide>(
+    (body, operand): (&Body<T>, Operand),
+    run: &Run<T>,
+    root: FaceKey,
+    (divisions, copies): (&FaceDivisions, &NullCopies),
+    band: Band,
+) -> Result<Laid<T>, CutError> {
+    /// How the rest leaves an end of the walk.
+    enum Leaves {
+        /// By the corner that its direction reads.
+        Read(Found),
+        /// By this corner, beside an edge that runs past the kept edge's end.
+        Beside(HalfEdgeKey),
+    }
+    let desync = |what| BooleanError::JoinDesync { what };
+    let left = || {
+        CutError::from(BooleanError::ClassificationInvariant {
+            what: "a fate cut's end left the dropped face as it was cut",
+        })
+    };
+    let read = |at: &[VertexKey], d, secant| {
+        places((body, operand), at, root, divisions, (d, secant), band)
+    };
+    let point = |v| {
+        body.get_vertex(v)
+            .and_then(|v| body.get_point(v.point))
+            .copied()
+            .ok_or_else(|| desync("a fate cut's division vertex has no point"))
+    };
+    // The end with the kept side on its left, and the other.
+    let first = usize::from(!run.fe.aligned);
+    let last = 1 - first;
+    let mut at = run.ends.clone();
+    let mut aims = run.leaving;
+    let mut along = Vec::new();
+    let mut walked = [false; 2];
+    let mut found = [None, None];
+    // Where the rest starts and ends on the curve, by the kept half's ends.
+    let mut over = {
+        let (t0, t1) = run.over;
+        if run.forward { [t0, t1] } else { [t1, t0] }
+    };
+    let ascending = |[a, b]: [T; 2]| if run.forward { (a, b) } else { (b, a) };
+    for (from, toward) in [(first, last), (last, first)] {
+        loop {
+            let here = read(&at[from], aims[from][0], false)?.ok_or_else(left)?;
+            // The next vertex along the edge, by the half-edge on the kept
+            // side: it leaves here at the first end, and arrives at the last.
+            let next = if from == first {
+                here.leaving(body)
+            } else {
+                here.arriving(body)
+            };
+            let ended = |v| run.ends[toward].contains(&v);
+            let next = next.first().copied();
+            let Some((h, v)) = next.filter(|&(_, v)| run.is_line() || ended(v)) else {
+                found[from] = Some(Leaves::Read(here));
+                break;
+            };
+            // question-mark: not-a-search — the walk goes on from this vertex only where it is short.
+            let past = !ended(v) && !run.short_of(point(v)?, toward, band)?;
+            let end = &run.ends[toward];
+            // question-mark: not-a-search — how the walk ends here: the edge is laid either way.
+            if past && !back_to(body, h, end, (run, toward, from == first), band)? {
+                // The corner on the left of `h` at this end: a corner is named
+                // by the half-edge that leaves it.
+                let leaves = if from == first {
+                    h
+                } else {
+                    body.get_half_edge(h)
+                        .ok_or_else(|| desync("a fate cut's edge no longer resolves"))?
+                        .next
+                };
+                found[from] = Some(Leaves::Beside(leaves));
+                break;
+            }
+            along.push(h);
+            walked[from] = true;
+            if past || ended(v) {
+                return Ok(Laid {
+                    along,
+                    walked,
+                    rest: None,
+                    over: ascending(over),
+                });
+            }
+            at[from] = copies.of(v);
+            (aims[from], over[from]) = run.leaving_inside(point(v)?, toward)?;
+        }
+    }
+    let [Some(start), Some(end)] = found else {
+        unreachable!("both ends were walked to where the face holds no edge")
+    };
+    let corner = |leaves: Leaves, k: usize| match leaves {
+        Leaves::Beside(h) => Ok(Place::Corner(h)),
+        Leaves::Read(found) => found
+            .corner(|| read(&at[k], aims[k][1], true))?
+            .ok_or_else(left),
+    };
+    Ok(Laid {
+        along,
+        walked,
+        rest: Some([corner(start, 0)?, corner(end, 1)?]),
+        over: ascending(over),
+    })
+}
+
 /// Moves each ring of `old` that the division's new face `new` holds
 /// into it (Mäntylä's `laringmv`): a lone vertex minted for a later cut,
 /// or a cut's dangling run; the division's own `remainder`, where it
-/// split a ring, stays. A ring is read at its first vertex `new`
-/// decides strictly inside or outside
-/// ([`crate::loop_side::side_of_a_loop_the_division_does_not_cross`]:
-/// the division is the cut that made `new`); one no vertex of which is
-/// decided refuses, as the reading's escalation where one read in band.
-/// A ring moves through `ring_move_minting`, which mints the rows `new`
-/// owes where the ring's own rows do not stand on it.
+/// split a ring, stays. A ring is read at its
+/// vertices and then at the middles of its own edges
+/// ([`side_of_a_loop_the_division_does_not_cross`]), and one that is on the
+/// division all along at the middles of the chords the cut has still to draw
+/// from it (`owed`), which a lone vertex is there for
+/// ([`side_of_what_is_to_come`]). Two wedges may touch along a line and share no
+/// vertex on it, so that a corner of the one stands inside an edge of the
+/// other, divided off first.
+///
+/// The division crosses none of these. A fate cut's edges and the division
+/// itself run along the kept copy's edges, and two edges of one valid body
+/// never cross; a parting divides the face along an edge that the join left
+/// lying in it, which meets the face's loops at its ends alone
+/// (`slit::divide`). **Under that premise no ring is given a wrong home**, and
+/// without it a completed ring put on the wrong piece is not always loud. A
+/// vertex that several kept corners share can hold chords on both sides, and
+/// no one piece is then the ring's ([`Limit::RingUnplaced`]).
+///
+/// One that nothing decides refuses, as the reading's escalation where one
+/// read in band. A ring moves through `ring_move_minting`, which mints the
+/// rows `new` owes where the ring's own rows do not stand on it.
 fn rehome<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     (old, remainder): (FaceKey, LoopKey),
     new: FaceKey,
+    owed: &[Owed<T>],
     (band, tol): (Band, Tol),
 ) -> Result<(), CutError> {
     let desync = |what| BooleanError::JoinDesync { what };
@@ -1304,31 +1991,72 @@ fn rehome<T: geom_brep::ScalarLanes>(
         let vertices = body
             .loop_vertices(ring)
             .ok_or_else(|| desync("a ring does not walk"))?;
+        let side = |p| ring_vertex_rung(body, new, p, band);
         // The premise's residual, a vertex the cut did not identify:
-        // `chord_join::paths_rung`. A vertex on the boundary passes; a
-        // limit and a vertex in band are kept, ranked, and refuse only
-        // where no vertex places the ring.
-        let placed =
-            side_of_a_loop_the_division_does_not_cross(FateRead::RingSide, vertices, |v| {
-                let Some(p) = body
-                    .get_vertex(v)
+        // `chord_join::paths_rung`. A point on the boundary passes; a limit and
+        // one in band are kept, ranked, and refuse only where none places the
+        // ring.
+        let points = vertices
+            .iter()
+            .map(|&v| {
+                body.get_vertex(v)
                     .and_then(|v| body.get_point(v.point))
                     .copied()
-                else {
-                    return Rung::Aborts(Err(desync("a ring's vertex has no point")));
-                };
-                ring_vertex_rung(body, new, p, band)
-            });
-        match placed? {
-            DivisionSide::Inside => moved.push(ring),
-            DivisionSide::Outside => {}
-            DivisionSide::Unsaid => return Err(Limit::RingUnplaced.into()),
+                    .ok_or_else(|| desync("a ring's vertex has no point"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let middles = crate::chord_join::ring_middles(body, ring).map_err(BooleanError::from)?;
+        let its = points.into_iter().chain(middles);
+        let inside =
+            match side_of_a_loop_the_division_does_not_cross(FateRead::RingSide, its, side)? {
+                DivisionSide::Inside => true,
+                DivisionSide::Outside => false,
+                DivisionSide::Unsaid => {
+                    let owed = owed
+                        .iter()
+                        .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
+                        .map(|o| o.middle);
+                    let margin = |e: &BooleanError| match e {
+                        BooleanError::Escalated(asked) => Some(asked.reading()),
+                        _ => None,
+                    };
+                    match side_of_what_is_to_come::<T, _, _>(FateRead::RingSide, owed, side, margin)
+                    {
+                        ToCome::Side(inside) => inside,
+                        ToCome::OnDivision | ToCome::Parted => {
+                            return Err(Limit::RingUnplaced.into());
+                        }
+                        ToCome::Open(e) => return Err(CutError::Open(Limit::RingUnplaced, e)),
+                        ToCome::Refused(e) => return Err(e.into()),
+                    }
+                }
+            };
+        if inside {
+            moved.push(ring);
         }
     }
     for ring in moved {
         body.ring_move_minting(ring, new, tol)?;
     }
     Ok(())
+}
+
+/// **Moves each ring of `old` that `new`, a piece divided off it, holds into
+/// it** ([`rehome`]), where nothing is still to be cut from any: a hole of the
+/// face, or a slit that an edge parted before left ([`super::slit`]).
+/// `remainder`, the loop of `old` that the division left there, stays unread:
+/// the circle round a disc, or the outline that a line divided.
+///
+/// # Errors
+///
+/// [`rehome`]'s: a ring that no point of it places refuses.
+pub(super) fn home_whole_rings<T: geom_brep::ScalarLanes>(
+    body: &mut Body<T>,
+    (old, remainder): (FaceKey, LoopKey),
+    new: FaceKey,
+    (band, tol): (Band, Tol),
+) -> Result<(), BooleanError> {
+    Ok(rehome(body, (old, remainder), new, &[], (band, tol))?)
 }
 
 /// One ring vertex `p` placed in `new`, as [`rehome`]'s rung: inside or
@@ -1365,14 +2093,15 @@ fn ring_vertex_rung<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// The kept edge's `curve` as a chord's spec, run in its own sense
-/// (`along`) or back: a line or a circle as the scaffold the join mints
+/// The stretch of the kept edge's `curve` over `(t0, t1)` as a chord's spec, run
+/// in its own sense (`along`) or back: a line or a circle as the scaffold the join mints
 /// its chords on, any other carrier, or a closed one, as an image in
 /// `chart`, the dropped face's surface, which the kept one coincides
 /// with.
 fn along_spec<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     chart: crate::geometry::SurfaceKey,
+    (t0, t1): (T, T),
     (along, closed): (bool, bool),
 ) -> Result<geom_brep::EdgeCurveSpec<T>, BooleanError> {
     let refuse = || BooleanError::ClassificationInvariant {
@@ -1380,13 +2109,9 @@ fn along_spec<T: Decide>(
     };
     let own = curve.restated_in_chart(chart);
     let (carrier, t0, t1) = if along {
-        (own.carrier, own.param_start, own.param_end)
+        (own.carrier, t0, t1)
     } else {
-        (
-            own.carrier.reversed(),
-            T::zero() - own.param_end,
-            T::zero() - own.param_start,
-        )
+        (own.carrier.reversed(), T::zero() - t1, T::zero() - t0)
     };
     match carrier.curve() {
         geom::Curve3::Line(_) => geom_brep::EdgeCurveSpec::segment_of_line(carrier, t0, t1),
@@ -1403,15 +2128,16 @@ fn along_spec<T: Decide>(
     .ok_or_else(refuse)
 }
 
-/// Joins `from` to `to` in their face along the kept edge's `curve`
-/// (`forward` where `from` lies at its plus half's start), returning the half
+/// Joins `from` to `to` in their face along the stretch `over` of the kept
+/// edge's `curve` (`forward` where `from` lies toward its plus half's start), returning the half
 /// running from `from`'s vertex to `to`'s; a division it makes is
-/// recorded in `divisions`.
+/// recorded in `divisions`, and reads `owed`, the chords still to draw
+/// ([`rehome`]).
 fn chord<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (from, to): (Place, Place),
-    (curve, forward): (&geom_brep::EdgeCurve<T>, bool),
-    divisions: &mut FaceDivisions,
+    (curve, over, forward): (&geom_brep::EdgeCurve<T>, (T, T), bool),
+    (divisions, owed): (&mut FaceDivisions, &[Owed<T>]),
     band: Band,
     tol: Tol,
 ) -> Result<HalfEdgeKey, CutError> {
@@ -1447,7 +2173,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
         .get_face(face)
         .map(|f| f.surface)
         .ok_or_else(|| desync("a fate cut's face no longer resolves"))?;
-    let run = |v: VertexKey| along_spec(curve, chart, (forward == (v == u), false));
+    let run = |v: VertexKey| along_spec(curve, chart, over, (forward == (v == u), false));
     let outer = body
         .get_face(face)
         .map(|f| f.outer)
@@ -1477,13 +2203,13 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
         };
         let made = body.mef(
             site,
-            along_spec(curve, chart, (along, true))?,
+            along_spec(curve, chart, over, (along, true))?,
             FaceSurface::Inherit,
             tol,
         )?;
         divisions.push((made.face, face))?;
         let remainder = loop_of(body, made.he_plus)?;
-        rehome(body, (face, remainder), made.face, (band, tol))?;
+        rehome(body, (face, remainder), made.face, owed, (band, tol))?;
         // The half run in the kept edge's own sense along `forward`.
         return Ok(if along == forward {
             made.he_plus
@@ -1529,7 +2255,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
             )?;
             divisions.push((made.face, face))?;
             let remainder = loop_of(body, made.he_plus)?;
-            rehome(body, (face, remainder), made.face, (band, tol))?;
+            rehome(body, (face, remainder), made.face, owed, (band, tol))?;
             [made.he_plus, made.he_minus]
         }
         (Place::Corner(h0), Place::Corner(h1)) => {
@@ -1639,10 +2365,10 @@ fn sector_piece<T: Decide>(
         .start;
     let placed = place(
         (body, operand),
-        (&copies.of(v), &[]),
+        &copies.of(v),
         divisions.root(face),
         divisions,
-        [Aim::bare(geom_core::UnitVec3::squared(d)); 2],
+        Aim::bare(geom_core::UnitVec3::along(d)),
         band,
     );
     let piece: Result<FaceKey, BooleanError> = match placed? {
@@ -1674,80 +2400,121 @@ fn face_of_he<T: geom_core::Real>(
     })
 }
 
-/// **Divides each dropped coincident face where its fate changes**
-/// (module docs), after the join: `divisions` are each operand's face
-/// division rows, A's then B's, which each chord that divides a face
-/// extends.
+/// The two bodies of one holder's kept faces, and their division rows: the one that
+/// holds them, and the one that dropped faces flush with them.
+struct Flush<'a, T: geom_core::Real> {
+    kept: &'a Body<T>,
+    div_k: &'a FaceDivisions,
+    dropped: &'a Body<T>,
+    div_d: &'a FaceDivisions,
+}
+
+/// [`Flush`] of `holder`; `divisions` are A's rows, then B's.
+fn flush<'a, T: Decide + crate::props::AtRestPolicy>(
+    red: &'a BooleanReduction<T>,
+    [div_a, div_b]: [&'a FaceDivisions; 2],
+    holder: Operand,
+) -> Flush<'a, T> {
+    let (kept, div_k, dropped, div_d) = match holder {
+        Operand::A => (&red.a, div_a, &red.b, div_b),
+        Operand::B => (&red.b, div_b, &red.a, div_a),
+    };
+    Flush {
+        kept,
+        div_k,
+        dropped,
+        div_d,
+    }
+}
+
+/// `operand`'s clone.
+fn clone_of<T: Decide + crate::props::AtRestPolicy>(
+    red: &mut BooleanReduction<T>,
+    operand: Operand,
+) -> &mut Body<T> {
+    match operand {
+        Operand::A => &mut red.a,
+        Operand::B => &mut red.b,
+    }
+}
+
+/// Whether one kept face holds the dropped one on both sides of a slit's line that
+/// `fe` runs along. A chord along it divides nothing, so none is minted. Its touching
+/// ends are not placed, so it is passed over before they are read.
+fn runs_across<T: Decide + crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    divisions: [&FaceDivisions; 2],
+    fe: &FateEdge,
+) -> bool {
+    let Flush {
+        kept: kept_body,
+        div_k,
+        ..
+    } = flush(red, divisions, fe.holder);
+    let root = div_k.root(fe.kept);
+    let kept = |e: EdgeKey| {
+        kept_body.get_edge(e).and_then(|edge| {
+            [edge.he_plus, edge.he_minus]
+                .into_iter()
+                .filter_map(|he| kept_body.face_of_half_edge(he))
+                .find(|&f| div_k.root(f) == root)
+        })
+    };
+    red.fates.across.iter().any(|&(holder, face, pair)| {
+        holder == fe.holder
+            && face == fe.face
+            && pair.contains(&fe.edge)
+            && kept(pair[0]).is_some()
+            && kept(pair[0]) == kept(pair[1])
+    })
+}
+
+/// The half of a kept edge that bounds its kept face.
+fn kept_half<T: Decide>(
+    (kept_body, div_k): (&Body<T>, &FaceDivisions),
+    fe: &FateEdge,
+) -> Result<HalfEdgeKey, BooleanError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let kept_root = div_k.root(fe.kept);
+    let edge = kept_body
+        .get_edge(fe.edge)
+        .ok_or_else(|| desync("a fate edge no longer resolves"))?;
+    [edge.he_plus, edge.he_minus]
+        .into_iter()
+        .find(|&he| {
+            kept_body
+                .face_of_half_edge(he)
+                .is_some_and(|f| div_k.root(f) == kept_root)
+        })
+        .ok_or_else(|| desync("a fate edge does not bound its kept face"))
+}
+
+/// **Every place that the kept edges' ends touch a dropped face at.** Those of
+/// `skipped`, one for each of the fate edges, are passed over.
 ///
 /// # Errors
 ///
-/// The Euler operators' refusals; a cut that cannot be placed (an end in
-/// no one piece or corner of the dropped face) or would leave a slit;
-/// [`BooleanError::Escalated`] where a placement reads in band (a ring
-/// of a divided face no vertex of which is clear of the chord); and any
-/// refusal past the cuts (a corner's kept face, a key that no longer
-/// resolves).
-pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
-    red: &mut BooleanReduction<T>,
-    divisions: [&mut FaceDivisions; 2],
+/// As [`end_at`] and [`touch`].
+fn touches<T: Decide + crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    divisions: [&FaceDivisions; 2],
+    skipped: &[bool],
     band: Band,
-    tol: Tol,
-) -> Result<FateCuts, CutError> {
+) -> Result<Vec<Touched<T>>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let [div_a, div_b] = divisions;
-    let mut touched = std::collections::BTreeMap::new();
-    // Each half whose face is substituted, with the kept half whose face
-    // holds it; each chord, with its other half.
-    let mut halves: Vec<(Operand, HalfEdgeKey, HalfEdgeKey)> = Vec::new();
-    let mut out = FateCuts::default();
-    let mut slits = Vec::new();
-    let mut done = std::collections::BTreeSet::new();
-    // Every touch is placed before any lone vertex is minted: the
-    // containment reading cannot walk an empty loop.
-    // A kept vertex's point key with its touch, per dropped face: two
-    // kept vertices on one point (a slit's open end, one per wedge) touch
-    // the dropped face at one place.
-    let mut touches: Vec<(Operand, FaceKey, VertexKey, Point3<T>)> = Vec::new();
-    let mut touch_points: Vec<(Operand, FaceKey, VertexKey, crate::geometry::PointKey)> =
-        Vec::new();
-    // Where one kept face holds the dropped one on both sides of a
-    // slit's line, a chord along it divides nothing, so none is minted;
-    // its touching ends are not placed, so it is passed over before they
-    // are read.
-    let across = |red: &BooleanReduction<T>, fe: &FateEdge| {
-        let (div_k, kept_body) = match fe.holder {
-            Operand::A => (&*div_a, &red.a),
-            Operand::B => (&*div_b, &red.b),
-        };
-        let root = div_k.root(fe.kept);
-        let kept = |e: EdgeKey| {
-            kept_body.get_edge(e).and_then(|edge| {
-                [edge.he_plus, edge.he_minus]
-                    .into_iter()
-                    .filter_map(|he| kept_body.face_of_half_edge(he))
-                    .find(|&f| div_k.root(f) == root)
-            })
-        };
-        red.fates.across.iter().any(|&(holder, face, pair)| {
-            holder == fe.holder
-                && face == fe.face
-                && pair.contains(&fe.edge)
-                && kept(pair[0]).is_some()
-                && kept(pair[0]) == kept(pair[1])
-        })
-    };
-    let skipped: Vec<bool> = red.fates.edges.iter().map(|fe| across(red, fe)).collect();
+    let mut touched = Vec::new();
     for fe in red
         .fates
         .edges
         .iter()
-        .zip(&skipped)
+        .zip(skipped)
         .filter_map(|(fe, &skip)| (!skip).then_some(fe))
     {
-        let (div_d, kept_body) = match fe.holder {
-            Operand::A => (&*div_b, &red.a),
-            Operand::B => (&*div_a, &red.b),
-        };
+        let Flush {
+            kept: kept_body,
+            div_d,
+            ..
+        } = flush(red, divisions, fe.holder);
         let root = div_d.root(fe.face);
         let edge = kept_body
             .get_edge(fe.edge)
@@ -1760,97 +2527,156 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             match end_at(red, fe.holder, x, root, div_d)? {
                 End::At(_) => {}
                 End::Touch(t) => {
-                    if !touch_points
-                        .iter()
-                        .any(|&(h, r, k, _)| (h, r, k) == (fe.holder, root, t))
-                    {
-                        let key = kept_body
-                            .get_vertex(t)
-                            .map(|v| v.point)
-                            .ok_or_else(|| desync("a fate cut's touching vertex has no point"))?;
-                        let p = kept_body
-                            .get_point(key)
-                            .copied()
-                            .ok_or_else(|| desync("a fate cut's touching vertex has no point"))?;
-                        if !touch_points
-                            .iter()
-                            .any(|&(h, r, _, k)| (h, r, k) == (fe.holder, root, key))
-                        {
-                            touches.push((fe.holder, root, t, p));
-                        }
-                        touch_points.push((fe.holder, root, t, key));
+                    let known = |p: &Touched<T>| p.on(fe.holder, root) && p.kept.contains(&t);
+                    if touched.iter().any(known) {
+                        continue;
                     }
+                    let no_point = || desync("a fate cut's touching vertex has no point");
+                    let key = kept_body.get_vertex(t).ok_or_else(no_point)?.point;
+                    let p = *kept_body.get_point(key).ok_or_else(no_point)?;
+                    touch(&mut touched, (fe.holder, root), (t, key, p), band)?;
                 }
             }
         }
     }
-    let touches = touches
-        .into_iter()
-        .map(|(h, root, t, p)| {
-            let (div_d, body) = match h {
-                Operand::A => (&*div_b, &red.b),
-                Operand::B => (&*div_a, &red.a),
-            };
-            Ok((h, root, t, lies(body, root, div_d, p, band)?, p))
-        })
-        .collect::<Result<Vec<_>, BooleanError>>()?;
-    for (holder, root, t, reading, p) in touches {
-        let body = match holder {
-            Operand::A => &mut red.b,
-            Operand::B => &mut red.a,
-        };
+    Ok(touched)
+}
+
+/// **Puts a vertex of the dropped face at each place that is touched**, or finds the
+/// ones that stand there: the settled places, and each vertex that an edge of a
+/// division was broken at ([`FateCuts::broken`]).
+///
+/// Every edge is broken before any lone vertex is minted, each place read once, on
+/// the edges as those before it left them: the containment reading cannot walk an
+/// empty loop.
+///
+/// # Errors
+///
+/// As [`lies`] and [`broken_at`]; [`Limit::BesideNoPiece`] inside an edge of the
+/// division that no kept edge breaks.
+#[allow(clippy::type_complexity)]
+fn settle<T: Decide + crate::props::AtRestPolicy>(
+    red: &mut BooleanReduction<T>,
+    divisions: [&FaceDivisions; 2],
+    (touched, skipped): (Vec<Touched<T>>, &[bool]),
+    copies: &[NullCopies; 2],
+    (band, tol): (Band, Tol),
+) -> Result<(Vec<Settled<T>>, Vec<(Operand, VertexKey)>), CutError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let (mut settled, mut lone, mut out) = (Vec::new(), Vec::new(), Vec::new());
+    for place in touched {
+        let (holder, root, p) = (place.holder, place.root, place.point());
+        let Flush {
+            kept: kept_body,
+            div_k,
+            dropped: body,
+            div_d,
+        } = flush(red, divisions, holder);
+        let dropped = holder.other();
         // The point is read, not the records: at a vertex of the face's
         // division (such as another kept vertex's ring vertex there, which
         // no record pairs with this one) the chord ends there, its corner
-        // read by its direction (`place`); inside one piece it ends at a
-        // lone vertex.
-        let ws = match reading {
-            Lies::Inside(face) => vec![super::vtxfac::ring_vertex_in(body, face, p, tol)?.0],
-            Lies::AtCorners(corners) => corners,
-            Lies::OnEdge(_) => {
-                return Err(BooleanError::ClassificationInvariant {
-                    what: Unplaced::ON_EDGE,
-                }
-                .into());
+        // read by its direction (`places`); inside an edge of it, at a vertex
+        // that breaks the edge; inside one piece, at a lone vertex.
+        let sides = match lies(body, root, (div_d, &copies[dropped.index()]), p, band)? {
+            Lies::Inside(face) => {
+                lone.push((place, face, p));
+                continue;
             }
+            Lies::AtCorners(corners) => {
+                settled.push(Settled { place, at: corners });
+                continue;
+            }
+            Lies::OnEdge(sides) => sides,
             Lies::Nowhere(unplaced) => return Err(unplaced.refused().into()),
         };
-        let key = touch_points
-            .iter()
-            .find(|&&(h, r, k, _)| (h, r, k) == (holder, root, t))
-            .map(|&(.., key)| key);
-        for &(h, r, k, at) in &touch_points {
-            if (h, r) == (holder, root) && Some(at) == key {
-                touched.insert((holder, root, k), ws.clone());
+        let mut ws = Vec::new();
+        let mut leave = Vec::new();
+        for (fe, &skip) in red.fates.edges.iter().zip(skipped) {
+            if skip || fe.holder != holder || div_d.root(fe.face) != root {
+                continue;
+            }
+            let he = kept_half((kept_body, div_k), fe)?;
+            let mate = kept_body
+                .mate(he)
+                .ok_or_else(|| desync("a fate edge has no mate"))?;
+            for (he, starts) in [(he, true), (mate, false)] {
+                let start = kept_body
+                    .get_half_edge(he)
+                    .and_then(|h| kept_body.get_vertex(h.start));
+                if start.is_some_and(|v| place.has(v.point)) {
+                    let d = departure(kept_body, he)
+                        .ok_or_else(|| desync("a fate edge has no direction"))?;
+                    leave.push((d.ray(), starts == fe.aligned));
+                }
             }
         }
+        let broken = broken_at((body, dropped), &sides, p, &leave, band)?;
+        let body = clone_of(red, dropped);
+        for e in broken {
+            let curve = body
+                .edge(e)
+                .and_then(|e| e.certified())
+                .ok_or_else(|| desync("a division edge to break has no certified curve"))?;
+            let (t0, t1) = curve.params();
+            let at = curve
+                .carrier()
+                .param_near(p, geom::mid_param(t0, t1))
+                .ok_or_else(|| desync("a division edge's line does not place its cut point"))?;
+            let w = body.split_edge(e, at, tol)?.vertex;
+            out.push((dropped, w));
+            ws.push(w);
+        }
+        if ws.is_empty() {
+            return Err(Limit::BesideNoPiece.into());
+        }
+        settled.push(Settled { place, at: ws });
     }
-    for (fe, across) in red.fates.edges.clone().into_iter().zip(skipped) {
-        let dropped = fe.holder.other();
-        let (div_k, div_d) = match fe.holder {
-            Operand::A => (&*div_a, &mut *div_b),
-            Operand::B => (&*div_b, &mut *div_a),
-        };
+    for (place, face, p) in lone {
+        let body = clone_of(red, place.holder.other());
+        let at = vec![super::vtxfac::ring_vertex_in(body, face, p, tol)?.0];
+        settled.push(Settled { place, at });
+    }
+    Ok((settled, out))
+}
+
+/// **The kept edges to lay, their ends settled**, each parted where another ends
+/// inside it ([`part`]).
+///
+/// Every end is settled before any chord is drawn: a division reads the chords still
+/// owed at a ring's vertices ([`rehome`]). No end depends on the chords drawn before
+/// it. [`end_at`] reads the reduction's records, which the cut leaves alone, and
+/// whether a face divided from `root` holds one of the vertices they name; a chord
+/// adds an edge or divides such a face into two such, so a vertex one of them held
+/// stays held, and one none held stays out.
+///
+/// # Errors
+///
+/// As [`end_at`], [`places`] and [`part`].
+fn runs_of<T: Decide + crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    divisions: [&FaceDivisions; 2],
+    (settled, skipped): (&[Settled<T>], &[bool]),
+    band: Band,
+) -> Result<Vec<Run<T>>, CutError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let mut done = std::collections::BTreeSet::new();
+    let mut runs = Vec::new();
+    for (&fe, &across) in red.fates.edges.iter().zip(skipped) {
+        let Flush {
+            kept: kept_body,
+            div_k,
+            div_d,
+            ..
+        } = flush(red, divisions, fe.holder);
         let root = div_d.root(fe.face);
         if !done.insert((fe.holder, fe.edge, root)) {
             continue;
         }
-        let kept_body = match fe.holder {
-            Operand::A => &red.a,
-            Operand::B => &red.b,
-        };
         let edge = kept_body
             .edge(fe.edge)
             .ok_or_else(|| desync("a fate edge no longer resolves"))?;
-        let kept_root = div_k.root(fe.kept);
-        let kept_he = [edge.record().he_plus, edge.record().he_minus]
-            .into_iter()
-            .find(|&he| {
-                kept_body
-                    .face_of_half_edge(he)
-                    .is_some_and(|f| div_k.root(f) == kept_root)
-            })
-            .ok_or_else(|| desync("a fate edge does not bound its kept face"))?;
+        let kept_he = kept_half((kept_body, div_k), &fe)?;
         let curve = edge
             .certified()
             .cloned()
@@ -1870,14 +2696,13 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         };
         let at = |x| match end_at(red, fe.holder, x, root, div_d)? {
             End::At(ws) => Ok(ws),
-            End::Touch(t) => {
-                touched
-                    .get(&(fe.holder, root, t))
-                    .cloned()
-                    .ok_or(BooleanError::JoinDesync {
-                        what: "a touching fate cut end is not placed",
-                    })
-            }
+            End::Touch(t) => settled
+                .iter()
+                .find(|s| s.place.on(fe.holder, root) && s.place.kept.contains(&t))
+                .map(|p| p.at.clone())
+                .ok_or(BooleanError::JoinDesync {
+                    what: "a touching fate cut end is not placed",
+                }),
         };
         if across
             && [x0, x1].into_iter().try_fold(false, |touch, x| {
@@ -1888,64 +2713,150 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
-        let (w0, w1) = (at(x0)?, at(x1)?);
-        let body = match dropped {
-            Operand::A => &mut red.a,
-            Operand::B => &mut red.b,
+        runs.push(Run {
+            fe,
+            across,
+            ends: [at(x0)?, at(x1)?],
+            kept_ends: [x0, x1],
+            reaches: [true; 2],
+            leaving: [r0, r1],
+            points: {
+                let point = |x| {
+                    kept_body
+                        .get_vertex(x)
+                        .and_then(|v| kept_body.get_point(v.point))
+                        .copied()
+                        .ok_or_else(|| desync("a fate edge's end has no point"))
+                };
+                [point(x0)?, point(x1)?]
+            },
+            kept_he,
+            forward,
+            over: curve.params(),
+            curve,
+        });
+    }
+    let root = |fe: &FateEdge| flush(red, divisions, fe.holder).div_d.root(fe.face);
+    // Whether the dropped face holds an edge along `run` from end to end, its
+    // piece on the kept side.
+    let held = |run: &Run<T>| {
+        let Flush {
+            dropped: body,
+            div_d,
+            ..
+        } = flush(red, divisions, run.fe.holder);
+        let first = usize::from(!run.fe.aligned);
+        let (at, to) = (&run.ends[first], &run.ends[1 - first]);
+        let read = (run.leaving[first][0], false);
+        let of = (body, run.fe.holder.other());
+        let found = places(of, at, root(&run.fe), div_d, read, band)?;
+        Ok(found.is_some_and(|f| f.leaving(body).iter().any(|(_, v)| to.contains(v))))
+    };
+    Ok(part(runs, root, held, band)?)
+}
+
+/// What [`draw`] drew.
+struct Drawn {
+    /// Each half whose face is substituted, by the operand that holds it, with the
+    /// kept half whose face holds that.
+    halves: Vec<(Operand, HalfEdgeKey, HalfEdgeKey)>,
+    chords: Vec<Chord>,
+}
+
+/// **Lays each of `runs` along its dropped face** ([`lay`]), and draws the chord
+/// that each leaves.
+///
+/// # Errors
+///
+/// As [`lay`] and [`chord`]; a kept edge whose side that the kept face holds is no
+/// piece's.
+fn draw<T: Decide + crate::props::AtRestPolicy>(
+    red: &mut BooleanReduction<T>,
+    divisions: &mut [&mut FaceDivisions; 2],
+    runs: &[Run<T>],
+    copies: &[NullCopies; 2],
+    (band, tol): (Band, Tol),
+) -> Result<Drawn, CutError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let mut out = Drawn {
+        halves: Vec::new(),
+        chords: Vec::new(),
+    };
+    let mut rest = runs;
+    while let Some((run, after)) = rest.split_first() {
+        rest = after;
+        let Run {
+            fe,
+            across,
+            forward,
+            kept_he,
+            ..
+        } = *run;
+        let [x0, x1] = run.kept_ends;
+        let dropped = fe.holder.other();
+        let div_d = &mut *divisions[dropped.index()];
+        let root = div_d.root(fe.face);
+        let body = clone_of(red, dropped);
+        let Laid {
+            along,
+            walked,
+            rest: free,
+            over,
+        } = lay(
+            (body, dropped),
+            run,
+            root,
+            (div_d, &copies[dropped.index()]),
+            band,
+        )?;
+        // The dropped face's side of the kept edge that the kept face holds:
+        // the kept half's own side where the copies' normals agree, the other
+        // where they are opposed.
+        let reaches = [0, 1].map(|k| run.reaches[k] && !walked[k]);
+        out.halves
+            .extend(along.into_iter().map(|h| (dropped, h, kept_he)));
+        let Some([p0, p1]) = free else {
+            continue;
         };
-        let (Some(p0), Some(p1)) = (
-            place((body, dropped), (&w0, &w1), root, div_d, r0, band)?,
-            place((body, dropped), (&w1, &w0), root, div_d, r1, band)?,
-        ) else {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "a fate cut's end left the dropped face as it was cut",
-            }
-            .into());
-        };
-        // The half running from `w0` to `w1`, and the one back, where an
-        // edge of a piece already runs that way: either end's `Along`
-        // names a half of a piece of the dropped face, while its mate may
-        // lie in the null scaffolding the join set between two pieces, or
-        // across the face's own boundary.
-        let (fwd, back) = match (p0, p1) {
-            (Place::Along(f), Place::Along(b)) => (Some(f), Some(b)),
-            (Place::Along(f), _) => (Some(f), None),
-            (_, Place::Along(b)) => (None, Some(b)),
-            _ if across => continue,
-            _ => {
-                let c = chord(body, (p0, p1), (&curve, forward), div_d, band, tol)?;
-                let h = body
-                    .get_half_edge(c)
-                    .cloned()
-                    .ok_or_else(|| desync("a fate cut's chord no longer resolves"))?;
-                let end = body
-                    .half_edge_end(c)
-                    .ok_or_else(|| desync("a fate cut's chord has no end"))?;
-                out.chords.push(Chord {
-                    operand: dropped,
-                    edge: h.edge,
-                    along: fe.edge,
-                    ends: [h.start, end],
-                    kept_ends: [x0, x1],
-                });
-                slits.push((dropped, c));
-                let mate = body
-                    .mate(c)
-                    .ok_or_else(|| desync("a fate cut's chord has no mate"))?;
-                (Some(c), Some(mate))
-            }
-        };
-        // The dropped face's side of the kept edge that the kept face
-        // holds: the kept half's own side where the copies' normals
-        // agree, the other where they are opposed.
-        let (want, other) = if fe.aligned { (fwd, back) } else { (back, fwd) };
-        let half = match (want, other) {
-            (Some(h), _) => h,
-            (None, Some(o)) => body
-                .mate(o)
-                .ok_or_else(|| desync("an edge along a fate edge has no mate"))?,
-            (None, None) => unreachable!("one end of a fate cut runs along an edge"),
-        };
+        if across {
+            continue;
+        }
+        // A run that will draw no chord, since the face holds an edge
+        // along it by then, is among them: its edge does not cross the
+        // division either, and it is asked only where the ring would
+        // refuse without it.
+        let owed: Vec<Owed<T>> = rest
+            .iter()
+            .filter(|r| !r.across && r.fe.holder == fe.holder && div_d.root(r.fe.face) == root)
+            .map(Run::owed)
+            .collect();
+        let c = chord(
+            body,
+            (p0, p1),
+            (&run.curve, over, forward),
+            (div_d, &owed),
+            band,
+            tol,
+        )?;
+        let h = body
+            .get_half_edge(c)
+            .cloned()
+            .ok_or_else(|| desync("a fate cut's chord no longer resolves"))?;
+        let end = body
+            .half_edge_end(c)
+            .ok_or_else(|| desync("a fate cut's chord has no end"))?;
+        out.chords.push(Chord {
+            operand: dropped,
+            edge: h.edge,
+            along: fe.edge,
+            ends: [h.start, end],
+            kept_ends: [x0, x1],
+            reaches,
+        });
+        let mate = body
+            .mate(c)
+            .ok_or_else(|| desync("a fate cut's chord has no mate"))?;
+        let half = if fe.aligned { c } else { mate };
         let face = face_of_he(body, half)?;
         if div_d.root(face) != root || body.null_face_pair(face).is_some() {
             return Err(BooleanError::ClassificationInvariant {
@@ -1953,51 +2864,79 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             }
             .into());
         }
-        halves.push((dropped, half, kept_he));
+        out.halves.push((dropped, half, kept_he));
     }
-    for (operand, c) in slits {
-        let body = match operand {
+    Ok(out)
+}
+
+/// Checks that each chord has two pieces beside it.
+///
+/// # Errors
+///
+/// [`Limit::DividesNothing`].
+fn each_divides<T: Decide + crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    chords: &[Chord],
+) -> Result<(), CutError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    for chord in chords {
+        let body = match chord.operand {
             Operand::A => &red.a,
             Operand::B => &red.b,
         };
+        let edge = body.get_edge(chord.edge);
+        let c = edge
+            .ok_or_else(|| desync("a fate cut's chord no longer resolves"))?
+            .he_plus;
         let mate = body
             .mate(c)
             .ok_or_else(|| desync("a fate cut's chord has no mate"))?;
         if face_of_he(body, c)? == face_of_he(body, mate)? {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "a fate cut leaves a slit in the dropped face",
-            }
-            .into());
+            return Err(Limit::DividesNothing.into());
         }
     }
+    Ok(())
+}
+
+/// **Every substituted fragment**, sorted and once each: the piece beside each of
+/// `halves`, and the one at each dropped sector that a kept copy holds wholly.
+///
+/// # Errors
+///
+/// As [`sector_piece`], [`lies`], [`piece_holding`] and [`piece_beside`].
+fn substituted<T: Decide + crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    divisions: [&FaceDivisions; 2],
+    halves: &[(Operand, HalfEdgeKey, HalfEdgeKey)],
+    copies: &[NullCopies; 2],
+    band: Band,
+) -> Result<Vec<SubstitutedFace>, CutError> {
+    let desync = |what| BooleanError::JoinDesync { what };
     let mut corners: Vec<(Operand, FaceKey, FaceKey)> = Vec::new();
-    for &(operand, half, kept_he) in &halves {
-        let (body, kept_body) = match operand {
-            Operand::A => (&red.a, &red.b),
-            Operand::B => (&red.b, &red.a),
-        };
+    for &(operand, half, kept_he) in halves {
+        let Flush {
+            kept: kept_body,
+            dropped: body,
+            ..
+        } = flush(red, divisions, operand.other());
         corners.push((
             operand,
             face_of_he(body, half)?,
             face_of_he(kept_body, kept_he)?,
         ));
     }
-    for fc in red.fates.corners.clone() {
+    for fc in &red.fates.corners {
         let dropped = fc.holder.other();
-        let (body, kept_body, div_k) = match fc.holder {
-            Operand::A => (&red.b, &red.a, &*div_a),
-            Operand::B => (&red.a, &red.b, &*div_b),
-        };
-        let div_d = match fc.holder {
-            Operand::A => &*div_b,
-            Operand::B => &*div_a,
-        };
-        let copies = [dropped, fc.holder].map(|o| NullCopies::of_operand(&red.null_edges, o));
-        let face = sector_piece((body, dropped), fc.dropped, (div_d, &copies[0]), band)?;
+        let Flush {
+            kept: kept_body,
+            div_k,
+            dropped: body,
+            div_d,
+        } = flush(red, divisions, fc.holder);
+        let [theirs, ours] = [dropped, fc.holder].map(|o| &copies[o.index()]);
+        let face = sector_piece((body, dropped), fc.dropped, (div_d, theirs), band)?;
         let by = match fc.kept {
-            KeptAt::Sector(s) => {
-                sector_piece((kept_body, fc.holder), s, (div_k, &copies[1]), band)?
-            }
+            KeptAt::Sector(s) => sector_piece((kept_body, fc.holder), s, (div_k, ours), band)?,
             KeptAt::Pierced(f, at, d) => {
                 let root = div_k.root(f);
                 let ring = red.pierce_rings.iter().find(|r| {
@@ -2006,8 +2945,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
                 match (one_piece(kept_body, root, div_k), ring) {
                     (Some(one), _) => one,
                     (None, Some(ring)) => {
-                        let copies =
-                            NullCopies::of_operand(&red.null_edges, fc.holder).of(ring.ring_vertex);
+                        let copies = ours.of(ring.ring_vertex);
                         let held = (kept_body, fc.holder);
                         piece_holding(held, (&copies, HeldAt::RingVertex), root, div_k, d, band)?
                     }
@@ -2021,7 +2959,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
                             .and_then(|v| body.get_point(v.point))
                             .copied()
                             .ok_or_else(|| desync("a piercing vertex has no point"))?;
-                        match lies(kept_body, root, div_k, p, band)? {
+                        match lies(kept_body, root, (div_k, ours), p, band)? {
                             Lies::Inside(one) => one,
                             Lies::AtCorners(corners) => piece_holding(
                                 (kept_body, fc.holder),
@@ -2048,8 +2986,46 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         .collect();
     substituted.sort();
     substituted.dedup();
-    out.substituted = substituted;
-    Ok(out)
+    Ok(substituted)
+}
+
+/// **Divides each dropped coincident face where its fate changes**
+/// (module docs), after the join: `divisions` are each operand's face
+/// division rows, A's then B's, which each chord that divides a face
+/// extends.
+///
+/// # Errors
+///
+/// The Euler operators' refusals; a cut that cannot be placed (an end in
+/// no one piece or corner of the dropped face) or that divides nothing;
+/// [`BooleanError::Escalated`] where a placement reads in band (a ring
+/// of a divided face that no vertex and no edge at one places, one of them
+/// left open); and any
+/// refusal past the cuts (a corner's kept face, a key that no longer
+/// resolves).
+pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
+    red: &mut BooleanReduction<T>,
+    divisions: [&mut FaceDivisions; 2],
+    band: Band,
+    tol: Tol,
+) -> Result<FateCuts, CutError> {
+    let [div_a, div_b] = divisions;
+    let copies = [Operand::A, Operand::B].map(|o| NullCopies::of_operand(&red.null_edges, o));
+    let before = [&*div_a, &*div_b];
+    let across = |fe| runs_across(red, before, fe);
+    let skipped: Vec<bool> = red.fates.edges.iter().map(across).collect();
+    let touched = touches(red, before, &skipped, band)?;
+    let (settled, broken) = settle(red, before, (touched, &skipped), &copies, (band, tol))?;
+    let runs = runs_of(red, before, (&settled, &skipped), band)?;
+    let mut divisions = [div_a, div_b];
+    let Drawn { halves, chords } = draw(red, &mut divisions, &runs, &copies, (band, tol))?;
+    each_divides(red, &chords)?;
+    let divided = divisions.map(|d| &*d);
+    Ok(FateCuts {
+        substituted: substituted(red, divided, &halves, &copies, band)?,
+        chords,
+        broken,
+    })
 }
 
 #[cfg(test)]
@@ -2065,9 +3041,66 @@ mod tests {
 
     use super::{CutError, Limit, circular, winds_ccw};
     use crate::body::Body;
-    use crate::boolean::{BooleanDecision, BooleanError};
+    use crate::boolean::{BooleanDecision, BooleanError, Operand};
     use crate::entity::FaceKey;
     use crate::loop_winding::{LoopWinding, Unwound};
+
+    /// The places of `x`, each a point on the x axis, in band zeros, and a vertex
+    /// with a point of its own; how many stand at each.
+    fn places_of<T: geom_core::Decide>(x: &[T]) -> Result<Vec<usize>, BooleanError> {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut places = Vec::new();
+        for (i, &x) in (1..).zip(x) {
+            let raw = slotmap::KeyData::from_ffi((1 << 32) | i);
+            let p = Point3::new(x * T::from_f64(Tol::witness().eps()), T::zero(), T::zero());
+            let on = (Operand::A, FaceKey::from(raw));
+            let on = (
+                on.0,
+                places.first().map_or(on.1, |p: &super::Touched<T>| p.root),
+            );
+            super::touch(&mut places, on, (raw.into(), raw.into(), p), band)?;
+        }
+        Ok(places.iter().map(|p| p.kept.len()).collect())
+    }
+
+    /// **One place is points that are each within the band's zero of every other**,
+    /// in whatever order they come: a row of them whose ends are in band of each
+    /// other is refused, and never one place or two by which came first.
+    #[test]
+    fn a_place_is_points_that_are_pairwise_at_one_another() {
+        for (x, places) in [
+            ([0.0, 0.0, 0.0], vec![3]),
+            ([0.0, 0.45, 0.9], vec![3]),
+            ([0.0, 0.5, 40.0], vec![2, 1]),
+        ] {
+            assert_eq!(places_of(&x).unwrap(), places, "{x:?}");
+        }
+        for x in [[0.0, 0.8, 1.6], [0.8, 0.0, 1.6], [1.6, 0.0, 0.8]] {
+            let row = places_of(&x);
+            assert!(
+                matches!(row, Err(BooleanError::Escalated(_))),
+                "{x:?}: {row:?}"
+            );
+        }
+    }
+
+    /// **Two corners whose distance moves with a box** are at one place or apart
+    /// where every member says so. Where members differ a split may decide it, and
+    /// where every one is in band none does.
+    #[test]
+    fn two_corners_over_a_box_are_told_apart_as_their_members_are() {
+        use geom_core::{Interval, Real as _};
+        let over = |lo, hi| places_of(&[Interval::from_f64(0.0), Interval::from_bounds(lo, hi)]);
+        assert_eq!(over(-0.5, 0.5).unwrap(), [2]);
+        assert_eq!(over(20.0, 40.0).unwrap(), [1, 1]);
+        for (ends, fin) in [((0.0, 40.0), false), ((3.0, 5.0), true)] {
+            let read = over(ends.0, ends.1);
+            let Err(BooleanError::Escalated(asked)) = &read else {
+                panic!("{ends:?}: {read:?}");
+            };
+            assert_eq!(asked.reading().terminal_sliver, fin, "{ends:?}");
+        }
+    }
 
     /// A brick and its face facing `+z`.
     fn upward_face() -> (Body<f64>, FaceKey) {
@@ -2257,7 +3290,7 @@ mod corner_bounds_rows {
             Err(BooleanError::Escalated(diag))
                 if matches!(diag.decision(), BooleanDecision::Coincidence(..)) =>
             {
-                assert_eq!(diag.predicate, Some(name))
+                assert_eq!(diag.predicate, name)
             }
             other => panic!("the corner refuses with {name}, got {other:?}"),
         }
@@ -2316,7 +3349,7 @@ mod corner_bounds_rows {
         let at = |arm| {
             let bounds = (bound(bounds.0, arm), bound(bounds.1, arm));
             corner_holds(
-                Aim::bare(geom_core::UnitVec3::squared(d)),
+                Aim::bare(geom_core::UnitVec3::along(d)),
                 bounds,
                 || Ok(false),
                 n,
@@ -2423,7 +3456,7 @@ mod corner_bounds_rows {
 /// its edges along `+x` and `+y`, one leaving the vertex and one
 /// arriving. A straight cut leaving along either edge ties with it, both
 /// bending by zero, and its secant, pointed into the face, lies in the
-/// face's corner: `place` refuses rather than read that secant, at the
+/// face's corner: `Found::corner` refuses rather than read that secant, at the
 /// bound the face's edge leaves by and at the one it arrives by. The
 /// same cut bending into the face places in the corner.
 #[cfg(test)]
@@ -2432,7 +3465,7 @@ mod tie_rows {
     use geom_brep::LeverBounds;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{Aim, CutError, Limit, Place, place};
+    use super::{Aim, CutError, Limit, Place, places};
     use crate::boolean::Operand;
     use crate::lineage::{FaceDivisions, LineageRows};
 
@@ -2468,14 +3501,14 @@ mod tie_rows {
             ));
             let tangent = Aim::aim_fixture(dir, reach, Some(bend));
             let secant = Aim::aim_fixture(diagonal, reach, None);
-            place(
-                (&body, Operand::A),
-                (&[corner], &[]),
-                top,
-                &divisions,
-                [tangent, secant],
-                band,
-            )
+            let read = |d, secant| {
+                let of = (&body, Operand::A);
+                places(of, &[corner], top, &divisions, (d, secant), band)
+            };
+            match read(tangent, false)? {
+                Some(found) => found.corner(|| read(secant, true)),
+                None => Ok(None),
+            }
         };
         let straight = Vec3::new(0.0, 0.0, 0.0);
         for (dir, into) in [
@@ -2533,14 +3566,14 @@ mod held_in_band_rows {
     use geom_brep::EdgeCurveSpec;
     use geom_core::{Band, Point3, Tol};
 
-    use super::{Lies, lies, rehome};
+    use super::{Lies, NullCopies, lies, rehome};
     use crate::body::Body;
     use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, LoopKey};
     use crate::euler::{MefSite, MevSite};
     use crate::lineage::FaceDivisions;
 
     /// The half of `face`'s outer loop that starts at `(x, y, 1)`.
-    fn outer_from(body: &Body<f64>, face: FaceKey, (x, y): (f64, f64)) -> HalfEdgeKey {
+    pub(super) fn outer_from(body: &Body<f64>, face: FaceKey, (x, y): (f64, f64)) -> HalfEdgeKey {
         let outer = body.get_face(face).unwrap().outer;
         let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
             unreachable!("a brick's face has a cycle")
@@ -2556,7 +3589,12 @@ mod held_in_band_rows {
     }
 
     /// A lone-vertex ring of `face` at `p`.
-    fn lone_ring(body: &mut Body<f64>, face: FaceKey, p: Point3<f64>, tol: Tol) -> LoopKey {
+    pub(super) fn lone_ring(
+        body: &mut Body<f64>,
+        face: FaceKey,
+        p: Point3<f64>,
+        tol: Tol,
+    ) -> LoopKey {
         let he = outer_from(body, face, (0.0, 0.0));
         let line = EdgeCurveSpec::line_between(body.half_edge_start_point(he).unwrap(), p);
         let site = MevSite::Fan { he1: he, he2: he };
@@ -2587,7 +3625,7 @@ mod held_in_band_rows {
         );
         let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
         let remainder = body.get_half_edge(he2).unwrap().parent_loop;
-        assert!(rehome(&mut body, (top, remainder), made.face, (band, tol)).is_ok());
+        assert!(rehome(&mut body, (top, remainder), made.face, &[], (band, tol)).is_ok());
         let homes = rings.map(|r| body.get_loop(r).unwrap().face);
         assert!(
             homes == [made.face, top] || homes == [top, made.face],
@@ -2598,9 +3636,190 @@ mod held_in_band_rows {
         for (p, home) in points.into_iter().zip(homes) {
             // The rings' own vertices are not what places a cut's end.
             let p = Point3::new(p.x + 0.1, p.y + 0.1, p.z);
-            let at = lies(&body, top, &divisions, p, band);
+            let at = lies(&body, top, (&divisions, &NullCopies::default()), p, band);
             assert!(matches!(at, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
         }
+    }
+}
+
+/// **A lone vertex on the edge of the piece a cut divides off goes with
+/// the chords it waits for** ([`rehome`]). The brick's top is divided
+/// along its diagonal, and the vertex stands at the middle of it.
+#[cfg(test)]
+mod owed_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_core::{Band, Point3, Tol};
+
+    use super::held_in_band_rows::{lone_ring, outer_from};
+    use super::{BooleanError, CutError, Limit, Owed, rehome};
+    use crate::euler::MefSite;
+
+    /// A chord's middle, by where it stands.
+    #[derive(Clone, Copy)]
+    enum Middle {
+        /// Beside the diagonal, on the side of `(2, 0)` or of `(0, 2)`.
+        Beside { low: bool },
+        /// On the diagonal.
+        On,
+        /// Off it by half a band past the zero band.
+        InBand,
+    }
+
+    /// Whether the vertex ends on the side of `(2, 0)`, where the chords
+    /// owed at it have these `middles`; `at_it` is whether they end there.
+    fn low(middles: &[Middle], at_it: bool) -> Result<bool, CutError> {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol);
+        let top = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                crate::face_normal::face_outward_normal(&body, f).is_some_and(|n| n.vec().z > 0.5)
+            })
+            .unwrap();
+        let ring = lone_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), tol);
+        let vertex = body.loop_vertices(ring).unwrap();
+        let (he1, he2) = (
+            outer_from(&body, top, (0.0, 0.0)),
+            outer_from(&body, top, (2.0, 2.0)),
+        );
+        let elsewhere = vec![body.get_half_edge(he1).unwrap().start];
+        let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+        let remainder = body.get_half_edge(he2).unwrap().parent_loop;
+        let owed: Vec<Owed<f64>> = middles
+            .iter()
+            .map(|&m| {
+                let (x, y) = match m {
+                    Middle::Beside { low: true } => (1.5, 0.5),
+                    Middle::Beside { low: false } => (0.5, 1.5),
+                    Middle::On => (1.5, 1.5),
+                    Middle::InBand => (1.5 + 1.5 * band.zero() * 2f64.sqrt(), 1.5),
+                };
+                Owed {
+                    ends: [
+                        elsewhere.clone(),
+                        if at_it {
+                            vertex.clone()
+                        } else {
+                            elsewhere.clone()
+                        },
+                    ],
+                    middle: Point3::new(x, y, 1.0),
+                }
+            })
+            .collect();
+        rehome(&mut body, (top, remainder), made.face, &owed, (band, tol))?;
+        let home = body.get_loop(ring).unwrap().face;
+        let outer = body.get_face(home).unwrap().outer;
+        Ok(body.loop_vertices(outer).unwrap().into_iter().any(|v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            (*p - Point3::new(2.0, 0.0, 1.0)).norm() < 0.1
+        }))
+    }
+
+    /// Red where only the vertex is read. A chord that runs along the
+    /// diagonal says nothing beside one that leaves it, and neither does
+    /// one whose middle reads in band, whichever is asked first.
+    #[test]
+    fn a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed() {
+        for side in [true, false] {
+            let beside = Middle::Beside { low: side };
+            for middles in [
+                vec![beside],
+                vec![Middle::On, beside],
+                vec![Middle::InBand, beside],
+                vec![beside, Middle::InBand, beside],
+            ] {
+                assert!(matches!(low(&middles, true), Ok(l) if l == side));
+            }
+        }
+    }
+
+    /// **A finished ring whose vertices are both on the division is read by
+    /// its own edge**: an arc from one point of the diagonal to another,
+    /// bulging to either side of it, with no chord owed.
+    ///
+    /// Red where the ring's own edges are not asked.
+    #[test]
+    fn a_ring_with_its_vertices_on_the_new_pieces_edge_goes_with_its_own_edge() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for side in [1.0, -1.0] {
+            let mut body =
+                crate::test_support_fixtures::brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol);
+            let top = body
+                .faces()
+                .map(|(f, _)| f)
+                .find(|&f| {
+                    crate::face_normal::face_outward_normal(&body, f)
+                        .is_some_and(|n| n.vec().z > 0.5)
+                })
+                .unwrap();
+            let (from, to) = (Point3::new(0.7, 0.7, 1.0), Point3::new(1.3, 1.3, 1.0));
+            let ring = lone_ring(&mut body, top, from, tol);
+            // The half circle on the chord, which a quarter turn from its start
+            // takes to `(1, -1)`'s side of the diagonal, or the other.
+            let circle = geom::Curve3::circle(
+                Point3::new(1.0, 1.0, 1.0),
+                geom_core::Vec3::new(0.0, 0.0, side),
+                geom_core::Size::fixture(0.3 * 2f64.sqrt()),
+                geom_core::Vec3::new(-1.0, -1.0, 0.0).normalize(),
+            );
+            let arc = geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(circle),
+                0.0,
+                core::f64::consts::PI,
+            )
+            .unwrap();
+            let site = crate::euler::MevSite::Lone { r#loop: ring };
+            body.mev(site, to, arc, tol).unwrap();
+            let (he1, he2) = (
+                outer_from(&body, top, (0.0, 0.0)),
+                outer_from(&body, top, (2.0, 2.0)),
+            );
+            let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+            let remainder = body.get_half_edge(he2).unwrap().parent_loop;
+            rehome(&mut body, (top, remainder), made.face, &[], (band, tol)).unwrap();
+            let home = body.get_loop(ring).unwrap().face;
+            let corner = Point3::new(1.0 + side, 1.0 - side, 1.0);
+            let outer = body.get_face(home).unwrap().outer;
+            assert!(body.loop_vertices(outer).unwrap().into_iter().any(|v| {
+                let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                (*p - corner).norm() < 0.1
+            }));
+        }
+    }
+
+    /// Red where the first chord that decides is taken.
+    #[test]
+    fn a_lone_vertex_whose_chords_leave_on_two_sides_is_no_one_pieces() {
+        let sides = [true, false].map(|low| Middle::Beside { low });
+        let back = [sides[1], sides[0]];
+        for middles in [&sides, &back] {
+            assert!(matches!(
+                low(middles, true),
+                Err(CutError::Limit(Limit::RingUnplaced))
+            ));
+        }
+    }
+
+    /// Red where the chords are not held to end at the vertex.
+    #[test]
+    fn a_lone_vertex_no_chord_places_refuses() {
+        let unplaced = |got| matches!(got, Err(CutError::Limit(Limit::RingUnplaced)));
+        assert!(unplaced(low(&[], true)));
+        assert!(unplaced(low(&[Middle::On], true)));
+        assert!(unplaced(low(&[Middle::Beside { low: true }], false)));
+        assert!(matches!(
+            low(&[Middle::On, Middle::InBand], true),
+            Err(CutError::Open(
+                Limit::RingUnplaced,
+                BooleanError::Escalated { .. }
+            ))
+        ));
     }
 }
 
@@ -2669,8 +3888,14 @@ mod straight_corner_rows {
                 geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
                 None,
             );
-            let (there, back) =
-                straight_corner(&line, (0.1, (0.0, 1.0)), forward, p, (start, end), run);
+            let (there, back) = straight_corner(
+                &line,
+                (0.1, (0.0, 1.0)),
+                forward,
+                p,
+                (start, end),
+                run.ray(),
+            );
             for (what, bound, want) in [("ahead", there, ahead), ("behind", back, behind)] {
                 let got = bound.reach().outside_the_arm().above().length();
                 assert!(
@@ -2900,7 +4125,7 @@ mod tip_count_rows {
                 ..
             }) => Err(None),
             Err(BooleanError::Escalated(diag))
-                if diag.predicate == Some(super::FateRead::Corner.erased()) =>
+                if diag.predicate == super::FateRead::Corner.erased() =>
             {
                 Err(Some(match diag.margin.diagnostic_f64_for_error_text() {
                     ErrorTextReading::Value(m) => (m, m),

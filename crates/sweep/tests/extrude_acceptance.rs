@@ -640,7 +640,7 @@ fn error_paths_are_typed_and_leave_no_body() {
     .unwrap_err();
     assert!(
         matches!(err, ExtrudeError::ExtrusionEscalated { ref source }
-            if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.erased())),
+            if source.predicate == sweep::ExtrusionRead::NormalComponent.erased()),
         "{err:?}"
     );
 }

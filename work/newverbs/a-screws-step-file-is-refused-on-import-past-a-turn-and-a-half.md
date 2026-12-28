@@ -1,11 +1,12 @@
 ---
 id: a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half
 kind: issue
-title: The kernel refuses its own STEP file of a screw sweep past about a turn and a half
-status: open
+title: The kernel refuses its own STEP file of a screw sweep over a whole number of turns past one
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-26
 ---
 
 `step_export::step_string` writes a screw sweep's body, and
@@ -37,3 +38,42 @@ what the time goes to, is not known yet.
 
 A 20-turn rod and a 20-turn spring go out and come back, in a time that is
 no worse than a loft's of that size, with a test of the round trip.
+
+## Closed
+
+The table above stops at the half turns that it tried. **The refusal goes by
+whole turns, not by length**: 2 and 3 turns were refused, 1.999 and 2.5
+imported. There were three causes, and none is the screw's alone.
+
+- **A wall that goes round more than once was taken for a cylinder**
+  (`step-import`, `recognize.rs`). Over whole turns a crest's end-to-end
+  chord lies along the axis, so the cylinder's estimate is right, but its
+  chart has one period, and an edge that winds twice has no image on it. A
+  wall now stays a spline where an edge of a face on it runs past a period of
+  the cylinder, cone, ball or torus that it lies on. The faces of a shell on
+  one surface decide together. A wall that the file states longer than its
+  face is still read as its kind.
+- **From about ten turns, two edges side by side ran the meeting walk out of
+  its budget** (`geom-brep`, `curve_pair/walk.rs`), which counted a long
+  spline's own knot spans as halvings. It refused a loft of 20 turns too. The
+  budget now goes by the knot spans that the two edges run over.
+- **The time was the wall's bend beside each edge** (`geom-brep`,
+  `offset_meters.rs`). Every span cell of a spline wall was cut in sixteen
+  before the crossing was asked. The whole cells are now read first, and cut
+  only where that does not decide. A cut cell of equal weights is read at its
+  own degrees, a little looser and at far less work, and is held by its own window and not by the whole chart.
+
+Release, ε 1e-9, one build (before the last merge of main), seconds; the loft is a square bar of 144 sections
+a turn:
+
+| turns | rod | spring | loft |
+|---|---|---|---|
+| 1 | 6.3 | | 2.9 |
+| 2 | 12.7 | | 7.6 |
+| 3 | 18.7 | | 12.5 |
+| 6 | 36.8 | | 37.6 |
+| 20 | 125 | 296 | 294 |
+
+A rod's time goes by its length and a loft's faster, so a short rod is still
+dearer than a short loft. Most of what is left is the area of the walls, which
+QUAD's PR 11533 reads anew.

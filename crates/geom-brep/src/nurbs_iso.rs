@@ -74,7 +74,7 @@ pub fn boundary_iso_u<T: SpanLocate>(
     let (nu, nv) = s.control_counts();
     let base = if end { (nu - 1) * nv } else { 0 };
     let control = s.control()[base..base + nv].to_vec();
-    let weights = s.weights()[base..base + nv].to_vec();
+    let weights = s.held_weights()[base..base + nv].to_vec();
     NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(Built::new)
 }
 
@@ -92,7 +92,9 @@ pub fn boundary_iso_v<T: SpanLocate>(
     let (nu, nv) = s.control_counts();
     let offset = if end { nv - 1 } else { 0 };
     let control = (0..nu).map(|iu| s.control()[iu * nv + offset]).collect();
-    let weights = (0..nu).map(|iu| s.weights()[iu * nv + offset]).collect();
+    let weights = (0..nu)
+        .map(|iu| s.held_weights()[iu * nv + offset])
+        .collect();
     NurbsCurve3::new(s.knot_values_u().clone(), control, weights).map_err(Built::new)
 }
 
@@ -201,13 +203,12 @@ pub fn interior_iso_u<T: SpanLocate>(
     u: T,
 ) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
     let (nu, nv) = s.control_counts();
-    // The separability tests read the weights' value channel, bitwise
-    // (structure decisions); the factors and the row's weights are the
-    // held weights.
-    let c = s.weights_f64_interim();
-    let w = s.weights();
-    let along_u_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[j]));
-    let along_v_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[i * nv]));
+    // Separability is the net's own answer, of numbers compared exactly or
+    // of a net written over one column; the factors and the row's weights
+    // are the held weights.
+    let w = s.held_weights();
+    let constant = s.weights_constant();
+    let (along_u_constant, along_v_constant) = (constant.u, constant.v);
     // The per-row factor `ωᵢ` of `λᵢ ∝ Nᵢ(u*)·ωᵢ`, and the weights the
     // row is wrapped with (module docs: the two separable cases).
     let (omega, weights): (Vec<T>, Vec<T>) = if along_u_constant {
@@ -620,7 +621,7 @@ mod tests {
                     let p = p.to_array().map(|x| x.value.to_bits());
                     assert_eq!(p, q.to_array().map(f64::to_bits), "{net:?}, {k}, u={u}");
                 }
-                for (p, q) in row.weights().iter().zip(plain.weights()) {
+                for (p, q) in row.held_weights().iter().zip(plain.weights()) {
                     assert_eq!(p.value.to_bits(), q.to_bits(), "{net:?}, {k}, u={u}");
                 }
                 for v in [0.0, 0.2, 0.7, 1.0] {
@@ -688,7 +689,7 @@ mod tests {
                         .unwrap();
                 let flat = |row: &NurbsCurve3<DualInterval>| -> Vec<DualInterval> {
                     let points = row.control().iter().flat_map(|p| p.to_array());
-                    points.chain(row.weights().iter().copied()).collect()
+                    points.chain(row.held_weights().iter().copied()).collect()
                 };
                 let boxed = flat(&boxed);
                 for member in 0..20_u32 {
@@ -698,7 +699,10 @@ mod tests {
                     w[k] = Dual64::new(net[k], rates[b]);
                     let member = row(&w, Dual64::new(u, turns[t]));
                     let points = member.control().iter().flat_map(|p| p.to_array());
-                    for (m, held) in points.chain(member.weights().iter().copied()).zip(&boxed) {
+                    for (m, held) in points
+                        .chain(member.held_weights().iter().copied())
+                        .zip(&boxed)
+                    {
                         let within = |x: f64, held: Interval| {
                             held.lo() - 1e-12 <= x && x <= held.hi() + 1e-12
                         };

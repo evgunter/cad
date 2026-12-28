@@ -2,12 +2,14 @@
 id: profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader
 kind: unit
 title: Profile validation reads line x ellipse, circle x ellipse and ellipse x ellipse pairs on the planar meeting reader
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-26
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/ellipse-pairs
+pr: 10614
 ---
 
 
@@ -105,9 +107,13 @@ What this unit therefore also does:
 - **It gives `profile` its `geom-brep` dependency**, and measures what
   that costs `profile`'s build and its suite. The Layering row already
   says that `profile` reads through `geom-brep`'s curve-pair reading.
-- **It lowers a profile's `Segment` to `geom_brep::SketchSegment`** in one
-  function, for all three kinds, with the stored vertices verbatim. The
-  differential uses the same one. `SketchSpan::of` gains its ellipse arm.
+- **It lowers a classified segment to `geom_brep::curve_pair::SketchSpan`**
+  in one function (`crates/profile/src/meeting.rs`, `span`), for all three
+  kinds, with the stored vertices verbatim. The classified segment, and not
+  the table's `Segment`, because an ellipse arc flat to the band is a line
+  by then. The function is private to `profile`: the differential states
+  its spans itself, so that it does not take its lines and arcs through
+  the code that it checks. `SketchSpan` gains its ellipse arm.
 - **It says in one place which reader a pair goes to**, by its kinds, and
   the README marks the two readers *Not yet*, linked to
   `profile-validation-reads-its-pairs-through-the-plane-instance`.
@@ -116,8 +122,9 @@ What this unit therefore also does:
   an escalation to profile's escalation, and a meeting that the reader
   could not settle to a refusal of its own that is not a verdict on the
   profile. `Undecided` is no crossing and no touch.
-- **Two neighbours that share a vertex say so** (`Span::joined`), so a
-  boxed vertex is not read against itself.
+- **Two neighbours that share a vertex say so** (`InOnePlane::sharing`), so
+  a boxed vertex is not read against itself, and a joint is excused only
+  where its meeting took in nothing else (`Meetings::took_in`).
 - **Containment is left out.** A loop that lies inside a loop with an
   ellipse needs the ray driver
   (`work/cpair/both-planar-ray-walks-share-one-driver-beside-the-reader.md`),
