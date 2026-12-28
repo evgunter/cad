@@ -5082,7 +5082,7 @@ impl AreaReport {
 /// caught and did not report is recorded beside a shared boundary, and is not
 /// the refusal: a census caller goes on from a shared boundary to the faces'
 /// own reading, and from an undecided one it does not
-/// (`work/boxfinish/the-census-reads-whether-two-planar-faces-interiors-meet-beside-the-outline-rule.md`).
+/// (`work/leafrecord/the-census-reads-whether-two-planar-faces-interiors-meet-beside-the-outline-rule.md`).
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn shared_area<T: Decide + Bounds>(
     a: &ScaledFace<T>,

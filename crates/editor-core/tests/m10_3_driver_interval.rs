@@ -1238,7 +1238,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
 /// other way and fails on it, so it is a flip naming that decision at
 /// the profile; and a leaf that reaches zero, or the band about it, is
 /// refused for the leaf BUDGET, spent bisecting toward zero
-/// (`work/boxfinish/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`).
+/// (`work/leafrecord/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`).
 /// The flips this fixture carries above `height = 0.5` are another
 /// reading's, a pair gap.
 ///

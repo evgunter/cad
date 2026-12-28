@@ -9,7 +9,7 @@ cost: M
 ---
 
 Found by a review of PR 11877. The pose is the least document of
-[the self-touching face](a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md),
+[the self-touching face](../boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md),
 with `a`'s box reaching y = 1.625: `b` is the box x 0.75–1, y 1.25–1.5,
 z 0.75–1, and its corner at the point moves by the box, in quarters of a metre,
 at ε 1e-9. All six operations close, with nothing open on the record. Of the
@@ -35,7 +35,7 @@ not traced.
 
 - Main has it too, with as many partings. PR 11877 makes it matter more:
   `b ∪ a` and `a ∩ b` build there now, where main refused.
-- [The boxed wedge](a-boxed-wedge-drops-its-plane-where-a-point-may-stand-over-it.md)
+- [The boxed wedge](../boxfinish/a-boxed-wedge-drops-its-plane-where-a-point-may-stand-over-it.md)
   does not cure it: these are measured on a tree that has it.
 
 **To take it again**: `boxes 0,1,2` on the branch `probe/self-touching-faces`

@@ -11089,7 +11089,7 @@ pub trait AtRestPolicy:
     /// door's type: there the anchor is the value itself, read whole, so
     /// at `Dual<Interval>` the slid datum carries the anchor's whole width
     /// levered along the orbit. No production site asks for it
-    /// (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`);
+    /// (`work/leafrecord/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`);
     /// the `Bounds` ledger's `anchor_place` entry and `clippy.toml`'s
     /// `disallowed-methods` hold any use to the slide.
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>>;

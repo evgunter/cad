@@ -8750,3 +8750,14 @@ are inside, now none.
   three poles; it refuses aslant and with holes, on main too (new P1 row with the cure's branch).
 - 11960's narrow form (a step only where two loops of a face touch) is measured: 66 operations as
   main's, 62 of 105 refusals of the drawn set build. 11904 has one open red of its own, in band.
+
+## 2026-12-28 06:46Z — the track is split (Ev, in chat)
+
+Ev: "i see that BOXFINISH has become ridiculously large … can you split it and keep a portion for yourself of < 20ish units?", and that a load over 20 is fine where it finishes what is begun. It held 300 open rows and 21 parked or in flight, at 192 points against 30.
+
+- **Kept: 30 rows, load 9.** Every one is in a lane's hands, or waits on such a row. The rows in flight say `dispatched` now, which most did not.
+- **Moved: 291 rows**, with their ids, to POINTLINK (23), SELFTOUCH (20), NEARCOPY (38), LEAFRECORD (104), BOXWIDTH (94), READREACH (6) and DUALFINISH (6). Paths to them in `crates/`, `docs/` and other rows are re-written. Logs are not.
+- **The next units that lanes had been promised went too**, none with code: a link's least, a cut edge's carrier, the plate less a lump, the union with its own operand again, the operation a hair off a touch, the pierce and vertex against vertex, the fuse. What was settled about them stands in the successors' plans.
+- Five rows with no band are P3 M (BOXWIDTH): each names one thing spelled in two places, or a premise that no reader is known to break. `a-circles-closed-foot-…` was dispatched to a branch that has landed, and is open again.
+
+Since the last entry: PR 11987 is open for the ball and drum's rim, and the hosted run showed that two rows of its own were wrong, both mended. PR 11988 is open for near copies, read whole, single FULL review sent. The slit tip's rule is settled: no corner of the loop between the point asked and the tip, and two opposite runs refuse by name. PR 11981 has a MAJOR from its reviewer: a cut that main builds refuses, since the joined tool's ball has an outline that the cut cannot read.
