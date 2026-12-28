@@ -5837,7 +5837,7 @@ failure-output = "immediate-final"
 #    3.3 s  geom-brep ssi::certify::tests::the_box_chain_encloses_each_spans_exact_bezier_points_at_every_scalar
 #    1.8 s  geom-brep props::quad::trimmed::tests::a_lune_is_padded_by_what_its_arc_sweeps
 default-filter = """
-not (
+all() | not (
   (binary_id(sweep::all) & (test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_extrudes) | test(=a_joint_typed_a_hair_off_tangent_builds::every_operation_takes_a_typed_tangent_joint_in_either_operand) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joints_walls_are_embedded) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_is_worked_beside) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_revolves) | test(=a_joint_typed_a_hair_off_tangent_builds::a_typed_tangent_joint_revolves_in_part) | test(=a_joint_typed_a_hair_off_tangent_builds::a_typed_tangent_joints_walls_are_embedded))) |
   (binary_id(step-import::all) & test(=a_joint_a_hair_off_tangent_round_trips::a_revolved_joint_round_trips)) |
   (binary_id(geom-brep) & (test(=props::quad::ellipse::rows::every_round_holds_the_closed_forms) | test(=props::quad::ellipse::rows::a_piece_with_no_bound_is_not_served) | test(=props::quad::rational::tests::a_face_over_a_wide_box_of_weights_answers_its_enclosure) | test(=props::quad::ellipse::rows::declined_cells_share_one_grid) | test(=props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for) | test(=props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds))) |
