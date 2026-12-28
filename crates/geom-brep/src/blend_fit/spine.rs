@@ -118,7 +118,6 @@ impl Band {
             return Err(BlendDescriptionError::Length { length });
         }
         let [a, b] = &description.supports;
-        let supports = [Support::of(0, &a.surface)?, Support::of(1, &b.surface)?];
         let signs = [a.side, b.side].map(|s| match s {
             NormalSide::Along => 1.0,
             NormalSide::Against => -1.0,
@@ -127,11 +126,13 @@ impl Band {
             BlendForm::Ball => signs.map(|s| s * length),
             BlendForm::Chamfer => [0.0; 2],
         };
+        let witness = description.witness;
+        let supports = [
+            Support::of(0, &a.surface, witness, levels[0])?,
+            Support::of(1, &b.surface, witness, levels[1])?,
+        ];
         for (support, level) in supports.iter().zip(levels) {
             support.admits_level(level)?;
-            if description.form == BlendForm::Chamfer {
-                support.one_foot_each_side(length)?;
-            }
         }
         Ok(Self {
             form: description.form,
@@ -139,7 +140,7 @@ impl Band {
             signs,
             length,
             levels,
-            witness: description.witness,
+            witness,
         })
     }
 
@@ -218,20 +219,35 @@ impl Band {
     /// point and in plain floats, so it is a necessary condition.
     fn witness_is_beside(&self, s: Point3<f64>) -> bool {
         let away = (s - self.witness).norm();
-        let room = 0.25
-            * [0, 1].iter().fold(self.length, |room, &i| {
-                self.supports[i]
-                    .radius()
-                    .map_or(room, |r| room.min(r + self.levels[i]))
-            });
-        let curving =
-            |reach: f64| [0, 1].map(|i| self.supports[i].curving(self.levels[i], reach + away));
+        let room = 0.25 * self.size(s).min(self.length);
+        let curving = |reach: f64| {
+            let [k, l] = self.supports.map(|b| b.curving(s, reach + away));
+            (k.powi(2) + l.powi(2)).sqrt()
+        };
         let cos = self.supports[0].normal(s).dot(self.supports[1].normal(s));
-        let [k, l] = curving(room);
-        let sigma = (1.0 - cos.abs() - (k + l) * away).sqrt();
+        let sigma = (1.0 - cos.abs()).sqrt() - curving(room) * away;
         let near = 2.0 * core::f64::consts::SQRT_2 * away / sigma;
-        let [k, l] = curving(near);
-        near <= room && (k.powi(2) + l.powi(2)).sqrt() * near / sigma <= 0.5
+        sigma > 0.0 && near <= room && curving(near) * near / sigma <= 0.5
+    }
+
+    /// How far a point can go from the spine point `x` with both distances
+    /// smooth and both feet on their supports.
+    fn size(&self, x: Point3<f64>) -> f64 {
+        [0, 1].iter().fold(f64::INFINITY, |size, &i| {
+            size.min(self.supports[i].size(x, self.levels[i]))
+        })
+    }
+
+    /// Whether the feet of a chamfer are one on each support at the edge's
+    /// point `x`: the first support where that is not shown.
+    pub(super) fn has_feet(&self, x: Point3<f64>) -> Result<(), BlendDescriptionError> {
+        match self.form {
+            BlendForm::Ball => Ok(()),
+            BlendForm::Chamfer => self
+                .supports
+                .iter()
+                .try_for_each(|s| s.one_foot_each_side(x, self.length)),
+        }
     }
 
     /// The section at the spine point `x`.
@@ -320,11 +336,7 @@ impl Guide {
             return Err(BlendFitError::EndsMeet { gap, tolerance });
         }
         let ahead = tangent(end);
-        let scale = band
-            .supports
-            .iter()
-            .filter_map(Support::radius)
-            .fold(f64::INFINITY, f64::min);
+        let scale = band.size(start);
         let mut h = if scale.is_finite() {
             scale * MARCH_GROW
         } else {

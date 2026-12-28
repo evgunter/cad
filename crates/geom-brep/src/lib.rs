@@ -80,6 +80,7 @@ pub mod described_contact;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
+mod distance_form;
 mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;

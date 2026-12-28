@@ -16,27 +16,36 @@
 //! each Greville abscissa, interpolated on the fit's own knots). It is a
 //! guess, and this limb admits it.
 //!
-//! At `c`, let `nᵢ = ∇fᵢ`, let `cos θ = n₁·n₂`, and look for a point
-//! `s = c + y` of the spine with `y` in the plane of `n₁` and `n₂`. The
-//! map `y ↦ (n₁·y, n₂·y)` on that plane has least singular value
-//! `σ = √(1 − |cos θ|)`. Let `ρ = 2|f(c)|/σ`, let `κᵢ` bound the second
-//! derivative of `fᵢ` within `ρ` of `c`, and `K = √(κ₁² + κ₂²)`. Newton's
-//! map with the derivative held at `c` then contracts by `q = Kρ/σ` on
-//! the ball of radius `ρ`, and where `q ≤ ½` it maps that ball into
-//! itself. So it has exactly one fixed point there: one point `s(u)`,
-//! continuous in `u`, with
+//! The gradients of `f₁` and `f₂` at `c` are unit vectors and no
+//! polynomials. What is read is a polynomial near each
+//! ([`super::support::Level`]), and `nᵢ` is the unit vector along it,
+//! within `βᵢ` of `∇fᵢ(c)`: zero but on a cone or a torus. Let
+//! `cos θ = n₁·n₂`, and look for a point `s = c + y` of the spine with `y`
+//! in the plane of `n₁` and `n₂`. The map `y ↦ (n₁·y, n₂·y)` on that plane
+//! has least singular value `√(1 − |cos θ|)`, and the derivative of
+//! `(f₁, f₂)` there is within `√(β₁² + β₂²)` of it, so its own is at least
+//!
+//! `σ = √(1 − |cos θ|) − √(β₁² + β₂²)`.
+//!
+//! Let `ρ = 2|f(c)|/σ`, let `κᵢ` bound the second derivative of `fᵢ`
+//! within `ρ` of `c`, and `K = √(κ₁² + κ₂²)`. Newton's map with the
+//! derivative held at `c` then contracts by `q = Kρ/σ` on the ball of
+//! radius `ρ`, and where `q ≤ ½` it maps that ball into itself. So it has
+//! exactly one fixed point there: one point `s(u)`, continuous in `u`, with
 //!
 //! `|s − c| ≤ η = |f(c)| / (σ(1 − q))`.
 //!
-//! `f(c)` is small because its polynomial form is
-//! ([`super::support::Level`]). A normal turns by at most `ωᵢ = κᵢη`
-//! between `c` and `s`.
+//! `f(c)` is small because its polynomial form is. `ρ` is held to where
+//! `fᵢ` is the distance from support `i` itself, smooth, with its foot on
+//! it: a cone's formula goes on past its apex, where it is the distance
+//! from no point of the nappe. The support's normal at `s` is within
+//! `ωᵢ = κᵢη + βᵢ` of `nᵢ`.
 //!
 //! # A ball's section
 //!
 //! Let `mᵢ = −sᵢnᵢ` point from the centre to the contacts, `T = m₁ × m₂`,
 //! and `N = F_w − c·W`, the section from `c` in homogeneous form. The
-//! described section at `c` is the arc of radius `r` from `m₁` to `m₂`.
+//! section meant at `c` is the arc of radius `r` from `m₁` to `m₂`.
 //! A point `p = N/W` of the fit has a tilt `t = p·T̂` out of the arc's
 //! plane, and `x = |p|² − r²`, both of them polynomials' bounds. In the
 //! plane it is `√(r² + x − t²)` from the centre, so off the circle by at
@@ -46,7 +55,7 @@
 //! the contact that `c` makes. It is a vector, so it sees a row that has
 //! slipped along its support, where a distance to the support would let
 //! `√(2εr)` of slip through. With `aᵢ ≥ |Aᵢ|`, the row is within
-//! `aᵢ + η(1 + rκᵢ)` of the described contact curve.
+//! `aᵢ + η + rωᵢ` of the described contact curve.
 //!
 //! *Its whole.* The weights are positive, and in the plane square to `T`
 //! the middle control point lies between the two end rows, which are less
@@ -77,21 +86,22 @@
 //! its side of the other support. The row `Pᵢ` misses the three by `h`.
 //! The gradients of the three are unit vectors, so their matrix has
 //! `σ² ≥ 1 −` the largest sum of a row's inner products with the others
-//! (Gershgorin on its Gram matrix), and the contraction above, with the
+//! (Gershgorin on its Gram matrix; the support's own is read as its
+//! polynomial, and charged its `β`), and the contraction above, with the
 //! second derivative `√(κᵢ² + 1/(d − ρ)²)`, gives one solution within
 //! `aᵢ = |h|/(σ(1 − q))` of `Pᵢ`.
 //!
 //! It is the foot meant: with `z` the part of the other support's normal
 //! square to `nᵢ`, on the side described, `(p − s)·z > 0` with room for
-//! every difference above, and a plane through the normal of a served
-//! support crosses it at distance `d` once on each side
-//! ([`super::support::Support::one_foot_each_side`]). The section and
+//! every difference above, and the plane square to the edge crosses the
+//! support at distance `d` from `s` once on each side, which is asked in
+//! every cell ([`super::support::Support::has_one_foot_each_side`]). The section and
 //! the described segment are both straight, so the fit is within
 //! `max aᵢ` of the band and the band of the fit.
 //!
 //! # Once along the band
 //!
-//! `(s − c)·T(c) = 0`, so `s'·T = c'·T − (s − c)·T'`, and `s'` is a
+//! With `T = n₁ × n₂`, `(s − c)·T(c) = 0`, so `s'·T = c'·T − (s − c)·T'`, and `s'` is a
 //! multiple of the spine's tangent, on each cell. Where `|c'·T| > η|T'|`
 //! on every cell, with one sign for all of them, `s` runs one way along
 //! its branch and never stops. The sign is asked of every cell because
@@ -108,8 +118,8 @@
 //! # The branch
 //!
 //! Along the straight line from a point of `c` to the witness, `τ` long,
-//! each `|fᵢ|` grows by at most `τ` and each normal turns by at most
-//! `κᵢτ`. Where the contraction still holds with that much more to
+//! each `|fᵢ|` grows by at most `τ` and each gradient turns by at most
+//! `κᵢτ`, which `σ` is charged beside `βᵢ`. Where the contraction still holds with that much more to
 //! absorb, its fixed point goes continuously from `s` to the spine point
 //! beside the witness, so the two are on one branch. The witness has to
 //! stand beside the stretch that was fitted: the certificate reads no
@@ -127,14 +137,14 @@ use geom::curves::fit::interpolate_columns_over;
 use geom::{BlendCertificate, BlendForm, NurbsSurface};
 use geom_core::Point3;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, norm_sup};
+use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound, norm_sup};
 use geom_core::scalar_map::Included;
 use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::spline::{KnotVector, Knots, TensorCoeffs};
 
 use super::BlendLimb;
 use super::spine::Band;
-use super::support::Level;
+use super::support::{Level, Track};
 use crate::offset_fit::{cross_spans, dot_spans};
 
 type Channels = [PatchSpans; 3];
@@ -228,7 +238,7 @@ fn contraction(
     turning: impl Fn(Interval) -> Interval,
 ) -> Option<Interval> {
     let near = point(up(miss * point(2.0) / sigma));
-    let holds = certified_hi(near - room) <= 0.0;
+    let holds = certified_lo(sigma) > 0.0 && certified_hi(near - room) <= 0.0;
     if !holds {
         return None;
     }
@@ -241,17 +251,23 @@ fn contraction(
     eta.is_certified().then_some(eta)
 }
 
-/// The curve `c`, on the fit's own knots.
+/// The Greville abscissae of a cubic's knots.
+fn greville(ku: &KnotVector) -> Vec<f64> {
+    let knots = ku.knots();
+    (0..ku.control_count())
+        .map(|j| (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0)
+        .collect()
+}
+
+/// The curve `c`, on the fit's own knots, and its points at their
+/// `greville` abscissae.
 fn spine_again(
     band: &Band,
     fit: &NurbsSurface<f64>,
     ku: &KnotVector,
+    greville: &[f64],
     closes: bool,
-) -> Result<NurbsCurve3<f64>, Unread> {
-    let knots = ku.knots();
-    let greville: Vec<f64> = (0..ku.control_count())
-        .map(|j| (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0)
-        .collect();
+) -> Result<(NurbsCurve3<f64>, Vec<Point3<f64>>), Unread> {
     let feet = |u: f64| [fit.eval(u, 0.0), fit.eval(u, 1.0)];
     let unfound = |u: f64| {
         let [a, b] = feet(u);
@@ -260,25 +276,23 @@ fn spine_again(
             at: a.mid(b).to_array(),
         }
     };
-    let mut rows = greville
+    let mut points = greville
         .iter()
-        .map(|&u| {
-            band.spine_of_feet(feet(u))
-                .map(|c| c.to_array().to_vec())
-                .ok_or_else(|| unfound(u))
-        })
+        .map(|&u| band.spine_of_feet(feet(u)).ok_or_else(|| unfound(u)))
         .collect::<Result<Vec<_>, _>>()?;
     if closes {
-        let first = rows[0].clone();
-        if let Some(last) = rows.last_mut() {
+        let first = points[0];
+        if let Some(last) = points.last_mut() {
             *last = first;
         }
     }
-    let (_, net) = interpolate_columns_over(&greville, Knots::from(ku.clone()), &rows)
+    let rows: Vec<_> = points.iter().map(|c| c.to_array().to_vec()).collect();
+    let (_, net) = interpolate_columns_over(greville, Knots::from(ku.clone()), &rows)
         .map_err(|_| unfound(0.0))?;
     let control: Vec<_> = net.iter().map(|p| Point3::new(p[0], p[1], p[2])).collect();
     let unit = vec![1.0; control.len()];
-    NurbsCurve3::new(ku.clone(), control, unit).map_err(|_| unfound(0.0))
+    let c = NurbsCurve3::new(ku.clone(), control, unit).map_err(|_| unfound(0.0))?;
+    Ok((c, points))
 }
 
 /// The spine's reading, cell by cell.
@@ -296,20 +310,17 @@ struct SpineCell {
     eta: Interval,
     /// `ωᵢ`.
     turns: [Interval; 2],
-    /// `n₁·n₂`.
+    /// `n₁·n₂`, of the unit normals held.
     cos: Interval,
 }
 
 impl Spine {
-    /// The room the contraction looks in: well inside where both
-    /// distances are smooth.
-    fn room(&self, band: &Band) -> Interval {
+    /// The room the contraction looks in over cell `su`: well inside where
+    /// both distances are smooth and both feet are on their supports.
+    fn room(&self, band: &Band, su: usize) -> Interval {
         let mut room = band.length;
-        for d in self.levels.iter().filter_map(Level::size) {
-            let d = certified_lo(d);
-            if d < room {
-                room = d;
-            }
+        for d in self.levels.iter().filter_map(|l| l.size(su)) {
+            room = min_bound(room, certified_lo(d));
         }
         point(room) / point(4.0)
     }
@@ -321,18 +332,18 @@ impl Spine {
 
     /// The contraction on cell `su`, at a point up to `away` from `c`.
     fn cell(&self, band: &Band, su: usize, away: Interval) -> Option<SpineCell> {
-        let room = self.room(band);
+        let room = self.room(band, su);
         let turning = |i: usize, reach: Interval| self.levels[i].turning(su, reach + away);
         let miss = [0, 1].map(|i| point(self.levels[i].miss(su)) + away);
         let cos = self.cos(su);
-        let turned = (turning(0, room) + turning(1, room)) * away;
-        let sigma = (Interval::one() - point(cos.mag()) - turned).sqrt();
+        let off = [0, 1].map(|i| turning(i, room) * away + self.levels[i].askew(su));
+        let sigma = (Interval::one() - point(cos.mag())).sqrt() - root_of_squares(off[0], off[1]);
         let eta = contraction(sigma, root_of_squares(miss[0], miss[1]), room, |reach| {
             root_of_squares(turning(0, reach), turning(1, reach))
         })?;
         Some(SpineCell {
             eta,
-            turns: [turning(0, eta) * eta, turning(1, eta) * eta],
+            turns: [0, 1].map(|i| turning(i, eta) * eta + self.levels[i].askew(su)),
             cos,
         })
     }
@@ -351,27 +362,40 @@ pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Un
         && (0..across).all(|j| weight(j).next() == weight(j).next_back());
 
     let from = net.from;
-    let c = spine_again(band, fit, ku, closes)?;
-    let centre = net.curve(c.control(), &vec![1.0; count]);
-    let ends = [0, across - 1].map(|j| net.row(j));
+    let greville = greville(ku);
+    let (c, points) = spine_again(band, fit, ku, &greville, closes)?;
+    let track = |channels: Channels, points: Vec<Point3<f64>>| Track {
+        knots: ku,
+        channels,
+        from,
+        stations: &greville,
+        points,
+    };
+    let centre = track(net.curve(c.control(), &vec![1.0; count]), points);
+    let ends = [(0, 0.0), (across - 1, 1.0)].map(|(j, v)| {
+        let points = greville.iter().map(|u| fit.eval(*u, v)).collect();
+        track(net.row(j), points)
+    });
 
     let sign = point(match band.form {
         BlendForm::Ball => band.signs[0] * band.signs[1],
         BlendForm::Chamfer => 1.0,
     });
-    let levels = [0, 1].map(|i| band.supports[i].level(&centre, from, point(band.levels[i])));
+    let levels = [0, 1].map(|i| band.supports[i].level(&centre, point(band.levels[i])));
     let spine = Spine {
         tangent: cross_spans(&levels[0].normal, &levels[1].normal).map(|x| x.scale(sign)),
         along: dot_spans(&levels[0].normal, &levels[1].normal),
         levels,
     };
 
+    let centre = centre.channels;
     let section = match band.form {
         BlendForm::Ball => {
+            let ends = ends.map(|row| row.channels);
             Section::Ball(Box::new(ball_section(band, &net, &spine, &centre, &ends)))
         }
         BlendForm::Chamfer => Section::Chamfer(Box::new(
-            [0, 1].map(|i| foot_reading(band, i, &spine, &centre, &ends[i], from)),
+            [0, 1].map(|i| foot_reading(band, i, &spine, &centre, &ends[i])),
         )),
     };
 
@@ -650,11 +674,10 @@ fn foot_reading(
     i: usize,
     spine: &Spine,
     centre: &Channels,
-    row: &Channels,
-    from: Point3<f64>,
+    row: &Track<'_>,
 ) -> FootReading {
-    let on = band.supports[i].level(row, from, Interval::zero());
-    let arm = minus(row, centre);
+    let on = band.supports[i].level(row, Interval::zero());
+    let arm = minus(&row.channels, centre);
     let (n, o) = (&spine.levels[i].normal, &spine.levels[1 - i].normal);
     // o(n·n) − n(o·n), the part of `o` square to `n`, times |n|².
     let nn = dot_spans(n, n);
@@ -690,6 +713,10 @@ fn chamfer_cell(
     let swing = two * (s.turns[0] + s.turns[1]) / sine;
     let mut rows = [Interval::zero(); 2];
     for (i, foot) in feet.iter().enumerate() {
+        let axis = spine.levels[i].off_axis(su) - s.eta;
+        if !band.supports[i].has_one_foot_each_side(axis, band.length) {
+            return Err(BlendLimb::Feet);
+        }
         let off_length = mag(&foot.off_length, su);
         let off_length = off_length / (d + (d.sqr() - off_length).sqrt());
         let (short, long) = (d - off_length - s.eta, d + off_length + s.eta);
@@ -698,21 +725,19 @@ fn chamfer_cell(
         let miss = root_of_squares(root_of_squares(miss[0], miss[1]), miss[2]);
         // The three gradients' inner products, at the row and about `s`.
         let held = one - foot.on.slack(su);
-        let lean = mag(&foot.lean, su) / (held * (d - off_length)) + two * s.eta / short;
-        let skew = mag(&foot.skew, su) / (held * square) + swing;
+        let askew = foot.on.askew(su);
+        let lean = mag(&foot.lean, su) / (held * (d - off_length)) + two * s.eta / short + askew;
+        let skew = mag(&foot.skew, su) / (held * square) + swing + askew;
         let across = out_of_plane / short;
         let worst = max_bound(
             up(lean + skew),
             max_bound(up(lean + across), up(skew + across)),
         );
         let sigma = (one - point(worst)).sqrt();
-        let room = {
-            let quarter = d / point(4.0);
-            match foot.on.size() {
-                Some(size) if up(size) < band.length => size / point(4.0),
-                _ => quarter,
-            }
-        };
+        let room = foot.on.size(su).map_or(band.length, |size| {
+            min_bound(band.length, certified_lo(size))
+        });
+        let room = point(room) / point(4.0);
         let a = contraction(sigma, miss, room, |reach| {
             root_of_squares(foot.on.turning(su, reach), one / (short - reach))
         })

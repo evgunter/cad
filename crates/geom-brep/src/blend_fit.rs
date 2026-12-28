@@ -37,6 +37,8 @@ use spine::{Band, Guide};
 
 mod certificate;
 #[cfg(test)]
+mod kinds;
+#[cfg(test)]
 mod rows;
 mod spine;
 mod support;
@@ -123,12 +125,13 @@ pub enum BlendDescriptionError {
         kind: SurfaceKind,
     },
     /// The length does not fit the support's roundness: a ball inside a
-    /// cylinder or a sphere no larger than it, or a setback so long that
-    /// it has no first foot on one.
+    /// cylinder, a sphere or a torus's tube no larger than it, or a setback
+    /// so long that it is not shown to have one foot.
     NoRoom {
         /// Which support.
         support: usize,
-        /// The support's radius, in metres.
+        /// The support's radius, in metres: a torus's tube's, or where the
+        /// support bends unevenly its least one beside the edge.
         radius: f64,
         /// The blend's length, in metres.
         length: f64,
@@ -495,6 +498,9 @@ pub(crate) fn fit_to(
     let mut params: Vec<f64> = (0..=SEED_CELLS)
         .map(|k| k as f64 / SEED_CELLS as f64)
         .collect();
+    for u in &params {
+        band.has_feet(guide.at(*u).0)?;
+    }
     let mut work = Counter::new(Allowed::fixed(BLEND_FIT_WORK));
     let mut descent = None;
     // The cells that the last round could not read, and whose two sections

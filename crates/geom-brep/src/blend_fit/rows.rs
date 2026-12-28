@@ -213,7 +213,7 @@ impl Exact {
 /// How far `p` is from the points `at(u, v)`, `u` periodic with `turn`
 /// and `v` in `[0, 1]`: the least over a grid, then over ever smaller
 /// ones about the best.
-fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3<f64>) -> f64 {
+pub(super) fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3<f64>) -> f64 {
     let far = |u: f64, v: f64| (at(u.rem_euclid(turn), v) - p).norm();
     let mut best = (f64::INFINITY, 0.0, 0.0);
     for i in 0..256 {
@@ -258,7 +258,7 @@ fn read(d: &BlendDescription<f64>, fit: &NurbsSurface<f64>) -> Report {
     measure(&Band::of(d).unwrap(), fit).expect("the fit has a band's shape")
 }
 
-fn certifies(
+pub(super) fn certifies(
     d: &BlendDescription<f64>,
     fit: &NurbsSurface<f64>,
     tolerance: f64,
@@ -769,18 +769,18 @@ fn a_description_of_no_band_refuses_typed() {
         ),
         "{e:?}"
     );
-    let mut cone = d.clone();
-    cone.supports[1].surface = Surface::Torus {
+    let mut stretched = d.clone();
+    stretched.supports[1].surface = Surface::Spheroid {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Z, X),
-        ring: geom::RingTorus::fixture(0.010, 0.001, Tol::witness()),
+        radii: geom::SpheroidRadii::fixture(0.010, 0.012, Tol::witness()),
     };
-    let e = refused(&cone);
+    let e = refused(&stretched);
     assert!(
         matches!(
             e,
             BlendFitError::Description(BlendDescriptionError::Support {
                 support: 1,
-                kind: geom::SurfaceKind::Torus
+                kind: geom::SurfaceKind::Spheroid
             })
         ),
         "{e:?}"
@@ -788,7 +788,7 @@ fn a_description_of_no_band_refuses_typed() {
     let (_, d, stretch) = witnesses()[3].clone();
     let e = fit_to(
         &BlendDescription {
-            length: 0.0043,
+            length: 0.0061,
             ..d
         },
         &stretch,

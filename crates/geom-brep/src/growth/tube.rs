@@ -6,7 +6,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
 use geom_core::{Bounds, Interval, Vec3, bracket_mid};
 
-use super::support::{Jet, Support};
+use super::support::{Jet, Support, all_certified};
 use super::{V3, Work, greatest, least, lift, middle, spread, step_end, within};
 use crate::krawczyk;
 
@@ -249,7 +249,7 @@ impl Cell {
         y: [Interval; 2],
     ) -> Option<[Interval; 2]> {
         let jets = jets(pair, self.at(s, q, y));
-        if !(jets[0].is_certified() && jets[1].is_certified()) {
+        if !(all_certified(jets[0].m) && all_certified(jets[1].m)) {
             return None;
         }
         let point = |x: Interval| Interval::point(middle_of(x));
