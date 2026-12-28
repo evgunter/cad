@@ -61,8 +61,9 @@ the gaps it needs are lost in the radius's rounding.
 (`3b289eb4f8`; its first parent `b8e0a5103c` passes under the pin, and the merge
 fails it). That PR moves where a face's window starts on a periodic axis, and so
 the stations that the upper end is read at. The body and the verdict are the
-same. Since then the row is red at 1e-6 on main, because the pin names the old
-upper end.
+same. The row was red at 1e-6 on main from then until PR 12057, because the pin
+named the old upper end. It now pins the refusal, its two faces and the lower
+end alone.
 
 ## Fix
 
@@ -70,4 +71,4 @@ The faces are apart past the band, so refine the bracket past the stall (or hand
 
 The row is pinned red at 1e-6 (`test_utils::pinned_red::row`) on this item.
 
-Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --ignore-default-filter -E 'test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64)'` (red since PR 9588, its message showing the refusal; it passed under the pin until then).
+Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --ignore-default-filter -E 'test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64)'` (passes under the pin; remove the pin to see the refusal).
