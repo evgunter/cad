@@ -43,7 +43,7 @@
 //!   beside an edge move apart: each edge then goes to the section of its
 //!   own pair, and two pieces of one curve to two curves. Where the pair
 //!   moves alike the two pieces' images are one curve stated twice
-//!   (`work/boxfinish/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
+//!   (`work/leafrecord/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
 //!
 //! A body over a box is made by the constructions that made its witness,
 //! and is lifted from no other body, so the two pass the same doors.

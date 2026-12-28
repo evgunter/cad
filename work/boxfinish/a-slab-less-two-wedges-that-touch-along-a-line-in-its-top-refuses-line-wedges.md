@@ -2,7 +2,7 @@
 id: a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges
 kind: issue
 title: A slab less two wedges that touch along a line in its top refuses LineWedges Overlap
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M

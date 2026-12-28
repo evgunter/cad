@@ -222,5 +222,5 @@ reads a chord for the join's caller. So a curved face that leaves the
 boundary at an angle gives its shell a side. What is left of this row at
 that caller is a face that leaves it tangent, which has a row and a document
 of its own
-(`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
+(`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
 and a spline face, whose normal no point of its edge gives.

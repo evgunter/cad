@@ -99,7 +99,7 @@ impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
 impl<T: Decide> FaceBoundary<'_, T> {
     /// The edges on the carriers they store, for a pass whose caller keeps
     /// the parameter of a meeting on one and splits the edge there
-    /// (`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
+    /// (`work/leafrecord/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
     pub(crate) fn stored_spans(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
         self.edges
             .iter()
