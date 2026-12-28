@@ -2491,8 +2491,8 @@ fn goes_at_most<T: geom_brep::ScalarLanes>(
 /// Off by more than that is decided: a reading left open refuses, and a point
 /// whose way has no bound stops nothing.
 ///
-/// Answers too whether a crossing stands at `from` itself, which is not among
-/// them.
+/// One at `from` itself, by a run on the wall if not by a point
+/// ([`geom_brep::curve_face::OnSpan`]), is not among them.
 fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -2503,7 +2503,7 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     ),
     (by, sides): (Option<T>, [(&Surface<T>, Option<T>); 2]),
     band: Band,
-) -> Result<Result<(Vec<KeptRoot<T>>, bool), CornerVerdict<T>>, Indeterminate> {
+) -> Result<Result<Vec<KeptRoot<T>>, CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::{OnSpan, carrier_distance::distance};
     // Whether a point between two places of the edge is such a one.
     let barred = |a: T, b: T| -> Result<bool, Indeterminate> {
@@ -2538,7 +2538,6 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     // Each way round: the crossings met, by how many were met before them.
     let mut met: [Vec<(usize, KeptRoot<T>)>; 2] = [Vec::new(), Vec::new()];
     let mut in_all = [0; 2];
-    let mut stands_at = false;
     for (way, (met, in_all)) in [false, true]
         .into_iter()
         .zip(met.iter_mut().zip(&mut in_all))
@@ -2554,7 +2553,6 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
             Err(refused) => return Ok(Err(refused)),
         };
         // One at an end, which are one point, is where the walk is from.
-        stands_at |= crossings.iter().any(|m| m.on_span.end().is_some());
         crossings.retain(|m| matches!(m.on_span, OnSpan::Inside));
         if way {
             crossings.reverse();
@@ -2583,7 +2581,7 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     };
     let back: Vec<_> = back.into_iter().filter(|m| !twice(m)).collect();
     let met = ahead.into_iter().chain(back).map(|(_, kept)| kept);
-    Ok(Ok((met.collect(), stands_at)))
+    Ok(Ok(met.collect()))
 }
 
 /// **A round edge's own crossing of a round wall**: the one of its sense that
@@ -2611,7 +2609,7 @@ fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
     let [a, b] = &moved.sides;
     let sides = [(a.new, a.by), (b.new, b.by)];
     let new = match reached(surface, carrier, (seed, turn), way, (moved.by, sides), band)? {
-        Ok((new, _)) => new,
+        Ok(new) => new,
         Err(refused) => return Ok(Err(refused)),
     };
     let sides = [(a.old, a.by), (b.old, b.by)];
@@ -2627,12 +2625,9 @@ fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
         Ok(old) => old,
         Err(refused) => return Ok(Err(refused)),
     };
-    // The old corner's own root can stand beside it by a rounding: then the
-    // walk from the corner meets it, and none stands at the corner itself.
-    let alone = old.0.len() == usize::from(!old.1);
-    Ok(match (&new[..], alone) {
+    Ok(match (&new[..], &old[..]) {
         ([], _) => Err(CornerVerdict::NoRoot),
-        (&[own], true) => Ok(own),
+        (&[own], []) => Ok(own),
         _ => Err(CornerVerdict::Unsupported {
             what: "the edge crosses the wall twice in one sense within the move, and which of \
                    the two the corner came to is not told",
@@ -5771,6 +5766,104 @@ mod own_crossing_rows {
             );
         }
         tally.holds("the crossing a corner keeps", 20);
+    }
+
+    /// **So is a round edge's**, whose crossing of a round wall is found by a
+    /// search: a cylinder over a rim, turned about the rim's axis by a box, to a
+    /// place short of the groove's middle, past it and past the whole of it.
+    #[test]
+    fn a_round_edges_crossing_over_a_box_is_every_members() {
+        /// The crossing kept from the corner at `from`, once the wall has turned
+        /// by `by`; `most` bounds how far that takes it.
+        fn kept<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
+            by: T,
+            (deep, from, most): (f64, f64, f64),
+        ) -> Option<T> {
+            let tol = Tol::witness();
+            let f = fixture::<T>;
+            let wall = |by: T| {
+                let (sin, cos) = (by.sin(), by.cos());
+                let turn = |x: f64, y: f64, z: f64| {
+                    Vec3::new(cos * f(x) - sin * f(y), sin * f(x) + cos * f(y), f(z))
+                };
+                Surface::Cylinder {
+                    frame: geom::Frame::new(
+                        Point3::origin() + turn(1.3 - deep, 0.0, 0.0),
+                        turn(0.0, 0.6, 0.8),
+                        turn(1.0, 0.0, 0.0),
+                    ),
+                    radius: geom::Radius::fixture(f(0.3), tol),
+                }
+            };
+            let up = Vec3::new(f(0.0), f(0.0), f(1.0));
+            let beside = Vec3::new(f(1.0), f(0.0), f(0.0));
+            let end = Surface::Plane {
+                frame: geom::Frame::new(Point3::origin(), up, beside),
+            };
+            let size = geom_core::Size::fixture(f(1.0));
+            let edge = Curve3::circle(Point3::origin(), up, size, beside);
+            let (old, new) = (wall(f(0.0)), wall(by));
+            let sense = |sine: T, _| {
+                let read = OffsetDeriveRead::CornerSense;
+                geom_core::k_stats::decide(read, Margin::of(sine), band(tol))
+            };
+            let from = f(from);
+            let (p, d) = edge.ders1(from);
+            let way = sense(sine_between(&old, p, d), p).ok()?;
+            let moved = super::Moved {
+                wall: &old,
+                by: Some(f(most)),
+                carrier: &edge,
+                from,
+                sides: held(&end),
+            };
+            let turn = edge.period()?.length();
+            let from = (from, turn);
+            let got =
+                super::round_edges_crossing(&new, &edge, from, (way, &sense), &moved, band(tol));
+            got.ok()?.ok().map(|(t, _)| t)
+        }
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let mut tally = Tally::default();
+        for deep in [300.0, 1e4, 1e6].map(|k| f64::min(k * eps, 1e-2)) {
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(1.3 - deep, 0.0, 0.0),
+                    Vec3::new(0.0, 0.6, 0.8),
+                    Vec3::unit_x(),
+                ),
+                radius: geom::Radius::fixture(0.3, tol),
+            };
+            let stood = crossed(&round_edge(true), &wall);
+            for from in [stood[0], stood[1]] {
+                for by in [-2.4, -1.3, 0.5, 1.9] {
+                    let to = by * from.abs();
+                    let half = 10.0 * eps;
+                    let pose = (deep, from, to.abs() + half);
+                    trial(
+                        &mut tally,
+                        (half, tol),
+                        |p| {
+                            let over = || {
+                                let p = Sym::param_over(ParamSymbol::new(1), p, -half, half);
+                                let t = kept::<Sym<Interval>>(off(p, (to, 0.0, 1.0)), pose)?;
+                                Some(geom_core::Bounds::ends(t)?.lo() > to)
+                            };
+                            geom_core::sym::with_session_rules(budget, SymRules::shipped(), over).0
+                        },
+                        |p| Some(kept(off(p, (to, 0.0, 1.0)), pose)? > to),
+                        || format!("{pose:?}, by {by} ±{half:e}"),
+                    );
+                }
+            }
+        }
+        println!("{tally:?}");
+        tally.holds("the crossing a round edge's corner keeps", 6);
     }
 
     /// **An old corner whose sense a box leaves open has no answer over it**,
