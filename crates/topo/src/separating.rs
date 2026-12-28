@@ -489,6 +489,88 @@ pub(crate) fn parted_by<T: Decide>(
     }
 }
 
+/// How many directions [`between`] looks along.
+const STEPS: usize = 32;
+
+/// **Whether a direction read off the two items' own supports parts them**
+/// ([`between`]), for a pair that no direction of theirs parts: `held` is each
+/// item's plain cover, which proposes, and `covers` its cover along the
+/// direction, as [`parted_by`] reads it. The gap along the direction is the
+/// proof, decided as along any other. `None` where an item has no cover along
+/// it; `Some(false)` where nothing is proposed.
+///
+/// **The direction is a choice** (`[scalars]`): found on the middles of what
+/// is read, and one direction for every member of a box. So a gap along it is
+/// decided for each member. That none is there is said of the direction
+/// proposed: a member far enough from the middle may find another that parts it.
+pub(crate) fn parted_between<T: Decide>(
+    (x, xi): (&Body<T>, Item<T>),
+    (y, yi): (&Body<T>, Item<T>),
+    held: (&Cover<T>, &Cover<T>),
+    pad: f64,
+    band: Band,
+    covers: (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
+) -> Option<bool> {
+    let Some((p, q)) = anchor(x, xi).zip(anchor(y, yi)) else {
+        return Some(false);
+    };
+    let proposed = between(held, (p, q)).map(aimed_along);
+    let Some(dir) = proposed.and_then(|d| UnitVec3::new(d, SeparatingRead::Axis, band).ok()) else {
+        return Some(false);
+    };
+    apart_along(covers, p, dir, pad, band)
+}
+
+/// **The direction from `x` to `y` that parts them farthest, of those that
+/// Gilbert's iteration looks along**, read about the anchors `p` and `q`.
+///
+/// `z` runs from a point of `x`'s hull to one of `y`'s, at first between the
+/// anchors. Along it the two supports are reached at two points, and the next
+/// `z` is the shortest on the segment from the last to the one between those
+/// two. It closes on the line between the hulls' nearest points, whose
+/// direction has the widest gap there is. [`STEPS`] of them are taken, whatever
+/// each comes to: a step proves nothing, so none is a place to stop at. `None`
+/// for two that share the point looked from, or a support that is no number.
+fn between<T: Decide>(
+    (x, y): (&Cover<T>, &Cover<T>),
+    (p, q): (Point3<T>, Point3<T>),
+) -> Option<Vec3<f64>> {
+    let mut z = middle(q - p)?;
+    let mut widest: Option<(f64, Vec3<f64>)> = None;
+    for _ in 0..STEPS {
+        let length = z.norm();
+        if length == 0.0 {
+            break;
+        }
+        let d = z * (1.0 / length);
+        let along = aimed_along(d);
+        let across = middle(y.support_point_from(p, -along) - x.support_point_from(p, along))?;
+        let gap = across.dot(d);
+        if widest.is_none_or(|(most, _)| gap > most) {
+            widest = Some((gap, d));
+        }
+        // The point of the segment from `z` to `across` nearest the origin.
+        let step = z - across;
+        let run = step.dot(step);
+        if run == 0.0 {
+            break;
+        }
+        z = z - step * (z.dot(step) / run).clamp(0.0, 1.0);
+    }
+    widest.map(|(_, d)| d)
+}
+
+/// The middle of `v`'s box ([`SpanLocate::middle`]); `None` for no number.
+fn middle<T: Decide>(v: Vec3<T>) -> Option<Vec3<f64>> {
+    Some(Vec3::new(v.x.middle()?, v.y.middle()?, v.z.middle()?))
+}
+
+/// **A direction the code chose to look along, at the lane's scalar**: a place
+/// ([`Real::from_place`]), one direction for every member of a box.
+fn aimed_along<T: Real>(d: Vec3<f64>) -> Vec3<T> {
+    d.map(|x| T::from_place(x))
+}
+
 /// [`parted_by`] along one direction, each item read from `from`: `None`
 /// where one has no cover.
 fn apart_along<T: Decide>(

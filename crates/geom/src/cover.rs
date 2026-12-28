@@ -1485,6 +1485,15 @@ impl<T: Real> Cover<T> {
         self.0.support(p, dir)
     }
 
+    /// **Where [`Cover::support_from`] reads its height**, as an offset from
+    /// `p`: a point that stands that far along `dir` in a unit orthogonal
+    /// frame. It is a place to look from and no bound: a meet's is a point of
+    /// the operand that bounds it, which the others need not hold, and where
+    /// several points stand as far it is one of them or a point between.
+    pub fn support_point_from(&self, p: Point3<T>, dir: Vec3<T>) -> Vec3<T> {
+        self.0.support::<Tip<T>>(p, dir).at
+    }
+
     /// **The region's range along `dir`, read from `p`**: the least and
     /// greatest `(x − p)·dir` any point of it can have, its support from
     /// `p` along `−dir` and `dir` ([`Cover::support_from`]); on a segment and
@@ -1931,13 +1940,95 @@ fn fold<T: Real, R>(chain: &Chain<T>, read: impl Fn(&Node<T>) -> R, join: impl F
         .fold(read(&chain.first), |acc, n| join(acc, read(n)))
 }
 
+/// **What a support is read for**: its height (`T`), or its height and the
+/// point there ([`Tip`]). Each shape states the two together, once, and a
+/// reader of the height alone makes no point.
+trait Support<T: Real>: Sized {
+    /// The height `height`, which the shape reaches at `point`, an offset
+    /// from where the support is read.
+    fn reached(height: T, point: impl FnOnce() -> Vec3<T>) -> Self;
+    /// The farther of the two: of a hull, or of a shape's own candidates.
+    fn farther(self, other: Self) -> Self;
+    /// The nearer of the two: of a meet.
+    fn nearer(self, other: Self) -> Self;
+    /// The height counted from `base`, for a shape that compares its
+    /// candidates about its own stored point: `base + height`, the point as
+    /// it is.
+    fn above(self, base: T) -> Self;
+}
+
+impl<T: Real> Support<T> for T {
+    fn reached(height: T, _: impl FnOnce() -> Vec3<T>) -> Self {
+        height
+    }
+    fn farther(self, other: Self) -> Self {
+        self.max(other)
+    }
+    fn nearer(self, other: Self) -> Self {
+        self.min(other)
+    }
+    fn above(self, base: T) -> Self {
+        base + self
+    }
+}
+
+/// A support's height and the point it is reached at, as an offset from where
+/// the support is read ([`Cover::support_point_from`]).
+#[derive(Clone, Copy, Debug)]
+struct Tip<T: Real> {
+    height: T,
+    at: Vec3<T>,
+}
+
+impl<T: Real> Tip<T> {
+    /// `le` where `by` is at most zero, `gt` where it is more.
+    fn pick(by: T, le: Self, gt: Self) -> Self {
+        let pick = |x: T, y: T| by.select_le_zero(x, y);
+        Self {
+            height: pick(le.height, gt.height),
+            at: Vec3::new(
+                pick(le.at.x, gt.at.x),
+                pick(le.at.y, gt.at.y),
+                pick(le.at.z, gt.at.z),
+            ),
+        }
+    }
+}
+
+impl<T: Real> Support<T> for Tip<T> {
+    fn reached(height: T, point: impl FnOnce() -> Vec3<T>) -> Self {
+        Self {
+            height,
+            at: point(),
+        }
+    }
+    fn farther(self, other: Self) -> Self {
+        Self::pick(other.height - self.height, self, other)
+    }
+    fn nearer(self, other: Self) -> Self {
+        Self::pick(self.height - other.height, self, other)
+    }
+    fn above(self, base: T) -> Self {
+        Self {
+            height: base + self.height,
+            ..self
+        }
+    }
+}
+
+/// `v` over `length`, and zero where `length` is: the direction square to an
+/// axis that a support along the axis does not have, where any will do.
+fn or_none<T: Real>(v: Vec3<T>, length: T) -> Vec3<T> {
+    v * (T::one() / length.max(T::from_f64(f64::MIN_POSITIVE)))
+}
+
 impl<T: Real> Node<T> {
-    /// [`Cover::support_from`].
-    fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
+    /// [`Cover::support_from`], and [`Cover::support_point_from`].
+    fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
         match self {
             Node::Piece(p) => p.support(from, e),
-            Node::Meet(chain) => fold(chain, |n| n.support(from, e), T::min),
-            Node::Hull(chain) => fold(chain, |n| n.support(from, e), T::max),
+            Node::Meet(chain) => fold(chain, |n| n.support(from, e), S::nearer),
+            Node::Hull(chain) => fold(chain, |n| n.support(from, e), S::farther),
             Node::Convex(inner) => inner.support(from, e),
         }
     }
@@ -2166,11 +2257,17 @@ impl<T: Real> Tube<T> {
     /// reaches `±M` round the turn, so the bound is attained for any
     /// frame and either sign: `R·|e⊥| + r` along a unit `e` in a unit
     /// orthogonal frame. `c` is the centre less `from`.
-    fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
+    fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
         let (p, q, a) = self.components(e);
         let m = (p.powi(2) + q.powi(2)).sqrt();
-        let reach = self.major * m + self.minor * (m.powi(2) + a.powi(2)).sqrt();
-        (self.frame.origin() - from).dot(e) + reach
+        let whole = (m.powi(2) + a.powi(2)).sqrt();
+        let reach = self.major * m + self.minor * whole;
+        let centre = self.frame.origin() - from;
+        S::reached(centre.dot(e) + reach, || {
+            let out = self.frame.u_ref() * p + self.frame.v_ref() * q;
+            let tube = or_none(out + self.frame.axis() * a, whole);
+            centre + or_none(out, m) * self.major + tube * self.minor
+        })
     }
 
     /// The longest radial direction `|ρ(u)|`, and the longest tube offset
@@ -2273,22 +2370,39 @@ impl<T: Real> Patch<T> {
     /// slope `R + r·cos v`: this is the rectangle's own support. Where
     /// the slope is non-negative at every `v` (a ring torus, a sphere's
     /// latitude chart) `g₁` is the greater. `c` is the centre less `from`.
-    fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
+    fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
         let t = &self.tube;
         let (p, q, a) = t.components(e);
-        let (g0, g1) = self.u.arc_window().extent(T::zero(), p, q);
+        let u = self.u.arc_window();
+        let (g0, g1) = u.extent(T::zero(), p, q);
         let v = self.v.arc_window();
-        let at = |g: T| self.major * g + v.extent(T::zero(), self.minor * g, self.minor * a).1;
-        (t.frame.origin() - from).dot(e) + at(g0).max(at(g1))
+        let centre = t.frame.origin() - from;
+        // The azimuth that reads `g`: the crest of `(p, q)`, or of its reverse.
+        let at = |g: T, (p, q): (T, T)| {
+            let (vp, vq) = (self.minor * g, self.minor * a);
+            let height = self.major * g + v.extent(T::zero(), vp, vq).1;
+            S::reached(height, || {
+                let ((cu, su), (cv, sv)) = (u.crest(p, q), v.crest(vp, vq));
+                let out = t.frame.u_ref() * cu + t.frame.v_ref() * su;
+                centre + out * (self.major + self.minor * cv) + t.frame.axis() * (self.minor * sv)
+            })
+        };
+        at(g0, (-p, -q)).farther(at(g1, (p, q))).above(centre.dot(e))
     }
 }
 
 impl<T: Real> Slab<T> {
-    fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
+    fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
         let (lo, hi) = self.window.ordered();
-        let ae = self.axis.dir.get().dot(e);
-        let room = self.axis.dir.get().cross(e).norm();
-        (self.axis.origin - from).dot(e) + (lo * ae).max(hi * ae) + self.radius * room
+        let axis = self.axis.dir.get();
+        let ae = axis.dot(e);
+        let room = axis.cross(e).norm();
+        let foot = self.axis.origin - from;
+        let height = foot.dot(e) + (lo * ae).max(hi * ae) + self.radius * room;
+        S::reached(height, || {
+            let t = ae.select_le_zero(lo, hi);
+            foot + axis * t + or_none(e - axis * ae, room) * self.radius
+        })
     }
 
     /// The least distance from the axis: a wall's, or zero.
@@ -2367,13 +2481,20 @@ impl<T: Real> Slab<T> {
 }
 
 impl<T: Real> Frustum<T> {
-    fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
+    fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
         let (lo, hi) = self.window.ordered();
-        let ae = self.axis.dir.get().dot(e);
-        let k = self.tan * self.axis.dir.get().cross(e).norm();
+        let axis = self.axis.dir.get();
+        let ae = axis.dot(e);
+        let room = axis.cross(e).norm();
+        let k = self.tan * room;
+        let apex = self.axis.origin - from;
         // Convex in `t`, so greatest at an end.
-        let at = |t: T| t * ae + t.abs() * k;
-        (self.axis.origin - from).dot(e) + at(lo).max(at(hi))
+        let at = |t: T| {
+            S::reached(t * ae + t.abs() * k, || {
+                apex + axis * t + or_none(e - axis * ae, room) * (t.abs() * self.tan)
+            })
+        };
+        at(lo).farther(at(hi)).above(apex.dot(e))
     }
 
     /// The slab the frustum lies in: its widest radius over the window,
@@ -2423,8 +2544,15 @@ impl<T: Real> Arc<T> {
         Position::centred(&self.frame, (self.semi_u, self.semi_v))
     }
 
-    fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
-        Self::support_over(&self.span.arc_window(), self.harmonic_along(from, e))
+    fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
+        let window = self.span.arc_window();
+        let harmonic @ (_, p, q) = self.harmonic_along(from, e);
+        S::reached(Self::support_over(&window, harmonic), || {
+            let (c, s) = window.crest(p, q);
+            (self.frame.origin() - from)
+                + self.frame.u_ref() * (self.semi_u * c)
+                + self.frame.v_ref() * (self.semi_v * s)
+        })
     }
 
     /// The conic along `e` from `from`, whatever the window: `c`, `p` and
@@ -2629,9 +2757,13 @@ fn bulge_factor<T: Real>(quarter: T) -> T {
 }
 
 impl<T: Real> HeldArc<T> {
-    fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
+    fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
         let window = self.span.arc_window();
-        self.ellipse.extent_along(&window, from, e).1
+        S::reached(self.ellipse.extent_along(&window, from, e).1, || {
+            let (p, q) = self.ellipse.along(e);
+            let (c, s) = window.crest(p, q);
+            self.ellipse.point_at(s.atan2(c)) - from
+        })
     }
 
     /// The window capped at one turn either way and cut into four: a
@@ -2727,7 +2859,7 @@ impl<T: Real> HeldArc<T> {
 
 impl<T: Real> Piece<T> {
     /// [`Cover::support_from`].
-    fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
+    fn support<S: Support<T>>(&self, from: Point3<T>, e: Vec3<T>) -> S {
         match self {
             Piece::Points(points) | Piece::Net(points) => points_support(points, from, e),
             Piece::Segment(ends) => points_support(ends, from, e),
@@ -2953,12 +3085,11 @@ impl<T: Real> Piece<T> {
 }
 
 /// The greatest `(p − from)·e` over the points.
-fn points_support<T: Real>(points: &[Point3<T>], from: Point3<T>, e: Vec3<T>) -> T {
+fn points_support<T: Real, S: Support<T>>(points: &[Point3<T>], from: Point3<T>, e: Vec3<T>) -> S {
+    let at = |p: Point3<T>| S::reached((p - from).dot(e), || p - from);
     points[1..]
         .iter()
-        .fold((points[0] - from).dot(e), |best, &p| {
-            best.max((p - from).dot(e))
-        })
+        .fold(at(points[0]), |best, &p| best.farther(at(p)))
 }
 
 /// The least distance of the points from the site.

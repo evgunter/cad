@@ -267,7 +267,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     (pad, allowed): (f64, BandWidth),
     band: Band,
 ) -> Option<bool> {
-    use crate::separating::{Item, any_parts, apart, parted_by, planar_axis};
+    use crate::separating::{Item, any_parts, apart, parted_between, parted_by, planar_axis};
     use core::cell::LazyCell;
     use geom_core::k_stats::{Undecided, step, undecided_in};
     /// One proof that the pair is apart.
@@ -277,6 +277,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         Depth,
         Wall,
         Plane,
+        Between,
     }
     let (xi, yi) = ((x, Item::Face(fa)), (y, Item::Face(fb)));
     let kind = |body: &Body<T>, f| body.proven_face(f).surface().ok().map(geom::Surface::kind);
@@ -324,6 +325,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         Test::Depth,
         Test::Wall,
         Test::Plane,
+        Test::Between,
     ];
     any_parts(tests, |test| {
         let (parts, lacked): (Option<bool>, Option<&Undecided>) = match test {
@@ -369,6 +371,15 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
                     Some(false)
                 };
                 (parts, None)
+            }
+            // A face with no cover is the depth's to name here too.
+            Test::Between => {
+                let ((reads, _), _) = &*aims;
+                let parts = reads.as_ref().and_then(|(rx, ry)| {
+                    let held = (rx.cover(), ry.cover());
+                    parted_between(xi, yi, held, pad, band, (&of_x, &of_y))
+                });
+                (Some(parts == Some(true)), None)
             }
         };
         if parts != Some(true)
