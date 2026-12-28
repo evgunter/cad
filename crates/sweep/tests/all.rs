@@ -367,6 +367,8 @@ mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 mod a_rod_unions_with_what_ends_on_its_rim;
 #[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
 mod a_round_ellipse_sweeps_as_a_circle;
+#[path = "a_round_part_that_touches_stands_on_a_plate.rs"]
+mod a_round_part_that_touches_stands_on_a_plate;
 #[path = "a_ruled_edge_in_another_solids_face.rs"]
 mod a_ruled_edge_in_another_solids_face;
 #[path = "a_ruling_lying_on_a_wall.rs"]

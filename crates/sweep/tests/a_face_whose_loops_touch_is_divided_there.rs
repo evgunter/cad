@@ -21,22 +21,22 @@ use sweep::test_support::prism_at;
 use topo::test_support::{finished, pinned_volume};
 use topo::{AtRestBody, BooleanBody, BooleanOp, BooleanResult, touch_records_from};
 
-type Solid = AtRestBody<f64>;
-type At = (f64, f64);
+pub(crate) type Solid = AtRestBody<f64>;
+pub(crate) type At = (f64, f64);
 
 /// The hole of the frame, whose sides the plugs touch, and the frame's outline.
-const HOLE: [At; 4] = [(1.5, 0.0), (0.0, 1.5), (-1.5, 0.0), (0.0, -1.5)];
-const FRAME: [At; 4] = [(2.0, 0.0), (0.0, 2.0), (-2.0, 0.0), (0.0, -2.0)];
-const PLATE: [At; 4] = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
+pub(crate) const HOLE: [At; 4] = [(1.5, 0.0), (0.0, 1.5), (-1.5, 0.0), (0.0, -1.5)];
+pub(crate) const FRAME: [At; 4] = [(2.0, 0.0), (0.0, 2.0), (-2.0, 0.0), (0.0, -2.0)];
+pub(crate) const PLATE: [At; 4] = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
 
-fn area(of: &[At]) -> f64 {
+pub(crate) fn area(of: &[At]) -> f64 {
     let next = of.iter().cycle().skip(1);
     let twice = of.iter().zip(next).map(|(a, b)| a.0 * b.1 - b.0 * a.1);
     twice.sum::<f64>() / 2.0
 }
 
 /// The part of `of` right of the line `x = 0.1`.
-fn right_of_the_cut(of: &[At]) -> Vec<At> {
+pub(crate) fn right_of_the_cut(of: &[At]) -> Vec<At> {
     let side = |p: At| p.0 - CUT;
     let next = of.iter().cycle().skip(1);
     of.iter()
@@ -52,16 +52,21 @@ fn right_of_the_cut(of: &[At]) -> Vec<At> {
         .collect()
 }
 
-const CUT: f64 = 0.1;
+pub(crate) const CUT: f64 = 0.1;
 
 /// A pose of the plane, off the axes where `turned`.
 #[derive(Clone, Copy)]
-struct Pose {
-    turned: bool,
+pub(crate) struct Pose {
+    pub(crate) turned: bool,
 }
 
 impl Pose {
-    fn prism(self, corners: &[At], z: At) -> Solid {
+    pub(crate) fn prism(self, corners: &[At], z: At) -> Solid {
+        self.bulged(corners, 0.0, z)
+    }
+
+    /// A prism whose every side bulges by `bulge`.
+    pub(crate) fn bulged(self, corners: &[At], bulge: f64, z: At) -> Solid {
         let (s, c, x, y) = if self.turned {
             (0.28, 0.96, 0.37, -0.21)
         } else {
@@ -69,7 +74,7 @@ impl Pose {
         };
         let sides = corners.iter().map(|p| {
             let at = Point2::new(x + c * p.0 - s * p.1, y + s * p.0 + c * p.1);
-            (at, 0.0)
+            (at, bulge)
         });
         let body = prism_at(sides.collect(), z.0, z.1 - z.0, tol());
         finished("a prism", body, tol())
@@ -77,7 +82,7 @@ impl Pose {
 }
 
 /// `op`, whose body's records name every contact it holds and no other.
-fn made(op: BooleanOp, a: &Solid, b: &Solid, what: &str) -> BooleanBody<f64> {
+pub(crate) fn made(op: BooleanOp, a: &Solid, b: &Solid, what: &str) -> BooleanBody<f64> {
     let built = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
     let built = match built {
         Ok(BooleanResult::Body(built)) => built,
@@ -194,7 +199,7 @@ fn two_wedges_on_a_side() -> Lump {
 
 /// Holds `body` to `volume`, and what of it is right of the cut to `right`, for
 /// a cut that runs across the touches' faces.
-fn holds(body: &Solid, pose: Pose, [volume, right]: [f64; 2], what: &str) {
+pub(crate) fn holds(body: &Solid, pose: Pose, [volume, right]: [f64; 2], what: &str) {
     let read = |body: &Solid| pinned_volume("the solid", body, tol()).volume;
     let got = read(body);
     assert!((got - volume).abs() < 1e-9, "{what}: {got} is not {volume}");
@@ -206,7 +211,7 @@ fn holds(body: &Solid, pose: Pose, [volume, right]: [f64; 2], what: &str) {
 }
 
 /// How many faces lie at height `z`, facing up.
-fn faces_up_at(body: &Solid, z: f64) -> usize {
+pub(crate) fn faces_up_at(body: &Solid, z: f64) -> usize {
     let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     body.faces()
         .filter(|(_, face)| {
@@ -401,7 +406,7 @@ where
 }
 
 /// `f` of a symbol over the range from `lo` to `hi`.
-fn over<R>((lo, hi): At, f: impl FnOnce(Sym<Interval>) -> R) -> R {
+pub(crate) fn over<R>((lo, hi): At, f: impl FnOnce(Sym<Interval>) -> R) -> R {
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
