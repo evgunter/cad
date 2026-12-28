@@ -3110,3 +3110,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 20:58Z **PR 12061 reviewed: NOT-MERGEABLE-AS-IS** (one MAJOR). The leaner quadrant held in 4.49 million sampled points, but the guard against the curves' ends standing off the vertex is asked per cell: the PR's own must-refuse pair is certified in any cell twice as wide, 1.2 ε deep, and up to 1.98 ε. **Ruled:** a fact of the pair, the sum of both faces' ends toward each other within one ε, as PR 12028 holds a shared edge. **Main has the same for straight-edged corners** at any small angle: into the same P1 row.
 
 2026-12-28 20:58Z **PR 12067's two reviews started** on the orchestrator's machine (draw committed); its brief is `12067.txt`.
+
+2026-12-28 21:04Z **PR 12037's slow sweep rows are finished:** 678 of 694 pass, all 16 reds main's own, none embeds a body it should refuse; topo at 189 of 283, no reds. **PR 12057 accepted** (ced56a2de13; a pin and tracker text), merges on its hosted run. The banded conics are in their full runs.
