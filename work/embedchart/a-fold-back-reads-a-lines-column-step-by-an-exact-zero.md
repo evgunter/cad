@@ -5,6 +5,7 @@ title: graph_read's fold-back (stays_behind) reads a straight other edge's colum
 status: open
 opened: 2026-12-06
 priority: P3
+cost: E
 ---
 
 

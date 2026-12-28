@@ -5,6 +5,7 @@ title: the pcurve envelope check escalates at the Interval scalar on a wide shal
 status: open
 opened: 2026-10-01
 priority: P2
+cost: M
 ---
 
 Found by PCERT's `pcert/at-rest-rows-mandatory` (pcurve rows mandatory
@@ -83,3 +84,7 @@ reason. Two ways out:
   normalisation done where the chart is read).
 
 - 2026-11-02 — moved from PCTAIL to PCERT by `git mv` when PCTAIL merged into PCERT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and PCTAIL had fallen far under it).
+
+## Clean-up (2026-12-24)
+
+Priced in the tracker clean-up.

@@ -286,9 +286,9 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         out.unread.extend(refused);
     }
     let mut slits = Vec::new();
-    // What the readings of slits find: a slit's sides, and what a refused
-    // reading could not decide.
-    let mut slit_sides = Vec::new();
+    // What the readings of slits and touch lines find: a slit's sides, and
+    // what a refused reading could not decide.
+    let mut undecided = Vec::new();
     for (solid, cells, e, f) in in_faces {
         let met: Vec<(usize, &MeetingTie<T>)> = meetings
             .iter()
@@ -297,7 +297,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             .filter(|(_, m)| m.edges.contains(&e))
             .collect();
         let ends = slit_ends(body, (e, f), &pairs, &resting, &on_faces_of);
-        let read = ends.map_err(SlitUnread::Kind).and_then(|ends| {
+        let read = ends.map_err(RecordUnread::Kind).and_then(|ends| {
             let geo = geo.get_or_init(|| super::snapshot(body));
             one_overlap(body, geo, (e, f), (&ends, &met), &pairs, band)
         });
@@ -310,8 +310,8 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 };
                 slits.push((solid, cells, slit, sides));
             }
-            Err(SlitUnread::Kind(kind)) => out.unread.push((solid, cells, kind)),
-            Err(SlitUnread::Undecided(findings)) => slit_sides.extend(findings),
+            Err(RecordUnread::Kind(kind)) => out.unread.push((solid, cells, kind)),
+            Err(RecordUnread::Undecided(findings)) => undecided.extend(findings),
         }
     }
     for (class, solid) in edge_classes(&links) {
@@ -353,13 +353,13 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         let over = match tied_over(body, &slit, (&out.ties, &met), &pairs, band) {
             Ok(over) => over,
             Err(cause) => {
-                slit_sides.push(ValidationError::CensusEscalated { cause });
+                undecided.push(ValidationError::CensusEscalated { cause });
                 continue;
             }
         };
         if over.is_empty() {
             kept.push(slit);
-            slit_sides.extend(sides);
+            undecided.extend(sides);
             continue;
         }
         // An edge tied to the slit's over a piece of the slit lies in the
@@ -397,7 +397,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         let slit = match meeting.edges.iter().map(cut).collect::<Result<Vec<_>, _>>() {
             Ok(cut) => cut.contains(&false),
             Err(cause) => {
-                slit_sides.push(ValidationError::CensusEscalated { cause });
+                undecided.push(ValidationError::CensusEscalated { cause });
                 places.push(None);
                 continue;
             }
@@ -437,7 +437,8 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 rays.extend(tie.ends.into_iter().zip(ends));
                 out.ties.touches.push(tie);
             }
-            Err(kind) => out.unread.push((solid, cells, kind)),
+            Err(RecordUnread::Kind(kind)) => out.unread.push((solid, cells, kind)),
+            Err(RecordUnread::Undecided(findings)) => undecided.extend(findings),
         }
     }
     let mut meeting_sides = Vec::new();
@@ -488,7 +489,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     // record is held, it refuses `Held` above and the reading takes none
     // of the records, so the point keys are still read.
     out.sides = tied_point_sides(body, &pointwise.into_iter().collect(), &at_vertices, band);
-    out.sides.extend(slit_sides);
+    out.sides.extend(undecided);
     out.sides.extend(meeting_sides);
     out
 }
@@ -673,9 +674,9 @@ fn tangent_at<T: crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// [`SlitUnread::Undecided`] where a cut between the cells does not read,
+/// [`RecordUnread::Undecided`] where a cut between the cells does not read,
 /// or where whether a name lies at a bound is in band and would change the
-/// pick. [`SlitUnread::Kind`] with:
+/// pick. [`RecordUnread::Kind`] with:
 ///
 /// - [`UnreadTie::EdgeFaceOffPlanes`] where the snapshot holds `e` as no
 ///   line or `f` as no plane;
@@ -692,17 +693,17 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     (ends, met): (&[VertexKey], &[(usize, &MeetingTie<T>)]),
     pairs: &[[VertexKey; 2]],
     band: Band,
-) -> Result<([TiePoint; 2], Vec<ValidationError>), SlitUnread> {
+) -> Result<([TiePoint; 2], Vec<ValidationError>), RecordUnread> {
     let (Some(line), Some(plane)) = (super::line_edge(geo, e), super::planar_face(geo, f)) else {
-        return Err(SlitUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
+        return Err(RecordUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
     };
     let mut undecided = Vec::new();
     let cells = super::ef_overlap_cells(body, line, plane, geo, band, &mut undecided);
     if !undecided.is_empty() {
-        return Err(SlitUnread::Undecided(undecided));
+        return Err(RecordUnread::Undecided(undecided));
     }
     let [cell] = &cells[..] else {
-        return Err(SlitUnread::Kind(UnreadTie::EdgeFace));
+        return Err(RecordUnread::Kind(UnreadTie::EdgeFace));
     };
     // Each name with its place.
     let vertices = ends
@@ -711,28 +712,12 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     let named: Vec<_> = vertices
         .chain(met.iter().map(|&(i, m)| (TiePoint::Meeting(i), m.at)))
         .collect();
-    let one = |x: TiePoint, y: TiePoint| one_tie_point(body, pairs, x, y);
     let end_at = |bound: &super::Cut<T>| {
-        // The names at the bound, and those not decided to be there or not.
-        let (mut here, mut open) = (Vec::new(), Vec::new());
-        for &(name, p) in &named {
+        let end = named_at(body, pairs, &named, |p, cause| {
             let gap = Margin::of((p - line.p0).dot(line.dir.get()) - bound.s);
-            let mut cause = Vec::new();
-            match super::signed_is_zero_as(super::CensusRead::SpanGap, gap, band, &mut cause) {
-                Some(true) => here.push(name),
-                Some(false) => {}
-                None => open.push((name, cause)),
-            }
-        }
-        let end = here
-            .iter()
-            .copied()
-            .find(|&x| here.iter().all(|&y| one(x, y)));
-        // A name in band changes the pick unless it is the end's own point.
-        let changes = |&(y, _): &(TiePoint, _)| !end.is_some_and(|x| one(x, y));
-        if let Some((_, cause)) = open.into_iter().find(changes) {
-            return Err(SlitUnread::Undecided(cause));
-        }
+            super::signed_is_zero_as(super::CensusRead::SpanGap, gap, band, cause)
+        })
+        .map_err(RecordUnread::Undecided)?;
         let crossed = match bound.at {
             super::CutAt::Crossing(g) | super::CutAt::CurvedCrossing(g) => Some(g),
             super::CutAt::Vertex => None,
@@ -741,15 +726,15 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
             let mut with = met.iter().filter(|&&(j, _)| j == i);
             crossed.is_some_and(|g| with.any(|(_, m)| m.edges.contains(&g)))
         };
-        Err(SlitUnread::Kind(match end {
-            Some(TiePoint::Meeting(i)) if !at_the_crossing(i) => match crossed {
+        Err(RecordUnread::Kind(match end {
+            Named::One(TiePoint::Meeting(i)) if !at_the_crossing(i) => match crossed {
                 Some(_) => UnreadTie::EdgeFaceAcrossRim,
                 None => UnreadTie::EdgeFaceEndUnrecorded,
             },
-            Some(end) => return Ok(end),
-            None if !here.is_empty() => UnreadTie::EdgeFace,
-            None if crossed.is_some() => UnreadTie::EdgeFaceAcrossRim,
-            None => UnreadTie::EdgeFaceEndUnrecorded,
+            Named::One(end) => return Ok(end),
+            Named::NotOne => UnreadTie::EdgeFace,
+            Named::Nothing if crossed.is_some() => UnreadTie::EdgeFaceAcrossRim,
+            Named::Nothing => UnreadTie::EdgeFaceEndUnrecorded,
         }))
     };
     let ends = [end_at(&cell.lo)?, end_at(&cell.hi)?];
@@ -757,9 +742,59 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     Ok((ends, sides.into_iter().collect()))
 }
 
-/// Why an edge–face record reads as no slit ([`one_overlap`]).
+/// What the names at one end of a tie's line come to ([`named_at`]).
+enum Named {
+    /// One point, by this name of it.
+    One(TiePoint),
+    /// Two names or more that nothing joins.
+    NotOne,
+    Nothing,
+}
+
+/// **The point `named` names at an end of a line**, `at` reading whether a
+/// place is that end's: the one rule for every line a tie ends
+/// ([`one_overlap`], [`touch_of`]). Where a named point lies names nothing;
+/// it only says which of the points that records and keys name is there. So
+/// two at one end that nothing joins ([`one_tie_point`]) are no one name,
+/// and no choice is made between them.
+///
+/// # Errors
+///
+/// What was not decided, where a name read in band would change the answer:
+/// it does unless it is the end's own point.
+fn named_at<T: geom_core::Real>(
+    body: &Body<T>,
+    pairs: &[[VertexKey; 2]],
+    named: &[(TiePoint, geom_core::Point3<T>)],
+    at: impl Fn(geom_core::Point3<T>, &mut Vec<ValidationError>) -> Option<bool>,
+) -> Result<Named, Vec<ValidationError>> {
+    let one = |x: TiePoint, y: TiePoint| one_tie_point(body, pairs, x, y);
+    // The names there, and those not decided to be there or not.
+    let (mut here, mut open) = (Vec::new(), Vec::new());
+    for &(name, p) in named {
+        let mut cause = Vec::new();
+        match at(p, &mut cause) {
+            Some(true) => here.push(name),
+            Some(false) => {}
+            None => open.push((name, cause)),
+        }
+    }
+    let end = (here.iter().copied()).find(|&x| here.iter().all(|&y| one(x, y)));
+    let changes = |&(y, _): &(TiePoint, _)| !end.is_some_and(|x| one(x, y));
+    if let Some((_, cause)) = open.into_iter().find(changes) {
+        return Err(cause);
+    }
+    Ok(match end {
+        Some(end) => Named::One(end),
+        None if here.is_empty() => Named::Nothing,
+        None => Named::NotOne,
+    })
+}
+
+/// Why a record reads as no tie: an edge–face one as no slit
+/// ([`one_overlap`]), a face–face one as no touch line ([`touch_of`]).
 #[derive(Debug)]
-enum SlitUnread {
+pub(crate) enum RecordUnread {
     /// The gate has no reading for it.
     Kind(UnreadTie),
     /// A decision that the reading rests on was not made: its findings, as
@@ -1234,20 +1269,24 @@ fn one_point<T: geom_core::Real>(
 /// **Two faces a record ties, as a touch along one straight line**
 /// ([`TouchTie`]), with the line's ray from each end into both faces.
 ///
-/// Each end is a point the solid's other ties name on both faces: the
-/// meeting of an edge of one with an edge of the other, a vertex of one a
-/// record ties to an edge of the other or inside it, or a vertex of each
-/// that are one point ([`one_point`]). Where the line leaves the faces
-/// picks which of those points is which end, decided within the band
-/// (`CensusRead::TouchLineEnd`), and names none.
+/// Each end is a point both faces hold by name: the meeting of an edge of
+/// one with an edge of the other, a vertex of one a record ties to an edge of
+/// the other or inside it, two vertices, one of each, that are one point
+/// ([`one_point`]), or one vertex that is a corner of both, which their own
+/// boundaries name with no record. Where the line leaves the faces picks
+/// which of those points is which end ([`named_at`],
+/// `CensusRead::TouchLineEnd`), and names none.
 ///
 /// # Errors
 ///
-/// - [`UnreadTie::FaceFaceCurvedLocus`], [`UnreadTie::FaceFacePoint`] and
-///   [`UnreadTie::FaceFaceNotOneTouch`] where the two read no one line
-///   ([`crate::boolean::touch_line_at_rest`]);
-/// - [`UnreadTie::FaceFaceEndUnrecorded`] where no named point is decided
-///   to be an end of it.
+/// [`RecordUnread::Undecided`] where a reading it rests on is in band, or
+/// is not made. [`RecordUnread::Kind`] with:
+///
+/// - what [`crate::boolean::touch_line_at_rest`] reads the two faces as,
+///   where that is no one stretch of a line inside both;
+/// - [`UnreadTie::FaceFaceEndUnrecorded`] where no named point is at an end
+///   of it, and [`UnreadTie::FaceFaceEndNotOne`] where two are that nothing
+///   joins.
 #[allow(clippy::type_complexity)] // a tie and the ray at each of its ends
 fn touch_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -1255,25 +1294,33 @@ fn touch_of<T: crate::props::AtRestPolicy>(
     pairs: &[[VertexKey; 2]],
     ties: &RecordTies<T>,
     band: Band,
-) -> Result<(TouchTie<T>, [crate::link::TouchRay<T>; 2]), UnreadTie> {
-    let (carrier, (t0, t1)) = crate::boolean::touch_line_at_rest(body, faces, band)?;
+) -> Result<(TouchTie<T>, [crate::link::TouchRay<T>; 2]), RecordUnread> {
+    let (carrier, (t0, t1)) = crate::boolean::touch_line_at_rest(body, faces, band)
+        .map_err(RecordUnread::Undecided)?
+        .map_err(RecordUnread::Kind)?;
     let named = points_on_both(body, faces, pairs, ties);
-    let ends = [carrier.eval(t0), carrier.eval(t1)];
-    let end = |at: geom_core::Point3<T>| {
-        named.iter().find(|(_, q)| {
-            super::gap_is_zero_as(
-                super::CensusRead::TouchLineEnd,
-                geom_core::Margin::norm3(*q - at),
-                band,
-                &mut Vec::new(),
-            ) == Some(true)
-        })
+    let end = |t| {
+        let at = carrier.eval(t);
+        let there = |q, cause: &mut Vec<_>| {
+            let gap = geom_core::Margin::norm3(q - at);
+            super::gap_is_zero_as(super::CensusRead::TouchLineEnd, gap, band, cause)
+        };
+        let kind = match named_at(body, pairs, &named, there).map_err(RecordUnread::Undecided)? {
+            Named::One(name) => match named.iter().find(|&&(x, _)| x == name) {
+                Some(&found) => return Ok(found),
+                None => UnreadTie::FaceFaceEndUnrecorded,
+            },
+            Named::Nothing => UnreadTie::FaceFaceEndUnrecorded,
+            Named::NotOne => UnreadTie::FaceFaceEndNotOne,
+        };
+        Err(RecordUnread::Kind(kind))
     };
-    let (Some(&(first, p)), Some(&(last, q))) = (end(ends[0]), end(ends[1])) else {
-        return Err(UnreadTie::FaceFaceEndUnrecorded);
-    };
+    let ((first, p), (last, q)) = (end(t0)?, end(t1)?);
+    // The stretch is no zero length, and each end's name is within ε of it,
+    // so no body reaches a line with no direction: it refuses all the same.
     let ray = |from, to| {
-        let along = crate::link::Dir::to_far(from, to).ok_or(UnreadTie::FaceFaceNotOneTouch)?;
+        let along = crate::link::Dir::to_far(from, to)
+            .ok_or(RecordUnread::Kind(UnreadTie::FaceFaceUnread))?;
         Ok(crate::link::TouchRay { faces, along })
     };
     let tie = TouchTie {
@@ -1286,7 +1333,7 @@ fn touch_of<T: crate::props::AtRestPolicy>(
 
 /// **Every point the solid's ties name on both of `faces`**
 /// ([`touch_of`]), each with where it lies.
-fn points_on_both<T: geom_core::Real>(
+pub(super) fn points_on_both<T: geom_core::Real>(
     body: &Body<T>,
     [a, b]: [crate::FaceKey; 2],
     pairs: &[[VertexKey; 2]],
@@ -2251,7 +2298,7 @@ mod overlap_rows {
     #![allow(clippy::expect_used)]
 
     use super::{
-        MeetingTie, SlitUnread, TiePoint, UnreadTie, ValidationError, bounds_face, meeting_of,
+        MeetingTie, RecordUnread, TiePoint, UnreadTie, ValidationError, bounds_face, meeting_of,
         one_overlap,
     };
     use geom_core::{Band, Tol};
@@ -2332,8 +2379,8 @@ mod overlap_rows {
                     ends.sort();
                     Ok((ends, sides.len()))
                 }
-                Err(SlitUnread::Kind(kind)) => Err(Some(kind)),
-                Err(SlitUnread::Undecided(found)) => {
+                Err(RecordUnread::Kind(kind)) => Err(Some(kind)),
+                Err(RecordUnread::Undecided(found)) => {
                     assert!(
                         matches!(found[..], [ValidationError::CensusEscalated { .. }]),
                         "{found:?}"
@@ -2438,13 +2485,13 @@ mod overlap_rows {
                     ends.sort();
                     Ok(ends)
                 }
-                Err(SlitUnread::Kind(kind)) => Err(Some(kind)),
-                Err(SlitUnread::Undecided(found)) => {
+                Err(RecordUnread::Kind(kind)) => Err(Some(kind)),
+                Err(RecordUnread::Undecided(found)) => {
                     assert!(
                         matches!(
                             found[..],
                             [ValidationError::CensusEscalated { cause }]
-                                if cause.predicate == Some(super::super::CensusRead::SpanGap.key())
+                                if cause.predicate == Some(super::super::CensusRead::SpanGap.erased())
                         ),
                         "the pick's own decision: {found:?}"
                     );
@@ -2568,5 +2615,58 @@ mod stretch_rows {
         assert!(matches!(got, Ok(Stretches::Beside)), "joined: {got:?}");
         let got = read([1.0 + 3.0 * tol.eps(), 0.0], meet, false);
         assert!(got.is_err(), "a gap in band: {got:?}");
+    }
+}
+
+#[cfg(test)]
+mod name_rows {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{Named, named_at};
+    use crate::census::{CensusRead, gap_is_zero_as};
+    use crate::rest_facts::TiePoint;
+    use geom_core::{Band, Margin, Point3, Tol, Vec3};
+
+    /// **An end has one name or none** ([`named_at`]): of the points named
+    /// on a line, one at its end is the end's; two there that nothing joins
+    /// are no one name, in either order; two vertices there that a record
+    /// joins are one; one in band leaves the end undecided, unless it is
+    /// joined to the one that is there; and with none near there is none. Red
+    /// where the first found is taken, or a name in band is passed over.
+    #[test]
+    fn an_ends_name_is_the_only_one_there() {
+        let tol = Tol::witness();
+        let (eps, band) = (tol.eps(), Band::linear(tol).unwrap());
+        let body: crate::Body<f64> =
+            crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let mut vertices = body.vertices().map(|(v, _)| v);
+        let (v, w) = (vertices.next().unwrap(), vertices.next().unwrap());
+        let (m, n) = (TiePoint::Meeting(0), TiePoint::Meeting(1));
+        let (x, y) = (TiePoint::Vertex(v), TiePoint::Vertex(w));
+        let read = |names: &[(TiePoint, f64)], pairs: &[[crate::VertexKey; 2]]| {
+            let named: Vec<_> = (names.iter())
+                .map(|&(name, off)| (name, Point3::origin() + Vec3::unit_x() * (off * eps)))
+                .collect();
+            let end = named_at(&body, pairs, &named, |p, cause| {
+                let gap = Margin::norm3(p - Point3::origin());
+                gap_is_zero_as(CensusRead::TouchLineEnd, gap, band, cause)
+            });
+            match end {
+                Ok(Named::One(name)) => format!("{name:?}"),
+                Ok(Named::NotOne) => "not one".to_owned(),
+                Ok(Named::Nothing) => "nothing".to_owned(),
+                Err(cause) => format!("undecided, {}", cause.len()),
+            }
+        };
+        let of = |name: TiePoint| format!("{name:?}");
+        assert_eq!(read(&[(m, 0.3), (n, 1e6)], &[]), of(m));
+        assert_eq!(read(&[(m, 0.3), (n, 0.5)], &[]), "not one");
+        assert_eq!(read(&[(n, 0.5), (m, 0.3)], &[]), "not one");
+        assert_eq!(read(&[(x, 0.3), (y, 0.5)], &[]), "not one");
+        assert_eq!(read(&[(x, 0.3), (y, 0.5)], &[[w, v]]), of(x));
+        assert_eq!(read(&[(m, 0.3), (n, 4.0)], &[]), "undecided, 1");
+        assert_eq!(read(&[(x, 0.3), (y, 4.0)], &[[v, w]]), of(x));
+        assert_eq!(read(&[(m, 4.0)], &[]), "undecided, 1");
+        assert_eq!(read(&[(m, 1e6)], &[]), "nothing");
     }
 }

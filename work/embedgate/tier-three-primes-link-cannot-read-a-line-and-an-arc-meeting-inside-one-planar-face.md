@@ -10,7 +10,7 @@ closed: 2026-12-24
 
 ## Finding
 
-`face_face_touch::a_bridges_floor_pinched_at_the_rods_touch_refuses_typed_at_its_link`
+`face_face_touch::a_bridges_floor_pinched_at_the_rods_touch_refuses_on_its_lines_unrecorded_end`
 (`crates/sweep/tests/face_face_touch.rs`) bridges the rod on the
 plate. The bridge's floor `z = 0.6` is pinched where the rod's wall
 meets the plate's face. Two of its rim edges meet at (0, 2, 0.6),

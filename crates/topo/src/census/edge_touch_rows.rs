@@ -114,8 +114,7 @@ fn read(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> SelfTies<f64>
 
 /// `body` turned 1.1 rad about an axis off every other, and how.
 fn turned(body: &Body<f64>) -> (Body<f64>, geom_core::Affine3<f64>) {
-    let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
-    let turn = geom_core::Affine3::rotation_about_axis(Point3::new(0.4, -0.7, 0.2), axis, 1.1);
+    let turn = geom_core::test_support::askew(1.1);
     let map = geom_core::test_support::rigid(&turn, Tol::witness());
     (crate::transform_rigid(body, &map).unwrap(), turn)
 }

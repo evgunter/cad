@@ -2,8 +2,9 @@
 id: the-wide-candidate-row-lost-its-near-coplanar-triangle-before-the-vertex
 kind: issue
 title: index_memo's two wide-candidate rows lose their near-coplanar triangle once a partial revolve's far rim circles take the turned station frame's u_ref
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -80,3 +81,9 @@ against another's, which no longer exists, so that branch deletes them
 (and `RING_WIDE_CANDIDATE_T`, `TUBE_ARC_WIDE_CANDIDATE_T`,
 `RING_WIDE_CANDIDATE_CONDITIONING`). Nothing is left for this row to
 re-aim; it can close with that PR.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+PR 7928 retired the certified `t` intervals and deleted both rows and
+their pinned constants from `crates/viewer/tests/index_memo.rs`. The
+question they asked no longer exists.

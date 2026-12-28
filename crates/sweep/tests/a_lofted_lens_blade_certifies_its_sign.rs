@@ -66,8 +66,14 @@ fn blade(tol: Tol) -> topo::Body<f64> {
         };
         sections.push(lens(w, ridge, keel));
         places.push(SketchPlane::from_frame(
-            RigidMotion::gram_schmidt(p, u * ct + vk * st, vk * ct - u * st, "lens_blade", band)
-                .expect("the station's two directions span a plane"),
+            RigidMotion::gram_schmidt(
+                p,
+                u * ct + vk * st,
+                vk * ct - u * st,
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .expect("the station's two directions span a plane"),
         ));
     }
     loft_body::<f64>(&sections, &places, 3, tol)

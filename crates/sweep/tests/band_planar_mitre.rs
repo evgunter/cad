@@ -450,7 +450,7 @@ fn the_mitre_carves_at_the_certified_scalar() {
             .into_iter()
             .filter(|v| {
                 matches!(
-                    BlendDecision::of_key(v.predicate),
+                    BlendDecision::of(v.predicate),
                     Some(
                         BlendDecision::TurnFeetGap
                             | BlendDecision::TurnOverrunChord

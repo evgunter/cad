@@ -23,13 +23,11 @@ thread_local! {
 }
 
 /// The one door every direction and offset of a row is built by: `(x, y, z)`,
-/// turned 1.1 rad about `(0.3, −0.5, 0.8)` where the row is run so.
+/// turned ([`geom_core::test_support::askew`]) where the row is run so.
 fn v<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
     let mut w = Vec3::new(x, y, z);
     if TURNED.get() {
-        let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
-        let (sin, cos) = 1.1_f64.sin_cos();
-        w = w * cos + axis.cross(w) * sin + axis * (axis.dot(w) * (1.0 - cos));
+        w = geom_core::test_support::askew(1.1).transform_vec(w);
     }
     Vec3::new(T::from_f64(w.x), T::from_f64(w.y), T::from_f64(w.z))
 }
@@ -104,6 +102,7 @@ fn half<T: Decide>(
         along: UnitVec3::squared(along),
         reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
         edge,
+        ends: None,
     };
     // A cylinder's frame normal points off its axis, as the rod's wall does.
     let sense = geom_brep::FaceSense::ALONG;
@@ -284,27 +283,107 @@ fn undersides_on_two_surfaces_refuse<T: Decide>() {
     }
 }
 
-/// **An open end with another edge in its mouth refuses**: a wedge of
-/// material under the floor, its edge along `x` bending half as far as the
-/// rod's, so that it stands between the two edges one order down. Red where
-/// a sheet that is a face of neither edge is passed at an open end.
+/// **An open end with another edge in its mouth refuses**: two rods standing
+/// on one floor, tangent along a line that ends there, their feet's rims
+/// bending apart, rest; a wedge of material under the floor, its straight edge
+/// along the ray between the two rims, refuses at either end, and so with that
+/// edge a touch line's in its place, this touch's or another's. Red where a
+/// sheet that is a face of neither rim is passed at an open end, or one cut by
+/// any touch line is.
 fn an_edge_across_the_open_end_refuses<T: Decide>() {
     let h = core::f64::consts::FRAC_1_SQRT_2;
-    for p in apexes::<T>() {
-        let ([e], [left, right]) = (added(), added());
+    let [near, far] = apexes::<T>();
+    let ([own], [side, under]) = (keys(), keys());
+    let ([e], [left, right]) = (added(), added());
+    // [`stand`] with the plate a rod of its own radius, its axis along `−y`.
+    let rods = |p: Point3<T>| {
+        let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+        let rod = geom::Surface::Cylinder {
+            frame: geom::Frame::new(p - y, z, y),
+            radius: geom::Radius::fixture_at(1.0, Tol::witness()),
+        };
+        let mut pieces = stand(p, 0.0, true);
+        let (wall, foot) = (pieces.remove(2), pieces.remove(2));
+        vec![
+            half(p, rod, (y, -x), edge(own, -1.0), side),
+            half(p, plane(p, -z, x), (-z, x), edge(own, -1.0), under),
+            wall,
+            foot,
+        ]
+    };
+    for (p, along) in [
+        (near, Along::Edge(e)),
+        (far, Along::Edge(e)),
+        (near, Along::Touch(0)),
+        (near, Along::Touch(1)),
+    ] {
+        let got = read(p, rods(p), TOUCH);
+        assert!(rests(&got), "no wedge: {got:?}");
         let x = v(1.0, 0.0, 0.0);
         let (l, r) = (v(0.0, -h, h), v(0.0, h, h));
-        let mut pieces = stand(p, 0.0, true);
-        pieces.push(half(p, plane(p, l, x), (l, -x), edge(e, 0.5), left));
-        pieces.push(half(p, plane(p, r, x), (r, x), edge(e, 0.5), right));
+        let straight = || Bound {
+            edge: along,
+            ..edge(e, 0.0)
+        };
+        let mut pieces = rods(p);
+        pieces.push(half(p, plane(p, l, x), (l, -x), straight(), left));
+        pieces.push(half(p, plane(p, r, x), (r, x), straight(), right));
         let got = read(p, pieces, TOUCH);
-        assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
+        assert!(matches!(got, TouchVerdict::Unread(_)), "{along:?}: {got:?}");
+    }
+}
+
+/// The link of `pieces` cut along the touch line of [`stand`]'s two walls.
+fn cut<T: Decide>(
+    p: Point3<T>,
+    pieces: Vec<TangentPiece<T>>,
+) -> Result<Link<T, Dir<T>>, TouchUnread> {
+    let faces: [FaceKey; 8] = keys();
+    let touch = TouchRay {
+        faces: [faces[0], faces[2]],
+        along: Dir::to_far(p, p + v(0.0, 0.0, 1.0)).expect("a metre"),
+    };
+    let named = faces[..pieces.len()].to_vec();
+    Link::of_tangent(p, pieces)?.cut_at_touches(named, &[touch], band())
+}
+
+/// That the two walls are not cut among `pieces`, by the cut's own refusal
+/// and not a later reading's.
+fn assert_not_cut<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) {
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    let got = cut(p, pieces).map(|_| ());
+    assert_eq!(got, Err(unread));
+}
+
+/// **Two touch lines that end at one point are two**: [`stand`]'s link cut
+/// along its line rests; with the rod's wall cut by another line there, on
+/// the same ray, its open end is one no record of the two walls names. Red
+/// where any touch line's bound passes for any other's.
+fn two_touch_lines_at_one_point_are_not_one<T: Decide>() {
+    for p in apexes::<T>() {
+        let mut link = cut(p, stand(p, 0.0, true)).expect("cut");
+        let got = rest::one_material_tangent(&link, band());
+        assert!(rests(&got), "one line: {got:?}");
+        let mut other = 0;
+        for face in &mut link.faces {
+            let curved = matches!(face.surface, geom::Surface::Cylinder { .. });
+            let bounds = face.tangent.as_mut().and_then(|t| t.bounds.as_mut());
+            for bound in bounds.into_iter().flatten().filter(|_| curved) {
+                if bound.edge == Along::Touch(0) {
+                    bound.edge = Along::Touch(1);
+                    other += 1;
+                }
+            }
+        }
+        assert_eq!(other, 2, "the wall's two sides");
+        let got = rest::one_material_tangent(&link, band());
+        assert!(matches!(got, TouchVerdict::Unread(_)), "two: {got:?}");
     }
 }
 
 /// **A sheet along the touch line itself refuses**: a whole plane square to
-/// both walls, which crosses them along the line. Red where the walls are cut
-/// at a ray another sector holds.
+/// both walls, which crosses them along the line, and the cut itself refuses
+/// it. Red where the walls are cut at a ray inside another sector.
 fn a_sheet_through_the_line_refuses<T: Decide>() {
     for p in apexes::<T>() {
         let ([on], x) = (added(), v(1.0, 0.0, 0.0));
@@ -318,16 +397,16 @@ fn a_sheet_through_the_line_refuses<T: Decide>() {
             .on_surface(on);
         let mut pieces = stand(p, 0.0, true);
         pieces.push(sheet);
-        let got = read(p, pieces, TOUCH);
-        assert!(!rests(&got), "{got:?}");
+        assert_not_cut(p, pieces);
     }
 }
 
 /// **A third sheet on the touch line refuses**: the plate hollowed by a
 /// three-sided pyramid with its tip at `p` and one edge along the line, so
 /// that three sheets meet on it and the record names two. Everything about
-/// the line is material, and the hollow stands clear of the floor. Red where
-/// the walls are cut at a ray another sector is bounded by.
+/// the line is material, and the hollow stands clear of the floor. The cut
+/// itself refuses. Red where the walls are cut at a ray another sector is
+/// bounded by.
 fn a_hollows_edge_on_the_line_refuses<T: Decide>() {
     for p in apexes::<T>() {
         let ([z, a, b], on) = (added::<EdgeKey, 3>(), added::<SurfaceKey, 3>());
@@ -347,8 +426,7 @@ fn a_hollows_edge_on_the_line_refuses<T: Decide>() {
             let side = plane(p, m, d.0.normalize());
             pieces.push(corner(p, side, (d.0, e.0), ends, on[k]));
         }
-        let got = read(p, pieces, TOUCH);
-        assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
+        assert_not_cut(p, pieces);
     }
 }
 
@@ -393,6 +471,7 @@ fn a_blade_with_no_thickness_on_the_line_refuses<T: Decide>() {
             along: UnitVec3::squared(x),
             reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
             edge: edge(a, -1.0),
+            ends: None,
         };
         let inward = geom_brep::FaceSense::AGAINST;
         let pieces = vec![
@@ -514,7 +593,7 @@ fn a_hollows_edge_behind_the_line_refuses<T: Decide>() {
 
 /// The link of `pieces` cut along the line between the plate's side and the
 /// rod's wall ([`hang`]).
-fn cut<T: Decide>(
+fn cut_hung<T: Decide>(
     p: Point3<T>,
     pieces: Vec<TangentPiece<T>>,
 ) -> Result<Link<T, Dir<T>>, TouchUnread> {
@@ -548,7 +627,7 @@ fn a_ray_behind_the_line_that_is_not_clear_refuses_the_cut<T: Decide>() {
             for (what, piece) in [("sheet", sheet), ("horn", horn)] {
                 let mut pieces = hang(p, round(p));
                 pieces.push(piece);
-                match cut(p, pieces) {
+                match cut_hung(p, pieces) {
                     Ok(link) => assert!(clear && link.seamed(), "{what} {aside}"),
                     Err(why) => assert!(!clear && why == unread, "{what} {aside}: {why:?}"),
                 }
@@ -562,7 +641,7 @@ fn a_ray_behind_the_line_that_is_not_clear_refuses_the_cut<T: Decide>() {
 /// Red where a verdict reads a link with that cut open.
 fn halves_that_do_not_join_refuse<T: Decide>() {
     for p in hung_apexes::<T>() {
-        let mut link = cut(p, hang(p, round(p))).expect("cut");
+        let mut link = cut_hung(p, hang(p, round(p))).expect("cut");
         assert!(rests(&rest::one_material_tangent(&link, band())), "joined");
         let [other] = added();
         let half = (link.faces.iter_mut())
@@ -623,6 +702,7 @@ at_both! {
     a_recorded_end_on_the_floor_rests
     undersides_on_two_surfaces_refuse
     an_edge_across_the_open_end_refuses
+    two_touch_lines_at_one_point_are_not_one
     a_sheet_through_the_line_refuses
     a_hollows_edge_on_the_line_refuses
     a_groove_across_the_open_end_refuses

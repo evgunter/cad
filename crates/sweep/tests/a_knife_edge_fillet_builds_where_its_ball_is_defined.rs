@@ -339,14 +339,16 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
         assert_eq!(link.convexity, want, "{what} (horn sign {sign})");
         assert_eq!(
             link.convexity_margin.predicate,
-            geom_brep::WedgeRead::CuspSide.key(),
+            geom_brep::WedgeRead::CuspSide.erased(),
             "{what}"
         );
         let named = |role| {
             recorded
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == geom_brep::WedgeRead::CuspSide.key() && v.role == role)
+                .filter(|v| {
+                    v.predicate == geom_brep::WedgeRead::CuspSide.erased() && v.role == role
+                })
                 .count()
         };
         assert!(
@@ -424,7 +426,7 @@ fn a_lune_refuses_a_ball_wider_than_its_crescent() {
         assert_eq!(radius, 1.2, "{what}");
         assert_eq!(
             margin.predicate,
-            sweep::blend::BlendDecision::KnifeRoom.key(),
+            sweep::blend::BlendDecision::KnifeRoom.erased(),
             "{what}"
         );
         let room = margin
@@ -880,7 +882,7 @@ fn a_crescent_whose_arc_is_shorter_than_its_foot_refuses() {
         };
         assert_eq!(
             margin.predicate,
-            sweep::blend::BlendDecision::FaceClearance.key()
+            sweep::blend::BlendDecision::FaceClearance.erased()
         );
         assert_eq!(margin.sign, geom_core::Sign::Negative, "r = {r}");
         let surface = body.face_surface(face).unwrap();

@@ -1853,7 +1853,7 @@ mod tests {
             let held: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
             assert_eq!(
                 held,
-                [(super::RingPlaceRead::Side.key(), sign)],
+                [(super::RingPlaceRead::Side.erased(), sign)],
                 "{what} at {q:?}"
             );
             assert!(log.escalations.is_empty(), "{what} at {q:?}");

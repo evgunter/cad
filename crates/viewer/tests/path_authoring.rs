@@ -5,13 +5,12 @@
 //!
 //! # What the preview rows are actually claiming
 //!
-//! `sketch::preview` runs the SAME ladder the edit door runs on
-//! commit — lower, resolve, replay, validate — and the point of the
-//! rows below is that the two cannot disagree: a walk the door
-//! refuses is a walk the preview refuses, in the same words, and a
-//! chain that previews is a chain the door accepts. That is why the
-//! ill-typed row asserts against BOTH surfaces rather than trusting
-//! one of them.
+//! `sketch::preview` runs the ladder that evaluation runs on what the
+//! document holds — resolve, replay, validate — and the point of the
+//! rows below is that the two cannot disagree: a walk that evaluation
+//! refuses is a walk the preview refuses, at the same step. That is why
+//! the ill-typed row asserts against both rather than trusting one of
+//! them.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -29,7 +28,7 @@ use pncad::profile::{
     TipState, Verb,
 };
 use viewer::props::Notation;
-use viewer::session::{DocSession, Refusal, SessionOp};
+use viewer::session::{DocSession, SessionOp};
 use viewer::sketch::{self, LoopEnd, PreviewError, admits_at, preview};
 
 /// The flattening tolerance the rows read at — a tenth of a
@@ -169,14 +168,15 @@ fn an_arc_leg_flattens_onto_its_own_carrier() {
     );
 }
 
-/// **An ill-typed walk refuses, and the preview and the commit door
-/// refuse the same one.**
+/// **An ill-typed walk refuses, and the preview and evaluation refuse
+/// the same step.**
 ///
 /// `tangent` needs an incoming carrier to be tangent TO; at a plain
 /// bound point there is none, and the lattice says so. The preview
-/// names the tip's state and the verb; the door refuses the edit.
+/// names the tip's state and the verb; the document holds the walk, and
+/// evaluation refuses it at that step.
 #[test]
-fn an_illegal_walk_refuses_at_the_preview_and_at_the_door() {
+fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
     let tol = Tol::witness();
     let template = vec![Step::At(Point2::new(0.0, 0.0)), Step::Tangent];
     let refusal = preview(
@@ -194,62 +194,38 @@ fn an_illegal_walk_refuses_at_the_preview_and_at_the_door() {
                 step: 1,
                 state: TipState::PlainPoint,
                 verb: Some(Verb::Tangent),
+                after: Some(Verb::At),
             }
         ),
         "{refusal}",
     );
-    // The sentence is about the step the author picked, so it names the
-    // verb by the phrase the row's menu offers
-    // (`viewer::sketch::verb_phrase`) — not the method name `tangent`,
-    // nor the variant identifier, which is what the table-COORDINATE
-    // sentence renders (`profile`'s `ReplayError`) — and it is the
-    // sentence the menu greys that choice with
-    // (`viewer::sketch::not_well_typed`), behind the step it is about.
+    // The step is named by the phrase the row's menu offers
+    // (`profile::Verb::phrase`), and what can follow by the same.
     let said = refusal.to_string();
-    assert_eq!(
-        said,
-        format!(
-            "loop 0 step 1: {}",
-            viewer::sketch::not_well_typed(
-                viewer::sketch::verb_phrase(Verb::Tangent),
-                TipState::PlainPoint
-            )
-        ),
-    );
-    assert_eq!(
-        said,
-        "loop 0 step 1: continue smoothly is not well-typed here — the tip is a bound position \
-         with no incoming tangent",
-    );
-
-    let mut session = session(tol);
-    let out = session.perform(SessionOp::AddProfile {
-        loops: vec![shape(&template)],
-    });
     assert!(
-        matches!(out.refusal, Some(Refusal::Edit(_))),
-        "the door refuses it too: {:?}",
-        out.refusal,
+        said.starts_with(
+            "loop 0 refused at step 1: \"continue smoothly\" cannot come after \"start at\". \
+             Recourse: write there "
+        ),
+        "{said}"
     );
-    assert_eq!(
-        common::authored_ids(session.committed_doc()),
-        &[][..],
-        "and nothing landed — the document holds nothing",
-    );
+    assert!(said.contains("\"line to\""), "{said}");
+
+    let (loop_, error, unfinished) = held(&template, tol);
+    assert_eq!((loop_, error.raised_at(), unfinished), (0, 1, false));
 }
 
-/// **A chain that has not closed yet DRAWS, and is still not
-/// committable.**
+/// **A chain that has not closed yet draws, and the document holds
+/// it as unfinished.**
 ///
 /// The two halves are the point. A path is written one step at a time,
 /// so refusing to draw it until the last step lands is a preview that
 /// arrives when it is no longer needed — the chain is therefore
 /// replayed as the open path it is and marked open, and the legs
-/// that were authored are exactly the legs that come back. What does
-/// NOT move is the door: a program that does not close is not a loop,
-/// and the edit refuses it as it always did.
+/// that were authored are exactly the legs that come back. The door
+/// takes the chain as written, and evaluation says it is unfinished.
 #[test]
-fn an_unclosed_chain_draws_its_authored_legs_and_still_refuses_at_the_door() {
+fn an_unclosed_chain_draws_its_authored_legs_and_is_held_unfinished() {
     let tol = Tol::witness();
     let template = vec![
         Step::At(Point2::new(0.0, 0.0)),
@@ -265,7 +241,7 @@ fn an_unclosed_chain_draws_its_authored_legs_and_still_refuses_at_the_door() {
     .expect("an unfinished chain still draws what it has");
     assert_eq!(drawn.loops.len(), 1);
     assert!(
-        matches!(drawn.loops[0].end, LoopEnd::Unfinished(None)),
+        matches!(drawn.loops[0].end, LoopEnd::Unfinished(Some(_))),
         "the chain has no closing verb, and the preview says so",
     );
     assert!(drawn.has_unfinished_chain());
@@ -279,20 +255,34 @@ fn an_unclosed_chain_draws_its_authored_legs_and_still_refuses_at_the_door() {
     // verdict to report about it.
     assert!(drawn.invalid.is_none(), "{:?}", drawn.invalid);
 
+    let (loop_, error, unfinished) = held(&template, tol);
+    assert_eq!(
+        (loop_, error.raised_at(), unfinished),
+        (0, template.len(), true)
+    );
+}
+
+/// A profile of the one loop `template`, which the door takes: the loop
+/// and the refusal evaluation gives it, and whether it is unfinished.
+fn held(template: &[Step<f64>], tol: Tol) -> (u32, pncad::profile::ReplayError<f64>, bool) {
     let mut session = session(tol);
     let out = session.perform(SessionOp::AddProfile {
-        loops: vec![shape(&template)],
+        loops: vec![shape(template)],
     });
     assert!(
-        matches!(out.refusal, Some(Refusal::Edit(_))),
-        "the door still refuses a chain that does not close: {:?}",
-        out.refusal,
+        out.refusal.is_none(),
+        "the door takes it: {:?}",
+        out.refusal
     );
-    assert_eq!(
-        common::authored_ids(session.committed_doc()),
-        &[][..],
-        "and nothing landed — the document holds nothing",
-    );
+    let profile = out.made.expect("the op makes the profile");
+    session.pump();
+    let (_, ev) = session.landed_pair().expect("landed");
+    match ev.node_error(profile).map(|e| &e.kind) {
+        Some(pncad::document::NodeErrorKind::ProfileReplay { loop_, error, .. }) => {
+            (*loop_, error.clone(), ev.unfinished(profile))
+        }
+        other => panic!("evaluation refuses the loop, got {other:?}"),
+    }
 }
 
 /// **A chain with no side ended yet draws nothing and reports the
@@ -323,6 +313,7 @@ fn an_unclosable_chain_reports_the_refusal_for_the_program_that_was_written() {
                 step: 2,
                 state: TipState::DirectedPlain,
                 verb: None,
+                after: Some(Verb::Angle),
             }
         ),
         "{refusal}",

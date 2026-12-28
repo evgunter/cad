@@ -2,8 +2,9 @@
 id: main-red-a-whole-conics-support-is-a-few-ulps-off-its-member-at-a-seed
 kind: issue
 title: Main red at a fuzz seed: a whole conic's f64 support reads past its slack against the member at Interval
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -25,3 +26,7 @@ enclosure, `1.4e-15` below its top and `3.1e-15` above its bottom, and
 the enclosure is `4.5e-15` wide. So the question is whether the slack
 should admit the enclosure's own width, or the enclosure is wider at
 this tilt than it should be. Not looked into.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The same finding as `a-whole-conics-support-fuzz-reds-on-a-seed-at-a-few-ulps`, closed on 2026-12-23: the row now asks that the `f64` support lie in the member's enclosure, with no slack. This seed's reading lies inside it.

@@ -297,22 +297,22 @@ fn square_wall_tangencies_refuse() {
         (
             "tangent to the top edge",
             (1.0, 0.3, 0.2),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "tangent to the bottom edge",
             (1.0, -0.3, 0.2),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "touching T₊ from outside",
             (2.7, 0.0, 0.2),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "touching T₊ from inside",
             (2.3, 0.0, 0.2),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
     ] {
         let w = wall(k);
@@ -388,7 +388,7 @@ fn a_crossing_at_a_tubes_top_refuses_r_order() {
             assert!(
                 matches!(
                     sec,
-                    Section::Unordered(read) if read == geom_brep::TorusArmRead::SquareFoldHalf.key()
+                    Section::Unordered(read) if read == geom_brep::TorusArmRead::SquareFoldHalf.erased()
                 ),
                 "{off} zeros off the top: {sec:?}"
             );
@@ -498,7 +498,7 @@ fn a_pipe_along_the_cores_tangent_places_its_folds_within_the_band() {
             let what = format!("R {big_r}, δ {delta:e}");
             let parts = match super::section_cert_rows::classify(&ring.surface(), &wall.surface()) {
                 Section::Tangent(what)
-                    if what == geom_brep::TorusArmRead::SquareFoldDrift.key() =>
+                    if what == geom_brep::TorusArmRead::SquareFoldDrift.erased() =>
                 {
                     drifting += 1;
                     continue;

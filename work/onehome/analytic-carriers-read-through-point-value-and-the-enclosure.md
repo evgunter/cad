@@ -2,8 +2,9 @@
 id: analytic-carriers-read-through-point-value-and-the-enclosure
 kind: issue
 title: Analytic carriers read through point_value and the enclosure, not map_scalar(closure)
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [7131, carrier-frames-the-types-and-the-lift]
@@ -38,3 +39,7 @@ Two off-question findings ride on this row:
 - `geom-brep`'s `pcurve_cache` `rendered` (`crates/geom-brep/src/pcurve_cache.rs`,
   about line 4265) builds lo/hi carriers, which will not survive the
   witness.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+A stored record crosses scalars only by the sealed walks of `geom_core::scalar_map::MapScalar` and the named reads (`point_value`, `read_brackets`), and `geom_core::lift::Lift` is sealed, with a `compile_fail` that a closure is no lift. The closure-taking `Surface::map_scalar`/`Curve3::map_scalar` are gone, and so are both riders (`lift_computed`, `pcurve_cache`'s `rendered`).

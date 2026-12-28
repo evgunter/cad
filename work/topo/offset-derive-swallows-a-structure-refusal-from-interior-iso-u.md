@@ -2,7 +2,8 @@
 id: offset-derive-swallows-a-structure-refusal-from-interior-iso-u
 kind: issue
 title: topo::offset_derive falls back to the march on any interior_iso_u error, so an IsoRowError::Structure (a kernel defect) is swallowed rather than surfaced
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-10-24
 priority: P3
 cost: E
@@ -24,3 +25,8 @@ way. A defect should refuse loudly (D9), not degrade to a slower route.
 **Fix (E):** match the variants. Continue or march on `WeightsNotSeparable`, and
 propagate or refuse on `Structure`. Add a test that feeds a malformed net and
 expects the refusal.
+
+## Closed
+
+Only `WeightsNotSeparable` falls back to the march. Any other
+`IsoRowError` is a kernel defect there, and panics.

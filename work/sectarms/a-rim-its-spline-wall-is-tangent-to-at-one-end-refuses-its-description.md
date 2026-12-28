@@ -84,3 +84,9 @@ reaches past the node's box. Klein's edge 59v3 certifies at ε 1e-6 and
 kernel fault. Wall 3 stops past it, at the interior-loop guard:
 `a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section`. At 1e-12 the edge still refuses, beside the node:
 `a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12`.
+
+**2026-12-24, the witness is a test fixture (PR 10224).** The Klein scene's
+loop is swept exactly now, so its wall 3 stops elsewhere. The fitted loop
+that this row traces is `demos/tour/tests/common/rim_tangent_loft.rs`, and
+`union_stop` in `demos/tour/tests/rim_tangent_loft.rs` holds the stop that
+the resolution names.

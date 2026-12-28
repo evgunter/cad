@@ -1,13 +1,16 @@
 ---
 id: the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build
 kind: issue
-title: "Flip the gate: finish raises a meeting no record backs (plan step 5); measured 2026-12-07, 89 rows refuse at the default ε even with cross-solid meetings exempt, most of them valid shapes"
+title: "Finish raises a meeting between two solids that no record backs and no assembly has reported (plan step 5)"
 status: open
 opened: 2026-11-18
 priority: P1
 cost: M
 ---
 
+
+**What is left (2026-12-24).** Only the meeting between two solids: the
+last section says why, and the in-solid counts below are history.
 
 `plan.md`'s step 5, as a row, with the measurement `embed/records`
 took when it built the type
@@ -60,7 +63,8 @@ pncad-py); (ii′)'s sweep job reached the probe's 3-hour limit with one
 of its 4,310 rows unfinished. One row was measured alone because it takes the runner
 down under every variant:
 `docm9_range::the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot`
-(`under-the-flipped-gate-the-plates-interval-range-search-exhausts-the-runners-memory`).
+(`under-the-flipped-gate-the-plates-interval-range-search-exhausts-the-runners-memory`,
+closed as moot: the test is gone).
 
 **(ii), by cause** (rows; default / 1e-6 / 1e-12), each with the row
 that holds it:
@@ -87,7 +91,8 @@ that holds it:
   is the same lane from the split's side.
 - **In-band escalations on curved pairs** (20 / 21 / 7):
   `the-census-escalates-in-band-on-curved-pairs-doors-build` (filed
-  here; it names ONEHOME's straddle row for the one shape it holds).
+  here, closed as moot; findings between two solids are
+  `work/censusread/an-escalated-census-finding-names-no-pair.md`'s).
   The turned sliver at 1e-12 (`a_rigid_turn_keeps_a_slivers_volume`)
   is `a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest`.
 - **A fold on one contact line leaves a vertex on an edge or face
@@ -106,7 +111,8 @@ that holds it:
   (filed here).
 - **A slit's flush partner** (1 / 1 / 1;
   `a_partner_flush_beside_the_keel_unions_with_the_slit_at_tier_three`):
-  `a-union-beside-a-slit-misses-an-edge-overlap-record`.
+  `a-union-beside-a-slit-misses-an-edge-overlap-record` (closed: both
+  witnesses carry their records now).
 - **The near-tangent pierce poses** (2 / 2 / 1):
   `work/splitdoor/main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6.md`.
 - **A boundary crossing itself, undecided** (3 / 3 / 2; a rod in a

@@ -78,7 +78,7 @@ fn the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms() {
                 .finish()
                 .verdicts
                 .into_iter()
-                .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
+                .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.erased())
                 .collect::<Vec<_>>();
             if round {
                 assert!(

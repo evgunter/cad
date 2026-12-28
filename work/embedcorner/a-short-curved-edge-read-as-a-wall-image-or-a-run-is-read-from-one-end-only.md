@@ -51,3 +51,11 @@ corner decided reflex, a curve too long for one graph), the corner is
 where before it was refused `Structural` at once. In the needle every
 corner `far_read` kept from `Structural` was in a cell holding the far
 end (PR 9420's first review). The tour walk was not re-measured.
+
+## Merged from `present-walls-refuses-the-read-wall-images-far-end-in-reach` (2026-12-24)
+
+The torus wall image is `present_walls`: it reads a torus corner of two wall images as one
+run, and its reach admits the corner's vertex alone (`only(.., &[c.vertex])`). A fix would
+read `E` up to `V′` and `O′` onward, a run of three (`curve_onward`'s shape). To find a body
+first: a ring torus cut so that a spiric oval's arc between two vertices is a rounding long.
+No census witness reaches it.

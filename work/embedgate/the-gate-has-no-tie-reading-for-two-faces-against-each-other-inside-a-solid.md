@@ -23,8 +23,11 @@ It refuses the solid where they touch:
   `[topology.conventions]` keeps such a piece one solid, and marks this
   *Not yet*;
 - **along a curve** (`UnreadTie::FaceFaceCurvedLocus`): a ball seated in a
-  cone along a circle, or any circle or spline locus;
-- **at a point** (`UnreadTie::FaceFacePoint`): a ball standing on a plate.
+  cone along a circle, or any circle or spline locus. A straight line of a
+  cone's refuses so too, since a cone can cross further round what it is
+  tangent to along one ruling;
+- **at a point** (`UnreadTie::FaceFacePoint`): a ball standing on a plate, or
+  two cylinders on skew axes.
 
 P1: a design page discloses the area. The curve and the point refuse by
 name.
@@ -39,10 +42,11 @@ name.
   part at second order in every direction, so the question needs that form's
   definite sign, and tier 3′ has no such reading. No link is owed, since the
   point lies inside both faces.
-- **Ends.** A closed circle has none. The line's ends, and how the link cuts
-  the two faces there, are in `crates/topo/src/link/README.md`.
+- **Ends.** A closed circle has none. A line's are points that both faces hold
+  by name (`crates/topo/README.md`).
 
 A line that runs through the two faces in more than one stretch refuses
-`FaceFaceNotOneTouch`, and one with an end that no record names refuses
-`FaceFaceEndUnrecorded`: the first is a limit, the second a record that is
-owed.
+`FaceFaceNotOneTouch`, one with an end that nothing names refuses
+`FaceFaceEndUnrecorded`, and one where two points not shown to be one are named
+at an end refuses `FaceFaceEndNotOne`. The first is a limit. The other two are
+records that are owed.

@@ -283,7 +283,7 @@ pub use fate::{SubstitutedFace, UncutFace};
 // join's own predicate.
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
     is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
@@ -429,7 +429,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether an edge's faces part one way from an end of the edge where they meet flush"
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
-            R::RowRegular => "whether a spline face leaves its edge in some direction all along it",
+            R::RowRegular => "whether a face leaves its edge in some direction all along it",
             R::RowWay | R::RowSpan => return None,
         });
     }
@@ -505,6 +505,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Order | R::Apart => CrossingDecision::Order.subject(),
             R::EndReach => CrossingDecision::OnEdge.subject(),
             R::BracketScalarOrder => return None,
+            // A meter, as `EndRunRead::Budget` is: no decision to name.
+            R::EndOwed => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -7421,6 +7423,10 @@ impl BooleanError {
                 "the class of faces the operation's one-carrier verdicts glue, read whole \
                  across its operands: {refusal}"
             ),
+            Self::JoinDesync { what } if at.is_none_or(|at| at.is_file()) => {
+                write!(f, "two bodies could not be joined into one: {what}")?;
+                geom_brep::recourse::defect_ended(f, at)
+            }
             Self::JoinDesync { what } => write!(
                 f,
                 "A/B lockstep invariant violated: {what} (kernel bug or corrupt \
@@ -7455,11 +7461,11 @@ impl BooleanError {
                 if let Some(cause) = cause {
                     write!(f, " ({})", crate::merge_faces::refusal_payload(cause))?;
                 }
-                write!(
-                    f,
-                    ". {}",
-                    crate::merge_faces::undescribed_ending(cause.as_deref(), *fitted)
-                )
+                f.write_str(&crate::merge_faces::undescribed_ending(
+                    cause.as_deref(),
+                    *fitted,
+                    at,
+                ))
             }
             Self::MixedSeam {
                 stations: Some(stations),
@@ -7678,7 +7684,7 @@ impl BooleanError {
                     f,
                     "an edge on the line from {from} to {to}, where two or more of the \
                      result's edges lie, bounds material the check cannot read: {}",
-                    why.sentence_on_line()
+                    why.sentence_on_line(at)
                 ),
             },
         }
@@ -7991,7 +7997,7 @@ pub fn sweep_records(
         b.vertices().count(),
         b.edges().count(),
     ];
-    Ok((acc.finish().0, sizes))
+    Ok((acc.finish()?.0, sizes))
 }
 
 /// **The boolean pipeline through its join**, undeclared and realized:
@@ -8233,7 +8239,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         planes.clear();
     }
     let charts = acc.take_charts();
-    let (mut contacts, mut pending) = acc.finish();
+    let (mut contacts, mut pending) = acc.finish()?;
     let mut glued = Vec::with_capacity(declared.verified.touches.len());
     for touch in &declared.verified.touches {
         let k = reduce::pend(
@@ -11197,40 +11203,72 @@ fn face_unread_refusal(
 ///
 /// # Errors
 ///
-/// By what the pair reads instead: [`crate::UnreadTie::FaceFacePoint`]
-/// where they touch at a point, if anywhere;
-/// [`crate::UnreadTie::FaceFaceCurvedLocus`] along a circle, or along no
-/// line derived for them; [`crate::UnreadTie::FaceFaceNotOneTouch`] where
-/// the line is not one stretch inside both, or its stretches do not read.
+/// What is in band or is not read, as a census pass reports it. Else the
+/// inner error is what the pair reads instead:
+///
+/// - [`crate::UnreadTie::FaceFacePoint`] where they are two cylinders on
+///   skew axes, or a sphere on a plane, a cylinder or a sphere with no
+///   circle derived: they touch at a point, if anywhere;
+/// - [`crate::UnreadTie::FaceFaceCurvedLocus`] along a circle, where the
+///   kernel derives no line for any other two, and where the two could meet
+///   again off the line (`rest_facts::meet_along_one_line`);
+/// - [`crate::UnreadTie::FaceFaceNotOneTouch`] where the line is not one
+///   stretch inside both;
+/// - [`crate::UnreadTie::FaceFaceUnread`] where they are read apart, or not
+///   tangent: the record's confirm refuses either first.
+#[allow(clippy::type_complexity)] // the line and its stretch, and each way it is none
 pub fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     [a, b]: [FaceKey; 2],
     band: Band,
-) -> Result<(geom::Curve3<T>, (T, T)), crate::UnreadTie> {
-    use crate::UnreadTie::{FaceFaceCurvedLocus, FaceFaceNotOneTouch, FaceFacePoint};
-    let sphere = |f| matches!(record_face(body, f).0, geom::Surface::Sphere { .. });
-    if sphere(a) || sphere(b) {
-        return Err(FaceFacePoint);
-    }
+) -> Result<Result<(geom::Curve3<T>, (T, T)), crate::UnreadTie>, Vec<ValidationError>> {
+    use crate::UnreadTie::{
+        FaceFaceCurvedLocus, FaceFaceNotOneTouch, FaceFacePoint, FaceFaceUnread,
+    };
+    // A sphere touches a plane, a cylinder or another sphere at one point,
+    // but for the circle of a coaxial pair, which is derived. Against a cone
+    // or a torus it may seat along a circle that is not.
+    let at_a_point = |a, b| {
+        use geom::Surface::{Cylinder, Plane, Sphere};
+        let of = |f| record_face(body, f).0;
+        matches!(of(a), Sphere { .. })
+            && matches!(of(b), Plane { .. } | Cylinder { .. } | Sphere { .. })
+    };
+    let kind = |kind| Ok(Err(kind));
     let (carrier, overlap) = match tangent_pair_at_rest(body, a, b, band) {
         Ok(RestTangent::Locus {
             carrier, overlap, ..
-        }) if carrier.as_line().is_some() => (carrier, overlap),
-        Ok(RestTangent::NoLocus { skew: true }) => return Err(FaceFacePoint),
-        Ok(_) => return Err(FaceFaceCurvedLocus),
-        Err(_) => return Err(FaceFaceNotOneTouch),
+        }) if carrier.as_line().is_some()
+            && crate::rest_facts::meet_along_one_line(
+                record_face(body, a).0,
+                record_face(body, b).0,
+            ) =>
+        {
+            (carrier, overlap)
+        }
+        Ok(RestTangent::Locus { .. }) => return kind(FaceFaceCurvedLocus),
+        Ok(RestTangent::NoLocus { skew }) => {
+            return kind(if skew || at_a_point(a, b) || at_a_point(b, a) {
+                FaceFacePoint
+            } else {
+                FaceFaceCurvedLocus
+            });
+        }
+        Ok(RestTangent::Apart | RestTangent::NotTangent(_)) => return kind(FaceFaceUnread),
+        Err(refusal) => {
+            return Err(vec![crate::census::pair_lane_refused(a, b, refusal)]);
+        }
     };
     let runs = line_runs_through_faces(
         [(body, a), (body, b)],
         &carrier,
         overlap,
         (band, true),
-        |_, _, held: &mut Vec<()>| held.push(()),
-    )
-    .map_err(|_| FaceFaceNotOneTouch)?;
+        crate::census::line_unread(a, b),
+    )?;
     match runs[..] {
-        [run] if run.interior => Ok((carrier, run.span)),
-        _ => Err(FaceFaceNotOneTouch),
+        [run] if run.interior => Ok(Ok((carrier, run.span))),
+        _ => kind(FaceFaceNotOneTouch),
     }
 }
 

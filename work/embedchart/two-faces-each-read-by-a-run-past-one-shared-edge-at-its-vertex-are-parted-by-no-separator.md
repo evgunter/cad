@@ -61,8 +61,8 @@ is 5.872), so the seam's leave was undecided. The rate is now read off a
 longer stretch of the same piece too (`Pieces::rate_near`).
 
 **What stays.** A corner whose other edge is held on neither axis has no
-such second reading; it has a row of its own,
-`a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`.
+such second reading; it is on
+`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`.
 
 ## Bodies that reach it (2026-12-23)
 
@@ -104,8 +104,6 @@ alone):
 - `sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op`: sphere `3v5` and cylinder `4v1` at 10v1, past `15v1` along `17v1` and along `13v1`.
 
 That corner is
-`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`,
-which waits on
-`a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`:
+`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`:
 neither of its edges is a coordinate line, so `across_the_line` gives it no
 second reading.

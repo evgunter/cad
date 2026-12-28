@@ -463,8 +463,9 @@ pub(crate) mod metric {
         /// band's gap: a sign is decided past the escalation threshold
         /// `K·zero`, so with `K ≥ 3` and a tie within the zero band, a
         /// decided sign stands more than `zero` off at the apex too. `K`
-        /// is the run's own (any `K > 1`), so the slack is what holds a
-        /// decided sign where the gap is narrower
+        /// is the run's own, and its floor
+        /// ([`geom_core::tolerance::K_FLOOR`]) is under 3, so the slack is
+        /// what holds a decided sign where the gap is narrower
         /// (`link::tests::a_corner_off_the_point_by_its_tie_reads_nothing_in_band`).
         pub(crate) fn tied(band: Band, tie: T) -> Reading<T> {
             Reading {
@@ -1182,8 +1183,10 @@ pub(crate) enum Along {
     /// An edge of the face.
     Edge(EdgeKey),
     /// The line a record says the face touches another along, inside both
-    /// ([`Link::cut_at_touches`]): no edge, and both faces hold it.
-    Touch,
+    /// ([`Link::cut_at_touches`]): no edge, and both faces hold it. It is
+    /// this one of the link's touches, by its place among them, and no
+    /// other that ends at the point.
+    Touch(usize),
     /// The ray a whole plane cut at a touch line is parted at behind it
     /// ([`FaceSector::cut_whole_at`]). **It says nothing of the body**: the
     /// two parts are joined there again before anything is judged
@@ -1222,10 +1225,11 @@ mod dir;
 pub(crate) use dir::Dir;
 
 impl<T: Real> Bound<T> {
-    /// A touch line's bound: a line both faces hold, so straight.
-    fn touch() -> Self {
+    /// The bound of the link's touch line `i`: a line both faces hold, so
+    /// straight.
+    fn touch(i: usize) -> Self {
         Self {
-            edge: Along::Touch,
+            edge: Along::Touch(i),
             line: true,
             circle: false,
             bend: Vec3::zero(),
@@ -1236,7 +1240,7 @@ impl<T: Real> Bound<T> {
     fn seam() -> Self {
         Self {
             edge: Along::Seam,
-            ..Self::touch()
+            ..Self::touch(0)
         }
     }
 
@@ -1274,6 +1278,10 @@ pub(crate) enum TangentFan<T: Real> {
         along: UnitVec3<T>,
         reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
+        /// The edge's two vertices where it is a line, whose rays run to
+        /// them; `None` for a curve, whose vertices are on neither ray, and
+        /// where a row states none.
+        ends: Option<LineEnds<T>>,
     },
     /// Inside the face: its whole tangent plane, read at the face's reach
     /// from the point, its fan turned from the part in the plane of one
@@ -1282,6 +1290,15 @@ pub(crate) enum TangentFan<T: Real> {
         reach: geom_brep::LeverBounds<T>,
         frame: [Vec3<T>; 3],
     },
+}
+
+/// **A line edge's two vertices, by the way a loop runs along it.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LineEnds<T: Real> {
+    /// The one the loop comes to, along its own direction.
+    pub(crate) ahead: Point3<T>,
+    /// The one it came from, back along it.
+    pub(crate) behind: Point3<T>,
 }
 
 /// Where a point on a sector's plane lies against the sector.
@@ -1396,7 +1413,7 @@ pub(crate) enum Unsettled<T> {
     /// distance, its rejection minted only where it refuses the whole
     /// reading ([`Unread::escalation_as`]). In band (row 1(b)): a tighter
     /// band may part the distance from zero.
-    Zero(&'static str, Distance<T>),
+    Zero(LinkRead, Distance<T>),
     /// The band decides it, and the reading's slack reads it another way
     /// ([`metric::settle_as`]): no escalation. In band (row 1(b)): a tighter
     /// band shrinks the slack.
@@ -1512,10 +1529,10 @@ impl<T: Decide> Unread<T> {
 
     /// The K row of the reading that refused, where it was one gate's:
     /// in band, or a decided zero.
-    pub(crate) fn predicate(&self) -> Option<&'static str> {
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
             Unsettled::InBand(why) => why.predicate,
-            Unsettled::Zero(name, _) => Some(name),
+            Unsettled::Zero(name, _) => Some(name.erased()),
             Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
         }
     }
@@ -2067,10 +2084,10 @@ pub(crate) enum ArcReach {
 
 impl ArcReach {
     /// The K row the arc's clearance is read under.
-    pub(crate) fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> LinkRead {
         match self {
-            Self::Near => LinkRead::Arc.key(),
-            Self::Out => LinkRead::ArcReach.key(),
+            Self::Near => LinkRead::Arc,
+            Self::Out => LinkRead::ArcReach,
         }
     }
 
@@ -2825,8 +2842,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record, pending 6592's `Alike`
-        // (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`). Every reference is read at
+        // stays live on the record. Every reference is read at
         // `q`'s distance first; only where none answers there is each read
         // again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing
@@ -3445,7 +3461,7 @@ impl<T: Decide> Link<T, Dir<T>> {
         band: Band,
     ) -> Result<Self, TouchUnread> {
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
-        for touch in touches {
+        for (n, touch) in touches.iter().enumerate() {
             if faces.len() != self.cone.sectors.len() {
                 return Err(TouchUnread::Corrupt);
             }
@@ -3481,9 +3497,9 @@ impl<T: Decide> Link<T, Dir<T>> {
                 let whole = FaceSector { sector, face };
                 if k == i || k == j {
                     let halves = if whole.sector.bounds().is_none() {
-                        whole.cut_whole_at(touch.along, back)?
+                        whole.cut_whole_at(touch.along, back, Bound::touch(n))?
                     } else {
-                        whole.cut_at(touch.along, band)?
+                        whole.cut_at(touch.along, Bound::touch(n), band)?
                     };
                     for half in halves {
                         pieces.push(TangentPiece::Sector(half));
@@ -3551,12 +3567,13 @@ impl<T: Decide> Link<T, Dir<T>> {
 }
 
 impl<T: Decide> FaceSector<T, Dir<T>> {
-    /// **This sector's two sides of a touch line's ray `r`**, which it holds
-    /// inside it ([`Link::cut_at_touches`]): from its first ray round to
-    /// `r`, and from `r` round to its last, each a corner's fan
+    /// **This sector's two sides of a touch line's ray `r`**, whose bound is
+    /// `touch` and which it holds inside it ([`Link::cut_at_touches`]): from
+    /// its first ray round to `r`, and from `r` round to its last, each a
+    /// corner's fan
     /// ([`corner_fan`]). A whole plane has no first ray, and is
     /// [`Self::cut_whole_at`]'s.
-    fn cut_at(self, r: Dir<T>, band: Band) -> Result<[Self; 2], TouchUnread> {
+    fn cut_at(self, r: Dir<T>, touch: Bound<T>, band: Band) -> Result<[Self; 2], TouchUnread> {
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
         let Some(tangent) = self.face.tangent else {
             return Err(unread);
@@ -3564,7 +3581,6 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
         let (Some([b0, b1]), Some([d0, d1])) = (tangent.bounds, self.sector.bounds()) else {
             return Err(unread);
         };
-        let touch = Bound::touch();
         let side = |ends: (Dir<T>, Dir<T>), bounds: [Bound<T>; 2]| {
             let (m, apex) = (self.sector.outward, self.sector.apex);
             match corner_fan(apex, m, ends, bounds.map(|b| b.bend), false, band)? {
@@ -3589,14 +3605,20 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
         Ok([side((d0, r), [b0, touch])?, side((r, d1), [touch, b1])?])
     }
 
-    /// **This whole plane's two sides of a touch line's ray `r`**, parted
+    /// **This whole plane's two sides of a touch line's ray `r`**, whose bound
+    /// is `touch`, parted
     /// behind it at `back`: from `r` counterclockwise round to `back`, and
     /// from there on round to `r`. `back` is where two parts of one sheet
     /// meet and nothing else ([`Along::Seam`]), `r` turned half round, or
     /// near it: each part is two wedges, met at the ray square to `r`. A
     /// face on no plane of its own refuses, since only one stored plane says
     /// that the two parts are one again (`rest::stitched`).
-    fn cut_whole_at(self, r: Dir<T>, back: Dir<T>) -> Result<[Self; 2], TouchUnread> {
+    fn cut_whole_at(
+        self,
+        r: Dir<T>,
+        back: Dir<T>,
+        touch: Bound<T>,
+    ) -> Result<[Self; 2], TouchUnread> {
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
         let tangent = (self.face.tangent)
             .filter(|t| t.plane_exact && t.carrier.is_some())
@@ -3620,7 +3642,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 ..self.face.clone()
             },
         };
-        let (touch, seam) = (Bound::touch(), Bound::seam());
+        let seam = Bound::seam();
         let past = across.opposite();
         Ok([
             part(vec![(r, across), (across, back)], [touch, seam]),
@@ -3676,11 +3698,22 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 false,
                 Some(bounds),
             ),
-            TangentFan::Edge { along, reach, edge } => (
-                turned(outward, along, reach, true),
-                false,
-                Some([edge, edge]),
-            ),
+            TangentFan::Edge {
+                along,
+                reach,
+                edge,
+                ends,
+            } => {
+                let mut wedges = turned(outward, along, reach, true);
+                if let Some(LineEnds { ahead, behind }) = ends {
+                    let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
+                        unreachable!("a half plane's fan is four wedges");
+                    };
+                    *first = first.to_vertex(ahead);
+                    *last = last.to_vertex(behind);
+                }
+                (wedges, false, Some([edge, edge]))
+            }
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
                 (
@@ -6287,13 +6320,15 @@ pub(crate) mod rest {
             // reads every sheet along that ray apart from every other: one
             // that is no face of those edges stands between them, or past
             // the gap, where the remainder, which holds the two edges at
-            // one ray, does not place it.
+            // one ray, does not place it. The touch line is neither of the
+            // two edges: a sheet bounded by one is excused by none.
             let edges = |k: usize| link.faces[k].tangent.and_then(|t| t.bounds);
             let ours: Vec<super::Along> = [i, j]
                 .into_iter()
                 .filter_map(edges)
                 .flatten()
                 .map(|b| b.edge)
+                .filter(|e| matches!(e, super::Along::Edge(_)))
                 .collect();
             let strange = w.open.iter().any(|&r| {
                 others.iter().any(|&k| {
@@ -8442,12 +8477,15 @@ mod standing_rows {
             Ok(Refusal::InBand)
         );
         let origin = Point3::new(0.0, 0.0, 0.0);
-        let zero = Unsettled::Zero("t", Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)));
+        let zero = Unsettled::Zero(
+            crate::link::LinkRead::Arc,
+            Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)),
+        );
         assert_eq!(zero.refusal(), Ok(Refusal::InBand));
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -8477,7 +8515,7 @@ mod turn_unread_rows {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(crate::link::LinkRead::Wedge.key()),
+            predicate: Some(crate::link::LinkRead::Wedge.erased()),
             terminal_sliver: false,
         };
         assert_eq!(

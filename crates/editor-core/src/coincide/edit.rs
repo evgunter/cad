@@ -793,8 +793,12 @@ mod tests {
             doc,
             Node::Revolve {
                 profile: profile.into(),
-                axis_through: [zero(), zero()],
-                axis_heading: Formula::turn_over(4).unwrap(),
+                axis: crate::Pose2Def::moved(
+                    crate::SketchAxis::Y,
+                    [zero(), zero()],
+                    Formula::zero(Dimension::Angle),
+                )
+                .into(),
                 angle: Formula::turn_over(1).unwrap(),
             },
         );

@@ -2,8 +2,9 @@
 id: datum-view-admits-a-viewport-whose-aspect-and-scale-are-not-numbers
 kind: issue
 title: datum_view's field doc says the door refuses a window with no scale, and the door admits two
-status: open
+status: closed
 opened: 2026-09-22
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -89,3 +90,10 @@ question the producer could answer once.
 VGEOM-claimed, both double-claimed (datums.rs with author, chrome,
 view; input.rs with chrome, view). Held out of `vgeom/camera-band`,
 whose fence was `crates/viewer/src/camera.rs` alone.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`crates/viewer/src/datums.rs` is deleted, with `datum_view`, `View` and
+the field doc whose claim was false. `ViewportSize::aspect` still
+answers for any two positive sides, and the camera's doors ask that the
+answer is finite.

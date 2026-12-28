@@ -44,7 +44,7 @@
 //!
 //! **An edge lying on the face is no tangency** but a coincidence
 //! ([`lies`]), as two edges along one carrier are: it is handed on
-//! ([`crate::rest_facts::EdgeOnFace`]) and [`crate::finish()`] refuses it
+//! ([`crate::rest_facts::SelfTouch`]) and [`crate::finish()`] refuses it
 //! where no edge–face record backs it. A `⊔`'s finish drops both: its census
 //! refuses no coincidence, and reads no curved edge against a face.
 //!
@@ -77,7 +77,7 @@ use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
-use crate::rest_facts::{Coincidences, EdgeAlongFace, EdgeOnFace, Tier3Facts};
+use crate::rest_facts::{Coincidences, EdgeAlongFace, SelfTouch, Tier3Facts};
 use crate::tied_vertex::{Leaving, leaving};
 use crate::validate::{InCorner, TieReads};
 
@@ -121,7 +121,7 @@ geom_core::decisions! {
 /// [`crate::TieRefused`]'s reasons: `pncad` re-exports `topo` whole, so a
 /// Rust caller can match it, and the prelude row and the Python word are
 /// the façade crate's to write
-/// (`work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md`).
+/// (`work/bind/payload-rungs-behind-struct-payloads.md`).
 ///
 /// **The falsifier is a Python caller who must tell the four apart**: the
 /// first's recourse is the relative curvature's lever, the second's a
@@ -183,12 +183,11 @@ pub(crate) fn edge_in_corner_errors<T: geom_brep::ScalarLanes>(
             fans[h.start].1.push((face, he, back));
         }
     }
-    let refused_ties = TieReads::<T>::refused_of(errors);
     let mut found = Vec::new();
+    let ties = TieReads::of(body, facts, errors);
     for (vertex, (sides, corners)) in &fans {
         for &corner in corners {
             for side in sides {
-                let ties = TieReads::new(body, facts, &refused_ties);
                 let read = along(body, &ties, handed, (vertex, corner), side, band);
                 found.extend(read.map(|read| (vertex, corner.0, side.edge, read)));
             }
@@ -197,7 +196,13 @@ pub(crate) fn edge_in_corner_errors<T: geom_brep::ScalarLanes>(
     for (vertex, face, edge, read) in found {
         match read {
             Along::Bends(fact) => facts.keep_edge_along(vertex, fact),
-            Along::Lies => handed.hand_on_face(EdgeOnFace { vertex, edge, face }),
+            Along::Lies => {
+                let at = body.linked_vertex_point(vertex, crate::EntityId::Edge(edge), "end");
+                handed.hand_on(SelfTouch {
+                    contact: crate::CensusContact::EdgeFaceOverlap { edge, face },
+                    witness: crate::census::witness(at),
+                });
+            }
             Along::Refused(cause) => errors.push(crate::ValidationError::EdgeAlongFaceUnread {
                 vertex,
                 edge,
@@ -416,7 +421,7 @@ fn clears<T: geom_brep::ScalarLanes>(
         (None, true) => (t0, t1),
         (None, false) => (t1, t0),
     };
-    let speed = curve.walk_tangent_at(from_start, from).norm();
+    let speed = curve.carrier().deriv(from).norm();
     let run = (arm.length() / speed).min((end - from).abs());
     let want = if outward {
         Sign::Positive
@@ -479,15 +484,14 @@ pub(crate) fn touch_sides<T: geom_brep::ScalarLanes>(
     let curve = curve.ok_or_else(unread)?;
     let (t0, t1) = curve.params();
     let clear = crate::census::rim_clearance(body, face, at).map_err(|_| unread())?;
-    let read = |he: HalfEdgeKey| {
-        let side = crate::tied_vertex::leaving_inside(body, he, t).ok_or_else(unread)?;
+    // The stretch each way is no longer than the clearance, so no point of it
+    // is farther off.
+    let speed = curve.carrier().deriv(t).norm();
+    let short = |whole: T| clear.map_or(whole, |c| whole.min(c / speed));
+    let read = |side: &Leaving<T>| {
         let section = crate::bound_side::FaceBend::at(surface, f.sense(), at)
             .section(side.dir, normal)
             .ok_or_else(unread)?;
-        // The stretch no longer than the clearance, so no point of it is
-        // farther off.
-        let speed = curve.walk_tangent_at(side.leaves_edge_start(), t).norm();
-        let short = |whole: T| clear.map_or(whole, |c| whole.min(c / speed));
         let (lo, hi) = if side.leaves_edge_start() {
             (t, t + short(t1 - t))
         } else {
@@ -495,13 +499,15 @@ pub(crate) fn touch_sides<T: geom_brep::ScalarLanes>(
         };
         let arm = geom_brep::edge_extent_inf(curve.carrier(), lo, hi);
         let reach = geom_brep::edge_extent_sup(curve.carrier(), lo, hi);
-        let fact = bends(&side, (face, normal, section), (arm, reach), band)?;
+        let fact = bends(side, (face, normal, section), (arm, reach), band)?;
         let on = (surface, f.sense());
-        clears(body, &side, on, (at, Some(t), arm), fact.outward, band)
+        clears(body, side, on, (at, Some(t), arm), fact.outward, band)
             .then_some(fact)
             .ok_or(AlongRefused::NeverClear)
     };
-    Ok([read(record.he_plus)?, read(record.he_minus)?])
+    let ([up, down], _) =
+        crate::tied_vertex::leaving_inside(body, record.he_plus, t).ok_or_else(unread)?;
+    Ok([read(&up)?, read(&down)?])
 }
 
 /// Whether the edge lies on the face's carrier over its whole span, by the
@@ -637,14 +643,15 @@ mod rows {
         let mut handed = Coincidences::default();
         let edge = |he| body.get_half_edge(he).unwrap().edge;
         for edges in one_line([edge(out), edge(back), side.edge]) {
-            handed.hand_on(crate::rest_facts::Coincident {
-                vertex: origin,
-                edges,
+            let [a, b] = crate::census::ordered(edges[0], edges[1]);
+            handed.hand_on(crate::rest_facts::SelfTouch {
+                contact: crate::CensusContact::EdgeEdgeOverlap { a, b },
+                witness: String::new(),
             });
         }
         let read = at_vertex(
             &body,
-            &TieReads::new(&body, &facts, &[]),
+            &TieReads::of(&body, &facts, &[]),
             &handed,
             (origin, (face, out, back)),
             &side,
@@ -940,7 +947,7 @@ mod rows {
                         let facts = Tier3Facts::default();
                         let got = at_vertex(
                             &body,
-                            &TieReads::new(&body, &facts, &[]),
+                            &TieReads::of(&body, &facts, &[]),
                             &Coincidences::default(),
                             (vertex, corner),
                             &side,
@@ -1015,7 +1022,7 @@ mod rows {
         let mut handed = Coincidences::default();
         edge_in_corner_errors(&body, band(), &mut facts, &mut handed, &mut errors);
         assert!(errors.is_empty(), "{errors:?}");
-        assert!(handed.on_faces().is_empty(), "{handed:?}");
+        assert!(handed.into_touches().is_empty());
         assert!(
             body.vertices()
                 .all(|(v, _)| facts.edges_along(v).is_empty())

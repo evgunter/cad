@@ -4,6 +4,8 @@ kind: issue
 title: Link::offset reads the unsigned distance for a point decided on a sector, which does not enclose the signed offset
 status: open
 opened: 2026-11-01
+priority: P3
+cost: E
 ---
 
 
@@ -12,3 +14,5 @@ opened: 2026-11-01
 The inside case predates ONEREAD's Cone/Link split (PR #6228). The split moved the bound case to `Material::Boundary`, which reads the hull as it did before. The fix is probably to read `On` as `touches` reads (hull, membership `None`). Check `Gap`'s `gap_reads_vertex_and_edge_cells` rows at interval first.
 
 Filed by ONEREAD lane 1, from the dual review of PR #6228 (W4).
+
+- 2026-12-24 (tracker clean-up) — P3 E, unbanded before: an enclosure that is not one, within the band.

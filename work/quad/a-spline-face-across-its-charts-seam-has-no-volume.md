@@ -6,6 +6,7 @@ status: closed
 closed: 2026-12-23
 opened: 2026-12-23
 priority: P2
+cost: H
 ---
 
 Filed by PCERT's closed-seam unit

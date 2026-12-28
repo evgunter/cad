@@ -1,5 +1,6 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
     Told,
@@ -146,6 +147,22 @@ pub fn default_k_band(eps: f64) -> Band {
     }
 }
 
+/// **What a claim on a bound answers** (DESIGN `[verdicts.bound]`),
+/// written out over the two ends of how far inside its bound the value
+/// is, in metres and negative past it; `None` where it is undecided. The
+/// rule the rows of [`decide_bound`](crate::k_stats::decide_bound) and of
+/// its readers are held to.
+#[must_use]
+pub fn claim_on_a_bound((lo, hi): (f64, f64), band: Band) -> Option<Kept> {
+    if lo >= -band.zero() {
+        Some(Kept::Holds)
+    } else if hi <= -band.escalate() {
+        Some(Kept::Fails)
+    } else {
+        None
+    }
+}
+
 /// The widest relative step of the grid an offered bound is told on:
 /// four significant figures.
 const OFFER_GRID_STEP: f64 = 1e-3;
@@ -205,6 +222,15 @@ pub fn fixture<T: Real>(x: f64) -> T {
     // from_f64: door — the test door's one step: a test's number, in a module only test builds
     //   compile
     T::from_f64(x)
+}
+
+/// **A turn of `angle` off every axis**, about a line that passes by the
+/// origin: the pose a row stands a fixture in to catch a reading that decides
+/// only square to the axes, where a sum over coordinates happens to cancel.
+#[must_use]
+pub fn askew(angle: f64) -> Affine3<f64> {
+    let axis = crate::Vec3::new(0.3, -0.5, 0.8).normalize();
+    Affine3::rotation_about_axis(crate::Point3::new(0.4, -0.7, 0.2), axis, angle)
 }
 
 /// **A matrix a suite holds, admitted as the rigid motion it is** at

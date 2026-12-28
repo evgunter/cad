@@ -1,0 +1,69 @@
+---
+id: an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses
+kind: issue
+title: A spline edge that touches a plane, and a line that touches a spline face, refuse, where a circle touching a plane is recorded
+status: open
+opened: 2026-12-24
+priority: P3
+cost: M
+refs: [an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses]
+---
+
+Found while weighing what a cut may state of its own crossings, on
+`ux/crossing-read-back`.
+
+## What was measured
+
+Each edge dips half the band's zero past the face, strictly inside both,
+and the reduction sweep reads the pair at ε 1e-9, 1e-6 and 1e-12:
+
+| edge | face | what the sweep does |
+|---|---|---|
+| circle | plane | records one touch, with its margin |
+| spline | plane | refuses `Escalated`, `CompositeRead::PastTheBand` at 1e-9 |
+| line | spline face | refuses `SplineCrossingUnsettled`, `Floor` |
+| line | cylinder | refuses `CurvedPierceUnsupported` |
+
+The rows are `a_dip_within_the_band_is_never_two_crossings` and
+`a_dip_within_the_band_of_a_spline_face_is_never_two_crossings`
+(`crates/topo/src/boolean/crossed_end_rows.rs`). They read the sweep and
+not a whole Boolean, and they pin each refusal by its variant, so the
+unit that builds a touch turns them.
+
+The line on a cylinder is
+`work/reachhold/an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses.md`,
+whose question is what may cover such a touch. This row is the two
+spline arms.
+
+## Why
+
+DESIGN `[coincidence]` reads a Zero as one coincidence, and
+`[coincidence.booleans]` glues it where an arm exists for the pair. A
+circle on a plane has one: the pose answers its double root
+(`MeetingKind::Touch`). The spline arms answer crossings only:
+
+- **A spline edge on an analytic face** (`curve_face::composite`): a
+  crossing is a monotone piece whose two ends read past the band on
+  opposite sides, and the module's docs say a touch refuses.
+- **An edge on a spline face** (`curve_face::spline_face` and
+  `line_patch`): the walk isolates a meeting only where its Jacobian is
+  invertible, and at a touch it is not, so the box or cell there goes to
+  the floor.
+
+So the refusal is typed, and nothing is answered wrongly. An operation
+whose pair reaches either arm refuses with it, where a cut whose plane
+touches a rounded edge builds.
+
+The second arm also refuses well past the band: at ε 1e-9 the line
+through the dome refuses `Floor` 11 and 20 zero bands deep, where two
+crossings are definite, and answers at 100. At 1e-12 it refuses at 100.
+
+## What done looks like
+
+- A touch inside the span is answered as one meeting, with the margin
+  that decided it Zero, on the spline × plane arm first.
+- A dip in the band's gap still refuses, and one past it is still two
+  crossings.
+- Or a decision that the touch stays a refusal, stated beside the rule in
+  `crates/topo/README.md` ("An edge that only touches the other
+  operand's surface is not an event").

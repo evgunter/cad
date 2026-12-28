@@ -36,12 +36,7 @@ type TangentLink<T> = Link<T, Dir<T>>;
 /// The side of the plane through the point of unit normal `n` that the
 /// unit direction `v` reaches at the arm `arm` ([`metric::rise_sign`]).
 fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>) -> Option<Sign> {
-    metric::rise_sign(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
-        arm,
-        (v, n),
-        rd,
-    )
+    metric::rise_sign((LinkRead::Plane, LinkRead::PlaneStraddle), arm, (v, n), rd)
 }
 
 /// A plane's normal or a sheet's direction the link holds as a bare
@@ -61,7 +56,7 @@ fn parting_sign<T: Decide>(
     band: Band,
 ) -> Option<Sign> {
     metric::settle_at_arm(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+        (LinkRead::Plane, LinkRead::PlaneStraddle),
         arm,
         |l| Distance::parting_at(u, w, n, l),
         Reading::plain(band),
@@ -80,10 +75,7 @@ fn second<T: Decide>(
     charge: impl Fn(geom_core::Lever<T>) -> Reading<T>,
 ) -> Result<Sign, metric::Refusal> {
     metric::settle_charged_at_arm(
-        (
-            LinkRead::SecondOrder.key(),
-            LinkRead::SecondOrderStraddle.key(),
-        ),
+        (LinkRead::SecondOrder, LinkRead::SecondOrderStraddle),
         arm,
         rd.band,
         |l| (Distance::departure(Departure::Parted(x), n, l), charge(l)),
@@ -717,9 +709,11 @@ fn pair<T: Decide>(
         Held::First { rays, rest } => (rays, [Some(i0), None], Some((rest, [j0, i1]))),
         Held::Last { rays, rest } => (rays, [None, Some(i1)], Some((rest, [i0, j1]))),
     };
-    // The two faces are ones a record says touch along a line, cut there.
-    let touching = [i0, i1].iter().any(|b| b.edge == super::Along::Touch)
-        && [j0, j1].iter().any(|b| b.edge == super::Along::Touch);
+    // The two faces are ones a record says touch along a line, cut there:
+    // one line, since two that end at the point tie other pairs of faces.
+    let touching = [i0, i1].iter().any(|b| {
+        matches!(b.edge, super::Along::Touch(_)) && (b.edge == j0.edge || b.edge == j1.edge)
+    });
     // A horn's two edges leave its vertex along one ray (`corner_fan`'s
     // cusp), so its edge out is read on the ray and stands for both.
     let close = |ei: Option<Bound<T>>, ej: Bound<T>, ray: Dir<T>| match ei {

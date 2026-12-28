@@ -78,3 +78,5 @@ candidate. A grep for `scaled(` and then reading the surrounding function
 for bare integer bounds is the cheap version.
 
 Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GREEN: TCOST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GREEN carries.
+
+2026-12-24 (tracker clean-up): both instances still stand (`r1_dual_probes.rs`'s `below(41)` under `scaled(20_000)`).

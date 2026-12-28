@@ -2,8 +2,9 @@
 id: shell-nesting-witness-refuses-on-a-point-scoped-reading
 kind: issue
 title: validate::witness_insides refuses check 10 on any witness's refusal, where a refusal about that one point could be retried at the next vertex
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -33,3 +34,7 @@ here is the question to settle first; nothing in the function's docs
 says it does.
 
 - 2026-11-02 — moved from RESTSHELL to RESTFRONT by `git mv` when RESTSHELL merged into RESTFRONT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RESTSHELL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`crates/topo/src/stands.rs` keeps a refusal about one point (`Witness::Blocked`, `InBand`) and reads the next witness. Only a refusal about more than the point stops the reading.
