@@ -26900,7 +26900,9 @@ fn one_epsilon(place: Interval, dip: Interval, band: Band) -> bool {
 
 /// **How far a part that starts at `own` and dips by `dip` from there may stand past
 /// `psi`**, off its side `side`: `None` where that is more than ε ([`one_epsilon`]). A
-/// part that starts on its own side is owed nothing for its place.
+/// part that starts on its own side is owed nothing for its place, and that pays for
+/// no dip. The place is an enclosure, so one not known to be on its own side is
+/// counted by its far end.
 fn past_from(
     psi: &Psi,
     own: Point3<Interval>,
@@ -54072,8 +54074,9 @@ mod presentation_rows {
     ///
     /// Moved into the face at the vertex, or turned so that it runs a little into
     /// it before it bends away, the wall is certified while the two together are
-    /// within ε; moved off the face it is owed nothing for that. The same holds of
-    /// the unit disc in the face's place, its rim running on through the vertex.
+    /// within ε; moved off the face it is owed nothing for that, and pays for no
+    /// depth. The same holds of the unit disc in the face's place, its rim running on
+    /// through the vertex.
     ///
     /// Red if a cut half is not asked of the carrier, is taken as off it with no
     /// fact, or is held to the other edge's; and if a half's two errors are each
@@ -54210,6 +54213,7 @@ mod presentation_rows {
                 (0.0, 0.6, true),
                 (0.3, 0.6, true),
                 (-0.6, 0.6, true),
+                (-0.6, 1.2, false),
                 (0.6, 0.6, false),
             ] {
                 // The corner cut in two; and the unit disc, whose rim runs on,
@@ -88072,11 +88076,12 @@ mod tied_rows {
             }
         }
         // The corner's own place past the surface is one ε with the depth, and
-        // on its own side of the surface it is owed nothing.
+        // on its own side of the surface it is owed nothing, and pays for no depth.
         for (past, depth, read) in [
             (0.95, 0.0, true),
             (0.3, 0.6, true),
             (-0.6, 0.6, true),
+            (-0.6, 1.2, false),
             (0.6, 0.6, false),
             (0.95, 0.95, false),
         ] {
