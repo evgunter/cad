@@ -40,7 +40,7 @@ So it is no regression, but the docs of `section_arc` ("shown to follow the edge
 1. **The bound: holds.** With the bound from the start alone, 9,000 drawn conics at three ε, ratios to 40,
    both senses, spans from 1e-4 to a whole turn, leaving early, late, by a step or only in the middle:
    no edge that measured stood more than 0.9996 ε from the section measured. So it is a bound, and a tight one.
-   I also derived it by hand. `Dual` answered as `f64` did in every draw, and no `Interval` missed `f64`'s area or flux.
+   `Dual` answered as `f64` did in every draw, and no `Interval` missed `f64`'s area or flux.
 2. **What is measured is what was shown: holds for the bound from the start, not for the whole conic's**
    (finding 2). The 18 inputs refuse.
 3. **No body newly refused: fails** (finding 1). Bodies tried at `Interval`: discs, an obround and a lens leaned
@@ -50,7 +50,6 @@ So it is no regression, but the docs of `section_arc` ("shown to follow the edge
    and `a_leaned_post_is_cut_at_the_enclosure_scalar` pass at the three ε.
 
 ## Style
-
 The earlier items are answered: `Vec3::select`, the comment on where the choice turns over, the fourth door
 (gone), and the row's bound (6e-15 against mutants that the PR gives as 4e-13 and 1.1e-12).
 New: Q5, sure: the two docs of finding 2, and the sentence of `section_arc` that finding 1 breaks.
