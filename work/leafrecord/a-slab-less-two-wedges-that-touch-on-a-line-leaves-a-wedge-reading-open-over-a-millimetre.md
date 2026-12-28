@@ -13,7 +13,7 @@ Found beside PR 11973 (2026-12-28), ε 1e-9.
 
 The slab is a prism over `x` in [-1, 5], `y` in [-0.5, 1], 6 high. The wedges are C, (2, 1), (1.5, 1.5), (1.5, 0.5), and
 F, (2, 1), (2.5, 0.5), (2.5, 1), both over `z` in [1, 2] + `s`, and each is subtracted in turn. It is the document of
-`crates/editor-core/tests/`' `a_crest_keeps_its_names_and_its_record_as_the_wedges_grow`.
+`a_crest_keeps_its_names_and_its_record_as_the_wedges_grow`, a row of `crates/editor-core/tests/`.
 
 With PR 11973 nothing of the germs' order is left open. Over `s = 0 ± 1e-6` it closes, with the whole records of its
 members. Over `± 1e-3` it leaves `topo::LinkRead::Wedge` open 16 times and nothing else. **Not traced**: which corner
