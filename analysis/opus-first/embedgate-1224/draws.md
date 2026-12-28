@@ -40,3 +40,6 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
   stands.
 - **10452** (H, byte 191, OF): closed unreviewed on 2026-12-28. Main has
   covered what it was for since its draw. No review ran on it.
+- **12006** (H, byte 132, OO): both reviews were stopped on 2026-12-28, less
+  than an hour in, when PR 11070 was found to hold the same change. The draw
+  stands if they are taken up again.
