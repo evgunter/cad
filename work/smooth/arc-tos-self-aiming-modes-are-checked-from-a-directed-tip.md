@@ -2,11 +2,12 @@
 id: arc-tos-self-aiming-modes-are-checked-from-a-directed-tip
 kind: unit
 title: arc_to(Bulge | Via | Center) is admitted from a Directed tip, its departure checked against the bound direction
-status: dispatched
+status: review
 opened: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [arc-to-gains-the-end-mode]
+pr: 10865
+branch: smooth/arc-modes-at-directed
 ---
 
 `docs/PATHS-DESIGN.md` §2 Legs (PR 8631): from a `Directed` tip a

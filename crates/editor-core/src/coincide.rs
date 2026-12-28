@@ -58,10 +58,11 @@
 //! tangency row between a face and an extrude's wall over a piece that
 //! leaves the face's trace along its tangent holds where the face is
 //! itself an extrude's wall, which its own construction slides along its
-//! axis, and the extrude runs along that axis: its frame's `z` one
-//! `Axis` with the face's, or, read off the replay, the face's axis
-//! along the sketch's `z` as a polynomial identity (a profile on a cap
-//! of the face's own sweep, whose normal and generator are one heading).
+//! axis, and the extrude runs along that axis: a straight extrude's
+//! frame's `z` one `Axis` with the face's, or, read off the replay, the
+//! face's axis along the extrude's translation as a polynomial identity
+//! (a profile on a cap of the face's own sweep, whose normal and
+//! generator are one heading).
 //! A wall that would keep the tangency but for its heading names where
 //! to draw ([`Recourse::ReadTheAxis`]).
 //!
@@ -106,24 +107,28 @@ use crate::names::{
 };
 use crate::node::{Node, RecipeNodeId};
 
+mod ask;
+mod cut;
 mod edit;
+mod kept;
 mod replay;
 mod stated;
+mod whole;
 
 pub(crate) use stated::meet_by_construction;
 
+pub use kept::KeptProofs;
 pub use replay::with_replay_session;
 
 /// The nodes a replay of `row` runs with what they read
-/// ([`replay::reads_of`]), for a test that times the replay alone. A
-/// traced sweep's heading is left out: its profile is upstream of a cell.
+/// ([`replay::reads_of`]), for a test that times the replay alone.
 #[cfg(any(test, feature = "test-support"))]
 pub fn reads_of(
     doc: &crate::ProfileDoc,
     node: RecipeNodeId,
     row: &NamedCoincidence,
 ) -> Vec<RecipeNodeId> {
-    replay::reads_of(doc, node, row, None)
+    replay::reads_of(doc, node, &Decided::of(row))
 }
 
 /// **What a contact record's positional input is**: the input a
@@ -181,6 +186,28 @@ pub enum RowOrigin {
         /// The member's place.
         step: u32,
     },
+}
+
+/// **A row as the door reads it**: its cells, what was decided between
+/// them and where. The door is handed this and not the row, so no proof
+/// reads the numbers the build decided by, nor which of the node's
+/// decisions it was.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Decided {
+    cells: Vec<NamedCell>,
+    relation: topo::Relation,
+    site: topo::DecisionSite,
+}
+
+impl Decided {
+    /// `row`, as the door reads it.
+    fn of(row: &NamedCoincidence) -> Self {
+        Self {
+            cells: row.cells.clone(),
+            relation: row.relation,
+            site: row.site,
+        }
+    }
 }
 
 impl NamedCoincidence {
@@ -861,9 +888,9 @@ pub enum Recourse {
     /// ([`geom_core::sym::deferred::Undischarged::OverTheBudget`]), so
     /// whether it is zero is not decided there.
     Budget,
-    /// Draw the profile where its sweep runs along the face it traces:
-    /// the wall leaves that face's trace along its tangent and a slide
-    /// along that face's axis would keep the tangency, but the door
+    /// Draw the profile where its straight sweep runs along the face it
+    /// traces: the wall leaves that face's trace along its tangent and a
+    /// slide along that face's axis would keep the tangency, but the door
     /// shows the extrude's heading that axis neither by a statement it
     /// reads nor, with every variable a symbol, as an identity: a frame
     /// spun about an axis off its `z` turns the heading by a variable,
@@ -1205,11 +1232,13 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
 /// the at-rest census's rows on its copies); the answer is one [`Proof`] per
 /// row, in the same shape. The rungs are tried in order (module docs)
 /// at the door's one strength ([`replay`]'s budget). What the rows the
-/// first rung leaves read of the document is replayed once, at `tol`,
-/// its parts resolved through `resolver` (those the evaluation read,
+/// first rung leaves read of the document is replayed, at `tol`, its
+/// parts resolved through `resolver` (those the evaluation read,
 /// [`crate::Evaluation::parts_as_read`]); where no row asks, nothing is.
 ///
-/// A row's proof does not depend on what is asked beside it. The edit an
+/// Each row is proved on a document holding what it reads and nothing
+/// else ([`cut`]), within a member budget of its own, so its proof does
+/// not depend on what is asked beside it. The edit an
 /// unproven row names does: it is checked to unprove none of the rows
 /// asked, so a caller that offers one asks every row of the document.
 ///
@@ -1229,204 +1258,197 @@ pub fn prove<P: crate::program::ProfilePayload>(
     tol: geom_core::Tol,
     stop: &crate::Stop,
 ) -> Result<Vec<Vec<Proof>>, Canceled> {
-    let walked: Vec<Vec<Walked>> = nodes
-        .iter()
-        .map(|(_, rows)| {
-            rows.iter()
-                .map(|row| constructions(doc, row, tol))
-                .collect()
-        })
-        .collect();
-    let stated = stated::Stated::of(doc, tol);
-    let traced: Vec<Vec<Traced>> = nodes
-        .iter()
-        .zip(&walked)
-        .map(|((_, rows), walked)| {
-            rows.iter()
-                .zip(walked)
-                .map(|(row, c)| traced(doc, &stated, row, c, tol))
-                .collect()
-        })
-        .collect();
-    let left: Vec<Vec<bool>> = nodes
-        .iter()
-        .zip(&walked)
-        .zip(&traced)
-        .map(|(((_, rows), walked), traced)| {
-            rows.iter()
-                .zip(walked)
-                .zip(traced)
-                .map(|((row, constructions), &traced)| {
-                    !first_rung(doc, &stated, row, constructions, traced, tol)
-                })
-                .collect()
-        })
-        .collect();
-    // Whether each row's two cells' axes are one by the mates: the
-    // replay reads a stated axis as stated, not as the fold builds it.
-    let axes_one: Vec<Vec<bool>> = walked
-        .iter()
-        .map(|walked| {
-            walked
-                .iter()
-                .map(|c| matches!(c.as_slice(), [Ok(a), Ok(b)] if one_axis(doc, &stated, a, b)))
-                .collect()
-        })
-        .collect();
-    // The traced sweeps whose heading the replay reads.
-    let headings: Vec<Vec<Option<Heading>>> = traced
-        .iter()
-        .map(|traced| {
-            traced
-                .iter()
-                .map(|t| match *t {
-                    Traced::HeadingUnread(heading) => Some(heading),
-                    Traced::No | Traced::Stated => None,
-                })
-                .collect()
-        })
-        .collect();
-    // The proofs, each row the replay left naming the edit that would
-    // settle it, checked in the replay's own session.
-    let answer = |replayed: Vec<Vec<Option<Result<Rung, replay::Left>>>>,
-                  open: Option<replay::Open<'_>>|
-     -> Result<Vec<Vec<Proof>>, Canceled> {
-        let proven: Vec<Vec<bool>> = replayed
-            .iter()
-            .map(|rows| rows.iter().map(|r| !matches!(r, Some(Err(_)))).collect())
-            .collect();
-        let mut edits = match (P::evaluable(doc), open) {
-            (Some(doc), Some(open)) => Some(edit::Edits::new(
-                (doc, resolver, tol, stop),
-                (nodes, &proven),
-                open,
-            )),
-            _ => None,
-        };
-        let mut proofs = Vec::with_capacity(nodes.len());
-        for (at, ((((&(_, rows), walked), replayed), axes_one), traced)) in nodes
-            .iter()
-            .zip(&walked)
-            .zip(replayed)
-            .zip(&axes_one)
-            .zip(&traced)
-            .enumerate()
-        {
-            let mut answers = Vec::with_capacity(rows.len());
-            for (k, ((((row, constructions), replayed), &one), traced)) in rows
-                .iter()
-                .zip(walked)
-                .zip(replayed)
-                .zip(axes_one)
-                .zip(traced)
-                .enumerate()
-            {
-                let left = match replayed {
-                    None => {
-                        answers.push(Proof::Structural(Rung::SameConstruction));
-                        continue;
-                    }
-                    Some(Ok(rung)) => {
-                        answers.push(Proof::Structural(rung));
-                        continue;
-                    }
-                    Some(Err(left)) => left,
-                };
-                let replay::Left {
-                    replay,
-                    recourse,
-                    component,
-                    gap,
-                    reads,
-                } = left;
-                // An axis row the first rung left has two axes; a curved
-                // wall pair whose axes the mates make one, and whose radii
-                // the replay never read, is left at its radius unread.
-                let left = component.or_else(|| {
-                    if axis_row(row) {
-                        Some(Component::Axis)
-                    } else {
-                        (one && row.site == topo::DecisionSite::CarrierLadder)
-                            .then_some(Component::RadiusUnread)
-                    }
-                });
-                let axes = left.map(|left| axes(doc, &stated, constructions, left));
-                let mut untried = Vec::new();
-                // A construction makes two axes one; none changes a sense
-                // the row decided.
-                let recourse = if matches!(traced, Traced::HeadingUnread(_)) {
-                    Recourse::ReadTheAxis
-                } else if left == Some(Component::Sense) {
-                    Recourse::Assert
-                } else {
-                    let named;
-                    (named, untried) = match &mut edits {
-                        Some(edits) => edits.settling(
-                            (at, k),
-                            constructions,
-                            &edit::Residue {
-                                left,
-                                reads,
-                                axes,
-                                gap,
-                            },
-                        )?,
-                        None => (None, Vec::new()),
-                    };
-                    match named {
-                        Some(edit) => edit,
-                        None if (left, &recourse) == (Some(Component::Axis), &Recourse::Assert) => {
-                            Recourse::OneConstruction
-                        }
-                        None => recourse,
-                    }
-                };
-                answers.push(Proof::Unproven {
-                    residual: Residual {
-                        constructions: constructions.clone(),
-                        replay,
-                        axes,
-                        untried,
-                    },
-                    recourse,
-                });
-            }
-            proofs.push(answers);
-        }
-        Ok(proofs)
-    };
+    prove_keeping(doc, nodes, resolver, tol, stop, &KeptProofs::default())
+}
+
+/// **[`prove`], given again each answer `kept` holds that is the answer
+/// now**, and keeping there each one it proves ([`KeptProofs`]). It
+/// answers what [`prove`] does.
+///
+/// # Errors
+///
+/// As [`prove`]'s. What was answered before the token was canceled is
+/// kept.
+///
+/// # Panics
+///
+/// As [`prove`]'s.
+pub fn prove_keeping<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    nodes: &[(RecipeNodeId, &[NamedCoincidence])],
+    resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
+    tol: geom_core::Tol,
+    stop: &crate::Stop,
+    kept: &KeptProofs,
+) -> Result<Vec<Vec<Proof>>, Canceled> {
+    let rows = decided(nodes);
     match P::evaluable(doc) {
-        Some(doc) if left.iter().flatten().any(|&l| l) => replay::rungs(
-            doc,
-            nodes,
-            (&left, &axes_one, &headings),
-            resolver,
-            tol,
-            stop,
-            |replayed, open| answer(replayed, Some(open)),
-        ),
-        _ => answer(
-            left.iter()
-                .map(|left| {
-                    left.iter()
-                        .map(|&left| {
-                            left.then_some(Err(replay::Left::unread(Unreplayed::NotReplayed)))
-                        })
-                        .collect()
-                })
-                .collect(),
-            None,
-        ),
+        Some(doc) => {
+            ask::Door::new((doc, &rows), resolver, (tol, kept::Limits::of(stop)), kept).prove(stop)
+        }
+        None => Ok(by_the_recipe(doc, &rows, tol)),
+    }
+}
+
+/// **The answers [`prove_keeping`] would give without proving anything**:
+/// each row's, `None` for one it would have to prove. `stop` is the one
+/// they would be proved under, for its budgets alone.
+///
+/// # Panics
+///
+/// As [`prove`]'s.
+#[must_use]
+pub fn proved_already<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    nodes: &[(RecipeNodeId, &[NamedCoincidence])],
+    resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
+    tol: geom_core::Tol,
+    stop: &crate::Stop,
+    kept: &KeptProofs,
+) -> Vec<Vec<Option<Proof>>> {
+    let rows = decided(nodes);
+    match P::evaluable(doc) {
+        Some(doc) => {
+            ask::Door::new((doc, &rows), resolver, (tol, kept::Limits::of(stop)), kept).already()
+        }
+        None => by_the_recipe(doc, &rows, tol)
+            .into_iter()
+            .map(|proofs| proofs.into_iter().map(Some).collect())
+            .collect(),
+    }
+}
+
+/// The rows of `nodes` as the door reads them.
+fn decided(nodes: &[(RecipeNodeId, &[NamedCoincidence])]) -> whole::Rows {
+    nodes
+        .iter()
+        .map(|&(node, rows)| (node, rows.iter().map(Decided::of).collect()))
+        .collect()
+}
+
+/// The answers of a document no evaluator reads: its first rung alone.
+fn by_the_recipe<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    rows: &whole::Rows,
+    tol: geom_core::Tol,
+) -> Vec<Vec<Proof>> {
+    let stated = stated::Stated::of(doc, tol);
+    let answer = |row: &Decided| {
+        let walked = constructions(doc, row, tol);
+        let traced = traced(doc, &stated, row, &walked, tol);
+        if first_rung(doc, &stated, row, &walked, traced, tol) {
+            return Proof::Structural(Rung::SameConstruction);
+        }
+        let left = replay::Left::unread(Unreplayed::NotReplayed);
+        let (component, axes) = left_of(doc, &stated, (row, &walked), &left);
+        let recourse = recourse_of(drawn(doc, traced), component, left.recourse, None);
+        unproven((walked, axes), left.replay, recourse, Vec::new())
+    };
+    rows.iter()
+        .map(|(_, rows)| rows.iter().map(answer).collect())
+        .collect()
+}
+
+/// **What of one axis, one radius and one sense is left of a row the
+/// replay left with `left`**, and its axes where it has two.
+fn left_of<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    stated: &dyn stated::Mates,
+    (row, walked): (&Decided, &Walked),
+    left: &replay::Left,
+) -> (Option<Component>, Option<Axes>) {
+    // An axis row the first rung left has two axes; a curved wall pair
+    // whose axes the mates make one, and whose radii the replay never
+    // read, is left at its radius unread.
+    let component = left.component.or_else(|| {
+        if axis_row(row) {
+            Some(Component::Axis)
+        } else {
+            (row.site == topo::DecisionSite::CarrierLadder && axes_one(doc, stated, walked))
+                .then_some(Component::RadiusUnread)
+        }
+    });
+    let axes = component.map(|left| axes(doc, stated, walked, left));
+    (component, axes)
+}
+
+/// Whether a row's two cells' axes are one by the mates.
+fn axes_one<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    stated: &dyn stated::Mates,
+    walked: &Walked,
+) -> bool {
+    matches!(walked.as_slice(), [Ok(a), Ok(b)] if one_axis(doc, stated, a, b))
+}
+
+/// **What would settle an unproven row**: `edit`, one checked to, where
+/// there is one, else `replayed`, what the replay left it with; and for a
+/// row left at a heading that is `drawn` ([`drawn`]), where to draw.
+fn recourse_of(
+    drawn: bool,
+    left: Option<Component>,
+    replayed: Recourse,
+    edit: Option<Recourse>,
+) -> Recourse {
+    if !edits_settle(drawn, left) {
+        return if drawn {
+            Recourse::ReadTheAxis
+        } else {
+            Recourse::Assert
+        };
+    }
+    match edit {
+        Some(edit) => edit,
+        None if (left, &replayed) == (Some(Component::Axis), &Recourse::Assert) => {
+            Recourse::OneConstruction
+        }
+        None => replayed,
+    }
+}
+
+/// Whether an edit could settle a row left so: a heading that is `drawn`
+/// ([`drawn`]) is settled by where its sweep is drawn, and a construction
+/// makes two axes one but changes no sense the row decided.
+fn edits_settle(drawn: bool, left: Option<Component>) -> bool {
+    !drawn && left != Some(Component::Sense)
+}
+
+/// **Whether a row is left at a heading that where its sweep is drawn
+/// decides**: a straight extrude's is, and only part of a leaning one's.
+fn drawn<P: crate::program::ProfilePayload>(doc: &crate::doc::Doc<P>, traced: Traced) -> bool {
+    match traced {
+        Traced::HeadingUnread(heading) => doc
+            .node(heading.sweep)
+            .is_some_and(|at| crate::eval::slots::runs_along_its_normal(doc, at)),
+        Traced::No | Traced::Stated => false,
+    }
+}
+
+/// An unproven row's answer.
+fn unproven(
+    (constructions, axes): (Walked, Option<Axes>),
+    replay: Unreplayed,
+    recourse: Recourse,
+    untried: Vec<Untried>,
+) -> Proof {
+    Proof::Unproven {
+        residual: Residual {
+            constructions,
+            replay,
+            axes,
+            untried,
+        },
+        recourse,
     }
 }
 
 /// **What of one axis, one radius and one sense a row between two
 /// cells with an axis is left**, `left` the first component not
 /// established: each cell's axis as the pose its mates reach
-/// ([`stated::Stated::reached`]), and the copy each cell is read in.
+/// ([`stated::Mates::reached`]), and the copy each cell is read in.
 fn axes<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    stated: &stated::Stated,
+    stated: &dyn stated::Mates,
     constructions: &[Result<Construction, Unwalked>],
     left: Component,
 ) -> Axes {
@@ -1457,8 +1479,8 @@ fn axes<P: crate::program::ProfilePayload>(
 /// (`traced`, [`traced`]).
 fn first_rung<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    stated: &stated::Stated,
-    row: &NamedCoincidence,
+    stated: &dyn stated::Mates,
+    row: &Decided,
     constructions: &[Result<Construction, Unwalked>],
     traced: Traced,
     tol: geom_core::Tol,
@@ -1484,11 +1506,13 @@ enum Traced {
     Stated,
 }
 
-/// **A traced sweep whose heading the replay reads**: the profile the
-/// extrude sweeps, and the place among its traced faces
+/// **A traced sweep whose heading the replay reads**: the extrude, the
+/// profile it sweeps, and the place among its traced faces
 /// ([`crate::DrawnOn::faces`]) of the face its piece leaves along.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Heading {
+    /// The extrude, whose translation the heading is.
+    sweep: RecipeNodeId,
     /// The profile node.
     profile: RecipeNodeId,
     /// The traced face's place.
@@ -1503,10 +1527,12 @@ struct Heading {
 /// carrier:
 ///
 /// 1. the step's own equality, the piece's heading the trace's tangent;
-/// 2. the extrude's heading along `F`'s slide: its frame's `z`
-///    ([`stated::frame_z`]) one `Axis` with `F`'s ([`stated::Stated`]),
-///    or else, read off the replay at `Sym`, `F`'s axis along the
-///    sketch's `z` as a polynomial identity (`replay`'s `swept_along`);
+/// 2. the extrude's heading along `F`'s slide: for one straight by
+///    construction ([`crate::eval::slots::runs_along_its_normal`]), its
+///    frame's `z` ([`stated::frame_z`]) one `Axis` with `F`'s
+///    ([`stated::Stated`]), or else, read off the replay at `Sym`, `F`'s
+///    axis along the extrude's translation as a polynomial identity
+///    (`replay`'s `swept_along`);
 /// 3. the symmetry `F`'s construction states: `F` is an extrude's wall,
 ///    which its own extrude slides along its generators, and an axis
 ///    read off it runs along them.
@@ -1515,8 +1541,8 @@ struct Heading {
 /// or another face of its carrier ([`stated::carrier`]).
 fn traced<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    stated: &stated::Stated,
-    row: &NamedCoincidence,
+    stated: &dyn stated::Mates,
+    row: &Decided,
     constructions: &[Result<Construction, Unwalked>],
     tol: geom_core::Tol,
 ) -> Traced {
@@ -1532,7 +1558,7 @@ fn traced<P: crate::program::ProfilePayload>(
 /// trace along its tangent, slid along `face`'s generators** ([`traced`]).
 fn swept_tangent(
     doc: &crate::ProfileDoc,
-    stated: &stated::Stated,
+    stated: &dyn stated::Mates,
     wall: &Construction,
     face: &Construction,
     tol: geom_core::Tol,
@@ -1546,7 +1572,7 @@ fn swept_tangent(
     if stated::in_a_part(doc, wall) {
         return Traced::No;
     }
-    let Some(Node::Extrude { profile, .. }) = doc.node(name.node) else {
+    let Some(extrude @ Node::Extrude { profile, .. }) = doc.node(name.node) else {
         return Traced::No;
     };
     let Some((at, Node::Profile(program))) = doc
@@ -1559,6 +1585,7 @@ fn swept_tangent(
         return Traced::No;
     };
     let (_, written) = program.walk();
+    let straight = crate::eval::slots::runs_along_its_normal(doc, extrude);
     run.pieces()
         .iter()
         .map(|piece| {
@@ -1584,12 +1611,15 @@ fn swept_tangent(
             {
                 return Traced::No;
             }
-            let heading = stated::frame_z(doc, stated, on.frame, tol);
+            let heading = straight
+                .then(|| stated::frame_z(doc, stated, on.frame, tol))
+                .flatten();
             if heading.is_some_and(|z| stated.sense(&z, &stated::Key::axis(doc, &traced)).is_some())
             {
                 Traced::Stated
             } else {
                 Traced::HeadingUnread(Heading {
+                    sweep: name.node,
                     profile: at,
                     face: place,
                 })
@@ -1669,7 +1699,7 @@ type Walked = Vec<Result<Construction, Unwalked>>;
 /// Each cell's construction.
 fn constructions<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    row: &NamedCoincidence,
+    row: &Decided,
     tol: geom_core::Tol,
 ) -> Vec<Result<Construction, Unwalked>> {
     row.cells
@@ -1707,7 +1737,7 @@ fn one_construction(constructions: &[Result<Construction, Unwalked>]) -> bool {
 /// where the one lies on that face as its minter built it ([`lies_on`]).
 fn on_by_construction<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    row: &NamedCoincidence,
+    row: &Decided,
     constructions: &[Result<Construction, Unwalked>],
     tol: geom_core::Tol,
 ) -> bool {
@@ -1732,8 +1762,8 @@ fn on_by_construction<P: crate::program::ProfilePayload>(
 /// one construction.
 fn stated_by_the_mates<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    stated: &stated::Stated,
-    row: &NamedCoincidence,
+    stated: &dyn stated::Mates,
+    row: &Decided,
     constructions: &[Result<Construction, Unwalked>],
     tol: geom_core::Tol,
 ) -> bool {
@@ -1751,7 +1781,7 @@ fn stated_by_the_mates<P: crate::program::ProfilePayload>(
         stated
             .class(&Key::plane(face))
             .into_iter()
-            .any(|(g, _)| lies_on(doc, other, g, tol))
+            .any(|(g, _)| lies_on(doc, other, &g, tol))
     };
     match (row.relation, kind(ka), kind(kb)) {
         _ if axis_row(row) => one_axis(doc, stated, a, b),
@@ -1781,7 +1811,7 @@ pub fn axis_of<P: crate::program::ProfilePayload>(
 /// **Whether a row is about two cells' axes alone**: a coaxial row,
 /// or a sphere's centre read on an axis (its sphere a band about the
 /// axis it is on, [`stated::axis_of`]).
-fn axis_row(row: &NamedCoincidence) -> bool {
+fn axis_row(row: &Decided) -> bool {
     row.relation == topo::Relation::Coaxial
         || matches!(
             row.site,
@@ -1793,7 +1823,7 @@ fn axis_row(row: &NamedCoincidence) -> bool {
 /// equivalence ([`stated::Stated`]), whatever their senses.
 fn one_axis<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    stated: &stated::Stated,
+    stated: &dyn stated::Mates,
     a: &Construction,
     b: &Construction,
 ) -> bool {
@@ -1850,7 +1880,7 @@ fn lies_on<P: crate::program::ProfilePayload>(
             };
             // Its blocks' members are the document's to list.
             program
-                .pieces_listed(&doc.var_env::<f64>(), tol, doc)
+                .pieces_listed(doc.nominal_env(), tol, doc)
                 .is_some_and(|pieces| pieces.bounds(run, v))
         };
     on_face(cell_name, face_name, &bounds)
@@ -2168,7 +2198,7 @@ fn piece<P: crate::program::ProfilePayload>(
             }
             match node {
                 crate::Node::Assemble { members }
-                    if members.rows().iter().any(|(_, member)| member.read == step) =>
+                    if members.reads().any(|member| member.read == step) =>
                 {
                     break;
                 }

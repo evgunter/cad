@@ -92,6 +92,7 @@
 use geom::{NurbsSurface, RunSide, SpanBeside, Surface, SurfaceJet};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::Magnitude;
+use geom_core::scalar_map::MapScalar;
 use geom_core::{
     Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Real, UnitVec3, Vec3,
 };
@@ -269,6 +270,13 @@ pub enum SideEscalation {
 /// face's only once its caller has placed that foot in the face. An
 /// analytic face's gradient is read at `p` as given.
 ///
+/// **What leaves is a side, so the reading is of values.** A spline
+/// face's foot is a place, at which no tangent is claimed (`geom_core`'s
+/// README, DL5.2), so the normals, the arm and the sine are read on the
+/// value channel, whatever the build's scalar. The foot is decided onto
+/// `p` and off every line its normal breaks across, so another foot that
+/// passes both reads the normal at `p` to the band.
+///
 /// # Errors
 ///
 /// [`SideEscalation`]: a spline face's foot not decided onto its carrier,
@@ -286,8 +294,10 @@ pub fn dihedral_side<T: Decide>(
     let normal = |face, role| normal_at(face, role, p, reach, lane, band);
     let (n_dep, arm_dep) = normal(departing, SideRole::Departing)?;
     let (n_against, arm_against) = normal(against, SideRole::Against)?;
-    let arm = reach.min(arm_dep).min(arm_against);
-    let departure = n_dep.vec().cross(walk.0.normalize());
+    let arm = reach.projected().min(arm_dep).min(arm_against);
+    let departure = n_dep
+        .vec()
+        .cross(walk.0.map(Real::without_tangent).normalize());
     match enters_material_reported(departure, n_against, arm, band) {
         Ok((EntersMaterial::Enters, margin)) => Ok((FaceSide::Material, margin)),
         Ok((EntersMaterial::Exits, margin)) => Ok((FaceSide::Outside, margin)),
@@ -295,6 +305,10 @@ pub fn dihedral_side<T: Decide>(
         Err(e) => Err(SideEscalation::Lever(e)),
     }
 }
+
+/// A face's outward normal at a point and its curvature arm there, on the
+/// value channel.
+type NormalValue<T> = (OutwardNormal<<T as Real>::Value>, Lever<<T as Real>::Value>);
 
 /// A face's outward normal at `p` and its curvature arm (module docs).
 fn normal_at<T: Decide>(
@@ -304,12 +318,15 @@ fn normal_at<T: Decide>(
     reach: Lever<T>,
     lane: Option<impl NurbsLaneOf<T>>,
     band: Band,
-) -> Result<(OutwardNormal<T>, Lever<T>), SideEscalation> {
+) -> Result<NormalValue<T>, SideEscalation> {
     match face.surface.spline_chart() {
-        None => Ok((
-            implicit_outward_normal(face.surface, face.sense, p),
-            curvature_lever_arm(face.surface, p),
-        )),
+        None => {
+            let (surface, p) = (face.surface.value_view(), p.map(Real::without_tangent));
+            Ok((
+                implicit_outward_normal(&surface, face.sense, p),
+                curvature_lever_arm(&surface, p),
+            ))
+        }
         Some(chart) => {
             let lane = lane.ok_or(SideEscalation::NoLane(role))?;
             let foot = lane.surface_foot(chart, p, band);
@@ -331,7 +348,7 @@ fn foot_normal<T: Decide>(
         geom::SurfaceProjectionRun<T>,
     >,
     band: Band,
-) -> Result<(OutwardNormal<T>, Lever<T>), SideEscalation> {
+) -> Result<NormalValue<T>, SideEscalation> {
     // A run that is no foot, whose best iterate's distance is in band:
     // whether the point is on the carrier is a size the tolerance cannot
     // decide, as for a foot.
@@ -350,17 +367,21 @@ fn foot_normal<T: Decide>(
         }
     })?;
     let foot = foot.iterate();
-    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
-    //   the side's normal is read at, to decide; a place held at T
-    let uv = (T::from_computed(foot.u), T::from_computed(foot.v));
-    chart_point_normal(chart, sense, uv, p, reach, SideRead::Foot, band).map_err(|refusal| {
-        match refusal {
-            ChartPointRefusal::Irregular(reading) | ChartPointRefusal::Crease(reading) => {
-                SideEscalation::Crease { role, reading }
-            }
-            ChartPointRefusal::Apart(margin) => SideEscalation::OffFace { role, margin },
-            ChartPointRefusal::Undecided(diag) => SideEscalation::FootUndecided { role, diag },
+    chart_point_normal_at(
+        &chart.value_view(),
+        sense,
+        (foot.u, foot.v),
+        p.map(Real::without_tangent),
+        reach.projected(),
+        SideRead::Foot,
+        band,
+    )
+    .map_err(|refusal| match refusal {
+        ChartPointRefusal::Irregular(reading) | ChartPointRefusal::Crease(reading) => {
+            SideEscalation::Crease { role, reading }
         }
+        ChartPointRefusal::Apart(margin) => SideEscalation::OffFace { role, margin },
+        ChartPointRefusal::Undecided(diag) => SideEscalation::FootUndecided { role, diag },
     })
 }
 
@@ -422,14 +443,14 @@ pub fn chart_point_normal<N: geom_core::decision::Names, T: Decide>(
 /// means at each scalar the bound admits is what `geom::places`' step
 /// means: the number itself at `f64` and the probe, the point `[x, x]`
 /// at `Interval`, its own unknown at `Sym` (`Real::from_computed`): every
-/// caller hands the in-trim foot a cell walk kept for a moving point,
-/// which stands in for each member's own foot, so the expression does
-/// not read it at its number (DL5.2). No dual meets the bound. The bound
-/// is `Real<Value = T>`, "no tangent transport" and nothing more: the
-/// step decides nothing.
+/// caller hands a foot found for a moving point (a projection's, or the
+/// in-trim foot a cell walk kept), which stands in for each member's own
+/// foot, so the expression does not read it at its number (DL5.2). The
+/// bound, which no dual meets, is `Real<Value = T>`, "no tangent
+/// transport" and nothing more: the step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
-    // from_computed: found — dihedral_side::at_place: the in-trim foot a cell walk kept for a
-    //   point, read at and never held
+    // from_computed: found — dihedral_side::at_place: a point's foot, a projection's or the
+    //   in-trim one a cell walk kept, read at and never held
     T::from_computed(x)
 }
 
@@ -1405,6 +1426,57 @@ mod tests {
             "a place held as a constant of the dual build reads a normal with a tangent: \
              {frozen:?}"
         );
+    }
+
+    /// **At a dual a side is its base's**, margin and all, whatever the
+    /// tangents of the surfaces, the point, the walk and the reach: two
+    /// analytic faces, a floor and a cylinder standing on it (a spline
+    /// face's lane is minted at no dual). Red if a normal, an arm or the
+    /// sine is read on any channel but the value.
+    #[test]
+    fn at_a_dual_a_side_is_its_bases() {
+        use geom_core::Dual64;
+        use geom_core::lift::Stated;
+        let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
+        let (floor, wall) = (floor(), cylinder());
+        let (floor_d, wall_d) = (
+            floor.fixture_at(Stated(seeded)),
+            wall.fixture_at(Stated(seeded)),
+        );
+        let (p, t) = (Point3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let ask = |half| {
+            let along = crate::FaceSense::ALONG;
+            let base = dihedral_side(
+                face(&wall, along),
+                face(&floor, along),
+                p,
+                EdgeWalk::of_half(t, half),
+                fixture_lever(1.0),
+                lane(),
+                band(),
+            );
+            let dual = dihedral_side(
+                SideFace {
+                    surface: &wall_d,
+                    sense: along,
+                },
+                SideFace {
+                    surface: &floor_d,
+                    sense: along,
+                },
+                p.map(seeded),
+                EdgeWalk::of_half(t.map(seeded), half),
+                fixture_lever(seeded(1.0)),
+                None::<geom_core::NoLane>,
+                band(),
+            );
+            (base, dual)
+        };
+        for half in [EdgeHalf::HePlus, EdgeHalf::HeMinus] {
+            let (base, dual) = ask(half);
+            assert!(base.is_ok(), "{base:?}");
+            assert_eq!(base, dual);
+        }
     }
 
     fn face(surface: &Surface<f64>, sense: crate::FaceSense) -> SideFace<'_, f64> {

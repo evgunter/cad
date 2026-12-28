@@ -163,12 +163,14 @@ impl PolygonOrientation {
 /// below `2⁹⁵⁴`, so `2·usize::MAX` of them sum below `2¹⁰¹⁹`, and an
 /// expansion's running sums (each under twice the sum of what it has
 /// added) stay finite.
+// work-bound: unspendable — no loop: an exponent
 const SCALED_TOP: i32 = 476;
 
 /// The least scaled exponent at which every product keeps its residual:
 /// two factors of exponents `a + b ≥ −970` have a product whose residual
 /// is a multiple of `2^(a+b−104) ≥ 2⁻¹⁰⁷⁴`. A coordinate at or above
 /// `2^EXACT_FLOOR` scaled is also normal, so its scaling was exact.
+// work-bound: unspendable — no loop: an exponent
 const EXACT_FLOOR: i32 = -485;
 
 /// What one point can move twice the scaled area by, beyond

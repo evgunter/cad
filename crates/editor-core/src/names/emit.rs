@@ -42,7 +42,8 @@ use crate::node::RecipeNodeId;
 /// 4. A MISSING RULE: [`Self::UnsupportedSeamVertex`],
 ///    [`Self::UnsupportedCrossingSenses`], [`Self::UnsupportedSeamSides`],
 ///    [`Self::UnsupportedJoin`], [`Self::UnsupportedUnionName`],
-///    [`Self::HoldingsUnread`], [`Self::SeamVertexPartners`], [`Self::SharedRim`],
+///    [`Self::HoldingsUnread`], [`Self::LostRegionsUnread`],
+///    [`Self::SeamVertexPartners`], [`Self::SharedRim`],
 ///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`],
 ///    [`Self::ClosedCarrierUnread`] and
 ///    [`Self::CarrierUnplaced`], reached from recipes nothing is wrong
@@ -342,6 +343,11 @@ pub enum NamingError {
         /// The kernel's reason.
         refusal: topo::HeldRefusal,
     },
+    /// Whether two regions a boolean lost from one face touch, which the
+    /// kernel could not read (`topo::region_meeting`) and which decides the walls
+    /// a piece of the face borders (`names/README.md`, N2: `Borders`). An
+    /// unread touch that decides no wall refuses nothing.
+    LostRegionsUnread(topo::OverlapRefusal),
     /// A boolean crossing whose senses no rule reads: the edge piece
     /// classes at the vertex fit no one sense per edge name
     /// ([`CrossingSensesShape`]). The boolean's classes are its own
@@ -927,6 +933,14 @@ impl crate::spoken::Say for NamingError {
                 },
                 held_refusal_text(refusal)
             ),
+            Self::LostRegionsUnread(refusal) => write!(
+                f,
+                "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
+                 touch could not be read, and it decides which walls a piece of the face is \
+                 named by ({})",
+                // reads-at: build — the regions are the Boolean's, read at the build that names it
+                refusal.render(geom_brep::recourse::Reading::Build)
+            ),
             Self::Band(error) => write!(
                 f,
                 "the naming band could not be built from the ambient tolerance, so no \
@@ -1032,7 +1046,8 @@ impl NamingError {
             | Self::UnsupportedSeamSides { .. }
             | Self::UnsupportedJoin { .. }
             | Self::UnsupportedUnionName { .. }
-            | Self::HoldingsUnread { .. } => Some(Category::Unruled),
+            | Self::HoldingsUnread { .. }
+            | Self::LostRegionsUnread(_) => Some(Category::Unruled),
             Self::WayInZeroBand { .. }
             | Self::JoinedPieceOffRoot { .. }
             | Self::BandVerdictsDisagree { .. }
@@ -1284,13 +1299,13 @@ pub(crate) fn name_family<T: geom_core::Real>(
             narrow(at_body, Numbered::OutputBody)?,
         )?;
     }
+    let mut finishing = Vec::with_capacity(bodies.len());
     for (i, body) in bodies.iter().enumerate() {
         if let Some(body) = body {
-            let ix = narrow(i, Numbered::OutputBody)?;
-            t = finish(t, body, ix)?;
+            finishing.push((*body, narrow(i, Numbered::OutputBody)?));
         }
     }
-    Ok(Arc::new(t))
+    finish_each(t, &finishing).map(Arc::new)
 }
 
 /// **One member of a family, named alone** (D10 `[repetition]`): its
@@ -1828,13 +1843,33 @@ pub(crate) fn finish<T: geom_core::Real>(
     body: &Body<T>,
     ix: u32,
 ) -> Result<NameTable, NamingError> {
-    let renamed = conventional_renames(&table, body, ix)?;
+    finish_each(table, &[(body, ix)])
+}
+
+/// [`finish`] over every output body of `bodies`, each with its index:
+/// one table renamed once, however many bodies it names. No two bodies
+/// share a name (a family's are each wrapped in their member's index), so
+/// the renames of one leave the names that another's are read off.
+///
+/// # Errors
+///
+/// [`finish`]'s.
+fn finish_each<T: geom_core::Real>(
+    table: NameTable,
+    bodies: &[(&Body<T>, u32)],
+) -> Result<NameTable, NamingError> {
+    let mut renamed = BTreeMap::new();
+    for &(body, ix) in bodies {
+        renamed.extend(conventional_renames(&table, body, ix)?);
+    }
     let table = if renamed.is_empty() {
         table
     } else {
         renamed_table(&table, &renamed)?
     };
-    check_total(&table, body, ix)?;
+    for &(body, ix) in bodies {
+        check_total(&table, body, ix)?;
+    }
     Ok(table)
 }
 
@@ -1933,20 +1968,18 @@ fn check_total<T: geom_core::Real>(
 ) -> Result<(), NamingError> {
     let miss = |kind| NamingError::Unnamed { kind, body: ix };
     #[cfg(debug_assertions)]
-    for (name, row) in table.rows() {
-        for (_, e) in row.pairs().filter(|(_, e)| e.body == ix) {
-            let live = match e.key {
-                EntityKey::Body => name.kind == EntityKind::Body,
-                EntityKey::Face(f) => body.get_face(f).is_some(),
-                EntityKey::Edge(k) => body.get_edge(k).is_some(),
-                EntityKey::Vertex(v) => body.get_vertex(v).is_some(),
-            };
-            assert!(
-                live,
-                "a {:?} name's row at body {ix} names {:?}, which is not a live entity of it",
-                name.kind, e.key
-            );
-        }
+    for (e, name) in table.of_body(ix) {
+        let live = match e.key {
+            EntityKey::Body => name.kind == EntityKind::Body,
+            EntityKey::Face(f) => body.get_face(f).is_some(),
+            EntityKey::Edge(k) => body.get_edge(k).is_some(),
+            EntityKey::Vertex(v) => body.get_vertex(v).is_some(),
+        };
+        assert!(
+            live,
+            "a {:?} name's row at body {ix} names {:?}, which is not a live entity of it",
+            name.kind, e.key
+        );
     }
     if table.name_of(&ent(ix, EntityKey::Body)).is_none() {
         return Err(miss(EntityKind::Body));
@@ -2111,15 +2144,16 @@ mod display_tests {
             "node category kept: {sa}"
         );
 
-        // `crate::py::typed_err` (pncad-py) asserts `reads_as_prose` on
-        // every raise, live under release, and its fingerprint is the
-        // field brace. A payload rendered through a derived `Debug` is
-        // how that assertion gets broken, and this refusal carries one.
+        // This sentence spells no braced call, so a brace in it is a
+        // payload rendered through a derived `Debug`, and it carries one.
+        // A brace with a field after it fails `reads_as_prose`, which
+        // `crate::py::typed_err` (pncad-py) asserts on every raise, live
+        // under release.
         for s in [&sa, &sb] {
             assert!(
                 !s.contains(" { "),
-                "a braced payload panics the Python binding at the arm \
-                 meant to refuse gracefully: {s}"
+                "a payload rendered through `Debug` panics the Python \
+                 binding once a field follows its brace: {s}"
             );
         }
     }
@@ -2431,6 +2465,14 @@ mod display_tests {
                     "lost outside its kept faces",
                 ],
             ),
+            (
+                NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
+                vec![
+                    "whether two regions the boolean discarded from one face touch",
+                    "could not be read",
+                    "the two faces face opposite ways",
+                ],
+            ),
         ];
         // The category is `NamingError::category`'s, which also chooses
         // the ending. Which framing each arm's `Display` interpolates is
@@ -2473,6 +2515,7 @@ mod display_tests {
                 NamingError::JoinedPieceOffRoot { .. } => 25,
                 NamingError::PastWidth { .. } => 26,
                 NamingError::HoldingsUnread { .. } => 27,
+                NamingError::LostRegionsUnread(_) => 28,
             }
         };
         let covered: std::collections::BTreeSet<usize> =
@@ -2597,17 +2640,17 @@ mod display_tests {
                     "{err:?} ends in another category's ending: {shown}"
                 );
             }
-            // `crate::py::typed_err` (pncad-py) asserts `reads_as_prose`
-            // on every raise, live under release, and its fingerprint is
-            // the field brace. A payload rendered through a derived
-            // `Debug` is how that assertion gets broken, and several of
-            // these refusals carry one. Asserted here for EVERY variant
-            // rather than hand-spelled per row, which is how the rewrite
-            // of one row dropped it.
+            // No sentence here spells a braced call, so a brace is a
+            // payload rendered through a derived `Debug`, and several of
+            // these refusals carry one. A brace with a field after it
+            // fails `reads_as_prose`, which `crate::py::typed_err`
+            // (pncad-py) asserts on every raise, live under release.
+            // Asserted here for EVERY variant rather than hand-spelled
+            // per row, which is how the rewrite of one row dropped it.
             assert!(
                 !shown.contains(" { "),
-                "{err:?} renders a braced payload — that panics the Python \
-                 binding at the arm meant to refuse gracefully: {shown}"
+                "{err:?} renders a payload through `Debug`, which panics the \
+                 Python binding once a field follows the brace: {shown}"
             );
             // The defect a `contains(CONST)` cannot see: a literal that
             // a line continuation padded. Every sentence here is prose
@@ -2702,8 +2745,8 @@ mod display_tests {
         for s in [&sa, &sb] {
             assert!(
                 !s.contains(" { "),
-                "a braced payload panics the Python binding at the arm \
-                 meant to refuse gracefully: {s}"
+                "a payload rendered through `Debug` panics the Python \
+                 binding once a field follows its brace: {s}"
             );
         }
     }
@@ -2766,10 +2809,7 @@ mod walk_tests {
             .expect("a unit square validates");
         let cube = sweep::extrude(
             &prof,
-            sweep::Extrusion::Distance {
-                depth: 1.0_f64,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
             geom_core::Tol::witness(),
         )
         .expect("a unit cube extrudes");

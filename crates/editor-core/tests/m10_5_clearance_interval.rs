@@ -294,6 +294,7 @@ pub(crate) fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> R
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     })
 }
 
@@ -422,6 +423,7 @@ pub(crate) fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.2),
+        slide: editor_core::straight(),
     });
     let placed = translated(
         &mut r,
@@ -1610,6 +1612,7 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
                 }],
             })
             .collect(),
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(2),
         first_id: None,
     });

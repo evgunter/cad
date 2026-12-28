@@ -30,3 +30,7 @@ citing this row. Moving the arc readers out of `splitting` takes
 ## 2026-12-16 — out of the engine, not yet to geom-brep
 
 `pieced_arc`, `spline_arc` and `spiric_arc` moved from `splitting/` to the topo crate root with the loop containment (`census-engine-items-are-private-to-their-engine`), so the cross-engine reads are gone. Arm 1's move to `geom-brep` stays this row's: they still read `crate::validate::decide`, `crate::rows` and `SpiricOval`, and `spiric_arc` holds a `SurfaceKey`.
+
+## 2026-12-24 — what is left of `order.rs` (PR 10682)
+
+The split's join no longer orders its crossings, so `exact_band`, `in_plane_frame`, `lex_cmp` and `sort_indices_by_point` are gone, and `SplitPlane` with them. What is left there for arm 1 is `sort_along_line`, `sort_along` and the runs they read, which take keys and a band.

@@ -132,8 +132,8 @@ pub enum SavedKey {
         /// How the saving document said the witness.
         witness_said: String,
     },
-    /// A free profile, by its node: its own witness (IDENTITY DI1).
-    Profile(RecipeNodeId),
+    /// A free outline, by its node: its own witness (IDENTITY DI1).
+    Outline(RecipeNodeId),
 }
 
 impl SavedKey {
@@ -141,7 +141,7 @@ impl SavedKey {
     pub fn frame_key(&self) -> FrameKey {
         match self {
             Self::Space { space, .. } => FrameKey::Space(*space),
-            Self::Profile(node) => FrameKey::Profile(*node),
+            Self::Outline(node) => FrameKey::Outline(*node),
         }
     }
 }
@@ -294,7 +294,7 @@ impl Layout {
                             ("witness_said", witness_said.clone()),
                         ]
                     }
-                    SavedKey::Profile(node) => {
+                    SavedKey::Outline(node) => {
                         entry.insert("profile".into(), text(node.0.to_string()));
                         vec![("profile_said", saved.said.clone())]
                     }
@@ -451,7 +451,7 @@ fn saved_frame(
             (key, string(entry, "space_said")?)
         }
         (false, true) => (
-            SavedKey::Profile(RecipeNodeId(id(entry, "profile")?)),
+            SavedKey::Outline(RecipeNodeId(id(entry, "profile")?)),
             string(entry, "profile_said")?,
         ),
         _ => return Err("it names neither one `space` nor one `profile`".into()),

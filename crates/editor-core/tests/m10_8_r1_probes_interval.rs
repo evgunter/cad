@@ -285,6 +285,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     let disc = r.insert(Node::Extrude {
         profile: disc_profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -297,6 +298,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     let bore = r.insert(Node::Extrude {
         profile: bore_profile.into(),
         distance: thickness,
+        slide: editor_core::straight(),
     });
     // The bore joins the disc's space where it is drawn.
     let bore = r.against(disc, bore, &editor_core::Frame::IDENTITY);

@@ -40,10 +40,7 @@ fn slab_leaf(lo: f64, hi: f64, tol: Tol) -> topo::Replay<Boxed> {
         lo,
         hi,
     );
-    let extrusion = Extrusion::Distance {
-        depth,
-        side: ExtrudeSide::Along,
-    };
+    let extrusion = Extrusion::straight(depth, ExtrudeSide::Along);
     extrude(&profile, extrusion, tol)
         .expect("the slab extrudes over the box")
         .body

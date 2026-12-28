@@ -663,6 +663,7 @@ fn sin_past_f64<S: crate::Real>(
 ) -> (Expansion, S) {
     // The first term left out is under `α·(α²)¹⁷/35!`: `2⁻¹¹⁰·α` at a
     // right angle.
+    // work-bound: unspendable — every term is summed, and the first left out is below the result's last place
     const TERMS: u16 = 16;
     let square = Expansion::product(alpha, alpha);
     let square_s = lift(&square);

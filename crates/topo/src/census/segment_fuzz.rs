@@ -644,3 +644,312 @@ fn a_gap_straddle_on_lines_apart_escalates() {
         }
     }
 }
+
+fn point(v: V) -> Point3<f64> {
+    Point3::new(v[0], v[1], v[2])
+}
+
+/// Whether two segments no one plane record holds overlap along a length
+/// ([`edges_overlap`]).
+fn overlap(a: &EdgeGeo<f64>, b: &EdgeGeo<f64>, band: Band) -> Result<bool, Indeterminate> {
+    edges_overlap(&Body::new(), a, b, band).map(|span| span.is_some())
+}
+
+/// Where the overlap of two segments and the run in their meeting part, in
+/// either order: what each answered.
+fn part<T: geom::StoresFoot>(ends: [(V, V); 2], band: Band) -> Option<String> {
+    let at = |v: V| Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
+    let [p, q] = ends.map(|(from, to)| segment((at(from), at(to))));
+    [(&p, &q), (&q, &p)].into_iter().find_map(|(p, q)| {
+        let met = curved::segments_meeting(&Body::new(), p, q, band, &mut Vec::new())
+            .map(|met| met.is_some_and(|m| m.overlap));
+        let run = edges_overlap(&Body::new(), p, q, band).map(|span| span.is_some());
+        let agree = match met {
+            Some(met) => run == Ok(met),
+            None => run != Ok(true),
+        };
+        (!agree).then(|| format!("overlap {run:?}, meeting a run {met:?}"))
+    })
+}
+
+/// **Two edges overlap exactly where their meeting is a run**, in both
+/// directions, over segments drawn about every edge of the band: how long
+/// they lie beside each other, how far they stand apart and how far one
+/// turns from the other, at `f64` and at [`Interval`]. Where the meeting is undecided the overlap may be
+/// decided, and is then none.
+#[test]
+fn two_segments_overlap_exactly_where_their_meeting_is_a_run() {
+    let mut r = test_utils::fuzz::start("census_overlap_is_the_run");
+    let mut bad = Vec::new();
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let la = r.log_uniform(3.0 * eps, 1e8 * eps);
+            let lb = r.log_uniform(3.0 * eps, 1e8 * eps);
+            let over = if r.unit() < 0.7 {
+                r.log_uniform(0.1 * eps, 1e6 * eps).min(la).min(lb)
+            } else {
+                r.range(-12.0 * eps, 0.0)
+            };
+            let phi = (eps / over.max(eps) * r.log_uniform(1e-2, 1e2)).min(0.5);
+            let (a, up) = (unit(&mut r), unit(&mut r));
+            let x = [r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)];
+            let b = turned(&mut r, a, phi);
+            let b0 = add(
+                add(x, a, la - over),
+                up,
+                r.range(-1.0, 1.0) * r.log_uniform(0.1, 12.0) * eps,
+            );
+            let ends = [(x, add(x, a, la)), (b0, add(b0, b, lb))];
+            let wrong = [part::<f64>(ends, band), part::<Interval>(ends, band)];
+            for wrong in wrong.into_iter().flatten() {
+                bad.push(format!(
+                    "ε {eps:e} la {la:e} lb {lb:e} over {over:e} φ {phi:e}: {wrong}"
+                ));
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} pairs; {}:\n{}",
+        bad.len(),
+        test_utils::fuzz::replay(),
+        bad[..bad.len().min(8)].join("\n")
+    );
+}
+
+/// **An end in the band's gap off the other edge leaves a meeting
+/// undecided, and no overlap**: an edge standing on another, its foot three
+/// zeros off it, square or leaning by four zeros. Leaning, its length along
+/// the other is in the gap too, so the chain's overlap is undecided, and the
+/// pose of the two lines is what answers. Red where the overlap is read off
+/// the meeting.
+#[test]
+fn an_end_in_the_gap_leaves_no_overlap_undecided() {
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        let along = segment((point([0.0; 3]), point([1.0, 0.0, 0.0])));
+        for lean in [0.0, 4.0 * eps] {
+            let foot = point([0.5, 3.0 * eps, 0.0]);
+            let up = segment((foot, point([0.5 + lean, 1.0, 0.0])));
+            let met = curved::segments_meeting(&Body::new(), &along, &up, band, &mut Vec::new());
+            assert!(met.is_none(), "ε {eps:e}: the meeting is undecided");
+            assert_eq!(overlap(&along, &up, band), Ok(false), "ε {eps:e}");
+        }
+    }
+}
+
+/// **Where the table refuses, the chain's overlap can still say that there is
+/// none**: two edges, neither longer than a body holds, that meet end to end
+/// within the zero, one's end in the band of the other. Red where the
+/// table's refusal stands alone.
+#[test]
+fn a_pair_the_table_refuses_can_still_not_overlap() {
+    let mut r = Rng::from_seed(5); // A fixture: which ends stand in the band, fixed.
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        let mut settled = 0;
+        for _ in 0..40_000 {
+            let [la, lb] = [(); 2].map(|()| r.log_uniform(3.0 * eps, 1e8 * eps));
+            let turn = (eps / la.min(lb) * r.log_uniform(1e-2, 1e2)).min(1.5);
+            let from = [la + r.range(-1.0, 1.0) * eps, r.range(-1.0, 1.0) * eps, 0.0];
+            let to = add(from, [turn.cos(), turn.sin(), 0.0], lb);
+            let a = segment((point([0.0; 3]), point([la, 0.0, 0.0])));
+            let b = segment((point(from), point(to)));
+            if curved::segments_share_a_run(&a, &b, band).is_err() {
+                settled += usize::from(overlap(&a, &b, band) == Ok(false));
+            }
+        }
+        assert!(
+            settled > 0,
+            "ε {eps:e}: no pair the table refused read none"
+        );
+    }
+}
+
+/// Two segments that move together: each end's place, and how far it goes
+/// as the parameter runs from 0 to 1. `shared`, the first's stop is the
+/// second's start, one stored point.
+struct Moving {
+    ends: [[(V, V); 2]; 2],
+    shared: bool,
+}
+
+impl Moving {
+    fn at<T: Real>(&self, t: T) -> [EdgeGeo<T>; 2] {
+        let f = T::from_f64;
+        let place = |&(v, go): &(V, V)| {
+            Point3::new(
+                f(v[0]) + f(go[0]) * t,
+                f(v[1]) + f(go[1]) * t,
+                f(v[2]) + f(go[2]) * t,
+            )
+        };
+        let mut keys = slotmap::SlotMap::<PointKey, ()>::with_key();
+        let [p, q, u, v] = [(); 4].map(|()| keys.insert(()));
+        let of = |ends: &[(V, V); 2], points| EdgeGeo {
+            points,
+            ..segment((place(&ends[0]), place(&ends[1])))
+        };
+        [
+            of(&self.ends[0], [Some(p), Some(q)]),
+            of(
+                &self.ends[1],
+                [Some(if self.shared { q } else { u }), Some(v)],
+            ),
+        ]
+    }
+
+    /// Where the box and one of its members answer differently, in either
+    /// order.
+    fn part(&self, band: Band) -> Option<String> {
+        let read = |over: &dyn Fn(bool) -> Result<bool, Indeterminate>| [over(false), over(true)];
+        let [a, b] = self.at(Interval::from_bounds(0.0, 1.0));
+        let boxed = read(&|flip| {
+            let (a, b) = if flip { (&b, &a) } else { (&a, &b) };
+            edges_overlap(&Body::new(), a, b, band).map(|span| span.is_some())
+        });
+        [0.0, 0.25, 0.5, 0.75, 1.0].into_iter().find_map(|t| {
+            let [a, b] = self.at(t);
+            let member = read(&|flip| {
+                let (a, b) = if flip { (&b, &a) } else { (&a, &b) };
+                overlap(a, b, band)
+            });
+            let differ = |(on_box, on_member): (&Result<bool, _>, &Result<bool, _>)| {
+                matches!((on_box, on_member), (Ok(x), Ok(y)) if x != y)
+            };
+            (boxed.iter().zip(&member))
+                .any(differ)
+                .then(|| format!("at {t}: the box {boxed:?}, the member {member:?}"))
+        })
+    }
+}
+
+/// A drawn [`Moving`] pair: two segments about every edge of the band, the
+/// second's ends moving by up to a few zeros each.
+fn moving(r: &mut Rng, eps: f64) -> Moving {
+    let la = r.log_uniform(3.0 * eps, 1e8 * eps);
+    let lb = r.log_uniform(3.0 * eps, 1e8 * eps);
+    let shared = r.unit() < 0.3;
+    let over = if shared {
+        0.0
+    } else {
+        r.log_uniform(0.1 * eps, 1e6 * eps).min(la).min(lb)
+    };
+    let (a, up) = (unit(r), unit(r));
+    let x = [r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)];
+    let near = if shared { la.min(lb) } else { over.max(eps) };
+    let phi = (eps / near * r.log_uniform(1e-2, 1e2)).min(0.5);
+    // One in two of the pairs that share an end folds back along the first.
+    let along = if shared && r.unit() < 0.5 {
+        a.map(|v| -v)
+    } else {
+        a
+    };
+    let b = turned(r, along, phi);
+    let lift = if shared {
+        0.0
+    } else {
+        r.range(-3.0, 3.0) * eps
+    };
+    let start = add(add(x, a, la - over), up, lift);
+    let mut go = || {
+        let far = r.log_uniform(1e-3, 3.0) * eps;
+        unit(r).map(|v| v * far)
+    };
+    let (first, stop) = (go(), go());
+    let still = [0.0; 3];
+    let joint = if shared { first } else { still };
+    Moving {
+        ends: [
+            [(x, still), (add(x, a, la), joint)],
+            [(start, first), (add(start, b, lb), stop)],
+        ],
+        shared,
+    }
+}
+
+/// **An overlap read over a box is every member's**: where the box answers,
+/// no member of it answers otherwise, in either order. Red where a pose
+/// that passes an open offset over answers for the box.
+#[test]
+fn a_box_and_its_members_read_one_overlap() {
+    let mut r = test_utils::fuzz::start("census_overlap_over_a_box");
+    let mut bad = Vec::new();
+    let mut settled = 0;
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        for _ in 0..test_utils::fuzz::scaled(3000) {
+            let pair = moving(&mut r, eps);
+            let [a, b] = pair.at(Interval::from_bounds(0.0, 1.0));
+            settled += usize::from(edges_overlap(&Body::new(), &a, &b, band).is_ok());
+            if let Some(wrong) = pair.part(band) {
+                bad.push(format!(
+                    "ε {eps:e} {:?} {}: {wrong}",
+                    pair.ends, pair.shared
+                ));
+            }
+        }
+    }
+    assert!(settled > 500, "the boxes answer: {settled}");
+    assert!(
+        bad.is_empty(),
+        "{} boxes; {}:\n{}",
+        bad.len(),
+        test_utils::fuzz::replay(),
+        bad[..bad.len().min(8)].join("\n")
+    );
+}
+
+/// **A box that holds a run and a crossing answers neither, and says why on
+/// the log**: an edge that starts from half a zero to one and a half off
+/// another, over an overlap of a tenth of a millimetre. The pose is a
+/// crossing at every member, by the tilt, but where the run is.
+#[test]
+fn a_box_that_holds_a_run_and_a_crossing_reads_undecided() {
+    let eps = 1e-9;
+    let band = Band::new(eps, K * eps).unwrap();
+    let pair = Moving {
+        ends: [
+            [([0.0; 3], [0.0; 3]), ([1.0, 0.0, 0.0], [0.0; 3])],
+            [
+                ([1.0 - 1e-4, 0.5 * eps, 0.0], [0.0, eps, 0.0]),
+                ([2.0, 0.5 * eps - 1e-6, 0.0], [0.0, eps, 0.0]),
+            ],
+        ],
+        shared: false,
+    };
+    for (t, run) in [(0.0, true), (0.25, true), (0.75, false), (1.0, false)] {
+        let [a, b] = pair.at(t);
+        assert_eq!(overlap(&a, &b, band), Ok(run), "{t}");
+    }
+    let [a, b] = pair.at(Interval::from_bounds(0.0, 1.0));
+    let (read, log) =
+        k_stats::detached(|| edges_overlap(&Body::new(), &a, &b, band).map(|s| s.is_some()));
+    assert!(read.is_err(), "{read:?}");
+    assert!(!log.recorded().escalations.is_empty());
+}
+
+/// **What the overlap's reading leaves on the log** (ledger row F54): no
+/// verdict, whatever it answers, and where it refuses the escalations it
+/// refuses on. Red where the scope is gone, and where it drops the
+/// escalations too.
+#[test]
+fn an_overlaps_reading_logs_its_escalation_and_no_verdict() {
+    let eps = 1e-9;
+    let band = Band::new(eps, K * eps).unwrap();
+    let along = segment((point([0.0; 3]), point([1.0, 0.0, 0.0])));
+    // On the line, from `from` to 2 m along it.
+    for (from, answer) in [
+        (0.5, Some(true)),
+        (1.5, Some(false)),
+        (1.0 - 5.0 * eps, None),
+    ] {
+        let next = segment((point([from, 0.0, 0.0]), point([2.0, 0.0, 0.0])));
+        let (read, log) = k_stats::detached(|| overlap(&along, &next, band));
+        assert_eq!(read.ok(), answer, "{from}");
+        let left = log.recorded();
+        assert!(left.verdicts.is_empty(), "{from}: {:?}", left.verdicts);
+        assert_eq!(left.escalations.is_empty(), answer.is_some(), "{from}");
+    }
+}

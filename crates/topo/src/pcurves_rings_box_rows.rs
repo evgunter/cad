@@ -94,7 +94,10 @@ struct Row {
     plus: bool,
 }
 
-fn row_at<T: Decide>(row: &Row, mut x: impl FnMut((f64, f64)) -> T) -> (Pcurve<T>, (T, T), bool) {
+fn row_at<T: Decide<Value = T>>(
+    row: &Row,
+    mut x: impl FnMut((f64, f64)) -> T,
+) -> (Pcurve<T>, (T, T), bool) {
     let [u, v] = row.ch.map(|[c, a, b, l]| Channel::Free {
         c: x(c),
         a: x(a),
@@ -105,7 +108,7 @@ fn row_at<T: Decide>(row: &Row, mut x: impl FnMut((f64, f64)) -> T) -> (Pcurve<T
     (Pcurve::Harmonic { u, v }, span, row.plus)
 }
 
-fn lift_of<T: Decide>(rows: &[(Pcurve<T>, (T, T), bool)]) -> crate::pcurves::Lift<T> {
+fn lift_of<T: Decide<Value = T>>(rows: &[(Pcurve<T>, (T, T), bool)]) -> crate::pcurves::Lift<T> {
     crate::pcurves::Lift::stated_for_tests(
         rows.iter()
             .map(|(p, s, plus)| crate::pcurves::LiftedRow::stated_for_tests(p.clone(), *s, *plus))
@@ -302,7 +305,7 @@ fn no_member_of_a_random_spline_chain_parts_from_its_side() {
 }
 
 /// A unit torus-like chart, closed in both channels.
-fn torus<T: Decide>() -> Surface<T> {
+fn torus<T: Decide<Value = T>>() -> Surface<T> {
     let x = T::from_f64;
     Surface::Torus {
         frame: geom::Frame::new(
@@ -316,14 +319,18 @@ fn torus<T: Decide>() -> Surface<T> {
 
 /// The deck that puts the ring's point `at` in the chain of segments
 /// through `c`, or why none does.
-fn deck<T: Decide>(c: &[Point2<T>], at: Point2<T>, turn: T) -> Result<(i32, i32), &'static str> {
+fn deck<T: Decide<Value = T>>(
+    c: &[Point2<T>],
+    at: Point2<T>,
+    turn: T,
+) -> Result<(i32, i32), &'static str> {
     let surface = torus::<T>();
     let n = c.len();
     let pieces = (0..n)
         .map(|i| Piece::Segment(c[i], c[(i + 1) % n]))
         .collect();
     let period = Period::new(turn);
-    Outer::from_pieces(pieces, &surface, Some(period))
+    Outer::<T>::from_pieces(pieces, &surface, Some(period))
         .place(at, [Some(period), Some(period)], band())
         .map(|shift| (shift.deck.u, shift.deck.v))
         .map_err(|m| match m {
@@ -390,7 +397,7 @@ fn no_member_parts_from_a_side_read_through_its_expression() {
     fn at<T: Real>(k: [f64; 3], h: T) -> T {
         T::from_f64(k[0]) + T::from_f64(k[1]) * h + T::from_f64(k[2]) * h * h
     }
-    fn read<T: Decide>(c: &[[[f64; 3]; 2]], q: [[f64; 3]; 2], h: T) -> Option<bool> {
+    fn read<T: Decide<Value = T>>(c: &[[[f64; 3]; 2]], q: [[f64; 3]; 2], h: T) -> Option<bool> {
         let chart = plane::<T>();
         let n = c.len();
         let p: Vec<_> = c
@@ -401,7 +408,7 @@ fn no_member_parts_from_a_side_read_through_its_expression() {
             .map(|i| Piece::Segment(p[i], p[(i + 1) % n]))
             .collect();
         let q = Point2::new(at(q[0], h), at(q[1], h));
-        match Outer::from_pieces(pieces, &chart, None).side(q, band()) {
+        match Outer::<T>::from_pieces(pieces, &chart, None).side(q, band()) {
             Side::In => Some(true),
             Side::Out => Some(false),
             Side::Near(_) => None,
@@ -496,6 +503,9 @@ fn a_box_with_no_bracket_is_not_filled_in_by_its_ends_places() {
         fn halves(&self) -> (Self, Self) {
             (self.clone(), self.clone())
         }
+        fn tips(&self) -> [Self; 2] {
+            [self.clone(), self.clone()]
+        }
     }
     // The bottom edge runs out past the query to `u = 20` and back, in
     // `v <= 1`; its ends are placed at `(0, 0)` and `(0, 3)`.
@@ -523,7 +533,7 @@ fn a_box_with_no_bracket_is_not_filled_in_by_its_ends_places() {
 /// across it.
 #[test]
 fn a_side_decided_through_its_expression_is_not_read_at_middles() {
-    fn read<T: Decide>(h: T) -> Side {
+    fn read<T: Decide<Value = T>>(h: T) -> Side {
         let x = T::from_f64;
         let chart = plane::<T>();
         let c =
@@ -532,7 +542,7 @@ fn a_side_decided_through_its_expression_is_not_read_at_middles() {
             .map(|i| Piece::Segment(c[i], c[(i + 1) % 4]))
             .collect();
         let u = x(0.1) + (h - h * h) - h * (T::one() - h);
-        Outer::from_pieces(pieces, &chart, None).side(Point2::new(u, x(0.5)), band())
+        Outer::<T>::from_pieces(pieces, &chart, None).side(Point2::new(u, x(0.5)), band())
     }
     for h in [0.0, 0.25, 0.5, 1.0] {
         assert!(matches!(read(h), Side::In), "h = {h}");
@@ -594,7 +604,7 @@ fn a_ring_undecided_by_its_boxs_width_is_no_sliver() {
         let pieces = (0..4)
             .map(|k| Piece::Segment(c[k], c[(k + 1) % 4]))
             .collect();
-        let outer = Outer::from_pieces(pieces, chart, v_turn);
+        let outer = Outer::<Interval>::from_pieces(pieces, chart, v_turn);
         let place = |v: Interval| {
             let bracket = geom_core::k_stats::Bracket::open();
             let read = outer.place(Point2::new(i(4.5, 4.5), v), [Some(turn), v_turn], band());
@@ -702,7 +712,7 @@ fn every_shape_drawn_is_decided_on_both_sides_over_real_width() {
 /// wall lies across it. Red where a piece's box is read by its inner ends.
 #[test]
 fn a_wall_decided_through_its_expression_is_read_by_its_outer_ends() {
-    fn read<T: Decide>(h: T) -> Side {
+    fn read<T: Decide<Value = T>>(h: T) -> Side {
         let x = T::from_f64;
         let chart = plane::<T>();
         let still = |c: T| Channel::Free {
@@ -753,7 +763,7 @@ fn a_wall_decided_through_its_expression_is_read_by_its_outer_ends() {
                 true,
             ),
         ]);
-        Outer::of(&lift, &chart, None).side(at_point(x(0.1), x(0.5)), band())
+        Outer::<T>::of(&lift, &chart, None).side(at_point(x(0.1), x(0.5)), band())
     }
     fn at_point<T: Real>(u: T, v: T) -> Point2<T> {
         Point2::new(u, v)
@@ -778,5 +788,49 @@ fn a_wall_decided_through_its_expression_is_read_by_its_outer_ends() {
     assert!(
         !matches!(side, Side::Out),
         "inside at every member: {side:?}"
+    );
+}
+
+/// **A piece whose halves are each as wide as the whole is not at its
+/// floor.** One closed edge round a thin lens on the diagonal of
+/// `[0, 1]²`, cut at one tip: each half runs from tip to tip, so its box is
+/// the whole's, and the query `(0.9, 0.1)`, `0.5` off the lens, is clear of
+/// it after a few halvings more. Red where a first halving that takes
+/// nothing off the box is read as no halving taking anything off
+/// (`chain_parity::never_clear`).
+#[test]
+fn a_lens_on_the_diagonal_is_not_at_its_floor() {
+    use crate::chain_parity::{ChainSideStop, ChainSideUnread};
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1);
+    let corners = [(0.0, 0.0), (0.6, 0.4), (1.0, 1.0), (0.4, 0.6), (0.0, 0.0)];
+    let image = geom_brep::LiftedImage::Placed(Pcurve::General(std::sync::Arc::new(
+        geom::NurbsCurve2::new(
+            knots.unwrap(),
+            corners.iter().map(|&(u, v)| Point2::new(u, v)).collect(),
+            vec![1.0; 5],
+        )
+        .unwrap(),
+    )));
+    let chain = [Piece::image(&image, (0.0, 4.0))];
+    let read = |visits| {
+        let arm = InfSpeed::new(1.0);
+        ray_parity_as(
+            geom_core::test_support::StandIn::Reading,
+            &chain,
+            Point2::new(0.9, 0.1),
+            (arm, arm),
+            visits,
+            band(),
+        )
+    };
+    let whole = read(PIECE_VISITS);
+    assert!(matches!(whole, Side::Out), "more work answers: {whole:?}");
+    let short = read(0);
+    assert!(
+        matches!(
+            short,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(_)))
+        ),
+        "so a bound that ran out is no floor: {short:?}"
     );
 }

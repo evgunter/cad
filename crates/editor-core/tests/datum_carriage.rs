@@ -46,6 +46,7 @@ fn tilted_block(tilt: f64, height: f64) -> (ProfileDoc, RecipeNodeId, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = fixture::in_world_by(
@@ -123,6 +124,7 @@ fn boss_on(
         Node::Extrude {
             profile: profile.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, boss)
@@ -146,6 +148,7 @@ fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, Re
         Node::Extrude {
             profile: outline.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::insert(
@@ -305,6 +308,7 @@ fn cube_on_oriented(
         Node::Extrude {
             profile: outline.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::insert(
@@ -592,6 +596,7 @@ fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(side),
+                    slide: editor_core::straight(),
                 },
             );
             let ev = eval(&doc);
@@ -804,6 +809,7 @@ fn cube_at(
         Node::Extrude {
             profile: outline.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = fixture::in_world_by(
@@ -838,6 +844,7 @@ fn cube_on_frame(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileD
         Node::Extrude {
             profile: outline.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let frame = editor_core::test_support::frame_on(

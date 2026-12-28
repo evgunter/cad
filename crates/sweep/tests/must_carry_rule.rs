@@ -138,10 +138,7 @@ fn filleted_block(h: f64) -> Result<Body<f64>, ExtrudeError> {
         .expect("the filleted block is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|e| e.body.into_body())
@@ -168,10 +165,7 @@ fn tangent_strut_prism(free: f64) -> Body<f64> {
     let profile = tangent_strut_profile(free).expect("the tangent-strut prism is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: free / 4.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(free / 4.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the tangent-strut prism extrudes")
@@ -992,10 +986,7 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
     k_stats::start_recording();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Probe(q),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Probe(q), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the block extrudes")

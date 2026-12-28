@@ -237,10 +237,11 @@ def main():
         sys.exit("escalation_rungs.py: no ladder entry points given")
     files, lines = {}, {}
     for rec in sys.stdin:
-        m = re.match(r"([^:]+):(\d+):(.*)$", rec.rstrip("\n"))
-        if m:
-            files.setdefault(m.group(1), []).append(m.group(3))
-            lines.setdefault(m.group(1), []).append(int(m.group(2)))
+        path, _, rest = rec.rstrip("\n").partition(":")
+        at, colon, code = rest.partition(":")
+        if path and colon and at.isdigit():
+            files.setdefault(path, []).append(code)
+            lines.setdefault(path, []).append(int(at))
     tree = Tree({p: "\n".join(ls) for p, ls in files.items()}, entries, lines)
     for key, at, line in tree.climbs():
         print(f"HIT {key}\t{at}\t{line}")

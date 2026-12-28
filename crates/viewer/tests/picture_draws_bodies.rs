@@ -39,6 +39,7 @@ fn extrude(doc: &Doc<ProfileProgram>, x: f64, tol: Tol) -> (Doc<ProfileProgram>,
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(DEPTH),
+            slide: pncad::document::straight(),
         },
         tol,
     )

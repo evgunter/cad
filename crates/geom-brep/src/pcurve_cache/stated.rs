@@ -18,7 +18,7 @@ use super::closed_bound::ClosedForm;
 use super::patch::{PatchClass, PatchImage};
 use super::{
     CertifyingDoor, EnvelopeStatement, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError,
-    PcurveCheck, Record,
+    Record,
 };
 use crate::certify::CERT_SAMPLES;
 
@@ -245,7 +245,7 @@ impl<T: Decide> PcurveCache<T> {
         )?;
         let chart = super::FittedChart::Patch(surface, class);
         let sup = lane.fitted_certificate(carrier, &net, chart, span.params, band)?;
-        super::envelope_verdict(sup, band, || PcurveCheck::Envelope)?;
+        super::hull_verdict(sup, (T::zero(), T::zero()), band)?;
         Ok(PcurveCertificate::closed(
             CERT_SAMPLES,
             max_residual,

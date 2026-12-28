@@ -56,6 +56,8 @@ mod euler_cube_support;
 
 #[path = "a_certified_mesh_is_within_delta_far_from_the_origin.rs"]
 mod a_certified_mesh_is_within_delta_far_from_the_origin;
+#[path = "a_cut_beside_a_bound_cell_meshes.rs"]
+mod a_cut_beside_a_bound_cell_meshes;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_face_across_its_walls_seam_meshes.rs"]

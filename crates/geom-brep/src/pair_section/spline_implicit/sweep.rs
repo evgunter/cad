@@ -279,31 +279,8 @@ pub(super) fn sweep_for(
     if root.window().is_none() {
         return Sweep::Declined(Declined::Unread);
     }
-    let off_as = |name, margin| {
-        matches!(
-            decide(name, margin, band),
-            Ok(Sign::Positive | Sign::Negative)
-        )
-    };
-    // Whether the wall's slope off the partner along `u` or `v` over a
-    // cell is decided off zero: `φ`'s partial over the closed cell
-    // ([`crate::ssi::enclose::ClosedWindow::partial`]), over the upper bounds of `‖∇f‖` and
-    // `‖S_d‖` there.
-    let chart = ChartPhi(phi);
-    let regular = |cell: UvRect| {
-        cell.window().is_some_and(|w| {
-            let at = chart.closed(boxes, w);
-            let length = Interval::from_certified(at.length);
-            [true, false].into_iter().any(|along_u| {
-                let speed = boxes.speed_sup(w, along_u);
-                if !(speed.is_finite() && speed > 0.0) {
-                    return false;
-                }
-                let slope = at.partial(along_u) / (length * Interval::from_certified(speed));
-                off_as(CellRead::Regular, Margin::levered(slope, extent))
-            })
-        })
-    };
+    let off_as = |name, margin| off(name, margin, band);
+    let regular = |cell: UvRect| regular(boxes, phi, cell, extent, band);
     // `φ` over a cell, in metres: a floor on its distance, signed.
     let value = |cell: UvRect| value(boxes, phi, cell);
     let side = |cell: UvRect, metres: Interval| side(cell, metres, band);
@@ -588,6 +565,64 @@ pub(super) fn sweep_for(
 /// `φ` over a cell, in metres: a floor on its distance, signed.
 fn value(boxes: &NurbsBoxes<'_, f64>, phi: Phi<'_>, cell: UvRect) -> Result<Interval, SsiError> {
     certified_metres(ChartPhi(phi).metres(boxes, cell.window()))
+}
+
+/// Whether `margin` is decided off zero.
+fn off(name: CellRead, margin: Margin<Interval>, band: Band) -> bool {
+    matches!(
+        decide(name, margin, band),
+        Ok(Sign::Positive | Sign::Negative)
+    )
+}
+
+/// Whether the wall's slope off the partner along `u` or `v` over a
+/// cell is decided off zero: `φ`'s partial over the closed cell
+/// ([`crate::ssi::enclose::ClosedWindow::partial`]), over the upper bounds
+/// of `‖∇f‖` and `‖S_d‖` there.
+fn regular(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    cell: UvRect,
+    extent: geom_core::Lever<Interval>,
+    band: Band,
+) -> bool {
+    cell.window().is_some_and(|w| {
+        let chart = ChartPhi(phi);
+        let at = chart.closed(boxes, w);
+        let length = Interval::from_certified(at.length);
+        [true, false].into_iter().any(|along_u| {
+            let speed = boxes.speed_sup(w, along_u);
+            if !(speed.is_finite() && speed > 0.0) {
+                return false;
+            }
+            let slope = at.partial(along_u) / (length * Interval::from_certified(speed));
+            off(CellRead::Regular, Margin::levered(slope, extent), band)
+        })
+    })
+}
+
+/// **Whether no cell that holds the chart point `at` settles** in a sweep
+/// for two faces: the point is not decided off the partner, its slope is
+/// not decided off zero, and it is not past an end. Each is read over the
+/// point as it is over a cell, and a cell that holds it reads no more, so
+/// the sweep can only decline there, and need not be run. That holds of a
+/// sweep that sets no cell aside *at* an end ([`Stands::AtEnd`]): a wider
+/// cell about the point may be at one where the point is not.
+pub(super) fn holds_open(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    (u, v): (f64, f64),
+    stands: &dyn Fn(UvRect) -> Stands,
+    band: Band,
+    extent: geom_core::Lever<Interval>,
+) -> bool {
+    let cell = UvRect {
+        u: (u, u),
+        v: (v, v),
+    };
+    stands(cell) == Stands::On
+        && value(boxes, phi, cell).is_ok_and(|metres| side(cell, metres, band).is_none())
+        && !regular(boxes, phi, cell, extent, band)
 }
 
 /// The side of the partner a cell that reads `metres` ([`value`]) is

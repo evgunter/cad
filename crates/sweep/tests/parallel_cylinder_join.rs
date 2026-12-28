@@ -802,10 +802,7 @@ fn a_long_rod_past_the_session_box_is_refused_by_it() {
         far,
         sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: 2.0 * far,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(2.0 * far, sweep::ExtrudeSide::Along),
             tol,
         ),
     );
@@ -979,10 +976,7 @@ fn one_face_rod(c: (f64, f64), r: f64, az: f64, (z0, z1): (f64, f64)) -> AtRestB
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![circle])
         .validate(tol)
         .unwrap();
-    let depth = sweep::Extrusion::Distance {
-        depth: z1 - z0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = sweep::Extrusion::straight(z1 - z0, sweep::ExtrudeSide::Along);
     let body = sweep::extrude(&profile, depth, tol).unwrap().body;
     let up = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     finished(

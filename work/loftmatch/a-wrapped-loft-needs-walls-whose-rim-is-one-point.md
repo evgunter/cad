@@ -21,15 +21,12 @@ walls are of four kinds:
 - an arc against an arc over the same range of directions: a developable
   patch.
 
-The second and third have a rim that is one point. `OneWall::CollapsedSide`
-(`crates/sweep/src/loft.rs`) refuses a collapsed side today. A revolve's
-pole vertices are the precedent.
+The second and third have a rim that is one point. Both build
+(`crates/sweep/README.md`, "A wall that comes to a corner"), from the
+match `struts` with two ends at one point.
 
 ## Owed
 
-- The two walls with a point for a rim, in the skin and the loft, and a
-  role for them (`LoftWall` lists a piece per section, so a section that
-  gives a point needs a vertex arm).
 - `wrap` itself: each loop cut at the direction of every section's sides.
   Whether two sides are parallel is decided under the band, and
   undecided refuses. An outline that is not convex refuses, naming the
@@ -37,15 +34,33 @@ pole vertices are the precedent.
 - Sections in planes that are not parallel refuse at first. The rule's
   statement already covers them.
 
+## What the walls refuse with three or more sections
+
+- **At v-degree 2 or more, any wall with a corner for a rim**
+  (`SkinError::CornerRimDegree`). The wall meant is known
+  (`crates/sweep/README.md`, "What a loft's wall is"): a corner is one
+  point at every `u`. The kernel still interpolates weighted control
+  points, and a corner has no weights of its own, so this waits on
+  `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`.
+  Between polygons no weight enters, so those could build before it.
+- **At v-degree 1, two struts that join the same two points across one
+  slab and part in another** (`SkinError::StrutsShareASlab`). It can be
+  told what is right: one edge there, and no wall. It is not built,
+  because that edge would be both struts, and so would need one name for
+  two. `wrap` meets it where two sections have parallel sides and a third
+  does not, a square to a square to a circle.
+
 ## To settle in the build
 
-- Three or more sections at v-degree 2 or more. The struts chain across
-  parallel sections, but the skin through them is no longer a hull.
-  Refuse, or build it and say so.
 - Holes. Each hole wraps the same way, but two holes that differ in size
-  and place can wrap to a wall that leaves the outer one. The loft's own
-  self-crossing check should refuse it. Verify that it does.
+  and place can wrap to a wall that leaves the outer one, or crosses
+  another hole's. Nothing refuses it: the loft has no check that its walls
+  keep clear of each other, and
+  `work/lathe/self-overlapping-spines-build-and-validate.md` parks the
+  one that would.
 
 The designers' worked numbers are on PR 9154. For a 20 × 10 rectangle to
 a centred circle: 4 triangles and 4 cone pieces, the struts at 0°, 90°,
-180° and 270° on the circle.
+180° and 270° on the circle. That body is
+`sweep::test_support::rectangle_to_circle`: it stands at rest, holds the
+hull's volume, meshes watertight, and comes back from STEP.

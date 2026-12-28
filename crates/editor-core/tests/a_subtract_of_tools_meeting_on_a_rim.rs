@@ -75,6 +75,7 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
         Node::Extrude {
             profile: rod_section.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let cap = StableName {
@@ -112,6 +113,7 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
         Node::Extrude {
             profile: block_section.into(),
             distance: len(9.0),
+            slide: editor_core::straight(),
         },
     );
     // The block in the rod's space, from z = -1: it holds the rod, the

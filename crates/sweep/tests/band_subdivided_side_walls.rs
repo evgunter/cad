@@ -64,15 +64,7 @@ fn subdivided_prism(t: Tol) -> sweep::Extruded<f64> {
     let v = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(t)
         .unwrap();
-    extrude(
-        &v,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
-        t,
-    )
-    .unwrap()
+    extrude(&v, Extrusion::straight(2.0, ExtrudeSide::Along), t).unwrap()
 }
 
 /// `body` with both rims of `wall`, a wall over the bottom side
@@ -110,10 +102,7 @@ fn cube_at(x0: f64, y0: f64, z0: f64, s: f64) -> AtRestBody<f64> {
         .unwrap();
     let cube = extrude(
         &v,
-        Extrusion::Distance {
-            depth: s,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(s, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -259,15 +248,7 @@ fn twice_stationed_prism(t: Tol) -> Body<f64> {
     let v = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(t)
         .unwrap();
-    let ex = extrude(
-        &v,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
-        t,
-    )
-    .unwrap();
+    let ex = extrude(&v, Extrusion::straight(2.0, ExtrudeSide::Along), t).unwrap();
     let wall = &ex.walls[0][0];
     assert_eq!(wall.segments, vec![0, 1, 2]);
     cut_wall(ex.body.into_body(), wall, &[1.0, 2.0], t)
@@ -406,7 +387,14 @@ fn lofted_continuation_walls_carry_one_key_per_segment() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let l = loft_body::<f64>(&[vec![lp.clone()], vec![lp]], &places, 1, t).unwrap();
+    let l = loft_body::<f64>(
+        &[vec![lp.clone()], vec![lp]],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        t,
+    )
+    .unwrap();
     let (w0, w1) = (
         l.side_faces[0][0][0][0].unwrap(),
         l.side_faces[0][1][0][0].unwrap(),

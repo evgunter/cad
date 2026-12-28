@@ -85,6 +85,72 @@ impl Copy {
         }
     }
 
+    /// The chart's row at its start, a curve of its own.
+    fn row<T: Decide>(&self) -> geom::NurbsCurve3<T> {
+        let chart = self.chart::<T>(0.0, false);
+        let across = self.q + 1;
+        geom::NurbsCurve3::new(
+            chart.knot_values_u().clone(),
+            chart.control().iter().step_by(across).copied().collect(),
+            chart.weights().iter().step_by(across).copied().collect(),
+        )
+        .unwrap()
+    }
+
+    /// The same chart run the other way along the edge.
+    fn mirrored(&self) -> Self {
+        let rev = |v: &Vec<f64>| v.iter().rev().copied().collect::<Vec<_>>();
+        let end = |v: &Vec<f64>| v[v.len() - 1];
+        let (to, far) = (end(&self.joins), end(&self.x));
+        Copy {
+            joins: self.joins.iter().rev().map(|k| to - k).collect(),
+            x: self.x.iter().rev().map(|x| far - x).collect(),
+            w0: rev(&self.w0),
+            w1: rev(&self.w1),
+            len: rev(&self.len),
+            skew: self.skew.iter().rev().map(|s| -s).collect(),
+            ripple: self
+                .ripple
+                .iter()
+                .rev()
+                .map(|d| [-d[0], d[1], d[2]])
+                .collect(),
+            curl: rev(&self.curl),
+            ..self.clone()
+        }
+    }
+
+    /// **Whether an edge along this row and its mirror image owe one
+    /// answer**: rounding decides nothing on the cover's smallest pieces.
+    ///
+    /// A sine there is bounded by its form's greatest coefficient over its
+    /// norms' least, each a multiple of the edge's rate, so by the sine
+    /// times the square of the rate's spread over the piece. The sines round
+    /// by [`ROUNDING`], and that times the square has to stay under the
+    /// band. And the rate has to be there: how far the edge goes over a span
+    /// at its rate at a joint, past what its points round by.
+    ///
+    /// The spread is greatest beside a joint, where a rate can fall to
+    /// nothing that is of size 1 in the span.
+    fn owes_its_mirror_its_class(&self) -> bool {
+        let row = Curve3::Nurbs(std::sync::Arc::new(self.row::<f64>()));
+        self.joins.windows(2).all(|ends| {
+            let long = ends[1] - ends[0];
+            let near = long / f64::from(1_u32 << DEPTH);
+            let rate = |t, side| row.ders1_from(t, side).1.norm() * long;
+            use geom::ParamSide::{Above, Below};
+            [
+                (rate(ends[0], Above), rate(ends[0] + near, Below)),
+                (rate(ends[1], Below), rate(ends[1] - near, Above)),
+            ]
+            .iter()
+            .all(|(a, b)| {
+                let (least, most) = (a.min(*b), a.max(*b));
+                least > ROUNDING && ROUNDING * (most / least).powi(2) < band().zero()
+            })
+        })
+    }
+
     /// The image of the edge whose parameter is the row's own `u`.
     fn image<T: Decide>(&self, (a, b): (f64, f64)) -> crate::Pcurve<T> {
         let way = if self.pose[0] { -1.0 } else { 1.0 };
@@ -106,6 +172,11 @@ impl Copy {
         if turned { -up } else { up }
     }
 }
+
+/// What the sine of two walls here can round by: units in the last place
+/// of coordinates up to 4, over steps off the edge of at least 0.2, through
+/// weights up to ten apart in either wall.
+const ROUNDING: f64 = 1024.0 * f64::EPSILON;
 
 fn drawn(rng: &mut test_utils::fuzz::Rng, base: &Copy, e: f64, own_knots: bool) -> Copy {
     // The same curve as `base`'s row: its net, or (unweighted, degree 1,
@@ -272,64 +343,70 @@ fn an_edge_within_the_band_has_no_class_either_way() {
     }
 }
 
+/// The class of `walls` along `base`'s row, stepping off it at `phis`.
+fn read<T: Decide>(
+    base: &Copy,
+    walls: &[Copy; 2],
+    phis: [f64; 2],
+    span: (f64, f64),
+) -> Option<Result<Contact<T>, Indeterminate>> {
+    // The edge is the base row's own curve.
+    let curve = base.row::<T>();
+    let plain = base.degree == 1 && base.x == base.joins && base.w0.iter().all(|&w| w == 1.0);
+    let carrier = if plain {
+        Curve3::line(p([0.0, 3.0, 2.0]), geom_core::UnitVec3::exact_x())
+    } else {
+        Curve3::Nurbs(std::sync::Arc::new(curve))
+    };
+    let ends = (c(span.0), c(span.1));
+    let faces =
+        [0, 1].map(|k| Surface::Nurbs(std::sync::Arc::new(walls[k].chart::<T>(phis[k], true))));
+    let held = |k: usize| {
+        crate::PcurveCache::certify(
+            walls[k].image(span),
+            ends.0,
+            ends.1,
+            &carrier,
+            &faces[k],
+            band(),
+        )
+        .ok()
+    };
+    let (hp, hm) = (held(0)?, held(1)?);
+    let arm = geom_core::test_support::fixture_lever(T::one());
+    contact_over(
+        [(&faces[0], Some(&hp)), (&faces[1], Some(&hm))],
+        &carrier,
+        ends,
+        ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        },
+        band(),
+    )
+}
+
+fn class(read: Option<Result<Contact<f64>, Indeterminate>>) -> String {
+    match read {
+        Some(Ok(Contact::Crossing(k))) => format!("crossing {:?}", k.sign),
+        Some(Ok(Contact::Touching)) => "touching".to_owned(),
+        Some(Ok(_)) | Some(Err(_)) => "none".to_owned(),
+        None => "unheld".to_owned(),
+    }
+}
+
 /// **Two walls whose copies of the edge differ read the class of the
 /// directions they leave it in**: other weights, knots, poses, and a ripple
 /// within the band, along a line or a spline, at `f64` and at `Interval`;
-/// and one class whichever wall is first and whichever way along the edge.
+/// and one class whichever wall is first. Read the other way along the edge
+/// no pair reads another class, and one whose edge owes it
+/// ([`Copy::owes_its_mirror_its_class`]) reads the same.
 #[test]
 fn two_copies_read_the_class_of_their_leave_directions() {
-    fn read<T: Decide>(
-        base: &Copy,
-        walls: &[Copy; 2],
-        phis: [f64; 2],
-        span: (f64, f64),
-    ) -> Option<Result<Contact<T>, Indeterminate>> {
-        // The edge is the base row's own curve.
-        let chart = base.chart::<T>(0.0, false);
-        let nv = 2;
-        let curve = geom::NurbsCurve3::new(
-            chart.knot_values_u().clone(),
-            chart.control().iter().step_by(nv).copied().collect(),
-            chart.weights().iter().step_by(nv).copied().collect(),
-        )
-        .unwrap();
-        let plain = base.degree == 1 && base.x == base.joins && base.w0.iter().all(|&w| w == 1.0);
-        let carrier = if plain {
-            Curve3::line(p([0.0, 3.0, 2.0]), geom_core::UnitVec3::exact_x())
-        } else {
-            Curve3::Nurbs(std::sync::Arc::new(curve))
-        };
-        let ends = (c(span.0), c(span.1));
-        let faces =
-            [0, 1].map(|k| Surface::Nurbs(std::sync::Arc::new(walls[k].chart::<T>(phis[k], true))));
-        let held = |k: usize| {
-            crate::PcurveCache::certify(
-                walls[k].image(span),
-                ends.0,
-                ends.1,
-                &carrier,
-                &faces[k],
-                band(),
-            )
-            .ok()
-        };
-        let (hp, hm) = (held(0)?, held(1)?);
-        let arm = geom_core::test_support::fixture_lever(T::one());
-        contact_over(
-            [(&faces[0], Some(&hp)), (&faces[1], Some(&hm))],
-            &carrier,
-            ends,
-            ContactArms {
-                crossing: LazyArm::known(arm),
-                touching: crate::ReachBounds::exact(arm),
-            },
-            band(),
-        )
-    }
     let e = band().zero();
     let esc = band().escalate();
     let mut rng = test_utils::fuzz::start("contact_two_copies");
-    let mut held = 0;
+    let (mut held, mut owing) = (0, 0);
     let mut wrong = Vec::new();
     let mut order: Vec<String> = Vec::new();
     let rounds = test_utils::fuzz::scaled(150);
@@ -376,49 +453,20 @@ fn two_copies_read_the_class_of_their_leave_directions() {
         let sine = m.cross(n).dot(along);
         // Either wall first, and the pair mirrored along the edge: one
         // class and sign (a swap turns the sign, a mirror keeps it).
-        {
-            let kind_of = |r: Option<Result<Contact<f64>, Indeterminate>>| match r {
-                Some(Ok(Contact::Crossing(k))) => format!("crossing {:?}", k.sign),
-                Some(Ok(Contact::Touching)) => "touching".to_owned(),
-                Some(Ok(_)) | Some(Err(_)) => "none".to_owned(),
-                None => "unheld".to_owned(),
-            };
-            let turn = |s: String| match s.as_str() {
-                "crossing Positive" => "crossing Negative".to_owned(),
-                "crossing Negative" => "crossing Positive".to_owned(),
-                _ => s,
-            };
-            let first = kind_of(read::<f64>(&base, &walls, phis, span));
-            let swapped = [walls[1].clone(), walls[0].clone()];
-            let second = turn(kind_of(read::<f64>(
-                &base,
-                &swapped,
-                [phis[1], phis[0]],
-                span,
-            )));
-            let mirror = |w: &Copy| {
-                let rev = |v: &Vec<f64>| v.iter().rev().copied().collect::<Vec<_>>();
-                Copy {
-                    joins: w.joins.iter().rev().map(|k| to - k).collect(),
-                    x: w.x
-                        .iter()
-                        .rev()
-                        .map(|x| base.x[base.x.len() - 1] - x)
-                        .collect(),
-                    w0: rev(&w.w0),
-                    w1: rev(&w.w1),
-                    len: rev(&w.len),
-                    skew: w.skew.iter().rev().map(|s| -s).collect(),
-                    ripple: w.ripple.iter().rev().map(|d| [-d[0], d[1], d[2]]).collect(),
-                    curl: rev(&w.curl),
-                    ..w.clone()
-                }
-            };
-            let mirrored = [mirror(&walls[0]), mirror(&walls[1])];
-            let third = kind_of(read::<f64>(&mirror(&base), &mirrored, phis, span));
-            if first != second || first != third {
-                order.push(format!("round {round} {kind} theta {theta:e}: {first} / swapped {second} / mirrored {third}\n  base {base:?}\n  walls {walls:?}"));
-            }
+        let first = class(read::<f64>(&base, &walls, phis, span));
+        let swapped = [walls[1].clone(), walls[0].clone()];
+        let second = match class(read::<f64>(&base, &swapped, [phis[1], phis[0]], span)).as_str() {
+            "crossing Positive" => "crossing Negative".to_owned(),
+            "crossing Negative" => "crossing Positive".to_owned(),
+            other => other.to_owned(),
+        };
+        let mirrored = [walls[0].mirrored(), walls[1].mirrored()];
+        let third = class(read::<f64>(&base.mirrored(), &mirrored, phis, span));
+        let owed = base.owes_its_mirror_its_class();
+        owing += usize::from(owed);
+        let one_way = !owed && (first == "none" || third == "none");
+        if first != second || (first != third && !one_way) {
+            order.push(format!("round {round} {kind} theta {theta:e}: {first} / swapped {second} / mirrored {third}\n  base {base:?}\n  walls {walls:?}"));
         }
         for scalar in ["f64", "Interval"] {
             let got: Option<Result<(bool, Option<NonzeroSign>), String>> = match scalar {
@@ -458,6 +506,7 @@ fn two_copies_read_the_class_of_their_leave_directions() {
         }
     }
     assert!(held > 0, "pairs with both copies certified");
+    assert!(owing > 0, "edges that owe their mirror images their class");
     assert!(
         order.is_empty(),
         "{} pairs turn on the order or the direction:\n{}",
@@ -470,4 +519,53 @@ fn two_copies_read_the_class_of_their_leave_directions() {
         wrong.len(),
         wrong[..wrong.len().min(4)].join("\n")
     );
+}
+
+/// **Beside a joint where the edge all but stops, neither way along it reads
+/// a class that is not there**, touching or crossing. How far apart a piece
+/// bounds its sine from its value there is
+/// `work/boxfinish/a-smallest-piece-where-an-edge-slows-bounds-its-sine-far-past-its-size.md`.
+#[test]
+fn an_edge_that_slows_at_a_joint_reads_no_other_class_either_way() {
+    for bands in [1e2, 3e2, 1e3, 3e3, 1e4, 1e5] {
+        let gap = bands * band().zero();
+        let wall = |w1: [f64; 3], len: [f64; 3], skew: [f64; 3]| Copy {
+            degree: 2,
+            joins: vec![0.0, 1.0],
+            x: vec![0.0, 1.0, 1.0 + gap],
+            w0: vec![1.0; 3],
+            w1: w1.to_vec(),
+            q: 1,
+            len: len.to_vec(),
+            skew: skew.to_vec(),
+            ripple: vec![[0.0; 3]; 3],
+            curl: vec![0.0; 3],
+            pose: [false; 3],
+        };
+        let base = wall([1.0; 3], [1.0; 3], [0.0; 3]);
+        let walls = [
+            wall([1.4, 0.7, 1.9], [0.78, 0.23, 1.52], [0.11, -0.44, 0.79]),
+            wall([0.6, 2.3, 0.4], [0.54, 0.84, 0.60], [0.06, 0.77, -0.61]),
+        ];
+        let mirrored = [walls[0].mirrored(), walls[1].mirrored()];
+        for (lean, truth) in [(0.0, "touching"), (0.5, "crossing Negative")] {
+            let phis = [
+                core::f64::consts::FRAC_PI_2,
+                -core::f64::consts::FRAC_PI_2 + lean,
+            ];
+            for (way, got) in [
+                ("run", read::<f64>(&base, &walls, phis, (0.0, 1.0))),
+                (
+                    "mirrored",
+                    read::<f64>(&base.mirrored(), &mirrored, phis, (0.0, 1.0)),
+                ),
+            ] {
+                let got = class(got);
+                assert!(
+                    got == truth || got == "none",
+                    "gap {gap:e}, lean {lean}, {way}: {got}, not {truth}"
+                );
+            }
+        }
+    }
 }

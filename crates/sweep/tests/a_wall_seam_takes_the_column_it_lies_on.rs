@@ -286,6 +286,7 @@ fn at_a_dual_a_split_seam_takes_its_stated_column() {
             &stacked_at(&[0.0, 1.0]),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )

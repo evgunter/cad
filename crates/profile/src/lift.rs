@@ -570,7 +570,7 @@ fn chain_form(
                 origin.push(src);
                 program.push(Step::Tangent);
                 origin.push(src);
-                program.push(Step::TangentArcTo(target));
+                program.push(Step::ArcTo(ArcData::End { target }));
             }
         } else {
             origin.push(src);
@@ -605,7 +605,7 @@ fn winding_of(sweep: f64) -> ArcSweep {
 /// A cocircular arc/arc junction has zero turn, so `arc_to` classifies
 /// it `JunctionTurnWithinTolerance` — the unconstructed zero-turn junction, which
 /// is the one trigger left. The re-spelling is the lattice's own: the
-/// leg becomes `.tangent().tangent_arc_to(p)`, its joint constructed and
+/// leg becomes `.tangent().arc_to(End { p })`, its joint constructed and
 /// its arc derived from the inherited tangent and the authored target
 /// — which mints the raw run's vertex and a carrier the raw run's own
 /// satisfies, the tangent-chord derivation being one it meets. Whether the derived arc reproduces the raw one is the
@@ -645,7 +645,9 @@ fn repair_same_carrier(
             })) => {
                 let p = *p;
                 let saved = program.clone();
-                program[at] = Step::TangentArcTo(Target::Point(p));
+                program[at] = Step::ArcTo(ArcData::End {
+                    target: Target::Point(p),
+                });
                 program.insert(at, Step::Tangent);
                 let src = origin.get(at).copied().unwrap_or_default();
                 origin.insert(at, src);

@@ -709,9 +709,9 @@ fn an_apex_end_far_from_zero_cuts_distinctly_and_refuses_at_the_apex_parts_incid
 /// at a time, each read under the image's own reading (by sign,
 /// `ProjectedImage::positivity`):
 ///
-/// - a piece's sector, its `x′` lower end set to zero, refuses
-///   `SectorRefused { channel: Azimuth }` at the piece (`hull_sector`),
-///   where `1e-300` passes by sign and refuses in metres;
+/// - a piece's sector, its `x′` lower end set to zero, is undecided at
+///   the piece (`hull_sector`), a lower bound showing no more, where
+///   `1e-300` passes by sign and not in metres;
 /// - the first part off the apex, its `z` floor set to `−1` (a part
 ///   reaching the other nappe), refuses its lever at the part
 ///   (`SectorRefused { channel: Lever }`, `apex_reading`'s parts off the
@@ -777,12 +777,13 @@ fn an_apex_images_sign_decisions_refuse_a_bound_not_positive() {
     assert!(
         matches!(
             sector(0.0, image.positivity()),
-            Err(PcurveCertifyError::SectorRefused {
-                piece: 0,
-                channel: projected::SectorChannel::Azimuth,
-            })
+            Err(PcurveCertifyError::Escalated {
+                check: PcurveCheck::Sector,
+                sample: 0,
+                cause,
+            }) if !cause.margin.is_invalid()
         ),
-        "a zero sector bound refuses by sign, got {:?}",
+        "a zero sector bound is undecided by sign, got {:?}",
         sector(0.0, image.positivity())
     );
     assert!(

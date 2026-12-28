@@ -114,6 +114,7 @@ fn plate(count: i64) -> Plate {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     Plate {
@@ -350,6 +351,7 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
         Node::Extrude {
             profile: bolt.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, pin);
@@ -440,6 +442,7 @@ fn a_family_over_the_index_reads_every_hole_at_each_member() {
         Node::Extrude {
             profile: p.profile.into(),
             distance: depth,
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, deep);
@@ -613,6 +616,7 @@ fn a_profile_with_no_block_reading_the_index_is_a_family() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, ext);
@@ -843,6 +847,7 @@ fn plate_of(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     Plate {

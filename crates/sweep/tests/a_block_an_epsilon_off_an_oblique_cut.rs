@@ -133,7 +133,13 @@ fn swaying_loft(tol: Tol) -> AtRestBody<f64> {
         )]
     };
     let sections = [section(0.0), section(0.3), section(0.0)];
-    let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol);
+    let lofted = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    );
     finished("the loft", lofted.expect("skins").body.into_body(), tol)
 }
 

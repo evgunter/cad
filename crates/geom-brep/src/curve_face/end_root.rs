@@ -26,9 +26,8 @@
 //!   halved from `L` until the terms past `p` are at most half the `p`-th
 //!   over it (`EndRootRead::Tail`), so the quotient
 //!   `Q(s) = Σ_{j≥p} c_j s^{j−p}` keeps `c_p`'s sign there with
-//!   `|Q| ≥ |c_p|/2`. A circle's `L` is a quarter turn at most
-//!   (`EndRootRead::Run`); the window is the whole span only where
-//!   `L` is the span's own and no halving was taken. The pivots are tried
+//!   `|Q| ≥ |c_p|/2`. A circle's `L` is the lesser of its span and a
+//!   quarter turn. The pivots are tried
 //!   from `m` up and the first window that holds is taken: a higher one
 //!   only where `c_m` is small against its tail, as near a point where
 //!   the two carriers curve alike, whose quotient has a root of its own
@@ -40,7 +39,7 @@
 //!   `c_m` up to the pivot with no verdict read on them, so a small true
 //!   coefficient cannot move a root out of what is charged. The roots in the window then lie where `s^p·|c_p|/2` does not
 //!   exceed the charge, which must end strictly inside the window
-//!   (`EndRootRead::Spread`). At the order's own pivot that is a
+//!   (`EndRootRead::Spread`, bracketed by a search). At the order's own pivot that is a
 //!   double root's neighbourhood, `√(2ε/κ)` long and not `ε`, which no
 //!   reading at the band shortens; at a higher pivot it also holds the
 //!   quotient's roots near the end. The door returns the
@@ -50,16 +49,36 @@
 //!   (`EndRootRead::WindowClear`, the linearized residual), so no root of
 //!   the rest of the span sits within the band of where the window ends.
 //!   The rest of the span is the root doors', unchanged.
+//! - **Whether the window is the whole span** (`EndRootRead::Whole`) is
+//!   asked once, of the window found: the length left of the span past it,
+//!   against the band. What is left is within the band of a point decided
+//!   off the surface, past the escalation, so it holds no root: a point of
+//!   the surface moved by `d` has a linearized residual of at most
+//!   `d + d²/2r`, `r` the surface's least radius (a sphere's or a wall's
+//!   own, a torus's tube), and of at most `d` on a plane or a cone, where
+//!   the residual is a distance's own.
+//!
+//! **The steps of a search leave nothing.** Which halving a search ends at,
+//! and at which pivot, is a choice of lane, and a box may halve where a
+//! member of it does not. What it hands on is shown for every member. What
+//! the door refuses on is on the record: every reading left undecided on
+//! the way there, at every pivot tried ([`geom_core::k_stats::Wanting`]).
+//!
+//! `WindowClear` and `Whole` are on the record too, and they are readings of
+//! whichever window the search ended at. *Not yet*: a question of the edge's
+//! own in their place, which one window and another answer alike
+//! (`work/boxfinish/a-box-and-its-member-may-halve-an-end-roots-window-differently.md`).
 //!
 //! What it reads: a line or a circle against a plane, a cylinder wall, a
 //! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
 
 use geom::{Curve3, Surface};
 use geom_core::canonical_form::{FormTerm, Over, Powers};
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
+use crate::curve_pair::SpanEnd;
 use crate::pcurve_cache::projected::{Locus, Meters};
 
 geom_core::decisions! {
@@ -69,25 +88,15 @@ geom_core::decisions! {
         Order,
         /// The crossings beside the end lie within the band of it.
         Spread,
-        /// A circle's span is at most the quarter turn the window
-        /// starts from.
-        Run,
         /// The terms past the leading one are at most half of it.
         Tail,
         /// The window's far end is off the surface.
         WindowClear,
+        /// Nothing of the span is left past the window.
+        Whole,
         /// The edge's circle is the rim it ends on.
         RimCarrier,
     }
-}
-
-/// Which end of the span the root sits at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpanEnd {
-    /// The span's first parameter.
-    Start,
-    /// Its last.
-    End,
 }
 
 /// The window the door certified past the end: the carrier's parameter
@@ -97,8 +106,9 @@ pub struct EndWindow<T> {
     /// The carrier parameter at the window's far end, inside the span or
     /// at its other end.
     pub at: T,
-    /// The window reaches the span's other end (`at` is it): the span holds
-    /// no root but those within the spread of the end.
+    /// Nothing of the span is left past the window (`at` is the span's
+    /// other end): the span holds no root but those within the spread of
+    /// the end.
     pub whole: bool,
     /// The order of the end's root: the least coefficient decided nonzero.
     pub order: u32,
@@ -118,28 +128,60 @@ pub enum EndRootRefusal {
     NoLane,
     /// A coefficient the order walk would step on read in band.
     Order(Indeterminate),
-    /// The roots the dropped terms can move reach the window's far end.
+    /// At the order's own pivot the roots the dropped terms can move are not
+    /// shown inside the window, and no later pivot has one: the first
+    /// reading that any of them left undecided.
     Spread(Option<Indeterminate>),
     /// Every coefficient decided Zero: the carrier lies on the surface.
     LiesOn,
-    /// At no pivot does a window short of the halving budget hold the
-    /// pivot's term against the rest, with its spread inside it and its far
-    /// end clear: the order's own pivot's reading.
+    /// Either no pivot has a window, the halvings running out at the order's
+    /// own: the first reading that any of them left undecided. Or one has,
+    /// and whether anything of the span is left past it is in band.
     Window(Option<Indeterminate>),
 }
+
+/// Why the searches at one pivot found no window. What they went without
+/// is the door's to hold ([`Wanting`]), over every pivot it tries.
+enum Unfound {
+    /// The spread is not inside the window: the test that says so.
+    Spread(Box<OneSided>),
+    /// The halvings ran out.
+    Window,
+}
+
+impl Unfound {
+    /// The door's refusal, as the order's own pivot failed, resting on
+    /// `wanting`: a decided `Spread` and the undecided tests go on the
+    /// record.
+    fn refused(self, wanting: Wanting) -> EndRootRefusal {
+        match self {
+            Self::Spread(read) => {
+                if read.undecided().is_none() {
+                    let _ = read.rests();
+                }
+                EndRootRefusal::Spread(wanting.rests())
+            }
+            Self::Window => EndRootRefusal::Window(wanting.rests()),
+        }
+    }
+}
+
+/// What a halving not shown leaves true, at each of the three searches.
+const HALVED: &str = "the search halves on, and hands on only an end that was shown";
 
 /// The halvings each of a window's two searches takes at most (against its
 /// tail, and for a clear far end): a double's mantissa, past which a
 /// halving moves the window's length by less than the start's own rounding.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a pivot that spends them gives way to the next, which reads another
+/// A pivot that spends them gives way to the next, which reads another
 /// window.
+// work-bound: construction — the next pivot reads another window
 const HALVINGS: u32 = 52;
 
 /// The halvings that close on a window's spread, as many as [`HALVINGS`].
-/// A cap: the spread stands at the bracket's upper end, so a search cut
-/// short leaves it wider and moves neither window nor pivot.
+/// The spread is the bracket's upper end, so fewer of them would leave it
+/// wider, and move neither window nor pivot.
+// work-bound: unspendable — every halving is made, and how near the least spread the bracket's end stands turns on how many
 const SPREAD_HALVINGS: Cap = Cap::new(
     &Counted {
         name: "end_root_spread",
@@ -160,15 +202,21 @@ fn pow<T: Real>(s: T, j: usize) -> T {
 }
 
 /// The carrier from the end: its homogeneous point `X/W` as polynomials
-/// in the local parameter, the local length the window starts from,
-/// whether that run reaches the span's far end, and the map back to the
-/// carrier's parameter.
+/// in the local parameter, the local length the window starts from, the
+/// carrier's parameter there and what the span holds past it, and the map
+/// back to the carrier's parameter. The run, where it ends and what is past
+/// it are three forms of one length, so that none is read as the difference
+/// of two boxed ends.
 pub(super) struct Local<T: Real> {
     x: [Powers<T>; 3],
     w: Powers<T>,
     run: T,
-    covers: bool,
-    t_other: T,
+    /// The carrier's parameter at `run`: the span's other end, or a circle's
+    /// quarter turn where that is nearer.
+    ran_to: T,
+    /// The parameter length of the span past `ran_to`: zero where the span
+    /// is no longer than the run, which its own length says.
+    beyond: T,
     kind: LocalKind,
     t_end: T,
     toward: T,
@@ -207,9 +255,9 @@ pub(super) fn local<T: Decide>(
 ) -> Option<Local<T>> {
     let (t_end, t_other, toward) = match end {
         SpanEnd::Start => (t0, t1, T::one()),
-        SpanEnd::End => (t1, t0, -T::one()),
+        SpanEnd::Stop => (t1, t0, -T::one()),
     };
-    let span = (t_other - t_end).abs();
+    let span = (t1 - t0).abs();
     match carrier {
         Curve3::Line(line) => {
             let p = line.origin + line.dir.get() * t_end;
@@ -218,8 +266,8 @@ pub(super) fn local<T: Decide>(
                 x: [(p.x, d.x), (p.y, d.y), (p.z, d.z)].map(|(p, d)| Powers(vec![p, d])),
                 w: Powers(vec![T::one()]),
                 run: span,
-                covers: true,
-                t_other,
+                ran_to: t_other,
+                beyond: T::zero(),
                 kind: LocalKind::Line,
                 t_end,
                 toward,
@@ -234,14 +282,15 @@ pub(super) fn local<T: Decide>(
             let c = p - u * r;
             let v = d * (toward / r);
             // A quarter turn at most: the window lives near the end, and
-            // the half angle stays at most one. A longer span is not
-            // covered: the rest of it is the root doors'.
+            // the half angle stays at most one. The rest of a longer span
+            // is the root doors'.
             let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
-            let covers = matches!(
-                geom_core::k_stats::prove(EndRootRead::Run, Margin::sign_of(quarter - span)),
-                Ok(Sign::Positive | Sign::Zero)
-            );
-            let turned = if covers { span } else { quarter };
+            let turned = span.min(quarter);
+            // The nearer of the two ends, each read off the end alone.
+            let ran_to = match end {
+                SpanEnd::Start => t_other.min(t_end + quarter),
+                SpanEnd::Stop => t_other.max(t_end - quarter),
+            };
             let two = T::from_f64(2.0);
             let w = Powers(vec![T::one(), T::zero(), T::one()]);
             let coord = |ci: T, ui: T, vi: T| Powers(vec![ci + r * ui, two * r * vi, ci - r * ui]);
@@ -253,8 +302,8 @@ pub(super) fn local<T: Decide>(
                 ],
                 w,
                 run: (turned / two).tan(),
-                covers,
-                t_other,
+                ran_to,
+                beyond: (span - quarter).max(T::zero()),
                 kind: LocalKind::HalfAngle,
                 t_end,
                 toward,
@@ -339,27 +388,59 @@ pub fn end_window<T: Decide>(
         .map(|(j, c)| c.abs() + zero * g / pow(run, j))
         .collect();
     // The pivots from the order up; where none holds, the order's own
-    // refusal is the door's.
-    let read = |p: usize| {
+    // refusal is the door's, and rests on what every one of them went
+    // without.
+    let mut wanting = Wanting::default();
+    let mut read = |p: usize| {
         Pivot {
             n: &n,
             charge: &charge[..p],
             p,
         }
-        .window(carrier, surface, &local, band)
-        .map(|(at, whole, spread)| EndWindow {
-            at,
-            whole,
-            order: u32::try_from(m).unwrap_or(u32::MAX),
-            pivot: u32::try_from(p).unwrap_or(u32::MAX),
-            spread: spread * speed,
-        })
+        .window(carrier, surface, &local, band, &mut wanting)
+        .map(|found| (p, found))
     };
-    let refusal = match read(m) {
-        Ok(window) => return Ok(window),
-        Err(refusal) => refusal,
+    let (p, found) = match read(m) {
+        Ok(found) => found,
+        Err(unfound) => match (m + 1..n.len()).find_map(|p| read(p).ok()) {
+            Some(found) => found,
+            None => return Err(unfound.refused(wanting)),
+        },
     };
-    (m + 1..n.len()).find_map(|p| read(p).ok()).ok_or(refusal)
+    let _ = found.clear.rests();
+    let (far, t_other) = match end {
+        SpanEnd::Start => (crate::curve_pair::SpanEnd::Stop, span.1),
+        SpanEnd::Stop => (crate::curve_pair::SpanEnd::Start, span.0),
+    };
+    let whole_span = crate::curve_pair::Span::new(carrier, span);
+    let left = if found.halved {
+        whole_span.end_gap(found.at, far, crate::curve_pair::GapMeter::Within)
+    } else {
+        Margin::metered_sup(local.beyond, whole_span.speed_sup())
+    };
+    let whole = match decide(EndRootRead::Whole, left, band) {
+        Ok(sign) => sign != Sign::Positive,
+        Err(diag) => return Err(EndRootRefusal::Window(Some(diag.erased()))),
+    };
+    Ok(EndWindow {
+        at: if whole { t_other } else { found.at },
+        whole,
+        order: u32::try_from(m).unwrap_or(u32::MAX),
+        pivot: u32::try_from(p).unwrap_or(u32::MAX),
+        spread: found.spread * speed,
+    })
+}
+
+/// What a pivot's searches found.
+struct Found<T> {
+    /// The window's far end, a carrier parameter.
+    at: T,
+    /// It is short of the run the search started from.
+    halved: bool,
+    /// The spread, in the local parameter.
+    spread: T,
+    /// The reading that put `at` off the surface.
+    clear: OneSided,
 }
 
 /// The window read against the composite's term `p`, every term below it
@@ -371,35 +452,36 @@ struct Pivot<'a, T> {
 }
 
 impl<T: Decide> Pivot<'_, T> {
-    /// The window's far end as a carrier parameter, whether it is the
-    /// whole span, and the spread in the local parameter.
+    /// The window and its spread, each search's own tests off the record:
+    /// those it could not decide go to `wanting`.
     fn window(
         &self,
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         local: &Local<T>,
         band: Band,
-    ) -> Result<(T, bool, T), EndRootRefusal> {
+        wanting: &mut Wanting,
+    ) -> Result<Found<T>, Unfound> {
         let (n, p) = (self.n, self.p);
         let lead = n[p].abs() * T::from_f64(0.5);
         // The window: the terms past `p` at most half the `p`-th.
         let mut s_w = local.run;
-        let mut unhalved = true;
+        let mut halved = false;
         let mut held = false;
         for _ in 0..HALVINGS {
             let tail =
                 (p + 1..n.len()).fold(T::zero(), |acc, j| acc + n[j].abs() * pow(s_w, j - p));
-            if geom_core::k_stats::prove(EndRootRead::Tail, Margin::sign_of(lead - tail))
-                == Ok(Sign::Positive)
-            {
+            let read = prove_one_sided(EndRootRead::Tail, Margin::sign_of(lead - tail), HALVED);
+            if read.shows_positive() {
                 held = true;
                 break;
             }
+            wanting.note(&read);
             s_w = s_w * T::from_f64(0.5);
-            unhalved = false;
+            halved = true;
         }
         if !held {
-            return Err(EndRootRefusal::Window(None));
+            return Err(Unfound::Window);
         }
         // The charge below the pivot against the pivot's term. Its sign
         // changes once, from negative to positive: `excess(s) = s^p·(lead −
@@ -407,57 +489,53 @@ impl<T: Decide> Pivot<'_, T> {
         // So positive at `s` is positive past it, which the spread's
         // bisection below reads. The window is halved further until its far
         // end stands off the surface, the spread inside it.
-        let excess = |s: T| lead * pow(s, p) - abs_terms(self.charge, 0..p, s);
-        let mut in_band = None;
+        let spread = |s: T| {
+            let excess = lead * pow(s, p) - abs_terms(self.charge, 0..p, s);
+            prove_one_sided(EndRootRead::Spread, Margin::sign_of(excess), HALVED)
+        };
         for _ in 0..HALVINGS {
-            if geom_core::k_stats::prove(EndRootRead::Spread, Margin::sign_of(excess(s_w)))
-                != Ok(Sign::Positive)
-            {
-                return Err(EndRootRefusal::Spread(None));
+            let inside = spread(s_w);
+            if !inside.shows_positive() {
+                wanting.note(&inside);
+                return Err(Unfound::Spread(Box::new(inside)));
             }
-            // The window is the whole span exactly when its run is the
-            // span's own, unhalved: its far end is then the span's other end.
-            let whole = unhalved && local.covers;
-            let at = if whole {
-                local.t_other
-            } else {
+            let at = if halved {
                 local.param(s_w)
+            } else {
+                local.ran_to
             };
             let far: Point3<T> = carrier.eval(at);
-            match decide(
+            let clear = one_sided(
                 EndRootRead::WindowClear,
                 Margin::of(crate::implicit_residual(surface, far)),
                 band,
-            ) {
-                Ok(Sign::Positive | Sign::Negative) => {
-                    // The spread, bracketed from above: the least `s` the
-                    // excess is proven positive at.
-                    let (mut lo, mut hi) = (T::zero(), s_w);
-                    for _ in 0..Allowed::fixed(SPREAD_HALVINGS).limit() {
-                        let mid = geom_core::mid_param(lo, hi);
-                        if geom_core::k_stats::prove(
-                            EndRootRead::Spread,
-                            Margin::sign_of(excess(mid)),
-                        ) == Ok(Sign::Positive)
-                        {
-                            hi = mid;
-                        } else {
-                            lo = mid;
-                        }
+                HALVED,
+            );
+            if matches!(clear.shows(), Some(Sign::Positive | Sign::Negative)) {
+                // The spread, bracketed from above: the least `s` the
+                // excess is proven positive at.
+                let (mut lo, mut hi) = (T::zero(), s_w);
+                for _ in 0..Allowed::fixed(SPREAD_HALVINGS).limit() {
+                    let mid = geom_core::mid_param(lo, hi);
+                    if spread(mid).shows_positive() {
+                        hi = mid;
+                    } else {
+                        lo = mid;
                     }
-                    return Ok((at, whole, hi));
                 }
-                Ok(Sign::Zero) => {}
-                // A nearer window may clear; the first reading in band is
-                // the refusal's where none does.
-                Err(diag) => {
-                    in_band.get_or_insert(diag.erased());
-                }
+                return Ok(Found {
+                    at,
+                    halved,
+                    spread: hi,
+                    clear,
+                });
             }
+            // A nearer window may clear.
+            wanting.note(&clear);
             s_w = s_w * T::from_f64(0.5);
-            unhalved = false;
+            halved = true;
         }
-        Err(EndRootRefusal::Window(in_band))
+        Err(Unfound::Window)
     }
 }
 
@@ -537,7 +615,7 @@ mod rows {
     /// a double root: the junction's contact, and its curvature apart.
     #[test]
     fn a_ruling_ending_on_the_rim_is_a_double_root() {
-        let w = end_window(&ruling(0.0), (0.0, 2.0), SpanEnd::End, &bend(), band())
+        let w = end_window(&ruling(0.0), (0.0, 2.0), SpanEnd::Stop, &bend(), band())
             .expect("a window past the rim end");
         assert_eq!(w.order, 2, "the junction's double root");
         assert!(
@@ -552,7 +630,7 @@ mod rows {
     /// so the root is the root doors' to find and place.
     #[test]
     fn a_long_rulings_second_root_lies_past_the_window() {
-        let w = end_window(&ruling(0.0), (-2.0, 2.0), SpanEnd::End, &bend(), band())
+        let w = end_window(&ruling(0.0), (-2.0, 2.0), SpanEnd::Stop, &bend(), band())
             .expect("a window past the rim end");
         let second = 2.0 - 12.0_f64.sqrt();
         assert_eq!(w.order, 2);
@@ -573,7 +651,7 @@ mod rows {
         let w = end_window(
             &ruling(core::f64::consts::FRAC_PI_2),
             (0.0, 2.0),
-            SpanEnd::End,
+            SpanEnd::Stop,
             &bend(),
             band(),
         )
@@ -592,7 +670,7 @@ mod rows {
         let got = end_window(
             &ruling(core::f64::consts::FRAC_PI_2 - delta),
             (0.0, 2.0),
-            SpanEnd::End,
+            SpanEnd::Stop,
             &bend(),
             b,
         );
@@ -665,6 +743,229 @@ mod rows {
         );
     }
 
+    /// A unit ball's meridian leaving the unit wall about its axis, from the
+    /// circle the two touch along, with the wall.
+    fn meridian<T: Decide>() -> (Curve3<T>, Surface<T>) {
+        let arc = Curve3::circle(
+            Point3::origin(),
+            Vec3::new(T::zero(), -T::one(), T::zero()),
+            geom_core::Size::fixture(T::one()),
+            Vec3::unit_x(),
+        );
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(T::one(), geom_core::Tol::witness()),
+        };
+        (arc, wall)
+    }
+
+    /// **The searches leave nothing, and a quarter turn is whole over a box
+    /// as at its value**: a ball's quarter meridian on its wall, read past its
+    /// start at `f64` and at `Interval`. One order, one far end and one
+    /// answer on the span, the same verdicts in both lanes and nothing open.
+    /// Red where a halving is recorded, or where whether the window is the
+    /// span is asked at zero and not at the band, or of the ends' difference.
+    #[test]
+    fn a_quarter_arcs_window_is_whole_by_one_record_in_both_lanes() {
+        use geom_core::{Interval, k_stats::Bracket};
+        fn read<T: Decide>(quarter: T, end: SpanEnd) -> (bool, geom_core::k_stats::Recorded) {
+            let (arc, wall) = meridian();
+            let log = Bracket::open();
+            let window = end_window(&arc, (T::zero(), quarter), end, &wall, band());
+            (window.expect("a window").whole, log.finish())
+        }
+        let quarter = core::f64::consts::FRAC_PI_2;
+        let (whole, value) = read(quarter, SpanEnd::Start);
+        assert!(whole, "nothing of the quarter turn is left");
+        assert_eq!(
+            value
+                .verdicts
+                .iter()
+                .map(|v| v.predicate)
+                .collect::<Vec<_>>(),
+            [
+                EndRootRead::Order,
+                EndRootRead::Order,
+                EndRootRead::WindowClear,
+                EndRootRead::Whole
+            ]
+            .map(EndRootRead::erased),
+            "one reading of each question, and the order's walk"
+        );
+        for spread in [0.0, 1e-13] {
+            let boxed = Interval::from_bounds(quarter - spread, quarter + spread);
+            let (whole, over) = read(boxed, SpanEnd::Start);
+            assert!(whole, "over a box of {spread}");
+            assert!(over.escalations.is_empty(), "{:?}", over.escalations);
+            assert_eq!(over.verdicts, value.verdicts, "over a box of {spread}");
+        }
+        // A span short of a quarter turn is its own run, however wide its
+        // box: nothing is left, and not the difference of two enclosures.
+        let (whole, over) = read(
+            Interval::from_bounds(1.0 - 1e-6, 1.0 + 1e-6),
+            SpanEnd::Start,
+        );
+        assert!(
+            whole && over.escalations.is_empty(),
+            "{:?}",
+            over.escalations
+        );
+    }
+
+    /// **What a search refuses on is on the record**: a flare's arc leaving a
+    /// wall it touches, the two radii boxed apart, so that whether the arc
+    /// starts on the wall is known to the box's width alone. Each refusal
+    /// that hands back an undecided reading has put that reading on the
+    /// record, and each window leaves none. Red where a refusal's reading
+    /// stays off it, or where a search that goes on records what it went
+    /// without.
+    #[test]
+    fn a_search_records_what_it_refuses_on_and_nothing_else() {
+        use geom_core::{Interval, k_stats::Bracket};
+        let boxed = |x: f64, w: f64| Interval::from_bounds(x * (1.0 - w), x * (1.0 + w));
+        let (mut windows, mut spreads) = (0, 0);
+        for rho in [0.1, 0.3, 1.0, 3.0, 10.0] {
+            for turn in [0.05, 0.2, 0.8, 1.5] {
+                for width in [0.0, 1e-7, 1e-5, 1e-3] {
+                    let (r, rho) = (boxed(1.0, width), boxed(rho, width));
+                    let zero = Interval::zero();
+                    let arc = Curve3::circle(
+                        Point3::new(r + rho, zero, zero),
+                        Vec3::unit_y(),
+                        geom_core::Size::fixture(rho),
+                        -Vec3::unit_x(),
+                    );
+                    let wall = Surface::Cylinder {
+                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+                    };
+                    let log = Bracket::open();
+                    let span = (zero, Interval::from_f64(turn));
+                    let read = end_window(&arc, span, SpanEnd::Start, &wall, band());
+                    let on_record: Vec<_> =
+                        log.finish().escalations.iter().map(|e| e.source).collect();
+                    let what = format!("ρ {rho:?}, turn {turn}, width {width}");
+                    match read {
+                        Ok(_) => {
+                            windows += 1;
+                            assert!(on_record.is_empty(), "{what}: {on_record:?}");
+                        }
+                        Err(
+                            EndRootRefusal::Order(diag)
+                            | EndRootRefusal::Spread(Some(diag))
+                            | EndRootRefusal::Window(Some(diag)),
+                        ) => {
+                            spreads +=
+                                usize::from(diag.predicate == Some(EndRootRead::Spread.erased()));
+                            assert_eq!(on_record, [diag], "{what}");
+                        }
+                        Err(EndRootRefusal::Spread(None) | EndRootRefusal::Window(None)) => {
+                            assert!(on_record.is_empty(), "{what}: {on_record:?}");
+                        }
+                        Err(other) => panic!("{what}: {other:?}"),
+                    }
+                }
+            }
+        }
+        assert!(
+            windows > 0 && spreads > 0,
+            "{windows} windows, {spreads} spreads"
+        );
+    }
+
+    /// **A refusal rests on every step that sent it there**: a short ruling
+    /// near an elbow's neutral point. Its first window ends in band of the
+    /// surface, the next halving's spread is decided outside, and no later
+    /// pivot has a window. So the refusal hands back the far end's reading,
+    /// and it is on the record. Red where the last step alone speaks.
+    #[test]
+    fn a_refusal_hands_back_the_reading_an_earlier_step_left_undecided() {
+        let b = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let (r, rest, azimuth, length) = (
+            0.06690805848960432,
+            0.4515079078565338,
+            1.5712479065321854,
+            0.008112871821107098,
+        );
+        let ruling = Curve3::Line(geom::Line {
+            origin: Point3::new(r * f64::cos(azimuth), r * f64::sin(azimuth), 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let elbow = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(r + rest, 0.0, length),
+                Vec3::unit_y(),
+                Vec3::unit_x(),
+            ),
+            ring: geom::RingTorus::fixture(r + rest, r, Tol::witness()),
+        };
+        let log = geom_core::k_stats::Bracket::open();
+        let read = end_window(&ruling, (0.0, length), SpanEnd::Stop, &elbow, b);
+        let log = log.finish();
+        let Err(EndRootRefusal::Spread(Some(diag))) = read else {
+            panic!("the spread refuses on an undecided reading: {read:?}");
+        };
+        assert_eq!(diag.predicate, Some(EndRootRead::WindowClear.erased()));
+        assert_eq!(
+            log.escalations.iter().map(|e| e.source).collect::<Vec<_>>(),
+            [diag]
+        );
+    }
+
+    /// **A pivot that fails before a later one answers leaves nothing**: the
+    /// ruling `√ε/3` off the neutral point, its order two and its window the
+    /// quartic's. The record is the order's walk and the window found. Red
+    /// where the first pivot's failed reading is on it.
+    #[test]
+    fn a_pivot_that_fails_before_one_answers_leaves_nothing() {
+        let b = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let c = ruling(core::f64::consts::FRAC_PI_2 - 1e-9_f64.sqrt() / 3.0);
+        let log = geom_core::k_stats::Bracket::open();
+        let w = end_window(&c, (0.0, 2.0), SpanEnd::Stop, &bend(), b).expect("a window");
+        let log = log.finish();
+        assert!(w.order == 2 && w.pivot == 4, "{w:?}");
+        assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+        assert_eq!(
+            log.verdicts.iter().map(|v| v.predicate).collect::<Vec<_>>(),
+            [
+                EndRootRead::Order,
+                EndRootRead::Order,
+                EndRootRead::WindowClear,
+                EndRootRead::Whole
+            ]
+            .map(EndRootRead::erased)
+        );
+    }
+
+    /// **What is left of a span past its window is read against the band**:
+    /// the meridian run past a quarter turn by a length under the band's
+    /// zero, between the two, and past the escalation. Whole, refused in
+    /// band, and not whole.
+    #[test]
+    fn what_is_left_past_a_window_is_read_against_the_band() {
+        let b = band();
+        let (arc, wall) = meridian();
+        let read = |past: f64| {
+            let span = (0.0, core::f64::consts::FRAC_PI_2 + past);
+            end_window(&arc, span, SpanEnd::Start, &wall, b)
+        };
+        let under = read(0.5 * b.zero()).expect("a window");
+        assert!(under.whole, "{under:?}");
+        assert_eq!(
+            under.at,
+            core::f64::consts::FRAC_PI_2 + 0.5 * b.zero(),
+            "a whole window ends at the span's other end"
+        );
+        let between = read(0.5 * (b.zero() + b.escalate()));
+        assert!(
+            matches!(&between, Err(EndRootRefusal::Window(Some(d)))
+                if d.predicate == Some(EndRootRead::Whole.erased())),
+            "{between:?}"
+        );
+        let past = read(3.0 * b.escalate()).expect("a window");
+        assert!(!past.whole, "{past:?}");
+    }
+
     /// **The order walk decides `c₁`**: an edge crossing the wall square
     /// at its end is a simple root, never stepped past.
     #[test]
@@ -673,7 +974,7 @@ mod rows {
             origin: Point3::new(0.0, 0.0, 1.0),
             dir: geom_core::UnitVec3::exact_x(),
         });
-        let w = end_window(&line, (0.0, 1.0), SpanEnd::End, &pipe(), band())
+        let w = end_window(&line, (0.0, 1.0), SpanEnd::Stop, &pipe(), band())
             .expect("a window past the end");
         assert_eq!(w.order, 1, "{w:?}");
     }
@@ -683,7 +984,7 @@ mod rows {
     /// width at its power over the run `L = 2`. The coefficients are the
     /// door's own; the charges are this solve's.
     fn spread_at_pivot(c: &Curve3<f64>, b: Band, p: usize) -> f64 {
-        let local = local(c, (0.0, 2.0), SpanEnd::End).unwrap();
+        let local = local(c, (0.0, 2.0), SpanEnd::Stop).unwrap();
         let (n, g) = composite(&bend(), &local).unwrap();
         let charge = |s: f64| -> f64 {
             (0..p)
@@ -711,7 +1012,7 @@ mod rows {
         let b = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         for (delta, order) in [(0.0, 4), (1e-9_f64.sqrt() / 3.0, 2)] {
             let c = ruling(core::f64::consts::FRAC_PI_2 - delta);
-            let w = end_window(&c, (0.0, 2.0), SpanEnd::End, &bend(), b).expect("a window");
+            let w = end_window(&c, (0.0, 2.0), SpanEnd::Stop, &bend(), b).expect("a window");
             assert!(
                 w.order == order && w.pivot == 4,
                 "δ {delta:e}: the quartic's pivot: {w:?}"
@@ -765,7 +1066,7 @@ mod rows {
                 let w = end_window(
                     &ruling(core::f64::consts::FRAC_PI_2 - delta),
                     (0.0, 2.0),
-                    SpanEnd::End,
+                    SpanEnd::Stop,
                     &bend(),
                     b,
                 )

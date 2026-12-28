@@ -343,10 +343,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
     let target = match &mut last {
-        Step::LineTo(target)
-        | Step::ContinueTo(target)
-        | Step::EllipseTo { target, .. }
-        | Step::TangentArcTo(target) => target,
+        Step::LineTo(target) | Step::ContinueTo(target) | Step::EllipseTo { target, .. } => target,
         Step::ArcTo(spec)
         | Step::FilletArc { spec, .. }
         | Step::ArcFilletArc { spec2: spec, .. } => spec.target_mut()?,

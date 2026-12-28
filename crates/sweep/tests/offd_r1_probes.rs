@@ -833,10 +833,7 @@ fn a_hex_prisms_side_moves_with_its_corners_on_its_oblique_neighbours() {
     .expect("the hexagon validates");
     let mut body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
         tol,
     )
     .expect("the hexagonal prism extrudes")

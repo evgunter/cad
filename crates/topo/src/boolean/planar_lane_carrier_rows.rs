@@ -56,6 +56,15 @@ pub(super) fn sweep_a(
     a: &Body<f64>,
     b: &Body<f64>,
 ) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
+    sweep_under(a, b, &crate::boolean::GluedPairs::default())
+}
+
+/// [`sweep_a`] with the pairs read as `declared`.
+pub(super) fn sweep_under(
+    a: &Body<f64>,
+    b: &Body<f64>,
+    declared: &crate::boolean::GluedPairs<f64>,
+) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
     let (mut x, mut y) = (a.clone(), b.clone());
     let mut acc = super::ContactAcc::default();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -63,7 +72,7 @@ pub(super) fn sweep_a(
         (&mut x, &crate::sector_shape::SlitTips::of(a)),
         &mut y,
         crate::boolean::Operand::A,
-        &crate::boolean::GluedPairs::default(),
+        declared,
         &mut acc,
         band,
         super::SweepStrategy::Realized,

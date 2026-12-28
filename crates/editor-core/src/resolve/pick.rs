@@ -1303,8 +1303,7 @@ impl NodePick {
         let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
-        let Some((_, body_arc, _, _)) = sources.into_iter().find(|(ix, _, _, _)| *ix == body)
-        else {
+        let Some((_, body_arc, _)) = sources.into_iter().find(|(ix, _, _)| *ix == body) else {
             return Err(NodePickError::NoSuchBody { node, body });
         };
         let mesh = mesh::tessellate(body_arc.holding().at_f64(), delta, tol)
@@ -1341,8 +1340,7 @@ impl NodePick {
         let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
-        let Some((_, body_arc, _, _)) = sources.into_iter().find(|(ix, _, _, _)| *ix == body)
-        else {
+        let Some((_, body_arc, _)) = sources.into_iter().find(|(ix, _, _)| *ix == body) else {
             return Err(NodePickError::NoSuchBody { node, body });
         };
         // The node's keys, a value's or a family's: it has sources, so it
@@ -1475,7 +1473,7 @@ impl NodePick {
         };
         sources
             .into_iter()
-            .map(|(ix, _, _, _)| ix)
+            .map(|(ix, _, _)| ix)
             .collect::<Vec<_>>()
             .into_iter()
             .map(|body| Self::build(eval, node, body, delta, tol))
@@ -1500,7 +1498,7 @@ impl NodePick {
         };
         sources
             .into_iter()
-            .map(|(ix, _, _, _)| ix)
+            .map(|(ix, _, _)| ix)
             .collect::<Vec<_>>()
             .into_iter()
             .map(|body| Self::build_with(eval, node, body, delta, tol, memo))
@@ -1667,12 +1665,12 @@ impl NodePick {
     ) -> Result<Vec<[bool; 2]>, NameLookupError> {
         let drawn = self
             .admitted(eval)?
-            .and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
+            .and_then(|sources| sources.into_iter().find(|(ix, _, _)| *ix == self.body));
         // By vertex, how many edge ends no seam's are at it, and the one
         // pair of surfaces they lie between, where it is one.
         let mut met: HashMap<topo::VertexKey, (usize, Option<[topo::SurfaceKey; 2]>)> =
             HashMap::new();
-        if let Some((_, body, _, _)) = &drawn {
+        if let Some((_, body, _)) = &drawn {
             let body = body.body();
             for (edge, _) in body.edges() {
                 let (Ok(sides), Some((a, b))) = (
@@ -1738,8 +1736,8 @@ impl NodePick {
         // [`NodePick::build`] reads it, so the two cannot disagree
         // about which body index means which body.
         let drawn =
-            sources.and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
-        let Some((_, body, _, _)) = drawn else {
+            sources.and_then(|sources| sources.into_iter().find(|(ix, _, _)| *ix == self.body));
+        let Some((_, body, _)) = drawn else {
             let fault = RimNameFault::NoBody {
                 node: self.node,
                 body: self.body,

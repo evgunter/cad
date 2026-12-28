@@ -2,11 +2,13 @@
 id: a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it
 kind: unit
 title: line_to is checked from every Directed tip, against the bound direction (continue_to's kernel), at every door
-status: dispatched
+status: review
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
+pr: 10810
+branch: smooth/line-to-checked
 ---
 
 **Re-cut 2026-12-24 to `docs/PATHS-DESIGN.md` as PR 8631 leaves it** (Ev,

@@ -521,6 +521,7 @@ fn piece_nets<T: SpanLocate>(
 /// for a window over the whole domain) can stand off it by the net's
 /// size: four pieces read a quadratic arc within a sixteenth of its
 /// window's net's standoff.
+// work-bound: unspendable — every piece is read, and how close the cover fits turns on how many
 pub const SPLINE_PIECES: u32 = 4;
 
 /// A control net's hull, where it bounds a region: every coordinate is

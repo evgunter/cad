@@ -357,13 +357,10 @@ pub(crate) enum ArcFilletOutcome<T: Real> {
     /// have already fired, in that order — delegating is the LAST thing
     /// this helper does, exactly as the shipped constructor did.
     LineLine,
-    /// At least one circular leg: the resolved legs (their carriers are
-    /// what the door re-emits the trimmed piece along), the surviving
-    /// candidates and the undecided ones in enumeration order — the two
-    /// lists never both empty.
+    /// At least one circular leg: the surviving candidates and the
+    /// undecided ones in enumeration order — the two lists never both
+    /// empty.
     Arc {
-        /// `[incoming, outgoing]`, resolved at the corner.
-        legs: [Leg<T>; 2],
         /// The corner-side, fitting candidates, in construction order.
         survivors: Vec<ArcFilletCandidate<T>>,
         /// The corner-side candidates whose fit is undecided on a leg
@@ -945,7 +942,6 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     }
     if survivors.is_empty() && !pending.is_empty() {
         return Ok(ArcFilletOutcome::Arc {
-            legs: [leg_in, leg_out],
             survivors,
             undecided: pending,
         });
@@ -994,7 +990,6 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
         });
     }
     Ok(ArcFilletOutcome::Arc {
-        legs: [leg_in, leg_out],
         survivors,
         undecided: pending,
     })
@@ -1063,8 +1058,7 @@ pub(crate) struct ArcCarrier<T: Real> {
     pub center: Point2<T>,
     /// Its radius, |corner − center|.
     pub radius: T,
-    /// The leg's sense, as authored (for re-emitting the trimmed piece
-    /// through `arc_to_center`).
+    /// The leg's sense, as authored.
     pub sweep: ArcSweep,
     /// The corner's angular coordinate on the carrier (radians).
     pub corner_angle: T,

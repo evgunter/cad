@@ -55,10 +55,7 @@ pub fn plate<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
     loops.extend(holes);
     extrude(
         &validated(SketchPlane::xy(), loops, tol).expect("profile validation"),
-        Extrusion::Distance {
-            depth: S::from_f64(0.6),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(0.6), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude plate")
@@ -328,12 +325,12 @@ pub fn spacer<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
         .into();
     let pad = extrude(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("profile validation"),
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(z),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(z),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("extrude spacer")

@@ -12,8 +12,10 @@ Path(ProfileProgram { loops: [Chain([At([#0, #1]), Angle(#2), Line(#3)])], ids: 
   #1 Profile { loop_: 0, step: 0, arg: PointY }
   #2 Profile { loop_: 0, step: 1, arg: AngleVal }
   #3 Profile { loop_: 0, step: 2, arg: Length }
-Extrude { profile: @0, distance: #0 }
+Extrude { profile: @0, distance: #0, slide: [#1, #2] }
   #0 Distance
+  #1 Slide(X)
+  #2 Slide(Y)
   @0 Operand(Profile)
 Revolve { profile: @0, axis: @1, angle: #0 }
   #0 RevolveAngle
@@ -33,9 +35,15 @@ HollowTube { major_radius: #0, window: Arc { t0: #2, t1: #3 }, minor_radius: #1,
   #2 TubeWindowStart
   #3 TubeWindowEnd
   #4 TubeWall
-Loft { first: @0, first_id: None, then: [LoftSection { profile: @1, station: [Slide { along: Z, by: #0 }], id: None }], v_degree: #1 }
+Loft { first: @0, first_id: None, then: [LoftSection { profile: @1, station: [Slide { along: Z, by: #0 }], id: None }], matching: InOrder, v_degree: #1 }
   #0 StationSlide { section: 1, step: 0 }
   #1 VDegree
+  @0 Operand(Section(0))
+  @1 Operand(Section(1))
+Loft { first: @0, first_id: None, then: [LoftSection { profile: @1, station: [Slide { along: Z, by: #0 }], id: None }], matching: Struts([LoftStrut { ends: [Vertex { piece: Piece { step: StepId(MintId { ordinal: 0, digest: 1 }), role: Leg } }, Along { piece: Piece { step: StepId(MintId { ordinal: 0, digest: 2 }), role: Leg }, fraction: #1 }], id: None }]), v_degree: #2 }
+  #0 StationSlide { section: 1, step: 0 }
+  #1 StrutFraction { strut: 0, section: 1 }
+  #2 VDegree
   @0 Operand(Section(0))
   @1 Operand(Section(1))
 Sweep { profile: @0, path: @1, heading: #0 }

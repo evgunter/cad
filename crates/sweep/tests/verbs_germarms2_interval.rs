@@ -58,10 +58,7 @@ fn cyl(r: f64, h: f64) -> Body<Interval> {
     let vp = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(2.0 * h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(2.0 * h), ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -295,15 +292,11 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
     let assert_union = |out: &topo::BooleanBody<Interval>, nodes: [Point3<f64>; 2], what: &str| {
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let (lo, hi) = (
-            m.enclosure.volume.lo() - m.enclosure.volume_pad,
-            m.enclosure.volume.hi() + m.enclosure.volume_pad,
-        );
+        let bracket = m.enclosure.volume_bracket();
+        let (lo, hi) = (bracket.lo(), bracket.hi());
         assert!(
-            lo <= want
-                && want <= hi
-                && m.enclosure.volume.hi() - m.enclosure.volume.lo() <= 1e-9 * want.abs().max(1.0),
-            "{what}: volume {:?} ± {} brackets {want}, its enclosure (less the pad) no wider than 1e-9 of it",
+            lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
+            "{what}: volume {:?} ± {} brackets {want}, no wider than 1e-9 of it",
             m.enclosure.volume,
             m.enclosure.volume_pad
         );
@@ -413,10 +406,8 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
     let assert_union = |out: &topo::BooleanBody<Interval>, what: &str| {
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let (lo, hi) = (
-            m.enclosure.volume.lo() - m.enclosure.volume_pad,
-            m.enclosure.volume.hi() + m.enclosure.volume_pad,
-        );
+        let bracket = m.enclosure.volume_bracket();
+        let (lo, hi) = (bracket.lo(), bracket.hi());
         assert!(
             lo <= want && want <= hi,
             "{what}: volume {:?} ± {} brackets {want}",

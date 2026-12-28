@@ -251,6 +251,7 @@ fn bracket_with(
     let plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: div(w(), 10.0),
+        slide: editor_core::straight(),
     });
     let hole = |r: &mut Recorder, cx: Formula| {
         let profile = r.insert(Node::Profile(ProfileProgram {
@@ -264,6 +265,7 @@ fn bracket_with(
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: div(w(), 10.0),
+            slide: editor_core::straight(),
         })
     };
     let hole_a = hole(&mut r, Formula::neg(half(4.0)).expect("a shallow negation"));

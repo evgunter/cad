@@ -120,7 +120,7 @@ fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
     session
         .tried_out(|session| viewer::test_support::product_commits(session.current()))
         .into_iter()
-        .map(|viewer::recourse::Commit { label, op }| {
+        .map(|viewer::recourse::Commit { label, op, .. }| {
             let before = session.committed_doc().clone();
             let out = session.perform(op);
             assert!(
@@ -362,15 +362,9 @@ fn group_of(session: &DocSession) -> (RecipeNodeId, RecipeNodeId, Vec<RecipeNode
         .through_sources(doc.copied_read(place).expect("a copy"))
         .read;
     let list = doc.operation_of(read).expect("a node");
-    let Some(pncad::document::Node::Assemble { members }) = doc.node(list) else {
-        panic!("the product copies a `⊔`")
-    };
-    let listed = members
-        .rows()
-        .into_iter()
-        .map(|(_, read)| doc.operation_of(read.read).expect("a body"))
-        .collect();
-    (place, list, listed)
+    let is_list = matches!(doc.node(list), Some(pncad::document::Node::Assemble { .. }));
+    assert!(is_list, "the product copies a `⊔`");
+    (place, list, common::nodes_listed(doc, list))
 }
 
 fn said(session: &DocSession, node: RecipeNodeId) -> String {
@@ -742,7 +736,7 @@ fn a_patterned_member_joins_whole() {
 /// it, a click at a time**: the member split, the mate no longer says
 /// which body it is on, so the door asked on the plate names them all
 /// and offers no press; asked on the family, then on each half, it
-/// brings that one, the two members left by their index.
+/// brings that one, the family less the member cut.
 ///
 /// Red if the member is listed twice, whole and as its halves, or the
 /// members left are dropped.
@@ -1594,7 +1588,7 @@ fn joining_a_group_placed_twice_names_both_placements() {
     let Some(pncad::document::Node::Assemble { members }) = doc.node(list) else {
         panic!("the list stays")
     };
-    assert_eq!(members.rows().len(), 3);
+    assert_eq!(members.seated().len(), 3);
     let washer_read = doc.output(washer, 0).expect("a body");
     assert_eq!(
         viewer::group::take_out_label(doc, washer_read),

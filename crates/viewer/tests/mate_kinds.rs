@@ -168,7 +168,7 @@ fn the_cursors_rule_admits_what_the_chosen_kind_reads() {
             );
         }
         assert!(
-            !rule.admits(PickedKind::Profile),
+            !rule.admits(PickedKind::Outline),
             "{kind:?}: no mate reads a profile, so the rule {rule:?} offers none"
         );
         assert!(

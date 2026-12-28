@@ -409,7 +409,9 @@ const MOST_CUTS: u32 = 8;
 /// crescent or a slab `1e-3` wide on a unit ball, and stops at one a few
 /// times thinner, which keeps its carrier's cover
 /// (`work/boxes/a-face-a-few-ten-thousandths-wide-covers-its-ball.md`). A
-/// face that stops there pays for every one of them.
+/// face that stops there pays for every one of them. Its floor is a stretch
+/// with no width left to cut. Either stop keeps the looser cover, which holds
+/// the face all the same, and no refusal says which it was.
 const STRETCHES: usize = 512;
 
 #[cfg(test)]

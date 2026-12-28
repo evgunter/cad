@@ -215,18 +215,12 @@ fn every_extruded_cap_rim_is_transverse() {
         (
             "square/along",
             validated(plane, vec![square()]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             "square/against",
             validated(plane, vec![square()]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Against,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Against),
         ),
         (
             "square/vector",
@@ -236,50 +230,32 @@ fn every_extruded_cap_rim_is_transverse() {
         (
             "L (concave corner)",
             validated(plane, vec![l_loop()]),
-            Extrusion::Distance {
-                depth: 0.75,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(0.75, ExtrudeSide::Along),
         ),
         (
             "circle (two semicircle arcs)",
             validated(plane, vec![circle_loop(0.0, 0.0, 1.5)]),
-            Extrusion::Distance {
-                depth: 2.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(2.0, ExtrudeSide::Along),
         ),
         (
             "obround (tangent line-arc joins)",
             validated(plane, vec![obround_loop()]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             "rounded square (quarter-arc fillets)",
             validated(plane, vec![stadium_corners_loop()]),
-            Extrusion::Distance {
-                depth: 0.5,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(0.5, ExtrudeSide::Along),
         ),
         (
             "concave arc leg",
             validated(plane, vec![concave_arc_loop()]),
-            Extrusion::Distance {
-                depth: 1.25,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.25, ExtrudeSide::Along),
         ),
         (
             "holed (square with a circular ring)",
             validated(plane, vec![square(), circle_loop(1.0, 1.0, 0.5)]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             // A tilted sketch plane moves the whole configuration
@@ -295,10 +271,7 @@ fn every_extruded_cap_rim_is_transverse() {
                 ),
                 vec![obround_loop()],
             ),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             // Both components at their gates' thresholds: a tilt of
@@ -338,10 +311,7 @@ fn every_extruded_cap_rim_is_transverse() {
             // small-arm case it is written for.
             "tiny-radius arc leg (r = 1e4 eps)",
             validated(plane, vec![circle_loop(0.0, 0.0, 1e4 * tol.eps())]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             // A near-closed arc rim, whose CHORD collapses: the meter
@@ -354,10 +324,7 @@ fn every_extruded_cap_rim_is_transverse() {
                     (Point2::new(1e4 * tol.eps(), 0.0), 0.0),
                 ])],
             ),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
     ];
 
@@ -401,10 +368,7 @@ fn the_direction_gates_refuse_before_the_arm() {
 
     let err = extrude(
         &profile(),
-        Extrusion::Distance {
-            depth: 5.0 * tol.eps(),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(5.0 * tol.eps(), ExtrudeSide::Along),
         tol,
     )
     .expect_err("a sliver height escalates");

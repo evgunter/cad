@@ -164,7 +164,6 @@ fn word(read: &Result<ShellRole, ShellClassifyError>) -> String {
         }
         Err(ShellClassifyError::Props { .. }) => "Props".into(),
         Err(ShellClassifyError::ZeroVolume { .. }) => "ZeroVolume".into(),
-        Err(ShellClassifyError::Straddles { .. }) => "Straddles".into(),
         Err(ShellClassifyError::Escalated { .. }) => "Escalated".into(),
         Err(other) => format!("{other}"),
     }

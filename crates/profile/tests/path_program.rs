@@ -29,7 +29,7 @@ use common::{coverage_corpus, owned_spans, pinned, pinned_constructed};
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::{
-    ArcMode, ArcSweep, ClosedLoop, Open, PathError, ProfileLoop, RadiusRole, ReplayError,
+    ArcMode, ArcSweep, ClosedLoop, End, Open, PathError, ProfileLoop, RadiusRole, ReplayError,
     ReplayErrorKind, Start, Step, Target, TipState, Verb, replay,
 };
 
@@ -78,7 +78,6 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
             | Step::LineTo(_)
             | Step::ContinueTo(_)
             | Step::EllipseTo { .. }
-            | Step::TangentArcTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
             | Step::FarEndTo(_)
@@ -637,7 +636,7 @@ fn rectangle_refuses_a_nonpositive_side() {
 /// arcs as constructed tangent joints, so no second verb and no split form
 /// is needed). Two quarter arcs on ONE carrier: the first authored
 /// (`arc_to(Bulge { .. })`, bulge tan(π/8)), the second
-/// `.tangent().tangent_arc_to(p)` — its joint DECLARED, its arc derived
+/// `.tangent().arc_to(End { p })` — its joint DECLARED, its arc derived
 /// from the inherited tangent and the authored target. The table is
 /// the one the retired verb produced, bit for bit: the equator vertex
 /// is the authored `(0.5, 0)` exactly, and the derived bulge is the
@@ -646,7 +645,7 @@ fn rectangle_refuses_a_nonpositive_side() {
 /// derivation's rounding, which both spellings share). The one
 /// difference from the retired verb is the joint: DECLARED now.
 #[test]
-fn the_equator_through_tangent_arc_to_is_arc_continues_table_bit_for_bit() {
+fn the_equator_through_arc_to_end_is_arc_continues_table_bit_for_bit() {
     use profile::Bulge;
     let q = std::f64::consts::FRAC_PI_8.tan();
     let closed = Open
@@ -660,7 +659,12 @@ fn the_equator_through_tangent_arc_to_is_arc_continues_table_bit_for_bit() {
         )
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(0.0, 0.5), Tol::witness())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.5),
+            },
+            Tol::witness(),
+        )
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
@@ -670,7 +674,7 @@ fn the_equator_through_tangent_arc_to_is_arc_continues_table_bit_for_bit() {
             Verb::At,
             Verb::ArcTo,
             Verb::Tangent,
-            Verb::TangentArcTo,
+            Verb::ArcTo,
             Verb::LineTo
         ],
     );
@@ -814,7 +818,7 @@ fn every_verb_says_what_it_does_in_one_sentence_and_follows_some_state() {
 /// record→replay round-trip.**
 ///
 /// The mode travels INSIDE a verb, so the verb census above cannot see
-/// it: `ArcTo` is replayed by one chain whatever the other five modes
+/// it: `ArcTo` is replayed by one chain whatever the other modes
 /// do, and a mode whose dispatcher arm goes missing or over-strict
 /// takes nothing red with it. This row is that arm's only standing
 /// pressure, anchored on [`ArcMode::ALL`] and therefore unable to fall
@@ -1683,7 +1687,7 @@ fn authored(owner: &profile::Step<f64>, role: RadiusRole) -> Option<f64> {
     use profile::{ArcData as A, Step as S};
     let r = |spec: &A<f64>| match spec {
         A::Radius { r, .. } | A::Sweep { r, .. } | A::ArcLen { r, .. } => Some(*r),
-        A::Bulge { .. } | A::Via { .. } | A::Center { .. } => None,
+        A::Bulge { .. } | A::Via { .. } | A::Center { .. } | A::End { .. } => None,
     };
     match (owner, role) {
         (
@@ -1896,7 +1900,7 @@ fn the_leg_after_a_bound_arrival_is_its_own_step_s() {
 /// lattice states the line arrival): after `fillet, …, at(p)` with the
 /// direction bound, the chain's head is the fillet's tangent point, and
 /// the straight run from there to `p` would be no piece of any step. So
-/// `arc_to`, `tangent_arc_to` and a fused incoming arc refuse there,
+/// `arc_to` and a fused incoming arc refuse there,
 /// at the replay and in the shape alike, as
 /// [`PathError::ArcLegOnBoundArrival`], at every value, the point on the
 /// tangent point included. The recourse the refusal names, the far-end
@@ -1921,9 +1925,24 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
     };
     let arcs = [
         Step::ArcTo(sweep),
-        Step::TangentArcTo(Target::Point(Point2::new(0.0, 3.0))),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(0.0, 3.0)),
+        }),
         Step::ArcFillet {
             spec: sweep,
+            radius: 0.2,
+        },
+        Step::ArcFillet {
+            spec: ArcData::End {
+                target: Target::Point(Point2::new(0.0, 3.0)),
+            },
+            radius: 0.2,
+        },
+        Step::ArcFillet {
+            spec: ArcData::Radius {
+                r: 0.8,
+                side: ArcSide::Left,
+            },
             radius: 0.2,
         },
     ];

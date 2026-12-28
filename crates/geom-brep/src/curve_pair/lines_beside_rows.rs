@@ -744,3 +744,47 @@ fn every_reading_of_two_lines_holds_of_the_segments() {
         }
     }
 }
+
+/// The second segment's `t` past the first's end along it, `length` of
+/// overlap and `off` across, as `f64` or a box.
+fn beside_by<T: geom::StoresFoot>(length: T, off: T) -> Option<super::Indeterminate> {
+    let f = T::from_f64;
+    let line = |from: Point3<T>| Curve3::line(from, UnitVec3::squared(Vec3::unit_x()));
+    let (a, b) = (
+        line(Point3::new(f(0.0), f(0.0), f(0.0))),
+        line(Point3::new(f(1.0) - length, off, f(0.0))),
+    );
+    let whole = (f(0.0), f(1.0));
+    super::pose::run_left_open(&Span::new(&a, whole), &Span::new(&b, whole), band(1e-9))
+}
+
+/// **A run is open over a box that some members run in and some do not**,
+/// each reading asked at the one edge of the band that parts them, and
+/// nothing is open at a point scalar, in the gap or out of it.
+#[test]
+fn a_run_is_open_where_members_part() {
+    let on = |lo: f64, hi: f64| Interval::from_bounds(lo * 1e-9, hi * 1e-9);
+    for (length, off, open) in [
+        ((1e5, 1e5), (0.5, 1.5), true),
+        ((1e5, 1e5), (0.2, 0.8), false),
+        ((1e5, 1e5), (1.5, 20.0), false),
+        ((8.0, 12.0), (0.5, 0.5), true),
+        ((2.0, 8.0), (0.5, 0.5), false),
+    ] {
+        let read = beside_by(on(length.0, length.1), on(off.0, off.1));
+        assert_eq!(read.is_some(), open, "{length:?} {off:?}: {read:?}");
+        for (length, off) in [(length.0, off.0), (length.1, off.1)] {
+            let member = beside_by(length * 1e-9, off * 1e-9);
+            assert!(member.is_none(), "{length} {off}: {member:?}");
+        }
+    }
+}
+
+/// **An offset that no member meets leaves no run open**, past an overlap
+/// whose length is left undecided ahead of it.
+#[test]
+fn an_offset_no_member_meets_leaves_no_run_open() {
+    let length = Interval::from_bounds(8e-9, 12e-9);
+    assert!(beside_by(length, Interval::from_bounds(0.5e-9, 0.5e-9)).is_some());
+    assert!(beside_by(length, Interval::from_bounds(5e-9, 5e-9)).is_none());
+}

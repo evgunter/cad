@@ -42,13 +42,14 @@
 //! the face refuses ([`TessellateError::ChordLensUncut`]).
 //!
 //! **Its cost.** A round reads each face against its own chords: a box
-//! tree over the face's `n` boundary points (`bvh::Bvh`, `O(n log n)` to
-//! build), queried by each of its `c` curved chords with that chord's
-//! lens region ([`lens_region`], `O(log n)` each, plus the `k` points the
-//! regions hold, each then read against its chord once). A point outside
-//! a chord's region fails (3), so the region drops no point the read
-//! would find; the region is a cull derived from (3), and (3) is the
-//! rule. Where chords are short beside the distances between loops,
+//! tree over the face's `n` boundary points, in runs along their edges
+//! ([`Boundary`], `O(n log n)` to build), queried by each of its `c`
+//! curved chords with that chord's lens region ([`lens_region`],
+//! `O(log n)` each, plus the `k` points the regions hold, each then read
+//! against its chord once). A face with no curved chord is not read. A
+//! point outside a chord's region fails (3), so the region drops no point
+//! the read would find; the region is a cull derived from (3), and (3) is
+//! the rule. Where chords are short beside the distances between loops,
 //! `k` is about the chords' own neighbours and a round costs
 //! `O((n + c) log n)`
 //! (`tests::the_lens_read_grows_with_the_holes_not_their_square`).
@@ -315,36 +316,110 @@ const LENS_SITE: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::
     "the boundary points of a face whose boxes meet a chord's lens region",
 );
 
+/// The most points one box of a [`Boundary`]'s tree holds.
+const RUN: usize = 8;
+
+/// **A face's boundary points**, each once, in the walk's order, and the
+/// tree a chord's lens region finds them through. The tree's items are
+/// runs of at most [`RUN`] consecutive points, so it is built over a
+/// fraction of the points. A run stays within one edge's chain, whose
+/// consecutive points are near one another, so its box is small; the next
+/// edge of the walk may be on another loop, across the face. What a region
+/// is answered with is read off each point's own box, so no run is seen
+/// from outside.
+struct Boundary {
+    points: Vec<(Id, Point3<f64>)>,
+    /// Each point's box: itself, or the poison box where a coordinate does
+    /// not certify, which every region meets.
+    boxes: Vec<bvh::Aabb>,
+    /// The runs, consecutive over `points`, one an item of `tree`.
+    runs: Vec<core::ops::Range<usize>>,
+    tree: bvh::Bvh,
+}
+
+impl Boundary {
+    /// The points of `walk`'s edges on `chains`. A chain's interior points
+    /// are that edge's alone, so an edge walked again adds none, and only
+    /// the vertices are looked up one by one.
+    fn of(walk: &[(EdgeKey, bool)], chains: &HashMap<EdgeKey, Chain<'_>>) -> Self {
+        let mut points = Vec::new();
+        let mut runs = Vec::new();
+        let (mut edges, mut vertices) = (HashSet::new(), HashSet::new());
+        for &(ek, _) in walk {
+            let Some(chain) = chains.get(&ek) else {
+                continue;
+            };
+            if !edges.insert(ek) {
+                continue;
+            }
+            let from = points.len();
+            for (i, &p) in chain.points.iter().enumerate() {
+                let id = chain.id(ek, i);
+                let new = match id {
+                    Id::Vertex(vk) => vertices.insert(vk),
+                    Id::Chord(..) => true,
+                };
+                if new {
+                    points.push((id, p));
+                }
+            }
+            runs.extend(
+                (from..points.len())
+                    .step_by(RUN)
+                    .map(|at| at..(at + RUN).min(points.len())),
+            );
+        }
+        let boxes: Vec<bvh::Aabb> = points
+            .iter()
+            .map(|&(_, p)| bvh::Aabb::from_points([p]).unwrap_or_else(bvh::Aabb::poison))
+            .collect();
+        let hulls: Vec<bvh::Aabb> = runs
+            .iter()
+            .map(|run| {
+                boxes[run.clone()]
+                    .iter()
+                    .copied()
+                    .reduce(|hull, b| hull.hull(&b))
+                    .unwrap_or_else(bvh::Aabb::poison)
+            })
+            .collect();
+        Self {
+            points,
+            boxes,
+            runs,
+            tree: bvh::Bvh::build(&hulls),
+        }
+    }
+
+    /// The points whose boxes meet `region`, ascending, marked under
+    /// [`LENS_SITE`].
+    fn meeting(&self, region: &bvh::Aabb) -> Vec<usize> {
+        self.tree.overlapping_members(LENS_SITE, region, |run| {
+            self.runs[run]
+                .clone()
+                .filter(|&k| self.boxes[k].overlaps(region))
+        })
+    }
+}
+
 /// Reads one face's chords against its boundary points, noting each
 /// chord a point stands in the lens of in `cuts` and the pairs read in
 /// `read`; the first such chord's edge. A point is read against a chord
 /// only where it lies in the chord's lens region ([`lens_region`]),
-/// found through a box tree over the face's boundary points.
+/// found through the face's [`Boundary`].
 fn read_face(
     face: &Face<'_>,
     chains: &HashMap<EdgeKey, Chain<'_>>,
     cuts: &mut BTreeMap<(EdgeKey, usize), Cut>,
     read: &mut usize,
 ) -> Option<EdgeKey> {
-    let mut fired = None;
-    let mut seen = HashSet::new();
-    let mut points = Vec::new();
-    for &(ek, _) in &face.walk {
-        let Some(chain) = chains.get(&ek) else {
-            continue;
-        };
-        for (i, &p) in chain.points.iter().enumerate() {
-            let id = chain.id(ek, i);
-            if seen.insert(id) {
-                points.push((id, p));
-            }
-        }
+    // A straight chord is its own arc, so a face of them has no lens.
+    let curved = |ek| chains.get(ek).is_some_and(|c| c.carrier.is_curved());
+    if !face.walk.iter().any(|(ek, _)| curved(ek)) {
+        return None;
     }
-    let boxes: Vec<bvh::Aabb> = points
-        .iter()
-        .map(|&(_, p)| bvh::Aabb::from_points([p]).unwrap_or_else(bvh::Aabb::poison))
-        .collect();
-    let tree = bvh::Bvh::build(&boxes);
+    let mut fired = None;
+    let boundary = Boundary::of(&face.walk, chains);
     let mut walked = HashSet::new();
     for &(ek, forward) in &face.walk {
         let Some(chain) = chains.get(&ek) else {
@@ -355,10 +430,10 @@ fn read_face(
         }
         for j in 0..chain.ts.len() - 1 {
             let sag = sagitta(chain, j);
-            let candidates = tree.overlapping(LENS_SITE, &lens_region(chain, j, sag));
+            let candidates = boundary.meeting(&lens_region(chain, j, sag));
             *read += candidates.len();
             for k in candidates {
-                let (id, p) = points[k];
+                let (id, p) = boundary.points[k];
                 if id == chain.id(ek, j) || id == chain.id(ek, j + 1) {
                     continue;
                 }

@@ -14,4 +14,12 @@ One list `[a, b]` is placed, and another, `[b, d]`, is placed far away. `a ∪ b
 
 A union has no first operand to a person, so its product should not turn on the order of the picks.
 
+PR 10758 settles it where the product lists one of the two itself: that one gives its place, in either order. It does not settle the case above, where each is shown in copies only. There `a ∪ b` still loses the `b` of the far copy (17 to 11 cm³), and `b ∪ a`, whose lists include every list that shows `a`, loses nothing.
+
+**Build this**: an operand whose lists take in the lists of all the others gives its place first.
+
+**A case that it does not settle**, where either place loses something. The products `[shell(g), b]` and `[g − t, b]`, `g = [a, c]`, and `a ∪ b`. In `b`'s place the result is solid, and `a` goes from the shell, or with its first hole. In `a`'s place the union is hollowed, or has the hole, and `b` goes from where it stood whole.
+
+**One more, with a list on both sides of a cut** (the review of PR 10758, probe `q1_shaping`): `l = [b, d]`, `c` loose, the product `[a − l, l, c]`. `b ∪ c` lands, with the result in `l` as well, and `c ∪ b` is refused, since `b` would leave `l`.
+
 **Closes when** both orders give one product, with a row for each.

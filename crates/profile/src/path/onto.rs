@@ -1,5 +1,5 @@
 //! **`arc_onto(target)` — the arc known by how it ARRIVES** (PATHS-DESIGN
-//! §2a item 6): `tangent_arc_to`'s mirror. The tip is a point, the target
+//! §2a item 6): the mirror of `arc_to(End { p })`. The tip is a point, the target
 //! names where the arc ends, and the ONE director that follows names its
 //! end tangent; the departure is derived (the arrival reflected across the
 //! chord) and junction-checked like any arc leg's start tangent. With
@@ -8,7 +8,7 @@
 //!
 //! The geometry is [`super::onto_arc_geom`]: the tangent arc's kernel run
 //! from the target backwards, so this verb's degeneracies are
-//! `tangent_arc_to`'s, through the same gates.
+//! `End`'s, through the same gates.
 
 use geom_core::{Decide, Point2, Real, Tol};
 

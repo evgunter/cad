@@ -60,6 +60,7 @@ fn plate(off: f64, half: f64) -> ParamBoxVerdict {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     drive(

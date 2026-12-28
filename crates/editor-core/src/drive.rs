@@ -563,12 +563,13 @@ impl Default for DriveConfig {
 /// NOT dropped: a leaf where the measurement could not be taken is not
 /// the witness build, and that difference stays in the comparison.
 ///
-/// No row this returns carries [`crate::resolve::RunStatus::Absent`].
+/// No row this returns carries [`crate::resolve::RunStatus::Absent`], nor
+/// [`crate::resolve::RunStatus::NotAsked`]: [`drive`] asks for whole runs.
 /// [`drive`] refuses [`DriveRefusal::Stopped`] for any run of its that
 /// stopped short, and [`DriveRefusal::WitnessDoesNotBuild`] unless every
 /// node it keeps of the witness's `order` is `Ok`, so no row it reads this from
 /// is of a prefix. A consumer that takes
-/// [`VerdictVector::of`] over some other evaluation can see `Absent`.
+/// [`VerdictVector::of`] over some other evaluation can see either.
 ///
 /// # Errors
 ///
@@ -2177,6 +2178,7 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
             Err(
                 NodeStanding::Poisoned { .. }
                 | NodeStanding::NotInDocument { .. }
+                | NodeStanding::NotAsked { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
         };
@@ -2345,6 +2347,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             Err(
                 NodeStanding::Poisoned { .. }
                 | NodeStanding::NotInDocument { .. }
+                | NodeStanding::NotAsked { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
         };

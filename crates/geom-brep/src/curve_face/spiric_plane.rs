@@ -107,7 +107,7 @@ pub(super) fn spiric_plane_method<T: Decide>(
 ) -> Result<super::cross::Walked<T>, &'static str> {
     use super::cross::Walked;
     match spiric_roots(span, (line, across, sine), band) {
-        Ok(found) => Ok(Walked::found(found)),
+        Ok(found) => Ok(Walked::closed(found)),
         Err(MeetFault::Contradiction { readings }) => Err(readings),
         Err(MeetFault::Desync) => {
             Err("the spiric × plane method was handed a carrier that is not a spiric")

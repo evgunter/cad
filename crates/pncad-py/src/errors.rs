@@ -889,9 +889,15 @@ pub enum StlRefusal<'a> {
 ///
 /// Two fingerprints, each of which prose in this crate does not carry:
 ///
-/// * `" { "` — the field-brace `std` puts in every struct and
-///   struct-variant rendering, at any nesting depth (`Some(E::V { .. })`
-///   and `[V { .. }]` both carry it).
+/// * `" { "`, then `field:` or `..` — what `std` puts in every struct
+///   and struct-variant rendering, at any nesting depth
+///   (`Some(E::V { .. })` and `[V { .. }]` both carry it). A recourse
+///   that spells a Rust call passes where its first field is
+///   shorthand (`End { p }`, `Center { c, winding, p: Start }`), since
+///   `Debug` writes every field with its colon. One whose first field
+///   has a value (`End { p: Start }`) is letter for letter what `Debug`
+///   writes: nothing in the text tells the two apart, so it fails, and
+///   a recourse must not spell it.
 /// * a message that is one bare CamelCase token — a fieldless
 ///   variant's whole rendering. A sentence is never one word.
 ///
@@ -903,7 +909,7 @@ pub enum StlRefusal<'a> {
 /// verbatim, braces included, and so can carry the struct fingerprint
 /// without any `Debug` being involved. `WorkspaceError`'s path arms are
 /// the live example. Delimiting the echo makes it legible but does not
-/// neutralise it: a caller who names a directory `a { b` turns an
+/// neutralise it: a caller who names a directory `a { b: c` turns an
 /// honest typed refusal into a panic, and because this workspace keeps
 /// `debug_assert` on under release, in a built wheel too. The trade is
 /// deliberate — the fingerprint has to be something prose does not
@@ -911,7 +917,19 @@ pub enum StlRefusal<'a> {
 /// trade, not a free check.
 #[must_use]
 pub fn reads_as_prose(message: &str) -> bool {
-    !message.contains(" { ") && !is_bare_camel_token(message)
+    !has_debug_fields(message) && !is_bare_camel_token(message)
+}
+
+/// Whether `message` carries the brace and first field of a `Debug`
+/// struct, or the `..` of one that hides its fields.
+fn has_debug_fields(message: &str) -> bool {
+    message.match_indices(" { ").any(|(at, brace)| {
+        let inside = &message[at + brace.len()..];
+        let field = inside
+            .find(|c: char| !c.is_alphanumeric() && c != '_')
+            .unwrap_or(inside.len());
+        inside.starts_with("..") || (field > 0 && inside[field..].starts_with(':'))
+    })
 }
 
 /// Whether the whole string is one identifier-shaped word starting

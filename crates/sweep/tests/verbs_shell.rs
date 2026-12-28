@@ -2059,10 +2059,7 @@ fn a_hex_prism_with_a_coaxial_bore_hollows_to_its_closed_form() {
         .expect("a bored hexagon validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bored hex prism extrudes")
@@ -2112,10 +2109,7 @@ fn assert_extrusion_hollows_axially(
         .unwrap_or_else(|e| panic!("{what}: the profile validates: {e:?}"));
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap_or_else(|e| panic!("{what}: extrudes: {e:?}"))
@@ -3258,10 +3252,7 @@ fn holed_box(side: f64, bore: f64, h: f64) -> Body<f64> {
     .expect("a square with a square hole is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the holed square extrudes")

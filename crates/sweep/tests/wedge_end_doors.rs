@@ -55,15 +55,8 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> Extruded<f64> {
     let profile = Profile::new(sketch_at(z0), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the fixture extrudes")
+    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .expect("the fixture extrudes")
 }
 
 /// The 6 × 6 × 1 plate with a unit round hole on the z axis; the
@@ -1330,6 +1323,7 @@ fn a_nested_aligned_touch_answers_every_op() {
                     b,
                     shared: topo::clearance::SharedCell::Edge(edge),
                     arm: topo::clearance::CertificateArm::SecondOrder,
+                    ..
                 } = refusal
                 else {
                     panic!("fat ∖ thin: refused SecondOrder at an edge, got {refusal:?}");

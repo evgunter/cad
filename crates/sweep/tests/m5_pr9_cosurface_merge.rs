@@ -32,10 +32,7 @@ fn disc_cylinder() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -169,10 +166,7 @@ fn distinct_key_curved_neighbors_stay_unmerged() {
         .unwrap();
     let mut body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

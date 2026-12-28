@@ -1,0 +1,39 @@
+---
+id: a-cone-pairs-crossing-is-stored-at-its-found-angle-as-if-the-angle-stood-still
+kind: issue
+title: A cone pair's crossing is stored at its found angle with that angle's motion left out, though the crossing has a closed form in the two surfaces
+status: open
+opened: 2026-12-24
+parent: from-computed-claims-a-zero-tangent-at-a-dual
+priority: P2
+cost: M
+---
+
+
+Found by `scalar/a-place-enters-as-a-place-2`, reading `crates/geom-brep/src/pair_section/ruling.rs` `Cell::new`.
+
+`RuledCone::crossing(phi)` reads the ruling at `Cell::at(phi)`, where `phi: f64` is the angle at which the sweep isolated the discriminant's double root. The crossing's point, normal and two lines are formed there at `T`. The surfaces' tangents are carried and the angle's is zero, so at a dual the point moves as if its ruling stood still on the cone.
+
+**It is stored.** `Nodes::read` (`pair_section/cones.rs`) makes it a `SectionNode<T>`. `topo`'s `mint_node` (`boolean/vtxfac.rs`, `let point = node.point`) mints the node's ring vertices there, and `node_near` (`offset_derive.rs`) returns the point to an offset. The other readers found decide (`node_side`, `placed`, `nodes_clear`, `wall_sense`, `read_site`) or name a ray.
+
+**No dual stores it today.** Run on 2026-12-24: the cone and the rod of `crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`, tangent at `(0.5, 1, 0)`, the rod turned in the tangent plane by 0 and by 0.6, each in union, intersection and subtraction. At `f64` all six build and store a vertex at the node. At `Dual64`, with the rod turning about the cone's axis, all six refuse: `GermSectionUnbuilt { why: Carry(NoLane { scalar: "dual" }) }`, since the arcs through a crossing need the march, which a dual does not have. So a stackup over such a body gets a refusal by name and no number. The other storing reader, `node_near`, needs no march, but it reads a body that already has such a node, and the boolean builds none at a dual (by reading; not run).
+
+P2 for that reason: no wrong number can be reported now. Whatever gives a dual these arcs makes this a wrong derivative with nothing to catch it, so that unit waits on this row.
+
+**The angle has a closed form, so no door is needed.** At a crossing the two surfaces share a tangent plane. Its unit normal `n` meets two linear conditions, one from each surface:
+
+- the cone: `n·a = −sin α`, `a` its axis and `α` its half-angle (`n` outward);
+- a cone or cylinder partner: `n·b = ∓sin β`, `b` its axis, `β = 0` for a cylinder;
+- a sphere partner: `n·(c − apex) = ∓R`, since the plane passes through the apex.
+
+For a cone or cylinder partner `n = p·a + q·b ± r·(a × b)`: `p` and `q` solve the two conditions and `r` is a square root from `|n| = 1`. For a sphere `n` lies in the plane of `a` and `c − apex`, so `r = 0` and `n = p·a + q·(c − apex)`. The ruling is `a − n(n·a)`, and the point is where the two rulings meet (a cone or a cylinder) or `c ± R·n` (a sphere). The found angle only chooses the signs, a selection. The two axes' plane alone does not fix the angle.
+
+Checked numerically outside the tree, on about 19 000 random tangent pairs of each kind at sizes of order 1, near-degenerate ones left out: the point comes back within 5e-13 of the point the pair was built on.
+
+**To settle in the unit:**
+
+- *Two cones whose axes are nearly parallel* lose digits: `p` and `q` divide by `|a × b|²`. Measured outside the tree, 4 000 random pairs of equal half-angles at each axis angle `θ`, in `f64` at sizes of order 1: the point's error is about `4e-16/θ²` at the median and a hundred times that at worst, so 4e-12 at `θ = 1e-2` and 4e-8 at `1e-4`. Exactly parallel axes have no crossing (the two rulings in a shared tangent plane are then one direction), and a cone and a cylinder share a tangent plane only where their axes are at least `α` apart. So the unit needs a form that keeps its digits near parallel, or a refusal there; how accurate the found angle is there was not measured.
+- *The conditions are one more than needed.* They agree on a tangent pair and not on one tangent within the band, so which two are used moves the stored point within the band. At a dual it also chooses the tangent for a seed that breaks the tangency, where the node does not persist.
+- *It moves `f64` values*, since the point is formed another way, so goldens on cone-pair nodes are re-read.
+
+Cost M.

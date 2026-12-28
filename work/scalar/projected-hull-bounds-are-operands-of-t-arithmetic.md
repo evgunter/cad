@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-20
 priority: P2
 cost: M
-design: true
 ---
 
 **What is `PcurveCertificate::envelope`, a bound or a measured value?** On
@@ -179,3 +178,17 @@ by their thin levers, `1e-12 ≤ ε ≤ 1e-5`, both loci):
 A refused nappe could be told as metres off by the first cause, until its
 reading took the least of three bounds:
 `work/oneround/a-nappe-parts-bound-beside-its-apex-is-its-form-over-its-least-lever.md`.
+
+## Weighed, 2026-12-24: the envelope is a bound, on every lane
+
+`PcurveCertificate::envelope` becomes an `f64`: the end that was decided. Its
+arithmetic runs at the run's scalar, in `Held<T>` where a hull bound takes part
+([the lever row](lever-arms-read-as-f64-bounds-still-enter-lever-t.md) builds
+the type), and not at `Interval`: over a parameter box a lane computes at the
+pair (DESIGN `[scalars]`, PR 8421). Measured at `Sym<Interval>` over a box:
+`d = |stored − twin|` is as wide as the box by the plain bracket and zero through
+the read door, and with the bounds as readable numbers check 4 certifies up to a
+box of 1e-1 where today it refuses from 1e-4. An envelope passes or is open, and
+never fails ([the row](an-upper-bound-past-the-band-is-told-as-a-definite-refusal.md)).
+
+Waits on both.

@@ -2,11 +2,13 @@
 id: a-loops-turn-is-read-off-an-area-taken-twice-at-sixteen-pieces-a-span
 kind: issue
 title: Which way a spline-edged loop turns is read off a certified area, taken twice at sixteen pieces a span, where a sign is asked
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 cost: E
 branch: sect/turn-by-sign
+pr: 10881
 ---
 
 
@@ -53,3 +55,24 @@ bar still climbs to the count that decides it.
 
 Look at the sibling first: `work/spiricarm/the-spiric-lane-reads-a-rational-rim-at-a-rounds-pieces-a-span.md`
 is the same reading of pieces as pieces a span, in the volume lane.
+
+## Done (2026-12-24)
+
+`EnclosedSum` holds each count's enclosure once it is taken, and climbs
+from one piece a span (`ENCLOSURE_PIECES`: 1, 4, 16, 128, 1024, 8192).
+Callgrind, 10⁹ instructions, whole process, and the reader's share of it,
+before SCALAR's PR 10675 was merged in:
+
+| | before | after |
+|---|---|---|
+| torus ∪ tilted block, main's sections | 94.65 (reader 49.38) | 50.45 (5.19) |
+| the same on `sect/fitted-spans` at `a3562ee921e` | 15.02 (6.23) | 9.64 (0.85) |
+| torus ∪ straight block (`Spiric` edges), on that branch | 0.763 (0.069) | 0.707 (0.013) |
+| ball ∪ off-axis rod, on that branch | 3.527 (0.0001) | 3.527 (0.0001) |
+
+Ball ∪ rod gains nothing: no planar face of it is bounded by a section, so
+it never encloses an area. A loop near the bar still climbs to the count
+that decides it (`spline_rows::a_lens_is_read_at_the_coarsest_count_that_settles_it`).
+
+What is left of the reader is mostly the length:
+`a-loops-turn-takes-a-tight-length-where-a-loose-one-would-do`.

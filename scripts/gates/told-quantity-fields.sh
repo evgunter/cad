@@ -96,6 +96,9 @@ gate() {
   if ! report=$(python3 - "$UNCOVERED" "$PINS" "${GATE_PRODUCTION_FILES[@]}" <<'PY'
 import os, re, sys
 
+sys.path.insert(0, os.environ["GATE_LIB_DIR"])
+from site_scan import without_test_mods  # noqa: E402
+
 uncovered_path, pins_path, files = sys.argv[1], sys.argv[2], sys.argv[3:]
 
 # A scalar by its type name, and the foreign geometry types a scalar
@@ -203,19 +206,6 @@ def matching(text, at, open_="{", close="}"):
             if depth == 0:
                 return i
     return len(text) - 1
-
-
-def without_test_mods(text):
-    out, at = [], 0
-    for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", text):
-        if m.start() < at:
-            continue
-        out.append(text[at:m.start()])
-        end = matching(text, m.end() - 1) + 1
-        out.append("\n" * text.count("\n", m.start(), end))
-        at = end
-    out.append(text[at:])
-    return "".join(out)
 
 
 def split_top(text, sep=","):

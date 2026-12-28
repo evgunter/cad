@@ -98,6 +98,7 @@ decisions! {
     OnMemberEdge => crate::names::NameRead::OnMemberEdge, SIZED;
     /// Whether a chord lies on its rim: a distance in the result.
     ChordOnRim => crate::names::NameRead::ChordOnRim, SIZED;
+    BesideLost => crate::names::NameRead::BesideLost, SIZED;
     /// A distance from a plane against a stated value: a length the user
     /// wrote.
     SelPlaneDistance => crate::pose::SelectionRead::PlaneDistance, SIZED;

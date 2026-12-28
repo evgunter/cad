@@ -566,7 +566,7 @@ fn every_offer_lands(session: &mut DocSession) -> Vec<String> {
         session.tried_out(|session| viewer::test_support::product_commits(session.current()));
     offers
         .into_iter()
-        .map(|viewer::recourse::Commit { label, op }| {
+        .map(|viewer::recourse::Commit { label, op, .. }| {
             let before = session.committed_doc().clone();
             let steps = session.history().len();
             let pressed = session.perform(op);

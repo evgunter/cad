@@ -177,7 +177,8 @@ fn a_counts_bound_is_not_structural() {
         matches!(
             refused,
             Err(EditError::NotStructuralSlot {
-                slot: SlotId::Bound
+                slot: SlotId::Bound,
+                read: profile::ReadAs::Loops
             })
         ),
         "{refused:?}"

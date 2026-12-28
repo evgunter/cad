@@ -343,6 +343,28 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         wall: &NurbsSurface<T>,
         band: Band,
     ) -> Result<Vec<Point2<f64>>, PcurveCertifyError>;
+
+    /// **The first line of `candidates` that is the carrier's image over
+    /// `params`**, certified: each is a proposal placed by measured feet
+    /// ([`FittedLane::chart_foot`]), so it enters `T` inside the net entry
+    /// ([`geom_core::solved::admit_net`]) with its row's certificate as
+    /// the check. The three-point probe ([`crate::probe_pick`]) stands in
+    /// front of the certificate, and a candidate either decides off passes
+    /// to the next.
+    ///
+    /// # Errors
+    ///
+    /// The ladder's ranked [`geom_core::Indeterminate`], where no
+    /// candidate is admitted and one did not decide.
+    fn admit_line(
+        self,
+        what: impl geom_core::Names,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+        candidates: Vec<crate::MeasuredLine<T>>,
+    ) -> Result<Option<crate::PcurveCache<T>>, geom_core::Indeterminate>;
 }
 
 impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
@@ -387,6 +409,18 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
     ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
         (self.chart_foot_lane)(point, wall, band)
     }
+
+    fn admit_line(
+        self,
+        what: impl geom_core::Names,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+        candidates: Vec<crate::MeasuredLine<T>>,
+    ) -> Result<Option<crate::PcurveCache<T>>, geom_core::Indeterminate> {
+        crate::PcurveCache::admit_line(what, candidates, params, carrier, surface, band)
+    }
 }
 
 impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
@@ -429,6 +463,18 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
         _wall: &NurbsSurface<T>,
         _band: Band,
     ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
+        match self {}
+    }
+
+    fn admit_line(
+        self,
+        _what: impl geom_core::Names,
+        _carrier: &Curve3<T>,
+        _params: (T, T),
+        _surface: &Surface<T>,
+        _band: Band,
+        _candidates: Vec<crate::MeasuredLine<T>>,
+    ) -> Result<Option<crate::PcurveCache<T>>, geom_core::Indeterminate> {
         match self {}
     }
 }

@@ -17,8 +17,8 @@
 //! No mass pin: an arc leg's volume is `π`-valued.
 
 use editor_core::{
-    DocEdit, Formula, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    SlotId,
+    DocEdit, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, SlotId,
 };
 
 use crate::fixture::{ang, len, len2};
@@ -60,7 +60,9 @@ fn path(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
 fn arc_onto(x: f64, y: f64) -> [ProgramStep<Formula>; 2] {
     [
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([x, y]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([x, y])),
+        }),
     ]
 }
 

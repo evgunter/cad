@@ -12,10 +12,14 @@
 //! from another body or document is still that key's value, never
 //! stale.
 //!
-//! **One capacity rule**: a memo holds at most [`CAPACITY`] entries and
-//! is cleared whole on reaching it. Clearing whole rather than evicting
-//! keeps the memo a map with no recency bookkeeping on the hit path; a
-//! cleared memo only costs recomputes, never a different value.
+//! **One capacity rule**: a memo has a room, and it is cleared whole
+//! before an entry that would take it past that. The room is a count of
+//! [`CAPACITY`] entries ([`Memo::new`]), or of bytes where the entries are
+//! large and of many sizes ([`Memo::weighing`]). Clearing whole rather
+//! than evicting keeps the memo a map with no recency bookkeeping on the
+//! hit path; a cleared memo only costs recomputes, never a different
+//! value. Entries read in turn that are together past the room are
+//! computed at each read.
 //!
 //! **One spelling of a key made of records and lists** ([`Words`]).
 
@@ -26,20 +30,35 @@ use std::thread::LocalKey;
 
 use geom_core::CertifiedBounds;
 
-/// The most entries any memo holds before it is cleared.
+/// The entries a memo with no other room holds.
+// work-bound: unspendable — no loop: the size of a memo, past which an entry is worked out again
 pub(crate) const CAPACITY: usize = 4096;
 
-/// A memo's entries and its hit and miss counts.
+/// A memo's entries, the room they are held to, and its hit and miss
+/// counts.
 pub(crate) struct Memo<K, V> {
     map: HashMap<K, V>,
+    /// What the entries weigh together, never past `room` but where one
+    /// alone is.
+    weight: usize,
+    room: usize,
+    weigh: fn(&K, &V) -> usize,
     counts: (u64, u64),
 }
 
 impl<K, V> Memo<K, V> {
-    /// An empty memo.
+    /// An empty memo of at most [`CAPACITY`] entries.
     pub(crate) fn new() -> Self {
+        Self::weighing(CAPACITY, |_, _| 1)
+    }
+
+    /// An empty memo held to `room`, an entry's share what `weigh` says.
+    pub(crate) fn weighing(room: usize, weigh: fn(&K, &V) -> usize) -> Self {
         Self {
             map: HashMap::new(),
+            weight: 0,
+            room,
+            weigh,
             counts: (0, 0),
         }
     }
@@ -109,8 +128,8 @@ impl Words {
     }
 }
 
-/// The memo's value at `key`, or `compute`'s, which is then kept
-/// (clearing the memo first where it holds [`CAPACITY`] entries).
+/// The memo's value at `key`, or `compute`'s, which is then kept, the
+/// memo cleared first where it has no room for it.
 pub(crate) fn read<K: Eq + Hash, V: Clone>(
     memo: &'static LocalKey<RefCell<Memo<K, V>>>,
     key: K,
@@ -132,9 +151,12 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
     let value = compute();
     memo.with(|m| {
         let mut m = m.borrow_mut();
-        if m.map.len() >= CAPACITY {
+        let weight = (m.weigh)(&key, &value);
+        if m.weight.saturating_add(weight) > m.room {
             m.map.clear();
+            m.weight = 0;
         }
+        m.weight = m.weight.saturating_add(weight);
         m.map.insert(key, value.clone());
     });
     value
@@ -146,16 +168,54 @@ pub(crate) fn counts<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> (u64
     memo.with(|m| m.borrow().counts)
 }
 
+/// What `memo` weighs on this thread.
+#[cfg(test)]
+pub(crate) fn weight<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> usize {
+    memo.with(|m| m.borrow().weight)
+}
+
 /// Empties this thread's `memo`, so the next read of every key
 /// computes.
 #[cfg(test)]
 pub(crate) fn clear<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
-    memo.with(|m| m.borrow_mut().map.clear());
+    memo.with(|m| {
+        let mut m = m.borrow_mut();
+        m.map.clear();
+        m.weight = 0;
+    });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Words;
+    use super::{Memo, Words, counts, read};
+
+    /// **A memo holds no more than its room**: values of weight 4
+    /// in a room of 10 are held two at a time, the third clearing them,
+    /// and one heavier than the room is held alone. Red where the weight is
+    /// not counted, or not started again when the memo is cleared.
+    #[test]
+    fn a_memo_is_cleared_where_it_has_no_room() {
+        std::thread_local! {
+            static MEMO: core::cell::RefCell<Memo<u8, usize>> =
+                core::cell::RefCell::new(Memo::weighing(10, |_, &w| w));
+        }
+        let misses = |keys: &[(u8, usize)]| {
+            let before = counts(&MEMO).1;
+            for &(key, weight) in keys {
+                assert_eq!(read(&MEMO, key, || weight), weight);
+            }
+            counts(&MEMO).1 - before
+        };
+        assert_eq!(misses(&[(0, 4), (1, 4), (0, 4), (1, 4)]), 2, "two are held");
+        assert_eq!(
+            misses(&[(2, 4), (2, 4), (0, 4)]),
+            2,
+            "the third clears them"
+        );
+        assert_eq!(misses(&[(2, 4), (0, 4)]), 0, "and two are held again");
+        assert_eq!(misses(&[(3, 11), (3, 11)]), 1, "a heavy one is held alone");
+        assert_eq!(misses(&[(0, 4), (3, 11)]), 2, "until the next");
+    }
 
     /// **A list's end is in its key**: one run of numbers cut into two
     /// lists at every place, an empty list among them, writes a key per

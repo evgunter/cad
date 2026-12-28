@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use profile::{Bulge, ClosedLoop, Open, PathError, Profile, ProfileError, SketchPlane, Start};
+use profile::{Bulge, ClosedLoop, End, Open, PathError, Profile, ProfileError, SketchPlane, Start};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_8, PI};
 
 fn validate(l: &ClosedLoop<f64>) -> Result<(), ProfileError> {
@@ -283,7 +283,12 @@ fn r1_a_cocircular_declared_tangent_arrival_is_carrier_identity_the_algebra_miss
         .unwrap()
         .angle(FRAC_PI_4, t)
         .unwrap()
-        .tangent_arc_to(Start.arrives_tangent(), t);
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        );
     let closed = closed.expect("a constructed tangent joint onto one carrier is a tangent joint");
     assert!(closed.loop_.constructed_joints().contains(&0));
     let verdict = validate(&closed);
@@ -417,7 +422,12 @@ fn r1_the_construct_from_arrival_form_would_derive_a_tangent_departure_on_the_st
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
@@ -446,19 +456,31 @@ fn r1_the_lift_layer_lifts_the_all_tangent_loop_the_algebra_authors() {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
         .expect("the stadium closes");
     let lifted = profile::lift(&closed.loop_.clone().into_loop(), t).expect("the stadium lifts");
     assert!(
         matches!(
             lifted.last(),
-            Some(profile::Step::TangentArcTo(profile::Target::StartArriving))
+            Some(profile::Step::ArcTo(profile::ArcData::End {
+                target: profile::Target::StartArriving
+            }))
         ),
         "the seam's declaration rides the arrival: {lifted:?}"
     );

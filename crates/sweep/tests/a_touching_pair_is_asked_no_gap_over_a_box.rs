@@ -27,10 +27,7 @@ fn block_on_a_quarter_round<T: Decide + AtRestPolicy>(x: T) -> (Recorded, usize)
         let profile = Profile::new(SketchPlane::<T>::xy(), vec![outline])
             .validate(tol)
             .expect("the profile validates");
-        let along = Extrusion::Distance {
-            depth: f(0.5),
-            side: ExtrudeSide::Along,
-        };
+        let along = Extrusion::straight(f(0.5), ExtrudeSide::Along);
         let leaf = extrude(&profile, along, tol).expect("it extrudes").body;
         let body = topo::take::<T>(&Arc::new(leaf), tol).expect("it finishes");
         let by = RigidMotion::translation(Vec3::new(x, f(0.0), f(z))).unwrap();

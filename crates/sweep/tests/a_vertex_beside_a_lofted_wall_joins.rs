@@ -27,9 +27,15 @@ fn loft(w: [f64; 3], degree: usize, tol: Tol) -> Body<f64> {
         )]
     };
     let places = [-1.0, 0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-    loft_body_construction::<f64>(&w.map(square), &places, degree, tol)
-        .expect("the loft builds")
-        .body
+    loft_body_construction::<f64>(
+        &w.map(square),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        degree,
+        tol,
+    )
+    .expect("the loft builds")
+    .body
 }
 
 fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> AtRestBody<f64> {

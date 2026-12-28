@@ -14,7 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use profile::{Open, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{End, Open, Profile, ProfileLoop, SketchPlane, Start};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::{
     Body, Cell, CensusContact, ContactRecords, SolidContainment, TouchUnread, ValidationError,
@@ -39,10 +39,15 @@ fn lune(s: f64) -> ProfileLoop<f64> {
         .unwrap()
         .turn(std::f64::consts::FRAC_PI_2, t)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            t,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, t)
+        .arc_to(End { p: Start }, t)
         .unwrap()
         .into()
 }
@@ -55,10 +60,7 @@ fn lune_prism(s: f64) -> Body<f64> {
         .expect("the lune validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

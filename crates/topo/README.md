@@ -54,6 +54,7 @@ Each module's header has its own rules and what it does not do yet.
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
 | The extent that two faces' touch is read over | `faces_meet.rs` |
+| What a touch of two edges says of their faces, at any point of its arc | `touch_arc.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
@@ -650,6 +651,14 @@ promises. Here is how each is checked.
   loops say, because a shell that disagrees with itself has no side to
   read. A lamina fails here, and not at tier 2: its *topology* is that
   of a ball made of two halves.
+
+  A volume is a sum beside an enclosure (`MassProperties`). The faces
+  that have a closed form sum at the scalar, with their tangent and their
+  expression, and the faces that a quadrature measures sum as an
+  enclosure. The enclosure is a bound (`crates/geom-core/README.md`,
+  DL5.2), so it never becomes a value of the scalar, and the two meet
+  only in a decision or in a report. The sign is one decision, over both
+  ends of the enclosure at once.
 
 **A finished body** (`AtRestBody`) is a body and its contact records,
 together. So an operation has its operand's records by having the

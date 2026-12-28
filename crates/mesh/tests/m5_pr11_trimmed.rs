@@ -41,10 +41,7 @@ fn halves() -> (AtRestBody<f64>, AtRestBody<f64>) {
 fn halves_of(r: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let cylinder = extrude(
         &disc_of(r),
-        Extrusion::Distance {
-            depth: H,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(H, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

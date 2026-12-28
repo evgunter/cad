@@ -614,10 +614,10 @@ fn pairs_among(
 ///
 /// A face box's own refusal; [`BooleanError::ClassificationInvariant`]
 /// where the face tree returns an index past its input. Under given
-/// verdicts too: the reduction's sweep that follows boxes every face of
-/// both operands at this door's pad and band (`reduce::face_tree`), so a
-/// face box refused here would refuse there, and the door only meets it
-/// first.
+/// verdicts too: the reduction's sweep that follows reads the boxes of
+/// every face of both operands at this door's pad and band
+/// ([`crate::face_boxes::Indexed::boxes`]), so a face box refused here
+/// would refuse there, and the door only meets it first.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
 #[allow(clippy::type_complexity)] // (table, rows) — one door's reading

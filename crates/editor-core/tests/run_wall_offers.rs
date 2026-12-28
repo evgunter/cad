@@ -37,6 +37,7 @@ fn build(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId, RecipeN
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, p, ex)
@@ -206,6 +207,7 @@ fn run_names_agree_across_scalar_types() {
                 Node::Extrude {
                     profile: p.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             )
         };

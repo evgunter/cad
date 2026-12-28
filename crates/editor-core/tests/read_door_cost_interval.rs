@@ -58,6 +58,7 @@ fn three_parameter_plate(half: f64) -> ProfileDoc {
         Node::Extrude {
             profile: prof.into(),
             distance: p("depth"),
+            slide: editor_core::straight(),
         },
     )
     .0

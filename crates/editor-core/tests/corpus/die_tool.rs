@@ -111,6 +111,7 @@ pub fn document() -> CorpusDoc {
     let cube = r.insert(Node::Extrude {
         profile: cube_p.into(),
         distance: len(DIE_L),
+        slide: editor_core::straight(),
     });
 
     // ---- the master ball, poled along +Z (`die_pips`' construction) ----

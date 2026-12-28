@@ -133,7 +133,7 @@ use crate::names::role::{
 use crate::names::seam_pair;
 use crate::names::table::{EntityKey, EntityRef, Entry, NameTable};
 use crate::node::RecipeNodeId;
-use crate::node::SectionId;
+use crate::node::{SectionId, StrutId};
 use crate::var::VarId;
 
 /// One member's table as the UNION sees it: every row's name wrapped
@@ -258,12 +258,12 @@ fn keyed(
 /// emission bug, refused typed by [`NameTable::insert`] rather than
 /// aliased. The totality check ([`super::emit::finish`]) re-runs afterwards, so the rewritten table
 /// is held to the same totality the fold's was.
-pub(crate) fn name_union<T: geom_core::Decide>(
+pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     node: RecipeNodeId,
     body: &topo::Body<T>,
     folded: &NameTable,
     members: &[Member<'_, T>],
-    fold: &Fold<'_>,
+    fold: &Fold<'_, T>,
     pair_senses: &PairSenses<T>,
     tol: geom_core::Tol,
 ) -> Result<(Arc<NameTable>, Rederived), NamingError> {
@@ -1783,7 +1783,7 @@ fn cite_member_edges<T: geom_core::Decide>(
     t: NameTable,
     vertex_rows: Vec<(StableName, Entry)>,
     body: &topo::Body<T>,
-    (flush, fold): (&Flush<'_, T>, &Fold<'_>),
+    (flush, fold): (&Flush<'_, T>, &Fold<'_, T>),
     (lines, pair_senses): (&EdgeLines<'_>, &PairSenses<T>),
     (parents, seam_heads): (&Parents, &BTreeMap<StableName, StableName>),
     rec: &mut Rederived,
@@ -1919,7 +1919,7 @@ fn member_corner_walls<T: geom_core::Decide>(
     at: &BTreeSet<(usize, topo::VertexKey)>,
     keys: &[topo::VertexKey],
     body: &topo::Body<T>,
-    (flush, fold): (&Flush<'_, T>, &Fold<'_>),
+    (flush, fold): (&Flush<'_, T>, &Fold<'_, T>),
 ) -> Result<BTreeMap<Vec<StableName>, Vec<topo::VertexKey>>, NamingError> {
     let mut parent: BTreeSet<MemberFace> = BTreeSet::new();
     for &(i, w) in at {
@@ -1993,6 +1993,10 @@ impl<T: geom_core::Decide> SegRewrite for WholeMemberEdges<'_, '_, T> {
 
     /// A union's names stay in its document: a section id is kept.
     fn section(&mut self, s: SectionId) -> Result<SectionId, NamingError> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, NamingError> {
         Ok(s)
     }
 
@@ -2168,12 +2172,12 @@ impl<T: geom_core::Real> PairSenses<T> {
 /// kernel's n-ary door ([`topo::NaryStep::holdings`], the last step's),
 /// and every step's discards ([`Obstacles`]), each keyed by the member
 /// faces whose area the region it lost held.
-pub(crate) struct Fold<'l> {
+pub(crate) struct Fold<'l, T: geom_core::Real> {
     holdings: Option<&'l topo::Holdings>,
-    obstacles: Obstacles<MemberFace>,
+    obstacles: Obstacles<MemberFace, T>,
 }
 
-impl<'l> Fold<'l> {
+impl<'l, T: geom_core::Decide> Fold<'l, T> {
     /// The fold before any step.
     pub(crate) fn new() -> Self {
         Self {
@@ -2183,20 +2187,21 @@ impl<'l> Fold<'l> {
     }
 
     /// One fold step: its result `result`, with the kernel's record
-    /// `naming`, and the member faces each of its faces and each of its
+    /// `naming` and the regions the step `lost`, and the member faces each of its faces and each of its
     /// discards holds ([`topo::NaryStep::holdings`]).
     ///
     /// # Errors
     ///
     /// [`NamingError::HoldingsUnread`] where the kernel could not read
     /// what a discarded region held.
-    pub(crate) fn step<T: geom_core::Real>(
+    pub(crate) fn step(
         &mut self,
         naming: &topo::BooleanNaming,
+        lost: &topo::LostRegions<T>,
         result: &topo::Body<T>,
         holdings: &'l topo::Holdings,
     ) -> Result<(), NamingError> {
-        self.obstacles.record(naming, result, |row| {
+        self.obstacles.record(naming, lost, result, |row| {
             let Some(fs) = read_held(holdings.lost(row), None)? else {
                 unreachable!(
                     "a union fold step's discard row {row} has no holdings: the n-ary door \
@@ -2449,12 +2454,12 @@ fn parent_name(union: RecipeNodeId, from: &BTreeSet<MemberEntity>) -> StableName
 ///   counts its own.
 /// - **Vertex rows** are returned as the fold spelled them, with each
 ///   unique seam row's head, for [`cite_member_edges`].
-fn name_by_parents<T: geom_core::Decide>(
+fn name_by_parents<T: geom_brep::ScalarLanes>(
     union: RecipeNodeId,
     t: &NameTable,
     body: &topo::Body<T>,
     parents: &Parents,
-    fold: &Fold<'_>,
+    fold: &Fold<'_, T>,
     flush: &Flush<'_, T>,
 ) -> Result<ByParents, NamingError> {
     let mut out = NameTable::new();
@@ -2589,7 +2594,14 @@ fn name_by_parents<T: geom_core::Decide>(
             );
         }
     }
-    name_held_faces(&mut out, &mut tie, body, &held_faces, &fold.obstacles)?;
+    name_held_faces(
+        &mut out,
+        &mut tie,
+        body,
+        &held_faces,
+        &fold.obstacles,
+        flush.bnd,
+    )?;
 
     // ---- Every other row: a vertex, named over the finished body
     // ([`cite_member_edges`]), or the body. ----
@@ -2633,6 +2645,10 @@ impl SegRewrite for CiteParents<'_> {
 
     /// A union's names stay in its document: a section id is kept.
     fn section(&mut self, s: SectionId) -> Result<SectionId, NamingError> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, NamingError> {
         Ok(s)
     }
 
@@ -4288,10 +4304,7 @@ mod tests {
                 .unwrap();
             let built = sweep::extrude(
                 &prof,
-                sweep::Extrusion::Distance {
-                    depth: 1.0_f64,
-                    side: sweep::ExtrudeSide::Along,
-                },
+                sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
                 geom_core::Tol::witness(),
             )
             .unwrap();

@@ -755,6 +755,30 @@ impl<T: Real> BallSection<T> {
     }
 }
 
+/// **How a band about a circular rim stands at a point `p` of the rim**:
+/// the rim's unit tangent there, normal to the plane through `p` and the
+/// axis, and the ball's circle in that plane, `None` for a frustum, whose
+/// section there is a generator.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RimStation<T: Real> {
+    pub(crate) tangent: geom_core::UnitVec3<T>,
+    pub(crate) ball: Option<BallSection<T>>,
+}
+
+impl<T: Real> RimStation<T> {
+    /// `None` for a band about a straight spine.
+    pub(crate) fn of(band: &BandRecord<T>, p: Point3<T>) -> Option<Self> {
+        let (BandRecord::Torus { frame, .. } | BandRecord::Frustum { frame, .. }) = band else {
+            return None;
+        };
+        let radial = perp_unit(p - frame.origin(), frame.axis_unit());
+        Some(Self {
+            tangent: geom_core::UnitVec3::squared(frame.axis().cross(radial)),
+            ball: BallSection::of(band, p),
+        })
+    }
+}
+
 /// **A chamfer band's foot through `p` on one of its trims**: a strip's
 /// trimline's foot of `p`, a frustum's trim circle at `p`'s azimuth. At
 /// a junction point both are the setback along that support's inward

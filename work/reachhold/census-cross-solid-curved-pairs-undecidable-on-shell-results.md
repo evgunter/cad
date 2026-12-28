@@ -661,3 +661,11 @@ leaves is this row's, a meeting of two faces away from any recorded touch:
 
 The full census answers `CensusUndecidable` on each of these poses, the
 plug included, since the two solids' curved faces are within reach.
+
+## 2026-12-24: what it uncovers (BOXFINISH)
+
+While a pair of two solids' curved faces in reach is undecided, no gate
+passes a body whose two curved edges cross at the second of two meetings
+under a contact that holds the first. Once such a pair is read, one can:
+`work/censusread/the-census-reads-only-the-first-of-two-meetings-inside-two-curved-edges.md`
+is owed with it.

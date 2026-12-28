@@ -461,11 +461,11 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     }
 }
 
-/// **The partial revolve of the same profile refuses** — the differential
-/// pair. Half a bud leaves the mouth an OPEN arc between two curved
-/// supports, which no chain door in this module admits.
+/// **Half a bud's mouth fillets to half of what the whole bud's does** —
+/// the differential pair. The mouth is an OPEN arc between a sphere and a
+/// cone, cut off in the revolve's two cut faces.
 #[test]
-fn the_partial_revolve_of_the_bud_still_refuses() {
+fn the_partial_revolve_of_the_bud_fillets_its_open_mouth() {
     let source = bud_at(Revolution::Partial(core::f64::consts::PI));
     // The open mouth arc: the record's wedge arc at the mouth, and the
     // one edge on the mouth's circle (the profile states it exactly).
@@ -484,15 +484,21 @@ fn the_partial_revolve_of_the_bud_still_refuses() {
         },
         "half a revolve leaves one mouth arc",
     );
-    match fillet_edges(
-        &sweep::test_support::at_rest(&source.body, tol()),
-        &[arc],
-        R,
-        tol(),
-    )
-    .map_err(|r| r.error)
-    {
-        Err(BlendError::UnsupportedChain { .. } | BlendError::UnbuiltEnd(_)) => {}
-        other => panic!("a partial revolve's open mouth arc must refuse, got {other:?}"),
-    }
+    let removed = |source: &RevolvedBody<f64>, rim: EdgeKey| {
+        let before = sweep::test_support::at_rest(&source.body, tol());
+        let out = fillet_edges(&before, &[rim], R, tol())
+            .map_err(|r| r.error)
+            .expect("the mouth fillets");
+        let volume = crate::band_open_mixed_chain::volume::<f64>;
+        let ((v0, w0), (v1, w1)) = (volume(&source.body), volume(&out.body.into_body()));
+        (v0 - v1, w0 + w1)
+    };
+    let whole = bud();
+    let (half, w_half) = removed(&source, arc);
+    let (full, w_full) = removed(&whole, whole.rim_seed(0, bud_rims::MOUTH));
+    assert!(half > 1e-5, "the half removes material, got {half}");
+    assert!(
+        (2.0 * half - full).abs() <= 2.0 * w_half + w_full + 1e-9,
+        "half the bud's fillet removes {half}, the whole's {full}"
+    );
 }

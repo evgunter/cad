@@ -166,7 +166,7 @@ fn a_vertex_at_the_conic_centre_is_a_residual_refusal_not_a_finiteness_one() {
     match import_step(&m, &ImportOptions::default(), Tol::witness()) {
         Err(StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         }) => {
             assert_eq!(id, 22, "the centre vertex is the offender");

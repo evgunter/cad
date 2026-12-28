@@ -209,7 +209,7 @@ fn what_a_moving_chart_reads_holds_every_members() {
                 }
             }
         }
-        let Ok(cells) = crate::ChartArmCells::spans(&boxed) else {
+        let Ok(cells) = crate::ChartArmCells::at_own_count(&boxed) else {
             continue;
         };
         for member in &members {

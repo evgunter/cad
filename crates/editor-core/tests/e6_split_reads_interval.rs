@@ -74,6 +74,7 @@ fn slab(r: &mut Recorder, width: Formula, depth: Formula) -> (RecipeNodeId, Reci
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: depth,
+        slide: editor_core::straight(),
     });
     (profile, extrude)
 }
@@ -123,6 +124,7 @@ fn arc_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
                 by,
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     })

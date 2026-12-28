@@ -97,10 +97,7 @@ fn cyl_spun(spin: f64, about_x: bool) -> topo::Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 4.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(4.0, sweep::ExtrudeSide::Along),
         tol,
     )
     .unwrap()

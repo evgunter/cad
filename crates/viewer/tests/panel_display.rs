@@ -30,7 +30,7 @@ use crate::common;
 
 use pncad::document::{
     Dimension, Doc, DocEdit, Formula, FreeVar, LineMove, Node, ProfileProgram, RecipeNodeId,
-    SlotId, VarName,
+    SketchAxis, SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{DEG, IN, MM, PI, RAD};
@@ -86,6 +86,26 @@ fn a_revolves_rows_are_its_axis_line_and_its_angle() {
     assert_eq!(
         rows[0].value,
         Ok(viewer::Reading::One(SlotValue::Continuous(0.02)))
+    );
+}
+
+/// **An extrude's rows are its depth and its two slides**, one apiece, in
+/// that order.
+#[test]
+fn an_extrudes_rows_are_its_depth_and_its_two_slides() {
+    let (doc, _profile, extrude) = common::parametric_plate(Tol::witness());
+    let rows = props::slot_rows(&doc, extrude);
+    let said: Vec<(SlotId, &str)> = rows
+        .iter()
+        .map(|row| (row.slot, row.label.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (SlotId::Distance, "distance"),
+            (SlotId::Slide(SketchAxis::X), "slide x"),
+            (SlotId::Slide(SketchAxis::Y), "slide y"),
+        ]
     );
 }
 
@@ -183,6 +203,7 @@ fn a_slot_is_written_in_the_unit_its_literal_remembers() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -205,6 +226,7 @@ fn a_slot_is_written_in_the_unit_its_literal_remembers() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -329,6 +351,7 @@ fn a_value_edit_keeps_the_slots_rendering_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -561,6 +584,7 @@ fn a_unit_change_refuses_typed_on_a_computed_slot_and_a_foreign_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -595,6 +619,7 @@ fn the_field_shows_a_bare_literals_number_without_its_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -702,6 +727,7 @@ fn a_typed_literal_with_a_unit_authors_the_display_unit_too() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -876,6 +902,7 @@ fn a_parameters_range_reads_in_the_unit_it_is_declared_in() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: Formula::named(name.clone(), Dimension::Length),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -999,6 +1026,7 @@ fn a_parameter_field_is_written_the_way_its_declaration_says() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );

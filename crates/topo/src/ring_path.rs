@@ -2647,6 +2647,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         CrossWhy::Pose(refusal @ PoseRefusal::Unbuilt(_)) => {
             unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
         }
+        CrossWhy::End { diag, .. } => Refused::Escalated(diag),
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.

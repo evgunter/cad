@@ -263,7 +263,7 @@ fn a_join_off_its_surfaces_still_refuses() {
     let text = text.replacen(torus, &moved, 1);
     match import(&text) {
         Err(StepImportError::Interpretation {
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         }) => {
             assert_eq!(
@@ -289,10 +289,7 @@ fn prism(loops: Vec<ProfileLoop<f64>>, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates");
-    let extrusion = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let extrusion = Extrusion::straight(h, ExtrudeSide::Along);
     extrude(&profile, extrusion, tol())
         .expect("the profile extrudes")
         .body

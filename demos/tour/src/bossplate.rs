@@ -41,10 +41,7 @@ fn plate<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     let profile = validated(SketchPlane::xy(), vec![lp], tol).unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: S::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(1.0), ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -69,10 +66,7 @@ fn boss<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     let profile = validated(plane, vec![rim.into()], tol).unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: S::from_f64(1.2),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(1.2), ExtrudeSide::Along),
         tol,
     )
     .unwrap()

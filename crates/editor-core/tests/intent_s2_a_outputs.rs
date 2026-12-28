@@ -29,6 +29,7 @@ fn block(seed: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, extrude)
@@ -116,6 +117,7 @@ fn an_insert_reports_its_outputs_and_a_delete_takes_them_with_its_node() {
                 node: Box::new(Node::Extrude {
                     profile: profile.into(),
                     distance: len(2.0),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -475,6 +477,7 @@ fn every_node_shape_states_its_signature() {
         "Tube -> [body:Body, space:Space]",
         "HollowTube -> [body:Body, space:Space]",
         "Loft -> [body:Body, space:Space]",
+        "Loft -> [body:Body, space:Space]",
         "Sweep -> [body:Body, space:Space]",
         "Fillet -> [body:Body]",
         "Chamfer -> [body:Body]",
@@ -567,6 +570,7 @@ fn instance_named_bracket(
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(2.0),
+                slide: editor_core::straight(),
             },
         );
         doc = fixture::place(next, second).0;

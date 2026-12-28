@@ -11,7 +11,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use editor_core::{
     Evaluation, LoopProgram, Node, NodeErrorKind, PathSweepRefusal, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
 };
 use geom_core::Tol;
 
@@ -237,7 +237,7 @@ fn cornered(turn: f64) -> Vec<ProgramStep<editor_core::Formula>> {
 /// for a left turn (the bend toward `heading`, so the section stands on
 /// its `−x` side) and a right turn (its `+x` side); a section across the
 /// corner's axis refuses as the corner's own refusal, labelled with the
-/// corner and naming `fillet(r)`.
+/// corner and naming the fillet.
 #[test]
 fn a_corner_pivots_the_section_outside_its_bend() {
     for (turn, outside) in [(FRAC_PI_2, -1.25), (-FRAC_PI_2, 0.25)] {
@@ -272,7 +272,7 @@ fn a_corner_pivots_the_section_outside_its_bend() {
         let text = refusal.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.contains("the corner after leg 1 (the sweep's leg 2)")
-                && text.contains("fillet(r)"),
+                && text.contains("\"fillet corner\""),
             "the refusal names the corner and the fillet: {text}"
         );
     }
@@ -291,7 +291,9 @@ fn a_right_turn_bends_away_from_the_heading() {
         vec![
             ProgramStep::Line(len(2.0)),
             ProgramStep::Tangent,
-            ProgramStep::TangentArcTo(ProgramTarget::Point(len2([5.0, -3.0]))),
+            ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([5.0, -3.0])),
+            }),
             ProgramStep::Tangent,
             ProgramStep::Line(len(2.0)),
         ],
@@ -353,7 +355,9 @@ fn a_cusp_refuses_typed() {
         vec![
             ProgramStep::Line(len(1.0)),
             ProgramStep::Cusp,
-            ProgramStep::TangentArcTo(ProgramTarget::Point(len2([-1.0, 2.0]))),
+            ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([-1.0, 2.0])),
+            }),
         ],
     );
     let refusal = refusal_of(&doc, sweep);

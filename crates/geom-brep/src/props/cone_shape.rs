@@ -579,6 +579,7 @@ const RULE: [(Lit, Lit); 5] = [
 ];
 
 /// The equal pieces of its parameter an arc is read in.
+// work-bound: unspendable — every piece is read, and how tight the arc's bound is turns on how many
 const PIECES: u16 = 8;
 
 /// How far past a piece, in its half-widths about its middle, the

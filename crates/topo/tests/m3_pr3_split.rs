@@ -18,8 +18,8 @@ use geom_core::Tol;
 use geom_core::{Point3, Vec3};
 use topo::readback::euler_counts;
 use topo::{
-    Body, JoinError, SplitError, SplitFinishError, SplitPart, SplitPlane, SplitReduceError,
-    Surface, mass_properties, plane_section, split, validate_closed, validate_geometric,
+    Body, SplitError, SplitFinishError, SplitPart, SplitPlane, SplitReduceError, Surface,
+    mass_properties, plane_section, split, validate_closed, validate_geometric,
 };
 
 /// The split plane y = c, Above = +y.
@@ -1193,7 +1193,6 @@ fn no_split_refusal_names_a_stage() {
     };
     let cases = [
         SplitError::Reduce(topo::splitting::SplitReduceError::Band(band)),
-        SplitError::Join(JoinError::Band(band)),
         SplitError::Finish(SplitFinishError::Band(band)),
     ];
     for e in cases {

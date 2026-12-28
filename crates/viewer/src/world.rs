@@ -33,8 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef,
-    VarId, VarKind,
+    BodyRead, Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId,
+    Spell, VarDef, VarId, VarKind,
 };
 
 use crate::seatclass::{self, SeatClass};
@@ -57,6 +57,11 @@ impl Covers {
     /// Every body of the value.
     pub fn all() -> Self {
         Self::AllBut(BTreeSet::new())
+    }
+
+    /// The bodies covered, of a value of `count`.
+    pub fn within(&self, count: u32) -> BTreeSet<u32> {
+        (0..count).filter(|&body| self.covers(body)).collect()
     }
 
     /// Whether the body at `body` is covered.
@@ -128,6 +133,17 @@ pub struct ReadBody {
     /// The piece of `node`'s copy read, where the read is a pick. The
     /// picture draws the copy as one body, so `covers` does not say it.
     pub piece: Option<pncad::document::Pick>,
+}
+
+impl ReadBody {
+    /// The whole value of `node`.
+    pub(crate) fn whole(node: RecipeNodeId) -> Self {
+        Self {
+            node,
+            covers: Covers::all(),
+            piece: None,
+        }
+    }
 }
 
 /// **What `var`, read as a body by `reader` with the indices `at`,
@@ -300,10 +316,23 @@ pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeN
 /// not in the result. The one step of every walk that asks what a list or
 /// the product holds ([`crate::lists`]).
 pub fn made_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<ReadBody> {
+    reads(doc, id, |seat| !is_tool(seat))
+}
+
+/// **What the subtract `id` cuts away**, one step down: its tools; empty for
+/// any other node. The other half of [`made_of`].
+pub(crate) fn cut_by(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<ReadBody> {
+    if matches!(doc.node(id), Some(Node::Subtract { .. })) {
+        reads(doc, id, is_tool)
+    } else {
+        Vec::new()
+    }
+}
+
+/// Whether `seat` is a subtract's tool.
+fn is_tool(seat: pncad::document::OperandSlot) -> bool {
     use pncad::document::OperandSlot;
-    reads(doc, id, |seat| {
-        !matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
-    })
+    matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
 }
 
 /// The bodies `id` reads at the seats that `of` admits.
@@ -326,11 +355,15 @@ fn reads(
         .into_iter()
         .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material && of(seat))
         .filter_map(|(seat, var)| {
-            let at = node
+            let read = node
                 .body_read(seat)
-                .map(|read| read.at.clone())
-                .unwrap_or_default();
-            shown_by(doc, id, var, &at)
+                .cloned()
+                .unwrap_or_else(|| BodyRead::plain(var));
+            let entry = match node.family_read(seat) {
+                Some(less) => Spell::less(read, less.to_vec()),
+                None => Spell::One(read),
+            };
+            crate::lists::shows(doc, id, &entry)
         })
         .collect()
 }
@@ -349,31 +382,28 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
 /// once. It is drawn whatever reads it: from its value where that
-/// landed, and for a profile that failed, as the loops it wrote
+/// landed, and for a profile or path that failed, as far as it was written
 /// (`crate::sketch::StandIn`).
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
-    } else if crate::session::refuse::seat_kind(node)
-        == Some(crate::session::refuse::NodeKindWanted::Profile)
-    {
-        Some(OutlineKind::Profile)
     } else {
-        None
+        node.read_as().map(|_| OutlineKind::Steps)
     }
 }
 
 /// **A kind of committed outline** ([`outline_kind`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutlineKind {
-    /// A profile's loops.
-    Profile,
+    /// The outline written in steps: a profile's loops, or a path's legs.
+    Steps,
     /// A datum's square ([`crate::sketch::ShownDatum`]).
     Datum,
 }
 
 /// **Whether `node` is drawn as a committed outline**
-/// ([`outline_kind`]): a profile's loops, or a datum's square.
+/// ([`outline_kind`]): a profile's loops, a path's legs, or a datum's
+/// square.
 pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
     outline_kind(node).is_some()
 }
@@ -384,11 +414,12 @@ pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
 /// `[variables.kinds]`), each construction that reads it lifting it into
 /// coordinates of its own, so it stands in no space. Its picture is its
 /// own: DI5 keys a free-move frame by it
-/// ([`crate::display::FrameKey::Profile`]). A profile drawn on a frame is
+/// ([`crate::display::FrameKey::Outline`]). A profile drawn on a frame is
 /// not one, even where its frame reaches no space (its read stranded):
-/// that profile is in no picture a free-move moves.
-pub fn is_free_profile(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    matches!(doc.node(node), Some(Node::Profile(program)) if program.on.is_none())
+/// that profile is in no picture a free-move moves. A path is drawn on
+/// no frame ever, and is one.
+pub fn is_free_outline(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
+    crate::sketch::steps_of(doc, node).is_some_and(|(_, program)| program.on.is_none())
 }
 
 /// **Whether the picture draws anything of `node`**: a body
@@ -576,6 +607,13 @@ impl Picture {
                 let entry = into.entry(at).or_insert_with(|| Some(BTreeSet::new()));
                 match (&covers, entry.as_mut()) {
                     (Covers::Only(bodies), Some(held)) => held.extend(bodies),
+                    // A family less some of its members.
+                    (Covers::AllBut(but), Some(held)) if !but.is_empty() => {
+                        match body_count(doc, at) {
+                            Some(count) => held.extend(covers.within(count)),
+                            None => *entry = None,
+                        }
+                    }
                     _ => *entry = None,
                 }
                 if !valued {
@@ -1182,7 +1220,7 @@ pub fn built_on_copy(
 ) -> Option<(RecipeNodeId, RecipeNodeId)> {
     match doc.node(node)? {
         placement if placement.bundle().is_some() => return None,
-        Node::Profile(_) => return copy_downstream_of(doc, node),
+        Node::Profile(_) | Node::Path(_) => return copy_downstream_of(doc, node),
         _ => {}
     }
     copy_of_walk(doc, &built_on(doc, node))
@@ -1227,9 +1265,11 @@ pub fn placement_reading(
     }
     match doc.node(node)? {
         placement if placement.bundle().is_some() => None,
-        Node::Profile(_) => copy_downstream_of(doc, node).map(on_copy).or_else(|| {
-            repoint_offer_on(doc, standing, node, None, tol).map(PlacementReading::Offer)
-        }),
+        Node::Profile(_) | Node::Path(_) => {
+            copy_downstream_of(doc, node).map(on_copy).or_else(|| {
+                repoint_offer_on(doc, standing, node, None, tol).map(PlacementReading::Offer)
+            })
+        }
         _ => {
             let built = built_on(doc, node);
             match copy_of_walk(doc, &built) {
@@ -1492,29 +1532,6 @@ pub fn seat_read(
 ) -> (RecipeNodeId, Option<u8>) {
     let port = body.and_then(|body| port_of_body(doc, node, body));
     (node, port.filter(|_| names_a_port(doc, node)))
-}
-
-/// **Whether something reads a body of `node` along a seen path**: a
-/// copy of one of its bodies ([`Doc::placements_of`]; a pick's copy of
-/// one piece is none), or a list that shows one, a `⊔`'s or the product's,
-/// through a source or a pick as well as itself. An entry reading a member
-/// alone shows that member and not the family, so it is passed over.
-pub fn is_seen(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    let shows = |list, entry: &crate::lists::Stored| {
-        !entry.read().is_indexed()
-            && crate::lists::shows(doc, list, entry).is_some_and(|shown| shown.node == node)
-    };
-    let listed = || {
-        doc.ids().into_iter().any(|id| {
-            matches!(doc.node(id), Some(Node::Assemble { members })
-                if members.entries().iter().any(|entry| shows(id, entry)))
-        })
-    };
-    !doc.placements_of(node).is_empty()
-        || listed()
-        || crate::lists::of_the_product(doc)
-            .iter()
-            .any(|entry| shows(RecipeNodeId::WORLD, &entry.reads))
 }
 
 /// **The member a pick on body `body` of `node` reaches**: the node the
@@ -1845,7 +1862,7 @@ pub struct Showing {
 /// each once: its own where the picture shows it, else the spaces of
 /// the copies that show it. The key an outline's toggle row, its
 /// space's hide and frame, and a free-move opened on it all read
-/// ([`crate::sketch::CommittedProfile::frame`] is read off one of these).
+/// ([`crate::sketch::CommittedOutline::frame`] is read off one of these).
 pub fn drawn_spaces(
     doc: &Doc<ProfileProgram>,
     shown: &BTreeSet<VarId>,

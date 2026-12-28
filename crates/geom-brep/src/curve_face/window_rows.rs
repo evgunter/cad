@@ -848,6 +848,30 @@ fn a_window_astride_an_end_over_a_box_stays_at_that_end() {
     }
 }
 
+/// **A window of no width stays where it is**: a stretch whose ends are one
+/// number, inside the span, is held as it stands. Red where a window is
+/// told to stand past an end by its width: at `f64` the patch walk's
+/// stretch on a chart's vertical side is one number, and moved to the
+/// span's stop it lost the crossing there in silence
+/// (`work/splice/a-point-on-a-round-lofts-axis-read-outside-it.md`).
+#[test]
+fn a_window_of_no_width_inside_the_span_stays_where_it_is() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let span = Span::new(&c, (0.7, 3.0));
+    for at in [0.75, 1.0, 2.9] {
+        assert_eq!(
+            super::on_span(&span, (at, at), band(1e-9)),
+            vec![(at, at)],
+            "at {at}"
+        );
+    }
+}
+
 /// **A window held to a span keeps every root that it holds on it**, at
 /// each member of a box and over the box: the part of the window on the
 /// span, or the reach of the end it stands past by a gap in band. It lies

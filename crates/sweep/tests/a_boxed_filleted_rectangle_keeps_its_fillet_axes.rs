@@ -86,10 +86,7 @@ fn a_boxed_filleted_rectangle_keeps_its_fillet_axes() {
                 .unwrap_or_else(|e| panic!("±{h}: validation refuses {e:?}"));
             let body = extrude(
                 &profile,
-                Extrusion::Distance {
-                    depth: Boxed::from_f64(1.0),
-                    side: ExtrudeSide::Along,
-                },
+                Extrusion::straight(Boxed::from_f64(1.0), ExtrudeSide::Along),
                 tol,
             )
             .unwrap_or_else(|e| panic!("±{h}: the door refuses {e:?}"))

@@ -327,6 +327,7 @@ pub(crate) fn d_rod(doc: ProfileDoc, end: (f64, f64)) -> (ProfileDoc, editor_cor
         Node::Extrude {
             profile: d.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }

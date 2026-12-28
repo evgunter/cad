@@ -168,7 +168,9 @@ fn roots_and_turns(p: &[Dd]) -> (Vec<Dd>, Vec<Dd>) {
         if sa * sb >= 0 {
             continue;
         }
-        for _ in 0..400 {
+        // work-bound: construction — the middle reached is the root: adjacent values come first, save about a root at zero
+        const HALVINGS: u32 = 400;
+        for _ in 0..HALVINGS {
             let m = mid(a, b);
             if m == a || m == b {
                 break;

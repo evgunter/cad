@@ -57,10 +57,7 @@ fn refused_by_the_session_box(plane: SketchPlane<f64>, poly: &[(f64, f64)], h: f
         .expect("a valid profile");
     let got = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     );
     let said = format!("{got:?}");
@@ -88,10 +85,7 @@ fn try_mesh_of(plane: SketchPlane<f64>, poly: &[(f64, f64)], h: f64, delta: f64)
     };
     let body = match extrude(
         &vp,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     ) {
         Ok(x) => x.body,
@@ -290,10 +284,7 @@ fn p6_the_huge_offset_cube_is_refused_by_the_session_box() {
         .expect("a valid square");
     let got = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0e-3,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0e-3, ExtrudeSide::Along),
         Tol::witness(),
     );
     // Past the session box, the body refuses with the box's story at the

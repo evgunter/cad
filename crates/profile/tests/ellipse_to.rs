@@ -17,8 +17,8 @@ use geom_core::test_support::RawEnds;
 use geom_core::{ArcSweep, Decide, Interval, Point2, Real, Sym, Tol, Vec2};
 use profile::lift::{LiftOutcome, lift_checked};
 use profile::{
-    Center, ConstructedLoop, ConstructedProfile, ConstructedSegment, DirectionBoundBy, Open,
-    PathError, PathErrorKind, Profile, ProfileError, RawLoop, ReplayErrorKind, Segment,
+    ArcData, Center, ConstructedLoop, ConstructedProfile, ConstructedSegment, DirectionBoundBy,
+    Open, PathError, PathErrorKind, Profile, ProfileError, RawLoop, ReplayErrorKind, Segment,
     SketchPlane, Start, Step, Stretched, Target, replay,
 };
 
@@ -1481,7 +1481,9 @@ fn a_tangent_close_on_an_ellipse_is_two_carriers() {
             target: Target::Point(p(-2.0, 0.0)),
         },
         Step::Tangent,
-        Step::TangentArcTo(Target::Start),
+        Step::ArcTo(ArcData::End {
+            target: Target::Start,
+        }),
     ];
     let circle = [
         steps[0],

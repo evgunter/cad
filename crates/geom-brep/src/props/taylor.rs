@@ -35,6 +35,7 @@ pub(super) struct Jet<const K: usize = ORDER>(pub(super) [Interval; K]);
 
 /// Coefficients carried: the rule is exact through degree 3 and its
 /// remainder reads the degree-4 coefficient.
+// work-bound: unspendable — no loop: the coefficients of a jet
 pub(super) const ORDER: usize = 5;
 
 impl<const K: usize> Jet<K> {
@@ -466,6 +467,7 @@ pub(super) fn composite<const N: usize>(
 /// Weight of one piece of one spiric edge (and of any integrand read
 /// through the trig jets and one reciprocal: a projected circle), in
 /// [`super::quad::KERNEL_QUESTION_WORK`]'s unit.
+// work-bound: unspendable — no loop: what a piece is charged
 pub(super) const W_SPIRIC: usize = 46;
 
 /// Weight of one piece of one Bézier span of a rational rim edge

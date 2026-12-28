@@ -38,6 +38,7 @@ fn disc(doc: ProfileDoc, lp: LoopProgram<Formula>, dz: f64) -> (ProfileDoc, Reci
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }

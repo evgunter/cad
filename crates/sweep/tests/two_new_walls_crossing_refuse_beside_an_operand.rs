@@ -21,9 +21,15 @@ fn pent(pts: [(f64, f64); 5]) -> Vec<ProfileLoop<f64>> {
 /// A loft from `bottom` at `z = 0` to `top` at `z = 1`, bare.
 fn lofted(bottom: [(f64, f64); 5], top: [(f64, f64); 5], tol: Tol) -> topo::Body<f64> {
     let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-    sweep::test_support::loft_body_construction::<f64>(&[pent(bottom), pent(top)], &places, 1, tol)
-        .expect("the loft builds")
-        .body
+    sweep::test_support::loft_body_construction::<f64>(
+        &[pent(bottom), pent(top)],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the loft builds")
+    .body
 }
 
 /// The notched pentagon: a notch from its top edge dipping to `(2, 1)`.

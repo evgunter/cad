@@ -85,6 +85,8 @@ mod arc_onto;
 mod arc_read_back_sweep;
 #[path = "arc_spec_census.rs"]
 mod arc_spec_census;
+#[path = "arc_to_end.rs"]
+mod arc_to_end;
 #[path = "blend7_review_probes.rs"]
 mod blend7_review_probes;
 #[path = "bool11_probes.rs"]
@@ -101,6 +103,8 @@ mod fillet_constructions;
 mod fillet_decided_tangency;
 #[path = "fillet_refusal_envelope.rs"]
 mod fillet_refusal_envelope;
+#[path = "fused_end_and_radius.rs"]
+mod fused_end_and_radius;
 #[path = "review_fillet_attr_r1_probes.rs"]
 mod review_fillet_attr_r1_probes;
 #[path = "review_fillet_attr_r2_probes.rs"]

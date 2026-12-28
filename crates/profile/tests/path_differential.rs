@@ -25,10 +25,10 @@ use crate::common;
 use common::{pinned, pinned_constructed};
 use geom_core::Tol;
 use geom_core::{Arc2, Point2, Vec2};
-use profile::RawLoop;
 use profile::{
     ArcSweep, Bulge, Center, ConstructedLoop, Open, Profile, ProfileLoop, SketchPlane, Start, Via,
 };
+use profile::{End, RawLoop};
 
 // ---------------------------------------------------------------
 // The recorded fixtures (LIB-RETTAIL): what this suite compares against
@@ -465,7 +465,7 @@ fn sharp_arc_chain_matches_loopbuilder() {
     assert_validate_identically(&algebra, &hand);
 }
 
-/// D3 — constructed tangent leg: `.tangent().tangent_arc_to(p)` lowers to
+/// D3 — constructed tangent leg: `.tangent().arc_to(End { p })` lowers to
 /// a joint constructed tangent plus the arc whose sweep is 4·atan(X), X =
 /// tan(Δ/2) of the tangent-chord angle Δ spelled algebraically — with
 /// `along ≥ 0`, the home's arm `across / (|d| + along)`
@@ -486,7 +486,7 @@ fn tangent_arc_leg_matches_loopbuilder() {
         .line_to(b, Tol::witness())
         .unwrap()
         .tangent()
-        .tangent_arc_to(c, Tol::witness())
+        .arc_to(End { p: c }, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();

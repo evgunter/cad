@@ -231,7 +231,7 @@ use geom_core::scalar_map::resting_on;
 use geom_core::{
     Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
     KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag,
-    NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3, WorkAllowance,
+    NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3, WorkAllowance, WorkNeed,
 };
 
 use crate::attach::{Rechart, Redescription};
@@ -2003,8 +2003,8 @@ pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = replace_faces_offset_staged(body, faces, d, tol, allowance, true)?;
-    Ok(OffsetOutcome::of(source, joins))
+    let moved = replace_faces_offset_staged(body, faces, d, tol, allowance, true)?;
+    Ok(OffsetOutcome::of(source, moved))
 }
 
 /// **Each boundary edge's planned verdict** for moving one non-cone
@@ -2124,7 +2124,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 !matches!(old_surface, Surface::Cone { .. }),
                 "a cone's nappe and apex window are the door's"
             );
-            let new_slot = mint_offset(
+            let (new_slot, _) = mint_offset(
                 face,
                 &old_surface,
                 d,
@@ -2201,7 +2201,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
     let view = body.proven_face(face);
     let old_key = view.record().surface;
     let old_surface = view.surface().expect("the face is described").clone();
-    let new_slot = mint_offset(
+    let (new_slot, _) = mint_offset(
         face,
         &old_surface,
         d,
@@ -2270,6 +2270,9 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
 pub struct OffsetOutcome {
     /// The joins, in the order made.
     pub joins: Vec<crate::boolean::EdgeJoin>,
+    /// The least work factor at which the door would have moved the body
+    /// ([`WorkNeed`]).
+    pub need: WorkNeed,
     /// The moved body's geometry before the door wrote
     /// ([`crate::SourceGeometry`]): a record lands unread only on images
     /// that hold it. Empty on an outcome no door made, and every record
@@ -2278,10 +2281,15 @@ pub struct OffsetOutcome {
 }
 
 impl OffsetOutcome {
-    /// The outcome of a door that wrote over `source`, ending with
-    /// `joins`.
-    pub(crate) fn of(source: crate::SourceGeometry, joins: Vec<crate::boolean::EdgeJoin>) -> Self {
-        Self { joins, source }
+    /// The outcome of a door that wrote over `source` and `moved` the
+    /// body.
+    pub(crate) fn of(source: crate::SourceGeometry, moved: StagedMove) -> Self {
+        let StagedMove { joins, need } = moved;
+        Self {
+            joins,
+            need,
+            source,
+        }
     }
 
     /// `records`, the moved body's before the door, carried onto
@@ -2311,6 +2319,27 @@ impl OffsetOutcome {
         crate::Lineage::new()
             .from_source(self.source.clone())
             .through_joins(&self.joins)
+    }
+}
+
+/// **What a staged offset hands back beside the body it moved.**
+#[derive(Debug)]
+pub(crate) struct StagedMove {
+    /// The joins it ended with, in the order made.
+    pub(crate) joins: Vec<crate::boolean::EdgeJoin>,
+    /// What its questions needed together.
+    pub(crate) need: WorkNeed,
+}
+
+impl StagedMove {
+    /// A move that **asked no question the work factor reaches**, which
+    /// the caller claims by calling this: a door that comes to ask one
+    /// joins its need instead ([`WorkNeed::and`]).
+    pub(crate) fn asking_nothing_of_the_factor(joins: Vec<crate::boolean::EdgeJoin>) -> Self {
+        Self {
+            joins,
+            need: WorkNeed::ONE,
+        }
     }
 }
 
@@ -2348,7 +2377,7 @@ pub(crate) fn replace_faces_offset_staged<T: Decide + crate::props::AtRestPolicy
     tol: Tol,
     allowance: WorkAllowance,
     join: bool,
-) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<StagedMove, ReplaceFaceError<T>> {
     // The one band every decision classifies at, derived from the same
     // witness the fit door reads.
     let band = Band::linear(tol).map_err(|error| ReplaceFaceError::Band { error })?;
@@ -2445,7 +2474,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
     allowance: WorkAllowance,
     join: bool,
-) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<StagedMove, ReplaceFaceError<T>> {
     // ---- Decide: the groups. ----
     if moves.is_empty() {
         return Err(ReplaceFaceError::EmptyGroup);
@@ -2493,6 +2522,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         unreachable!("{face:?}, walked out of its solid's shells, resolved in that walk")
     });
     let mut charts: Vec<MovedChart<'_, T>> = Vec::with_capacity(moves.len());
+    let mut need = WorkNeed::ONE;
     for &(faces, d) in moves {
         let face = faces[0];
         let view = body.proven_face(face);
@@ -2528,7 +2558,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             _ => Nappe::Opening,
         };
         let d = nappe.turn(d);
-        let new_slot = mint_offset(
+        let (new_slot, fit_need) = mint_offset(
             face,
             &old_surface,
             d,
@@ -2537,6 +2567,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             allowance,
             <T as crate::props::AtRestPolicy>::offset_fit_lane(),
         )?;
+        need = need.and(fit_need);
 
         // ---- Decide: the apex window (cones only). ----
         let shift = apex_shift(&old_surface, d);
@@ -2801,11 +2832,12 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         .collect();
     let joins = staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
     body.adopt(staged);
-    Ok(joins)
+    Ok(StagedMove { joins, need })
 }
 
 /// The offset surface for `old`: the analytic mint, or the fit door's
-/// certified `Approx` where the kind is not closed under offset.
+/// certified `Approx` where the kind is not closed under offset. Beside
+/// it, the work factor that minting it needed.
 ///
 /// `offset_fit` is that door ([`geom_brep::OffsetFitLane`]), handed in
 /// as a parameter; what a `None` means is
@@ -2823,7 +2855,7 @@ fn mint_offset<T: Decide>(
     tol: Tol,
     allowance: WorkAllowance,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
-) -> Result<crate::geometry::Described<T>, ReplaceFaceError<T>> {
+) -> Result<(crate::geometry::Described<T>, WorkNeed), ReplaceFaceError<T>> {
     if let Surface::Nurbs(base) = old {
         let Some(lane) = offset_fit else {
             return Err(ReplaceFaceError::ApproxLaneUnsupported {
@@ -2832,21 +2864,21 @@ fn mint_offset<T: Decide>(
             });
         };
         let fit = |error| ReplaceFaceError::Fit { face, error };
-        let spec = lane
+        let (spec, need) = lane
             .fit_spec(Arc::clone(base), d, tol, allowance)
             .map_err(fit)?;
         let slot = crate::geometry::Described::certify_by(spec, |description, net, window| {
             lane.minted(description, net, window, tol)
         })
         .map_err(fit)?;
-        return Ok(slot);
+        return Ok((slot, need));
     }
     // `d` is `geom_brep::offset_surface`'s own convention here, turned
     // at the door by the face's nappe (`crate::offset_nappe`) — the
     // mint is nappe-blind by contract and this call does not re-read it.
     let surface = geom_brep::offset_surface(old, d, band)
         .map_err(|error| ReplaceFaceError::Offset { face, error })?;
-    exact_offset(face, surface)
+    Ok((exact_offset(face, surface)?, WorkNeed::ONE))
 }
 
 /// The plain slot of `face`'s exact offset `surface`. An approximating
@@ -5267,7 +5299,7 @@ fn jointly(a: Option<MarginDiag>, b: Option<MarginDiag>) -> Option<MarginDiag> {
 /// Where no surface gives a root along any edge, the corner is where its
 /// edges cross each other ([`edge_crossings`]).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn solve_corners<T: geom::StoresFoot>(
+fn solve_corners<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plans: &[EdgePlan<T>],
     boundary: &[EdgeKey],
@@ -5704,7 +5736,7 @@ struct EdgeCrossing<T: Real> {
 /// surface the lane does not root (a spline) leaves a corner here too, and
 /// refuses it unless an edge that crosses lies on it. A pair that does not
 /// cross adds nothing, nor does a spline edge.
-fn edge_crossings<T: Decide>(
+fn edge_crossings<T: geom_brep::ScalarLanes>(
     incident: &[Incident<T>],
     band: Band,
 ) -> Result<Vec<EdgeCrossing<T>>, Indeterminate> {
@@ -6399,7 +6431,7 @@ mod offset_fit_door_rows {
             geom_core::WorkAllowance::ONE,
             door,
         )
-        .map(crate::SurfaceSlot::of)
+        .map(|(slot, _)| crate::SurfaceSlot::of(slot))
     }
 
     /// **No door: the mint refuses**, naming the face and the scalar it
@@ -8742,7 +8774,9 @@ mod spline_corner {
     /// 9200's delta review, against the plane `z = 0`, a quadratic touching
     /// it, one 10ε below a touch (two real roots the band does not part),
     /// and one 5ε off it along its length. The crossing table reads each in
-    /// the band (`geom_brep::CompositeRead::PastTheBand`): on a derived section it
+    /// the band, the first two between their ends
+    /// (`geom_brep::CompositeRead::PastTheBand`) and the level one at its end
+    /// (`geom_brep::CompositeRead::RootOn`): on a derived section it
     /// contributes no root; elsewhere the corner refuses naming its vertex
     /// (`CornerSection`, so the shell door names its face), and the
     /// refusal reads as a margin question.
@@ -8765,9 +8799,12 @@ mod spline_corner {
                     tol,
                 )
             };
-            let in_band = |d: &geom_core::Indeterminate| {
-                d.predicate == Some(geom_brep::CompositeRead::PastTheBand.erased())
+            let read = if name == "off-5eps" {
+                geom_brep::CompositeRead::RootOn
+            } else {
+                geom_brep::CompositeRead::PastTheBand
             };
+            let in_band = |d: &geom_core::Indeterminate| d.predicate == Some(read.erased());
             assert!(
                 matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
                 "{name}: a derived section passes it over: {:?}",

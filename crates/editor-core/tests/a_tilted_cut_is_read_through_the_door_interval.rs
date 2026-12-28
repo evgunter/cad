@@ -47,6 +47,7 @@ pub(crate) fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, q) = insert(
@@ -67,6 +68,7 @@ pub(crate) fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
         Node::Extrude {
             profile: q.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = slid(doc, stock, tool, [0.0, 0.0, -1.0]);

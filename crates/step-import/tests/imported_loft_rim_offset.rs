@@ -39,10 +39,16 @@ fn twisted_loft() -> topo::Body<f64> {
         )],
     ];
     let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-    sweep::loft_body::<f64>(&sections, &places, 1, Tol::witness())
-        .expect("the twisted loft builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the twisted loft builds")
+    .body
+    .into_body()
 }
 
 /// The `z = 1` cap.

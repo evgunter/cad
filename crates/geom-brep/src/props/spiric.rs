@@ -136,6 +136,7 @@ pub fn span_rates(e: &SpiricEdgeQ) -> Option<(Interval, Interval)> {
 /// gate's lever, read once per face with no refinement of its own, so
 /// it takes one fixed count: four times the 16 pieces at which the
 /// bound already holds within `1.1×` the arc at the pinch.
+// work-bound: unspendable — every piece is read, and how tight the length is turns on how many
 pub const LENGTH_PIECES: usize = 64;
 
 /// **An upper bound on a spiric edge's length**: `[t₀.lo, t₁.hi]` in

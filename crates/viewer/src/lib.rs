@@ -187,7 +187,7 @@ pub use blend::{BlendEvent, BlendKindChoice, BlendTool, FREEZE_NOTE};
 pub use camera::{Camera, CameraError, CameraOp, CameraOpError, cursor_projection};
 pub use docio::DocIoError;
 pub use evalseam::{
-    DoorDone, DoorRequest, DoorService, EvalDone, EvalRequest, EvalService, IndexDone,
+    DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService, IndexDone,
     IndexRequest, IndexService, InlineEvaluator, InlineIndexer, InlineProver,
 };
 // The two seam lanes are meant to be interchangeable, so they are named

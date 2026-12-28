@@ -888,6 +888,7 @@ pub fn plate_with_hole(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), 
         Node::Extrude {
             profile: profile_node.into(),
             distance: length(thickness)?,
+            slide: pncad::document::straight(),
         },
         tol,
     )?;

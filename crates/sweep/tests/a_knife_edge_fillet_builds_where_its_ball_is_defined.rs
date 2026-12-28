@@ -33,7 +33,7 @@ use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{Open, ProfileLoop, SketchPlane, Start};
+use profile::{End, Open, ProfileLoop, SketchPlane, Start};
 use sweep::blend::{BlendError, KnifeRefusal, chamfer_edges, fillet_edges};
 use sweep::test_support::{corners, extruded, finished};
 use sweep::{Revolution, RevolveAxis, revolve};
@@ -691,7 +691,7 @@ fn the_valley_fills_at_interval() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
     let want = valley_area() + valley_fill(r).area;
     assert!(
         vol.lo() <= want && want <= vol.hi(),
@@ -717,7 +717,12 @@ fn crescent(phi: f64, mirror: bool) -> ProfileLoop<f64> {
     Open.at(at(phi))
         .angle(phi + turn * FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(at(phi + turn * PI / 4.0), tol())
+        .arc_to(
+            End {
+                p: at(phi + turn * PI / 4.0),
+            },
+            tol(),
+        )
         .unwrap()
         .cusp()
         .line(1.0, tol())

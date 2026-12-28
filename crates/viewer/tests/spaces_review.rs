@@ -21,6 +21,7 @@ fn block(doc: &D, at: [f64; 2], size: [f64; 3], tol: Tol) -> (D, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(size[2]),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -569,6 +570,7 @@ mod driven {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.006),
+                slide: pncad::document::straight(),
             },
             tol,
         );

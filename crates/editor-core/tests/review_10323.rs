@@ -162,7 +162,9 @@ fn outlines() -> Vec<(&'static str, Vec<Loop>)> {
                 ProgramStep::At(len2([0.0, 0.0])),
                 to([1.0, 0.0]),
                 ProgramStep::Tangent,
-                ProgramStep::TangentArcTo(ProgramTarget::Point(len2([1.0, 0.5]))),
+                ProgramStep::ArcTo(ProgramArcData::End {
+                    target: ProgramTarget::Point(len2([1.0, 0.5])),
+                }),
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(1.0)),
                 ProgramStep::LineTo(start()),

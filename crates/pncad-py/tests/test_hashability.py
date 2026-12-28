@@ -168,6 +168,10 @@ UNHASHABLE = {
     "`PartialEq` and no `Hash`, and this class mirrors its derives. A "
     "station move is part of the loft section that holds it, never "
     "keyed on, and its number is a `Formula`",
+    "LoftMatch": "by design: `editor_core::LoftMatch` derives "
+    "`PartialEq` and no `Hash`, for `StationMove`'s reason",
+    "LoftStrutEnd": "by design: `editor_core::LoftStrutEnd` derives "
+    "`PartialEq` and no `Hash`, for `StationMove`'s reason",
     "ValidationFinding": "by design: the binding's own "
     "`validation::Finding` projection derives `PartialEq` and `Eq` and "
     "no `Hash`, and this class mirrors its derives — unhashed to match "

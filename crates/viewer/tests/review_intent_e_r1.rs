@@ -19,6 +19,7 @@ fn landed_body_stands_where_the_scene_product_stands() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

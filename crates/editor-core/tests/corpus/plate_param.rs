@@ -104,6 +104,7 @@ pub fn document() -> CorpusDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(PLATE_DEPTH),
+        slide: editor_core::straight(),
     });
 
     // A plain tab on its own branch: the incremental probe bumps this
@@ -122,6 +123,7 @@ pub fn document() -> CorpusDoc {
     let tab = r.insert(Node::Extrude {
         profile: tab_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
 
     let placed_tab = r.against(

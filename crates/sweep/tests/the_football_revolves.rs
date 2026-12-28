@@ -1332,16 +1332,16 @@ fn finishes_at<T: Scalar>(
     let got = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
         .enclosure;
-    for (name, want, mid, pad) in [
-        ("volume", volume, got.volume, got.volume_pad),
-        ("area", area, got.surface_area, got.area_pad),
+    for (name, want, held) in [
+        ("volume", volume, got.volume_bracket()),
+        ("area", area, got.area_bracket()),
     ] {
-        let slack = 1e-10 * want + pad;
+        let slack = 1e-10 * want;
         assert!(
-            mid.lo() - slack <= want && want <= mid.hi() + slack,
-            "{what}: {name} [{}, {}] against {want} (pad {pad})",
-            mid.lo(),
-            mid.hi(),
+            held.lo() - slack <= want && want <= held.hi() + slack,
+            "{what}: {name} [{}, {}] against {want}",
+            held.lo(),
+            held.hi(),
         );
     }
 }

@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use crate::band_open_mixed_chain::chamfer_row;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
-use profile::{SketchPlane, test_support::bulge_loop};
+use profile::{End, SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, BlendRefusal, Filleted, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
 use topo::{Body, EdgeKey, FinishedBody as _, LeafBody as _, validate_geometric};
@@ -311,8 +311,9 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 fn counts<T: Decide>(body: &Body<T>) -> (usize, usize, usize) {
@@ -773,25 +774,35 @@ fn lattice_rect(x0: f64, y0: f64) -> profile::ConstructedLoop<f64> {
         .line_to(p(hx - r, -hy), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx, -(hy - r)), tol())
+        .arc_to(
+            End {
+                p: p(hx, -(hy - r)),
+            },
+            tol(),
+        )
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx - r, hy), tol())
+        .arc_to(End { p: p(hx - r, hy) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hx - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(-hx, hy - r), tol())
+        .arc_to(End { p: p(-hx, hy - r) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), tol())
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            tol(),
+        )
         .unwrap()
         .into()
 }
@@ -819,10 +830,7 @@ fn lattice_slab<T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget>(
     .expect("the lattice outline lifts onto the scalar");
     sweep::extrude(
         &pf,
-        sweep::Extrusion::Distance {
-            depth: T::from_f64(h),
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(T::from_f64(h), sweep::ExtrudeSide::Along),
         tol(),
     )
     .expect("the lattice outline extrudes")

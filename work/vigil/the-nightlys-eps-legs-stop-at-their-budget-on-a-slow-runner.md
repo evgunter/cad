@@ -78,3 +78,8 @@ be back under 105 minutes, and the budget can come down with it.
 
 No leg reached its budget. The suites took 87 to 135 minutes; six of the ten
 ran past the old 105. The two 1e-6 shards took 104 and 95 minutes.
+
+## Night 2 of 3: 2026-12-24 (run 51517239357)
+
+No leg reached its budget: 47 to 104 minutes for the whole job, against 87 to
+135 on night 1. A third such night, and the budget can come down.

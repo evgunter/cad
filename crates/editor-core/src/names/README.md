@@ -220,12 +220,23 @@ would rename everything after an insertion.
   offers read both as sets of constituents, so a selection made before a
   station was inserted is offered the run's wall.
 - **Loft walls.** A wall holds a (section id, locator) pair for each
-  section it spans, and so do the seams between walls. The ids tell
-  apart two walls drawn by the same steps, and leave every section's
+  section it spans, and so do the seams between walls. A wall's locator
+  is a piece, or the point where the wall comes to one there: a vertex,
+  or a place part way along a piece. The ids tell apart two walls drawn by the same steps, and leave every section's
   names alone when another is inserted or reordered. A section is not
   keyed by its station's reads, since retyping a value mints a new
   variable. If a value edit changes which pieces pair, the old name
   vanishes rather than following the position.
+- **Loft struts.** A wall runs from one strut of the loft's match to the
+  next. Where the strut that starts it is at a vertex of every section
+  the wall spans, the wall's pieces name it alone, and the seam there is
+  the pair of vertices. Where the strut ends part way along a side,
+  several walls can lie on one tuple of pieces, so the strut's minted id
+  (`StrutId`) follows the pieces: `PastStrut` on what it starts (a wall,
+  a rim, an interior section's edge) and `AtStrut` on what is at it (a
+  seam, a vertex). So sliding a strut along its side, or listing the
+  struts in another order, renames nothing, and adding or dropping one
+  renames only what it starts.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
   them. *Not yet:* a one-segment pattern does not match a piece
@@ -339,14 +350,26 @@ it: what is read from one is the same whichever member came first. So
 every member order names alike, and an edit renames only the faces whose
 own holdings or walls changed.
 
-*Not yet*: at a union, which walls a piece cites can still turn on
-member order, silently. It happens where an edge that a wall ran along
-was joined to another
-(`work/borders/borders-records-a-join-twice-and-reads-lineage-three-ways.md`),
-where a third member covers the place that two lost regions meet
-(`work/borders/two-lost-regions-that-meet-under-a-third-member-are-two-obstacles.md`),
-and where a piece arrives after the region beside it was lost
-(`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`).
+*Not yet*: a piece can still miss a wall, or cite one too many, silently,
+and mostly in some member orders only. It happens
+
+- on a carrier that is no plane, and at a corner held as several vertices.
+  There lost regions are one obstacle by the edges and vertices that the
+  fold's steps left in common, and not, as on a plane, by whether the
+  regions themselves meet
+  (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
+- on any carrier, where a piece's edge lies along one operand's rim and the
+  region lost across it was the other operand's, so that no step saw the two
+  side by side. The wall there is missed, and in some poses in every order
+  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`);
+- where several tools together divide a face along a line, each touching the
+  face there without taking area from it. Only the cut that completes the
+  division records the line, so the pieces cite that tool's walls alone, and
+  the tools' order decides which tool that is
+  (`work/borders/a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only.md`);
+- where tops a fraction of ε apart stand under a leaning wall, since the
+  finished body itself then differs by member order
+  (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
 
 **A conventional vertex.** A closed edge needs a vertex somewhere, and
 where is the kernel's convention (`crates/topo/README.md`, maximal

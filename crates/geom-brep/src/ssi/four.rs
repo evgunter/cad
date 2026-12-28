@@ -488,10 +488,12 @@ fn face_walk<T: CertifiedBounds>(
 /// The pieces the boundary pass's walk of the domain box may read:
 /// eight faces of the whole product, each read from its full extent. A
 /// cap: spent, it refuses ([`super::PairBoundaryCause::Budget`]).
+// work-bound: cap — the whole pass refuses as `PairBoundaryCause::Budget`
 pub(crate) const PAIR_BOUNDARY_PIECES: Budget = Budget::new(1 << 18);
 
 /// The deepest that walk cuts one face piece. A cap: spent, it refuses
 /// ([`super::PairBoundaryCause::Unresolved`]).
+// work-bound: cap — the whole pass refuses as `PairBoundaryCause::Unresolved`
 const PAIR_BOUNDARY_DEPTH: Cap = Cap::new(
     &Counted {
         name: "pair_boundary_depth",
@@ -539,14 +541,15 @@ pub(crate) fn face_roots_outside<T: CertifiedBounds>(
 /// The most cuts [`covered`] takes of a face piece that the boundary
 /// pass's walk may drop.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a piece that spends it is read, so a solution that the cover's boxes
+/// A piece that spends it is read, so a solution that the cover's boxes
 /// hold together is listed as a crossing of its own.
+// work-bound: construction — the piece is read, and a solution on it is listed as a crossing of its own
 const SKIP_CUTS: usize = 256;
 
 /// The most cuts [`covered`] takes of a cell of the accounting
 /// (`super::exhaust`). A cap: a cell that spends it is halved, or refuses
 /// at the floor, and no branch turns on it.
+// work-bound: cap — the cell is halved, or at the floor the section refuses as `SsiError::ExhaustivenessInconclusive`
 pub(crate) const ACCOUNT_CUTS: Cap = Cap::new(
     &Counted {
         name: "account_cuts",
@@ -711,6 +714,7 @@ pub(crate) fn dominant<T: CertifiedBounds>(pair: &PairBoxes<'_, T>, e: [f64; 4])
 }
 
 /// The four axes of the state.
+// work-bound: unspendable — no loop: the names of the four axes
 pub(crate) const ALL_AXES: [usize; 4] = [0, 1, 2, 3];
 
 /// The axis of `axes` (non-empty) with the largest weight `w`, the
@@ -907,19 +911,21 @@ fn margin_of<T: CertifiedBounds>(
 }
 
 /// The pieces a row's span is first cut into ([`row_crossing`]).
+// work-bound: unspendable — every piece is read, and where the halving starts from turns on how many
 const ROW_PIECES: usize = 8;
 
 /// How many times [`row_crossing`] may halve a piece before it stops. A
 /// cap: a row that spends it is [`RowCrossing::Unread`], which refuses.
+// work-bound: cap — the row is `RowCrossing::Unread`, and the certificate at rest escalates
 const ROW_DEPTH: u32 = 10;
 
 /// How many times [`row_cover`] may halve a piece of the pair lane's cover
 /// before it stops.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a width that spends it gives way to the next narrower one, whose boxes
+/// A width that spends it gives way to the next narrower one, whose boxes
 /// the boundary pass then drops its pieces by. Spent at the narrowest, it
 /// refuses.
+// work-bound: construction — the next narrower width gives the cover; spent at the narrowest, it refuses
 pub(crate) const COVER_ROW_DEPTH: u32 = 10;
 
 /// The share of a chart's domain a row's box is widened by across the row

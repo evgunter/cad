@@ -53,10 +53,7 @@ fn filleted_block(h: f64) -> Result<Body<f64>, ExtrudeError> {
         .expect("the filleted block is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|e| e.body.into_body())

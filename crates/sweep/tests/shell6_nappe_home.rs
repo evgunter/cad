@@ -476,3 +476,62 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
         }
     }
 }
+
+/// **A chart on both sides of its apex is refused wherever its nearest
+/// corner stands**, at both doors and in either order of the faces: at the
+/// apex, in its band and past it. In the band that face's own nappe is left
+/// undecided, and the other face's must not stand for it: the doors would
+/// then turn the offset the wrong way for it, and refuse for what comes of
+/// that (`ApexWindow`, `TogetherEdgeDisagreement`) and not for the chart.
+#[test]
+fn a_chart_across_its_apex_is_refused_wherever_its_corner_stands() {
+    let eps = Tol::witness().eps();
+    let built = revolved(&[
+        (0.0, 0.0),
+        (R_NARROW, 0.0),
+        (R_WIDE, H),
+        (R_WIDE, 2.0 * H),
+        (R_NARROW, 3.0 * H),
+        (0.0, 3.0 * H),
+    ]);
+    let mut answered = Vec::new();
+    for near in [0.0, 0.5, 2.0, 5.0, 30.0].map(|n| n * eps) {
+        let mut body = built.clone();
+        let group = cone_faces(&body);
+        reanchor_cone(&mut body, &group, 2.0 * H - near);
+        for faces in [group.clone(), group.iter().rev().copied().collect()] {
+            let nappe = topo::group_nappe(&body, &faces, band());
+            if let Ok(nappe) = &nappe {
+                answered.push(format!("group at {near:e}: {nappe:?}"));
+            }
+            for d in [-T, T] {
+                let mut work = body.clone();
+                let got = topo::replace_faces_offset(
+                    &mut work,
+                    &faces,
+                    d,
+                    Tol::witness(),
+                    geom_core::WorkAllowance::ONE,
+                );
+                match got {
+                    Err(
+                        ReplaceFaceError::NappeStraddles { .. }
+                        | ReplaceFaceError::Escalated { .. },
+                    ) => {}
+                    other => answered.push(format!("door at {near:e}, d={d}: {other:?}")),
+                }
+                let mut work = body.clone();
+                let moves = moves_by(charts(&work), d);
+                let got = topo::offset_charts_together(&mut work, &moves, band(), Tol::witness());
+                if !matches!(
+                    got,
+                    Err(ReplaceFaceError::NappeStraddles { .. }
+                        | ReplaceFaceError::Escalated { .. })
+                ) {
+                    answered.push(format!("axial at {near:e}, d={d}: {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(answered.is_empty(), "{answered:#?}");
+}

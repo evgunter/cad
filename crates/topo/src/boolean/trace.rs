@@ -180,6 +180,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("the curve × face pose faulted: {what}")
         }
+        CrossWhy::End { diag, .. } => TraceFault::Escalated(diag),
         CrossWhy::Method { fault, .. } => match (fault, fault.kind()) {
             (_, MeetKind::Escalated(diag)) => TraceFault::Escalated(diag),
             (_, MeetKind::Touch(_)) | (MeetFault::Unsettled(Unsettled::Tangency), _) => {

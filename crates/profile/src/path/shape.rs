@@ -70,6 +70,8 @@ pub enum ArcForm<K = TargetKind> {
     Sweep(ArcSide),
     /// `ArcLen`, and the side its centre sits on.
     ArcLen(ArcSide),
+    /// `End`, and its target.
+    End(K),
 }
 
 impl<K: Copy> ArcForm<K> {
@@ -83,6 +85,7 @@ impl<K: Copy> ArcForm<K> {
             Self::Center(..) => ArcMode::Center,
             Self::Sweep(_) => ArcMode::Sweep,
             Self::ArcLen(_) => ArcMode::ArcLen,
+            Self::End(_) => ArcMode::End,
         }
     }
 
@@ -90,7 +93,7 @@ impl<K: Copy> ArcForm<K> {
     #[must_use]
     pub const fn target(self) -> Option<K> {
         match self {
-            Self::Bulge(t) | Self::Via(t) | Self::Center(_, t) => Some(t),
+            Self::Bulge(t) | Self::Via(t) | Self::Center(_, t) | Self::End(t) => Some(t),
             Self::Radius(_) | Self::Sweep(_) | Self::ArcLen(_) => None,
         }
     }
@@ -105,6 +108,7 @@ impl<K: Copy> ArcForm<K> {
             Self::Center(w, t) => ArcForm::Center(w, f(t)),
             Self::Sweep(s) => ArcForm::Sweep(s),
             Self::ArcLen(s) => ArcForm::ArcLen(s),
+            Self::End(t) => ArcForm::End(f(t)),
         }
     }
 }
@@ -120,6 +124,7 @@ impl<T: Real> From<&ArcData<T>> for ArcForm {
             } => Self::Center(*winding, target.kind()),
             ArcData::Sweep { side, .. } => Self::Sweep(*side),
             ArcData::ArcLen { side, .. } => Self::ArcLen(*side),
+            ArcData::End { target } => Self::End(target.kind()),
         }
     }
 }
@@ -156,8 +161,6 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ArcTo(ArcForm<K>),
     /// `ellipse_to`, its winding and its target.
     EllipseTo(ArcSweep, K),
-    /// `tangent_arc_to`.
-    TangentArcTo(K),
     /// `arc_onto`.
     ArcOnto(K),
     /// `fillet`.
@@ -204,7 +207,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::ContinueTo(_) => Verb::ContinueTo,
             Self::ArcTo(_) => Verb::ArcTo,
             Self::EllipseTo(..) => Verb::EllipseTo,
-            Self::TangentArcTo(_) => Verb::TangentArcTo,
             Self::ArcOnto(_) => Verb::ArcOnto,
             Self::Fillet => Verb::Fillet,
             Self::FilletArc(_) => Verb::FilletArc,
@@ -273,7 +275,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::ContinueTo(t) => StepForm::ContinueTo(target(t)),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
             Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
-            Self::TangentArcTo(t) => StepForm::TangentArcTo(target(t)),
             Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
             Self::Fillet => StepForm::Fillet,
             Self::FilletArc(a) => StepForm::FilletArc(a.map(&target)),
@@ -308,7 +309,6 @@ impl<T: Real> Step<T> {
             Self::EllipseTo {
                 winding, target, ..
             } => StepForm::EllipseTo(*winding, target.kind()),
-            Self::TangentArcTo(t) => StepForm::TangentArcTo(t.kind()),
             Self::ArcOnto(t) => StepForm::ArcOnto(t.kind()),
             Self::Fillet { .. } => StepForm::Fillet,
             Self::FilletArc { spec, .. } => StepForm::FilletArc(spec.into()),
@@ -383,8 +383,8 @@ impl ShapeFault {
 /// continuation, a station kept on a side, a fillet's run in after its
 /// leg), a straight close declared to arrive tangent onto a straight
 /// first piece, every station of a `circle` or a `circle_split`, and
-/// both joints of a loop of two arcs whose closing `tangent_arc_to`
-/// leaves the first along its own tangent. Every other joint is a
+/// both joints of a loop of two arcs whose closing
+/// `arc_to(End { .. })` leaves the first along its own tangent. Every other joint is a
 /// corner at generic values: no verb reads an incoming arc's circle
 /// but that closer, and an undeclared `line_to` computes its
 /// direction, so two pieces on one carrier there is a coincidence of
@@ -591,7 +591,7 @@ impl Walk {
     /// **A closing arc that lies on the first piece's circle**, where
     /// that piece is an arc and the only one drawn before it: an arc
     /// back to the entry tangent to that arc at the tip (`rounds`, a
-    /// `tangent_arc_to` off its own ray) is the one circle through those
+    /// `arc_to(End { .. })` off its own ray) is the one circle through those
     /// two points with that tangent, so both of the loop's joints
     /// continue it. (`arc_onto(StartArriving)` would be too, and departs
     /// tangent to that arc, which its junction check refuses.)
@@ -1023,6 +1023,14 @@ fn walk_step(
             walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)
         }
+        (_, StepForm::ArcTo(ArcForm::End(target))) => {
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
+            walk.classified_close(target, Seg::Arc).map_err(order)?;
+            let rounds = target != TargetKind::Point && walk.along(state);
+            walk.leg(i, Seg::Arc, false);
+            walk.close_on_the_first_circle(rounds);
+            reaches(target, S::DirectedPoint)
+        }
         (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(_)) => {
             order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
             walk.leg(i, Seg::Arc, false);
@@ -1045,14 +1053,6 @@ fn walk_step(
             order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
             walk.classified_close(target, Seg::Ellipse).map_err(order)?;
             walk.leg(i, Seg::Ellipse, false);
-            reaches(target, S::DirectedPoint)
-        }
-        (_, StepForm::TangentArcTo(target)) => {
-            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-            walk.classified_close(target, Seg::Arc).map_err(order)?;
-            let rounds = target != TargetKind::Point && walk.along(state);
-            walk.leg(i, Seg::Arc, false);
-            walk.close_on_the_first_circle(rounds);
             reaches(target, S::DirectedPoint)
         }
         (_, StepForm::ArcOnto(target)) => {

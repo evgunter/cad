@@ -1121,15 +1121,16 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
             let Surface::Nurbs(net) = wall else {
                 unreachable!("the poses' walls are splines")
             };
-            let tube = crate::edge_nurbs::residual_nurbs_limbs(
+            let tube = crate::edge_nurbs::spline_door(
                 &arc.carrier,
                 toward(0.1),
-                partner,
-                net,
-                geom_core::test_support::fixture_lever(*s),
+                crate::edge_nurbs::SplinePair::Residual { partner, wall: net },
+                *s,
                 band(),
+                &|_| Ok(0.0),
             )
             .unwrap_or_else(|e| panic!("{what}, arc {k}: the limbs hold: {e:?}"))
+            .1
             .tube;
             let SsiTube::Chart { nodes, .. } = tube else {
                 panic!("{what}, arc {k}: proved on the wall's chart: {tube:?}");

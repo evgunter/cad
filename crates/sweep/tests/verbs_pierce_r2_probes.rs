@@ -36,10 +36,7 @@ fn washer(r: f64, rh: f64, z0: f64, z1: f64) -> AtRestBody<f64> {
         .unwrap();
     let washer = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -118,16 +115,9 @@ fn r2_a_box_through_a_lens_cap_measures_the_all_arc_remainder() {
     ]);
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.0));
     let profile = Profile::new(plane, vec![lp]).validate(tol).unwrap();
-    let a = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let a = extrude(&profile, Extrusion::straight(2.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let a = finished("the lens", a, tol);
     let va = topo::test_support::pinned_volume("the measured body", &a, tol).volume;
     // A small box through the cap around the origin, inside the lens,
@@ -182,16 +172,9 @@ fn r2_a_box_through_a_half_disc_cap_measures_the_mixed_loop_remainder() {
         ]);
         let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.0));
         let profile = Profile::new(plane, vec![lp]).validate(tol).unwrap();
-        let a = extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: 2.0,
-                side: ExtrudeSide::Along,
-            },
-            tol,
-        )
-        .unwrap()
-        .body;
+        let a = extrude(&profile, Extrusion::straight(2.0, ExtrudeSide::Along), tol)
+            .unwrap()
+            .body;
         let a = finished("the half-disc", a, tol);
         let topo::BooleanResult::Body(out) = topo::union(&a, &b, tol)
             .unwrap_or_else(|e| panic!("bulge={bulge}: the half-disc cap is walked; got {e:?}"))
@@ -253,16 +236,9 @@ fn r2_a_box_buried_in_a_pancake_cylinder_attacks_the_ray_cap_trim() {
         let lp = profile::circle(Point2::new(0.0, 0.0), 5.0, tol).unwrap();
         let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.0));
         let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
-        extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: 0.4,
-                side: ExtrudeSide::Along,
-            },
-            tol,
-        )
-        .unwrap()
-        .body
+        extrude(&profile, Extrusion::straight(0.4, ExtrudeSide::Along), tol)
+            .unwrap()
+            .body
     };
     let cyl = finished("the pancake", cyl, tol);
     let b = finished(
@@ -308,10 +284,7 @@ fn r2_the_1032_declaration_measurement_reproduces() {
         .unwrap();
     let plate = extrude(
         &plate_profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()

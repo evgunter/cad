@@ -661,9 +661,8 @@ fn two_edges_that_run_one_way_are_no_slit<T: Scalar>() {
 /// two gaps between, the long one is not covered, and a short one is by it.
 /// Nor is an edge covered beside another whose run stops on it in band, nor
 /// one that another leans off, from 0.5 ε to 1.4 ε.
-/// Red where the runs' ends are not asked for, where one that is not read
-/// is passed over, where the middles are not read, and where the places are
-/// not put in order.
+/// Red where a run's stop is not asked for, and where an end left in the
+/// band's gap is passed over.
 fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
     let band = geom_core::Band::linear(tol()).unwrap();
     let eps = tol().eps();
@@ -686,8 +685,7 @@ fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
     ];
     assert!(!covered(&comb, 0, &[1, 5, 9]));
     assert!(covered(&comb, 5, &[0]));
-    // Every two places that the runs name one after the other have a covered
-    // middle, and the gap is between two that they do not.
+    // One gap, between two runs of which each lies on the edge.
     let gap = [
         (0.0, 0.0),
         (8.0, 0.0),

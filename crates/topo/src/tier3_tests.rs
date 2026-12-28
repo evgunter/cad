@@ -4643,7 +4643,7 @@ fn every_caller_of_the_embedding_question_asks_it_as_a_check() {
         let ((), decisions) = record(build);
         let walk: Vec<_> = decisions
             .iter()
-            .filter(|d| d.unlogged.is_some_and(|run| run.row == "F41"))
+            .filter(|d| d.off_record.is_some_and(|q| q.name == "F41"))
             .collect();
         assert!(!walk.is_empty(), "{what}: the question decided nothing");
         let choices: std::collections::BTreeSet<_> = walk

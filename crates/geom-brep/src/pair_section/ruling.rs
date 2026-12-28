@@ -92,6 +92,7 @@ use crate::ExtentBall;
 /// The cells the first cut makes of the turn: an eighth of a radian
 /// each, fine enough that a branch point's cell is cut in a few halvings
 /// on the poses measured, coarse enough to cost nothing beside them.
+// work-bound: unspendable — every cell is read, and where the halving starts from turns on how many
 const START: usize = 32;
 /// The most cells one sweep reads before it refuses a cell it could
 /// still split. Every cell read is charged and the cap is asked only at a
@@ -99,6 +100,7 @@ const START: usize = 32;
 /// more. The deepest sweep of the cylinder rows read under a
 /// thousand, so the cap is thirty-fold headroom and bounds an in-band
 /// pose's cost.
+// work-bound: cap — the section refuses as `SectionError::Spent`
 pub(crate) const CELLS: Cap = Cap::new(
     &Counted {
         name: "ruling_cells",
@@ -109,11 +111,11 @@ pub(crate) const CELLS: Cap = Cap::new(
 /// The most cells a sweep has read, the winding read's among them, when
 /// that read splits another piece ([`Sweeper::split_piece`]).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// past it the loop's winding is unclaimed and the section is answered, so
+/// Past it the loop's winding is unclaimed and the section is answered, so
 /// the count picks the claim. It stands apart from
-/// [`CELLS`], which decides whether there is an answer: that cap raised
+/// [`CELLS`], which decides whether there is an answer: that one raised
 /// moves no claim.
+// work-bound: construction — the section is answered with the loop's winding unclaimed
 const WINDING_CELLS: usize = 1 << 15;
 /// The narrowest cell the sweep splits, in radians: `2π / 2⁴⁰`, where a
 /// cell's ends still differ by thousands of ulps of the angle, so its
@@ -126,9 +128,9 @@ const FLOOR: f64 = core::f64::consts::TAU / (1u64 << 40) as f64;
 /// the cell, below the band at any lever the sweep reads before the
 /// midpoint's side stops deciding, which ends it sooner.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the count is the resolution, and the midpoint reached is the end, or the
+/// The count is the resolution, and the midpoint reached is the end, or the
 /// touch.
+// work-bound: construction — the midpoint reached is the cut's end, or the touch
 const SETTLE: u32 = 48;
 
 /// **The cuts tried near `at` in a cell of `width`**, in order: `at`, then
@@ -175,6 +177,13 @@ geom_core::decisions! {
         /// Which way a crossing's second line turns from its first: their
         /// sine (`crossing_turn`).
         CrossingTurn,
+        /// Which way an apex's second ruling turns from its first, by the
+        /// sign of their sine (`cones::turned`).
+        ApexTurn,
+        /// Which of an apex's two rulings an arc's azimuth is nearer.
+        ApexRuling,
+        /// Which nappe an arc that ends at an apex lies on.
+        ApexNappe,
         /// Which side of a crossing's sector the section bends to: its
         /// sagitta (`crossing_side`).
         CrossingSide,
@@ -3103,11 +3112,14 @@ pub(crate) struct Coverage {
 }
 
 /// The first cut's cells of the turn, for [`coverage`].
+// work-bound: unspendable — every cell is read, and where the halving starts from turns on how many
 const COVERAGE_START: i32 = 64;
 /// The halvings of the first cut's cells [`coverage`] takes before it
 /// gives up on a cell.
+// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
 pub(crate) const COVERAGE_DEPTH: u32 = 30;
 /// The cells [`coverage`] reads before it gives up, at the least.
+// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
 pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// The cells [`coverage`] reads per tube box before it gives up, where
 /// that is more than [`COVERAGE_CELLS`]: a cell is covered where its
@@ -3121,6 +3133,7 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// past 128 a box beside the crossing and close within 1 024 (hosted
 /// probe, run 50225216657: the first row `728` s in debug, a row that
 /// never ran past 128 no slower than at 128).
+// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
 pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a

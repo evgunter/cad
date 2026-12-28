@@ -113,6 +113,7 @@ impl Pose {
                     turn: (!spline).then(|| fixture_turn(t0, t1)).flatten(),
                     forward,
                     slit: false,
+                    covered: Default::default(),
                 });
             }
         }

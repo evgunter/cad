@@ -16,3 +16,5 @@ Found by `boxfinish/two-doors` (PR 9104) when it ran its rows after merging main
 So the cost is to a local run at the plain dev profile: the row needs more than the default test-thread stack at `Dual<Interval>` with nothing optimised. What path is that deep is not measured. Nor is when it outgrew the default.
 
 **Owed.** Either say in the workspace's test notes that local runs take the gate's `RUST_MIN_STACK`, or find the deep path and shorten it.
+
+- 2026-12-24 (UX, landing PR 10701): **a second row, in editor-core, at the `ci` profile's opt levels and `RUST_MIN_STACK` unset.** `review_replay_switch_rows::a_dual_over_interval_stands_where_interval_stands` (slow set) aborts on the test's own thread at 1.5, 1.75 and 2 MiB on main `e8057299fb2`, and at 2 MiB with PR 10701, which passes it at 3 MiB. It is green where the 8 MiB is set. So a local run of the slow set needs the gate's `RUST_MIN_STACK=8388608` with every crate, and not only with `sweep`.

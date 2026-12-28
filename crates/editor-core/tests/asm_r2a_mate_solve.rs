@@ -53,6 +53,7 @@ fn part(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -931,6 +932,7 @@ fn row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = fixture::place(doc, block);

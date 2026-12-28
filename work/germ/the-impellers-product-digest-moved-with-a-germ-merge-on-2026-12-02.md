@@ -43,6 +43,21 @@ first-parent merges are all GERM's: PR 7818 (`germ/u4c-planar-lane`),
 `test_utils::pinned_red::row` at every ε row CI draws (1e-9, 1e-6 and the
 least), pinned to the left-hand digest above, which all three read.
 
+## It moved again (2026-12-24)
+
+On plain main at `729711c149` the row stops at another digest, so the pin
+no longer holds it and the row is red:
+
+```
+  left: (4614309978810060332, 8480486460173044205, 108)
+ right: (4614309978810060332, 3530927026014514401, 108)
+```
+
+The volume is back at `WANT`'s bits, and the points' digest is a third
+one. Run locally at ε = 1e-9, dev profile; PR 10389's merge of that commit
+reads the same tuple. Which merge moved it was not traced. PR 10790's
+rounding of frame products is a candidate, not checked.
+
 ## Done when
 
 The merge that moved the digest is found, and `WANT` is re-cut with its
@@ -51,3 +66,9 @@ fixed. Then the pin comes out.
 
 P2: a one-ulp move in a bit-for-bit pin, with nothing in the scene seen to
 change shape.
+
+**Moved again, 2026-12-24.** Clean main at `eb050a33d21` reads
+`(4614309978810060332, 8480486460173044205, 108)` at ε 1e-9: the volume is
+back at the wanted bits, and the points' digest is a third value. The pinned
+row is therefore red, in hosted `demos (tour + wild)` too. It passed on a
+merge with main at `259ccde7793` the same day. Not bisected.

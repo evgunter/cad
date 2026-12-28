@@ -187,12 +187,12 @@ fn plate_profile<S: Scalar>(z0: f64, bores: bool, tol: Tol) -> ValidatedProfile<
 fn plate<S: Scalar>(z0: f64, tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &plate_profile::<S>(z0, false, tol),
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(PLATE.2),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(PLATE.2),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("the plate extrudes")
@@ -207,12 +207,12 @@ fn peg<S: Scalar>(cx: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<S> {
         validated(plane, vec![rim::<S>(cx, tol)], tol).expect("the peg profile validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(h),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(h),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("the peg extrudes")
@@ -264,12 +264,12 @@ fn plate_with_pegs<S: Scalar>(tol: Tol) -> AtRestBody<S> {
 fn plate_with_holes<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &plate_profile::<S>(PLATE.2, true, tol),
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(PLATE.2),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(PLATE.2),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("the holed plate extrudes")

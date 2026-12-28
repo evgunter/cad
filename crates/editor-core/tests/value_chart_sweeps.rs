@@ -24,6 +24,7 @@ fn prism(doc: ProfileDoc, pts: Vec<(f64, f64)>, z: f64) -> (ProfileDoc, RecipeNo
         Node::Extrude {
             profile: profile.into(),
             distance: len(z),
+            slide: editor_core::straight(),
         },
     )
 }

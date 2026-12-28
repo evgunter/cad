@@ -636,19 +636,22 @@ impl<T: SolveScalar> Chart<T> {
 
     /// **The copy's translation along carried axis `a` that the mate
     /// fixes**, in closed form from its two values ([`Seat`]) and the
-    /// placed map's linear part `r`, where `n` is a target axis: `None`
+    /// placed map's linear part `r`, and the direction it is measured
+    /// along ([`Self::frame_axis`]), where `n` is a target axis: `None`
     /// along a freedom the mate leaves.
-    fn seated(&self, r: &Mat3<T>, a: usize) -> Option<T> {
+    fn seated(&self, r: &Mat3<T>, a: usize) -> Option<(Vec3<T>, T)> {
         let j = self.aligned?;
-        match self.seat {
-            // `S·e_j` is `d` in `n`'s sense.
-            Seat::Depth(depth) if a == j => Some([self.n.x, self.n.y, self.n.z][j] * depth),
+        let along = self.frame_axis(a)?;
+        let by = match self.seat {
+            // The mated axis `j` is `d` in `n`'s sense.
+            Seat::Depth(depth) if a == j => [self.n.x, self.n.y, self.n.z][j] * depth,
             Seat::Line { foot, copy_foot } if a != j => {
                 let across = (foot - Point3::origin()) - *r * (copy_foot - Point3::origin());
-                Some(across.dot(self.carried(a)))
+                across.dot(along)
             }
-            Seat::Depth(_) | Seat::Line { .. } | Seat::Free => None,
-        }
+            Seat::Depth(_) | Seat::Line { .. } | Seat::Free => return None,
+        };
+        Some((along, by))
     }
 
     /// The spin of the copy at relative pose `m`: the angle about the
@@ -668,6 +671,64 @@ impl<T: SolveScalar> Chart<T> {
             _ => self.turn.w(),
         }
         .get()
+    }
+
+    /// **The direction carried axis `a` runs in what the mate leaves**,
+    /// where the carried axes are one frame there: `n` along a target
+    /// axis `j`, or a mate leaving every translation. `None` where they
+    /// are not. Its value is `S·e_a`; how it moves is its part in what
+    /// the mate leaves ([`Self::part_left`]), which `S·e_a` leaves as soon
+    /// as `n` leaves the axis:
+    ///
+    /// - beside a direction mate, all of `S·e_a`;
+    /// - for `a = j`, the mated direction ([`Self::mated_axis`]);
+    /// - for the other two, `S·e_a` with its part along `d` taken off,
+    ///   which is `n_a`, zero in value.
+    fn frame_axis(&self, a: usize) -> Option<Vec3<T>> {
+        let carried = self.carried(a);
+        match (self.seat, self.aligned) {
+            (Seat::Free, _) => Some(carried),
+            (_, Some(j)) if a == j => Some(self.mated_axis(j)),
+            (_, Some(_)) => Some(super::solve::read_exactly(carried, || {
+                carried - self.d.get() * [self.n.x, self.n.y, self.n.z][a]
+            })),
+            (_, None) => None,
+        }
+    }
+
+    /// **The mated direction as the carried axis `j` that `n` lies
+    /// along**: `S·e_j` in value, and `d` in `n`'s sense in how it moves.
+    fn mated_axis(&self, j: usize) -> Vec3<T> {
+        super::solve::read_exactly(self.carried(j), || {
+            self.d.get() * [self.n.x, self.n.y, self.n.z][j]
+        })
+    }
+
+    /// **What a slide along `coord` by `by` runs along on a chart whose
+    /// carried axes are one frame** ([`Self::frame_axis`]): the carried
+    /// axis, its direction and the value along that; `None` for a slide
+    /// along no carried axis. A slide along the mated direction runs along
+    /// `about = ±d`, so its value is signed by which.
+    fn frame_slide<R>(&self, coord: &Coord<R>, by: T) -> Option<(usize, Vec3<T>, T)> {
+        match coord {
+            Coord::Slide(Some(axis)) => {
+                let a = axis.index();
+                Some((a, self.frame_axis(a)?, by))
+            }
+            Coord::Slide(None) => {
+                let j = self.aligned?;
+                // `n_j` is ±1 exactly, and `about` is `d` or `−d`
+                // exactly: their signs read the same at every scalar.
+                let along_d = [self.n.x, self.n.y, self.n.z][j].quoted() > 0.0;
+                let same = along_d == (self.about.get().dot(self.d.get()).quoted() > 0.0);
+                Some((
+                    j,
+                    self.mated_axis(j),
+                    if same { by } else { T::zero() - by },
+                ))
+            }
+            Coord::SlideAlong(_) | Coord::Spin(_) | Coord::SpinAbout(_) => None,
+        }
     }
 
     /// `S·v`, from the carried axes.
@@ -702,18 +763,6 @@ impl<T: SolveScalar> Chart<T> {
     fn head_at(&self, by: Angle<T>, shift: Vec3<T>) -> Option<RigidMotion<T>> {
         let turn = RigidMotion::rotation_by(self.about, by).ok()?;
         RigidMotion::translation(shift).ok()?.compose(turn).ok()
-    }
-
-    /// Whether the mated direction is an axis of the target space
-    /// exactly.
-    fn on_axes(&self) -> bool {
-        super::solve::on_an_axis(self.d.get()).is_some()
-    }
-
-    /// The slide of the copy at relative pose `m` along `axis`: its
-    /// origin measured from the target space's.
-    fn slide(m: &RigidMotion<T>, axis: Vec3<T>) -> T {
-        (m.origin() - Point3::origin()).dot(axis)
     }
 }
 
@@ -772,20 +821,16 @@ impl<T: SolveScalar> Chart<T> {
                 frame: false,
             }),
             Coord::Slide(Some(axis)) => {
-                let carried = self.carried(axis.index());
-                if self.frame_lane() {
-                    Ok(Heading {
-                        dir: carried,
-                        frame: true,
-                    })
-                } else {
-                    unit(
-                        self.part_left(carried),
+                let a = axis.index();
+                match self.frame_axis(a) {
+                    Some(dir) => Ok(Heading { dir, frame: true }),
+                    None => unit(
+                        self.part_left(self.carried(a)),
                         NoChartWhy::SlidesDoNotSpan {
                             along: None,
                             write: super::turn::slides_left_along(self.left(), self.n),
                         },
-                    )
+                    ),
                 }
             }
             Coord::SlideAlong(_) => {
@@ -1542,32 +1587,6 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
             .all(|v: &&ReadValue<T, A>| v.coord == Coord::SPIN),
         "a mate's chart is spun about the target's own direction alone"
     );
-    // Slides along carried target axes ([`Chart::carried_axes`]), each
-    // its axis and its value: the slide along the mated direction is the
-    // carried axis `S` puts on it where `n` is a target axis,
-    // `about = ±S·e_j` exactly, its value signed so, which keeps a frame
-    // lane on the chart's closed form. On a frame lane the span verdict
-    // below admits them only where their axes are distinct.
-    let carried: Option<Vec<(usize, T)>> =
-        chart
-            .carried_axes(slides.iter().map(|v| &v.coord))
-            .map(|axes| {
-                axes.into_iter()
-                    .zip(&slides)
-                    .map(|(a, v)| match v.coord {
-                        Coord::Slide(None) => {
-                            // `n_a` is ±1 exactly, and `about` is `d` or
-                            // `−d` exactly: their signs read the same at
-                            // every scalar.
-                            let along_d = [chart.n.x, chart.n.y, chart.n.z][a].quoted() > 0.0;
-                            let same =
-                                along_d == (chart.about.get().dot(chart.d.get()).quoted() > 0.0);
-                            (a, if same { v.by } else { T::zero() - v.by })
-                        }
-                        _ => (a, v.by),
-                    })
-                    .collect()
-            });
     // The slides' directions in what the mate leaves
     // ([`Chart::slide_direction`]) are each a function of the source's
     // geometry and the line it reads alone, so their span is decided
@@ -1607,62 +1626,64 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
         // is: composed as a turn about that point, a box lane would
         // widen it by the turn's own width levered over the origin's
         // distance, twice.
-        let turned = match residual_turn_point(left).or(chart.line()) {
-            Some(at) => turn_to(at, chart.about, v, measured)?
-                .compose(m)
-                .map_err(motion)?,
-            None => turn_to(Point3::origin(), chart.about, v, measured)?
-                .turn_alone()
-                .compose(m.turn_alone())
-                .and_then(|turn| turn.standing_at(m.origin()))
-                .map_err(motion)?,
-        };
+        let at = residual_turn_point(left).or(chart.line());
         m = if T::spins_by_frames() {
+            let origin = match at {
+                Some(at) => turned_origin(at, chart.about, v, measured, m.origin())?,
+                None => m.origin(),
+            };
             chart
                 .turned(v.angle())?
-                .standing_at(turned.origin())
+                .standing_at(origin)
                 .map_err(motion)?
         } else {
-            turned
+            match at {
+                Some(at) => turn_to(at, chart.about, v, measured)?.compose(m),
+                None => turn_to(Point3::origin(), chart.about, v, measured)?
+                    .turn_alone()
+                    .compose(m.turn_alone())
+                    .and_then(|turn| turn.standing_at(m.origin())),
+            }
+            .map_err(motion)?
         };
         left = after_turn(left).unwrap_or(left);
     }
     // On a frame lane, where `n` is a target axis and the slides run
     // along carried axes, the translation is set from the chart, as the
-    // turn is: its component along each slide's axis is the value, along
-    // the axis the mate fixes it is the mate's closed form
-    // ([`Chart::seated`]), and along any other it is the copy's measure
-    // there, so no difference of the translation with itself widens it.
-    // A measure is re-read only on a chart whose mated direction is an
-    // axis exactly: re-reading a component along a direction the box
-    // widens would spread the translation's width across the others,
-    // which the differences below leave in place.
-    if let Some(pairs) = &carried {
-        let set = |a: usize| {
-            pairs
+    // turn is: its component along each slide's axis is the value, and
+    // along each axis the mate fixes it is the mate's closed form
+    // ([`Chart::seated`]), so no difference of the translation with
+    // itself widens it. The span verdict admits such slides only as the
+    // axes the mate leaves, so between them they are all three.
+    if T::spins_by_frames()
+        && !slides.is_empty()
+        && chart.aligned.is_some()
+        && let Some(run) = slides
+            .iter()
+            .map(|v| chart.frame_slide(&v.coord, v.by))
+            .collect::<Option<Vec<_>>>()
+    {
+        let shift = (0..3).fold(Vec3::zero(), |t, a| {
+            let (along, by) = run
                 .iter()
-                .find(|&&(w, _)| w == a)
-                .map(|&(_, by)| by)
+                .find(|&&(w, _, _)| w == a)
+                .map(|&(_, along, by)| (along, by))
                 .or_else(|| chart.seated(&m.linear(), a))
-        };
-        if T::spins_by_frames()
-            && !slides.is_empty()
-            && chart.aligned.is_some()
-            && (chart.on_axes() || (0..3).all(|a| set(a).is_some()))
+                .unwrap_or_else(|| {
+                    unreachable!("each axis of the frame is slid along or fixed by the mate")
+                });
+            t + along * by
+        });
+        // A copy turned by the spin is composed as the motion it is:
+        // the shift, then the spin, then the constant turn.
+        if let [spin] = spun.as_slice()
+            && let Some(head) = chart.head_at(spin.angle(), shift)
         {
-            let at = |a: usize| set(a).unwrap_or_else(|| Chart::slide(&m, chart.carried(a)));
-            let shift = (0..3).fold(Vec3::zero(), |t, a| t + chart.carried(a) * at(a));
-            // A copy turned by the spin is composed as the motion it is:
-            // the shift, then the spin, then the constant turn.
-            if let [spin] = spun.as_slice()
-                && let Some(head) = chart.head_at(spin.angle(), shift)
-            {
-                return head.compose(chart.least()).map_err(motion);
-            }
-            return m
-                .standing_at(Point3::new(shift.x, shift.y, shift.z))
-                .map_err(motion);
+            return head.compose(chart.least()).map_err(motion);
         }
+        return m
+            .standing_at(Point3::new(shift.x, shift.y, shift.z))
+            .map_err(motion);
     }
     if slides.is_empty() {
         return Ok(m);
@@ -2212,8 +2233,7 @@ impl<T: SolveScalar> DatumFrame<T> {
 /// spun `measured` to `v`'s spin**: by the difference of the two, or,
 /// for a spin written as a fraction of a turn, the measured spin undone
 /// and then the written turn made, each from its own sine and cosine,
-/// so the written one is exact where its form is. A measured spin that
-/// is exactly zero has nothing to undo.
+/// so the written one is exact where its form is.
 fn turn_to<T: SolveScalar, A>(
     at: Point3<T>,
     d: UnitVec3<T>,
@@ -2221,7 +2241,6 @@ fn turn_to<T: SolveScalar, A>(
     measured: T,
 ) -> Result<RigidMotion<T>, NodeErrorKind> {
     match v.turns {
-        Some(_) if measured.exactly_zero() => RigidMotion::rotation_about_axis_by(at, d, v.angle()),
         Some(_) => RigidMotion::rotation_about_axis_by(at, d, v.angle()).and_then(|written| {
             written.compose(RigidMotion::rotation_about_axis_by(
                 at,
@@ -2232,6 +2251,27 @@ fn turn_to<T: SolveScalar, A>(
         None => RigidMotion::rotation_about_normalized_axis(at, d.get(), v.by - measured),
     }
     .map_err(NodeErrorKind::Motion)
+}
+
+/// **Where [`turn_to`] takes the point `o`.** Beside a spin written as a
+/// fraction of a turn, a measured spin that is exactly zero has nothing
+/// to undo, so `o` is turned by the written spin alone, moving first as
+/// undoing the measured one moves it.
+fn turned_origin<T: SolveScalar, A>(
+    at: Point3<T>,
+    d: UnitVec3<T>,
+    v: &ReadValue<T, A>,
+    measured: T,
+    o: Point3<T>,
+) -> Result<Point3<T>, NodeErrorKind> {
+    if v.turns.is_some() && measured.exactly_zero() {
+        let from = Vec3::new(o.x, o.y, o.z);
+        let undone = super::solve::read_exactly(from, || from - d.get().cross(o - at) * measured);
+        return Ok(RigidMotion::rotation_about_axis_by(at, d, v.angle())
+            .map_err(NodeErrorKind::Motion)?
+            .transform_point(Point3::new(undone.x, undone.y, undone.z)));
+    }
+    Ok(turn_to(at, d, v, measured)?.transform_point(o))
 }
 
 /// **The line a residual's turns about its direction fix**: the
@@ -2255,9 +2295,11 @@ fn residual_turn_point<T: geom_core::Real>(g: Subgroup<T>) -> Option<Point3<T>> 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::{Chart, Charted, Coord, Mint, ReadValue, RigidMotion, Seat, read_back, settle};
+    use super::{
+        Chart, Charted, Coord, Mint, ReadValue, RigidMotion, Seat, heading_of, read_back, settle,
+    };
     use crate::mate::coset::{Coset, Subgroup};
-    use crate::mate::{MateRef, Orientation, TargetAxis};
+    use crate::mate::{MateRef, MateSense, Orientation, TargetAxis};
     use crate::node::{ConstraintId, RecipeNodeId};
     use crate::pose::PoseValue;
     use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
@@ -2393,7 +2435,7 @@ mod tests {
         let shift = [(0, 0.031), (1, -0.0175)]
             .into_iter()
             .fold(Vec3::zero(), |s, (a, v)| {
-                s + chart.carried(a) * (v - Chart::<f64>::slide(&spun, chart.carried(a)))
+                s + chart.carried(a) * (v - t.dot(chart.carried(a)))
             });
         let want = RigidMotion::translation(shift)
             .unwrap()
@@ -3067,10 +3109,9 @@ mod tests {
     /// value keeps its least turn's derivative**: the copy's direction `x̂`
     /// and the target's `(cos t, sin t, 0)` seeded at `t = 0`. The chart's
     /// least turn is the rotation about `z` by `t`, so its carried `x` axis
-    /// moves at `ŷ` and its carried `y` axis at `−x̂`. Main's chart took the
-    /// identity there on the value channel alone (`mate::turn::zero`) and
-    /// dropped that derivative. *Breaks if* the identity test reads the
-    /// value channel alone.
+    /// moves at `ŷ` and its carried `y` axis at `−x̂`. The chart selects the
+    /// identity's branch, as the `f64` build does. *Breaks if* that branch
+    /// answers a constant identity in place of the least turn.
     #[test]
     fn a_dual_chart_one_direction_only_in_value_keeps_its_derivative() {
         use geom_core::Dual;
@@ -3098,6 +3139,320 @@ mod tests {
         let deriv = |v: Vec3<Dual<f64>>| [v.x.deriv, v.y.deriv, v.z.deriv];
         assert_eq!(deriv(chart.carried(0)), [0.0, 1.0, 0.0], "S'·x̂ is ŷ");
         assert_eq!(deriv(chart.carried(1)), [-1.0, 0.0, 0.0], "S'·ŷ is −x̂");
+    }
+
+    /// **A mate whose directions, offsets and values move with four
+    /// parameters**, all at zero where the copy's mated direction is the
+    /// target axis `j` (or its reverse) exactly: `p[0]` tilts that
+    /// direction off the axis, `p[1]` tilts the target's, `p[2]` moves
+    /// the offsets and the feet, `p[3]` the values.
+    #[derive(Debug, Clone, Copy)]
+    struct Moving<'a> {
+        /// The mate's kind: two planes, two axes or two directions.
+        kind: PoseKind,
+        /// The target axis the copy's direction is put along, and whether
+        /// along its reverse.
+        axis: (usize, bool),
+        /// Which target axes the copy's own are put along.
+        orient: Orientation,
+        /// The mated direction where nothing moves, and the unit
+        /// direction across it that it tilts toward.
+        target: [[f64; 3]; 2],
+        /// The mate's sense: `Opposed`, the target's own direction is the
+        /// mated one reversed.
+        sense: MateSense,
+        /// The slides.
+        slides: &'a [Coord],
+        /// Whether the spin is written as a fraction of a turn.
+        turned: bool,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum PoseKind {
+        Plane,
+        Axis,
+        Direction,
+    }
+
+    impl Moving<'_> {
+        /// The copy's motion at `p`, by the calls a placement makes, and
+        /// the axis its chart reads the copy's direction along.
+        fn placed<T: crate::mate::SolveScalar>(
+            &self,
+            p: [T; 4],
+        ) -> (RigidMotion<T>, Option<usize>) {
+            let tol = geom_core::Tol::witness();
+            let band = Band::linear(tol).expect("a band");
+            let k = T::from_f64;
+            let vec = |v: [f64; 3]| Vec3::new(k(v[0]), k(v[1]), k(v[2]));
+            let unit =
+                |v| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band).expect("a direction");
+            let (j, back) = self.axis;
+            let (mut e, mut off) = ([0.0; 3], [0.0; 3]);
+            e[j] = if back { -1.0 } else { 1.0 };
+            (off[(j + 1) % 3], off[(j + 2) % 3]) = (0.6, 0.8);
+            let copy = unit(self.orient.unapply(vec(e) + vec(off) * p[0]));
+            let against = self.sense == MateSense::Opposed;
+            let own = |v: [f64; 3]| if against { v.map(|x| -x) } else { v };
+            let [d, w] = self.target.map(own);
+            let target = unit(vec(d) + vec(w) * p[1]);
+            let feet = [
+                Point3::origin() + vec([0.4, -0.7, 0.2]) + vec([0.3, 0.1, -0.2]) * p[2],
+                Point3::origin() + vec([-0.5, 0.6, 1.1]) + vec([-0.4, 0.2, 0.5]) * p[2],
+            ];
+            let pose = |at, dir| match self.kind {
+                PoseKind::Plane => PoseValue::plane_through(at, dir),
+                PoseKind::Axis => PoseValue::axis_through(at, dir),
+                PoseKind::Direction => PoseValue::Direction { dir },
+            };
+            let [on, to] = [(feet[0], copy), (feet[1], target)]
+                .map(|(at, dir)| crate::mate::solve::tightened(pose(at, dir)));
+            let to = self.sense.mated(to);
+            let (d, copy_d, seat) = Chart::sides(&on, &to).expect("a mate fixing a direction");
+            let chart = Chart::charted(
+                d,
+                copy_d,
+                seat,
+                against,
+                self.orient,
+                geom_core::Lever::session_box(),
+                band,
+                Mint::Decided(tol),
+            )
+            .expect("a chart off the pole");
+            let value = |i: u32, coord, by, turns| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(i, 1))),
+                coord,
+                by,
+                turns,
+                line: None,
+            };
+            let spin = if self.turned {
+                let eighth = crate::expr::Ratio::new(1, 8).expect("an eighth");
+                value(1, Coord::SPIN, T::tau() / k(8.0), Some(eighth))
+            } else {
+                value(1, Coord::SPIN, k(0.4) + p[3], None)
+            };
+            let mut values = vec![spin];
+            let along = heading_of(&PoseValue::Direction { dir: target });
+            for (i, coord) in (2..).zip(self.slides) {
+                let by = k(0.35 * f64::from(i)) - p[3] * k(f64::from(i));
+                values.push(ReadValue {
+                    line: matches!(coord, Coord::SlideAlong(_)).then_some(along),
+                    ..value(i, *coord, by, None)
+                });
+            }
+            let coset = crate::mate::solve::fold_cosets([(&on, &to)])
+                .expect("bounded")
+                .expect("one mate meets");
+            let motion = settle(coset, &values, Some(chart)).expect("the slides span");
+            (motion, chart.aligned)
+        }
+    }
+
+    /// The entries of a motion, its axes then its origin.
+    fn entries<T: crate::mate::SolveScalar>(m: &RigidMotion<T>) -> [T; 12] {
+        let (u, v, w, o) = (m.u().get(), m.v().get(), m.w().get(), m.origin());
+        [u.x, u.y, u.z, v.x, v.y, v.z, w.x, w.y, w.z, o.x, o.y, o.z]
+    }
+
+    /// **A chart whose copy direction is a target axis takes the aligned
+    /// construction at every dual, and its tangent is the placement's
+    /// derivative**: over each kind of mate, signed axis and set of
+    /// slides ([`Moving`]), with each of three targets and each of three
+    /// senses and forms of the spin, every target meeting every one of
+    /// those over the axes; the orientation steps through the 24, and is
+    /// the identity beside a spin written as a fraction of a turn. A
+    /// dual's value channel is the plain build's bit for bit, slot `i` of a four-slot build is the
+    /// one-slot build seeded on parameter `i`, and each derivative is the
+    /// central difference of `f64` placements, which stand off the axis
+    /// where the copy's direction tilts and so take the general
+    /// construction. *Breaks if* a selection reads the tangent (the
+    /// value channels part), or a branch taken on an exact zero returns
+    /// what it built without that zero's tangent: a carried axis for a
+    /// mated one, the exact axis for the direction read as it, a measured
+    /// spin of zero for one that moves.
+    #[test]
+    fn an_aligned_charts_tangent_is_the_placements_derivative_in_every_slot() {
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Dual64, Dual64x4, DualInterval, Interval, Real, TangentSlot};
+        let norm = |v: Vec3<f64>| v * (1.0 / v.norm());
+        let oblique = norm(Vec3::new(0.3, -0.2, 0.9));
+        let toward = norm(oblique.cross(Vec3::new(1.0, 2.0, 3.0)));
+        let flat = |v: Vec3<f64>| [v.x, v.y, v.z];
+        let step = 1e-5;
+        let (mut cases, mut off_axis) = (0, 0);
+        for kind in [PoseKind::Plane, PoseKind::Axis, PoseKind::Direction] {
+            let signed = (0..3).flat_map(|j| [(j, false), (j, true)]);
+            for (axis, (j, back)) in signed.enumerate() {
+                let [own, b, c] =
+                    [j, (j + 1) % 3, (j + 2) % 3].map(|a| Coord::slide(TargetAxis::of_index(a)));
+                let mated = Coord::Slide(None);
+                let read = Coord::SlideAlong(crate::pose::RoleRead::plain(crate::VarId::WORLD));
+                let sets = match kind {
+                    PoseKind::Plane => vec![vec![b, c]],
+                    PoseKind::Axis => vec![vec![mated], vec![own], vec![read]],
+                    PoseKind::Direction => vec![vec![own, b, c], vec![mated, b, c]],
+                };
+                // An axis across the copy's direction, and that direction
+                // itself, so nothing is turned where nothing moves.
+                let unit_at = |a: usize, v: f64| {
+                    let mut e = [0.0; 3];
+                    e[a % 3] = v;
+                    e
+                };
+                let mut toward_two = unit_at(j + 1, 0.28);
+                toward_two[(j + 2) % 3] = -0.96;
+                // Oblique to every axis, on the copy's side of the pole.
+                let side = if (flat(oblique)[j] < 0.0) == back {
+                    1.0
+                } else {
+                    -1.0
+                };
+                let targets = [
+                    [flat(oblique * side), flat(toward)],
+                    [unit_at(j + 2, 1.0), {
+                        let mut w = unit_at(j, 0.8);
+                        w[(j + 1) % 3] = -0.6;
+                        w
+                    }],
+                    [unit_at(j, if back { -1.0 } else { 1.0 }), toward_two],
+                ];
+                let forms = [
+                    (MateSense::Same, false),
+                    (MateSense::Opposed, false),
+                    (
+                        if back {
+                            MateSense::Opposed
+                        } else {
+                            MateSense::Same
+                        },
+                        true,
+                    ),
+                ];
+                for slides in &sets {
+                    // Every target with one form; and with the turned one
+                    // beside a read slide, the one set whose settle reads
+                    // where an exactly zero spin moves the copy's origin.
+                    let of = |t: usize| {
+                        let form = forms[(t + axis) % 3];
+                        let too = (slides == &[read] && !form.1).then_some(forms[2]);
+                        [Some(form), too].into_iter().flatten()
+                    };
+                    let of = (0..3).flat_map(|t| of(t).map(move |form| (targets[t], form)));
+                    for (target, (sense, turned)) in of {
+                        // The copy's spin measures exactly zero where no
+                        // axes are exchanged.
+                        let all = Orientation::all();
+                        let orient = if turned {
+                            Orientation::IDENTITY
+                        } else {
+                            all[(7 * cases) % all.len()]
+                        };
+                        let case = Moving {
+                            kind,
+                            axis: (j, back),
+                            orient,
+                            target,
+                            sense,
+                            slides,
+                            turned,
+                        };
+                        cases += 1;
+                        let (plain, aligned) = case.placed([0.0; 4]);
+                        assert_eq!(aligned, Some(j), "{case:?}: on the axis at f64");
+                        let boxed = case.placed([Interval::from_f64(0.0); 4]).0;
+                        let (plain, boxed) = (entries(&plain), entries(&boxed));
+                        let many: [Dual64x4; 4] = core::array::from_fn(|i| {
+                            Dual64x4::seeded(0.0, TangentSlot(i)).expect("four slots")
+                        });
+                        let (many, aligned) = case.placed(many);
+                        assert_eq!(aligned, Some(j), "{case:?}: a dual selects by value");
+                        let many = entries(&many);
+                        for i in 0..4 {
+                            let one = case.placed(core::array::from_fn(|q| {
+                                Dual64::new(0.0, if q == i { 1.0 } else { 0.0 })
+                            }));
+                            let iv = case.placed(core::array::from_fn(|q| {
+                                DualInterval::new(
+                                    Interval::from_f64(0.0),
+                                    Interval::from_f64(if q == i { 1.0 } else { 0.0 }),
+                                )
+                            }));
+                            assert_eq!(
+                                (one.1, iv.1),
+                                (Some(j), Some(j)),
+                                "{case:?}: a dual selects by value"
+                            );
+                            let (one, iv) = (entries(&one.0), entries(&iv.0));
+                            let at = |h: f64| {
+                                let (m, on) = case
+                                    .placed(core::array::from_fn(|q| if q == i { h } else { 0.0 }));
+                                (entries(&m), on)
+                            };
+                            let ((ahead, on), (behind, _)) = (at(step), at(-step));
+                            if i == 0 {
+                                assert_eq!(on, None, "{case:?}: the tilt leaves the axis");
+                                off_axis += 1;
+                            }
+                            for e in 0..12 {
+                                let says = format!("{case:?}, parameter {i}, entry {e}");
+                                assert_eq!(
+                                    one[e].value.to_bits(),
+                                    plain[e].to_bits(),
+                                    "{says}: a dual's value is the f64 build's"
+                                );
+                                assert_eq!(
+                                    [iv[e].value.lo().to_bits(), iv[e].value.hi().to_bits()],
+                                    [boxed[e].lo().to_bits(), boxed[e].hi().to_bits()],
+                                    "{says}: a dual's enclosure is the interval build's"
+                                );
+                                assert_eq!(
+                                    many[e].slot(TangentSlot(i)).map(f64::to_bits),
+                                    Some(one[e].deriv.to_bits()),
+                                    "{says}: slot {i} is the one-slot build"
+                                );
+                                let slope = (ahead[e] - behind[e]) / (2.0 * step);
+                                let near = 1e-8;
+                                assert!(
+                                    (one[e].deriv - slope).abs() < near,
+                                    "{says}: the tangent {} is not the slope {slope}",
+                                    one[e].deriv
+                                );
+                                let (lo, hi) = (iv[e].deriv.lo(), iv[e].deriv.hi());
+                                assert!(
+                                    lo - near < slope && slope < hi + near && hi - lo < near,
+                                    "{says}: the tangent [{lo}, {hi}] is not the slope {slope}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!((cases, off_axis), (120, 120));
+    }
+
+    /// **A symbol over a dual keeps the tangent of what is read exactly**:
+    /// a direction on an axis at a point box that tilts off it, and a spin
+    /// of exactly zero that turns, each at `Sym<Dual<Interval>>`. *Breaks
+    /// if* `Sym` answers [`SolveScalar::read_exactly`] with the constant
+    /// whatever it wraps.
+    #[test]
+    fn a_symbol_over_a_dual_moves_where_it_is_read_exactly() {
+        use crate::mate::SolveScalar;
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{DualInterval, Interval, Real, Sym};
+        let at = |v: f64, by: f64| {
+            let [v, by] = [v, by].map(Interval::from_f64);
+            Sym::opaque(DualInterval::new(v, by))
+        };
+        let rate = |x: Sym<DualInterval>| (x.value().deriv.lo(), x.value().deriv.hi());
+        let tilted = UnitVec3::checked(Vec3::new(at(0.0, 0.5), at(0.0, 0.0), at(1.0, 0.0)));
+        let read = crate::mate::solve::on_its_axis(tilted).get();
+        assert_eq!([rate(read.x), rate(read.z)], [(0.5, 0.5), (0.0, 0.0)]);
+        let (lo, hi) = rate(Sym::solve_atan2(at(0.0, 0.5), at(2.0, 3.0)));
+        assert!(lo <= 0.25 && 0.25 <= hi && hi - lo < 1e-12, "[{lo}, {hi}]");
     }
 
     /// The band-edge fixture: a target direction `d` oblique to every

@@ -558,10 +558,7 @@ fn prism(shape: &[((f64, f64), f64)], phi: f64, by: (f64, f64), z0: f64, h: f64)
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol())
         .unwrap();
-    let along = sweep::Extrusion::Distance {
-        depth: h,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(h, sweep::ExtrudeSide::Along);
     sweep::extrude(&p, along, tol()).unwrap().body.into_body()
 }
 

@@ -33,7 +33,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
-use pncad::profile::{ArcMode, ArcSide, ArcSweep, TargetKind};
+use pncad::profile::{ArcMode, ArcSide, ArcSweep, ReadAs, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -115,8 +115,28 @@ pub(crate) fn arc_mode_meaning(mode: ArcMode) -> &'static str {
             "By its radius, which way it bends and its length along the curve: where it ends \
              follows."
         }
+        ArcMode::End => {
+            "By where it ends alone: it leaves along the path's direction, and how it bends \
+             follows."
+        }
     }
 }
+
+/// **A mode's choice on hover**: what it means ([`arc_mode_meaning`]), and
+/// in a path, for an arc given by its end alone, what an edit of an earlier
+/// leg does to it: a path's other steps go along with that leg, and this
+/// end is a point of its own.
+pub(crate) fn arc_mode_hover(mode: ArcMode, read: ReadAs) -> String {
+    let meaning = arc_mode_meaning(mode);
+    match (mode, read) {
+        (ArcMode::End, ReadAs::Path) => format!("{meaning}\n{END_STAYS}"),
+        _ => meaning.to_owned(),
+    }
+}
+
+/// See [`arc_mode_hover`].
+const END_STAYS: &str = "Its end stays where it is when an earlier leg moves, so its bend \
+     changes. \"Add bend\" makes one that keeps its radius and its turn.";
 
 /// What a target's choice says on hover: where the step ends.
 pub(crate) fn target_kind_meaning(kind: TargetKind) -> &'static str {
@@ -231,9 +251,23 @@ mod tests {
     #![allow(clippy::expect_used)]
 
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{ArcData, ArcMode, ArcSide, ArcSweep, Step, Target};
+    use pncad::profile::{ArcData, ArcMode, ArcSide, ArcSweep, ReadAs, Step, Target};
 
-    use super::{arc_mode_meaning, side_label, winding_label};
+    use super::{arc_mode_hover, arc_mode_meaning, side_label, winding_label};
+
+    /// **A path's arc given by its end alone says that the end stays**, and
+    /// names the button that makes a bend which goes along. No other mode
+    /// says it, and in a profile none does.
+    #[test]
+    fn an_arc_given_by_its_end_says_in_a_path_that_the_end_stays() {
+        for &mode in ArcMode::ALL {
+            let hover = |read| arc_mode_hover(mode, read);
+            assert_eq!(hover(ReadAs::Loops), arc_mode_meaning(mode));
+            let path = hover(ReadAs::Path);
+            let says = path.contains("stays where it is") && path.contains("\"Add bend\"");
+            assert_eq!(says, mode == ArcMode::End, "{mode:?}: {path}");
+        }
+    }
 
     /// Which way the path turns that leaves the origin by `heading`, runs
     /// along `arc` and closes straight: over zero where it turns left.

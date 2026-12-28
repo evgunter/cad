@@ -280,6 +280,7 @@ pub fn chain_loops(loops: Vec<Chain>) -> Result<Vec<LoopProgram<Formula>>, EditE
         if !formula.is_zero() {
             return Err(EditError::SlotDimensionMismatch {
                 slot,
+                read: profile::ReadAs::Loops,
                 expected: slot.kind(),
                 found,
             });

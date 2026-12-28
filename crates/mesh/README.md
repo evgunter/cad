@@ -84,6 +84,9 @@ From these two:
 - **No safety factor.** A step is never shrunk "for margin": a cell's
   worst triangle lands at δ, or at the coarsest step of a discrete
   schedule.
+  *Not yet:* a spline wall ruled to one point takes the general net's
+  step, far finer than its certificate needs
+  (`work/tesslane/a-wall-ruled-to-one-point-meshes-far-finer-than-its-certificate-needs.md`).
 - **A lane that can prove its guess is never corrected says so**, in
   closed form, where that is cheap
   (`torus_grid_steps_meet_the_bound_with_equality` is the shape). Where
@@ -136,6 +139,20 @@ point is on, a triangle between them can fold, and that rim then drops
 its division point, if the piece left is still within bound
 (`trimmed.rs`, "The clearance's means").
 
+**A strip that a trim leaves past a cut has no say in the plane.** A spline
+wall's lattice is laid in bands between the cuts of its cell bound, and the
+CDT's one plane is chosen from the bands' proportions. A trim that ends just
+past a cut leaves a strip there whose height no bound asks for. While its one
+row is under `BOUNDARY_CLEARANCE` of the row step beside it, the strip is
+meshed and certified as any band is, and the plane is chosen from the other
+bands (`nurbs_cert::is_trim_strip`). Its nodes, which are on the cut, keep
+the clearance of the band beside it, and not one of its own small height
+(`nurbs_cert::BandSchedule::clearing_step`). Any other band counts: a
+taller strip, and a thin one between two others. *Not yet*: a band beside
+the strip whose rows the plane's choice raised gives a clearance as small
+as those rows, and a triangle by the rim can still fold
+(`work/tesslane/a-spline-wall-shorter-than-its-rims-sagitta-across-a-bound-line-folds.md`).
+
 **A face past its chart's seam is meshed on the chart's net repeated.** A
 closed chart is its knot rectangle repeated (`crates/geom-brep/README.md`,
 C4), so where a face's boundary runs past a seam, the mesher reads the
@@ -182,7 +199,7 @@ one.
 
 | Kind | Constants |
 |---|---|
-| **structural** | `MAX_ANGULAR_TURNS` (9/64 of a turn): the widest piece of an angle, so that a closed rim has at least eight chords, chosen so that the turns bodies have lie furthest from a count's edge. `LINE_MERGE`, `LINE_RESOLUTION`: when two lines of a run are one, as a share of a step and as a number of rounding allowances, since each covers where the other fails. `MAX_COUNT` caps allocation |
+| **structural** | `MAX_ANGULAR_TURNS` (9/64 of a turn): the widest piece of an angle, so that a closed rim has at least eight chords, chosen so that the turns bodies have lie furthest from a count's edge. `LINE_MERGE`, `LINE_RESOLUTION`: when two lines of a run are one, as a share of a step and as a number of rounding allowances, since each covers where the other fails. `MAX_COUNT` caps allocation: an axis's count, an edge's chords, and the points of a spline wall's lattice, read before they are made |
 | **quality** | `ASPECT_CAP`: keeps the NURBS split from choosing long strips |
 | **quality, and a debt** | `BOUNDARY_CLEARANCE` (1/16): its own value is 1/2, a node not laid where the boundary crosses its cell, and it goes there once the cost is measured. The rows laid on a cone face, which no bound asks for and which let its correction end in budget: without them about four such faces in ten refuse, and they go when a cone meshes without them |
 | **termination** | `MAX_FOLD_ROUNDS`, `MAX_CORRECTION_ROUNDS`: budgets and not proofs. Spent, the face refuses. The first is twice the most rounds a face was measured to take (12, beside a sphere's pole), rounded up to a power of two |

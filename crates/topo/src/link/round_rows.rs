@@ -486,6 +486,42 @@ fn the_dual_lane_at_the_axis_reads_the_radius_and_refuses_a_point_moved_across()
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// **A segment sliding along itself through a ball's centre keeps its
+/// least**: the least is the centre at every slide, so its rate is zero,
+/// and it answers. Its parameter moves against the slide: held still, it
+/// moves the point across the centre, and the reading refuses
+/// ([`AtTheAxis`]) or, a rounding off the centre, reads a rate of up to
+/// one.
+#[test]
+fn a_segment_sliding_through_a_balls_centre_keeps_its_least() {
+    let slid = |q: Point3<f64>, d: Vec3<f64>| {
+        Point3::new(
+            Dual::new(q.x, d.x),
+            Dual::new(q.y, d.y),
+            Dual::new(q.z, d.z),
+        )
+    };
+    let c = |x: f64| Dual::constant(x);
+    let least = |o: Point3<f64>, d: Vec3<f64>, back: f64, on: f64| {
+        Round::sphere(Point3::new(c(o.x), c(o.y), c(o.z)), c(1.0), true)
+            .lowest_on((slid(o - d * back, d), slid(o + d * on, d)))
+    };
+    let exact = least(Point3::new(0.5, -0.25, 1.0), v(1.0, 0.5, -0.25), 1.0, 1.0);
+    let exact = exact.expect("a least that stands still on the centre has a derivative");
+    assert_eq!((exact.value, exact.deriv), (-1.0, 0.0));
+    let (o, d) = (Point3::new(0.2, -0.1, 0.3), v(0.3, 0.5, 0.8).normalize());
+    let mut read = 0;
+    for k in 1u32..40 {
+        // A rounding of the parameter's tangent can leave a point exactly
+        // on the centre moving, which refuses: no wrong rate is read.
+        if let Ok(got) = least(o, d, 0.3 + 0.041 * f64::from(k), 1.1) {
+            read += 1;
+            assert!(got.deriv.abs() < 1e-12, "{k}: rate {}", got.deriv);
+        }
+    }
+    assert!(read > 0, "no pose read");
+}
+
 /// **A corner whose edges enter a bore's hollow at a shallow angle and
 /// meet its wall again within reach crosses** (the review's probe of
 /// #5827). The bore has radius 1; three rays dip `0.05` rad into the
@@ -544,10 +580,10 @@ fn a_corner_meeting_a_bores_wall_again_within_reach_crosses() {
 /// least is interior (convex) or an end (concave), each end moved along
 /// its own direction, at `Dual` against a central difference of the
 /// `f64` reading. The convex least is interior, a smooth stationary
-/// point, so holding its parameter fixed costs the derivative nothing;
-/// the concave least is an end. Red if a least is not where its sense
-/// puts it, or the interior candidate's freezing were not the
-/// envelope's.
+/// point, whose parameter moves with the segment and adds nothing to the
+/// derivative there; the concave least is an end. Red if a least is not
+/// where its sense puts it, or if the interior candidate stood off the
+/// stationary point, where its parameter's own tangent would show.
 #[test]
 fn a_rounds_least_carries_its_total_derivative() {
     let (c, a) = (Point3::new(0.2, -0.1, 0.3), v(0.3, 0.5, 0.8).normalize());

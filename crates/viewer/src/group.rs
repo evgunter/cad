@@ -37,38 +37,43 @@ use pncad::document::{
 
 use pncad::prelude::{RoleSeg, StableName};
 
-use crate::world::{Covers, RunStanding};
+use crate::world::{Covers, ReadBody, RunStanding};
 
 /// What the control that takes a body on its own out of the product says.
 pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
 
-/// **One member of a group**: a body read whole, or the members of a
-/// family no feature has taken alone.
+/// **One member of a group**: a body read whole, or a family less the
+/// members features have taken alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     /// The body or the family, or the piece of a copy the product reads.
     pub read: VarId,
-    /// The family's members it is, by their index values, where a
-    /// feature reads the others; `None` for the read whole.
-    pub only: Option<Vec<Vec<i64>>>,
+    /// The family's members it leaves out, by their index values, since a
+    /// feature reads each alone; none for the read whole.
+    pub less: Vec<Vec<i64>>,
 }
 
 impl Member {
-    /// The entries that list this member in a `⊔`: a family spliced in
-    /// whole, or each member it is.
-    pub fn entries(&self, doc: &Doc<ProfileProgram>) -> Vec<Spell<BodyRead<Formula>>> {
-        match &self.only {
-            None => vec![doc.spell(self.read, BodyRead::plain(Operand::Var(self.read)))],
-            Some(members) => members
-                .iter()
-                .map(|at| {
-                    Spell::One(BodyRead::indexed(
-                        Operand::Var(self.read),
-                        at.iter().map(|&value| Formula::count(value)).collect(),
-                    ))
-                })
-                .collect(),
-        }
+    /// What this member shows, beside no list.
+    fn shows(&self, doc: &Doc<ProfileProgram>) -> Option<ReadBody> {
+        let shown = crate::world::shown_by(doc, RecipeNodeId::WORLD, self.read, &[])?;
+        let members = crate::world::members_of(doc, shown.node).unwrap_or_default();
+        let out = (0u32..).zip(members);
+        let out = out.filter(|(_, key)| self.less.contains(key));
+        let covers = match &shown.covers {
+            Covers::AllBut(but) => Covers::AllBut(but | &out.map(|(at, _)| at).collect()),
+            Covers::Only(_) => shown.covers.clone(),
+        };
+        Some(ReadBody { covers, ..shown })
+    }
+
+    /// The entry that lists this member in a `⊔`.
+    pub fn entry(&self, doc: &Doc<ProfileProgram>) -> Spell<Formula> {
+        crate::lists::Rewritten::from(
+            doc.spell(self.read, BodyRead::plain(Operand::Var(self.read))),
+        )
+        .leaving_out(&self.less)
+        .kept
     }
 }
 
@@ -135,7 +140,7 @@ pub struct Rewrite {
     /// The `⊔`: the group's, or one it lists.
     pub list: RecipeNodeId,
     /// Its entries, each body once and as it is now.
-    pub entries: Vec<Spell<BodyRead<Formula>>>,
+    pub entries: Vec<Spell<Formula>>,
 }
 
 /// **A group**, as the document holds it now.
@@ -541,9 +546,9 @@ fn bodies_listed(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<VarId> {
     let mut next = vec![(list, None)];
     while let Some((at, read)) = next.pop() {
         match doc.node(at) {
-            Some(Node::Assemble { members }) if seen.insert(at) => {
-                let rows = members.rows().into_iter().rev();
-                next.extend(rows.filter_map(|(_, r)| Some((source(doc, r.read)?, Some(r.read)))));
+            Some(Node::Assemble { .. }) if seen.insert(at) => {
+                let reads = reads_shown(doc, at).into_iter().rev();
+                next.extend(reads.filter_map(|read| Some((source(doc, read)?, Some(read)))));
             }
             _ => bodies.extend(read.filter(|read| !bodies.contains(read))),
         }
@@ -583,12 +588,11 @@ fn outermost(doc: &Doc<ProfileProgram>, lists: Vec<RecipeNodeId>) -> Vec<RecipeN
 /// become**, read down the `⊔`s it lists.
 #[derive(Default)]
 struct AsNow {
-    /// The bodies met.
+    /// What the entries met show, a family's members one by one
+    /// ([`crate::lists::shows`]).
+    met: Vec<ReadBody>,
+    /// The bodies and families any of which is met.
     held: BTreeSet<VarId>,
-    /// The members read by their index alone, met.
-    indexed: BTreeSet<(VarId, u32)>,
-    /// The picked pieces met, each with the body it is a piece of.
-    pieces: BTreeSet<(VarId, VarId)>,
     /// The `⊔`s met.
     lists: BTreeSet<RecipeNodeId>,
     listed: Vec<VarId>,
@@ -626,46 +630,30 @@ impl AsNow {
                 .and_then(|members| members.first().copied());
             let piece =
                 Some(doc.through_sources(read.read).read).filter(|&read| doc.pick(read).is_some());
-            let taken = takers.iter().any(|(_, only)| match (only, one) {
-                (Some(only), Some(one)) => only.contains(&one),
+            // Whether a feature reads any body the entry shows: a member
+            // it leaves out is another entry's.
+            let shown = crate::lists::shows(doc, list, &entry.reads);
+            let taken = takers.iter().any(|(_, only)| match (only, &shown) {
+                (Some(only), Some(shown)) => only.iter().any(|&body| shown.covers.covers(body)),
                 (None, _) | (Some(_), None) => true,
             });
             // Another version of the body clicked, which takes its place.
             let version =
                 piece.is_none() && body != clicked && versions_of_one(doc, standing, body, clicked);
             if !taken && !version {
-                let new = match (doc.operation_of(body), one) {
-                    _ if piece.is_some() => {
-                        let new = piece.is_some_and(|piece| {
-                            !self.held.contains(&body) && self.pieces.insert((body, piece))
-                        });
-                        if new {
-                            self.listed.push(read.read);
-                        }
-                        new
+                let nested = doc
+                    .operation_of(body)
+                    .filter(|_| piece.is_none())
+                    .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })));
+                if let Some(at) = nested {
+                    if self.read(doc, standing, at, clicked)? {
+                        entries.push(authored);
+                    } else {
+                        changed = true;
                     }
-                    (Some(at), _) if matches!(doc.node(at), Some(Node::Assemble { .. })) => {
-                        self.read(doc, standing, at, clicked)?
-                    }
-                    (_, Some(one)) => {
-                        let new = !self.held.contains(&body) && self.indexed.insert((body, one));
-                        if new && !self.listed.contains(&read.read) {
-                            self.listed.push(read.read);
-                        }
-                        new
-                    }
-                    (_, None) => {
-                        let new = self.held.insert(body);
-                        if new {
-                            self.listed.push(read.read);
-                        }
-                        new
-                    }
-                };
-                if new {
-                    entries.push(authored);
+                    continue;
                 }
-                changed |= !new;
+                changed |= self.meets(doc, (read.read, body), shown, authored, &mut entries);
                 continue;
             }
             changed = true;
@@ -681,11 +669,15 @@ impl AsNow {
                     .collect(),
             };
             for &var in &now {
-                if self.held.insert(var) {
-                    for member in members_of(doc, standing, var, &[]) {
-                        entries.extend(member.entries(doc));
-                        self.listed.push(member.read);
-                    }
+                for member in members_of(doc, standing, var, &[]) {
+                    let shown = member.shows(doc);
+                    self.meets(
+                        doc,
+                        (member.read, var),
+                        shown,
+                        member.entry(doc),
+                        &mut entries,
+                    );
                 }
             }
             let replaced = Replaced {
@@ -704,11 +696,38 @@ impl AsNow {
         Ok(holds)
     }
 
+    /// Adds to `entries` what `written`, reading `read` of the body `body`
+    /// and showing `shown`, holds that is not met yet, and says whether that
+    /// is less than all of it.
+    fn meets(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        (read, body): (VarId, VarId),
+        shown: Option<ReadBody>,
+        written: Spell<Formula>,
+        entries: &mut Vec<Spell<Formula>>,
+    ) -> bool {
+        let unmet = match &shown {
+            Some(shown) => crate::lists::unmet(doc, shown, &written, &self.met),
+            None => crate::lists::Unmet::All,
+        };
+        let (entry, changed) = match unmet {
+            crate::lists::Unmet::All => (written, false),
+            crate::lists::Unmet::Some(rest) => (rest, true),
+            crate::lists::Unmet::Nothing => return true,
+        };
+        entries.push(entry);
+        self.held.insert(body);
+        self.met.extend(shown);
+        if !self.listed.contains(&read) {
+            self.listed.push(read);
+        }
+        changed
+    }
+
     /// Whether any of `body` is met: itself, a member or a piece of it.
     fn holds(&self, body: VarId) -> bool {
         self.held.contains(&body)
-            || self.indexed.iter().any(|&(of, _)| of == body)
-            || self.pieces.iter().any(|&(of, _)| of == body)
     }
 }
 
@@ -732,14 +751,22 @@ fn lists_in(doc: &Doc<ProfileProgram>, space: VarId) -> Vec<(RecipeNodeId, Vec<V
     doc.ids()
         .into_iter()
         .filter(|&id| Some(id) != own)
-        .filter_map(|id| match doc.node(id)? {
-            Node::Assemble { members } => Some((
-                id,
-                members.rows().into_iter().map(|(_, r)| r.read).collect(),
-            )),
-            _ => None,
+        .filter(|&id| matches!(doc.node(id), Some(Node::Assemble { .. })))
+        .filter(|&id| doc.node_space(id) == Some(space))
+        .map(|id| (id, reads_shown(doc, id)))
+        .collect()
+}
+
+/// What the entries of `list` that show a body read, in order: a family
+/// all of whose members the list leaves out is not listed.
+fn reads_shown(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<VarId> {
+    crate::lists::entries(doc, list)
+        .iter()
+        .filter(|entry| {
+            crate::lists::shows(doc, list, &entry.reads)
+                .is_none_or(|shown| crate::lists::holds_a_body(doc, &shown))
         })
-        .filter(|&(id, _)| doc.node_space(id) == Some(space))
+        .map(crate::lists::Entry::var)
         .collect()
 }
 
@@ -754,7 +781,8 @@ fn copies_in_world(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<VarId> 
             let Some(Node::Assemble { members }) = doc.node(id) else {
                 continue;
             };
-            if members.rows().iter().any(|(_, read)| read.read == body) {
+            let lists = |read: VarId| doc.through_sources(read).read == body;
+            if members.seated().iter().any(|(_, read)| lists(read.read)) {
                 for out in doc.outputs(id) {
                     if !bodies.contains(&out) {
                         bodies.push(out);
@@ -1182,7 +1210,8 @@ fn takers(
         return Vec::new();
     };
     let split = matches!(doc.node(node), Some(Node::Split { .. }));
-    let family = crate::world::members_of(doc, node).is_some();
+    let family =
+        crate::world::members_of(doc, node).and_then(|members| u32::try_from(members.len()).ok());
     doc.ids()
         .into_iter()
         .filter(|&id| !standing.lacks(id) && doc.node_space(id) == doc.space_of(var))
@@ -1198,8 +1227,11 @@ fn takers(
                     covers if split => {
                         crate::world::covers_half(&covers, port).then_some((id, None))
                     }
-                    Covers::Only(members) if family => Some((id, Some(members))),
-                    _ => Some((id, None)),
+                    covers => {
+                        let some = family.filter(|_| covers != Covers::all());
+                        let members = some.map(|count| covers.within(count));
+                        Some((id, members))
+                    }
                 })
         })
         // A pattern's family is the body it repeats and its copies.
@@ -1247,29 +1279,52 @@ fn members_of(
     let mut pieces: Vec<Member> = Vec::new();
     for &read in product {
         if doc.pick(doc.through_sources(read).read).is_some() && drawn_as(doc, read) == Some(var) {
-            pieces.push(Member { read, only: None });
+            pieces.push(Member {
+                read,
+                less: Vec::new(),
+            });
         }
     }
     if !pieces.is_empty() {
         return pieces;
     }
-    let taken: BTreeSet<u32> = takers(doc, standing, var)
+    vec![Member {
+        read: var,
+        less: taken_alone(doc, standing, var),
+    }]
+}
+
+/// **The members of the family `var` that features have taken alone**, by
+/// their place in it.
+pub(crate) fn members_taken(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    var: VarId,
+) -> BTreeSet<u32> {
+    takers(doc, standing, var)
         .into_iter()
         .filter_map(|(_, only)| only)
         .flatten()
-        .collect();
-    let only = (!taken.is_empty())
-        .then(|| crate::world::members_of(doc, doc.operation_of(var)?))
-        .flatten()
-        .map(|members| {
-            members
-                .into_iter()
-                .zip(0u32..)
-                .filter(|(_, at)| !taken.contains(at))
-                .map(|(values, _)| values)
-                .collect()
-        });
-    vec![Member { read: var, only }]
+        .collect()
+}
+
+/// [`members_taken`], by their index values: what a list that shows the
+/// family leaves out, since it shows each feature's result.
+pub(crate) fn taken_alone(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    var: VarId,
+) -> Vec<Vec<i64>> {
+    let taken = members_taken(doc, standing, var);
+    let members = doc
+        .operation_of(var)
+        .filter(|_| !taken.is_empty())
+        .and_then(|family| crate::world::members_of(doc, family));
+    (0u32..)
+        .zip(members.unwrap_or_default())
+        .filter(|(at, _)| taken.contains(at))
+        .map(|(_, values)| values)
+        .collect()
 }
 
 /// Whether `var` holds a body or a family of them.

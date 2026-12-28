@@ -66,3 +66,15 @@ and a factor, so a door that carried a bound through more than one
 operation would answer it as well as this row.
 [projected-hull-bounds-are-operands-of-t-arithmetic](projected-hull-bounds-are-operands-of-t-arithmetic.md)
 has the terms, and the other way out: the envelope itself an `f64` bound.
+
+## Weighed, 2026-12-24
+
+What is computed from a bound is a bound: decided, or kept as an `f64`. Where
+one meets several readings at the scalar it is held in a type of its own,
+`Held<T>`, that leaves only as a margin or as an `f64` end. `least_turn`'s arm
+is a `Lever<f64>`: no production caller passes one read at `T`, and the sphere's
+radius named above is no caller any more. The rounding reach is a constant with
+a typed door, not a bound. `swept_along`'s power of two is `levered_at`, or a
+constant that the code chose if its proof at `Sym` needs a literal.
+
+In work on `scalar/held-is-arithmetic-over-a-bound`.

@@ -60,6 +60,7 @@ fn part(outline: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     )
 }

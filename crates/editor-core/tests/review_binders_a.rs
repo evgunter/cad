@@ -157,7 +157,7 @@ fn containment_set_yields_cannot_leave_the_product_on_a_k_reader() {
 
 /// `Spell` round-trip sanity for the probe file's imports.
 #[allow(dead_code)]
-fn _spell(_: Spell<BodyRead<Formula>>) {}
+fn _spell(_: Spell<Formula>) {}
 
 /// A body, its row of three under a binder (the fixture yields it), and
 /// the row's index.
@@ -175,6 +175,7 @@ fn body_and_row() -> (
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, k, row) = fixture::linear(doc, body, [3.0, 0.0, 0.0], 3.0, 3);
@@ -470,6 +471,7 @@ fn containment_a_redefinition_cannot_make_the_products_body_a_k_reader() {
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::var(d, editor_core::Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     // A yield so the binder is not empty: a row of the block.
@@ -577,7 +579,7 @@ fn a_grid_read_at_its_outer_index_is_a_row() {
     for (what, members) in [
         (
             "[…grid[1]]",
-            Bodies::Spelled(vec![Spell::All(row1.clone())]),
+            Bodies::Spelled(vec![Spell::all(row1.clone())]),
         ),
         ("[grid[1]]", Bodies::Spelled(vec![Spell::One(row1.clone())])),
         (

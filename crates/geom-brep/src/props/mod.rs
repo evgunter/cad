@@ -727,10 +727,10 @@ pub enum PropsError {
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     RingWoundWithFace,
     /// **A loop does not close on its periodic chart**
-    /// (`ChartLoopRead::JunctionOpen`): at one junction the edge after
-    /// starts definitely farther from where the edge before ends than
-    /// the junction's stated slack allows, once whole periods are taken
-    /// off. Stored data that is wrong: consecutive edges of a loop meet
+    /// (`ChartLoopRead::JunctionClosed`, decided positive): at one junction
+    /// the edge after starts definitely farther from where the edge before
+    /// ends than the junction's stated slack allows, once whole periods are
+    /// taken off. Stored data that is wrong: consecutive edges of a loop meet
     /// at their shared vertex. Every lane on a cylinder or torus chart
     /// decides it the one way (`closure::require_junction_closed`).
     ///
@@ -848,6 +848,12 @@ pub enum PropsError {
         /// Which structural expectation failed, with its blocker.
         what: &'static str,
     },
+    /// A rational spline face whose degrees and knot spans ask more time
+    /// than the quadrature spends ([`crate::patch_bound::TooCostly`]). No
+    /// table ends here and no bound fails: the lane would answer, late.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    WallCostly(crate::patch_bound::TooCostly),
 }
 
 /// **What a props decision was deciding** — the closed type a refusal's
@@ -961,7 +967,8 @@ impl PropsError {
             Self::Unimplemented
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
-            | Self::QuadratureUnsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            | Self::QuadratureUnsupported { .. }
+            | Self::WallCostly(_) => Ok(geom_core::ladder::Refusal::Limit),
             Self::NappeSpanning
             | Self::HolesExceedFace
             | Self::SenseContradicted
@@ -1109,6 +1116,9 @@ impl PropsError {
                     at.map(|at| check.ending(RefusedArm::Undecided(cause), at)),
                 )
             ),
+            Self::WallCostly(costly) => {
+                write!(f, "{costly} to measure. Recourse: {}", costly.recourse())
+            }
             Self::QuadratureUnsupported { what } => write!(
                 f,
                 "a quadrature input is outside the certified inventory ({what}). Recourse: \

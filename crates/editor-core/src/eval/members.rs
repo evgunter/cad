@@ -25,7 +25,7 @@
 //! family is named `Member { at, of }` over each member's own names,
 //! each body at its member's place ([`crate::names::name_family`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use geom_core::Decide;
@@ -260,11 +260,12 @@ struct Overlay<'a, T: topo::AtRestPolicy + Decide> {
 }
 
 impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
-    fn new(results: &'a super::results::Settled<T>) -> Self {
+    /// Over `results`, of which the family reads `beneath`.
+    fn new(results: &'a Results<'a, T>, beneath: impl IntoIterator<Item = RecipeNodeId>) -> Self {
         let mut poisoned = BTreeMap::new();
         let mut families = Vec::new();
-        for (&id, result) in results {
-            match &**result {
+        for (id, result) in (beneath.into_iter()).filter_map(|id| Some((id, results.get(&id)?))) {
+            match result {
                 NodeResult::Failed(_) => {
                     poisoned.insert(id, NodeResult::Poisoned { through: id });
                 }
@@ -273,7 +274,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
             }
         }
         Self {
-            poisoned: Results::over_map(results, poisoned),
+            poisoned: Results::over(results, poisoned),
             families,
         }
     }
@@ -303,7 +304,8 @@ impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
 }
 
 /// **The node `id`, evaluated once per member** of the indices `chain`
-/// it reaches, its value the family of them; `eval_member` evaluates
+/// it reaches, its value the family of them, over the results of what
+/// the node reads, directly or through others; `eval_member` evaluates
 /// it at one member's environment, results, prior value (the prior
 /// run's member, of `prior`'s), lane and index values.
 ///
@@ -318,7 +320,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     env: &crate::expr::VarEnv<T>,
     id: RecipeNodeId,
     chain: &[VarId],
-    results: &super::results::Settled<T>,
+    (results, beneath): (&Results<'_, T>, BTreeSet<RecipeNodeId>),
     prior: super::FamilyPrior<'_, T>,
     cancel: &super::CancelToken,
     op_env: &super::wire::OpEnv<'_, T>,
@@ -354,7 +356,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             doc.bind_member(nominal, at);
         },
     );
-    let overlay = Overlay::new(results);
+    let overlay = Overlay::new(results, beneath);
     let mut members = Vec::new();
     let mut reused = true;
     // Once a member refuses: the refusal said, and the family's record,
@@ -667,14 +669,14 @@ mod tests {
         let tol = Tol::witness();
         let env = doc.var_env::<f64>();
         let nominal = doc.var_env::<f64>();
-        let entry = parts::PartStore::<f64>::new(None, topo::SweepStrategy::Realized, tol).finish();
+        let parts = parts::Reached::awaiting([], tol);
         let op_env = wire::OpEnv {
             #[cfg(any(test, feature = "test-support"))]
             twist: None,
             boolean_sweep: topo::SweepStrategy::Realized,
             allowance: geom_core::WorkAllowance::ONE,
             remedies: None,
-            parts: &entry.reached,
+            parts: &parts,
             lane: wire::LaneEnv {
                 params: &env,
                 nominal: &nominal,
@@ -690,7 +692,7 @@ mod tests {
             &env,
             id,
             &[k],
-            &BTreeMap::new(),
+            (&Results::of(&BTreeMap::new()), BTreeSet::new()),
             crate::eval::FamilyPrior::None,
             cancel,
             &op_env,
@@ -766,7 +768,8 @@ mod tests {
         };
         let id = held.node;
         let results = BTreeMap::from([(id, Arc::new(NodeResult::Members(Arc::clone(&held))))]);
-        let overlay = Overlay::new(&results);
+        let results = Results::of(&results);
+        let overlay = Overlay::new(&results, [id]);
         for at in 0..3 {
             let over = overlay.at(&BTreeMap::from([(k, at)]));
             let Some(NodeResult::Ok(view)) = over.get(&id) else {
@@ -836,7 +839,8 @@ mod tests {
             })),
         );
         results.insert(held.node, Arc::new(NodeResult::Members(Arc::clone(&held))));
-        let overlay = Overlay::new(&results);
+        let results = Results::of(&results);
+        let overlay = Overlay::new(&results, values.iter().copied().chain([failed, held.node]));
         for member in 0..3 {
             let over = overlay.at(&BTreeMap::from([(k, member)]));
             assert_eq!(
@@ -853,7 +857,7 @@ mod tests {
                     panic!("member {member} reads {id:?}");
                 };
                 assert!(
-                    std::ptr::eq(read, &**base),
+                    std::ptr::eq(read, base),
                     "member {member} reads {id:?} as the base's own entry"
                 );
             }

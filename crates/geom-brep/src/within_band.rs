@@ -34,7 +34,7 @@
 
 use geom::{Curve3, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::decide_reported;
+use geom_core::k_stats::{Miss, decide_miss, decide_reported};
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Ends, Indeterminate, Interval, Margin, MarginDiag,
     Point3, Real, Sign, SpanLocate, Vec3,
@@ -572,15 +572,15 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         ))
     }
 
-    /// A floor decided against `band` under `predicate`: at the
-    /// enclosure scalar, whatever `T` is, so every scalar that measures
-    /// one floor records one verdict.
+    /// Whether a floor shows a miss against `band`, decided under
+    /// `predicate` at the enclosure scalar, whatever `T` is, so every scalar
+    /// that measures one floor records one verdict.
     pub(crate) fn decide<N: geom_core::decision::Names>(
         predicate: N,
         floor: f64,
         band: Band,
-    ) -> Result<geom_core::Decided, N::Escalation> {
-        decide_reported(
+    ) -> Result<Miss, N::Escalation> {
+        decide_miss(
             predicate,
             Margin::of(Interval::from_bounds(floor, floor)),
             band,
@@ -596,8 +596,8 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     ) -> Option<MarginDiag> {
         points.into_iter().find_map(|p| {
             match Self::decide(WithinBandRead::Miss, self.floor(p)?, band) {
-                Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
-                Ok(_) | Err(_) => None,
+                Ok(Miss::Shown(margin)) => Some(margin),
+                Ok(Miss::NotShown) | Err(_) => None,
             }
         })
     }
@@ -620,6 +620,22 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 ///
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
+///
+/// **It hands out no bracket.** Code over it alone reads neither its
+/// scalar's bracket nor the value channel's, which
+/// [`Bounds::on_value`] gives to code that holds `Bounds` already:
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes>(x: T::Value) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes, H: geom_core::BracketHalf<T::Value>>(half: H) -> H::Out {
+///     <T as geom_core::Bounds>::on_value(half)
+/// }
+/// ```
 pub trait ScalarLanes:
     Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
 {

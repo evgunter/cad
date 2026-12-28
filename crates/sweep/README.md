@@ -17,7 +17,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 
 | Concern | Module |
 |---|---|
-| Extrude: translational sweep along the sketch normal, or along a vector that leans off it as far as the profile lets it (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
+| Extrude: translational sweep along the sketch normal, or leaning off it as far as the profile lets it, by a slide of its far end (`Extrusion::Distance`) or along a vector (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
@@ -108,9 +108,60 @@ Today's means are three matches.
 - `struts`: the author's own list. Each end is a vertex, a station, or a
   side and a fraction along it by arc length.
 
-What is not built: a loft holds no match yet. It pairs the sections'
-pieces in written order and refuses unequal counts
-(`work/loftmatch/plan.md`).
+A strut's end within a side cuts the section's own curve there, so the
+rims of the walls on both sides of it are pieces of that curve and not
+approximations of it. A list of struts is a set: its order moves nothing.
+
+*Not yet:* `wrap`
+(`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`). A station
+counts as a vertex
+(`work/lathe/loft-corresponds-sections-by-segment-not-by-run.md`), and so
+does each joint of the two arcs that a `circle` is drawn as
+(`work/profile/circle-lowers-to-one-segment.md`).
+
+### A wall that comes to a corner
+
+**Two consecutive struts may share a point of a section, and the wall
+between them then has that corner for its rim there.** From a straight
+side it is a flat triangle, and from an arc a piece of an oblique cone
+with its apex at the corner. Both are the ruled wall that any two
+sections have, with one row of its net a single stored point, so the
+apex is a chart singularity at a vertex and the other rim is the
+section's own curve. The corner's row carries the side's own weights, so
+the wall is `(1 − v)·apex + v·side(u)` however the arc is written. Any
+number of such walls may meet at one vertex, on either section.
+
+- **The struts are ordered by the sections where they are apart.** A
+  section says nothing of the order of the struts that share its point,
+  so the walls are those of the one order that takes every section round
+  once. Where two orders do, the match refuses `WallsUndecided`. One order
+  is left once every strut has a point of its own on one section and no
+  section holds them all at one.
+- **In every slab a wall has a side on one section at least.** Two
+  struts that join the same points on every section are one strut written
+  twice. *Not yet:* two that do so across one slab and part in another,
+  whose one edge there would be both struts
+  (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
+  They refuse `StrutsShareASlab`.
+- **Only at v-degree 1**, where each slab is ruled between its two
+  sections. *Not yet:* a higher degree
+  (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
+  It refuses `CornerRimDegree`. The wall meant is known, since a corner is
+  one point at every `u` ("What a loft's wall is"), but the kernel
+  interpolates weighted control points, and a corner has no weights of
+  its own.
+- **A wall flat in its section refuses** (`CornerRimFlat`): it runs from
+  a side to a point that is one end of that side.
+
+*Not yet:* **nothing checks that a loft's walls keep clear of each
+other** (`work/lathe/self-overlapping-spines-build-and-validate.md`).
+Struts that run ahead on one section before the other can build a body
+that crosses itself, and nothing says so. Any loft can do this, and these
+walls meet it more often: a triangle has no twisted seam, so the refusal
+that stops many crossed four-sided walls never fires.
+
+*Not yet:* a Boolean that cuts the apex off such a wall refuses
+(`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
 
 ### What a loft's wall is
 
@@ -413,7 +464,7 @@ taper to nothing. The ball cap is the presumptive first when a consumer
 comes. How each end is chosen, and any setback, are left for that
 design.
 
-## Where a straight band ends, and where it turns
+## Where a band ends, and where it turns
 
 **A band ends where it meets the face it runs into**, and the request
 decides which face that is. At a vertex of three edges between planes:
@@ -442,6 +493,14 @@ decides which face that is. At a vertex of three edges between planes:
   band.
 - **A ruled band**, about a straight spine between curved supports, is
   cut off the same way by the one plane face at its end.
+- **A band about a circular rim**, a torus or a frustum, is cut off
+  where the end face holds the rim's axis, as a revolve's cut face does:
+  the section there is the ball's circle, or the frustum's generator.
+  A face that misses the axis by a hair holds it where the section
+  stands within the tolerance of the face, however far off the axis is.
+  Any other plane cuts it in a curve with no stored carrier, and refuses
+  `ObliqueEndFace`. Such a band meets no neighbour in a mitre or a patch
+  (`work/band/a-round-rim-ends-at-no-mitre-and-no-patch.md`).
 
 **A chain runs on where its links are tangent** (predicate 4), and at a
 definite turn between plane–plane links it is two chain ends. Tangency
@@ -455,9 +514,6 @@ no condition on the request. A definite turn at a curved link refuses
   must share it, or it refuses `UnsupportedChain`.
 - **Links on one support pair, across a cut** between two faces of one
   surface, are one band face.
-- **On an open chain, a torus or frustum link is carved only between two
-  junctions.** At an end it refuses
-  (`work/band/an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt.md`).
 - **Every strip is metered within its own link's window**, so an edge
   that only passes the window does not refuse.
 - **Closed rims of one request share faces freely**, whatever their
@@ -473,6 +529,7 @@ site:
 |---|---|
 | `RunOut` | the edge runs on smoothly into one that was not requested, which it names |
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
+| `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |
 | `Valence`, `DependentNormals`, `Seam`, `Indeterminate` | the vertex is not a trihedron that can be read |

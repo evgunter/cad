@@ -36,8 +36,13 @@ fn reads_as_alone(what: &str, body: &Body<f64>, tol: Tol) {
     let coarse = topo::test_support::resolution(1.0);
     // Raw door: tier 3 passes this body (above), and the measurement of it alone is the subject.
     let alone = topo::test_support::measure_unvalidated(body, tol, coarse).unwrap();
-    let ends = |e: topo::VolumeEnclosure<f64>| {
-        [e.volume_lo, e.volume_hi, e.surface_area].map(f64::to_bits)
+    let ends = |e: topo::VolumeEnclosure| {
+        [
+            e.volume.expect("a certified volume").lo(),
+            e.volume.expect("a certified volume").hi(),
+            e.surface_area,
+        ]
+        .map(f64::to_bits)
     };
     assert_eq!(
         ends(kept.enclosure()),
@@ -61,10 +66,7 @@ fn a_hollowed_ends_sphere_face_measures_as_the_body_alone() {
     let profile = Profile::new(SketchPlane::xy(), vec![circle.into()])
         .validate(tol)
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 2.0 * s,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(2.0 * s, ExtrudeSide::Along);
     let rod = extrude(&profile, depth, tol).unwrap().body.into_body();
     let rod = finished("the rod", rod, tol);
     let pole = Vec3::new(0.0, 0.0, 1.0);

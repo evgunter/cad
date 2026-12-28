@@ -63,10 +63,7 @@ fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
         .expect("the box profile validates");
     sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: z.1 - z.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(z.1 - z.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the box extrudes")

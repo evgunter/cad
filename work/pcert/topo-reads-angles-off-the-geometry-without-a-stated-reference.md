@@ -36,7 +36,9 @@ Placed or stored (a):
   re-homing (`:5348`), which since PCERT B1 reads through
   `geom_brep::Azimuth::principal` (topo's `stable_azimuth` is gone) and
   still lifts the read by hand with `periodic_branch`;
-- `topo/src/rim_wedge.rs:531` `locus_param`;
+- ~~`topo/src/rim_wedge.rs:531` `locus_param`~~ gone
+  (`boxfinish/a-rims-cuts-have-an-order`): a rim's angles are read from one
+  of its cuts, `Azimuth::about` half a turn;
 - `topo/src/offset_axial.rs:2443` `param_on`, `:2687` `reauthor`,
   `:2857` `azimuth_turn`.
 
@@ -44,7 +46,7 @@ Compared against a span or window (b):
 - `topo/src/ring_path.rs:464`, `:1191`, `:1351`, `:1364`, `:1568`;
 - `geom-brep/src/curve_face/plane_crossing.rs` `span_roots`;
 - `geom-brep/src/curve_face/circle_roots.rs:305`;
-- `topo/src/rim_wedge.rs:874`;
+- ~~`topo/src/rim_wedge.rs:874`~~ gone with it: a ride runs from cut to cut;
 - ~~`topo/src/sphere_region.rs:389`~~ fixed by RESTCURVE's
   pole-door PR (#6252): the door reads roots as directions, and a root
   against its arc at the nearer end, relative to that end's parameter;

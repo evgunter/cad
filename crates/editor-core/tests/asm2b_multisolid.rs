@@ -40,6 +40,7 @@ fn part(label: &str, cx: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0
@@ -431,9 +432,9 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 // it mints (VARIABLES VR4): one more minted variable per placement moves
 // every id the digest feeds; the volume did not move.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 10_035_309_867_779_659_901),
-    ("1e-6", 18_201_326_034_985_066_997),
-    ("least", 932_136_894_781_305_243),
+    ("1e-9", 17_883_205_110_766_293_039),
+    ("1e-6", 9_077_399_503_172_850_497),
+    ("least", 17_228_918_796_442_647_451),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

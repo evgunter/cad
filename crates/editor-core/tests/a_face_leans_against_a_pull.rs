@@ -61,6 +61,7 @@ fn extruded(loops: Vec<LoopProgram<Formula>>, by: f64) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: len(by),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -523,6 +524,7 @@ fn a_spline_wall_refuses_by_kind() {
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -728,7 +730,9 @@ fn the_bounds_hold_the_marched_run() {
                 // a sphere about the axis.
                 line(3.0, 1.0),
                 ProgramStep::Tangent,
-                ProgramStep::TangentArcTo(ProgramTarget::Point(pt(2.5, 1.5))),
+                ProgramStep::ArcTo(ProgramArcData::End {
+                    target: ProgramTarget::Point(pt(2.5, 1.5)),
+                }),
                 line(2.0, 2.5),
                 arc((2.0, 2.8), (1.7, 2.8)),
                 line(1.0, 2.8),

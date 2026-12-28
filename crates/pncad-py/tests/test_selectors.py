@@ -25,6 +25,7 @@ from pncad import (
     EvalError,
     Formula,
     FreeVar,
+    LoftMatch,
     VarName,
     GeomPred,
     Lean,
@@ -307,7 +308,10 @@ class TestFaceLean(unittest.TestCase):
         )
         loft = doc.insert(
             Node.loft(
-                wide, [(narrow, [StationMove.slide("z", Formula.length_in(1, m))])], Formula.count(1)
+                wide,
+                [(narrow, [StationMove.slide("z", Formula.length_in(1, m))])],
+                LoftMatch.in_order(),
+                Formula.count(1),
             )
         )
         ev = evaluate(doc)

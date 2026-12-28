@@ -1865,14 +1865,18 @@ pub(super) mod tests {
                 R::LateralEdge(v()),
                 R::CapVertex(CapEnd::Start, v()),
                 R::LoftWall(vec![
-                    (SectionId::new(1, 1), e()),
-                    (SectionId::new(2, 2), e2()),
+                    (SectionId::new(1, 1), LoftRim::Side(e())),
+                    (SectionId::new(2, 2), LoftRim::Side(e2())),
+                    (SectionId::new(3, 3), LoftRim::Corner(v())),
+                    (SectionId::new(4, 4), LoftRim::Within(e())),
                 ]),
                 R::LoftSeam(vec![(SectionId::new(1, 1), v())]),
                 R::LoftSectionEdge(SectionId::new(2, 2), e()),
                 R::LoftSectionVertex(SectionId::new(3, 3), v()),
                 R::SubArc(1),
                 R::SubArcJoint(2),
+                R::PastStrut(StrutId::new(5, 5)),
+                R::AtStrut(StrutId::new(6, 6)),
                 R::Leg(3),
                 R::LegJoint(4),
                 R::Band(e().into()),
@@ -2055,11 +2059,11 @@ pub(super) mod tests {
     /// The names under test, built by the corpus.
     mod ours {
         pub(super) use super::super::super::role::{
-            CapEnd, EntityKind, MeridianEnd, NameRef, PieceRole, PieceRun, ProfileEdgeRef,
+            CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRole, PieceRun, ProfileEdgeRef,
             ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine, SectionCircle, Sense,
             StableName,
         };
-        use crate::node::{RecipeNodeId, SectionId, StepId};
+        use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 
         fn stamp_in_order(low: &NameRef, high: &NameRef) {
             let epoch = super::super::super::role::next_epoch().expect("an epoch");

@@ -85,6 +85,7 @@ fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     (r.doc, p)
 }

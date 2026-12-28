@@ -33,3 +33,18 @@ the new mesh is right, the pin is taken again with that line beside it.
 ```
 cargo nextest run -p mesh --ignore-default-filter -E 'test(the_class_meshes_to_one_digest_at_every_eps)'
 ```
+
+**Moved again, 2026-12-24.** Main at `57e02cb63ec` moves ten of the eleven
+digests; only the fourth holds its pin. Run alone at ε 1e-9:
+
+```
+[14516946440941602138, 6972001887920343172, 3572318508543169211,
+ 9493010745854966122, 2426312221275863158, 7859342971408649217,
+ 6097707630367372261, 5652713659604654596, 5598894272801367122,
+ 6068683410248191182, 3549732103016364383]
+```
+
+PR 10680's branch reads the same eleven, here and hosted. A main fetched
+before 03:15Z the same day still had only the last one moved, so what moved
+the ten merged after that. Not bisected, and not read whether positions
+moved or only the choice of triangles.

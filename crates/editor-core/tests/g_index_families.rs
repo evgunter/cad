@@ -496,6 +496,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth(1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, flat) = insert(
@@ -503,6 +504,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth(0),
+            slide: editor_core::straight(),
         },
     );
     // Both extrusions are the binder's yields.
@@ -808,6 +810,7 @@ fn a_profile_reading_the_index_is_a_family_named_by_its_pieces() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -934,6 +937,7 @@ fn a_members_own_values_decide_which_pieces_it_names() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -1015,6 +1019,7 @@ fn a_profile_member_that_refuses_refuses_the_family() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -1072,6 +1077,7 @@ fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
         Node::Extrude {
             profile: family.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -1096,4 +1102,68 @@ fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
         ev.written(family).is_some(),
         "the family's refusal dropped the loops its refusing member wrote"
     );
+}
+
+/// **A yield is made over every index of its binder, and so is what is
+/// kept of it**: copies placed by the first of two indices alone, united
+/// with a slab, the second index recounted and one more declared. An
+/// evaluation that has the run before it makes the members that one
+/// without it makes, and so does one asked of the union alone.
+///
+/// Red if a count that no yield reads leaves an earlier family standing.
+#[test]
+fn an_index_no_yield_reads_remakes_the_family_and_its_readers() {
+    let doc = ProfileDoc::empty_derived("g-unread-index", Tol::witness());
+    let (doc, slab) = block(doc, (-1.0, 9.0), (-1.0, 9.0), 1.0);
+    let (doc, post) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (doc, i) = fixture::index(doc, "i", 2);
+    let (doc, j) = fixture::index_of(doc, "j", Formula::count(1), Some(i));
+    let slide = Formula::mul(fixture::scalar_of(i), fixture::len(3.0)).unwrap();
+    let values = vec![(Coord::slide(TargetAxis::X), slide)];
+    let (doc, copies) = fixture::family_of(doc, post, values);
+    let read = |node| editor_core::BodyRead::plain(Operand::Node(node));
+    let target = Operand::Var(fixture::space(&doc, post));
+    let (doc, below) = insert(
+        doc,
+        Node::place(read(slab), target, editor_core::stand().bundle()),
+    );
+    let members = Bodies::Spelled(vec![
+        editor_core::Spell::One(read(below)),
+        editor_core::Spell::all(read(copies)),
+    ]);
+    let (doc, union) = insert(doc, Node::Union { members });
+    let twice = fixture::recount(doc.clone(), j, Formula::count(2));
+    let (more, _) = fixture::index_of(twice.clone(), "k", Formula::count(2), Some(j));
+    let mut before = run(&doc);
+    for (doc, made) in [(&twice, 4), (&more, 8), (&twice, 4)] {
+        let fresh = run(doc);
+        let after = fixture::run_with_prior(doc, &before);
+        let asked = editor_core::eval::evaluate_reads(
+            doc,
+            &[union],
+            Some(&before),
+            &editor_core::CancelToken::new(),
+            &editor_core::EvalOptions::default(),
+            Tol::witness(),
+        )
+        .expect("nothing stopped the run")
+        .into_evaluation();
+        let over = |ev: &Evaluation<f64>| match ev.stand(copies) {
+            Ok(editor_core::Stand::Family(family)) => family.members.members.len(),
+            other => panic!("a family: {other:?}"),
+        };
+        assert_eq!([&fresh, &after, &asked].map(over), [made; 3]);
+        let table = |ev: &Evaluation<f64>| format!("{:?}", fixture::table(ev, union));
+        assert_eq!(table(&after), table(&fresh), "over the run before");
+        let rows = |ev: &Evaluation<f64>| ev.stand(union).ok().map(|s| s.coincidences().to_vec());
+        assert!(
+            rows(&fresh).is_some_and(|rows| !rows.is_empty()),
+            "the premise"
+        );
+        assert_eq!(rows(&after), rows(&fresh));
+        let key = |ev: &Evaluation<f64>| ev.stand(union).ok().map(editor_core::Stand::content_key);
+        assert_eq!(key(&after), key(&fresh));
+        assert_eq!(key(&asked), key(&fresh), "the union alone");
+        before = after;
+    }
 }

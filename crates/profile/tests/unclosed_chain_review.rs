@@ -212,7 +212,9 @@ impl Rng {
                     radius,
                     spec: self.arrival(),
                 },
-                5 => Step::TangentArcTo(self.target()),
+                5 => Step::ArcTo(ArcData::End {
+                    target: self.target(),
+                }),
                 _ => Step::Fillet { radius },
             },
             TipState::DirectedPoint => match self.below(12) {

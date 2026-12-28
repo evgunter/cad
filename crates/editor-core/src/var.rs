@@ -1061,6 +1061,23 @@ impl Var {
         }
     }
 
+    /// **A binder's yields, those `held` alone** ([`IndexSeat::Binder`]),
+    /// or its first where it holds none: a binder that yields nothing
+    /// refuses what stands in it. No other definition has any.
+    pub(crate) fn keep_yields(&mut self, held: impl Fn(VarId) -> bool) {
+        if let VarDef::Index(Index {
+            seat: IndexSeat::Binder { yields },
+            ..
+        }) = &mut self.def
+        {
+            if yields.iter().any(|&var| held(var)) {
+                yields.retain(|&var| held(var));
+            } else {
+                yields.truncate(1);
+            }
+        }
+    }
+
     /// The 2-D pose definition, writable, when the definition is one:
     /// its kind stays.
     pub(crate) fn pose2_mut(&mut self) -> Option<&mut crate::pose2::Pose2Def> {

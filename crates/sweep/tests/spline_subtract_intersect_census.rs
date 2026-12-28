@@ -85,10 +85,16 @@ fn wavy() -> topo::Body<f64> {
             )]
         })
         .collect();
-    sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
-        .expect("the wavy loft skins")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the wavy loft skins")
+    .body
+    .into_body()
 }
 
 /// The block `x, z ∈ [−1, 1]`, `−2 ≤ y ≤ x·z`, lofted along `z`.
@@ -105,6 +111,7 @@ fn saddle() -> topo::Body<f64> {
     sweep::loft_body(
         &[section(-1.0), section(1.0)],
         &stacked_at(&[-1.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -914,6 +921,7 @@ fn every_subset_of_the_cavitys_walls_flipped_is_refused_by_those_walls() {
                 &stacked_at(&sweep::test_support::PRISM_Z),
                 t,
             ),
+            &sweep::LoftMatch::InOrder,
             sweep::test_support::PRISM_V_DEGREE,
             t,
         )
@@ -944,6 +952,7 @@ fn needle(h: f64) -> topo::Body<f64> {
     sweep::loft_body::<f64>(
         &[section(h), section(1.375 * h), section(h)],
         &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -1228,6 +1237,7 @@ fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
     let body = sweep::loft_body::<f64>(
         &[vec![circle(r0)], vec![circle(r1)]],
         &stacked_at(&[0.0, h]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )

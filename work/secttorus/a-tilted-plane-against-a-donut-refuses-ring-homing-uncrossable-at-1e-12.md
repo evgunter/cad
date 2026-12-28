@@ -46,3 +46,12 @@ builds all six ops at 1e-12, valid to tier 3 and at their volumes, and
 both tori build all six at 1e-6 and at the default ε. Both rows stand
 down on exactly this refusal on the `(1, 0.6)` torus below 1e-10, by
 this row's name.
+
+## 2026-12-25: the 45° rows and the lever answer
+
+The cause at those was `a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query`'s, fixed on `sectarms/guard-two-implicit-faces`:
+both `germ_plane_torus_frame` rows at 45° and `section_end_poses`' lever pass
+at 1.37e-12 and no longer stand down or are pinned. The 45° rows are slow
+there (1 142 s and 2 078 s on a loaded 4-core box).
+
+**Not read:** the 10° and 20° tilts under *Measured*, which no row holds.

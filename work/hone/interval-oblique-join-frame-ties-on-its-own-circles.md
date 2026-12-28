@@ -2,10 +2,12 @@
 id: interval-oblique-join-frame-ties-on-its-own-circles
 kind: issue
 title: The join order at Interval ties crossings that share u in truth: an axis-plane cut along a cylinder, and one great circle of normals per face direction under the oblique frame
-status: dispatched
+status: closed
 opened: 2026-10-10
 priority: P2
 cost: M
+closed: 2026-12-24
+pr: 10682
 branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
@@ -89,3 +91,13 @@ Moved from HONEPOSE to HONE on 2026-11-20, by `git mv`, when HONEPOSE merged int
 `splitting::order::in_plane_frame` gives an axis plane the exact coordinate pair as its frame. The unit cylinder `0 ≤ z ≤ 1` cut by `x = 0.3` answers at `f64` and refuses at `Interval`: the bottom and top rims' crossings share `y` in truth, each computed through a square root, so `SplitOrderRead::OrderU` straddles by 2.66e-15. Pinned by `a_cut_along_a_cylinders_axis_refuses_its_rims_tie_at_interval` (`crates/sweep/tests/split_section_rings.rs`).
 
 An axis plane keeps the coordinate frame because its keys are exact for exact data, which lets several null edges at one point tie Zero at `Interval`; an oblique key would round and straddle there (argued, not measured). So one fix needs both: keys that separate computed crossings which tie in a coordinate, and an exact tie for copies of one point by a topological identity.
+
+## Closed by PR 10682
+
+The join has no frame and no order, so there is no circle to tie on. Of
+the 62 normals at `Interval`, through the body's centre, eps 1e-9, the unit
+cylinder answers 62 (main 49) and the box 62 (main 50). With the centre
+itself ranging over +-1e-4 the box answers 42 of 62 (main 40) and the
+cylinder is as on main: no order is left to refuse there. A cylinder's
+chord under a moving plane has its own row,
+`work/boxfinish/a-moving-planes-chord-on-a-cylinder-reads-its-start-as-wide-as-the-square-of-the-box.md`.

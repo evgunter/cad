@@ -141,6 +141,8 @@ mod m5_pr1_refusal_conservation;
 mod m5_pr7b_tensor_compose;
 #[path = "normalize_prescale_review_rows.rs"]
 mod normalize_prescale_review_rows;
+#[path = "review_bound_side.rs"]
+mod review_bound_side;
 #[path = "review_m0_pr2.rs"]
 mod review_m0_pr2;
 #[path = "review_m0_pr3.rs"]
@@ -216,6 +218,9 @@ test_utils::every_suite_file_is_aggregated!();
 
 #[path = "cert4r2_probes.rs"]
 mod cert4r2_probes;
+
+#[path = "one_axis_weight_oracle.rs"]
+mod one_axis_weight_oracle;
 
 #[path = "period_fold_centred.rs"]
 mod period_fold_centred;

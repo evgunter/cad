@@ -1,5 +1,7 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+pub mod members;
+
 use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
