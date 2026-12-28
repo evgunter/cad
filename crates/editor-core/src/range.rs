@@ -349,8 +349,9 @@ pub enum Unproven {
         width: f64,
     },
     /// The driver refused the frontier interval for good: a terminal
-    /// sliver, an interval at [`RangeBudget::max_depth`] or the `f64`
-    /// grid ([`BudgetKind::Depth`], [`BudgetKind::Resolution`]), a
+    /// sliver, an interval at [`RangeBudget::max_depth`]
+    /// ([`BudgetKind::Depth`]) or that the `f64` grid does not halve
+    /// ([`RefusalReason::Resolution`]), a
     /// node that does not read the ranged variable
     /// ([`RefusalReason::ReadsNoVariable`]), which no budget moves (its
     /// recourse is the node's own), or a record that parted from the
@@ -1517,13 +1518,13 @@ fn flip(cell: &Cell, flipped: Box<FlipEvidence>) -> Ground {
 /// What an undecided interval becomes: its halves, nearer first, or the
 /// floor that forbids halving it, refused at `deciding`.
 fn halves(cell: &Cell, axis: BoxAxis, max_depth: u32, deciding: Deciding) -> Ground {
-    let floor = |kind| Ground::Floor(Unsplit::Budget(kind).refusal(deciding));
-    if cell.depth >= max_depth {
-        return floor(BudgetKind::Depth { max_depth });
-    }
+    let floor = |unsplit: Unsplit| Ground::Floor(unsplit.refusal(deciding));
     let Some([(lo, mid), (_, hi)]) = axis.halves() else {
-        return floor(BudgetKind::Resolution);
+        return floor(Unsplit::Grid);
     };
+    if cell.depth >= max_depth {
+        return floor(Unsplit::Budget(BudgetKind::Depth { max_depth }));
+    }
     let half = |near, far| Cell {
         near,
         far,
@@ -1801,7 +1802,12 @@ mod tests {
         let tiny = cell(1.0, next, Ground::Unreached);
         assert_eq!(
             halves(&tiny, BoxAxis::Varying { lo: 1.0, hi: next }, 64, stopped()),
-            Ground::Floor(budget(BudgetKind::Resolution))
+            Ground::Floor(RefusalReason::Resolution(stopped()))
+        );
+        // At its depth too, the grid speaks: no deeper search halves it.
+        assert_eq!(
+            halves(&tiny, BoxAxis::Varying { lo: 1.0, hi: next }, 0, stopped()),
+            Ground::Floor(RefusalReason::Resolution(stopped()))
         );
     }
 

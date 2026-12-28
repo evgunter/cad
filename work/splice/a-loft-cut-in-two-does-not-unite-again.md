@@ -2,7 +2,7 @@
 id: a-loft-cut-in-two-does-not-unite-again
 kind: issue
 title: A loft cut by a plane refuses the union of its two halves
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
@@ -129,10 +129,14 @@ distance between their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). PR
 10428 makes that reading and answers 8 by it. The crossing stage's use of
 it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
-dissolves the edge. 13 is answered by PR 10458. 12 and 14 have no answer yet. All of 4 and on are
-met only once 1 is answered.
+dissolves the edge. 12 is answered by reading the wall's period off its
+net's two sides (`topo::merge_faces`, `simply_connected`), and has not been
+met on a cut loft outside the prototype. 13 is answered by PR 10458. 14 has
+no answer yet. All of 4 and on are met only once 1 is answered.
 
 ## Done when
 
 The three lofts, cut by each of these at ε 1e-6, 1e-9 and 1e-12, unite to
 the loft's volume and area, with a closed mesh.
+
+- 2026-12-24 — dispatched: SECTARMS builds it, across PRs 10706, 10489, 10732, 10458 and 10531 and the rows its log names. (SPLICE orchestrator)

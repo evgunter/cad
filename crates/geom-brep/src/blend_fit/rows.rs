@@ -1081,8 +1081,8 @@ fn reach_to_the_bends_centre(band: &Band, guide: &Guide) -> f64 {
 
 /// **A hole beside its shaft's axis has its chamfer**: 12.2 mm through
 /// 31 mm in radius, 9.2 mm off the axis and 65.6 degrees to it. *Breaks
-/// if* a solve that has come down to rounding is not known to have
-/// finished, which loses the edge partway round.
+/// if* a hole that is well off square, and off its shaft's axis, does not
+/// fit and certify.
 #[test]
 fn a_hole_beside_its_shafts_axis_has_its_chamfer() {
     let (shaft, hole, off) = (0.031_035_786_9_f64, 0.012_183_938_9, 0.009_198_828_7);

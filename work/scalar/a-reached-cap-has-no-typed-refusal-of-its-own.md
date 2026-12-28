@@ -84,7 +84,7 @@ reached, since a larger cap would not help it.
      docs say so. The two builds stay until limb 3 links a tube along a side
      (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`),
      since a break at every landing makes edges refuse that certify;
-   - limb 2's `HullStop::Work`, which `ssi/refine.rs` answers with a refit
+   - limb 2's `BoundStop::Work`, which `ssi/refine.rs` answers with a refit
      and `ssi/ends.rs::branches` with the march: part of the construction,
      so its docs say so;
    - limb 3's cover, whose spent bound passes on to a narrower tube: the
@@ -400,3 +400,106 @@ compare. It was read at main `101e25b51` and is not kept up with the code: main 
 since added `NEAREST_STEPS` (`topo/src/clearance.rs`) and `PAIR_VISITS` and
 `WINDOW_VISITS` (`topo/src/spline_trim/loops.rs`), which nobody has classed.
 Its head says what the search does not see.
+
+## Unit 4: a floor is not a cap (2026-12-24)
+
+Each of the four stops is two by type, and the floor is asked first, so a
+search that ends at both says the floor. No question answers anything else
+than it did.
+
+| Site | The floor | The cap |
+|---|---|---|
+| `pair_section/ruling.rs` | `SectionError::Escalated`, the margin of the cell that can be halved no further | `SectionError::Spent`, with the token of `CELLS` |
+| `topo` `clearance.rs` | `EngineRefusal::Floor`, at a `CellFloor` (`Cell`, `Run`, `Head`, `Witness`) | `EngineRefusal::Budget`, a `CellBudget` (`Depth`, `Pairs`, `HeadCuts`, `WitnessCells`) |
+| `editor-core` `drive.rs` | `RefusalReason::Resolution` | `RefusalReason::Budget` (`Depth`, `Leaves`) |
+| `carrier_image.rs` | `ImageRefusal::Miss`, where no span can take a knot | `WallImageStop::Spent`, with the token of the build's rounds or knots |
+
+- **None of these is `Refusal::Capped`.** No factor reaches them, so a spent
+  cap stands as the kernel's limit and carries the token. The two budgets that
+  the caller states keep the caller's lever.
+- **The winding is construction.** `ruling`'s `split_piece` went on past a
+  spent count and the section was still answered, with the claim left unread.
+  That bound is `WINDING_CELLS` now, marked as part of the construction, and
+  `CELLS` is the sweep's own cap, whose spending refuses.
+- **`carrier_image`'s first build can refuse too.** A path that lands on no
+  side has no second build, so `UNBROKEN_ROUNDS` and `UNBROKEN_KNOTS` pick a
+  construction where it landed and refuse where it did not. The token names
+  the count (`image_rounds`, `image_knots`) and not the build. When the factor
+  arrives, a path with no landing has to go on under the caps, and the first
+  build's bounds must not be scaled.
+- **A new variant reaches the catch-alls below it.** Taking the spent cap out
+  of `Escalated` and `Miss` left it to every `Err(e) =>` that had been written
+  when the variant could not hold work that ran out: STEP import called it a
+  construction not written, the SSI door its own cell budget, the edge
+  certificate a lane "not yet" there, and the Boolean's certificate a pair with
+  no arm. Each now names it, and it stands as the kernel's limit from the sweep
+  or the image to the public refusal. Where a door reads several refusals as
+  one, `CarryError::ran_out` and `SsiError::ran_out` tell a cap from the rest.
+  A unit that splits another stop reads the consumers that swallow it as well
+  as the ones that branch on it.
+
+### For unit 6: how far the allowance would travel
+
+Counted by name with a script over the non-test source, through function
+pointers by hand, up to the public doors and stopping where a function already
+takes a `WorkAllowance`. Common names are not followed, so take each as "about".
+
+- **The ruling sweep: about 125 signatures**, 23 of them in `geom-brep`
+  (`pair_section`, `route`, `route_pose` and the cone and cylinder doors) and 52
+  in `topo` (the section table, the section certificate, `node`, `join` and
+  `interior_cuts`). The public calls it starts from are the booleans (`union`,
+  `subtract`, `intersect`, `boolean_op_with`, `nary_boolean`), the offsets,
+  which take an allowance already, STEP import, and a document's evaluation.
+- **The wall's image: about 750**, 103 in `geom-brep` and 511 in `topo`. Every
+  minted or certified edge on a spline wall asks for one, so the calls are the
+  ones above with `split`, `revert`, `draft_faces`, `merge_coplanar_faces`, the
+  grafts, the measurements and every `validate_*`. It crosses two tables of
+  function pointers on the way (`FittedLane`, `NurbsLane`), whose types change
+  with it.
+
+So the first is a unit of its own, and the second is most of what unit 6 costs:
+once the allowance reaches an edge's certificate, nearly every cap below it is
+in reach.
+
+### The sweep for a fifth
+
+Searched `crates/*/src` for an `||` between a width and a count, for enums
+named as a budget, cap or stop, and for each use of the constants in the list
+above that compares one. **Blind spot:** a loop whose count runs out in a `for`
+header and that falls through to the same `None` as its width, a bound with no
+constant, and the crates' tests. None found is small: each hands its stop to
+a refusal or a value that other readers share. They are left for unit 6.
+
+- **One stop says both, in a refusal:**
+  - `pair_section/gap.rs`, `GAP_FINEST` with the width, both told as the floor;
+    and `GAP_CELLS` is asked before the floor;
+  - `curve_face/line_patch.rs`, `CELL_DEPTH` with the extent, both
+    `Unsettled::Floor`, though `Unsettled::Exhausted` exists;
+  - `chart_singularity.rs`, `SAMPLED_DEPTH` with the resolved length, both
+    "unclear";
+  - `topo/chain_parity.rs`, `PIECE_DEPTH` with the box, both `Within` where the
+    piece meets the point.
+- **One `None`, `false` or undecided for both:** `topo/spline_region.rs`
+  (`CELL_DEPTH`), `topo/injective.rs` (`LEAVES`, twice),
+  `topo/cell_region.rs` (`NEAR_CUTS` with a step that cannot be taken),
+  `topo/cover/stretches.rs` (`area_sense`: `STRETCHES`, with no width left),
+  `contact.rs` (`DEPTH`, `READS`), `sweep/blend/reach.rs` (`CELL_BUDGET`,
+  `EDGE_PIECES`, three times).
+- **An enclosure is answered with at either stop**, so a refusal made from it
+  later cannot tell: `pcurve_cache.rs`'s touch rounds (`TOUCH_ROUNDS`,
+  `TOUCH_WORK`), `pcurve_cache/speed.rs` (`HALVING_DEPTH`, `PART_RESTRICTIONS`),
+  and `line_patch.rs`'s `narrowed`.
+- **A budget under a floor's name:** `editor-core` `range.rs`'s `Unproven::Floor`
+  can hold a `Depth` budget, and `topo`'s clearance docs call their depth budget
+  a depth floor.
+- **A spent budget told as at the band:** the clearance's bracket
+  (`least_distance`) reads an exhausted depth as a stall, and ends as
+  `BandGap`. An injectivity pair at its depth budget is `Uncertified`. Mending
+  either can move a verdict, so neither is a change of words.
+- **One edge's certificate and one arc's reading:** `geom-brep`'s
+  `edge_wedge.rs` (`SPAN_HALVINGS` or the walk's `SPAN_STATIONS`, both told as
+  the rung's margin, in the band), and `topo/spline_arc.rs`'s `short_of_as`
+  (`MAX_DEPTH` with an end that is not short, both `false`).
+- **A spent count told as a broken reading:** `SsiError::CellBudget` under a
+  pair's whole reading is `SectionError::Unaccounted`, which aborts
+  (`pair_section.rs`, `whole_reading_refused`).

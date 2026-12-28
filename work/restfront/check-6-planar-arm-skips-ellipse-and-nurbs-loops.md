@@ -2,8 +2,9 @@
 id: check-6-planar-arm-skips-ellipse-and-nurbs-loops
 kind: issue
 title: check 6's planar arm does not examine a planar loop riding a spiric or NURBS carrier
-status: open
+status: closed
 opened: 2026-09-24
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [3190, 3238]
@@ -71,3 +72,13 @@ moved against the merge base. The corpus pass this row asks for (the
 tour, the wild corpus, every ε row) was not taken; hosted CI and the
 nightly hold it. The row that pins the refusal is `merge_faces`'
 `a_spline_carrying_cycle_winds_alike_for_every_reader`.
+
+## Closed
+
+Check 6 examines a planar loop of any carrier at every scalar. A dual,
+which holds no certified enclosure of an edge's area, reads the loop on the
+values it holds (`AtRestPolicy::turn_at_base`), and an edge whose enclosure
+reads nothing refuses (`ValidationError::LoopTurnUncertified`). The corpus
+pass was taken before the refusals were built: no body of it holds such an
+edge (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`,
+"What check 6 passed unread, measured").

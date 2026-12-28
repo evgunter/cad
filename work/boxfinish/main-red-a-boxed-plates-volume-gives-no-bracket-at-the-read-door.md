@@ -2,9 +2,10 @@
 id: main-red-a-boxed-plates-volume-gives-no-bracket-at-the-read-door
 kind: issue
 title: main red: a boxed plate's volume gives no bracket at the read door, on four boxes of six
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
+branch: boxfinish/a-boxed-plates-volume-gives-its-bracket
 ---
 
 

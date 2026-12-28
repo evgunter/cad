@@ -64,7 +64,9 @@ use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
 use crate::shell::{ShellError, Shelled};
 use crate::validate::ValidationError;
 
-/// Exact-B-rep integral properties of a body.
+/// Exact-B-rep integral properties of a body: the sum of its solids' own
+/// (DESIGN `[topology.amounts]`), so material or a wall that two solids
+/// share counts in both. The measure of the merged material is the union's.
 ///
 /// A face with a closed form contributes it, evaluated at the scalar;
 /// a curved-CUT face (M5 PR 11) contributes a **certified quadrature
@@ -1493,17 +1495,7 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             let (body, band, tol) = (member.body, member.band, member.tol);
             moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
                 // Each face about what round 0 read it about.
-                face_flux_read(
-                    body,
-                    run.face,
-                    band,
-                    &hook,
-                    tol,
-                    read,
-                    run.about,
-                    None,
-                    T::anchor_place(),
-                )
+                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
             });
         }
         if !moved {
@@ -2374,6 +2366,26 @@ impl SignLimit {
                  quadrature runs"
             }
         }
+    }
+
+    /// The sentence of a solid whose volume's sign is not read, ended in
+    /// `ending`: [`Self::ending`], or a door's own where it has more that
+    /// helps.
+    pub(crate) fn unread_volume(
+        self,
+        f: &mut core::fmt::Formatter<'_>,
+        volume: Option<(f64, f64)>,
+        ending: &str,
+    ) -> core::fmt::Result {
+        write!(
+            f,
+            "the sign of a solid's volume cannot be read: {}",
+            self.words()
+        )?;
+        if let Some((lo, hi)) = volume {
+            write!(f, "; the volume lies in [{lo:e}, {hi:e}] m³")?;
+        }
+        write!(f, ". {ending}")
     }
 
     /// The refusal's ending: a capability limit, never a defect.
@@ -4045,6 +4057,97 @@ mod fold_order_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod cylinder_record_tests {
+    use super::*;
+    use geom_core::Vec3;
+
+    /// **A tilted cylinder's face reads its axis origin as stored, however
+    /// far off**, about a point of the face, at `f64`: half the wall of a
+    /// 0.2 m rod 1 m long, its record's origin beside it and again `2^17` m
+    /// (131 km) up or down the same axis. A power of two times a stored
+    /// direction is exact, and the near origin is a short dyadic, so the
+    /// three records are one line, bit for bit, and any difference between
+    /// their readings is the reading's own. An origin slid back to the
+    /// face lands off its axis by the rounding of the 131 km, about `1e-11`.
+    #[test]
+    fn a_tilted_cylinder_reads_its_stored_origin_a_hundred_kilometres_off() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let o = Point3::new(0.5, -0.25, 0.125);
+        let (r, height) = (0.2, 1.0);
+        for (tilt, across) in [
+            (
+                Vec3::new(0.0, -0.5, 0.75f64.sqrt()),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+        ] {
+            let frame = geom::Frame::new(o, tilt.normalize(), across.normalize());
+            let (k, x) = (frame.axis(), frame.u_ref());
+            let y = k.cross(x);
+            let rim = |v: f64, forward: bool, tags: (u32, u32)| {
+                LoopEdge::hand_built(
+                    geom::Curve3::circle(o + k * v, k, geom_core::Size::fixture(r), x),
+                    0.0,
+                    core::f64::consts::PI,
+                    forward,
+                    tags.0,
+                    tags.1,
+                )
+            };
+            let ruling = |side: f64, forward: bool, tags: (u32, u32)| {
+                LoopEdge::hand_built(
+                    geom::Curve3::line(o + x * (side * r), geom::stated_direction(k)),
+                    0.0,
+                    height,
+                    forward,
+                    tags.0,
+                    tags.1,
+                )
+            };
+            let loops = [vec![
+                rim(0.0, true, (0, 1)),
+                ruling(-1.0, true, (1, 2)),
+                rim(height, false, (2, 3)),
+                ruling(1.0, false, (3, 0)),
+            ]];
+            let read = |far: f64| {
+                let origin = o + k * far;
+                assert!(
+                    (origin + k * -far).equals_exactly(o),
+                    "the far origin is on the axis exactly"
+                );
+                let surface = Surface::Cylinder {
+                    frame: frame.with_origin(origin),
+                    radius: geom::Radius::fixture(r, tol),
+                };
+                let about = o + y * r;
+                closed_form_about(
+                    &surface,
+                    &loops,
+                    &[],
+                    geom_brep::FaceSense::ALONG,
+                    band,
+                    about,
+                )
+                .unwrap_or_else(|e| panic!("the rod's half wall, {far:e} off: {e:?}"))
+            };
+            let near = read(0.0);
+            for far in [131_072.0, -131_072.0] {
+                let got = read(far);
+                for (name, g, w) in [("flux", got.flux, near.flux), ("area", got.area, near.area)] {
+                    assert!(
+                        (g - w).abs() <= 1e-15 * near.area,
+                        "axis {k:?}, origin {far:e} up it: the {name} {g:e} against {w:e}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod region_carry_tests {
     #![allow(clippy::expect_used)]
     use geom_core::test_support::RawEnds as _;
@@ -4930,13 +5033,15 @@ mod measure_door_rows {
     }
 
     /// **No multiple of ε times the area bounds what a move changes, and a
-    /// claim is not held as though one did.** Two tetrahedra the at-rest
-    /// gate keeps: a hair a few ε across, whose volume a move changes by
-    /// 2.645·ε·A, and the regular one 10ε wide, by 1.246·ε·A. The factor
-    /// `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
+    /// claim is not held as though one did.** Two tetrahedra: a hair a few
+    /// ε across, whose volume a move changes by 2.645·ε·A, and the regular
+    /// one 10ε wide, by 1.246·ε·A. The at-rest gate keeps the second, and
+    /// refuses the first, whose faces a move could turn over, so both are
+    /// asked with no gate. The factor `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
     /// many ε·A is undetermined on both.
     ///
-    /// Red where an edge adds nothing to the change.
+    /// Red where an edge adds nothing to the change, and where the gate
+    /// keeps the hair or refuses the other.
     #[test]
     fn a_hair_is_not_held_within_a_multiple_of_its_area() {
         let tol = Tol::witness();
@@ -4951,7 +5056,7 @@ mod measure_door_rows {
             [ring * c, ring * s, -tall]
         });
         // How far the volume does change, over ε·A.
-        for (what, base, changes) in [
+        for (what, base, changes, kept) in [
             (
                 "the hair",
                 [
@@ -4973,22 +5078,20 @@ mod measure_door_rows {
                 ]
                 .map(|corner| corner.map(|x| x * eps)),
                 2.645,
+                false,
             ),
-            ("the regular one", round, 1.246),
+            ("the regular one", round, 1.246, true),
         ] {
-            let body = crate::test_support_meeting::apex_pyramid_kept(
-                &base,
-                &crate::test_support_meeting::Pose::turn(
-                    "as drawn",
-                    [0.0, 0.0, 1.0],
-                    0.0,
-                    [0.0; 3],
-                ),
+            use crate::test_support_meeting as fixture;
+            let body: Body<f64> = fixture::posed_pyramid_ungated(
+                &fixture::about_the_apex(&base),
+                fixture::MEET,
+                &fixture::Pose::turn("as drawn", [0.0, 0.0, 1.0], 0.0, [0.0; 3]),
                 tol,
-            )
-            .unwrap_or_else(|e| panic!("{what}: the gate keeps it: {e:?}"));
+            );
             let faces = crate::query::all_faces(&body);
-            let props = crate::test_support::pinned_volume(what, &body, tol);
+            let props =
+                crate::props::measure_body_structural(&body, tol).expect("planar faces measure");
             let (volume, ea) = (props.volume, eps * props.surface_area);
             let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
             assert!(candidate < changes, "{what}: the factor is short of it");
@@ -5000,6 +5103,13 @@ mod measure_door_rows {
             );
             assert!(change >= changes * 0.999 * ea, "{what}: {}", change / ea);
             assert_eq!(ask(1.001 * change), HOLDS, "{what}: within the bound");
+            let findings = crate::validate::validate_geometric(&body, tol).err();
+            let unread =
+                |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
+            let turned = findings.iter().flatten().any(unread);
+            assert_eq!(turned, !kept, "{what}: {findings:?}");
+            let gated = <f64 as AtRestPolicy>::finish(crate::Built::of(body), tol);
+            assert_eq!(gated.is_ok(), kept, "{what}: {:?}", gated.err());
         }
     }
 
@@ -6272,7 +6382,6 @@ fn closed_form_of<U: Decide>(
     held: &[Point3<U>],
     sense: geom_brep::FaceSense,
     band: Band,
-    place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     match *surface {
         // A plane with no loop that bounds area takes the empty rule's
@@ -6281,20 +6390,8 @@ fn closed_form_of<U: Decide>(
             planar_face(frame.origin(), frame.axis(), loops)
         }
         _ => {
-            // The face's measure reads no datum its kind forgets at a lever
-            // beyond the face (`[tolerance.epsilon]`): a cylinder's axis
-            // point re-anchored at the face's mean vertex. A plane takes the
-            // arm above, read through its record at its anchor.
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "anchor_place: an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
-            )]
-            let surface = match geom_brep::props::loops_anchor(loops) {
-                Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
-                None => surface.clone(),
-            };
             let loops: Vec<&[LoopEdge<U>]> = loops.iter().map(Vec::as_slice).collect();
-            curved_face_holding(&surface, &loops, held, sense, band)
+            curved_face_holding(surface, &loops, held, sense, band)
         }
     }
 }
@@ -6313,7 +6410,6 @@ fn closed_form_about<U: Decide>(
     sense: geom_brep::FaceSense,
     band: Band,
     about: Point3<U>,
-    place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     let unmoved = || PropsError::QuadratureUnsupported {
         what: "a closed-form face whose carrier has no datum to carry to its shell's reference",
@@ -6336,12 +6432,12 @@ fn closed_form_about<U: Decide>(
     {
         return read;
     }
-    let (moved, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
+    let (moved, carried) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
     let held: Vec<Point3<U>> = held
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))
         .collect();
-    closed_form_of(&moved, &loops, &held, sense, band, place)
+    closed_form_of(&moved, &carried, &held, sense, band)
 }
 
 /// **The vertex a shell or region is read about**, on the face `face`:
@@ -7327,7 +7423,6 @@ fn face_flux<T: AtRestPolicy>(
         read,
         refs.at(body, face_key)?,
         resolution,
-        T::anchor_place(),
     )
 }
 
@@ -7344,7 +7439,6 @@ fn face_flux_read<T: Decide>(
     read: FaceRead<'_, T>,
     about: ReadAbout<T>,
     resolution: Option<f64>,
-    place: Option<geom_brep::AnchorPlace<T>>,
 ) -> Result<FaceRun<T>, MassPropsError> {
     let mut run = face_flux_about(
         body,
@@ -7355,7 +7449,6 @@ fn face_flux_read<T: Decide>(
         read,
         about.point(),
         resolution,
-        place,
     )?;
     run.about = about;
     #[cfg(any(test, feature = "test-support"))]
@@ -7383,7 +7476,6 @@ fn face_flux_about<T: Decide>(
     read: FaceRead<'_, T>,
     about: Point3<T>,
     resolution: Option<f64>,
-    place: Option<geom_brep::AnchorPlace<T>>,
 ) -> Result<FaceRun<T>, MassPropsError> {
     let face = body.proven_face(face_key);
     let wrap = |source| MassPropsError::Face {
@@ -7413,8 +7505,7 @@ fn face_flux_about<T: Decide>(
             geom_brep::props::curved_face_loops(surface, &[], face.sense(), band).map_err(wrap)?
         }
         Some(loops) if !takes_quadrature(surface, loops.iter().flatten().map(|e| &e.carrier)) => {
-            closed_form_about(surface, &loops, &held, face.sense(), band, about, place)
-                .map_err(wrap)?
+            closed_form_about(surface, &loops, &held, face.sense(), band, about).map_err(wrap)?
         }
         _ => {
             // Which lanes read a ring: the cone's closed form (every
@@ -7523,7 +7614,7 @@ fn face_flux_about<T: Decide>(
                 None => {
                     let loops: Vec<Vec<LoopEdge<T>>> =
                         loops.into_iter().map(|(edges, _)| edges).collect();
-                    closed_form_about(surface, &loops, &held, face.sense(), band, about, place)
+                    closed_form_about(surface, &loops, &held, face.sense(), band, about)
                         .map_err(wrap)?
                 }
             }
@@ -10167,6 +10258,21 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
 
+    /// **Which way a loop turns, read at this scalar's base**, on the
+    /// values it holds: `None` at a scalar with a quadrature lane
+    /// ([`Self::quad_lane`]), which reads its own. A dual has no
+    /// certified enclosure of an edge's area, and a turn is one bit, which
+    /// carries no tangent. Sealed by its token, so the loop's reader
+    /// (`crate::loop_winding`) is its one caller.
+    #[doc(hidden)]
+    fn turn_at_base(
+        _: crate::lane_seal::Token,
+        _loop: crate::lane_seal::BaseLoop<'_, Self>,
+        _band: Band,
+    ) -> Option<crate::lane_seal::BaseTurn> {
+        None
+    }
+
     /// **The roles of `selections` of `body` read at this scalar's
     /// base**, one per selection in their order: `None` at a scalar that
     /// reads its own, which is one with a quadrature lane
@@ -10254,10 +10360,10 @@ pub trait AtRestPolicy:
     /// and at a dual, which carries a tangent and has no value of the
     /// door's type: there the anchor is the value itself, read whole, so
     /// at `Dual<Interval>` the slid datum carries the anchor's whole width
-    /// levered along the orbit. The
-    /// face measure's anchor is its one reader; the `Bounds` ledger's
-    /// `anchor_place` entry and `clippy.toml`'s `disallowed-methods` hold
-    /// it there.
+    /// levered along the orbit. No production site asks for it
+    /// (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`);
+    /// the `Bounds` ledger's `anchor_place` entry and `clippy.toml`'s
+    /// `disallowed-methods` hold any use to the slide.
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>>;
 
     /// **This scalar's finished body** (`[topology.tiers]`): what
@@ -11367,6 +11473,16 @@ where
 
     fn quad_lane() -> Option<Self::QuadLane> {
         None
+    }
+
+    fn turn_at_base(
+        _: crate::lane_seal::Token,
+        of: crate::lane_seal::BaseLoop<'_, Self>,
+        band: Band,
+    ) -> Option<crate::lane_seal::BaseTurn> {
+        Some(crate::lane_seal::BaseTurn(Body::<T>::winding_of_values(
+            of, band,
+        )))
     }
 
     fn roles_at_base(
@@ -12918,7 +13034,6 @@ mod shell_reference_rows {
                 )),
                 about,
                 Some(crate::test_support::pinned_len(tol)),
-                <f64 as AtRestPolicy>::anchor_place(),
             )
         })
         .unwrap();
@@ -13082,7 +13197,6 @@ mod shell_reference_rows {
                     )),
                     first_start(f),
                     Some(crate::test_support::pinned_len(tol)),
-                    <f64 as AtRestPolicy>::anchor_place(),
                 )
             })
             .unwrap();
