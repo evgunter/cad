@@ -18003,13 +18003,16 @@ fn present_corner<'a>(
                     if c.on != OnShared::Read || c.lens {
                         return Err(unread);
                     }
+                    // Stuck only where both readings are. One left to a
+                    // smaller cell already needs no more than this cell's.
+                    if !matches!(unread, Unpresented::Structural(_)) {
+                        let read = next_edges_columns(piece, c.read, c.other, c.vertex, band);
+                        return read.map_err(|_| unread);
+                    }
                     along_the_next_edge(piece, c.read, c.other, c.vertex, band).map_err(|why| {
-                        // Stuck only where both readings are.
-                        match (unread, why) {
-                            (Unpresented::Structural(_), Declined::Here) => {
-                                Unpresented::Local(None)
-                            }
-                            (unread, _) => unread,
+                        match why {
+                            Declined::Here => Unpresented::Local(None),
+                            Declined::Always => unread,
                         }
                     })
                 },
@@ -18168,7 +18171,7 @@ fn up_to_the_vertex<'a>(
         return None;
     };
     let b = piece.boundary;
-    along_the_next_edge(piece, b.index(key)?, b.index(run.edge)?, vertex, band).ok()
+    next_edges_columns(piece, b.index(key)?, b.index(run.edge)?, vertex, band).ok()
 }
 
 /// **Why a corner is not read in columns along its next edge**
@@ -18179,7 +18182,8 @@ enum Declined {
     /// forms, the angle between them, or the chart at the vertex.
     Always,
     /// By what this cell's region reaches, or how widely it encloses the
-    /// edges there: a smaller one is read.
+    /// edges there: a smaller one may be read, and is where
+    /// [`along_the_next_edge`] says so.
     Here,
 }
 
@@ -18246,29 +18250,10 @@ enum Declined {
 /// and grows one way along the columns signs the whole region but `E`:
 /// each column meets `E` once, inside `R`.
 ///
-/// # Errors
-///
-/// [`Declined`]: whether a smaller cell at `V` is read. That is asked, and not
-/// guessed: a corner this cell does not read is read once more in the finest
-/// cell the walk cuts about `V`, [`crate::clearance::FINE_CELL`] ε across, and
-/// where that does not read it either it is refused.
-///
-/// **Why the finest cell answers for the others.** The edges, their forms, their
-/// angle and the gap at `V` are one value of the corner. All that is left is
-/// asked of `R`, and asks that nothing but the two edges, once each, is in its
-/// reach. `R` is the cell's hull in the frame, so it is smaller in a smaller
-/// cell, and what is out of its reach stays out: a corner read in one cell is
-/// read in the cells about `V` within it, but for rounding, and one that the
-/// finest does not read is read in no cell that holds it. A cell with `V` near
-/// its rim may hold less of the corner than the finest one about `V` does, and be
-/// read where that is not; its own reading comes first, and this is asked only
-/// where it declines.
-///
-/// Two arcs tangent to rounding are refused so, whose tangents' cross product
-/// has a sign and no more, and so is a corner that opens by less over its edges'
-/// reach than such a cell can tell. This only chooses between two refusals: it
-/// certifies nothing, and adds no length to what a certificate concedes.
-fn along_the_next_edge<'a>(
+/// This reads the one cell, and says why where it does not: [`Declined::Here`]
+/// where what the cell reaches is why. [`along_the_next_edge`] says whether a
+/// smaller one is read.
+fn next_edges_columns<'a>(
     piece: &Piece<'a>,
     ei: usize,
     oi: usize,
@@ -18324,9 +18309,9 @@ fn along_the_next_edge<'a>(
     if !legs_part(surface, vc, (&shared, de), (&next, d), straight_next, band) {
         return Err(Declined::Always);
     }
-    let read = |cell: &Piece<'a>, axes, straight| {
+    let read = |axes, straight| {
         in_columns(
-            cell,
+            piece,
             v,
             (ei, oi),
             &form,
@@ -18337,27 +18322,71 @@ fn along_the_next_edge<'a>(
             band,
         )
     };
-    let read_in = |cell: &Piece<'a>| {
-        if straight_next {
-            return read(cell, (de.map(|x| at(mid(x))), d), true);
+    if straight_next {
+        return read((de.map(|x| at(mid(x))), d), true);
+    }
+    let axes = leaned_axes(surface, vc, de, d).ok_or_else(always)?;
+    let mut why = Declined::Always;
+    for lean in LEANS {
+        match read(axes(lean), false) {
+            Ok(read) => return Ok(read),
+            Err(Declined::Here) => why = Declined::Here,
+            Err(Declined::Always) => {}
         }
-        let axes = leaned_axes(surface, vc, de, d).ok_or_else(always)?;
-        let mut why = Declined::Always;
-        for lean in LEANS {
-            match read(cell, axes(lean), false) {
-                Ok(read) => return Ok(read),
-                Err(Declined::Here) => why = Declined::Here,
-                Err(Declined::Always) => {}
-            }
-        }
-        Err(why)
-    };
-    let got = read_in(piece);
+    }
+    Err(why)
+}
+
+/// **[`next_edges_columns`]'s reading, and whether a smaller cell has one where
+/// this one has not.**
+///
+/// # Errors
+///
+/// [`Declined`]: whether a smaller cell at `V` is read. That is asked, and not
+/// guessed: a corner this cell does not read is read once more in the finest
+/// cell the walk cuts about `V`, [`crate::clearance::FINE_CELL`] ε across, and
+/// where that does not read it either it is refused.
+///
+/// **Why the finest cell answers for the others.** The edges, their forms, their
+/// angle and the gap at `V` are one value of the corner. All that is left is
+/// asked of `R`, and asks that nothing but the two edges, once each, is in its
+/// reach. `R` is the cell's hull in the frame, so it is smaller in a smaller
+/// cell, and what is out of its reach stays out: a corner read in one cell is
+/// read in the cells about `V` within it, but for rounding, and one that the
+/// finest does not read is read in no cell that holds it. A cell with `V` near
+/// its rim may hold less of the corner than the finest one about `V` does, and be
+/// read where that is not; its own reading comes first, and this is asked only
+/// where it declines.
+///
+/// Two arcs tangent to rounding are refused so, whose tangents' cross product
+/// has a sign and no more, and so is a corner that opens by less over its edges'
+/// reach than such a cell can tell. This only chooses between two refusals: it
+/// certifies nothing, and adds no length to what a certificate concedes.
+fn along_the_next_edge<'a>(
+    piece: &Piece<'a>,
+    ei: usize,
+    oi: usize,
+    v: VertexKey,
+    band: Band,
+) -> Result<Presentation<'a>, Declined> {
+    let got = next_edges_columns(piece, ei, oi, v, band);
     if !matches!(got, Err(Declined::Here)) {
         return got;
     }
-    // The finest cell the walk cuts about `V`, where a smaller cell is to
-    // read what this one does not.
+    let (surface, b) = (piece.surface, piece.boundary);
+    // `V`'s chart point, on the copy nearest the cell.
+    let point = b.edges.get(ei).and_then(|e| {
+        let (_, t_v, _) = end_param(e, v)?;
+        let raw = form_of(surface, e, band)?.chart().at(t_v);
+        let cell_mid = [piece.u, piece.v].map(|r| at(geom::mid_param(r.0, r.1)));
+        Some(shifted(
+            raw,
+            turns_to(periodic_axes(surface), raw, cell_mid),
+        ))
+    });
+    let Some(vc) = point else {
+        return Err(Declined::Always);
+    };
     let half = crate::clearance::FINE_CELL * band.zero() / 2.0;
     let jet = surface.jet(vc[0], vc[1]);
     let about = |x: Interval, speed: Vec3<Interval>| {
@@ -18372,7 +18401,7 @@ fn along_the_next_edge<'a>(
     let finite = [finest.u, finest.v]
         .iter()
         .all(|r| r.0.is_finite() && r.1.is_finite());
-    if finite && read_in(&finest).is_ok() {
+    if finite && next_edges_columns(&finest, ei, oi, v, band).is_ok() {
         got
     } else {
         Err(Declined::Always)
