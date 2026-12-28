@@ -984,6 +984,12 @@ impl Rim {
         self.arc.as_ref().map(RunEdge::parts)
     }
 
+    /// Those of the vertices `held` that end this edge.
+    fn ends_among(&self, held: &[VertexKey]) -> Vec<VertexKey> {
+        let ends = self.ends.iter();
+        ends.filter(|v| held.contains(v)).copied().collect()
+    }
+
     /// [`Self::over`], owned, for a row that builds another edge of it.
     #[cfg(test)]
     pub(crate) fn curve_and_span(&self) -> Option<(Curve3<Interval>, (Interval, Interval))> {
@@ -1983,6 +1989,18 @@ impl Near {
         }
     }
 
+    /// The pair near its shared edge `edge` alone, with those of the vertices
+    /// `held` that end it on `b`, the first face's boundary.
+    fn along(b: &Boundary, edge: (usize, usize), held: &[VertexKey]) -> Self {
+        Self {
+            edges: vec![edge],
+            vertices: b
+                .edges
+                .get(edge.0)
+                .map_or_else(Vec::new, |rim| rim.ends_among(held)),
+        }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.edges.is_empty() && self.vertices.is_empty()
     }
@@ -2641,10 +2659,8 @@ pub(crate) fn strip(
         let (carrier, _) = x.boundary.edges.get(i)?.over()?;
         let read = if carrier.is_curved() {
             let (tx, ty) = (x.presented_toward(i), y.presented_toward(j));
-            let near = Near {
-                edges: vec![(i, j)],
-                vertices: Vec::new(),
-            };
+            // Neither cell need reach the edge, so neither holds an end of it.
+            let near = Near::along(x.boundary, (i, j), &[]);
             certify_pair_in(&tx, &ty, &near, band, faces)
         } else {
             let (rx, ry) = (strip_rect(x, i)?, strip_rect(y, j)?);
@@ -26276,6 +26292,10 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// and each pair of pieces is asked for a plane, a graph or a tie of its own
 /// ([`cut_apart`]).
 ///
+/// Where the pair is near exactly two shared edges and these leave it to
+/// split, they are tried near each edge alone ([`parted_at_one_edge`]). A
+/// typed refusal near both stands, and is not asked again.
+///
 /// Across a wedge-0/2π edge none of these runs: the second-order arm
 /// reads it alone ([`second_order_edge`]).
 ///
@@ -26339,6 +26359,14 @@ fn departure_of(
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
+    // On one of two shared edges alone, before any of the refusals below:
+    // a certificate there is the pair's.
+    if let Some(certified) = two
+        .then(|| parted_at_one_edge(x, y, near, band, faces, kept))
+        .flatten()
+    {
+        return certified;
+    }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
             p.boundary
@@ -26358,6 +26386,58 @@ fn departure_of(
         });
     }
     got
+}
+
+/// **A pair near two shared edges, certified near one of them alone**, with
+/// those of the vertices it is near that end it ([`Near::along`]).
+///
+/// **Why it proves the pair.** A certificate says the two faces' parts of
+/// the cells meet only on a shared cell it was asked near ([`strip`]'s "What
+/// a certificate claims"). Asked near one edge it says they meet on that
+/// edge alone, which is more than was asked. No separator, class or
+/// tie is read off the other edge, which bounds its face as an unshared
+/// edge does: two cells that both hold a point of it off the one asked meet
+/// there, and nothing parts them. Where the two edges end at one vertex, the
+/// other edge's first points, as far as a corner there is conceded (the
+/// module docs), are points of a shared edge, on which the pair may meet.
+///
+/// **Which vertices are asked is a choice of reading**, and no premise: each
+/// is a cell the pair shares, so a certificate near any of them, or none, is
+/// the pair's. An edge's own ends are the corners it is presented at.
+///
+/// **Only a certificate is taken.** A turn contradicted near one edge alone
+/// is dropped with every other refusal there. That is sound: the certificate
+/// near the other edge parts the faces with no turn as its premise, and with
+/// none the pair splits, as it would have unasked. [`lens`] finds its two
+/// arcs by the faces' loops, past `near`, but [`pencil`] wants both of them
+/// near, so a node asked near one arc is refused and certifies nothing here.
+///
+/// **What it is for.** A plane strip whose two long sides are shared with one
+/// partner is near both in every cell longer than the strip is wide, and near
+/// both it has two opposite zero sides, which no presentation holds
+/// ([`present_plane`]). Two faces of one cylinder at a corner share its
+/// ruling and its rim's arc, which no one plane holds, and each face's
+/// carrier is the other's. Near one edge each is read as any pair is.
+///
+/// A pair near three shared edges or more is not asked again.
+fn parted_at_one_edge(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
+) -> Option<Outcome> {
+    let &[e, f] = near.edges.as_slice() else {
+        return None;
+    };
+    [e, f]
+        .into_iter()
+        .map(|edge| {
+            let alone = Near::along(x.boundary, edge, &near.vertices);
+            first_order(x, y, &alone, band, true, faces, kept)
+        })
+        .find(|read| matches!(read, Outcome::Certified { .. }))
 }
 
 /// The pair whose faces meet, if at all, inside one joint: certified by the
@@ -27864,11 +27944,7 @@ fn present_on_arc<'a>(
     band: Band,
     poses: &'a Poses<'_>,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let ends: Vec<VertexKey> = p.boundary.edges[i]
-        .ends
-        .into_iter()
-        .filter(|w| near.vertices.contains(w))
-        .collect();
+    let ends = p.boundary.edges[i].ends_among(&near.vertices);
     present(p, &[i], &ends, band, poses)
 }
 
@@ -71136,6 +71212,10 @@ mod presentation_rows {
     mod strip_near_a_curve_rows;
     #[cfg(test)]
     mod to_vertex_rows;
+    #[cfg(test)]
+    mod two_edges_of_a_corner_rows;
+    #[cfg(test)]
+    mod two_shared_sides_rows;
     #[cfg(test)]
     mod visit_rows;
     #[cfg(test)]
