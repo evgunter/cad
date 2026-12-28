@@ -3224,3 +3224,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:38Z **The region reader profiled** (torus-line lane, main with the memo on): each station of the point door rebuilds the face's loops and cut spline nets, nearly all bit for bit the same. Keeping them, and a spline's list of speed bounds, should save 20 to 25% on the donut and the rod near the pole and about 5% on small bodies: ruled go, M, into main. It doesn't explain the gate's 5.9 on small bodies. PR 10686's points are done, waiting for 10438.
 
 2026-12-28 23:41Z **PR 12044 accepted** at 0a9ef4d11a9 (own read; the reviewer's points in): a curved edge's fact certifies and never refuses. Undrafted, merges on the hosted kernel.
+
+2026-12-28 23:43Z **PR 10438's fix approved** by its second reviewer: 0 MAJOR, 0 MINOR, 3 NOTE; ratings 3/5/4. Its lane pushes once, with today's main and the experiment row; then the hosted kernel and the merge, then 10686.
