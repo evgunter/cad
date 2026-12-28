@@ -254,7 +254,9 @@ fn two_walls_touching_along_the_ruling_are_never_parted_at_the_tie() {
 /// How little the rims bend apart is no matter: their bends' difference is
 /// read for its sign alone ([`sides_parted`]). Rims a ten-thousandth apart in
 /// radius are parted under the tie that has their way and not under the other,
-/// and rims half of ε apart are not parted under the other either.
+/// and rims half of ε apart are not parted under the other either. Rims whose
+/// radii differ by a rounding have no sign to read, and are parted under
+/// neither.
 #[test]
 fn a_rim_corner_is_parted_by_no_tie_but_its_own() {
     let [wide, small] = SIZES;
@@ -280,7 +282,10 @@ fn a_rim_corner_is_parted_by_no_tie_but_its_own() {
             let read = by(way * apart, -way);
             assert_eq!(read, [[false; 2]; 2], "{way}, {apart}: the other way");
         }
-        assert_eq!(by(0.0, way), [[false; 2]; 2], "{way}: alike");
+        for alike in [0.0, 4.0 * f64::EPSILON, -4.0 * f64::EPSILON] {
+            let read = by(alike, way);
+            assert_eq!(read, [[false; 2]; 2], "{way}, {alike}: alike");
+        }
     }
 }
 

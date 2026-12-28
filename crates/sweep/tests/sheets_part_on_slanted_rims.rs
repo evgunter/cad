@@ -286,7 +286,7 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses() {
 fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
     use topo::clearance::{
         Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-        embedded,
+        TangentReading, embedded,
     };
     let band = geom_core::Band::linear(tol()).unwrap();
     for (t_a, t_b) in [
@@ -349,6 +349,18 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                         ..
                     })
                 );
+                // A cap of `B` less `A`, against the wall its rim is tangent to:
+                // the edge into the wall's corner is read against the side tier
+                // 3 kept (`topo::injective`'s `into_corner_apart`, PR 11495),
+                // which named this refusal `Departure` before it.
+                let against_the_kept_side = matches!(
+                    verdict,
+                    Embedding::Refused(EngineRefusal::TangentContact {
+                        shared: SharedCell::Vertex(_),
+                        failed: TangentReading::AgainstTheParting,
+                        ..
+                    })
+                );
                 match name {
                     "A−B" | "A∩B" => assert!(
                         matches!(verdict, Embedding::Embedded),
@@ -358,7 +370,8 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),
-                    _ => assert!(at_the_vertex, "{what}: {verdict:?}"),
+                    "A∪B" => assert!(at_the_vertex, "{what}: {verdict:?}"),
+                    _ => assert!(against_the_kept_side, "{what}: {verdict:?}"),
                 }
             }
         }
