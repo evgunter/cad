@@ -5,7 +5,7 @@ title: A box leaves SectorPairRead::Overlap open, and refuses the operation, whe
 status: open
 opened: 2026-12-28
 priority: P2
-cost: S
+cost: M
 ---
 
 **Found** choosing a box for `a_box_whose_second_run_is_undecided_is_not_refused_for_its_members`
