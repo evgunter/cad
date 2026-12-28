@@ -2827,3 +2827,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 12:24Z **PR 10438's pair is running in full** on the shared machine (12:16Z and 12:23Z), beside 10576's fix reader. All three places are taken; 10686 and table B wait for the next.
 
 2026-12-28 12:25Z **PR 10464 read and accepted** (two flat faces on one edge parted at one's vertices): what ε allows at a shared end is one value now, decided once, and the wedge that crossed 1.9ε deep refuses. What it buys on main has shrunk to fewer splits and one body, and its body says so. Merges on its hosted kernel run. The shared-edge lane goes on with the strip pencil.
+
+2026-12-28 12:25Z **PR 10612 merged into main** (fec2a337f4d), and tracker PR 12025. 
