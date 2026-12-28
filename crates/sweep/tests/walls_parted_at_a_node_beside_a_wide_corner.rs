@@ -41,6 +41,7 @@ fn rod(from: f64, az: f64, lean: f64) -> AtRestBody<f64> {
     let extent = Extrusion::Distance {
         depth: 3.0 - from,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let rod = extrude(&profile, extent, tol()).unwrap().body.into_body();
     moved(
