@@ -78,6 +78,8 @@ geom_core::decisions! {
     pub enum OverlapRead {
         /// The two face one way.
         Senses,
+        /// The two share area.
+        SharesArea,
         /// Which of two cuts along an edge comes first.
         CutOrder,
         /// Some corner of the other face meets a piece of an edge.
@@ -495,8 +497,16 @@ impl RegionMeeting {
 /// **Whether a point strictly inside one of two flat faces reads strictly
 /// inside the other**, which shares area with it then, wherever their outlines
 /// run. Two outlines within the band of each other say nothing of it: their
-/// turns are read at a corner, over an arc's whole reach. Where no point does,
-/// the outlines are read, and a curved face offers none.
+/// turns are read at a corner, over an arc's whole reach.
+///
+/// *Inside* is past the band of every loop of the face, its rings among them, so
+/// a point in the other's hole or in the band of its rim shows nothing. One point
+/// of each face is tried, and where neither shows it the outlines are read, by
+/// which two faces with holes may share area all the same. A curved face offers
+/// no point.
+///
+/// That the two lie on one carrier is the caller's verdict and is not asked
+/// here: the point is read in the other's plane, whichever side of it it is on.
 fn within_both<T: geom_brep::ScalarLanes>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
@@ -539,12 +549,32 @@ pub fn region_meeting<T: geom_brep::ScalarLanes>(
     }
     if let (Some((a, a_turned)), Some((b, b_turned))) = (a.sided(), b.sided()) {
         one_sense(a, (b, a_turned != b_turned), band)?;
-        if within_both(a, b, band) {
-            return Ok(RegionMeeting {
-                least: Some(RegionMeets::Area),
-                undecided: None,
-            });
-        }
+    }
+    let shares = |read: &Result<RegionMeeting, _>| matches!(read, Ok(met) if met.least == Some(RegionMeets::Area));
+    let read = geom_core::k_stats::step(
+        "that they share area is said below, by one answer whichever reading showed it",
+        || meeting(a, b, band),
+        shares,
+    );
+    if shares(&read) {
+        geom_core::k_stats::answered(OverlapRead::SharesArea, geom_core::Sign::Positive);
+    }
+    read
+}
+
+/// [`region_meeting`], its premises read.
+fn meeting<T: geom_brep::ScalarLanes>(
+    a: CarrierRegion<'_, T>,
+    b: CarrierRegion<'_, T>,
+    band: Band,
+) -> Result<RegionMeeting, OverlapRefusal> {
+    if let (Some((a, _)), Some((b, _))) = (a.sided(), b.sided())
+        && within_both(a, b, band)
+    {
+        return Ok(RegionMeeting {
+            least: Some(RegionMeets::Area),
+            undecided: None,
+        });
     }
     let mut least = None;
     let mut kept = Evidence::default();

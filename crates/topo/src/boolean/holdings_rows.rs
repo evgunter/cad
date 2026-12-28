@@ -1145,3 +1145,85 @@ fn a_run_with_an_end_in_band_is_read_by_its_middle() {
     });
     assert!(open, "an end left undecided beside a run");
 }
+
+/// **A point in another face's hole shows no shared area, and neither does one
+/// in the band of its rim**: a square that fills the hole of a plate, one that
+/// stops short of it by a unit, and one by `ε`, which is left open. Each shares
+/// area with the plate where the plate has no hole. A square past the hole's rim by a unit
+/// shares area with the plate, though the middle of the one is in the hole.
+#[test]
+fn a_point_in_the_hole_of_another_face_shows_no_area() {
+    let (plate, plate_top) = at_one(&rect((0.0, 9.0), (0.0, 9.0)), true);
+    let hole = brick::<f64>((3.0, 6.0), (3.0, 6.0), (-1.0, 2.0), tol());
+    let solid = finished("the plate", Body::clone(&plate), tol());
+    let Ok(BooleanResult::Body(cut)) =
+        super::subtract(&solid, &finished("the hole", hole, tol()), tol())
+    else {
+        panic!("the hole cuts through");
+    };
+    let ring = Body::clone(&cut.body);
+    let ring_top = crate::test_support::face_facing(&ring, 1.0);
+    for (out, shares) in [
+        (-1.0, Some(false)),
+        (-tol().eps(), None),
+        (0.0, Some(false)),
+        (1.0, Some(true)),
+    ] {
+        let side = (3.0 - out, 6.0 + out);
+        let (square, top) = at_one(&rect(side, side), true);
+        for (a, b, want) in [
+            ((&square, top), (&ring, ring_top), shares),
+            ((&ring, ring_top), (&square, top), shares),
+            ((&square, top), (&plate, plate_top), Some(true)),
+            ((&plate, plate_top), (&square, top), Some(true)),
+        ] {
+            assert_eq!(overlap(a, b, band()).ok(), want, "{out}");
+        }
+    }
+}
+
+/// **That two faces share area is one answer on the record, whichever reading
+/// shows it**, over a box as at its members. Two squares of side 4, the one slid
+/// along the other: at a slide of 8/3 the first's middle leaves the second, and
+/// at 4/3 the second's leaves the first. Over a box about 8/3 no point shows the
+/// area, their outlines do, and a member on the one side of it has its point.
+#[test]
+fn a_shared_area_is_one_answer_over_a_box_as_at_its_members() {
+    use geom_core::{
+        Interval, ParamSymbol, Real as _, RigidMotion, Sym, SymBudget, SymRules, Vec3, k_stats,
+    };
+    fn read<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
+        by: T,
+    ) -> (
+        Vec<(geom_core::decision::Predicate, geom_core::Sign)>,
+        usize,
+    ) {
+        let square = prism_z::<T>(&rect((0.0, 4.0), (0.0, 4.0)), 0.0, 1.0, tol());
+        let slide = RigidMotion::translation(Vec3::new(by, T::zero(), T::zero())).unwrap();
+        let moved = crate::transform_rigid(&square.body, &slide).unwrap();
+        let face = |body| CarrierRegion::face(body, square.top_face);
+        let (read, run) =
+            k_stats::detached(|| region_meeting(face(&square.body), face(&moved), band()));
+        assert!(read.unwrap().at_least(RegionMeets::Area).unwrap());
+        let recorded = run.recorded();
+        let verdicts = recorded.verdicts.iter();
+        let verdicts = verdicts.map(|v| (v.predicate, v.sign)).collect();
+        (verdicts, recorded.escalations.len())
+    }
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let half = 0.01;
+    for at in [8.0 / 3.0, 4.0 / 3.0, 1.0] {
+        let (over, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let t = Interval::from_bounds(-half, half);
+            let t = Sym::<Interval>::param_over(ParamSymbol::new(1), t, -half, half);
+            read(Sym::from_f64(at) + t)
+        });
+        assert_eq!(over.1, 0, "nothing is left open at {at}");
+        for share in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            assert_eq!(over, read::<f64>(at + share * half), "{at} at {share}");
+        }
+    }
+}

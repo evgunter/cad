@@ -130,3 +130,17 @@ Rule 10's lines for single-reviewed units.
   IMPORTGATE's survey). The review did not raise it: of the families that the
   body lists for its draws (over 100,000 operations) none has a spline wall, and
   the body said that no row pins an aim that such a wall offers no path to.
+- **2026-12-28, PR 11872** (BOXFINISH, M). A curved body met with its own copy
+  less than a tolerance off refused, where it had built: a side beside an edge
+  was read over the edge's whole length, farther out than the faces bend. The
+  slow row `a_copy_moved_within_or_past_the_band_builds_right_or_refuses` was
+  red on main from its merge, and no run of the PR's had it. The review did not
+  raise it (approve with fixes, no major finding): none of its families moved a
+  curved copy by part of a tolerance
+  (`main-red-a-ball-less-than-a-tolerance-along-y-off-its-copy-refuses-its-union`).
+- **2026-12-28, PR 11935** (BOXFINISH). The caps of a rod and of its copy less
+  than a tolerance off were asked whether they share area, by their rims alone,
+  and a corner between two arcs reads their turn over the arcs' whole reach. So
+  the same bodies refused still, which the red of PR 11872 hid. It was read by
+  the orchestrator alone and had no other review, and that reading did not raise
+  it (the same row).

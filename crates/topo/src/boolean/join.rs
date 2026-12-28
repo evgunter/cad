@@ -6138,6 +6138,12 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
 /// moved by less than ε stand within ε all over, and their tangent planes part by
 /// more than ε over a line longer than the bend.
 ///
+/// It is the least bend of any direction, though the reading turns by the one
+/// across the line alone: for a line round a rod that is no bend at all, and the
+/// arm is the rod's radius all the same. So a side that shows only past the least bend is not
+/// read here. The line passes then, and the shell is asked whether it lies on
+/// the other's, which is by its faces' pairs and not by this.
+///
 /// *Not yet*: a spline face of `other` bounds nothing here, its bend at a point
 /// being read with its chart point. `face` bounds it where it is no spline, and a
 /// spline `face` reads no side.
@@ -6147,11 +6153,9 @@ fn within_the_bends<T: crate::props::AtRestPolicy>(
     q: Point3<T>,
     len: T::Value,
 ) -> T::Value {
-    let Ok(own) = body.face_surface(face) else {
-        return len;
-    };
+    let (_, own) = keyed_surface(body, face);
     let near = other.near().holding(q).into_iter();
-    near.filter_map(|f| other.face_surface(f).ok())
+    near.map(|f| keyed_surface(other, f).1)
         .chain([own])
         .filter(|s| !matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)))
         .map(|s| {

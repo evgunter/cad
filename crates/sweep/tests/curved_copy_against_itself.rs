@@ -10,11 +10,11 @@
 
 use crate::common::revert_ops::subtract_both_orders_and_intersect;
 use core::f64::consts::{FRAC_1_SQRT_2, PI};
-use geom_core::{Affine3, Tol, Vec3};
+use geom_core::{Affine3, Real as _, Tol, Vec3};
 use sweep::test_support::{
     ball_poled_z, corners, dome, finished, lantern, revolved_about_y, waisted,
 };
-use topo::{Body, BooleanError, BooleanResult};
+use topo::{Body, BooleanError, BooleanOp, BooleanResult};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -263,7 +263,9 @@ fn a_copy_moved_within_or_past_the_band_builds_right_or_refuses() {
 /// way it moves: the two stand within the band all over. A copy's tangent plane
 /// at a line's middle turns by the move over the radius that the face bends at,
 /// so read over a line longer than that radius it parts by more than the move.
-/// Red where a side beside a line is read as far out as the line runs.
+/// Red where a side beside a line is read as far out as the line runs. The caps
+/// of a rod say the same of their rims' turn at a corner, read over the rim's
+/// reach: red where the caps' shared area is asked of their rims alone.
 ///
 /// *Not yet*: the dome and the lantern moved far enough along their axis refuse
 /// in band at a rim.
@@ -308,6 +310,18 @@ fn a_curved_body_moved_by_less_than_the_band_is_one_with_its_copy() {
             turned(&[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]),
             PI / 3.0,
         ),
+        // Sixty times as long as its foot's radius.
+        (
+            "a slender cone",
+            turned(&[(0.0, 0.0, 0.0), (0.1, 0.0, 0.0), (0.0, 6.0, 0.0)]),
+            0.02 * PI,
+        ),
+        // A tube of radius 0.05 about a circle of radius 1.55.
+        (
+            "a thin torus",
+            turned(&[(1.5, 0.0, 1.0), (1.6, 0.0, 1.0)]),
+            2.0 * PI * PI * 1.55 * 0.0025,
+        ),
         // A tube of radius 0.4 about a circle of radius 1.4.
         (
             "a torus",
@@ -319,6 +333,12 @@ fn a_curved_body_moved_by_less_than_the_band_is_one_with_its_copy() {
     for (label, body, want) in bodies().into_iter().chain(more) {
         for way in ways {
             for share in [0.3, 0.5, 0.9] {
+                // A thin body takes seconds an operation, and one pose of it
+                // says whether its reach or its bend is what is read.
+                let thin = matches!(label, "a slender cone" | "a thin torus");
+                if thin && (share != 0.5 || way.z > 0.0) {
+                    continue;
+                }
                 let along_its_axis = way.y > 0.0 && share * way.y > 0.4;
                 let capped = matches!(label, "a dome" | "a lantern") && along_its_axis;
                 let copy = shifted(&body, way * (share * eps));
@@ -334,6 +354,112 @@ fn a_curved_body_moved_by_less_than_the_band_is_one_with_its_copy() {
                         one_body(&label, r, want);
                     }
                 }
+            }
+        }
+    }
+}
+
+/// **The least of it**: a ball moved half an `ε` along `y`, whose walls alone
+/// say the two are one, and a rod along `x`, whose caps are asked as well. Red
+/// for the ball where a side is read as far out as its line runs, and for the
+/// rod where its caps' shared area is asked of their rims alone.
+#[test]
+fn a_ball_and_a_rod_moved_by_half_the_band_are_one_with_their_copies() {
+    let ball = ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol());
+    let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)];
+    let profile = corners.map(|(x, y)| (geom_core::Point2::new(x, y), 0.0));
+    let rod = revolved_about_y(profile.to_vec(), sweep::Revolution::Full, tol());
+    for (label, body, way, want) in [
+        ("a ball", &ball, Vec3::unit_y(), 4.0 * PI / 3.0),
+        ("a rod", &rod, Vec3::unit_x(), 2.0 * PI),
+    ] {
+        let copy = shifted(body, way * (0.5 * tol().eps()));
+        let union = topo::union(
+            &finished(label, body.clone(), tol()),
+            &finished(label, copy, tol()),
+            tol(),
+        );
+        one_body(label, union, want);
+    }
+}
+
+type Record = Vec<(
+    geom_core::decision::Predicate,
+    geom_core::Sign,
+    geom_core::k_stats::Role,
+)>;
+
+/// A disc of unit height and radius `1 + wider`, and the same `moved` along x:
+/// each operation of the two, its record, and how many readings it left open.
+fn disc_and_its_copy<T>(wider: T, moved: T) -> [(BooleanOp, Record, usize); 3]
+where
+    T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy,
+{
+    let r = T::one() + wider;
+    let disc = |x: T| {
+        let end = |x| (geom_core::Point2::new(x, T::zero()), T::one());
+        let body =
+            sweep::test_support::prism_at(vec![end(x - r), end(x + r)], T::zero(), T::one(), tol());
+        topo::test_support::finished("a disc", body, tol())
+    };
+    let (a, b) = (disc(T::zero()), disc(moved));
+    [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract].map(|op| {
+        let (built, run) = geom_core::k_stats::detached(|| {
+            topo::boolean_op_with(op, &a, &b, topo::SweepStrategy::Realized, tol()).map(|_| ())
+        });
+        built.unwrap_or_else(|e| panic!("{op:?}: {e:?}"));
+        let recorded = run.recorded();
+        let verdicts = recorded.verdicts.iter();
+        let record = verdicts.map(|v| (v.predicate, v.sign, v.role)).collect();
+        (op, record, recorded.escalations.len())
+    })
+}
+
+/// **Over a box that moves the copy within ε, and over one that widens both
+/// discs half an ε apart, each operation takes the record of its members whole
+/// and leaves nothing open.**
+#[test]
+fn a_disc_and_its_near_copy_are_read_over_a_box_as_at_its_members() {
+    use geom_core::{Interval, ParamSymbol, Sym};
+    let eps = tol().eps();
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let over = |half: f64, run: &dyn Fn(Sym<Interval>) -> [(BooleanOp, Record, usize); 3]| {
+        let rules = geom_core::SymRules::shipped();
+        geom_core::sym::with_session_rules(budget, rules, || {
+            let t = Interval::from_bounds(-half, half);
+            run(Sym::<Interval>::param_over(
+                ParamSymbol::new(1),
+                t,
+                -half,
+                half,
+            ))
+        })
+        .0
+    };
+    let fixed = |x: f64| Sym::<Interval>::from_f64(x);
+    let (near, wide) = (0.3 * eps, 1e-6);
+    let moving = over(near, &|t| {
+        disc_and_its_copy(fixed(0.0), fixed(0.5 * eps) + t)
+    });
+    let widening = over(wide, &|t| disc_and_its_copy(t, fixed(0.5 * eps)));
+    let member = |wider, moved| disc_and_its_copy::<f64>(wider, moved);
+    for share in [-1.0, -0.3, 0.0, 1.0] {
+        for (what, over, at) in [
+            ("moving", &moving, member(0.0, 0.5 * eps + share * near)),
+            ("widening", &widening, member(share * wide, 0.5 * eps)),
+        ] {
+            for ((op, over, open), (_, at, left)) in over.iter().zip(&at) {
+                let part = at.iter().zip(over).position(|(a, b)| a != b);
+                assert!(
+                    (*open, *left) == (0, 0) && at == over,
+                    "{what}, {op:?} at {share}: {open} open over the box, {left} at the member, \
+                     parting at {part:?}: {:?} against {:?}",
+                    part.map(|i| at[i]),
+                    part.map(|i| over[i])
+                );
             }
         }
     }
