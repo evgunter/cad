@@ -135,8 +135,7 @@ impl<T: Real> Proof<T> {
         match &self.by {
             Prover::Door { off } => *off,
             Prover::March { limbs, .. } | Prover::Charts { limbs, .. } => {
-                let sup = Interval::from_bounds(0.0, limbs.hull_sup);
-                [crate::OffBy::enclosed(sup); 2]
+                [crate::OffBy::at_most(limbs.hull_sup); 2]
             }
             Prover::Line { .. } => [crate::OffBy::Pass; 2],
         }
@@ -1082,6 +1081,26 @@ impl LocusCertificate<f64> {
             Prover::March { limbs, region },
             recorded.clone(),
         ))
+    }
+
+    /// The boxes of a wider tube than this certificate's, where limb 3
+    /// proves one ([`crate::ssi::certify::wider_chain`]). `None` for a
+    /// certificate no ℝ³ march proved.
+    pub(crate) fn wider_tube(&self) -> Option<Vec<crate::ssi::enclose::Box3>> {
+        let Proof {
+            pair: [a, b],
+            band,
+            by: Prover::March { limbs, region },
+            ..
+        } = &*self.0
+        else {
+            return None;
+        };
+        let SsiTube::Spatial { radius, nodes, .. } = limbs.tube else {
+            return None;
+        };
+        crate::ssi::certify::wider_chain(&self.net(), (a, b), (region.slab, *band), (radius, nodes))
+            .map(|(_, chain)| chain)
     }
 }
 

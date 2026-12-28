@@ -2315,10 +2315,97 @@ fn an_edge_is_kept_on_a_surface_by_the_sum_of_two_distances() {
         let sides = crate::readback::edge_sides(&body, edge).unwrap();
         let of = crate::geometric(&body, tol).expect("each distance is within the band");
         for side in [sides.plus, sides.minus] {
-            let on = of.facts().on_surface(side.face).any(|e| e == edge);
+            let on = of.facts().on_surface(side.face).any(|(e, _)| e == edge);
             assert_eq!(on, kept, "{a} and {b} of the band, {:?}", side.face);
         }
     }
+}
+
+/// **The image is asked on the surface of the face that keeps the fact**
+/// ([`crate::Tier3Facts::on_surface`]): the half disc's top arc as a spline
+/// 0.05 of the band out of the wall and 0.6 of it above the top, its row on
+/// the wall slipped a fifth of the band round the axis. As bounded, the row's
+/// image is then 0.53 off the carrier and the carrier 0.66 off the top and 0.08
+/// off the wall. So the row's image is 1.19 off the top, and the projection onto
+/// the top 0.74 off the wall: the wall keeps the edge and the top does not. Red
+/// if the carrier's distance is read from the surface that the image is on: the
+/// top's sum is then 0.61.
+#[test]
+fn an_edges_image_is_asked_on_the_surface_that_keeps_it() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let eps = tol.eps();
+    let mut body = half_disc(1.0, 1.0, (0.0, 0.0, 0.0), false, tol);
+    let (edge, sides, wall_first) = body
+        .edges()
+        .find_map(|(k, _)| {
+            let sides = crate::readback::edge_sides(&body, k).ok()?;
+            let kind = |f| body.face(f)?.surface().ok();
+            let is_wall = |f| matches!(kind(f), Some(Surface::Cylinder { .. }));
+            let is_top =
+                |f| matches!(kind(f), Some(Surface::Plane { frame }) if frame.origin().z == 1.0);
+            let (a, b) = (sides.plus.face, sides.minus.face);
+            (is_wall(a) && is_top(b) || is_wall(b) && is_top(a)).then(|| (k, sides, is_wall(a)))
+        })
+        .expect("the top arc");
+    let (wall, top) = if wall_first {
+        (sides.plus, sides.minus)
+    } else {
+        (sides.minus, sides.plus)
+    };
+    let (v0, _) = body.edge_vertices(edge).unwrap();
+    let from = *body.get_point(body.get_vertex(v0).unwrap().point).unwrap();
+    // Half round from the edge's start, by `+y`.
+    let way = if from.x > 0.0 { 1.0 } else { -1.0 };
+    // A half circle as one rational cubic: the ends, and over each the corner
+    // of the box two radii high.
+    let arc = |out: f64, up: f64, slip: f64| {
+        let (sin, cos) = slip.sin_cos();
+        let at = |(x, y): (f64, f64)| {
+            let (x, y) = ((1.0 + out) * x * way, (1.0 + out) * y);
+            Point3::new(x * cos - y * sin, x * sin + y * cos, 1.0 + up)
+        };
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let net = geom::NurbsCurve3::new(
+            KnotVector::clamped(knots, 3).unwrap(),
+            [(1.0, 0.0), (1.0, 2.0), (-1.0, 2.0), (-1.0, 0.0)]
+                .map(at)
+                .to_vec(),
+            vec![1.0, 1.0 / 3.0, 1.0 / 3.0, 1.0],
+        )
+        .unwrap();
+        geom::Curve3::Nurbs(std::sync::Arc::new(net))
+    };
+    let carrier = arc(0.05 * eps, 0.6 * eps, 0.0);
+    let spec = EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(wall.surface, top.surface),
+            selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
+        },
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    let on = body.face(wall.face).unwrap().surface().unwrap().clone();
+    let slipped = arc(0.05 * eps, 0.6 * eps, 0.2 * eps);
+    let row = geom_brep::chart_pcurve_over(&slipped, 0.0, 1.0, &on, band).unwrap();
+    let geom_brep::Pcurve::Projected(image) = row else {
+        panic!("a spline's image on a cylinder is projected")
+    };
+    let lane = Some(geom_brep::FittedLane::certified());
+    let cache =
+        geom_brep::PcurveCache::certify_projected(*image, 0.0, 1.0, &carrier, &on, band, lane)
+            .expect("the slipped row is within the band");
+    body.attach_pcurve(wall.half_edge, cache);
+    let of = crate::geometric(&body, tol).expect("each distance is within the band");
+    let keeps = |face| of.facts().on_surface(face).any(|(e, _)| e == edge);
+    assert!(
+        keeps(wall.face),
+        "the projection onto the top, off the wall"
+    );
+    assert!(!keeps(top.face), "the wall's row, off the top");
 }
 
 /// **The edges on each face's surface go with the body**
@@ -2362,7 +2449,7 @@ fn the_edges_on_each_surface_go_with_the_body() {
         let mut splines = 0;
         for (face, _) in body.faces() {
             let on = |f: &crate::Tier3Facts<f64>| {
-                let mut on: Vec<_> = f.on_surface(face).collect();
+                let mut on: Vec<_> = f.on_surface(face).map(|(e, _)| e).collect();
                 on.sort_unstable();
                 on
             };

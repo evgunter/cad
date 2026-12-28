@@ -4,7 +4,8 @@
 //! straight edges whose images are iso lines.
 
 use super::{
-    Caps, ChartBands, Reading, Side, Trim, bezier_cells, read, read_capped, spline_chart_placement,
+    Caps, ChartBands, ChartSide, Reading, Side, Trim, bezier_cells, read, read_capped,
+    spline_chart_placement,
 };
 use crate::body::Body;
 use crate::chain_parity::{ChainSideStop, ChainSideUnread};
@@ -830,7 +831,11 @@ fn a_point_on_a_closed_charts_seam_is_placed() {
             ] {
                 let at = super::spline_chart_placement(body, face, (u, v), whole);
                 assert!(
-                    matches!(at, Ok(Some(got)) if got == want),
+                    matches!(
+                        (at, want),
+                        (ChartSide::In, FaceContainment::In)
+                            | (ChartSide::Out, FaceContainment::Out)
+                    ),
                     "{name}, by its chart point ({u}, {v}): {at:?}"
                 );
                 assert_eq!(
@@ -1359,13 +1364,13 @@ fn a_points_window_reads_the_cells_beside_it() {
     };
     let cell = |k: f64| k / 199.0;
     for (v, want, cells) in [
-        (cell(99.5), FaceContainment::In, 1),
-        (cell(100.0), FaceContainment::In, 2),
-        (cell(5.5), FaceContainment::Out, 1),
+        (cell(99.5), ChartSide::In, 1),
+        (cell(100.0), ChartSide::In, 2),
+        (cell(5.5), ChartSide::Out, 1),
     ] {
         let read = || spline_chart_placement(&body, face, (0.5, v), bands);
         let (got, read) = crate::spline_trim::probe::cells_read_by(read);
-        assert_eq!((got.unwrap(), read), (Some(want), cells), "at v = {v}");
+        assert_eq!((got, read), (want, cells), "at v = {v}");
     }
 }
 
@@ -1717,7 +1722,6 @@ fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {
 /// half, where its point in space reads in through the lower sheet.
 #[test]
 fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
-    use super::spline_chart_placement;
     let whole = |band| crate::spline_trim::ChartBands {
         chart: band,
         clear: None,
@@ -1726,18 +1730,12 @@ fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
     let chart = twisted(0.6);
     let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
     let at = |uv| spline_chart_placement(&body, face, uv, whole(b));
-    assert!(
-        matches!(at((0.5, 0.5)), Ok(Some(FaceContainment::In))),
-        "inside the trim"
-    );
-    assert!(
-        matches!(at((0.9, 0.4)), Ok(Some(FaceContainment::Out))),
-        "past the trim"
-    );
+    assert!(at((0.5, 0.5)) == ChartSide::In, "inside the trim");
+    assert!(at((0.9, 0.4)) == ChartSide::Out, "past the trim");
     let step = (b.zero() + b.escalate()) / 2.0;
     let near = at((0.75 + step, 0.5));
     assert!(
-        matches!(near, Err(_) | Ok(None)),
+        matches!(near, ChartSide::Near(_) | ChartSide::Unread),
         "within the band of the trim along the chart: {near:?}"
     );
 
@@ -1750,12 +1748,12 @@ fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
     );
     let upper = spline_chart_placement(&body, face, (0.5, 0.8), whole(b));
     assert!(
-        matches!(upper, Ok(Some(FaceContainment::Out))),
+        upper == ChartSide::Out,
         "the upper-half meeting is out of the lower-half face: {upper:?}"
     );
     let lower = spline_chart_placement(&body, face, (0.5, 0.2), whole(b));
     assert!(
-        matches!(lower, Ok(Some(FaceContainment::In))),
+        lower == ChartSide::In,
         "the lower-half meeting under it is in: {lower:?}"
     );
 }

@@ -65,8 +65,9 @@ longer stretch of the same piece too (`Pieces::rate_near`).
 **What stays.** A corner whose other edge is held on neither axis has no
 such second reading; it is on
 `a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`,
-which closed by reading every such corner in columns along its next edge, the
-coordinate line's too (`along_the_next_edge`, in `across_the_line`'s place).
+which is open. `along_the_next_edge` reads such a corner in columns along its
+next edge, whatever the edge's direction. It is asked beside `across_the_line`
+and after it, not in its place: each reads corners that the other does not.
 
 ## Bodies that reach it (2026-12-23)
 
