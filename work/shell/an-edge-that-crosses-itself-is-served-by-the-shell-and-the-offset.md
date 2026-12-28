@@ -2,10 +2,11 @@
 id: an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset
 kind: issue
 title: No offset door reads a moved spline edge against itself, so the offset serves one that crosses itself
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-28
 ---
 
 
@@ -47,8 +48,9 @@ are shown of is refused as tier 3 refuses it. The refusal names the wall
 across the edge (`MovedEdgeMeetsItself`, `MovedEdgeItselfUnread`), and the
 shell's its thickness.
 
-A moved edge between two curved faces is not read so, as tier 3 reads a flat
-face's boundary alone. A draft moves straight edges alone, and reads none.
+An edge of a face that no plane carries is not read so, as tier 3 reads none,
+and is served crossed still
+(`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`). A draft moves straight edges alone, and reads none.
 
 The rows are in
 `crates/step-import/tests/a_moved_spline_edge_that_crosses_itself_refuses.rs`,
