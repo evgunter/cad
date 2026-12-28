@@ -146,19 +146,19 @@ fn a_wall_that_bends_is_apart_along_a_flat_partners_normal() {
     }
 }
 
-/// **Where a wall refuses its box, nothing is known**: a window that
-/// leaves the chart.
+/// **Where a wall refuses its box, nothing is known**: a wall whose corners
+/// stand too far off one another for their difference to be a number.
 ///
 /// Red against: a refused box read as one that is not apart.
 #[test]
 fn a_refused_box_is_no_answer() {
     let bulged = net(&wall(1.0));
-    let far = turned(&bulged, PLACED[0], Vec3::new(0.0, 9.0, 0.0));
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = [-1.5e308, 1.5e308].map(|x| [0.0, 2.0].map(|z| pt(x, 9.0, z)));
+    let endless = NurbsSurface::new(k(), k(), control.concat(), vec![1.0; 4]).unwrap();
     let whole = UvWindow::new(0.0, 1.0, 0.0, 1.0).unwrap();
-    let off = UvWindow::new(0.5, 1.5, 0.0, 1.0).unwrap();
-    let own = OwnFrames::of([&bulged, &far].map(NurbsBoxes::new));
-    assert_eq!(own.apart([off, whole], 0.0), None);
-    assert_eq!(own.apart([whole, whole], 0.0), Some(true));
+    let own = OwnFrames::of([&bulged, &endless].map(NurbsBoxes::new));
+    assert_eq!(own.apart([whole; 2], 0.0), None);
 }
 
 /// **A wall with no normal along the middle of its chart is read in the
