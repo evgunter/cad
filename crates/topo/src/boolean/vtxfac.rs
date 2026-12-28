@@ -3696,7 +3696,7 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     // and each read is needed: a ladder no read answers, where a refusal
     // of the whole query (`BooleanError::refusal`'s `Aborts`) stops it
     // and every other refusal is kept until every later read is taken.
-    let mut reads: Vec<(HeldRead<T>, geom_core::MarginDiag)> = Vec::new();
+    let mut reads: Vec<HeldAt<T>> = Vec::new();
     let mut kept = Evidence::default();
     for (nth, plan) in plans.iter().copied().enumerate() {
         let held = held_reads(
@@ -3787,6 +3787,9 @@ struct HeldRead<T: geom_core::Real> {
     branches: [SectionPick; 2],
 }
 
+/// A [`HeldRead`] and the reading that put the point in its face.
+type HeldAt<T> = (HeldRead<T>, geom_core::MarginDiag);
+
 /// [`held_reads`]' search.
 const HELD_PIERCES: SearchSite = SearchSite::new(
     "bool_held_pierces",
@@ -3804,7 +3807,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
     box_holds: &dyn Fn(crate::entity::FaceKey, geom_core::Point3<T>) -> bool,
     (nth, plan): (usize, &RingPlan<T>),
     band: Band,
-) -> Result<Vec<Result<(HeldRead<T>, geom_core::MarginDiag), BooleanError>>, BooleanError> {
+) -> Result<Vec<Result<HeldAt<T>, BooleanError>>, BooleanError> {
     let (p, piercing, pierced) = (plan.point, plan.piercing, plan.contact.face);
     // The pierce's own neighbourhood meters each reading: the shortest
     // arm its runs were ordered at, on the value channel, where the
@@ -3835,7 +3838,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .map(|he| piercing_body.face_of_linked(he))
         .collect();
-    let read_face = |face| -> Result<Option<(HeldRead<T>, geom_core::MarginDiag)>, BooleanError> {
+    let read_face = |face| -> Result<Option<HeldAt<T>>, BooleanError> {
         // The face's outward normal at the point, its bend there (`None`
         // on a plane), and the reading that puts the point on it.
         let (held_normal, held_lever, on) = match face_plane(piercing_body, face) {

@@ -1584,7 +1584,7 @@ fn listed_once(
             });
         }
     }
-    let joints = joints(&pose, read.split_at(marched), band);
+    let joints = joints(pose, read.split_at(marched), band);
     // Each arc's cells, the section's arcs held apart on them, then each
     // arc carried on the cells it was held apart by.
     let mut arcs: Vec<cells::Listed<cells::OneWall<'_>>> = read

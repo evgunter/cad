@@ -1184,6 +1184,7 @@ fn on_arc(reading: geom_brep::SiteReading<f64>) -> geom_brep::SiteFoot<f64> {
     match reading {
         geom_brep::SiteReading::OnArc(foot) => foot,
         geom_brep::SiteReading::AtNode(n) => panic!("a site at node {n} of a section with none"),
+        geom_brep::SiteReading::AtJoint(j) => panic!("a site at {j:?} of a section with none"),
     }
 }
 

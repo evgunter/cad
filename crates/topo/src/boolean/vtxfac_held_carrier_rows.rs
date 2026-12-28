@@ -5,7 +5,7 @@
 //! verdict is the face-pair door's, over the ball enclosing both faces.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{HeldRead, PlannedRun, RingPlan, held_reads};
+use super::{HeldAt, PlannedRun, RingPlan, held_reads};
 use crate::boolean::sectors::Leaned;
 use crate::boolean::{BooleanError, Locus, Operand, VfContact};
 use crate::carrier_pair::carrier_pair_decided;
@@ -69,7 +69,7 @@ fn held_at(
     own: FaceKey,
     p: Point3<f64>,
     z: (f64, f64),
-) -> Vec<Result<HeldRead<f64>, BooleanError>> {
+) -> Vec<Result<HeldAt<f64>, BooleanError>> {
     let tol = Tol::witness();
     let vertex = piercing
         .vertices()
