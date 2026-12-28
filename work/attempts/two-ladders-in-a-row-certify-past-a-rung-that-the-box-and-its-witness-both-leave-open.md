@@ -2,10 +2,11 @@
 id: two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open
 kind: issue
 title: A reader that climbs a second agreeing ladder where the first is undecided certifies a box over a member that decides the first, where the box and its witness leave the same rung open
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-27
 ---
 
 
@@ -46,6 +47,16 @@ What it needs is that a member's reading of the first ladder is shown to be the
 witness's: the caller asks one question over all its ladders and refuses where
 an earlier one is open, or the ladder tells a limit that holds at every member
 from one that a member may leave.
+
+## Closed 2026-12-27
+
+The drive splits a leaf that leaves a candidate unread whatever its witness
+leaves (`editor_core::drive::open_question`), so the name that the ladder leaves
+is the cue. The fuzz holds a copy of the driver's rule: `in_a_row` counts no box
+certified falsely, and `a_ladder_open_in_the_box_and_its_witness_splits_the_leaf`
+holds the pose above. The cost is the one that this row foresaw: beside a rung on
+a limit at every member no box certifies, and the witness refuses the drive
+(`work/boxwidth/a-search-that-runs-out-costs-the-certificate-of-every-leaf-that-asks-it.md`).
 
 ## Read 2026-12-26 (nothing run)
 

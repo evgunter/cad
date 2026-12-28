@@ -4614,3 +4614,40 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   other at 55 for want of it. No verdict. They run again one at a time.
 - **On a yes to PR 11000**: `a-reached-cap-has-no-typed-refusal-of-its-own` is dispatched
   with that text, and the row of the stop inside an operation goes up from P2 (DOCTAIL's).
+
+## 2026-12-28 03:45Z: `cut_cylinder` passes, given two and three hours
+
+- **Both rows pass** on hosted probes, each alone (7,341 s and 11,214 s, about 28 GiB
+  each): the lanes record alike on this body, and main's red is its cost. The figures are
+  on GREEN's row (`main-red-cut-cylinders-two-zero-width-rows-run-past-half-an-hour`),
+  whose the cost is. The runs in this session's container gave no verdict.
+- **PR 11000 has no answer yet**, and every other open P1 here still waits on
+  `the-at-rest-gate-certifies-embedding` or
+  `a-sensitivity-request-is-one-gated-build-and-the-record-goes`. Nothing P0 or P1 is
+  left to dispatch until one of the three moves.
+
+## 2026-12-28 06:45Z: Ev says yes to PR 11000
+
+- **One cap for each question, in one unit, about 100 s, and no total** (Ev, PR 11000). Ev
+  expects that the size may have to be raised. Both fork rows are filled in.
+- **`a-reached-cap-has-no-typed-refusal-of-its-own` is parked on two units cut from it**, both
+  dispatched now, side by side: `work-is-counted-in-one-unit-where-it-is-done` and
+  `which-searches-does-no-question-hold`. The first only reports: two equal surfaces are two
+  entries today, so a count may not yet decide a refusal.
+- **Tiers.** The count: dual, since every crate will read it and it is hard to change later. The
+  trace: my own read, since it lands text alone.
+- **The stop inside an operation is P1 now**, with a note on DOCTAIL's log.
+- **The cap's row is `dispatched`, not parked**: `work-bound-says-what-it-is` holds two constants of the
+  symbolic tier to an item that is open or in flight, and its first units are in flight.
+
+## 2026-12-28 07:50Z: the trace is in, and one question on the rule's words goes to Ev
+
+- **PR 11996, my own read**: text alone. I checked in the code that `closed_loops` keeps no count, that
+  `wall_touch`'s second loop has none, and that `walk_set` walks every solid at once. Three quarters of
+  the shelled loft's work under no question is fixed by the input. The rest is one search, and each
+  search that nothing holds is placed.
+- **The size stays at 4 billion**, though two questions that answer pass it at the least ε. The reason is on
+  the cap's row, and Ev was told in chat.
+- **To the letter, `[failure]` makes a whole drive over a box one question.** That is against what the rule
+  is for. The clause gets a sentence on an `[ev]` PR, with no designers: I know of one answer that
+  keeps the rule's purpose.

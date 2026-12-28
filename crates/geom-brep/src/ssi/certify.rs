@@ -362,10 +362,11 @@ pub enum SsiTube {
         /// The second chart's pads along `u` and `v`, in its units.
         pad_b: (f64, f64),
     },
-    /// The wall's whole chart, for a row in a plane that the wall climbs
-    /// through at every point (`ssi::square_row`): along each column the
-    /// wall meets the plane once at most, so its arc is the only one there
-    /// is.
+    /// The wall's whole chart, for a line of it that is known before any search
+    /// (`ssi::known_line`): a row in a plane that the wall climbs
+    /// through at every point, or a column on a cylinder that the wall's
+    /// section passes through once there. Across the line the wall meets the
+    /// partner once at most, so its arc is the only one there is.
     WholeChart,
 }
 
@@ -416,7 +417,7 @@ impl geom_core::solved::net_certificate_roster::Listed for SsiCertificate {}
 #[derive(Clone, Copy, Debug)]
 pub struct SsiCertificate {
     /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]); zero where
-    /// limb 2 alone bounds the residual, off the row's own control points
+    /// limb 2 alone bounds the residual, off a known line's own numbers
     /// ([`SsiTube::WholeChart`]).
     pub samples: u32,
     /// Limb 1: the largest on-locus residual over the schedule, in
@@ -5086,6 +5087,61 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     Ok(certificate((on_locus, hull_sup), three, extent))
 }
 
+/// **Whether limb 3 holds of `form`'s surface at the rung `tube`**: the chain
+/// a chart certificate records, laid again over `pcurve` on `wall` at the
+/// recorded pads, is a graph and one arc of that surface's section between
+/// the carrier's ends, read on the wall's own cells and, where that does not
+/// show it, on the certificate's grid, as [`certify_branch`] reads it. It
+/// takes the rung that is recorded and climbs to no other, and the pads hold
+/// what the chart's speeds are read for, so it asks for none.
+///
+/// `false` for a tube that is no chart's, and for one that ends at a node: a
+/// node is one plane's, and the plane beside it has none there.
+pub(crate) fn chart_tube_holds(
+    carrier: &NurbsCurve3<f64>,
+    (wall, pcurve): (&NurbsSurface<f64>, &NurbsCurve2<f64>),
+    form: &super::residual::ImplicitForm,
+    tube: &SsiTube,
+    band: Band,
+) -> bool {
+    let &SsiTube::Chart {
+        rung,
+        pad_u,
+        pad_v,
+        nodes: nodes @ [None, None],
+        layout,
+    } = tube
+    else {
+        return false;
+    };
+    let closure = NetClosure::of(wall, band);
+    let Ok(laid) = crate::chart_cover::laps::between_seams([(wall, pcurve, closure)], band) else {
+        return false;
+    };
+    let pieces: Vec<&NurbsCurve2<f64>> = match &laid {
+        None => vec![pcurve],
+        Some(pieces) => pieces.iter().map(|[p]| p).collect(),
+    };
+    let (t0, t1) = carrier.domain();
+    let at = |t: f64| Box3::point_of(carrier.eval(t));
+    let holds = |boxes: &NurbsBoxes<'_, f64>| {
+        let probed = one_rung(pieces.iter().enumerate(), |(k, p)| {
+            probe_tube_chart(
+                p,
+                boxes,
+                form,
+                (rung, (pad_u, pad_v), nodes, layout),
+                (piece_ends(&pieces, k, [at(t0), at(t1)], at), band),
+                ChainRead::ToRefusal,
+            )
+        });
+        matches!(probed, Ok(Some(rung)) if rung.proved())
+    };
+    holds(&NurbsBoxes::new(wall))
+        || crate::edge_nurbs::wall_grid(wall)
+            .is_some_and(|grid| holds(&NurbsBoxes::on_grid(wall, &grid)))
+}
+
 /// **Limb 3 over an image cut at its chart's seams**, one rung of it: the
 /// probe over each piece ([`crate::chart_cover::laps::between_seams`]), the
 /// one piece there is where it crosses none.
@@ -5361,12 +5417,11 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             .fold(0.0_f64, max_bound)
     };
     let on_partner = |partner: &Surface<T>, apex: Box3| {
-        let value = super::enclose::implicit_enclosure(partner, apex);
-        value.ends().is_some_and(|value| {
+        super::enclose::implicit_reach(partner, apex).is_some_and(|reach| {
             matches!(
                 crate::dihedral::decide_magnitude(
                     SectionLimbRead::ApexOnPartner,
-                    Margin::of(value.mag()),
+                    Margin::of(reach),
                     band,
                 ),
                 Ok(geom_core::k_stats::Magnitude::Zero)

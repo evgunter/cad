@@ -396,10 +396,6 @@ fn drawn_through_a_chord(rng: &mut fuzz::Rng) -> Pair {
     }
 }
 
-/// The row that holds the one red known to this draw: main leaves the same.
-const AN_ENDS_RUN: &str =
-    "work/boxfinish/a-member-can-leave-an-ends-run-open-in-a-box-that-closes.md";
-
 /// **A box with nothing open answers and records as each member does, read
 /// either way, and one whose road left a reading open says so.** Drawn pairs,
 /// each over a box of up to a thousand times the band against its ends, its
@@ -411,10 +407,7 @@ const AN_ENDS_RUN: &str =
 /// the question that follows is another than its box's. The ends are read
 /// before the question, and `f64` can bound a foot far out less closely than a
 /// box does
-/// (`work/boxfinish/an-end-far-out-reads-in-the-gap-at-f64-where-its-box-decides-it.md`).
-///
-/// **A rare red on "a member left open" at `EndRunRead::Run` is no fault of
-/// the pair's question** ([`AN_ENDS_RUN`]).
+/// (`work/leafrecord/an-end-far-out-reads-in-the-gap-at-f64-where-its-box-decides-it.md`).
 ///
 /// **A member is held to its box by the way that the box answered by.** Where
 /// the box refuses by the first way and answers by the other, a member can
@@ -544,10 +537,7 @@ impl Boxes {
             wrong,
         } = self;
         let count: BTreeMap<_, _> = wrong.iter().map(|(what, all)| (what, all.len())).collect();
-        assert!(
-            wrong.is_empty(),
-            "{count:?} {wrong:#?}; a member left open on `EndRunRead::Run` alone is {AN_ENDS_RUN}; {replay}",
-        );
+        assert!(wrong.is_empty(), "{count:?} {wrong:#?}; {replay}",);
         println!("{closed} closed, {kept} with a reading kept, {refused} refused");
     }
 }

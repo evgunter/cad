@@ -612,6 +612,67 @@ pub fn try_revolved_about_y_at<T: Decide + topo::AtRestPolicy>(
     keyed::try_revolved_about_y_at(verts, rev, tol).map(|r| r.body)
 }
 
+/// **A solid of a spheroid between two planes across its axis**: the
+/// spheroid about the origin of radius `a` across y and `c` along it, from
+/// the latitude `lo` to `hi`, turned about y. A latitude at a pole is the
+/// pole, and has no plane. A sphere's where `a` is `c`.
+pub fn spheroid_zone<T: Decide + topo::AtRestPolicy>(
+    (a, c): (f64, f64),
+    (lo, hi): (f64, f64),
+    turn: crate::Revolution<f64>,
+    tol: Tol,
+) -> Body<T> {
+    use core::f64::consts::FRAC_PI_2;
+    let f = geom_core::test_support::fixture::<T>;
+    let p = |x: f64, y: f64| Point2::new(f(x), f(y));
+    let (centre, sweep) = (p(0.0, 0.0), f(hi - lo));
+    let wall = if a == c {
+        profile::Segment::Arc(geom_core::Arc2 {
+            centre,
+            radius: f(a),
+            sweep,
+        })
+    } else {
+        profile::Segment::Ellipse(geom_core::Ellipse2 {
+            centre,
+            principal: geom_core::UnitVec2::exact_x(),
+            semi_u: f(a),
+            semi_v: f(c),
+            sweep,
+        })
+    };
+    let pole = |v: f64| v.abs() == FRAC_PI_2;
+    let line = profile::Segment::Line;
+    let mut chain = Vec::new();
+    if pole(lo) {
+        chain.push((p(0.0, -c), wall));
+    } else {
+        chain.push((p(0.0, c * Real::sin(lo)), line));
+        chain.push((p(a * Real::cos(lo), c * Real::sin(lo)), wall));
+    }
+    if !pole(hi) {
+        chain.push((p(a * Real::cos(hi), c * Real::sin(hi)), line));
+    }
+    let top = if pole(hi) { c } else { c * Real::sin(hi) };
+    chain.push((p(0.0, top), line));
+    let profile = Profile::new(SketchPlane::xy(), vec![RawLoop::new(chain)])
+        .validate(tol)
+        .unwrap();
+    let axis = crate::RevolveAxis {
+        origin: centre,
+        dir: Vec2::new(T::zero(), T::one()),
+    };
+    let turn = match turn {
+        crate::Revolution::Full => crate::Revolution::Full,
+        crate::Revolution::Partial(by) => crate::Revolution::Partial(f(by)),
+    };
+    use topo::LeafBody as _;
+    crate::revolve(&profile, axis, turn, tol)
+        .unwrap()
+        .body
+        .into_body()
+}
+
 /// **A full revolve's one-face ball cut into its two lunes**, in place:
 /// a meridian from pole to pole along the azimuth opposite the face's
 /// wrap edge (`mef`), and the wrap edge, now between the two lunes,
@@ -1876,6 +1937,9 @@ pub use rims::{
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
 
+/// The upright twin of a leaned extrusion and of the planes that cut it:
+/// the oracle of a cut's volume, for the suites that cut a leaned body.
+pub mod shear;
 /// A rod drilled at a slant and its insets' volume, for the shell's rows
 /// here and on a body read back from STEP.
 pub mod slanted_hole;
@@ -3246,8 +3310,8 @@ fn completed_loft<T: topo::AtRestPolicy>(
 /// whose member has `f64` values.
 ///
 /// It is NOT the loft of these sections at `T`: that one is built in
-/// `T`, and at an enclosure scalar its arc weights and chord-length
-/// parameters are enclosures, which a carrier does not hold yet
+/// `T`, and at an enclosure scalar its chord-length parameters are
+/// enclosures, and the knots averaged from them a carrier does not hold yet
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
 /// This door is for rows that hand SOME spline-walled body at an
 /// enclosure scalar to a certifier. No row about the loft may use it,

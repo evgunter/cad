@@ -8,7 +8,9 @@
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::{Band, Indeterminate, MarginDiag};
 
-use super::{BooleanError, Coincide, DeclarationRead, EdgeInBand, LineUnread, Operand, SectorRead};
+use super::{
+    BooleanError, Coincide, DeclarationRead, EdgeInBand, LineUnread, Operand, SectorRead, ShellOpen,
+};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey, ShellKey, VertexKey};
 use crate::finish::standing_tests::{definite, in_band, narrow_zero};
 use crate::solid_contain::PointInSolidError;
@@ -107,15 +109,15 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
                 shell: ShellKey::default(),
                 on_boundary: 0,
                 in_band: 0,
-                first_in_band: None,
+                open: ShellOpen::Witnesses(None),
             },
             Ok(Refusal::InBand),
         ),
         (
             "a join margin",
-            BooleanError::JoinUndecided(super::edge_join::JoinUndecided {
+            BooleanError::JoinUndecided(crate::edge_join::JoinUndecided {
                 vertex,
-                reading: super::edge_join::JoinReading::Regularity(diag()),
+                reading: crate::edge_join::JoinReading::Regularity(diag()),
             }),
             Ok(Refusal::Margin(diag())),
         ),
@@ -207,9 +209,9 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         ),
         (
             "a chart image that refused, not yet split",
-            BooleanError::JoinUndecided(super::edge_join::JoinUndecided {
+            BooleanError::JoinUndecided(crate::edge_join::JoinUndecided {
                 vertex,
-                reading: super::edge_join::JoinReading::ChartClass(
+                reading: crate::edge_join::JoinReading::ChartClass(
                     geom_brep::IsoFamilyRefusal::Image(
                         geom_brep::PcurveCertifyError::UnsupportedChart {
                             chart: geom::SurfaceKind::Torus,
@@ -366,7 +368,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             shell: ShellKey::default(),
             on_boundary: 0,
             in_band: 1,
-            first_in_band: Some(solid.clone()),
+            open: ShellOpen::Witnesses(Some(solid.clone())),
         }
         .refusal(),
         solid.refusal(),

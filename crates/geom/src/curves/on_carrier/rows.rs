@@ -1101,7 +1101,7 @@ fn a_closed_splines_join_is_on_over_a_wide_box() {
 
 /// **A search left open costs a loop's join its own foot**, today's answer and
 /// not the wanted one
-/// (`work/boxfinish/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
+/// (`work/leafrecord/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
 /// The loop is mirrored about its join, and stands still, with the point there
 /// at no width: a member is on at its own foot whatever the seed. The box is
 /// on by the walk where the seed is the farthest point, whose search does not
@@ -3221,4 +3221,54 @@ fn a_circle_reads_on_over_a_box_by_whichever_of_its_two_distances_is_shown_zero(
             "{grows}, ±{w:e}"
         );
     }
+}
+
+/// **A piece that is halved is no judged sample, and one that is dropped, or
+/// that the walk stops on, is** ([`geom_core::k_stats::search_step`]). A
+/// point off a line by a length in the band's gap stops the walk on that
+/// reading, and one just past the band clears every piece at a small margin.
+/// Red where the stop, or the piece cleared, is set aside with the halvings.
+#[test]
+#[cfg(feature = "probe")]
+fn a_walks_halvings_are_not_shown_and_its_answer_is_judged() {
+    use geom_core::decision::Decision as _;
+    use geom_core::k_stats::{Probe, SampleOutcome, start_recording, take_samples};
+    use geom_core::{Real as _, Sign};
+    let p = Probe::from_f64;
+    let line = Curve3::line(
+        Point3::new(p(0.0), p(0.0), p(0.0)),
+        geom_core::UnitVec3::along(Vec3::new(p(1.0), p(0.0), p(0.0))),
+    );
+    let read = |off: f64| {
+        start_recording();
+        let got = line.clear_of(
+            Point3::new(p(0.3), p(off), p(0.0)),
+            (p(0.0), p(1.0)),
+            band(),
+        );
+        let samples: Vec<_> = take_samples()
+            .into_iter()
+            .filter(|s| CarrierRead::of(s.predicate) == Some(CarrierRead::PieceClear))
+            .collect();
+        let count = |outcome| samples.iter().filter(|s| s.outcome == outcome).count();
+        let least = (samples.iter())
+            .filter(|s| s.outcome == SampleOutcome::Definite(Sign::Positive))
+            .fold(f64::INFINITY, |least, s| least.min(s.margin));
+        (
+            got,
+            count(SampleOutcome::NotShown),
+            count(SampleOutcome::Indeterminate),
+            least,
+        )
+    };
+    let (got, halved, in_the_gap, _) = read(5.0 * ZERO);
+    assert!(matches!(got, Ok(super::Clearance::Near(Err(_)))), "{got:?}");
+    assert!(halved > 10 && in_the_gap == 1, "{halved} {in_the_gap}");
+    let (got, halved, in_the_gap, least) = read(12.0 * ZERO);
+    assert!(matches!(got, Ok(super::Clearance::Clear)), "{got:?}");
+    assert!(halved > 10 && in_the_gap == 0, "{halved} {in_the_gap}");
+    assert!(
+        least < 100.0 * ZERO,
+        "a piece cleared near the band: {least:e}"
+    );
 }

@@ -670,18 +670,25 @@ impl<T: geom_core::Real> PartnerGlue<T> {
 /// refines a copy.
 pub(super) struct PairStars<T: geom_core::Real>(
     BTreeMap<(Operand, VertexKey), Result<Star<T>, StarFault>>,
+    /// The faces that pass one of the points more than once.
+    pub(super) super::pinch::Pinches<T>,
 );
 
 impl<T: crate::props::AtRestPolicy> PairStars<T> {
     /// The stars of `pairs`' vertices, each an A vertex and a B vertex of
     /// `bodies`. A vertex whose walk refuses is kept as its refusal, which
     /// the first pair to read it hands on.
+    ///
+    /// # Errors
+    ///
+    /// [`super::pinch::Pinches::read_point`]'s, a kernel's fault.
     pub(super) fn of(
         bodies: [(&Body<T>, &SlitTips); 2],
         pairs: &[(VertexKey, VertexKey)],
         band: Band,
-    ) -> Self {
+    ) -> Result<Self, BooleanError> {
         let mut stars = BTreeMap::new();
+        let mut pinches = super::pinch::Pinches::default();
         // The points: the vertices joined by pairs, in the pairs' order.
         let mut points: Vec<BTreeSet<(Operand, VertexKey)>> = Vec::new();
         for &(a, b) in pairs {
@@ -708,9 +715,10 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
                 })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
+            pinches.read_point(bodies, &walked, band)?;
             stars.extend(walked);
         }
-        Self(stars)
+        Ok(Self(stars, pinches))
     }
 
     /// **A vertex–vertex pair's sectors**: each vertex's star refined
@@ -1281,6 +1289,9 @@ pub(crate) enum PierceLever<T: geom_core::Real> {
     /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]),
     /// which no charge reads past: it reads at most half its lever.
     Within(f64),
+    /// [`Self::Within`] formed at `T`: an elliptic wall's
+    /// ([`geom_brep::bend_radius_about`]).
+    WithinFormed(T),
 }
 
 impl<T: Decide> PierceLever<T> {
@@ -1289,6 +1300,9 @@ impl<T: Decide> PierceLever<T> {
         let at_p = geom_brep::min_radius_of_curvature(surface, p);
         match surface {
             geom::Surface::Cone(_) => Self::ConeAt(at_p),
+            geom::Surface::EllipticCylinder { frame, section } => {
+                Self::WithinFormed(geom_brep::bend_radius_about(frame, *section, p))
+            }
             _ => Self::Everywhere(at_p),
         }
     }
@@ -1298,6 +1312,7 @@ impl<T: Decide> PierceLever<T> {
         match self {
             Self::Everywhere(lever) => ChargeLever::Read(lever),
             Self::Within(arm) => ChargeLever::Bound(arm),
+            Self::WithinFormed(arm) => ChargeLever::Formed(arm),
             Self::ConeAt(rho) => ChargeLever::Read((rho - reach).max(rho * T::from_f64(2.0 / 3.0))),
         }
     }
@@ -1665,7 +1680,10 @@ pub(super) fn junction_bound_side<T: geom::StoresFoot>(
 ///
 /// A side's run in the sliver band escalates on the pair's side reading
 /// (F6); one that does not read, or straddles, is
-/// [`BooleanError::TangencyUnsupported`]. The second order's own reading
+/// [`BooleanError::TangencyUnsupported`], and so is one whose nearer end
+/// reads no sagitta where its farther end shows one (round an elliptic
+/// cylinder the two are apart by up to the ratio of its semi-axes). The
+/// second order's own reading
 /// in band escalates, as does the bound's lean off the locus.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tangent_relative_side<T: Decide>(
@@ -1720,13 +1738,14 @@ pub(super) fn tangent_relative_side<T: Decide>(
         }
         SideArm::Unread => return Err(BooleanError::TangencyUnsupported),
     };
-    let at_near = side(near)?;
-    if side(far)? == at_near {
-        Ok(SideRead::Side(at_near))
-    } else {
-        Err(BooleanError::ClassificationInvariant {
+    match (side(near)?, side(far)?) {
+        (at_near, at_far) if at_near == at_far => Ok(SideRead::Side(at_near)),
+        // The run is known between its ends alone, and the sagitta shows at
+        // the one and not at the other.
+        (SideCode::On, _) | (_, SideCode::On) => Err(BooleanError::TangencyUnsupported),
+        _ => Err(BooleanError::ClassificationInvariant {
             what: "a tangent sector bound's side reads apart at the two ends of the faces' run",
-        })
+        }),
     }
 }
 
@@ -1937,6 +1956,9 @@ pub(super) struct PairRecord {
     /// germ read from the record's codes after reclassification is held
     /// to it (`insert::germ_dir`). `None` for any other record.
     pub ray: Option<bool>,
+    /// Where that ray is at no one vertex of an operand whose face passes the
+    /// point at two ([`super::pinch`]): a crossing that survives so refuses.
+    pub unplaced: Option<super::pinch::Unplaced>,
 }
 
 impl PairRecord {
@@ -1956,6 +1978,7 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
             ray: None,
+            unplaced: None,
         }
     }
 
@@ -3402,7 +3425,7 @@ fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T,
 /// edge whose bend is uncertified (a spiric section's, a spline's). A one-order-down
 /// reading of a bound with none reads nothing, so the first-order
 /// reading stands.
-fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
+pub(super) fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
     match reach {
         BoundSupport::Conic { bend, .. }
             if !matches!(bend.bounds, geom_brep::BendBounds::Planar { .. }) =>
@@ -4437,18 +4460,18 @@ fn carrier_side_code<T: geom_brep::ScalarLanes>(
     leaves: geom_brep::curve_face::carrier_distance::Leaves,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{Leaves, distance};
+    use geom_brep::curve_face::carrier_distance::{Leaves, foot};
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
         geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
     });
-    let Some((_, _, along)) = distance(surface, at) else {
+    let Some(near) = foot(surface, at) else {
         return Ok(None);
     };
     let sense = decide(
         SectorPairRead::DepartureSense,
         Margin::of(
-            along
+            near.normal
                 .map(geom_core::Real::without_tangent)
                 .dot(normal.vec()),
         ),
@@ -4507,12 +4530,18 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
 /// A pair's codes read each bound across `touch(a face, b face)`, the
 /// glued tangency between them where there is one ([`side_read`]).
+///
+/// A face that passes the point at another vertex of its operand too holds
+/// less than its corner here spans. A pair's record is kept only where its
+/// ray or its overlap is on an arc of each such face that ends at the pair's
+/// vertex (`pinches`, [`super::pinch`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
+    pinches: &super::pinch::Pinches<T>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -4548,7 +4577,16 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     } else {
                         sector_overlap(corner(0, sa), corner(1, sb), contacts, band)?
                     };
-                    if overlap {
+                    // Over directions that both faces hold, and not over
+                    // what a corner spans past its face.
+                    let part = match by {
+                        super::fan::Coincident::Glued(verdict) if overlap => {
+                            let aligned = verdict.on(sa.face, sb.face).aligned();
+                            pinches.overlap(vertices, [sa, sb], aligned, band)?
+                        }
+                        _ => super::pinch::Overlap::AsRead,
+                    };
+                    if overlap && !matches!(part, super::pinch::Overlap::None) {
                         records.push(PairRecord::coincident(i, j, by));
                     }
                     continue;
@@ -4597,6 +4635,25 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             } else {
                 None
             };
+            let mut unplaced = None;
+            if let Some(along) = ray {
+                use super::pinch::{Holds, falls};
+                let mut elsewhere = false;
+                for (operand, s, other) in [(Operand::A, sa, sb), (Operand::B, sb, sa)] {
+                    let site = (operand, vertices[operand.index()]);
+                    let n = other.tangent().vec();
+                    match pinches.crossing(site, s, n, falls(operand, along), band)? {
+                        Holds::Here => {}
+                        Holds::Elsewhere => elsewhere = true,
+                        Holds::Unplaced(why) => {
+                            unplaced.get_or_insert(why);
+                        }
+                    }
+                }
+                if elsewhere {
+                    continue;
+                }
+            }
             records.push(PairRecord {
                 a: i,
                 b: j,
@@ -4605,6 +4662,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 intersect: true,
                 coincident: None,
                 ray,
+                unplaced,
             });
         }
     }
@@ -5087,6 +5145,7 @@ mod tests {
             &contacts,
             glued,
             |_, _| None,
+            &super::super::pinch::Pinches::default(),
             band,
         )
     }
@@ -5124,6 +5183,7 @@ mod tests {
                 &contacts,
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 band(),
             )
         };
@@ -6100,7 +6160,7 @@ mod tests {
 
     /// **The split and the boolean read one edge's side of a plane
     /// alike**, each through its own door on one star bound: the split's
-    /// [`crate::splitting::bound_side`] and the vertex-on-face pass's
+    /// [`crate::plane_side::bound_side`] and the vertex-on-face pass's
     /// [`pierce_side`]. The rim is the oblique wall's closed
     /// ellipse ([`crate::test_support_fixtures::oblique_rim_wall`]), its
     /// two departures along `±y` at the vertex `(1, 0, tan φ)`. Planes
@@ -6118,11 +6178,11 @@ mod tests {
             for lift in [0.0, 0.3, -0.3] {
                 let n = Vec3::new(a.cos(), lift, a.sin()).normalize();
                 for edge in star.bounds.iter().filter(|e| e.real()) {
-                    let split = crate::splitting::bound_side(
+                    let split = crate::plane_side::bound_side(
                         &body,
                         edge,
                         geom_brep::ReferenceNormal::of_split_plane(n),
-                        |_| Err::<crate::splitting::PlaneSide, ()>(()),
+                        |_| Err::<crate::PlaneSide, ()>(()),
                         b,
                     )
                     .unwrap();
@@ -6137,9 +6197,9 @@ mod tests {
                     )
                     .unwrap();
                     let want = match split {
-                        crate::splitting::PlaneSide::Below => SideCode::In,
-                        crate::splitting::PlaneSide::Above => SideCode::Out,
-                        crate::splitting::PlaneSide::On => SideCode::On,
+                        crate::PlaneSide::Below => SideCode::In,
+                        crate::PlaneSide::Above => SideCode::Out,
+                        crate::PlaneSide::On => SideCode::On,
                     };
                     assert_eq!(
                         boolean.0, want,
@@ -7418,6 +7478,19 @@ mod tests {
                 Err(BooleanError::Escalated(..))
             ),
             "a run whose near end is in band escalates however long its far end"
+        );
+        // A run whose near end reads no sagitta and whose far end shows one
+        // does not say which: refused typed.
+        let straddles = SideArm::Beside {
+            near: lever(zero_arm),
+            far: lever(0.5),
+        };
+        assert!(
+            matches!(
+                lump(sides([straddles, straddles]), 0.5),
+                Err(BooleanError::TangencyUnsupported)
+            ),
+            "a run whose sagitta shows at its far end alone"
         );
         // A run that does not read: refused typed, no bound's reach
         // standing in.
@@ -9106,6 +9179,7 @@ mod edge_on_carrier_rows {
         let read = |one: &dyn Fn(FaceKey, FaceKey) -> bool| {
             let pair = (corner(&lower), corner(&upper));
             PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band())
+                .unwrap()
                 .sectors([&lower, &upper], pair, one, |_, _, _| None, band())
                 .unwrap()
         };
@@ -9181,7 +9255,7 @@ mod edge_on_carrier_rows {
         let tips = SlitTips::of_pairs([]);
         let read = |glued: Option<(FaceKey, FaceKey)>| {
             let pair = (corner(&lower), corner(&upper));
-            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band());
+            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band()).unwrap();
             let beside = |whose, own, partner| {
                 (whose == Operand::A && Some((own, partner)) == glued)
                     .then(|| (rim_at(0.0), Sign::Positive))
@@ -9242,6 +9316,7 @@ mod edge_on_carrier_rows {
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 b,
             )
         };

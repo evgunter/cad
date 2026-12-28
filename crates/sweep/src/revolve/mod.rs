@@ -1225,7 +1225,7 @@ impl RevolveError {
                 escalation,
             } => {
                 let join = format!("the join at loop {loop_index} vertex {vertex_index}");
-                crate::swept::sliver_text(f, &join, *escalation, at)
+                crate::swept::sliver_text(f, &join, *escalation, None, at)
             }
             Self::SliverRim {
                 loop_index,
@@ -1233,7 +1233,7 @@ impl RevolveError {
                 escalation,
             } => {
                 let rim = format!("the cap rim at loop {loop_index} segment {segment_index}");
-                crate::swept::sliver_text(f, &rim, *escalation, at)
+                crate::swept::sliver_text(f, &rim, *escalation, None, at)
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
@@ -1725,12 +1725,7 @@ mod tests {
             predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
-        for rung in [
-            WedgeRung::Kind(geom::SurfaceKind::Spheroid),
-            WedgeRung::Normal,
-            WedgeRung::Image,
-            WedgeRung::Span,
-        ] {
+        for rung in [WedgeRung::Normal, WedgeRung::Image, WedgeRung::Span] {
             assert!(rung.is_chart_limit());
             let text = RevolveError::SliverJoin {
                 loop_index: 0,

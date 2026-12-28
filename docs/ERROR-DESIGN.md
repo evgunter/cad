@@ -75,8 +75,8 @@ the nominal, in its dimension, and a bounded form contains the nominal.
 ## E3 — A measurement is one operation
 
 **`Measure { primitive }` reads the bodies its references name and
-defines one quantity**, whose kind is the primitive's: `offset` and
-`distance` a length, `angle` an angle, `solids` a count. *Not built:* a
+defines one quantity**, whose kind is the primitive's: `offset`,
+`distance` and `diameter` a length, `angle` an angle, `solids` a count. *Not built:* a
 measurement of a mass property
 (`work/atrest/a-mass-property-cannot-be-measured-in-a-document.md`). It
 is an ordinary step, so it is persisted, named, cached and evaluated at
@@ -192,7 +192,7 @@ rate on each side (DESIGN `[scalars]`), and both are reported.
 
 A derivative over a leaf may prune (E7) and bound contributions (E5),
 and never refuses (E9). *Not built:* any derivative over a box
-(`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
+(`work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
 Today's are taken at the nominal.
 
 ## E5 — The stackup report: the certified worst case gates

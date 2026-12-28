@@ -2,7 +2,7 @@
 id: a-press-fits-zero-gap-is-read-as-wide-as-the-square-of-the-box
 kind: issue
 title: A press fit's gap, one constant at every member, is read as wide as the square of the box, so a wide radius takes many leaves
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M

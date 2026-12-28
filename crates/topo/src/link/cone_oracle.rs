@@ -666,6 +666,75 @@ fn a_rays_lost_tie_is_in_the_least_over_a_boxed_notch() {
     );
 }
 
+/// **An offset over a boxed wedge keeps its plane where the side of a ray is
+/// open**: an edge along `(2.5, 0, 1)` whose wall turns about it by a tenth on
+/// four metres, the wall's corners all to one side of the point the link is
+/// read at, and a point square off the edge a little to the other. Where the
+/// wall turns under the point its plane is nearer than the edge. Red where an
+/// open side behind the apex puts an enclosure off the wedge, and where the
+/// derivative over the box is the edge's alone.
+#[test]
+fn a_boxed_wedge_keeps_its_plane_where_the_side_is_open() {
+    let of = |v: [f64; 3], y: (f64, f64)| {
+        let e = |x| Interval::from_bounds(x, x);
+        [
+            e(v[0]),
+            Interval::from_bounds(v[1] + y.0, v[1] + y.1),
+            e(v[2]),
+        ]
+    };
+    let still = (0.0, 0.0);
+    // The edge up and down from its middle, the wall's far corners, and the
+    // other wall's.
+    let rays = |y: (f64, f64)| {
+        let (up, down) = (of([1.25, 0.0, 0.5], still), of([-1.25, 0.0, -0.5], still));
+        let (near, far) = (of([-2.75, 0.0, 0.5], y), of([-5.25, 0.0, -0.5], y));
+        let other = |z: f64| of([z * 2.5, -1.0, z], still);
+        let walls = [
+            vec![down, far, near, up],
+            vec![up, other(0.5), other(-0.5), down],
+        ];
+        (of([0.0; 3], still), walls)
+    };
+    // The point moved along the wall, where the edge and the wall differ.
+    let at = |y: (f64, f64)| {
+        let dual = |v: [Interval; 3], d: [f64; 3]| -> [Dual<Interval>; 3] {
+            core::array::from_fn(|i| Dual::new(v[i], Interval::from_bounds(d[i], d[i])))
+        };
+        let q = dual(of([0.02, 0.25, 0.008], still), [0.3, 0.1, 1.0]);
+        let (apex, fans) = rays(y);
+        let fans: Vec<Vec<_>> = fans
+            .iter()
+            .map(|f| f.iter().map(|&v| dual(v, [0.0; 3])).collect())
+            .collect();
+        boxed_link(dual(apex, [0.0; 3]), &fans)
+            .offset(Point3::from_array(q), band())
+            .expect("the point reads")
+    };
+    let over = at((-0.1, 0.1));
+    for y in [-0.1, -0.05, 0.0, 0.05, 0.1] {
+        let member = at((y, y));
+        assert!(
+            member.value.lo() > 0.0,
+            "outside the slab: {:e}",
+            member.value.lo()
+        );
+        for (what, box_, one) in [
+            ("offset", over.value, member.value),
+            ("derivative", over.deriv, member.deriv),
+        ] {
+            assert!(
+                box_.lo() <= one.lo() && one.hi() <= box_.hi(),
+                "the {what} at {y}: [{:e}, {:e}] misses [{:e}, {:e}]",
+                box_.lo(),
+                box_.hi(),
+                one.lo(),
+                one.hi()
+            );
+        }
+    }
+}
+
 /// **Beside a hole's short ray the offset reads its sign**: an octant
 /// hole's corner whose `−x` edge is 1 mm or 1 µm long, read at points
 /// past the edge's real point, in band of its face's plane, a decided
@@ -1988,7 +2057,8 @@ fn at_an_enclosure_a_tie_moves_as_its_root_does() {
 /// only for a candidate that can be the least**: the decisions a least
 /// makes at `f64` are the first ones it makes at a dual, in order, and the
 /// dual's are 48 more. Red if `f64` is asked which pieces are nearest the
-/// least, or a dual which are nearest a candidate past it (510 more).
+/// least, or a dual which are nearest a candidate past it (510 more). Asked of
+/// `least_along`, since the door leaves nothing on the record.
 #[test]
 fn at_f64_no_decision_is_asked_for_a_tangent() {
     use geom_core::k_stats::Bracket;
@@ -2008,11 +2078,11 @@ fn at_f64_no_decision_is_asked_for_a_tangent() {
             .collect::<Vec<_>>()
     };
     let log = Bracket::open();
-    at_f64.lowest_on((pt(q0), pt(q1)), b).expect("reads");
+    at_f64.least_along((pt(q0), pt(q1)), b).expect("reads");
     let value = names(log);
     let log = Bracket::open();
     at_dual
-        .lowest_on((dp(q0, still), dp(q1, still)), b)
+        .least_along((dp(q0, still), dp(q1, still)), b)
         .expect("reads");
     let dual = names(log);
     let more = dual.len().saturating_sub(value.len());

@@ -2,10 +2,11 @@
 id: a-line-taken-as-the-cross-of-two-near-parallel-directions-tilts-by-a-roundoff-over-their-sine
 kind: issue
 title: A line taken as the cross of two directions tilts by a roundoff over their sine, in readers other than the two-line gap
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
+branch: oneround/near-parallel-lines
 ---
 
 

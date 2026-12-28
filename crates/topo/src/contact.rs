@@ -449,7 +449,7 @@ impl Uncertified {
     /// witness's between samples) is a reading that ran. So is the
     /// drift gate: it is raised after the sample loop ran and after
     /// both witnesses and the touch were read
-    /// (`boolean::contact_verify`), for the same drift bound
+    /// (`contact_verify`), for the same drift bound
     /// [`Self::SagUnreached`] is; and the Boolean refuses to decide such
     /// a pair (`TangencyUnsupported`), so no door writes a record on
     /// one and a gate holding one would hold what its deciding door

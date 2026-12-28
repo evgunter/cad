@@ -101,7 +101,8 @@
 //!   band of a carrier far from its face is off that face.
 //! - **`SolidPointRead::OnSphere`**: the same pre-pass question on a
 //!   sphere face, the linearized radial residual `(|q − c|² − r²)/2r`
-//!   (metres).
+//!   (metres), and on a spheroid face the distance from above
+//!   ([`to_spheroid`]).
 //! - **`SolidPointRead::Denom`**: the parallel-ray gate, a length:
 //!   `d·n` per planar face, and a wall's `|d⊥|` (the line × quadric
 //!   door's `geom_brep::EdgeFacePose::AxisParallel`), each levered by how
@@ -219,8 +220,11 @@
 //!   its chart, how far `q` stands past the hull of every
 //!   face's reach along a direction that turns with the body, less the
 //!   sweep pad (metres); Positive ⇒ the side at infinity
-//!   ([`past_every_reach`]). **`SolidPointRead::Axis`**: the offset from the
-//!   faces' anchor to `q`, before it is read as one of those directions.
+//!   ([`past_every_reach`]). The same of a selection with a screw's wall,
+//!   before any ray, along the way straight out from its axis
+//!   ([`past_a_screws_faces`]). **`SolidPointRead::Axis`**: the offset from
+//!   the faces' anchor, or from a screw's axis, to `q`, before it is read as
+//!   one of those directions.
 
 pub(crate) use crate::rows::RayRows;
 use geom_core::SizedPass;
@@ -238,13 +242,15 @@ use crate::entity::{EntityId, FaceKey, SolidKey};
 use crate::face_normal::plane_desc_of;
 use crate::live::proven;
 use crate::ray_walk::{self, Crossings, RayFault};
+use crate::read_as::AsStored;
 use crate::side_reader::{SideUnread, side_at_infinity};
 use crate::stands::Strict;
 use crate::validate::decide;
+use geom::cover::to_spheroid;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
     ConeRoots, WallRoots, line_cone_roots, line_elliptic_roots, line_sphere_roots,
-    line_torus_roots, line_wall_roots,
+    line_spheroid_roots, line_torus_roots, line_wall_roots,
 };
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
@@ -254,6 +260,7 @@ use crate::pcurves::PIECE_VISITS;
 use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
+use crate::spheroid_region::{SpheroidFaceRegion, spheroid_face_region_as};
 use crate::spline_region::none_within;
 use crate::spline_trim::{ChartCells, Rect, Trim};
 use crate::surface_group::surface_group;
@@ -404,7 +411,8 @@ pub enum PointInSolidError {
     /// count per kind: `Plane` (its in-face walk), `Cylinder` and `Cone`
     /// (a face's region, [`crate::ruled_region`]), `Sphere` (a closed
     /// group, or a trimmed face whose every edge is a certified circle
-    /// or spline arc, [`crate::sphere_region`]) and `Torus` (a closed group, or a
+    /// or spline arc, [`crate::sphere_region`]), `Spheroid` (as a sphere,
+    /// its edges conics, [`crate::spheroid_region`]) and `Torus` (a closed group, or a
     /// face's region, [`crate::torus_region`]) have one; `Nurbs` and
     /// `Approx` do not.
     ///
@@ -459,9 +467,10 @@ pub enum PointInSolidError {
     /// decides, this says so rather than reporting a HEALTHY body as
     /// broken. A body with no planar face offers no ray to aim.
     VolumeUncertified,
-    /// A `Sphere` face that is not closed on its own surface and has a
-    /// boundary edge the region reading cannot read: one that is neither a
-    /// circle nor a spline arc.
+    /// A `Sphere` or `Spheroid` face that is not closed on its own surface
+    /// and has a boundary edge the region reading cannot read: on a sphere,
+    /// one that is neither a circle nor a spline arc; on a spheroid, one
+    /// that is no conic.
     ///
     /// A trimmed sphere face is read from its boundary arcs
     /// ([`crate::sphere_region`]), a circle's or a spline's, the curves a
@@ -470,7 +479,8 @@ pub enum PointInSolidError {
     /// placeholder ([`crate::null::is_placeholder`]) is a gap in the
     /// boundary: neither has a crossing to read.
     PartialSphereFace {
-        /// The sphere face whose outline the region reading cannot cross.
+        /// The sphere or spheroid face whose outline the region reading
+        /// cannot cross.
         face: FaceKey,
     },
     /// A `Cone` face whose region cannot be read
@@ -895,10 +905,10 @@ impl PointInSolidError {
             ),
             Self::PartialSphereFace { .. } => write!(
                 f,
-                "cannot tell what is inside the solid: one of its sphere faces has an \
-                 outline the inside/outside test cannot read. The solid itself is fine. \
-                 Recourse: bound the sphere face only with edges that lie on the sphere — \
-                 the circles and curves other solids cut it in; a derivative (sensitivity) \
+                "cannot tell what is inside the solid: one of its sphere or spheroid \
+                 faces has an outline the inside/outside test cannot read. The solid itself \
+                 is fine. Recourse: bound the face only with edges that lie on its surface \
+                 — the circles and curves other solids cut it in; a derivative (sensitivity) \
                  read takes its circle edges alone"
             ),
             Self::PartialConeFace { .. } => write!(
@@ -1022,11 +1032,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     /// one crossing pair per ray (a per-face arm would fold the same
     /// root twice and tie itself into a permanent graze).
     Sphere {
-        /// The sphere's centre.
-        center: Point3<T>,
-        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
-        /// positive where the surface was minted.
-        radius: T,
+        /// The surface.
+        globe: Globe<T>,
         /// The group's representative — the first face of the
         /// selection, in the selection's order, carrying this surface.
         /// Arms no-op on every other member.
@@ -1056,21 +1063,18 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// derived from the chart normal.
         sense: geom_brep::FaceSense,
     },
-    /// A TRIMMED sphere face: the same ray/sphere quadratic as
+    /// A TRIMMED sphere or spheroid face: the same quadratic as
     /// [`FaceGeo::Sphere`], with each root tested against the face's own
     /// region, read from its boundary arcs
-    /// ([`crate::sphere_region`]). Unlike the closed group this arm IS
+    /// ([`crate::sphere_region`], [`crate::spheroid_region`]). Unlike the closed group this arm IS
     /// per face: a trimmed face carries its own region, so two faces of
     /// one sphere surface contribute different crossings and no
     /// representative stands in for the rest.
     SpherePatch {
-        /// The sphere's centre.
-        center: Point3<T>,
-        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
-        /// positive where the surface was minted.
-        radius: T,
-        /// The face's region on the sphere.
-        region: SphereFaceRegion<T>,
+        /// The surface.
+        globe: Globe<T>,
+        /// The face's region on it.
+        region: GlobeRegion<T>,
         /// The face's orientation sense (S10) — `false` swaps the
         /// near/far crossing pair, as for the closed group.
         sense: geom_brep::FaceSense,
@@ -1162,6 +1166,85 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     },
 }
 
+/// **A sphere, or the stretch of one that a spheroid is**: convex and closed,
+/// so a line crosses it twice, in and then out, or not at all.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Globe<T: geom_core::Real> {
+    /// A sphere.
+    Sphere {
+        /// Its centre.
+        center: Point3<T>,
+        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
+        /// positive where the surface was minted.
+        radius: T,
+    },
+    /// A spheroid.
+    Spheroid {
+        /// Its frame, about the axis.
+        frame: geom::Frame<T>,
+        /// Its two radii.
+        radii: geom::SpheroidRadii<T>,
+    },
+}
+
+impl<T: geom_brep::ScalarLanes> Globe<T> {
+    /// Where `line` crosses it, in the line's parameter, the crossing in
+    /// first.
+    ///
+    /// # Errors
+    ///
+    /// The line's depth in band.
+    fn roots(self, line: geom::Line<T>, band: Band) -> Result<WallRoots<T>, Indeterminate> {
+        match self {
+            Self::Sphere { center, radius } => line_sphere_roots(line, center, radius, band),
+            Self::Spheroid { frame, radii } => line_spheroid_roots(line, (frame, radii), band),
+        }
+    }
+
+    /// How far `q` is off it, in metres, zero on it: a sphere's linearized
+    /// radial residual, and a spheroid's distance from above
+    /// ([`to_spheroid`]).
+    fn elevation(self, q: Point3<T>) -> T {
+        match self {
+            Self::Sphere { center, radius } => {
+                ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius)
+            }
+            Self::Spheroid { frame, radii } => to_spheroid(frame, radii, q),
+        }
+    }
+}
+
+/// A trimmed [`Globe`] face's region.
+#[derive(Clone, Debug)]
+pub(crate) enum GlobeRegion<T: geom_core::Real> {
+    /// On a sphere.
+    Sphere(SphereFaceRegion<T>),
+    /// On a spheroid.
+    Spheroid(SpheroidFaceRegion<T>),
+}
+
+impl<T: geom_brep::ScalarLanes> GlobeRegion<T> {
+    /// Is `p`, a point on the surface, in the face, `None` on its boundary.
+    ///
+    /// # Errors
+    ///
+    /// As [`SphereFaceRegion::contains`].
+    fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
+        match self {
+            Self::Sphere(region) => region.contains(p, band),
+            Self::Spheroid(region) => region.contains(p, band),
+        }
+    }
+
+    /// A point to aim a ray at ([`SphereFaceRegion::aim`]).
+    pub(crate) fn aim(&self) -> Option<Point3<T>> {
+        match self {
+            Self::Sphere(region) => region.aim(),
+            Self::Spheroid(region) => region.aim(),
+        }
+    }
+}
+
 /// The representative of `face`'s sphere-surface face group when that
 /// group is CLOSED — every edge on its boundary is shared by two faces
 /// of the SAME sphere surface, so the group's union has no boundary
@@ -1193,7 +1276,8 @@ pub(super) fn closed_sphere_group<T: Decide>(
 /// Resolves [`FaceGeo`]; a spindle sheet's face refuses as
 /// [`PointInSolidError::KindUnsupported`] (per-arm, C12.1: it has no
 /// ray-crossing arm), a TRIMMED sphere face with a boundary edge that is
-/// neither a circle arc nor a spline arc, as
+/// neither a circle arc nor a spline arc, and a trimmed spheroid's with
+/// one that is no conic, as
 /// [`PointInSolidError::PartialSphereFace`], and a spline face whose trim
 /// is not read as [`PointInSolidError::PartialSplineFace`]. A face of the
 /// selection that
@@ -1212,6 +1296,37 @@ pub(crate) fn face_geo<T: geom_brep::ScalarLanes>(
         return Err(e);
     }
     face_geo_arms(body, face, charts, band)
+}
+
+/// [`face_geo_arms`]' face on `globe`: the whole of it, or a patch by its
+/// region.
+fn globe_geo<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    charts: &ChartGroups,
+    globe: Globe<T>,
+) -> Result<FaceGeo<T>, PointInSolidError> {
+    if let Some(representative) = closed_sphere_group(body, face, charts) {
+        return Ok(FaceGeo::Sphere {
+            globe,
+            representative,
+            sense: proven(&body.faces, representative, EntityId::Face).sense,
+        });
+    }
+    let region = match globe {
+        Globe::Sphere { .. } => sphere_face_region(body, face)?.map(GlobeRegion::Sphere),
+        Globe::Spheroid { .. } => {
+            spheroid_face_region_as::<AsStored, T>(body, face)?.map(GlobeRegion::Spheroid)
+        }
+    };
+    match region {
+        Some(region) => Ok(FaceGeo::SpherePatch {
+            globe,
+            region,
+            sense: body.proven_face(face).sense(),
+        }),
+        None => Err(PointInSolidError::PartialSphereFace { face }),
+    }
 }
 
 /// [`face_geo`]'s dispatch, past the predicate: an arm for each kind
@@ -1288,25 +1403,15 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                 ),
             }
         }
-        &Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            match closed_sphere_group(body, face, charts) {
-                Some(representative) => Ok(FaceGeo::Sphere {
-                    center,
-                    radius: radius.get(),
-                    representative,
-                    sense: proven(&body.faces, representative, EntityId::Face).sense,
-                }),
-                None => match sphere_face_region(body, face)? {
-                    Some(region) => Ok(FaceGeo::SpherePatch {
-                        center,
-                        radius: radius.get(),
-                        region,
-                        sense: f.sense(),
-                    }),
-                    None => Err(PointInSolidError::PartialSphereFace { face }),
-                },
-            }
+        &Surface::Sphere { frame, radius } => {
+            let globe = Globe::Sphere {
+                center: frame.origin(),
+                radius: radius.get(),
+            };
+            globe_geo(body, face, charts, globe)
+        }
+        &Surface::Spheroid { frame, radii } => {
+            globe_geo(body, face, charts, Globe::Spheroid { frame, radii })
         }
         &Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -1359,12 +1464,10 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
         }
         // Refused in `face_geo` through `uncrossable`: only this
         // dispatch read alone reaches here, and it refuses the same way.
-        s @ (Surface::Spheroid { .. } | Surface::Spindle { .. }) => {
-            Err(PointInSolidError::KindUnsupported {
-                face,
-                kind: s.kind(),
-            })
-        }
+        s @ Surface::Spindle { .. } => Err(PointInSolidError::KindUnsupported {
+            face,
+            kind: s.kind(),
+        }),
     }
 }
 
@@ -1420,16 +1523,10 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
     pub(crate) fn past(&self, q: Point3<T>) -> bool {
         use crate::separating::{self, Item};
         let band = self.band;
-        let pad = crate::boxes::sweep_pad_width(band).at::<T>();
         // `at` is `q`'s own height along the direction, from the point the
         // span is read from.
-        let past_along = |at: T, (lo, hi): (T, T)| {
-            let past = |m: T| {
-                let floor = geom_core::DistanceFloor::of(m).less(pad);
-                crate::validate::shown_apart(SolidPointRead::PastEveryReach, floor, band)
-            };
-            past(at - hi) || past(lo - at)
-        };
+        let past_along =
+            |at: T, (lo, hi): (T, T)| stands_past(at - hi, band) || stands_past(lo - at, band);
         if self
             .fixed
             .iter()
@@ -1437,16 +1534,27 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         {
             return true;
         }
-        let Some(dir) = self
-            .anchor
-            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis, band).ok())
-        else {
+        let Some(dir) = self.anchor.and_then(|a| way_from(q - a, band)) else {
             return false;
         };
         let items = self.faces.iter().map(|&f| Item::Face(f));
         separating::support_along(self.body, items, q, dir, band)
             .is_some_and(|span| past_along(T::zero(), span))
     }
+}
+
+/// Whether a point `by` past the farthest reach along a direction is
+/// definitely past it, by more than the sweep pad.
+fn stands_past<T: Decide>(by: T, band: Band) -> bool {
+    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
+    let floor = geom_core::DistanceFloor::of(by).less(pad);
+    crate::validate::shown_apart(SolidPointRead::PastEveryReach, floor, band)
+}
+
+/// The direction of `off`, an offset to a point asked; `None` where its
+/// length is not decided past the band.
+fn way_from<T: Decide>(off: Vec3<T>, band: Band) -> Option<UnitVec3<T>> {
+    UnitVec3::new(off, SolidPointRead::Axis, band).ok()
 }
 
 /// Whether `q` lies definitely outside the hull of every face's
@@ -1459,6 +1567,71 @@ fn past_every_reach<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     FaceReach::of(body, faces, band).past(q)
+}
+
+/// **Whether `q` lies straight out from a screw's axis past every face**:
+/// for one of the screws that the faces' walls are swept by, farther along
+/// the direction from its axis to `q` than any face reaches. The way on from
+/// `q` along it then meets no face. A wall reaches the farthest that its
+/// section does from the axis ([`geom_brep::screw_stand::screw_reach`]), at
+/// any number of turns, and any other face its own reach.
+///
+/// `false` where no wall is a screw's, and where a reading is in band.
+fn past_a_screws_faces<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    q: Point3<T>,
+    band: Band,
+) -> bool {
+    let wall = |f: FaceKey| {
+        let surface = body.proven_face(f).surface().ok()?;
+        Some((
+            surface.screw()?,
+            geom_brep::screw_stand::screw_reach(surface)?,
+        ))
+    };
+    let same = |a: T, b: T| a.point_value().is_some_and(|a| b.point_value() == Some(a));
+    let mut asked: Vec<&geom::SweptByScrew<T>> = Vec::new();
+    for &face in faces {
+        let Some((screw, _)) = wall(face) else {
+            continue;
+        };
+        if asked.iter().any(|s| s.same_motion(screw, same)) {
+            continue;
+        }
+        asked.push(screw);
+        let (from, axis) = (screw.screw.frame.origin(), screw.screw.frame.axis());
+        let off = q - from;
+        let across = off - axis * off.dot(axis);
+        let Some(dir) = way_from(across, band) else {
+            continue;
+        };
+        let out = dir.get();
+        let reach = |f: FaceKey| match wall(f) {
+            Some((own, far)) if own.same_motion(screw, same) => Some(far),
+            _ => {
+                // cover-reader: refuses — a face's reach straight out from a screw's axis: looser reaches past the point, refusing the grant
+                let cover = crate::cover::face_cover(body, f, band).ok();
+                cover.map(|cover| {
+                    // cover-reader: refuses — a face's reach straight out from a screw's axis: looser reaches past the point, refusing the grant
+                    let reach = crate::cover::face_reach_along(body, f, &cover, out, band);
+                    reach - (from - Point3::origin()).dot(out)
+                })
+            }
+        };
+        let Some(far) = (faces.iter().map(|&f| reach(f)))
+            .try_fold(None, |most: Option<T>, r| {
+                r.map(|r| Some(most.map_or(r, |m| m.max(r))))
+            })
+            .flatten()
+        else {
+            continue;
+        };
+        if stands_past(off.dot(out) - far, band) {
+            return true;
+        }
+    }
+    false
 }
 
 /// **Whether the ray test has an arm for a surface kind** — the one
@@ -1475,10 +1648,11 @@ pub(crate) const fn ray_crosses(kind: geom::SurfaceKind) -> bool {
         | SurfaceKind::EllipticCylinder
         | SurfaceKind::Cone
         | SurfaceKind::Sphere
+        | SurfaceKind::Spheroid
         | SurfaceKind::Torus
         | SurfaceKind::Nurbs
         | SurfaceKind::Approx => true,
-        SurfaceKind::Spheroid | SurfaceKind::Spindle => false,
+        SurfaceKind::Spindle => false,
     }
 }
 
@@ -2720,14 +2894,22 @@ fn side_off_rays<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
     let (sel, band) = (query.sel, query.band);
+    // Past a screw's faces the way out is known to cross nothing, so no ray
+    // is read against the turns unless the side at infinity does not read.
+    let clear = past_a_screws_faces(sel.body, sel.faces(), q, band);
     let ball = query.ball(q)?;
     // A ray that crosses nothing reads the at-infinity side
     // (`missed_side`), which says how the ray's reading ranks.
     let read = QueryInfinity::new();
+
+    // ---- Closest-hit ray sweep over the fixed schedule. ----
     ray_walk::walk(
         SolidPointRead::Read,
         &SCHEDULE,
         |r| {
+            if clear && let Ok(side) = missed_side(sel, band, tol, &read) {
+                return Ok(side);
+            }
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::along(r.map(T::from_f64));
@@ -2926,15 +3108,14 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // carries no trim, so a Zero residual IS boundary — there
         // is no second containment question to ask.
         FaceGeo::Sphere {
-            center,
-            radius,
+            globe,
             representative,
             sense: _, // a residual against Zero: orientation-free
         } => {
             if face != representative {
                 return Ok(false);
             }
-            let elev = ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius);
+            let elev = globe.elevation(q);
             if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -2947,12 +3128,11 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // whether it is on THIS face (a point on the region's
         // boundary counts as ON, as it does for the cylinder wall).
         FaceGeo::SpherePatch {
-            center,
-            radius,
+            globe,
             ref region,
             sense: _, // a residual against Zero: orientation-free
         } => {
-            let elev = ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius);
+            let elev = globe.elevation(q);
             if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -4444,7 +4624,7 @@ impl RayFault<PointInSolidError> {
     /// more. A refusal whose sliver this cannot say it of keeps no margin.
     /// A graze beside one says no more than that the ray did not settle.
     /// A limit stays one
-    /// (`work/boxfinish/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
+    /// (`work/leafrecord/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
     fn beside_unsettled(self) -> Self {
         use geom_core::k_stats::AttemptEnd;
         use ray_walk::AttemptRefusal;
@@ -4625,27 +4805,24 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         ConeRoots::Apex(t) => push(t, T::zero(), RootSide::Cone),
                     }
                 }
-                FaceGeo::SpherePatch {
-                    center,
-                    radius,
-                    sense,
-                    ..
-                } => match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
-                    WallRoots::Two([near, far]) => {
-                        push(
-                            near,
-                            T::zero(),
-                            RootSide::Ordered(oriented(Sign::Negative, sense)),
-                        );
-                        push(
-                            far,
-                            T::zero(),
-                            RootSide::Ordered(oriented(Sign::Positive, sense)),
-                        );
+                FaceGeo::SpherePatch { globe, sense, .. } => {
+                    match globe.roots(ray.line(), band).map_err(escalate)? {
+                        WallRoots::Two([near, far]) => {
+                            push(
+                                near,
+                                T::zero(),
+                                RootSide::Ordered(oriented(Sign::Negative, sense)),
+                            );
+                            push(
+                                far,
+                                T::zero(),
+                                RootSide::Ordered(oriented(Sign::Positive, sense)),
+                            );
+                        }
+                        WallRoots::Tangent => return Err(RayFault::Graze),
+                        WallRoots::Miss | WallRoots::AxisParallel => missed.push(face),
                     }
-                    WallRoots::Tangent => return Err(RayFault::Graze),
-                    WallRoots::Miss | WallRoots::AxisParallel => missed.push(face),
-                },
+                }
                 FaceGeo::TorusPatch {
                     axis: torus,
                     major_radius,
@@ -5734,20 +5911,18 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             // grazing-incidence hit is exactly the Zero-discriminant
             // case, already handled above.
             FaceGeo::Sphere {
-                center,
-                radius,
+                globe,
                 representative,
                 sense,
             } => {
                 if face != representative {
                     continue;
                 }
-                let [near, far] =
-                    match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
-                        WallRoots::Two(ts) => ts,
-                        WallRoots::Tangent => return Err(RayFault::Graze),
-                        WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss
-                    };
+                let [near, far] = match globe.roots(ray.line(), band).map_err(escalate)? {
+                    WallRoots::Two(ts) => ts,
+                    WallRoots::Tangent => return Err(RayFault::Graze),
+                    WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss
+                };
                 // The near/far outward pair is read off the geometry
                 // (`d·(p − c)/r = ±√disc/r`) and is therefore a CHART
                 // statement: it says the near root enters the BALL and
@@ -6184,6 +6359,36 @@ const AT_INFINITY: geom_core::Predicate = SolidPointRead::AtInfinityEnclosure.er
 /// before the side faces and escalates there. At a vertical edge a side
 /// face holds the point, and the pre-pass answers. Main's first-refusal
 /// loop refused the point at the bottom's escalation.
+#[cfg(test)]
+mod spheroid_elevation_rows {
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **How far a point is off a spheroid is no less than its distance**, on
+    /// a flat one a hundred to one, to half its least radius of curvature
+    /// either way: so no point is read on it from farther than the band.
+    ///
+    /// Mutant: the distance from below, which at a coarse ε reads a point
+    /// twenty bands off as on it.
+    #[test]
+    fn a_spheroids_elevation_is_no_less_than_the_distance() {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let radii = geom::SpheroidRadii::fixture(1.0, 0.01, Tol::witness());
+        let (flat, surface) = (
+            super::Globe::Spheroid { frame, radii },
+            geom::Surface::Spheroid { frame, radii },
+        );
+        for v in [-1.5, -0.7, 0.0, 0.4, 1.2] {
+            let (p, n) = (surface.eval(2.0, v), surface.normal(2.0, v));
+            for off in [1e-5, 2e-5, 5e-5] {
+                for side in [1.0, -1.0] {
+                    let read = flat.elevation(p + n * (side * off));
+                    assert!(read >= off * (1.0 - 1e-6), "{v}, {off}, {side}: {read}");
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod boundary_pre_pass_climbs {

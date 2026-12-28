@@ -20,11 +20,13 @@ use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
 use geom_core::{
     Arc2, Band, Decide, Ellipse2, Interval, Point2, Point3, Predicate, Real, Size, Sym, Tol,
-    UnitVec2, Vec2, Vec3,
+    UnitVec2, UnitVec3, Vec2, Vec3,
 };
+use test_utils::fuzz;
 
 use super::either_way_rows::by_the_picks_way;
 use super::on_surface::Charted;
+use super::plane::PARTED_VISITS;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
 use super::{
     Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind,
@@ -1434,7 +1436,7 @@ fn ends_at(m: &Meeting<Interval>, [on_a, on_b]: [SpanEnd; 2]) -> bool {
 ///
 /// *Not yet*: over these boxes the chord's two roots with its arc are wider than the
 /// band, and the loop refuses on the gap at them
-/// (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+/// (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
 /// Drawn in plain numbers it is its vertices alone.
 #[test]
 fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
@@ -1900,6 +1902,59 @@ fn a_boxed_corner_off_its_arc_is_not_the_corner_alone() {
     }
 }
 
+/// **A corner of an arc and a short line known to a box is the corner alone**: a
+/// thousandth of the zero each way on every coordinate and size, a line from a
+/// micrometre to a tenth of a metre, off a circle's arc and an ellipse's.
+///
+/// The line's direction is known to the box over its length, and its carrier takes that
+/// across the arc, so by the carriers alone the corner's root is open below about a
+/// centimetre at 45°. Red where the two spans are not read after it.
+#[test]
+fn a_boxed_corner_of_a_short_line_is_the_corner_alone() {
+    let band = band();
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    let i = <Interval as Real>::from_f64;
+    let known = |x: f64| Interval::from_bounds(x - 1e-3 * Z, x + 1e-3 * Z);
+    let boxed_at = |[x, y]: [f64; 2]| Point3::new(known(x), known(y), i(0.0));
+    let span = (-0.7, 0.3);
+    for host in [
+        Flat::Arc([0.0, 0.0], 1.0, span.0, 1.0),
+        Flat::Ellipse([0.0, 0.0], (1.0, 0.6), 0.0, span),
+    ] {
+        let (carrier, (_, t1)) = host.placed(&Place::Flat.frame());
+        let (at, run) = (carrier.eval(t1), carrier.deriv(t1).normalize());
+        let v = [at.x, at.y];
+        for degrees in [5.0_f64, 45.0, 90.0] {
+            // Out of the arc, this far off its tangent.
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            let u = [run.x * cos + run.y * sin, run.y * cos - run.x * sin];
+            for long in [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1] {
+                let end = [v[0] + long * u[0], v[1] + long * u[1]];
+                let mut pair = boxed(Place::Flat, [host, Flat::Line(v, end)]);
+                let centred = |frame: Frame<Interval>| frame.with_origin(boxed_at([0.0, 0.0]));
+                pair.spans[0].0 = match &pair.spans[0].0 {
+                    Curve3::Circle(k) => {
+                        let size = Size::fixture(known(1.0));
+                        Curve3::Circle(geom::Circle::new(centred(k.frame()), size))
+                    }
+                    Curve3::Ellipse(k) => {
+                        let [a, b] = [1.0, 0.6].map(|r| Size::fixture(known(r)));
+                        Curve3::Ellipse(geom::Ellipse::new(centred(k.frame()), a, b))
+                    }
+                    other => panic!("an arc's carrier is a conic, not {other:?}"),
+                };
+                let ends = [v, end].map(boxed_at);
+                let (line, length) = geom::Line::chord(ends[0], ends[1]);
+                pair.spans[1] = (Curve3::Line(line), (i(0.0), length));
+                pair.vertices = [[pair.vertices[0][0], ends[0]], ends];
+                let met = pair.in_one_plane().sharing(&joint, band).meet(band);
+                let label = format!("{host:?}, {long} m at {degrees}\u{b0}");
+                assert!(only_vertices(&met, &joint), "{label}: {met:?}");
+            }
+        }
+    }
+}
+
 /// **Nor is it for two arcs**, by [`a_boxed_corner_off_its_arc_is_not_the_corner_alone`]:
 /// the second one's centre is known to 0.69 of `off` in each coordinate, which moves its
 /// circle by 0.973 of `off` at the most. So each member crosses the host 0.027 of
@@ -2043,7 +2098,7 @@ fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
             let label = format!("centres {d:e} apart, ends {off}ε past the crossings");
             for (lane, alone) in lanes_excuse(legs, &vertices) {
                 // *Not yet*: over a box each root is wider than the band
-                // (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+                // (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
                 let wide = lane == "Interval" && sound && !alone && {
                     let over = boxed(Place::Flat, legs);
                     let over = over.in_one_plane().sharing(&vertices, band());
@@ -2474,6 +2529,381 @@ fn an_arc_back_over_another_with_no_width_is_not_its_vertices_alone() {
             let back = Flat::Arc([b.x + c[0], b.y + c[1]], c[0].hypot(c[1]), start, turn);
             let label = format!("{host:?} and {back:?}");
             assert!(!excused(&label, [host, back], &both), "{label}");
+        }
+    }
+}
+
+/// The ends that two spans share.
+type Shared<'a> = &'a [(SpanEnd, SpanEnd)];
+
+/// Every reading of `pair` in a sketch and on a record, in both orders and at `f64`
+/// and `Interval`: whether the carriers alone say that it meets at `vertices` and
+/// nowhere else, and whether the reader does.
+fn read_twice(pair: [Flat; 2], vertices: Shared<'_>) -> Vec<(String, bool, bool)> {
+    fn both<T: StoresFoot>(
+        pair: &InOnePlane<'_, T>,
+        vertices: &[(SpanEnd, SpanEnd)],
+    ) -> (bool, bool) {
+        let alone = pair.meet_by_carriers(band());
+        let met = pair.meet(band());
+        if let Ok(alone) = &alone {
+            assert_eq!(
+                format!("{alone:?}"),
+                format!("{:?}", met.as_ref().unwrap()),
+                "an answer of the carriers' is the reader's"
+            );
+        }
+        (
+            only_vertices(&alone, vertices),
+            only_vertices(&met, vertices),
+        )
+    }
+    let mut out = Vec::new();
+    for swapped in [false, true] {
+        let [mut a, mut b] = pair;
+        let mut vertices = vertices.to_vec();
+        if swapped {
+            core::mem::swap(&mut a, &mut b);
+            vertices = vertices.iter().map(|&(x, y)| (y, x)).collect();
+        }
+        let mut say = |what: String, (alone, met)| out.push((what, alone, met));
+        for place in [Place::Flat, Place::Tilted] {
+            let (point, over) = (edges(place, [a, b]), boxed(place, [a, b]));
+            let point = point.in_one_plane().sharing(&vertices, band());
+            say(format!("f64 {place:?} {swapped}"), both(&point, &vertices));
+            let over = over.in_one_plane().sharing(&vertices, band());
+            say(
+                format!("Interval {place:?} {swapped}"),
+                both(&over, &vertices),
+            );
+        }
+        let sketch = InOnePlane::in_sketch(a.sketched::<f64>().unwrap(), b.sketched().unwrap());
+        say(
+            format!("f64 sketch {swapped}"),
+            both(&sketch.sharing(&vertices, band()), &vertices),
+        );
+    }
+    out
+}
+
+/// **Two spans whose carriers are in the band of each other where neither span is
+/// have no meeting**, and two legs whose carriers are, one on each side of a line
+/// through their corner, only their corner's: read again from the spans. Red by the
+/// carriers alone.
+#[test]
+fn spans_that_part_are_read_though_their_carriers_are_in_the_band() {
+    let gap = |k: f64| k * IN_GAP;
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let near = |d: f64| Flat::Arc([-d, 0.0], 1.0 + d, 0.0, 0.9);
+    let cases: [(&str, [Flat; 2], Shared<'_>); 4] = [
+        // An end in the gap both across the other's carrier and along it past its end,
+        // so past the band of that end by the two together.
+        (
+            "two lines",
+            [
+                Flat::Line([0.0, 0.0], [1.0, 0.0]),
+                Flat::Line([1.0 + 9.0 * Z, gap(1.0)], [2.0, 0.5]),
+            ],
+            &[],
+        ),
+        (
+            "a line past an arc's end",
+            [
+                Flat::Arc([0.0, 0.0], 1.0, -1.0, 1.0),
+                Flat::Line([1.0 + gap(1.0), 9.0 * Z], [1.5, 1.0]),
+            ],
+            &[],
+        ),
+        (
+            "two arcs of nearly one circle, one on from the other",
+            [Flat::Arc([0.0, 0.0], 1.0, -1.0, 1.0), near(gap(1.0))],
+            &corner,
+        ),
+        (
+            "the same the other way out",
+            [Flat::Arc([0.0, 0.0], 1.0, -1.0, 1.0), near(-gap(0.7))],
+            &corner,
+        ),
+    ];
+    for (label, pair, vertices) in cases {
+        for (lane, alone, met) in read_twice(pair, vertices) {
+            assert!(!alone, "{label}, {lane}: the carriers alone answer it");
+            assert!(met, "{label}, {lane}: refused");
+        }
+    }
+}
+
+/// **A leg that stays in the band of the one before it, or comes back to it, is
+/// refused as before**: a sliver folded back in the gap, two arcs of nearly one
+/// circle folded back over each other, and a leg nearly round to where it began.
+#[test]
+fn legs_that_do_not_part_are_not_read_apart() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let host = Flat::Arc([0.0, 0.0], 1.0, -1.0, 1.0);
+    let d = 0.8 * IN_GAP;
+    for (label, pair) in [
+        (
+            "a sliver",
+            [
+                Flat::Line([-1.0, 0.0], [0.0, 0.0]),
+                Flat::Line([0.0, 0.0], [-0.7, IN_GAP]),
+            ],
+        ),
+        (
+            "nearly one circle, back",
+            [host, Flat::Arc([-d, 0.0], 1.0 + d, 0.0, -0.6)],
+        ),
+        (
+            "round to its host's start",
+            [host, Flat::Arc([-d, 0.0], 1.0 + d, 0.0, TAU - 1.0 - IN_GAP)],
+        ),
+    ] {
+        for (lane, _, met) in read_twice(pair, &corner) {
+            assert!(!met, "{label}, {lane}: read as its corner alone");
+        }
+    }
+}
+
+/// **What the spans answer after the carriers refuse parts for good**: of corners
+/// drawn on circles and lines that nearly run together, on from each other or folded
+/// back, each leg that has left the band of the other never comes back into it, and
+/// neither is in it at its far end. Judged by points along each leg, closer together
+/// toward the corner. And what the carriers answer is answered the same.
+#[test]
+fn what_the_spans_answer_parts_for_good() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let mut rng = fuzz::start("in_one_plane_rows::spans after carriers");
+    // How far `[x, y]` from the corner stands off a leg from there.
+    let off = |[x, y]: [f64; 2], leg: Flat| {
+        let to = |[a, b]: [f64; 2]| (x - a).hypot(y - b);
+        match leg {
+            Flat::Line(a, b) => {
+                let (u, v) = (b[0] - a[0], b[1] - a[1]);
+                let t = ((x - a[0]) * u + (y - a[1]) * v) / (u * u + v * v);
+                let t = t.clamp(0.0, 1.0);
+                to([a[0] + t * u, a[1] + t * v])
+            }
+            Flat::Arc(c, r, from, sweep) => {
+                let (dx, dy) = (x - c[0], y - c[1]);
+                let along = ((dy.atan2(dx) - from) * sweep.signum()).rem_euclid(TAU);
+                let ends = leg.ends().map(to);
+                let least = ends[0].min(ends[1]);
+                if along <= sweep.abs() {
+                    least.min((dx.hypot(dy) - r).abs())
+                } else {
+                    least
+                }
+            }
+            _ => unreachable!("a line or an arc is drawn"),
+        }
+    };
+    // `leg`'s point a share `s` of the way from its `from` end.
+    let at = |leg: Flat, from: SpanEnd, s: f64| {
+        let s = if from == SpanEnd::Start { s } else { 1.0 - s };
+        match leg {
+            Flat::Line(a, b) => [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])],
+            Flat::Arc(c, r, from, sweep) => Flat::on_circle(c, r, from + s * sweep),
+            _ => unreachable!("a line or an arc is drawn"),
+        }
+    };
+    let (mut won, mut left) = (0, 0);
+    for _ in 0..fuzz::scaled(400) {
+        let r = rng.log_uniform(0.1, 3.0);
+        let host = Flat::Arc([0.0, 0.0], r, -1.0, 1.0);
+        let d = rng.log_uniform(0.1, 30.0) * Z * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let turned = rng.log_uniform(0.1, 1e3) * Z * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let on = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+        let leg = if rng.unit() < 0.8 {
+            // From (r, 0), nearly about the host's centre.
+            let q = r + d;
+            let c = [r - q * turned.cos(), -q * turned.sin()];
+            Flat::Arc(c, q, turned, on * rng.log_uniform(1e-2, TAU - 1.1))
+        } else {
+            let long = rng.log_uniform(1e-3, 1.0);
+            Flat::Line([r, 0.0], [r + long * turned, on * long])
+        };
+        for (lane, alone, met) in read_twice([host, leg], &corner) {
+            if alone || !met {
+                left += usize::from(!met);
+                continue;
+            }
+            won += 1;
+            for (one, from, other) in [(host, SpanEnd::Stop, leg), (leg, SpanEnd::Start, host)] {
+                let gaps =
+                    (0..=2_000).map(|k| off(at(one, from, (f64::from(k) / 2e3).powi(4)), other));
+                let past: Vec<_> = gaps.skip_while(|&gap| gap <= 10.0 * Z).collect();
+                let least = past.iter().copied().fold(f64::INFINITY, f64::min);
+                assert!(
+                    least > 9.99 * Z && least.is_finite(),
+                    "{lane}: read apart, and comes to {least:e}: {host:?}, {leg:?}\n{}",
+                    fuzz::replay()
+                );
+            }
+        }
+    }
+    assert!(won > fuzz::scaled(100), "{won} answered, {left} refused");
+    assert!(left > fuzz::scaled(100), "{left} refused, {won} answered");
+}
+
+/// **Two legs that start past each other at their corner are parted by no line
+/// there**, where they cross farther than the escalation from it: a leg whose own end
+/// stands 0.9 of a zero over the vertex, and comes down through the leg before it 90
+/// zeros on. Where it starts as far under it, or on it, the two never cross.
+///
+/// Red where the line is read as though both ran from one point, and at the last,
+/// which crosses 10.2 zeros along the first leg, where each is let run past the other
+/// within twice the escalation.
+#[test]
+fn legs_that_start_past_each_other_are_not_parted_by_a_line() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let turn = 1e-2_f64;
+    let vertex = Point3::origin();
+    for ([along, over], turn, parted) in [
+        ([0.0, 0.9 * Z], turn, false),
+        ([0.0, 0.0], turn, true),
+        ([0.0, -0.9 * Z], turn, true),
+        ([-0.43 * Z, 0.9 * Z], 0.0925, false),
+    ] {
+        let drawn = [
+            Flat::Line([-1.0, 0.0], [0.0, 0.0]),
+            Flat::Line([along, over], [along - 1.0, over - turn]),
+        ];
+        let placed = drawn.map(|flat| flat.placed(&Place::Flat.frame()));
+        let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
+        let (a, b) = (
+            a.joined(SpanEnd::Stop, vertex, band()),
+            b.joined(SpanEnd::Start, vertex, band()),
+        );
+        let up = Some(Vec3::unit_z());
+        let got = super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
+        assert_eq!(got, parted, "{over:e} over the vertex");
+    }
+}
+
+/// **How far two edges' own ends stand past each other is known to two zeros, over a box
+/// of any width**: each is within the zero of the vertex by its certificate. So the census
+/// parts two legs on boxes a hundred and a million zeros wide at a corner of 40°, 90° or
+/// 180°. At 15° it does not: two that start two zeros past each other cross there 15 zeros
+/// along. The plane's reader has no certificate, and parts none of them.
+///
+/// Red where the census reads it from the two carriers alone.
+#[test]
+fn two_wide_boxed_legs_are_parted_at_their_corner() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let vertex = Point3::new(0.0, 0.0, 0.0).map(Interval::from_f64);
+    for wide in [1e2 * Z, 1e6 * Z] {
+        for (degrees, parted) in [(180.0, true), (90.0, true), (40.0, true), (15.0, false)] {
+            let boxed = |x: f64| Interval::from_bounds(x - wide, x + wide);
+            let leg = |from: [f64; 2], way: f64| {
+                let along = Vec3::new(way.cos(), way.sin(), 0.0).map(Interval::from_f64);
+                let dir = UnitVec3::along(along);
+                let origin = Point3::new(boxed(from[0]), boxed(from[1]), Interval::from_f64(0.0));
+                Curve3::Line(geom::Line { origin, dir })
+            };
+            let carriers = [
+                leg([-1.0, 0.0], 0.0),
+                leg([0.0, 0.0], PI - f64::to_radians(degrees)),
+            ];
+            let span = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+            let [a, b] = [0, 1].map(|k| Span::new(&carriers[k], span));
+            let (a, b) = (
+                a.joined(SpanEnd::Stop, vertex, band()),
+                b.joined(SpanEnd::Start, vertex, band()),
+            );
+            let up = Some(Vec3::unit_z());
+            let got = super::apart_past_ends(&a, &b, &corner, up, band());
+            assert_eq!(
+                got, parted,
+                "{degrees} degrees, on boxes {wide:e} each side"
+            );
+            let sketched =
+                super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
+            assert!(!sketched, "{degrees} degrees, on boxes {wide:e} each side");
+        }
+    }
+}
+
+/// **A leg's far end is read where its holder has it**: a leg that turns away by 20°,
+/// whose carrier ends 10.3 zeros off the corner, past the escalation, and whose stored end
+/// is 9.5 zeros off it. The next span starts at that end.
+///
+/// Red where the stored ends are not read first: the line and the nets are the carriers'
+/// alone.
+#[test]
+fn a_far_end_is_read_where_it_is_stored() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let (sin, cos) = (PI / 9.0).sin_cos();
+    let along = |far: f64| [far * cos, far * sin];
+    let drawn = [
+        Flat::Line([-1.0, 0.0], [0.0, 0.0]),
+        Flat::Line([0.0, 0.0], along(10.3 * Z)),
+    ];
+    let placed = drawn.map(|flat| flat.placed(&Place::Flat.frame()));
+    for (far, parted) in [(10.3 * Z, true), (9.5 * Z, false)] {
+        let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
+        let [x, y] = along(far);
+        let b = b.joined(SpanEnd::Stop, Point3::new(x, y, 0.0), band());
+        let normal = Some(Vec3::unit_z());
+        let got = super::beside::parted_past_ends(&a, &b, &corner, normal, PARTED_VISITS, band());
+        assert_eq!(got, parted, "stored {far:e} off");
+    }
+}
+
+/// **Two arcs side by side just past the escalation are read apart within what a
+/// refusal may cost** ([`PARTED_VISITS`]): 10.2 zeros at their nearest, over some
+/// 800,000 zeros of length, where their circles cross off both.
+///
+/// Red where it may cost half as much.
+#[test]
+fn two_arcs_just_past_the_escalation_are_read_apart_within_the_cap() {
+    let off = 10.2 * Z / 1.0_f64.cos();
+    let pair = [[0.0, 0.0], [off, 0.0]].map(|centre| Flat::Arc(centre, 4e5 * Z, -1.0, 2.0));
+    let placed = pair.map(|flat| flat.placed(&Place::Flat.frame()));
+    let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
+    let up = Some(Vec3::unit_z());
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        let read = |visits| super::beside::parted_past_ends(a, b, &[], up, visits, band());
+        assert!(read(PARTED_VISITS));
+        // So the row says whether the cap has slack.
+        assert!(!read(PARTED_VISITS / 2));
+    }
+}
+
+/// **What is left of a leg past the part that a line parts is read against the other's
+/// near part too**: a leg that goes out and round, and comes down through the middle of
+/// the line before it, whose whole is its near part. And with both ends shared, each
+/// half beside one is read against the half beside the other: an ellipse's half and a
+/// circle's, which cross between their ends in the first's one half and the second's
+/// other.
+///
+/// Red, each, where that one reading is left out.
+#[test]
+fn a_far_part_is_read_against_the_near_part_of_the_other_leg() {
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    let ring = Flat::Arc([-0.25, 0.0], 0.25, 0.0, PI + 0.3);
+    let line = Flat::Line([-1.0, 0.0], [0.0, 0.0]);
+    // Where the two cross in the first quarter, on each.
+    let (r, (p, q)) = (0.7_f64, (1.0_f64, 0.5_f64));
+    let t = ((r * r - q * q) / (p * p - q * q)).sqrt().acos();
+    let u = (q * t.sin()).atan2(p * t.cos());
+    let oval = Flat::Ellipse([0.0, 0.0], (p, q), 0.0, (t, t + PI));
+    let round = Flat::Arc([0.0, 0.0], r, u, PI);
+    let both = [
+        (SpanEnd::Start, SpanEnd::Start),
+        (SpanEnd::Stop, SpanEnd::Stop),
+    ];
+    let turned = |ends: &[(SpanEnd, SpanEnd)]| ends.iter().map(|&(x, y)| (y, x)).collect();
+    for (label, [a, b], ends) in [
+        ("a ring back through its line", [line, ring], &corner[..]),
+        ("two halves", [oval, round], &both[..]),
+    ] {
+        let swapped: Vec<_> = turned(ends);
+        for (pair, ends) in [([a, b], ends), ([b, a], &swapped[..])] {
+            let placed = pair.map(|flat| flat.placed(&Place::Flat.frame()));
+            let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
+            let up = Some(Vec3::unit_z());
+            let got = super::beside::parted_past_ends(&a, &b, ends, up, PARTED_VISITS, band());
+            assert!(!got, "{label}: read as their shared ends alone");
         }
     }
 }

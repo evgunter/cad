@@ -2,10 +2,11 @@
 id: a-question-that-witness-and-leaf-both-leave-unanswered-is-certified-over
 kind: issue
 title: A question that witness and leaf both record as unanswered is no difference, so the leaf can certify over it
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-26
 ---
 
 **By reading (main f53f2eb43b). No document is known.** A question of the

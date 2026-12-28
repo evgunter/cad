@@ -1,5 +1,5 @@
-//! **A cone against a cylinder, another cone or a sphere on the section
-//! value** (C5): the pose decided once on closed-form margins
+//! **A cone against a cylinder of either kind, another cone or a sphere on the
+//! section value** (C5): the pose decided once on closed-form margins
 //! over the operation's region (a sphere's pair over the sphere's own
 //! ball, which holds its whole section), and the section's components
 //! the ruling sweep along the cone's rulings counts and cuts by that
@@ -323,6 +323,7 @@ fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
         FormKind::Sphere(_) => w.normalize(),
         FormKind::Cylinder(_) => (w - d * w.dot(d)).normalize(),
         FormKind::Cone(slope) => (w * slope.squares().1 - d * d.dot(w)).normalize(),
+        FormKind::Elliptic(oval) => oval.half_gradient(w).normalize(),
     }
 }
 
@@ -415,7 +416,8 @@ pub(super) fn parallel_plane<T: Decide>(
 
 impl<T: Decide> ConeRuledPose<T> {
     /// **Decides the pose of `a` and `b`** across `region` (module docs).
-    /// `None` for a pair that is not a cone against a cylinder or a cone.
+    /// `None` for a pair that is not a cone against a cylinder of either kind
+    /// or a cone.
     ///
     /// # Errors
     ///
@@ -431,8 +433,11 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
         match (a, b) {
-            (Surface::Cone(_), Surface::Cylinder { .. } | Surface::Cone(_))
-            | (Surface::Cylinder { .. }, Surface::Cone(_)) => {}
+            (
+                Surface::Cone(_),
+                Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_),
+            )
+            | (Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }, Surface::Cone(_)) => {}
             _ => return None,
         }
         Some(Self::decide_read(a, b, region, band))
@@ -541,6 +546,11 @@ impl<T: Decide> ConeRuledPose<T> {
         region: ExtentBall<T>,
         band: Band,
     ) -> Result<Option<Vec<geom::Curve3<T>>>, SectionError> {
+        // An elliptic wall shares no circle with a cone on its axis, whose
+        // rulings the sweep reads as any other's.
+        if matches!(wall, Surface::EllipticCylinder { .. }) {
+            return Ok(None);
+        }
         match crate::intersect::cone_cylinder_section(cone, wall, region, band) {
             Ok(crate::intersect::ConeCylinderSection::CoaxialCircles(circles)) => Ok(Some(circles)),
             Err(SectionError::RoutesToGeneralRung { .. }) => Ok(None),
@@ -635,8 +645,9 @@ impl<T: Decide> ConeRuledPose<T> {
         region: ExtentBall<T>,
         band: Band,
     ) -> Result<(RuledCone<T>, Decided), SectionError> {
-        let &Surface::Cylinder { frame, radius } = wall else {
-            unreachable!("`decide` pairs a cone with a cylinder or a cone")
+        let frame = match wall {
+            Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. } => *frame,
+            _ => unreachable!("`decide` pairs a cone with a cylinder of either section or a cone"),
         };
         let d = frame.axis();
         let along = d.dot(cone.axis).abs() - cone.sc.1;
@@ -661,11 +672,14 @@ impl<T: Decide> ConeRuledPose<T> {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let slack =
             geom_core::rounding_charge((o - Point3::origin()).norm() + (cone.apex - o).norm());
-        let ruled = ruled(
-            cone,
-            Form::cylinder(axis, radius.get()).with_slack(slack),
-            region,
-        );
+        let form = match *wall {
+            Surface::EllipticCylinder { section, .. } => {
+                Form::elliptic(axis.origin, &frame, section)
+            }
+            Surface::Cylinder { radius, .. } => Form::cylinder(axis, radius.get()),
+            _ => unreachable!("read as a cylinder of either kind above"),
+        };
+        let ruled = ruled(cone, form.with_slack(slack), region);
         let apex = read(
             ConeDecision::ApexOnPartner,
             Margin::of(ruled.partner_residual(ruled.apex)),
@@ -892,8 +906,9 @@ impl<T: Decide> ConeRuledPose<T> {
 
 impl<T: Real> RuledCone<T> {
     /// **The partner's residual at `p`, in metres**: its distance from
-    /// the cylinder's axis less the radius, or its signed distance from
-    /// the partner's double cone ([`crate::cone_elevation`]).
+    /// the cylinder's axis less the radius, its signed distance from
+    /// the partner's double cone ([`crate::cone_elevation`]), or an elliptic
+    /// wall's floor on it.
     pub(crate) fn partner_residual(&self, p: Point3<T>) -> T {
         let Form { at, d, .. } = self.partner;
         match self.partner.kind {
@@ -915,6 +930,7 @@ impl<T: Real> RuledCone<T> {
                 };
                 crate::implicit::elevation_from_apex(axis, slope, None, p)
             }
+            FormKind::Elliptic(oval) => oval.residual(p - at),
         }
     }
 }
@@ -979,7 +995,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     // The axis a loop winds about on the partner: a cylinder's or a
     // cone's. A partner with no essential channel claims none.
     let about = match partner {
-        Surface::Cylinder { frame, .. } => Some(*frame),
+        Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. } => Some(*frame),
         Surface::Cone(cone) => Some(cone.held_frame()),
         _ => None,
     };
@@ -989,9 +1005,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
             for circle in circles {
                 let ball = super::cylinders::closed_form_ball(circle);
-                if super::cylinders::placement(super::cylinders::Occupant::ball(ball), region, band)
-                    == RegionPlacement::Outside
-                {
+                if !super::locus_listed(Some(region), ball, band) {
                     continue;
                 }
                 listed.push(SectionComponent::closed_form(
@@ -1086,6 +1100,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     };
     let partner_arm = match partner {
         Surface::Cylinder { .. } | Surface::Sphere { .. } => crate::uniform_curvature_arm(partner),
+        Surface::EllipticCylinder { section, .. } => crate::curvature_arm::section_arm(*section),
         _ => region.lever_from(pose.ruled.partner.at),
     };
     let lever = pose.ruled.lever.min(partner_arm);
@@ -1662,6 +1677,49 @@ mod crossing_rows {
                     sign * form
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod wall_rows {
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::ConeRuledPose;
+    use crate::ExtentBall;
+
+    /// **A wall framed far along its axis is charged its foot's rounding**, an
+    /// elliptic one as a round one is.
+    ///
+    /// Mutant, red: the elliptic wall's form left with no slack.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_far_frame_is_charged_on_either_wall() {
+        let tol = Tol::witness();
+        let axis = Vec3::new(0.3, 0.1, 1.0).normalize();
+        let far = Point3::origin() + axis * 1e6;
+        let frame = geom::Frame::new(far, axis, Vec3::new(1.0, 0.4, 0.0));
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.1, -1.5, 0.1), Vec3::unit_y(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.1),
+        ));
+        let region = ExtentBall::fixture(Point3::origin(), 2.5);
+        let band = Band::linear(tol).unwrap();
+        let cone = super::carrier(&cone, region, band).unwrap().unwrap();
+        for wall in [
+            Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(0.3, tol),
+            },
+            Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::fixture(0.5, 0.3, tol),
+            },
+        ] {
+            let (ruled, _) = ConeRuledPose::against_wall(cone, &wall, region, band).unwrap();
+            let charged = ruled.partner.slack;
+            assert!(charged > 1e-10, "{wall:?}: {charged:e}");
         }
     }
 }

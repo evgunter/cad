@@ -2,8 +2,10 @@
 id: a-balls-two-halves-refuse-their-difference-and-their-meet
 kind: issue
 title: A cut ball's two halves refuse their difference and their meet (CoincidentShell)
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-27
+pr: 11872
 priority: P0
 ---
 
@@ -39,3 +41,13 @@ the whole cause has not been traced.
 
 The four operations answer at the five cuts, each difference with its
 half's volume, or a cause that is left has its own row.
+
+## Closed: the rim says the side
+
+The cause was the witness alone. A half whose sphere face is bounded by the
+rim has every witness on the other half's boundary, and its sphere leaves
+that boundary at the rim. A shell with no witness off the other boundary is
+now asked beside such lines (`shell_witness::beside_edges`), so the four
+operations answer at the five cuts, each difference with its half's volume
+(`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`
+`halves_with_the_rim_alone_share_nothing`).
