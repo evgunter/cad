@@ -3198,3 +3198,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:08Z **PR 10175:** all 24 slow reds (3, 7 and 14 at the three ε) are main's, with the same refusals; its last push about 00:10Z, the seam comparison's own side after it.
 
 2026-12-28 23:16Z **PR 10576 merged into main** (1ba508c1448): a closed wall's seam is one place read twice. Its lane still runs topo fast at the other two ε and sweep fast.
+
+2026-12-28 23:17Z **PR 12063:** its hosted run was cancelled at the start (undrafted within seconds of a push), so nothing had run; main merged in, new head e9d2b24047a, CI running. After an undraft, check that a CI run is in progress.
