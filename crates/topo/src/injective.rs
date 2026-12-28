@@ -14623,7 +14623,7 @@ fn present_curved_as<'a>(
     if notch && (through.is_none() || !zeroed) {
         return Err(Unpresented::Local(None));
     }
-    let read = |through: Option<Through>, cut: Cut| -> Result<Presentation<'a>, Unpresented> {
+    let read = |through: Option<Through>, cut: Cuts| -> Result<Presentation<'a>, Unpresented> {
         // Why no axis so far gave a graph: the first's answer, then the two
         // together. Stuck only where both are, at the common part of their
         // loci; an axis a smaller cell may read leaves the part unstuck.
@@ -14791,7 +14791,7 @@ fn present_curved_as<'a>(
         }
         Err(unread.unwrap_or(Unpresented::Local(None)))
     };
-    let one = read(through, Cut::Span);
+    let one = read(through, Cuts::Span);
     let Err(Unpresented::Local(axis)) = one else {
         return one;
     };
@@ -14800,10 +14800,10 @@ fn present_curved_as<'a>(
     // columns, once neither axis reads the curve over its span's own. A later
     // reading's refusal leaves the first's standing.
     let far = through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges));
-    far.map(|far| read(Some(far), Cut::Span))
+    far.map(|far| read(Some(far), Cuts::Span))
         .and_then(Result::ok)
-        .or_else(|| read(through, Cut::Columns).ok())
-        .or_else(|| read(Some(far?), Cut::Columns).ok())
+        .or_else(|| read(through, Cuts::Columns).ok())
+        .or_else(|| read(Some(far?), Cuts::Columns).ok())
         .ok_or(Unpresented::Local(axis))
 }
 
@@ -22369,7 +22369,7 @@ const CUTS: usize = 64;
 
 /// How a curve is cut where it is read as a graph ([`graph_read`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Cut {
+enum Cuts {
     /// Into the [`PIECES`] of its span.
     Span,
     /// Those, finer in the cell's columns ([`Pieces::cut_to`]).
@@ -22667,7 +22667,7 @@ fn graph(
     plus: bool,
     p: &Pieces<'_>,
     through: Option<&Through>,
-    cut: Cut,
+    cut: Cuts,
     band: Band,
 ) -> Result<Graph, Unpresented> {
     graph_read(piece, ei, plus, p, through, cut, band).ok_or(Unpresented::Local(None))?
@@ -22738,7 +22738,7 @@ fn graph_read(
     plus: bool,
     p: &Pieces<'_>,
     through: Option<&Through>,
-    cut: Cut,
+    cut: Cuts,
     band: Band,
 ) -> Option<Result<Graph, Unpresented>> {
     let (column, other) = (p.column, p.column.other());
@@ -22806,8 +22806,8 @@ fn graph_read(
     let mut all = runs(p, surface, (a0, a1))?;
     let finer;
     let p = match cut {
-        Cut::Span => p,
-        Cut::Columns => {
+        Cuts::Span => p,
+        Cuts::Columns => {
             finer = p.cut_to(&all, (a0, a1))?;
             all = runs(&finer, surface, (a0, a1))?;
             &finer
@@ -71073,6 +71073,9 @@ mod presentation_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod crossing_search_rows;
+
+#[cfg(test)]
+mod cut_rows;
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
 /// member, and the carrier arm's negative. The points are a fixed sample
