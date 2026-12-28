@@ -662,6 +662,11 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
 /// ([`geom_core::k_stats::read_in_turn`]): one that leaves it undecided says
 /// nothing where another carries it.
 ///
+/// A verdict on the record between curves in space. How long a gap boundary
+/// steps leave along a locus, in one chart coordinate, is a length that a run
+/// is read off, and has a reading of its own (`geom_brep::shared_run`'s
+/// `widest_gap`).
+///
 /// A whole turn that starts elsewhere than a whole-turn `own`, or runs the
 /// other way, stops where it starts and does not carry itself: it is not
 /// read as covering `own`, though it does.

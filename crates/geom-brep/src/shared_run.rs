@@ -30,9 +30,12 @@
 //! order to read; in the sliver band at both is [`SharedRun::InBand`];
 //! definite at both levers the sagitta at each end, and the table answers
 //! only where the two agree. Ends that decide apart are
-//! [`SharedRun::Straddles`]. Over a box, a side that some members' boundary
-//! covers and others' does not holds both readings in one end, which is then
-//! decided only where they decide alike, and is left open otherwise.
+//! [`SharedRun::Straddles`]. Over a box, a side whose boundary's stretches
+//! cover the locus at some members and leave a gap at others holds both
+//! readings in one end, which is then decided only where they decide alike,
+//! and is left open otherwise. *Not yet*: a step that lies on the locus at
+//! some members alone is read as on it at none, and the side is decided
+//! (`work/boxfinish/a-step-on-the-locus-at-some-members-alone-is-read-as-on-it-at-none.md`).
 //!
 //! Two words are kept apart here. A curve's **inner bound** is where it
 //! provably stands (between its ends along the locus), and its **outer
@@ -310,14 +313,9 @@ impl<T: Decide> FaceRun<T> {
     ///   own ends. A step that turns back along the locus covers less than
     ///   it reaches, and its side reads the cap there.
     /// - `hi` is the farthest any covering box reaches where the side's
-    ///   covers stand over the whole locus, and the quarter turn wherever
-    ///   they do not: each covered place's first exit is at most the far
-    ///   edge of a box over it, so `hi` bounds it.
-    /// - Whether they stand over it is one length read in the scalar, what
-    ///   is left uncovered (`uncovered`), two places nearer than the band
-    ///   being one. Where a box of the inputs holds it
-    ///   at zero and past it, `hi` holds both readings, and so the run is
-    ///   left open.
+    ///   covers stand over the whole locus (`widest_gap`), and the quarter
+    ///   turn wherever they do not: each covered place's first exit is at
+    ///   most the far edge of a box over it, so `hi` bounds it.
     /// - A step on the locus is no exit. The face lies to its left under
     ///   its sense; between its ends the other side is a boundary at Zero,
     ///   and a side such steps leave off along the whole locus reads Zero at
@@ -402,13 +400,14 @@ impl<T: Decide> FaceRun<T> {
                 })
         };
         let seams = seam_sides(boundary, slack, |s| !off_the_runs(s));
-        // The most of any of the domains that `stretches` leave uncovered.
-        let left_of = |stretches: &[(T, T)]| {
-            let mut left = domains
+        // The widest gap that `stretches` leave in any of the domains; `None`
+        // where one of them is not read, as where there is no stretch.
+        let gap_of = |stretches: &[(T, T)]| -> Option<T> {
+            let gaps: Option<Vec<T>> = domains
                 .iter()
-                .map(|&domain| uncovered(stretches, domain, tol));
-            let first = left.next()??;
-            left.try_fold(first, |most, left| Some(most.max(left?)))
+                .map(|&domain| widest_gap(stretches, domain, tol))
+                .collect();
+            gaps?.into_iter().reduce(T::max)
         };
         let mut sides = Sides::default();
         // The face's boundary's hull across the locus, from `at`, and
@@ -490,14 +489,14 @@ impl<T: Decide> FaceRun<T> {
             // The one way an uncovered stretch reads the cap. Where the
             // side is covered, every cover entered its near edge to `lo`
             // and its far edge to `hi`, so `hi` stands at or past `lo`.
-            let hi = match (side.hi, left_of(&side.along)) {
-                (Some(hi), Some(left)) => left.select_le_zero(hi.min(quarter), quarter),
+            let hi = match (side.hi, gap_of(&side.along)) {
+                (Some(hi), Some(gap)) => gap.select_le_zero(hi.min(quarter), quarter),
                 _ => quarter,
             };
-            let (lo, hi) = left_of(&side.off).map_or((lo, hi), |left| {
+            let (lo, hi) = gap_of(&side.off).map_or((lo, hi), |gap| {
                 (
-                    left.select_le_zero(T::zero(), lo),
-                    left.select_le_zero(T::zero(), hi),
+                    gap.select_le_zero(T::zero(), lo),
+                    gap.select_le_zero(T::zero(), hi),
                 )
             });
             (rates.0 * lo, rates.1 * hi)
@@ -660,7 +659,7 @@ impl<T: Real> SideRead<T> {
 /// are the image's evaluated end points, which may overreach the curve's
 /// own by a rounding, or fall short of it, as at a vertex that two steps'
 /// images each place: far inside the allowance along the locus, which every
-/// gap is read less ([`uncovered`]).
+/// gap is read less ([`widest_gap`]).
 fn stretch<T: Real>((a, b): (T, T)) -> (T, T) {
     (a.min(b), a.max(b))
 }
@@ -1074,14 +1073,19 @@ fn copies_within<T: Decide>((lo, hi): (T, T), at: T, periodic: bool, reach: T) -
     Some(copies)
 }
 
-/// **How much of `domain` along the locus `stretches` leave uncovered**, or
-/// of the whole turn where `domain` is `None`: at most zero where they cover
-/// it. It is the widest gap of the chain of stretches whose widest gap is
-/// least, from the domain's start to its end, less `within`. `None` where no
-/// stretch has a place to be read at.
+/// **The widest gap that `stretches` leave in `domain` along the locus**, or
+/// in the whole turn where `domain` is `None`, less `within`: at most zero
+/// where they cover it. Of the chains of stretches from the domain's start to
+/// its end it reads the one whose widest gap is least. `None` where no stretch
+/// has a place to be read at.
+///
+/// A length, and not a verdict: over a box that holds it on both sides of zero
+/// the run holds what either side gives, and is decided as a run. That is why
+/// this is not `topo::census::curved`'s `runs_cover`, which decides, on the
+/// record, whether curves in space cover another.
 ///
 /// Two places nearer along the locus than `within`, the band's width, are one
-/// place, so what lies between them is no place that is left uncovered: a
+/// place, so what lies between them is no place that is left out: a
 /// vertex that two steps' images place a last bit apart, and a ring's own
 /// start. It is taken off each gap and never summed over them.
 ///
@@ -1089,7 +1093,7 @@ fn copies_within<T: Decide>((lo, hi): (T, T), at: T, periodic: bool, reach: T) -
 /// and the locus's end that is read off it move together over a box, and
 /// their difference holds still: two brackets, each read at the end that
 /// grants less, would lose by the box's width a cover that every member has.
-fn uncovered<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>, within: T) -> Option<T> {
+fn widest_gap<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>, within: T) -> Option<T> {
     // The least place a value may stand at: it orders the stretches and
     // chooses their copies, and grants nothing.
     let place = |x: T| x.structure_ends().map(|ends| ends.lo());
@@ -2562,8 +2566,13 @@ mod tests {
     /// A wall over `u` in `[0, 0.5]` and `z` in `[0, 1 + v]`, whose edge lies
     /// on the locus `u = 0`, read over `run` or, with none, where it stands:
     /// its runs toward `u` and away, and what the pair of it with itself reads
-    /// on the side that it leaves.
-    fn edge_on_the_locus<T: Decide>(v: T, run: Option<(T, T)>) -> ((T, T), (T, T), SharedRun<T>) {
+    /// on the side that it leaves. Another edge stands `beyond` on that side,
+    /// where there is one, along the whole locus.
+    fn edge_on_the_locus<T: Decide>(
+        v: T,
+        run: Option<(T, T)>,
+        beyond: Option<f64>,
+    ) -> ((T, T), (T, T), SharedRun<T>) {
         let k = T::from_f64;
         let top = T::one() + v;
         let step = |across: (f64, f64), ends: (T, T)| ChartStep {
@@ -2573,13 +2582,15 @@ mod tests {
             pieces: Vec::new(),
             edge: None,
         };
+        let beyond = beyond.map(|at| vec![step((-at, -at), (k(0.0), top))]);
+        let own = vec![
+            step((0.0, 0.5), (k(0.0), k(0.0))),
+            step((0.5, 0.5), (k(0.0), top)),
+            step((0.0, 0.5), (top, top)),
+            step((0.0, 0.0), (top, k(0.0))),
+        ];
         let wall = ChartBoundary {
-            loops: vec![vec![
-                step((0.0, 0.5), (k(0.0), k(0.0))),
-                step((0.5, 0.5), (k(0.0), top)),
-                step((0.0, 0.5), (top, top)),
-                step((0.0, 0.0), (top, k(0.0))),
-            ]],
+            loops: [own].into_iter().chain(beyond).collect(),
             across_periodic: true,
             along: AlongDomain::Hull,
             along_tol: k(band().zero()),
@@ -2602,11 +2613,11 @@ mod tests {
     #[test]
     fn an_edge_that_ends_with_the_locus_covers_it_over_a_box() {
         for v in [-half(), 0.0, half()] {
-            let (_, minus, _) = edge_on_the_locus(v, None);
+            let (_, minus, _) = edge_on_the_locus(v, None, None);
             assert_eq!(minus, (0.0, 0.0), "at {v:e}");
         }
         let (plus, minus) = over(|v| {
-            let (plus, minus, _) = edge_on_the_locus(v, None);
+            let (plus, minus, _) = edge_on_the_locus(v, None, None);
             let read = |(lo, hi)| (ends(lo), ends(hi));
             (read(plus), read(minus))
         });
@@ -2623,7 +2634,7 @@ mod tests {
         use geom_core::k_stats::Bracket;
         let at = |v: f64| {
             let frame = Bracket::open();
-            let (_, _, against) = edge_on_the_locus(v, Some((0.0, 1.0)));
+            let (_, _, against) = edge_on_the_locus(v, Some((0.0, 1.0)), None);
             assert!(frame.finish().escalations.is_empty(), "at {v:e}");
             matches!(against, SharedRun::Arm(arm) if arm.beside().is_none())
         };
@@ -2631,7 +2642,7 @@ mod tests {
         let (open, armed) = over(|v| {
             let (from, to) = (geom_core::Sym::zero(), geom_core::Sym::one());
             let frame = Bracket::open();
-            let (_, _, against) = edge_on_the_locus(v, Some((from, to)));
+            let (_, _, against) = edge_on_the_locus(v, Some((from, to)), None);
             let open = frame.finish().escalations;
             (open, matches!(against, SharedRun::Arm(_)))
         });
@@ -2647,29 +2658,85 @@ mod tests {
         ends(gap.select_le_zero(T::zero(), T::one()))
     }
 
-    /// **A ring whose start moves with a box covers the turn**, in one stretch
-    /// or in two that meet, and one that stops short of its start does not.
-    /// Red where a gap is read with no allowance: rounding leaves the ring's
-    /// own start open at every width of the box.
+    /// **An edge on the locus leaves its side at once, whatever stands farther
+    /// on that side.** Red where the side's run is read off the farther edge's
+    /// cover: it is 0.3 there.
     #[test]
-    fn a_ring_whose_start_moves_covers_the_turn() {
-        fn rings<T: Decide>(v: T) -> [(f64, f64); 3] {
-            let half = T::pi();
-            let at = |x: f64| T::from_f64(x) + v;
-            let one = [(at(0.0), at(0.0) + T::tau())];
-            let two = [
-                (at(1.0), at(1.0) + half),
-                (at(1.0) + half, at(1.0) + T::tau()),
+    fn an_edge_on_the_locus_leaves_its_side_before_a_farther_edge() {
+        let (_, minus, against) = edge_on_the_locus(0.0, None, Some(0.3));
+        assert_eq!(minus, (0.0, 0.0));
+        assert!(matches!(against, SharedRun::Arm(arm) if arm.beside().is_none()));
+    }
+
+    /// **A ring on the locus covers its turn wherever it starts**, whole or in
+    /// arcs, at a member and over a box that moves its start: the side that it
+    /// leaves runs nowhere, and nothing is left open. Red at a member where a
+    /// gap is read with no allowance: the ring's end stands a last bit short
+    /// of its own start.
+    #[test]
+    fn a_ring_covers_its_turn_wherever_it_starts() {
+        fn nowhere<T: Decide>(start: T, cuts: &[f64]) -> bool {
+            let k = T::from_f64;
+            let step = |across: f64, ends: (T, T)| ChartStep {
+                across: (k(across), k(across)),
+                along: stretch(ends),
+                ends,
+                pieces: Vec::new(),
+                edge: None,
+            };
+            let places: Vec<T> = [start]
+                .into_iter()
+                .chain(cuts.iter().map(|&cut| start + k(cut)))
+                .chain([start + T::tau()])
+                .collect();
+            let ring = places.windows(2).map(|w| step(0.0, (w[0], w[1])));
+            let band_of_two_rings = ChartBoundary {
+                loops: vec![ring.collect(), vec![step(0.5, (start + T::tau(), start))]],
+                across_periodic: false,
+                along: AlongDomain::Turn,
+                along_tol: k(band().zero()),
+                left_is_plus: true,
+                locus_runs: Vec::new(),
+            };
+            let toward = Vec3::new(T::zero(), T::one(), T::zero());
+            let at = (T::zero(), (T::one(), T::one()));
+            let read = FaceRun::of_chart(toward, &band_of_two_rings, at, band()).unwrap();
+            let frame = geom_core::k_stats::Bracket::open();
+            let locus = RunLocus { across: toward };
+            let [_, against] = shared_run_by_side((read, read), &locus, band());
+            matches!(against, SharedRun::Arm(arm) if arm.beside().is_none())
+                && frame.finish().escalations.is_empty()
+        }
+        for start in [0.0, 0.3, 1.0, -7.3, 6.2] {
+            for cuts in [&[][..], &[3.0], &[1.0, 2.0, 4.5]] {
+                assert!(nowhere(start, cuts), "from {start} by {cuts:?}");
+                let moved = over(|v| nowhere(geom_core::Sym::from_f64(start) + v, cuts));
+                assert!(moved, "from {start} by {cuts:?}, over a box");
+            }
+        }
+    }
+
+    /// **A chain that a box reorders is read to its end.** The last step starts
+    /// ahead of the middle one at some members, by the bracket that orders
+    /// them, and is reached through the middle one at every member. Red where
+    /// the steps are passed over once.
+    #[test]
+    fn a_chain_whose_order_a_box_does_not_hold_covers_the_locus() {
+        fn read<T: Decide>(v: T) -> (f64, f64) {
+            let k = T::from_f64;
+            let (joint, middles_end) = (k(0.5 + 0.5 * half()), k(0.5 + 2.0 * half()));
+            let steps = [
+                (k(0.0), joint),
+                (joint, middles_end),
+                (k(0.5 + half()) + v, k(1.0)),
             ];
-            let short = [(at(0.0), at(0.0) + half), (at(0.0) + half, at(6.0))];
-            let within = T::from_f64(band().zero());
-            [&one[..], &two[..], &short[..]].map(|s| taken(uncovered(s, None, within).unwrap()))
+            let within = k(band().zero());
+            taken(widest_gap(&steps, Some((k(0.0), k(1.0))), within).unwrap())
         }
-        let read = [(0.0, 0.0), (0.0, 0.0), (1.0, 1.0)];
-        for v in [-half(), 0.0, 1e-7, half()] {
-            assert_eq!(rings(v), read, "at {v:e}");
+        for v in [-half(), 0.0, half()] {
+            assert_eq!(read(v), (0.0, 0.0), "at {v:e}");
         }
-        assert_eq!(over(rings), read, "over the box");
+        assert_eq!(over(read), (0.0, 0.0), "over the box");
     }
 
     /// **A vertex that two steps' images place each its own way is one
@@ -2684,7 +2751,7 @@ mod tests {
             let turned = top * c * c + top * s * s;
             let steps = [(k(0.0), k(0.1) + (top - k(0.1)) * k(1.0)), (turned, k(2.0))];
             let within = k(band().zero());
-            taken(uncovered(&steps, Some((k(0.0), k(2.0))), within).unwrap())
+            taken(widest_gap(&steps, Some((k(0.0), k(2.0))), within).unwrap())
         }
         for i in -10..=10 {
             let v = 0.1 * f64::from(i) * half();
@@ -2701,7 +2768,7 @@ mod tests {
     fn a_gap_is_read_less_the_allowance_each_alone() {
         let within = band().zero();
         let (inside, past) = (0.9 * within, 1.1 * within);
-        let left = |steps: &[(f64, f64)], domain| uncovered(steps, domain, within).unwrap();
+        let left = |steps: &[(f64, f64)], domain| widest_gap(steps, domain, within).unwrap();
         let steps =
             |gap: f64| (0..8).map(move |i| (0.25 * f64::from(i) + gap, 0.25 * f64::from(i + 1)));
         let narrow: Vec<_> = steps(inside).collect();
@@ -2747,7 +2814,7 @@ mod tests {
             let within = k(band().zero());
             let gap = within * (k(1.0) + v * k(0.5 / half()));
             let steps = [(k(0.0), k(1.0)), (k(1.0) + gap, k(2.0))];
-            taken(uncovered(&steps, Some((k(0.0), k(2.0))), within).unwrap())
+            taken(widest_gap(&steps, Some((k(0.0), k(2.0))), within).unwrap())
         }
         assert_eq!(read(-half()), (0.0, 0.0), "half the allowance");
         assert_eq!(read(-0.5 * half()), (0.0, 0.0), "three quarters of it");
@@ -2755,7 +2822,7 @@ mod tests {
         assert_eq!(over(read), (0.0, 1.0), "over the box");
     }
 
-    /// **What is left uncovered is the least widest gap, in whatever order the
+    /// **What is read is the least widest gap, in whatever order the
     /// stretches come**, and over a box it holds every member's. Drawn
     /// stretches on a coarse lattice, some of whose ends move, against a cover
     /// read by the lattice's cells.
@@ -2771,7 +2838,7 @@ mod tests {
                 .iter()
                 .map(|&((a, b), (ma, mb))| (place(a, ma), place(b, mb)))
                 .collect();
-            uncovered(&read, Some((T::zero(), T::from_f64(2.0))), T::zero()).unwrap()
+            widest_gap(&read, Some((T::zero(), T::from_f64(2.0))), T::zero()).unwrap()
         }
         let mut rng = test_utils::fuzz::start("shared-run-cover");
         let (mut covered, mut straddled) = (0, 0);

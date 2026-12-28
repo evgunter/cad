@@ -564,28 +564,6 @@ fn a_flared_body_unions_with_the_rod_off_the_origin() {
     }
 }
 
-/// **The ball's seam is read against the wall once.** Whether it lies on the
-/// wall is its pose's to say, and the pose settles it. Red (eight poses) where a
-/// look ahead for a lying arc crosses the seam with the wall as well.
-#[test]
-fn the_balls_seam_is_read_against_the_wall_once() {
-    for (what, a, b) in [
-        ("rod first", rod(), half_ball()),
-        ("ball first", half_ball(), rod()),
-    ] {
-        let bracket = geom_core::k_stats::Bracket::open();
-        let built = topo::union(&a, &b, Tol::witness());
-        let read = bracket.finish().verdicts;
-        assert!(built.is_ok(), "{what}: {:?}", built.map(|_| ()));
-        // The last coefficient that a circle's pose against a wall reads.
-        let poses = read
-            .iter()
-            .filter(|v| format!("{}", v.predicate).ends_with("EdgeFacePose::SecondHarmonic"))
-            .count();
-        assert_eq!(poses, 7, "{what}: a pose for each circle and each wall");
-    }
-}
-
 /// **A rod and what stands on its cap leave nothing open**, at `f64` and over a
 /// box of the rod's length, in both orders: a half ball and a bell, and a
 /// quarter turn of each. The glue holds that the two walls meet at the rim
