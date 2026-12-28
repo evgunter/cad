@@ -34,3 +34,9 @@ that reaches it, or a demonstration that one of the arms above cannot be
 reached and its refusal text narrowed to what can.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+**2026-12-28.** The refusal has a door-built row by another way, two arcs
+that meet at an angle (`axial-corner-solves-no-circle-circle-pair`). The
+three ways above still have none. The line and circle pair no longer takes a
+foot: within the band of tangency it carries the old corner, and the refusal
+is left only where the two moves part the surfaces.

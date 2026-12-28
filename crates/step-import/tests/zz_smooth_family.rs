@@ -280,6 +280,35 @@ fn vol(p: &[Piece]) -> f64 {
             .sum::<f64>())
 }
 
+fn simpson(p: &[Piece], f: &dyn Fn(f64) -> f64) -> f64 {
+    p.iter()
+        .map(|q| {
+            const N: usize = 2000;
+            let at = |s: f64| -> f64 {
+                match *q {
+                    Piece::Line { a, b } => f(a[0] + s * (b[0] - a[0])) * (b[1] - a[1]),
+                    Piece::Arc { c, r, a0, turn } => {
+                        let t = a0 + s * turn;
+                        f(c[0] + r * t.cos()) * r * t.cos() * turn
+                    }
+                }
+            };
+            (0..=N)
+                .map(|i| {
+                    (if i == 0 || i == N {
+                        1.0
+                    } else if i % 2 == 1 {
+                        4.0
+                    } else {
+                        2.0
+                    }) * at(i as f64 / N as f64)
+                })
+                .sum::<f64>()
+                / (3 * N) as f64
+        })
+        .sum()
+}
+
 fn classify<E: std::fmt::Debug>(e: &E) -> String {
     let s = format!("{e:?}");
     // the variant path plus predicate / what
@@ -472,10 +501,74 @@ fn family() {
                         let want = vol(&s.pieces) - vol(&inset(&s, T, tb, tt));
                         let slack = 1e-11 + 10.0 * off * off * off + 1e3 * off * 1e-12;
                         let d = (m.volume - want).abs();
+                        let b0 = topo::mass_properties(
+                            &body,
+                            tol,
+                            topo::test_support::pinned_resolution(tol),
+                        )
+                        .unwrap()
+                        .enclosure
+                        .volume;
+                        let d0 = (b0 - vol(&s.pieces)).abs();
+                        if d > m.volume_pad + slack && std::env::var("OPD").is_ok() {
+                            println!(
+                                "OPD {made} {how} d {d:e} operand's own {d0:e} cavity {:e}",
+                                ((b0 - m.volume) - vol(&inset(&s, T, tb, tt))).abs()
+                            );
+                        }
                         if d > m.volume_pad + slack {
                             bad.push(format!(
                                 "#{made} {how} volume {} pad {:e} want {want} d {d:e} {:?}",
                                 m.volume, m.volume_pad, s.pieces
+                            ));
+                        }
+                    }
+                    if let Some(phi) = turn {
+                        // Every side of the wedge moves in by T; F' = rho * the angle left at rho.
+                        let m = topo::mass_properties(
+                            &sh.body,
+                            tol,
+                            topo::test_support::pinned_resolution(tol),
+                        )
+                        .unwrap()
+                        .enclosure;
+                        let low = T / (phi / 2.0).sin();
+                        let fill = |t: f64, low: f64| {
+                            move |rho: f64| {
+                                let g = |x: f64| {
+                                    phi * x * x / 2.0
+                                        - x * x
+                                            * if t > 0.0 {
+                                                (t / x).min(1.0).asin()
+                                            } else {
+                                                0.0
+                                            }
+                                        - t * (x * x - t * t).max(0.0).sqrt()
+                                };
+                                if rho <= low {
+                                    0.0
+                                } else {
+                                    g(rho) - if low > 0.0 { g(low) } else { 0.0 }
+                                }
+                            }
+                        };
+                        let extra = if phi > PI {
+                            let g = |x: f64| {
+                                x * x * (T / x).min(1.0).asin()
+                                    + T * (x * x - T * T).max(0.0).sqrt()
+                            };
+                            PI * (low * low - T * T) - 2.0 * (g(low) - g(T))
+                        } else {
+                            0.0
+                        };
+                        let want = simpson(&s.pieces, &fill(0.0, 0.0))
+                            - simpson(&inset(&s, T, tb, tt), &fill(T, low))
+                            - extra * (s.pieces.last().unwrap().ends().1[1] - tb - tt);
+                        let d = (m.volume - want).abs();
+                        if d > m.volume_pad + 1e-10 {
+                            bad.push(format!(
+                                "#{made} {how} wedge volume {} want {want} d {d:e}",
+                                m.volume
                             ));
                         }
                     }

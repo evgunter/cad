@@ -204,8 +204,10 @@
 //! `shell_curved_mouth`), and [`carried_corner`] (the tangent dome there,
 //! the tangent bullet of `sf2b_axial`, and the turned bodies of
 //! `shell_smooth_joints`, arc into line and arc into arc). The
-//! profile solve's own refusal for a pair that is nearly tangent outside
-//! the band, parallel, or missing has none
+//! profile solve's own refusal is reached there by two arcs that meet at
+//! an angle, a pair that has no solve
+//! (`work/shell/axial-corner-solves-no-circle-circle-pair.md`), and by no
+//! pair that is nearly tangent outside the band, parallel, or missing
 //! (`work/shell/axial-corner-nearly-tangent-refusal-has-no-row.md`).
 //!
 //! **The carried arms themselves have door-built rows**: a full tube's
@@ -246,8 +248,10 @@
 //! and its in-plane extrusion refusal (an extrude's vector never lies
 //! in its own sketch plane), and the window's one-point refusal (a
 //! door-built edge has two distinct ends), the anchor's undecided
-//! tie-break (a fresh carrier's frame would have to put the old point
-//! within the band of a quarter turn from its old parameter), and the
+//! tie-break (a fresh carrier's frame that puts the old point within the
+//! band of a quarter turn from its old parameter: a random wedge does
+//! (`work/shell/an-edge-whose-old-end-stands-a-quarter-turn-off-escalates.md`)),
+//! and the
 //! open-conic refusal, [`ReplaceFaceError::TogetherConicArc`], with
 //! the hyperbola arm's own refusals (every door-built hyperbolic arc's
 //! stretch stands clear of the moved apex's height, and its corners are
@@ -4576,44 +4580,38 @@ mod tests {
         );
     }
 
-    /// **Only a stated touch keeps its azimuth.** A plane that cuts a unit
-    /// cylinder at a shallow angle stands half an `ε` off the old corner,
-    /// so it reads zero at the old azimuth while its ruling on the wall
-    /// stands five `ε` round. The corner belongs on that ruling. Red where
-    /// the azimuth is carried wherever it reads zero.
-    #[test]
-    fn a_shallow_cut_is_not_carried_at_its_old_azimuth() {
+    /// The corner that [`solve_corner`] answers for the old one at `here`
+    /// on a unit wall, a level plane through it and the plane
+    /// `m·p = m·here`, moved to the wall of radius `r` and the plane
+    /// `m·p = c`, with no edge there stating a touch.
+    fn beside_a_plane(here: Point3<f64>, r: f64, m: Vec3<f64>, c: f64) -> Point3<f64> {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let (angle, off): (f64, f64) = (0.1, 0.5e-9);
-        let here = Point3::new(1.0, 0.0, 0.0);
-        let m = Vec3::new(angle.cos(), angle.sin(), 0.0);
-        let chart = |surface: Surface<f64>, constraint| MovedChart {
-            old_key: SurfaceKey::default(),
-            old: surface.clone(),
-            new: surface,
-            distance: 0.0,
-            constraint,
-            rigid: None,
-        };
+        let tol = geom_core::Tol::witness();
         let plane = |n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {
             frame: geom::Frame::new(here, n, u),
         };
-        let wall = Surface::Cylinder {
+        let wall = |r: f64| Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            radius: geom::Radius::fixture(r, tol),
         };
+        let chart = |old: Surface<f64>, new: Surface<f64>, distance, constraint| MovedChart {
+            old_key: SurfaceKey::default(),
+            old,
+            new,
+            distance,
+            constraint,
+            rigid: None,
+        };
+        let level = plane(Vec3::unit_z(), Vec3::unit_x());
+        let side = plane(m, Vec3::unit_z());
         let charts = [
-            chart(wall, Constraint::Wall(1.0)),
+            chart(wall(1.0), wall(r), r - 1.0, Constraint::Wall(r)),
+            chart(level.clone(), level, 0.0, Constraint::Station(0.0)),
             chart(
-                plane(Vec3::unit_z(), Vec3::unit_x()),
-                Constraint::Station(0.0),
-            ),
-            chart(
-                plane(m, Vec3::unit_z()),
-                Constraint::AxisParallel {
-                    m,
-                    c: angle.cos() - off,
-                },
+                side.clone(),
+                side,
+                r - 1.0,
+                Constraint::AxisParallel { m, c },
             ),
         ];
         let at: Vec<&MovedChart<f64>> = charts.iter().collect();
@@ -4628,9 +4626,43 @@ mod tests {
             },
         };
         let arms = [between(1.0, 1.0)];
-        let p = solve_corner(VertexKey::default(), here, &at, (&arms, &[]), &frame, band).unwrap();
+        solve_corner(VertexKey::default(), here, &at, (&arms, &[]), &frame, band).unwrap()
+    }
+
+    /// **Only a touch keeps its azimuth.** A plane that cuts a unit
+    /// cylinder at a shallow angle stands half an `ε` off the old corner,
+    /// so it reads zero at the old azimuth while its ruling on the wall
+    /// stands five `ε` round. The corner belongs on that ruling. Red where
+    /// the azimuth is carried wherever it reads zero.
+    #[test]
+    fn a_shallow_cut_is_not_carried_at_its_old_azimuth() {
+        let (angle, off): (f64, f64) = (0.1, 0.5e-9);
+        let m = Vec3::new(angle.cos(), angle.sin(), 0.0);
+        let p = beside_a_plane(Point3::new(1.0, 0.0, 0.0), 1.0, m, angle.cos() - off);
         // The plane falls `sin(angle)` per unit of azimuth there.
         assert!((p.y + off / angle.sin()).abs() < 1e-14, "{:e}", p.y);
+    }
+
+    /// **A plane that all but touches the wall keeps its corner to a
+    /// rounding.** It cuts the unit circle at `(√(1 − s²), s)`, and it and
+    /// the wall move alike, so the corner goes to `s` by the root of the
+    /// radii's ratio, at any `s`. Red where the azimuth is read off
+    /// `acos` of the plane's distance: its rounding, some 1e-8, refuses
+    /// the small `s` and displaces the others past `ε`.
+    #[test]
+    fn a_plane_that_all_but_touches_a_wall_keeps_its_corner() {
+        for s in [0.0, 1e-9, 3e-9, 1e-8, 3e-8, 1e-7, 1e-6, 1e-5] {
+            for d in [-0.05, -0.3, 0.17, 0.7] {
+                let x = ((1.0_f64 - s) * (1.0 + s)).sqrt();
+                let (r, c) = (1.0 + d, x + d);
+                let p = beside_a_plane(Point3::new(x, s, 0.0), r, Vec3::unit_x(), c);
+                let want = s * ((r + c) / (1.0 + x)).sqrt();
+                assert!(
+                    (p.x - c).abs() < 1e-15 && (p.y - want).abs() < 1e-14,
+                    "s {s:e}, d {d}: {p:?} against ({c}, {want:e})"
+                );
+            }
+        }
     }
 
     /// **The pair ladders' order** (the ladder's rule over the fan):
