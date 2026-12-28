@@ -37,3 +37,10 @@ Pinned in `sweep`'s
 which is also the row keeping the genuine tie refusal reachable.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+- 2026-12-28 — the refusal is now `ShellError::NoFlatEnd` with
+  `NoFlatEnd::Smooth`, with this corner's tie as its evidence, and names the
+  square end (PR 12068). `crates/geom-brep/README.md` O4 (*Opened*, *Flat*)
+  says that a flat wall has no place to end where the two faces run smoothly
+  together, so opening the dome flat by a tie-break is no longer wanted.
+  What opens it is
+  `work/shell/a-wall-does-not-end-square-at-an-opening.md`.
