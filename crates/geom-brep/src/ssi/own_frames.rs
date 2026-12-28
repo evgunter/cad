@@ -115,7 +115,7 @@ impl<'a, T: CertifiedBounds> OwnFrames<'a, T> {
         let mut read = true;
         for i in 0..2 {
             let framed = self.about(i, w[i]);
-            let reads = [0, 1].map(|k| framed[k].rect_read(w[k]));
+            let reads = [0, 1].map(|k| framed[k].framed_read(w[k]));
             if clear(reads.each_ref().map(|r| r.first())) {
                 return Some(true);
             }

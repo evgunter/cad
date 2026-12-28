@@ -1829,10 +1829,15 @@ impl UvWindow {
 /// together [`NurbsBoxes::rect_box`]. The points cost a few times the
 /// first-order box, so a reader that decides on the first reads them
 /// only where that does not decide.
+///
+/// Read off the control points ([`NurbsBoxes::framed_read`]) it is one box
+/// in both steps.
 pub(crate) struct RectRead<'r, 'a, T: CertifiedBounds> {
     boxes: &'r NurbsBoxes<'a, T>,
     w: UvWindow,
     first: Box3,
+    /// Whether the second step has anything to add.
+    again: bool,
 }
 
 impl<T: CertifiedBounds> RectRead<'_, '_, T> {
@@ -1847,7 +1852,7 @@ impl<T: CertifiedBounds> RectRead<'_, '_, T> {
     /// restricted to the point only repeats.
     pub(crate) fn met(&self) -> Box3 {
         let w = self.w;
-        if w.u.start() == w.u.end() && w.v.start() == w.v.end() {
+        if !self.again || w.u.start() == w.u.end() && w.v.start() == w.v.end() {
             return self.first;
         }
         let points = self.boxes.points_box(w);
@@ -1979,6 +1984,12 @@ const STATIONS: u32 = 16;
 /// station of each, so it takes fewer.
 // work-bound: unspendable — no loop: a grid's step, and how wide a box is turns on it
 const OWN_STATIONS: u32 = 4;
+
+/// The most cells of a window whose nets are written in a frame that is one
+/// of many ([`NurbsBoxes::framed_read`]); a wider window is read off its
+/// control points.
+// work-bound: unspendable — no loop: which of two readings a window gets, and how wide its box is turns on it
+const FRAMED_CELLS: usize = 4;
 
 /// The step nearest the middle of `r`, of the range `(from, to)` cut in
 /// `steps`, and its parameter; the ends are steps, where a wall's nodes and
@@ -2940,6 +2951,49 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             boxes: self,
             w,
             first: self.first_order_box(w),
+            again: true,
+        }
+    }
+
+    /// **[`Self::rect_read`] in a frame that few windows are read in**: over
+    /// more than [`FRAMED_CELLS`] cells, the box of the control points that
+    /// those cells read. The wall over the window is a mean of them, each
+    /// weight being positive. It is wider than the wall there by the bend of
+    /// a cell and by what of the outer cells the window leaves out, and it
+    /// writes no cell's nets in the frame, which over a window of many cells
+    /// is most of what a reading costs in time and in what it keeps.
+    pub(crate) fn framed_read(&self, w: UvWindow) -> RectRead<'_, 'a, T> {
+        let whole = self.clamped(w);
+        let (ku, kv) = (
+            self.surface.knots_u_f64_interim(),
+            self.surface.knots_v_f64_interim(),
+        );
+        let reads = |k: &KnotVector, r: ParamRange| {
+            let (first, last) = k.span_range(r);
+            (
+                first.index()..=last.index(),
+                first.index() - k.degree()..=last.index(),
+            )
+        };
+        let ((us, rows), (vs, columns)) = (reads(ku, whole.u), reads(kv, whole.v));
+        if us.count() * vs.count() <= FRAMED_CELLS {
+            return self.rect_read(w);
+        }
+        let across = self.surface.control().len() / ku.control_count().max(1);
+        let points = rows.flat_map(|i| columns.clone().map(move |j| i * across + j));
+        let boxed = points
+            .map(|at| {
+                let p = self.surface.control()[at];
+                let p = [p.x, p.y, p.z].map(Interval::from_certified);
+                let [x, y, z] = self.seat.map_or(p, |seat| seat.point(p));
+                Box3 { x, y, z }
+            })
+            .reduce(Box3::hull);
+        RectRead {
+            boxes: self,
+            w,
+            first: boxed.unwrap_or_else(refused_box),
+            again: false,
         }
     }
 
