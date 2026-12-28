@@ -23,7 +23,7 @@ use crate::euler::EulerOpError;
 use crate::geometry::SurfaceKey;
 use crate::one_record::{ClassReading, ClassUnread, Wearer, moved_closure};
 use crate::strut::StrutRefusal;
-use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume, exchanged, rim};
+use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume, rim};
 use crate::test_support_fixtures::{cube_topped_at, dome};
 use crate::test_support_notched_dome::{iso, leaving, notched_dome, split_front, strut};
 use crate::{Body, ValidationError};
@@ -664,7 +664,7 @@ impl Copied {
     fn net(self, net: &NurbsSurface<f64>) -> NurbsSurface<f64> {
         match self {
             Self::Alike => net.clone(),
-            Self::Exchanged => exchanged(net),
+            Self::Exchanged => net.transposed(),
             Self::Stretched => {
                 let knots = net.knot_values_u();
                 let long = knots.values().iter().map(|k| 2.0 * k).collect();
