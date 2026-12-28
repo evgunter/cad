@@ -30,11 +30,11 @@ is decided so" (lines 1049-1050), governs two faces that share something.
 ## What PR 9561 does
 
 It keeps each side's rule in its own questions. It does not merge the two.
-- **The policy.** `clearance::AtStall { Refuses, Walks }` sits on `Sweep`.
-  `embedded` and `embedded_asking` keep `Refuses` (main's). The new door
-  `embedded_at_rest` asks `Walks`, and the at-rest finish
-  (`validate.rs`) and the shell's cavity question (`shell.rs`'s
-  `cavity_embedded`) ask through it.
+- **The policy.** `clearance::AtStall` sits on `Sweep`.
+  `embedded` and `embedded_asking` keep `Refuses` (main's). The door
+  `embedded_at_rest`, the at-rest finish's (`validate.rs`), asks `Walks`. The
+  shell's cavity question asked through it too, and now has a policy of its
+  own (below).
 - **The distinction.** `Least::AtBand { wholly }` carries it. A bracket
   wholly in the band refuses `BandGap` under either policy.
 - **The pin.** `bracket_rows::a_stalled_bracket_refuses_or_walks_by_the_question_and_a_wholly_in_band_one_refuses`.

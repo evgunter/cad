@@ -37,5 +37,5 @@ axes, at three ε, and finished with the two vertices' record and no record of
 the edge on the face.
 
 - If the finish names the edge on the face, that refusal is what the question
-  can lean on, and merge 6's ruling 2 can be lifted.
+  can lean on, and merge 6's ruling 3 can be lifted.
 - If it finishes, that is a coincidence no gate reads.
