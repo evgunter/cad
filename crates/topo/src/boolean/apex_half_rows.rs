@@ -1,5 +1,5 @@
-//! **A Boolean and a split read a cone's apex on the half its face lies on,
-//! whichever way its seam leaves it** ([`crate::sector_face::ConeApex::nappe`]).
+//! **A Boolean reads a cone's apex on the half its face lies on, whichever way
+//! its seam leaves it** ([`crate::sector_face::ConeApex::nappe`]).
 //!
 //! The cone of [`crate::census::apex_seam_rows`], its apex at the origin and
 //! opening up: its seam a line, or a spline that leaves the apex 14° off its
@@ -176,38 +176,5 @@ fn a_body_the_cone_crosses_at_its_apex_gives_one_result() {
         ("a notch", prism_z(&ell, -1.0, 1.0, tol()).body),
     ] {
         alike(what, &turned(&body, &turn));
-    }
-}
-
-/// The parts a plane through the origin cuts `cone` into, above it then below:
-/// each its volume and its faces.
-fn split(cone: &AtRestBody<f64>, normal: Vec3<f64>) -> [Option<(f64, usize)>; 2] {
-    let plane = crate::SplitPlane {
-        origin: P::origin(),
-        normal: geom_core::UnitVec3::along(normal),
-    };
-    let cut = crate::split(cone, &plane, tol()).unwrap_or_else(|e| panic!("{normal:?}: {e:?}"));
-    let part = |body: Option<&AtRestBody<f64>>| body.map(|b| (volume(b), b.faces().count()));
-    [part(cut.above.body()), part(cut.below.body())]
-}
-
-/// **A plane through the apex splits the cone alike, whichever way the seam
-/// leaves.** It did so with the half taken off the seam too: this holds the
-/// answer, and no reading of the splitter's is known to turn on it.
-#[test]
-fn a_plane_through_an_apex_splits_alike() {
-    for normal in [Vec3::new(1.0, 0.4, 0.3), Vec3::new(0.1, 1.0, 0.2)] {
-        for pair in cones() {
-            let [want, got] = pair.map(|cone| split(&cone, normal));
-            for (want, got) in want.into_iter().zip(got) {
-                let (Some((v, f)), Some((w, g))) = (want, got) else {
-                    panic!("{normal:?}: {want:?} {got:?}")
-                };
-                assert!(
-                    (v - w).abs() <= 1e-9 && f == g,
-                    "{normal:?}: {v} {w}, {f} {g}"
-                );
-            }
-        }
     }
 }

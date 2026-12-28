@@ -62,6 +62,8 @@
 //! [`plane_section`] stops after join and reads the polygons off the
 //! scratch clone.
 
+#[cfg(test)]
+mod apex_half_rows;
 mod classify;
 pub(crate) mod finish;
 mod insert;
