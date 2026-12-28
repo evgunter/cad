@@ -30,7 +30,60 @@ full turn on. A cusp ends it there or at its start, by its bends (below).
 
 *Not yet*: two line edges on one segment are always read as a slit's, a
 full turn on. What orders them is the material about their line
-(`work/boxfinish/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
+(`work/pointlink/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
+
+**All of a face's arcs** (`arc::arcs`): one from each leaving ray. Each ray
+back ends exactly one, or the site refuses: two arcs that end at one ray
+would cover the directions before it twice. A face that holds `p` inside it
+has no arc and holds every direction. At a cone's apex the rays are rulings,
+taken by their parts square to the axis and turned about it.
+
+## How two arcs meet (`arc::line_on`)
+
+The tangent planes of two faces meet in a line. Where its two rays stand on
+an arc follows from the arc's two real ends, by the side of the other plane
+that each lies on (`arc::ends_by`):
+
+| The two ends | On the arc |
+|---|---|
+| On opposite sides | One ray, whatever the arc's width |
+| On one side | Neither ray under half a turn, both over it |
+| One in the plane | That end's own ray, and the other where the sweep goes past it |
+| Both in the plane | Both rays, as its ends; or, where the two ends are one ray, that ray, and the other inside a whole turn |
+
+The width is asked only where the ends do not say. So an arc in band of half
+a turn reads wherever its ends lie on opposite sides. The faces meet along a
+ray that stands on both arcs.
+
+*Why it holds.* A direction that turns through the plane goes from its
+positive side to its negative one along one ray, `m × n`, and back along the
+other, half a turn on. So an arc from the positive side to the negative one
+passes the first ray once more than the second, and with a width of at most
+one turn that is once and never.
+
+**First order only.** Two tangent planes that are one to the band have no
+line, and the caller reads that before it asks. An apex has no tangent plane,
+and the table does not read it.
+
+**The Boolean's pair search** (`boolean::pinch`) holds each pair of an
+operand's vertices to the arcs of a face that passes the point at both: it
+keeps a crossing where its ray is on an arc, and a coincidence where the two
+faces' arcs overlap, at the vertex that the arc ends at. A kept edge cuts the
+dropped face only where it runs inside an arc of it.
+
+*Not yet*:
+
+- a corner that spans more than its face is held to its arcs at first order
+  alone, and a plane face not at all against a cone's apex
+  (`boolean::pinch`);
+- a crossing that runs from an edge at one vertex to an edge at the other is
+  refused, `RunBetweenVertices`
+  ([row](../../../../work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md));
+- an edge's class beside such a face is read by the whole corner
+  (`vtxfac::cone_classes`,
+  [row](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md));
+- the check cuts its sectors at every ray of the link, and reads two of the
+  pieces at a time (`rest::crosses`).
 
 ## First order: the tangent cone (`rest::first_order`)
 

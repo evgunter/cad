@@ -496,9 +496,12 @@ the result. So:
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
   seam between two of its solids, with the tool's faces on either side
-  (`BooleanNaming::operand_edge`). *Not yet*: a point that the union made,
-  and an edge that it joined of an edge of the tool and a seam, are not
-  told, and a cut that keeps one refuses its names
+  (`BooleanNaming::operand_edge`). Where the union merged several faces of
+  the tool into one, a region of the cut under it is read against each, and
+  holds those that it meets (`Through::read_regions`). A reading in band is
+  refused, and never answered with all of them. *Not yet*: a point that the
+  union made, and an edge that it joined of an edge of the tool and a seam,
+  are not told, and a cut that keeps one refuses its names
   (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
   `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
 
@@ -971,7 +974,7 @@ how a touch is kept.
   edge as a bridge to it where the seam crossed the face more than once.
   *Not yet*: which piece stays is a fact of the document. It follows the
   order in which the join made the cells
-  (`work/boxfinish/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`)
+  (`work/selftouch/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`)
 - **Edges at rest are maximal.** A vertex is *joinable* where exactly
   two edges meet, between the same two faces, and are one curve: they
   lie on one curve of one pair of surfaces, or on one row of one chart,
@@ -1166,7 +1169,7 @@ faces have no one chart, and a planar pair is read in the plane of
 either (C3), certified within ε over its own extent. A cylinder pair has
 the like. *Not yet*: sphere, cone and torus pairs, which refuse
 `ChartDivergence`
-(`work/boxfinish/a-sphere-cone-or-torus-pair-under-two-keys-has-no-chart-authority-every-scalar-asks.md`).
+(`work/nearcopy/a-sphere-cone-or-torus-pair-under-two-keys-has-no-chart-authority-every-scalar-asks.md`).
 
 **Between two copies**, a touch that no record backs is no error. The
 census records it, and the `unproven-coincidence` check reports it. A

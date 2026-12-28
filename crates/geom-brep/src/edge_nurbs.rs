@@ -511,7 +511,6 @@ impl CarrierDomainRefusal {
             | SplineError::NonFiniteWeight { .. }
             | SplineError::ControlCountMismatch { .. }
             | SplineError::WeightCountMismatch { .. }
-            | SplineError::CarrierWeightNotAPoint { .. }
             | SplineError::WeightSignUndecided { .. }
             | SplineError::KnotIsPoison { .. }
             | SplineError::KnotRunsUndecided { .. }
@@ -2712,9 +2711,9 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 /// form, and the projected lane, which any other carrier needs, is not
 /// written on it. The lane's doors ask this before they read a margin, so
 /// their refusal names the kind. `false` for a spline, which the spline
-/// lanes read, and for an elliptic cylinder, whose carriers with no image
-/// refuse by themselves (`pcurve_cache::projected`'s `lane_of`). Matched
-/// exhaustively so a new kind decides here.
+/// lanes read, and for an elliptic cylinder, whose images are the round
+/// cylinder's that it is the stretch of (`pcurve_cache::projected`'s
+/// `lane_of`). Matched exhaustively so a new kind decides here.
 #[must_use]
 pub const fn unprojected(kind: geom::SurfaceKind) -> bool {
     match kind {

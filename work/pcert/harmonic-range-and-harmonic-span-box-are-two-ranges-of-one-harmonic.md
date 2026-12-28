@@ -67,3 +67,17 @@ channel whose `a` and `b` are zero in value read without a root, so that it
 keeps a tangent (`coefficient_span`'s docs say why). Its docs also claim
 restriction-monotone boxes, pinned by `tests/chart_box_span.rs`. A move
 onto `ArcWindow::extent` has to keep those three.
+
+## 2026-12-28 — a reading over the middle of the run, and why its crest test is another (BOXFINISH, PR 11963)
+
+`curve_face::carrier_distance::at_the_crests` reads the greatest and least of the same wave over a conic's run on a plane.
+`ArcWindow::extent` and `conic.rs`' `offset_extent` have the same two candidates, crest and end. What it needs and they do not give:
+
+- **The choice between crest and end by half angles.** `ArcWindow`'s test compares the cosines of whole angles. On a run far shorter
+  than the radius those agree to the last digit, and the crest is then placed to a rounding of the radius and not of the run. Off a
+  far-centred arc that is more than the band: of 20,000 drawn arcs of radii 1e2 to 1e9 the plain differences misread 67 at ε 1e-9.
+- **Its height over the run's middle, and not over the centre**, which carries the radius's digits too.
+- **A hold on the hull** over a box in which the plane tilts through level.
+
+The better test belongs in `geom`, where `ArcWindow` could take it. Not measured: whether any reader of `ArcWindow` meets an arc
+short enough beside its radius for it to matter.
