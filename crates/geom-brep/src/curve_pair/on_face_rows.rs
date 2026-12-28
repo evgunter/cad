@@ -92,10 +92,7 @@ fn two_edges_that_leave_along_one_ray_are_apart_on_a_curved_face() {
         for long in [1.0, 0.05] {
             let bowed = drawn(|t| (0.5 * bend * (long * t).powi(2), long * t));
             // Along the fit's own end tangent, a rounding off the ruling.
-            let line = Curve3::line(
-                bowed.eval(0.0),
-                UnitVec3::squared(bowed.deriv(0.0).normalize()),
-            );
+            let line = Curve3::line(bowed.eval(0.0), UnitVec3::along(bowed.deriv(0.0)));
             let (line, bowed) = (Span::new(&line, (0.0, long)), Span::new(&bowed, (0.0, 1.0)));
             let parts = 0.5 * bend * long * long > 2.0 * band().escalate();
             assert_eq!(apart(&rod(), &line, &bowed), parts, "{bend} over {long}");

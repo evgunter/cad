@@ -4000,7 +4000,7 @@ fn a_distance_a_sixth_past_the_escalation_is_apart() {
 /// The straight span from `from` to `to`.
 fn segment(from: Point3<f64>, to: Point3<f64>) -> Carried {
     let way = to - from;
-    let along = geom_core::UnitVec3::checked(way * (1.0 / way.norm()));
+    let along = geom_core::UnitVec3::along(way);
     (Curve3::line(from, along), (0.0, way.norm()))
 }
 

@@ -2811,7 +2811,8 @@ fn two_wide_boxed_legs_are_parted_at_their_corner() {
                 b.joined(SpanEnd::Start, vertex, band()),
             );
             let up = Vec3::unit_z();
-            let got = super::apart_past_ends(&a, &b, &corner, up, band());
+            let on = super::EdgeOnFace::in_plane(up);
+            let got = super::apart_past_ends(&a, &b, &corner, Some([&on, &on]), band());
             assert_eq!(
                 got, parted,
                 "{degrees} degrees, on boxes {wide:e} each side"
