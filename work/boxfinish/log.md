@@ -8600,3 +8600,25 @@ are inside, now none.
 - Taken: the turn's two traces; 11965's nine boxes, which main reads alike; the ball fix's hosted run
   (10,756 of 10,758, two source rules, being mended). To be filed as P1: a boundary reading that fails in
   `line_overlap` is dropped with nothing left open (found on PR 11966's follow-up).
+
+**2026-12-28T04:38Z.**
+
+- **PR 11972 (a held section): the review is in**, 1 MAJOR, 2 MINOR, 3 NOTE (decisions at 35a708a904d on
+  `boxfinish/briefs`). The MAJOR is the one ruled on early: where two walls' section can only be marched,
+  the edge keeps its own curve as on main. 768 `f64` operations over eight kinds of face each way answer
+  as main does, to the text of each refusal. The same reviewer reads the change.
+- **PR 11964 (a shelled corner)**: the fix pass is read whole, no fault; it is in its gate. Its next unit is
+  the corner over a box: the roots in closed form alone gain no document, so they land with the certificate
+  of the edge that the first such document stops at, or not at all.
+- **PR 11980 is opened** (a curved edge at a corner is read past the slack): 1665 and 1973 of
+  `four-drawn-booleans-leaves-part-from-their-nominals-with-nothing-open`. Single, FULL: every curved edge
+  at a corner on a plane is read there. One change was asked before the review: a tie that the slack made
+  has one answer for every member, and should leave nothing open.
+- **Main's red ball less a drum**: the cause that I had by reading was wrong. By run it is `slit::part`,
+  which takes an empty stretch where a rim is alone in its loop. It is older than PR 11920, which made it
+  loud. The cure is being built; whether main builds a wrong body there is looked at first.
+- **PR 11970's pair is coded blind** (`analysis/opus-first/boxfinish-whole-corners`, 15b4b9b1291).
+- **A new red on main**: `review_curved_unions_are_one_embedded_solid_past_the_shared_corner` (sweep, slow),
+  green at 6b53964ef2c and red at 5140e61fb87. It is being bisected.
+- **The discs that overlap**: the roots come from `geom::crest_roots` as it stands, once the signs of its
+  extremes are handed on; whole rims and rims split from 0 certify, 6 of 6 each. (BOXFINISH)
