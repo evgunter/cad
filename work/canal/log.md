@@ -463,3 +463,11 @@ back to draft and ready again started it.) Its delta since 56fb816cd0a is read,
 `transform.rs`'s hand merge with it. PR 10408 (contact) is ready at 380a23c5d4c;
 its two merges and last commits are read, and its protocol row is drafted. It
 goes to main once 10442 is in.
+
+11:16Z. **PR 10442 (band-fit) merged** as 6621bdea117, first of the stack. Its
+gate had three reds and none is its own: the moved near-ε face and the large
+turned ball (both filed in work/green), and the 0.25 s bar put on
+`the_resolution_bounds_each_section_tables_carrier`, whose file the diff does
+not touch (the check matches tests to a diff by name). PR 10408 (contact) holds
+that main, has main as its base, and is in its gate at 3e3cc94ea1d. PR 10641
+(measure) and the carve are told to merge.
