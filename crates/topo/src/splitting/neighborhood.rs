@@ -518,13 +518,10 @@ pub(super) fn short_side<T: crate::props::AtRestPolicy>(
             return None;
         }
         let face = faces.into_iter().find(|&face| {
-            let view = body.proven_face(face);
-            let geom::Surface::Plane { frame } = view.expect_described() else {
-                return false;
-            };
-            let outward = geom_brep::OutwardNormal::from_chart(frame.axis(), view.sense());
-            super::parallel_face::FaceReach::of(body, vertex, (face, outward), band)
-                .is_ok_and(|reach| read(reach.below()).is_ok_and(|far| !far.sign.is_zero()))
+            crate::face_normal::face_outward_normal(body, face).is_some_and(|outward| {
+                super::parallel_face::FaceReach::of(body, vertex, (face, outward), band)
+                    .is_ok_and(|reach| read(reach.below()).is_ok_and(|far| !far.sign.is_zero()))
+            })
         })?;
         let held = geom_core::k_stats::gate_rejection(
             crate::rows::SplitRuleRead::Bearing,
