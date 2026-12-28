@@ -20,13 +20,20 @@ rule may be the cheaper of the two by far.
 
 ## Evidence
 
-A quarter cylinder reparameterized to a weight ratio of 100
-(`moebius-quarter-cylinder` in
-`crates/geom-brep/tests/review_r1_rational_probes.rs`) is one cell of degrees
-2 × 1. Its flux needs more readings than its budget, so the grid reads it: a
-width of 6.1e-2 m³ at round 0 and 1.45e-8 m³ at the last round, where it stops
-short of the row's target. With a flat budget of 64 readings the rule served
-the same cell, and the face certified at ε = 1e-12.
+Measured on 2026-12-24, on a wall that is read another way now. A quarter
+cylinder reparameterized to a weight ratio of 100 (`moebius-quarter-cylinder`
+in `crates/geom-brep/tests/review_r1_rational_probes.rs`) is one cell of
+degrees 2 × 1. Its flux needed more readings than its budget, so the grid read
+it: a width of 6.1e-2 m³ at round 0 and 1.45e-8 m³ at the last round, where it
+stopped short of the row's target. With a flat budget of 64 readings the rule
+served the same cell, and the face certified at ε = 1e-12.
+
+Its weights stand still along `v`, so the strips read it since they came in,
+and it certifies. The budget is the same kind of price for a cell whose
+weights move both ways, and no such cell has been measured to its target both
+ways yet. The rows' own example of one that is declined is
+`declined_cells_share_one_grid` (`props/quad/ellipse/rows.rs`), of weights 1
+and 3,000 by turns.
 
 ## What would do
 

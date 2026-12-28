@@ -73,6 +73,7 @@ const ELLIPSES: [f64; 15] = [
 ];
 
 /// The Chebyshev terms of `σ` along each axis.
+// work-bound: unspendable — every term is summed, and what they leave of `|M|` is bounded beside them
 const SIGMA: usize = 5;
 
 /// The share of a piece's mean `|f|` that its flux's remainder is cut to
@@ -83,6 +84,7 @@ const FLUX_SHARE: f64 = 1.0 / 1_048_576.0;
 /// Weight of one reading at 81 nodes, the bounds beside them included, in
 /// the walk's unit (ten to a cell of the grid's composite arm), by its time
 /// in a release build. A reading at more nodes weighs in proportion.
+// work-bound: unspendable — no loop: what a reading is charged
 const W_READING: usize = 215;
 
 /// **The readings of a cell of degrees `p × q` that cost what the grid rules
@@ -130,6 +132,7 @@ struct Axis {
 
 /// `n/d` enclosed, `|n|, |d| < 2¹⁰³`.
 fn ratio(n: i128, d: i128) -> Interval {
+    // work-bound: unspendable — no loop: where an integer's bits are split
     const HALF: i128 = 1 << 50;
     #[allow(clippy::cast_precision_loss)]
     let whole = |x: i128| pt((x / HALF) as f64) * pt(HALF as f64) + pt((x % HALF) as f64);

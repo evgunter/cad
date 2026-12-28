@@ -113,9 +113,9 @@ comment already names the file. **No action.**
 
 (2026-12-24, CANAL) The table is gone from `props/quad/`, with most of its
 rows' refusals: the high-order rule certifies most of those carriers at every
-ε. The test file is the one record now. It pins the three that can still
-refuse by the width that they refuse at (`pin_floor`), and the three that
-certify by the width of their first answer (`pin_first`).
+ε. The test file is the one record now. It pins the two that can still
+refuse by the width that they refuse at (`pin_floor`), and two that certify
+by the width of their first answer (`pin_first`).
 
 ### 3. `props/quad/` — "MEASURED: 64 → 4 moves the oracle by at most 2.3e-13". **GUARDED, by construction.**
 

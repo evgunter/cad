@@ -438,6 +438,48 @@ fn declined_cells_share_one_grid() {
     assert_eq!((served.0, served.1), (0, 0), "a band that is served");
 }
 
+/// **A piece that has no bound is not served as one of no remainder**: over
+/// a net whose weights go up and down by thousands, `w` is held off zero on
+/// no ellipse about the whole piece, and the nodes' mean is far off. What
+/// the cell answers, by smaller pieces or by the grid, meets what the grid
+/// alone reads. Red when a bound that is no number is taken as zero.
+#[test]
+fn a_piece_with_no_bound_is_not_served() {
+    let kv = one_span(2);
+    let points: Vec<RVec3> = (0..9)
+        .map(|k| {
+            [
+                pt(0.5 * f64::from(k / 3)),
+                pt(0.5 * f64::from(k % 3)),
+                pt(1.0 + 0.1 * f64::from(k % 2)),
+            ]
+        })
+        .collect();
+    for heavy in [100.0, 300.0, 3000.0] {
+        let weights: Vec<f64> = (0..9)
+            .map(|k| if k % 2 == 0 { 1.0 } else { heavy })
+            .collect();
+        let net = patch(&kv, &kv, &points, &weights);
+        let rule = Rule::of(&net).unwrap();
+        let (frame, piece) = Rule::piece(&net, (0.0, 1.0), (0.0, 1.0)).unwrap();
+        let whole = rule.flux(&rule.nodes(&frame, &piece));
+        assert!(
+            whole.rest.iter().any(|r| !r.is_certified()),
+            "{heavy}: the whole piece has no bound: {:?}",
+            whole.rest
+        );
+        let (rule, grid) = (read(&net, 0, false), read(&net, 1, true));
+        assert!(
+            meet(rule.flux, grid.flux) && meet(rule.area, grid.area),
+            "{heavy}: {:?} and {:?}, {:?} and {:?}",
+            rule.flux,
+            grid.flux,
+            rule.area,
+            grid.area
+        );
+    }
+}
+
 /// **What `square_gap` leaves out of its product is charged**: with
 /// `M = 1 + T_6/2048` and `σ = 1` the gap is `|M² − 1| = 2/2048 + 1/2048²`
 /// at the end of the axis, and `T_6`'s term is under the block's cut. Red
