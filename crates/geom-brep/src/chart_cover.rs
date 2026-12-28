@@ -16,7 +16,8 @@
 //!
 //! The readers:
 //!
-//! - [`eval_in_cover`]: the chart's point at a coordinate in the cover.
+//! - [`eval_in_cover`]: the chart's point at a coordinate in the cover, and
+//!   [`eval_at_in_cover`] at a place.
 //! - [`named_in_domain`]: a coordinate by its copy in the knot domain, for
 //!   a reader of the chart's partials or lines there.
 //! - [`windows_in_domain`]: a window in the cover as windows of the
@@ -53,7 +54,7 @@ pub(crate) mod repeated;
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_core::period::{BranchMiss, Period, WalkStop};
-use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Point3, SupSpeed, is_exact_zero};
+use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point2, Point3, SupSpeed, is_exact_zero};
 
 use crate::pcurve_cache::{
     ChartWindow, Pcurve, PcurveCertifyError, PcurveCheck, spline_net_closes,
@@ -439,6 +440,60 @@ fn eval_where<T: Decide>(
         across(us[1], vs[1]);
     }
     point
+}
+
+/// **[`eval_in_cover`] at a place**, a number chosen to be read at: a
+/// station past the domain of a closed channel is moved back whole laps as
+/// the number it is, and the chart is read at the place it comes to. One on a
+/// seam is read on the side of the lap above it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's stations
+// past a closed chart's seam, named in its domain as structure; the closure is the one rule's
+pub fn eval_at_in_cover<T: Decide<Value = T> + Bounds>(
+    surface: &Surface<T>,
+    (u, v): (f64, f64),
+    band: Band,
+) -> Point3<T> {
+    let named = surface
+        .spline_chart()
+        .and_then(|chart| laps::named(chart, vec![Point2::new(u, v)], band).pop());
+    named.map_or_else(|| surface.eval_at(u, v), |p| surface.eval_at(p.x, p.y))
+}
+
+/// **How long a lap of `chart`'s channel `axis` is**, `None` where it does not
+/// close at `band`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the embedding question's
+// windows, which name a place by its lap as structure; the closure is the one rule's
+pub fn lap_of<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    axis: crate::ChartAxis,
+    band: Band,
+) -> Option<f64> {
+    laps::laps(chart, axis, band).map(|laps| laps.line(1) - laps.line(0))
+}
+
+/// **The copy of the place `(u, v)` of `chart`'s cover that stands nearest
+/// `by`**, a whole number of laps on in each channel that closes at `band`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a station past a closed chart's
+// seam beside its foot in the domain, named as structure; the closure is the one rule's
+pub fn copy_beside<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    (u, v): (f64, f64),
+    by: (f64, f64),
+    band: Band,
+) -> (f64, f64) {
+    let beside = |axis, x: f64, by: f64| match laps::laps(chart, axis, band) {
+        None => x,
+        Some(laps) => {
+            let on = laps.lap(by) - laps.lap(x);
+            let copies = [on - 1, on, on + 1].map(|n| laps.moved(x, n));
+            let nearer = |a: &f64, b: &f64| (a - by).abs().total_cmp(&(b - by).abs());
+            copies.into_iter().min_by(nearer).unwrap_or(x)
+        }
+    };
+    (
+        beside(crate::ChartAxis::U, u, by.0),
+        beside(crate::ChartAxis::V, v, by.1),
+    )
 }
 
 /// How many parts a path along a chart is measured in, at even parameters,
