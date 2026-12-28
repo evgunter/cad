@@ -2,8 +2,10 @@
 id: main-red-a-far-long-torus-meridian-is-kept-by-a-closed-form-now
 kind: issue
 title: main red (slow set): the_closed_forms_answer_where_the_enclosure_alone_refuses finds a torus's meridian kept by a closed form that its pin says is read by neither
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-28
+pr: 11976
 ---
 
 
@@ -28,3 +30,14 @@ sound reading or only one that clears.
 The commit is named and its answer for the meridian is shown sound, with the
 row pinned again and its comment on neither stage reading it corrected; or
 the reading is put back.
+
+## Closed 2026-12-28 (GREEN, lane C, PR 11976)
+
+Bisected to ONEROUND PR 11570 (`6b26d0a235c`; its first parent `d209385d470`
+holds the old pin), "Nine world-difference decisions lose their rounding
+charge". It takes the hand rounding charge off the circle's meridian
+deviation, whose worst case was 2.3 of its 32·u·D, so a pose that the charge
+used to swallow is answered. The meridian three kilometres out is now kept by
+the closed form at `f64` and at `Interval`, and the enclosure alone still
+refuses it. Re-blessed with that reason, and the comment that said neither
+stage reads it is corrected. Passes at every ε.
