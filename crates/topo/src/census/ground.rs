@@ -34,6 +34,21 @@ type Said<T> = Result<Option<Heading<T>>, TouchUnread>;
 const UNDECIDED: TouchUnread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
 
 /// What a face is near the point, as the direction reads it.
+///
+/// **A stretched quadric's** (a spheroid's, an elliptic cylinder's) normal off
+/// the surface is no foot's: its level sets are not its parallels. Let `m` be its
+/// shortest semi-axis and `M` its longest, `G = (|x/semi-axes|² − 1)/2`, `g` its
+/// gradient, and `δ` the point's distance from it, under `R = m²/M`, its least
+/// radius of curvature. `G`'s Hessian is at most `1/m²` and `|g| ≥ 1/M` on the
+/// surface, so:
+///
+/// - within `ball` of the point `g`'s direction turns by at most
+///   `1/(R − ball)` per metre, the turning that is read;
+/// - the residual `G/|g|` is `δ` to first order and at least half of it;
+/// - the normal read, the residual's gradient, stands off `g`'s direction by
+///   `δ/R` to first order. The distance read is twice the residual, so the edge
+///   is taken to stand twice as far off as it does, and what is charged for the
+///   normal's turning on the way to it holds this too.
 struct Sheet<'a, T: Real> {
     on: On<'a, T>,
     /// Its unit normal, either way: an implicit surface's at the point's

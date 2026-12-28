@@ -13322,6 +13322,8 @@ mod ladder_question_rows;
 #[cfg(test)]
 mod opposed_box_review_rows;
 #[cfg(test)]
+mod overlap_row;
+#[cfg(test)]
 mod own_pairs_rows;
 pub(crate) mod point;
 #[cfg(test)]

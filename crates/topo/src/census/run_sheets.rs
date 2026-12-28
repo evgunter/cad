@@ -86,6 +86,28 @@ pub(super) fn keep_apart<T: Real>(
         b,
         one_way,
         band,
+        most: MOST_PAIRS,
+    })?;
+    Ok(())
+}
+
+/// [`keep_apart`] with `most` pairs to spend, for a row to ask what the proof
+/// says where the bound would end it.
+#[cfg(test)]
+pub(super) fn keep_apart_within(
+    body: &Body<f64>,
+    (a, b): (EdgeKey, EdgeKey),
+    one_way: bool,
+    band: Band,
+    most: usize,
+) -> Result<(), WedgeRefusal> {
+    <f64 as Real>::certified(RunApart {
+        body,
+        a,
+        b,
+        one_way,
+        band,
+        most,
     })?;
     Ok(())
 }
@@ -110,6 +132,7 @@ struct RunApart<'a, T: Real> {
     b: EdgeKey,
     one_way: bool,
     band: Band,
+    most: usize,
 }
 
 impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
@@ -128,6 +151,7 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
             b,
             one_way,
             band,
+            most,
         } = self;
         let of = |edge| move |why| WedgeRefusal::Unread(edge, why);
         if !beside_a_spline(body, a).map_err(of(a))? && !beside_a_spline(body, b).map_err(of(b))? {
@@ -149,7 +173,7 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
                 continue;
             }
             read += 1;
-            if read > MOST_PAIRS {
+            if read > most {
                 return Err(of(a)(TouchUnread::Curved(
                     CurvedUnread::SheetsNotShownApart,
                 )));
