@@ -22,6 +22,13 @@ within ε (`injective::off_carrier`). The arc is an ellipse with a semi-axis of
 height off the cut is enclosed to ±1.46e-12 at both arcs. The slope left over
 at the tip is 1.3e-15 and concedes nothing.
 
+The sliver the same lean takes off refuses the same way: at ε 1e-12
+`a_turned_sliver_validates_and_measures_its_own_volume`
+(`crates/sweep/tests/a_rigid_turn_keeps_a_slivers_volume.rs`) stops at ψ 1e-3,
+φ 0, turned 2.2 about (−0.3, 0.7, 0.2), the wall against the cut on the whole
+pair budget, and the row is red there. It is red on the gate without the bend's
+reading too, at the same two faces. At 1e-9 and 1e-6 it passes.
+
 So the refusal is the rounding of a long ellipse's enclosure against the finest
 band, not the wall's shape. A cut leaning less has a longer ellipse, and
 refuses sooner.

@@ -27635,9 +27635,6 @@ fn edged(b: &Boundary, across: Axis, (lo, hi): (f64, f64)) -> bool {
             (low.min(x.lo()), high.max(x.hi()))
         });
     let slack = chart_slack(&[lo, hi]);
-    if std::env::var_os("NOEDGED").is_some() {
-        return true;
-    }
     !b.collapsed().is_empty() || (low <= lo + slack && hi - slack <= high)
 }
 
