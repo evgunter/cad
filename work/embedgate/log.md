@@ -2593,3 +2593,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-28 07:41Z **All lanes restarted**; the host resumes PR 10803's two reviews and drops the reading of PR 10576's fix until that PR has main in it. PR 10813 closed: main has both mends. PR 10475 now targets main, PR 10640 the gate. PR 10821 (two rows restated) is read and accepted; its rows run on the new tip before it goes in.
 
 2026-12-28 07:42Z **PR 10210's slow sets at 1.37e-12** (head 5dba79c655, before main went in): topo 213 of 217 pass, sweep 431 of 457; all 30 reds fail on main 0e1ca4527b with the same words. Not run: the ring solid through its section's join (no answer in 2 h 27 min before), the poked crowns, the 1e-9 slow sets.
+
+2026-12-28 07:43Z **The 21 kissing results are all checked** (carry lane, on 053a35e0377): each has two seams on one ruling, one record tying them and no edge between the walls, and none is certified. 12 of them spend the full pair budget, 10 to 26 minutes a test, so the pins ask most at a small budget and the cost gets a row of its own.
