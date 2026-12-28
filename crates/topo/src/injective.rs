@@ -26600,7 +26600,7 @@ fn sign_on(
             },
         )
     };
-    let departs = |s: Side| leaves_by(psi, p, s).map(Departs::At);
+    let departs = |s: Side| leaves_by(psi, p, s);
     match &p.zero {
         Zero::None => interval_sign_as(centred(psi, p, p.x, p.y)?, InjectiveRead::Departure, band)
             .map(Departs::Clear),
@@ -26733,10 +26733,10 @@ fn sign_on(
 
 /// **The side of `ψ` that `p` leaves across its side `s` to**: `ψ`'s rate
 /// across the side over the whole rectangle, one sign ([`departing`]). It says
-/// nothing of `ψ` on the side itself. Read by [`sign_on`] and, of one face
-/// against a pencil's plane, by [`plane_side`].
-fn leaves_by(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Sign> {
-    departing(rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into()))
+/// nothing of `ψ` on the side itself. Read by [`sign_on`], by
+/// [`wall_row`], and by [`plane_side`] of one face against a pencil's plane.
+fn leaves_by(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Departs> {
+    departing(rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into())).map(Departs::At)
 }
 
 /// **A corner spelled from its separator's own anchor, read in parts**
@@ -29306,7 +29306,9 @@ fn plane_side(
         n: plane.1,
         q: plane.0,
     };
-    leaves_by(&psi, q, *s).ok_or(Unsided::Undecided)
+    leaves_by(&psi, q, *s)
+        .map(Departs::side)
+        .ok_or(Unsided::Undecided)
 }
 
 /// **Why one arc of a pencil's order is read by no side**: a fact of
