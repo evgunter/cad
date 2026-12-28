@@ -85,6 +85,41 @@ fn main() {
             }
         }
     }
+    // Flats just under the top of the joint's loops, moved by shares of what
+    // is left over them.
+    let mut near = Vec::new();
+    for (radius, tilt, lift) in [(0.5, 0.0, 0.0), (0.8, 0.3, 0.0), (0.3, 0.7, 0.45)] {
+        for under in [1e-2, 1e-3, 1e-4, 1e-5] {
+            let rods = RodJoint { radius, tilt, lift };
+            near.push((
+                Joint {
+                    rods,
+                    flat: lift + radius - under,
+                },
+                under,
+            ));
+        }
+    }
+    for &(j, under) in &near {
+        let whole = j.rods.whole(tol);
+        let Ok(body) = whole.and_then(|w| cut_flat(&w, j.flat, tol)) else {
+            println!("{j:?}: not built");
+            continue;
+        };
+        for share in [0.5, 0.9, 1.5, -1.0, -10.0] {
+            let d = share * under;
+            let got = push_flat(&body, j.flat, d, tol);
+            let (s, off) = said(&got, j.rods.volume_under(j.flat + d), tol);
+            let again = match &got {
+                Ok(there) if share.abs() < 1.0 => {
+                    let back = push_flat(there, j.flat + d, -2.0 * d, tol);
+                    said(&back, j.rods.volume_under(j.flat - d), tol).0
+                }
+                _ => String::new(),
+            };
+            println!("{under:e} under the top, by {share} of it: {s} {off:.1e}; back {again}");
+        }
+    }
     let next = Mutex::new(joints.clone().into_iter());
     let counts: Mutex<BTreeMap<(&str, String), (usize, f64)>> = Mutex::default();
     let note = |what: &'static str, j: Joint, d: f64, (s, off): (String, f64)| {

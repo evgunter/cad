@@ -145,6 +145,15 @@ fn one_long_loops_arc_moves_out_and_in_and_out_again() {
     moves_and_comes_back(PROUD, 0.61, &[0.2, -0.4], tol);
 }
 
+/// A flat a thousandth under the loops' tops meets them at a shallow angle,
+/// and there a corner goes thirty times as far along its loop as the flat
+/// does up.
+#[test]
+fn a_flat_near_its_loops_tops_moves_out_and_in_and_out_again() {
+    let tol = Tol::witness();
+    moves_and_comes_back(SQUARE, 0.499, &[5e-4, -2e-3], tol);
+}
+
 /// Past the top of its loops the flat meets the joint in one rod alone, and
 /// past their foot the arcs are used up: no corner has a place there, and none
 /// is named on the loop's other side.
