@@ -25,8 +25,6 @@ struct Prism {
     lean: f64,
 }
 
-/// The half width of every box here.
-const HALF: f64 = 1e-3;
 const SLAB: &[(f64, f64)] = &[(-1.0, -0.5), (5.0, -0.5), (5.0, 1.0), (-1.0, 1.0)];
 
 fn still(section: &'static [(f64, f64)], along: [f64; 2]) -> Prism {
@@ -74,15 +72,15 @@ where
     (done, bracket.finish())
 }
 
-/// [`cut`] over the box.
-fn over(slab: &Prism, wedges: &[Prism]) -> (Result<[usize; 2], BooleanError>, Recorded) {
+/// [`cut`] over the box of half width `half`.
+fn over(slab: &Prism, wedges: &[Prism], half: f64) -> (Result<[usize; 2], BooleanError>, Recorded) {
     let budget = SymBudget {
         max_terms: 64,
         max_degree: 8,
     };
     let run = || {
         let symbol = ParamSymbol::new(test_utils::symbol_id("s"));
-        let s = Sym::param_over(symbol, Interval::from_bounds(-HALF, HALF), -HALF, HALF);
+        let s = Sym::param_over(symbol, Interval::from_bounds(-half, half), -half, half);
         cut(slab, wedges, s)
     };
     geom_core::sym::with_session_rules(budget, SymRules::shipped(), run).0
@@ -117,11 +115,12 @@ fn an_end_level_with_an_edge_on_another_line_leaves_nothing_open() {
         third,
     ];
     let slab = still(SLAB, [-1.0, 5.0]);
-    let (done, record) = over(&slab, &wedges);
+    let half = 1e-3;
+    let (done, record) = over(&slab, &wedges, half);
     let done = done.expect("the box builds");
     let known = BTreeSet::from([format!("{:?}", topo::GermOrderRead::Side.erased())]);
     assert_eq!(open(&record), known);
-    for at in [-HALF, 0.0, HALF] {
+    for at in [-half, 0.0, half] {
         let (member, of) = cut(&slab, &wedges, at);
         assert_eq!(member.expect("a member builds"), done, "{at:e}");
         assert_eq!(of.verdicts, record.verdicts, "{at:e}: another record");
@@ -129,43 +128,43 @@ fn an_end_level_with_an_edge_on_another_line_leaves_nothing_open() {
 }
 
 /// **What a second run could not decide stands beside the first run's refusal.** Over
-/// the box the operation done again leaves open whether two sectors overlap, and
-/// refuses. Every member builds. So the box may not answer that it refuses.
+/// some box the operation done again leaves open whether two sectors overlap, and
+/// refuses. Every member builds. So a box that refuses leaves that open, and may not
+/// answer for its members.
+///
+/// Which box it is goes with ε, so three widths are asked.
 ///
 /// Red where a second run that refuses leaves nothing.
 #[test]
 fn a_box_whose_second_run_is_undecided_is_not_refused_for_its_members() {
     let slab = still(SLAB, [0.3, 0.65]);
     let wedges = [
+        still(&[(2.0, 1.0), (2.0, 0.5), (2.5, 1.0)], [0.25, 0.625]),
+        still(&[(2.0, 1.0), (2.25, 1.25), (2.0, 1.5)], [1.0, 1.5]),
         Prism {
-            moves: [0.0, 1.0],
-            ..still(&[(2.0, 1.0), (2.0, 0.5), (2.5, 1.0)], [0.25, 0.625])
-        },
-        Prism {
-            moves: [0.0, -1.0],
-            ..still(&[(2.0, 1.0), (2.25, 1.25), (2.0, 1.5)], [1.0, 1.5])
-        },
-        Prism {
-            moves: [1.0, 0.5],
+            moves: [1.0, 0.0],
             ..still(&[(2.0, 1.0), (1.75, 1.0), (1.5, 0.5)], [0.4375, 0.75])
         },
     ];
-    let (done, record) = over(&slab, &wedges);
-    assert!(
-        matches!(
-            done,
-            Err(BooleanError::LineWedges {
+    let overlap = format!("{:?}", topo::SectorPairRead::Overlap.erased());
+    let mut refused = 0;
+    for half in [1e-4, 5e-4, 2.8e-3] {
+        for at in [-half, 0.0, half] {
+            let (member, _) = cut(&slab, &wedges, at);
+            assert!(member.is_ok(), "{at:e}: {member:?}");
+        }
+        let (done, record) = over(&slab, &wedges, half);
+        let Err(refusal) = done else { continue };
+        let open = open(&record);
+        assert!(open.contains(&overlap), "{half:e}: {open:?}, {refusal:?}");
+        let first = matches!(
+            refusal,
+            BooleanError::LineWedges {
                 fault: LineWedgeFault::Overlap { .. },
                 ..
-            })
-        ),
-        "{done:?}"
-    );
-    let open = open(&record);
-    let overlap = format!("{:?}", topo::SectorPairRead::Overlap.erased());
-    assert!(open.contains(&overlap), "{open:?}");
-    for at in [-HALF, 0.0, HALF] {
-        let (member, _) = cut(&slab, &wedges, at);
-        assert!(member.is_ok(), "{at:e}: {member:?}");
+            }
+        );
+        refused += usize::from(first);
     }
+    assert!(refused > 0, "no box refuses with the first run's refusal");
 }
