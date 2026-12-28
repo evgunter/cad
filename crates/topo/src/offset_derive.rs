@@ -2415,12 +2415,14 @@ pub(crate) struct MovedSide<'a, T: Real> {
 /// on both faces, and goes in the plane of their two normals. Where these cross
 /// at the sine `s` it goes by at most `(|a| + |b|)/s` for offsets `a` and `b`.
 ///
-/// `s` is not read along the way: it keeps half of what it is at `p`. The
-/// normal of a face's level surfaces turns, within `t` of `p`, by at most
+/// `s` is not read along the way: it keeps the share `1/m` of what it is at `p`.
+/// The normal of a face's level surfaces turns, within `t` of `p`, by at most
 /// `t/(R - t)`, `R` the distance from `p` to where they fold: a cylinder's
-/// or a cone's axis, a sphere's centre, a torus's tube circle and its axis. Where that is at most `s/4` for each face with `t = 2(|a| + |b|)/s`
-/// (`OffsetDeriveRead::CornerFollowed`), `s` halves at most within `t`, so the
-/// point stays within `t`.
+/// or a cone's axis, a sphere's centre, a torus's tube circle and its axis. A
+/// plane's does not turn. Where the two turn by at most `s(1 - 1/m)` together
+/// with `t = m(|a| + |b|)/s` (`OffsetDeriveRead::CornerFollowed`), `s` keeps its
+/// share within `t`, so the point stays within `t`. `m` is 9/8, or 2 where that
+/// is too near.
 fn goes_at_most<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     faces: [(&Surface<T>, Option<T>); 2],
@@ -2433,9 +2435,9 @@ fn goes_at_most<T: geom_brep::ScalarLanes>(
     let by = (faces.iter().filter_map(|&(_, by)| by)).fold(T::zero(), |all, by| all + by.abs());
     let [a, b] = faces.map(|(face, _)| geom_brep::implicit_gradient(face, p).normalize());
     let sine = a.cross(b).norm();
-    let of = T::from_f64;
+    let mut folds = Vec::with_capacity(2);
     for (face, _) in faces {
-        let folds = match (face, reach(face)) {
+        folds.push(match (face, reach(face)) {
             (_, Some(MedialDistance::Unbounded)) => continue,
             (_, Some(MedialDistance::Bounded(folds))) => folds,
             // Its level surfaces fold on its axis.
@@ -2444,15 +2446,23 @@ fn goes_at_most<T: geom_brep::ScalarLanes>(
                 None => return Ok(None),
             },
             _ => return Ok(None),
-        };
-        // `t/(R - t) < s/4`, times `s·(R - t)`: it also has `t < R` and `s > 0`.
-        let kept = folds * sine.powi(2) * of(0.25) - of(2.0) * by * (T::one() + sine * of(0.25));
+        });
+    }
+    let Some(least) = folds.iter().copied().reduce(T::min) else {
+        return Ok(Some(by / sine));
+    };
+    let of = T::from_f64;
+    let each = if folds.len() == 1 { 1.0 } else { 0.5 };
+    for m in [1.125, 2.0] {
+        // `t/(R - t) < s·turn`, times `s(R - t)`: it also has `t < R` and `s > 0`.
+        let turn = of(each * (1.0 - 1.0 / m));
+        let kept = least * sine.powi(2) * turn - of(m) * by * (T::one() + sine * turn);
         let kept = decide(OffsetDeriveRead::CornerFollowed, Margin::of(kept), band);
-        if kept.map_err(Escalation::erased)? != Sign::Positive {
-            return Ok(None);
+        if kept.map_err(Escalation::erased)? == Sign::Positive {
+            return Ok(Some(of(m) * by / sine));
         }
     }
-    Ok(Some(of(2.0) * by / sine))
+    Ok(None)
 }
 
 /// **The crossings of the sense `was` that a corner at `from` can have come

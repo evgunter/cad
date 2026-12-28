@@ -5606,9 +5606,16 @@ fn solve_corners<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
                 tol,
             };
             // The held edges first: a moved face's new section names no
-            // corner of its own, and is read where the travel ended.
-            let (kept, derived): (Vec<_>, Vec<_>) = incident.iter().partition(|i| !i.boundary);
-            for inc in kept.into_iter().chain(derived) {
+            // corner of its own, and is read where the travel ended. A fitted
+            // one is read last, beside the place that the closed forms give: its
+            // root nearest the old corner is another's, where the corner has
+            // gone past the middle of a groove.
+            let fitted =
+                |i: &Incident<T>| matches!(i.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
+            let mut order: Vec<(usize, &Incident<T>)> = incident.iter().enumerate().collect();
+            order.sort_by_key(|(_, i)| (i.boundary, i.boundary && fitted(i)));
+            let mut found: Option<Point3<T>> = None;
+            for (rank, inc) in order {
                 let on_moved = inc.sides.iter().any(|&k| is_moved(k));
                 for &k in around
                     .iter()
@@ -5679,7 +5686,7 @@ fn solve_corners<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
                             )?),
                             // A new section: where it passes the corner.
                             _ => {
-                                let at = landed.map_or(seed, |at| {
+                                let at = landed.or(found).map_or(seed, |at| {
                                     let over = (&inc.carrier, inc.span);
                                     crate::offset_derive::passes_nearest(over.0, over.1, at, band).0
                                 });
@@ -5733,7 +5740,8 @@ fn solve_corners<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
                         if !inc.boundary {
                             landed.get_or_insert(at);
                         }
-                        points.push((at, along));
+                        found.get_or_insert(at);
+                        points.push(((inc.boundary, rank), (at, along)));
                         for s in inc.sides.into_iter().chain([k]) {
                             if !covered.contains(&s) {
                                 covered.push(s);
@@ -5745,6 +5753,9 @@ fn solve_corners<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
                     }
                 }
             }
+            // In the order of the edges, the held ones first.
+            points.sort_by_key(|&(rank, _)| rank);
+            let mut points: Vec<_> = points.into_iter().map(|(_, point)| point).collect();
             // The curve two moves take a corner along names which root of
             // each new section is the corner, and the sections' roots are its
             // place: the curve is a fit of its own, and meets the new line at
