@@ -8,27 +8,21 @@
 use super::Fact;
 use super::range::{Param, ParamRange, last_at_or_below};
 use crate::exact::two_sum;
+use crate::interval::Interval;
 use crate::readable::Readable;
 use crate::real::Real;
 use core::num::NonZeroUsize;
 
-/// `hi − lo` for two `f64` knots of a bare [`KnotVector`] (one that
-/// holds no values in a scalar; a carrier's held knots are subtracted
-/// in their own scalar), the difference taken in `T`: each knot
-/// lifted, then subtracted at the scalar. At `Interval` that is
-/// an outward enclosure of the exact difference, which
-/// `T::from_f64(hi - lo)` is not when the `f64` subtraction rounds (two
-/// knots more than a factor of two apart, Sterbenz's lemma failing); at
-/// `f64` the two are the same number. The one spelling of a knot
-/// difference at a scalar.
+/// `hi − lo` for two `f64` knots of a bare [`KnotVector`], enclosed: each
+/// knot is its point, and the difference is taken at [`Interval`]. The
+/// point of `hi - lo` misses the exact difference where the `f64`
+/// subtraction rounds (two knots more than a factor of two apart,
+/// Sterbenz's lemma failing). A carrier's held knots are subtracted in
+/// their own scalar instead.
 #[must_use]
-pub fn knot_difference<T: Real>(lo: f64, hi: f64) -> T {
-    // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-    //   knot_difference: a knot of a bare KnotVector, which holds no value in a scalar (callers:
-    //   the certification ring's hull over the value channel, and Knots::on_domain's caller-given
-    //   ends). KNOWN GAP: the function is pub and generic, so a future caller passing a carrier's
-    //   channel knots at Sym adds no gate site
-    T::from_f64(hi) - T::from_f64(lo)
+pub fn knot_difference(lo: f64, hi: f64) -> Interval {
+    // from_f64: concrete — a bare vector's knots, exact as the f64 structure they are
+    Interval::from_f64(hi) - Interval::from_f64(lo)
 }
 
 /// A typed construction failure for spline structure — fail-loud per
@@ -124,15 +118,6 @@ pub enum SplineError {
         /// Index of the offending run.
         index: usize,
     },
-    /// A curve or surface was built over weights one of which is an
-    /// enclosure wider than a point. Held weights take one (C6,
-    /// [`super::Weights`]), but a carrier's knot algebra and its
-    /// certificates still read its weights as `f64` points, so the
-    /// carrier's door refuses it.
-    CarrierWeightNotAPoint {
-        /// Index of the offending weight.
-        index: usize,
-    },
     /// Whether a weight is strictly positive is not decided for every
     /// value it stands for: its enclosure reaches zero or below for some
     /// members and lies above zero for others (C6). The margin is the
@@ -208,12 +193,6 @@ impl Fact for SplineError {
                  (a re-expressed or averaged breakpoint at an enclosure scalar), so narrower \
                  inputs need not lift it"
             ),
-            SplineError::CarrierWeightNotAPoint { index } => write!(
-                f,
-                "weight {index} is an enclosure wider than a point, and a curve or surface \
-                 reads its weights as single numbers. The width may be rounding alone (an \
-                 arc's cosine at an enclosure scalar), so narrower inputs need not lift it"
-            ),
             SplineError::WeightSignUndecided { index, margin } => write!(
                 f,
                 "whether weight {index} is strictly positive is undecided over the values it \
@@ -275,17 +254,10 @@ impl core::fmt::Display for SplineError {
                  an enclosure breakpoint is not built yet. {}",
                 crate::NOT_YET_ENDING
             ),
-            SplineError::CarrierWeightNotAPoint { .. } => write!(
-                f,
-                "{fact}. Nothing is wrong with the weight: a curve or surface holding an \
-                 enclosure weight is not built yet. {}",
-                crate::NOT_YET_ENDING
-            ),
             SplineError::WeightSignUndecided { .. } => write!(
                 f,
                 "{fact}. Recourse: supply that weight from inputs narrow enough that it \
-                 clears zero, and, for a curve or surface, narrow enough that it is a single \
-                 number, which is all a carrier admits for now"
+                 clears zero"
             ),
         }
     }
@@ -314,6 +286,26 @@ pub fn weight_in_regime(w: f64) -> bool {
 pub fn check_weight_values(weights: &[f64]) -> Result<(), SplineError> {
     for (index, &weight) in weights.iter().enumerate() {
         check_weight_value(index, weight)?;
+    }
+    Ok(())
+}
+
+/// Every weight's enclosure in [`weight_in_regime`] at both its ends, so
+/// every weight it holds is, or the first that is not, named as
+/// [`check_weight_values`] names one: by its lower end, or its upper where
+/// that alone is outside. An enclosure that certifies nothing is named NaN.
+///
+/// # Errors
+///
+/// As above, at the offending index.
+pub fn check_weight_enclosures(weights: &[crate::Interval]) -> Result<(), SplineError> {
+    use crate::Bounds as _;
+    for (index, weight) in weights.iter().enumerate() {
+        let (lo, hi) = weight
+            .ends()
+            .map_or((f64::NAN, f64::NAN), crate::Ends::pair);
+        check_weight_value(index, lo)?;
+        check_weight_value(index, hi)?;
     }
     Ok(())
 }
@@ -1718,8 +1710,7 @@ mod tests {
     /// `s` the rounded difference and `e` its TwoSum error, and the
     /// enclosure's ends are floats, so each end is compared with `s` and
     /// `e`'s sign. On these non-dyadic knots the subtraction rounds, and
-    /// the thin `T::from_f64(hi - lo)` the speed meter once took held
-    /// `s` alone, missing `s + e`. At `f64` the difference is `s`.
+    /// the point of `hi - lo` holds `s` alone, missing `s + e`.
     #[test]
     fn a_knot_difference_encloses_the_exact_difference_of_non_dyadic_knots() {
         use crate::test_support::RawEnds as _;
@@ -1729,7 +1720,7 @@ mod tests {
             if e != 0.0 {
                 inexact += 1;
             }
-            let d: crate::Interval = knot_difference(lo, hi);
+            let d = knot_difference(lo, hi);
             let below = d.lo() < s || (d.lo() == s && e >= 0.0);
             let above = d.hi() > s || (d.hi() == s && e <= 0.0);
             assert!(
@@ -1738,7 +1729,6 @@ mod tests {
                 d.lo(),
                 d.hi()
             );
-            assert_eq!(knot_difference::<f64>(lo, hi).to_bits(), s.to_bits());
         }
         assert!(inexact >= 4, "the row's knots must round: {inexact} did");
     }
@@ -2349,7 +2339,6 @@ mod tests {
                 margin: crate::MarginDiag::enclosure(-0.25, 0.5),
             },
             SplineError::CarrierKnotNotAPoint { index: 1 },
-            SplineError::CarrierWeightNotAPoint { index: 1 },
             SplineError::WeightSignUndecided {
                 index: 1,
                 margin: crate::MarginDiag::enclosure(-0.25, 0.5),
@@ -2369,7 +2358,6 @@ mod tests {
                 | SplineError::KnotRunsNotIncreasing { .. }
                 | SplineError::KnotRunsUndecided { .. }
                 | SplineError::CarrierKnotNotAPoint { .. }
-                | SplineError::CarrierWeightNotAPoint { .. }
                 | SplineError::WeightSignUndecided { .. } => {}
             }
             // Its fact is its text up to its recourse, and carries none.
@@ -2379,7 +2367,7 @@ mod tests {
                 "{payload} | {text}"
             );
         }
-        assert_eq!(arms.len(), 12, "an arm was added without a row here");
+        assert_eq!(arms.len(), 11, "an arm was added without a row here");
         // The repair is labelled, once: a wrapper that forwards this
         // carrier whole and adds a `Recourse:` of its own is then two
         // to the checker, not one it cannot see.
@@ -2409,8 +2397,7 @@ mod tests {
                 }
                 // Valid and unbuilt: no repair to name, and the one
                 // ending that says so.
-                SplineError::CarrierKnotNotAPoint { .. }
-                | SplineError::CarrierWeightNotAPoint { .. } => {
+                SplineError::CarrierKnotNotAPoint { .. } => {
                     let msg = arm.to_string();
                     assert_eq!(
                         test_utils::refusal::recourse_markers(&msg),

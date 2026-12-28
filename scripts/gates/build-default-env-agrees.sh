@@ -106,7 +106,7 @@ gate() {
   done
   for f in "$DRIFT" "$PROBE" "$CLOSURE"; do
     rows=$(shared_key_envs "$f" | awk -F '\t' '$1 == "build-default"')
-    if ! printf '%s\n' "$rows" | grep -q .; then
+    if [ -z "$rows" ]; then
       gate_error "$(gate_name): $f names no shared-key build-default job, so it does not build the gate's binaries or the gate's reading of the file is wrong; update the gate with it"
       exit 1
     fi

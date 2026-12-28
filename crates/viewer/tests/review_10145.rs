@@ -35,7 +35,11 @@ fn prism(
     tol: Tol,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let section = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(corners.iter().copied()).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(corners.iter().copied())
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -43,6 +47,7 @@ fn prism(
     let extrude = Node::Extrude {
         profile: profile.into(),
         distance: len(height),
+        slide: pncad::document::straight(),
     };
     inserted(&doc, extrude, tol)
 }
@@ -151,6 +156,7 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
         Node::Extrude {
             profile: section.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -161,13 +167,18 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
         Node::Extrude {
             profile: ring.into(),
             distance: len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );
     let (doc, tube) = placed(&doc, tube, tol);
     // A circle turned about an axis: a torus.
     let round = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.03, 0.0, 0.005).expect("finite")],
+        loops: vec![
+            LoopProgram::circle(0.03, 0.0, 0.005)
+                .expect("finite")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -210,6 +221,7 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
                     by: len(0.01),
                 }],
             }],
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
         tol,

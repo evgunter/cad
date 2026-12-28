@@ -47,14 +47,13 @@ use pncad::prelude::*;
 
 let tol = Tol::witness();
 let mm = |v: f64| (v * MM).meters();
-let rect: ClosedLoop<f64> = Open
-    .at(p2(mm(0.0), mm(0.0)))
+let rect: ClosedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(80.0), mm(0.0)), tol)?
     .line_to(p2(mm(80.0), mm(40.0)), tol)?
     .line_to(p2(mm(0.0), mm(40.0)), tol)?
     .line_to(Start, tol)?;
 let profile = validated(SketchPlane::<f64>::xy(), vec![rect.into()], tol)?;
-let plate = extrude(&profile, Extrusion::Distance { depth: real(mm(8.0)), side: ExtrudeSide::Along }, tol)?.body;
+let plate = extrude(&profile, Extrusion::straight(real(mm(8.0)), ExtrudeSide::Along), tol)?.body;
 validate_closed(&plate).expect("a closed solid");
 // The extrude finishes its result (tier 3, once, at rest), and the
 // measurement reads a finished body.
@@ -182,8 +181,7 @@ use pncad::prelude::*;
 let tol = Tol::witness();
 // The algebra: open at a point, walk the legs, close at the seam.
 let mm = |v: f64| (v * MM).meters();
-let outline: ConstructedLoop<f64> = Open
-    .at(p2(mm(0.0), mm(0.0)))
+let outline: ConstructedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(80.0), mm(0.0)), tol)?
     .line_to(p2(mm(80.0), mm(40.0)), tol)?
     .line_to(p2(mm(0.0), mm(40.0)), tol)?
@@ -203,8 +201,7 @@ use pncad::prelude::*;
 
 let tol = Tol::witness();
 let mm = |v: f64| (v * MM).meters();
-let rounded: ConstructedLoop<f64> = Open
-    .at(p2(mm(0.0), mm(0.0)))
+let rounded: ConstructedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(40.0), mm(0.0)), tol)?  // sharp corner here, arriving east
     .toward(0.0, 1.0, tol)?                // departure ray: north, the line x = 40
     .fillet(mm(6.0), tol)?                 // round where that ray meets the next
@@ -231,10 +228,10 @@ legal continuations as methods. So a step that makes no sense is an
 `AttributeError`, and a static error under `ty`.
 
 ```python
-from pncad import Open, Start, mm
+from pncad import start, Start, mm
 
 outline = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((80 * mm, 0 * mm))
     .line_to((80 * mm, 40 * mm))
     .line_to((0 * mm, 40 * mm))
@@ -243,7 +240,7 @@ outline = (
 assert outline.vertex_count == 4
 
 rounded = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((40 * mm, 0 * mm))       # sharp corner here, arriving east
     .toward(0.0, 1.0)                 # departure ray: north, the line x = 40
     .fillet(6 * mm)                   # round where that ray meets the next
@@ -259,7 +256,7 @@ assert rounded.vertex_count == 5
 import pncad
 
 try:
-    Open.at((0 * mm, 0 * mm)).line_to((40 * mm, 0 * mm)).angle(0 * pncad.deg)
+    start((0 * mm, 0 * mm)).line_to((40 * mm, 0 * mm)).angle(0 * pncad.deg)
 except pncad.PathError as refused:
     assert refused.variant == "junction_turn_within_tolerance"
 else:
@@ -267,7 +264,7 @@ else:
 
 # The lattice is the type: a plain point has no incoming tangent to
 # inherit, so `.tangent()` is not a method it has.
-assert not hasattr(Open.at((0 * mm, 0 * mm)), "tangent")
+assert not hasattr(start((0 * mm, 0 * mm)), "tangent")
 ```
 
 `Node.profile` makes a document node from a closed loop. It keeps the
@@ -276,10 +273,10 @@ steps as you wrote them, with the numbers you wrote:
 ```python
 import math
 
-from pncad import Doc, Formula, Node, Open, Start, evaluate, mm, Settle, m
+from pncad import Doc, Formula, Node, start, Start, evaluate, mm, Settle, m
 
 rounded = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((40 * mm, 0 * mm))
     .toward(0.0, 1.0)
     .fillet(6 * mm)
@@ -348,8 +345,49 @@ blended = (
 assert blended.vertex_count == 4
 ```
 
+Once a direction is bound, `End { p }` gives the arc that leaves along it
+through `p`, as `arc_to(End { p })` draws it. **`p` is a point of the arc
+and not the corner**: the arc runs on past `p` to the fillet, and a
+fillet that would trim back past `p` refuses. Here the arc is a quarter
+turn at `(3, 1)`, and it meets the line `y = 1.5` a little farther on,
+which is the corner that is rounded:
+
+```
+use pncad::prelude::*;
+
+let tol = Tol::witness();
+let swept: ConstructedLoop<f64> = start(p2(0.0, 0.0))
+    .line_to(p2(2.0, 0.0), tol)?
+    .tangent()
+    .arc_fillet(End { p: p2(3.0, 1.0) }, 0.1, tol)?
+    .toward(-1.0, 0.0, tol)?
+    .to(p2(0.0, 1.5), tol)?
+    .line_to(Start, tol)?
+    .into();
+// The two ends of the first edge, the fillet's two ends, and (0, 1.5).
+// (3, 1) is on the arc, and is no vertex.
+assert_eq!(swept.vertices().len(), 5);
+# Ok::<(), pncad::profile::PathError<f64>>(())
+```
+
+```python
+from pncad import End, start, Start, m
+
+swept = (
+    start((0 * m, 0 * m))
+    .line_to((2 * m, 0 * m))
+    .tangent()
+    .arc_fillet(End((3 * m, 1 * m)), 0.1 * m)
+    .toward(-1.0, 0.0)
+    .to((0 * m, 1.5 * m))
+    .line_to(Start)
+)
+assert swept.vertex_count == 5
+```
+
 **A profile is 2-D, and a body has no location.** A profile is drawn on
-its own xy plane, and an extrude runs up its own +z. *Where* it stands
+its own xy plane, and an extrude runs up its own +z, or leans off it by
+how far its far end is slid along x and y. *Where* it stands
 is a placement: `doc.place(body, doc.world, bundle)` stands it in the
 world, and `doc.place(body, doc.space(target), bundle)` stands it in
 another body's space, which is how it joins a boolean with that body.
@@ -407,17 +445,49 @@ else:
     raise AssertionError("a roll reference along the aim must be refused")
 ```
 
-**Stacked sections make a loft.** `Node.loft(first, then, v_degree)`
+**An extrude can lean.** `Node.extrude(profile, depth, slide=(dx, dy))`
+stands the far end `dx` along the profile's x and `dy` along its y. The
+depth stays the distance between the two end planes, so the slide changes
+neither them nor the volume. A lean by an angle is a formula. A leaning
+extrude takes a profile of straight segments: one that holds an arc is
+refused at `evaluate`.
+
+```python
+import math
+
+from pncad import Doc, DocEdit, FreeVar, Node, Settle, VarName, deg, evaluate, m
+
+doc = Doc()
+doc.apply(DocEdit.declare_var(VarName("depth"), FreeVar.length(2 * m)))
+doc.apply(DocEdit.declare_var(VarName("lean"), FreeVar.angle(20 * deg)))
+foot = doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m), (0 * m, 1 * m)]))
+post = doc.insert(
+    Node.extrude(
+        foot,
+        doc.parse_formula("depth"),
+        slide=(doc.parse_formula("depth * tan(lean)"), 0 * m),
+    )
+)
+ev = evaluate(doc)
+top = max(ev.vertex_position(post, v)[0].meters for v in ev.all_vertices(post))
+assert abs(top - (1 + 2 * math.tan(math.radians(20)))) < 1e-12
+volume = ev.value(post).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
+assert abs(volume - 2.0) < 1e-12
+```
+
+**Stacked sections make a loft.** `Node.loft(first, then, matching, v_degree)`
 skins a solid through two or more profiles. Each later one comes with
 its station, a chain of `StationMove.slide(axis, by)` and
 `StationMove.spin(axis, by)` that says where it stands relative to the
-first. Here a trapezoid stands between two squares, so the walls are
-curved. The degree can be a named number
+first. `matching` says which points of the profiles join, and a loft
+always states it. `LoftMatch.in_order()` joins the vertices one to one,
+in the order they were drawn, and refuses profiles whose counts differ.
+Here a trapezoid stands between two squares, so the walls are curved. The degree can be a named number
 (`DocEdit.bind_v_degree_param`). At degree 1 these sections enclose 8.75
 m³ and not 9.
 
 ```python
-from pncad import Doc, EvaluationError, Formula, Node, StationMove, evaluate, m, Settle
+from pncad import Doc, EvaluationError, Formula, LoftMatch, Node, StationMove, evaluate, m, Settle
 
 SQUARE = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
 TRAPEZOID = [(-1.375, -1.0), (1.375, -1.0), (1.0, 1.0), (-1.0, 1.0)]
@@ -434,7 +504,7 @@ then = [
     (section(TRAPEZOID), [StationMove.slide("z", 1 * m)]),
     (section(SQUARE), [StationMove.slide("z", 2 * m)]),
 ]
-prism = doc.insert(Node.loft(first, then, Formula.count(2)))
+prism = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(2)))
 
 # The degree-2 skin through sections at (0, 1/2, 1) is the quadratic
 # Lagrange interpolant: corner paths S + 4v(1-v)*D, z = 2v exactly,
@@ -449,7 +519,7 @@ assert props.volume_pad < 1e-6
 # sections cannot carry degree 3, and nothing here pre-checks that. The
 # degree is a value, so the edit door admits it and the evaluation
 # refuses the loft, typed.
-steep = doc.insert(Node.loft(first, then, Formula.count(3)))
+steep = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(3)))
 try:
     evaluate(doc).value(steep)
 except EvaluationError as refused:
@@ -458,9 +528,79 @@ else:
     raise AssertionError("degree 3 through three sections evaluated")
 ```
 
+**A rectangle lofts to a circle by a list of struts.** The two have
+different numbers of vertices, so `LoftMatch.struts` says which points
+join: each strut ends once on every section, at a vertex or part way
+along a side by arc length, and one wall runs from each strut to the
+next. Every vertex needs a strut, and a circle has two, where its two
+arcs meet. An end is written on the piece of the profile that it lies
+on, so it moves with the profile.
+
+```python
+from pncad import Doc, Formula, LoftMatch, LoftStrutEnd, Node, Piece, Role, StationMove
+from pncad import circle, evaluate, m, rectangle
+
+doc = Doc()
+base = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 20 * m, 10 * m)))
+neck = doc.insert(Node.profile(circle((0 * m, 0 * m), 5 * m)))
+
+
+def end(profile, k, fraction=None):
+    side = Piece(doc.step_ids(profile)[0][0], Role.piece(k))
+    return LoftStrutEnd.vertex(side) if fraction is None else LoftStrutEnd.along(side, fraction)
+
+
+struts = [
+    # Each corner to the middle of its quarter turn.
+    [end(base, 0), end(neck, 1, 0.25)],
+    [end(base, 1), end(neck, 1, 0.75)],
+    [end(base, 2), end(neck, 0, 0.25)],
+    [end(base, 3), end(neck, 0, 0.75)],
+    # The circle's two vertices to the middles of the sides they face.
+    [end(base, 1, 0.5), end(neck, 0)],
+    [end(base, 3, 0.5), end(neck, 1)],
+]
+spout = doc.insert(
+    Node.loft(
+        base,
+        [(neck, [StationMove.slide("z", 10 * m)])],
+        LoftMatch.struts([(ends, None) for ends in struts]),
+        Formula.count(1),
+    )
+)
+assert evaluate(doc).succeeded(spout)
+```
+
+**`LoftMatch.wrap()` joins the points that face the same way**, as a
+sheet pulled taut over both profiles would touch them. A side meets a
+parallel side or a point, and a corner fans over the part of the other
+profile that faces as it does. Between two profiles the body is their
+convex hull. It does not matter where each profile starts, so nothing
+has to be listed. Every profile has to be convex and parallel to the
+first. A wall that comes to a corner needs degree 1, as here. At degree 1
+two holes that would meet on the way are refused, and at a higher degree
+nothing checks that holes keep clear.
+
+```python
+import math
+
+from pncad import Doc, Formula, LoftMatch, Node, Settle, StationMove, circle, evaluate, m, rectangle
+
+doc = Doc()
+base = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 20 * m, 10 * m)))
+neck = doc.insert(Node.profile(circle((3 * m, 0 * m), 4 * m)))
+up = [StationMove.slide("z", 6 * m)]
+hood = doc.insert(Node.loft(base, [(neck, up)], LoftMatch.wrap(), Formula.count(1)))
+props = evaluate(doc).value(hood).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
+# The hull of an outline of area A and perimeter P and a circle of radius r.
+hull = 6 * (200 / 3 + 60 * 4 / 6 + math.pi * 4**2 / 3)
+assert abs(props.volume - hull) <= props.volume_pad + 1e-9 * hull
+```
+
 **A profile carried along a path is a sweep.** A path is a chain that
 ends open: `.end()` gives the chain, and `Node.path` makes it a node.
-`Node.sweep(profile, path, heading)` carries the profile along it
+`Node.sweep(section, motion)` moves a section by one motion, and
+`SweepMotion.path(path, heading)` carries a profile along the path
 rigidly. The path starts at the profile's origin, along the profile's
 +z. `heading` is an angle in the profile's plane, from its x axis. It
 says which way the path's left points, the side that a counterclockwise
@@ -473,27 +613,27 @@ the path's length:
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Node, Open, Settle, deg, evaluate, m
+from pncad import Doc, End, EvaluationError, Node, start, Settle, SweepMotion, deg, evaluate, m
 
 doc = Doc()
 h, r = 0.25, 2.0
 square = doc.insert(Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))]))
 s = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .angle(0 * deg)
-    .tangent_arc_to((r * m, r * m))          # a quarter turn left
+    .arc_to(End((r * m, r * m)))          # a quarter turn left
     .tangent()
-    .tangent_arc_to((2 * r * m, 2 * r * m))  # and a quarter turn right
+    .arc_to(End((2 * r * m, 2 * r * m)))  # and a quarter turn right
     .end()
 )
-duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+duct = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(s)), 0 * deg)))
 props = evaluate(doc).value(duct).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
 assert abs(props.volume - (2 * h) ** 2 * math.pi * r) <= props.volume_pad + 1e-9
 
 # A section centred on a sharp corner reaches across the axis the corner
 # turns it about, and the refusal names the corner and the fix.
-corner = Open.at((0 * m, 0 * m)).angle(0 * deg).line(2 * m).turn(90 * deg).line(2 * m).end()
-bent = doc.insert(Node.sweep(square, doc.insert(Node.path(corner)), 0 * deg))
+corner = start((0 * m, 0 * m)).angle(0 * deg).line(2 * m).turn(90 * deg).line(2 * m).end()
+bent = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(corner)), 0 * deg)))
 try:
     evaluate(doc).value(bent)
 except EvaluationError as refused:
@@ -501,6 +641,71 @@ except EvaluationError as refused:
     assert (refused.place.variant, refused.place.index) == ("corner_after", 0)
 else:
     raise AssertionError("a section across a corner swept")
+```
+
+**A section carried along a screw is a spring or a threaded rod.**
+`SweepMotion.screw(stance, climb, turns)` turns the section about an axis
+as it rises along it, `climb` for each turn. A positive climb is a
+right-handed screw, and a negative one is left-handed. In place of `turns`,
+`length=` says how long the body is along the axis, and stays so when the
+climb changes. The stance is the
+axis and how the section stands to it:
+
+- `ScrewStance.beside(axis)` is a closed profile beside the axis, a
+  spring's wire. The same side of the wire faces the axis all the way up.
+- `ScrewStance.around(axis)` is an open outline, a `Node.path`, that
+  climbs once. The screw closes it into a rod.
+- `ScrewStance.across(at)` is a closed profile square to the axis, a
+  twisted bar.
+
+The axis is a line in the section's own coordinates, written as a
+revolve's is.
+
+```python
+import math
+
+from pncad import Doc, DocEdit, EvaluationError, Node, Pose2Def
+from pncad import ScrewStance, Settle, SweepMotion, evaluate, mm, start
+
+doc = Doc()
+axis = Pose2Def.moved("y")
+
+
+def volume(node):
+    body = evaluate(doc).value(node).body()
+    return body.mass_properties(Settle.resolution(1e-3 * mm).within(4096.0)).met().volume * 1e9
+
+
+# A spring of square wire, 1 mm on a side and 5 mm from the axis, that
+# climbs 2 mm a turn. Its volume is the wire's area times the way that
+# the wire's middle goes round.
+square = [(4.5, -0.5), (5.5, -0.5), (5.5, 0.5), (4.5, 0.5)]
+wire = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in square]))
+spring = doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(axis), 2 * mm, 3)))
+assert abs(volume(spring) - 3 * math.tau * 5) < 1e-3
+
+# An M6 x 1 threaded rod: one climb of its outline, from crest to root
+# and back to a crest 1 mm up.
+climb = (
+    start((3 * mm, 0 * mm))
+    .line_to((3 * mm, 0.125 * mm))
+    .line_to((2.459 * mm, 0.4375 * mm))
+    .line_to((2.459 * mm, 0.6875 * mm))
+    .line_to((3 * mm, 1 * mm))
+    .end()
+)
+thread = doc.insert(Node.path(climb))
+rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, length=5 * mm)))
+assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
+
+# Climbing no more than the wire is tall, one turn runs into the next.
+doc.apply(DocEdit.set_param(spring, "climb", 1 * mm))
+try:
+    evaluate(doc).value(spring)
+except EvaluationError as refused:
+    assert (refused.kind, refused.inner_kind) == ("screw_sweep", "turns_meet")
+else:
+    raise AssertionError("a spring whose turns touch was built")
 ```
 
 **In Rust**, `validated` makes loops into a profile and `extrude` makes
@@ -513,8 +718,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
     let tol = Tol::witness();
-    let rect: ClosedLoop<f64> = Open
-        .at(p2(x.0, y.0))
+    let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
         .line_to(p2(x.1, y.0), tol)?
         .line_to(p2(x.1, y.1), tol)?
         .line_to(p2(x.0, y.1), tol)?
@@ -523,7 +727,7 @@ fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, 
     let profile = validated(plane, vec![rect.into()], tol)?;
     // The boolean takes finished bodies, and the extrude finishes its
     // result at its own end (the at-rest gate, tier 3).
-    Ok(extrude(&profile, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+    Ok(extrude(&profile, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 }
 
 let mm = |v: f64| (v * MM).meters();
@@ -561,14 +765,13 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -607,14 +810,13 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -636,14 +838,13 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -719,6 +920,11 @@ charged again, so even `k = 1` buys refinement there. Python's
 `body.mass_properties(…)` always does this, and raises the gate's
 `ValidationError` for a body that fails it.
 
+**A document measures its own faces and edges.** `Node.measure` takes a
+`MeasurePrimitive`: the `distance`, `angle` or `gap` between two of them,
+the `diameter` of a round face or a circular edge, or the `solids` in a
+body. `Node.assertion` holds the number to a bound.
+
 ### 2.5 Tessellate
 
 The chordal budget is a distance in metres, the furthest that the mesh
@@ -731,14 +937,13 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -769,14 +974,13 @@ use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -821,14 +1025,13 @@ use pncad::step_import::StepImport;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -955,7 +1158,10 @@ Two things differ from the Rust walk:
   that was one upstream. Its `capped` is set when the node ran out of
   allowed work while its search was still narrowing: run again with a
   larger `work_factor=`, which multiplies every such limit and never
-  changes an answer.
+  changes an answer. The document does not record the factor;
+  `needed_work_factor()` is the least one that gives every answer the
+  run holds. Below it a node refuses, and `capped` may then be unset, so
+  that the refusal names no factor.
 - **You write the mesh cross-check yourself**, over the mesh's own
   triangles. The kernel's helpers are not bound, and a sum of your own
   is the better evidence.
@@ -1065,11 +1271,11 @@ when the profile is evaluated.
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Formula, Node, Open, Start, circle, evaluate, m, Settle
+from pncad import Doc, EvaluationError, Formula, Node, start, Start, circle, evaluate, m, Settle
 
 # The tour's `plate` stop: a 6 x 3 slab, 0.6 deep, with two holes.
 outer = (
-    Open.at((-3 * m, -1.5 * m))
+    start((-3 * m, -1.5 * m))
     .line_to((3 * m, -1.5 * m))
     .line_to((3 * m, 1.5 * m))
     .line_to((-3 * m, 1.5 * m))
@@ -1168,7 +1374,8 @@ except EditError as refusal:
   `NamePat`s).
 - **`Evaluation.select_where`** then filters by geometry (`GeomPred`):
   the kind of curve, the kinds of the surfaces beside it, its distance
-  from a plane. Several predicates must all hold.
+  from a plane, and whether the two faces meet there in a convex edge, a
+  concave one or smoothly. Several predicates must all hold.
 
 Both answer names, ready for `Node.fillet`.
 
@@ -1185,13 +1392,14 @@ from pncad import (
     Coord,
     CurveKind,
     Doc,
+    End,
     EntityKind,
     Formula,
     GeomPred,
     MateValue,
     NamePat,
     Node,
-    Open,
+    start,
     Pose2Def,
     Placed,
     Selector,
@@ -1220,10 +1428,10 @@ cube = doc.insert(Node.extrude(square, Formula.length_in(1, m)))
 # tangent joint at the equator) and is derived from that tangent and
 # its target.
 half = (
-    Open.at((0 * m, -R * m))
+    start((0 * m, -R * m))
     .arc_to(Bulge((R * m, 0 * m), math.tan(math.pi / 8)))
     .tangent()
-    .tangent_arc_to((0 * m, R * m))
+    .arc_to(End((0 * m, R * m)))
     .line_to(Start)
 )
 # The axis of revolution is a line in the profile's own coordinates, so
@@ -1282,8 +1490,9 @@ the edge. So at the same number a chamfer removes more than a fillet.
 
 It takes an edge between two planes, a full circle where two surfaces
 about one axis meet (planes square to it, cylinders, cones, spheres and
-tori), or a rounded outline of lines and arcs chamfered together. Any
-other edge of a curved face refuses at
+tori), part of such a circle between flat faces through its axis, or a
+rounded outline of lines and arcs chamfered together. Any other edge of
+a curved face refuses at
 `evaluate`.
 
 ```python
@@ -1463,13 +1672,12 @@ want = L**3 - inner * inner * (L - T)
 assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - want) <= 1e-12 * want
 
 # The cup's own vocabulary: one rim (named for the top it replaced)
-# and five cavity twins group as the SHELL's; the five outer faces are
-# carried through and speak as `From`, a shared group, because
-# the tag names the shape and the minting node says which op.
+# and five cavity twins group as the SHELL's. The five outer faces are
+# the box's own, and keep the names that they had there.
 ev = evaluate(doc)
 assert len(ev.select(cup, Selector.of(faces.seg(SegPat.tag(SegTag.Rim))))) == 1
 assert len(ev.select(cup, Selector.of(faces.seg(SegPat.group(OpGroup.Shell))))) == 6
-assert len(ev.select(cup, Selector.of(faces.seg(SegPat.tag(SegTag.From))))) == 5
+assert set(ev.all_faces(box)) - set(ev.all_faces(cup)) == set(top)
 
 # A wall that is not a wall is the kernel's refusal, not the binding's.
 flat = doc.insert(Node.shell(box, Formula.length_in(0, m), top))
@@ -1587,13 +1795,14 @@ revolve can be named directly:
 | `band(node, piece)` | the face that a piece of the profile sweeps |
 | `band_rim(node, piece)` | the circle, or arc on a part revolve, swept by the vertex that the piece starts at |
 | `meridian_vertex(end, node, piece)` | that vertex itself |
-| `carried(node, read, inner)` | what an entity is called after it survives one more operation |
+| `carried(node, read, inner)` | what an entity is called after a union or an intersection gathers its body, or a cut takes it from a tool |
 
 Each gives the same text that a selection off an evaluation would. `end`
 is `MeridianEnd.Seam` on a full revolve, and `Start` or `End` on a
 partial one. In `carried`, `node` is the later operation, `read` is the
 body it took (`doc.output(ring, 0)`), and `inner` is the name that the
-entity had there.
+entity had there. What a cut, a fillet, a chamfer or a shell keeps of the
+body that it changes has the name that it had before.
 
 A *piece* is what one step of the profile drew. Every authoring call
 hands back its step as `.step`. With `h = call.step`,
@@ -1608,15 +1817,10 @@ import math
 
 from pncad import (
     Doc,
-    EntityKind,
     Formula,
-    NamePat,
     Node,
-    Open,
-    SegPat,
-    SegTag,
+    start,
     Pose2Def,
-    Selector,
     Start,
     band,
     band_rim,
@@ -1629,7 +1833,7 @@ from pncad import (
 RI, RO, H, T = 1.0, 2.0, 1.0, 0.125
 
 doc = Doc()
-bottom = Open.at((RI * m, 0 * m)).line_to((RO * m, 0 * m))
+bottom = start((RI * m, 0 * m)).line_to((RO * m, 0 * m))
 outer = bottom.line_to((RO * m, H * m))
 top = outer.line_to((RI * m, H * m))
 section = top.line_to(Start)
@@ -1658,10 +1862,13 @@ ev.value(cup).body().validate()
 ev.value(rolled).body().validate()
 
 # The minted names are the evaluation's own: the three bands that
-# survived the hollowing wear exactly `carried` of what they were.
-faces = NamePat.of_kind(EntityKind.Face)
-survivors = ev.select(cup, Selector.of(faces.seg(SegPat.tag(SegTag.From))))
-assert sorted(survivors) == sorted(carried(cup, doc.output(ring, 0), band(ring, piece(leg))) for leg in (bottom, outer, section))
+# survived the hollowing are called what they were.
+assert {band(ring, piece(leg)) for leg in (bottom, outer, section)} <= set(ev.all_faces(cup))
+
+# A union gathers bodies, and its names say through which read each came.
+one = doc.insert(Node.union([doc.output(ring, 0)]))
+ev = evaluate(doc)
+assert set(ev.all_faces(one)) == {carried(one, doc.output(ring, 0), face) for face in ev.all_faces(ring)}
 ```
 
 ## 3. Parametric models
@@ -1677,6 +1884,7 @@ A profile's geometry is part of the recipe: its coordinates are
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // Author a plate with a round hole. Both the outline and the hole
@@ -1701,13 +1909,15 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let (next, profile) = insert(
     &doc,
     Node::Profile(ProfileProgram {
-        loops: vec![outline, hole],
+        // The list holds entries: a drawn loop goes in by `.into()`, and
+        // a loop repeated over an index is a `LoopEntry::Each`.
+        loops: vec![outline.into(), hole.into()],
         ids: Vec::new(),
         on: None,
     }),
 );
 doc = next;
-let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
+let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5), slide: straight() });
 doc = next;
 
 let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
@@ -1738,6 +1948,7 @@ an index:
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 # let tol = Tol::witness();
 # let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 # let outline = LoopProgram::polygon([(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)]).expect("corners");
@@ -1747,9 +1958,9 @@ use pncad::prelude::*;
 #     let applied = apply(doc, &DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() }, tol).expect("applies");
 #     (applied.doc, applied.record.minted.expect("minted"))
 # };
-# let (next, profile) = insert(&doc, Node::Profile(ProfileProgram { loops: vec![outline, hole], ids: Vec::new(), on: None }));
+# let (next, profile) = insert(&doc, Node::Profile(ProfileProgram { loops: vec![outline.into(), hole.into()], ids: Vec::new(), on: None }));
 # doc = next;
-# let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
+# let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5), slide: straight() });
 # doc = next;
 # let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 // Make the plate twice as thick.
@@ -1799,7 +2010,7 @@ identifier.
 
 ```
 use pncad::prelude::*;
-use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis};
+use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis, straight};
 
 let tol = Tol::witness();
 let lit = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
@@ -1827,12 +2038,12 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let outline = LoopProgram::polygon([(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)])
     .expect("finite corners");
 let (next, profile) = insert(&doc, Node::Profile(ProfileProgram {
-    loops: vec![outline, hole(1.0, 1.0), hole(2.2, 1.0)],
+    loops: vec![outline.into(), hole(1.0, 1.0).into(), hole(2.2, 1.0).into()],
     ids: Vec::new(),
     on: None,
 }));
 doc = next;
-let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: lit(0.5) });
+let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: lit(0.5), slide: straight() });
 doc = next;
 
 // A plain tab on its own branch — parametrically inert, there so the
@@ -1842,13 +2053,14 @@ doc = next;
 let (next, tab_p) = insert(&doc, Node::Profile(ProfileProgram {
     loops: vec![
         LoopProgram::polygon([(3.5, 1.75), (4.5, 1.75), (4.5, 2.5), (3.5, 2.5)])
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
     ],
     ids: Vec::new(),
     on: None,
 }));
 doc = next;
-let (next, tab) = insert(&doc, Node::Extrude { profile: tab_p.into(), distance: lit(0.25) });
+let (next, tab) = insert(&doc, Node::Extrude { profile: tab_p.into(), distance: lit(0.25), slide: straight() });
 doc = next;
 // The one bundle constructor: the slide its author writes, and the
 // constant zero on every freedom left unnamed.

@@ -242,6 +242,7 @@ fn an_output_two_operations_read_needs_no_name() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let edges = crate::fixture::prism_edges(&doc, cube, 4);

@@ -353,7 +353,15 @@ fn a_cavity_beside_a_short_leaning_edge_is_met() {
         let outline = outline.into_iter().map(|(x, y)| (x, y, 0.0)).collect();
         let (outline, _) = profile(vec![outline]);
         let side = sweep::ExtrudeSide::Along;
-        let made = sweep::extrude(&outline, sweep::Extrusion::Distance { depth, side }, tol());
+        let made = sweep::extrude(
+            &outline,
+            sweep::Extrusion::Distance {
+                depth,
+                side,
+                slide: None,
+            },
+            tol(),
+        );
         let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
         topo::transform_rigid(&made.expect("extrudes").body.into_body(), &up).unwrap()
     };
@@ -409,7 +417,15 @@ fn a_bar_at_a_leaning_ends_far_foot_is_met() {
     let slab = |points: Vec<V>, foot: f64, depth: f64| {
         let (outline, _) = profile(vec![points]);
         let side = sweep::ExtrudeSide::Along;
-        let made = sweep::extrude(&outline, sweep::Extrusion::Distance { depth, side }, tol());
+        let made = sweep::extrude(
+            &outline,
+            sweep::Extrusion::Distance {
+                depth,
+                side,
+                slide: None,
+            },
+            tol(),
+        );
         let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
         topo::transform_rigid(&made.expect("extrudes").body.into_body(), &up).unwrap()
     };
@@ -425,7 +441,7 @@ fn a_bar_at_a_leaning_ends_far_foot_is_met() {
         9.0,
     );
     let at = geom_core::Point3::new(0.0, flat, end);
-    let up = geom_core::UnitVec3::squared(Vec3::new(0.0, -lean, 1.0));
+    let up = geom_core::UnitVec3::along(Vec3::new(0.0, -lean, 1.0));
     let past = geom_core::RigidMotion::aimed(at, up).unwrap();
     let rod = minus(
         &rod,
@@ -471,7 +487,15 @@ fn a_cavity_between_two_cylinders_is_met() {
     let prism = |loops: Vec<Vec<V>>, foot: f64, depth: f64| {
         let (outline, _) = profile(loops);
         let side = sweep::ExtrudeSide::Along;
-        let made = sweep::extrude(&outline, sweep::Extrusion::Distance { depth, side }, tol());
+        let made = sweep::extrude(
+            &outline,
+            sweep::Extrusion::Distance {
+                depth,
+                side,
+                slide: None,
+            },
+            tol(),
+        );
         let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
         topo::transform_rigid(&made.expect("extrudes").body.into_body(), &up).unwrap()
     };

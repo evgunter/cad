@@ -18,9 +18,9 @@
 
 use std::f64::consts::PI;
 
+use crate::common::beside::{Said, said};
 use crate::line_contact_support::*;
 
-use geom_core::Sign;
 use sweep::blend::{BlendError, ContactUnbuilt, KnifeRefusal, Meet, chamfer_edges, fillet_edges};
 use sweep::test_support::finished;
 use topo::{AtRestBody, Cell, Contact, ContactKind};
@@ -364,13 +364,13 @@ fn a_contact_refuses_a_ball_past_its_room_and_the_chamfer() {
     );
 }
 
-/// **A feature in a crescent is read by the band's reach**: a small block
+/// **A solid in a crescent is read by the band's reach**: a small block
 /// floating in the kissing tubes' upper crescent, clear of both, lies
-/// wholly inside the horn a ball of radius 0.3 fills. The reach reads its
-/// faces inside the band, a definite `FaceClearance` (a contact's band
-/// consumes no feature), where a ball too small to reach it builds.
+/// wholly inside the horn a ball of radius 0.3 fills. The fillet builds, the
+/// block as it was, and says for certain that what it adds overlaps the
+/// block; a ball too small to reach the block says nothing of it.
 #[test]
-fn a_block_in_a_crescent_refuses_at_the_reach() {
+fn a_block_in_a_crescent_is_an_overlap_where_the_ball_reaches_it() {
     let a = slab(vec![circle((0.0, 0.0), 1.0, 0.0)]);
     let b = slab(vec![circle((2.0, 0.0), 1.0, 0.0)]);
     let block = slab(vec![rect(0.99, 0.2, 1.01, 0.25)]);
@@ -381,13 +381,19 @@ fn a_block_in_a_crescent_refuses_at_the_reach() {
     );
     assert_eq!(floating.solids().count(), 3, "three solids");
     let contact = line_contact("the block in the crescent", &floating);
-    let refused = fillet_edges(&floating, &[Meet::Contact(contact)], 0.3, tol())
-        .expect_err("the block lies in the horn");
-    assert!(
-        matches!(&refused.error, BlendError::FaceClearance { margin, .. } if margin.sign == Sign::Negative),
-        "the reach reads the block's faces inside the band, definitely: {:?}",
-        refused.error
+    let fill = |r: f64| {
+        fillet_edges(&floating, &[Meet::Contact(contact)], r, tol())
+            .unwrap_or_else(|e| panic!("another solid refuses nothing, r {r}: {:?}", e.error))
+    };
+    let reached = fill(0.3);
+    assert_eq!(
+        reached.body.solids().count(),
+        2,
+        "the tubes join; the block stays apart"
     );
+    assert_eq!(said(&reached.made), Said::Overlap, "{:?}", reached.made);
+    let clear = fill(0.01);
+    assert_eq!(said(&clear.made), Said::Clear, "{:?}", clear.made);
     let (built, dv) = filleted("the block below the ball", &floating, contact, 0.01);
     assert_close("the block below the ball", dv, 2.0 * tube_horn(0.01));
     assert_eq!(

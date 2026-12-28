@@ -85,7 +85,7 @@ fn read(
 ) -> Result<Vec<ChartMeeting<f64>>, SplineFaceRefusal> {
     // The segment from the origin to `0.4·dir`, on its unit direction:
     // its span in metres.
-    let (unit, len) = (geom_core::UnitVec3::squared(dir), dir.norm());
+    let (unit, len) = (geom_core::UnitVec3::along(dir), dir.norm());
     let line = if toward {
         Curve3::line(Point3::new(0.0, 0.0, 0.0) + dir * 0.4, -unit)
     } else {

@@ -39,6 +39,7 @@ fn extrude(doc: &Doc<ProfileProgram>, x: f64, tol: Tol) -> (Doc<ProfileProgram>,
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(DEPTH),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -164,7 +165,7 @@ fn drawings(
     doc: &Doc<ProfileProgram>,
     eval: &pncad::document::Evaluation<f64>,
     node: RecipeNodeId,
-) -> Vec<viewer::sketch::CommittedProfile> {
+) -> Vec<viewer::sketch::CommittedOutline> {
     viewer::sketch::committed(doc, eval, 1.0e-4, None)
         .drawn
         .into_iter()
@@ -174,7 +175,7 @@ fn drawings(
 
 /// Where `drawing`'s first corner stands under `view`'s maps, whether
 /// or not a hide drops it.
-fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) -> [f64; 3] {
+fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedOutline) -> [f64; 3] {
     let unhidden = DisplayView {
         hidden_outlines: Default::default(),
         hidden_spaces: Default::default(),
@@ -202,7 +203,7 @@ fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) 
 fn picked_at(
     index: &PickIndex,
     view: &DisplayView,
-    drawing: &viewer::sketch::CommittedProfile,
+    drawing: &viewer::sketch::CommittedOutline,
 ) -> bool {
     let at = corner_under(view, drawing);
     index.drawings_of(drawing.node, view).iter().any(|loops| {
@@ -800,15 +801,15 @@ fn an_outline_shown_through_a_copy_is_toggled_where_it_is_drawn() {
         SessionOp::BeginFreeMove { node: drawn },
         SessionOp::PreviewFreeMove {
             node: drawn,
-            frame: common::drawn::translated([SHIFT, 0.0, 0.0]),
+            frame: common::drawn::translated([SHIFT, 0.0, 0.0]).into(),
         },
         SessionOp::CommitFreeMove { node: drawn },
     ] {
         perform(&mut session, op);
     }
     assert_eq!(
-        session.display().free_move_of(there),
-        Some(&common::drawn::translated([SHIFT, 0.0, 0.0])),
+        viewer::test_support::held_frame(session.display().free_move_of(there)),
+        viewer::test_support::held_frame(Some(&common::drawn::translated([SHIFT, 0.0, 0.0]))),
         "the space it is drawn in is the one moved"
     );
     let index = cache.index().expect("indexed");

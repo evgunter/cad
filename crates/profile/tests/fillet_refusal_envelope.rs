@@ -26,7 +26,7 @@
 
 use geom_core::{Point2, Tol};
 use profile::path::{CornerReason, CornerWindow};
-use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start};
+use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start, start};
 
 use crate::common;
 
@@ -174,8 +174,7 @@ fn a_crossing_the_windows_discarded_is_not_listed_beside_the_answer() {
     // crossings of the ray with the R = 2 carrier: the crossing behind
     // it is discarded by the advance gate, the one ahead is reached and
     // its trim eats the ray's own origin.
-    let err = Open
-        .at(Point2::new(1.9, 0.0))
+    let err = start(Point2::new(1.9, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -214,8 +213,7 @@ fn a_crossing_the_windows_discarded_is_not_listed_beside_the_answer() {
 fn every_corner_reason_arm_is_reachable_from_an_authored_profile() {
     // (1) OutsideAnchors(BehindIncomingRay): the incoming ray STARTS at
     // the derived corner, so no corner is ahead of the side authored.
-    let behind_ray = Open
-        .at(Point2::new(2.0, 0.0))
+    let behind_ray = start(Point2::new(2.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -239,8 +237,7 @@ fn every_corner_reason_arm_is_reachable_from_an_authored_profile() {
     // (2) OutsideAnchors(BehindArrivalAnchor): the straight arrival's
     // anchor sits BEFORE the corner in its own travel sense, so the
     // arrival ray never came from the corner.
-    let behind_anchor = Open
-        .at(Point2::new(0.0, 0.0))
+    let behind_anchor = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet(0.5, Tol::witness())
@@ -260,8 +257,7 @@ fn every_corner_reason_arm_is_reachable_from_an_authored_profile() {
     // (3) NoTangentCircle: a radius too large for the corner — the
     // offset carriers no longer meet, so no circle of that radius is
     // tangent to both.
-    let no_circle = Open
-        .at(Point2::new(-3.0, 1.5))
+    let no_circle = start(Point2::new(-3.0, 1.5))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -284,8 +280,7 @@ fn every_corner_reason_arm_is_reachable_from_an_authored_profile() {
 
     // (4) AnchorOutsideTrimmedExtent: a straight pair whose arrival leg
     // is shorter than the setback.
-    let eats_anchor = Open
-        .at(Point2::new(0.0, 0.0))
+    let eats_anchor = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet(2.5, Tol::witness())

@@ -44,7 +44,9 @@
 //! of revolution about one axis meet** — a bore's mouth, a boss's top or
 //! foot, a counterbore's step, an O-ring groove's edge — carved by the
 //! fillet's closed-rim walks (the ladder, the seam-split and the one-edge
-//! annulus), the cone in the torus's place. **A rounded outline** — lines and arcs meeting
+//! annulus), the cone in the torus's place. **An arc of such a rim** ending
+//! at flat faces that hold its axis — a partial revolve's, a half-round
+//! boss's — cut off in the band's generator at each. **A rounded outline** — lines and arcs meeting
 //! tangentially, closed or run between cut-offs, turns and corners — a
 //! strip over each line and a frustum over each arc, the two meeting at
 //! each junction along the generator between their feet, carved by the

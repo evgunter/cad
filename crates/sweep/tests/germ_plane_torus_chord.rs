@@ -465,10 +465,7 @@ fn comb(teeth: &[(f64, f64)]) -> Solid {
         .expect("the comb's profile validates");
     let body = sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: 6.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(6.0, sweep::ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the comb extrudes")
@@ -597,10 +594,7 @@ fn tilted_slab_extruded(
         .expect("the slab's profile validates");
     sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0, sweep::ExtrudeSide::Along),
         Tol::witness(),
     )
 }

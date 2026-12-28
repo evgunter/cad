@@ -54,3 +54,15 @@ which refusal. Then fix it, or pin it inside the row the way the rod's
 is pinned, and lift the whole-row pin so the rod's pins are read again.
 
 P2: red only at ε 1e-12, at a scale of `2.5e14` ε.
+
+## Read 2026-12-26 (nothing run)
+
+Which pose? Likely the ball. The predicate is now spelled
+`geom_brep::TorusPairRead::SphereGap` (the pin in `torus_touch_off_faces.rs`
+names it so), and by its name and its chain (`off_the_core`,
+`pair_section/torus.rs`) it is the torus × sphere gap; of the three partners
+only the ball (`top_ball`) is a sphere. The row tries brick, ball, rod in that
+order, so the brick built first and the rod was not reached.
+`assert_every_op` puts its label in the checks on a built body, and not in the
+refusal: `built` (`extent_scan_off_face_tangency.rs`) panics with the op alone.
+Next step for the label: hand it to `built`. The whole-row pin still stands.

@@ -45,20 +45,20 @@
 //! What is left is a SIGN for `D`, and it is PROVED from the form,
 //! never inferred from what else the session happens to hold:
 //!
-//! 1. **`D` is a rational constant.** Its sign is read off the form; no
-//!    value of any parameter is involved. A positive constant splits
-//!    as it stands, a negative one through source 3.
-//! 2. **`D` is manifestly non-negative** ([`manifest::nonneg`]): rule
+//! 1. **`D` is manifestly non-negative** ([`manifest::nonneg`]): rule
 //!    F's own predicate — non-negative coefficients over monomials that
 //!    are even powers or `Sqrt`/`Abs` atoms, a perfect square, or a
 //!    quadratic in one indeterminate with a positive leading
 //!    coefficient and no real root. A fact about the FORM; it reads no
 //!    value.
-//! 3. **`D` is manifestly non-POSITIVE**, i.e. `manifest::nonneg(−D)`:
+//! 2. **`D` is manifestly non-POSITIVE**, i.e. `manifest::nonneg(−D)`:
 //!    then `N/D = (−N)/(−D)` and the split is taken over the negated
 //!    pair, so `sqrt(x/(−1−y²))` and `sqrt(−x/(1+y²))` key ONE atom
-//!    instead of two. Value-free like source 2, because it IS source 2
+//!    instead of two. Value-free like source 1, because it IS source 1
 //!    on the negated denominator.
+//!
+//! A constant `D` needs no source: a form's only constant denominator
+//! is one ([`Form`](form::Form)), and that root is not split.
 //!
 //! No source reads a value: a sign of the box is not a decision the
 //! construction took, so a zero reached through one would not be
@@ -76,7 +76,7 @@
 //! module's normalisation is arranged so that rule F's arms see a
 //! signed argument exactly as SYM-8 pinned it. The negative case rule
 //! G DOES settle is its own: a manifestly non-positive DENOMINATOR,
-//! source 3 above, which negates the pair inside the split and touches
+//! source 2 above, which negates the pair inside the split and touches
 //! rule F's predicate not at all.
 //!
 //! **What is NOT a source, and why it cannot be.** "The session
@@ -364,15 +364,8 @@ fn magnitude_of_root(r: Poly, sess: &mut Session) -> Option<Form> {
     let t0 = super::profile::clock();
     let m = manifest::magnitude(&f, sess);
     #[cfg(feature = "sym-profile-testing")]
-    super::profile::root_part(
-        "magnitude door (manifest; hit = |R| = R)",
-        t0,
-        m.as_ref().is_some_and(|m| *m == f),
-    );
-    if let Some(m) = m {
-        return Some(m);
-    }
-    magnitude_atom_in(&f, sess)
+    super::profile::root_part("magnitude door (manifest; hit = |R| = R)", t0, m == f);
+    Some(m)
 }
 
 /// `sqrt(p)` in canonical form — the content split of the module
@@ -426,8 +419,8 @@ fn sqrt_poly(p: &Poly, sess: &mut Session) -> Option<Form> {
 }
 
 /// What a denominator's proved sign lets the split do: take the pair
-/// as it stands, or take it NEGATED (the module header's source 3,
-/// which is source 2 on `−D`).
+/// as it stands, or take it NEGATED (the module header's source 2,
+/// which is source 1 on `−D`).
 struct Sign {
     negate: bool,
 }
@@ -446,12 +439,6 @@ fn denominator_sign(d: &Poly, sess: &Session) -> Option<Sign> {
 }
 
 fn denominator_sign_in(d: &Poly, sess: &Session) -> Option<Sign> {
-    if let Some(c) = d.as_constant() {
-        note!("split: D constant");
-        return (!c.is_zero()).then_some(Sign {
-            negate: c.is_negative(),
-        });
-    }
     if manifest::nonneg(&Form::poly(d.clone()), sess) {
         note!("split: D manifestly >= 0");
         return Some(Sign { negate: false });

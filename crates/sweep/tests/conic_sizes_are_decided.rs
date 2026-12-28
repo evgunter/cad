@@ -279,7 +279,7 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
 }
 
 /// **A chamfer frustum whose generator runs along the axis, or square
-/// to it, refuses its half-angle at the mint.** Two feet one above the
+/// to it, refuses its slope at the mint.** Two feet one above the
 /// other put the generator at zero to the axis, a cylinder and no cone;
 /// two at one height at a quarter turn, a plane and no cone. The battery
 /// asks for a cone at neither (it decides which surface runs through
@@ -287,8 +287,8 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
 /// refuses at the post-battery mint, typed, as computed.
 ///
 /// Mutant (M12): the frustum arm of `Regulated::mint` clamping its
-/// angle into the range before the mint holds a cone at both poses, and
-/// both reads fail. (A mint through `HalfAngle::fixture` panics here
+/// slope into the range before the mint holds a cone at both poses, and
+/// both reads fail. (A mint through `ConeSlope::fixture_half_angle` panics here
 /// instead; one that skips the mint does not compile, the surface
 /// holding the type.)
 #[test]
@@ -312,14 +312,14 @@ fn a_frustum_along_or_across_its_axis_is_no_cone() {
             .mint()
     };
     match frustum(Vec3::new(0.0, 0.0, 0.25)) {
-        Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Zero { angle })) => {
-            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        Err(Unminted::Slope(geom::ConeSlopeRefusal::Zero { slope })) => {
+            assert_eq!(slope.as_given(), None, "told as computed: {slope:?}");
         }
         other => panic!("feet along the axis are a line: {other:?}"),
     }
     match frustum(Vec3::new(0.25, 0.0, 0.0)) {
-        Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Right { angle })) => {
-            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        Err(Unminted::Slope(geom::ConeSlopeRefusal::Unbounded { slope })) => {
+            assert_eq!(slope.as_given(), None, "told as computed: {slope:?}");
         }
         other => panic!("feet across the axis are a plane: {other:?}"),
     }
