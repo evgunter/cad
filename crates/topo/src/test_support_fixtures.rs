@@ -1160,42 +1160,54 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
     body: &mut Body<T>,
     tol: Tol,
 ) {
-    let band = Band::linear(tol).unwrap();
     let edges: Vec<EdgeKey> = body.edges().map(|(k, _)| k).collect();
     for edge_key in edges {
-        let (s1, s2) = crate::readback::edge_sides(body, edge_key)
-            .unwrap()
-            .surfaces();
-        let (start, end) = crate::query::edge_ends(body, edge_key);
-        let p0 = *body
-            .get_point(body.get_vertex(start).unwrap().point)
-            .unwrap();
-        let p1 = *body.get_point(body.get_vertex(end).unwrap().point).unwrap();
-        let witness = p0.lerp(p1, T::from_f64(0.5));
-        let (surf1, surf2) = (
-            body.get_surface(s1).unwrap().clone(),
-            body.get_surface(s2).unwrap().clone(),
-        );
-        let chord = geom_brep::ExtentBall::point(p0).lever_from(p1);
-        match geom_brep::classify_dihedral(
-            &surf1,
-            &surf2,
-            witness,
-            geom_brep::ReachBounds::exact(chord),
-            band,
-        )
-        .unwrap()
-        {
-            geom_brep::Dihedral::Tangent(_) => continue,
-            geom_brep::Dihedral::Corner(_) => {}
-        }
-        let mut spec = EdgeCurveSpec::line_between(p0, p1);
-        spec.description = EdgeDescriptionSpec::Intersection {
-            pair: SurfacePair::new(s1, s2),
-            selector: geom_brep::CurveSelector::Witness(witness),
-        };
-        body.set_edge_curve(edge_key, spec, tol).unwrap();
+        describe_as_intersection(body, edge_key, tol);
     }
+}
+
+/// [`describe_as_intersections`] on one straight edge.
+// pcurve-posture: Completes — `set_edge_curve` on `edge_key`, on that entry's terms
+// tier1: survives — a test-support fixture builder: rewrites one transverse edge's description
+// through `set_edge_curve` (asserting)
+fn describe_as_intersection<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge_key: EdgeKey,
+    tol: Tol,
+) {
+    let band = Band::linear(tol).unwrap();
+    let (s1, s2) = crate::readback::edge_sides(body, edge_key)
+        .unwrap()
+        .surfaces();
+    let (start, end) = crate::query::edge_ends(body, edge_key);
+    let p0 = *body
+        .get_point(body.get_vertex(start).unwrap().point)
+        .unwrap();
+    let p1 = *body.get_point(body.get_vertex(end).unwrap().point).unwrap();
+    let witness = p0.lerp(p1, T::from_f64(0.5));
+    let (surf1, surf2) = (
+        body.get_surface(s1).unwrap().clone(),
+        body.get_surface(s2).unwrap().clone(),
+    );
+    let chord = geom_brep::ExtentBall::point(p0).lever_from(p1);
+    match geom_brep::classify_dihedral(
+        &surf1,
+        &surf2,
+        witness,
+        geom_brep::ReachBounds::exact(chord),
+        band,
+    )
+    .unwrap()
+    {
+        geom_brep::Dihedral::Tangent(_) => return,
+        geom_brep::Dihedral::Corner(_) => {}
+    }
+    let mut spec = EdgeCurveSpec::line_between(p0, p1);
+    spec.description = EdgeDescriptionSpec::Intersection {
+        pair: SurfacePair::new(s1, s2),
+        selector: geom_brep::CurveSelector::Witness(witness),
+    };
+    body.set_edge_curve(edge_key, spec, tol).unwrap();
 }
 
 /// **Every chord stated as its pair.** A copy of `body` with each edge
@@ -2391,7 +2403,18 @@ pub(crate) fn half_drum(to: f64, tol: Tol) -> Body<f64> {
         },
     )
     .unwrap();
-    describe_as_intersections(&mut body, tol);
+    // The arcs are described as their pairs already.
+    let straight: Vec<EdgeKey> = body
+        .edges()
+        .filter(|(_, e)| {
+            let curve = body.get_curve_geom(e.curve).unwrap().certified();
+            matches!(curve.map(|c| c.carrier()), Some(geom::Curve3::Line(_)))
+        })
+        .map(|(k, _)| k)
+        .collect();
+    for edge in straight {
+        describe_as_intersection(&mut body, edge, tol);
+    }
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     body
 }
