@@ -686,7 +686,8 @@ mod rows {
                 h,
                 Vec3::new(1.0, 0.0, 0.0),
                 geom_brep::FaceSense::of_same_sense(sense),
-            );
+            )
+            .mirrored();
             let unit = geom_core::test_support::fixture_lever(1.0);
             let sector = BoolSector {
                 carried: None,
@@ -744,7 +745,8 @@ mod rows {
             half,
             side,
             geom_brep::FaceSense::ALONG,
-        );
+        )
+        .mirrored();
         let arm = geom_core::test_support::fixture_lever(arm);
         BoolSector {
             carried: None,

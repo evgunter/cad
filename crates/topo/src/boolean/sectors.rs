@@ -5220,7 +5220,8 @@ mod tests {
             h,
             Vec3::new(1.0, 0.0, 0.0),
             geom_brep::FaceSense::ALONG,
-        );
+        )
+        .mirrored();
         let start = Vec3::new(h.sin(), -h.cos(), 0.0);
         for turn in [0.25, 0.45, 0.75] {
             let azimuth = turn * core::f64::consts::TAU;
