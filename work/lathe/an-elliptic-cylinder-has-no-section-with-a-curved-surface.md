@@ -75,7 +75,7 @@ Before the sweep read a ruling's discriminant off its distance from the axis as 
 The five at seed 9 all leave undecided where a loop crosses the region's ball
 (`RulingRead::CutStraddle`), its margin read a few 1e-8 either side of nothing, and in
 one from −3e-7 to 1e-6. In all five a slender cone runs along the wall's axis, to
-within 0.6°. Why such a loop's crossing is read so wide is not traced. Metres; `u` is
+within 0.7°. Why such a loop's crossing is read so wide is not traced. Metres; `u` is
 the way of the first semi-axis, and the ball is the region:
 
 ```text
