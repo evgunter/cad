@@ -414,10 +414,10 @@ jobs:
           fi
           export DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
           export LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
-          export DEFAULTS="$RUNNER_TEMP/target-default-features"
+          export GATING="$RUNNER_TEMP/target-gating" DEFAULTS="$RUNNER_TEMP/target-default-features" VIEWER_DOC="$RUNNER_TEMP/target-viewer-doc"
           touch "$DIAGNOSTICS" "$LIBRARIES"
           trap 'jq -r "select(.reason == \"compiler-message\" and .message.level == \"error\") | .message.rendered" "$DIAGNOSTICS" "$LIBRARIES"' EXIT
-          [ ! -d target ] || cp -a target "$DEFAULTS"
+          [ ! -d target ] || for copy in "$GATING" "$DEFAULTS" "$VIEWER_DOC"; do cp -a target "$copy"; done
           # clippy checks a crate again whenever its arguments, features or
           # cfgs differ, so each pass here differs from the others in what it
           # reads and in nothing else.
@@ -430,12 +430,12 @@ jobs:
           cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"
           # The same, of the libraries and binaries alone: a replay from
           # cargo's cache, which `--examples` keeps by turning on the same
-          # dev-dependency features. The next pass replaces what it replays.
+          # dev-dependency features.
           # shellcheck disable=SC2086
           cargo clippy $SCOPE --lib --bins --examples --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods \
             | jq -c 'select(.target.kind != ["example"])' > "$LIBRARIES"
-          # Two passes, each a chain of crates on one core, at once, so the
-          # second has a target directory of its own (cargo locks one).
+          # Three at once, each in a target directory of its own (cargo locks
+          # one). The clippy passes are each a chain of crates on one core.
           #
           # The first is the gate on clippy::disallowed_methods, and is NOT
           # forced: every library and binary root denies the lint outside
@@ -448,8 +448,14 @@ jobs:
           #
           # The second is the forced report at default features. With the one
           # above it is what a library or binary compiles outside a test.
-          xargs -d '\n' -P 2 -I{} bash -c {} <<'PASSES'
-          cargo clippy $SCOPE --lib --bins --all-features -- -D warnings
+          #
+          # The third is the next step's, begun here because rustdoc reads
+          # the check that the first pass left in `target`: the arguments it
+          # names are that pass's, and any others would check every library
+          # again. The next step prints its output and takes its exit code.
+          xargs -d '\n' -P 3 -I{} bash -c {} <<'PASSES'
+          cargo clippy $SCOPE --target-dir "$GATING" --lib --bins --all-features -- -D warnings
+          scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit --checked-by-clippy "-D warnings --force-warn clippy::disallowed_methods" --viewer-target-dir "$VIEWER_DOC" > "$RUNNER_TEMP/doc-gate.log" 2>&1; echo "$?" > "$RUNNER_TEMP/doc-gate.status"
           cargo clippy $SCOPE --target-dir "$DEFAULTS" --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
           PASSES
           # The censuses of the forced reports; each script says what it
@@ -474,7 +480,12 @@ jobs:
         # --all-features compiles out, and viewer's app-gated half. The
         # full gate costs about 10 min on a hosted runner, which would
         # double this job; this pass is where a PR's rename breaks a link.
-        run: scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
+        #
+        # It ran beside the last clippy passes, in the step above; a run
+        # that left no exit code is red here.
+        run: |
+          cat "$RUNNER_TEMP/doc-gate.log"
+          exit "$(cat "$RUNNER_TEMP/doc-gate.status")"
 
   test:
     name: test (${{ matrix.shard }})
