@@ -2057,7 +2057,8 @@ fn at_an_enclosure_a_tie_moves_as_its_root_does() {
 /// only for a candidate that can be the least**: the decisions a least
 /// makes at `f64` are the first ones it makes at a dual, in order, and the
 /// dual's are 48 more. Red if `f64` is asked which pieces are nearest the
-/// least, or a dual which are nearest a candidate past it (510 more).
+/// least, or a dual which are nearest a candidate past it (510 more). Asked of
+/// `least_along`, since the door leaves nothing on the record.
 #[test]
 fn at_f64_no_decision_is_asked_for_a_tangent() {
     use geom_core::k_stats::Bracket;
@@ -2077,11 +2078,11 @@ fn at_f64_no_decision_is_asked_for_a_tangent() {
             .collect::<Vec<_>>()
     };
     let log = Bracket::open();
-    at_f64.lowest_on((pt(q0), pt(q1)), b).expect("reads");
+    at_f64.least_along((pt(q0), pt(q1)), b).expect("reads");
     let value = names(log);
     let log = Bracket::open();
     at_dual
-        .lowest_on((dp(q0, still), dp(q1, still)), b)
+        .least_along((dp(q0, still), dp(q1, still)), b)
         .expect("reads");
     let dual = names(log);
     let more = dual.len().saturating_sub(value.len());
