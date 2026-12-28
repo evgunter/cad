@@ -63,6 +63,18 @@ pub fn quadratic_roots<T: Decide>(a: T, b: T, c: T, disc: T) -> [T; 2] {
     ]
 }
 
+/// **The root of `a·s² + 2b·s + c` nearer zero**, off `disc = b² − a·c`, a
+/// definitely positive number or a floor on it, as [`quadratic_roots`] spells
+/// it: `c/(√disc − b)` for `b ≤ 0`, `c/(−b − √disc)` for `b > 0`. It divides by
+/// a sum of two magnitudes and never by `a`, so it is the one root of the
+/// linear form at `a = 0`, and a box whose `a` straddles zero reads it as its
+/// members do.
+pub(crate) fn quadratic_near_root<T: Decide>(b: T, c: T, disc: T) -> T {
+    let root = disc.max(T::zero()).sqrt();
+    let (b_le, b_gt) = (b.min(T::zero()), b.max(T::zero()));
+    b.select_le_zero(c / (root - b_le), c / (T::zero() - b_gt - root))
+}
+
 /// What [`depressed_quartic_roots`] answers: a certified count of zero,
 /// or a certified count (2 or 4) and that many roots, unordered, in the
 /// `y` variable. A monic quartic is never a zero constant, so it has no

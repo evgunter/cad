@@ -223,6 +223,7 @@ failure-output = "immediate-final"
 #   0.28 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_member_whose_corner_is_a_set_is_joined_by_name
 #    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
 #    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
+#    2.6 s  editor-core::all two_facing_cones_certify_over_a_caps_height_interval::the_union_certifies_whole (a 4-core cloud box, beside a build)
 #    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
 # The font readers' tests that compile a reader or run it many times (the hosted
 # gate, alone, scaled to the median runner):
@@ -5633,6 +5634,14 @@ failure-output = "immediate-final"
 #    1.59 s  topo boolean::tool_region_rows::a_tower_holds_the_box_over_it_and_not_the_next (a hosted probe, beside others)
 #    1.46 s  topo boolean::tool_region_rows::each_half_beside_a_grooves_apex_holds_the_box_over_it (a hosted probe, beside others)
 #    1.33 s  topo boolean::tool_region_rows::a_block_under_both_boxes_holds_both (a hosted probe, beside others)
+# Bodies whose seam runs parallel to the other cone's generator (a 4-core cloud box, alone):
+#    1.29 s  sweep::all a_line_parallel_to_a_cones_generator_crosses_it_once::a_disc_that_a_symmetric_ring_cut_free_is_cut_again
+#    3.39 s  sweep::all a_line_parallel_to_a_cones_generator_crosses_it_once::a_funnel_of_a_boxed_radius_records_as_its_members
+#    0.49 s  sweep::all a_line_parallel_to_a_cones_generator_crosses_it_once::a_funnel_of_one_thickness_builds_in_every_op
+#    2.00 s  sweep::all a_line_parallel_to_a_cones_generator_crosses_it_once::a_tapered_tube_cut_in_two_unites_again
+#    0.89 s  sweep::all a_ruling_through_a_box_corner_edge::a_prism_edge_along_a_cones_ruling_builds_every_op_but_the_ring
+#    0.53 s  sweep::all curved_copy_against_itself::the_waisted_body_against_its_copy_is_one_body
+#    1.35 s  sweep::all the_cone_poses_read_elsewhere_build_through_their_door::two_facing_cones_on_parallel_axes_build_every_op_in_either_order
 #    1.22 s  topo boolean::tool_region_rows::a_lost_strip_of_the_underside_holds_the_boxes_over_it_in_parts (a hosted probe, alone)
 #    1.36 s  editor-core::all a_cut_by_an_assembly_names_each_box_where_it_cut::a_seat_in_the_band_of_a_towers_wall_refuses_and_one_clear_of_it_names (a hosted probe, beside others)
 #   10.95 s  editor-core::all a_touch_beside_a_glued_ruling_certifies_interval::a_union_of_discs_that_touch_certifies (a 4-core cloud box, alone)
@@ -5706,6 +5715,7 @@ not (
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again)) |
+  (binary_id(editor-core::all) & test(=two_facing_cones_certify_over_a_caps_height_interval::the_union_certifies_whole)) |
   (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
   (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
   (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
@@ -5719,6 +5729,7 @@ not (
   (binary_id(topo) & test(=boolean::tool_region_rows::a_tower_holds_the_box_over_it_and_not_the_next)) |
   (binary_id(topo) & test(=boolean::tool_region_rows::each_half_beside_a_grooves_apex_holds_the_box_over_it)) |
   (binary_id(topo) & test(=boolean::tool_region_rows::a_block_under_both_boxes_holds_both)) |
+  (binary_id(sweep::all) & (test(=a_line_parallel_to_a_cones_generator_crosses_it_once::a_disc_that_a_symmetric_ring_cut_free_is_cut_again) | test(=a_line_parallel_to_a_cones_generator_crosses_it_once::a_funnel_of_a_boxed_radius_records_as_its_members) | test(=a_line_parallel_to_a_cones_generator_crosses_it_once::a_funnel_of_one_thickness_builds_in_every_op) | test(=a_line_parallel_to_a_cones_generator_crosses_it_once::a_tapered_tube_cut_in_two_unites_again) | test(=a_ruling_through_a_box_corner_edge::a_prism_edge_along_a_cones_ruling_builds_every_op_but_the_ring) | test(=curved_copy_against_itself::the_waisted_body_against_its_copy_is_one_body) | test(=the_cone_poses_read_elsewhere_build_through_their_door::two_facing_cones_on_parallel_axes_build_every_op_in_either_order))) |
   (binary_id(topo) & test(=boolean::tool_region_rows::a_lost_strip_of_the_underside_holds_the_boxes_over_it_in_parts)) |
   (binary_id(editor-core::all) & test(=a_cut_by_an_assembly_names_each_box_where_it_cut::a_seat_in_the_band_of_a_towers_wall_refuses_and_one_clear_of_it_names)) |
   (binary_id(topo) & test(=census::two_edges_fuzz::two_drawn_edges_are_read_over_a_box_as_at_its_members)) |
