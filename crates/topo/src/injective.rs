@@ -88233,7 +88233,8 @@ mod tied_rows {
     /// the surface at most, conceded at `0.8` of the band's zero and not at
     /// `1.25` of it, whether the rate is against the bend or with it. Red if
     /// the depth is not decided, or is halved or doubled, or if the corner's own
-    /// place past the surface is held apart from it.
+    /// place past the surface is held apart from it or, on its own side, taken off
+    /// it.
     #[test]
     fn a_tangent_side_concedes_its_depth_within_the_band() {
         let zero = band().zero();
@@ -88270,6 +88271,11 @@ mod tied_rows {
             });
             let got = tangent_at(&psi, &p, (key(1), p3(0.0, 0.0, 0.0)), band());
             assert_eq!(!got.is_empty(), read, "{past} past, {depth} deep: {got:?}");
+            // What is handed on is the sum, for a caller that adds to it.
+            for t in got {
+                let sum = (past.max(0.0) + depth) * zero;
+                assert!(certified_hi(t.depth) >= 0.99 * sum, "{past} past: {t:?}");
+            }
         }
     }
 
