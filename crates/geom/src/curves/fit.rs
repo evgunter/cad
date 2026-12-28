@@ -334,7 +334,7 @@ pub struct FitOutcome<C> {
 /// `p + 1` nonzero rational basis functions, denominator accumulated
 /// ascending `j` (D9). A NaN `t` has no span, and its row is the
 /// evaluator's poison: `p + 1` NaN values, which no solve certifies.
-fn rational_row(kv: &KnotVector, weights: &[f64], t: f64) -> (usize, Vec<f64>) {
+pub(super) fn rational_row(kv: &KnotVector, weights: &[f64], t: f64) -> (usize, Vec<f64>) {
     let Some(span) = kv.span_at(t) else {
         return (0, vec![f64::NAN; kv.degree() + 1]);
     };
@@ -409,7 +409,7 @@ pub fn uniform_averaged_knots<T: SpanLocate>(
 }
 
 /// A refusal of the linear system the fit built.
-fn lsq(e: LsqError) -> FitError {
+pub(super) fn lsq(e: LsqError) -> FitError {
     FitError::Lsq(Built::new(e))
 }
 

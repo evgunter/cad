@@ -6849,9 +6849,13 @@ pub(crate) fn turn_start(
 ///   symmetric about the apex would hold the mirror
 ///   nappe, and on it halving `u` never narrows the enclosure (each
 ///   azimuth's generator meets its opposite's), so no subdivision could
-///   decide anything. `u` takes the whole turn; a cone whose `cos α`
-///   straddles zero has no finite window. (The sphere's cap outset would
-///   serve a face reaching the apex the same way.)
+///   decide anything. `u` is read as a cylinder's is, on the circle
+///   nearest the apex that the boundary's images come to, and takes the
+///   whole turn where they reach the apex, or come so near it that the
+///   slack has no bound ([`crate::cover::PeriodicChartWindow`], "a cone").
+///   A cone whose `cos α` straddles zero has no finite window. (The
+///   sphere's cap outset would serve a face reaching the apex the same
+///   way.)
 /// - **Sphere**: latitude is `asin` of an affine function of position,
 ///   so over a face it peaks on the boundary or at a pole. Where the face
 ///   is the side of its outer loop that the loop bounds in the chart, `v`
@@ -6939,10 +6943,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     };
     let superset = |u, v| (u, v, Region::Trimmed);
     let allowance = measured_allowance(body, f, |row| row.certificate().envelope);
-    // The chart window a torus, sheet, cylinder or sphere face's
+    // The chart window a torus, sheet, cylinder, cone or sphere face's
     // boundary reads, in the channels its carrier reads; `None` off
     // those.
-    // cover-reader: refuses — a torus, sheet or cylinder face's chart window, the span its boundary's chart images cover in each channel its carrier reads, widened by its chord slack and read only on the loop's bounded side, each channel the whole turn (the sheet's v the apex-to-apex range) where it spans a period or does not certify: a wider window is still a superset of the face, so it never grants a pair, and only adds cells off the face, which near the axis of a near-horn tube, near an apex, or past a cylinder's ruling at the turn's end no reading parts; a narrower one would leave part of the face outside its window
+    // cover-reader: refuses — a torus, sheet, cylinder or cone face's chart window, the span its boundary's chart images cover in each channel its carrier reads, widened by its chord slack and read only on the loop's bounded side, each channel the whole turn (the sheet's v the apex-to-apex range) where it spans a period or does not certify: a wider window is still a superset of the face, so it never grants a pair, and only adds cells off the face, which near the axis of a near-horn tube, near an apex, or past a cylinder's ruling at the turn's end no reading parts; a narrower one would leave part of the face outside its window
     let chart = || crate::cover::bounded_chart_window(body, face, allowance);
     let mut cap = None;
     let (u, v, region) = match &charted {
@@ -6976,7 +6980,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             } else {
                 (min_bound(lo, 0.0), max_bound(hi, 0.0))
             };
-            superset(full_turn(), v)
+            let u = chart()
+                .and_then(|w| w.u)
+                .map_or(full_turn(), |u| within_turn(u.turn));
+            superset(u, v)
         }
         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             let whole = (full_turn(), full_latitude());
@@ -11297,6 +11304,10 @@ mod buried_rows {
         assert!(what.contains("boundary"), "read on the boundary: {what}");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod cone_window_rows;
 
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]

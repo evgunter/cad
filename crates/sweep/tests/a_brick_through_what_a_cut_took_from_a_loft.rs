@@ -13,6 +13,8 @@ use geom_core::{Band, Point2, Point3, Tol};
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::{AtRestBody, BooleanError, BooleanResult, SolidContainment};
 
+use crate::common::oracles::widest_met_pad;
+
 type Range = (f64, f64);
 
 /// The lofts' half-width, or radius, at `z`: `1`, `1.4` and `1` at `z = 0`,
@@ -227,10 +229,11 @@ fn poses<const N: usize>(
     run
 }
 
-/// `united` is `shape`: the volume its integral has, within the reading's own
-/// pad and what the band moves ([`Shape::joined_within`]), and
-/// as many solids, and
-/// each of its points in or out. The points find a region that is wrong; a
+/// `united` is `shape`: the volume its integral has, within the reading's
+/// own proven pad and what the band moves ([`Shape::joined_within`]), the pad
+/// no wider than a reading met at [`READ_AT`] may have
+/// ([`widest_met_pad`]); as many solids; and each of its points in or out.
+/// The points find a region that is wrong; a
 /// face a little off is the volume's to find.
 ///
 /// # Errors
@@ -251,6 +254,11 @@ fn right(
     assert!(
         (read.volume - want).abs() <= read.volume_pad + shape.joined_within(tol),
         "{name}: {want} for {read:?}"
+    );
+    let widest = widest_met_pad(&read, READ_AT);
+    assert!(
+        read.volume_pad <= widest,
+        "{name}: a pad past {widest}: {read:?}"
     );
     let band = Band::linear(tol).unwrap();
     let solids: Vec<_> = body
