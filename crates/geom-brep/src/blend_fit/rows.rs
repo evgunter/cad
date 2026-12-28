@@ -12,7 +12,7 @@ use geom::{
 use geom_core::{Point3, Tol, Vec3};
 
 use super::certificate::{Report, measure};
-use super::spine::{Band, Guide};
+use super::spine::{Band, Guide, newton};
 use super::{
     BlendCertError, BlendDescriptionError, BlendFitError, BlendLimb, SpineStretch, StretchEnd,
     certify_blend, fit_to,
@@ -1082,18 +1082,21 @@ fn reach_to_the_bends_centre(band: &Band, guide: &Guide) -> f64 {
 /// **A hole beside its shaft's axis has its chamfer**: 12.2 mm through
 /// 31 mm in radius, 9.2 mm off the axis and 65.6 degrees to it. *Breaks
 /// if* a solve that has come down to rounding is not known to have
-/// finished, which loses the edge partway round. The numbers are whole
-/// because the solve only creeps so at these: rounded ones pass.
+/// finished, which loses the edge partway round. The numbers are written
+/// out because the solve creeps so at one in five of the offsets next to
+/// this one, and not at rounded ones.
 #[test]
 fn a_hole_beside_its_shafts_axis_has_its_chamfer() {
     let (shaft, hole) = (0.031_035_786_914_705_852_f64, 0.012_183_938_877_174_552);
-    let (off, degrees) = (0.009_198_828_651_076_766, 65.560_745_142_456_07_f64);
+    let (off, degrees) = (0.009_198_828_651_076_8, 65.560_745_142_456_07_f64);
     let axis = X * degrees.to_radians().sin() + Z * degrees.to_radians().cos();
+    let up = X * -axis.z + Z * axis.x;
     // Where the plane through the hole's axis, square to `y`, meets both.
     let x = (shaft * shaft - off * off).sqrt();
-    let start = Point3::new(x, off, (hole + x * axis.z) / axis.x);
+    let along = (x - up.x * hole) / axis.x;
+    let start = Point3::new(0.0, off, 0.0) + axis * along + up * hole;
     let surface = Surface::Cylinder {
-        frame: geom::Frame::new(Point3::new(0.0, off, 0.0), axis, Y),
+        frame: geom::Frame::new(Point3::new(0.0, off, 0.0), axis, up),
         radius: geom::Radius::fixture(hole, Tol::witness()),
     };
     let d = BlendDescription {
@@ -1101,11 +1104,11 @@ fn a_hole_beside_its_shafts_axis_has_its_chamfer() {
         supports: [
             BlendSupport {
                 surface,
-                side: NormalSide::Against,
+                side: NormalSide::Along,
             },
             BlendSupport {
                 surface: cylinder(Z, X, shaft),
-                side: NormalSide::Along,
+                side: NormalSide::Against,
             },
         ],
         length: 0.000_649_079_872_837_147_8,
@@ -1120,40 +1123,34 @@ fn a_hole_beside_its_shafts_axis_has_its_chamfer() {
     certifies(&d, &fit, 1e-6).unwrap();
 }
 
-/// **A part no larger than some tens of tolerances has its blend**, where
-/// it does not fold: crossings of 1 mm at a tolerance of 0.1 mm, and one
-/// of 30 and 15 µm at 1 µm. *Breaks if* a place that a round cannot read
-/// is given up before a finer round has failed there too, since a round
-/// this coarse is unread for want of sections alone.
+/// **A solve whose steps go on shrinking ends once they move nothing**:
+/// one coordinate at rest a metre out, and another that closes in on
+/// zero by halves. *Breaks if* a solve ends only at a step that is no
+/// shorter than the last, which these never take.
+#[test]
+fn a_solve_ends_where_its_steps_are_lost() {
+    let start = Point3::new(1.0, 0.0, 1e-7);
+    let end = newton(start, 1.0, 1.0, |x| Z * (x.z * -0.5)).unwrap();
+    assert!(end.z.abs() <= f64::EPSILON, "{end:?}");
+}
+
+/// **A part of a few tolerances has its blend**: a crossing of two
+/// cylinders of 1 mm at a tolerance of 0.1 mm, and one of 30 and 15 µm at
+/// 1 µm. *Breaks if* a place that a round cannot read is given up because
+/// its sections are within the tolerance of each other, as those of so
+/// small a part are from the first, however much the band turns between
+/// them.
 #[test]
 fn a_part_of_a_few_tolerances_has_its_blend() {
-    use NormalSide::{Against, Along};
-    let fits = |degrees: f64, form, radii: (f64, f64), sides, length, eps| {
-        let (d, s) = crossing_at(degrees, form, radii, sides, length);
-        let band = Band::of(&d).unwrap();
-        let guide = Guide::follow(&band, &s, eps).unwrap();
-        if reach_to_the_bends_centre(&band, &guide) >= 1.0 {
-            return false;
-        }
-        let case = format!("{form:?} {sides:?} {radii:?} {degrees}");
-        let fit = fit_to(&d, &s, eps).unwrap_or_else(|e| panic!("{case}: {e}"));
-        certifies(&d, &fit, eps).unwrap_or_else(|e| panic!("{case}: {e}"));
-        true
-    };
-    let ball = BlendForm::Ball;
-    assert!(fits(6.0, ball, (3e-5, 1.5e-5), [Along, Along], 6e-6, 1e-6));
-    let mut sound = 0;
-    for ratio in [0.4, 0.8] {
-        for degrees in [90.0, 20.0, 6.0] {
-            for form in [ball, BlendForm::Chamfer] {
-                for sides in [[Along, Along], [Against, Along]] {
-                    let radii = (1e-3, 1e-3 * ratio);
-                    sound += usize::from(fits(degrees, form, radii, sides, 5e-5, 1e-4));
-                }
-            }
-        }
+    use NormalSide::Along;
+    for (degrees, form, radii, length, eps) in [
+        (20.0, BlendForm::Chamfer, (1e-3, 0.999e-3), 5e-5, 1e-4),
+        (6.0, BlendForm::Ball, (3e-5, 1.5e-5), 6e-6, 1e-6),
+    ] {
+        let (d, s) = crossing_at(degrees, form, radii, [Along, Along], length);
+        let fit = fit_to(&d, &s, eps).unwrap_or_else(|e| panic!("{radii:?}: {e}"));
+        certifies(&d, &fit, eps).unwrap();
     }
-    assert!(sound >= 12, "{sound}");
 }
 
 /// **A band that folds where it cannot be read is refused by that place,

@@ -84,7 +84,7 @@ fn cross_solve(rows: [Vec3<f64>; 3], rhs: [f64; 3]) -> Vec3<f64> {
 ///
 /// `None` where neither happens while the steps are
 /// shorter than [`SETTLED`] of `length`, the size of what is solved.
-fn newton(
+pub(super) fn newton(
     mut x: Point3<f64>,
     length: f64,
     reach: f64,

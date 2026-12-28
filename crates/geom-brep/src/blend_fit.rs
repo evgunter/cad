@@ -191,8 +191,8 @@ pub enum BlendFitError {
         at: [f64; 3],
     },
     /// Two rounds running, the certificate read nothing of the fit at one
-    /// place, with the sections there closer together than the tolerance.
-    /// A band that folds over itself can do this.
+    /// place, with the sections there closer together than the tolerance
+    /// and nearly parallel. A band that folds over itself can do this.
     Unreadable {
         /// A point of the spine at that place, in metres.
         at: [f64; 3],
@@ -447,8 +447,8 @@ pub const BLEND_FIT_WORK: Cap = Cap::new(
 /// beside it) is halved there, and one within the tolerance that leaves a
 /// claim unproved is halved everywhere: none of these is an answer while
 /// a finer round is to be had. A place that two rounds running cannot
-/// read, with its stations within the tolerance of each other in both,
-/// ends the fit.
+/// read, with its stations close and nearly parallel in both, ends the
+/// fit.
 ///
 /// # Errors
 ///
@@ -495,7 +495,7 @@ fn fit_to(
     let mut work = Counter::new(Allowed::fixed(BLEND_FIT_WORK));
     let mut descent = None;
     // The cells that the last round could not read, and whose two sections
-    // stand within the tolerance of each other.
+    // are close and nearly parallel.
     let mut close_before: Vec<(f64, f64)> = Vec::new();
     loop {
         // question-mark: not-a-search — a station of the guide with no section has none
@@ -524,14 +524,18 @@ fn fit_to(
             geom::BlendForm::Chamfer => 2,
         };
         // A round is unread for want of stations as well, which the next one
-        // cures. So a place is given up only where a finer round has failed
-        // there too, with its sections within the tolerance of each other
-        // both times.
+        // cures. So a place is given up only where two rounds running fail,
+        // both with sections so close that they say what the band does there:
+        // within the tolerance of each other, and nearly parallel. On a part
+        // of a few tolerances the first alone holds of any two sections.
         let close: Vec<(f64, f64)> = params
             .windows(2)
             .zip(mark(&params, unread.iter().copied()))
             .filter(|&(w, unread)| {
-                unread && (guide.at(w[1]).0 - guide.at(w[0]).0).norm() <= tolerance
+                let [(p, t), (q, s)] = [guide.at(w[0]), guide.at(w[1])];
+                unread
+                    && (q - p).norm() <= tolerance
+                    && t.cross(s).norm() <= RESOLVED_TURN * t.dot(s)
             })
             .map(|(w, _)| (w[0], w[1]))
             .collect();
@@ -575,6 +579,12 @@ fn fit_to(
         params = next;
     }
 }
+
+/// The turn of the spine across a cell, as a tangent, under which the cell
+/// is read as finely as the band allows. A cubic over a turn `τ` has the
+/// band's bend to about `τ²/12`, here a thousandth, so a cell that still
+/// cannot be read lies that near to a band that cannot be.
+const RESOLVED_TURN: f64 = 0.125;
 
 /// The whole of a fit's `u`.
 const WHOLE: (f64, f64) = (0.0, 1.0);
