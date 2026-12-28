@@ -1,0 +1,130 @@
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 32dcc9aa113..9787c567166 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -28452,3 +28452,8 @@ mod edges_meet_rows {
+         }
+     }
+ }
++
++#[cfg(test)]
++pub(crate) fn ties_edge_is_line(body: &Body<f64>, e: EdgeKey) -> bool {
++    edge_is_line(body, e)
++}
+diff --git a/crates/topo/src/census/ties.rs b/crates/topo/src/census/ties.rs
+index 9ca763902e0..f6df458a9ef 100644
+--- a/crates/topo/src/census/ties.rs
++++ b/crates/topo/src/census/ties.rs
+@@ -616,12 +616,13 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
+         let at_the_crossing = |i: usize| match at {
+             BoundAt::Vertex => false,
+             BoundAt::Crossing(g) => met.iter().any(|&(j, m)| j == i && m.edges.contains(&g)),
+-            BoundAt::Unsaid => true,
++            BoundAt::Unsaid => !crate::r12004_mut(7),
+         };
+         // Whether the bound is a vertex, of the edge or of the face's rim.
+         let at_a_vertex = || match at {
+             BoundAt::Vertex => Ok(true),
+             BoundAt::Crossing(_) => Ok(false),
++            BoundAt::Unsaid if crate::r12004_mut(6) => Ok(true),
+             BoundAt::Unsaid => {
+                 let own = <[VertexKey; 2]>::from(crate::query::edge_ends(body, e));
+                 let rim = body.face(f).into_iter().flat_map(|f| f.boundary());
+@@ -650,6 +651,11 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
+                 }
+             })
+         };
++        if crate::r12004_mut(5) && end.is_none() && here.is_empty() {
++            if let Some(&(name, _)) = named.first() {
++                return Ok(name);
++            }
++        }
+         Err(SlitUnread::Kind(match end {
+             Some(TiePoint::Meeting(i)) if !at_the_crossing(i) => unnamed()?,
+             Some(end) => return Ok(end),
+@@ -659,6 +665,9 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
+     };
+     let ends = [end_at(lo)?, end_at(hi)?];
+     let sides = super::edge_in_own_face(body, geo, line, f, (lo.0, hi.0), band);
++    if crate::r12004_mut(4) {
++        return Ok((ends, Vec::new()));
++    }
+     Ok((ends, sides.into_iter().collect()))
+ }
+ 
+@@ -710,7 +719,7 @@ fn cells_in<T: crate::props::AtRestPolicy>(
+             super::line_on_quadric_carrier(on, e.p0, e.p1, super::CensusRead::CurvedResidual, band)
+         });
+         match on {
+-            Some(Ok(true)) => {
++            Some(Ok(on)) if on || crate::r12004_mut(3) => {
+                 let whole = (T::zero(), e.len);
+                 super::runs_in_curved_face(body, e, f, whole, (band, true), &mut undecided)
+                     .into_iter()
+@@ -721,7 +730,7 @@ fn cells_in<T: crate::props::AtRestPolicy>(
+                 undecided.push(ValidationError::CensusEscalated { cause });
+                 Vec::new()
+             }
+-            Some(Ok(false)) | None => Vec::new(),
++            Some(Ok(_)) | None => Vec::new(),
+         }
+     } else {
+         return Err(SlitUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 68e745297ff..eb1c9023ff6 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -8330,7 +8330,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
+                 // by its ruling's line ([`slit_on_a_cylinder`]), the face's part
+                 // either side of it (`injective::present_two_sides`).
+                 let bounds = [read.bounds[piece], read.bounds[piece + 1]];
+-                let chart = match cylinder.as_ref() {
++                let chart = match cylinder.as_ref().filter(|_| !crate::r12004_mut(8)) {
+                     Some(frame) => Some(slit_on_a_cylinder(
+                         frame,
+                         bounds.map(|t| read.carrier.eval(t)),
+@@ -8584,6 +8584,7 @@ fn slit_on_a_cylinder(
+     ends: [Point3<Interval>; 2],
+ ) -> Option<([Point2<Interval>; 2], Iso)> {
+     let [(x0, y0), (x1, y1)] = ends.map(|p| frame.in_plane(p));
++    let (x1, y1) = if crate::r12004_mut(2) { (x0, y0) } else { (x1, y1) };
+     let both = geom::Azimuth::of(
+         geom_core::spline::SpanLocate::enclosure_hull(y0, y1),
+         geom_core::spline::SpanLocate::enclosure_hull(x0, x1),
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 353751445cf..478a10b319f 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -1501,7 +1501,7 @@ impl Boundary {
+             let rows: Vec<Step> = rows.iter().copied().filter(placed).collect();
+             visits.extend(self.visits(&rows, v).into_iter().map(|(i, j)| [i, j]));
+         }
+-        let slit = edges.iter().find(|&&i| on_no_loop(self, self.edges[i].key));
++        let slit = edges.iter().find(|&&i| !crate::r12004_mut(1) && on_no_loop(self, self.edges[i].key));
+         if let (&[[arrive, leave]], Some(&i)) = (visits.as_slice(), slit) {
+             let along_slit = self.edges.get(i).is_some_and(|r| r.ends[0] == v);
+             visits = vec![[arrive, (i, along_slit)], [(i, !along_slit), leave]];
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index ba94c2fecfb..26cb4b56e3d 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2247,3 +2247,8 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++pub(crate) fn r12004_mut(n: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("R12004_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/topo/src/record_ties.rs b/crates/topo/src/record_ties.rs
+index ef1875f5ad6..37621a33bda 100644
+--- a/crates/topo/src/record_ties.rs
++++ b/crates/topo/src/record_ties.rs
+@@ -6178,3 +6178,6 @@ fn a_tie_reaches_the_faces_on_its_vertexs_point_key() {
+         "not every face: {read:?}"
+     );
+ }
++
++#[path = "r12004_scratch.rs"]
++mod r12004;
