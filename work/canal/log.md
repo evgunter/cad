@@ -559,3 +559,10 @@ e8d1a7f3a10: 211 slow rows and 8,375 fast ones green, red on the false time bar
 alone. Main had gained 113 files since; merged, it passed the gates and compiled
 with the tests of topo, geom-brep and sweep, which were not run on that merge.
 The carve and PR 10641 are told to merge main. Left of the stack: those two.
+
+17:40Z. 10641 (measure) has final limits. Its
+1 mm fillet at ε 1e-9 takes 0.61 s for volume and area, against 12.5 s
+on main, and the worst of 600 random nets is 2.0 times slower. Its last
+run, on a merge of main, has not reported. 10424 (carve) is pushed with
+main, reach and coaxial merged in, and still owes the reach's check
+wired in, the P1 row about closed forms, and its dual review.
