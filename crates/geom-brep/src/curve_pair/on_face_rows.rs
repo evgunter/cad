@@ -26,16 +26,20 @@ fn rod() -> Surface<f64> {
     }
 }
 
-/// A curve on [`rod`] through 129 of its points `(azimuth, height)`.
+/// A cubic through 129 points of `at`, over shares from 0 to 1.
+fn through(at: impl Fn(f64) -> Point3<f64>) -> Curve3<f64> {
+    let points: Vec<_> = (0..=128).map(|k| at(f64::from(k) / 128.0)).collect();
+    Curve3::Nurbs(Arc::new(
+        geom::NurbsCurve3::interpolate(&points, 3).unwrap(),
+    ))
+}
+
+/// A curve on [`rod`] by its `(azimuth, height)`.
 fn drawn(at: impl Fn(f64) -> (f64, f64)) -> Curve3<f64> {
-    let through: Vec<_> = (0..=128)
-        .map(|k| {
-            let (u, z) = at(f64::from(k) / 128.0);
-            Point3::new(u.cos(), u.sin(), z)
-        })
-        .collect();
-    let fit = geom::NurbsCurve3::interpolate(&through, 3).unwrap();
-    Curve3::Nurbs(Arc::new(fit))
+    through(|t| {
+        let (u, z) = at(t);
+        Point3::new(u.cos(), u.sin(), z)
+    })
 }
 
 /// Whether the two are shown apart, alike in either order.
@@ -119,5 +123,27 @@ fn an_edge_that_passes_over_just_past_the_end_is_not_apart() {
     }
     for deep in [1.2, 2.0, 10.0, 1e3] {
         assert!(!read(deep * e), "{deep} escalations");
+    }
+}
+
+/// **No side is read at a cone's apex**, which has no normal: a ruling and a
+/// curve that leaves the apex along it are not shown apart, and the same two
+/// are from any other point of the ruling.
+#[test]
+fn two_edges_that_leave_a_cones_apex_along_one_ray_are_not_shown_apart() {
+    let half: f64 = 0.5;
+    let slope = geom::ConeSlope::fixture_half_angle(half);
+    let cone = Surface::Cone(geom::Cone::at_apex(upright(), slope));
+    let at = |u: f64, s: f64| {
+        let (sin, cos) = half.sin_cos();
+        Point3::new(s * sin * u.cos(), s * sin * u.sin(), s * cos)
+    };
+    for bend in [3.0, 0.1, 1e-3] {
+        for (from, parts) in [(0.0, false), (1e3 * band().zero(), true), (1.0, true)] {
+            let bowed = through(|t| at(0.5 * bend * t * t, from + t));
+            let line = Curve3::line(bowed.eval(0.0), UnitVec3::along(bowed.deriv(0.0)));
+            let (line, bowed) = (Span::new(&line, (0.0, 1.0)), Span::new(&bowed, (0.0, 1.0)));
+            assert_eq!(apart(&cone, &line, &bowed), parts, "{bend} from {from}");
+        }
     }
 }

@@ -405,10 +405,11 @@ fn a_rim_that_touches_itself_is_no_crossing() {
             )
         };
         assert!(!back.iter().any(meets), "{}: {back:?}", wall.name);
-        for found in read(&cross) {
-            let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
-            assert!(found.iter().any(crosses), "{}: {found:?}", wall.name);
-        }
+        // Walked backward it leaves the ball's wall inside out, which is
+        // refused before its loops are read.
+        let [found, _] = read(&cross);
+        let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
+        assert!(found.iter().any(crosses), "{}: {found:?}", wall.name);
     }
 }
 
