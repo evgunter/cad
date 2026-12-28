@@ -189,10 +189,11 @@ fn a_cap_a_few_eps_across_reads_by_the_ray_that_cuts_it() {
 
 /// **The ray that cuts a sheet is read no farther than the sheet runs**, as
 /// any reference is. Two corners either side of one plane, within the band of
-/// each other as far as they touch, and the faces that touch each cut in half.
-/// The parity taken from the cut alone is the material wherever every sheet
-/// places its arc. The counts say that the row can tell: read out at the probe,
-/// some of the same arcs answer wrongly. Red where that is how the cut is read.
+/// each other as far as they touch, the two faces that touch each cut in half,
+/// and the parity taken from those alone. Over its run each cut lies on the
+/// other corner's sheet, as every direction beside it does, so no arc is placed
+/// and nothing answers. Red where a cut is read out at the probe: it stands off
+/// that sheet there, and half its answers are wrong.
 #[test]
 fn the_ray_that_cuts_a_sheet_is_read_no_farther_than_it_runs() {
     let o = Point3::origin();
@@ -204,7 +205,7 @@ fn the_ray_that_cuts_a_sheet_is_read_no_farther_than_it_runs() {
         state ^= state << 17;
         f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 30) - 1.0
     };
-    let (mut near, mut far) = ([0, 0], [0, 0]);
+    let mut read = 0;
     for (open, depth) in [(60.0, -0.95), (60.0, 0.95), (90.0, -0.95), (90.0, 0.95)] {
         let corners = either_side(open, [1.0, 1.0], depth);
         let faces = corners.iter().zip([1, 2]).flat_map(|(rays, touching)| {
@@ -223,41 +224,22 @@ fn the_ray_that_cuts_a_sheet_is_read_no_farther_than_it_runs() {
         });
         let cone =
             Cone::gathered(o, faces.collect::<Vec<_>>(), Vec::new()).expect("a cone of faces");
-        let rd = super::ConeReading::ByApexes(band());
+        let whole: Vec<_> = (0..6)
+            .filter(|&k| cone.sectors[k].wedges.len() == 1)
+            .collect();
+        assert_eq!(whole.len(), 4, "two faces are cut");
         for _ in 0..200 {
             let q = Vec3::new(draw(), draw(), draw()).normalize();
             let lies = corners.map(|corner| inside(corner, q));
             if lies.iter().any(|&(_, off)| off < 0.01) {
                 continue;
             }
-            let want = lies.iter().any(|&(within, _)| within);
-            let q = ray(q * 30.0);
-            let side = |s| cone.settle_side(s, q, rd).ok().expect("well off");
-            for (t, sheet) in cone.sectors.iter().enumerate() {
-                let [_, (cut, _)] = sheet.wedges[..] else {
-                    continue;
-                };
-                let w = cut.at_extent(q.arm());
-                let parity = |read: &dyn Fn(&Sector<f64, Dir<f64>>) -> super::ArcEnd<Dir<f64>>| {
-                    let others = cone.sectors.iter().enumerate().filter(|&(k, _)| k != t);
-                    others.fold(Some(side(sheet) == Sign::Negative), |held, (_, s)| {
-                        let crossed = cone.crossing(s, Some(side(s)), q, read(s), None, rd);
-                        Some(held? ^ (crossed.ok()? != 0))
-                    })
-                };
-                for (count, read) in [
-                    (&mut near, parity(&|s| Cone::end_on_sheets(w, sheet, s))),
-                    (&mut far, parity(&|_| super::ArcEnd::at(w))),
-                ] {
-                    if let Some(read) = read {
-                        count[usize::from(read != want)] += 1;
-                    }
-                }
-            }
+            let got = cone.reads_tied_departed(ray(q * 30.0), &[], (&[], &whole), band());
+            assert_eq!(got.ok(), None, "{open}°, {depth} ε: {q:?}");
+            read += 1;
         }
     }
-    assert_eq!(near, [0, 0], "answers, right and wrong");
-    assert!(far[1] > 100, "out at the probe: {far:?}");
+    assert!(read > 400, "{read}");
 }
 
 /// **A reference on a face cut across at a straight corner is drawn toward

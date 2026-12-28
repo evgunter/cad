@@ -25,7 +25,14 @@ or not known.
 - Not known: the side is read at the probe's distance, as
   `a-tie-is-read-past-the-sheets-where-neither-faces-run-is-known` says.
 
-No pose is known that refuses by it. The circular case was found so: a shaft
+An edge of a torus or a spline face is met wherever it is, too: the near side of
+such a face can lie in several parts, so which edge ends the run is not told by
+the normal alone.
+
+No pose is known that refuses by it. A bore through a loft's curved side with its
+mate, turned six ways (2026-12-28), refuses before any run is read, by
+`SectionLoopUndecided`, and with a shaft that runs through by
+`EdgeCarrierUnsupported`. The circular case was found so: a shaft
 flush in a bore, whose union refused at some poses and not at others
 (`rest_mate_every_op::full_turn_bore_unions_are_the_closed_form`).
 
