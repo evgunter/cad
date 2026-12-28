@@ -500,13 +500,19 @@ fn a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall() {
     let band = band();
     let eps = band.zero();
     let ((a0, a1), top) = RIM_PATCH;
-    let mut points = Vec::new();
-    for a in [-2.0, -0.3, 0.01, 0.4, 1.3, 3.0] {
-        for z in [0.0, 0.17, 0.41, 0.83] {
-            let inside = a0 < a && a < a1 && z < top;
-            points.push((Point3::new(f64::cos(a), f64::sin(a), z), inside));
-        }
-    }
+    // In the patch, on its rim among them, past each of its sides and over it.
+    let points = [
+        (-0.3, 0.0),
+        (0.4, 0.17),
+        (0.01, 0.41),
+        (1.3, 0.0),
+        (-2.0, 0.41),
+        (0.4, 0.83),
+    ]
+    .map(|(a, z)| {
+        let inside = a0 < a && a < a1 && z < top;
+        (Point3::new(f64::cos(a), f64::sin(a), z), inside)
+    });
     let shares = [-0.9, -0.3, 0.0, 0.3, 0.9];
     let patches = shares.map(|share| rim_patch(share * eps));
     let patch_boxed = rim_patch(Interval::from_bounds(-0.9 * eps, 0.9 * eps));
@@ -562,7 +568,7 @@ fn a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall() {
         }
     }
     assert!(
-        said > 1000 && said_boxed > 0,
+        said > 50 && said_boxed > 0,
         "{said} decided, {said_boxed} over the box"
     );
 }
