@@ -2898,3 +2898,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 14:23Z **PR 12031 merged into main** (TOPO's row).
 
 2026-12-28 14:25Z **10438: the first of two reviews is in**, approve with fixes, no crossing certified; held until the second, then blind coding and one list. A place is free on the host.
+
+2026-12-28 14:26Z **PR 12034 frozen** at 623e2139b62 into the gate: `cut_apart` sets a half aside off the other face's own carrier, held to that half's fact (the ten of EMBEDCORNER's 108 results the gate refused). **Letter H, dual**, logged before the draw.
