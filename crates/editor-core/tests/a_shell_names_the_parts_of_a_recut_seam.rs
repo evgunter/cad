@@ -27,7 +27,7 @@ const LONG: f64 = 0.060;
 /// cavity's two flat ends: the rod, the cut, the shell and the measure.
 fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let mut r = corpus::Recorder::new();
-    let extruded = |r: &mut corpus::Recorder, outline: LoopProgram, on| {
+    let extruded = |r: &mut corpus::Recorder, outline: LoopProgram<editor_core::Formula>, on| {
         let profile = r.insert(Node::Profile(ProfileProgram {
             loops: vec![outline.into()],
             ids: Vec::new(),
