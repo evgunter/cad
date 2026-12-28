@@ -23,6 +23,12 @@ A record can say *open* in three ways, and no function reads all three:
 Findings only, on main `4af55431ce0`. "Seen" is a scratch row that put one record to each
 reader, or a count over tests; the rest is by reading.
 
+**Since:** `Recorded::left_open` is the one reading of the first question, with `any()`.
+`open_question`, a frame's own stretch (`rests_since`, and so `read_candidate` and
+`rests_undecided`), `members::trial` and the fuzz's copy of the driver's rule go through it. The
+table below is what each read before. Still to come: `read_in_turn_with`, `Wanting`,
+`undecided_in` and `Run::passed`; 2 at the other doors, and 3; and the whole second question.
+
 ## Who asks whether anything is open
 
 | reader | E | U | A |
@@ -75,8 +81,10 @@ seed), all under three questions of `topo`: `RuledRegionRead::Read` 433,
 let go of a U or an A.
 **None that was traced is wrong.** Four of the region tests were: each A there is a leg's
 crossing reading that refused over windows (`PathMet::held`, `topo/src/region.rs`), and the
-path passed it because every window is decided off the leg. The 8 of `OffFace` were not
-traced.
+path passed it because every window is decided off the leg. The 8 of `OffFace` certify
+nothing: they are at `f64`, in two rods' unions that all refuse, and each answers "not
+certified off the face", on which the span's reading refuses or a plane places the touch
+itself.
 
 **3. A run passed over** (seen). `OpenRuns::passed`, and every `splice_superseded`, takes E
 off the record and leaves U and A. So a run that its reader argued the answer does not rest

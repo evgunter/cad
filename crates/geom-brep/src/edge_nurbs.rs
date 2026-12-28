@@ -511,7 +511,6 @@ impl CarrierDomainRefusal {
             | SplineError::NonFiniteWeight { .. }
             | SplineError::ControlCountMismatch { .. }
             | SplineError::WeightCountMismatch { .. }
-            | SplineError::CarrierWeightNotAPoint { .. }
             | SplineError::WeightSignUndecided { .. }
             | SplineError::KnotIsPoison { .. }
             | SplineError::KnotRunsUndecided { .. }

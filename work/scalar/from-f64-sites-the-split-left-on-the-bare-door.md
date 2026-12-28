@@ -22,7 +22,7 @@ Constants of one of the four sources, not moved because the number reaches the s
   - 2026-12-25, PR 11180: the Gauss rule is done. Its table is `Lit`s, each constant as the `f64` nearest it and what that leaves, so the rule encloses at `Interval`.
 - A constant computed at run time: `topo::side_reader::aimed_ray` (`aim_turn()`, the golden angle's sine and cosine from `sin_cos`, which is no `const fn`), `profile::validate::point_in_loop` (`RAY_BASE + k·RAY_STEP`). Each is a `Lit` once its values are written out, or a table built in a `const`.
   - 2026-12-04, PR 8169: done. Both are tables of `Lit`s (`AIM_TURN`, `RAYS`), each pinned inside `Interval::sin_cos`'s enclosure of its angle.
-- A constant handed down a helper as `f64`: `profile::seg` `resolution_headroom` and `read_back` (`ulps`, an ulp count every caller writes as a literal), `topo::solid_contain::along_half` (`f`, a fixed fraction). (`geom::surfaces::nurbs::placeholder`'s unit knots stood here; main removed the site.)
+- A constant handed down a helper as `f64`: `topo::solid_contain::along_half` (`f`, a fixed fraction). (`geom::surfaces::nurbs::placeholder`'s unit knots stood here; main removed the site.)
 - A band, or a knob's override of it: `topo::separating::apart_along` (`2.0 * pad`). Every production caller passes `boxes::sweep_pad(band)`, and `boolean::reduce` passes `knobs.pad_override` where a test sets one, so the parameter is not a `BandWidth` until the knob is one too.
 
 None of the four, and on no other row:

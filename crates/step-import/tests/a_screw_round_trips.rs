@@ -8,7 +8,7 @@
 use geom_core::{Point2, Tol, Vec2};
 use profile::{ConstructedProfile, SketchPlane, Start, start};
 use step_import::{ImportOptions, StepImport, import_step};
-use sweep::{RevolveAxis, ScrewSection, screw_sweep};
+use sweep::{RevolveAxis, ScrewExtent, ScrewSection, screw_sweep};
 use topo::AtRestBody;
 
 /// The axis of every screw here, the sketch's second.
@@ -39,7 +39,7 @@ pub(super) fn rod(pitch: f64, turns: f64) -> AtRestBody<f64> {
         plane: SketchPlane::zx(),
         axis: axis(),
     };
-    screw_sweep(section, pitch, turns, tol)
+    screw_sweep(section, pitch, ScrewExtent::Turns(turns), tol)
         .expect("the rod is swept")
         .body
 }
@@ -61,7 +61,7 @@ fn spring(pitch: f64, turns: f64) -> AtRestBody<f64> {
         profile: &profile,
         axis: axis(),
     };
-    screw_sweep(section, pitch, turns, tol)
+    screw_sweep(section, pitch, ScrewExtent::Turns(turns), tol)
         .expect("the spring is swept")
         .body
 }
