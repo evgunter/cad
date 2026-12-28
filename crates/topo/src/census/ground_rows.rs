@@ -132,9 +132,11 @@ fn the_error_holds_the_edge_at_a_small_angle_between_its_faces() {
 /// **The error holds on a stretched quadric, whose normal off the wall is no
 /// foot's**: an elliptic cylinder and a spheroid at their round and their
 /// sharp places, each crossed by a plane at small and wide angles, the point
-/// off both either way.
+/// off both either way. At the coarser ε the smallest angle is not read.
 #[test]
 fn the_error_holds_the_edge_on_a_stretched_quadric() {
+    /// Both walls' least radius of curvature, `0.5²/2`.
+    const SHARPEST: f64 = 0.125;
     let r = 0.9 * tol().eps();
     let upright = Frame::new(P::origin(), V::unit_z(), V::unit_x());
     let wall = Surface::EllipticCylinder {
@@ -167,7 +169,14 @@ fn the_error_holds_the_edge_on_a_stretched_quadric() {
                     let p = at + n1 * a + across * ((b - a * theta.cos()) / theta.sin());
                     let edge = straight(p, at + t * (1e3 * r / theta));
                     let got = along_faces([face, &plane(n2, at)], &edge, p, (0.0, 1.0));
-                    let got = got.unwrap_or_else(|| panic!("{what} at {at:?}, θ {theta}"));
+                    // Where the point stands off by much against the wall's bend
+                    // and the angle, no ball is wide enough to hold both it and
+                    // one strand, and nothing is read.
+                    let Some(got) = got else {
+                        let coarse = r / (SHARPEST * theta * theta);
+                        assert!(coarse > 1e-5, "{what} at {at:?}, θ {theta}: not read");
+                        continue;
+                    };
                     let off = (got.dir.get() - t).norm();
                     assert!(
                         off <= got.error + ROUNDS / theta,

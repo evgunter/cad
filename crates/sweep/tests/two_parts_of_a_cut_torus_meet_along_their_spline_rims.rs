@@ -11,8 +11,7 @@ use crate::germ_plane_torus_frame::{donut, half_space};
 use geom::Curve3;
 use geom_core::{Point3, Tol, Vec3};
 use topo::{
-    AtRestBody, BooleanResult, Cell, CensusContact, ContactRecords, ValidationError,
-    validate_pseudomanifold,
+    AtRestBody, BooleanResult, Cell, CensusContact, ValidationError, validate_pseudomanifold,
 };
 
 fn tol() -> Tol {
@@ -35,47 +34,46 @@ fn parts() -> [AtRestBody<f64>; 2] {
     })
 }
 
-/// `arrivals` in one body, read by the census with every touch it names
-/// between vertices and edges stated: the spline edges it names running
-/// together, and what it still finds, past the curved face pairs of two
-/// parts that it cannot read yet (`CensusUndecidable`).
-fn assembled(arrivals: [&AtRestBody<f64>; 2]) -> (usize, Vec<ValidationError>) {
-    let mut joined = topo::Assembled::<f64>::new();
-    for arrival in arrivals {
-        joined.graft_finished(arrival, None, tol()).unwrap();
-    }
-    let read = topo::finish_assembled(joined, tol()).expect("tier 3");
-    let on_spline = |e| {
-        let edge = read.body.edge(e).unwrap().certified().unwrap();
+/// The spline edges of `body`.
+fn splines(body: &topo::Body<f64>) -> usize {
+    let on_spline = |e: topo::EdgeKey| {
+        let edge = body.edge(e).unwrap().certified().unwrap();
         matches!(edge.carrier(), Curve3::Nurbs(_) | Curve3::Periodic(_))
     };
-    let mut rims = 0;
-    let mut pairs = Vec::new();
-    for found in &read.findings {
-        let ValidationError::UnrecordedContact { contact, .. } = found else {
-            continue;
-        };
-        match *contact {
-            CensusContact::EdgeEdgeOverlap { a, b } => {
-                rims += usize::from(on_spline(a) && on_spline(b));
-                pairs.push((Cell::Edge(a), Cell::Edge(b)));
-            }
-            CensusContact::VertexVertex { a, b } => pairs.push((Cell::Vertex(a), Cell::Vertex(b))),
-            _ => {}
-        }
-    }
-    let stated: ContactRecords = topo::test_support::records(&read.body, pairs);
-    let mut found = validate_pseudomanifold(&read.body, &stated, tol())
-        .err()
-        .unwrap_or_default();
-    found.retain(|f| !matches!(f, ValidationError::CensusUndecidable { .. }));
-    (rims, found)
+    body.edges().filter(|&(e, _)| on_spline(e)).count()
 }
 
-/// The two parts, their touches stated, are found to do nothing but touch.
-/// Red where a spline rim's sides are left undecided, or read inside out.
+/// The two parts are found to do nothing but touch: the census names their
+/// two mating flat faces, and with those stated it names nothing more, their
+/// rims read under them, past the curved face pairs of two parts that it
+/// cannot read yet (`CensusUndecidable`). Red where a spline rim's sides are
+/// left undecided, or read inside out.
 #[test]
 fn the_two_parts_rest_along_their_spline_rims() {
-    let [here, there] = parts();
-    assert_eq!(assembled([&here, &there]), (4, vec![]));
+    let parts = parts();
+    assert_eq!(parts.each_ref().map(|p| splines(p)), [4, 4], "four rims");
+    let mut joined = topo::Assembled::<f64>::new();
+    for part in &parts {
+        joined.graft_finished(part, None, tol()).unwrap();
+    }
+    let read = topo::finish_assembled(joined, tol()).expect("tier 3");
+    let past_curved = |found: Vec<ValidationError>| -> Vec<ValidationError> {
+        let unread = |f: &ValidationError| matches!(f, ValidationError::CensusUndecidable { .. });
+        found.into_iter().filter(|f| !unread(f)).collect()
+    };
+    let mating: Vec<_> = past_curved(read.findings)
+        .into_iter()
+        .map(|found| match found {
+            ValidationError::UnrecordedContact {
+                contact: CensusContact::ConformalPatch { finding },
+                ..
+            } => (Cell::Face(finding.pair.a), Cell::Face(finding.pair.b)),
+            other => panic!("the parts only mate: {other:?}"),
+        })
+        .collect();
+    assert_eq!(mating.len(), 2, "the cut's two flat faces");
+    let stated = topo::test_support::records(&read.body, mating);
+    let again = validate_pseudomanifold(&read.body, &stated, tol());
+    let named = past_curved(again.err().unwrap_or_default());
+    assert!(named.is_empty(), "{named:?}");
 }
