@@ -201,6 +201,8 @@ mod a_flipped_shallow_dimple;
 mod a_form_names_the_zero_it_was_chosen_on;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
+#[path = "a_grown_bands_reach.rs"]
+mod a_grown_bands_reach;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
@@ -397,6 +399,8 @@ mod a_seam_region_carrying_both_poles;
 mod a_seam_region_covering_the_sphere_twice;
 #[path = "a_section_a_few_eps_wide_is_cut.rs"]
 mod a_section_a_few_eps_wide_is_cut;
+#[path = "a_section_of_few_spans_measures_as_finely.rs"]
+mod a_section_of_few_spans_measures_as_finely;
 #[path = "a_shallow_dome_holds_at_its_circle.rs"]
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
@@ -1896,8 +1900,8 @@ mod a_moved_body_keeps_its_verdict;
 mod a_moved_gather_moves_what_its_arrivals_kept;
 #[path = "a_near_right_angle_drum_pair.rs"]
 mod a_near_right_angle_drum_pair;
-#[path = "a_notched_plate_over_a_family_ends_at_its_pairs.rs"]
-mod a_notched_plate_over_a_family_ends_at_its_pairs;
+#[path = "a_notched_plate_over_a_wide_family_is_embedded.rs"]
+mod a_notched_plate_over_a_wide_family_is_embedded;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]

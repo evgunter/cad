@@ -208,6 +208,13 @@
 //! outside its trim is read uncertified, never inside.
 
 mod beside;
+// Its caller is the carve of a band with no closed form, which is unbuilt:
+// until then only tests ask it.
+#[cfg(any(test, feature = "test-support"))]
+mod grown;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use grown::{GrownBand, grown_reach, region_reach};
 
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
