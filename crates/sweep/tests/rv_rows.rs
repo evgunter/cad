@@ -772,3 +772,117 @@ fn show_corner_9() {
     planted("a_corner_of_three_planes", 9, 700, a_corner_of_three_planes);
     panic!("shown");
 }
+
+/// The three red poses: a small obstacle at the point the core claims and
+/// the blend leaves, through the public door, with the core as it is and
+/// with each end's own station.
+#[test]
+fn show_an_obstacle_in_the_false_core() {
+    let band = Band::linear(tol()).unwrap();
+    for (flush, phi, short, size, at) in [
+        (
+            false,
+            1.289517958092106,
+            0.08200168821327289,
+            0.07213432930820714,
+            (
+                -0.05286741228743176,
+                -0.011761948698809754,
+                0.05727028284416519,
+            ),
+        ),
+        (
+            false,
+            1.150447687886828,
+            0.18739551209135594,
+            0.15434175204746967,
+            (
+                -0.12235835614456361,
+                -0.02328996263522033,
+                0.11307454554353481,
+            ),
+        ),
+        (
+            true,
+            1.2582171521295678,
+            0.06052828954726383,
+            0.05238331729168072,
+            (
+                0.005621323166380099,
+                0.04315342688325561,
+                0.040400534461592835,
+            ),
+        ),
+    ] {
+        let at = Point3::new(at.0, at.1, at.2);
+        let (body, edges) = if flush {
+            flush_at::<f64>(phi)
+        } else {
+            inset_at::<f64>(phi)
+        };
+        let rays = edges.map(|e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            let far = [a, b].map(|v| vertex(&body, v) - Point3::origin());
+            if far[0].norm() > far[1].norm() {
+                far[0]
+            } else {
+                far[1]
+            }
+        });
+        let body = cut(&body, Point3::origin() + rays[1] * short, rays[1]);
+        let find = |body: &Body<f64>| -> Vec<EdgeKey> {
+            rays.iter()
+                .flat_map(|ray| {
+                    edges_on(body, |p| {
+                        let v = p - Point3::origin();
+                        v.cross(*ray).norm() < 1e-9 && v.dot(*ray) > -1e-9
+                    })
+                })
+                .collect()
+        };
+        let door = |body: &Body<f64>| {
+            sweep::chamfer::chamfer_edges(&at_rest(body, tol()), &find(body), size, tol())
+        };
+        let plain = door(&body).expect("the pose builds").body;
+        let h = 5e-4;
+        let side = |b: &Body<f64>| {
+            let faces = SolidFaces::of_body(b).unwrap();
+            let mut inside = Vec::new();
+            for k in 0..8 {
+                let s = |bit: u32| if k >> bit & 1 == 0 { -h } else { h };
+                let x = at + Vec3::new(s(0), s(1), s(2));
+                inside.push(matches!(
+                    point_in_solid_faces(&faces, x, band, tol()),
+                    Ok(SolidContainment::In)
+                ));
+            }
+            inside
+        };
+        println!(
+            "CORE flush {flush} {size}: cube's corners in the body before {:?} after {:?}",
+            side(&body),
+            side(&plain)
+        );
+        let up = RigidMotion::translation(at - Point3::origin()).unwrap();
+        let bead = topo::transform_rigid(&cube(h), &up).unwrap();
+        let op = if side(&body)[0] {
+            BooleanOp::Subtract
+        } else {
+            BooleanOp::Union
+        };
+        let both = realized(op, &body, &bead, tol());
+        for fault in [0, 9] {
+            sweep::test_support::RV_FAULT.store(fault, Relaxed);
+            let got = match door(&both) {
+                Ok(_) => "BUILT".to_owned(),
+                Err(e) => format!("{:?}", e.error).chars().take(330).collect(),
+            };
+            println!(
+                "CORE   {op:?}, each end's own station {}: {got}",
+                fault == 9
+            );
+        }
+        sweep::test_support::RV_FAULT.store(0, Relaxed);
+    }
+    panic!("shown");
+}
