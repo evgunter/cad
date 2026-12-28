@@ -5141,20 +5141,12 @@ fn corner_of_root<T: Decide>(
 ) -> Result<Result<(T, Option<Reach>), crate::offset_derive::CornerVerdict<T>>, ReplaceFaceError<T>>
 {
     use crate::offset_derive::{CornerVerdict, SplineRoot};
-    use geom_brep::curve_face::Candidates;
     // A reading in the band: on a derived section it contributes no root,
     // as every non-fault verdict does there; on any other it refuses the
     // corner, naming its vertex, as a margin question.
     let root = root.unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
     match root {
-        Ok(SplineRoot::At(stored)) => {
-            let (t, _, candidates) = stored.into_parts();
-            let along = match candidates {
-                Candidates::Within(reach) => reach.along(),
-                Candidates::Model => None,
-            };
-            Ok(Ok((t, along)))
-        }
+        Ok(SplineRoot::At(stored)) => Ok(Ok(crate::offset_derive::root_of(stored))),
         Ok(SplineRoot::Short {
             end,
             near_gap,
@@ -5443,7 +5435,7 @@ fn jointly(a: Option<MarginDiag>, b: Option<MarginDiag>) -> Option<MarginDiag> {
 /// Where no surface gives a root along any edge, the corner is where its
 /// edges cross each other ([`edge_crossings`]).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn solve_corners<T: geom_brep::ScalarLanes>(
+fn solve_corners<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     body: &Body<T>,
     plans: &[EdgePlan<T>],
     boundary: &[EdgeKey],
@@ -5709,7 +5701,7 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                             )
                             .map_err(esc)?
                             {
-                                Ok(t) => (t, None),
+                                Ok(kept) => kept,
                                 Err(verdict @ CornerVerdict::Graze { .. }) => {
                                     grazed.push((k, edge, verdict));
                                     continue;

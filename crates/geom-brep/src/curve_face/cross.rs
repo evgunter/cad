@@ -240,7 +240,8 @@ impl<T: Decide> Along<T> {
     }
 
     /// The parameters that hold every candidate, ascending.
-    pub(crate) const fn over(self) -> (T, T) {
+    #[must_use]
+    pub const fn over(self) -> (T, T) {
         self.over
     }
 
