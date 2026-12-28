@@ -2,9 +2,10 @@
 id: a-whole-corner-and-a-run-on-rim-hold-place-and-depth-within-epsilon-each
 kind: issue
 title: A corner not cut, and a rim run on through a vertex, may stand ε off the other face's carrier and dip ε past it as well
-status: open
+status: closed
 opened: 2026-12-28
 priority: P1
+closed: 2026-12-28
 ---
 
 ## Finding
@@ -16,10 +17,8 @@ The question reads a face tangent to another's carrier at a vertex the two share
 
 So such a pair may cross by up to 2 ε, where `crates/topo/README.md` gives a pair one distance within ε. Read from the code by PR 12034's author, and ruled a defect by the program's orchestrator. **No pair is planted yet**: the first step is one certified at 0.95 ε off and 0.95 ε deep in each of the two readers. In the fixture of `a_line_and_an_arc_through_a_vertex_are_parted_in_the_half_over_each` that takes edges about `1e-4` m long, since on longer ones a slope steep enough to dip that far is decided off tangent.
 
-## Fix
+## Fixed
 
-Ask `one_epsilon` of all three parts, a rim's place being its own point at the vertex. Main's PR 12028 closes the same class there (`contact_depth`, `corner_depth`, the tied sides), and PR 10599 has a form of the sum: use whichever is on the gate by then.
+`tangent_at` hands back one number, a part's own place past the surface at the vertex with its dip from there, and reads nothing where the two are not within ε together (`one_epsilon`). So every reading off it holds the sum: a corner, whole or cut; a rim run on, whole or by halves; and a face against the cylinder of the other's rim, where the rim's own distance is added. A part that starts on its own side of the surface is owed nothing for its place.
 
-## Done when
-
-The pair above refuses in each reader, and 0.6 ε beside 0.3 ε still certifies.
+`a_line_and_an_arc_through_a_vertex_are_parted_in_the_half_over_each` plants 0.6 ε beside 0.6 ε in a cut corner, half a rim and a whole rim, and `a_tangent_side_concedes_its_depth_within_the_band` in a corner.
