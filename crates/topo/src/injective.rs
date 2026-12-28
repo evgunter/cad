@@ -437,7 +437,7 @@ use geom_core::UnitVec3;
 use geom_core::canonical_form::{
     Constants, FormTerm, Unweighted, centre_radii, cone, round, torus_by_centre,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use geom::{Curve3, Surface};
 use geom_brep::{PolygonOrientation, RunEdge};
@@ -14623,7 +14623,7 @@ fn present_curved_as<'a>(
     if notch && (through.is_none() || !zeroed) {
         return Err(Unpresented::Local(None));
     }
-    let read = |through: Option<Through>| -> Result<Presentation<'a>, Unpresented> {
+    let read = |through: Option<Through>, cut: Cut| -> Result<Presentation<'a>, Unpresented> {
         // Why no axis so far gave a graph: the first's answer, then the two
         // together. Stuck only where both are, at the common part of their
         // loci; an axis a smaller cell may read leaves the part unstuck.
@@ -14641,7 +14641,7 @@ fn present_curved_as<'a>(
                 t,
                 run,
                 ends_at,
-            } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band) {
+            } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), cut, band) {
                 Ok(g) => g,
                 // No graph over this axis, here (`Local`) or at any depth
                 // (`Structural`: the run's line does not advance along this
@@ -14791,18 +14791,20 @@ fn present_curved_as<'a>(
         }
         Err(unread.unwrap_or(Unpresented::Local(None)))
     };
-    let one = read(through);
+    let one = read(through, Cut::Span);
+    let Err(Unpresented::Local(axis)) = one else {
+        return one;
+    };
     // The far end read as a second corner, where the reading from the
-    // corner alone is `Local`; its own refusal leaves that one standing.
-    match (
-        one,
-        through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges)),
-    ) {
-        (Err(Unpresented::Local(axis)), Some(far)) => {
-            read(Some(far)).map_err(|_| Unpresented::Local(axis))
-        }
-        (one, _) => one,
-    }
+    // corner alone is `Local`; then each again over pieces cut to the cell's
+    // columns, once neither axis reads the curve over its span's own. A later
+    // reading's refusal leaves the first's standing.
+    let far = through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges));
+    far.map(|far| read(Some(far), Cut::Span))
+        .and_then(Result::ok)
+        .or_else(|| read(through, Cut::Columns).ok())
+        .or_else(|| read(Some(far?), Cut::Columns).ok())
+        .ok_or(Unpresented::Local(axis))
 }
 
 /// **A run's next edge's own image** ([`Curved::next`]): its form on
@@ -18736,7 +18738,7 @@ fn curve_onward(
     let mut all = runs(&p, surface, (a0, a1)).ok_or(Unpresented::Local(None))?;
     let chosen = all
         .iter()
-        .position(|run| reaches_end(run, end))
+        .position(|run| reaches_end(&p, run, end))
         .ok_or(Unpresented::Local(None))?;
     let mut run = all.swap_remove(chosen);
     if end == End::Finish {
@@ -22359,9 +22361,24 @@ type Run = Vec<(Node, i64)>;
 /// corner is told by. Any share is sound: both stretches are read.
 const RATE_SPAN: f64 = 1.0 / 1024.0;
 
+/// **How many cuts [`Pieces::cut_to`] makes for one cell**: enough to follow
+/// a turn, or a few crossings, from one of the [`PIECES`] down to
+/// [`RATE_SPAN`] of it, ten halvings a turn's side.
+// work-bound: cap — a piece is left as long as it was, and the pair is split or refused
+const CUTS: usize = 64;
+
+/// How a curve is cut where it is read as a graph ([`graph_read`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cut {
+    /// Into the [`PIECES`] of its span.
+    Span,
+    /// Those, finer in the cell's columns ([`Pieces::cut_to`]).
+    Columns,
+}
+
 /// **A curved edge's chart curve over its span, cut into [`PIECES`]
-/// pieces**, read along one column axis, and how its pieces follow one
-/// another: through a closed edge's join a lap moves the curve by whole
+/// pieces**, or finer in one cell's columns ([`Self::cut_to`]), read along
+/// one column axis, and how its pieces follow one another: through a closed edge's join a lap moves the curve by whole
 /// turns on the column axis ([`ChartCurve::wind`]). A wall image reaches
 /// it ([`Form::of`]) through a corner's run or beside another wall, but
 /// is not continued through its join: a closed wall is continued by
@@ -22433,9 +22450,82 @@ impl<'c> Pieces<'c> {
         }
     }
 
+    /// **These pieces, cut in the columns `a` to the columns' own width**:
+    /// each piece `runs` reads there is halved while its part in them reaches
+    /// wider than they are or its advance is not told. `None` where nothing
+    /// is cut.
+    ///
+    /// **Any cut is sound**: a run is read piece by piece, over pieces that
+    /// follow one another and cover the span, whatever their lengths.
+    ///
+    /// **What it is for.** Beside a pole, or where the curve turns back on the
+    /// column axis just outside the cell, one of the [`PIECES`] reaches far
+    /// past the columns. Its rate holds zero, or the piece past the turn joins
+    /// its run, and so it is in every cell there, however small.
+    ///
+    /// Halving stops at [`RATE_SPAN`] of a piece, below which a net's rate is
+    /// its rounding, and at [`CUTS`] cuts in all, spent on the longest first: a
+    /// curve that keeps to one column has no piece told at any length.
+    fn cut_to(&self, runs: &[Run], (a0, a1): (f64, f64)) -> Option<Self> {
+        let mut lifts: BTreeMap<usize, Vec<i64>> = BTreeMap::new();
+        for &((k, i), _) in runs.iter().flatten() {
+            lifts.entry(i).or_default().push(k);
+        }
+        let halves = |&(i, (a, b)): &(usize, (f64, f64))| {
+            let (over, whole) = (Interval::from_bounds(a, b), self.t.get(i)?.ends()?);
+            let reach = self.chart.on(self.column, over);
+            #[allow(clippy::cast_precision_loss)]
+            let met = lifts
+                .get(&i)?
+                .iter()
+                .any(|&k| meets_range(reach + turns(k as f64), (a0, a1)));
+            let told = || {
+                let rate = self.chart.rate(self.column, over);
+                certified_lo(rate) > 0.0 || certified_hi(rate) < 0.0
+            };
+            let fits = certified_hi(reach) - certified_lo(reach) <= a1 - a0;
+            let m = geom::mid_param(a, b);
+            (met && !(fits && told())
+                && b - a > (whole.hi() - whole.lo()) * RATE_SPAN
+                && a < m
+                && m < b)
+                .then_some([(i, (a, m)), (i, (m, b))])
+        };
+        let mut todo: VecDeque<(usize, (f64, f64))> = lifts
+            .keys()
+            .filter_map(|&i| Some((i, self.t.get(i)?.ends().map(|t| (t.lo(), t.hi()))?)))
+            .collect();
+        let mut done = Vec::with_capacity(todo.len() + CUTS);
+        let mut cuts = 0;
+        while let Some(piece) = todo.pop_front() {
+            match halves(&piece).filter(|_| cuts < CUTS) {
+                Some(both) => {
+                    cuts += 1;
+                    todo.extend(both);
+                }
+                None => done.push(piece),
+            }
+        }
+        if cuts == 0 {
+            return None;
+        }
+        done.sort_by(|(_, p), (_, q)| p.0.total_cmp(&q.0));
+        let mut cut = done.into_iter().peekable();
+        let mut t = Vec::with_capacity(self.t.len() + cuts);
+        for (i, &whole) in self.t.iter().enumerate() {
+            if cut.peek().is_none_or(|&(j, _)| j != i) {
+                t.push(whole);
+            }
+            while let Some((_, p)) = cut.next_if(|&(j, _)| j == i) {
+                t.push(iv(p));
+            }
+        }
+        Some(Self { t, ..*self })
+    }
+
     /// The lift after `n`, with the laps it moves on into it.
     fn next(&self, (k, i): Node) -> Option<(Node, i64)> {
-        if i + 1 < PIECES {
+        if i + 1 < self.t.len() {
             Some(((k, i + 1), 0))
         } else {
             self.continued.then_some(((k + self.wind, 0), 1))
@@ -22447,7 +22537,8 @@ impl<'c> Pieces<'c> {
         if i > 0 {
             Some(((k, i - 1), 0))
         } else {
-            self.continued.then_some(((k - self.wind, PIECES - 1), -1))
+            self.continued
+                .then_some(((k - self.wind, self.t.len() - 1), -1))
         }
     }
 
@@ -22576,9 +22667,10 @@ fn graph(
     plus: bool,
     p: &Pieces<'_>,
     through: Option<&Through>,
+    cut: Cut,
     band: Band,
 ) -> Result<Graph, Unpresented> {
-    graph_read(piece, ei, plus, p, through, band).ok_or(Unpresented::Local(None))?
+    graph_read(piece, ei, plus, p, through, cut, band).ok_or(Unpresented::Local(None))?
 }
 
 /// [`graph`], `None` where the curve is not read as one. Through a
@@ -22646,6 +22738,7 @@ fn graph_read(
     plus: bool,
     p: &Pieces<'_>,
     through: Option<&Through>,
+    cut: Cut,
     band: Band,
 ) -> Option<Result<Graph, Unpresented>> {
     let (column, other) = (p.column, p.column.other());
@@ -22711,6 +22804,15 @@ fn graph_read(
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
     let mut all = runs(p, surface, (a0, a1))?;
+    let finer;
+    let p = match cut {
+        Cut::Span => p,
+        Cut::Columns => {
+            finer = p.cut_to(&all, (a0, a1))?;
+            all = runs(&finer, surface, (a0, a1))?;
+            &finer
+        }
+    };
     let nearest = |g: Interval| {
         if periodic(surface, other) {
             wrap(g, geom::mid_param(b0, b1))
@@ -23703,14 +23805,14 @@ fn monotone_run(
     };
     let (at_first, at_last) = (stop == Some(End::Start), stop == Some(End::Finish));
     if at_first {
-        if !reaches_end(&run, End::Start) {
+        if !reaches_end(p, &run, End::Start) {
             return None;
         }
     } else if !ends.before(certified_lo(p.params(run.first()?))) {
         grow(&mut run, true)?;
     }
     if at_last {
-        if !reaches_end(&run, End::Finish) {
+        if !reaches_end(p, &run, End::Finish) {
             return None;
         }
     } else if !ends.after(certified_hi(p.params(run.last()?))) {
@@ -23743,9 +23845,9 @@ fn monotone_run(
 /// edge's members are all on their own lap; the lap test stays for a
 /// closed edge read through its join ([`through_of`]) whose run stops at
 /// a vertex.
-fn reaches_end(run: &Run, end: End) -> bool {
+fn reaches_end(p: &Pieces<'_>, run: &Run, end: End) -> bool {
     end.pick((run.first(), run.last()))
-        .is_some_and(|&((_, i), laps)| laps == 0 && i == end.pick((0, PIECES - 1)))
+        .is_some_and(|&((_, i), laps)| laps == 0 && i == end.pick((0, p.t.len() - 1)))
 }
 
 /// Where a run's column coordinate stands against the columns' ends:
