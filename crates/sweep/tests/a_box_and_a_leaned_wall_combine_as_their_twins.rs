@@ -74,7 +74,7 @@ pub(crate) struct Held {
 ///
 /// *Not yet*: the census leaves some pairs of a wall and a face near it
 /// undecided, in either twin and seldom in both, so those are let by
-/// (`work/lathe/a-split-cuts-no-elliptic-cylinder-wall.md`), and on a body
+/// (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`), and on a body
 /// where two round walls meet ([`cornered`]) a touch there.
 pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
     match got {
@@ -965,7 +965,8 @@ fn a_block_that_touches_a_leaned_bore_combines_as_its_twin() {
 
 /// **A tool's curved face is a bar only where it meets the wall**: a slab
 /// bored clear of the post combines as one with no bore does, less the bore,
-/// and one whose bore crosses the wall refuses, naming the two kinds.
+/// and one whose bore crosses the wall, its rims with it, takes from the post
+/// what the bore leaves: at each height, the two circles' lens.
 #[test]
 fn a_bored_slab_combines_where_its_bore_is_clear_of_the_wall() {
     const SLAB: Bulges = &[
@@ -992,13 +993,34 @@ fn a_bored_slab_combines_where_its_bore_is_clear_of_the_wall() {
     );
 
     let [crossed, _] = both::<f64>(&[SLAB, ACROSS], upright);
-    for (op, what) in OPS.iter().enumerate() {
-        let got = combine(op, &post, &crossed);
-        assert!(
-            matches!(got, Err(BooleanError::CurvedPairUnsupported { .. })),
-            "{what}: {got:?}"
+    let what = "bored across the wall";
+    let got = held(
+        what,
+        combine(1, &post, &crossed).unwrap_or_else(|e| panic!("{what}: {e}")),
+    );
+    let lens = |z: f64| {
+        let (r, near) = (0.5_f64, 1.0_f64);
+        let d = (1.1 - LEAN[0] / LEAN[2] * z).hypot(LEAN[1] / LEAN[2] * z);
+        let (x, y) = (
+            (d * d + near * near - r * r) / (2.0 * d),
+            (d * d + r * r - near * near) / (2.0 * d),
         );
-    }
+        let segment = |r: f64, x: f64| r * r * (x / r).acos() - x * (r * r - x * x).sqrt();
+        segment(near, x) + segment(r, y)
+    };
+    let n = 4096;
+    let step = upright[2] / f64::from(n);
+    let taken = (0..n)
+        .flat_map(|k| {
+            [0.5 - 0.5 / 3_f64.sqrt(), 0.5 + 0.5 / 3_f64.sqrt()].map(|x| f64::from(k) + x)
+        })
+        .map(|k| lens(k * step) * step / 2.0)
+        .sum::<f64>();
+    same(
+        what,
+        got.volume,
+        (solid[1].volume.0 - taken, solid[1].volume.1 + 1e-10),
+    );
 }
 
 /// **A tool's edge that runs past the wall in the band of touching it is

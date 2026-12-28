@@ -4,9 +4,10 @@ kind: issue
 title: How far two faces both run beside a tangent line is decided by the box's own width, so a leaf parts or refuses with nothing open
 status: closed
 opened: 2026-12-27
-closed: 2026-12-27
+closed: 2026-12-28
 priority: P1
 cost: M
+pr: 11958
 ---
 
 `geom_brep::shared_run` reads how far two faces both run beside their tangent line, on each side, as an enclosure of

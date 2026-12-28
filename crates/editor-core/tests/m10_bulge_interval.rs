@@ -319,7 +319,7 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // `profile::Gate::CircleSide` decisions the registered rim used to carry are
     // numeric at the nominal, the crossing found through the half
     // chord's root
-    // (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+    // (`work/boxwidth/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
     (profile::Gate::ArcSpan.erased(), [4, 6]),
     (editor_core::AssertionRead::Bound.erased(), [0, 1]),
     (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),

@@ -224,6 +224,28 @@ fn a_plane_beside_a_leaned_wall_is_read_by_the_wall() {
     }
 }
 
+/// **A sliver cut along the wall builds where its rims are too short to show
+/// their class there**: `30 ε` in, at the least tolerance a rim is `2e-5` of
+/// the wall's size, and its image is the general lane's.
+#[test]
+fn a_sliver_along_a_leaned_wall_builds() {
+    let eps = tol().eps();
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    // Off the post's two seams, which the plane would pass in the band of.
+    for a in [0.3, FRAC_PI_2] {
+        let what = format!("a sliver at {a}");
+        let plane = beside(0.0, 1.0, a, -30.0 * eps).split_plane(tol());
+        let got = split(&*post, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let [above, below] = halves(&what, &got);
+        assert!(above.0 > 0.0, "{what}: nothing cut off");
+        same(
+            &what,
+            (above.0 + below.0, above.1 + below.1),
+            (PI * LEAN[2], 0.0),
+        );
+    }
+}
+
 /// **A plane that touches a leaned bore from inside the material is a knife
 /// edge**, as at a round one.
 #[test]
@@ -312,13 +334,9 @@ fn a_vertex_beside_a_grazing_plane_is_read_against_the_walls_section() {
 }
 
 /// **The split of a leaned disc builds at `Interval`**, each half's volume
-/// enclosing the `f64` half's. *Not yet*:
-///
-/// - at the least ε, the leaning cut, whose ellipse is enclosed too wide for
-///   its edge to certify
-///   (`work/lathe/a-leaning-cut-of-an-elliptic-wall-refuses-at-interval-near-a-round-section.md`);
-/// - a leaned profile with lines cut level, which refuses its join order
-///   (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
+/// enclosing the `f64` half's. *Not yet*: a leaned profile with lines cut level,
+/// which refuses its join order
+/// (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
 #[test]
 fn a_leaned_post_is_cut_at_the_enclosure_scalar() {
     let [boxed, _] = both::<Interval>(&[DISC], LEAN);
@@ -331,13 +349,6 @@ fn a_leaned_post_is_cut_at_the_enclosure_scalar() {
     ] {
         let h = HalfSpace::new(mid, n);
         let wide = split(&boxed, &h.split_plane(tol()), tol());
-        if what == "leaning" && tol().eps() < 1e-10 {
-            assert!(
-                matches!(wide, Err(SplitError::Join(topo::JoinError::Euler(_)))),
-                "{what}: {wide:?}"
-            );
-            continue;
-        }
         let wide = wide.unwrap_or_else(|e| panic!("{what}: {e}"));
         let at = halves(what, &split(&post, &h.split_plane(tol()), tol()).unwrap());
         for (side, (volume, pad)) in [&wide.above, &wide.below].into_iter().zip(at) {

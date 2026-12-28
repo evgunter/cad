@@ -18,15 +18,15 @@ use geom_core::test_support::rigid;
 use geom_core::{Affine3, Decide, Interval, Mat3, Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use sweep::test_support::shear::twins;
 use sweep::test_support::{ball_poled_z, finished, revolved_about_y};
-use topo::{AtRestBody, AtRestPolicy, BooleanError, BooleanResult};
+use topo::{AtRestBody, AtRestPolicy, BooleanResult};
 
-type Loop = Vec<(f64, f64, f64)>;
+pub(crate) type Loop = Vec<(f64, f64, f64)>;
 
-fn disc(x: f64, y: f64, r: f64) -> Loop {
+pub(crate) fn disc(x: f64, y: f64, r: f64) -> Loop {
     vec![(x + r, y, 1.0), (x - r, y, 1.0)]
 }
 
-fn slab() -> Loop {
+pub(crate) fn slab() -> Loop {
     vec![
         (-5.0, -5.0, 0.0),
         (5.0, -5.0, 0.0),
@@ -36,7 +36,7 @@ fn slab() -> Loop {
 }
 
 /// `loops` from the height `lo`, along `v`.
-fn solid<T: Decide + AtRestPolicy>(loops: &[Loop], lo: f64, v: [f64; 3]) -> T::Finished {
+pub(crate) fn solid<T: Decide + AtRestPolicy>(loops: &[Loop], lo: f64, v: [f64; 3]) -> T::Finished {
     let at = Point3::new(T::zero(), T::zero(), T::from_f64(lo));
     let loops: Vec<&'static [_]> = loops.iter().map(|l| &*l.clone().leak()).collect();
     let [body, _] = twins(&profile::<T>(SketchPlane::xy_at(at), &loops), v, tol());
@@ -98,7 +98,7 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-fn leaned<T: Decide + AtRestPolicy>(bore: bool) -> T::Finished {
+pub(crate) fn leaned<T: Decide + AtRestPolicy>(bore: bool) -> T::Finished {
     let one = disc(0.0, 0.0, 1.0);
     let loops = if bore { vec![slab(), one] } else { vec![one] };
     solid::<T>(&loops, 0.0, LEAN)
@@ -120,7 +120,7 @@ fn a_round_wall_clear_of_a_leaned_one_combines() {
 }
 
 /// A sketch loop turned once about its y-axis, which is stood upright.
-fn turned(loop_: &[(f64, f64, f64)]) -> AtRestBody<f64> {
+pub(crate) fn turned(loop_: &[(f64, f64, f64)]) -> AtRestBody<f64> {
     let verts = loop_
         .iter()
         .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))
@@ -213,27 +213,55 @@ fn a_pin_slides_the_length_of_a_leaned_slot() {
     apart("a disc under", &post, volume("the post", &post), &under);
 }
 
+/// How much of an upright pin of radius `r` at `at`, its axis in the slot,
+/// stands out of the slot below the height `top`: at each height, what lies
+/// between the slot's edge and the pin's along each ray from the pin's axis.
+fn outside_the_slot((x, y): (f64, f64), r: f64, top: f64) -> f64 {
+    let (rays, slices) = (1 << 16, 1 << 6);
+    let turn = 2.0 * PI / f64::from(rays);
+    let slice = |z: f64| {
+        let d = x - (1.0 + ALONG[0] * z);
+        (0..rays)
+            .map(|k| {
+                let (s, c) = (turn * (f64::from(k) + 0.5)).sin_cos();
+                let side = (0.5_f64.copysign(s) - y) / s;
+                let (b, q) = (d * c + y * s, d * d + y * y - 0.25);
+                let arc = (b * b - q).max(0.0).sqrt() - b;
+                let edge = if d + side * c > 0.0 { arc } else { side };
+                (r * r - edge * edge).max(0.0) * 0.5 * turn
+            })
+            .sum::<f64>()
+    };
+    (0..slices)
+        .map(|k| slice(top * (f64::from(k) + 0.5) / f64::from(slices)))
+        .sum::<f64>()
+        * top
+        / f64::from(slices)
+}
+
 /// **A pin at the slot's end arc is told by where it stands**: clear of it by
-/// a hundred ε it combines; on it, or across it by a thousandth, it refuses.
-/// Through a flat side short of the arc it is cut there, and through the side
-/// so near its end that it meets the arc too it refuses.
+/// a hundred ε it combines, on it it refuses, and across it by a thousandth it
+/// is cut there. Through a flat side short of the arc it is cut by the side
+/// alone, and through the side so near its end that it meets the arc too, by
+/// both.
 #[test]
 fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
     let slot = solid::<f64>(&[slab(), obround()], 0.0, ALONG);
     let pin = |x: f64, y: f64| solid::<f64>(&[disc(x, y, 0.35)], 0.0, [0.0, 0.0, 1.0]);
     // Nearest at the slot's foot, where the arc's centre is at x = 1.
-    for (gap, builds) in [
-        (1e-3, true),
-        (100.0 * tol().eps(), true),
-        (0.0, false),
-        (-1e-3, false),
-    ] {
+    for (gap, builds) in [(1e-3, true), (100.0 * tol().eps(), true), (0.0, false)] {
         for (op, name) in OPS.iter().enumerate() {
             let got = combine(op, &slot, &pin(1.15 - gap, 0.0));
-            let gate = matches!(got, Err(BooleanError::CurvedPairUnsupported { .. }));
             assert_eq!(got.is_ok(), builds, "{gap}, {name}: {got:?}");
-            assert_eq!(gate, !builds, "{gap}, {name}: {got:?}");
         }
+    }
+    // Across it by a thousandth, over the pin's lowest hundredth; and through
+    // the side and the arc both, all the way up.
+    for ((x, y), top, pad) in [((1.151, 0.0), 0.01, 1e-10), ((0.75, 0.3), 1.0, 1e-7)] {
+        let what = format!("a pin at {x}, {y}");
+        let got = combine(1, &slot, &pin(x, y)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let want = outside_the_slot((x, y), 0.35, top);
+        same(&what, held(&what, got).volume, (want, pad));
     }
     let what = "through the flat side";
     let through = pin(0.6, 0.3);
@@ -242,19 +270,14 @@ fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
     let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
     same(what, got[1].volume, (segment, 0.0));
     adds_up(what, &got, volume(what, &slot), volume(what, &through));
-    for (op, name) in OPS.iter().enumerate() {
-        let got = combine(op, &slot, &pin(0.75, 0.3));
-        assert!(
-            matches!(got, Err(BooleanError::CurvedPairUnsupported { .. })),
-            "through the side and the arc, {name}: {got:?}"
-        );
-    }
 }
 
 /// **A level rod let into a leaned post is never let by as clear of it**,
 /// however the two are turned: here by 0.0577, where the rod's planes run along
 /// the wall's axis but for a rounding. Clear of the wall it
-/// combines at the same attitudes, and on it it refuses.
+/// combines at the same attitudes, and on it it refuses. Let in, the two walls
+/// cross in one loop that no edge of either meets, which the kernel certifies
+/// and has no cut for, on walls of any section.
 ///
 /// Mutant: a section made without asking whether it is shorter than its face
 /// (`elliptic_gap::Wall::section`), which answers an empty meet.
@@ -330,8 +353,6 @@ fn a_level_rod_let_into_a_leaned_post_is_not_let_by() {
                 let got = combine(op, &post, &rod);
                 let what = format!("{what} at {turned:?}, {}: {got:?}", OPS[op]);
                 assert_eq!(got.is_ok(), builds, "{what}");
-                let gate = matches!(got, Err(BooleanError::CurvedPairUnsupported { .. }));
-                assert_eq!(gate, !builds, "{what}");
             }
         }
     }

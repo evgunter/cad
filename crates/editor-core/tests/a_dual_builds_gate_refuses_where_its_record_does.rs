@@ -284,7 +284,7 @@ const DERIVED_AT_A_GATHER: [&str; 8] = [
 /// `Interval` base. It runs more in two places, each pinned: a `⊔` over
 /// finished arrivals, whose gate at the base carries their verdicts and at
 /// a dual derives them, since a dual's arrival hands the graft no verdict
-/// (`work/boxfinish/a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold.md`),
+/// (`work/dualfinish/a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold.md`),
 /// pinned by name; and a document that reads a trace, whose dual build
 /// runs its nominal build inside itself, pinned at twice its finishes.
 #[cfg(debug_assertions)]
@@ -340,7 +340,7 @@ fn a_dual_build_runs_its_plain_builds_finishes() {
     }
     // The second exception: a document that reads a trace, whose dual
     // build runs a whole nominal `f64` build inside itself
-    // (`work/boxfinish/a-dual-build-of-a-traced-profile-runs-a-whole-nominal-build-inside-itself.md`).
+    // (`work/dualfinish/a-dual-build-of-a-traced-profile-runs-a-whole-nominal-build-inside-itself.md`).
     {
         use crate::intent_s6_c_trace as trace;
         let scene = trace::traced_boss(

@@ -4624,7 +4624,7 @@ impl RayFault<PointInSolidError> {
     /// more. A refusal whose sliver this cannot say it of keeps no margin.
     /// A graze beside one says no more than that the ray did not settle.
     /// A limit stays one
-    /// (`work/boxfinish/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
+    /// (`work/leafrecord/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
     fn beside_unsettled(self) -> Self {
         use geom_core::k_stats::AttemptEnd;
         use ray_walk::AttemptRefusal;

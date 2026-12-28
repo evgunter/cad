@@ -287,6 +287,9 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -299,7 +302,9 @@ jobs:
         with:
           version: ${{ env.NEXTEST_VERSION }}
       - name: every registered pin is red under the mutant
-        run: scripts/any-first-mutant.sh
+        # Capped (scripts/capped-build.sh): bare, it lost the runner at six
+        # minutes on the nights of 2026-12-26 and 12-27.
+        run: scripts/capped-build.sh 20G 12G scripts/any-first-mutant.sh
   rebuild-latency:
     name: rebuild latency (reporting)
     runs-on: ubuntu-latest
@@ -717,12 +722,15 @@ jobs:
       # nightly 50394791717 (2026-12-18), it paged 13.7 GB out, the runner
       # kept at least 2.8 GB available throughout, and the build took 103 min,
       # inside the 95-133 min of the scheduled nights from 12-11 to 12-16.
+      # The swap file is 32 GB, over the runner's own 3: at 20 GB the build of
+      # 2026-12-27 used 19.9 of the 23 there were, and a full swap costs a rustc
+      # its life and every eps leg its night.
       - name: build and archive every test binary
         id: build
         run: |
           set -o pipefail
           rc=0
-          scripts/capped-build.sh 20G 12G \
+          scripts/capped-build.sh 32G 12G \
             cargo nextest archive --workspace --tests --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then

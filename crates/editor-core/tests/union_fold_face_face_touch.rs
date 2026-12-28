@@ -772,7 +772,7 @@ fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
 
 /// **Two rods touching along a ruling build at every seam phase**
 /// (`crates/topo/README.md`, tier 3′;
-/// `work/heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase.md`).
+/// the closed row `heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase`).
 /// Rods of radius 0.5 about (0, 2.5) and (1, 2.5), each profile split in
 /// two at its own phase, so its seams lie at that phase and half a turn
 /// on. At phase 0 every half-wall of either rod ends on the ruling at
@@ -789,6 +789,23 @@ fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
 /// strip is thirty ε long.
 #[test]
 fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
+    // Pinned red since SECTARMS's PR 10478: the short rod's union is refused as
+    // a kernel fault at the default ε and at 1e-6
+    // (`work/sectarms/two-rods-touching-along-a-ruling-one-very-short-refuse-as-a-kernel-fault-since-pr-10478.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, 1e-6],
+        "two rods touching along a ruling build at every seam phase",
+        &[
+            "seam phases (0, 0)",
+            "odd number of surviving crossing records at a vertex pair",
+        ],
+        two_rods_touching_along_a_ruling_build_at_every_seam_phase_row,
+    );
+}
+
+/// The row [`two_rods_touching_along_a_ruling_build_at_every_seam_phase`] runs, under its pin.
+fn two_rods_touching_along_a_ruling_build_at_every_seam_phase_row() {
     use core::f64::consts::FRAC_PI_2;
     let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
     // `(h, phases, face–face records)`: a touch through both walls'

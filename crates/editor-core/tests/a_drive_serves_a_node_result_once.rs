@@ -259,7 +259,7 @@ fn quarters(doc: &ProfileDoc) -> Vec<ParamBox> {
 ///
 /// Not caught: a key without the read set's brackets (`ReadSets::key`
 /// with empty brackets) leaves this row green, on main and here
-/// (`work/boxfinish/a-store-key-without-its-brackets-is-caught-by-no-row.md`).
+/// (`work/boxwidth/a-store-key-without-its-brackets-is-caught-by-no-row.md`).
 #[test]
 fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
     let tol = Tol::witness();
@@ -874,7 +874,7 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
 /// Not caught: a key without its brackets (`ReadSets::key` with empty
 /// brackets) leaves this row green, with the pad here and with R2's
 /// bracket on main
-/// (`work/boxfinish/a-store-key-without-its-brackets-is-caught-by-no-row.md`).
+/// (`work/boxwidth/a-store-key-without-its-brackets-is-caught-by-no-row.md`).
 /// Every leaf here computes every node itself, so no node is built over
 /// another leaf's records: records by address do not red it (the mixed
 /// row below does).
