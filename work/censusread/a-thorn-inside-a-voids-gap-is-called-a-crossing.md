@@ -113,7 +113,7 @@ So a valid body, the thorn in the cavity's gap, is refused as undecided. What
 would read it is one order down, at the ring's ray: each of its edges' bends
 against both sheets' bends there. All decidedly between the two, the ring
 stands in the gap and may rest; one decidedly past a sheet, it is a crossing.
-That is unbuilt, and wants a row of its own once a body needs it.
+That is `a-thorn-that-fits-between-two-walls-is-refused-undecided`.
 
 Rows:
 `a_thorn_standing_in_a_cavitys_gap_is_no_crossing` and

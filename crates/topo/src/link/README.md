@@ -246,7 +246,8 @@ between the two sheets. A thorn may stand in a void without touching
 either, and a needle in a sliver, and telling that from one that pokes
 through a sheet would take its edges against both sheets one order down,
 which nothing here reads. So one that does poke through, though it is a
-crossing, is refused too.
+crossing, is refused too. *Not yet*: the reading that tells them apart
+(`work/censusread/a-thorn-that-fits-between-two-walls-is-refused-undecided.md`).
 
 Such a ring is left out before the rest of the link is read, since without
 `W` the rest has the material wrong there: it counts the void as material,
