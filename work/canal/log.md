@@ -479,3 +479,10 @@ compiled with the tests of topo, geom-brep and sweep; the tests were not run
 again on it. PR 10424 (the carve) has main as its base now. PR 10641 (measure)
 merges by hand onto main's own flux strips (9cb6f23da7c): its rational.rs and
 cells.rs are to be read whole.
+
+12:20Z. PR 10456 (growth) is ready at f947f209c9f, read, and in its gate
+52293570466: a size far past the edge is told the stop that one just too large
+is (steps are shares of the edge's length). **It lands before PR 10369
+(coaxial)**, which overlaps it in seven files and in meaning: the lantern lip's
+chamfer, which growth judges for want of an arm, has one there. Coaxial merges
+growth before its own gate. PR 10488 (reach) merges growth and main now.
