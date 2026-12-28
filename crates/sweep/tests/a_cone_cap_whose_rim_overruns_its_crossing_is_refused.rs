@@ -164,10 +164,10 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
     let cone = b.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-            },
+            surface: Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+            )),
             sense: FaceSense::ALONG,
         },
     )?;

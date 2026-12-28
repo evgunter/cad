@@ -129,7 +129,7 @@ fn a_tilted_circle_strut_on_a_minted_cone_leaves_the_wall_unminted() {
         Revolution::Partial(core::f64::consts::FRAC_PI_2),
         tol(),
     );
-    let (cone, he) = minted_face(&body, |s| matches!(s, Surface::Cone { .. }));
+    let (cone, he) = minted_face(&body, |s| matches!(s, Surface::Cone(_)));
     // The revolve axis is the sketch's y-axis, world `Y`: a circle in a
     // plane normal to world `X` is not a rim of this cone.
     let p = start_point(&body, he);

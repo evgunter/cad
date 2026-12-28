@@ -26,7 +26,7 @@ use test_utils::fuzz::{self, Rng};
 use super::either_way_rows::by_the_picks_way;
 use super::meet_rows::{ZERO, band, circle, ellipse, line};
 use super::pose::{
-    EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, pose, spans_apart,
+    EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, feet, pose, spans_apart,
 };
 use super::{MeetFault, Meetings, Span, meet};
 
@@ -287,7 +287,7 @@ fn posed<'s, 'c, T: StoresFoot>(
 fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Vec<T> {
     let (sa, sb) = (Span::new(a.0, a.1), Span::new(b.0, b.1));
     let (pa, pb) = posed(&sa, &sb);
-    apart_bounds(pa, pb, &end_candidates(&sa, &sb, band()))
+    apart_bounds(pa, pb, &feet(&end_candidates(&sa, &sb, &[], band())))
 }
 
 /// [`bounds`] of a pair at `f64`, and the low ends of those at `Interval`.
@@ -311,7 +311,7 @@ fn staged<T: StoresFoot>(
 ) -> (bool, Recorded) {
     let (sa, sb) = (Span::new(a.0, a.1), Span::new(b.0, b.1));
     let (pa, pb) = posed(&sa, &sb);
-    let ends = end_candidates(&sa, &sb, band);
+    let ends = feet(&end_candidates(&sa, &sb, &[], band));
     let bracket = Bracket::open();
     let apart = spans_apart(pa, pb, &ends, band);
     (apart, bracket.finish())

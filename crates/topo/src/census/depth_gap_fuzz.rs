@@ -233,13 +233,13 @@ fn draw(r: &mut Rng, i: usize) -> (Around<f64>, Piece<f64>, Vec<Point3<f64>>, f6
     let depth = match i % 3 {
         0 => Around::Line(geom::Line {
             origin,
-            dir: geom_core::UnitVec3::squared(axis),
+            dir: geom_core::UnitVec3::along(axis),
         }),
         1 => Around::Point(origin),
         _ => Around::Circle(Core {
             axis: geom::Line {
                 origin,
-                dir: geom_core::UnitVec3::squared(axis),
+                dir: geom_core::UnitVec3::along(axis),
             },
             radius: r.range(0.0, 2.0),
         }),
@@ -456,7 +456,7 @@ fn carrier(
                 depth = Around::Circle(Core {
                     axis: geom::Line {
                         origin: frame.origin(),
-                        dir: geom_core::UnitVec3::squared(a),
+                        dir: geom_core::UnitVec3::along(a),
                     },
                     radius: major,
                 });
@@ -578,7 +578,7 @@ fn no_sampled_depth_off_a_cone_lies_past_its_bounds() {
             Around::Line(axis) | Around::Circle(Core { axis, .. }) => axis,
             Around::Point(origin) => geom::Line {
                 origin,
-                dir: geom_core::UnitVec3::squared(unit(r)),
+                dir: geom_core::UnitVec3::along(unit(r)),
             },
             Around::Meridian(_) => unreachable!("no draw's depth"),
         };
@@ -693,7 +693,7 @@ fn a_ring_drawn_near_its_normal_is_sampled_on_itself() {
                 0.03429963693812477,
                 -1.3478068880222667,
             ),
-            dir: geom_core::UnitVec3::squared(n),
+            dir: geom_core::UnitVec3::along(n),
         },
         radius: 1.2066974825082928,
     });

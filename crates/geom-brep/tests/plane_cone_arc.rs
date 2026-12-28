@@ -9,17 +9,18 @@
 
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_brep::intersect::{OpenConic, PlaneConeSection, SPAN_WEIGHT_MAX, plane_cone_section};
-use geom_brep::{ConicArcError, ExtentBall, Reach};
-use geom_core::{Interval, Point3, Real as _, SplineError, Vec3};
+use geom_brep::{ExtentBall, Reach};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real as _, Vec3};
 
 use crate::shared::tol::band;
 
 /// The cone of half-angle `alpha` about `z` with its apex at `(0, 0, 1)`.
 fn cone(alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// The plane through `q` with unit normal `n`.
@@ -712,20 +713,20 @@ fn a_near_parabola_is_on_the_cone_to_rounding() {
     }
 }
 
-/// **At an enclosure the hyperbola's arc is refused by its weights and the
-/// parabola's is minted with weights of one**: a curve holds its weights
-/// as single numbers, which the hyperbola's, read off its window's ends,
-/// are not.
+/// **At an enclosure the hyperbola's arc is minted with the weights it
+/// reads off its window's ends, held as the intervals they are, and the
+/// parabola's with weights of one**: every point of the hyperbola's lies on
+/// the plane and the cone.
 #[test]
-fn an_enclosure_mints_the_parabola_and_refuses_the_hyperbola() {
+fn an_enclosure_mints_the_parabola_and_the_hyperbola() {
     let at = Interval::from_f64;
     let up = Vec3::unit_z();
     let alpha = core::f64::consts::FRAC_PI_6;
     let apex = Point3::new(at(0.0), at(0.0), at(1.0));
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(apex, up, Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(at(alpha)),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, up, Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(at(alpha)),
+    ));
     let reach = Reach::fixture(apex, at(4.0));
     let arc = |q: Point3<Interval>, n: Vec3<Interval>| {
         let plane = Surface::Plane {
@@ -748,11 +749,27 @@ fn an_enclosure_mints_the_parabola_and_refuses_the_hyperbola() {
         Vec3::new(lean.cos(), at(0.0), lean.sin()),
     );
     assert_eq!(conic, OpenConic::Hyperbola);
+    let Ok(Curve3::Nurbs(curve)) = got else {
+        panic!("the hyperbola's arc: {got:?}")
+    };
     assert!(
-        matches!(&got, Err(ConicArcError::Carrier(e))
-            if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. })),
-        "{got:?}"
+        curve.point_weights().is_none(),
+        "{:?}",
+        curve.held_weights()
     );
+    let (t0, t1) = curve.knot_values().domain();
+    for k in 0..=16 {
+        let p = curve.eval(t0 + (t1 - t0) * at(f64::from(k) / 16.0));
+        let off_plane = (p.x - at(0.3)) * lean.cos() + p.z * lean.sin();
+        let (r, h) = ((p.x.powi(2) + p.y.powi(2)).sqrt(), p.z - at(1.0));
+        let off_cone = r - h.abs() * at(alpha).tan();
+        for off in [off_plane, off_cone] {
+            assert!(
+                off.lo() <= 0.0 && 0.0 <= off.hi() && off.hi() - off.lo() < 1e-10,
+                "{k}/16 of the way: {off:?} off"
+            );
+        }
+    }
     let phi = at(core::f64::consts::FRAC_PI_2) - at(alpha);
     let (conic, got) = arc(
         Point3::new(at(0.0), at(0.0), at(1.5)),

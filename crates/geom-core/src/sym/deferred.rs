@@ -224,7 +224,7 @@ pub fn rests_or_why(rests: Rests) -> Result<(), Undischarged> {
 
 /// Whether a Zero does not discharge.
 fn open(&(node, beside): &Zero) -> bool {
-    super::discharge_checked(node, beside).is_none()
+    super::discharge_checked(node, beside, super::Path::Decision).is_none()
 }
 
 /// The first Zero `margin` stands on that does not discharge; `Err`

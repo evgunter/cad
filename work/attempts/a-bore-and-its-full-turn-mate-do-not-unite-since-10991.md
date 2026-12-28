@@ -31,3 +31,18 @@ a side. A SECTARMS lane traces which arc, and builds the cure if ATTEMPTS has
 nobody free for it. The rows were not run at 1e-6 or 1.37e-12.
 
 Done when the three rows are green at the three ε.
+
+## Four more rows are red with it (2026-12-27, IMPORTGATE)
+
+On main `221dbb2a461` at ε 1e-9 all five rows of `full_turn_bore_mate` refuse
+as above, not only the one listed:
+
+- `a_shaft_on_the_bores_seam_unions` (azimuth 0);
+- `a_shaft_off_the_bores_seam_unions` (60°);
+- `a_shaft_a_quarter_turn_off_the_bores_seam_unions` (90°);
+- `a_bore_split_on_its_own_carrier_unions_at_the_seam_azimuth` (0).
+
+Each stops at the collar ∪ the shaft, flush, turned 0.7 about x through
+(1/4, -1/2, 1/8), with `LineMaterialUnread { why: Unplaced }`. So it is any
+azimuth, and a one-face bore as well as a split one. Whether they turned with
+PR 10991 was not bisected.

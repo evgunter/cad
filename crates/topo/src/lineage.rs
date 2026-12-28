@@ -28,7 +28,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Cell;
-use crate::boolean::EdgeJoin;
+use crate::EdgeJoin;
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
 /// **What an op made of one input cell.**
@@ -397,7 +397,7 @@ impl Lineage {
             |_| false,
         )
         .unwrap_or_else(|end| end);
-        crate::boolean::joined_cell(&self.joins, cell)
+        crate::joined_cell(&self.joins, cell)
     }
 }
 

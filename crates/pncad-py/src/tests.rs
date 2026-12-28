@@ -13,9 +13,9 @@ use crate::errors::{
     ErrorClass, QuantityOpMismatch, canonical_unit, dimension_tag, reads_as_prose, var_kind_tag,
 };
 use crate::tags::{
-    expr_dimension_error_tag, normalization_kind_tag, path_error_tag, persist_error_tag,
-    promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag, step_import_error_tag,
-    workspace_error_tag,
+    expr_dimension_error_tag, normalization_kind_tag, passed_over_tag, path_error_tag,
+    persist_error_tag, promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag,
+    step_import_error_tag, workspace_error_tag,
 };
 use pncad::document::Dimension;
 use pncad::tolerance::Tol;
@@ -2437,8 +2437,8 @@ fn inner_arm_tags_are_stable() {
         ("tube", Some("degenerate_window"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Extrude(ExtrudeError::ObliqueExtrusion)),
-        ("extrude", Some("oblique_extrusion"))
+        pair(&NodeErrorKind::Extrude(ExtrudeError::DegenerateExtrusion)),
+        ("extrude", Some("degenerate_extrusion"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Transform(TransformError::NoCarrier {
@@ -3306,7 +3306,8 @@ fn promoted_kind_tags_are_stable() {
 #[test]
 fn import_report_row_tags_are_stable() {
     use pncad::step_import::{
-        NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
+        NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+        SnapRelation,
     };
     // The snap relation's word is the kernel's own name for it, one
     // spelling in both languages.
@@ -3384,6 +3385,19 @@ fn import_report_row_tags_are_stable() {
         ),
     ] {
         assert_eq!(normalization_kind_tag(&kind), word);
+    }
+    for (why, word) in [
+        (PassedOverWhy::Restated, "restated"),
+        (PassedOverWhy::Linked, "linked"),
+        (PassedOverWhy::NoMaterial, "no_material"),
+        (PassedOverWhy::NotThePartsShape, "not_the_parts_shape"),
+        (PassedOverWhy::Unheld, "unheld"),
+        (PassedOverWhy::StatesNoPlace, "states_no_place"),
+        (PassedOverWhy::NoShapeRead, "no_shape_read"),
+        (PassedOverWhy::PlacedMoreOften, "placed_more_often"),
+        (PassedOverWhy::Unknown, "unknown"),
+    ] {
+        assert_eq!(passed_over_tag(why), word);
     }
     for kind in [
         PromotedKind::Plane,
@@ -4075,7 +4089,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
                 // The cause is threaded, not read: this crate projects
                 // the SUBJECT and has no word for the cause yet, which is
                 // LIB's row. `what` is production's own string, from
-                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                // `topo::contact_verify`'s Rest-ladder arm.
                 cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                     what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
