@@ -191,6 +191,28 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
     z: f64,
     tol: Tol,
 ) -> FaceKey {
+    cone_cap_on(body, (alpha, z), Vec3::unit_z(), tol)
+}
+
+/// [`cone_cap`] on the cone whose axis runs the other way, so that the same
+/// face lies on its mirror nappe.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn cone_cap_mirrored(alpha: f64, z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    let mut body = Body::new();
+    let face = cone_cap_on(&mut body, (alpha, z), -Vec3::unit_z(), tol);
+    (body, face)
+}
+
+/// [`cone_cap_into`] on the cone of axis `along`, `±z`.
+fn cone_cap_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    (alpha, z): (f64, f64),
+    along: Vec3<f64>,
+    tol: Tol,
+) -> FaceKey {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
     let f = geom_core::test_support::fixture::<T>;
@@ -199,9 +221,10 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
         Vec3::new(f(0.0), f(0.0), f(1.0)),
         Vec3::new(f(1.0), f(0.0), f(0.0)),
     );
+    let axis = Vec3::new(f(along.x), f(along.y), f(along.z));
     let cone = || {
         Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
+            geom::Frame::new(p(0.0, 0.0, 0.0), axis, unit_x),
             geom::ConeSlope::fixture_half_angle(f(alpha)),
         ))
     };

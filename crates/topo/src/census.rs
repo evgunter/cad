@@ -15069,15 +15069,12 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
     }
 }
 
-/// Whether `e` lies on a spline, whose slope nothing certifies.
-fn is_spline<T: Real>(body: &Body<T>, e: EdgeKey) -> bool {
+/// Whether `e` lies on a line, which leaves a cone's apex along its ruling.
+/// Nothing certifies the way any other edge leaves it
+/// ([`crate::link::ApexLobe::along`]).
+fn is_on_line<T: Real>(body: &Body<T>, e: EdgeKey) -> bool {
     let curve = body.edge(e).and_then(crate::live::EdgeView::certified);
-    curve.is_some_and(|curve| {
-        matches!(
-            curve.carrier(),
-            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
-        )
-    })
+    curve.is_some_and(|curve| curve.carrier().as_line().is_some())
 }
 
 /// **Face `f`'s tangent sectors at `p`**, held as `holds` say
@@ -15146,7 +15143,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     carrier: face.surface,
                     vertex: *geo.vmap.get(&half.start).ok_or(TouchUnread::Corrupt)?,
                     ends: [(d0, half.edge), (d1, e_in)],
-                    along: [half.edge, e_in].map(|e| !is_spline(body, e)),
+                    along: [half.edge, e_in].map(|e| is_on_line(body, e)),
                     spur: back == he,
                 }));
                 continue;

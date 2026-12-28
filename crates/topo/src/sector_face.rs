@@ -370,8 +370,21 @@ pub(crate) fn face_of<T: Decide>(body: &Body<T>, vertex: VertexKey, he: HalfEdge
 
 /// **Which half of its cone the face `face` lies on**, for a corner of it at
 /// the apex: where its corners stand
-/// ([`crate::offset_nappe::face_nappe_reading`]).
-fn apex_nappe<T: Decide>(
+/// ([`crate::offset_nappe::face_nappe_reading`]). The way an edge leaves the
+/// apex does not say it, since a spline's may point at the other half.
+///
+/// The least and the greatest of the corners' heights above the apex are
+/// asked, which hold every other between them. Tier 3 refuses a face that
+/// runs on both halves (`geom_brep::props::PropsError::NappeSpanning`), so the
+/// second refusal answers only a body that no gate has passed.
+///
+/// # Errors
+///
+/// [`SectorFaceError::ApexUndecided`] where one of the two is in band of the
+/// apex's height and the other does not settle it;
+/// [`SectorFaceError::Unsupported`] where they are on both sides of it, or
+/// both at it.
+pub(crate) fn apex_nappe<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,

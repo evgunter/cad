@@ -2,11 +2,11 @@
 id: a-cones-apex-is-read-on-the-half-its-seams-slope-points-at
 kind: issue
 title: Tier 3 prime reads a cone's apex on the half its seam's spline points at, so a body through its own bottom passes
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-28
 priority: P0
 cost: H
-branch: embedgate/an-apex-reads-the-half-its-face-lies-on
 ---
 
 ## Finding
@@ -42,3 +42,13 @@ within the file's ε of a line to be that line (`step-import/src/recognize_curve
 and a spline left on a cone to its apex has no chart image there
 (`CertifyError::ChartImageUnavailable`), so it refuses. A body built through the
 API's own edge door, which states its image as a net, holds one.
+
+## Closed 2026-12-28: the half is where the face's corners stand
+
+PR 12063. `census::tangent_sectors` reads it by `offset_nappe::face_nappe_reading`,
+and `rest::apex` draws the ruling it reads with off the cone. Both bodies read
+rightly with the seam up to 14° off, with the cone's axis run either way
+(`census::apex_seam_rows`). Left over:
+
+- [a-nappe-in-two-corners-with-a-spline-between-them-is-refused](a-nappe-in-two-corners-with-a-spline-between-them-is-refused.md);
+- [the-booleans-readers-of-a-cones-apex-take-its-half-from-an-edges-slope](the-booleans-readers-of-a-cones-apex-take-its-half-from-an-edges-slope.md).

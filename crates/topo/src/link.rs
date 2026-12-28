@@ -3577,8 +3577,10 @@ pub(crate) struct ApexLobe<T: Real> {
     /// edge's reach, with its edge.
     pub(crate) ends: [(Dir<T>, EdgeKey); 2],
     /// Whether each departure's direction is the ruling its edge leaves
-    /// along. A spline's is not: its certificate bounds where it lies, and
-    /// its slope may point at the other nappe.
+    /// along: whether the edge is on a line. Any other edge is known only
+    /// to lie within ε of the cone, and may leave toward the other nappe. No
+    /// conic but a line lies on a cone through its apex, so one that ends
+    /// there is no better than a spline.
     pub(crate) along: [bool; 2],
     /// The loop leaves back along the half-edge it came in by: the
     /// corner is the whole turn.
@@ -3587,21 +3589,16 @@ pub(crate) struct ApexLobe<T: Real> {
 
 #[cfg(test)]
 impl<T: Decide> ApexLobe<T> {
-    /// A row's corner, whose `ends` leave along their rulings, on the nappe
-    /// that the first is on.
+    /// A row's corner on the half `nappe` of `cone`, whose `ends` leave along
+    /// their rulings.
     pub(crate) fn of_rulings(
-        cone: crate::sector_face::ConeApex<T>,
+        (cone, nappe): (crate::sector_face::ConeApex<T>, crate::offset_nappe::Nappe),
         carrier: crate::SurfaceKey,
         vertex: Point3<T>,
         ends: [(Dir<T>, EdgeKey); 2],
         spur: bool,
     ) -> Self {
-        let along = ends[0].0.unit().get().dot(cone.axis().get());
-        let cone = if geom_core::structure_ascends(T::zero(), along) {
-            cone
-        } else {
-            cone.mirrored()
-        };
+        let cone = crate::sector_face::ConeApex { nappe, ..cone };
         Self {
             cone,
             carrier,
