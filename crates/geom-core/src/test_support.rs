@@ -224,6 +224,15 @@ pub fn fixture<T: Real>(x: f64) -> T {
     T::from_f64(x)
 }
 
+/// **A turn of `angle` off every axis**, about a line that passes by the
+/// origin: the pose a row stands a fixture in to catch a reading that decides
+/// only square to the axes, where a sum over coordinates happens to cancel.
+#[must_use]
+pub fn askew(angle: f64) -> Affine3<f64> {
+    let axis = crate::Vec3::new(0.3, -0.5, 0.8).normalize();
+    Affine3::rotation_about_axis(crate::Point3::new(0.4, -0.7, 0.2), axis, angle)
+}
+
 /// **A matrix a suite holds, admitted as the rigid motion it is** at
 /// `tol`'s linear band: the question a suite that builds its map as
 /// twelve numbers, at any scalar, asks before it moves a body by it. Its

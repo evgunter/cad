@@ -48,7 +48,7 @@ fn apexes<T: Real>() -> [Point3<T>; 2] {
 /// bends nowhere.
 fn bound<T: Real>(edge: EdgeKey, [x, y, z]: [f64; 3]) -> Bound<T> {
     Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line: [x, y, z] == [0.0; 3],
         circle: false,
         bend: v(x, y, z),
@@ -391,7 +391,7 @@ fn turned<T: Real>(a: f64, b: f64, c: f64) -> Vec3<T> {
 fn wedge_over_a_plane<T: Decide>(p: Point3<T>, up: f64) -> Vec<TangentPiece<T>> {
     let k = edges(1);
     let e = Bound {
-        edge: k[0],
+        edge: crate::link::Along::Edge(k[0]),
         line: up == 0.0,
         circle: false,
         bend: turned(0.0, 0.0, up),
@@ -663,7 +663,7 @@ fn wedge_over_a_sheet<T: Decide>(
 ) -> Vec<TangentPiece<T>> {
     let k = edges(1);
     let e = Bound {
-        edge: k[0],
+        edge: crate::link::Along::Edge(k[0]),
         line: up == 0.0,
         circle: false,
         bend: turned(0.0, 0.0, up),
@@ -1065,7 +1065,7 @@ mod one_order_down_at_the_least_arm {
         let k = edges(2);
         let m = v::<f64>(0.0, 0.0, 1.0);
         let arc = |edge, bend: Vec3<f64>| Bound {
-            edge,
+            edge: crate::link::Along::Edge(edge),
             line: false,
             circle: true,
             bend,
