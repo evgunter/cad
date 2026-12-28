@@ -4972,7 +4972,7 @@ fn run_loop_arcs<T: Decide>(
         };
         let arc = match curve.carrier() {
             geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-                let arc = CertifiedArc::of_side(curve, own, body.pcurve(he)).or_else(|| {
+                let arc = CertifiedArc::of_side(curve, own, body.mate(he).and_then(|m| body.pcurve(m))).or_else(|| {
                     let geom_brep::EdgeDescription::Chart(row) = curve.description() else {
                         return None;
                     };
@@ -4983,7 +4983,7 @@ fn run_loop_arcs<T: Decide>(
             }
             // A spline wall, which is no elliptic one's image: only a cylinder is.
             _ if matches!(wall.carrier, Carrier::Wall(_)) => {
-                wall.certified_arc(CertifiedArc::of_side(curve, own, body.pcurve(he)), band)
+                wall.certified_arc(CertifiedArc::of_side(curve, own, body.mate(he).and_then(|m| body.pcurve(m))), band)
             }
             closed_form => wall
                 .closed_form_arc(closed_form, curve.params(), band)
