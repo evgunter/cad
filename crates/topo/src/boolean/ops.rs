@@ -1546,7 +1546,7 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F104), but for every reading it left escalated: the op's answer is then the first run's refusal"
+    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F105), but for every reading it left escalated: the op's answer is then the first run's refusal"
 )]
 fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
@@ -1580,7 +1580,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if parted.look().0.is_ok() {
         return parted.splice().0;
     }
-    let (_, left) = parted.dropped_under("F104");
+    let (_, left) = parted.dropped_under("F105");
     if let Some(left) = left {
         left.stand();
     }

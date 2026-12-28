@@ -4143,7 +4143,7 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F100")`**; the search's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
-- **F104** (added by BOXFINISH's parting of lines that lie in one face)
+- **F105** (added by BOXFINISH's parting of lines that lie in one face)
   `topo/src/boolean/ops.rs` `boolean_door`, the run of an op with its lines
   parted (`InFaceLines::Parted`), asked where the op's own gate decided that the
   sheets on a line of the result pair against the material. Where that run
@@ -4158,5 +4158,5 @@ Notes (verified honest, kept for the design conversation):
   unread candidate among them, is dropped with the run
   (`work/boxfinish/a-records-open-questions-are-worked-out-in-many-places-that-differ.md`).
 
-  **Kind: attempt.** **Carried as `k_stats::Sealed::dropped_under("F104")`.**
+  **Kind: attempt.** **Carried as `k_stats::Sealed::dropped_under("F105")`.**
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
