@@ -14800,19 +14800,26 @@ fn present_curved_as<'a>(
         }
         Err(unread.unwrap_or(Unpresented::Local(None)))
     };
-    let one = read(through, Cuts::Span);
+    let coarse = std::cell::Cell::new(false);
+    let one = read(through, Cuts::Span(&coarse));
     let Err(Unpresented::Local(axis)) = one else {
         return one;
     };
     // The far end read as a second corner, where the reading from the
     // corner alone is `Local`; then each again over pieces cut to the cell's
-    // columns, once neither axis reads the curve over its span's own. A later
-    // reading's refusal leaves the first's standing.
+    // columns, where neither axis reads the curve and the span's own pieces
+    // are why. A later reading's refusal leaves the first's standing.
+    //
+    // The span's pieces are read over both axes first: the axes are tried in
+    // order and the first graph is taken, and finer pieces read one over the
+    // first axis where the curve all but keeps still on it, which parts less
+    // than the second axis's.
     let far = through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges));
-    far.map(|far| read(Some(far), Cuts::Span))
+    let finer = |th| coarse.get().then(|| read(th, Cuts::Columns).ok()).flatten();
+    far.map(|far| read(Some(far), Cuts::Span(&coarse)))
         .and_then(Result::ok)
-        .or_else(|| read(through, Cuts::Columns).ok())
-        .or_else(|| read(Some(far?), Cuts::Columns).ok())
+        .or_else(|| finer(through))
+        .or_else(|| finer(Some(far?)))
         .ok_or(Unpresented::Local(axis))
 }
 
@@ -22377,12 +22384,25 @@ const RATE_SPAN: f64 = 1.0 / 1024.0;
 const CUTS: usize = 64;
 
 /// How a curve is cut where it is read as a graph ([`graph_read`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Cuts {
-    /// Into the [`PIECES`] of its span.
-    Span,
+#[derive(Clone, Copy, Debug)]
+enum Cuts<'a> {
+    /// Into the [`PIECES`] of its span. The flag is raised where that cut is
+    /// why no graph is read: a run no piece tells the way of
+    /// ([`monotone_run`]), or another in its reach ([`apart`]). What else
+    /// refuses a graph is no matter of the pieces.
+    Span(&'a std::cell::Cell<bool>),
     /// Those, finer in the cell's columns ([`Pieces::cut_to`]).
     Columns,
+}
+
+impl Cuts<'_> {
+    /// `read`, noted where a finer cut may read it.
+    fn told<T>(self, read: Option<T>) -> Option<T> {
+        if let (None, Self::Span(coarse)) = (&read, self) {
+            coarse.set(true);
+        }
+        read
+    }
 }
 
 /// **A curved edge's chart curve over its span, cut into [`PIECES`]
@@ -22476,9 +22496,16 @@ impl<'c> Pieces<'c> {
     /// its rounding, and at [`CUTS`] cuts in all, spent on the longest first: a
     /// curve that keeps to one column has no piece told at any length.
     fn cut_to(&self, runs: &[Run], (a0, a1): (f64, f64)) -> Option<Self> {
+        // A run is read on to its neighbour where it stops short of the
+        // columns' ends ([`monotone_run`]), so those beside them are cut too.
+        let near = (a0 - (a1 - a0), a1 + (a1 - a0));
         let mut lifts: BTreeMap<usize, Vec<i64>> = BTreeMap::new();
-        for &((k, i), _) in runs.iter().flatten() {
-            lifts.entry(i).or_default().push(k);
+        for run in runs {
+            let (&(first, _), &(last, _)) = (run.first()?, run.last()?);
+            let beside = [self.prev(first), self.next(last)];
+            for &((k, i), _) in run.iter().chain(beside.iter().flatten()) {
+                lifts.entry(i).or_default().push(k);
+            }
         }
         let halves = |&(i, (a, b)): &(usize, (f64, f64))| {
             let (over, whole) = (Interval::from_bounds(a, b), self.t.get(i)?.ends()?);
@@ -22487,7 +22514,7 @@ impl<'c> Pieces<'c> {
             let met = lifts
                 .get(&i)?
                 .iter()
-                .any(|&k| meets_range(reach + turns(k as f64), (a0, a1)));
+                .any(|&k| meets_range(reach + turns(k as f64), near));
             let told = || {
                 let rate = self.chart.rate(self.column, over);
                 certified_lo(rate) > 0.0 || certified_hi(rate) < 0.0
@@ -22815,7 +22842,7 @@ fn graph_read(
     let mut all = runs(p, surface, (a0, a1))?;
     let finer;
     let p = match cut {
-        Cuts::Span => p,
+        Cuts::Span(_) => p,
         Cuts::Columns => {
             finer = p.cut_to(&all, (a0, a1))?;
             all = runs(&finer, surface, (a0, a1))?;
@@ -22858,7 +22885,7 @@ fn graph_read(
     let mut others = reaches;
     others.swap_remove(chosen);
     let stop = through.filter(|th| th.stops).map(|th| th.end);
-    let (run, rising) = monotone_run(p, run, (a0, a1), stop)?;
+    let (run, rising) = cut.told(monotone_run(p, run, (a0, a1), stop))?;
     let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
     // Step 2: `R`, and nothing in it on the curve's far side.
     let g = sliced(p.chart, other, (ta, tb)).map(nearest)?;
@@ -22910,9 +22937,7 @@ fn graph_read(
         if periodic(surface, other) && whole_turn(rb.0, rb.1) {
             return None;
         }
-        if !apart(rb, &others, periodic(surface, other)) {
-            return None;
-        }
+        cut.told(apart(rb, &others, periodic(surface, other)).then_some(()))?;
         let (x, y) = match column {
             Axis::U => ((a0, a1), rb),
             Axis::V => (rb, (a0, a1)),
