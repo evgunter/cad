@@ -55,10 +55,10 @@ pub fn drilled_at_a_slant_volume(degrees: f64, hole: f64, inset: f64) -> f64 {
     let step = PI / f64::from(n);
     let square: f64 = (0..n)
         .map(|k| {
-            let (s, c) = ((f64::from(k) + 0.5) * step).sin_cos();
+            let (s, c) = geom_core::Real::sin_cos((f64::from(k) + 0.5) * step);
             4.0 * (r * s).powi(2) * (big.powi(2) - (r * c).powi(2)).sqrt() * step
         })
         .sum();
     // period: fixture — the volume of a disc over a length.
-    2.0 * PI * big.powi(2) * half - square / degrees.to_radians().sin()
+    2.0 * PI * big.powi(2) * half - square / geom_core::Real::sin(degrees.to_radians())
 }

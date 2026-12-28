@@ -20,7 +20,7 @@ mod said;
 use geom::{Curve3, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Point3, Vec3};
+use geom_core::{Affine3, Point3, Vec3, stored_point};
 
 use crate::chart;
 use crate::error::StepImportError;
@@ -205,9 +205,17 @@ impl SolidSpec {
     /// A new record of `surface`, minted from record `from` under the
     /// fresh id `id`: it stands where `from` stands in the file.
     pub(crate) fn mint_record(&mut self, id: u64, from: u64, surface: Surface<f64>) {
-        let position = self.surfaces[&from].position;
-        self.surfaces
-            .insert(id, SurfaceRecord { surface, position });
+        let SurfaceRecord {
+            position, healed, ..
+        } = self.surfaces[&from];
+        self.surfaces.insert(
+            id,
+            SurfaceRecord {
+                surface,
+                position,
+                healed,
+            },
+        );
     }
 }
 
@@ -220,7 +228,16 @@ pub(crate) fn records_of(
     stated
         .into_iter()
         .enumerate()
-        .map(|(position, (id, surface))| (id, SurfaceRecord { surface, position }))
+        .map(|(position, (id, surface))| {
+            (
+                id,
+                SurfaceRecord {
+                    surface,
+                    position,
+                    healed: false,
+                },
+            )
+        })
         .collect()
 }
 
@@ -233,6 +250,15 @@ pub(crate) struct SurfaceRecord {
     /// Where its entity stands in the DATA section, the order "earlier"
     /// reads; a minted record's is the record it was minted from.
     pub(crate) position: usize,
+    /// **Whether import moved it off what the file states for a face that
+    /// wears it, by more than the run's ε** ([`interpret::FileBand::moves`]):
+    /// a spline read as an analytic surface, a second record joined into it
+    /// ([`crate::one_record`]), or a relation made exact ([`crate::snap`]).
+    /// A join passes the mark on: the record kept is off what the file
+    /// states for the faces it takes wherever the one they wore was.
+    /// What such a surface reads at the run's band is import's doing, and
+    /// not the file's word.
+    pub(crate) healed: bool,
 }
 
 /// One `ADVANCED_FACE`.
@@ -423,11 +449,13 @@ struct Kept {
     /// Each surface entity as interpretation reads it, keyed by entity
     /// id: recognition acts on the record, once, whichever faces cite it.
     interpreted: std::cell::RefCell<BTreeMap<u64, Interpreted>>,
-    /// The surface entities whose reading is reported, once, against the
-    /// first face citing it: its healed sides
-    /// ([`NormalizationKind::CollapsedSideMadeOne`]) and its promotion
-    /// ([`NormalizationKind::SurfacePromotion`]).
+    /// The surface entities whose promotion
+    /// ([`NormalizationKind::SurfacePromotion`]) is reported, once, against
+    /// the first face that wears it.
     promotions_reported: std::cell::RefCell<std::collections::BTreeSet<u64>>,
+    /// The surface entities whose healed sides
+    /// ([`NormalizationKind::CollapsedSideMadeOne`]) are reported, likewise.
+    healings_reported: std::cell::RefCell<std::collections::BTreeSet<u64>>,
 }
 
 /// One surface entity as interpretation reads it: the kernel surface,
@@ -435,6 +463,10 @@ struct Kept {
 #[derive(Clone, Debug)]
 struct Interpreted {
     surface: Surface<f64>,
+    /// Whether the file's normal of the surface is the kernel chart's
+    /// reversed ([`Within::swept_against`]), composed into each citing
+    /// face's sense.
+    opposed: bool,
     /// How far each net side healing made one point moved
     /// ([`recognize::heal_collapsed_sides`]), before recognition.
     healed: Vec<f64>,
@@ -443,6 +475,22 @@ struct Interpreted {
     promoted: Option<(recognize::PromotedKind, f64, bool)>,
     /// The kind whose estimator declined, and its margin.
     ill_conditioned: Option<(recognize::PromotedKind, f64)>,
+    /// The spline a promotion was read from, which a shell whose faces run
+    /// past the kind's one period wears instead ([`Citing`]).
+    spline: Option<Surface<f64>>,
+}
+
+/// **The faces of one shell by the surface entity they cite**, and what
+/// their edges say of its promotion. A shell's faces wear one record of an
+/// entity, so they decide together: it is its kind where every edge of
+/// every one of them has an image on the kind's chart, and stays the spline
+/// the file states for all of them where one has none
+/// ([`recognize::runs_past_a_period`]).
+#[derive(Debug, Default)]
+struct Citing {
+    faces: BTreeMap<u64, Vec<u64>>,
+    /// Whether an edge runs past a period, by surface entity, once asked.
+    past: BTreeMap<u64, bool>,
 }
 
 impl<'a> Resolver<'a> {
@@ -876,8 +924,11 @@ impl Within<'_, '_> {
 
     /// An `ADVANCED_FACE`'s surface reference → the kernel surface, its
     /// placement built ([`Self::placement`]) and its lengths read as
-    /// positive ([`Self::root_length`]). Covers
-    /// the five elementary kinds plus the writer's two NURBS arms
+    /// positive ([`Self::root_length`]). A plane's and a cylinder's point
+    /// is the file's only where the session box holds it, and is otherwise
+    /// brought into the box ([`geom_core::stored_point`]). Covers
+    /// the five elementary kinds, a conic's `SURFACE_OF_LINEAR_EXTRUSION`,
+    /// and the writer's two NURBS arms
     /// (M7-3): the non-rational simple `B_SPLINE_SURFACE_WITH_KNOTS`
     /// and the `RATIONAL_B_SPLINE_SURFACE` complex instance — the
     /// curve twin ([`Self::curve`]/[`Self::rational_bspline`]) one
@@ -900,8 +951,9 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 Ok(Surface::Plane {
-                    frame: carrier_frame,
+                    frame: carrier_frame.with_origin(stored_point::of_plane(location, axis)),
                 })
             }
             "CYLINDRICAL_SURFACE" => {
@@ -910,8 +962,9 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 Ok(Surface::Cylinder {
-                    frame: carrier_frame,
+                    frame: carrier_frame.with_origin(stored_point::of_line(location, axis)),
                     radius: self.root_radius(id, radius, expected, CYLINDER_RADIUS)?,
                 })
             }
@@ -972,12 +1025,11 @@ impl Within<'_, '_> {
                 } else {
                     location - axis * (radius / slope.get())
                 };
-                // The placement's own frame, moved to the apex: its axes
-                // as adopted, not squared again.
-                Ok(Surface::Cone {
-                    frame: carrier_frame.with_origin(apex),
+                // The placement's own frame, moved to the apex.
+                Ok(Surface::Cone(geom::Cone::at_apex(
+                    carrier_frame.with_origin(apex),
                     slope,
-                })
+                )))
             }
             "SPHERICAL_SURFACE" => {
                 let expected = "SPHERICAL_SURFACE(name, #placement, radius)";
@@ -1015,6 +1067,36 @@ impl Within<'_, '_> {
                         (major_radius, minor_radius),
                     )?,
                 })
+            }
+            // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V. A conic
+            // sweeps the cylinder over its shadow square to the vector,
+            // circular or elliptic by the kernel's door for the wall,
+            // at any lean; the vector's length is a parameter's and no
+            // parameter crosses the wire. Any other swept curve refuses,
+            // named with the surface.
+            "SURFACE_OF_LINEAR_EXTRUSION" => {
+                let expected = "SURFACE_OF_LINEAR_EXTRUSION(name, #swept_curve, #vector)";
+                let [_, swept, vector] = args.as_slice() else {
+                    return Err(StepImportError::MalformedRecord { id, expected });
+                };
+                let of = as_ref(id, swept, expected)?;
+                let swept = self.curve(id, of)?;
+                let along = self.vector_direction(id, as_ref(id, vector, expected)?)?;
+                match swept.conic() {
+                    Some(conic) => self.budget().swept_wall(id, conic, along),
+                    None => {
+                        // A curve of several records is the rational spline
+                        // ([`Self::curve`]).
+                        let of = match self.instance(id, of)?.records.as_slice() {
+                            [(kw, _)] => kw.as_str(),
+                            _ => "RATIONAL_B_SPLINE_CURVE",
+                        };
+                        Err(StepImportError::UnsupportedEntity {
+                            id,
+                            keyword: format!("{kw} of a {of}"),
+                        })
+                    }
+                }
             }
             "QUASI_UNIFORM_SURFACE" => {
                 let expected = "QUASI_UNIFORM_SURFACE(name, u_degree, v_degree, \
@@ -1204,6 +1286,54 @@ impl Within<'_, '_> {
         as_ref(id, curve_3d, expected)
     }
 
+    /// **A `VECTOR`'s direction, unit**: a line's, or an extruded
+    /// surface's.
+    fn vector_direction(
+        &self,
+        from: u64,
+        vec_id: u64,
+    ) -> Result<geom_core::UnitVec3<f64>, StepImportError> {
+        let vargs = self.simple(from, vec_id, "VECTOR")?;
+        let vexpected = "VECTOR(name, #direction, magnitude > 0) — the line's \
+                         direction must be a direction";
+        let [_, dir_ref, magnitude] = vargs else {
+            return Err(StepImportError::MalformedRecord {
+                id: vec_id,
+                expected: vexpected,
+            });
+        };
+        // **Any positive magnitude (M7-4 Leg C).** The file's
+        // line parameter is not arc length — ST-Developer
+        // writes `10.`, an inch translator `25.4` — and the
+        // kernel's is. Both facts survive together because the
+        // magnitude has nowhere to go: no trim parameters
+        // cross the wire, so the parameter interval is
+        // re-derived from the two vertices against the carrier
+        // ([`geometry::endpoint_params`]), and re-deriving it
+        // against the UNIT direction is exactly the rescaling.
+        // What the magnitude must not do is silently survive
+        // into a non-unit `dir`, which would make the kernel's
+        // t neither arc length nor the file's parameter — so
+        // the direction is made a unit vector, and the wild's
+        // non-unit `DIRECTION` ratios (an inch file's
+        // `(0.0393700787402, 0., 0.)`) come out right by the
+        // same division.
+        let magnitude = as_real(vec_id, magnitude, vexpected)?;
+        if !(magnitude.is_finite() && magnitude > 0.0) {
+            return Err(StepImportError::MalformedRecord {
+                id: vec_id,
+                expected: "VECTOR(name, #direction, magnitude) with a finite, \
+                           strictly positive magnitude (a zero or non-finite \
+                           one describes no line)",
+            });
+        }
+        let ratios = self.direction(vec_id, as_ref(vec_id, dir_ref, vexpected)?)?;
+        line_direction(ratios).ok_or(StepImportError::MalformedRecord {
+            id: vec_id,
+            expected: vexpected,
+        })
+    }
+
     /// An `EDGE_CURVE`'s (or curve set's) curve reference → the kernel
     /// carrier, exact. Covers the writer's four printers — `LINE`,
     /// `CIRCLE`, `ELLIPSE`, `B_SPLINE_CURVE_WITH_KNOTS` (simple
@@ -1229,46 +1359,7 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let origin = self.point(id, as_ref(id, point, expected)?)?;
-                let vec_id = as_ref(id, vector, expected)?;
-                let vargs = self.simple(id, vec_id, "VECTOR")?;
-                let vexpected = "VECTOR(name, #direction, magnitude > 0) — the line's \
-                                 direction must be a direction";
-                let [_, dir_ref, magnitude] = vargs else {
-                    return Err(StepImportError::MalformedRecord {
-                        id: vec_id,
-                        expected: vexpected,
-                    });
-                };
-                // **Any positive magnitude (M7-4 Leg C).** The file's
-                // line parameter is not arc length — ST-Developer
-                // writes `10.`, an inch translator `25.4` — and the
-                // kernel's is. Both facts survive together because the
-                // magnitude has nowhere to go: no trim parameters
-                // cross the wire, so the parameter interval is
-                // re-derived from the two vertices against the carrier
-                // ([`geometry::endpoint_params`]), and re-deriving it
-                // against the UNIT direction is exactly the rescaling.
-                // What the magnitude must not do is silently survive
-                // into a non-unit `dir`, which would make the kernel's
-                // t neither arc length nor the file's parameter — so
-                // the direction is normalized here, and the wild's
-                // non-unit `DIRECTION` ratios (an inch file's
-                // `(0.0393700787402, 0., 0.)`) come out right by the
-                // same division.
-                let magnitude = as_real(vec_id, magnitude, vexpected)?;
-                if !(magnitude.is_finite() && magnitude > 0.0) {
-                    return Err(StepImportError::MalformedRecord {
-                        id: vec_id,
-                        expected: "VECTOR(name, #direction, magnitude) with a finite, \
-                                   strictly positive magnitude (a zero or non-finite \
-                                   one describes no line)",
-                    });
-                }
-                let ratios = self.direction(vec_id, as_ref(vec_id, dir_ref, vexpected)?)?;
-                let dir = unit_line_direction(ratios).ok_or(StepImportError::MalformedRecord {
-                    id: vec_id,
-                    expected: vexpected,
-                })?;
+                let dir = self.vector_direction(id, as_ref(id, vector, expected)?)?;
                 Ok(Curve3::Line(geom::Line { origin, dir }))
             }
             "CIRCLE" => {
@@ -1581,6 +1672,31 @@ impl Within<'_, '_> {
         self.point(id, as_ref(id, point, expected)?)
     }
 
+    /// **Whether an extruded conic's file normal points at its axis**. ISO
+    /// 10303-42's `surface_of_linear_extrusion` has the normal `C′ × V`,
+    /// away from the axis exactly where the conic winds the vector's own
+    /// way round; the kernel's cylinder of either kind has it away from the
+    /// axis always. `false` for every other surface, whose chart is the
+    /// file's.
+    fn swept_against(&self, from: u64, id: u64) -> Result<bool, StepImportError> {
+        let instance = self.instance(from, id)?;
+        let [(kw, args)] = instance.records.as_slice() else {
+            return Ok(false);
+        };
+        let ("SURFACE_OF_LINEAR_EXTRUSION", [_, Value::Ref(swept), Value::Ref(vector)]) =
+            (kw.as_str(), args.as_slice())
+        else {
+            return Ok(false);
+        };
+        let swept = self.curve(id, *swept)?;
+        let along = self.vector_direction(id, *vector)?;
+        // The surface was read, so the vector is decided out of the
+        // conic's plane and this sign is clear of zero.
+        Ok(swept
+            .conic()
+            .is_some_and(|conic| conic.axis().dot(along.get()) < 0.0))
+    }
+
     /// Surface entity `surface_id` as interpretation reads it, cited by
     /// face `face`: read and tested for promotion the first time a face
     /// cites it, the same reading answered to every later one.
@@ -1602,10 +1718,12 @@ impl Within<'_, '_> {
             surface = Surface::Nurbs(std::sync::Arc::new(made_one));
         }
         let mut read = Interpreted {
+            opposed: self.swept_against(face, surface_id)?,
             surface,
             healed: healed.clone(),
             promoted: None,
             ill_conditioned: None,
+            spline: None,
         };
         if let Surface::Nurbs(ref patch) = read.surface {
             match recognize::recognize(patch.as_ref(), self.budget()) {
@@ -1617,9 +1735,11 @@ impl Within<'_, '_> {
                     let flipped = recognize::chart_flipped(patch.as_ref(), &promoted);
                     read = Interpreted {
                         surface: promoted,
+                        opposed: false,
                         healed,
                         promoted: Some((kind, residual, flipped)),
                         ill_conditioned: None,
+                        spline: Some(read.surface),
                     };
                 }
                 recognize::Recognition::StaysNurbs => {}
@@ -1633,6 +1753,51 @@ impl Within<'_, '_> {
             .borrow_mut()
             .insert(surface_id, read.clone());
         Ok(read)
+    }
+
+    /// Whether an edge of a face citing `surface_id` runs past a period of
+    /// `kind` ([`Citing`]). The faces' edges are read into the shell's own
+    /// tables, where each face finds them; one that refuses is passed over
+    /// here, and refuses again when its face is read.
+    fn runs_past(
+        &self,
+        surface_id: u64,
+        kind: &Surface<f64>,
+        citing: &mut Citing,
+        (edges, vertices): (
+            &mut BTreeMap<u64, EdgeSpec>,
+            &mut BTreeMap<u64, Point3<f64>>,
+        ),
+    ) -> bool {
+        if let Some(&known) = citing.past.get(&surface_id) {
+            return known;
+        }
+        let mut bounds = Vec::new();
+        for &face in citing.faces.get(&surface_id).into_iter().flatten() {
+            let stated = self.simple(face, face, "ADVANCED_FACE");
+            let Ok([_, Value::List(refs), ..]) = stated else {
+                continue;
+            };
+            bounds.extend(refs.iter().filter_map(|r| {
+                let id = as_ref(face, r, "a bound").ok()?;
+                self.bound(face, id, edges, vertices).ok()
+            }));
+        }
+        let mut asked = std::collections::BTreeSet::new();
+        let past = bounds.iter().flat_map(|b| &b.uses).any(|u| {
+            asked.insert(u.edge)
+                && edges.get(&u.edge).is_some_and(|e| {
+                    let ends = vertices.get(&e.start).zip(vertices.get(&e.end));
+                    let trim = ends.map_or((e.t0, e.t1), |(&start, &end)| {
+                        let trim = (e.t0, e.t1);
+                        let ends = (start, end, e.start == e.end);
+                        geometry::taken(&e.carrier, trim, ends, self.budget())
+                    });
+                    recognize::runs_past_a_period(kind, &e.carrier, trim, self.budget())
+                })
+        });
+        citing.past.insert(surface_id, past);
+        past
     }
 
     /// One `ADVANCED_FACE`, its bounds and their loops, accumulating
@@ -1655,6 +1820,7 @@ impl Within<'_, '_> {
         id: u64,
         (edges, vertices, made): Cells<'_>,
         surfaces: &mut BTreeMap<u64, SurfaceRecord>,
+        citing: &mut Citing,
     ) -> Result<Vec<FaceSpec>, StepImportError> {
         let args = self.simple(from, id, "ADVANCED_FACE")?;
         let expected = "ADVANCED_FACE(name, (bounds), #surface, same_sense)";
@@ -1662,12 +1828,22 @@ impl Within<'_, '_> {
             return Err(StepImportError::MalformedRecord { id, expected });
         };
         let surface_id = as_ref(id, surface_ref, expected)?;
+        let mut read = self.interpreted(id, surface_id)?;
+        let mut past = None;
+        if let Some(spline) = read.spline.take()
+            && self.runs_past(surface_id, &read.surface, citing, (edges, vertices))
+        {
+            read.surface = spline;
+            past = read.promoted.take().map(|(kind, ..)| kind);
+        }
         let Interpreted {
             surface,
+            opposed,
             healed,
             promoted,
             ill_conditioned,
-        } = self.interpreted(id, surface_id)?;
+            spline: _,
+        } = read;
         let mut sense = as_bool(id, same_sense, expected)?;
         let mut bound_specs = Vec::new();
         for bound in as_list(id, bounds, expected)? {
@@ -1697,38 +1873,38 @@ impl Within<'_, '_> {
         // so every face citing it wears one record, and what reading it
         // did (a net side made one point, a promotion) is reported once,
         // against the first face citing it.
-        if let Some((_, _, true)) = promoted {
+        if opposed || matches!(promoted, Some((_, _, true))) {
             sense = !sense;
         }
-        if self
-            .kept
-            .promotions_reported
-            .borrow_mut()
-            .insert(surface_id)
-        {
-            let census = bounds_census(&bound_specs, edges);
-            let healings = healed
-                .iter()
-                .map(|&moved_by| NormalizationKind::CollapsedSideMadeOne { moved_by });
-            let promotion = promoted.map(|(kind, residual, _)| {
-                NormalizationKind::SurfacePromotion { to: kind, residual }
-            });
-            for kind in healings.chain(promotion) {
-                self.normalizations
-                    .borrow_mut()
-                    .push(StructureNormalization {
-                        face: id,
-                        kind,
-                        file_census: census,
-                        kernel_census: census,
-                    });
-            }
+        let moved = promoted.is_some_and(|(_, residual, _)| self.budget().moves(residual));
+        let first = |reported: &std::cell::RefCell<std::collections::BTreeSet<u64>>| {
+            reported.borrow_mut().insert(surface_id)
+        };
+        let healings = first(&self.kept.healings_reported).then_some(healed);
+        let promotion = promoted.filter(|_| first(&self.kept.promotions_reported));
+        let census = bounds_census(&bound_specs, edges);
+        let healings = healings
+            .into_iter()
+            .flatten()
+            .map(|moved_by| NormalizationKind::CollapsedSideMadeOne { moved_by });
+        let promotion = promotion
+            .map(|(kind, residual, _)| NormalizationKind::SurfacePromotion { to: kind, residual });
+        for kind in healings.chain(promotion) {
+            self.normalizations
+                .borrow_mut()
+                .push(StructureNormalization {
+                    face: id,
+                    kind,
+                    file_census: census,
+                    kernel_census: census,
+                });
         }
         if let std::collections::btree_map::Entry::Vacant(slot) = surfaces.entry(surface_id) {
             let position = self.instance(id, surface_id)?.position;
             slot.insert(SurfaceRecord {
                 surface: surface.clone(),
                 position,
+                healed: moved,
             });
         }
         // The edge-free closed face: one VERTEX_LOOP and nothing else.
@@ -1748,7 +1924,14 @@ impl Within<'_, '_> {
         let bounds = if bound_specs.len() > 1 && curved {
             // A spline patch whose bounds only a promotion could read, and
             // whose promotion the recognizer could not decide at ε_in, is
-            // the recognizer's ambiguity.
+            // the recognizer's ambiguity. One whose promotion its own edges
+            // rule out is said to be that.
+            if let Some(kind) = past {
+                return Err(StepImportError::Topology {
+                    id,
+                    what: goes_round_again(kind),
+                });
+            }
             if let Some((kind, margin)) = ill_conditioned {
                 return Err(StepImportError::RecognitionAmbiguous {
                     id,
@@ -2342,6 +2525,15 @@ impl Within<'_, '_> {
         let mut surfaces = BTreeMap::new();
         let mut faces = Vec::new();
         let mut made = Made::past(self.first_minted);
+        let mut citing = Citing::default();
+        for face_ref in as_list(shell_id, face_list, sexpected)? {
+            let face = as_ref(shell_id, face_ref, sexpected)?;
+            if let Ok([_, _, surface, _]) = self.simple(shell_id, face, "ADVANCED_FACE")
+                && let Ok(surface) = as_ref(face, surface, "a surface")
+            {
+                citing.faces.entry(surface).or_default().push(face);
+            }
+        }
         for face_ref in as_list(shell_id, face_list, sexpected)? {
             let face_id = as_ref(shell_id, face_ref, sexpected)?;
             faces.extend(self.face(
@@ -2349,6 +2541,7 @@ impl Within<'_, '_> {
                 face_id,
                 (&mut edges, &mut vertices, &mut made),
                 &mut surfaces,
+                &mut citing,
             )?);
         }
         if reversed {
@@ -2570,6 +2763,33 @@ pub(crate) fn ring_samples(
     Ok(out)
 }
 
+/// Why a face with several bounds is refused on a spline that lies on
+/// `kind`, where an edge of it goes round further than the kind's chart.
+fn goes_round_again(kind: recognize::PromotedKind) -> &'static str {
+    use recognize::PromotedKind as K;
+    macro_rules! of {
+        ($kind:literal) => {
+            concat!(
+                "a face with more than one bound on a spline surface that lies on a ",
+                $kind,
+                ", where an edge of a face on that surface goes round it more than once: \
+                 the surface is not read as the ",
+                $kind,
+                ", whose chart is one turn, and which bound is outer is not read on a \
+                 spline's chart"
+            )
+        };
+    }
+    match kind {
+        // A plane has no period to run past.
+        K::Plane => of!("plane"),
+        K::Cylinder => of!("cylinder"),
+        K::Cone => of!("cone"),
+        K::Sphere => of!("sphere"),
+        K::Torus => of!("torus"),
+    }
+}
+
 /// What a curved face's several bounds are to one another
 /// ([`curved_bounds`]).
 #[derive(Clone, Copy)]
@@ -2654,7 +2874,7 @@ fn curved_bounds(
         ([], _) => Ok(CurvedBounds::Nested),
         ([(a, ua), (b, ub)], []) if ua * ub < 0 && !unread => Ok(CurvedBounds::Band([*a, *b])),
         ([(rim, _)], [])
-            if !unread && matches!(surface, Surface::Cone { .. } | Surface::Sphere { .. }) =>
+            if !unread && matches!(surface, Surface::Cone(_) | Surface::Sphere { .. }) =>
         {
             Ok(CurvedBounds::Outer(*rim))
         }
@@ -3109,25 +3329,11 @@ fn first_proj_axis(axis: Vec3<f64>) -> Vec3<f64> {
     }
 }
 
-/// **A line's unit direction from the file's ratio triple**: the triple
-/// itself where it is unit within its own rounding, so a unit direction
-/// the writer printed is kept bit for bit; otherwise the triple
-/// normalized, the axis of the frame `build_axes` decides about it. Unit
-/// within its rounding is [`geom_core::UnitVec3::stated`]'s test. `None`
-/// for a triple that names no direction.
-fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
-    let reference = first_proj_axis(ratios);
-    let built = geom_core::RigidMotion::from_axis_and_reference(
-        Point3::origin(),
-        ratios,
-        reference,
-        Frame::LineDirectionUnit,
-        geom_core::Band::least(),
-    )
-    .ok()?;
-    // The stated ratios where they are a unit direction to rounding, the
-    // built frame's axis otherwise.
-    Some(geom_core::UnitVec3::stated(ratios).unwrap_or_else(|| built.w()))
+/// **A line's direction from the file's ratio triple**, of any length:
+/// decided to have one, on the least band.
+/// `None` for a triple that names no direction.
+fn line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
+    geom_core::UnitVec3::new(ratios, Frame::LineDirectionUnit, geom_core::Band::least()).ok()
 }
 
 /// **The farthest a point of the session box moves between two maps**:
@@ -4551,6 +4757,7 @@ mod part_bands {
                             &mut crate::origin::Made::default(),
                         ),
                         &mut BTreeMap::new(),
+                        &mut super::Citing::default(),
                     )
                     .unwrap();
             }

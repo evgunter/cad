@@ -57,7 +57,9 @@ pub enum Bend {
     /// A station's read definitely zero or negative (a G2 join, a
     /// same-surface split, coplanar planes), or every station's read
     /// positive and the span not certified (a bend whose `κ_rel` crosses
-    /// zero between stations).
+    /// zero between stations), or no bound on the bend of a touch that a
+    /// blend's band states ([`crate::DescribedContact`]). So it says that no
+    /// separation is known, and not that the faces agree to a higher order.
     UnderDetermined,
 }
 
@@ -250,6 +252,9 @@ pub struct WedgeWalk<'a, T: Real> {
     /// and minus's the other way, as an edge's walk does; a rim's faces
     /// ride it on their own edges, whose ways the walk does not know.
     walked: bool,
+    /// The contact a blend's band states of the edge
+    /// ([`Self::described_by`]); `None` on an edge that is read.
+    described: Option<crate::DescribedContact<T>>,
     first: (u32, Station<T>),
     rest: Vec<(u32, Station<T>)>,
 }
@@ -397,6 +402,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             reader: None,
             arm_reader: None,
             walked: true,
+            described: None,
             first,
             rest,
         }
@@ -449,6 +455,22 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             arm_reader: lane.map(crate::NurbsLaneOf::arm_reader),
             ..self
         }
+    }
+
+    /// **The walk of an edge whose contact its band's description states**
+    /// ([`crate::DescribedContact`], read of this walk's two faces, plus's
+    /// first): the class is the description's, over the whole edge, and
+    /// what it demands stored is the band's row. The stations of a chamfer
+    /// still read its turn and refute a crossing they do not see; those of
+    /// a fillet read only which way the faces stand.
+    #[must_use]
+    pub fn described_by(self, described: Option<crate::DescribedContact<T>>) -> Self {
+        Self { described, ..self }
+    }
+
+    /// The walk's faces, plus's first.
+    pub(crate) fn sides(&self) -> [crate::SideFace<'a, T>; 2] {
+        [self.plus, self.minus]
     }
 
     /// The box of `image` over the whole walk, the chain its spans' boxes
@@ -560,6 +582,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             reader: None,
             arm_reader: None,
             walked: false,
+            described: None,
             first: (0, phase(0)),
             rest: (1..n.get()).map(|i| (i, phase(i))).collect(),
         }
@@ -686,6 +709,18 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             WedgeClass::Mixed(stations) => return Err(WedgeRefusal::Mixed(stations)),
             WedgeClass::InBand(escalation) => return Err(WedgeRefusal::InBand(escalation)),
         };
+        // A settled class the band's description states is stored as the
+        // band's row, whatever the class.
+        if let Some(described) = &self.described {
+            return Ok(crate::MustCarryDescription::Intrinsic(
+                crate::EdgeDescriptionSpec::Intersection {
+                    pair,
+                    selector: crate::CurveSelector::Structural(crate::Structural::BandRow(
+                        described.row(),
+                    )),
+                },
+            ));
+        }
         let settled = bend.map_or(Settled::Corner, |bend| {
             Settled::tangency(bend, self.carrier, self.plus.surface, self.minus.surface)
         });
@@ -921,6 +956,46 @@ pub fn rim_routing_wedge<T: Decide>(
     fold(walk, reach, band, Role::Check, BendInBand::SeamStands)
 }
 
+/// **Whether the walk's two faces touch along all of it**: the whole-edge
+/// fold ([`edge_wedge_over_as`], its sides recorded as checks), and where
+/// that is in band, its stations one by one.
+///
+/// "Along all of it" is a claim about every point, so one point where the
+/// faces definitely cross settles it as false, whatever a reading
+/// elsewhere leaves open. A crease that closes at a vertex is one: the
+/// fold cannot carry its sign to the end, and its middle is a corner.
+///
+/// # Errors
+///
+/// The fold's escalation, where no station reads a corner.
+pub fn touches_throughout<T: Decide>(
+    walk: &WedgeWalk<'_, T>,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<bool, WedgeEscalation> {
+    let escalation = match edge_wedge_over_as(walk, reach, band, Role::Check) {
+        WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } | WedgeVerdict::Lamina => {
+            return Ok(true);
+        }
+        WedgeVerdict::Crease { .. } | WedgeVerdict::Mixed(_) => return Ok(false),
+        WedgeVerdict::InBand(escalation) => escalation,
+    };
+    let creased = walk.stations().any(|(i, station)| {
+        walk.faces_at(&station, reach.below().length(), band)
+            .is_ok_and(|pairs| {
+                pairs.into_iter().any(|faces| {
+                    class_pass(core::iter::once((i, station, faces)), reach, band).is_ok_and(
+                        |read| {
+                            read.iter()
+                                .any(|at| matches!(at.dihedral, Dihedral::Corner(_)))
+                        },
+                    )
+                })
+            })
+    });
+    if creased { Ok(false) } else { Err(escalation) }
+}
+
 /// What an aligned pair's bend in band reads as ([`material_outcome`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BendInBand {
@@ -964,6 +1039,14 @@ fn fold<T: Decide>(
         Ok(stations) => stations,
         Err(escalation) => return WedgeVerdict::InBand(escalation),
     };
+    // A touch that is stated has no sign or end decided on a margin, so
+    // there is none to record under `side`, and its seam stands whatever
+    // its bend reads, so `in_band` has nothing to choose.
+    if let Some(described) = &walk.described
+        && !described.crosses()
+    {
+        return described.touch(walk, &stations, reach, band);
+    }
     let verdict = station_fold(walk, &stations, reach, band, side, in_band);
     walk.spanned(verdict, &stations, reach, band)
 }
@@ -1012,6 +1095,16 @@ impl<T: Decide> WedgeWalk<'_, T> {
             WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } => true,
             verdict => return verdict,
         };
+        // A crossing the band's description states needs no proof over the
+        // spans: the stations of one sign give its turn, and stations that
+        // read a tangency refute it.
+        if self.described.is_some() {
+            return if tangency {
+                WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true })
+            } else {
+                verdict
+            };
+        }
         match self
             .contact_class(tangency, stations, reach, band)
             .map_err(ContactRefusal::wedge)
@@ -1522,7 +1615,17 @@ fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
 /// the cone a point that far from the axis is `|h| ≥ ρ·cot α − δ/sin α`
 /// from the apex plane, on the side it started: the bound is
 /// `cos α·length/(ρ(at) − length − δ/cos α)`, none where that reaches the
-/// axis. `None` for a spheroid, a spindle and a face with no implicit form
+/// axis.
+///
+/// A spheroid's unit gradient is `n̂ + e` made unit, `n̂` the normal of the
+/// homothetic spheroid through the point and `e = −(G/|∇G|²)·Mn̂`
+/// (`crate::implicit`'s module docs). A point within `δ` of the face is on
+/// the homothet of scale `σ ≥ 1 − k`, `k = δ/min(a, c)`, so `n̂` turns at
+/// most `1/(ρ(1 − k))` per metre, and `|e| ≤ |G|/|∇G|` over that radius,
+/// with `|G|/|∇G| ≤ max(a, c)·k·(1 + k)/(1 − k)`. `e` turns the direction
+/// by at most `(π/2)·|e|` at each end of the length.
+///
+/// `None` for a spindle and a face with no implicit form
 /// (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`).
 fn implicit_turn<T: Decide>(
     surface: &geom::Surface<T>,
@@ -1538,14 +1641,22 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (_, c_a) = slope.sin_cos();
-            let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (_, c_a) = cone.slope().sin_cos();
+            let (_, w) = crate::implicit::axial_radial(at, cone.held_point(), cone.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
         }
-        Surface::Spheroid { .. }
+        Surface::Spheroid { radii, .. } => {
+            let one = T::one();
+            let k = band.zero_width().at::<T>() / radii.least();
+            let inside = (one - k).max(T::zero());
+            let radius = crate::implicit::min_radius_of_curvature(surface, at) * inside;
+            let slack = radii.greatest() * k * (one + k) / inside;
+            Some((length + T::pi() * slack) / radius)
+        }
+        Surface::EllipticCylinder { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
@@ -1882,6 +1993,44 @@ mod tests {
     use geom::Surface;
     use geom_core::test_support::fixture_lever;
     use geom_core::{MarginDiag, Point3, Sign, Vec3};
+
+    /// **A spheroid's turn holds between points inside it by the band**, at
+    /// its hardest bend, where the band's depth is a tenth of the radius the
+    /// bound sees: a pole of a long one and the equator of a flat one.
+    ///
+    /// Mutant: the turn without its slack, a hundredth short here.
+    #[test]
+    fn a_spheroids_turn_holds_a_band_inside_it() {
+        let deep = Band::new(1e-3, 1e-2).unwrap();
+        for ((a, c), hardest) in [
+            ((0.1, 1.0), core::f64::consts::FRAC_PI_2),
+            ((1.0, 0.1), 0.0),
+            ((1.0, 1.5), core::f64::consts::FRAC_PI_2),
+            ((1.0, 1.5), 0.4),
+        ] {
+            let surface = Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let inside = |v: f64, by: f64| surface.eval(0.0, v) - surface.normal(0.0, v) * by;
+            for step in [1e-6, 1e-4, 1e-3] {
+                for (near, far) in [(1e-3, 1e-3), (1e-3, -1e-3), (0.0, 1e-3)] {
+                    let (p, q) = (inside(hardest, near), inside(hardest + step, far));
+                    let turned = {
+                        let normal =
+                            |p| crate::implicit::implicit_gradient(&surface, p).normalize();
+                        let (m, n) = (normal(p), normal(q));
+                        m.cross(n).norm().atan2(m.dot(n))
+                    };
+                    let bound = implicit_turn(&surface, p, p.distance(q), deep).unwrap();
+                    assert!(
+                        turned <= bound,
+                        "({a}, {c}) by {step}: {turned} past {bound}"
+                    );
+                }
+            }
+        }
+    }
 
     /// The number a turn is read as at `f64`.
     fn turned_by(turn: Held<f64>) -> f64 {
@@ -3175,10 +3324,10 @@ mod tests {
             implicit_turn(&flat, Point3::new(0.0, 0.0, 0.0), 5.0, band()),
             Some(0.0)
         );
-        let cone = Surface::Cone {
+        let cone = Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
         // at most `cos α·¼/(3 − ¼ − δ/cos α)`, and a metre from one
@@ -4185,7 +4334,7 @@ mod tests {
             .iter()
             .map(|a| Point3::new(radius * a.cos(), radius * a.sin(), 0.0))
             .collect();
-        let hoop = geom::PeriodicNurbs3::new(angles, control, tau).unwrap();
+        let hoop = geom::PeriodicNurbs3::new(3, angles, control, tau).unwrap();
         let floor = plane(Vec3::unit_z());
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
         for (what, turn, spline, start) in [
@@ -4462,10 +4611,10 @@ mod cone_ruling_rows {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        ))
     }
 
     /// The cone's ruling in the `xz` plane, from its apex.

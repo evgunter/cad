@@ -1112,10 +1112,10 @@ fn circles_just_past_the_axis_class_threshold_measure() {
 
 /// The cone of half-angle ½ about `+z` through the origin.
 fn cone<T: geom_core::Real>() -> Surface<T> {
-    Surface::Cone {
-        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        slope: geom::ConeSlope::fixture_half_angle(T::from_f64(0.5)),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        geom::ConeSlope::fixture_half_angle(T::from_f64(0.5)),
+    ))
 }
 
 /// The cone's rim at slant `v`, from azimuth `u0` to `u1`.
@@ -1304,14 +1304,14 @@ impl SkewCone {
         [k(0), k(1), k(2)]
     }
     fn surface<T: geom_core::Real>(&self) -> Surface<T> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 p3(self.apex[0], self.apex[1], self.apex[2]),
                 v3(self.a[0], self.a[1], self.a[2]),
                 v3(self.e1[0], self.e1[1], self.e1[2]),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(T::from_f64(self.alpha)),
-        }
+            geom::ConeSlope::fixture_half_angle(T::from_f64(self.alpha)),
+        ))
     }
     fn rim<T: geom_core::Real>(&self, v: f64, u0: f64, u1: f64) -> LoopEdge<T> {
         let (s, c) = self.alpha.sin_cos();

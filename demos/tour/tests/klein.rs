@@ -144,7 +144,7 @@ fn the_solid_bulb_does_not_shell() {
     };
     for open in [&[][..], &[ZTOP], &[ZTUBE], &[ZTOP, ZTUBE]] {
         let refused = shelled(FLARE, open);
-        let corner = Some(OffsetAxialRead::Corner.erased());
+        let corner = OffsetAxialRead::Corner.erased();
         assert!(
             matches!(&refused, Err(ShellError::Face { error, .. })
                 if matches!(&**error, ReplaceFaceError::Escalated { source }

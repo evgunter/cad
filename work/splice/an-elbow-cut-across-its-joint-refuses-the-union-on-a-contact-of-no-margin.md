@@ -39,3 +39,12 @@ bend alone at the spiric and spline edges that a plane cuts in a torus.
 ## Done when
 
 The elbow unites with its piece in both orders at the three ε.
+
+## Native, and on main (2026-12-26)
+
+No STEP is involved: `sweep::path_sweep` makes the elbow. On main without PR
+11639 (`8616bfd98a1`, ε 1e-9) the brick with y > 0.1 cuts the elbow, and the
+union refuses as above in both operand orders. The bricks with x > 0.1 and
+x < -0.1 don't cut it there: the joint's split refuses, which PR 11639 cures.
+`path_sweep` is younger than main of 5 December, so there is no older state to
+compare with, short of an elbow made another way, which was not tried.
