@@ -84,6 +84,7 @@ mod run;
 pub use run::QuadRead;
 mod series;
 pub(super) mod spheroid_rim;
+mod strip;
 mod trimmed;
 mod wall;
 
