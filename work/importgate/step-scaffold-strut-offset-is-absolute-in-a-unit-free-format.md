@@ -55,3 +55,5 @@ tolerance ask of a chord. `tol` is already in scope at the site.
   is certified against).
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+- 2026-12-25 — a second site, read in a code-quality scan and not run: `rotate_loop_firsts` (`crates/step-import/src/adopt.rs`) mints its own strut at `p.x + 1.0`, a literal beside `STRUT_OFFSET`, and does not ask `strut_endpoint`. Where the offset is lost there, the refusal is `mev_line`'s, in the kernel's words, and not the reader's. One strut mint for both sites closes that half with no choice of magnitude.

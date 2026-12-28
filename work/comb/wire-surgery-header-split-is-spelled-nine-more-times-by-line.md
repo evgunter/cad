@@ -2,10 +2,13 @@
 id: wire-surgery-header-split-is-spelled-nine-more-times-by-line
 kind: issue
 title: The wire's header/body split is spelled nine more times, by line, outside its one home
-status: open
+status: closed
 opened: 2026-09-20
 priority: P4
 cost: E
+branch: embedsmooth/quick-metatools
+closed: 2026-12-26
+pr: 11449
 ---
 
 
@@ -66,3 +69,13 @@ Found by the EDIT lane on `edit/crossing-drops-mate-id` (PR #2906),
 folding the brace-cut copies.
 
 Moved from REROUTE to COMB on 2026-11-20, by `git mv`, when REROUTE merged into COMB: REROUTE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one COMB carries.
+
+## Closed
+
+One rule, with one home: `header_and_body` in
+`crates/editor-core/tests/wire/mod.rs` cuts at the first newline, as the
+load door does, and answers both parts as text. `doctored` and
+`wire_body` go through it, and so does every suite that cut a save by
+line or by brace. The two newline cuts left, in `bool13_r1_probes.rs`
+and `bool13r2_probes.rs`, drop an old golden's `schema:` line, which is
+a different question.

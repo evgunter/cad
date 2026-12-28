@@ -59,6 +59,7 @@ fn slab(doc: ProfileDoc, loops: Vec<Vec<(f64, f64)>>, h: f64) -> (ProfileDoc, Re
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -90,10 +91,7 @@ fn pocketed_by(
     z: (f64, f64),
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, tool) = slab(doc, vec![outline], z.1 - z.0);
-    let at = editor_core::Frame {
-        translation: [0.0, 0.0, z.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([0.0, 0.0, z.0]);
     let (doc, tool) =
         fixture::against(doc, Operand::output(base, 0), Operand::output(tool, 0), &at);
     fixture::insert(
@@ -368,10 +366,9 @@ fn a_name_carried_through_a_draft_returns_when_its_minter_is_deleted() {
     let (doc, first) = fixture::insert(doc, Node::chamfer(read(block), len(0.5), vec![near]));
     let (doc, copy) = fixture::insert(doc, fixture::stood(read(first)));
     // The block's own four walls, and not the one the chamfer made.
-    let own = |wall| fixture::member_name(&doc, first, block, wall);
-    let walls = sides(&doc, block).into_iter().map(own).collect();
-    let carried = own(far);
-    let base = own(caps(block)[0].clone());
+    let walls = sides(&doc, block);
+    let carried = far;
+    let base = caps(block)[0].clone();
     let at = |name| Operand::select(read(copy), vec![name]);
     let node = Node::draft(
         read(copy),
@@ -401,10 +398,7 @@ fn a_placed_copy_drafts_as_its_source_does() {
     let (doc, block) = block();
     let walls = sides(&doc, block);
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        translation: [7.0, -2.0, 5.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([7.0, -2.0, 5.0]);
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     // The base and the axis are read off the copy's own faces.
     let read = Operand::output(copy, 0);
@@ -485,7 +479,10 @@ fn the_draft_door_drops_repeats_and_says_its_slots() {
         .collect();
     assert_eq!(names, vec![&b, &a]);
     assert_eq!(node.own_slots(), vec![SlotId::DraftAngle]);
-    assert_eq!(SlotId::DraftAngle.label(), "draft angle");
+    assert_eq!(
+        SlotId::DraftAngle.label(profile::ReadAs::Loops),
+        "draft angle"
+    );
     assert_eq!(
         SlotId::DraftAngle.dimension(),
         Some(editor_core::Dimension::Angle)
@@ -779,6 +776,7 @@ fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: editor_core::Formula::add(len(2.0), taller).expect("a length"),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -787,10 +785,10 @@ fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNod
 fn turned_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, block) = block();
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [7.0, -2.0, 5.0],
-    };
+    let at = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [7.0, -2.0, 5.0],
+    );
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     (doc, block, copy)
 }

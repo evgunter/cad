@@ -11,18 +11,21 @@
 //! study is one point. The rows read it three ways — at `f64` over a grid
 //! of the study, where it is that point to rounding, and over the whole
 //! study at `Interval` and at `Sym<Interval>`, where the moved points are
-//! enclosed apart and their distance is wider than the box moves it.
+//! enclosed apart and, read operation by operation, their distance is
+//! wider than the box moves it.
 //!
 //! The arm the gate levers at is the faces' reach (`topo::edge_wedge_reach`):
 //! from the rim's middle to the farthest vertex of its two faces, along
 //! the bar, four times the rim's length. Its enclosure stays well clear
 //! of zero, so the gate decides it at both box lanes. The rim's own
-//! chord, a lever the gate once read, reaches zero at both: an arm
+//! chord, a lever the gate once read, reaches zero at `Interval`: an arm
 //! levered at it straddles its band over a study on which its true value
 //! is the bar's height everywhere. That straddle is dependency widening,
-//! not a margin that reaches zero. The box rows hold that the
+//! not a margin that reaches zero, and the row there holds that the
 //! reconstruction is that wide, so the gate's decision is read where the
-//! chord's would not be.
+//! chord's would not be. At `Sym<Interval>` the chord's ends are its
+//! expression's (ERROR-DESIGN E12) and stay within the chain's
+//! second-order terms of the height ([`second_order`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -90,6 +93,18 @@ fn rim(tol: Tol) -> EdgeKey {
     let edge = found.next().expect("the bar has the rim");
     assert!(found.next().is_none(), "the bar has one rim there");
     edge
+}
+
+/// **What a first-order reading leaves of a chain of `links` joints on
+/// the rim's chord.** Joint `k`'s bar turns through at most `k·BOX`, and
+/// `1 − cos` and `θ − sin θ` of that turn stand past first order by at
+/// most half its square. Each end of the rim carries that on every
+/// upstream bar's length, remainders the difference of the two ends does
+/// not cancel, and the chord carries it on itself, once in each of its
+/// two coordinates.
+fn second_order(links: usize) -> f64 {
+    let half_square = |k: usize| (k as f64 * BOX).powi(2) / 2.0;
+    2.0 * LENGTH * (1..links).map(half_square).sum::<f64>() + 2.0 * CHORD * half_square(links)
 }
 
 /// The last bar's placement at `angles`, base joint first: each joint
@@ -196,8 +211,14 @@ fn at_a_point_the_arm_is_the_same_at_every_angle() {
     }
 }
 
-/// The rows over the whole study at one box lane.
-fn over_the_study<T: Lane>(lane: &str, links: usize, angle: impl Fn(&str) -> T) {
+/// The rows over the whole study at one box lane, whose reading of the
+/// rim's chord is held by `chord_is`.
+fn over_the_study<T: Lane>(
+    lane: &str,
+    links: usize,
+    chord_is: impl Fn((f64, f64)) -> bool,
+    angle: impl Fn(&str) -> T,
+) {
     let tol = Tol::witness();
     let Read {
         chord,
@@ -205,12 +226,10 @@ fn over_the_study<T: Lane>(lane: &str, links: usize, angle: impl Fn(&str) -> T) 
         classes,
     } = read(&joint(angle, links), rim(tol), tol);
     let at = format!("{lane}, {links} links over the whole study");
-    // The reconstruction is as wide as the chain's: the chord the arm
-    // was once levered at straddles zero, though it is the bar's height
-    // at every point of the study.
+    // The chord is the bar's height at every point of the study.
     assert!(
-        chord.0 <= 0.0 && CHORD <= chord.1,
-        "{at}: the chord {chord:?} encloses the bar's height and reaches zero"
+        chord.0 <= CHORD && CHORD <= chord.1 && chord_is(chord),
+        "{at}: the chord {chord:?} encloses the bar's height, as this lane reads it"
     );
     // The reach encloses its one true value and stays far from zero.
     assert!(
@@ -231,7 +250,12 @@ fn over_the_study<T: Lane>(lane: &str, links: usize, angle: impl Fn(&str) -> T) 
 #[test]
 fn at_interval_the_gate_decides_the_moved_rims_arm() {
     for links in [3, 4] {
-        over_the_study("Interval", links, |_| Interval::from_bounds(-BOX, BOX));
+        // The reconstruction is as wide as the chain's: the chord the
+        // arm was once levered at reaches zero.
+        let wide = |chord: (f64, f64)| chord.0 <= 0.0;
+        over_the_study("Interval", links, wide, |_| {
+            Interval::from_bounds(-BOX, BOX)
+        });
     }
 }
 
@@ -243,7 +267,11 @@ fn at_sym_interval_the_gate_decides_the_moved_rims_arm() {
     };
     for links in [3, 4] {
         geom_core::sym::with_session(budget, || {
-            over_the_study("Sym<Interval>", links, |name| {
+            // Red where a moving value's ends are its own number's,
+            // which reach zero as the interval lane's do.
+            let slack = second_order(links);
+            let near = |chord: (f64, f64)| CHORD - slack <= chord.0 && chord.1 <= CHORD + slack;
+            over_the_study("Sym<Interval>", links, near, |name| {
                 Sym::param_over(
                     ParamSymbol::new(test_utils::symbol_id(name)),
                     Interval::from_bounds(-BOX, BOX),

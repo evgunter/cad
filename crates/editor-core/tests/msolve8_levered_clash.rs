@@ -43,6 +43,7 @@ fn unit_box(doc: ProfileDoc, x0: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -237,11 +238,12 @@ fn a_determined_bundle_and_a_v_block_keep_their_verdicts_under_the_witness() {
     let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     assert!(
         seated
-            .columns
+            .linear()
+            .to_cols_array()
             .iter()
             .zip(&identity)
             .all(|(a, b)| close(a, b))
-            && close(&seated.translation, &[3.0, 0.0, 1.0]),
+            && close(&seated.origin().to_array(), &[3.0, 0.0, 1.0]),
         "the copy stands on `T`, flush: {seated:?}"
     );
 
@@ -256,7 +258,7 @@ fn a_determined_bundle_and_a_v_block_keep_their_verdicts_under_the_witness() {
     assert!(
         matches!(
             &fault,
-            MateFault::Overconstrained { placement, constraints, free: 1 }
+            MateFault::Overconstrained { placement, constraints, free: 1, .. }
                 if *placement == r.copy && constraints.len() == 2
         ),
         "the V-block's second wall fixes a normal the first fixes: {fault:?}"

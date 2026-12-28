@@ -169,7 +169,9 @@ impl Corner {
     /// Whether the segment to the chart point from a point of the face close to
     /// the vertex, `part` of the corner's angle round from the line, crosses the
     /// two edges an even number of times. So a wall that comes back past the
-    /// line's continuation is read as it lies.
+    /// line's continuation is read as it lies. Close is against the runs and the
+    /// nearest equator, over which a wall bends; where that leaves the point on
+    /// either edge to rounding, nothing is seen from it.
     fn sees(self, part: f64, (u, v): (f64, f64)) -> bool {
         let at = self.at();
         let (su, sv) = (2.0 + 0.5 * self.t.cos(), 0.5);
@@ -180,12 +182,21 @@ impl Corner {
                 Kept::Meridian => (0.0, self.line),
             };
             let (sin, cos) = (part * turns).sin_cos();
-            let by = 1e-5 * self.runs.0.min(self.runs.1) * (0.5 * turns).sin();
+            let equator = self.t - PI * (self.t / PI).round();
+            let by = 1e-2 * self.runs.0.min(self.runs.1).min(equator.abs()) * sv;
             (
                 at.0 + by * (line.0 * cos - line.1 * sin) / su,
                 at.1 + by * (line.1 * cos + line.0 * sin) / sv,
             )
         };
+        let off_line = match self.kept {
+            Kept::Parallel => from.1 - at.1,
+            Kept::Meridian => from.0 - at.0,
+        };
+        let off_wall = from.0 - self.cut.azimuth(from.1);
+        if off_line.abs().min(off_wall.abs()) < 1e-13 {
+            return false;
+        }
         let (du, dv) = (u - from.0, v - from.1);
         let across_line = match self.kept {
             Kept::Parallel => {

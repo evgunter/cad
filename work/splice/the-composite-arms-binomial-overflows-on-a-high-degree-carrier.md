@@ -37,3 +37,13 @@ Re-run 2026-12-20 through `curve_face::cross`, dev and release alike: against th
 Held by `curve_face::composite::crossing_parameter_rows::past_the_exact_binomials_the_composite_arm_refuses_typed` (degree 7 answered, degrees 8, 9 and 40 refused for the binomials' degree). Loosening the walk's filter by eight degrees turns it red at degree 8 (a touch refusal in place of the binomials' reason).
 
 The sweep that went with this closure filed `work/splice/the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch.md`, `work/quad/a-rational-rims-power-form-reads-binomials-past-the-exact-degree.md` and `work/nurbs/the-binomial-folds-u128-overflows-past-degree-125.md`.
+
+## Since
+
+2026-12-24, PR 10431: the products take enclosed binomials past degree 56,
+so the arm no longer refuses there, and the row that held the refusal is
+`the_composite_arm_answers_at_every_carrier_degree` (degrees 7, 8, 9 and 20
+against the same torus). The `f64` rows' rounding is measured to carrier
+degree 60
+(`the_term_magnitude_bounds_the_f64_rows_rounding_through_degree_60`); past
+it, see `the-composite-arms-slope-lever-admits-sixteen-units-at-any-degree`.

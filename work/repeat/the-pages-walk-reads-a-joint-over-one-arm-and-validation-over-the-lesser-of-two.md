@@ -2,10 +2,12 @@
 id: the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two
 kind: issue
 title: The page's walk reads a joint over the leaving leg's arm and validation over the lesser of its two, so beside a short leg they disagree
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
-design: true
+cost: M
+pr: 11353
 ---
 
 **The choice is Ev's, and is to be weighed first.** It is between two
@@ -59,3 +61,15 @@ neither only between, and none draws both ways. (Probe `d5s_joints`,
   on which way a loop is walked, which `joint_tangency` avoids on purpose.
 - **Both rules as they stand**, with the difference said where the author
   meets it.
+
+## Closed
+
+Ev, PR 11353 (2026-12-26): the lesser arm, in the walk and in validation.
+The walk's state holds no arm. The chain judges each joint outside the
+steps, off its two drawn pieces. `docs/PATHS-DESIGN.md` sections 2 and 4
+have the rule, and `the-tip-is-five-shapes-and-the-walk-holds-nothing-else`
+builds it.
+
+One statement above is wrong: with the lesser arm in both places a circle
+is left for a straight leg to a point after `.tangent()`. That is
+`work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md`.

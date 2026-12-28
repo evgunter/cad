@@ -42,3 +42,28 @@ the end vertex's. Every op in both orders now refuses
 `CurvedBooleanUnsupported { kind: Sphere }` at ε 1e-6, 1e-9 and 1e-12,
 pinned by kind in `point_touches_off_the_doors_lanes_refuse_typed`.
 The brick's corner on the ball is not re-measured.
+
+## A fourth pose: the edge meets the partner again at its other end (PR 10929)
+
+An edge that ends tangent on the partner can leave it and end on it
+again. The rod has radius 1 about `z`, `z` from −6 to 6. The other body
+is the polygon `(x, z)` = `(1, 0) (4, −1) (4, 4) (−2.5, 4) (−1, 2)`,
+extruded from `y = 0` to `y = 3` along `(0.35, 1, 0)`, less the ball of
+radius `√5` centred on `(−1, 1, 0)`. That leaves an open arc of radius 2
+in `y = 0`, tangent to the rod at its end `(1, 0, 0)`, off it in between,
+and ending on it at `(−1, 0, 2)`. The lean keeps every other edge at
+`(1, 0, 0)` off the tangent.
+
+Every op in both orders refuses `CurvedPierceEscalated` at
+`geom_brep::ConicQuadricRead::SubSide`, at ε 1e-6, 1e-7, 1e-9 and 1e-10,
+and so does the cone of radius `1 − 0.05z` in the rod's place with the
+arc made tangent to it. With the partner moved 0.05 either way along `x`
+every op builds, at a quadrature's volume.
+
+**What the fix owes here.** `boolean::sectors::germ_locus` puts a germ on
+an open edge whose bound reads On at the site and whose far end records a
+touch. This arc has both and does not run along the rod. It never gets
+there, because the crossing layer refuses it first. A fix that records the
+end vertex and reads no root along the edge there lets it through (by
+reading, not measured), so the fix must also show the edge on the partner
+between its ends before `germ_locus` names it.

@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
+use crate::m3_pr2_reduce::NOTCHED;
 
 use common::{brick, prism};
 use geom_core::Tol;
@@ -104,18 +105,7 @@ fn carve_leaves_no_orphans_and_no_dangling_keys() {
     audit_geometry(body_of(&r.above));
     audit_geometry(body_of(&r.below));
 
-    let notched = &[
-        (0.0, 0.0),
-        (8.0, 0.0),
-        (8.0, 2.0),
-        (7.0, 1.0),
-        (6.0, 1.0),
-        (5.0, 2.0),
-        (4.0, 1.0),
-        (3.0, 2.0),
-        (0.0, 2.0),
-    ];
-    let fx = prism::<f64>(notched, 1.0, Tol::witness());
+    let fx = prism::<f64>(NOTCHED, 1.0, Tol::witness());
     let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());
     let r = split(&operand, &plane_y(1.0), Tol::witness()).unwrap();
     audit_geometry(body_of(&r.above));
@@ -264,18 +254,7 @@ fn a_two_solid_body_splits_whole_like_its_section() {
 /// outline's shoelace area over its corners is positive.
 #[test]
 fn plane_section_outlines_wind_counter_clockwise() {
-    let notched = &[
-        (0.0, 0.0),
-        (8.0, 0.0),
-        (8.0, 2.0),
-        (7.0, 1.0),
-        (6.0, 1.0),
-        (5.0, 2.0),
-        (4.0, 1.0),
-        (3.0, 2.0),
-        (0.0, 2.0),
-    ];
-    let fx = prism::<f64>(notched, 1.0, Tol::witness());
+    let fx = prism::<f64>(NOTCHED, 1.0, Tol::witness());
     let s = plane_section(
         &topo::test_support::finished("the operand", fx.body.clone(), Tol::witness()),
         &plane_y(1.0),

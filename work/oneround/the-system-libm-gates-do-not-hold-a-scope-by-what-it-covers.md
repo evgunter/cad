@@ -1,7 +1,7 @@
 ---
 id: the-system-libm-gates-do-not-hold-a-scope-by-what-it-covers
 kind: issue
-title: The system-libm census and its scopes gate do not hold a scope by what it covers, a certification site by its function, or two cfg corners
+title: The system-libm census does not hold a certification site by its function, or see two cfg corners
 status: open
 opened: 2026-12-05
 priority: P3
@@ -70,3 +70,23 @@ certification sites by function, and say or close (iv).
 ## Merged from `system-libm-scopes-counts-is-a-per-file-copy-of-every-disallowed-methods-scope` (2026-12-24, tracker clean-up)
 
 A second cost of the pin in (iii): it counts every `allow`/`expect` of `clippy::disallowed_methods`, whatever listed method the scope is for. So each new hazard site written the way `scripts/gates/README.md` prescribes edits `system-libm-scopes.counts`, the exact count per file that the same README says a census never compares against (PR 9047 added `crates/topo/src/props.rs 3`, for no libm call).
+
+## 2026-12-26: (i) and (iii) are closed, (ii) and (iv) are left
+
+CIW removed the scopes pin: `system-libm-scopes.counts` and the half of
+`system-libm-calls.sh` that counted `allow`s and `expect`s. What it covered is
+now read by the census itself, through any attribute:
+
+- the viewer job runs the forced pass over the viewer under `app`, natively
+  and at wasm32;
+- `interval-transcendentals`' own job runs it over that crate, where
+  `trig.rs` and `invtrig.rs` may call by name the `libm` trig they pad
+  (`PADDED_TRIG`) and nothing else, so a std `exp` under their file-wide
+  `#![expect]` is red.
+
+So each spelling in (i) is red in both jobs, and an `#[expect]` for another
+listed method edits no table.
+
+**Left:** (ii), `CERTIFICATION_SITES` keyed by function; and (iv), the
+`cfg(not(debug_assertions))` items and a macro's call in a crate that a scoped
+run did not select.

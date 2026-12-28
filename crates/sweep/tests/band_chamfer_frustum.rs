@@ -52,7 +52,7 @@ fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
     )
     .expect("mass properties");
     assert_eq!(p.enclosure.volume_pad, 0.0, "closed-form faces only");
-    p.enclosure.volume
+    p.enclosure.closed.volume
 }
 
 fn chamfer<T: Decide + Bounds + topo::AtRestPolicy>(
@@ -93,7 +93,7 @@ fn built<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
     for f in &out.band_faces {
         let surface = out.body.face_surface(*f).expect("a band face's surface");
         assert!(
-            matches!(surface, geom::Surface::Cone { .. }),
+            matches!(surface, geom::Surface::Cone(_)),
             "{what}: a frustum band is a cone, got {surface:?}"
         );
     }

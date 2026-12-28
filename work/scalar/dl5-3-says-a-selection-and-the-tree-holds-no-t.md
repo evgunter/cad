@@ -20,8 +20,9 @@ The tree holds the part after the colon. What is read on a value view
 is typed at `T::Value`, which generic code cannot turn into `T`
 (`geom::places`' `compile_fail` rows;
 `value_view::tests::no_fn_of_the_three_scalar_trait_files_returns_self_from_its_value_scalar`),
-and an `f64` read off a view re-enters only through `from_computed` or
-`from_f64`, which their gates list.
+and an `f64` read off a view comes back as a `T` only through `from_f64`
+or `from_place`, whose sites the gates list (`from_computed` answers at
+`T::Value`).
 
 It does not hold "a selection and nothing else". Value-typed structure
 that is not a selection comes back from such code and is selected one or

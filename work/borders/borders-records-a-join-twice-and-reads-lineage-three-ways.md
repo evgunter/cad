@@ -2,11 +2,12 @@
 id: borders-records-a-join-twice-and-reads-lineage-three-ways
 kind: issue
 title: borders.rs spells a join's seam handover twice (eager seams extension and lazy joined_from chase) and reads split lineage from three sources
-status: dispatched
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
+pr: 10872
 priority: P1
 cost: H
-branch: borders/lost-regions-by-extent
 ---
 
 
@@ -193,3 +194,21 @@ over, and the four rows named here and
 closed or say what is left.
 
 **Review**: single, FULL. A wrong wall is silent.
+
+## Closed (2026-12-24, PR 10872)
+
+Built as decided, on planes. The kernel keeps each region that a step lost
+(`topo::LostRegion`, `BooleanBody::lost`), standing in the operand's clone, so
+the ends of every stretch of its boundary, dead ones included, are points of
+that body, and a dead edge's member edge is up its split lineage there.
+`Obstacles::plane_walls` links lost regions where `topo::region_meeting` says that they
+touch, and takes a border only where the extents overlap.
+
+Pinned in every order in `emit_union_borders`: shapes 1 to 5 of
+`probe-n/report-n.md`, with the near half and the divider beside turned over to
+their right tables, and a subtract and an intersect on a joined edge.
+
+What is left has rows of its own: other carriers and corners
+(`off-a-plane-lost-regions-are-linked-by-the-cells-they-share`, which holds the
+two spellings of a join's handover until its reader goes), and the late piece
+(`a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall`).

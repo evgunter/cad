@@ -558,9 +558,7 @@ fn a_carrier_two_epsilon_off_the_wall_between_samples_escalates_at_limb_two() {
                     .collect();
                 assert_eq!(
                     escalated,
-                    [cause
-                        .predicate
-                        .expect("limb 2's escalation names its predicate")],
+                    [cause.predicate],
                     "{name}: the escalation log holds limb 2's decision alone"
                 );
             }
@@ -764,7 +762,7 @@ fn door_spec(
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },

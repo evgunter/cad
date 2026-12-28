@@ -113,28 +113,15 @@ fn crossing_witnesses(errors: &[ValidationError]) -> Vec<(String, Option<Crossin
 /// transverse crossings STAY hard — the ruling's fork enforced.
 #[test]
 fn r1_a_diving_edge_crossing_is_not_backed_by_the_seat_pair() {
-    let post: common::Prism<f64> = common::prism_z(
-        &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    let shelf: common::Prism<f64> = common::prism_z(
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-        0.5,
-        0.54,
-        Tol::witness(),
-    );
+    let seat = common::straddle_seat(Tol::witness());
     let spike: common::Prism<f64> = common::prism_z(
         &[(0.45, 0.30), (0.52, 0.37), (0.38, 0.37)],
         0.40,
         0.60,
         Tol::witness(),
     );
-    let post_top = post.top_face;
-    let mut body = post.body;
-    let skeys = topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
-    let shelf_bottom = skeys.face(shelf.bottom_face).unwrap();
+    let (post_top, shelf_bottom) = (seat.post_top, seat.shelf_bottom);
+    let mut body = seat.body;
     topo::graft_disjoint_all_keyed(&mut body, &spike.body).unwrap();
 
     // The witness is a coordinate triple, and a crossing witness may
@@ -204,18 +191,7 @@ fn r1_a_diving_edge_crossing_is_not_backed_by_the_seat_pair() {
 /// passes it.
 #[test]
 fn r1_a_skew_pair_names_no_side_verdict_without_a_shared_carrier() {
-    let post: common::Prism<f64> = common::prism_z(
-        &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    let shelf: common::Prism<f64> = common::prism_z(
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-        0.5,
-        0.54,
-        Tol::witness(),
-    );
+    let seat = common::straddle_seat(Tol::witness());
     // A triangular wedge whose segment 0 runs (0.40,0.40)→(0.20,0.20):
     // carrier x = y, outward normal (-1, 1, 0)/√2.
     let wedge: common::Prism<f64> = common::prism_z(
@@ -224,12 +200,10 @@ fn r1_a_skew_pair_names_no_side_verdict_without_a_shared_carrier() {
         0.60,
         Tol::witness(),
     );
-    // post.side_faces[3] spans (0.30, 0.42) → (0.30, 0.20): the plane
-    // x = 0.30, outward normal (-1, 0, 0).
-    let post_side_x030 = post.side_faces[3];
+    // Outward normal (-1, 0, 0).
+    let post_side_x030 = seat.post_side_x030;
     let wedge_45 = wedge.side_faces[0];
-    let mut body = post.body;
-    let _ = topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
+    let mut body = seat.body;
     let wkeys = topo::graft_disjoint_all_keyed(&mut body, &wedge.body).unwrap();
     let wedge_45 = wkeys.face(wedge_45).unwrap();
 

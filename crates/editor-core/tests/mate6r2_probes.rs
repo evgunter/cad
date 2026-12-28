@@ -6,7 +6,7 @@
 //! the tagged lines. **That property is spent** — the branch merged —
 //! and four of the eight rows still assert nothing, so their printed
 //! answers are unguarded;
-//! `work/ciw/mate6r1-shared-has-eleven-tests-and-no-assertions.md`
+//! `work/vigil/mate6r1-shared-has-eleven-tests-and-no-assertions.md`
 //! owns that. What the rows are FOR now is what each one says below.
 //!
 //! P1 — a bad reference fails its placement, and that failure is the
@@ -22,7 +22,7 @@ use editor_core::Dimension;
 use editor_core::Formula;
 
 use editor_core::{
-    CapEnd, ChecksConfig, Coord, DocRef, DocumentId, EntityKind, Frame, MateRef, Node, ProfileDoc,
+    CapEnd, ChecksConfig, Coord, DocRef, DocumentId, EntityKind, MateRef, Node, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, TargetAxis, run_checks,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
@@ -48,6 +48,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -190,7 +191,12 @@ fn row_of(
         let (next, id) = insert(doc, mated_instance(part));
         #[allow(clippy::cast_precision_loss)]
         let dx = spacing * i as f64;
-        doc = fixture::pin(next, id, &Frame::translation([dx, 0.0, 0.0]), &o);
+        doc = fixture::pin(
+            next,
+            id,
+            &editor_core::test_support::shift([dx, 0.0, 0.0]),
+            &o,
+        );
         ids.push(id);
     }
     (crate::fixture::assemble_world_copies(doc), ids)

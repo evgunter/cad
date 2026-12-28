@@ -85,7 +85,7 @@
 //! control points, where the cosine test meets a trivially-zero
 //! residual) each read a distance no smaller than the true one.
 
-use geom_core::{Bounds, CertifiedBounds, Point3, Real};
+use geom_core::{CertifiedBounds, Point3, Real};
 
 use crate::projection_policy::{
     Along, Held, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop, mid, mutant,
@@ -169,13 +169,12 @@ pub struct SurfaceProjectionRun<T: Real> {
     pub nearest: bool,
 }
 
-/// The seeding sweep is not a certification door and keeps the sole
-/// bracket bound — `crate::projection_policy`'s `# Scalars` for why.
-// sole-bounds: selection — the surface half of the projection impl above
-impl<T: Bounds> NurbsSurface<T> {
+impl<T: CertifiedBounds> NurbsSurface<T> {
     /// The fixed-count seeding sweep (module docs: the seeding rule).
     /// Public for warm-start consumers (the PR 7 marcher and its
-    /// subdivision seeds) and for the planted wrong-sheet fixtures.
+    /// subdivision seeds) and for the planted wrong-sheet fixtures. A
+    /// seed is where a search starts, whose foot a reader then certifies,
+    /// so another sampling could cost a foot and never a verdict.
     pub fn project_seed(&self, p: Point3<T>) -> (f64, f64) {
         let start = |k: (T, T)| mid(k.0);
         let mut best = (
@@ -215,24 +214,17 @@ impl<T: Bounds> NurbsSurface<T> {
                     #[allow(clippy::cast_precision_loss)]
                     let fu = i as f64 / (PROJECT_SEEDS_PER_SPAN - 1) as f64;
                     let u = a0 + (a1 - a0) * fu;
-                    // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
-                    //   a sweep's place under a bound that admits a dual
-                    let tu = T::from_computed(u);
                     for j in 0..PROJECT_SEEDS_PER_SPAN {
                         #[allow(clippy::cast_precision_loss)]
                         let fv = j as f64 / (PROJECT_SEEDS_PER_SPAN - 1) as f64;
                         let v = b0 + (b1 - b0) * fv;
-                        // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
-                        //   a sweep's place under a bound that admits a dual
-                        read((u, v), win.eval_in_span(tu, T::from_computed(v)));
+                        read((u, v), win.sampled_in_span(u, v));
                     }
                 }
             }
         }
     }
-}
 
-impl<T: CertifiedBounds> NurbsSurface<T> {
     /// Projects `p` onto the surface: the fixed seeding sweep (module
     /// docs) followed by [`Self::project_across`] in both channels, and
     /// then the reading that the surface comes no nearer (module docs).
@@ -370,9 +362,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let Some(win) = local.window_at(u, v) else {
                 break ProjectionStop::Degenerate;
             };
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-            //   Newton's iterate, the best one project returns
-            let j = win.ders_in_span(T::from_computed(u), T::from_computed(v));
+            let j = win.ders_in_span_at(u, v);
             let r = j.point - from;
             // The iteration reads structure through the brackets; the
             // T-valued jet is what the best iterate is built from
@@ -470,15 +460,14 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         (du_dom, dv_dom): ((f64, f64), (f64, f64)),
         (u, v): (f64, f64),
     ) -> Option<SurfaceProjection<T>> {
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — iterate_at:
-        //   an iterate a run held, the best one it returns
-        let (tu, tv) = (T::from_computed(u), T::from_computed(v));
-        let j = local.window_at(u, v)?.ders_in_span(tu, tv);
+        let (j, foot) = local
+            .window_at(u, v)?
+            .ders_beside_at(self.window_at(u, v)?, u, v);
         let r = j.point - from;
         Some(SurfaceProjection {
             u,
             v,
-            foot: self.window_at(u, v)?.eval_in_span(tu, tv),
+            foot,
             distance: r.norm(),
             along: [
                 Along::at(u, du_dom, along(j.du, r)),
