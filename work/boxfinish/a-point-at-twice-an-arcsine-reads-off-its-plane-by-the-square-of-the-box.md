@@ -41,7 +41,7 @@ leaves `u − |u|`, so the magnitude has to go as well: where `|near|` is writte
 decided its sign, the caller can write the signed number.
 
 **The `atan2` rule is not it.** The prototype of
-`work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box.md` moved no first
+`work/boxwidth/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box.md` moved no first
 stopper of nine poses at ±1e-3 or five at ±1e-6.
 
 ## One unit of three parts (2026-12-25)
@@ -49,7 +49,7 @@ stopper of nine poses at ±1e-3 or five at ±1e-6.
 1. The closed form of `sin` and `cos` at a multiple of an arcsine, beside rule D's for `atan`.
 2. The sum `φ ± 2·asin` split before the closed form is asked. Rule H takes only the turns of π off an angle.
 3. The rule for `atan2` of
-   `work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box.md`,
+   `work/boxwidth/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box.md`,
    with its premise written by the construction and read off no box.
 
 They land together: none certifies a document measured here alone. The prototypes of the three certify the
