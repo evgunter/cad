@@ -930,3 +930,14 @@ and keeps the loop on a spline face too, as SECTARMS agreed on 2026-12-24.
   `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`.
   Tier single, full: new logic in one arm that refuses typed, and that can be
   narrowed later.
+
+## 2026-12-28, 20:00Z: back after two days without usage
+
+- **PR 11603** (`restfront/curved-loops`) was reviewed on ab8a9ab7127. It
+  passes no wrong body, but refuses a sound one: a curved wall with a cusp, as
+  a rod cut by a profile with one, which finishes on main. Its fix pass reads
+  the side of an edge within any face, so that the plane is one case of it.
+  The same reviewer reads the fix.
+- **PR 10868**'s fix pass was near its end. Both are resumed.
+- PR 11426 (TOPO's, on how a line between two planes is stored) is still with
+  Ev. PR 10868 fits either answer.
