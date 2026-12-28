@@ -188,8 +188,14 @@ Main `4cd384029a8`, `f64`, ε 1e-9, that wall (`6v1`) against a flat wall of the
 - **How near the legs are has nothing to do with it.**
 - The walk goes to the depth floor at the mouth's corners alone, such as
   `(-0.0212, ±0.1, 0.7)`. The plane has a convex corner there and the spline wall a
-  reflex one, which is this row's shape. Which separators were tried there was not
-  logged.
+  reflex one, which is this row's shape.
+- **No separator is tried there.** The spline wall's part of such a cell is presented
+  at no depth (`Unpresented::Local`), and it has no carrier of its own to sign the
+  plane by. The plane's corner is presented in most of those cells, and the plane has a
+  carrier, but there is nothing presented of the wall to read it on. Logged in 11v3's
+  walk at 0.2 m on PR 10475's head `5c4a54b59af`.
+- **PR 10475 does not free it** (same head: the same 669 splits and refusal). It reads
+  a plane face's corner in a turned chart, and here the plane's corner is read already.
 - Main finishes the body and the gate would refuse it. So would any window cut
   through a curved loft wall, if this is the cause: a single flatter body was not
   tried.

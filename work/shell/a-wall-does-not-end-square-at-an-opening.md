@@ -1,8 +1,9 @@
 ---
 id: a-wall-does-not-end-square-at-an-opening
 kind: unit
-title: A shell opened at a face that runs smoothly into its neighbours has no square end for its walls, so the top of a rounded box does not open
+title: An opened shell has only flat rims, so the flat top of a block with rounded edges refuses at every thickness
 status: dispatched
+blocked_on: [a-shell-does-not-say-how-its-walls-end]
 opened: 2026-12-23
 priority: P0
 cost: H
@@ -12,21 +13,21 @@ branch: shell/tangent-rim
 
 ## What is owed
 
-The definition is in `crates/geom-brep/README.md` (O4, *Opened*): a shell
-is the walls of the faces it keeps, and a wall ends square at its own
-boundary, whether that leaves it inside the body or outside. The code never ends a wall square. It
-makes the closed shell, moves the cavity's side of each opened face back
-out to that face, and glues the pair as a whole ring, so every rim lies in
-the opened face.
+The definition is in `crates/geom-brep/README.md` (O4, *Opened*): the author
+says how a wall ends beside an opened face, flat, square or mitred. The code
+has no such choice, and makes every rim flat. This row owes the square end.
+The choice is `a-shell-does-not-say-how-its-walls-end`, and the mitred end is
+`a-shell-has-no-mitred-rim`.
 
 Measured at `f64` on main, 2026-12-23:
 
 - a block with all twelve edges rounded refuses to open at its flat top,
   at any thickness: the moved rounds top out a wall's thickness below it;
-- beside a round of radius `R` meeting the opened flat at a crease of
+- a box with its upright edges rounded refuses to open at a side;
+- beside a round of radius `R` that meets the opened flat at a crease of
   angle `a`, the moved round reaches the flat only where
-  `R·cos a ≤ R − t`, so ordinary creases refuse as well (a bar of radius 1,
-  `t = 0.2`: 20° refuses and 45° builds);
+  `R·cos a ≤ R − t`, and refuses elsewhere (a bar of radius 1, `t = 0.2`:
+  20° refuses and 45° builds);
 - beside a flat neighbour at `t = 0.2`, a crease of 10° leaves a rim 1.15
   wide, one of 5° leaves 2.29, and one of 2° refuses
   `DescriptionUncertified`;
@@ -39,35 +40,30 @@ Measured at `f64` on main, 2026-12-23:
 
 ## What the build has to do
 
-- **One routine thickens a set of faces of a body** by `t`, inward, and
-  shell is its caller. It has no notion of an opened face, only of edges
-  that one face of the set has and edges that two have. An opened face
-  then needs no offset of its own, so opening a round whose radius is at
-  most `t` is no longer refused for that.
-- **Build the rim edge by edge round the opened region**, one end face for
-  each edge. Nothing of an opened face is left, except where an end face
-  happens to lie in it (at 90°).
-- **Close the step where two walls that lean differently meet at the
-  rim.** At a square corner between a wall that leans by 5° and one that
-  is upright, at `t = 2`, the two ends reach the joint's inner edge 0.175
-  apart. The joint is the surface through the old edge and its moved twin,
-  and the higher wall shows a triangle of it.
-- **A wall that sticks out can run into another part of the body.** The
-  opened cavity is no longer inside the body by construction, so this
-  needs a test, and refuses, typed.
+- **One routine makes the walls of a set of faces**, with the mode as its
+  argument, and shell is its caller.
+- **The GUI starts at square** once this is built.
+- **For the square end, read at each edge between a kept face and an opened
+  one which comes first**: the opened face where the angle inside the body
+  is under 90°, and the strip of the kept face's normals where it is more.
+  At 90° they are one surface, so a reading that cannot tell takes either.
+- **The strip is** a plane along a straight edge, and a plane, a cylinder
+  or a cone along a circular one.
+- **At a convex corner of the opening, keep both walls whole.** Where one
+  end stands lower than its neighbour, the neighbour's inner side runs on
+  up to its own end. Two narrowing walls that lean equally meet in one line,
+  with no step. At a re-entrant corner the ends run on until they meet.
 - **Make the rim's record a list**: for each opened face, one end face for
-  each edge it shares with a kept one, named by the two faces and that
-  edge. `RimNaming` holds one annular face and one ring today, and
-  `docs/GUIDE.md` says that each named face becomes a rim.
-- **A leaning wall's rim changes from flat to square**, on a mouth that
-  widens (a moulded cup with draft) and on one that narrows (a reducer's
-  small end, a bottle, a top edge chamfered before hollowing).
-  `docs/GUIDE.md` says so, and shows the plane cut that flattens one.
+  each edge that it shares with a kept one, named by the two faces and that
+  edge.
+- **Refuse, typed**: a strip along an edge that is neither straight nor a
+  circle; one beside a round whose radius is no more than `t`; and two
+  curved walls that lean differently at one corner.
 - `OpenFaceChartPartial` loses its reason: two faces on one surface meet
-  smoothly, so the wall ends square at the edge between them.
-- A square end along a straight or circular edge is a plane, a cylinder or
-  a cone. Along any other edge it is a ruled surface that refuses, typed.
-- Not looked at yet: openings on a void's face, and any scalar but `f64`.
+  smoothly, so the strip stands at the edge between them.
+- **Count again** the random openings of the log (2026-12-26): main opens
+  1622 of 1902, a wall narrows in 863 of those, and the count says how many
+  of them this end still opens.
 
 The body itself is sound: on a 6 × 4 × 3 block with `R = 0.4`, `t = 0.2`,
 subtracting the bore by hand gives one shell, valid at tier 3, with the
