@@ -480,10 +480,10 @@ geom_core::decisions! {
         /// presented face where no side of it is shared
         /// ([`sign_on`]), and the height of a horn's far end over the
         /// horn's straight side, from the horn's tied end
-        /// ([`lens_parts`]). The sine at which a face leaves a
+        /// ([`lens_parts`]). The rate at which a face leaves a
         /// separator across a shared side is read at
-        /// `InjectiveRead::DepartureSide` ([`departing`]), against no
-        /// band.
+        /// `InjectiveRead::DepartureSide` ([`departing`]), for its sign
+        /// alone and against no band.
         Departure,
         /// Which side of the separator a face leaves to.
         DepartureSide,
@@ -3296,8 +3296,9 @@ impl Departs {
     }
 }
 
-/// **One face's own side of a separator**: the sign of the sine at
-/// which it leaves, read off its enclosure alone.
+/// **One face's own side of a separator**: the sign of the sine at which it
+/// leaves, read off the enclosure of it, or of it times a length
+/// ([`sign_on`]), alone.
 ///
 /// **Why no band is held against it.** A certified pair of cells is
 /// proved to meet only on what the cells share
@@ -3312,8 +3313,8 @@ impl Departs {
 /// they share is the two asks' (`clearance::part_distance`: each boundary
 /// part's distance to the other face, and a face with no such part),
 /// read before the walk, and not this sign's.
-fn departing(sine: Interval) -> Option<Sign> {
-    enclosure_sign_as(sine, InjectiveRead::DepartureSide)
+fn departing(rate: Interval) -> Option<Sign> {
+    enclosure_sign_as(rate, InjectiveRead::DepartureSide)
 }
 
 /// **How a presented face curves off a separator across its zero**, at
@@ -7309,7 +7310,8 @@ impl<'a> Presented<'a> {
 
     /// **The chart's derivative across side `s` over the rectangle,
     /// turned into it**: the direction the face leaves `s` in, which
-    /// [`sign_on`] reads a zero side's departure along.
+    /// [`sign_on`] reads a zero side's departure along (its rate,
+    /// [`leaves_by`], off the carrier's frame where the chart has one).
     fn leaving(&self, s: Side) -> Vec3<Interval> {
         self.leaving_over(s, self.x, self.y)
     }
@@ -13429,9 +13431,9 @@ fn present_plane<'a>(
         //   argued here too.
         // - **The sine across the zero side.** The `y` axis is the
         //   edge's normal, so the rate a separator reads across the side
-        //   ([`Presented::leaving`]) is the face's sine off it. The
-        //   sector's `y` axis, the ray, runs half the corner's angle off
-        //   its edge and scales that sine by its sine.
+        //   ([`leaves_by`]) is the face's sine off it times the two
+        //   lengths. The sector's `y` axis, the ray, runs half the corner's
+        //   angle off its edge and scales that sine by its sine.
         // - **Only on one shared edge.** At a vertex the pair shares
         //   alone, the plane through it is leaned off both corners' axes
         //   ([`wedges_apart`]): a quadrant's are a quarter turn apart at
@@ -26429,29 +26431,23 @@ impl On {
 ///   face's side is the sign of the derivative along the other axis,
 ///   over the whole rectangle ([`present_curved`]).
 ///
-/// **What is read.** Each derivative is read as the sine of the angle
-/// at which the face leaves the separator, `∇ψ·Φ_a / (|∇ψ|·|Φ_a|)` over
-/// the rectangle, for its sign alone, which is the face's own side
-/// ([`departing`]). A face with no zero side is read
-/// by `ψ`'s value over it, a distance, at the band. Under a linear `ψ`
-/// on an analytic chart the numerator is read in the carrier's frame
-/// ([`rate_on`], [`Presented::dotted`]) and the divisor `|Φ_a|` (at a
-/// corner, `|Φ_xy|`) off the world jets, so the sine's sign is a rigid
-/// invariant.
+/// **What is read.** Each derivative is read for its sign alone, which is
+/// the face's own side ([`departing`]): `∇ψ·Φ_a` over the rectangle. That is
+/// the sine at which the face leaves the separator times `|∇ψ|·|Φ_a|`, two
+/// lengths, neither zero where the derivative is not, so where the derivative
+/// is one strict sign the sine is that sign. The sine itself is not formed:
+/// `|Φ_a|` read off a box holds zero over a quarter turn of a wall, though no
+/// member's is zero, and a quotient by it has no sign. A face with no zero side
+/// is read by `ψ`'s value over it, a distance, at the band. Under a linear `ψ`
+/// on an analytic chart the derivative is read in the carrier's frame
+/// ([`rate_on`], [`Presented::dotted`]), so its sign is a rigid invariant.
 ///
 /// With the other face's carrier as `ψ` and the zero side on the shared
 /// edge, `Φ_a` is the face's direction across the edge, and the sine is
 /// tier 3's wedge check's own, `|n₁ × n₂| / (|n₁||n₂|)`
-/// (`n₁·(n₂ × t̂) = t̂·(n₁ × n₂)`, `t̂` the edge's direction), enclosed
-/// over the cell's stretch of the edge. Across a curve read as a graph
-/// it is that sine times the cosine of the curve's lean off the other
-/// axis: an under-reading.
-///
-/// What is decided is the ENCLOSURE of that quotient, which is not held
-/// to `[−1, 1]`: where the norms' enclosures are wide (a rectangle
-/// beside a pole, a tangent seam at `Interval`) its far end runs past
-/// one, to any size. Only the end nearer zero can decide, so a wide
-/// enclosure never signs more than a narrow one would.
+/// (`n₁·(n₂ × t̂) = t̂·(n₁ × n₂)`, `t̂` the edge's direction), over the
+/// cell's stretch of the edge. Across a curve read as a graph it is that
+/// sine times the cosine of the curve's lean off the other axis.
 ///
 /// In the carrier arm a side is "zero" where `ψ` along it reads within
 /// the band's zero ([`is_zero`]), not exactly zero. So over a strip
@@ -26468,8 +26464,8 @@ impl On {
 /// `n·Φ_x ≥ (y − y₀)·min n·Φ_xy` and `|Φ_x| ≤ (y − y₀)·max |Φ_xy|`,
 /// and the sine across the regular side, `n·Φ_x / (|n||Φ_x|)`, which is
 /// `0/0` on the collapsed side itself, is at least
-/// `min n·Φ_xy / (|n|·max |Φ_xy|)` wherever `n·Φ_xy` is of one sign:
-/// what the enclosure `n·Φ_xy / (|n|·|Φ_xy|)` reads from below. That
+/// `min n·Φ_xy / (|n|·max |Φ_xy|)`, above zero wherever `n·Φ_xy` is of one
+/// sign, which is what is read. That
 /// rests on `Φ_x` vanishing on the collapsed side. Between two regular
 /// sides it does not: there the face is tangent to the separator at the
 /// corner, the sine falls to zero at it while that quotient does not,
@@ -26604,7 +26600,6 @@ fn sign_on(
             },
         )
     };
-    let (_, _, fxy) = p.jet();
     let departs = |s: Side| leaves_by(psi, p, s);
     match &p.zero {
         Zero::None => interval_sign_as(centred(psi, p, p.x, p.y)?, InjectiveRead::Departure, band)
@@ -26655,8 +26650,8 @@ fn sign_on(
             if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
-            let sine = p.dotted_first(n, p.x, p.y).xy / (n.norm() * fxy.norm());
-            departing(sine * at(Side::into(*s) * Side::into(*t))).map(Departs::At)
+            let rate = p.dotted_first(n, p.x, p.y).xy;
+            departing(rate * at(Side::into(*s) * Side::into(*t))).map(Departs::At)
         }
         Zero::Curve(s, c) => {
             if c.past.is_some() && !past_read(p, against) {
@@ -26736,11 +26731,12 @@ fn sign_on(
     }
 }
 
-/// **The side of `ψ` that `p` leaves across its side `s` to**: `ψ`'s rate across the side over the whole rectangle,
-/// one sign ([`departing`]). It says nothing of `ψ` on the side itself.
+/// **The side of `ψ` that `p` leaves across its side `s` to**: `ψ`'s rate
+/// across the side over the whole rectangle, one sign ([`departing`]). It says
+/// nothing of `ψ` on the side itself. Read by [`sign_on`], by
+/// [`wall_row`], and by [`plane_side`] of one face against a pencil's plane.
 fn leaves_by(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Departs> {
-    let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
-    departing(rate / (psi.gradient_norm() * p.leaving(s).norm())).map(Departs::At)
+    departing(rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into())).map(Departs::At)
 }
 
 /// **A corner spelled from its separator's own anchor, read in parts**
@@ -29310,7 +29306,9 @@ fn plane_side(
         n: plane.1,
         q: plane.0,
     };
-    departing(rate_on(&psi, q, s.axis(), q.x, q.y) * at(Side::into(*s))).ok_or(Unsided::Undecided)
+    leaves_by(&psi, q, *s)
+        .map(Departs::side)
+        .ok_or(Unsided::Undecided)
 }
 
 /// **Why one arc of a pencil's order is read by no side**: a fact of
@@ -31445,13 +31443,19 @@ impl RunReach {
 /// side or curve on the edge, and by value off the graph's root for a
 /// corner at its listed vertex ([`Psi::corner_value`]). The
 /// magnitude is not dropped: each edge's slope `m·c′ / advance` is
-/// hulled into [`Psi::Graph`]'s `slope`, which sets `ψ`'s gradient
-/// ([`Psi::gradient_norm`]). That divides [`sign_on`]'s rate, so a
-/// near-zero advance widens the slope and makes the reading harder,
-/// never easier. That path is what keeps the band: a slope taken out of the
-/// hull would read a steep graph as a gentle one. Where `m·c′` is zero
+/// hulled into [`Psi::Graph`]'s `slope`, and `ψ`'s rate along a
+/// direction `v` is `m·v − (t·v)·γ′` over that hull ([`Psi::rate`]), whose
+/// sign [`sign_on`] reads. The hull holds `γ′` at every parameter of the
+/// piece, so a sign read is the true rate's. A near-zero advance widens the
+/// slope, and the rate with it wherever `v` advances along `t`: harder to
+/// sign, never easier. Where `t·v` is zero the rate is `m·v` for any finite
+/// slope, and there `ψ`'s own rate is `m·v` whatever `γ` is, so nothing is
+/// lost by the slope's size not entering. What the argument needs of the
+/// advance is that it is decided positive first, so that `γ` is a function
+/// with a finite slope, and that no slope is left out of the hull: one left
+/// out would read a steep graph as a gentle one. Where `m·c′` is zero
 /// the slope does not carry the advance's magnitude, and needs not: `ψ`
-/// is then `m·p` over the piece, whatever `γ` is.
+/// is then `m·p` over the piece.
 ///
 /// Not a length held against the band: the reach is measured over the
 /// images, and a cell holding an edge only at a vertex (a run's other
@@ -31559,7 +31563,7 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
 
 /// **One face's sign against a separator**, as the carrier arm reads a
 /// face alone ([`read_apart`]): its side, where it is clear of the
-/// separator or leaves it at a sine decided one strict sign. No length
+/// separator or leaves it at a rate decided one strict sign. No length
 /// levers it.
 #[cfg(test)]
 fn signed(
@@ -38797,8 +38801,9 @@ mod presentation_rows {
     /// rim by half a radian, the corner's one piece departs at `sin ½`:
     /// its `y` axis is the edge's normal. Along the bisector, half the
     /// corner's angle off the edge, the rate is that times `sin(θ/2)`.
-    /// Red if the piece's `y` axis
-    /// is the ray.
+    /// The sine is worked out here, to check the presentation: [`sign_on`]
+    /// reads the rate's sign and divides by no length. Red if the piece's
+    /// `y` axis is the ray.
     #[test]
     fn an_acute_corners_quadrant_leaves_its_edge_at_the_faces_sine() {
         let (theta, phi) = (1e-4, 0.5_f64);
@@ -76235,9 +76240,9 @@ mod margin_rows {
     ///   tangent to the separator at the corner, and the mixed rate over
     ///   its own size does not bound the sine.
     ///
-    /// Red if the collapsed side's reading divides by the chart's own
-    /// speeds (`0/0` at the pole, and past one beside it), or if two
-    /// regular sides are read by the mixed rate.
+    /// Red if the collapsed side is read by the rate across the meridian
+    /// (zero at the pole), or if two regular sides are read by the mixed
+    /// rate.
     #[test]
     fn a_pole_is_read_by_the_sines_limit_and_two_regular_sides_are_not() {
         let s = Surface::Sphere {
@@ -81486,6 +81491,151 @@ mod tied_rows {
                 "crosses again: {:?}",
                 from(meeting)
             );
+        }
+    }
+
+    /// **A quarter turn of a wall is signed off a plane through its edge
+    /// exactly where it leaves the plane to one side all along**: a wall of
+    /// radius `1e-3`, the radius a point or an enclosure, `u` over a quarter
+    /// turn and a rounding from the edge at `u = 0`, on either side of it (the
+    /// edge the rectangle's low side, or its high one), under the plane through
+    /// that edge at every five degrees round. `ψ`'s rate along `u` is
+    /// `r·sin(φ − u)`, sampled over the quarter turn and turned into the face; a
+    /// plane within a hundredth of a degree of a change of sign is not asked.
+    ///
+    /// Red, with no plane signing it, where the rate is divided by the box's
+    /// `|Φ_u|`, which holds zero over a quarter turn. Red too if the wall is
+    /// signed under a plane that it turns back toward (`φ` in the quarter
+    /// itself, or in the one opposite).
+    #[test]
+    fn a_quarter_turn_of_a_wall_is_signed_where_it_leaves_to_one_side_all_along() {
+        use core::f64::consts::FRAC_PI_2;
+        let r = 1e-3;
+        let turn = FRAC_PI_2 + 1e-13;
+        for (wide, s) in [
+            (0.0, Side::XLo),
+            (1e-12, Side::XLo),
+            (0.0, Side::XHi),
+            (1e-12, Side::XHi),
+        ] {
+            let radius = Interval::from_bounds(r - wide, r + wide);
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+                radius: geom::Radius::fixture(radius, Tol::witness()),
+            };
+            let along = Along {
+                edges: vec![key(1)],
+                on_edges: true,
+                ..Along::default()
+            };
+            let (x, into) = if s == Side::XLo {
+                ((-1e-13, turn), 1.0)
+            } else {
+                ((-turn, 1e-13), -1.0)
+            };
+            let p = piece(&wall, x, (0.0, 1.0), Zero::Side(s, along));
+            let on = On {
+                edges: vec![key(1)],
+                whole: true,
+                ..On::default()
+            };
+            let mut signed = 0;
+            for k in 0..72 {
+                let phi = (5.0 * f64::from(k) + 0.01).to_radians();
+                let psi = Psi::Linear {
+                    n: v3(phi.cos(), phi.sin(), 0.0),
+                    q: p3(r, 0.0, 0.0),
+                };
+                let truth = one_sign(|t| into * (phi - into * FRAC_PI_2 * t).sin());
+                let got = sign_on(&psi, Some(&on), &p, None, band()).map(Departs::side);
+                assert_eq!(
+                    got, truth,
+                    "the plane at {phi} rad, {s:?}, radius ± {wide:e}"
+                );
+                signed += i32::from(got.is_some());
+            }
+            assert_eq!(signed, 36, "two quarters of the planes sign it");
+            // A normal that holds no number, or an infinite one, makes a
+            // rate that names no side.
+            for x in [f64::NAN, f64::INFINITY] {
+                let n = Vec3::new(iv0(-1.0), Interval::from_f64(x), iv0(0.0));
+                let q = p3(r, 0.0, 0.0);
+                let got = sign_on(&Psi::Linear { n, q }, Some(&on), &p, None, band());
+                assert!(got.is_none(), "a normal holding {x}: {got:?}");
+            }
+        }
+    }
+
+    /// The one strict sign of `rate` over `[0, 1]`, sampled at 901 places;
+    /// `None` where it has two, or a zero.
+    fn one_sign(rate: impl Fn(f64) -> f64) -> Option<Sign> {
+        let (lo, hi) = (0..=900)
+            .map(|i| rate(f64::from(i) / 900.0))
+            .fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
+        match (lo > 0.0, hi < 0.0) {
+            (true, _) => Some(Sign::Positive),
+            (_, true) => Some(Sign::Negative),
+            _ => None,
+        }
+    }
+
+    /// **A quarter turn of a cone at its apex is signed off a plane through
+    /// its ruling exactly where it leaves the plane to one side all along**: a
+    /// cone of half-angle 0.5 from its apex to a slant of 1, `u` over a quarter
+    /// turn and a rounding from the ruling at `u = 0`, on either side of it,
+    /// under the plane through that ruling at every five degrees round. The
+    /// side at the apex is collapsed, so the face is read by the mixed rate
+    /// ([`Zero::Corner`]), `n·Φ_uv = sin α·(n·e′(u))`, sampled over the quarter
+    /// turn.
+    ///
+    /// Red, with no plane signing it, where that rate is divided by the box's
+    /// `|Φ_uv|`, which holds zero over a quarter turn. Red too if the cone is
+    /// signed under a plane that it turns back toward.
+    #[test]
+    fn a_quarter_turn_of_a_cone_at_its_apex_is_signed_where_it_leaves_to_one_side() {
+        use core::f64::consts::FRAC_PI_2;
+        let alpha = 0.5_f64;
+        let (sin, cos) = alpha.sin_cos();
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(alpha)),
+        ));
+        let turn = FRAC_PI_2 + 1e-13;
+        for (s, x, into) in [
+            (Side::XLo, (-1e-13, turn), 1.0),
+            (Side::XHi, (-turn, 1e-13), -1.0),
+        ] {
+            let ruling = Along {
+                edges: vec![key(1)],
+                on_edges: true,
+                ..Along::default()
+            };
+            let zero = Zero::Corner((s, ruling), (Side::YLo, Along::at(key(7))));
+            let p = piece(&cone, x, (0.0, 1.0), zero);
+            let on = On {
+                edges: vec![key(1)],
+                vertices: vec![key(7)],
+                whole: true,
+                ..On::default()
+            };
+            let mut signed = 0;
+            for k in 0..72 {
+                let (st, ct) = (5.0 * f64::from(k) + 0.01).to_radians().sin_cos();
+                // Square to the ruling `(sin α, 0, cos α)`.
+                let n = [-cos * st, ct, sin * st];
+                let psi = Psi::Linear {
+                    n: v3(n[0], n[1], n[2]),
+                    q: p3(0.0, 0.0, 0.0),
+                };
+                let truth = one_sign(|t| {
+                    let u = into * FRAC_PI_2 * t;
+                    into * (n[1] * u.cos() - n[0] * u.sin())
+                });
+                let got = sign_on(&psi, Some(&on), &p, None, band()).map(Departs::side);
+                assert_eq!(got, truth, "the plane {k}, {s:?}");
+                signed += i32::from(got.is_some());
+            }
+            assert_eq!(signed, 36, "two quarters of the planes sign it");
         }
     }
 
