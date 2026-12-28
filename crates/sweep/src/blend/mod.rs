@@ -130,7 +130,8 @@
 //! round both ways where the face the two that round alike share leans
 //! off square to the third ([`BlendError::ObliqueMixedCorner`]), and
 //! every link whose support pair is outside the analytic-arm table
-//! ([`BlendError::SpineUnsupported`] — the canal-surface
+//! ([`BlendError::Ungrown`] where its edge grows into no blend of the
+//! size, and otherwise [`BlendError::SpineUnsupported`] — the canal-surface
 //! approximating-blend lane, banked as its own reviewed unit). An end
 //! whose shape the cut-off does not build — a curved end face, a foot off
 //! its rim's span (landing inside a support), two band ends' feet
@@ -146,6 +147,7 @@ pub(crate) mod chain;
 mod closing;
 mod consume;
 mod contact;
+mod grown;
 mod junction;
 pub mod naming;
 mod open;
@@ -182,6 +184,7 @@ pub use chain::{
 /// on each link ([`geom_brep::WedgeVerdict::Crease`], or the end of a
 /// cusp or slit), whose convex side is the material's.
 pub use geom_brep::Convexity;
+pub use geom_brep::growth::GrowthEnd;
 pub use naming::{BlendNaming, RimSide};
 pub use trihedron::Trihedron;
 
@@ -317,14 +320,24 @@ geom_core::decisions! {
         /// `BlendDecision::BallRoom`: a rim's supports leave the ball a path along
         /// it, its centre running where their offsets cross.
         BallRoom,
-        /// `BlendDecision::SetbackRoom`: a rim's supports leave a chamfer's band
+        /// `BlendDecision::ChamferRoom`: a rim's supports leave a chamfer's band
         /// between them, each running the setback from the edge.
-        SetbackRoom,
+        ChamferRoom,
         /// `BlendDecision::ChamferForm`: the feet of a chamfer of revolution
         /// stand apart along their axis, and off it: a cone where both are
         /// definite, a plane or a cylinder where one is zero. It escalates in
         /// band.
         ChamferForm,
+        /// `BlendDecision::ContactsApart`: a blend its edge grows into keeps
+        /// its two contacts, or a chamfer its two feet, apart all along the
+        /// edge.
+        ContactsApart,
+        /// `BlendDecision::SetbackRoom`: a chamfer's setback is within what
+        /// each support reaches from the edge, square to it.
+        SetbackRoom,
+        /// `BlendDecision::SetbackFold`: a chamfer's flat does not fold
+        /// where its edge bends.
+        SetbackFold,
         /// `BlendDecision::RingClearance`: a trimline clears a ring or edge in its
         /// support face.
         RingClearance,
@@ -481,8 +494,11 @@ impl BlendDecision {
             | Self::ChainArm
             | Self::KnifeRoom
             | Self::BallRoom
-            | Self::SetbackRoom
+            | Self::ChamferRoom
             | Self::ChamferForm
+            | Self::ContactsApart
+            | Self::SetbackRoom
+            | Self::SetbackFold
             | Self::RingClearance
             | Self::ContactCapsOnePlane
             | Self::SupportCoaxiality
@@ -529,7 +545,7 @@ impl BlendDecision {
             Self::BallRoom => {
                 "whether a ball of the radius rolls along the edge touching both faces"
             }
-            Self::SetbackRoom => {
+            Self::ChamferRoom => {
                 "whether both faces run the setback from the edge and leave the chamfer between \
                  them"
             }
@@ -538,6 +554,13 @@ impl BlendDecision {
                  flattens to (the margin is the distance between its two edges along the axis, \
                  or off it)"
             }
+            Self::ContactsApart => {
+                "whether the blend's two contact lines stay apart all along the edge"
+            }
+            Self::SetbackRoom => {
+                "whether both faces reach the chamfer's setback from the edge, square to it"
+            }
+            Self::SetbackFold => "whether the chamfer's flat folds where the edge bends",
             Self::RingClearance => "whether a trimline clears a hole in its support face",
             Self::SupportCoaxiality => "whether the two support faces share an axis or a ruling",
             Self::ContactArm => concat!(
@@ -638,8 +661,11 @@ impl BlendDecision {
             Self::KnifeEnd => FILLET3_KNIFE_END_RECOURSE,
             Self::KnifeRoom => FILLET3_KNIFE_RECOURSE,
             Self::BallRoom => FILLET3_BALL_ROOM_RECOURSE,
-            Self::SetbackRoom => CHAMFER_ROOM_RECOURSE,
+            Self::ChamferRoom => CHAMFER_ROOM_RECOURSE,
             Self::ChamferForm => CHAMFER_FORM_RECOURSE,
+            Self::ContactsApart => GROWTH_CONTACTS_RECOURSE,
+            Self::SetbackRoom => GROWTH_SETBACK_RECOURSE,
+            Self::SetbackFold => GROWTH_FOLD_RECOURSE,
             Self::RingClearance => FILLET3_RING_RECOURSE,
             Self::SupportCoaxiality => FILLET3_SPINE_KIND_RECOURSE,
             Self::ContactArm => FILLET3_CONTACT_ARM_RECOURSE,
@@ -673,11 +699,13 @@ impl BlendDecision {
                 Some(("curvature headroom", SizedPass::Positive))
             }
             Self::FaceClearance | Self::RingClearance => Some(("clearance", SizedPass::Positive)),
-            Self::KnifeRoom | Self::BallRoom | Self::SetbackRoom => {
+            Self::KnifeRoom | Self::BallRoom | Self::ChamferRoom | Self::SetbackRoom => {
                 Some(("room", SizedPass::Positive))
             }
             // Either definite sign, and zero, picks a surface.
             Self::ChamferForm => Some(("separation", SizedPass::AnySign)),
+            Self::ContactsApart => Some(("distance between the contacts", SizedPass::Positive)),
+            Self::SetbackFold => Some(("room before the fold", SizedPass::Positive)),
             // The levered sagitta between the two faces: a smaller
             // tolerance decides it a cusp or a slit.
             Self::KnifeEnd => Some(("opening", SizedPass::NonZero)),
@@ -1591,7 +1619,7 @@ pub const FILLET3_KNIFE_RECOURSE: &str = "reduce the fillet radius until the bal
 pub const FILLET3_BALL_ROOM_RECOURSE: &str = "reduce the fillet radius until a ball of it rolls along the edge \
      touching both faces, or leave that edge out of the request";
 /// The recourse for a rim whose supports leave a chamfer's band no room
-/// ([`BlendDecision::SetbackRoom`]). Where the faces meet at an angle a
+/// ([`BlendDecision::ChamferRoom`]). Where the faces meet at an angle a
 /// smaller setback always has some, since near the rim both are nearly
 /// flat. At a cusp they leave the rim together, and it is a larger one
 /// that parts the two feet.
@@ -1602,6 +1630,15 @@ pub const CHAMFER_ROOM_RECOURSE: &str = "change the chamfer's setback until both
 /// nearly a cylinder, to say which it is ([`BlendDecision::ChamferForm`]).
 pub const CHAMFER_FORM_RECOURSE: &str = "change the chamfer's setback so its two edges stand \
      clearly apart along the axis and off it, or exactly level or one above the other";
+/// The lever of `BlendDecision::ContactsApart`.
+pub const GROWTH_CONTACTS_RECOURSE: &str =
+    "reduce the radius or setback, or leave that edge out of the request";
+/// The lever of `BlendDecision::SetbackFold`.
+pub const GROWTH_FOLD_RECOURSE: &str = "reduce the chamfer setback until its flat no longer folds, or leave that edge out of the \
+     request";
+/// The lever of `BlendDecision::SetbackRoom`.
+pub const GROWTH_SETBACK_RECOURSE: &str =
+    "reduce the chamfer setback, or leave that edge out of the request";
 /// The recourse for a requested edge whose two faces lie against each
 /// other along it with their material on opposite sides, a lamina
 /// ([`UnsettledWedge::Lamina`]): no radius has room between them. Tier 3
@@ -2164,7 +2201,7 @@ pub enum BlendError {
         radius: f64,
     },
     /// **A chamfer of this setback does not fit between a rim's two
-    /// supports** (`BlendDecision::SetbackRoom` decided Zero or negative):
+    /// supports** (`BlendDecision::ChamferRoom` decided Zero or negative):
     /// one of them, a circle in the plane square to the edge, has no
     /// point as far from the edge as the setback, or the band between the
     /// two feet has grown into one of them.
@@ -2172,12 +2209,19 @@ pub enum BlendError {
         /// Where the faces meet.
         meet: Meet,
         /// The supports' room, meters ([`arms::setback_room`]), as
-        /// `BlendDecision::SetbackRoom` classified it.
+        /// `BlendDecision::ChamferRoom` classified it.
         margin: ClassifiedMargin,
         /// The setback, meters — the REQUEST quantity, a bare `f64` for
         /// the reason [`BlendError::RadiusHeadroom`]'s radius is.
         setback: f64,
     },
+    /// **The blend the edge would grow into does not exist at this size**,
+    /// or was not settled: an edge no arm covers, judged by growing the
+    /// ball or the flat from nothing along it (`geom_brep::growth`). An
+    /// edge that does grow into one refuses as not built
+    /// ([`BlendError::SpineUnsupported`],
+    /// [`BlendError::ChamferArmUnsupported`]).
+    Ungrown(Box<Ungrown>),
     /// **Predicate 3**: the spine (the rolling-ball centre locus, an
     /// offset locus) folds on itself at this radius.
     SpineIrregular {
@@ -2573,6 +2617,169 @@ pub enum BlendError {
     },
 }
 
+/// **Why an edge grows into no blend of the size asked for, and where**
+/// ([`BlendError::Ungrown`]).
+#[derive(Clone, Debug)]
+pub struct Ungrown {
+    /// The requested edge the place lies on or nearest to.
+    pub meet: Meet,
+    /// The verb asked.
+    pub kind: BlendKind,
+    /// The radius or setback asked for, meters: the REQUEST quantity, a
+    /// bare `f64` for the reason [`BlendError::RadiusHeadroom`]'s is.
+    pub size: f64,
+    /// Where it fails: the ball's centre, or for a chamfer the point of the
+    /// edge. Where it is not known where the growth stops, a place that the
+    /// proof stood at.
+    pub at: geom_core::Point3<f64>,
+    /// What fails.
+    pub why: UngrownWhy,
+}
+
+/// What fails of a blend grown from its edge ([`Ungrown`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum UngrownWhy {
+    /// The growth stops short of the size asked for.
+    Stops {
+        /// Why it does not go past [`by`](UngrownWhy::Stops::by).
+        stop: GrowthEnd<FaceKey>,
+        /// A size that no blend grows past.
+        by: Told,
+        /// The size that one is proved to grow to: every smaller one does,
+        /// though its band may still fold.
+        grown: Told,
+        /// Whether the growth stops at `by`, being proved to just short of
+        /// it. Otherwise it may stop anywhere from `grown` to there, and
+        /// [`Ungrown::at`] is no place of the stop's.
+        first: bool,
+        /// `by` less the size asked for, as the stop's own decision
+        /// ([`growth_decision`]) classified it.
+        margin: ClassifiedMargin,
+    },
+    /// It grows to the size asked for, and its two contact lines meet
+    /// there, as `BlendDecision::ContactsApart` classified their least
+    /// distance.
+    ContactsMeet {
+        /// The least distance between them.
+        margin: ClassifiedMargin,
+    },
+    /// It grows to the size asked for, and the band folds over itself
+    /// there: `(1 − size·κ)·size`, `κ` the hardest bend of the path toward
+    /// the band itself, as `BlendDecision::SpineRegularity` classified it
+    /// for a ball and `BlendDecision::SetbackFold` for a flat.
+    Folds {
+        /// The room before the fold.
+        margin: ClassifiedMargin,
+    },
+    /// **A limit of the reading, and no fact about the edge**: the growth
+    /// is proved up to a size short of the one asked for, and neither
+    /// proved nor refuted past it.
+    Undecided {
+        /// The size it is proved to.
+        proved: Told,
+    },
+}
+
+/// The decision that a stop's margin is classified under.
+#[must_use]
+pub const fn growth_decision(stop: GrowthEnd<FaceKey>) -> BlendDecision {
+    match stop {
+        GrowthEnd::BallDoesNotFit => BlendDecision::BallRoom,
+        GrowthEnd::ContactsMeet => BlendDecision::ContactsApart,
+        GrowthEnd::Headroom { .. } => BlendDecision::RadiusHeadroom,
+        GrowthEnd::FootRunsOut { .. } => BlendDecision::SetbackRoom,
+    }
+}
+
+impl Ungrown {
+    /// The decision that refused, `None` where none was reached.
+    #[must_use]
+    pub const fn decision(&self) -> Option<(BlendDecision, ClassifiedMargin)> {
+        match &self.why {
+            UngrownWhy::Stops { stop, margin, .. } => Some((growth_decision(*stop), *margin)),
+            UngrownWhy::ContactsMeet { margin } => Some((BlendDecision::ContactsApart, *margin)),
+            UngrownWhy::Folds { margin } => Some((
+                match self.kind {
+                    BlendKind::Fillet => BlendDecision::SpineRegularity,
+                    BlendKind::Chamfer => BlendDecision::SetbackFold,
+                },
+                *margin,
+            )),
+            UngrownWhy::Undecided { .. } => None,
+        }
+    }
+}
+
+impl Tell for Ungrown {
+    /// The fact alone: the refusal that carries it adds the ending. The
+    /// place is told round, to find it by; [`Ungrown::at`] holds it.
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let given = Told::given(&self.size, geom_core::Dimension::Length);
+        let size = given.told_in(notation);
+        let [x, y, z] = [self.at.x, self.at.y, self.at.z]
+            .map(|c| if c.abs() < 1e-6 * self.size { 0.0 } else { c })
+            .map(|c| Told::about(&c, geom_core::Dimension::Length, 4));
+        let (x, y, z) = (
+            x.told_in(notation),
+            y.told_in(notation),
+            z.told_in(notation),
+        );
+        let (what, size_of) = match self.kind {
+            BlendKind::Fillet => ("ball", "radius"),
+            BlendKind::Chamfer => ("chamfer", "setback"),
+        };
+        match &self.why {
+            UngrownWhy::Stops {
+                stop,
+                by,
+                grown,
+                first,
+                margin,
+            } => {
+                let (by, grown) = (by.told_in(notation), grown.told_in(notation));
+                let why = match stop {
+                    GrowthEnd::BallDoesNotFit => "it is caught between the two faces",
+                    GrowthEnd::ContactsMeet => "its two edges meet",
+                    GrowthEnd::Headroom { .. } => "it fills a face's bend",
+                    GrowthEnd::FootRunsOut { .. } => "a face reaches no farther from the edge",
+                };
+                if *first {
+                    write!(
+                        f,
+                        "no {what} of {size_of} {size} grows from the edge: at {by} {why}, near \
+                         ({x}, {y}, {z}) ({margin})"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "no {what} of {size_of} {size} grows from the edge: none does past {by}, \
+                         where {why}, and it may stop sooner, being proved to grow to {grown} \
+                         ({margin})"
+                    )
+                }
+            }
+            UngrownWhy::ContactsMeet { margin } => write!(
+                f,
+                "the two contact lines of the {what} of {size_of} {size} meet near \
+                 ({x}, {y}, {z}) ({margin})"
+            ),
+            UngrownWhy::Folds { margin } => write!(
+                f,
+                "the band of the {what} of {size_of} {size} folds over itself near \
+                 ({x}, {y}, {z}) ({margin})"
+            ),
+            UngrownWhy::Undecided { proved } => {
+                let proved = proved.told_in(notation);
+                write!(
+                    f,
+                    "whether a {what} of {size_of} {size} grows from the edge was not settled: \
+                     the kernel's reading proves it to {proved} and stops near ({x}, {y}, {z})"
+                )
+            }
+        }
+    }
+}
+
 /// Why a [`BlendError::KnifeEdge`] is not built.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum KnifeRefusal {
@@ -2659,6 +2866,7 @@ impl BlendError {
                 site: BlendSite::Link { meet, .. },
                 ..
             } => meet.cited(),
+            Self::Ungrown(ungrown) => ungrown.meet.cited(),
             Self::ContactUnbuilt { contact, .. } | Self::CapTurnUnread { contact, .. } => {
                 Meet::Contact(*contact).cited()
             }
@@ -3184,6 +3392,15 @@ impl BlendError {
                     None => Ok(()),
                 }
             }
+            Self::Ungrown(ungrown) => {
+                ungrown.tell(notation, f)?;
+                match ungrown.decision() {
+                    Some((decision, margin)) => door.map_or(Ok(()), |door| {
+                        write!(f, ". {}", decision.recourse(margin.arm(), door))
+                    }),
+                    None => write!(f, ". {}", geom_core::NOT_YET_ENDING),
+                }
+            }
             _ => self.write(f, door),
         }
     }
@@ -3312,8 +3529,9 @@ impl BlendError {
                 f,
                 "a chamfer of setback {setback} m does not fit between the edge's two faces \
                  ({margin}){}",
-                ended(door.map(|door| BlendDecision::SetbackRoom.recourse(margin.arm(), door)))
+                ended(door.map(|door| BlendDecision::ChamferRoom.recourse(margin.arm(), door)))
             ),
+            Self::Ungrown(_) => self.write_in(f, door, Notation::CANONICAL),
             Self::SpineIrregular { margin, radius } => write!(
                 f,
                 "the rolling-ball spine folds at radius {radius} m ({margin} at lever \
@@ -3533,7 +3751,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 49] = [
+pub const ALL_RECOURSES: [(&str, &str); 52] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3578,6 +3796,9 @@ pub const ALL_RECOURSES: [(&str, &str); 49] = [
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
     ("assembly", FILLET3_ASSEMBLY_RECOURSE),
     ("geometry", FILLET3_GEOMETRY_RECOURSE),
+    ("growth-contacts", GROWTH_CONTACTS_RECOURSE),
+    ("growth-fold", GROWTH_FOLD_RECOURSE),
+    ("growth-setback", GROWTH_SETBACK_RECOURSE),
     ("ring", FILLET3_RING_RECOURSE),
     ("inside", FILLET3_INSIDE_RECOURSE),
     ("spine-kind", FILLET3_SPINE_KIND_RECOURSE),
@@ -3785,6 +4006,11 @@ mod recourse_tests {
                 Recourse::Exactly(crate::blend::CHAMFER_ROOM_RECOURSE)
             }
             BlendError::SpineIrregular { .. } => Recourse::Exactly(FILLET3_SPINE_RECOURSE),
+            BlendError::Ungrown(ungrown) => {
+                ungrown.decision().map_or(Recourse::None, |(decision, _)| {
+                    Recourse::Exactly(decision.lever())
+                })
+            }
             BlendError::ChainNotG1 { .. } => Recourse::Exactly(FILLET3_CHAIN_RECOURSE),
             BlendError::ConvexitySignFlip { .. } => Recourse::Exactly(FILLET3_CONVEXITY_RECOURSE),
             BlendError::UnbuiltEnd(end) => Recourse::Exactly(end.recourse()),
@@ -4051,12 +4277,34 @@ mod recourse_tests {
             BlendError::SetbackDoesNotFit {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 margin: decided(
-                    crate::blend::BlendDecision::SetbackRoom,
+                    crate::blend::BlendDecision::ChamferRoom,
                     -0.2,
                     Sign::Negative,
                 ),
                 setback: 0.6,
             },
+            BlendError::Ungrown(Box::new(crate::blend::Ungrown {
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
+                kind: crate::blend::BlendKind::Fillet,
+                size: 0.4,
+                at: geom_core::Point3::new(0.0, 0.6, 0.0),
+                why: crate::blend::UngrownWhy::Folds {
+                    margin: decided(
+                        crate::blend::BlendDecision::SpineRegularity,
+                        -1e-3,
+                        Sign::Negative,
+                    ),
+                },
+            })),
+            BlendError::Ungrown(Box::new(crate::blend::Ungrown {
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
+                kind: crate::blend::BlendKind::Chamfer,
+                size: 0.4,
+                at: geom_core::Point3::new(0.0, 0.6, 0.0),
+                why: crate::blend::UngrownWhy::Undecided {
+                    proved: Told::computed(&0.3, Dimension::Length),
+                },
+            })),
             BlendError::SpineIrregular {
                 margin: decided(
                     crate::blend::BlendDecision::SpineRegularity,

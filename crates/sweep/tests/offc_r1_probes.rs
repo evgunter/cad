@@ -387,7 +387,7 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
             fit: coarsened,
             window: good.window(),
         },
-        *good.certificate(),
+        geom::FitCertificate::Offset(*good.certificate()),
         geom_brep::run_classification(Tol::witness()).unwrap(),
     );
     // Lifts RechartStrandsDescriptions: the degraded fit behind an honest certificate is the row.
@@ -531,7 +531,7 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
     // The certificate is real: re-derivation agrees at rest.
     let re = geom_brep::offset_fit::recertify_approx_at(a_surf, 1e-5, band())
         .expect("the skinned offset re-certifies");
-    assert!(re.hull_sup <= 1e-5);
+    assert!(re.hull_sup() <= 1e-5);
 
     let mut a = unit_box();
     let face = top_face(&a);

@@ -33,14 +33,14 @@ the header of the module that meets it.
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/carrier_pair.rs` |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; the closed-form curves two walls share, `shared_curves.rs` (`curve_kinds`), read in `locus.rs`, `pair_section/coaxial.rs`, `section_circle.rs`, `shared_ruling.rs`, `coaxial_cones.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
-| C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
+| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
 | C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; `src/chart_singularity.rs` |
 | O1 analytic offset mint | `src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
-| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs` |
+| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs` |
 | O4 shell | `crates/topo/src/shell.rs`, `voids.rs`, `replace_face.rs`, `offset_together.rs`, `offset_axial.rs` |
 | O5 validator posture | `crates/topo/src/validate.rs` (`OffsetFitLane::recertify`) |
 
@@ -1003,6 +1003,41 @@ after the sixth, and still before the body is changed. The code is
 `crates/sweep/src/blend/`, and `crates/sweep/README.md` has the arms,
 the ends and the corners.
 
+**Whether an edge grows into a blend is read over the growth, by
+enclosures and never by samples** (`src/growth.rs`). It is asked of any two
+supports whose distance has a closed form.
+
+- **The growth is a surface over (station, size), covered by cells.** Each
+  cell is a box of stations and sizes over which one Krawczyk step proves
+  exactly one centre at the size's distance from both supports. Each
+  cell's path runs into the part of the next where that centre is the only
+  one, a layer of sizes shares a size with the next, and a closed edge's
+  last cell runs into its first. So the edge is carried to one path, once
+  round. The smallest sizes start at the edge itself, where the centre is
+  the edge's own point.
+- **A stop is proved, too**, by a singular point of the surface of centres
+  equally far from both supports, joined to one that the growth reached.
+  The argument is on the module's page. A ball of the size asked for may
+  still rest on both supports elsewhere, and that says nothing of this
+  edge.
+- **An open edge is read between its two ends**, each carried along the
+  growth. What lies past them decides nothing.
+- **A stop says what is proved** (`Stop`): a size that the edge grows to,
+  and one that it does not grow past. It is where the growth stops only
+  where the two agree (`Stop::is_first`).
+- **A flat's feet have no such branch to follow.** Square to the edge each
+  support shows a curve, and the foot is where that curve leaves the circle
+  of the setback about the edge. The growth stops where the curve reaches
+  no farther, and where the two feet meet.
+- **What is neither proved nor refuted says so**, with the size it is
+  proved to. *Not yet*: a stop along a whole circle at once
+  (`work/canal/a-ball-caught-along-a-whole-circle-is-undecided.md`), and
+  two walls far from square to each other
+  (`work/canal/a-slanted-holes-growth-is-mostly-undecided.md`).
+
+The answer, `Growth`, can only be made by that proof. It carries the
+branch (`sections`) for whoever builds the band.
+
 **What a blend does to the body's other features is boolean semantics.**
 A convex band's result is `S − R` and a concave one's is `S ∪ F`. The
 region `R` or `F` is the material between the band and the faces it
@@ -1032,8 +1067,8 @@ centres run along its *spine*. About a line that is a cylinder, and about
 a circle a torus. A cone belongs to a varying radius. About any other
 spine it is an approximating surface (O2), which describes the blend: its
 supports, the side of each that it rests on, and its radius. The spine is
-not stored, since those determine it. *Not yet*: it refuses
-`SpineUnsupported`
+not stored, since those determine it. *Not yet*: the verb refuses
+`SpineUnsupported`, though the band itself can be fitted (O3)
 (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
 fillet's trimlines are stored as `TangentIntersection`, since that is
 what they are (C7).
@@ -1424,6 +1459,13 @@ stores the intent, which is the base and the distance, beside a fit
   the description (O5). Anything that asks for the *kind* gets a kind of
   its own, and the closed enum makes every such place answer.
 
+**The band of a blend along a general spine is described the same way**
+(`SurfaceDescription::Blend`, C8): by its two supports, the side of each,
+one length, whether a ball or a chamfer makes it, and a point of the
+spine that says which branch is meant. Its supports are surfaces of any
+kind, since the definition names none, and which kinds have a fit is the
+fit's to say (O3).
+
 **A screw's wall is stored the same way** (`crates/sweep/README.md`
 `[sweep.screw]`): it describes the screw and the curve that it moves.
 Its certificate bounds one span of the turn and shows the others
@@ -1435,10 +1477,6 @@ proved from its own control points, with nothing marched. A cylinder about
 the axis meets it in a column wherever the section's distance from the axis
 passes the radius, and the column is one point of the section moved by the
 screw (`src/screw_stand.rs`, `src/ssi/known_line.rs`).
-
-*Not yet*: any other description. The blend along a general spine would
-be the next, and what it describes is decided (C8;
-`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
@@ -1463,6 +1501,20 @@ true offset.
 
 *Not yet*: thinning the fit's knots afterwards
 (`work/encl/an-offset-fit-keeps-every-knot-it-refined-to.md`).
+
+**A blend's band is fitted and certified on the same terms**
+(`src/blend_fit.rs`). The fit goes through the band's own sections, and
+where the band closes it is made as a periodic spline, so it joins
+smoothly by construction. The certificate reads the supports and the
+stored fit alone. It finds the spine again, and proves that the fit is
+within ε of the band and the band of the fit, that each boundary row is
+within ε of the curve where the band meets its support, that the fit goes
+once along the band, and that it is the branch described. The argument is
+in `src/blend_fit/certificate.rs`. That the blend exists is asked before
+anything is fitted (C8), and is not part of this claim.
+
+*Not yet*: a support that is a cone, a torus or a spline
+(`work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`).
 
 **O4 — A shell is a boolean by definition, and is not run as one.**
 `shell(B, t) = B − offset_inward(B, t)`. An open shell of zero thickness

@@ -181,6 +181,8 @@ mod a_face_reads_its_chart_image;
 mod a_face_the_lane_sides_is_assembled_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
+#[path = "a_fitted_sections_cap_is_embedded.rs"]
+mod a_fitted_sections_cap_is_embedded;
 #[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]
 mod a_fitted_trim_a_rounding_off_its_wall_keeps_its_area;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
@@ -1985,6 +1987,8 @@ mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 mod a_cut_spheroids_body_is_measured;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
+#[path = "a_general_edge_is_judged_by_its_growth.rs"]
+mod a_general_edge_is_judged_by_its_growth;
 #[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
 mod a_loop_round_its_wall_bounds_no_chart_region;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]

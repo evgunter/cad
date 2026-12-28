@@ -143,7 +143,7 @@ use pncad::step_import::{
     NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
     SnapRelation, StepImportError,
 };
-use pncad::sweep::blend::{BlendError, UnbuiltEnd};
+use pncad::sweep::blend::{BlendError, UnbuiltEnd, UngrownWhy};
 use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
     ScrewSweepError, SegmentError, SkinError, TubeError,
@@ -1675,6 +1675,13 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::BallDoesNotFit { .. } => "ball_does_not_fit",
         BlendError::SetbackDoesNotFit { .. } => "setback_does_not_fit",
         BlendError::SpineIrregular { .. } => "spine_irregular",
+        BlendError::Ungrown(ungrown) => match ungrown.why {
+            UngrownWhy::Stops { .. }
+            | UngrownWhy::ContactsMeet { .. }
+            | UngrownWhy::Folds { .. } => "ungrown",
+            // A limit of the kernel's reading, and no fact about the part.
+            UngrownWhy::Undecided { .. } => "growth_undecided",
+        },
         BlendError::ChainNotG1 { .. } => "chain_not_g1",
         BlendError::ConvexitySignFlip { .. } => "convexity_sign_flip",
         BlendError::UnbuiltEnd(end) => unbuilt_end_tag(*end),

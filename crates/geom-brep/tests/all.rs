@@ -168,6 +168,8 @@ mod chart_singularity_sweep;
 mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
+#[path = "growth.rs"]
+mod growth;
 
 #[path = "a_closed_box_reads_as_its_members.rs"]
 mod a_closed_box_reads_as_its_members;
