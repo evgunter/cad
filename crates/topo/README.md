@@ -807,7 +807,13 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. A spline edge that turns back within the band's escalation
+  handed over. Where two loops of a planar face touch, a boolean
+  joins them, and divides the face where one falls apart there into two
+  that each bound a region (`boolean/loop_touch.rs`).
+  *Not yet*: one loop whose touch parts the region is still one face, so
+  the same region is one face or two by how it was built
+  (`work/boxfinish/a-face-that-falls-apart-where-its-loop-touches-itself-passes-the-gate.md`).
+  A spline edge that turns back within the band's escalation
   of one place is undecided, as the band cannot tell it from a cusp. So
   is one with two knots nearer each other than its control points are
   held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
@@ -903,8 +909,6 @@ into pieces, or *removed*. One carry reads that, for every operation:
 - **Landing on nothing**: the record is used up where the touch itself
   was removed, or where the two sides went to different bodies.
   Otherwise it is stale. A cell that was not accounted for refuses.
-- **A cut copies a cell that lies on it once for each run of material
-  that the cell bounds there**, and says so where it makes the copy.
 - **A cut copies a cell that lies on it once for each run of material
   that the cell bounds there**, and says so where it makes the copy.
 - **A cell that replaces another without holding it**, as a blend

@@ -4567,13 +4567,32 @@ fn pass_into<T: Decide>(
     let aim = aim.ok_or_else(unread)?;
     let mut holding = None;
     for out in passes {
-        match corner_at(body, face, out, aim, refused, band)? {
+        let holds = corner_at(body, face, out, aim, band).map_err(|why| match why {
+            CornerUnread::Gap(gap) => refused(gap),
+            CornerUnread::Refused(why) => why,
+        })?;
+        match holds {
             Holds::In if holding.is_none() => holding = Some(out),
             Holds::Out => {}
             _ => return Err(unread()),
         }
     }
     holding.map(Some).ok_or_else(unread)
+}
+
+/// Why a corner of a face does not say whether it holds a way ([`corner_at`]).
+#[derive(Debug)]
+pub(super) enum CornerUnread {
+    /// It has no reading there.
+    Gap(EdgeInFaceGap),
+    /// A question in the band, or a defect.
+    Refused(BooleanError),
+}
+
+impl From<BooleanError> for CornerUnread {
+    fn from(why: BooleanError) -> Self {
+        Self::Refused(why)
+    }
 }
 
 /// **How `face`'s corner at the half-edge `out`, one of its loops', holds the
@@ -4587,10 +4606,9 @@ pub(super) fn corner_at<T: Decide>(
     face: FaceKey,
     out: HalfEdgeKey,
     aim: crate::star::corner::Aim<T>,
-    refused: &dyn Fn(EdgeInFaceGap) -> BooleanError,
     band: Band,
-) -> Result<crate::star::corner::Holds, BooleanError> {
-    let unread = || refused(EdgeInFaceGap::Shared);
+) -> Result<crate::star::corner::Holds, CornerUnread> {
+    let unread = || CornerUnread::Gap(EdgeInFaceGap::Shared);
     let desync = || BooleanError::JoinDesync {
         what: "a pass of a face's loops through a vertex does not resolve",
     };
@@ -4599,8 +4617,8 @@ pub(super) fn corner_at<T: Decide>(
     let n = normal_read(
         crate::face_normal::face_outward_normal_at(body, face, p, band),
         (
-            || refused(EdgeInFaceGap::NoNormal),
-            || refused(EdgeInFaceGap::NoNormal),
+            || CornerUnread::Gap(EdgeInFaceGap::NoNormal),
+            || CornerUnread::Gap(EdgeInFaceGap::NoNormal),
         ),
         "a vertex of a face's loops reads off the face's surface",
     )?;
@@ -4612,7 +4630,7 @@ pub(super) fn corner_at<T: Decide>(
         aim.placed_at(p),
         bounds,
         || Err(unread()),
-        BooleanError::from,
+        |raised| CornerUnread::Refused(raised.into()),
         n,
         band,
     )
@@ -4623,21 +4641,21 @@ pub(super) fn corner_at<T: Decide>(
 /// the point door reads no normal on), `unread`, this reading's limit;
 /// an abort (the point off the face's surface) the broken invariant
 /// `off`; `none` where the door answers no normal.
-fn normal_read<T: Real>(
+fn normal_read<T: Real, E: From<BooleanError>>(
     read: Result<Option<geom_brep::OutwardNormal<T>>, crate::face_normal::NormalAtError>,
-    (none, unread): (impl FnOnce() -> BooleanError, impl FnOnce() -> BooleanError),
+    (none, unread): (impl FnOnce() -> E, impl FnOnce() -> E),
     off: &'static str,
-) -> Result<geom_core::Vec3<T>, BooleanError> {
+) -> Result<geom_core::Vec3<T>, E> {
     match read {
         Ok(Some(n)) => Ok(n.vec()),
         Ok(None) => Err(none()),
         Err(why @ crate::face_normal::NormalAtError::Escalated { .. }) => {
-            Err(AskedReading::held(AskedReading::of_normal(&why)))
+            Err(E::from(AskedReading::held(AskedReading::of_normal(&why))))
         }
         Err(why) => Err(match why.standing() {
             Ok(_) => unread(),
             Err(crate::face_normal::NormalAbort::KernelFault) => {
-                BooleanError::ClassificationInvariant { what: off }
+                E::from(BooleanError::ClassificationInvariant { what: off })
             }
         }),
     }
@@ -4667,17 +4685,7 @@ pub(super) fn close_strut<T: Decide + crate::props::AtRestPolicy>(
         if lp != outer {
             return Err(None);
         }
-        let ring = body
-            .kemr_minting(made.he_plus, made.he_minus, tol)
-            .map_err(|e| Some(e.into()))?
-            .ring;
-        // The piece is the face's own region on its own chart, not a hole
-        // of it promoted: it keeps the face's side.
-        let piece = body
-            .mfkrh_piece_minting(ring, tol)
-            .map_err(|e| Some(e.into()))?
-            .face;
-        return Ok(Some(piece));
+        return divide_across(body, made, tol).map(Some).map_err(Some);
     }
     let (ring, he) = if lp == outer {
         (lm, made.he_minus)
@@ -4688,6 +4696,23 @@ pub(super) fn close_strut<T: Decide + crate::props::AtRestPolicy>(
         .map_err(|e| Some(e.into()))?;
     body.kef_minting(he, tol).map_err(|e| Some(e.into()))?;
     Ok(None)
+}
+
+/// **Divides a face across the strut `made`, both of whose halves are on one of its
+/// loops**, and returns the piece: the cycle that `he_plus` parts off. It is the
+/// face's own region on its own chart, not a hole of it promoted, so it keeps the
+/// face's side.
+///
+/// # Errors
+///
+/// The Euler operators' refusals.
+pub(super) fn divide_across<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    made: crate::euler::MevCreated,
+    tol: Tol,
+) -> Result<FaceKey, BooleanError> {
+    let ring = body.kemr_minting(made.he_plus, made.he_minus, tol)?.ring;
+    Ok(body.mfkrh_piece_minting(ring, tol)?.face)
 }
 
 /// Whether a record puts `v` inside an edge.
