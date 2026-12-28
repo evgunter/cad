@@ -11,11 +11,11 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve, StatedCurve};
-use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Interval, Point3, Tol, UnitVec3, WorkAllowance};
+use geom_core::spline::KnotVector;
+use geom_core::{Point3, Tol, UnitVec3, WorkAllowance};
 use sweep::test_support::finished;
 use topo::construction::{Construct, FaceSurface};
-use topo::{AtRestBody, AtRestPolicy, Body, EdgeKey, FaceKey, ReplaceFaceError, ShellError};
+use topo::{AtRestBody, Body, EdgeKey, FaceKey, ReplaceFaceError, ShellError};
 
 /// The unit of the solids here, in metres.
 fn unit() -> f64 {
@@ -50,45 +50,30 @@ const FINGER: [(f64, f64); 8] = [
 ];
 
 /// The clamped cubic knots of `n` control points, the inner ones even.
-fn cubic<T: geom_core::Real>(n: usize) -> Knots<T> {
+fn cubic(n: usize) -> KnotVector {
     let spans = n - 3;
     let inner = (1..spans).map(|k| k as f64 / spans as f64);
     let knots = [0.0; 4].into_iter().chain(inner).chain([1.0; 4]);
-    let knots = KnotVector::clamped(knots.collect(), 3).unwrap();
-    Knots::from(knots).fixture_at(T::from_f64)
+    KnotVector::clamped(knots.collect(), 3).unwrap()
 }
 
 /// The prism over the spline of `poles`, `poles`' ends joined to a corner
 /// two units under them, and its spline wall.
 fn over(poles: &[(f64, f64)]) -> (AtRestBody<f64>, FaceKey) {
-    let (body, wall) = over_at::<f64>(poles);
-    (finished("the prism", body, Tol::witness()), wall)
-}
-
-/// [`over`]'s body at a scalar, before it is finished.
-fn over_at<T: AtRestPolicy>(poles: &[(f64, f64)]) -> (Body<T>, FaceKey) {
-    let (tol, s, f) = (Tol::witness(), unit(), T::from_f64);
+    let (tol, s) = (Tol::witness(), unit());
     let poles: Vec<_> = poles.iter().map(|&(x, y)| (x * s, y * s)).collect();
     let (right, left) = (poles[0], poles[poles.len() - 1]);
     let tall = TALL * s;
-    let outline = [left, (0.0, -2.0 * s), right];
-    let made = topo::test_support::prism::<T>(&outline, tall, tol);
-    // The same prism with the same keys, whose corners are numbers.
-    let plain = topo::test_support::prism::<f64>(&outline, tall, tol).body;
+    let made = topo::test_support::prism::<f64>(&[left, (0.0, -2.0 * s), right], tall, tol);
     let (mut body, wall) = (made.body, made.side_faces[2]);
     let knots = cubic(poles.len());
-    let row = |z: f64| {
-        poles
-            .iter()
-            .map(move |&(x, y)| Point3::new(f(x), f(y), f(z)))
-    };
+    let row = |z: f64| poles.iter().map(move |&(x, y)| Point3::new(x, y, z));
     let net: Vec<_> = poles
         .iter()
-        .flat_map(|&(x, y)| [0.0, tall].map(|z| Point3::new(f(x), f(y), f(z))))
+        .flat_map(|&(x, y)| [0.0, tall].map(|z| Point3::new(x, y, z)))
         .collect();
     let across = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let across = Knots::from(across).fixture_at(f);
-    let weights = vec![f(1.0); net.len()];
+    let weights = vec![1.0; net.len()];
     let surface = NurbsSurface::new(knots.clone(), across, net, weights).unwrap();
     // The four edges are drawn on it once it stands.
     let chart = body
@@ -111,7 +96,7 @@ fn over_at<T: AtRestPolicy>(poles: &[(f64, f64)]) -> (Body<T>, FaceKey) {
         let he = body
             .get_half_edge(body.get_edge(edge).unwrap().he_plus)
             .unwrap();
-        let end = |v| *plain.get_point(plain.get_vertex(v).unwrap().point).unwrap();
+        let end = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
         let (from, to) = (
             end(he.start),
             end(body.get_half_edge(he.next).unwrap().start),
@@ -127,28 +112,27 @@ fn over_at<T: AtRestPolicy>(poles: &[(f64, f64)]) -> (Body<T>, FaceKey) {
             if du < 0.0 {
                 run.reverse();
             }
-            let weights = vec![f(1.0); run.len()];
+            let weights = vec![1.0; run.len()];
             let curve = geom::NurbsCurve3::new(knots.clone(), run, weights).unwrap();
-            (Curve3::Nurbs(Arc::new(curve)), ([u, v], [du, 0.0]), f(1.0))
+            (Curve3::Nurbs(Arc::new(curve)), ([u, v], [du, 0.0]), 1.0)
         } else {
             let u = if from.x > 0.0 { 0.0 } else { 1.0 };
-            let (origin, up) = (from.map(f), (to.z - from.z).signum());
-            let (dir, long) = UnitVec3::chord(to.map(f) - origin);
-            let line = geom::Line { origin, dir };
+            let (dir, long) = UnitVec3::chord(to - from);
+            let line = geom::Line { origin: from, dir };
             let at = [u, from.z / tall];
-            (Curve3::Line(line), (at, [0.0, up / tall]), long)
+            (Curve3::Line(line), (at, [0.0, dir.get().z / tall]), long)
         };
         let image = Pcurve::iso_line_for_tests(image.0, image.1).unwrap();
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart_image(chart, image),
             carrier: StatedCurve::new(carrier),
-            param_start: f(0.0),
+            param_start: 0.0,
             param_end: stop,
         };
         body.set_edge_curve(edge, spec, tol).unwrap();
     }
     topo::mint_pcurves(&mut body, tol).unwrap();
-    (body, wall)
+    (finished("the prism", body, tol), wall)
 }
 
 /// `body` written to STEP and read back, with its spline wall.
@@ -166,18 +150,13 @@ fn read_back(body: &AtRestBody<f64>) -> (AtRestBody<f64>, FaceKey) {
 
 /// What a door that offsets faces said of `body` with `faces` moved in by
 /// `t` units: the wall alone, or every face together.
-fn moved<T: AtRestPolicy + geom::StoresFoot>(
-    body: &Body<T>,
+fn moved(
+    body: &AtRestBody<f64>,
     faces: Option<FaceKey>,
     t: f64,
-) -> Result<Body<T>, ReplaceFaceError<T>> {
-    let (tol, mut out) = (Tol::witness(), body.clone());
-    let inward = |f| {
-        body.get_face(f)
-            .unwrap()
-            .sense
-            .signed(T::from_f64(-t * unit()))
-    };
+) -> Result<Body<f64>, ReplaceFaceError<f64>> {
+    let (tol, mut out) = (Tol::witness(), (**body).clone());
+    let inward = |f| body.get_face(f).unwrap().sense.signed(-t * unit());
     let done = match faces {
         Some(f) => topo::replace_face_offset(&mut out, f, inward(f), tol, WorkAllowance::ONE),
         None => {
@@ -357,21 +336,4 @@ fn a_bulb_read_back_moved_in_past_half_its_neck_refuses() {
 #[test]
 fn a_spline_wall_that_turns_sharply_is_served() {
     serves("the finger", &over(&FINGER), &FINGER, 0.1);
-}
-
-/// **At `Interval` the doors answer alike**: the per-chart one serves the
-/// bulb's wall moved in by 0.1, and refuses it at 0.22 for the wall itself.
-#[test]
-fn a_bulbs_wall_moved_across_itself_refuses_at_interval() {
-    let (body, wall) = over_at::<Interval>(&BULB);
-    let served = moved(&body, Some(wall), 0.1);
-    assert!(served.is_ok(), "{served:?}");
-    let refused = moved(&body, Some(wall), 0.22).map(|_| ());
-    let named = |e: &ReplaceFaceError<Interval>| match *e {
-        ReplaceFaceError::MovedEdgeMeetsItself { wall, .. }
-        | ReplaceFaceError::MovedEdgeItselfUnread { wall, .. } => Some(wall),
-        _ => None,
-    };
-    let named = refused.as_ref().err().and_then(named);
-    assert_eq!(named, Some(wall), "{refused:?}");
 }

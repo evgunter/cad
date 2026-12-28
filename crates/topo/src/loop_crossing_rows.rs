@@ -851,7 +851,10 @@ fn undecided<T: geom_core::Bounds + AtRestPolicy>(
 
 /// What a door that moved `edge` alone reads of the boundary it left
 /// ([`crate::edges_apart`]).
-fn a_door_reads(body: &Body<f64>, edge: EdgeKey) -> Result<(), crate::edges_apart::HowEdgesMeet> {
+fn a_door_reads<T: AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Result<(), crate::edges_apart::HowEdgesMeet> {
     let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
     let band = Band::linear(tol()).unwrap();
     crate::edges_apart::edges_stand_apart(body, faces, &[edge].into(), band)
@@ -860,14 +863,14 @@ fn a_door_reads(body: &Body<f64>, edge: EdgeKey) -> Result<(), crate::edges_apar
 
 /// A door that moved `edge` serves it.
 #[track_caller]
-fn a_door_serves(label: &str, body: &Body<f64>, edge: EdgeKey) {
+fn a_door_serves<T: AtRestPolicy>(label: &str, body: &Body<T>, edge: EdgeKey) {
     let read = a_door_reads(body, edge);
     assert!(read.is_ok(), "{label}: {read:?}");
 }
 
 /// A door that moved `edge` finds it across itself.
 #[track_caller]
-fn a_door_finds_it_across_itself(label: &str, body: &Body<f64>, edge: EdgeKey) {
+fn a_door_finds_it_across_itself<T: AtRestPolicy>(label: &str, body: &Body<T>, edge: EdgeKey) {
     let read = a_door_reads(body, edge);
     let itself = crate::edges_apart::Met::Itself(edge);
     let itself = matches!(read, Err(crate::edges_apart::HowEdgesMeet::Meet(met)) if met == itself);
@@ -1436,6 +1439,19 @@ fn a_spline_edge_is_read_against_itself() {
         )),
         "the narrow crease crossed: {words:?}"
     );
+}
+
+/// **The doors' reading at `Interval`** of a loop and of a bulb is that at
+/// `f64`. It is asked here and not through a door, as a moved spline wall is
+/// fitted at `f64` alone
+/// ([`crate::ReplaceFaceError::ApproxLaneUnsupported`]).
+#[test]
+fn a_door_reads_an_edge_against_itself_at_interval() {
+    let over = |poles| splined_sheet::<Interval>(&SQUARE, &[(0, poles)]);
+    let (body, _, e) = over([(0.0, 0.0), (6.0, -3.0), (-2.0, -3.0), (4.0, 0.0)]);
+    a_door_finds_it_across_itself("the loop", &body, e[0]);
+    let (body, _, e) = over([(0.0, 0.0), (-3.0, -3.0), (7.0, -3.0), (4.0, 0.0)]);
+    a_door_serves("the bulb", &body, e[0]);
 }
 
 /// **A spline edge touching itself is undecided**: two lobes of one edge
