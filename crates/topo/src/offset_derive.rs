@@ -2160,8 +2160,11 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
     moved: &Moved<'_, T>,
     band: Band,
 ) -> Result<Result<KeptRoot<T>, CornerVerdict<T>>, Indeterminate> {
+    let turn = (carrier.period()).filter(|_| !crosses_once_each_way(carrier, surface));
     let found = match analytic_root(surface, carrier, seed, (carrier, span), band)? {
-        Ok(found) => found,
+        Ok(found) => Some(found),
+        // A round edge is read all the way round, wherever the Newton ran to.
+        Err(CornerVerdict::NoRoot) if turn.is_some() => None,
         Err(refused) => return Ok(Err(refused)),
     };
     let ends = (carrier.eval(span.0), carrier.eval(span.1));
@@ -2176,19 +2179,21 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
     };
     let start = carrier.eval(seed);
     let Some(was) = old_sense::<T>(|| sense(was, start)).map_err(Escalation::erased)? else {
-        return Ok(Ok((found, None)));
+        return Ok(found.map(|t| (t, None)).ok_or(CornerVerdict::NoRoot));
     };
-    let (p, d) = carrier.ders1(found);
-    if sense(sine_between(surface, p, d), p).map_err(Escalation::erased)? == was {
-        return Ok(Ok((found, None)));
+    if let Some(found) = found {
+        let (p, d) = carrier.ders1(found);
+        if sense(sine_between(surface, p, d), p).map_err(Escalation::erased)? == was {
+            return Ok(Ok((found, None)));
+        }
     }
     let far = reach(start).length();
-    match carrier.period() {
-        Some(turn) if !crosses_once_each_way(carrier, surface) => {
-            let turn = turn.length();
-            round_edges_crossing(surface, carrier, (seed, turn), (was, &sense), moved, band)
+    match turn {
+        Some(turn) => {
+            let from = (seed, turn.length());
+            round_edges_crossing(surface, carrier, from, (was, &sense), moved, band)
         }
-        _ => own_crossing(surface, carrier, (seed, far), (was, &sense), band),
+        None => own_crossing(surface, carrier, (seed, far), (was, &sense), band),
     }
 }
 
@@ -5337,6 +5342,11 @@ mod own_crossing_rows {
                 panic!("{kind:?}, a circle {circle}: {stood:?}")
             };
             let mut past = 0;
+            // The old corner is on the wall within a zero, its root farther along.
+            let beside = |at: f64| {
+                let (p, d) = edge.ders1(at);
+                0.5 * Tol::witness().eps() / sine_between(&old, p, d).abs()
+            };
             for by in [0.3, -0.3, 0.65, -0.65] {
                 let new = bulging(kind, deep, by * (b - a));
                 let gone_to = crossed(&edge, &new);
@@ -5345,7 +5355,8 @@ mod own_crossing_rows {
                 };
                 for (at, want) in [(a, c), (b, d)] {
                     let pose = format!("{kind:?}, a circle {circle}, by {by}, from {at}");
-                    let got = moved_on(&edge, (&old, &new), (at, by * (b - a)));
+                    let from = at + beside(at);
+                    let got = moved_on(&edge, (&old, &new), (from, by * (b - a)));
                     let Ok(Ok((t, along))) = got else {
                         panic!("{pose}: {got:?}")
                     };
@@ -5618,6 +5629,22 @@ mod own_crossing_rows {
             told >= 40 && refused >= 20,
             "{told} told, {refused} refused"
         );
+    }
+
+    /// **A corner whose groove closed is not the other groove's**, though that one
+    /// has the only crossing of its sense left within the move: the old wall had
+    /// two.
+    #[test]
+    fn a_corner_whose_groove_closed_is_not_the_other_grooves() {
+        let deep = f64::max(1e-4, 1e3 * Tol::witness().eps());
+        let edge = round_edge(true);
+        let (old, new) = (rod_over(deep, deep, 0.0), rod_over(-deep, deep, 0.0));
+        let stood = crossed(&edge, &old);
+        assert!(crossed(&edge, &new).is_empty());
+        for at in stood {
+            let got = moved_on(&edge, (&old, &new), (at, 10.0));
+            assert!(!matches!(got, Ok(Ok(_))), "from {at}: {got:?}");
+        }
     }
 
     /// **A stretch left unread refuses the crossing found**, wherever on the

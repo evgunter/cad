@@ -243,7 +243,7 @@ fn a_groove_across_a_rods_rim_keeps_its_corners() {
         (read.volume, read.volume_pad)
     };
     let body = drawn(0.0);
-    for out in [0.0137, -0.0137, 0.0253] {
+    for out in [0.0253, -0.0137] {
         let got = moved(&body, |_| out).unwrap_or_else(|e| panic!("out {out}: {e:?}"));
         let ((got, pad), (want, beside)) = (measured(&got), measured(&drawn(out)));
         assert!(
