@@ -7517,7 +7517,7 @@ pub(crate) struct Named {
     /// length under its class, and one a tie cuts under its end piece. Tier 3
     /// keeps its facts of the ends by the body's edges.
     pub(crate) ends: injective::EndNames,
-    /// The ties the face's tangent meetings bring
+    /// The ties the face's tangent meetings of two edges bring
     /// ([`PointTies::tangencies`]), and its vertices tied inside an edge
     /// ([`PointTies::feet`]).
     pub(crate) ties: injective::RecordedTies,
@@ -7578,6 +7578,11 @@ impl Named {
 /// each face also takes how they part each way along the tangent, a tie
 /// between the two pieces that leave the point that way
 /// ([`Self::tangencies`]).
+///
+/// **An edge a record ties to a face at one point inside both** is one shared
+/// vertex with it there too: the edge's rim is cut at its parameter of the
+/// point, and the face is read punctured there, each under the touch's name,
+/// held to the side the edge stands off to each way ([`Self::edge_touches`]).
 #[derive(Clone, Debug)]
 pub(crate) struct PointTies<T: Real> {
     vertices: BTreeMap<VertexKey, VertexKey>,
@@ -7592,9 +7597,9 @@ pub(crate) struct PointTies<T: Real> {
     /// Each line edge a record ties along part of a planar face's
     /// interior, with the face and the two points that end the overlap.
     slits: Vec<crate::rest_facts::SlitTie>,
-    /// Each line edge a record ties at a point inside it to another, with
-    /// each such meeting: its place among the record ties' meetings and
-    /// the edge's parameter there.
+    /// Each edge a record ties at a point inside it, to another edge or to a
+    /// face, with each such meeting or touch: its place among the record
+    /// ties' ([`TiePoint`]) and the edge's parameter there.
     meetings: BTreeMap<EdgeKey, Vec<(TiePoint, T)>>,
     /// Each meeting whose edges are tangent there, by its place among the
     /// record ties' meetings, with its two ties
@@ -7746,8 +7751,8 @@ impl<T: Real> PointTies<T> {
     }
 
     /// **Every edge a tie has the question read as pieces**, some twice: one a
-    /// vertex rests inside, a meeting is inside, or a span or a slit holds. The
-    /// one list of them.
+    /// vertex rests inside, a meeting or a touch is inside, or a span or a slit
+    /// holds. The one list of them.
     fn pieced(&self) -> impl Iterator<Item = EdgeKey> {
         (self.resting.keys())
             .chain(self.meetings.keys())
@@ -7788,8 +7793,8 @@ impl<T: Real> PointTies<T> {
         cuts
     }
 
-    /// Whether a vertex tie rests inside an edge of `face`, a meeting is
-    /// inside one, or a span tie holds one: a rim the question reads as
+    /// Whether a vertex tie rests inside an edge of `face`, a meeting or a
+    /// touch is inside one, or a span tie holds one: a rim the question reads as
     /// pieces.
     fn cuts_face(&self, body: &Body<T>, face: FaceKey) -> bool {
         self.pieced()
@@ -7800,12 +7805,12 @@ impl<T: Real> PointTies<T> {
     /// parameter: one cut per class of the vertices a record ties inside
     /// it, each read on `carrier`, the edge's lifted line or circle, at
     /// the foot of its vertex's point (a line's projection, a circle's
-    /// angle near the span's middle); and one per meeting inside it, at
-    /// the edge's parameter tier 3′ read there, lifted by `scalar`, the
+    /// angle near the span's middle); and one per meeting or touch inside it,
+    /// at the edge's parameter tier 3′ read there, lifted by `scalar`, the
     /// cut at the carrier's point there. Empty where no record ties a
-    /// vertex or a meeting inside `e`. `None` where a cut does not read:
-    /// the carrier is neither a line nor a circle, a parameter is not
-    /// certified strictly inside `span`, a meeting has no name, or two
+    /// vertex, a meeting or a touch inside `e`. `None` where a cut does not
+    /// read: the carrier is neither a line nor a circle, a parameter is not
+    /// certified strictly inside `span`, a point has no name, or two
     /// cuts of two classes are not certified apart.
     fn cuts(
         &self,
@@ -7861,8 +7866,8 @@ impl<T: Real> PointTies<T> {
 
 /// **A point inside an edge where the question cuts its rim**
 /// ([`PointTies::cuts`]): its parameter on the edge's carrier (a tied
-/// vertex's foot, or the edge's parameter of a meeting), the name it is
-/// read by (the vertex's class, or the meeting's key), the tied point,
+/// vertex's foot, or the edge's parameter of a meeting or a touch), the name
+/// it is read by (the vertex's class, or the point's key), the tied point,
 /// and where it is. The pieces' shared end, named `name`, stands for
 /// `at`, as every vertex of a lifted boundary does: the parameter only
 /// orders the cuts and spans the pieces.
@@ -7875,8 +7880,8 @@ struct Cut {
 }
 
 impl Cut {
-    /// The vertex a record ties at the cut, where one is: a meeting has
-    /// none, and tier 3 keeps its facts under the meeting's name.
+    /// The vertex a record ties at the cut, where one is: a meeting and a
+    /// touch have none, and what tier 3′ keeps there is under the point's name.
     fn own(&self) -> Option<VertexKey> {
         match self.point {
             TiePoint::Vertex(v) => Some(v),

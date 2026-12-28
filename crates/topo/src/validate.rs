@@ -3297,8 +3297,10 @@ pub enum UnreadTie {
     /// across a notch of its rim), or the records name two points at one
     /// end that no record or key joins. One overlap is read.
     EdgeFace,
-    /// An edge along part of a face's interior where the edge is no line
-    /// between planar faces or the face is not planar.
+    /// An edge on a face whose record is read as neither tie there is: a line
+    /// edge between planar faces along part of a planar face's interior, or a
+    /// circle's edge the question can cut touching, at one point, a face it
+    /// can puncture, a plane or a cylinder.
     EdgeFaceOffPlanes,
     /// A line edge along part of a planar face's interior where an end of
     /// the overlap is named by no record or key. A tie is never inferred
@@ -3311,7 +3313,8 @@ pub enum UnreadTie {
     /// A line edge along part of a planar face's interior, a piece of
     /// which another tie already names as one with another edge's (end to
     /// end, or along a span not shown to lie beside the overlap). One tie
-    /// is read per piece.
+    /// is read per piece. So too a circle's edge touching a face at a point,
+    /// where the edge is tied end to end to another.
     EdgeFaceOnTiedEdge,
     /// A line edge tied to another over a piece of that one lying in a
     /// face's interior, and so in the face there too, where the body holds no
@@ -3385,7 +3388,7 @@ impl UnreadTie {
             }
             Self::EdgeFace => "an edge on a face that is not one overlap",
             Self::EdgeFaceOffPlanes => {
-                "an edge on a face where the edge is no line between planar faces or the face is curved"
+                "an edge on a face, neither a line between planar faces along a planar face nor an arc the question can cut touching a plane or a cylinder at a point"
             }
             Self::EdgeFaceEndUnrecorded => "an edge on a face where no record names an end of it",
             Self::EdgeFaceAcrossRim => {

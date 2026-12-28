@@ -457,10 +457,22 @@ fn clears<T: geom_brep::ScalarLanes>(
 /// way along the edge** ([`crate::rest_facts::EdgeTouch`]): the two facts
 /// tier 3 would keep of it were the point a vertex, by its two readings
 /// ([`bends`], [`clears`]). The point is `at`, at the parameter `t` of the
-/// edge's carrier. The arm each way is the extent of the edge's stretch from
-/// there that stays within the face's rim's distance of the point
-/// ([`crate::census::rim_clearance`]), so that the face runs under all of it.
-/// Past it nothing here says where the edge runs.
+/// edge's carrier.
+///
+/// Each fact certifies two things: which side the edge bends to at the
+/// point, and one point of the edge that way decided clear of the face on
+/// that side. It says nothing of the rest of the edge, near or far: an arc
+/// that comes back through the face within the arm has both facts too. That
+/// the edge stays off the face is the record's confirm (`census::point`, which
+/// reads the two as touching at one point) and the question's own proof of
+/// each pair of cells, which the facts are handed to.
+///
+/// The arm each way is as far as the clear point is looked for: the extent of
+/// the edge's stretch from there that stays within the face's rim's distance
+/// of the point ([`crate::census::rim_clearance`]), so that the face runs
+/// under all of it. A circle of radius `r` tangent to a plane is decided off
+/// it at `√(20 ε r)` from the point, so a touch nearer than that to the
+/// face's rim is not decided.
 ///
 /// # Errors
 ///

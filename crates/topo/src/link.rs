@@ -5909,8 +5909,9 @@ pub(crate) mod rest {
         // A link with lenses or lunes reads its horns against its
         // remainder, which their doubled sheets do not cloud. Where they do
         // not read, a crossing decided elsewhere in the link is one still.
-        // Not in a link that parts a sheet where the body does not: nothing
-        // is judged of one ([`super::Along::Seam`]).
+        // Not in a link that parts a sheet where the body does not: a
+        // crossing there may rest on the parts' own ray, which bounds
+        // nothing of the body ([`super::Along::Seam`]).
         let or_crossing = |unread: TouchVerdict| match sectors_material(link, rd) {
             _ if link.seamed() => unread,
             TouchVerdict::Crossing => TouchVerdict::Crossing,
@@ -6236,17 +6237,12 @@ pub(crate) mod rest {
                 })
             }))
             .collect();
-        // Each sheet parted at a seam is whole again before anything is read
-        // of the remainder; one that is not refuses.
+        // Each sheet parted at a seam is whole again in the remainder. One
+        // that is not leaves the remainder parted, which its own reading
+        // refuses ([`Link::seamed`]).
         let seams = seams(&kept);
         let open = lenses.iter().flat_map(|w| w.open.iter().copied());
         let kept = stitched(p, kept, open.chain(seams), rd);
-        if kept
-            .iter()
-            .any(|s| s.face.tangent.is_some_and(|t| t.seamed()))
-        {
-            return unread;
-        }
         let pieces: Vec<_> = kept
             .into_iter()
             .map(super::TangentPiece::Sector)

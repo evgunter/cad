@@ -209,10 +209,13 @@ Where a pair does not read, a crossing decided elsewhere in the link is
 still reported (`rest::one_material_tangent`): two sheets that cross off
 the link's rays at first order cross whatever the pair is.
 
-**A touch line that ends inside one of the two faces.** That face's sector
-is its whole plane, which one ray does not divide. It is parted at a second
+**A touch line that ends inside one of the two faces**, a planar one. That
+face's sector is its whole plane, which one ray does not divide. It is parted at a second
 ray behind the line, the one opposite it (`FaceSector::cut_whole_at`), and
-each part then pairs with a side of the other face as above.
+each part then pairs with a side of the other face as above. *Not yet*: a
+cylinder's face refuses the cut, since only one stored plane says that the two
+parts are one again
+(`work/embedgate/a-touch-line-that-ends-inside-a-cylinders-face-is-not-cut-behind-its-end.md`).
 
 The second ray says nothing of the body, so nothing may rest on it:
 
@@ -221,7 +224,8 @@ The second ray says nothing of the body, so nothing may rest on it:
   line's own ray is held to.
 - What the pairs leave of the two parts is one sheet again at that ray,
   joined because the two lie on one stored surface and face one way
-  (`rest::stitched`). Where the join does not happen, the link refuses.
+  (`rest::stitched`). Where the join does not happen, what is left is still
+  parted, and refuses.
 - No verdict is read of a link that is still parted there, a crossing
   included.
 

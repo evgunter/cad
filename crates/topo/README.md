@@ -800,22 +800,33 @@ of both faces:
     faces lie on the two sides of the cylinder that it sweeps along its
     axis, that cylinder is tried, held to the ties.
 
-- **A circle's edge that touches a face at one point inside both** is one
-  vertex with that point: the edge's rim is cut there on both its faces,
-  and the face touched is punctured there. The edge–face record names the
-  tie, as it does a slit's, and tier 3′'s own confirm of it says which of
-  the two it states, where the point is, and the edge's parameter there.
+- **A circle's edge that ends a touch line** (below) by touching a planar
+  face at one point inside both is one vertex with that point: the edge's
+  rim is cut there on both its faces, and the face touched is punctured
+  there. The edge–face record names the tie, as it does a slit's, and tier
+  3′'s own confirm of it says which of the two it states, where the point
+  is, and the edge's parameter there.
   - The edge is tangent to the face, so what parts the edge's faces from it
     is second order, and the tie brings the fact that holds them, as a
     tangent meeting's does: which side of the face the edge stands off to,
     each way along it, read as tier 3 reads an edge along a face at a
-    vertex. Each way has its own arm, the edge's stretch that way that is
-    nearer to the point than any part of the face's rim, so that the face
-    runs under all of it. Beyond it the fact says nothing,
-    and the question reads the edge and the face there like any others.
+    vertex.
+  - The fact certifies the bend at the point and one point that way decided
+    clear of the face, and nothing of the rest of the edge. That the edge
+    does not come back through the face is the confirm's reading of the
+    whole pair, and that no two cells cross is the question's own proof,
+    which the fact is handed to. The clear point is looked for no farther
+    than the face's rim, so a touch within `√(20 ε r)` of the rim, for a
+    circle of radius `r`, is not decided.
   - It is made only from that confirm. A touch not decided to one side both
     ways refuses (`EdgeFaceFlat`), and so does an edge the question cannot
     cut or a face it cannot puncture (`EdgeFaceOffPlanes`).
+  - *Not yet*: a circle that touches the face with no touch line there
+    (`work/embedgate/a-circle-that-touches-a-planar-face-at-one-point-with-no-touch-line-is-refused-at-its-own-wall.md`),
+    and a cylinder's face
+    (`work/embedgate/a-touch-line-that-ends-inside-a-cylinders-face-is-not-cut-behind-its-end.md`,
+    `work/embedgate/an-oblique-circle-touching-a-cylinder-is-read-as-no-touch.md`).
+    The tie is made of the first two and the body refuses past it.
 
 - **Two faces that touch along a straight line** inside both part beside
   that line. No edge is minted on it.

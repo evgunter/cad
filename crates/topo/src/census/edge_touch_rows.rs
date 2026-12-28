@@ -163,9 +163,11 @@ fn a_rims_touch_is_tied_where_its_record_is_confirmed() {
 }
 
 /// **A record that is not of a touch makes no tie**: the block sunk into the
-/// post or standing off it past the band, the touch at the arc's own end, a
-/// vertex's, and a record that names another of the block's faces. Red where
-/// the tie is made without the confirm's reading.
+/// post or standing off it, in band or past it, the touch at the arc's own
+/// end, a vertex's, and a record that names another of the block's faces. A
+/// gap in band refuses by the confirm's own escalation, and is not taken for
+/// an edge along the face. Red where the tie is made without the confirm's
+/// reading, or what the confirm could not decide is dropped.
 #[test]
 fn a_record_of_no_touch_makes_no_tie() {
     let eps = Tol::witness().eps();
@@ -176,7 +178,14 @@ fn a_record_of_no_touch_makes_no_tie() {
         for body in [&s.body, &turned(&s.body).0] {
             let got = read(body, &[on(s.arcs[0], s.near)]);
             assert!(got.ties.edge_touches.is_empty(), "{gap:e} off: {got:?}");
-            assert!(!got.unread.is_empty(), "{gap:e} off: {got:?}");
+            let escalated =
+                |f: &ValidationError| matches!(f, ValidationError::CensusEscalated { .. });
+            if gap.abs() < band().escalate() {
+                let named = got.sides.iter().any(escalated) && got.unread.is_empty();
+                assert!(named, "{gap:e} off, in band: {got:?}");
+            } else {
+                assert!(!got.unread.is_empty(), "{gap:e} off: {got:?}");
+            }
         }
     }
     let end = stand(R, 0.0, 0.0, 0.5, 1.0);
@@ -248,9 +257,9 @@ fn a_touch_moves_with_its_body() {
 }
 
 /// **A post standing in the block's own material is tied, on the inner side,
-/// and does not rest**: the arc touches the block's face from behind. Red
-/// where the tie's side is taken for the material's, which is the link's to
-/// read.
+/// and does not rest**: the arcs touch the block's face from behind. Both are
+/// ties, and the link at each does not read. Red where the tie's side is taken
+/// for the material's, which is the link's to read, and the link is not asked.
 #[test]
 fn a_touch_from_the_material_side_does_not_rest() {
     let s = stand(R, THETA, 0.0, 2.0, -3.0);
@@ -259,11 +268,14 @@ fn a_touch_from_the_material_side_does_not_rest() {
         &s.body,
         &[line, on(s.arcs[0], s.near), on(s.arcs[1], s.near)],
     );
+    assert_eq!(got.ties.edge_touches.len(), 2, "{got:?}");
     for touch in &got.ties.edge_touches {
         assert!(touch.sides.iter().all(|k| !k.outward()), "{touch:?}");
     }
+    let unread =
+        |f: &ValidationError| matches!(f, ValidationError::BoundaryCrossesItselfUndecided { .. });
     assert!(
-        !got.unread.is_empty() || !got.sides.is_empty(),
+        got.sides.len() == 2 && got.sides.iter().all(unread) && got.unread.is_empty(),
         "the post in the block: {got:?}"
     );
 }
@@ -330,24 +342,70 @@ fn tilted_disc(r: f64) -> (Body<f64>, EdgeKey, FaceKey) {
     (body, arc, wall)
 }
 
-/// **An arc tangent to a wall that goes through it further round is no
-/// touch**: the tilted disc's arc is past the wall at each end, a quarter turn
-/// on, by 3 ε, 30 ε or 1e-2. Between the point and there it is clear inside.
-/// Red where a tie is made of the point with the rest of the arc unread.
+/// **An arc tangent to a wall whose circle leans across the wall's axis makes
+/// no tie**, whether it goes through the wall further round (1e-2
+/// past it a quarter turn on) or stays clear inside all along: the
+/// confirm does not decide the touch of an oblique circle on a cylinder
+/// (`work/embedgate/an-oblique-circle-touching-a-cylinder-is-read-as-no-touch.md`).
+/// Once it does, the clear one here is a tie, and the one that goes through
+/// still none.
 #[test]
-fn an_arc_through_the_wall_further_round_is_no_tie() {
-    let eps = Tol::witness().eps();
-    for past in [3.0 * eps, 30.0 * eps, 1e-2] {
-        // In the disc's plane the wall is an ellipse of half axes `R` and
-        // `R / cos TILT`. An arc of radius `r` about `(0, R − r)`, tangent to
-        // it at `(0, R)`, is on the wall a quarter turn on at
-        // `r = 2R / (1 + cos² TILT)`, and as much past it as `r` is past that,
-        // to first order.
-        let (body, arc, wall) = tilted_disc(2.0 * R / (1.0 + TILT.cos().powi(2)) + past);
+fn an_oblique_arc_on_a_wall_makes_no_tie() {
+    // In the disc's plane the wall is an ellipse of half axes `R` and
+    // `R / cos TILT`. An arc of radius `r` about `(0, R − r)`, tangent to it at
+    // `(0, R)`, is on the wall a quarter turn on at `r = 2R / (1 + cos² TILT)`,
+    // and as much past it as `r` is past that, to first order.
+    let through = 2.0 * R / (1.0 + TILT.cos().powi(2));
+    for r in [through + 1e-2, R / 2.0] {
+        let (body, arc, wall) = tilted_disc(r);
         let got = read(&body, &[on(arc, wall)]);
-        assert!(got.ties.edge_touches.is_empty(), "{past:e} past: {got:?}");
-        assert!(!got.unread.is_empty(), "{past:e} past: {got:?}");
+        assert!(got.ties.edge_touches.is_empty(), "radius {r}: {got:?}");
+        assert!(got.unread.is_empty(), "radius {r}: {got:?}");
+        assert!(
+            matches!(got.sides[..], [ValidationError::CensusEscalated { .. }]),
+            "radius {r}: {got:?}"
+        );
     }
+}
+
+/// **An arc tied end to end to another makes no touch of its own**: a second
+/// post under the first, its top arc on the first's bottom one, the two tied
+/// at their ends and along. Without the two arcs' record the touch is a tie.
+/// Red where the question is handed a cut of an edge it reads as one with
+/// another.
+#[test]
+fn an_arc_tied_end_to_end_makes_no_touch() {
+    let mut s = stand(R, THETA, 0.0, 0.5, 1.0);
+    let low = crate::tier3_tests::half_disc(R, 1.0, (0.0, 0.0, -1.0), false, Tol::witness());
+    let held: BTreeSet<EdgeKey> = s.body.edges.keys().collect();
+    let keep = s.body.solids.keys().next().unwrap();
+    let gone = crate::instance::graft_disjoint(&mut s.body, &low).unwrap();
+    for sh in s.body.solids.remove(gone).unwrap().shells {
+        s.body.shells[sh].solid = keep;
+        s.body.solids[keep].shells.push(sh);
+    }
+    s.body.solid_provenance.remove(gone);
+    let at = |v: VertexKey| s.body.points[s.body.vertices[v].point];
+    let ends = |e| s.body.edge_vertices(e).unwrap();
+    let under = (s.body.edges.keys())
+        .filter(|e| !held.contains(e) && on_circle(&s.body, *e))
+        .find(|&e| at(ends(e).0).z.abs() < 1e-9)
+        .unwrap();
+    let ((a, b), (c, d)) = (ends(s.arcs[0]), ends(under));
+    let turned = (at(a) - at(c)).norm() > R;
+    let (c, d) = if turned { (d, c) } else { (c, d) };
+    let vertices = [(a, c), (b, d)].map(|(v, w)| (crate::Cell::Vertex(v), crate::Cell::Vertex(w)));
+    let arcs = (crate::Cell::Edge(s.arcs[0]), crate::Cell::Edge(under));
+    let touch = on(s.arcs[0], s.near);
+    let got = read(&s.body, &[vertices[0], vertices[1], arcs, touch]);
+    assert_eq!(got.ties.edges.len(), 1, "the arcs are one: {got:?}");
+    assert!(got.ties.edge_touches.is_empty(), "{got:?}");
+    assert!(
+        matches!(got.unread[..], [(_, _, UnreadTie::EdgeFaceOnTiedEdge)]),
+        "{got:?}"
+    );
+    let got = read(&s.body, &[vertices[0], vertices[1], touch]);
+    assert_eq!(got.ties.edge_touches.len(), 1, "alone: {got:?}");
 }
 
 /// **An arc whose bend is decided but which is nowhere decided off the face on
