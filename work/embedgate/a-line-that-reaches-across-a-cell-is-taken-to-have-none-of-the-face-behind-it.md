@@ -2,8 +2,9 @@
 id: a-line-that-reaches-across-a-cell-is-taken-to-have-none-of-the-face-behind-it
 kind: issue
 title: A line whose enclosure reaches across a cell is taken to have none of the face behind it, so a pair that crosses there is certified
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-28
 priority: P1
 cost: H
 branch: embedgate/a-line-in-the-cell-answers-for-its-far-side
@@ -95,3 +96,22 @@ neighbours. The three doors that ask of less than a whole new body were read:
 - A line without it may still bound the rectangle where it cuts nothing off the cell
   (`CutsNothing`) and nothing that the pair shares is on it. Else the cell is `Local`,
   and is split.
+
+## Closed 2026-12-28
+
+Both hand-made findings and the fuzz seed are read rightly. They are rows of
+`presentation_rows::presented_face_rows`.
+
+**No body measured changes.** Each body that sweep's and topo's tests finished was
+asked the embedding question under both rules in one process: 13,312 asks at
+ε 1e-9 over the first 2,634 tests of the two fast sets, and about 5,200 at each of
+1e-9, 1e-6 and 1.37e-12 over the 1,818 tests of the files that ask that question or
+shell or draft. The verdict and the count of splits are the same in every one.
+Between 57 and 78 asks a run ended at or near the measurement's own cap on splits (4,096 for
+the first, 512 for the others) under both rules, and say nothing either way.
+
+**What that does not show.** At `f64` a line's enclosure is a rounding, and a face as
+narrow as that is not finished, so the rule has nothing to bite on. Over a box it may.
+A slotted shaft moved by a boxed motion, as wide as a millionth of the slot to three
+slots, is refused under both rules in all 72 poses, so nothing is lost there. Whether
+a cell inside two facing lines at every depth would otherwise settle is not known.
