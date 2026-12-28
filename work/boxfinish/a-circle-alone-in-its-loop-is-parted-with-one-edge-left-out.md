@@ -2,8 +2,9 @@
 id: a-circle-alone-in-its-loop-is-parted-with-one-edge-left-out
 kind: issue
 title: Parting a circle that is alone in its loop leaves one of its two edges out, and refuses as a kernel fault
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -26,8 +27,9 @@ This was so in `part` from 93f65b70b4c (2026-10-19). Before PR 11920 the face wa
 there, and a later check refused the body by the edge and the face. PR 11920 divides it, and the
 division finds one circle where it expects two.
 
-No wrong body was found: see the PR.
+## What parts it
 
-## Done when
-
-The two-edge face holds both edges wherever the circle stands, and the row passes.
+`two_edge_face` (`crates/topo/src/boolean/slit.rs`) gives the circle's vertex a null strut while
+the face is parted off, so that a half comes after `h` for the run to end at. Both circles then
+bound one side each, held by `lone_rim_rows` beside it, and the pose refuses by the edge and the
+face again (`EdgeInFaceGap::PartsTouch`).

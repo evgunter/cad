@@ -130,12 +130,3 @@ Rule 10's lines for single-reviewed units.
   IMPORTGATE's survey). The review did not raise it: of the families that the
   body lists for its draws (over 100,000 operations) none has a spline wall, and
   the body said that no row pins an aim that such a wall offers no path to.
-- **2026-12-27, PR 11920** (BOXFINISH, single). A slow row was red on main from
-  its merge
-  (`a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim`): a refusal by
-  an edge and a face read as a kernel fault. The fault itself is older. `part`
-  has left one of a circle's two edges out, where the circle is alone in its
-  loop, since 93f65b70b4c (2026-10-19), and PR 11920 made it loud by dividing the
-  face there. The review did not raise it, and the runs before the merge left
-  this slow row out
-  (`a-circle-alone-in-its-loop-is-parted-with-one-edge-left-out`).
