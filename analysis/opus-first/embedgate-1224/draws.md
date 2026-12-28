@@ -59,3 +59,7 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
 - **12067** (H, byte 140, **OO**): drawn 2026-12-28 20:58Z, frozen head
   86d05cb9c5b, base `embedgate/gate` 54a3adb6e54. Protocol 1a8bbd36424.
   Concurrent pair, both on the orchestrator's machine.
+- **12071** (H, byte 37, **OF**): drawn 2026-12-28 21:57Z, frozen head
+  4ee0b60e78e, base `main` e1d721ded63. Protocol 1a8bbd36424.
+  Concurrent pair: R1 on the host session, R2 on the orchestrator's
+  machine.
