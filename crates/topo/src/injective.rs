@@ -5416,6 +5416,15 @@ impl Params {
 }
 
 impl Along {
+    /// The one edge this lies along; `None` where it lies along several, or
+    /// at a vertex alone.
+    fn one_edge(&self) -> Option<EdgeKey> {
+        match self.edges.as_slice() {
+            &[key] => Some(key),
+            _ => None,
+        }
+    }
+
     /// The edges `edges` of `b`, along a coordinate line of `surface`'s
     /// chart (a plane's affine one included). On an analytic carrier that
     /// line's image is a line or a circle, or a spheroid's meridian ellipse, so an edge on it whose carrier
@@ -29622,9 +29631,10 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     (lo < hi).then_some((lo, hi))
 }
 
-/// **The shared edge's graphs**: one shared edge, or two that are arcs of
-/// one circle, on the one carrier, projected onto the plane of `t`, and `m`, bisecting the faces' headings about `t`
-/// ([`bisector`]). `t` is a choice, and each choice is a separator of
+/// **The shared edge's graphs**: of one shared edge, of two that are arcs of
+/// one circle, or, of any two, the one that both faces' sides lie along. Each
+/// is the edge's one carrier, projected onto the plane of `t`, and `m`,
+/// bisecting the faces' headings about `t` ([`bisector`]). `t` is a choice, and each choice is a separator of
 /// its own: the edge's direction over the piece both images can reach,
 /// and, at a run, first a direction square to both faces' leaving
 /// directions ([`square_to_both`]), so that neither face's rate across
@@ -29695,6 +29705,19 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// it across the vertex ([`seam_params`]), the piece is grown to hold them,
 /// and the graph lists both edges, since `ψ` vanishes on the circle over
 /// the piece.
+///
+/// **Two shared edges, both faces read by a side along one and the same of
+/// them** ([`one_side_edge`], asked where [`seam_of`] gives none), as a round
+/// tube's two halves along one of the two rims they share: the graph is that
+/// edge's, and lists it alone. The pair is parted ([`read_apart`]) only where
+/// each face's side leaves the graph strictly over its whole rectangle, the two
+/// to opposite sides of it. So a point the two have in common lies on the graph
+/// for both, hence on the side of each, on the listed edge, up to the strip
+/// along it that each face's side is conceded for itself ([`sign_on`]).
+/// Nothing is claimed of the other edge: were it in both rectangles, its
+/// points would be common to them off the listed one, and one of the two signs
+/// would not be decided. On a round tube a cell is signed while it turns less
+/// than a quarter round the tube from the rim, and a wider one is cut as before.
 fn graphs_of<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
@@ -29743,6 +29766,18 @@ fn seam_of(
         .then_some(both)
 }
 
+/// **The one edge both faces' sides lie along**; `None` where either face is
+/// read by anything else, or by a side along another edge or several. That
+/// the two agree is asked for cost alone: under the graph of an edge that a
+/// side does not lie on, that side is not signed ([`On::holds`]).
+fn one_side_edge(px: &Presented<'_>, py: &Presented<'_>) -> Option<EdgeKey> {
+    let edge = |p: &Presented<'_>| match &p.zero {
+        Zero::Side(_, a) => a.one_edge(),
+        _ => None,
+    };
+    edge(px).filter(|&key| edge(py) == Some(key))
+}
+
 /// [`graphs_of`]'s graphs. What every graph shares (the edge, its
 /// piece, the run's end, both faces' headings) is read here once, and
 /// `None` is any of it unread; the iterator then builds each graph only
@@ -29762,18 +29797,18 @@ fn graph_pieces<'a>(
         // to hold an end's parameter, as below it holds `V`'s.
         ([(i, _)], _) => (x.boundary.edges.get(*i)?, Vec::new()),
         // Two shared edges: the one a curve is read along on the shared
-        // cell, through their common vertex onto the other.
+        // cell, through their common vertex onto the other; else either of
+        // two arcs of one circle that both faces' sides lie along
+        // ([`seam_of`]); else the one edge that both sides lie along.
         ([_, _], _) => {
             let along = |p: &Presented<'_>| match &p.zero {
-                Zero::Curve(_, c) if c.past.is_none() => match c.along.edges.as_slice() {
-                    &[key] => Some(key),
-                    _ => None,
-                },
+                Zero::Curve(_, c) if c.past.is_none() => c.along.one_edge(),
                 _ => None,
             };
             let key = along(px)
                 .or_else(|| along(py))
-                .or_else(|| seam.map(|[e, _]| e))?;
+                .or_else(|| seam.map(|[e, _]| e))
+                .or_else(|| one_side_edge(px, py))?;
             let e = near
                 .edges
                 .iter()
@@ -29783,10 +29818,7 @@ fn graph_pieces<'a>(
         }
         (_, Some(v)) => {
             let past = |p: &Presented<'_>| match &p.zero {
-                Zero::Curve(_, c) if c.past == Some(v) => match c.along.edges.as_slice() {
-                    &[key] => Some(key),
-                    _ => None,
-                },
+                Zero::Curve(_, c) if c.past == Some(v) => c.along.one_edge(),
                 _ => None,
             };
             let find = |b: &'a Boundary, key| b.edges.iter().find(|r: &&Rim| r.key == key);
@@ -68005,6 +68037,148 @@ mod presentation_rows {
                 );
             }
         }
+    }
+
+    /// **Two shared rims in one cell's reach: sides of both faces along one
+    /// of them name the graph, and nothing is said of the other**
+    /// ([`graphs_of`], [`one_side_edge`]). A tube of radius `0.5` round a
+    /// ring of `2` in an inner half and an outer, sharing the tube's top
+    /// circle and its bottom one, each cell `0.1` rad long. The two halves'
+    /// cells along the top are parted, in either order, while each turns less
+    /// than a quarter round the tube from it. Where one turns more its side
+    /// does not leave the graph strictly: the graph is offered and parts
+    /// nothing, so not where both rectangles reach the bottom, which is
+    /// common to them, a half turn off. A half is not parted from itself,
+    /// nor from a cone through the top circle that crosses it `0.67` rad
+    /// down, once both cells reach the crossing.
+    /// No graph is offered for a side along each rim, nor where a cell
+    /// stands off with no zero, which no graph signs. Red if the graph is not
+    /// offered, or is where it can part nothing.
+    #[test]
+    fn two_sides_along_one_of_two_shared_rims_are_parted_by_its_graph() {
+        use core::f64::consts::{FRAC_PI_2 as TOP, PI};
+        const UNDER: f64 = 3.0 * TOP;
+        let s = ring_torus();
+        let circle = |n: u64, z: f64| Rim {
+            key: edge(n),
+            arc: Some(RunEdge::new(
+                Curve3::circle(
+                    Point3::new(iv0(0.0), iv0(0.0), iv0(z)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    geom_core::Size::fixture(iv0(2.0)),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(0.0), iv0(TURN)),
+            )),
+            ends: [vertex(n); 2],
+            ..Rim::bare()
+        };
+        let b = Boundary {
+            edges: vec![circle(1, 0.5), circle(2, -0.5)],
+            ..walled(Vec::new(), &[], geom_brep::FaceSense::ALONG)
+        };
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: Vec::new(),
+        };
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let u = (1.0, 1.1);
+        let x = Piece {
+            toward: None,
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v: (0.0, 1.0),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let cell = |v: (f64, f64), zero: Option<(Side, u64)>| Presented {
+            surface: &s,
+            map: Map::Chart,
+            x: u,
+            y: v,
+            zero: zero.map_or(Zero::None, |(side, n)| {
+                Zero::Side(
+                    side,
+                    Along {
+                        edges: vec![edge(n)],
+                        vertex: None,
+                        whole: true,
+                        params: Some(Params {
+                            t: u,
+                            periodic: true,
+                            lap_width: None,
+                        }),
+                        on_edges: true,
+                        stops: Vec::new(),
+                        open: false,
+                        wedge: None,
+                    },
+                )
+            }),
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        };
+        let outer = cell((TOP - 0.3, TOP), Some((Side::YHi, 1)));
+        let inner = cell((TOP, TOP + 0.3), Some((Side::YLo, 1)));
+        // Whether a graph is offered, and whether one parts the two.
+        let asked = |p: &Presented<'_>, q: &Presented<'_>| {
+            let [a, b] = [(p, q), (q, p)].map(|(p, q)| {
+                (
+                    graph_of(&x, &x, &near, p, q).is_some(),
+                    graphs_part(&x, &x, &near, p, q, band()),
+                )
+            });
+            assert_eq!(a, b, "one answer in either order");
+            a
+        };
+        assert_eq!(asked(&outer, &inner), (true, true), "both along the top");
+        let along = |d: f64, g: f64| {
+            asked(
+                &cell((TOP - d, TOP), Some((Side::YHi, 1))),
+                &cell((TOP, TOP + g), Some((Side::YLo, 1))),
+            )
+        };
+        assert_eq!(along(1.4, 1.4), (true, true), "short of a quarter turn");
+        for (d, g) in [(1.6, 0.3), (0.3, 1.6), (3.1, 3.1)] {
+            assert_eq!(along(d, g), (true, false), "{d} and {g} round the tube");
+        }
+        for past in [0.0, 0.1] {
+            assert!(!along(PI + past, PI + past).1, "both reach the bottom");
+        }
+        assert!(!asked(&outer, &outer).1, "one half and itself");
+        // The cone of the chords from the top circle to the one at `v = 0.9`,
+        // its axis down, so its `u` runs the other way.
+        let (dr, dz) = (0.5 * 0.9_f64.cos(), 0.5 - 0.5 * 0.9_f64.sin());
+        let chords = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 + 2.0 * dz / dr)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            geom::ConeSlope::fixture_half_angle(iv0(dr.atan2(dz))),
+        ));
+        let rim_at = 2.0 * dr.hypot(dz) / dr;
+        let cone = |down: f64| Presented {
+            surface: &chords,
+            x: (-u.1, -u.0),
+            ..cell((rim_at, rim_at + down), Some((Side::YLo, 1)))
+        };
+        let reach = |down: f64, round: f64| {
+            asked(&cone(down), &cell((TOP - round, TOP), Some((Side::YHi, 1))))
+        };
+        assert_eq!(reach(0.1, 0.2), (true, true), "short of the crossing");
+        assert_eq!(reach(0.5, 0.9), (true, false), "past the crossing");
+        let under = cell((UNDER - 0.3, UNDER), Some((Side::YHi, 2)));
+        assert_eq!(asked(&outer, &under), (false, false), "one along each rim");
+        let off = cell((TOP + 0.1, TOP + 0.3), None);
+        assert_eq!(asked(&outer, &off), (false, false), "the inner half off");
     }
 
     /// **The graph's own edge is read by its sign over a piece shorter

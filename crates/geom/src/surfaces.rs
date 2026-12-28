@@ -84,7 +84,8 @@ use crate::frame::Frame;
 use crate::azimuth;
 pub use along::JetAlong;
 pub use approx::{
-    ApproxSurface, ApproxWindow, DescribedKind, OffsetCertificate, OffsetClassification,
+    ApproxSurface, ApproxWindow, BlendCertificate, BlendDescription, BlendForm, BlendSupport,
+    DescribedKind, FitCertificate, NormalSide, OffsetCertificate, OffsetClassification,
     ScrewCertificate, SurfaceDescription, SurfaceSpec,
 };
 pub use cone::{Cone, ConeHold};

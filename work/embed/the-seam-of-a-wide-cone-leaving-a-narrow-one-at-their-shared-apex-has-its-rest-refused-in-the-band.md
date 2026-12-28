@@ -53,6 +53,25 @@ too, so its head may stop early.
 `an-edge-leaving-a-cone-from-its-apex-has-its-head-stop-at-the-apexs-reach` had
 the same shape, a head from a cone's apex, and is closed.
 
+## Three more, of cones of one half-angle (2026-12-28)
+
+Two 45° cones of heights 1 and 2 at one apex, the taller turned about it by
+0.6 or 1.1 rad round `z` (`one_wrap_edge` of each, in the same file). Asked on
+main at `2cf65631c6` with PR 10264's `5941d6fd04` merged in. Three of their
+eight ops refuse, each on the rest of an edge from the shared apex
+(`SelfGap`), at all three ε:
+
+| Body | 1e-9 | 1e-6 | 1.37e-12 | The rest, off the other face |
+|---|---|---|---|---|
+| union, 0.6 | `BandGap`, 633 splits | `BandGap`, 477 | `BracketBudget`, 757 | 6.58 to 11.65 ε |
+| union, 1.1 | `BracketBudget`, 2,419 | `BracketBudget`, 2,513 | `BracketBudget`, 2,705 | 9.93 to 11.15 ε |
+| taller less shorter, 1.1 | `BracketBudget`, 2,078 | `BracketBudget`, 2,197 | `BracketBudget`, 2,573 | 9.93 to 11.15 ε |
+
+In units of ε the brackets are the same at all three. `BracketBudget` is the one
+of 4,096 pairs. The other five ops are embedded at every ε, the taller
+less the shorter at 0.6 among them, after 613, 457 and 737 splits. Which edge
+the rest is of was not traced.
+
 ## Close when
 
-Neither union is refused for its seam's rest, held by a row.
+None of the five is refused for its edge's rest, held by a row.

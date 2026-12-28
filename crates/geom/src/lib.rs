@@ -207,9 +207,10 @@ pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Pr
 #[doc(hidden)]
 pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
-    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, Cone, ConeHold, ConeSlope,
-    ConeSlopeRefusal, ConstantAlong, CylinderForm, DescribedKind, HalfAngleRefusal, INVERT_FLOOR,
-    INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus, NotASheet, NotASpheroid, NurbsSurface,
+    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, BlendCertificate, BlendDescription,
+    BlendForm, BlendSupport, Cone, ConeHold, ConeSlope, ConeSlopeRefusal, ConstantAlong,
+    CylinderForm, DescribedKind, FitCertificate, HalfAngleRefusal, INVERT_FLOOR, INVERT_SAME_FOOT,
+    NormalSide, NotARadius, NotARing, NotARingTorus, NotASheet, NotASpheroid, NurbsSurface,
     OffsetCertificate, OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus,
     RunSide, Screw, ScrewCertificate, SectionAxes, SheetApex, SheetSide, SpanBeside, SpheroidEnd,
     SpheroidMiss, SpheroidRadii, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular,
