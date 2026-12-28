@@ -2572,7 +2572,8 @@ fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
                 &[test_utils::least_eps()],
                 "moved grazes and lobes carry or refuse their seeds in a node",
                 &[
-                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                    "the moved grazes and lobes at ε 1.37e-12: the outcomes read",
+                    "names another ray than its tube's last box's sector",
                 ],
                 moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row,
             );
