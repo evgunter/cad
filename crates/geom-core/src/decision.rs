@@ -362,10 +362,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let mid = (band.zero() + band.escalate()) / 2.0;
         let got = k_stats::decide(Handed(Row::Order.erased()), Margin::of(mid), band);
-        assert_eq!(
-            got.unwrap_err().predicate.and_then(Row::of),
-            Some(Row::Order)
-        );
+        assert_eq!(Row::of(got.unwrap_err().predicate), Some(Row::Order));
     }
 
     #[test]
@@ -429,7 +426,7 @@ mod tests {
             .expect_err("a margin between the band's edges is undecided");
         assert_eq!(escalation.decision(), Row::Order);
         let erased = escalation.erased();
-        assert_eq!(erased.predicate, Some(Row::Order.erased()));
+        assert_eq!(erased.predicate, Row::Order.erased());
         assert_eq!(
             k_stats::decide(Row::Order, Margin::of(1.0), band),
             Ok(Sign::Positive)

@@ -382,11 +382,21 @@ fn apart_along<T: Decide>(
     band: Band,
 ) -> Option<bool> {
     let along = |cover: &CoverAlong<'_, T>| Some(cover(dir)?.range_along(from, dir.get()));
-    let ((xl, xh), (yl, yh)) = (along(x)?, along(y)?);
+    Some(ranges_apart(along(x)?, along(y)?, pad, band))
+}
+
+/// Whether two items' ranges along one direction, read from one point
+/// ([`Cover::range_along`]) and each widened by `pad`, are apart.
+pub(crate) fn ranges_apart<T: Decide>(
+    (xl, xh): (T, T),
+    (yl, yh): (T, T),
+    pad: f64,
+    band: Band,
+) -> bool {
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
     //   override, held as f64: the band's sweep pad, a tolerance
     let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
-    Some(parts(gap, &[Sign::Positive], band))
+    parts(gap, &[Sign::Positive], band)
 }
 
 /// Whether the gap between two items' supports along one direction is decided

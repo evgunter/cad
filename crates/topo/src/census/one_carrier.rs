@@ -12,17 +12,23 @@
 //!   its projection to the other's carrier, so this is loose by how far the
 //!   two carriers lie apart, which is within the band's zero.
 //! - *They are apart* where a direction parts them
-//!   ([`crate::separating::apart`], [`super::faces_apart`]), or where no edge
-//!   of one meets an edge of the other and each loop of either has a vertex
-//!   placed outside the other. Then no point is common to the two. Each loop
-//!   is connected and misses the other face's boundary, so it lies wholly
-//!   outside the other face. Were the common part not empty, it would be
-//!   closed, and it would have a boundary point on the carrier, since each
-//!   face has a boundary; that point is on one face's boundary and in the
-//!   other face, which no loop is. (`super::in_plane` parts two faces on one
-//!   plane by this argument too. It reads each edge pair by directions, and
-//!   all of them in one reading; here each pair is an attempt of its own,
-//!   which can also answer that the two meet.)
+//!   ([`crate::separating::apart`], [`super::faces_apart`]), or, on a carrier
+//!   that does not cross itself, where no edge of one meets an edge of the
+//!   other and each loop of either has a vertex placed outside the other.
+//!   Then no point is common to the two. Each loop is connected and misses
+//!   the other face's boundary, so it lies wholly outside the other face.
+//!   Were the common part not empty, it would be closed, and it would have a
+//!   boundary point on the carrier, since each face has a boundary; that
+//!   point is on one face's boundary and in the other face, which no loop
+//!   is. (`super::in_plane` parts two faces on one plane by this argument
+//!   too. It reads each edge pair by directions, and all of them in one
+//!   reading; here each pair is an attempt of its own, which can also answer
+//!   that the two meet.)
+//!
+//! **A spline carrier may cross itself**, and there a loop of one face can
+//! run through the inside of the other and meet no edge of it, so the
+//! boundaries part no two spline faces ([`may_cross_itself`]). *Not yet*: two
+//! of them that no direction parts are left undecided.
 //!
 //! Each reading is the band's: a gap within its zero is a touch, and a gap
 //! that no reading decides leaves the question undecided, and on the record
@@ -97,7 +103,8 @@ enum Probe {
     Vertex { of: usize, r#loop: usize, at: usize },
     /// An edge of each, by their places in each side's spans.
     Edges(usize, usize),
-    /// No edge pair meets, and every loop has a vertex outside.
+    /// No edge pair meets, and every loop has a vertex outside, on a carrier
+    /// that does not cross itself.
     Boundaries,
     /// Every reading the census parts a face pair by. It reads the loops
     /// again, with each edge pair parted by the two edges' covers, so it can
@@ -173,10 +180,28 @@ fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report
         ending: AttemptEnd::Undecided(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
+            predicate: OneCarrierRead::Apart.erased(),
             terminal_sliver: false,
         }),
         report: Report::Nothing,
+    }
+}
+
+/// **Whether a carrier of this kind may pass through one point of space at
+/// two of its chart's.** A spline may. Each other kind is stored so that it
+/// does not: a torus is a ring ([`geom::Surface::Torus`]), and a spindle one
+/// sheet, cut where the torus would cross itself
+/// ([`geom::Surface::Spindle`]). A cone's two nappes, and a horn's two ends,
+/// meet at the apex alone. A face that holds it has it as a vertex
+/// ([`crate::ValidationError::ChartSingularityNotAVertex`]), so the readings
+/// of vertices and edges reach it.
+fn may_cross_itself(kind: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{
+        Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
+    match kind {
+        Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle => false,
+        Nurbs | Approx => true,
     }
 }
 
@@ -215,10 +240,15 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
     let count = |side: usize| bounds[side].iter().map(|l| l.edges.len()).sum::<usize>();
     let (of_a, of_b) = (count(0), count(1));
     let edges = (0..of_a).flat_map(|i| (0..of_b).map(move |j| Probe::Edges(i, j)));
+    // A face whose carrier does not read is taken for one that may.
+    let embedded = (sides.iter()).all(|&(body, face)| {
+        crate::readback::face_carrier_kind(body, face).is_ok_and(|kind| !may_cross_itself(kind))
+    });
     let readings = core::iter::once(Probe::Axis)
         .chain(vertices)
         .chain(edges)
-        .chain([Probe::Boundaries, Probe::Directions, Probe::Limit]);
+        .chain(embedded.then_some(Probe::Boundaries))
+        .chain([Probe::Directions, Probe::Limit]);
     let pad = sweep_pad(band);
     let read = read_in_turn_after(OneCarrierRead::Apart, readings, |reading, earlier| {
         Ok::<_, core::convert::Infallible>(match reading {
@@ -392,5 +422,48 @@ mod rows {
         let (read, escalations) = asked([(clear(Report::Nothing), false)], limit);
         assert!(matches!(read, Err(Unanswered::Unrecorded { .. })));
         assert_eq!(escalations, 0);
+    }
+
+    /// The sheet over the polyline (−1, −1), (1, 1), (1, −1), (−1, 1), the
+    /// unit of height along `v`: its first and last sides cross each other
+    /// along the line over the origin.
+    fn crossing_itself() -> geom::NurbsSurface<f64> {
+        use geom_core::{Point3, spline::KnotVector};
+        let control = [(-1.0, -1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, y)| [Point3::new(x, y, 0.0), Point3::new(x, y, 1.0)])
+            .collect();
+        geom::NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            vec![1.0; 8],
+        )
+        .unwrap()
+    }
+
+    /// The face of `chart` over the rectangle `u` by `v`.
+    fn over(
+        chart: &geom::NurbsSurface<f64>,
+        (u0, u1): (f64, f64),
+        (v0, v1): (f64, f64),
+    ) -> (crate::Body<f64>, crate::FaceKey) {
+        let corners = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)];
+        crate::spline_region::rows::sheet(chart, &corners)
+    }
+
+    /// **Two faces far apart in the chart of a carrier that crosses itself
+    /// are not shown apart by their boundaries.** They cross in the open
+    /// inside of each: no edge of one meets an edge of the other, and every
+    /// vertex of either is placed outside the other.
+    #[test]
+    fn a_carrier_that_crosses_itself_parts_no_two_faces_that_cross() {
+        let chart = crossing_itself();
+        let (a, fa) = over(&chart, (0.25, 0.75), (0.25, 0.6));
+        let (b, fb) = over(&chart, (2.25, 2.75), (0.4, 0.75));
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
+            assert_eq!(super::stand(x, y, band), super::Stand::Unread);
+        }
     }
 }

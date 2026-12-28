@@ -53,6 +53,8 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
 
+#[path = "a_spheroid_writes_as_a_surface_of_revolution.rs"]
+mod a_spheroid_writes_as_a_surface_of_revolution;
 #[path = "export.rs"]
 mod export;
 #[path = "kernel_sidecars.rs"]

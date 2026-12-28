@@ -62,9 +62,10 @@ anything not positive as held, so there it could change an answer.
 Closes when each is read, and is decided as a bound or says at its site why
 it asks.
 
-**Closed: each is read.** They are decided with a zero taken as read
-(`Margin::zero_as_read`), and `region::past_twice_the_band` with them, which
-had been made a bound. No proof is asked of a zero that the number reads, and
+**Closed: each is read.** They are
+decided with a zero taken as read (`Margin::zero_as_read`).
+`region::past_twice_the_band` stays the bound that it had been made:
+`a-clearance-bound-over-a-box-may-refuse-a-leaf-that-a-proof-would-certify`. No proof is asked of a zero that the number reads, and
 an undecided margin is asked in full. So the answer and the record are the
 value's at every width of box. A bound (`Margin::hull_bound`) may leave
 undecided there what the value decides: a leaf's record then parts from its

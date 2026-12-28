@@ -217,6 +217,7 @@ pub(crate) fn collapsed_arm(
         geom_core::Decided {
             sign: refused?,
             margin: diag.margin,
+            predicate: diag.predicate,
         },
         diag.band,
     )
@@ -450,7 +451,7 @@ pub fn departure_side_reported<T: Decide>(
     band: Band,
 ) -> Result<(EntersMaterial, MarginDiag), LeverEscalation> {
     let margin = sense_margin(dir, reference_normal.vec(), arm, band)?;
-    let Decided { sign, margin } =
+    let Decided { sign, margin, .. } =
         crate::dihedral::decide_reported(EntersRead::Enters, margin, band)
             .map_err(|e| LeverEscalation::reading(e.erased()))?;
     Ok((
@@ -804,6 +805,9 @@ pub enum WallBendError {
     /// The surface's principal curvatures can disagree in sign (a
     /// torus's inner half is a saddle), so their sum certifies no side.
     Indefinite(geom::SurfaceKind),
+    /// The surface's curvature has no reading yet, so no bend is read of
+    /// it: a spheroid's.
+    Unread(geom::SurfaceKind),
     /// The arm or the metered reading escalated.
     Lever(LeverEscalation),
 }
@@ -832,7 +836,9 @@ pub enum WallBendError {
 /// - `Cylinder`, `Cone`: developable — the curvature along the ruling
 ///   is structurally zero, so the sum IS the one bend.
 /// - `Sphere`: umbilic, both curvatures equal.
-/// - `Torus`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
+/// - `Torus`, `Spindle`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
+/// - `Spheroid`: both curvatures turn inward, and neither is read yet,
+///   [`WallBendError::Unread`].
 ///
 /// The margin is the displacement half the sum induces at `arm`
 /// (`Margin::sagitta` of the mean curvature, D4 ¶1): the mean is never
@@ -844,7 +850,8 @@ pub enum WallBendError {
 /// # Errors
 ///
 /// [`WallBendError::Indefinite`] for a kind whose curvature sum
-/// certifies nothing; [`WallBendError::Lever`] with predicate
+/// certifies nothing; [`WallBendError::Unread`] for one whose curvature
+/// is not read yet; [`WallBendError::Lever`] with predicate
 /// `geom_brep::EntersRead::WallBendArm` (the collapsed-arm gate) or
 /// `geom_brep::EntersRead::WallBend` (in-band or poisoned margin, e.g. on a cone's
 /// axis).
@@ -863,6 +870,9 @@ pub fn bends_into_material<T: Decide>(
         | geom::SurfaceKind::Nurbs
         | geom::SurfaceKind::Approx) => {
             return Err(WallBendError::Indefinite(kind));
+        }
+        kind @ geom::SurfaceKind::Spheroid => {
+            return Err(WallBendError::Unread(kind));
         }
     }
     crate::dihedral::decide_positive(EntersRead::WallBendArm, Margin::of(arm.length()), band)
@@ -895,6 +905,36 @@ mod tests {
     }
 
     use geom_core::test_support::fixture_lever;
+
+    /// **A spheroid's wall is refused as unread**, on either side of it,
+    /// and not as flat, as bending or as a kind that bends both ways.
+    #[test]
+    fn a_spheroids_wall_bend_is_unread() {
+        let tol = Tol::witness();
+        let s: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radii: geom::SpheroidRadii::fixture(2.0, 1.0, tol),
+        };
+        let p = s.eval(0.3, 0.4);
+        for sense in [crate::FaceSense::ALONG, crate::FaceSense::AGAINST] {
+            let outward = crate::implicit::implicit_outward_normal(&s, sense, p);
+            let got = bends_into_material(
+                &s,
+                p,
+                outward,
+                geom_core::Lever::session_box(),
+                Band::linear(tol).unwrap(),
+            );
+            assert!(
+                matches!(got, Err(WallBendError::Unread(geom::SurfaceKind::Spheroid))),
+                "{got:?}"
+            );
+        }
+    }
 
     /// Mirror check (F3): on a face whose outward normal is −z (a
     /// solid's bottom face — material above the face), the upward
@@ -933,7 +973,7 @@ mod tests {
         let err = enters_material(n_out.vec(), n_out, fixture_lever(0.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Arm, Some(EntersRead::EntersArm.erased()))
+            (LeverRung::Arm, EntersRead::EntersArm.erased())
         );
     }
 
@@ -1039,7 +1079,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some(EntersRead::Enters.erased())),
+            (LeverRung::Reading, EntersRead::Enters.erased()),
             "an infinite dir escalates"
         );
     }
@@ -1052,7 +1092,7 @@ mod tests {
         let err = enters_material(Vec3::zero(), n_out, fixture_lever(1.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some(EntersRead::Enters.erased()))
+            (LeverRung::Reading, EntersRead::Enters.erased())
         );
     }
 
@@ -1163,7 +1203,7 @@ mod tests {
         };
         assert_eq!(
             (e.rung, e.diag.predicate),
-            (LeverRung::Arm, Some(EntersRead::WallBendArm.erased()))
+            (LeverRung::Arm, EntersRead::WallBendArm.erased())
         );
     }
 
@@ -1270,7 +1310,7 @@ mod tests {
             panic!("the sine 0.99 reads zero");
         };
         let diag = p.sense().unwrap_err().diag();
-        assert_eq!(diag.predicate, Some(EntersRead::Enters.erased()));
+        assert_eq!(diag.predicate, EntersRead::Enters.erased());
         assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero));
     }
 }

@@ -67,6 +67,7 @@ Each module's header has its own rules and what it does not do yet.
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
 | Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Which way a face leans against a pull, whether a body releases along one, and whether faces have a least draft | `lean.rs` (`docs/SELECT-DESIGN.md` §1), `release.rs` and `least_draft.rs` (`docs/DRAFT-DESIGN.md` DR6) |
 | Queries, read-back, mass properties | `query.rs` (`crates/verbs/README.md` S1), `readback.rs`, `props.rs`, `ray_walk.rs` |
 
 **A door whose argument is about the material takes a finished body. An
@@ -254,6 +255,12 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
+  - **A spline wall on a plane** has no closed form, and is read by a
+    certificate (`crates/geom-brep/src/wall_touch.rs`): the wall comes
+    near the plane once, bends away from it every way there, and stays
+    near it over an arc whose length is enclosed. The bend is a sign the
+    enclosure proves, so a slight bulge is read as one, and both faces
+    must hold the whole arc.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
     face, or a carried record of an edge that the operation merged into
@@ -300,7 +307,12 @@ four.
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures
 nothing. So an edge that bounds a face glued to F as one surface lies on
-F's surface, at every later step. Where it lies in F is still read. Two
+F's surface, at every later step. Where it lies in F is still read. So
+what such an edge's tangent measures off F is an error of the tangent, and
+not a side. The reader of faces about a shared line reads the edge in its
+own face's plane, and refuses where the edge stands no clearer of the line
+than that error. *Not yet* at a corner
+(`work/sectarms/a-fitted-edges-tangent-is-ordered-against-other-faces-with-no-charge-for-its-error.md`). Two
 faces that no glue decided are never read as one surface. A
 corner that meets such a pair refuses on its own reading. No node of a
 document can declare a contact, a mate included, so no glue lacks its
@@ -420,9 +432,10 @@ the *one-sided cover*:
     near the curve nowhere but where it meets it, or once if it never
     does. That holds of a straight edge. It holds of a circle or an ellipse
     against a straight line, and against a circle that runs round the
-    cylinder, sphere or cone it lies on. In the circle's own plane, or on
-    a torus, it is not known to hold, and the edge refuses unless each
-    stretch is off the face.
+    cylinder, sphere or cone it lies on, and of a circle round a torus's
+    tube against one about the torus's axis. In the circle's own plane, or
+    for any other curve on a torus, it is not known to hold, and the edge
+    refuses unless each stretch is off the face.
   - A straight edge against a cylinder or a sphere, with an end that
     touches, is read by its ends alone and not against that curve. It is
     in the band over one stretch, and the end's record stands for all of
@@ -787,16 +800,31 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. *Not yet*, on a spiric, spline or periodic edge: two cycles
-  that meet where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-  and a loop against itself
-  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+  handed over. A spline edge that turns back within the band's escalation
+  of one place is undecided, as the band cannot tell it from a cusp. So
+  is one with two knots nearer each other than its control points are
+  held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
+  runs between the two is not read. And so may be one that crosses itself
+  by a loop under a hundred ε in radius: the walk finds the crossing, but
+  not at an angle that it can prove.
+  *Not yet*, where a spline edge of the loop meets another, or itself,
+  inside both at no angle: a kiss, a crossing where neither bends to a
+  side, or either with a second meeting so near that the two hardly leave
+  the band between; and, at the least ε, a crossing close beside a narrow
+  crease. Tier 3 refuses the loop undecided
+  (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
+  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
+  where neither has a vertex
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
   *Not yet*, off the plane: two cycles that meet so, on a spline chart only
   on a face the region arm exempts (`one_region.rs` lists them)
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
+  Two loops apart along a wall can touch in space where the wall comes back
+  on itself, which this rule does not ask. *Not yet*: no gate asks the
+  embedding question, which does
+  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read
@@ -1341,9 +1369,31 @@ comes from structure is one record already.
 - **`[topo.one-record.act]` One act moves the faces**
   (`Body::one_record`), and only with a token. Each sense is restated so
   that the material stays on its side, stranded edges are restated, and
-  every moved edge is certified at the usual gate. The reading has
+  every moved edge is certified at the usual gate, now or as the next
+  clause says. The reading has
   already held each cell within ε, so a failure there is the kernel's
   (`OneRecordUncertified`).
+- **`[topo.one-record.withheld]` An edge that the merge is about to
+  delete is not described first.** Two faces left on one record no
+  longer need an edge between them, and a spline chart may have no
+  description to give one. So the merge's act takes the curve of such an
+  edge off the body, and nothing can read it until its own class's
+  surgery is over: no gate, and no other class, ever sees one. The body
+  is then asked which of these edges are gone, and no step predicts it.
+  One that is still there is certified where it rests, at the usual
+  gate. If the gate refuses it, the merge refuses, naming the edge and
+  both its faces. A class whose act withheld an edge is staged and gated
+  whole, and any other run by run. The price is that a gate that refuses
+  sets aside every run of the class that had merged, since it does not
+  say which was at fault. A run whose own surgery refuses is still set
+  aside alone. Which of two records is kept is by listing order, so
+  where an edge outlives the merge and the two nets are different maps,
+  one order skips the run and the other refuses: never a wrong body.
+  *Today's means* are a `Withheld` that the merge settles, and a spline
+  record: on any other the edge is certified as it moves. An act with no
+  surgery after it, an n-ary operation's or a half turn's, certifies
+  every edge. On a spline record it too states the image that the edge
+  had, which the gate takes where it holds on the kept net.
 - **`[topo.one-record.boolean]` A boolean** proposes pairs at its glue
   door, each read over both faces and every face that would move. A pair
   that fails there is not glued, and the stage that meets it refuses. Two

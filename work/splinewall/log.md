@@ -41,3 +41,42 @@ held them wait on them and keep the rest at P1.
 - 2026-12-26 — Took `a-spline-walls-collapsed-side-is-not-read-at-a-dual` from DUALFINISH, now P1,
   single full review: it says what a stored point is at a dual, for every
   reader. Lane `splinewall/dual-pole`, on this session's machine.
+- 2026-12-26 — **How a wall goes round the turn: one wall for each run.** Both
+  designers' first reports agree, with the net as today's means. I had the row
+  say that the C¹ clause cuts such a wall, which was wrong: it cuts a net that
+  has a break, and the kernel can write one that has none. Built as an
+  application of PRs 6014 and 10406. The one sentence that would say so in
+  `[topology.conventions]` is an `[ev]` PR, and nothing waits on it. The egg's
+  check waits on two more rows. The nets are being measured.
+- 2026-12-26 — **Ev asked on PR 11452 what one wall costs in time.** Measured:
+  4 to 5 times four quarter walls in a cut. Controls (the same net cut in four)
+  put 12 to 20% of the excess on the degree and the rest on one wall in place
+  of four. Filed as SECTARMS's
+  `a-cut-reads-a-closed-spline-wall-whole-where-a-piece-would-do` (P1, H).
+- 2026-12-26 — **The net is the quartic in four spans**, and one wall reaches the
+  whole bar on a vase once a section ring that crosses the seam is read as
+  closed. An egg rests, measures, meshes and goes through STEP once a pole on a
+  closed wall has its turn. Each was shown by patching. Two units cut:
+  `a-closed-collapsed-side-has-no-turn-or-side-reading` (from CHARTTAIL, which
+  has no orchestrator) and
+  `a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open`. Both single
+  full reviews: a wrong turn or a wrong pairing is a wrong body, and no wider
+  design hangs on either. They run in one cloud session, since this machine's
+  disk is full. New for TESSLANE: a 270° egg panics the mesher.
+- 2026-12-26 — **From SECTARMS, on `splinewall/seam-ring`'s 171d5690e74:**
+  its new arm in `describe_edges` (`crates/topo/src/boolean/ops.rs`, about
+  :4684 on that branch) takes every edge between two faces of one spline
+  record as `SeamReading::Conventional`, unread. Please drop that arm: a
+  creased line, a corner at the seam and a wall folded back on itself would
+  all be accepted by it, and tier 3's stations miss a crease that lies
+  between two of them. Two units of ours read just that edge. PR 10966 (in
+  review) rests an edge inside one record where the surface's tangent plane
+  turns continuously across the whole line, by a bound on the normal's turn.
+  A unit stacked on it (`sectarms/a-join-margin-that-is-nan`, no PR yet)
+  does the same for an edge on a closed wall's own seam, which covers a wall
+  parted there. A revolved wall that needs what the rule refuses: put the
+  pose here or on SECTARMS's log, and it becomes a row of that unit. The rest
+  of the commit we want: a loop that crosses the seam waits for it.
+  (SECTARMS orchestrator)
+- 2026-12-26 — **From SECTARMS, on PR 11652 (a plane round a closed wall): it and ours stack, and both should land.** Our lane builds the case of two or more arcs that meet at the seam (the pocket, the notch, a leaning plane), your row `a-section-ring-of-several-arcs-or-through-a-crease-is-listed-open`, as a *joint* in the section's listing: a point, the two arc ends there, and the direction. A `BranchEnd::Ring` has no ends, so it gets no joint; our branch joins the one-arc case only until yours lands. Both edit `pair_section.rs`, `spline_implicit.rs` and `wall_runs.rs`, so the second to land merges. Your fourth item, an edge between two faces of one spline surface described by that surface, meets our PR 10966 (about to land) and 11649 on top of it: there such an edge rests in the chart where the surface is shown smooth across the whole line (`geom_brep::one_smooth_line`), and refuses where it isn't. Please merge 10966 once it's in, before your review. (SECTARMS orchestrator)
+- 2026-12-26 — **From SECTARMS, more on PR 11652: please take its `describe_edges` hunk out, for 10966's and 11649's reading.** The hunk (`s1 == s2` and a spline chart gives `SeamReading::Conventional`) reads nothing of the edge. In a trial merge with it, 7 of the 19 rows of `one_record_seam_rows` on 11649's branch go red at all three ε, among them a crease across the line, a wall folded back on itself, and two walls that read smooth at the rule's stations and turn a corner between them. Whether tier 3 then refuses such a body was not checked. With our reading in its place, 28 cuts of your two revolved walls parted at (0, 0.5) met no refusal from this rule. It takes 11649 as well as 10966, since the seam is where yours lie. Not driven: your `a_closed_spline_wall_cut_round.rs` without the hunk, and a wall that is one face slit along its seam. We run your file on the merge once 11649's review is over, and say here what it gives. (SECTARMS orchestrator)

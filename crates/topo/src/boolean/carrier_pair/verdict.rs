@@ -352,7 +352,7 @@ pub enum PairVerdict<T: ScalarLanes> {
     /// readings, the first seat's face's first. It claims no more, and in
     /// particular not that the two do not meet: two walls that share an
     /// edge read so, and so do two faces that overlap along part of each.
-    NoOneRecord([Decided; 2]),
+    NoOneRecord([geom_core::SettledSign; 2]),
     /// Two spline faces read neither one nor on no one record, with why
     /// their nets did not decide them one.
     NetsUndecided(NetsUndecided),
@@ -628,7 +628,7 @@ fn spline_pair<T: ScalarLanes>(
         Ok(Answered {
             answer: SplinePair::NoOneRecord,
             value: Some((first, second)),
-        }) => PairVerdict::NoOneRecord([first, second].map(|margin| Decided {
+        }) => PairVerdict::NoOneRecord([first, second].map(|margin| geom_core::SettledSign {
             sign: Sign::Positive,
             margin,
         })),

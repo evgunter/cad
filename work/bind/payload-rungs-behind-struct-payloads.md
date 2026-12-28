@@ -73,7 +73,7 @@ Under `BooleanError`: `BooleanDecision`, which a caller reads by `AskedReading::
 
 ## `SelfMeetingUnread`, under `LoopSelfMeetingUndecided` (2026-12-24, PR 9830)
 
-`topo::SelfMeetingUnread` under `ValidationError::LoopSelfMeetingUndecided { why }`: `Escalated`, `Unread`, `Tied` or `Unsided`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/loop_crossing.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
+`topo::SelfMeetingUnread` under `ValidationError::LoopSelfMeetingUndecided { why }`: `Escalated`, `Unread`, `NoParts` (with `geom_brep::curve_pair::PartsUnread`), `Tied` or `Unsided`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/loop_crossing.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
 
 ## `LoopTurnWhy`, under `LoopTurnUndecided` (2026-12-24)
 

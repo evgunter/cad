@@ -48,3 +48,14 @@ where its line was one seam and is in pieces with other sides. One way is to
 group the seams of one line whose sides share a member face, and to qualify
 each by its ends (`EdgePieces`), as pieces of one seam are. That renames seams
 beside a partly merged wall, and N3's sentence on a seam's side has to say so.
+
+## Read 2026-12-26 (nothing run)
+
+What `EdgePieces` does now (`crates/editor-core/src/names/emit_topo.rs`): it is
+keyed by the finished name, and `name_edge_pieces` is handed one group of edges
+under one base at a time. Grouping by line across two bases, as the question
+above suggests, therefore has to happen before that call, where the groups are
+made. The means to give a lone piece its ends exist: `name_edge_pieces` takes a
+`Lone`, and `Lone::Piece` asks for the qualifier. In the pass that names both
+sides of a split, a base that starts with `RoleSeg::Seam` or `RoleSeg::Merged`
+is given `Lone::Whole`, so that pass has the same choice to make.

@@ -1411,6 +1411,13 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
         }
+        // No region reader takes a spheroid yet.
+        geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
+            crate::solid_contain::PointInSolidError::KindUnsupported {
+                face,
+                kind: surface.kind(),
+            },
+        )),
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
             torus_face_containment(body, face, carrier, q, band, asked)
@@ -1702,6 +1709,12 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
             }
             geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
                 torus_region::torus_face_region_as::<AsValue, _>(body, face)?.map(Self::Torus)
+            }
+            geom::Surface::Spheroid { .. } => {
+                return Err(crate::solid_contain::PointInSolidError::KindUnsupported {
+                    face,
+                    kind: surface.kind(),
+                });
             }
             geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
                 None
@@ -2108,7 +2121,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let above = diag(MarginDiag::value(5e-9));
@@ -2455,7 +2468,7 @@ mod tests {
             matches!(
                 contfp(&body, cap, Vec3::unit_z(), q, narrow),
                 Err(ContainError::Escalated { diag, .. })
-                    if diag.predicate == Some(geom_brep::SpanRead::EndStraddle.erased())
+                    if diag.predicate == geom_brep::SpanRead::EndStraddle.erased()
             ),
             "the band's own parting escalates on the end's straddle"
         );
@@ -2472,7 +2485,7 @@ mod tests {
                         decision: Some(ContainDecision::Loop(LoopDecision::Boundary)),
                         escalation: Escalation::Margin,
                         diag,
-                    }) if diag.predicate == Some(ContainRead::Vertex.erased())
+                    }) if diag.predicate == ContainRead::Vertex.erased()
                 ),
                 "at the run's K the corner gap is in band, and escalates"
             );

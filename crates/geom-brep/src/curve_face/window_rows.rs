@@ -943,6 +943,79 @@ fn a_window_held_to_a_span_keeps_what_it_holds_and_stays_inside() {
     }
 }
 
+/// **A window of no width stays where it stands on the span.** A crossing
+/// read at one parameter and not decided is such a window, and a reader
+/// that passes over a stretch far from its face goes by where the window is
+/// (`topo`'s `spline_crossings`). On a line at unit speed, over points and
+/// over boxes: inside the span it is itself; within the reach of an end, or
+/// past one by a gap in band, it is within that end's reach; at an end, an
+/// ulp to either side of it, or clear past it, it misses the span. Red where
+/// a window of no width is taken for one past an end, which moves a window
+/// in the middle to the end.
+#[test]
+fn a_window_of_no_width_stays_where_it_stands() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
+    fn line<T: geom_core::Decide>() -> Curve3<T> {
+        let k = T::from_f64;
+        Curve3::Line(geom::Line {
+            origin: Point3::new(k(0.0), k(0.0), k(0.0)),
+            dir: geom_core::UnitVec3::exact_x(),
+        })
+    }
+    let k = <Interval as Real>::from_f64;
+    let (t0, t1) = (0.0, 4.25_f64.sqrt());
+    let (at_points, at_boxes) = (line::<f64>(), line::<Interval>());
+    for eps in [1e-6, 1e-9, test_utils::least_eps()] {
+        let b = band(eps);
+        let reach = b.escalate();
+        let held = |at: f64| {
+            let point = super::on_span(&Span::new(&at_points, (t0, t1)), (at, at), b);
+            let boxed = super::on_span(&Span::new(&at_boxes, (k(t0), k(t1))), (k(at), k(at)), b);
+            let boxed: Vec<_> = boxed.iter().map(|w| (w.0.lo(), w.1.hi())).collect();
+            (point, boxed)
+        };
+        for at in [0.25, 1.0, t1 / 2.0, t0 + 2.0 * reach, t1 - 2.0 * reach] {
+            let (point, boxed) = held(at);
+            assert_eq!(point, [(at, at)], "eps {eps:e}");
+            let [(lo, hi)] = boxed[..] else {
+                panic!("eps {eps:e}, {at} over a box: {boxed:?}")
+            };
+            let ulps = 8.0 * f64::EPSILON;
+            assert!(
+                at - ulps <= lo && lo <= at && at <= hi && hi <= at + ulps,
+                "eps {eps:e}, {at} over a box: {boxed:?}"
+            );
+        }
+        for (at, (from, to)) in [
+            (t0 + 0.5 * reach, (t0, t0 + reach)),
+            (t0 - 0.5 * reach, (t0, t0 + reach)),
+            (t1 - 0.5 * reach, (t1 - reach, t1)),
+            (t1 + 0.5 * reach, (t1 - reach, t1)),
+        ] {
+            let (point, boxed) = held(at);
+            for pieces in [point, boxed] {
+                let [(lo, hi)] = pieces[..] else {
+                    panic!("eps {eps:e}, {at}: {pieces:?}")
+                };
+                let slack = 1e-3 * reach;
+                let on = at.clamp(t0, t1);
+                assert!(
+                    from - slack <= lo && lo <= on && on <= hi && hi <= to + slack,
+                    "eps {eps:e}, {at}: {pieces:?} against ({from}, {to})"
+                );
+            }
+        }
+        for at in [t0, t1, t1.next_down(), t1.next_up(), -1.0, 3.0] {
+            let (point, boxed) = held(at);
+            assert!(
+                point.is_empty() && boxed.is_empty(),
+                "eps {eps:e}, {at}: {point:?} and {boxed:?}"
+            );
+        }
+    }
+}
+
 /// **A first harmonic's refused root slack is a window over each root,
 /// and off the arc it refuses nothing**: a circle of radius `0.5` in
 /// `z = 0` about `(0.5 + δ, 0, 0)`, crossing the unit sphere `δ = 1e-8`

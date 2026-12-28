@@ -124,7 +124,7 @@ pub(super) fn held<T: geom_core::Real>(
     match (got, expect) {
         (Ok(m), Expect::One) => m.points.len() == 1,
         (Err(MeetFault::Escalated(gap)), Expect::Spread) => {
-            gap.predicate == Some(EdgePairPose::TouchSpread.erased())
+            gap.predicate == EdgePairPose::TouchSpread.erased()
         }
         (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Past) => {
             *row == EdgePairPose::TouchSpread.erased()
@@ -133,7 +133,7 @@ pub(super) fn held<T: geom_core::Real>(
             *row == super::PolishRead::Placed.erased()
         }
         (Err(MeetFault::Escalated(gap)), Expect::Extreme) => {
-            gap.predicate == Some(EdgePairPose::Extreme.erased())
+            gap.predicate == EdgePairPose::Extreme.erased()
         }
         _ => false,
     }

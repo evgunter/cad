@@ -153,7 +153,7 @@ fn a_cap_a_few_eps_wide_is_ordered_by_its_sense() {
         } else {
             assert!(
                 matches!(&read, Err(ChartRegionError::Escalated(diag))
-                    if diag.predicate == Some(ChartRegionRead::Area.erased())),
+                    if diag.predicate == ChartRegionRead::Area.erased()),
                 "over its partner: {read:?}"
             );
         }
@@ -248,7 +248,7 @@ fn no_walk_certifies_an_outline_whose_area_shows_no_order() {
                     } else {
                         assert!(
                             matches!(&read, Err(ChartRegionError::Escalated(diag))
-                                if diag.predicate == Some(ChartRegionRead::Area.erased())),
+                                if diag.predicate == ChartRegionRead::Area.erased()),
                             "{at}"
                         );
                     }
@@ -336,7 +336,7 @@ fn on_a_closed_surface_an_order_undecided_over_a_box_is_refused() {
                 LoopSides::Inside => assert_eq!(read, Ok(ChartOverlap::Empty), "{what}"),
                 LoopSides::InsideAndRest => assert!(
                     matches!(&read, Err(ChartRegionError::Escalated(diag))
-                        if diag.predicate == Some(crate::LoopTurnRead::Area.erased())),
+                        if diag.predicate == crate::LoopTurnRead::Area.erased()),
                     "{what}"
                 ),
             }

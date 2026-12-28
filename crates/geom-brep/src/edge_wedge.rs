@@ -43,7 +43,7 @@ use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
-    classify_faces, decide_nonzero_reported, interior_stations, second_order_walk,
+    decide_nonzero_reported, interior_stations, read_faces, second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -1522,7 +1522,7 @@ fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
 /// the cone a point that far from the axis is `|h| ≥ ρ·cot α − δ/sin α`
 /// from the apex plane, on the side it started: the bound is
 /// `cos α·length/(ρ(at) − length − δ/cos α)`, none where that reaches the
-/// axis. `None` for a spindle and a face with no implicit form
+/// axis. `None` for a spheroid, a spindle and a face with no implicit form
 /// (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`).
 fn implicit_turn<T: Decide>(
     surface: &geom::Surface<T>,
@@ -1545,7 +1545,10 @@ fn implicit_turn<T: Decide>(
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 
@@ -1642,16 +1645,17 @@ pub(crate) struct ClassRead<'f, T: Real> {
 /// schedule order; the first escalation is the pass's, with its
 /// station's sample. The one first-order loop of the fold and of the
 /// must-carry rule over an edge ([`crate::must_carry_over_edge`]), so
-/// the two read one class at one schedule. Its escalation is the levered
-/// reading's, the arm or the wedge, the only rungs a class raises.
+/// the two read one class at one schedule. Its escalation is the
+/// first-order reading's: a face's kind, the arm or the wedge, the only
+/// rungs a class raises.
 pub(crate) fn class_pass<'f, T: Decide>(
     stations: impl Iterator<Item = (u32, Station<T>, [FaceJet<'f, T>; 2])>,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
-) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::LeverEscalation)> {
+) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::dihedral::FirstOrderEscalation)> {
     stations
         .map(|(sample, station, [f1, f2])| {
-            classify_faces(
+            read_faces(
                 f1,
                 f2,
                 station.point(),
@@ -1659,12 +1663,12 @@ pub(crate) fn class_pass<'f, T: Decide>(
                 reach,
                 band,
             )
-            .map(|(dihedral, margin)| ClassRead {
+            .map(|(dihedral, decided)| ClassRead {
                 sample,
                 station,
                 faces: [f1, f2],
                 dihedral,
-                margin,
+                margin: decided.margin,
             })
             .map_err(|e| (sample, e))
         })
@@ -2225,7 +2229,7 @@ mod tests {
             ),
             (
                 WedgeRung::End,
-                Some(WedgeRead::CuspSide.erased()),
+                WedgeRead::CuspSide.erased(),
                 Some(Sign::Zero),
                 false
             )
@@ -2755,7 +2759,7 @@ mod tests {
         match edge_wedge_over(&walk, reach, band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Span);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Span.erased()));
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Span.erased());
                 assert!(stop.diag().margin.is_invalid(), "unread: {stop:?}");
             }
             other => panic!("a spline face's crease certified unbounded: {other:?}"),
@@ -2856,7 +2860,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Image);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Image.erased()));
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Image.erased());
                 assert_eq!(stop.station(), Some(1));
             }
             other => panic!("no image: {other:?}"),
@@ -2894,10 +2898,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(
-                    stop.diag().predicate,
-                    Some(WedgeChartRead::Conditioning.erased())
-                );
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Conditioning.erased());
             }
             other => panic!("sheared: {other:?}"),
         }
@@ -2929,10 +2930,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(
-                    stop.diag().predicate,
-                    Some(crate::SideRead::Regular.erased())
-                );
+                assert_eq!(stop.diag().predicate, crate::SideRead::Regular.erased());
             }
             other => panic!("irregular: {other:?}"),
         }
@@ -4348,7 +4346,7 @@ mod tests {
                 lazy,
                 WedgeVerdict::InBand(e)
                     if e.rung() == WedgeRung::Span
-                        && e.diag().predicate == Some(ContactRead::TouchStraddle.erased())
+                        && e.diag().predicate == ContactRead::TouchStraddle.erased()
             ),
             "{lazy:?}"
         );
@@ -4698,7 +4696,7 @@ mod a_crease_within_a_bracketed_reach {
         fn over<T: Decide>(
             reach: T,
             lane: impl crate::NurbsLaneOf<T>,
-        ) -> (String, Vec<String>, Vec<Option<geom_core::Predicate>>) {
+        ) -> (String, Vec<String>, Vec<geom_core::Predicate>) {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
             let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let prof = [(0.0, 0.0), (0.0, 0.5), (0.0, 1.0), (0.5, 1.5), (1.0, 2.0)];
@@ -4763,7 +4761,7 @@ mod a_crease_within_a_bracketed_reach {
             Interval::from_bounds(0.5, 1.5),
             crate::NurbsLane::certified(),
         );
-        let unread = vec![Some(crate::contact::ContactRead::Crossing.erased())];
+        let unread = vec![crate::contact::ContactRead::Crossing.erased()];
         assert_eq!(
             (witness.2, boxed.2),
             (unread.clone(), unread),

@@ -1400,7 +1400,7 @@ impl<T: Decide> Curve3<T> {
     /// `reference`** on a closed carrier ([`Period::near`]), `t` itself
     /// on an open one.
     #[must_use]
-    pub fn branch_near(&self, t: T, reference: T) -> T {
+    pub fn turn_near(&self, t: T, reference: T) -> T {
         self.period().map_or(t, |p| p.near(t, reference))
     }
 
@@ -1971,7 +1971,7 @@ pub fn spiric_period_rate_bounds<T: Real>(major: T, minor: T, offset: T) -> (T, 
 
 /// A closed-form `sup‖C″‖` for the spiric `(R, r, d)`, in metres per
 /// radian squared — [`spiric_period_rate_bounds`]' second, read by the
-/// mesh chord sizing and by STEP export's node-count schedule. Plain
+/// mesh chord sizing. Plain
 /// `f64`: a sizing quantity, conservative by the bound's own slack
 /// rather than by rounding. Off-regime data (`f_min` poison or zero)
 /// yields a non-finite answer, which every caller reads as a refusal
@@ -3187,10 +3187,10 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(EllipseFrame::Basis.erased()));
+                assert_eq!(diag.predicate, EllipseFrame::Basis.erased());
                 assert_eq!(
                     refused.escalation().map(|d| d.predicate),
-                    Some(Some(EllipseFrame::Basis.erased()))
+                    Some(EllipseFrame::Basis.erased())
                 );
                 assert_ne!(
                     EllipseInvalid::escalated_subject(&diag),
@@ -3214,7 +3214,7 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(SpiricFrame::Basis.erased()));
+                assert_eq!(diag.predicate, SpiricFrame::Basis.erased());
                 assert!(refused.escalation().is_some());
             }
             other => panic!("an in-band axis escalates the spiric's frame: {other:?}"),
@@ -3981,8 +3981,8 @@ mod tests {
             "knots must be carried verbatim"
         );
         assert_eq!(
-            lifted.weights_f64_interim(),
-            source.weights_f64_interim(),
+            lifted.point_weights(),
+            source.point_weights(),
             "the weights\' value channel must be carried verbatim"
         );
         for t in knot_and_span_params(&c) {
@@ -4325,8 +4325,8 @@ mod tests {
                 "knots must be carried verbatim"
             );
             assert_eq!(
-                lifted.weights_f64_interim(),
-                source.weights_f64_interim(),
+                lifted.point_weights(),
+                source.point_weights(),
                 "the weights\' value channel must be carried verbatim"
             );
             for t in super::knot_and_span_params(&c) {

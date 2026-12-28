@@ -113,6 +113,10 @@ impl<T: geom::StoresFoot> Course<T> {
         let curve = body.edge(e)?.certified()?;
         let read = crate::straight_edge::carrier_read(body, e, curve);
         let near = geom::mid_param(read.params.0, read.params.1);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed taken as the parameter of a corner that is on the edge, which no reading certifies (work/atrest/a-touchs-arc-is-read-from-feet-that-nothing-certifies.md)"
+        )]
         let at = read.span().foot(q, near, band).seed();
         Some(Self {
             curve: read.curve,
@@ -276,6 +280,10 @@ fn parts<T: geom::StoresFoot>(
         }
         let end = on.curve.eval(on.end(ahead));
         let other = Span::new(&by.curve, by.span);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed taken as the place an edge's end is measured to, which no reading certifies (work/atrest/a-touchs-arc-is-read-from-feet-that-nothing-certifies.md)"
+        )]
         let foot = by.curve.eval(other.foot(end, by.at, band).seed());
         let off = (end - foot).norm();
         gap = Some(gap.map_or(off, |least| least.min(off)));

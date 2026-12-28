@@ -16,6 +16,9 @@ pub mod witness_bodies;
 /// such a face holds.
 pub mod rowless;
 
+/// How far a point is from a spheroid.
+pub mod spheroid_distance;
+
 use geom::Surface;
 use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec2};
@@ -327,6 +330,18 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let rho = (w - axis * h).norm();
             let d_circle = ((rho - major_radius).powi(2) + h * h).sqrt();
             (d_circle - minor_radius).abs()
+        }
+        Surface::Spheroid { frame, radii } => {
+            let w = p - frame.origin();
+            spheroid_distance::distance_to_a_spheroid(
+                radii.equatorial_radius(),
+                radii.polar_radius(),
+                Point3::new(
+                    w.dot(frame.u_ref()),
+                    w.dot(frame.v_ref()),
+                    w.dot(frame.axis()),
+                ),
+            )
         }
         // No closed-form distance oracle for a spline locus or a fit.
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => f64::NAN,

@@ -21,6 +21,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| The screw sweep: a section moved along a screw, its three stances, whether two turns meet, the walls' assembly (the fit, its certificate and what is read off the section are `crates/geom/src/surfaces/screw_fit.rs`) | `crates/sweep/src/screw.rs` |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
@@ -34,7 +35,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | Admission tokens (holding the value is the fact) | `crates/sweep/src/blend/admit.rs` |
 | Assembly front doors, `Blended` result type, octant charts | `crates/sweep/src/blend/build.rs` |
 | In-place composition surgery: the door, the plans, the ring check, the description pass, the one `kef` door; the closed-rim walks (ladder rims, annulus rims across seams, mixed rims) | `crates/sweep/src/blend/surgery.rs` |
-| Predicate 2's reach: every band against every face of the body that is not a support of its chain, in any shell, before any mutation | `crates/sweep/src/blend/reach.rs` |
+| Predicate 2's reach: every band against every face of its solid that is not a support of its chain, in any shell, and a band that adds material against the body's other solids, before any mutation; the exact reading of a flat face there | `crates/sweep/src/blend/reach.rs`, `crates/sweep/src/blend/reach/beside.rs` |
 | The carve that takes a feature wholly inside a straight band's material, removed or filled: the grouping into features, and the walk that removes one | `crates/sweep/src/blend/consume.rs` |
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
 | A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
@@ -377,7 +378,23 @@ direction would read the world's axes.
 
 ## The screw, and threads `[sweep.screw]`
 
-*Not yet* (`work/newverbs/a-thread-cannot-be-authored.md`).
+The door is `screw_sweep`, and its steps, stances and refusals are
+`src/screw.rs`'s docs. *Not yet*, each a unit of
+`work/newverbs/a-thread-cannot-be-authored.md`:
+
+- cutting a screw's wall by another body, so a thread cannot yet be
+  subtracted from a part
+  (`work/newverbs/a-screw-wall-cut-square-keeps-its-screw.md`,
+  `work/newverbs/a-screw-wall-meets-a-cylinder-or-cone-on-its-axis.md`);
+- a thread by its standard size
+  (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
+- a screw at a dual scalar
+  (`work/newverbs/a-screw-sweep-refuses-a-dual.md`);
+- a line, and so a ray, meeting the wall in its section: it still visits
+  every turn, which is most of a long rod's time at a coarse tolerance
+  (`work/newverbs/a-line-meets-a-screw-wall-in-its-flat-section.md`);
+- the self-crossing check reading the section
+  (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`).
 
 **A sweep carries a section by a motion, and the motion can be stated in
 more than one form.** One form is a path. Another is a screw: an axis,
@@ -499,7 +516,7 @@ meets another edge. From the ball that defines a fillet:
 ## The band's reach (predicate 2)
 
 Predicate 2 reads the region `R` or `F`, the band's **reach**, against
-every face of the body that is not a support of its chain, in any shell,
+every face of its solid that is not a support of its chain, in any shell,
 before any mutation.
 
 | The face is | Then |
@@ -514,6 +531,37 @@ One verdict covers the whole request, whatever order it is read in: any
 crossing refuses as a crossing, then any bound as a bound, and work that
 ran out last. An in-band clearance refuses before that, at the face it is
 read on.
+
+**Another solid of the body refuses nothing** (`docs/DESIGN.md`
+`[operations.operators]`). A blend acts on an assembly piece by piece. The
+region `R` takes material off its own solid, so another solid changes
+nothing about it, and none is read. The region `F` adds material, which can
+reach another solid. The blend builds, and says what it reached
+(`Blended::made`, the reading that every door makes of what it made):
+
+| The other solid is | Then |
+|---|---|
+| clear of `F` | nothing |
+| touching it and no more | nothing here: the touch is recorded, or said unread, with the other cells the blend made |
+| certainly in it, crossing it or wholly inside either | an added overlap, naming the band's face and a face of that solid |
+| neither certified | the pair is said undecided, naming both faces |
+
+What the request's other bands take off the other solid is off it before it
+is read. Along a crease of two planes, a flat face with straight edges is
+read exactly (`blend/reach/beside.rs`), so such a pair is clear or an
+overlap, but for a depth in the band.
+
+*Not yet:*
+
+- Over a curved support `F` is not certified to be all material, so there an
+  overlap is certain only where a corner of the other solid, or the middle of
+  an edge, lies in it, or where that solid holds the middle of `F`. A round
+  face of the other solid that dips a little way into `F` can go uncertified
+  over plane supports too. Both are said undecided, and never clear
+  (`work/bypiece/a-fillet-round-a-curved-support-leaves-the-overlap-it-makes-undecided.md`).
+- Another solid that rests on the blended one within `F` refuses the blend,
+  though the rule builds it
+  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`).
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the

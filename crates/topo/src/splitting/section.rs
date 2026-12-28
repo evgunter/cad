@@ -608,7 +608,10 @@ mod winding_ending {
     #[test]
     fn an_undecided_winding_ends_in_the_section_lever() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let read = 3e-9_f64.sign_within(band).unwrap_err();
+        let read = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let text = SectionError::<f64>::WindingUndecided {
             corner: Point3::origin(),
             unread: Some(crate::LoopTurnUnread::fixture(read)),

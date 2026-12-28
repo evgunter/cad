@@ -21,7 +21,7 @@
 
 use geom_core::Tol;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Decide, Indeterminate, Interval, MarginDiag, Real, Sign};
+use geom_core::{Band, Decide, Interval, MarginDiag, OpenSign, Real, Sign};
 
 #[test]
 fn interval_classification_tracks_the_global_tolerance() {
@@ -65,10 +65,9 @@ fn interval_classification_tracks_the_global_tolerance() {
         .expect_err("straddles both thresholds — no certifiable sign");
     assert_eq!(
         straddling,
-        Indeterminate {
+        OpenSign {
             margin: MarginDiag::enclosure(0.5 * eps, 20.0 * eps),
             band,
-            predicate: None,
             terminal_sliver: false,
         }
     );
@@ -87,10 +86,9 @@ fn interval_classification_tracks_the_global_tolerance() {
     assert!(clamped.lo() >= 0.0, "clamped enclosure looks plausible");
     assert_eq!(
         clamped.sign_within(band).map(|d| d.sign),
-        Err(Indeterminate {
+        Err(OpenSign {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
             terminal_sliver: false,
         })
     );

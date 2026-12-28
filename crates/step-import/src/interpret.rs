@@ -92,6 +92,11 @@ geom_core::decisions! {
         /// farthest a point of the session box moves under its motion, read at
         /// the file's band (Zero takes the identity).
         PlacementIdentity,
+        /// Whether the two ways to read a pair of placements that the
+        /// representations list crosswise place a part alike: the farthest a
+        /// point of the session box stands between them, read at the file's
+        /// band (only Zero is alike).
+        PlacementReadings,
         /// Whether two planes an edge lies on cross: the sine of their normals'
         /// angle levered at the faces' run from below, read at the file's band.
         PlanesCross,
@@ -162,7 +167,7 @@ geom_core::decisions! {
         /// read for unit length within its rounding.
         LineDirectionUnit,
         /// The K row a placement frame's two directions are decided under where
-        /// `build_axes` mints it ([`crate::NormalizationKind::PlacementReMinted`]).
+        /// `build_axes` mints it.
         PlacementAxes,
         /// A recognized circle's frame: its plane's normal, a direction already,
         /// and its seam radial's part square to it, each length read at the

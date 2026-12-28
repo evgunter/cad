@@ -1190,7 +1190,7 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
     if eps >= 1e-6 {
         assert!(
             matches!(&read, Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased())),
+                if e.predicate == crate::SectionLimbRead::TubeTransversality.erased()),
             "at {eps:e} the arcs cross within the band: {read:?}"
         );
         return;
@@ -1517,7 +1517,7 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
                 "a crossing"
             }
             Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased()) =>
+                if e.predicate == crate::SectionLimbRead::TubeTransversality.erased() =>
             {
                 "the margin"
             }
@@ -1852,7 +1852,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
 /// both and escalates as if at the node).
 #[test]
 fn two_arcs_of_one_node_are_held_apart_outside_its_box() {
-    use super::cells::{Stand, stand};
+    use crate::pair_section::cells::{Stand, stand};
     use crate::ssi::enclose::Box3;
     use geom_core::Interval;
     let cell = |lo: [f64; 3], hi: [f64; 3]| Box3 {

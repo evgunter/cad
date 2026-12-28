@@ -373,7 +373,7 @@ fn aims_at(kind: Kind, angles: &[f64]) {
                 "In".to_string()
             } else if r.contains("Side(Out)") {
                 "Out".into()
-            } else if let Some(i) = r.find("predicate: Some(\"") {
+            } else if let Some(i) = r.find("predicate: \"") {
                 let rest = &r[i + 17..];
                 format!("aside {}", &rest[..rest.find('"').unwrap_or(rest.len())])
             } else {

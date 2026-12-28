@@ -708,6 +708,30 @@ mod tests {
                 ],
             ),
             (
+                // From the centre handed on, a corner's offset is along
+                // its normal, `(x/a², y/a², z/c²)`.
+                "spheroid",
+                Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(1.0, 3.0, tol),
+                },
+                Box::new(move |p| {
+                    let along = axis * (p - o).dot(axis);
+                    p - (((p - o) - along) + along * (1.0 / 9.0))
+                }),
+                vec![
+                    ("inside", [[1.0, 0.1], [1.4, 0.1], [1.2, 0.5]], none),
+                    ("north pole", north, first),
+                    ("south pole", south, first),
+                    ("north pole at a far copy", far(north), first),
+                    (
+                        "seam",
+                        [[TAU - 0.2, 0.1], [TAU + 0.2, 0.1], [TAU, 0.5]],
+                        none,
+                    ),
+                ],
+            ),
+            (
                 "torus",
                 Surface::Torus {
                     frame,

@@ -69,7 +69,6 @@ pub fn step_misspellings(text: &str) -> Vec<String> {
         let spelled = verb.to_string();
         let name = spelled.split('(').next().unwrap_or(&spelled).to_owned();
         let mut phrases = vec![verb.phrase()];
-        phrases.extend(verb.states().iter().map(|&at| verb.phrase_at(Some(at))));
         if verb == Verb::Cusp {
             phrases.push("cusp");
         }
@@ -158,8 +157,6 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
             arrival(via(Target::Point(Point2::new(10.0, 10.0)))),
         ],
         TipState::ViaArrivalStart => vec![Step::Tangent, arrival(via(Target::Start))],
-        TipState::ArcOnto => vec![Step::ArcOnto(Target::Point(Point2::new(20.0, 10.0)))],
-        TipState::ArcOntoStart => vec![Step::ArcOnto(Target::Start)],
         TipState::Closed => vec![
             Step::LineTo(Target::Point(Point2::new(0.0, 10.0))),
             Step::LineTo(Target::Start),
@@ -169,17 +166,17 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
 
 /// **A program that leaves the tip in `state`**: the shortest lead that
 /// takes each state, then [`way_in`]. The fused and fillet ways in take
-/// their bearing from `at, angle 0`, which puts the tip at the origin
+/// their bearing from `start, angle 0`, which puts the tip at the origin
 /// heading `+x`, in place of the `tangent` that they take at a leg's end;
-/// `turn`, `arc_onto` and the closing legs need a leg end, `at` then a leg
+/// `turn` and the closing legs need a leg end, `start` then a leg
 /// to `(10, 0)`.
 #[must_use]
 pub fn prefix(state: TipState) -> Vec<Step<f64>> {
-    let at = Step::At(Point2::new(0.0, 0.0));
+    let start = Step::Start(Point2::new(0.0, 0.0));
     match state {
         TipState::Entry => return Vec::new(),
-        TipState::PlainPoint => return vec![at],
-        TipState::DirectedPlain => return vec![at, Step::Angle(0.0)],
+        TipState::PlainPoint => return vec![start],
+        TipState::DirectedPlain => return vec![start, Step::Angle(0.0)],
         _ => {}
     }
     let way = way_in(state).unwrap_or_default();
@@ -187,7 +184,7 @@ pub fn prefix(state: TipState) -> Vec<Step<f64>> {
         Some((Step::Tangent, rest)) => [&prefix(TipState::DirectedPlain), rest].concat(),
         _ => {
             let leg = Step::LineTo(Target::Point(Point2::new(10.0, 0.0)));
-            [vec![at, leg], way].concat()
+            [vec![start, leg], way].concat()
         }
     }
 }
@@ -296,8 +293,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .loop_
         }
         "bulge" | "bulge cw" => {
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .line_to(p(4.0, 0.0), t)
                 .unwrap()
                 .arc_to(
@@ -315,8 +311,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .loop_
         }
         "via" | "via cw" => {
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .line_to(p(4.0, 0.0), t)
                 .unwrap()
                 .arc_to(
@@ -335,8 +330,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
         }
         "tangent" | "tangent cw" => {
             let far = if verb == "tangent" { 2.0 } else { -2.0 };
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .line_to(p(2.0, 0.0), t)
                 .unwrap()
                 .tangent()
@@ -354,8 +348,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .loop_
         }
         "onto" => {
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .toward(l(0.0), l(1.0), t)
                 .unwrap()
                 .line(q, t)
@@ -364,9 +357,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .unwrap()
                 .arc_to(crate::End { p: p(0.25, 1.0) }, t)
                 .unwrap()
-                .arc_onto(crate::Start, t)
-                .unwrap()
-                .toward(l(-1.0), l(0.0), t)
+                .arc_onto(crate::Start.arrives(crate::toward(l(-1.0), l(0.0))), t)
                 .unwrap()
                 .loop_
         }
@@ -376,8 +367,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
             } else {
                 crate::ArcSide::Right
             };
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .angle(l(0.0), t)
                 .unwrap()
                 .arc_to(
@@ -398,8 +388,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
         "fillet" => {
             let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
             let (west, south) = (core::f64::consts::PI, -north);
-            crate::Open
-                .at(p(0.0, -1.0))
+            crate::start(p(0.0, -1.0))
                 .angle(l(east), t)
                 .unwrap()
                 .fillet(q, t)
@@ -432,8 +421,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
             } else {
                 crate::ArcSide::Right
             };
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .angle(l(0.0), t)
                 .unwrap()
                 .arc_to(
@@ -455,8 +443,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
         // fillet between it and a straight arrival: the extension's arc
         // and a fillet in its carrier form.
         "radius" => {
-            crate::Open
-                .at(p(2.0, -1.0))
+            crate::start(p(2.0, -1.0))
                 .toward(l(0.0), l(1.0), t)
                 .unwrap()
                 .line(l(1.0), t)

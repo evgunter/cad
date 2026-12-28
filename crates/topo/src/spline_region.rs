@@ -121,6 +121,7 @@ pub(super) fn spline_face_placement<T: Decide>(
     // Reached on a face the caller read as a spline chart (the curved
     // door) or a finished body's (the boolean's slit).
     let linked = body.proven_face(face).expect_described();
+    geom::surfaces::screw::screw_took_general_route(linked, "a point against a face");
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
@@ -132,7 +133,7 @@ pub(super) fn spline_face_placement<T: Decide>(
         Reading::Unsettled(Some(diag)) => {
             // The carrier rows are the carrier decision's; the trim's and
             // the arm's have no decision of the door's to name.
-            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.erased()))
+            let decision = (diag.predicate == SplineRegionRead::Carrier.erased())
                 .then_some(ContainDecision::Carrier);
             return Err(ContainError::Escalated {
                 decision,
@@ -170,6 +171,7 @@ pub(super) fn spline_chart_placement<T: Decide>(
     // the clearance engine places a station of (`cell_region::witness`,
     // `cell_region::path_on_face`).
     let linked = body.proven_face(face).expect_described();
+    geom::surfaces::screw::screw_took_general_route(linked, "a chart point against a face");
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
@@ -448,6 +450,7 @@ fn carrier_walk<T: Decide<Value = T>>(
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => {
                 foot = true;
                 let placed = inside.or_else(|| match place(Rect::point(cu, cv)) {

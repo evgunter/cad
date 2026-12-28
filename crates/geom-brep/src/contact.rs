@@ -138,6 +138,11 @@ geom_core::decisions! {
         /// A row, and each chart that leaves it, has a direction over a
         /// knot span: how far each runs.
         RowRegular,
+        /// The crossing of a screw's wall along its strut or its rim, one
+        /// sign over the whole of it.
+        ScrewCrossing,
+        /// Which way such an edge runs along its wall's chart.
+        ScrewWay,
         /// Where two faces change how they meet, how far a chart leaves
         /// the edge: nowhere, where the face has no normal there.
         ChangeNormal,
@@ -238,6 +243,20 @@ pub(crate) struct Crossed {
     pub(crate) sign: NonzeroSign,
     /// `None` beside a spline face ([`CreaseCloses`]).
     pub(crate) closes: Option<CreaseCloses>,
+}
+
+impl Crossed {
+    /// A crossing of raw sign `sign` at every point of the edge, its ends
+    /// included.
+    pub(crate) const fn everywhere(sign: NonzeroSign) -> Self {
+        Self {
+            sign,
+            closes: Some(CreaseCloses {
+                start: false,
+                end: false,
+            }),
+        }
+    }
 }
 
 /// What the reader decided of the contact along the whole edge.
@@ -1394,7 +1413,7 @@ fn bound_or_identity<T: Decide>(
 /// `identity`, levered at the bound from above. The arm is a real length at
 /// every member of the box, so the levered magnitude is zero where the form
 /// is, and there at every reach.
-fn touch<T: Decide>(
+pub(crate) fn touch<T: Decide>(
     magnitude: T,
     identity: Option<Identity<'_, T>>,
     touching: crate::ReachBounds<'_, T>,
@@ -1823,7 +1842,7 @@ fn unread_throughout<T: Decide>(
         (!decided).then_some(touches)
     };
     let straddles = |cause: &Indeterminate| {
-        cause.predicate == Some(ContactRead::Touch.erased())
+        cause.predicate == ContactRead::Touch.erased()
             && cause.margin.kind() == geom_core::MarginKind::Enclosure
             && !geom_core::ladder::in_band(cause)
     };
@@ -2620,7 +2639,7 @@ fn homogeneous_net<T: Real>(curve: &geom::NurbsCurve3<T>) -> Vec<[T; 4]> {
     curve
         .control()
         .iter()
-        .zip(curve.weights())
+        .zip(curve.held_weights())
         .map(|(q, &w)| [q.x * w, q.y * w, q.z * w, w])
         .collect()
 }
@@ -2643,7 +2662,8 @@ fn nurbs_spans_whole<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<Homo
 /// apex along the axis `a`), `ρ·cos α` times its unit normal; and on a
 /// torus or a spindle `∇F = 4(|p − c|² + R² − r²)(p − c) − 8R²·w`, `8ρRr`
 /// times its unit normal, `R` signed (negative on a lemon). `None` for a
-/// face with no implicit form. [`Field`] says which multiple a face reads.
+/// spheroid, whose field is not built, and for a face with no implicit
+/// form. [`Field`] says which multiple a face reads.
 fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<T>> {
     let rel = |o: geom_core::Point3<T>| {
         let o = Vec3::new(o.x, o.y, o.z);
@@ -2678,7 +2698,8 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
                 &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2)))?,
             )
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's identity means are not built.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }
 
@@ -3045,7 +3066,7 @@ impl<T: Decide> Posed<T> {
     /// index), along `u`.
     fn row(&self, j: usize) -> Vec<[T; 4]> {
         let (nu, nv) = self.chart.control_counts();
-        let (control, weights) = (self.chart.control(), self.chart.weights());
+        let (control, weights) = (self.chart.control(), self.chart.held_weights());
         (0..nu)
             .map(|i| {
                 let (p, w) = (control[i * nv + j], weights[i * nv + j]);
@@ -3060,7 +3081,12 @@ impl<T: Decide> Posed<T> {
         geom::NurbsCurve3::new(
             self.chart.knot_values_u().clone(),
             self.chart.control().iter().step_by(nv).copied().collect(),
-            self.chart.weights().iter().step_by(nv).copied().collect(),
+            self.chart
+                .held_weights()
+                .iter()
+                .step_by(nv)
+                .copied()
+                .collect(),
         )
         .ok()
     }
@@ -4290,6 +4316,7 @@ pub(crate) fn contact_over<T: Decide>(
 ///
 /// Two means also answer `None` where they decide nothing, so the turn
 /// bound still carries what it can: a spline carrier's, and an arc row's.
+/// An edge of a screw's wall is read off its section ([`crate::screw_contact`]).
 /// A spline carrier between two analytic faces is a fit, on them within
 /// its tolerance and not by construction, so a touch along one is no
 /// proof (C7) and is `None` too: only its crossings are read. A reading
@@ -4305,6 +4332,13 @@ pub(crate) fn contact_held<T: Decide>(
     arms: ContactArms<T>,
     band: Band,
 ) -> Option<Result<Contact<T>, Indeterminate>> {
+    if let Some(read) = crate::screw_contact::contact(
+        faces.map(|(s, image)| (s, image.map(|held| held.0))),
+        arms.touching,
+        band,
+    ) {
+        return Some(read);
+    }
     let fitted =
         matches!(carrier, Curve3::Nurbs(_)) && conic_reaches([faces[0].0, faces[1].0], carrier);
     let arc = faces
@@ -4828,11 +4862,7 @@ mod tests {
                 let Err(cause) = got else {
                     panic!("{odd}: {got:?}")
                 };
-                assert_eq!(
-                    cause.predicate,
-                    Some(ContactRead::RowOrder.erased()),
-                    "{odd}"
-                );
+                assert_eq!(cause.predicate, ContactRead::RowOrder.erased(), "{odd}");
                 assert!(log.verdicts.is_empty(), "{odd}: {log:?}");
             }
         }
@@ -5061,11 +5091,7 @@ mod tests {
                 arm,
             );
             let cause = got.expect_err("no arm decides the crossing");
-            assert_eq!(
-                cause.predicate,
-                Some(ContactRead::Crossing.erased()),
-                "{at}"
-            );
+            assert_eq!(cause.predicate, ContactRead::Crossing.erased(), "{at}");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]), "{at}");
         }
         for arm in [None, Some(3.0 * band().zero())] {
@@ -5227,7 +5253,7 @@ mod tests {
             let named: Vec<_> = log.iter().map(|e| e.predicate).collect();
             assert_eq!(
                 named,
-                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.erased())),
+                [ContactRead::Touch, ContactRead::Crossing].map(|r| r.erased()),
                 "{at}"
             );
             assert_eq!(format!("{cause:?}"), format!("{:?}", log[0]), "{at}");
@@ -5641,7 +5667,7 @@ mod tests {
             let cause = got
                 .expect("a row against a plane")
                 .expect_err("the wall leaves its row in no direction");
-            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+            assert_eq!(cause.predicate, ContactRead::RowRegular.erased());
             let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
             assert_eq!(
                 format!("{logged:?}"),
@@ -7499,7 +7525,7 @@ mod tests {
                 let got = match read {
                     Regular::Decided => Some(true),
                     Regular::Undecided(cause) => {
-                        assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+                        assert_eq!(cause.predicate, ContactRead::RowRegular.erased());
                         cause.margin.rejected_sign().map(|_| false)
                     }
                     Regular::ByConstruction => unreachable!("it was asked"),
@@ -7617,7 +7643,7 @@ mod tests {
             let curve = geom::NurbsCurve3::new(
                 wall.knot_values_u().clone(),
                 wall.control().iter().step_by(2).copied().collect(),
-                wall.weights().iter().step_by(2).copied().collect(),
+                wall.held_weights().iter().step_by(2).copied().collect(),
             );
             let span = (c(way * self.ends.0), c(way * self.ends.1));
             (Curve3::Nurbs(std::sync::Arc::new(curve.unwrap())), span)
@@ -7985,7 +8011,7 @@ mod tests {
         let pair = [steep(0.5, 1.0), steep(0.5 + 5.0 * e, -1.0)];
         let got = read_strips::<f64>(&pair, &line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0));
         assert!(
-            matches!(&got, Err(cause) if cause.predicate == Some(ContactRead::RowOrder.erased())),
+            matches!(&got, Err(cause) if cause.predicate == ContactRead::RowOrder.erased()),
             "{got:?}"
         );
     }

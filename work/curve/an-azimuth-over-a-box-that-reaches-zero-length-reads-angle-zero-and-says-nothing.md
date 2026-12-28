@@ -2,11 +2,13 @@
 id: an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing
 kind: issue
 title: An azimuth read over a box that reaches zero length answers the angle 0, which no member may have, and leaves nothing undecided
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 branch: curve/azimuth
+closed: 2026-12-26
+pr: 11465
 ---
 
 `crates/geom/src/azimuth.rs`, `read_in_as`: a direction whose components'
@@ -41,3 +43,24 @@ keeps `0`.
   reading** (ATTEMPTS): after `BellyGraze` Zero and `PlaneParallel` Positive the
   witness decides `HarmonicCrest` and the leaf does not. The other 28 of its
   variables certify (5) or stop undecided (23).
+
+## Closed
+
+By PR 11465 (2026-12-26). An enclosure that reaches zero length reads a whole
+turn, and states its cut side as every finite direction read by `principal`
+and its kin does. Undecided, that is the window, and the leaf is split. Wholly
+in band the side is zero, and the read is the turned formula's own range,
+`[0, τ]`, so it holds each member's own read. A direction of no length still
+reads `0`, and states zero.
+
+**On the instrument** (±1e-3, one leaf, ε 1e-9): `die_pips` 15 and `die_tool`
+18, 23, 26, 27 and 30 no longer part; each stops undecided. How far a split leaf
+then certifies is a line in
+`the-dies-pip-refuses-past-ten-micrometres-on-second-order-readings`.
+
+**The other callers** are the table in the PR's body. Filed from it:
+`an-angle-read-over-a-box-that-reaches-zero-length-has-a-tangent-of-zero`,
+`a-witness-exactly-on-an-axis-leaves-a-box-with-rounding-dust-undecided-at-every-width`,
+`a-sheet-windows-read-over-a-box-astride-its-renames-mark-takes-one-copy-silently`
+and BOXFINISH's
+`a-turned-tie-break-at-the-boxs-edge-counts-as-a-wall-of-the-witness-chamber`.

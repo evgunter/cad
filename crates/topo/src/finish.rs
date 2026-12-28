@@ -912,6 +912,12 @@ pub trait FinishedBody:
     #[doc(hidden)]
     fn kept_verdict(&self, kernel: KernelOnly) -> Option<KeptVerdict<Self::Scalar>>;
 
+    /// **The class tier 3 kept of `edge`** ([`crate::Tier3Facts::class`]),
+    /// at a dual its base's, which keeps every key. `None` where the body
+    /// was finished with none.
+    #[must_use]
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass>;
+
     /// **Its face boxes**, for a search to start at
     /// ([`crate::face_boxes::HeldBoxes`]). **The kernel's alone**
     /// ([`KernelOnly`]).
@@ -1083,6 +1089,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<T>> {
         Some(AtRestBody::kept_verdict(self))
+    }
+
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass> {
+        self.geometric().facts().class(edge)
     }
 
     fn held_boxes(&self, _: KernelOnly) -> &crate::face_boxes::HeldBoxes<T> {
@@ -2551,6 +2561,7 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
+                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
                     | Region::RestOfSurface { .. }
@@ -2951,6 +2962,7 @@ impl ValidationError {
             | Self::TransverseNotIntrinsic { .. }
             | Self::TangentNotIntrinsic { .. } => F::Description,
             Self::ApproxCertification { .. }
+            | Self::ScrewCertification { .. }
             | Self::ApproxLaneUnsupported { .. }
             | Self::EdgeCertification { .. }
             | Self::Pcurve { .. }
@@ -2989,6 +3001,7 @@ impl ValidationError {
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
             | Self::CycleSideUndecided { .. }
+            | Self::FaceRegionUnbuilt { .. }
             | Self::RingWoundWithFace { .. }
             | Self::LoopsNotShownApart { .. }
             | Self::LoopPlaceUnread { .. }
@@ -3164,7 +3177,7 @@ mod tests {
         let cause = |predicate| geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         };
         let unsupported = |cause| ValidationError::CensusUnsupported {
@@ -3433,7 +3446,7 @@ pub(crate) mod standing_tests {
             cause: TieRefused::InBand(Indeterminate {
                 margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.erased()),
+                predicate: crate::tied_vertex::TiedVertexRead::Parting.erased(),
                 terminal_sliver: false,
             }),
         }
@@ -3784,6 +3797,10 @@ pub(crate) mod standing_tests {
             "LoopSelfMeetingUndecided/Unsided",
             "a part no direction is read out of yet; parted, nothing asks",
         ),
+        (
+            "LoopSelfMeetingUndecided/NoParts",
+            "an edge not read as parts that run on; straightened, nothing asks",
+        ),
     ];
 
     /// Whether `pattern` names the sample `name`: one of its `/`
@@ -3814,7 +3831,7 @@ pub(crate) mod standing_tests {
         let straddle = Indeterminate {
             margin: MarginDiag::enclosure(5e-9, 2e-8),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         assert!(!geom_core::ladder::in_band(&straddle));

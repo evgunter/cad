@@ -1,0 +1,39 @@
+---
+id: an-occurrence-that-the-file-does-not-place-is-passed-over-unsaid
+kind: issue
+title: step-import: an assembly usage with no placement makes no copy and no refusal, so a part used twice and placed once imports once
+status: open
+opened: 2026-12-26
+priority: P0
+cost: E
+---
+
+## What
+
+A `NEXT_ASSEMBLY_USAGE_OCCURRENCE` says that an assembly uses a part once
+more. `resolve_instances` (`crates/step-import/src/entities.rs`) makes its
+copies from the relationships that carry a transform, and reads an
+occurrence only to name the one that a placement belongs to. An occurrence
+that no placement names is never looked at.
+
+Run on 2026-12-26, on the cube of `freecad/twobody_importexport.step` with
+two occurrences of its product added:
+
+- one placed 5 mm along x and the other not placed: one cube, at 5..6;
+- neither placed: one cube, where its own representation states it.
+
+Both import with nothing refused and nothing on the ledger. The first is a
+part missing from the assembly.
+
+No real file is known to do this: in every committed fixture that has
+occurrences, there are as many placements as occurrences.
+
+## What would close it
+
+Refuse, typed and naming the occurrence, where no
+`CONTEXT_DEPENDENT_SHAPE_REPRESENTATION` ties it to a relationship with a
+transform and its part has content. `resolve_instances` says why that link
+is not required today: it is descriptive, and a file that omits it should
+still import. So the check has to tell an occurrence that is not placed from
+one whose placement is only not linked. Counting settles the plain cases:
+each occurrence of a part needs a placement of that part.

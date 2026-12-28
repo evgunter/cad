@@ -393,6 +393,7 @@ fn with_origin(surface: &Surface<f64>, origin: Point3<f64>) -> Option<Surface<f6
         Surface::Plane { frame, .. }
         | Surface::Cylinder { frame, .. }
         | Surface::Sphere { frame, .. }
+        | Surface::Spheroid { frame, .. }
         | Surface::Cone { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => *frame = frame.with_origin(origin),

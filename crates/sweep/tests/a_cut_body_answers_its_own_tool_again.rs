@@ -129,17 +129,18 @@ fn holds(
 
 /// The refusal of a corner whose dividing ray leaves along the hole's edge
 /// within the band
-/// (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`).
+/// (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`),
+/// or, for the cylinder at the least ε, of a bound the partner's curvature
+/// charge does not clear.
 /// Red where the operation builds: hold it as the others are then.
 fn refuses_at_the_divider(r: Result<BooleanResult<f64>, BooleanError>) {
-    let at_the_divider = match &r {
-        Err(BooleanError::Escalated(asked)) => matches!(
+    let at_the_divider = matches!(
+        &r,
+        Err(BooleanError::Escalated(asked)) if matches!(
             asked.decision(),
-            BooleanDecision::Coincidence(Coincide::SectorSide, _)
-        ),
-        Err(BooleanError::CurvedSectorSideUnsupported { .. }) => true,
-        _ => false,
-    };
+            BooleanDecision::Coincidence(Coincide::SectorSide, _) | BooleanDecision::PierceCurvature
+        )
+    );
     assert!(at_the_divider, "{r:?}");
 }
 
@@ -184,9 +185,13 @@ fn revolved(what: &str, side: &[(f64, f64, f64)], tol: Tol) -> AtRestBody<f64> {
     finished(what, body, tol)
 }
 
-/// A cylinder of radius 1 about `y`, by a thinner rod across it. The rod
-/// refuses to be taken again at a corner on its seam, whose dividing ray
-/// leaves along the hole's edge ([`refuses_at_the_divider`]).
+/// A cylinder of radius 1 about `y`, by a thinner rod across it. At the
+/// least ε the hole's edge reads no bound on how it curves away at a corner
+/// of the rod's seam, and the rod refuses to be taken again.
+///
+/// The rod is moved half the zero band and no more: at 0.99 of it the cut's
+/// edge, fitted, lies 1.04 zero bands off the moved wall, and refuses
+/// (`work/splice/a-cut-body-less-its-tool-moved-within-the-band-refuses-past-the-glue.md`).
 #[test]
 fn a_cylinder_cut_by_a_rod() {
     let tol = Tol::witness();
@@ -203,12 +208,27 @@ fn a_cylinder_cut_by_a_rod() {
         z: (-2.0, 2.0),
     };
     let gone = rod.shares(|x, _| 2.0 * (1.0 - x * x).sqrt());
-    let b = rod.body(tol);
-    let cut = built(topo::subtract(&cylinder, &b, tol));
-    let (v, pad) = volume(&cut, tol);
-    assert!((v - (4.0 * PI - gone)).abs() <= pad + 1e-6, "{v} ± {pad:e}");
-    assert_eq!(counts(&cut), [6, 9, 5], "the cut");
-    refuses_at_the_divider(topo::subtract(&cut, &b, tol));
+    if tol.eps() < 1e-10 {
+        let b = rod.body(tol);
+        let cut = built(topo::subtract(&cylinder, &b, tol));
+        let (v, pad) = volume(&cut, tol);
+        assert!((v - (4.0 * PI - gone)).abs() <= pad + 1e-6, "{v} ± {pad:e}");
+        assert_eq!(counts(&cut), [6, 9, 5], "the cut");
+        let again = topo::subtract(&cut, &b, tol);
+        assert!(
+            matches!(&again, Err(BooleanError::Escalated(asked))
+                if asked.decision() == BooleanDecision::PierceCurvature),
+            "{again:?}"
+        );
+        return;
+    }
+    holds(
+        &cylinder,
+        &rod,
+        (4.0 * PI - gone, 1e-6),
+        [6, 9, 5],
+        &[(0.5, 0.0)],
+    );
 }
 
 /// A cone's frustum about `y`, by a rod across it.

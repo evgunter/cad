@@ -39,6 +39,11 @@
 //!   [`SpanLocate::enclosure_hull`]) — the derivative channel gets the
 //!   hull of the spans' derivative enclosures, never a min/max
 //!   selection that could drop a branch.
+//! - **`Sym<T>`**: `T`'s, and over a box, for a value that moves, the
+//!   spans its ends overlap ([`Bounds::ends`](crate::Bounds::ends)). They
+//!   hold every member's real; where an expression cancels to exactly a
+//!   knot, a member's rounded value can lie in the span before it, whose
+//!   polynomial meets this one's at the knot.
 //!
 //! The trait is **sealed** (the private supertrait): it exists for the
 //! kernel's own scalars, is not a public extension point, and carries
@@ -300,9 +305,41 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// beyond its value.
     fn plain_constant(self) -> Option<f64>;
 
+    /// **Values that are `exact`, moving as `read` moves**: for a
+    /// construction selected on its value (DL5.3), whose value a simpler
+    /// formula gives and whose tangent that formula does not. A scalar
+    /// with no tangent is `exact`, and `read` is not run. A dual takes
+    /// `exact`'s value and `read`'s tangent. `Sym` over a dual is `read`
+    /// whole, since its node writes what its value is.
+    ///
+    /// Declared, never defaulted: a default of `exact` would drop a
+    /// tangent unseen.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
+    /// **[`Self::read_exactly`] where only `by` parts the two**: `exact`
+    /// and `read` are one function of everything while `by` holds still,
+    /// and `read` alone follows `by`. A dual takes `read`'s tangent in
+    /// each slot where a member of `by` moves and `exact`'s own in every
+    /// other, so a slot of a K-slot build is the one-slot build's bit for
+    /// bit, and where none moves `read` is not run.
+    ///
+    /// Nothing checks that `by` is whole. What `exact` leaves out and `by`
+    /// does not name has its tangent dropped, silently: name everything
+    /// that the case read as still, whether or not `read` needs it.
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
     /// **The closed bracket of every value this scalar stands for**, or
     /// `None` for poison: `(v, v)` at a point, the enclosure's ends at
-    /// `Interval`, the value part's at the wrappers. A structure
+    /// `Interval`, the value part's at a dual, and at [`crate::Sym`] what
+    /// [`Bounds::ends`](crate::Bounds::ends) reads there: over a box, a
+    /// moving value's expression with its interval. A structure
     /// refusal carries it as its margin (C6), so a refinement of the
     /// inputs that narrows the bracket can lift the refusal.
     ///
@@ -319,7 +356,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// **The ends of this value's bracket, where it certifies**: the read
     /// of [`Bounds::ends`](crate::Bounds::ends) in a body that decides.
     /// `(v, v)` at a point, the enclosure's ends at `Interval`, the value
-    /// part's at the wrappers; `None` at poison and for an enclosure
+    /// part's at a dual, the read door's for a value that moves over a box
+    /// at [`crate::Sym`]; `None` at poison and for an enclosure
     /// whose computation left a domain, whose ends bound only the part of
     /// the value that was defined.
     fn structure_ends(self) -> Option<crate::Ends> {
@@ -485,6 +523,18 @@ impl SpanLocate for f64 {
 
     fn plain_constant(self) -> Option<f64> {
         self.point_value()
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
     }
 
     fn split_projective<A: super::ProjectiveSplit<Self>>(arm: A) -> A::Out {

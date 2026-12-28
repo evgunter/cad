@@ -19,7 +19,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Asymmetric chamfer** | `chamfer_edges` takes one distance, and would take two | |
 | **Draft of a curved wall**, or of a plane wall beside a curved face | the cone that a drafted cylinder becomes, and its sections with tilted planes (`docs/DRAFT-DESIGN.md` has the table) | `topo::draft_faces`, and a document's draft, on plane walls among plane neighbours |
 | **Hole features**: counterbore, countersink, tapped hole | the vocabulary only, since each is booleans and patterns | subtract a placed cutter |
-| **Exact helix, thread** | no helix among the curve kinds, and no door. Designed (`crates/sweep/README.md` `[sweep.screw]`) | sweep along an interpolated helix, of any number of turns |
+| **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), which a document and Python write (`SweepMotion.screw`), but no boolean cuts a screw's wall yet | a threaded rod or a spring as a body of its own |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
 | **Spheroid** | the surface kind is ruled and being built (`work/ovoid/`) | |
@@ -35,8 +35,6 @@ cannot read refuses, naming both faces. It never falls through to a
 containment verdict, because a curved face can enter a solid between its
 vertices with no vertex noticing. Still missing are:
 
-- a plane that cuts a cone in a parabola or a hyperbola
-  (`work/shell/doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic.md`);
 - a sphere centred on a cone's axis, a torus coaxial with a cone, and
   two cones of one aperture on parallel axes
   (`work/sectcone/the-cone-poses-read-elsewhere-have-no-germ-frame.md`).

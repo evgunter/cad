@@ -94,6 +94,7 @@ fn boolean_refusal_surface_kind(e: &BooleanError) -> Option<&'static str> {
                 SurfaceKind::Plane => "plane",
                 SurfaceKind::Cylinder => "cylinder",
                 SurfaceKind::Sphere => "sphere",
+                SurfaceKind::Spheroid => "spheroid",
                 SurfaceKind::Cone => "cone",
                 SurfaceKind::Torus => "torus",
                 SurfaceKind::Spindle => "spindle",
@@ -848,12 +849,12 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(-1e-9, 1e-9),
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }),
         (
             band,
-            Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            pncad::geom_core::test_support::StandIn::Reading.erased(),
             "enclosure"
         )
     );
@@ -861,7 +862,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(2e-9, 5e-9),
             band,
-            predicate: None,
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: true,
         })
         .2,
@@ -871,7 +872,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::value(1e-12),
             band,
-            predicate: None,
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         })
         .2,
@@ -881,7 +882,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         })
         .2,
@@ -1094,7 +1095,7 @@ fn entity_and_geometry_sites_are_matchable(
 /// not recovering the sign the classifier refused.
 fn escalation_is_readable(
     escalation: &Indeterminate,
-) -> (Band, Option<pncad::geom_core::Predicate>, &'static str) {
+) -> (Band, pncad::geom_core::Predicate, &'static str) {
     let Indeterminate {
         margin,
         band,
@@ -1342,8 +1343,7 @@ fn the_polygon_door_emits_the_raw_vertex_table() {
 
     // And the same loop the hand-spelled chain emits: the door IS that
     // chain, not a second lowering of the same table.
-    let chain: ConstructedLoop<f64> = Open
-        .at(p2(0.0, 0.0))
+    let chain: ConstructedLoop<f64> = start(p2(0.0, 0.0))
         .line_to(p2(2.0, 0.0), tol)
         .and_then(|t| t.line_to(p2(2.0, 3.0), tol))
         .and_then(|t| t.line_to(p2(0.5, 4.0), tol))
@@ -1394,8 +1394,7 @@ fn ladder(body: &pncad::topo::Body<f64>, contacts: Option<&ContactRecords>) {
 /// second crate, this would not compile.
 #[test]
 fn the_authoring_ladder_runs_on_one_dependency() {
-    let square: ClosedLoop<f64> = Open
-        .at(p2(0.0, 0.0))
+    let square: ClosedLoop<f64> = start(p2(0.0, 0.0))
         .line_to(p2(2.0, 0.0), Tol::witness())
         .and_then(|t| t.line_to(p2(2.0, 3.0), Tol::witness()))
         .and_then(|t| t.line_to(p2(0.0, 3.0), Tol::witness()))
@@ -1461,8 +1460,7 @@ fn a_revolve_result_is_matchable_through_the_prelude() {
     // An off-axis rectangle, revolved about the sketch y axis: x is
     // the radius, so the profile never touches the axis and the full
     // case is the lamina one.
-    let rect: ClosedLoop<f64> = Open
-        .at(p2(1.0, 0.0))
+    let rect: ClosedLoop<f64> = start(p2(1.0, 0.0))
         .line_to(p2(2.0, 0.0), Tol::witness())
         .and_then(|t| t.line_to(p2(2.0, 1.0), Tol::witness()))
         .and_then(|t| t.line_to(p2(1.0, 1.0), Tol::witness()))
@@ -1609,6 +1607,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         eps_in,
         normalizations,
         instances,
+        origins,
         coincidences,
     } = imported
     else {
@@ -1625,6 +1624,8 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     named::<Vec<StructureNormalization>>(normalizations.clone());
     named::<Vec<CurvePromotion>>(curve_promotions.clone());
     named::<Vec<PlacedInstance>>(instances.clone());
+    named::<Vec<HeldBy>>(instances[0].within.clone());
+    named::<pncad::step_import::CellOrigins>(origins.clone());
     // The touches between instances the gate recorded, and the rows
     // they cite: none, since one box touches nothing.
     let contacts = body.records();
@@ -1662,7 +1663,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         named::<&Option<u64>>(&instance.occurrence);
         named::<&Option<u64>>(&instance.relationship);
         named::<&Option<u64>>(&instance.transform);
-        named::<&Option<pncad::geom_core::Affine3<f64>>>(&instance.placement);
+        named::<&Option<pncad::geom_core::RigidMotion<f64>>>(&instance.placement);
     }
     for record in &normalizations {
         named::<&u64>(&record.face);
@@ -1707,13 +1708,21 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
-        NormalizationKind::PlacementReMinted {
+        NormalizationKind::PlacementSnappedToIdentity {
             transform,
             moved_by,
         } => {
             named::<&u64>(transform);
             named::<&f64>(moved_by);
-            "placement_re_minted"
+            "placement_snapped_to_identity"
+        }
+        NormalizationKind::PlacementReadAsStated {
+            transform,
+            moved_by,
+        } => {
+            named::<&u64>(transform);
+            named::<&f64>(moved_by);
+            "placement_read_as_stated"
         }
         NormalizationKind::SurfacePromotion { to, residual } => {
             named::<&f64>(residual);
@@ -1773,8 +1782,7 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
 fn a_boolean_result_validates_at_tier_3_prime() {
     // An axis-aligned box [x0,x1]x[y0,y1]x[z0,z1].
     let slab = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
-        let rect: ClosedLoop<f64> = Open
-            .at(p2(x.0, y.0))
+        let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
             .line_to(p2(x.1, y.0), Tol::witness())
             .and_then(|t| t.line_to(p2(x.1, y.1), Tol::witness()))
             .and_then(|t| t.line_to(p2(x.0, y.1), Tol::witness()))
@@ -2372,13 +2380,16 @@ fn len(metres: f64) -> pncad::document::Formula {
 fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -2621,8 +2632,7 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
 
     // The guide's rounded outline: a 40 x 30 rectangle with one r = 6
     // corner filleted away. `toward` binds the rays exactly.
-    let authored: ClosedLoop<f64> = Open
-        .at(p2(0.0, 0.0))
+    let authored: ClosedLoop<f64> = start(p2(0.0, 0.0))
         .line_to(p2(40.0, 0.0), Tol::witness())
         .expect("a leg east")
         .toward(0.0, 1.0, Tol::witness())
@@ -2640,10 +2650,9 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
 
     // Replaying the LIFTED program reproduces the AUTHORED loop bit
     // for bit — the lift re-spells the verbs, it does not re-lower.
-    let steps =
-        pncad::document::resolve_written_loops(std::slice::from_ref(&lifted), Tol::witness())
-            .expect("literal arguments resolve")
-            .remove(0);
+    let steps = pncad::document::resolve_written_loops(&[lifted.clone().into()], Tol::witness())
+        .expect("literal arguments resolve")
+        .remove(0);
     let replayed =
         pncad::profile::replay(&steps, Tol::witness()).expect("the lifted program replays");
     assert_eq!(replayed.vertices().len(), authored.loop_.vertices().len());
@@ -2660,7 +2669,7 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lifted],
+            loops: vec![lifted.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2800,13 +2809,16 @@ fn the_export_door_serves_the_one_shot_journey() {
 fn square_at(s: f64, x: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(x), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(x), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -3035,7 +3047,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     .doc;
 
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(0.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(2.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0)])),
@@ -3044,7 +3056,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline, hole(1.0, 1.0), hole(2.2, 1.0)],
+            loops: vec![outline.into(), hole(1.0, 1.0).into(), hole(2.2, 1.0).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -3062,7 +3074,8 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(3.5, 1.75), (4.5, 1.75), (4.5, 2.5), (3.5, 2.5)])
-                    .expect("finite tab corners"),
+                    .expect("finite tab corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -5733,7 +5746,8 @@ fn asm2a_instance_at(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let at = pncad::document::Frame::translation([dx, 0.0, 0.0]);
+    let at = pncad::geom_core::RigidMotion::translation(pncad::geom_core::Vec3::new(dx, 0.0, 0.0))
+        .expect("a finite slide");
     (asm2a_pin(doc, id, &at), id)
 }
 
@@ -5742,18 +5756,16 @@ fn asm2a_instance_at(
 fn asm2a_pin(
     doc: pncad::document::ProfileDoc,
     instance: pncad::document::RecipeNodeId,
-    at: &pncad::document::Frame,
+    at: &pncad::geom_core::RigidMotion<f64>,
 ) -> pncad::document::ProfileDoc {
     use pncad::document::{Coord, Placed, TargetAxis};
-    assert_eq!(
-        at.columns,
-        pncad::document::Frame::IDENTITY.columns,
-        "a pin slides only"
-    );
+    let by = at.to_affine().translation;
+    let slide = pncad::geom_core::RigidMotion::translation(by).expect("a finite slide");
+    assert!(at.bit_eq(&slide), "a pin slides only: {at:?}");
     let placed = Placed::unmated(
         TargetAxis::ALL
             .into_iter()
-            .zip(at.translation)
+            .zip(by.to_array())
             .map(|(axis, by)| (Coord::slide(axis), len(by)))
             .collect(),
     );
@@ -5774,7 +5786,7 @@ fn asm2a_set_aside(
         DocEdit::SetParam {
             node: placement,
             slot: SlotId::Operand(OperandSlot::Space),
-            value: SlotValue::Read(Operand::Node(space)),
+            value: SlotValue::from(Operand::Node(space)),
             fresh: Vec::new(),
         },
     )
@@ -6041,10 +6053,13 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
     };
     let dir = WsDir::new("eps-seam-witness");
     let disc = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: len(0.5),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -6323,7 +6338,7 @@ fn asm_r2a_mated_assembly(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let doc = asm2a_pin(doc, first, &pncad::document::Frame::IDENTITY);
+    let doc = asm2a_pin(doc, first, &pncad::geom_core::RigidMotion::identity());
     let (doc, second) = insert(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
@@ -6433,7 +6448,7 @@ fn asm_r2a_child_mated_probe() {
         format!(
             "{}\n{:?}\n{}",
             v.to_bits(),
-            placed.translation,
+            placed.to_affine().translation.to_array(),
             pncad::document::content_pin(&doc, Tol::witness()).expect("the pin computes")
         ),
     )
@@ -6502,7 +6517,7 @@ fn asm_r2b_child_crossing_probe() {
         }],
     };
     let (doc, crossing) = insert(doc, asm2a_instance(doc_ref, record));
-    let doc = asm2a_pin(doc, crossing, &pncad::document::Frame::IDENTITY);
+    let doc = asm2a_pin(doc, crossing, &pncad::geom_core::RigidMotion::identity());
 
     // The mated pair split out, the mate riding in the second's bundle
     // — accepted, and the remainder is itself a crossing-bearing
@@ -8031,7 +8046,7 @@ fn table_cells(line: &str) -> Option<Vec<&str>> {
 
 /// The first backtick-quoted run in a cell — a row's scene name, kept
 /// apart from the annotations the cell also carries (`(glued)`,
-/// `(15 bodies)`).
+/// `(13 bodies)`).
 fn first_backticked(cell: &str) -> Option<&str> {
     let start = cell.find('`')? + 1;
     let len = cell[start..].find('`')?;
@@ -8273,7 +8288,7 @@ fn the_north_star_audits_tallies_are_derived_from_its_rows() {
 
     let section = markdown_section(AUDIT_PAGE, "\n## The gap list\n");
     let mut stops_col: Option<usize> = None;
-    let mut checked = 0usize;
+    let mut checked: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     for line in section.lines() {
         let Some(cells) = table_cells(line) else {
             // A blank line or prose ends the table that was in flight.
@@ -8303,21 +8318,17 @@ fn the_north_star_audits_tallies_are_derived_from_its_rows() {
             "gap {id} claims it blocks {claimed} stop(s); {actual} row(s) name \
              it as their primary blocker"
         );
-        checked += 1;
+        checked.insert(id);
     }
-    assert!(
-        checked >= 3,
-        "only {checked} gap row(s) were read out of the gap list — the table's \
-         shape changed and this guard was about to pass vacuously"
-    );
-    let unlisted: Vec<&String> = blocked
+    // Every gap that a row names had its count read above, so a list that
+    // no longer parses fails here too.
+    let unread: Vec<&String> = blocked
         .keys()
-        .filter(|id| !section.contains(&format!("| {id} |")))
+        .filter(|id| !checked.contains(id.as_str()))
         .collect();
     assert!(
-        unlisted.is_empty(),
-        "rows name gap id(s) the gap list does not carry: {:?}",
-        unlisted
+        unread.is_empty(),
+        "rows name gap id(s) with no `stops` count read from the gap list: {unread:?}"
     );
 }
 
@@ -8575,7 +8586,7 @@ mod the_hollowed_box_through_the_facade {
         let (doc, profile) = super::insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![square],
+                loops: vec![square.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -8748,7 +8759,7 @@ fn consistency_asked(run: impl FnOnce()) -> Vec<pncad::geom_core::Predicate> {
 /// as a definite inconsistency at ε 1e-12. The bulge is a ratio, so the
 /// scaled shape is the same D.
 fn d_shape(s: f64, tol: Tol) -> Result<ClosedLoop<f64>, PathError<f64>> {
-    Open.at(p2(40_699.090_051_304_694 * s, -8_736.154_085_499_025 * s))
+    start(p2(40_699.090_051_304_694 * s, -8_736.154_085_499_025 * s))
         .arc_to(
             Bulge {
                 p: p2(36_968.901_970_701_314 * s, -16_772.046_835_665_85 * s),
@@ -8843,7 +8854,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
 fn a_lattice_built_loft_section_decides_no_consistency_check() {
     let tol = Tol::witness();
     let d_shape = || -> ClosedLoop<f64> {
-        Open.at(p2(0.0, 0.0))
+        start(p2(0.0, 0.0))
             .arc_to(
                 Bulge {
                     p: p2(1.0, 0.0),
@@ -9496,13 +9507,16 @@ fn a_clearance_refusal_names_each_side_as_the_document_says_it() {
 fn rectangle((x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(x0), len(y0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(x0), len(y0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })

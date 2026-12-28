@@ -24,24 +24,9 @@ use topo::{
 };
 
 use crate::real::fmt_real;
+use crate::spiric::spiric_export_spline;
 use crate::{SharedIds, StepExportError, StepOptions, quoted};
 use geom_core::Tol;
-
-/// The node-count ceiling of the spiric export lane
-/// (`Writer::spiric_spline`): the largest number of cubic node
-/// intervals the writer will spend before refusing typed. A cap rather
-/// than an unbounded search because a file whose one curve carries a
-/// thousand spans is already past the point where an approximation is
-/// the right answer, and a runaway loop is not a tolerance report.
-const SPIRIC_MAX_NODES: usize = 1024;
-
-/// The node-count FLOOR of the spiric export lane: a cubic
-/// interpolation needs `degree + 1` points, so four node intervals
-/// (five points) is the smallest schedule there is. Named beside the
-/// cap because the two together are the window the search walks, and
-/// because the floor's own bound is what a very loose `uncertainty_m`
-/// buys (`Writer::spiric_spline`'s docs).
-const SPIRIC_MIN_NODES: usize = 4;
 
 /// `found`, which a finished body holds: its gate refuses a body with a
 /// key that does not resolve or a loop that does not close (tier 1), and
@@ -66,13 +51,19 @@ struct Writer<'a> {
     next_id: u64,
     data: String,
     shared: SharedIds,
-    /// The run's length tolerance — the budget the spiric lane's
-    /// node-count schedule spends (`edge_curve`'s `Spiric` arm).
+    /// The file's stated uncertainty, which a spiric's spline is
+    /// certified within a quarter of (`edge_curve`'s `Spiric` arm).
     eps: f64,
+    /// The run's own tolerance, which a screw's wall is certified at.
+    tol: Tol,
     /// The worst spiric approximation bound emitted so far, in metres;
     /// `None` until a spiric edge is written. The header states it
     /// ([`write_document`]).
     spiric_bound: Option<f64>,
+    /// The worst certified distance of a screw's wall from the surface
+    /// written for it, in metres; `None` until one is written. The header
+    /// states it.
+    screw_bound: Option<f64>,
 }
 
 /// `#id` reference list: `#1, #2, #3`.
@@ -114,119 +105,17 @@ fn run_length_knots(
     Ok((mults, values))
 }
 
-/// The **export-only** cubic interpolating spline of a spiric over
-/// `[t0, t1]`, with the bound it is certified to, in metres.
-///
-/// # The construction
-///
-/// The interpolation parameters are the carrier's own `v` samples,
-/// NORMALIZED: `geom::NurbsCurve3::interpolate_with_params` takes
-/// a clamped `0 → 1` parameterization and refuses any other, so
-/// the spline's parameter is `τ = (v − t₀)/(t₁ − t₀)` rather than
-/// `v` itself. What that contract is for survives the rescaling
-/// intact — the samples are the carrier's, node for node, so
-/// `D(τ) = spline(τ) − P(v(τ))` vanishes at every node and the
-/// spline is an affine reparameterization of the one a
-/// `v`-parameterized fit would produce.
-///
-/// On a node interval of width `h = 1/n` in `τ`, a function
-/// vanishing at both ends satisfies `sup|D| ≤ h²·sup|D″|/8`, and
-/// `sup|D″| ≤ M_s + M_P·Δt²` with `M_P = sup‖P″‖` in closed form
-/// ([`geom::spiric_curvature_sup`], per radian squared) carried
-/// into `τ` by the chain rule, `Δt = t₁ − t₀`, and
-/// `M_s = sup‖spline″‖` from the control-net difference hull
-/// ([`geom::nonrational_second_derivative_sup`], already in `τ`).
-/// Both terms are curve-side only: no surface operand enters, so
-/// none of the torus's missing metres conversion is needed to
-/// state this bound.
-///
-/// # The schedule
-///
-/// The node count is the **least power of two** whose bound is
-/// `≤ ε/4` — the quarter keeps a re-imported spline off the margin
-/// of the 9-sample `carrier_on_surface_*` gate that adopts it —
-/// searched from [`SPIRIC_MIN_NODES`] (the cubic's own minimum) up
-/// to [`SPIRIC_MAX_NODES`]. Past the cap the arm refuses typed
-/// rather than emitting a curve the file's own sentence would
-/// misstate.
-///
-/// **There is a floor as well as a cap, and it is the one a loose
-/// tolerance meets.** At four intervals this fixture's bound is
-/// `3.3e-1` m, so an `uncertainty_m` of, say, `1e9` is "met" by a
-/// 33 cm approximation — true as a bound and useless as a
-/// statement. The arm does not silently accept that: the search
-/// starts at the floor and the FILE states the bound the floor
-/// actually achieved, never the tolerance that was asked for, so
-/// the number a reader holds the document to is the one the
-/// geometry earned.
-///
-/// # Errors
-///
-/// [`StepExportError::UnsupportedCurve`] when no admissible node
-/// count under the cap meets the bound, or when the fit itself
-/// refuses.
-#[allow(clippy::too_many_arguments)]
-pub fn spiric_export_spline(
-    eps: f64,
-    carrier: &Curve3<f64>,
-    edge_key: EdgeKey,
-    t0: f64,
-    t1: f64,
-    major: f64,
-    minor: f64,
-    offset: f64,
-) -> Result<(geom::NurbsCurve3<f64>, f64), StepExportError> {
-    let curvature = geom::spiric_curvature_sup(major, minor, offset);
-    if !curvature.is_finite() {
-        return Err(StepExportError::UnsupportedCurve {
-            edge: edge_key,
-            kind: "spiric: the kind's curvature bound is not finite (off-regime carrier)",
-        });
-    }
-    let dt = t1 - t0;
-    let mut nodes = SPIRIC_MIN_NODES;
-    while nodes <= SPIRIC_MAX_NODES {
-        #[allow(clippy::cast_precision_loss)]
-        let n = nodes as f64;
-        #[allow(clippy::cast_precision_loss)]
-        let params: Vec<f64> = (0..=nodes).map(|i| i as f64 / n).collect();
-        let points: Vec<Point3<f64>> = params.iter().map(|f| carrier.eval(t0 + dt * f)).collect();
-        let Ok(spline) = geom::NurbsCurve3::interpolate_with_params(&points, 3, &params) else {
-            return Err(StepExportError::UnsupportedCurve {
-                edge: edge_key,
-                kind: "spiric: the export-only cubic interpolation refused",
-            });
-        };
-        // A structure the hull cannot license is not a tolerance
-        // question: it is a spline this lane should not have
-        // built, and the search stops rather than doubling into it.
-        let m_s = geom::nonrational_second_derivative_sup(&spline).map_err(|_| {
-            StepExportError::UnsupportedCurve {
-                edge: edge_key,
-                kind: "spiric: the export-only cubic's second-derivative hull states no bound",
-            }
-        })?;
-        let bound = (m_s + curvature * dt.powi(2)) / (8.0 * n.powi(2));
-        if bound.is_finite() && bound <= eps / 4.0 {
-            return Ok((spline, bound));
-        }
-        nodes *= 2;
-    }
-    Err(StepExportError::UnsupportedCurve {
-        edge: edge_key,
-        kind: "spiric: export tolerance not met",
-    })
-}
-
 impl<'a> Writer<'a> {
-    fn new(body: &'a AtRestBody<f64>, eps: f64) -> Self {
+    fn new(body: &'a AtRestBody<f64>, eps: f64, tol: Tol) -> Self {
         Self {
+            tol,
             body,
             next_id: 0,
             data: String::new(),
             shared: SharedIds::default(),
             eps,
             spiric_bound: None,
+            screw_bound: None,
         }
     }
 
@@ -421,19 +310,9 @@ impl<'a> Writer<'a> {
             // genus 1, so no rational parameterization of it exists —
             // and its export is therefore the one APPROXIMATION this
             // writer emits, at a bound the FILE states.
-            Curve3::Spiric { ring, offset, .. } => {
-                let major_radius = ring.major_radius();
-                let minor_radius = ring.minor_radius();
-                let (t0, t1) = certified_curve(edge).params();
-                let (spline, bound) = self.spiric_spline(
-                    carrier,
-                    edge_key,
-                    t0,
-                    t1,
-                    major_radius,
-                    minor_radius,
-                    offset,
-                )?;
+            Curve3::Spiric { .. } => {
+                let span = certified_curve(edge).params();
+                let (spline, bound) = spiric_export_spline(self.eps, carrier, edge_key, span)?;
                 self.spiric_bound = Some(match self.spiric_bound {
                     None => bound,
                     Some(worst) => worst.max(bound),
@@ -459,22 +338,6 @@ impl<'a> Writer<'a> {
         let id = self.emit(&format!("EDGE_CURVE('', #{start}, #{end}, #{curve}, .T.)"));
         self.shared.edge_curves.insert(edge_key, id);
         Ok(id)
-    }
-
-    /// [`spiric_export_spline`] with this writer's own budget — the
-    /// one place the writer's `Curve3::Spiric` arm spends it.
-    #[allow(clippy::too_many_arguments)]
-    fn spiric_spline(
-        &self,
-        carrier: &Curve3<f64>,
-        edge_key: EdgeKey,
-        t0: f64,
-        t1: f64,
-        major: f64,
-        minor: f64,
-        offset: f64,
-    ) -> Result<(geom::NurbsCurve3<f64>, f64), StepExportError> {
-        spiric_export_spline(self.eps, carrier, edge_key, t0, t1, major, minor, offset)
     }
 
     /// `B_SPLINE_CURVE_WITH_KNOTS` for a validated kernel NURBS
@@ -630,6 +493,56 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: its half meridian at
+    /// `u = 0`, turned about its polar axis.
+    ///
+    /// `surface_of_revolution`: S(u, v) is `swept_curve(v)` turned by `u`
+    /// right-handed about `axis_position`, and its normal is `∂u × ∂v`. So
+    /// `u` is the kernel's, and a meridian that runs from the south pole to
+    /// the north gives the kernel's normal, outward, which is what
+    /// `same_sense` is written against. The crate docs say why the meridian
+    /// is no `ELLIPSE`.
+    fn spheroid_surface(
+        &mut self,
+        frame: &geom::Frame<f64>,
+        radii: geom::SpheroidRadii<f64>,
+    ) -> Result<u64, StepExportError> {
+        let meridian = self.half_meridian(frame, radii)?;
+        let location = self.cartesian_point(frame.origin(), "spheroid centre")?;
+        let direction = self.direction(frame.axis_unit(), "spheroid axis")?;
+        let turned_about = self.emit(&format!("AXIS1_PLACEMENT('', #{location}, #{direction})"));
+        Ok(self.emit(&format!(
+            "SURFACE_OF_REVOLUTION('', #{meridian}, #{turned_about})"
+        )))
+    }
+
+    /// A spheroid's meridian through `u_ref` from its south pole to its
+    /// north, as one rational cubic Bézier span on `[0, 1]`. With `a` the
+    /// equatorial radius, `c` the polar and `q = v(1 − v)`, it stands
+    /// `a·2q / (1 − 2q)` off the axis and `c·(2v − 1) / (1 − 2q)` along it,
+    /// which is the half ellipse exactly.
+    ///
+    /// One span, because Open CASCADE's volume integral runs across an
+    /// interior knot: two quadratic spans are as exact, and it measures the
+    /// whole spheroid 2.3e-4 short from them.
+    fn half_meridian(
+        &mut self,
+        frame: &geom::Frame<f64>,
+        radii: geom::SpheroidRadii<f64>,
+    ) -> Result<u64, StepExportError> {
+        let (equatorial, polar) = (radii.equatorial_radius(), radii.polar_radius());
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap_or_else(|e| unreachable!("one cubic span is a knot vector: {e}"));
+        let control = [
+            (0.0, -polar),
+            (2.0 * equatorial, -polar),
+            (2.0 * equatorial, polar),
+            (0.0, polar),
+        ]
+        .map(|(off, along)| frame.at_local((off, 0.0, along)));
+        self.b_spline_curve(&knots, &control, &[1.0, 1.0 / 3.0, 1.0 / 3.0, 1.0])
+    }
+
     /// `EDGE_LOOP` of `ORIENTED_EDGE`s for one loop, wrapped as
     /// `FACE_OUTER_BOUND` (outer) or `FACE_BOUND` (ring), with
     /// orientation `.T.`: the stored traversal direction is already
@@ -750,12 +663,12 @@ impl<'a> Writer<'a> {
             self.body.face_surface(face_key).ok(),
             format_args!("a surface for face {face_key:?}"),
         );
-        // The surface printers: every ELEMENTARY_SURFACE of the
-        // kernel's closed enum maps to its exact AP214 twin, the
-        // kernel frame going in verbatim as the placement (see
-        // [`Self::axis2_placement`]) — never a B-spline approximation
-        // of an analytic kind (crate docs). A DESCRIBED NURBS surface
-        // prints natively since M6-3 (`Self::b_spline_surface`, the
+        // The surface printers: every analytic kind that prints maps to
+        // its exact AP214 twin, the kernel frame going in verbatim as the
+        // placement (see [`Self::axis2_placement`]) — never a B-spline
+        // approximation of an analytic kind (crate docs; a spheroid's
+        // half meridian is an exact one). A DESCRIBED
+        // NURBS surface prints natively (`Self::b_spline_surface`, the
         // loft walls).
         // The analytic arms' placement is the surface's own frame.
         let frame = || {
@@ -819,6 +732,8 @@ impl<'a> Writer<'a> {
                 let r = fmt_real(radius.get(), "sphere radius")?;
                 self.emit(&format!("SPHERICAL_SURFACE('', #{placement}, {r})"))
             }
+            // AP214 names no spheroid: `Self::spheroid_surface`.
+            Surface::Spheroid { radii, .. } => self.spheroid_surface(&frame(), radii)?,
             // `toroidal_surface`: S(u, v) = centre + (R + r·cos v)·(cos
             // u·x + sin u·y) + r·sin v·z — the kernel's `Torus`
             // formula field for field (major azimuth u about `axis`,
@@ -843,21 +758,30 @@ impl<'a> Writer<'a> {
             // entity when every weight is exactly 1.0, otherwise the
             // `RATIONAL_B_SPLINE_SURFACE` complex instance.
             Surface::Nurbs(ref payload) => self.b_spline_surface(payload)?,
-            // An approximating surface refuses TYPED, and does not
-            // print its fit. Printing the fit would be a lie of
-            // omission in the file: AP214 has no way to carry "this
-            // B-spline stands in for an offset, to within ε", so the
-            // importer would read an exact surface where the kernel
-            // holds an approximation, and the certificate — the only
-            // thing that makes the fit honest — would be gone. What
-            // STEP should carry for a described offset is its own
-            // conversation (AP214 has OFFSET_SURFACE); until it
-            // happens, the refusal is the truthful export.
-            Surface::Approx(_) => {
-                return Err(StepExportError::UnsupportedSurface {
-                    face: face_key,
-                    kind: surface.kind().name(),
-                });
+            // A screw's wall has no STEP entity, as a spiric has none:
+            // AP214 sweeps along a line and about an axis and by no
+            // screw. So its fit is written, at the bound that its
+            // certificate proves and the FILE states, and only where
+            // that is within the file's own uncertainty. An offset
+            // refuses TYPED: AP214 has OFFSET_SURFACE for it, so a
+            // B-spline in its place would drop a surface that the format
+            // can say.
+            Surface::Approx(ref wall) => {
+                let Some(bound) = self.screw_strays(surface_key, wall) else {
+                    return Err(StepExportError::UnsupportedSurface {
+                        face: face_key,
+                        kind: surface.kind().name(),
+                    });
+                };
+                if bound > self.eps || bound.is_nan() {
+                    return Err(StepExportError::UnsupportedSurface {
+                        face: face_key,
+                        kind: "a screw's wall whose fit is further from it than the file's \
+                               uncertainty",
+                    });
+                }
+                self.screw_bound = Some(self.screw_bound.map_or(bound, |worst| worst.max(bound)));
+                self.b_spline_surface(wall.fit())?
             }
             // AP214's twin is `DEGENERATE_TOROIDAL_SURFACE`, whose
             // printer is not written yet.
@@ -878,6 +802,22 @@ impl<'a> Writer<'a> {
             "ADVANCED_FACE('', ({}), #{surface_id}, {same_sense})",
             refs(&bounds)
         )))
+    }
+
+    /// How far a screw's wall is from its fit, in metres: the bound of its
+    /// slot's certificate where that was derived on this very wall, and of
+    /// one derived here where a door moved it since. `None` on an offset.
+    fn screw_strays(&self, slot: topo::SurfaceKey, wall: &geom::ApproxSurface<f64>) -> Option<f64> {
+        let slot = self.body.surface_slot(slot)?;
+        let read = slot.screw()?;
+        let held = slot.screw_certificate().filter(|_| read.at.is_some());
+        match held {
+            Some(certificate) => Some(certificate.hull_sup),
+            None => {
+                geom_brep::certify_screw(wall.description(), wall.fit(), wall.window(), self.tol)
+                    .map_or(Some(f64::INFINITY), |c| Some(c.hull_sup))
+            }
+        }
     }
 
     /// `CLOSED_SHELL` over the shell's faces (stored order), each face
@@ -998,7 +938,7 @@ pub(crate) fn write_document(
         }
         None => tol.eps(),
     };
-    let mut w = Writer::new(body, eps);
+    let mut w = Writer::new(body, eps, tol);
 
     // Geometry + topology.
     let breps = w.solid_breps(&name, tol)?;
@@ -1072,16 +1012,22 @@ pub(crate) fn write_document(
     let organization = quoted(&options.organization, "organization")?;
     let originating = quoted(&options.originating_system, "originating system")?;
     // The file states its own approximation budget. Every other
-    // printer emits an exact native entity, so this sentence appears
-    // exactly when a spiric was written and names the WORST bound over
-    // the file's spiric edges — one number a reader can hold the whole
-    // document to.
-    let description = match w.spiric_bound {
-        None => String::from("''"),
-        Some(bound) => quoted(
-            &format!("spiric edges approximated to {bound:e} m"),
-            "spiric approximation note",
-        )?,
+    // printer emits an exact native entity, so a sentence appears
+    // exactly when a spiric or a screw's wall was written and names the
+    // WORST bound over the file's own — one number of each kind that a
+    // reader can hold the whole document to.
+    let notes: Vec<String> = [
+        ("spiric edges", w.spiric_bound),
+        ("screw walls", w.screw_bound),
+    ]
+    .into_iter()
+    .filter_map(|(what, bound)| Some(format!("{what} approximated to {:e} m", bound?)))
+    .map(|note| quoted(&note, "approximation note"))
+    .collect::<Result<_, _>>()?;
+    let description = if notes.is_empty() {
+        String::from("''")
+    } else {
+        notes.join(", ")
     };
     Ok(format!(
         "ISO-10303-21;\n\
@@ -1138,7 +1084,11 @@ mod tests {
     /// records before it).
     fn emitted(curve: &NurbsCurve3<f64>) -> String {
         let body = empty();
-        let mut w = Writer::new(&body, geom_core::Tol::witness().eps());
+        let mut w = Writer::new(
+            &body,
+            geom_core::Tol::witness().eps(),
+            geom_core::Tol::witness(),
+        );
         w.b_spline_curve(curve.knots_f64_interim(), curve.control(), curve.weights())
             .expect("a validated curve prints");
         w.data
@@ -1238,7 +1188,11 @@ mod tests {
         .expect("a validated bilinear patch");
         // Record pins, both arms (the curve pins' idiom).
         let body = empty();
-        let mut w = Writer::new(&body, geom_core::Tol::witness().eps());
+        let mut w = Writer::new(
+            &body,
+            geom_core::Tol::witness().eps(),
+            geom_core::Tol::witness(),
+        );
         w.b_spline_surface(&patch).expect("non-rational arm emits");
         assert!(
             w.data.contains(
@@ -1256,7 +1210,11 @@ mod tests {
             vec![1.0, 2.0, 1.0, 1.0],
         )
         .expect("a rational patch");
-        let mut w = Writer::new(&body, geom_core::Tol::witness().eps());
+        let mut w = Writer::new(
+            &body,
+            geom_core::Tol::witness().eps(),
+            geom_core::Tol::witness(),
+        );
         w.b_spline_surface(&rational).expect("rational arm emits");
         assert!(
             w.data.contains(

@@ -1836,8 +1836,11 @@ mod curved_section_rows {
             .clone();
         let (t0, t1) = curve.params();
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
-        red.body
-            .replace_edge_curve(edge, straight_spline(p0, p1, tol));
+        red.body.replace_edge_curve(
+            edge,
+            straight_spline(p0, p1, tol),
+            crate::attach::StoredOver::Replaced,
+        );
         let got = section_bounds(&red.body, section);
         assert!(got.is_ok(), "the square on a spline side: {got:?}");
         let turn = crate::splitting::section_loops::loop_sense(

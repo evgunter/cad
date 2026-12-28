@@ -84,7 +84,7 @@ fn point(c: Point3<f64>) -> Point3<S> {
 /// How a length reads over the box: its sign, and whether the tier
 /// proved it.
 fn reading(d: S) -> (Sign, bool) {
-    let Decided { sign, margin } = decide_reported(
+    let Decided { sign, margin, .. } = decide_reported(
         geom_core::test_support::StandIn::Reading,
         Margin::of(d),
         band(),

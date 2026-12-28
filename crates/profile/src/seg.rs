@@ -210,13 +210,6 @@ pub(crate) enum SegIssue<T: Real> {
         /// What `Gate::EllipseCarrierResolution` classified.
         headroom: MarginDiag,
     },
-    /// The ellipse's two semi-axes are within the band of each other
-    /// (`Gate::EllipseSemiAxesApart` classified Zero): a circle, which is
-    /// another kind of carrier.
-    EllipseNearCircle {
-        /// What the gate classified.
-        margin: MarginDiag,
-    },
 }
 
 impl<T: Real> From<ShapeIssue<T>> for SegIssue<T> {
@@ -240,7 +233,6 @@ impl<T: Real> SegIssue<T> {
             Self::BelowSceneResolution { .. } => Gate::ArcCarrierResolution,
             Self::InconsistentEllipse { check } => check.gate(),
             Self::EllipseBelowSceneResolution { .. } => Gate::EllipseCarrierResolution,
-            Self::EllipseNearCircle { .. } => Gate::EllipseSemiAxesApart,
         }
     }
 }
@@ -489,7 +481,7 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
 /// carrier point, the vertex included, so a contact at or near the
 /// vertex is interior. Its chord frame is the finite one [`Seg`]
 /// documents (zero chord, zero length, the heading at the vertex).
-fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
+pub(crate) fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
     a: Point2<T>,
     arc: Arc2<T>,
     band: Band,
@@ -800,16 +792,11 @@ fn unresolved<T: Decide>(
     })
 }
 
-/// **A table ellipse's semi-axes: each positive (`Gate::EllipseSemiAxis`),
-/// and the two apart (`Gate::EllipseSemiAxesApart`, margin their
-/// difference, metres)**, decided ahead of every reading that divides by
-/// one or is metered by the lesser.
-///
-/// Two within the band of each other are one circle to it, and a circle
-/// is another kind of carrier, which `arc_to` writes; so they refuse and
-/// are never read as an arc. At an enclosure or a symbolic scalar whose
-/// box holds an equal pair the difference straddles zero and escalates;
-/// equal forms are the zero form and refuse.
+/// **A table ellipse's semi-axes, each positive** (`Gate::EllipseSemiAxis`),
+/// decided ahead of every reading that divides by one or is metered by
+/// the lesser. They may be as near each other as they like: which form a
+/// nearly round arc is stored as is asked once its joints are known
+/// ([`crate::round_leg`]).
 fn check_semi_axes<T: Decide>(ellipse: Ellipse2<T>, band: Band) -> Result<(), SegIssue<T>> {
     let positive = |semi: T| match decide(Gate::EllipseSemiAxis, Margin::of(semi), band)
         .map_err(SegIssue::escalated)?
@@ -820,19 +807,7 @@ fn check_semi_axes<T: Decide>(ellipse: Ellipse2<T>, band: Band) -> Result<(), Se
         }),
     };
     positive(ellipse.semi_u)?;
-    positive(ellipse.semi_v)?;
-    let apart = decide_reported(
-        Gate::EllipseSemiAxesApart,
-        Margin::of(ellipse.semi_u - ellipse.semi_v),
-        band,
-    )
-    .map_err(SegIssue::escalated)?;
-    match apart.sign {
-        Sign::Positive | Sign::Negative => Ok(()),
-        Sign::Zero => Err(SegIssue::EllipseNearCircle {
-            margin: apart.margin,
-        }),
-    }
+    positive(ellipse.semi_v)
 }
 
 /// **A table ellipse arc's facts**, all of them, ahead of every reading
@@ -2152,6 +2127,18 @@ fn heading_scale<T: Real>(s: &Seg<T>) -> T {
     }
 }
 
+/// **`Gate::CarrierCirclesIdentity`** of two arcs: whether their circles
+/// are one, with the margin. Any sign but Positive says so.
+pub(crate) fn one_circle<T: Decide>(
+    g1: &ArcGeom<T>,
+    g2: &ArcGeom<T>,
+    band: Band,
+) -> Result<(Decided, T), Escalation> {
+    let identity = carrier_pair(g1, g2).pair().identity();
+    let same = decide_reported(Gate::CarrierCirclesIdentity, Margin::of(identity), band)?;
+    Ok((same, identity))
+}
+
 /// Classifies the joint between two adjacent segments — `prev` arrives
 /// at the shared vertex, `next` leaves it. The single per-junction
 /// tangency question, kept separate from profile-wide validation so an
@@ -2193,8 +2180,7 @@ pub(crate) fn joint_tangency<T: Decide>(
             }
         }
         (SegKind::Arc(g1), SegKind::Arc(g2)) => {
-            let identity = carrier_pair(g1, g2).pair().identity();
-            let same = decide_reported(Gate::CarrierCirclesIdentity, Margin::of(identity), band)?;
+            let (same, identity) = one_circle(g1, g2, band)?;
             if same.sign != Sign::Positive {
                 return Ok(JointReading {
                     class: JointClass::SameCarrier,
@@ -2336,7 +2322,7 @@ impl PairRefusal {
     /// The predicate that escalated; `None` where nothing was read.
     fn predicate(&self) -> Option<geom_core::Predicate> {
         match self {
-            Self::Escalated(source) => source.source().predicate,
+            Self::Escalated(source) => Some(source.source().predicate),
             Self::EllipseUnbuilt => None,
         }
     }
@@ -2966,19 +2952,12 @@ fn span_excludes<T: Decide>(
 /// definitely outside the circle ([`end_clear_of_circle`]) no point of
 /// it reaches the circle.
 ///
-/// **The miss, charged** (**`Gate::CircleFootPastSegment`**). The foot is
-/// read by its parameter `tc = (c − a)·û` along the segment, computed,
-/// so the miss is `line_span`'s margin `min(tc, L − tc)` with `tc`'s
-/// making added to it: it must read definitely negative with
-/// [`rounding_charge`](geom_core::rounding_charge) of `tc`'s production
-/// (the difference `c − a` at `c`'s and `a`'s coordinate magnitudes, the
-/// dot product at `|c − a|`) and of the span margin's own arithmetic
-/// (`L`). At `Interval` the readings hold of the real points and the
-/// charge only widens them.
+/// **The miss** (**`Gate::CircleFootPastSegment`**). The foot is read by
+/// its parameter `tc = (c − a)·û` along the segment, so the miss is
+/// `line_span`'s margin `min(tc, L − tc)` ([`circle_foot_miss`]), and it
+/// must read definitely negative.
 fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
-    let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
-    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-    let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
+    let miss = circle_foot_miss(line, tc);
     shows(Gate::CircleFootPastSegment, miss, Sign::Negative, band)
         && [line.a, line.b]
             .into_iter()
@@ -3467,8 +3446,22 @@ fn candidates<T: Decide>(
 /// `other` holds the end's foot, and the end touches it, or `other`
 /// ends between `q` and the foot, within ε of `seg`'s carrier and over
 /// the part of `seg` between `q` and its end, and that end touches
-/// `seg`. Neither reads clear. Were `q` off either segment, the
+/// `seg`. Neither reads clear, unless the touch is at a vertex the pair
+/// shares, which the adjacency discounts. Were `q` off either segment, the
 /// candidate is a miss, which the ends settle anyway.
+///
+/// **The discount may absorb a crossing settled on a shared vertex, however
+/// far along it is.** The distance grows from `q` to that vertex and is
+/// within ε there, so at every member of a box the vertex and all of `seg`'s
+/// carrier back to `q` stand by `other`'s carrier as the joint itself does:
+/// the lobe the two close is ε deep at most, or as deep as the vertex's
+/// distances from the two carriers together, where two arcs end either side
+/// of it. (An arc's own is within ε, by its consistency, and a line's is
+/// none.) Near what two cells share every pair is within the band, and how
+/// far that runs is not measured (`[topology.census]`). The bound rests on
+/// both readings, each at every member: that the end is on `other`'s carrier,
+/// and that it is nearer `q` than the rival, past which lies the peak. It is
+/// why the settle does not read how far `q` is from the vertex.
 ///
 /// So the end read confines the settle to `q`'s stretch, at any
 /// crossing angle: at a steep crossing that stretch is short, and the
@@ -3800,8 +3793,7 @@ mod pair_contact_tests {
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
-                let read = arcs_lie_along(a, b, band)
-                    .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+                let read = arcs_lie_along(a, b, band).map_err(|e| e.source().predicate);
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
@@ -4129,7 +4121,7 @@ mod pair_contact_tests {
             band,
         );
         match collinear_overlap(&s1, &s2, None, band) {
-            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.erased())),
+            Err(e) => assert_eq!(e.source().predicate, Gate::CollinearOverlap.erased()),
             Ok(PairOutcome::Overlap) => panic!("read an overlap"),
             Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
         }
@@ -4442,7 +4434,7 @@ mod pair_contact_tests {
         match line_arc(line, arc, g, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("a line and an arc overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 
@@ -4453,7 +4445,7 @@ mod pair_contact_tests {
         match arc_arc(s1, g1, s2, g2, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 
@@ -5588,7 +5580,7 @@ mod clear_of_circle_tests {
         Point2::new(T::from_f64(x), T::from_f64(y))
     }
 
-    /// The fuzz rows' band: ε `10⁻¹²`, where a computed point's rounding
+    /// The arc rows' band: ε `10⁻¹²`, where a computed point's rounding
     /// at `10⁶` m out passes the band's room.
     fn fine_band() -> Band {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
@@ -5715,57 +5707,64 @@ mod clear_of_circle_tests {
 
     /// **A segment read clear of a circle is clear of it in ℝ**
     /// ([`segment_clear_of_circle`]): a counterexample sweep
-    /// ([`segment_case`]). Each circle builds inside the arcs' reach
-    /// ([`REACH`]). A segment on a line `10⁻¹²` … `10⁻⁵` m either side of
+    /// ([`segment_case`]), at the least admitted band ([`least_band`]),
+    /// each circle and both ends of each segment inside the session box:
+    /// what the admission floor covers, the foot being read uncharged. A
+    /// segment on a line `10⁻¹²` … `10⁻⁵` m either side of
     /// the circle's tangent starts a small step (either sign) past the
     /// centre's foot, or ends that step short of it, so the foot is read
     /// from either end. Two families, half the draws each:
     /// - the whole range: the circle and step of [`draw_scales`], the
-    ///   segment `10⁻²` … `10⁶` m long;
-    /// - **where the foot's charge binds**: a circle of radius `Kε` …
-    ///   `10⁻⁶` m inside the reach, a segment `10³` … `10⁹` m long whose far
-    ///   end is the one the foot is read from, and a step of `10⁻¹¹` …
-    ///   `10⁻⁷` m. There the foot's rounding, at the far end's magnitude,
-    ///   outgrows the band while the ends still clear the tiny circle.
+    ///   segment `10⁻²` … `10³` m long;
+    /// - **where the foot's rounding is greatest**: a circle of radius
+    ///   `Kε` … `10⁻⁶` m, a segment `10²` … `10^REACH` m long whose far end
+    ///   is the one the foot is read from, and a step of `10⁻¹¹` … `10⁻⁷`
+    ///   m, so the ends clear the tiny circle and the foot alone decides.
     ///
     /// Wherever the certificate fires, its premises hold in ℝ. A floor of
-    /// fires in each family keeps the row from passing empty; with the
-    /// foot's charge cut to a sixteenth, the second family reds it.
+    /// fires in each family keeps the row from passing empty. Red where
+    /// the miss is read two floors low; one floor low reddens
+    /// [`a_segment_reads_clear_from_the_bands_edge_on`] alone.
     #[test]
     fn a_segment_read_clear_of_a_circle_is_clear_of_it() {
-        for band in [fine_band(), least_band()] {
-            segment_sweep(band);
-        }
-    }
-
-    /// [`a_segment_read_clear_of_a_circle_is_clear_of_it`]'s sweep at one
-    /// band.
-    fn segment_sweep(band: Band) {
+        let band = least_band();
+        let half = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let inside = |(x, y): (f64, f64), r: f64| x.abs().max(y.abs()) + r <= half;
         let mut rng = test_utils::fuzz::start("seg-segment-clear-of-circle");
         let draws = test_utils::fuzz::scaled(20_000);
-        let mut fired = [0usize; 2];
+        let (mut drawn, mut fired) = ([0usize; 2], [0usize; 2]);
         for i in 0..draws {
-            let binding = i % 2 == 1;
-            let (far, r, step, len) = if binding {
+            let long = i % 2 == 1;
+            let (far, r, step, len) = if long {
                 (
                     decades(&mut rng, 0.0, REACH),
                     decades(&mut rng, (band.escalate()).log10(), -6.0),
                     signed(&mut rng) * decades(&mut rng, -11.0, -7.0),
-                    decades(&mut rng, 3.0, 9.0),
+                    decades(&mut rng, 2.0, REACH),
                 )
             } else {
                 let (far, r, step) = draw_scales(&mut rng);
-                (far, r, step, decades(&mut rng, -2.0, 6.0))
+                (far, r, step, decades(&mut rng, -2.0, 3.0))
             };
             let c = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
             let th = rng.range(0.0, core::f64::consts::TAU);
             let h = r + signed(&mut rng) * decades(&mut rng, -12.0, -5.0);
             // From the far end: the segment runs up to the foot, ending
             // `step` short of it (or past it), so its start is `len` back.
-            let from_far = binding || rng.range(0.0, 1.0) < 0.5;
+            let from_far = long || rng.range(0.0, 1.0) < 0.5;
             let start = if from_far { -step - len } else { step };
+            let at = |s: f64| {
+                (
+                    c.0 - th.sin() * h + th.cos() * s,
+                    c.1 + th.cos() * h + th.sin() * s,
+                )
+            };
+            if !(inside(c, r) && inside(at(start), 0.0) && inside(at(start + len), 0.0)) {
+                continue;
+            }
+            drawn[usize::from(long)] += 1;
             if let Some((true, holds)) = segment_case(c, r, th, (h, start, len), band) {
-                fired[usize::from(binding)] += 1;
+                fired[usize::from(long)] += 1;
                 assert!(
                     holds,
                     "read clear, but its premises fail in ℝ: c {c:?} r {r} th {th} h {h} \
@@ -5774,39 +5773,37 @@ mod clear_of_circle_tests {
                 );
             }
         }
-        for (family, &n) in ["the whole range", "the binding regime"].iter().zip(&fired) {
+        for (k, family) in ["the whole range", "a long segment"].iter().enumerate() {
+            let (n, of) = (fired[k], drawn[k]);
             assert!(
-                n * 20 >= draws / 2,
-                "{family}: only {n} fires in {} draws — {}",
-                draws / 2,
+                of * 20 >= draws && n * 20 >= of,
+                "{family}: only {n} fires in {of} draws in the box — {}",
                 test_utils::fuzz::replay()
             );
         }
     }
 
-    /// **A segment reads clear of a circle only past its foot's charge.**
-    /// A circle of radius `10³` m about `(1500.3, −1700.7)`, near the arcs'
-    /// reach at the fine band ([`REACH`], past which no arc builds), and a
-    /// 10 m segment on a line `10⁻⁶` m outside it, so both ends clear their
-    /// own charge. The foot's charge there is
-    /// about `1.1·10⁻¹¹` m, beside the band's `Kε = 10⁻¹¹`. At a step of
-    /// `10⁻⁸` m past the foot the certificate fires, and its premises
-    /// hold in ℝ. At `1.5·10⁻¹¹` m it does not: the step is past `Kε`, so
-    /// with the foot's charge dropped it would read as a miss.
+    /// **A segment reads clear of a circle from the band's edge on.** A
+    /// circle of radius `10²` m about `(500.3, −700.7)`, in the session
+    /// box, and a 10 m segment on a line `10⁻⁶` m outside it, so both ends
+    /// clear it, at the least admitted band. A step of `1.1·Kε` past the
+    /// foot reads clear, and its premises hold in ℝ; one of `0.9·Kε` does
+    /// not. Red where the miss is widened by a charge of its rounding,
+    /// which at this distance is past `0.1·Kε`.
     #[test]
-    fn a_segment_reads_clear_only_past_its_charge() {
-        let band = fine_band();
-        let (c, r, th) = ((1500.3, -1700.7), 1e3, 0.65);
+    fn a_segment_reads_clear_from_the_bands_edge_on() {
+        let band = least_band();
+        let (c, r, th) = ((500.3, -700.7), 1e2, 0.65);
         let read = |step: f64| segment_case(c, r, th, (r + 1e-6, step, 10.0), band);
         assert_eq!(
-            read(1e-8),
+            read(1.1 * band.escalate()),
             Some((true, true)),
-            "a step of 1e-8 m past the foot"
+            "a step past the band"
         );
         assert_eq!(
-            read(1.5e-11),
+            read(0.9 * band.escalate()),
             Some((false, true)),
-            "a step of 1.5e-11 m, inside the foot's charge, must not read clear"
+            "a step inside the band must not read clear"
         );
     }
 

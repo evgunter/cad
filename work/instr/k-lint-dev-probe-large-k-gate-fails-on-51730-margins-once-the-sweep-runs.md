@@ -229,3 +229,5 @@ The row closes when all of these hold:
 Until then, a new rule-1 family landing inside the pinned count is
 invisible:
 `instr/the-large-k-pin-cannot-see-a-new-rule-1-family-inside-its-count`.
+
+- 2026-12-26 (DEMOS) — The `demo/lily_walls` part of this row's totals cannot be read again now, and a fall in them is not progress: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. The `demo/lily` part can, on a changed plant. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

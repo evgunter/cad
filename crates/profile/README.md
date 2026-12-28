@@ -52,6 +52,13 @@ through-point stays a point, and the bulge is derived at replay.
   both read that one answer. Whether an open chain's sides cross is
   asked once it closes, by validation
   ([said sooner](../../work/ux/a-crossing-in-an-open-outline-is-said-only-at-its-close.md)).
+- **An open chain says how the path runs along each leg**
+  (`Leg::course`): straight, or around a circle by a turn, between the
+  directions that the joints hold its two ends to (`Leg::departs`,
+  `Leg::arrives`). Where a leg's own data fix its tangent and a check
+  accepted it, that tangent lies off the joint's direction by up to the
+  tolerance over the leg's arm, which on a short leg is a large angle. A
+  sweep turns between the joints' directions.
 - **A step order is said to a person in one set of words**
   (`path::words::Order`), with the phrases of the editor's menu.
   `ReplayError`'s own `Display` keeps the table's names, for a reader of
@@ -163,7 +170,8 @@ at one vertex.
 *Not yet:* no pair of an ellipse arc with another segment is read, and
 no sweep takes one. Each refuses by name as unbuilt. So a validated
 profile holds an ellipse arc only as a whole ellipse, alone in it; one
-that is flat to the band is a line, and its loop is read as any other.
+that is flat to the band is a line, one that is nearly round a circle's
+arc, and either loop is read as any other.
 The rows are
 [the pairs and containment](../../work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md),
 [the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
@@ -278,9 +286,8 @@ where the loop came from, and its type says that.
 its shape** (`seg::check_ellipse`): how flat it is says nothing of where
 its vertices stand.
 
-- **Its semi-axes are positive, and apart.** Two within the band of each
-  other are a circle to it, and one carrier is written one way, so they
-  refuse (`EllipseNearCircle`) and name `arc_to` or `circle`.
+- **Its semi-axes are positive.** They may be equal: how round the arc is
+  chooses the form that validation stores it as, below.
 - **Its sweep is within a turn, or a whole one**, held against it at its
   slowest end and at its fastest. One that they read apart is undecided.
 - **Both its vertices are on the carrier, and its sweep carries each onto
@@ -297,6 +304,72 @@ A fact that fails refuses `InconsistentEllipse`, or
 `EllipseBelowSceneResolution` where the coordinates are too large for ε
 to resolve it. A slender ellipse carries a vertex's rounding from its
 slow end to its fast one, and that counts.
+
+**A nearly round ellipse arc is stored as a circle's arc where one stands
+in for it to within ε, and as the ellipse arc everywhere else**, in band
+included (DESIGN `[verdicts.consumers]`, a lane choice). The ellipse arc is
+exact at every ratio of its semi-axes, so what a leg cannot have as a
+circle's arc it has as itself, and refuses only as an ellipse arc does.
+
+**It stands in where what the profile can tell of the readers after it
+stays within ε of the drawing**, and not the leg's own points alone. The
+change of form turns the leg's tangent at its ends, by up to `g/r`, `g` the
+difference of the semi-axes and `r` their mean, and each reader takes that
+turn over a lever of its own.
+
+- **One function chooses** (`round_leg::circle_for`), and validation asks
+  it: after the arc's own facts and the joints beside it, which are read
+  once on the legs as they were written, and before the pairs, which see
+  the stored form alone. A loop holds what its author wrote, so an
+  `ellipse_to` of factor 1 is an ellipse arc there, and the lift writes it
+  back as `ellipse_to`. The preview of a sketch draws from the loop too,
+  within ε of the solid's edge.
+- **The circle is at the mean of the semi-axes**, about the ellipse's
+  centre, with its sweep.
+- **The two are one along the leg** (`Gate::EllipseRound`): `2g` reads
+  zero. So two legs that both change form part by no more than ε there.
+- **And at its ends** (`Gate::EllipseRoundEnds`): the vertices' distances
+  off the circle, the miss of its landing, and the turn at each smooth joint
+  with the arc in place, taken over the lever that its readers have, with the
+  vertex's distance off the circle added and a share left for the readers'
+  certified bounds. `round_leg::turn_in_metres` has the levers and the
+  share, and what each is for. An authored turn counts too, so a leg that
+  is a circle to begin with stays an ellipse arc beside a joint already
+  turned that far. A reader's rounding is not answered for: at a band of a
+  few hundred units of rounding of the part's size, rounding takes most of ε
+  and the change of form can take the rest, so an edge may refuse beside a
+  circle's arc as it does beside any other.
+- **A revolve about an axis near a smooth joint may refuse there**, loudly
+  (`ContactRead::Touch`), where the leg drawn as a circle builds. Its reader
+  divides the vertex's distance off the circle by its distance to the axis,
+  which the profile does not know. A joint whose vertex is off its arc
+  within ε meets the same reader however it was drawn. In one measured case,
+  a leg of radius 1 with its vertex 0.21 ε off, it refuses with the axis
+  within about 0.12 of the joint, and builds from 0.19 on. *Not yet*:
+  [a round leg's joint near the axis](../../work/ovoid/a-round-legs-smooth-joint-near-the-axis-refuses-to-revolve.md).
+- **A corner stays a corner** (`Gate::EllipseRoundCorner`): where the change
+  of form could take its turn into the band, the ellipse arc stays.
+- **An offset or a shell takes a joint's turn over its own distance**, which
+  no profile knows, so this choice does not answer for it.
+- **An open path is not validated**, so a sweep along one asks it for its
+  legs in form (`PlanarChain::legs_in_form`), by the same choice and one
+  reader more, the rest of the path (`Gate::EllipseRoundPath`): a sweep lays
+  each leg from the frame that the last one left. The arcs stand in where
+  every vertex after them, and every point of the section on it, is swept to
+  within ε of where it was drawn, and together or not at all.
+- **The arc rests on the two semi-axes being one**, and says so to a proof
+  and to a derivative. A coincidence proven through it names that Zero.
+  Along a parameter that parts the semi-axes its slopes are unknown
+  (DESIGN `[scalars]`), since the ellipse there stretches one way alone and
+  no circle does. Along one that keeps them equal, and along every other,
+  they are the circle's. The leg's vertices keep the slopes they were
+  drawn with.
+- **A replay takes the form from the record.** A recorded ellipse arc is
+  kept with nothing asked. A recorded circle's arc has to stand in over the
+  whole box, or the replay refuses at the segment's shape. *Not yet:* a body
+  built where the ellipse is a circle cannot have its slider's whole range
+  checked
+  ([its row](../../work/ovoid/a-slider-built-where-a-leg-is-a-circle-cannot-check-its-whole-range.md)).
 
 ## Enclosing tangency
 
@@ -338,7 +411,12 @@ along the curves at a small sweep. Instead:
 A fit within ε emits the fillet that ends at the anchor. One in band
 refuses and drops nothing. One past it builds.
 
-**Which fillet a call asks for** is the one its ladder ranks first
+**Which fillet a call asks for** is decided in two steps. The corner is
+the one that the author wrote (`docs/PATHS-DESIGN.md` §2, "Fillet"), and
+nothing computed chooses it. *Not yet*: the ladder ranks the fillets of
+both corners together
+(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
+At that corner it is the one the ladder ranks first
 (`fillet_select::first_in_ladder`), over survivors and undecided alike.
 So an undecided candidate refuses only where it ranks first, since then
 whether the next is the answer is itself undecided.
@@ -393,9 +471,12 @@ anywhere else.
 ## The refusal envelope: every refusing crossing, named
 
 **A refusal about a corner names the corner, and one about a pair names
-every corner it tried.** Two carriers meet in up to two corners. If any
-takes the fillet the call succeeds, so a refusal is `NoCornerOfPair {
-radius, corners }`, each corner a point and its `CornerReason`.
+the pair.** The corner that was asked for is the one that answers, so its
+refusal is never covered by a fillet at the other crossing. *Not yet*:
+the verb tries both corners and succeeds if either takes the fillet, so
+today a refusal is `NoCornerOfPair { radius, corners }`, each corner a
+point and its `CornerReason`, and the next paragraphs describe that list
+(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
 
 **A condition of the pair outranks the envelope** (`NoCornerForFillet`:
 the carriers are tangent, do not meet, or turn within tolerance). A

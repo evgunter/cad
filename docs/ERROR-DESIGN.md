@@ -332,12 +332,13 @@ at distance 0, with the witness on the shared cell.
 
 ## E8 — The analysis never writes the document
 
-Every leaf replay consumes the document's recorded solver witness as it
-stands, so a leaf's result is a pure function of the document and the
-box. Nothing is re-witnessed, however clean the certificate.
+Every leaf replay consumes a sketch's recorded drawing as it stands
+(DESIGN `[sketches.drawing]`), so a leaf's result is a pure function of
+the document and the box. Nothing is redrawn, however clean the
+certificate.
 
-A sketch node's certificate, run over the leaf's box, proves that the
-whole leaf shares the witness's branch. Where it does not fire the leaf
+A sketch's certificate, run over the leaf's box, proves that the whole
+leaf follows from the drawing to one solution. Where it does not fire the leaf
 is bisected, and what remains is refused in the solver's own words. *Not
 built:* neither of these refusals is made yet.
 
@@ -424,7 +425,10 @@ apart.
   than a point. Every read of it, a sign, a validity, a choice of arm or
   a reported range, goes through one door, which intersects the value's
   own interval with an enclosure of the expression. (The one exception is
-  the last item below.) A zero found this
+  the last item below.) *Not yet:* a choice of arm, which is taken from the
+  value's own interval
+  (`work/readreach/a-values-validity-and-a-selections-arm-are-not-read-through-the-door.md`).
+  A zero found this
   way is measured, not proven. An expression that contains a value found
   by iteration (below) gives no enclosure, so the value is read on its
   interval alone, and a read concludes only what that value's admission

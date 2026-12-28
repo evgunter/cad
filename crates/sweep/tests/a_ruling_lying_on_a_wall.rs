@@ -864,7 +864,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 assert_eq!(asked.decision(), BooleanDecision::CurveMeeting, "{label}");
                 assert_eq!(
                     asked.predicate,
-                    Some(geom::CarrierRead::Gap.erased()),
+                    geom::CarrierRead::Gap.erased(),
                     "{label}: on the end's reading"
                 );
             } else if meter_refuses {
@@ -879,7 +879,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                         panic!("{label}: the meeting escalates, located: {res:?}");
                     };
                     assert_eq!(asked.decision(), BooleanDecision::CurveMeeting, "{label}");
-                    assert_eq!(asked.predicate, Some(predicate), "{label}");
+                    assert_eq!(asked.predicate, predicate, "{label}");
                     let text = e.render(geom_brep::recourse::Reading::Build);
                     assert!(
                         text.contains("meets a curve of that face's boundary is undecided")
@@ -895,7 +895,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                         panic!("{label}: escalates on {predicate}: {res:?}");
                     };
                     assert_eq!(decision, want, "{label}");
-                    assert_eq!(diag.predicate, Some(predicate), "{label}");
+                    assert_eq!(diag.predicate, predicate, "{label}");
                 };
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
                 match (k as u32, first) {

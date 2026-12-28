@@ -102,14 +102,18 @@ mod a_smooth_join_imports_by_the_must_carry_rule;
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 #[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
 mod a_split_edge_on_a_spline_wall_is_one_edge;
-#[path = "a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs"]
-mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
+#[path = "a_step_placement_is_built_by_its_axes.rs"]
+mod a_step_placement_is_built_by_its_axes;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
 mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_tangency_is_held_to_what_tier_3_read_of_it.rs"]
 mod a_tangency_is_held_to_what_tier_3_read_of_it;
+#[path = "a_swept_bar_round_trips.rs"]
+mod a_swept_bar_round_trips;
+#[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
+mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 #[path = "a_turned_seam_round_trips.rs"]
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
@@ -122,8 +126,12 @@ mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 mod an_edge_back_within_the_band_of_a_face_it_left;
 #[path = "an_edge_is_read_on_its_description_whatever_recognition_says.rs"]
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
+#[path = "an_imported_solid_resting_on_itself_is_parted.rs"]
+mod an_imported_solid_resting_on_itself_is_parted;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]
 mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
+#[path = "an_offset_carries_an_imported_record.rs"]
+mod an_offset_carries_an_imported_record;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]
 mod an_open_arc_trims_inside_what_its_spline_covers;
 #[path = "cert1_r1_import_probes.rs"]
@@ -138,8 +146,12 @@ mod corpus_fold;
 mod curve_promotion_report;
 #[path = "cusp_round_trip.rs"]
 mod cusp_round_trip;
+#[path = "each_length_is_read_in_its_own_contexts_unit.rs"]
+mod each_length_is_read_in_its_own_contexts_unit;
 #[path = "each_part_is_read_at_its_own_uncertainty.rs"]
 mod each_part_is_read_at_its_own_uncertainty;
+#[path = "every_cell_says_what_it_is_of_the_file.rs"]
+mod every_cell_says_what_it_is_of_the_file;
 #[path = "freecad.rs"]
 mod freecad;
 #[path = "halfcap_pole.rs"]

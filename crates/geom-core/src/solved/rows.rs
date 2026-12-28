@@ -155,12 +155,12 @@ fn a_distance_is_decided_for_every_candidate_within_the_reach() {
     assert_eq!(read(0.25 * zero, 0.5 * zero).ok(), Some(Sign::Zero));
     let straddle = read(0.25 * zero, 2.0 * escalate);
     assert!(
-        matches!(straddle, Err(d) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
+        matches!(straddle, Err(d) if d.predicate == SolvedAsked::SolvedRow.erased()),
         "on at the point, past the band at the reach: {straddle:?}"
     );
     let near = read(1.5 * escalate, escalate);
     assert!(
-        matches!(near, Err(d) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
+        matches!(near, Err(d) if d.predicate == SolvedAsked::SolvedRow.erased()),
         "past the band at the point, in its gap at the nearest candidate: {near:?}"
     );
 }
@@ -254,7 +254,7 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
                 Err(d) => {
                     assert_eq!(
                         d.predicate,
-                        Some(SolvedAsked::SolvedRow.erased()),
+                        SolvedAsked::SolvedRow.erased(),
                         "{label}, {lane}"
                     );
                     Err(d.encloses_a_zero())
@@ -323,7 +323,7 @@ fn a_bound_in_band_across_zero_from_the_other_is_the_straddle() {
         let reach = Some(Reach::metres(2e-5));
         let got = decide_reaching_signed(SolvedAsked::SolvedRow, 2e-5 - 5e-9, reach, band);
         assert!(
-            matches!(got, Err(d) if d.encloses_a_zero() && d.predicate == Some(SolvedAsked::SolvedRow.erased())),
+            matches!(got, Err(d) if d.encloses_a_zero() && d.predicate == SolvedAsked::SolvedRow.erased()),
             "band {band:?}: {got:?}"
         );
     }
@@ -397,7 +397,7 @@ fn at_interval_a_family_spread_past_the_bands_zero_refuses_by_its_row() {
         residual_about(0.25, 3.0 * zero),
     );
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == SolvedAsked::SolvedRow.erased()),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
 }

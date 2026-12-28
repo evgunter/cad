@@ -37,7 +37,7 @@ fn at(lo: f64, hi: f64) -> Interval {
 struct Said<T: Real> {
     got: Result<Crossings<T>, CrossRefusal<T>>,
     record: Vec<(geom_core::Predicate, Sign)>,
-    open: Vec<Option<geom_core::Predicate>>,
+    open: Vec<geom_core::Predicate>,
 }
 
 impl<T: Real> Said<T> {
@@ -199,12 +199,37 @@ fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
         ("about the top", about.got.is_err(), about.open),
     ] {
         assert!(refused, "{what}");
-        assert!(open.contains(&Some(clearance)), "{what}: {open:?}");
+        assert!(open.contains(&clearance), "{what}: {open:?}");
         assert!(
-            open.contains(&Some(EdgeFacePose::BellyGraze.erased())),
+            open.contains(&EdgeFacePose::BellyGraze.erased()),
             "{what}: {open:?}"
         );
     }
+}
+
+/// **A clearance left open stands ahead of what was read behind it**: a line
+/// beside a wall, a spiric beside a plane and an arc beside one, each known to a
+/// box about where it is `Kε` off. The driver goes by a leaf's first open
+/// question, and to split is what settles this one. Red where the reading behind
+/// it is recorded first.
+#[test]
+fn a_clearance_left_open_stands_ahead_of_the_reading_behind_it() {
+    let clearance = EdgeFacePose::Clearance.erased();
+    let edge = band().escalate();
+    let about = |middle: f64| at(middle - 0.5 * edge, middle + 0.5 * edge);
+    let line = beside_the_wall((about(1.0 + edge), about(1.0 + edge)));
+    let oval = beside_the_plane((about(edge), at(0.0, 0.0)));
+    let arc = a_quarter_over(about(1.0 + edge));
+    let mut behind = 0;
+    for (what, open) in [
+        ("line", line.open),
+        ("spiric", oval.open),
+        ("arc", arc.open),
+    ] {
+        assert_eq!(open.first(), Some(&clearance), "{what}: {open:?}");
+        behind += usize::from(open.len() > 1);
+    }
+    assert!(behind > 0, "no reading behind a clearance stayed open");
 }
 
 /// **A line clear of a wall says that alone**: half a metre outside it and
@@ -472,7 +497,7 @@ fn a_run_not_clear_of_a_wall_keeps_its_question_open() {
     }
     let about = beside_the_wall((at(1.0, 1.0), at(1.0 - 3e-6, 1.0 + 3e-6)));
     assert!(about.got.is_err(), "{:?}", about.got);
-    assert!(about.open.contains(&Some(clearance)), "{:?}", about.open);
+    assert!(about.open.contains(&clearance), "{:?}", about.open);
 }
 
 /// **A line's touch past its run does not speak for the run**: a line that

@@ -38,7 +38,7 @@
 //! (`finish::discarded`).
 
 use geom_brep::LeverBounds;
-use geom_core::ladder::{Climb, Rung};
+use geom_core::ladder::Rung;
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Lever, Margin, NonzeroSign, Point3, Sign, Tol, Vec3};
 
@@ -49,7 +49,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, Vertex
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
-use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
+use crate::loop_side::{DivisionSide, side_of_a_loop_the_division_does_not_cross};
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::rows::FateRead;
 
@@ -489,7 +489,8 @@ impl super::refusal_routes::OneQuestion for FateRead {
             | Self::WedgeStraight
             | Self::WedgeStraddle
             | Self::WedgeBend
-            | Self::WedgeBendStraddle => super::BooleanDecision::Coincidence(
+            | Self::WedgeBendStraddle
+            | Self::RingSide => super::BooleanDecision::Coincidence(
                 super::Coincide::Sectors,
                 super::DeclarationRead::Moot,
             ),
@@ -497,16 +498,44 @@ impl super::refusal_routes::OneQuestion for FateRead {
     }
 }
 
-/// A unit direction strictly inside `s`: its bounds' bisector. The
-/// sector reader splits every corner a half-turn wide or wider
-/// (`crate::sector_shape`), so `s` is narrower than one and its bounds'
-/// sum points inside it; a sum that does not read strictly positive is a
-/// sector left a half-turn wide, whose bounds name no inside, and
-/// refuses.
-pub(super) fn bisector<T: Decide>(
+/// Whether `dir` lies within `s` or along a bound, on the value channel;
+/// not read at a cone's apex.
+fn spans<T: Decide>(s: &super::sectors::BoolSector<T>, dir: Vec3<T>) -> bool {
+    let turns = |from: Vec3<T>, to: Vec3<T>| {
+        let along = s.tangent().vec().dot(from.cross(to)).middle();
+        along.is_some_and(|x| x >= 0.0)
+    };
+    s.apex().is_none() && turns(s.start, dir) && turns(dir, s.end)
+}
+
+/// **A unit direction over the dropped sector `s`**, which names the
+/// piece of the face kept over it: inside the corner `s` is a piece of,
+/// and the corner of the kept sector `kept` where one is known.
+///
+/// The joined body has edges at the point, so a divider of either corner
+/// that stands clear of every edge and plane there
+/// ([`crate::star::place()`]) is taken where both sectors hold it: it
+/// is inside both corners, and the join makes no edge along it. That is
+/// read on the value channel, as one held in the noise of a bound is held
+/// by the piece on its other side as well, the bound a divider too.
+///
+/// Elsewhere it is `s`'s bounds' bisector. The sector reader splits every
+/// corner a half-turn wide or wider (`crate::sector_shape`), so `s` is
+/// narrower than one and its bounds' sum points inside it; a sum that does
+/// not read strictly positive is a sector left a half-turn wide, whose
+/// bounds name no inside, and refuses.
+pub(super) fn inside<T: Decide>(
     s: &super::sectors::BoolSector<T>,
+    kept: Option<&super::sectors::BoolSector<T>>,
     band: Band,
 ) -> Result<Vec3<T>, BooleanError> {
+    let both = || [Some(s), kept].into_iter().flatten();
+    let clear = both()
+        .flat_map(super::sectors::BoolSector::clear_dividers)
+        .find(|&dir| both().all(|sector| spans(sector, dir)));
+    if let Some(clear) = clear {
+        return Ok(clear);
+    }
     let mid = s.middle();
     let (dir, len) = mid.direction_and_length();
     // The bounds' sum, levered at the nearer of the bounds' reaches: the
@@ -1279,54 +1308,61 @@ fn rehome<T: geom_brep::ScalarLanes>(
         // `chord_join::paths_rung`. A vertex on the boundary passes; a
         // limit and a vertex in band are kept, ranked, and refuse only
         // where no vertex places the ring.
-        let placed = side_of_a_loop_the_division_does_not_cross(vertices, |v| {
-            let Some(p) = body
-                .get_vertex(v)
-                .and_then(|v| body.get_point(v.point))
-                .copied()
-            else {
-                return Rung::Aborts(Err(desync("a ring's vertex has no point")));
-            };
-            // On the carrier `new` shares as closely as the operand's own
-            // reading, or the contact that minted it, puts it.
-            let held = crate::held::Held::settled(p);
-            let at = match crate::contain::placement_on_carrier(body, new, held, band) {
-                Ok((at, ..)) => match trim_at(at) {
-                    Ok(at) => Ok(at),
-                    Err(defect) => return Rung::Aborts(Err(defect)),
-                },
-                Err(e) => Err(e),
-            };
-            match at {
-                Ok(Some(super::FaceContainment::In)) => Rung::Answers(Ok(true)),
-                Ok(Some(super::FaceContainment::Out)) => Rung::Answers(Ok(false)),
-                // The face was just made by the driver: one that does not
-                // resolve is a desync.
-                Err(super::ContainError::StaleFace(face)) => {
-                    crate::contain::driver_face_stale(face)
-                }
-                // Every other refusal is kept, or aborts, as the door's
-                // refusal states it is ([`super::ContainError::refusal`]).
-                Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
-                // On the new face's boundary, or a curved region with no
-                // verdict: the vertex says nothing.
-                Ok(_) => Rung::Passes,
-            }
-        });
-        match placed {
-            Climb::Answered { answer, .. } => {
-                if answer? {
-                    moved.push(ring);
-                }
-            }
-            Climb::Undecided(escalated) => return Err(escalated.into()),
-            Climb::Passed => return Err(Limit::RingUnplaced.into()),
+        let placed =
+            side_of_a_loop_the_division_does_not_cross(FateRead::RingSide, vertices, |v| {
+                let Some(p) = body
+                    .get_vertex(v)
+                    .and_then(|v| body.get_point(v.point))
+                    .copied()
+                else {
+                    return Rung::Aborts(Err(desync("a ring's vertex has no point")));
+                };
+                ring_vertex_rung(body, new, p, band)
+            });
+        match placed? {
+            DivisionSide::Inside => moved.push(ring),
+            DivisionSide::Outside => {}
+            DivisionSide::Unsaid => return Err(Limit::RingUnplaced.into()),
         }
     }
     for ring in moved {
         body.ring_move_minting(ring, new, tol)?;
     }
     Ok(())
+}
+
+/// One ring vertex `p` placed in `new`, as [`rehome`]'s rung: inside or
+/// outside answers, a vertex on the boundary passes, and a refusal stands by
+/// its own standing.
+fn ring_vertex_rung<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    new: FaceKey,
+    p: Point3<T>,
+    band: Band,
+) -> Rung<Result<bool, BooleanError>, BooleanError> {
+    // On the carrier `new` shares as closely as the operand's own
+    // reading, or the contact that minted it, puts it.
+    let held = crate::held::Held::settled(p);
+    let at = match crate::contain::placement_on_carrier(body, new, held, band) {
+        Ok((at, ..)) => match trim_at(at) {
+            Ok(at) => Ok(at),
+            Err(defect) => return Rung::Aborts(Err(defect)),
+        },
+        Err(e) => Err(e),
+    };
+    match at {
+        Ok(Some(super::FaceContainment::In)) => Rung::Answers(Ok(true)),
+        Ok(Some(super::FaceContainment::Out)) => Rung::Answers(Ok(false)),
+        // The face was just made by the driver: one that does not
+        // resolve is a desync.
+        Err(super::ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
+        // Every other refusal is kept, or aborts, as the door's
+        // refusal states it is ([`super::ContainError::refusal`]).
+        Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
+        // On the new face's boundary, or a curved region with no
+        // verdict: the vertex says nothing.
+        Ok(_) => Rung::Passes,
+    }
 }
 
 /// The kept edge's `curve` as a chord's spec, run in its own sense
@@ -2221,7 +2257,7 @@ mod corner_bounds_rows {
             Err(BooleanError::Escalated(diag))
                 if matches!(diag.decision(), BooleanDecision::Coincidence(..)) =>
             {
-                assert_eq!(diag.predicate, Some(name))
+                assert_eq!(diag.predicate, name)
             }
             other => panic!("the corner refuses with {name}, got {other:?}"),
         }
@@ -2652,7 +2688,7 @@ mod bisector_rows {
     use geom_core::test_support::fixture_lever;
     use geom_core::{Band, Vec3};
 
-    use super::bisector;
+    use super::inside;
     use crate::boolean::BooleanError;
     use crate::boolean::sectors::{BoolSector, BoundSupport};
     use crate::entity::{FaceKey, HalfEdgeKey};
@@ -2691,19 +2727,19 @@ mod bisector_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         assert!(
             matches!(
-                bisector(&sector(5e-8), band),
+                inside(&sector(5e-8), None, band),
                 Err(BooleanError::ClassificationInvariant { .. })
             ),
             "5e-8 short of a half-turn: no inside at the nearer reach"
         );
         assert!(
             matches!(
-                bisector(&sector(3e-7), band),
+                inside(&sector(3e-7), None, band),
                 Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), crate::boolean::BooleanDecision::Coincidence(..))
             ),
             "3e-7 short of a half-turn: in band at the nearer reach"
         );
-        let dir = bisector(&sector(1e-5), band).expect("1e-5 short: an inside");
+        let dir = inside(&sector(1e-5), None, band).expect("1e-5 short: an inside");
         assert!(
             dir.y > 0.99,
             "the bisector points between the bounds: {dir:?}"
@@ -2864,7 +2900,7 @@ mod tip_count_rows {
                 ..
             }) => Err(None),
             Err(BooleanError::Escalated(diag))
-                if diag.predicate == Some(super::FateRead::Corner.erased()) =>
+                if diag.predicate == super::FateRead::Corner.erased() =>
             {
                 Err(Some(match diag.margin.diagnostic_f64_for_error_text() {
                     ErrorTextReading::Value(m) => (m, m),
@@ -3030,3 +3066,7 @@ mod declined_normal_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "ring_side_question_rows.rs"]
+mod ring_side_question_rows;

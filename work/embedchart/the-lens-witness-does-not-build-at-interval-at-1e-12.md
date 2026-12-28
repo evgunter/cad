@@ -31,3 +31,19 @@ Reproduce:
 
     CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --profile ci --ignore-default-filter \
       -E 'test(=a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval)'
+
+## Read 2026-12-26 (nothing run)
+
+The refusal pinned today is not the one described above. The pin in
+`a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval` is keyed
+on `test_utils::least_eps()`, now 1.37e-12, and expects `edge: EdgeKey(7v1)`,
+`Keyed(EdgeKey(7v1))`, predicate `geom_brep::ChartIncidence::Line`, and an
+enclosure up to 2.656e-12, so about 1.29e-12 past the band's zero, where the
+finding has a minted edge 3v1 at 8.5e-15 past it. The finding's upper end,
+1.0086e-12, would be inside a band of 1.37e-12, so raising ε did not make the
+row pass: a wider enclosure on another edge stops it.
+
+What this makes the next step: a fix has to narrow 7v1's enclosure by about
+half, not by a rounding. The site is `line_incidence` in
+`crates/geom-brep/src/pcurve_cache.rs`, through `incidence_read_at`; the line
+number above has moved. Reproduce at `CAD_TOLERANCE_EPS=1.37e-12`.

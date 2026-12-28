@@ -2271,7 +2271,7 @@ mod tests {
                             "reads"
                         }
                         Err(Err(diag)) => {
-                            assert_eq!(diag.predicate, Some(SideRead::CreaseFold.erased()));
+                            assert_eq!(diag.predicate, SideRead::CreaseFold.erased());
                             "undecided"
                         }
                         Err(Ok(_)) => "crease",
@@ -2525,7 +2525,7 @@ mod tests {
             let Err(Err(diag)) = got else {
                 panic!("{v}: {got:?}");
             };
-            assert_eq!(diag.predicate, Some(SideRead::Regular.erased()), "{v}");
+            assert_eq!(diag.predicate, SideRead::Regular.erased(), "{v}");
         }
     }
 

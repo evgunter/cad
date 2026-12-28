@@ -191,10 +191,10 @@
 //! reopens the hole the gate doors closed — a site minting an
 //! escalation the log never sees. Each records what it returns in the
 //! same call, through `record_escalation`, so no caller can hold an
-//! escalation from either that the open frame does not; and each takes
-//! [`Decided`] verdicts and refuses one its margin does not support, so
-//! what it records is a reading the funnel classified, not a margin a
-//! site made up.
+//! escalation from either that the open frame does not; and each
+//! refuses a verdict its margin does not support. The first takes
+//! [`Decided`] verdicts; the second takes a bound built from several
+//! readings too, as the [`SettledSign`] its site states.
 //!
 //! **BOTH channels are empty wherever no bracket is open, and that is
 //! load-bearing rather than incidental.** The frame stack is this
@@ -252,7 +252,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    OneSign, Sign, SizedPass, UpperBound,
+    OneSign, OpenSign, SettledSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -739,7 +739,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
 /// margin.
 fn classify_as(
     name: Predicate,
-    read: impl FnOnce() -> Result<Decided, Indeterminate>,
+    read: impl FnOnce() -> Result<SettledSign, OpenSign>,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
 ) -> Result<Decided, Indeterminate> {
     count_decision();
@@ -752,7 +752,9 @@ fn classify_as(
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let outcome = {
         let _named = Named(CURRENT.with(|c| c.replace(name)));
-        read().map_err(|e| e.with_predicate(name))
+        read()
+            .map(|settled| settled.named(name))
+            .map_err(|open| open.named(name))
     };
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
@@ -763,6 +765,7 @@ fn classify_as(
         Err(e) if identity_pass(name) => Ok(Decided {
             sign: Sign::Zero,
             margin: e.margin,
+            predicate: name,
         }),
         o => o,
     };
@@ -1071,7 +1074,7 @@ pub mod margin_watch {
 /// from `7.812e2 · ε` to `2.630e8 · ε` — four identity residuals, of
 /// which the first three were worth 2× between them and the fourth
 /// 1.68·10⁵×, and then a REAL assertion margin
-/// (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`); with the
+/// (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`); with the
 /// form-level algebra (rule D with A1's `atan2` fold for the chart's
 /// phase) all four are discharged and the shipped tier sits AT the
 /// walk's end — 0.2368, 0.2630, 0.2631 of the real study at the three
@@ -1268,7 +1271,7 @@ pub fn gate_rejection<N: Names>(
     passes: SizedPass,
 ) -> N::Escalation {
     let key = name.predicate();
-    let Decided { sign, margin } = decided;
+    let Decided { sign, margin, .. } = decided;
     if !margin.admits_verdict(sign, band) || passes.admits(sign) {
         unreachable!(
             "`{key}` handed the gate a {sign:?} verdict on {margin:e} against the band \
@@ -1288,17 +1291,18 @@ fn mint_rejection(
     band: Band,
     passes: SizedPass,
 ) -> Indeterminate {
-    let Decided { sign, margin } = decided;
+    let Decided { sign, margin, .. } = decided;
     record_escalation(Indeterminate {
         margin: margin.rejected_by(sign, passes),
         band,
-        predicate: Some(name),
+        predicate: name,
         terminal_sliver: false,
     })
 }
 
 /// **The straddle door**: a `lower` and an `upper` bound on ONE quantity,
-/// each decided through the funnel, that straddle the band — the lower
+/// each decided through the funnel (a [`Decided`], or the [`SettledSign`]
+/// of one built from several), that straddle the band — the lower
 /// decided below the upper's verdict: Zero against Positive, Negative
 /// against Zero, or Negative against Positive. No verdict of either
 /// bound answers for the quantity, so the pair is an indeterminacy, and
@@ -1315,7 +1319,13 @@ fn mint_rejection(
 /// against `band`, or the lower bound's verdict is not below the
 /// upper's: two bounds that agree leave the quantity decided, and a lower
 /// bound decided above its upper one is no bound.
-pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -> N::Escalation {
+pub fn straddle<N: Names>(
+    name: N,
+    lower: impl Into<SettledSign>,
+    upper: impl Into<SettledSign>,
+    band: Band,
+) -> N::Escalation {
+    let (lower, upper): (SettledSign, SettledSign) = (lower.into(), upper.into());
     let key = name.predicate();
     let margin = lower
         .margin
@@ -1341,7 +1351,7 @@ pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -
     let source = record_escalation(Indeterminate {
         margin,
         band,
-        predicate: Some(key),
+        predicate: key,
         terminal_sliver: false,
     });
     name.escalation(source, Mint(()))
@@ -2362,14 +2372,14 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     });
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
-            escalation: record_escalation(
-                match (terminal, in_band) {
+            escalation: record_escalation(Indeterminate {
+                predicate: name,
+                ..match (terminal, in_band) {
                     (true, _) => first,
                     (false, true) => first.a_split_may_decide(),
                     (false, false) => first.beside_unsettled(),
                 }
-                .with_predicate(name),
-            ),
+            }),
             attempts: ended,
         },
         None => Unanswered::Unrecorded { attempts: ended },
@@ -2547,8 +2557,8 @@ pub fn asked_bare<A: Answer, E>(
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] from [`Decide::sign_within`], with `name`
-/// attached.
+/// The [`OpenSign`] from [`Decide::sign_within`], named `name`
+/// ([`OpenSign::named`]).
 pub fn decide<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
@@ -2789,19 +2799,17 @@ pub fn decide_past_between<T: Decide, N: Names>(
 fn past_by<N: Names>(
     name: N,
     band: Band,
-    read: impl Fn(Against) -> Result<Decided, Indeterminate>,
+    read: impl Fn(Against) -> Result<SettledSign, OpenSign>,
 ) -> Result<BandSide, N::Escalation> {
     let predicate = name.predicate();
-    let Decided { sign, margin } =
+    let Decided { sign, margin, .. } =
         classify_as(predicate, || read(Against::past(band)), |source| source)
             .map_err(|e| name.escalation(e, Mint(())))?;
     Ok(match sign {
         Sign::Positive => BandSide::Past,
         Sign::Zero => {
             let sign = sealed(|| read(band.into())).dropped_under("F92");
-            BandSide::Within(InBandSign(
-                sign.err().map(|open| open.with_predicate(predicate)),
-            ))
+            BandSide::Within(InBandSign(sign.err().map(|open| open.named(predicate))))
         }
         Sign::Negative => unreachable!(
             "`{predicate}` decided a length Negative (margin {margin:e}, band ({:e}, {:e}))",
@@ -3047,10 +3055,10 @@ pub fn respell<T: Decide, A: MarginTerms>(
 /// A choice made inside a reader that decides several margins against a
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
-/// inside [`unlogged`] under its row, at [`Band::least`]. Its margins are
-/// that reader's decisions and are asked as decisions are, proof and all:
-/// the door sees none of them, and what the reader does at a zero is the
-/// reader's own.
+/// inside [`unlogged`] under its row, at [`Band::least`]. The door sees none
+/// of its margins, and what the reader does at a zero is the reader's own.
+/// One that does the same at a zero and at an undecided margin asks for no
+/// proof of it ([`side_of_a_pick`]).
 pub fn steer<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -3076,6 +3084,19 @@ pub fn steer_at<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     pick_off_the_record(name, margin, ledger_row, band)
+}
+
+/// **One margin of a compound pick** ([`steer`]'s doc), for the reader that
+/// runs inside [`unlogged`] under its own row and answers alike at a zero and
+/// at an undecided margin: asked for no proof, as a [`Pick`]'s is
+/// ([`Asks::Pick`](crate::sym::Asks::Pick)). On [`Band::least`], as the
+/// picks are.
+pub(crate) fn side_of_a_pick<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+) -> Result<Decided, Indeterminate> {
+    let against = Against::a_pick(Band::least());
+    classify_quoting(name.predicate(), margin, against, |e| e)
 }
 
 /// The one classification of a pick off the record.
@@ -3410,7 +3431,7 @@ pub fn decide_magnitude_reported<T: Decide, A: MarginTerms, N: Names>(
     band: Band,
 ) -> Result<(Magnitude, MarginDiag), N::Escalation> {
     let key = name.predicate();
-    let Decided { sign, margin } =
+    let Decided { sign, margin, .. } =
         classify(key, margin, band).map_err(|e| name.escalation(e, Mint(())))?;
     match sign {
         Sign::Zero => Ok((Magnitude::Zero, margin)),
@@ -3517,13 +3538,13 @@ fn across<T: Decide, N: Names>(
 ) -> Result<(Decided, MarginDiag), N::Escalation> {
     let swing = swing.abs();
     let far_key = far.predicate();
-    let Decided { sign, margin } =
+    let decided @ Decided { sign, margin, .. } =
         classify_quoting(far_key, Margin::of(datum.abs() + swing), band, |source| {
             quoting_floor(source, (datum.abs() - swing).max(T::zero()), band)
         })
         .map_err(|e| far.escalation(e, Mint(())))?;
     match sign {
-        Sign::Zero => Ok((Decided { sign, margin }, margin)),
+        Sign::Zero => Ok((decided, margin)),
         Sign::Positive => {
             let near = (datum - swing).max(T::zero()) + (datum + swing).min(T::zero());
             let (side, near) = decide_nonzero_reported(floor, Margin::of(near), band)?;
@@ -3531,7 +3552,14 @@ fn across<T: Decide, N: Names>(
                 NonzeroSign::Positive => Sign::Positive,
                 NonzeroSign::Negative => Sign::Negative,
             };
-            Ok((Decided { sign, margin: near }, margin))
+            Ok((
+                Decided {
+                    sign,
+                    margin: near,
+                    predicate: floor.predicate(),
+                },
+                margin,
+            ))
         }
         Sign::Negative => unreachable!(
             "`{far_key}` decided a far row Negative (margin {margin:e}, band ({:e}, {:e})): a \
@@ -3552,7 +3580,7 @@ fn quoting_floor<T: Decide>(source: Indeterminate, floor: T, band: Band) -> Inde
         return source;
     }
     let floor = match Margin::of(floor).sign_within(band) {
-        Ok(Decided { margin, .. }) => margin,
+        Ok(SettledSign { margin, .. }) => margin,
         Err(in_band) => in_band.margin,
     };
     let quoted = source.on(floor);
@@ -3584,7 +3612,7 @@ pub fn gate_measured<T: Real>(name: impl Names, value: T, band: Band) -> Result<
         return Err(record_escalation(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(name.predicate()),
+            predicate: name.predicate(),
             terminal_sliver: false,
         }));
     }
@@ -3616,7 +3644,7 @@ pub struct Verdict {
 ///
 /// The predicate's name rides `source.predicate`: the funnel attaches
 /// the name it was called with before recording, so on a recorded
-/// escalation it is always present ([`Escalation::predicate`] reads
+/// escalation it is the deciding call's ([`Escalation::predicate`] reads
 /// it), and a second copy beside it would be a second thing to keep
 /// equal.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -3627,12 +3655,10 @@ pub struct Escalation {
 
 impl Escalation {
     /// The predicate that escalated (the funnel's static name, the same
-    /// key [`Verdict::predicate`] carries). `classify` attaches it
-    /// before recording, so the fallback is unreachable through the
-    /// funnel and exists only because the field is an `Option`.
+    /// key [`Verdict::predicate`] carries).
     #[must_use]
     pub fn predicate(&self) -> Predicate {
-        self.source.predicate.unwrap_or(crate::UNNAMED_PREDICATE)
+        self.source.predicate
     }
 }
 
@@ -4475,6 +4501,12 @@ impl Wanting {
         (out, Self::over(undecided.into_iter().map(|e| e.source)))
     }
 
+    /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
+    /// a search whose whole run is held apart until its answer is known.
+    pub fn left_by(recorded: &Recorded) -> Self {
+        Self::over(recorded.escalations.iter().map(|e| e.source))
+    }
+
     /// These readings, in order.
     fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
         undecided.into_iter().fold(Self::default(), |held, first| {
@@ -5179,8 +5211,8 @@ pub(crate) fn retag_at(mark: Option<usize>, outcome: SampleOutcome) {
 /// [`Probe`] records none. The re-valuation recorder keeps every margin, each
 /// with whether this decision was answered.
 pub(crate) fn one_sample(
-    ask: impl FnOnce() -> (usize, Result<Decided, Indeterminate>),
-) -> Result<Decided, Indeterminate> {
+    ask: impl FnOnce() -> (usize, Result<SettledSign, OpenSign>),
+) -> Result<SettledSign, OpenSign> {
     #[cfg(feature = "probe")]
     let mark = sink_mark();
     #[cfg(feature = "sym-revalue-testing")]
@@ -5298,6 +5330,11 @@ impl Real for Probe {
     fn same_value(self, other: Self) -> bool {
         let _ = (self, other);
         false
+    }
+
+    /// `f64`'s verbatim.
+    fn same_number(self, other: Self) -> bool {
+        self.0.same_number(other.0)
     }
 
     /// **INEXACT**, `f64`'s verbatim: the recording scalar's value
@@ -5569,13 +5606,6 @@ impl crate::real::CertifiedEnclosure for Probe {
         crate::real::CertifiedEnclosure::bracket_read(self.0)
     }
 
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
-    }
-
     fn certified_bracket(self) -> Option<crate::Ends> {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }
@@ -5626,6 +5656,18 @@ impl crate::spline::SpanLocate for Probe {
         crate::spline::SpanLocate::plain_constant(self.0)
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         arm.projective()
     }
@@ -5637,7 +5679,7 @@ impl Decide for Probe {
         self.0.reach_over()
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         let against = against.into();
         let outcome = self.0.sign_within(against);
         let sample = match &outcome {
@@ -5652,7 +5694,7 @@ impl Decide for Probe {
     }
 
     /// The sample is of the end that is a bound, and not of a side left open.
-    fn undecided_between((lo, hi): (f64, f64), against: Against) -> Indeterminate {
+    fn undecided_between((lo, hi): (f64, f64), against: Against) -> OpenSign {
         let undecided = f64::undecided_between((lo, hi), against);
         let bound = if hi.is_finite() { hi } else { lo };
         let sample = SampleOutcome::of_undecided(&undecided);
@@ -5664,7 +5706,7 @@ impl Decide for Probe {
 #[cfg(feature = "probe")]
 impl SampleOutcome {
     /// The outcome of a decision that ended undecided.
-    fn of_undecided(e: &Indeterminate) -> Self {
+    fn of_undecided(e: &OpenSign) -> Self {
         if e.margin.is_invalid() {
             Self::Invalid
         } else {
@@ -6082,7 +6124,7 @@ mod tests {
         assert_eq!(log.escalations[0].predicate(), StatsAsked::VlogE.erased());
         assert_eq!(
             log.escalations[0].source.predicate,
-            Some(StatsAsked::VlogE.erased())
+            StatsAsked::VlogE.erased()
         );
         assert_eq!(open_frames(), 0);
     }
@@ -6170,8 +6212,8 @@ mod tests {
                 "refused {refused}"
             );
             let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-            let want: &[Option<Predicate>] = if refused {
-                &[Some(StatsAsked::RouteEscalation.erased())]
+            let want: &[Predicate] = if refused {
+                &[StatsAsked::RouteEscalation.erased()]
             } else {
                 &[]
             };
@@ -6884,6 +6926,7 @@ mod tests {
         Decided {
             sign,
             margin: MarginDiag::value(m),
+            predicate: StatsAsked::LaneGate.erased(),
         }
     }
 
@@ -6921,7 +6964,7 @@ mod tests {
                 MarginDiag::enclosure(lo, hi),
                 "{label}: the enclosure"
             );
-            assert_eq!(got.predicate, Some(StatsAsked::LaneStraddle.erased()));
+            assert_eq!(got.predicate, StatsAsked::LaneStraddle.erased());
             assert!(!got.terminal_sliver, "{label}: curable");
             assert!(recorded.verdicts.is_empty(), "the door classifies nothing");
             assert_eq!(
@@ -6943,10 +6986,12 @@ mod tests {
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::enclosure(-0.5 * z, 0.25 * z),
+                predicate: StatsAsked::LaneGate.erased(),
             },
             Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::enclosure(2.0 * p, 3.0 * p),
+                predicate: StatsAsked::LaneGate.erased(),
             },
             band,
         )
@@ -6973,6 +7018,7 @@ mod tests {
                 Decided {
                     sign: Sign::Zero,
                     margin: MarginDiag::INVALID,
+                    predicate: StatsAsked::LaneGate.erased(),
                 },
                 read(Sign::Positive, past),
             ),
@@ -7037,6 +7083,7 @@ mod tests {
                 Decided {
                     sign: Sign::Zero,
                     margin: MarginDiag::INVALID,
+                    predicate: StatsAsked::LaneGate.erased(),
                 },
                 SizedPass::Positive,
             ),

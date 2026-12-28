@@ -26,3 +26,14 @@ At a mitre it ends in the mitre's plane.
 mitre's plane, and the far one runs on past it only between that plane and the
 near wall, down to its foot on the third edge
 ([`band_end::Overrun`](../../crates/sweep/src/blend/band_end.rs)).
+
+## Read 2026-12-26 (nothing run)
+
+Which of the two bands keeps the long run: both. In `reach::straight_reach` the
+arm that ends a band in the mitre's plane is taken only where
+`t.overrun().is_none()`, and that asks about the turn, not about which band of
+it this link is. So at an overrun the near band, which by this row ends in the
+mitre's plane, also gets `reach * |n × τ| / along` and no plane. The near
+band's half could be tried by itself: the plane is built there from
+`t.meet.crossing` and `t.foot`, and whether `t.foot` is the mitre's end or the
+far band's foot at an overrun was not read.

@@ -25,7 +25,9 @@
 //! star ([`SectorReach::of`]), with that sector's normal.
 
 use geom_brep::{NormalAlignment, OutwardNormal, ParallelSense};
-use geom_core::{Band, Decide, Decided, Indeterminate, Lever, MarginDiag, Real, Sign, UnitVec3};
+use geom_core::{
+    Band, Decide, Indeterminate, Lever, MarginDiag, Real, SettledSign, Sign, UnitVec3,
+};
 
 use super::PlaneSide;
 use crate::body::Body;
@@ -252,11 +254,11 @@ pub(super) fn face_alignment<T: Decide>(
         NormalAlignment::Oblique(sine) => Ok(FaceAlignment::Oblique(sine)),
         NormalAlignment::Parallel(lower) => Err(geom_core::k_stats::straddle(
             SplitFaceRead::CoplanarStraddle,
-            Decided {
+            SettledSign {
                 sign: Sign::Zero,
                 margin: lower.margin(),
             },
-            Decided {
+            SettledSign {
                 sign: Sign::Positive,
                 margin: upper,
             },

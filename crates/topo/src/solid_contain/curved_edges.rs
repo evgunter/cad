@@ -411,7 +411,12 @@ fn passes<T: geom::StoresFoot>(
     let ray = ray.line();
     let mut r = seed;
     for _ in 0..FEET {
-        near = span.span().foot(r, near, band).seed();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the walk carries its point to the closest approach, which `Span::read` reads"
+        )]
+        let place = span.span().foot(r, near, band).seed();
+        near = place;
         r = ray.foot(carrier.eval(near));
     }
     let s = ray.param(r);
@@ -551,7 +556,7 @@ mod straddle_rows {
         assert!(
             matches!(
                 passes(&through, &geom::Ray::new(q_near, geom::stated_direction(d)), near, band),
-                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.erased())
+                Passes::Inside(_, Err(diag)) if diag.predicate == geom::CarrierRead::Straddle.erased()
             ),
             "an arc through the vertex"
         );
@@ -697,7 +702,7 @@ mod straddle_rows {
         let open = Err(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::enclosure(0.0, 0.4),
             band,
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         });
         let (met, unplaced) = (|| Ok(super::Gap::ON_CARRIER), || open.clone());
@@ -881,7 +886,7 @@ mod nearest_rows {
         let gap = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5.0 * ZERO),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let faces = [FaceKey::default(); 2];

@@ -135,7 +135,9 @@ use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
-pub use crate::blend::reach::band_reach_for_tests as band_reach;
+pub use crate::blend::reach::{
+    band_neighbours_for_tests as band_neighbours, band_reach_for_tests as band_reach,
+};
 pub use crate::blend::surgery::ring_clearance_for_tests as ring_clearance;
 use crate::skin::{Section, segment_curve};
 use crate::{Extrusion, Lofted, SketchSegment, extrude, sweep_body};
@@ -349,8 +351,8 @@ pub fn at_rest<T: topo::AtRestPolicy>(body: &Body<T>, tol: Tol) -> T::Finished {
 /// If the profile door refuses the construction, a fixture bug.
 #[must_use]
 pub fn lune(tol: Tol) -> ProfileLoop<f64> {
-    use profile::{Open, Start};
-    Open.at(Point2::new(0.0, 4.0))
+    use profile::{Start, start};
+    start(Point2::new(0.0, 4.0))
         .angle(-core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)

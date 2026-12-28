@@ -95,3 +95,19 @@ bisect over main from `816dc7d28a3`: `(…332, 8480486460173044205, 108)` at its
 `f07bbd7c73b`, `(…333, 8480486460173044205, 108)` at the merge. The points held. PR 11180 is a
 deliberate change to how a planar face's volume term is read, and it ran no `demos` job. The pinned
 stop is main's reading again, in PR 11304.
+
+## The pin is gone (2026-12-26, DEMOS PR 11446)
+
+The digest went with the model that it was of. The impeller's hub is now
+round and its ring turns about its space's own `z`, so there is no
+hand-written ring left to compare with, and `demos/tour/tests/impeller.rs`
+holds each blade's corners and the volume to their closed forms. The test
+named above, its `WANT` and its pinned stop are all deleted, so what "Held
+by" and "Done when" say no longer applies, and no row on main reads the
+move.
+
+What is left is a question for GERM: which of the five merges of
+2026-12-02 moved the last bit was never found. Whether an unexplained move
+of one ulp still matters is GERM's call.
+`memories/output-stability-as-justification.md` (a bit change far below ε
+is acceptable) may license closing this row as it stands.

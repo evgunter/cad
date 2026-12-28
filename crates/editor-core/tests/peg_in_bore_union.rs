@@ -46,7 +46,7 @@ fn peg_in_bore(bore_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, peg_profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![circle(PEG_R)],
+            loops: vec![circle(PEG_R).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -63,8 +63,10 @@ fn peg_in_bore(bore_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::polygon(square(0.0, 0.0, 1.0)).expect("finite corners"),
-                circle(bore_r),
+                LoopProgram::polygon(square(0.0, 0.0, 1.0))
+                    .expect("finite corners")
+                    .into(),
+                circle(bore_r).into(),
             ],
             ids: Vec::new(),
             on: None,

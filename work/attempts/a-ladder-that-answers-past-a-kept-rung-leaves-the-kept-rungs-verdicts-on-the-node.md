@@ -298,6 +298,18 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     band's zero either way, so those rows draw their places about the band's
     edges (`turning`): with the harness's own widths few bodies build, and with
     its own places no reading turns.
+- 2026-12-26 — **Part 2, the third group's second PR** (`attempts/ladder-sites-4`):
+  the three readers whose answer is a side.
+  - `insides_at` asks whether the witness lies on any other shell, and where it
+    lies on none, one question for each shell: a solid may have more shells than
+    one answer can state.
+  - `shell_side`, and `side_of_a_loop_the_division_does_not_cross` for its two
+    readers (`ring_side`, `rehome`), answer the side. Each rests on a premise
+    of its caller's, that the plane or the cut does not cross the thing asked
+    about, and each row's poses keep it. A vertex that no verdict was cached for
+    is asserted against in `shell_side`.
+  - `rehome` can be posed over a box: its reading of a vertex is a function of
+    its own (`ring_vertex_rung`), asked of a face and points about its edge.
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
   `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
   and where that is undecided it answers "neither beside nor end to end" and the

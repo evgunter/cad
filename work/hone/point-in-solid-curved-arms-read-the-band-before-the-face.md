@@ -118,3 +118,22 @@ pre-pass drops a point in band of the carrier so, and `spline_crossings`
 a stretch its door could not read, most often the ray's own start on the
 carrier. Part 1 stands for the cylinder, cone, sphere-patch and torus
 arms, which would be asked the same question of their regions.
+
+## Read 2026-12-26 (nothing run)
+
+Part 1 stands, in `face_holds` (`crates/topo/src/solid_contain.rs`). Its
+`Cylinder`, `Cone`, `SpherePatch` and `TorusPatch` arms each end the
+elevation's `decide` in `.map_err(..)?` and only on `Sign::Zero` ask
+`region.contains(q, band)`. The `Plane` arm in the same function has the
+wanted shape: on `Err` it asks the face at the foot, and refuses unless the
+foot is decided off it.
+
+- The trims this row names for the wall, cone and torus (`wall_hit`,
+  `point_on_cone_in_face`, `point_on_torus_in_face`) are gone. All four arms
+  now ask one call, `region.contains`, so the change is one `Err` arm four
+  times plus a foot for each kind.
+- `PartialCone` and `PartialWall` have the same order against
+  `ball.stand_off(q)`: an in-band elevation refuses before the stand-off
+  that could clear the face is read. Neither needs a foot.
+- The full `Sphere` and `Torus` arms have no trim, so in band is the answer
+  there.

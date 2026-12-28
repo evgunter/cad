@@ -23,7 +23,7 @@ fn a_window_the_face_holds_answers_past_one_in_band() {
             geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(f64::midpoint(band.zero(), band.escalate())),
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         )

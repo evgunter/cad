@@ -126,7 +126,7 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
                                     matches!(
                                         w.why,
                                         CrossWhy::Pose(PoseRefusal::InBand { diag, .. })
-                                            if diag.predicate == Some(EndRunRead::Off.erased())
+                                            if diag.predicate == EndRunRead::Off.erased()
                                     )
                                 });
                                 if in_gap && on_the_run {
@@ -926,7 +926,7 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
                     for read in [exact, over] {
                         assert!(
                             matches!(read, RunReading::EndInGap(diag)
-                                if diag.predicate == Some(EndRunRead::Off.erased())),
+                                if diag.predicate == EndRunRead::Off.erased()),
                             "{label}: {read:?}"
                         );
                     }
@@ -957,7 +957,7 @@ fn an_end_at_the_apex_is_held_by_the_poses_apex() {
                     matches!(
                         w.why,
                         CrossWhy::End { diag, .. }
-                            if diag.predicate == Some(EndRunRead::At.erased())
+                            if diag.predicate == EndRunRead::At.erased()
                     )
                 })
             })

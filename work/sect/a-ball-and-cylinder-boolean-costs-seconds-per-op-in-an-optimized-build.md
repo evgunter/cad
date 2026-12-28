@@ -2,12 +2,12 @@
 id: a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build
 kind: issue
 title: A ball's boolean with a cylinder spends 3–9 s per operation at the default ε and 19–69 s at 1e-12 in an optimized build with debug assertions off, before it refuses at the volume gate
-status: open
+status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
 refs: [each-hole-of-a-curved-wall-is-placed-by-crossing-every-other-hole, a-loops-turn-is-read-off-an-area-taken-twice-at-sixteen-pieces-a-span, a-fitted-section-holds-a-span-for-every-step-of-its-march, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube]
-design: true
+blocked_on: [a-fitted-section-holds-a-span-for-every-step-of-its-march, one-kind-for-the-square-root-curves-is-timed-beside-the-fit]
 ---
 
 
@@ -492,3 +492,12 @@ owes before it answers, at what precision each is owed, and which of
 them can run at the same time, so that a ball × cylinder boolean answers
 in about 0.5 s without a claim that it has not proved. Or what the target
 should be instead, with the reason.
+
+## The design is settled (2026-12-26, PR 10856)
+
+No certificate is dropped or put off: what a boolean certifies is made
+small. A fitted section keeps only the spans that its certificate needs
+(PR 11224), its readers' two defects are repaired, and whether the class
+of square-root sections is worth a kind is then timed. By C1
+(`crates/geom-brep/README.md`) a curve has a kind where the kind is worth
+its cost. This row closes on the figures of those two. (SECT orchestrator)

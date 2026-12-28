@@ -33,6 +33,9 @@ A section construction for each pair a file states that the kernel does
 not build: the C5 table's arms and the general rung's carry for the
 pairs it leaves.
 
+An edge that is a piece of a side two spline walls share asks for no
+section: it is the wall's own iso (`side_piece`), and no longer comes here.
+
 ## Third-party files (2026-12-23)
 
 Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused. Two reach this refusal:

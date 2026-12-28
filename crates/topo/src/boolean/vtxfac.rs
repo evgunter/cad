@@ -1029,7 +1029,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         piercing,
         vertex,
         tips,
-        &datum,
+        (&crate::star::Around::plane(n_pierced.vec()), &datum),
         Some(&partners),
         band,
     )?;
@@ -1337,11 +1337,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // place, lumped on its certificate
         // ([`super::sectors::junction_lump`]).
         if class == Some(crate::contact::GlueClass::Junction) {
-            let read = declared.read(
-                &[(piercing, s.face, pierced_op, contact.face)],
-                Coincide::TangentSide,
-                &[],
-            );
+            let read = declared.declared_read(&[(piercing, s.face, pierced_op, contact.face)]);
             let lump = super::sectors::junction_lump(
                 declared
                     .junction(piercing, s.face, pierced_op, contact.face)
@@ -1364,11 +1360,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .proven_face(contact.face)
                 .expect_described()
                 .clone();
-            let read = declared.read(
-                &[(piercing, s.face, pierced_op, contact.face)],
-                Coincide::TangentSide,
-                &[],
-            );
+            let read = declared.declared_read(&[(piercing, s.face, pierced_op, contact.face)]);
             let reach = declared.reach_of(piercing, s.face, pierced_op, contact.face)?;
             let second = super::sectors::SecondArm::of(
                 declared.shared_run(piercing, s.face, pierced_op, contact.face),
@@ -1434,7 +1426,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                let inside = super::fate::bisector(s, band)?;
+                let inside = super::fate::inside(s, None, band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: pierced_op,
                     dropped: super::fate::SectorAt {
@@ -4155,7 +4147,7 @@ const fn one_sheeted(kind: geom::SurfaceKind) -> bool {
     match kind {
         // Each is embedded; a torus of this kind is a ring's, whose tube
         // stays off the axis.
-        K::Plane | K::Cylinder | K::Sphere | K::Torus => true,
+        K::Plane | K::Cylinder | K::Sphere | K::Spheroid | K::Torus => true,
         // The double cone, whose two nappes meet at the apex.
         K::Cone => false,
         // A horn's two ends meet at its one apex, and the kind does not say
@@ -4833,6 +4825,7 @@ mod tests {
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(on_margin),
+                        predicate: geom_brep::EntersRead::Enters.erased(),
                     },
                     by: crate::bound_side::TiedBy::Band,
                 })
@@ -4859,6 +4852,7 @@ mod tests {
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),
+                    predicate: BoundSideRead::SectorSideCurved.erased(),
                 },
                 by,
             })
@@ -4945,7 +4939,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EntersRead::Enters.erased()),
+                    geom_brep::EntersRead::Enters.erased(),
                     "{what}: logged under the predicate that decided the Zero"
                 );
                 assert_eq!(
@@ -5727,6 +5721,7 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(40.0),
             reach: DividerReach::Without(NoReach::CutWithoutFarSide),
             bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+            run: None,
         };
         let got = octant_reads(
             [
@@ -6397,7 +6392,7 @@ mod tests {
             Operand::A,
             vertex,
             &crate::sector_shape::SlitTips::default(),
-            &[],
+            (&crate::star::Around::plane(Vec3::<f64>::unit_z()), &[]),
             None,
             band,
         )
@@ -7160,3 +7155,7 @@ mod vtxfac_review_rows;
 #[cfg(test)]
 #[path = "vtxfac_held_carrier_rows.rs"]
 mod vtxfac_held_carrier_rows;
+
+#[cfg(test)]
+#[path = "vtxfac_tied_solids_rows.rs"]
+mod vtxfac_tied_solids_rows;

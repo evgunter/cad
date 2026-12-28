@@ -15,10 +15,10 @@
 //!    reads it elsewhere; a parallel axis and every tilted one are the
 //!    general pose, whose components the march lists.
 //! 3. **The apex on the torus** (C5's node clause): the apex's distance
-//!    from the core circle against `r` (`ConeTorusRead::ApexOnTorus`, across its
-//!    rounding). Where that is `Zero` the cone is singular on the torus,
-//!    and the section there is read from the cone's own quadratic form on
-//!    the torus's tangent plane `T` at the apex. With `n` the torus's
+//!    from the core circle against `r` (`ConeTorusRead::ApexOnTorus`).
+//!    Where that is `Zero` the cone is singular on the torus, and the
+//!    section there is read from the cone's own quadratic form on the
+//!    torus's tangent plane `T` at the apex. With `n` the torus's
 //!    normal there and `d` the cone's axis, that form is
 //!    `cos²α·|v|² − (v·d)²` on `T`, whose determinant has the sign of
 //!    `(d·n)² − sin²α`: `|d·n| − sin α` (`ConeTorusRead::ApexForm`, levered from the
@@ -42,27 +42,23 @@
 //! which no sweep does here, and it accounts no isolated point.
 
 use geom::Surface;
-use geom_core::k_stats::{decide, decide_across_reported};
+use geom_core::k_stats::decide;
 use geom_core::work::RanOut;
-use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec2, Vec3,
-    rounding_charge,
-};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec2, Vec3};
 
+use super::coaxial::{CoaxialTouches, Nappes};
 use super::gap::Spine;
 use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, lever};
 use super::{Components, PairPose, PairSection, ZeroVerdict};
 use crate::ExtentBall;
 use crate::aperture::{ApertureRefusal, decided_open};
-use crate::intersect::SectionError;
+use crate::intersect::{BOTH_NAPPES, SectionError, cone_torus_section_read};
 
 geom_core::decisions! {
     /// What a cone against a torus reads of the cone's apex and aperture.
     pub enum ConeTorusRead {
         /// The apex is on the torus.
         ApexOnTorus,
-        /// The apex is off the torus, past the rounding.
-        ApexOnTorusFloor,
         /// The cone's form on the tangent plane at the apex.
         ApexForm,
         /// The apex is barely off the torus.
@@ -103,10 +99,6 @@ pub enum Unmarched {
     /// The apex on the torus, a node or a touch.
     Apex(&'static str),
 }
-
-/// The apex-on-torus row, read across its rounding.
-const APEX_ON_TORUS: [ConeTorusRead; 2] =
-    [ConeTorusRead::ApexOnTorus, ConeTorusRead::ApexOnTorusFloor];
 
 /// **Which question of a cone × torus pose was left undecided.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -235,22 +227,7 @@ impl<T: Decide> ConeTorusPose<T> {
                 lever(apex, ball),
                 band,
             )?;
-            let stance = match axis_pose(
-                ring.frame().axis_line(),
-                cone_axis,
-                // The coaxial arm reads the torus centre's station along
-                // the cone's axis from the apex: the turn onto the torus
-                // axis moves it by that station times `1 − cos` (at most
-                // `sin²`), and by the offset's part along the tilted axis.
-                // The pivot is the foot of the torus's ball's centre, so
-                // both are second order beside the swing.
-                |t: &Turn<T>| {
-                    (ring.center() - t.at).dot(ring.axis()).abs() * t.tilt.powi(2)
-                        + t.offset * t.tilt
-                },
-                ball,
-                band,
-            ) {
+            let stance = match axes(ring, cone_axis, band) {
                 AxisPose::Coaxial { slack, .. } => KtStance::Coaxial { slack },
                 AxisPose::Undecided(diag) => return Err(undecided(KtQuestion::Axis, diag)),
                 AxisPose::Parallel { .. } | AxisPose::Other => {
@@ -294,9 +271,11 @@ impl<T: Decide> ConeTorusPose<T> {
                                     undecided(question, diag)
                                 }
                                 TorusPoseRefusal::Spent(cap) => ConeTorusRefusal::Spent(cap),
-                                other @ TorusPoseRefusal::Coincident => {
+                                other @ (TorusPoseRefusal::Coincident
+                                | TorusPoseRefusal::PastRange { .. }) => {
                                     unreachable!(
-                                        "the gap's sweep decides no coincidence: {other:?}"
+                                        "the gap's sweep decides no coincidence and reads no \
+                                         sphere: {other:?}"
                                     )
                                 }
                             })?,
@@ -378,6 +357,66 @@ impl<T: Decide> ConeTorusPose<T> {
     }
 }
 
+/// The cone's axis against the torus's ([`axis_pose`]), over the torus's
+/// own ball.
+fn axes<T: Decide>(ring: Ring<T>, cone_axis: geom::Line<T>, band: Band) -> AxisPose<T> {
+    axis_pose(
+        ring.frame().axis_line(),
+        cone_axis,
+        // The coaxial arm reads the torus centre's station along
+        // the cone's axis from the apex: the turn onto the torus
+        // axis moves it by that station times `1 − cos` (at most
+        // `sin²`), and by the offset's part along the tilted axis.
+        // The pivot is the foot of the torus's ball's centre, so
+        // both are second order beside the swing.
+        |t: &Turn<T>| {
+            (ring.center() - t.at).dot(ring.axis()).abs() * t.tilt.powi(2) + t.offset * t.tilt
+        },
+        ring.ball(),
+        band,
+    )
+}
+
+/// **Every circle a cone and a torus on its axis touch along** on
+/// `nappes`, each with the margins that decided it, and whether the two
+/// meet anywhere else there: a torus one nappe touches can cross or touch
+/// the other. No circle for a torus off the axis, whose critical gap
+/// is not read here, so an undecided one refuses nothing.
+///
+/// # Errors
+///
+/// The axes in band, and [`cone_torus_section_read`]'s, its angles
+/// levered from the apex over the torus's own ball.
+pub(super) fn coaxial_touches<T: Decide>(
+    cone: &Surface<T>,
+    torus: &Surface<T>,
+    nappes: Nappes,
+    band: Band,
+) -> Result<CoaxialTouches<T>, SectionError> {
+    let none = CoaxialTouches::none;
+    let (Some(cone_axis), Some(ring)) = (cone.axis_line(), Ring::of(torus)) else {
+        return Ok(none());
+    };
+    match axes(ring, cone_axis, band) {
+        AxisPose::Coaxial { .. } => {}
+        AxisPose::Undecided(diag) => {
+            return Err(SectionError::Escalated(crate::SectionMargin::pose(diag)));
+        }
+        AxisPose::Parallel { .. } | AxisPose::Other => return Ok(none()),
+    }
+    let below = lever(cone_axis.origin, ring.ball());
+    let read: &[bool] = match nappes {
+        Nappes::Both => &BOTH_NAPPES,
+        Nappes::One { opens } => &[opens],
+    };
+    let (section, rows) = cone_torus_section_read(cone, torus, read, below, band)?;
+    let touched_on = rows.tangent.iter().map(|&m| rows.coaxial.jointly(m));
+    Ok(CoaxialTouches {
+        meet_elsewhere: !section.crossing.is_empty() || rows.apex.is_some(),
+        circles: section.tangent.into_iter().zip(touched_on).collect(),
+    })
+}
+
 fn undecided(question: KtQuestion, diag: Indeterminate) -> ConeTorusRefusal {
     ConeTorusRefusal::Undecided { question, diag }
 }
@@ -401,17 +440,10 @@ fn apex_on_torus<T: Decide>(
     band: Band,
 ) -> Result<(Option<ApexContact>, T), ConeTorusRefusal> {
     let [big_r, r] = ring.radii();
-    let q = apex - ring.center();
     let (perp, s, h) = super::torus::off_the_core(apex, ring.center(), ring.axis());
     let off = off_the_tube(big_r, r, (s, h));
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let (sign, _) = decide_across_reported(
-        APEX_ON_TORUS,
-        off,
-        rounding_charge(ring.size() + q.norm()),
-        band,
-    )
-    .map_err(|diag| undecided(KtQuestion::Apex, diag.erased()))?;
+    let sign = decide(ConeTorusRead::ApexOnTorus, Margin::of(off), band)
+        .map_err(|diag| undecided(KtQuestion::Apex, diag.erased()))?;
     if sign != Sign::Zero {
         return Ok((None, off.abs()));
     }
@@ -438,6 +470,7 @@ fn apex_on_torus<T: Decide>(
         geom_core::Decided {
             sign: Sign::Zero,
             margin,
+            ..
         } => Err(ConeTorusRefusal::ApexRuling { margin }),
     }
 }

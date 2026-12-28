@@ -457,7 +457,9 @@ impl<T: Decide> QueryFoot<T> {
     /// otherwise: the cone's foot takes the nappe by the raw sign of
     /// `p`'s height, the opening nappe's chart the decided one. Reading
     /// the chart's point there keeps the pre-pass and the legs on one
-    /// foot. The same stands where `p` has no foot in closed form.
+    /// foot. The same stands where `p` has no foot in closed form, which no
+    /// door's kind is: a spheroid's chart point is not its foot, so a door
+    /// for one brings a foot of its own.
     ///
     /// # Panics
     ///
@@ -2608,10 +2610,10 @@ pub(crate) fn fixture_spline_of_conic(
 #[cfg(test)]
 pub(crate) fn refusal_class(
     r: Result<Option<bool>, RegionRefusal>,
-) -> Result<Option<bool>, Option<geom_core::Predicate>> {
+) -> Result<Option<bool>, geom_core::Predicate> {
     r.map_err(|e| match e {
         RegionRefusal::Escalated(diag) => diag.predicate,
-        _ => Some(geom_core::UNNAMED_PREDICATE),
+        _ => geom_core::UNNAMED_PREDICATE,
     })
 }
 
@@ -3481,7 +3483,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: b(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -3554,7 +3556,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let every = [

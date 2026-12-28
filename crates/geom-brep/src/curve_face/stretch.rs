@@ -325,7 +325,7 @@ mod rows {
     fn asked<T: geom::StoresFoot>(
         (sin, cos): (f64, f64),
         to: f64,
-    ) -> (Vec<Verdict>, Vec<Option<geom_core::Predicate>>) {
+    ) -> (Vec<Verdict>, Vec<geom_core::Predicate>) {
         let line = |dir| {
             Curve3::line(Point3::origin(), geom::stated_direction(dir))
                 .fixture_at::<T>(geom_core::lift::Embed)
@@ -402,7 +402,7 @@ mod rows {
         assert!(
             undecided
                 .iter()
-                .any(|e| e.source.predicate == Some(StretchRead::Chord.erased())),
+                .any(|e| e.source.predicate == StretchRead::Chord.erased()),
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }

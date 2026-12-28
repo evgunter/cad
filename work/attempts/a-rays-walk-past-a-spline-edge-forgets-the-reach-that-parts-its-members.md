@@ -27,3 +27,11 @@ at `6e67914614b` (branch `attempts/review-one-sided-door-2`).
 
 **PR 11018 is the cure**: it replaces the function, and leaves the seed's reading
 where it parts the members. Done when that row, or one like it, is green there.
+
+## Read 2026-12-26 (nothing run)
+
+Still so in this checkout: the `None` arm of `clear` in `curved_edges::passes`
+keeps its `step(.., |_| true)`, with a *Not yet* comment that names this row.
+The arm beside it, for a carrier with a closed-form `clearance`, already goes
+through `one_sided(..).answers(SizedPass::Positive)`, so only the walked carriers
+are left.

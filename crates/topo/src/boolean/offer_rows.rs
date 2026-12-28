@@ -2071,6 +2071,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
     let zero = || Classified {
         margin: diag.margin,
         band: diag.band,
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     };
     let refused = || {
         [
@@ -2186,6 +2187,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::EdgeUndescribed
         | BooleanErrorKind::MixedSeam
         | BooleanErrorKind::SeamUnspanned
+        | BooleanErrorKind::SeamKindUnbuilt
         | BooleanErrorKind::JoinCarrierUnsupported
         | BooleanErrorKind::TornComponent
         | BooleanErrorKind::ShellWitnessExhausted
@@ -2233,7 +2235,7 @@ fn offering_arms() -> std::collections::BTreeSet<(String, bool)> {
             let diag = Indeterminate {
                 margin: MarginDiag::value(m),
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             };
             for err in quoting(kind, diag) {

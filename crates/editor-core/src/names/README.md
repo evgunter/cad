@@ -113,6 +113,9 @@ tells apart only what that variable holds.
     (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`),
     and a seam that a cut divides, where two cuts made part of its wall
     (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
+    *Not yet* for a face that a split leaves whole and whose edge lies in
+    its plane: in one facing it is named as a piece of itself
+    (`work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through
@@ -326,14 +329,37 @@ author wrote one thing, the loop, and the body says what is in it.
   tie.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
-  them. *Not yet:* a one-segment pattern does not match a piece
-  (`work/refs/an-exact-length-selector-misses-a-loft-walls-sub-arc-pieces.md`).
+  them.
+- **A pattern that names a loft entity's whole matches its pieces.** A
+  piece is a part of the same thing, so a pattern may leave out which piece
+  a name is, at any depth of the name and whatever follows the piece: a
+  pattern of a wall matches its pieces, and one of a wall's fragments the
+  fragments of its pieces.
+  - `SubArc` and `Between` say a piece today (`RoleSeg::is_piece`). A joint,
+    a strut's end and a turn are other things, so a pattern of the whole
+    matches none of them.
+  - Any choice of what is left out will do. So a pattern of the sub-arc
+    pieces finds them between two struts as well.
+  - A pattern cannot ask for the walls that nothing divides.
+  - *Not yet:* the pieces of an edge that ends where it turns are not
+    matched, since `Fragment` is also what tells a divided thing from a
+    whole one
+    (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
 - **Path sweep legs.** Extrude's names, each composed with the leg it is
   on (`Leg(k)`, `LegJoint(k)`). Legs count as the sweep reads the path,
   a sharp corner being a leg of its own, so filleting a corner renumbers
   nothing. Adding or removing a leg renumbers those after it. Legs built
   as one, and a plane wall running on across a joint, take the first
   leg's name.
+- **Screw sweeps.** Extrude's names. A segment of the section draws one
+  wall however many turns there are, so no name holds a turn, and every
+  name survives an edit of the climb, the hand, the turns or the axis.
+  The end cap is the one that the axis leaves through, whichever the
+  hand. A loop of one segment is built as two walls, which add
+  `SubArc(q)` and `SubArcJoint(1)` to the whole's name whatever the
+  numbers. What no name tells apart is one turn from another, or a place
+  along a wall. An outline's last end is its first corner one turn on,
+  and the edge there is named by the first corner.
 
 **N1, the revolve poles.** `Pole(v)` is the one body vertex that a
 profile vertex on the axis revolves to. A partial revolve keeps the axis
@@ -438,12 +464,13 @@ operation. A subtract reads it along the carrier, and off the join's
 record on a spline, which places no point. A split, a shell and a blend
 read it off that record (`join_names.rs`), each saying only
 which input edge a covered edge is the image of. A whole edge keeps its
-name, a part is a piece, and several are their `Merged` set. A split's
-joined chords stay a chord of the face they cross, and a chord joined to
-whole operand edges across a merged face is named from its two faces, as
-a seam is. Joined to a piece of one it refuses, as does any blend's join
-that takes an end arc, a mitre or a slit, which are the image of no
-edge.
+name, a part is a piece, and several are their `Merged` set. An edge
+that a split leaves in its plane is an operand edge's, for any stretch,
+only where both its faces descend from that edge's two faces. Otherwise the
+cut drew that stretch, and `Keeps` does not count it. Drawn for all its
+length, the edge is a chord of the face it crosses. Drawn for part, it is
+named from its two faces, as a seam is. A blend's join that takes an end
+arc, a mitre or a slit refuses, since they are the image of no edge.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
@@ -466,9 +493,9 @@ and mostly in some member orders only. It happens
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
 - where a region was lost from several members' tops that had merged, and the
-  parts of it that this face's members held stand apart. They are taken for
-  one obstacle, and a wall of the one that divides nothing is cited
-  (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`);
+  part of it that one of this face's members held is in two pieces. They are
+  taken for one obstacle, and a wall of the one that divides nothing is cited
+  (`work/borders/one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider.md`);
 - where a piece's edge lies along one operand's *curved* rim and the region
   lost across it was the other operand's, so that no step saw the two side by
   side. On straight edges the kernel says which edges share a line, and the

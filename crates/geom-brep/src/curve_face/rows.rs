@@ -66,13 +66,14 @@ fn read(carrier: &Curve3<f64>, params: (f64, f64)) -> Result<Boundary<f64>, Boun
 #[test]
 fn every_kind_pair_routes_to_its_door() {
     use CurveKind::{Circle, Ellipse, Line, Nurbs, Spiric};
-    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spindle, Torus};
+    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spheroid, Spindle, Torus};
     let curves = [Line, Circle, Ellipse, Spiric, Nurbs];
     let surfaces = SurfaceKind::ALL;
     for c in curves {
         for s in surfaces {
             let want = match (c, s) {
                 (_, Spindle) => (Door::Sheet, false),
+                (_, Spheroid) => (Door::Spheroid, false),
                 (Spiric, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, false),
                 (_, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, true),
                 (Spiric, Plane) => (Door::SpiricPlane, true),
@@ -207,7 +208,7 @@ fn a_corner_in_the_gap_escalates() {
     let grazing = line([-off, 1.0 + off, 0.0], [1.0, 1.0, 0.0]);
     match read(&grazing, (-1.0, 1.0)) {
         Err(BoundaryRefusal::Met(crate::curve_pair::MeetKind::Escalated(diag))) => {
-            assert_eq!(diag.predicate, Some(geom::CarrierRead::Gap.erased()));
+            assert_eq!(diag.predicate, geom::CarrierRead::Gap.erased());
         }
         other => panic!("a corner in the gap: {other:?}"),
     }

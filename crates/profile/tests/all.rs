@@ -69,6 +69,8 @@ mod a_line_records_its_stride;
 mod a_radius_is_decided_before_it_is_read;
 #[path = "a_segment_names_the_zero_its_verb_chose_it_on.rs"]
 mod a_segment_names_the_zero_its_verb_chose_it_on;
+#[path = "a_shallow_crossing_beside_a_corner_is_the_corners_own.rs"]
+mod a_shallow_crossing_beside_a_corner_is_the_corners_own;
 #[path = "a_stored_line_reaches_its_end.rs"]
 mod a_stored_line_reaches_its_end;
 #[path = "a_thin_loop_is_read_by_its_gaps.rs"]
@@ -172,6 +174,8 @@ mod interval_lane;
 mod junction_turn_lever;
 #[path = "lift_census.rs"]
 mod lift_census;
+#[path = "line_to_a_coordinate.rs"]
+mod line_to_a_coordinate;
 #[path = "line_to_along_a_heading.rs"]
 mod line_to_along_a_heading;
 #[path = "onarc_probe.rs"]
@@ -230,6 +234,8 @@ mod review_s2_probe;
 mod review_s6_probe;
 #[path = "review_s8_probe.rs"]
 mod review_s8_probe;
+#[path = "round_leg.rs"]
+mod round_leg;
 #[path = "scalar_channels.rs"]
 mod scalar_channels;
 #[path = "scalar_channels_probe.rs"]
@@ -277,3 +283,5 @@ mod a_one_circle_loop_is_read_as_its_disc_only_when_simple;
 mod a_recorded_radial_points_at_its_own_vertex;
 #[path = "circle_disc_containment_review.rs"]
 mod circle_disc_containment_review;
+#[path = "review_2_11210.rs"]
+mod review_2_11210;
