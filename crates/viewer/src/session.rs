@@ -11579,6 +11579,9 @@ impl core::fmt::Debug for DocSession {
 }
 
 #[cfg(test)]
+mod lag;
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used)]
 
