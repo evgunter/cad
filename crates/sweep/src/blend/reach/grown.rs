@@ -756,7 +756,7 @@ where
         cover.as_ref().map_or(near, |c| {
             // The cell's centre, at the body's scalar.
             let (lo, hi) = (box_corner::<T>(hull.0), box_corner(hull.1));
-            let at = geom::cover::Site::Point(lo + (hi - lo) / T::from_f64(2.0));
+            let at = geom::cover::Site::Point(lo.mid(hi));
             // cover-reader: refuses — as above
             let from = topo::face_nearest(body, face, c, &at, band).without_tangent();
             near.max(from - cell.lever)
