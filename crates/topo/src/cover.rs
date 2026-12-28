@@ -1792,13 +1792,15 @@ impl<T: Real> WindowLoop<T> {
 /// # A cone
 ///
 /// `u` is read where the boundary's images keep to one nappe and off the
-/// apex, and nowhere else. With `n` the least `|v|` over them, positive,
-/// every image `S(P(t))` stands `n·sin α` or more off the axis. Its pullback
-/// `q` is `2a` or less from it.
+/// apex, and nowhere else. With `n` the least slant from the apex over
+/// them, positive, every image `S(P(t))` stands `n·sin α` or more off the
+/// axis. Its pullback `q` is `2a` or less from it. The cone is asked for the
+/// radius at an image ([`geom::Cone::radius_along`]), since `v` is measured
+/// from where the cone is held, which need not be the apex.
 ///
 /// - **One nappe.** The ruling of the other nappe that comes nearest a
-///   ruling makes the angle `π − 2α` with it, so a point at slant `v` of one
-///   nappe stands `|v|·min(1, sin 2α)` or more off the other. Where
+///   ruling makes the angle `π − 2α` with it, so a point `n` along one
+///   nappe from the apex stands `n·min(1, sin 2α)` or more off the other. Where
 ///   `n·min(1, sin 2α) > 2a` is decided, `q` is on its image's own nappe,
 ///   where the azimuth is the chart's `u`. On the mirror one it would be
 ///   `u + π`.
@@ -1919,8 +1921,8 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         if let (Some(_), Some(end)) = (channels.u, channels.ends) {
             return self.sphere(channels.v?, end, allowance);
         }
-        if let Some(slope) = channels.slope {
-            return self.cone(slope, allowance);
+        if let Some(cone) = channels.cone {
+            return self.cone(&cone, allowance);
         }
         let read = |span: Option<(T, T)>, radius: Option<T>, lines: &[f64]| match radius {
             None => Some(None),
@@ -1978,12 +1980,13 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
     }
 
     /// **A cone face's window** ([`Self::finish`], the type docs' "a cone"),
-    /// read at the allowance `a` in metres on the cone of half-angle `α`,
-    /// `(sin α, cos α)` given. `None` where the images' slants are not
+    /// read at the allowance `a` in metres. `None` where the images are not
     /// decided to one side of the apex, and where either guard refuses.
-    fn cone(self, (sin, cos): (T, T), a: T) -> Option<ChartWindow<T>> {
+    fn cone(self, cone: &geom::Cone<T>, a: T) -> Option<ChartWindow<T>> {
         let (lo, hi) = self.v?;
-        // The least `|v|`: the span's near end, on whichever nappe it is.
+        // The images' distance off the axis, signed by the nappe: it grows
+        // with `v`, wherever on the axis the cone is held.
+        let (lo, hi) = (cone.radius_along(lo), cone.radius_along(hi));
         let nearest = if lo.structure_positive() {
             lo
         } else if (T::zero() - hi).structure_positive() {
@@ -1992,11 +1995,14 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return None;
         };
         let two = T::from_f64(2.0);
-        let apart = nearest * (sin * cos * two).min(T::one()) - a * two;
+        let (sin, cos) = (cone.slope().sin(), cone.slope().cos());
+        // At a radius `ρ` the slant from the apex is `ρ/sin α`: the nappes'
+        // guard times `sin α`.
+        let apart = nearest * (sin * cos * two).min(T::one()) - a * two * sin;
         if !apart.structure_positive() {
             return None;
         }
-        let radius = nearest * sin - a * two;
+        let radius = nearest - a * two;
         let ends = widened(self.u?, chord_slack(a, radius)?)?;
         Some(ChartWindow {
             u: Some(Azimuth {
@@ -2023,7 +2029,7 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
 /// (the [`PeriodicChartWindow`] docs, "the slack"); `None` for a
 /// channel it does not read.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ChartChannels<T> {
+pub(crate) struct ChartChannels<T: Real> {
     pub(crate) u: Option<T>,
     pub(crate) v: Option<T>,
     /// The latitude, above and below `v = 0`, at which `u`'s circle falls
@@ -2033,11 +2039,11 @@ pub(crate) struct ChartChannels<T> {
     /// and the window reads `u` on a floor near the poles
     /// ([`PeriodicChartWindow`], "a sphere").
     pub(crate) ends: Option<T>,
-    /// A cone's half-angle, its `(sin α, cos α)`. `u` is then read on a
+    /// The carrier itself, where it is a cone. `u` is then read on a
     /// circle that the boundary's own slants give, and
     /// [`ChartChannels::u`], a radius for every place of the carrier, is
     /// `None`: a cone has none ([`PeriodicChartWindow`], "a cone").
-    pub(crate) slope: Option<(T, T)>,
+    pub(crate) cone: Option<geom::Cone<T>>,
 }
 
 impl<T: Real> ChartChannels<T> {
@@ -2048,7 +2054,7 @@ impl<T: Real> ChartChannels<T> {
             u: Some(major - minor),
             v: Some(minor),
             ends: None,
-            slope: None,
+            cone: None,
         }
     }
 
@@ -2063,25 +2069,25 @@ impl<T: Real> ChartChannels<T> {
                 u: None,
                 v: Some(sheet.minor_radius()),
                 ends: Some(geom::sheet_apex(sheet.major_radius(), sheet.minor_radius()).v),
-                slope: None,
+                cone: None,
             }),
             Surface::Cylinder { radius, .. } => Some(Self {
                 u: Some(radius.get()),
                 v: None,
                 ends: None,
-                slope: None,
+                cone: None,
             }),
-            Surface::Cone { half_angle, .. } => Some(Self {
+            Surface::Cone(cone) => Some(Self {
                 u: None,
                 v: None,
                 ends: None,
-                slope: Some(half_angle.sin_cos()),
+                cone: Some(cone),
             }),
             Surface::Sphere { radius, .. } => Some(Self {
                 u: Some(radius.get()),
                 v: Some(radius.get()),
                 ends: Some(quarter()),
-                slope: None,
+                cone: None,
             }),
             // Read on the sphere of its lesser radius `m`, which the spheroid
             // is a stretch of by at least one either way: two points `d` apart
@@ -2091,6 +2097,7 @@ impl<T: Real> ChartChannels<T> {
                 u: Some(radii.least()),
                 v: Some(radii.least()),
                 ends: Some(quarter()),
+                cone: None,
             }),
             // A miss of `d` turns `u` by no more than the round wall's
             // `2·asin(d·(a/b)/2a)`, which is the circle's of radius `b`.
@@ -2098,10 +2105,9 @@ impl<T: Real> ChartChannels<T> {
                 u: Some(section.least()),
                 v: None,
                 ends: None,
+                cone: None,
             }),
-            Surface::Plane { .. } | Surface::Cone(_) | Surface::Nurbs(_) | Surface::Approx(_) => {
-                None
-            }
+            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
         }
     }
 }
@@ -3710,7 +3716,7 @@ mod chart_window_slack_rows {
                     u: Some(at(radius)),
                     v: None,
                     ends: None,
-                    slope: None,
+                    cone: None,
                 };
                 let w = window
                     .finish(channels, RowAllowance::measured(envelope))
@@ -3828,7 +3834,7 @@ mod chart_window_slack_rows {
             u: Some(0.5),
             v: None,
             ends: None,
-            slope: None,
+            cone: None,
         };
         assert!(window().finish(cylinder, past).is_none());
         assert!(window().finish(cylinder, inside).is_some());
@@ -3836,7 +3842,7 @@ mod chart_window_slack_rows {
             u: None,
             v: Some(10.0),
             ends: None,
-            slope: None,
+            cone: None,
         };
         assert!(window().finish(sheet, past).is_some());
     }
@@ -3848,11 +3854,14 @@ mod chart_window_slack_rows {
     /// each guard's end. A boundary point pulls back to any place of the cone
     /// within `2a` of its image, here searched over the cone about the image
     /// at the hull's corner nearest the apex, whose circle is the smallest.
+    /// The cone is held at its apex, and at a circle of radius `0.3`, from
+    /// which `v` is then measured.
+    ///
     /// Past either guard there is no window: where the other nappe may be as
     /// near as `2a`, and where `2a` past the slack leaves no radius. Nor is
     /// there where the slants reach the apex or cross it.
     ///
-    /// Red if the slack divides by the image's own radius and not the
+    /// Red if `v` is read as measured from the apex, if the slack divides by the image's own radius and not the
     /// pullback's, by a radius of the far end, or by `n`; if the nappes'
     /// guard is dropped, or takes the nappes `n` apart on a flat cone.
     #[test]
@@ -3860,59 +3869,72 @@ mod chart_window_slack_rows {
         let n = 0.4_f64;
         for alpha in [0.1, core::f64::consts::FRAC_PI_4, 1.4] {
             let (sin, cos) = alpha.sin_cos();
-            let channels = ChartChannels {
-                u: None,
-                v: None,
-                ends: None,
-                slope: Some((sin, cos)),
-            };
-            let window = |v: (f64, f64), a: f64| {
-                PeriodicChartWindow::<f64> {
-                    u: Some((1.0, 2.0)),
-                    v: Some(v),
-                    loops: 1,
-                    ok: true,
-                    lines: [Vec::new(), Vec::new()],
-                }
-                .finish(channels, RowAllowance::measured(a))
-            };
-            // The nappes' guard, and the radius's: `a ≤ ρ/2` at
-            // `ρ = n·sin α − 2a`, so `a ≤ n·sin α/4`.
-            let nappes = 0.5 * n * (2.0 * sin * cos).min(1.0);
-            let last = nappes.min(0.25 * n * sin);
-            for v in [(n, 1.0), (-1.0, -n)] {
-                for a in [0.0, 1e-9, 0.5 * last, 0.99 * last] {
-                    let what = format!("alpha {alpha}, slants {v:?}, allowance {a}");
-                    let w = window(v, a).unwrap_or_else(|| panic!("{what}: inside the guards"));
-                    let u = w.u.expect("a cone reads its u").turn.window();
-                    assert!(w.v.is_none() && u.lo <= 1.0 && 2.0 <= u.hi, "{what}: {u:?}");
-                    let at = |u: f64, v: f64| [v * sin * u.cos(), v * sin * u.sin(), v * cos];
-                    let near = if v.0 > 0.0 { n } else { -n };
-                    let image = at(2.0, near);
-                    let mut reached = 2.0_f64;
-                    for i in 0..=400 {
-                        let slant = near + 2.0 * a * (f64::from(i) / 200.0 - 1.0);
-                        for j in 0..=400 {
-                            let turn = 2.0 + core::f64::consts::PI * f64::from(j) / 400.0;
-                            let p = at(turn, slant);
-                            let off = (0..3).map(|k| (p[k] - image[k]).powi(2)).sum::<f64>();
-                            if off <= (2.0 * a).powi(2) {
-                                reached = reached.max(turn);
+            let frame = geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            );
+            let slope = geom::ConeSlope::fixture_half_angle(alpha);
+            let held = geom::Radius::fixture(0.3, Tol::witness());
+            for (cone, from) in [
+                (geom::Cone::at_apex(frame, slope), 0.0),
+                (geom::Cone::at_circle(frame, held, slope), 0.3 / sin),
+            ] {
+                let channels = ChartChannels {
+                    u: None,
+                    v: None,
+                    ends: None,
+                    cone: Some(cone),
+                };
+                let window = |(lo, hi): (f64, f64), a: f64| {
+                    PeriodicChartWindow::<f64> {
+                        u: Some((1.0, 2.0)),
+                        v: Some((lo - from, hi - from)),
+                        loops: 1,
+                        ok: true,
+                        lines: [Vec::new(), Vec::new()],
+                    }
+                    .finish(channels, RowAllowance::measured(a))
+                };
+                // The nappes' guard, and the radius's: `a ≤ ρ/2` at
+                // `ρ = n·sin α − 2a`, so `a ≤ n·sin α/4`.
+                let nappes = 0.5 * n * (2.0 * sin * cos).min(1.0);
+                let last = nappes.min(0.25 * n * sin);
+                for v in [(n, 1.0), (-1.0, -n)] {
+                    for a in [0.0, 1e-9, 0.5 * last, 0.99 * last] {
+                        let what =
+                            format!("alpha {alpha}, held {from} up, slants {v:?}, allowance {a}");
+                        let w = window(v, a).unwrap_or_else(|| panic!("{what}: inside the guards"));
+                        let u = w.u.expect("a cone reads its u").turn.window();
+                        assert!(w.v.is_none() && u.lo <= 1.0 && 2.0 <= u.hi, "{what}: {u:?}");
+                        let at = |u: f64, v: f64| [v * sin * u.cos(), v * sin * u.sin(), v * cos];
+                        let near = if v.0 > 0.0 { n } else { -n };
+                        let image = at(2.0, near);
+                        let mut reached = 2.0_f64;
+                        for i in 0..=400 {
+                            let slant = near + 2.0 * a * (f64::from(i) / 200.0 - 1.0);
+                            for j in 0..=400 {
+                                let turn = 2.0 + core::f64::consts::PI * f64::from(j) / 400.0;
+                                let p = at(turn, slant);
+                                let off = (0..3).map(|k| (p[k] - image[k]).powi(2)).sum::<f64>();
+                                if off <= (2.0 * a).powi(2) {
+                                    reached = reached.max(turn);
+                                }
                             }
                         }
+                        assert!(
+                            reached <= u.hi,
+                            "{what}: a boundary point reaches {reached}, past {u:?}"
+                        );
                     }
                     assert!(
-                        reached <= u.hi,
-                        "{what}: a boundary point reaches {reached}, past {u:?}"
+                        window(v, 1.01 * last).is_none(),
+                        "alpha {alpha}: past a guard"
                     );
                 }
-                assert!(
-                    window(v, 1.01 * last).is_none(),
-                    "alpha {alpha}: past a guard"
-                );
-            }
-            for v in [(0.0, 1.0), (-1.0, 0.0), (-0.2, 1.0)] {
-                assert!(window(v, 0.0).is_none(), "slants {v:?} reach the apex");
+                for v in [(0.0, 1.0), (-1.0, 0.0), (-0.2, 1.0)] {
+                    assert!(window(v, 0.0).is_none(), "slants {v:?} reach the apex");
+                }
             }
         }
     }
@@ -3948,7 +3970,7 @@ mod chart_window_slack_rows {
                 u: Some(r),
                 v: Some(r),
                 ends: Some(FRAC_PI_2),
-                slope: None,
+                cone: None,
             };
             let w = window
                 .finish(channels, RowAllowance::measured(a))

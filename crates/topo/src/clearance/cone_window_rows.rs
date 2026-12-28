@@ -12,7 +12,7 @@ use crate::test_support_fixtures::{brick, set_sheet_sense};
 use crate::{Body, FaceKey};
 use geom::{Curve3, Surface};
 use geom_brep::{
-    CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve, SurfacePair,
+    CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve, StatedCurve, SurfacePair,
 };
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -30,7 +30,9 @@ enum Within {
 /// **A cone's wall patch**: `us` by `vs`, the slants signed, on the cone of
 /// half-angle `alpha` whose apex, axis and seam are `apex`, `axis`, `u_ref`.
 /// Its bottom rim (`vs.0`) is cut by the plane through its two ends tilted
-/// `tilt` from square to the axis toward the patch's middle: a circle at 0.
+/// `tilt` from square to the axis toward the patch's middle: a circle at 0,
+/// an ellipse, and past the cone's own slope a branch of a hyperbola, which
+/// is stored as a spline.
 #[derive(Clone, Copy, Debug)]
 struct Wall {
     apex: Point3<f64>,
@@ -91,10 +93,10 @@ impl Wall {
     }
 
     fn surface(&self) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(self.apex, self.axis, self.u_ref),
-            half_angle: geom::HalfAngle::fixture(self.alpha),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(self.apex, self.axis, self.u_ref),
+            geom::ConeSlope::fixture_half_angle(self.alpha),
+        ))
     }
 
     /// The arc of the parallel at slant `v` from azimuth `from` to `to`.
@@ -118,7 +120,12 @@ impl Wall {
                 pair: SurfacePair::new(cone, plane),
                 selector: CurveSelector::Witness(self.at(0.5 * (from + to), v)),
             },
-            carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(v.abs() * sin), seam),
+            carrier: StatedCurve::new(Curve3::circle(
+                centre,
+                axis,
+                geom_core::Size::fixture(v.abs() * sin),
+                seam,
+            )),
             param_start: 0.0,
             param_end: (to - from).abs(),
         }
@@ -131,6 +138,9 @@ impl Wall {
         }
         let mid = 0.5 * (self.us.0 + self.us.1);
         let normal = self.axis * self.tilt.cos() + self.radial(mid) * self.tilt.sin();
+        if self.e() > 1.0 {
+            return self.hyperbola(body, cone, normal);
+        }
         let (near, far) = (
             self.at(mid, self.bottom(mid)),
             self.at(
@@ -155,16 +165,63 @@ impl Wall {
                 pair: SurfacePair::new(cone, plane),
                 selector: CurveSelector::Witness(near),
             },
-            carrier: Curve3::ellipse(
-                centre,
-                normal,
-                geom_core::Size::fixture(major.norm()),
-                geom_core::Size::fixture(minor),
-                toward,
-            )
-            .expect("the rim's section"),
+            carrier: StatedCurve::new(
+                Curve3::ellipse(
+                    centre,
+                    normal,
+                    geom_core::Size::fixture(major.norm()),
+                    geom_core::Size::fixture(minor),
+                    toward,
+                )
+                .expect("the rim's section"),
+            ),
             param_start: -t,
             param_end: t,
+        }
+    }
+
+    /// The bottom rim where its plane, square to `normal`, cuts the cone in a
+    /// hyperbola: the arc of it between the rim's ends, a rational quadratic.
+    /// Its middle control point is where the ends' tangents meet, on the line
+    /// from the chord's middle through the arc's, since the arc is its own
+    /// mirror image; its middle weight puts the arc's middle on the curve.
+    fn hyperbola(
+        &self,
+        body: &mut Body<f64>,
+        cone: crate::geometry::SurfaceKey,
+        normal: Vec3<f64>,
+    ) -> EdgeCurveSpec<f64> {
+        let (half, mid) = (0.5 * (self.us.1 - self.us.0), 0.5 * (self.us.0 + self.us.1));
+        let (from, to) = (self.at(self.us.0, self.vs.0), self.at(self.us.1, self.vs.0));
+        let vertex = self.at(mid, self.bottom(mid));
+        let chord = from + (to - from) * 0.5;
+        // The slant's rate at the far end, off `v·(1 + e·cos Δ)` constant.
+        let e = self.e();
+        let rate = self.vs.0 * e * half.sin() / (1.0 + e * half.cos());
+        let (sin, cos) = self.alpha.sin_cos();
+        let round = self.axis.cross(self.radial(self.us.1));
+        let tangent =
+            (self.axis * cos + self.radial(self.us.1) * sin) * rate + round * (self.vs.0 * sin);
+        // The tangent at `to` meets the mirror plane, square to the chord.
+        let across = to - chord;
+        let middle = to - tangent * (across.norm_squared() / tangent.dot(across));
+        let weight = (vertex - chord).norm() / (middle - vertex).norm();
+        let arc = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            vec![from, middle, to],
+            vec![1.0, weight, 1.0],
+        );
+        let plane = body.add_surface(Surface::Plane {
+            frame: geom::Frame::new(vertex, normal, across.normalize()),
+        });
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(cone, plane),
+                selector: CurveSelector::Witness(vertex),
+            },
+            carrier: StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(arc.unwrap()))),
+            param_start: 0.0,
+            param_end: 1.0,
         }
     }
 
@@ -277,7 +334,6 @@ impl Wall {
             return;
         }
         let mut at = drop.vertex;
-        let mut firsts = Vec::new();
         for (to, spec) in [
             (self.at(ua, outer), Some((outer, (ub, ua)))),
             (self.at(ua, inner), None),
@@ -292,23 +348,20 @@ impl Wall {
                 None => body.mev_line(fan(he), to, tol).unwrap(),
             };
             at = made.vertex;
-            firsts.push(made);
         }
-        let close = body
-            .mef(
-                MefSite::Chords {
-                    he1: leaving(body, at),
-                    he2: leaving(body, drop.vertex),
-                },
-                EdgeCurveSpec::line_between(self.at(ub, inner), self.at(ub, outer)),
-                FaceSurface::Shared {
-                    key: cone,
-                    sense: body.proven_face(face).sense(),
-                },
-                tol,
-            )
-            .unwrap();
-        let _ = (close, firsts);
+        body.mef(
+            MefSite::Chords {
+                he1: leaving(body, drop.vertex),
+                he2: leaving(body, at),
+            },
+            EdgeCurveSpec::line_between(self.at(ub, outer), self.at(ub, inner)),
+            FaceSurface::Shared {
+                key: cone,
+                sense: body.proven_face(face).sense(),
+            },
+            tol,
+        )
+        .unwrap();
         body.kemr(drop.he_plus, drop.he_minus).unwrap();
         crate::pcurves::mint_pcurves(body, tol).unwrap();
     }
@@ -391,6 +444,41 @@ fn a_cone_window_holds_its_face_and_ends_where_it_does() {
             let (body, face) = wall.build(false, revert);
             let w = window_of(&body, face, Which::First, None).unwrap();
             assert_eq!(w.u, full_turn(), "{what}: the patch's complement");
+        }
+    }
+}
+
+/// **A spline rim bounds the window as a conic one does**: the patch cut by
+/// a plane steeper than the cone, along a hyperbola, on either nappe and
+/// across the seam. Red if a spline's image gives the face the whole turn, or
+/// if the window misses part of the face.
+#[test]
+fn a_cone_window_holds_a_face_with_a_spline_rim() {
+    for alpha in [0.4_f64, 1.0] {
+        for us in [(0.3, 1.9), (5.8, 6.9)] {
+            for vs in [(0.5, 1.4), (-0.5, -1.4)] {
+                let wall = Wall {
+                    tilt: (1.6 / alpha.tan()).atan(),
+                    ..Wall::upright(alpha, us, vs)
+                };
+                for wall in [wall, wall.turned()] {
+                    for revert in [false, true] {
+                        let what = format!("{wall:?} reverted {revert}");
+                        let (body, face) = wall.build(true, revert);
+                        let spline = crate::cover::face_window_steps(&body, face)
+                            .iter()
+                            .flat_map(|l| &l.steps)
+                            .flatten()
+                            .any(|(_, image, _)| matches!(image, Pcurve::Projected(_)));
+                        assert!(spline, "{what}: a spline's image");
+                        let w = window_of(&body, face, Which::First, None).unwrap();
+                        holds_the_patch(&what, &wall, w.u);
+                        let (body, face) = wall.build(false, revert);
+                        let w = window_of(&body, face, Which::First, None).unwrap();
+                        assert_eq!(w.u, full_turn(), "{what}: the patch's complement");
+                    }
+                }
+            }
         }
     }
 }
