@@ -14840,6 +14840,7 @@ fn through_of(
             stops: false,
             notch: false,
             one_run: None,
+            strict: false,
             far: None,
         }));
     }
@@ -14876,6 +14877,7 @@ fn through_of(
         stops,
         notch: false,
         one_run: None,
+        strict: false,
         far: None,
     }))
 }
@@ -15159,8 +15161,11 @@ enum As {
     /// The curve, over this column axis alone ([`across_the_line`]).
     Over(Axis),
     /// The curve run on past a vertex the pair shares alone, its straight
-    /// other edge on the face's side ([`rim_read_on`]).
+    /// other edge decided strictly on the face's side ([`rim_read_on`]).
     Past,
+    /// The curve up to a vertex the pair shares alone and its straight other
+    /// edge on from it, one run ([`rim_read_on`]).
+    OntoLine,
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -15176,7 +15181,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch | As::Over(_) | As::Past => None,
+        As::Curve | As::Notch | As::Over(_) | As::Past | As::OntoLine => None,
     };
     let e = piece
         .boundary
@@ -15219,14 +15224,15 @@ fn present_curved_as<'a>(
     .map(|th| Through {
         notch,
         one_run,
+        strict: matches!(how, As::Past | As::OntoLine),
         ..th
     });
     if notch && (through.is_none() || !zeroed) {
         return Err(Unpresented::Local(None));
     }
-    // Read past the vertex by its own form, or not at all.
-    let read_on = matches!(how, As::Past);
-    if read_on && through.as_ref().is_none_or(|th| th.stops) {
+    // Read past the vertex the way `how` says, or not at all.
+    let (read_on, onto_line) = (matches!(how, As::Past), matches!(how, As::OntoLine));
+    if (read_on || onto_line) && through.as_ref().is_none_or(|th| th.stops) {
         return Err(Unpresented::Local(None));
     }
     let read = |through: Option<Through>| -> Result<Presentation<'a>, Unpresented> {
@@ -15267,6 +15273,7 @@ fn present_curved_as<'a>(
             };
             if notch && !matches!(run, GraphRun::Notch)
                 || read_on && !matches!(run, GraphRun::Alone)
+                || onto_line && !matches!(run, GraphRun::Line(_))
             {
                 unread = Some(Unpresented::Local(None));
                 continue;
@@ -17171,6 +17178,11 @@ struct Through {
     notch: bool,
     /// The curve and its next edge are one run ([`Reading::Run`]).
     one_run: Option<StraightRun>,
+    /// The other edge is read alone, off the curve continued, only where it
+    /// leaves strictly at order one ([`rim_read_on`]): neither at order two
+    /// ([`leaving`]) nor as a horn ([`horn_graph`]), which each concede a
+    /// depth of their own.
+    strict: bool,
     /// The curve's other end read as a second corner
     /// ([`far_through`]): `span` is then continued past both ends.
     far: Option<FarEnd>,
@@ -23234,7 +23246,7 @@ fn graph_read(
                     th,
                     column,
                     tau,
-                    Some((curve_jet, toward(onward))),
+                    (!th.strict).then_some((curve_jet, toward(onward))),
                     rising,
                     above,
                     vertex,
@@ -23290,6 +23302,7 @@ fn graph_read(
                 let horn = l.leaves == Leaves::Undecided
                     && th.corner.on != OnShared::Run
                     && !th.stops
+                    && !th.strict
                     && th.far.is_none()
                     && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
@@ -26036,12 +26049,13 @@ fn tangent_at(
     psi: &Psi,
     p: &Presented<'_>,
     (v, q): (VertexKey, Point3<Interval>),
+    onto: Option<OntoLine>,
     band: Band,
 ) -> Vec<Tangent> {
     let across = |s: Side| leaves_across(psi, p, s).map(|(side, sine)| Tangent { side, sine });
     match &p.zero {
         Zero::Curve(s, c) if c.past == Some(v) => across(*s)
-            .filter(|t| curve_bends_to(psi, p, (*s, c), q, t.side, band))
+            .filter(|t| curve_bends_to(psi, p, (*s, c), q, onto, t.side, band))
             .into_iter()
             .collect(),
         // The corner as presented is on the surface, by value.
@@ -26097,7 +26111,11 @@ fn leaves_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Sign, Interva
 /// [`tangent_at`] puts all of it but `v` off the other surface, by the
 /// curve's bend on both sides of `v`. The continuation is no edge of the face,
 /// so tier 3 keeps no fact of it, and [`held_to_facts`] asks for the rim's own.
-fn rim_read_on<'a>(piece: &Piece<'a>, v: VertexKey, band: Band) -> Option<Presented<'a>> {
+fn rim_read_on<'a>(
+    piece: &Piece<'a>,
+    v: VertexKey,
+    band: Band,
+) -> Option<(Presented<'a>, Option<OntoLine>)> {
     let Surface::Plane { .. } = piece.surface else {
         return None;
     };
@@ -26118,10 +26136,31 @@ fn rim_read_on<'a>(piece: &Piece<'a>, v: VertexKey, band: Band) -> Option<Presen
         other,
         ..corner
     };
-    match present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Past) {
+    let read_as = |how| match present_curved_as(piece, read, Some(corner), &[], &[v], band, how) {
         Ok(Presentation::Of(p)) => Some(*p),
         _ => None,
+    };
+    if let Some(p) = read_as(As::Past) {
+        return Some((p, None));
     }
+    let o = piece.boundary.edges.get(other)?;
+    let (Curve3::Line(line), (t0, t1)) = o.over()? else {
+        return None;
+    };
+    let away = End::of(o, v)?.away();
+    let onto = OntoLine {
+        ray: line.dir.get() * at(away),
+        len: *t1 - *t0,
+    };
+    Some((read_as(As::OntoLine)?, Some(onto)))
+}
+
+/// **The straight edge a rim runs on along past the vertex**
+/// ([`rim_read_on`]): its unit direction away from the vertex, and its length.
+#[derive(Clone, Copy, Debug)]
+struct OntoLine {
+    ray: Vec3<Interval>,
+    len: Interval,
 }
 
 /// **Whether `q` lies on `psi` within the band**: `ψ` there over its
@@ -26313,6 +26352,7 @@ fn curve_bends_to(
     p: &Presented<'_>,
     (s, c): (Side, &Curved),
     q: Point3<Interval>,
+    onto: Option<OntoLine>,
     side: Sign,
     band: Band,
 ) -> bool {
@@ -26359,6 +26399,17 @@ fn curve_bends_to(
     }
     if c.run.is_none() {
         return true;
+    }
+    if let Some(OntoLine { ray, len }) = onto {
+        // The plane's chart is an isometry, so the edge leaves the rectangle
+        // within its diagonal.
+        let [w, h] = [p.x, p.y].map(|(lo, hi)| at(hi) - at(lo));
+        let reach = min_bound(certified_hi(len), certified_hi((w * w + h * h).sqrt()));
+        let over = q + ray * iv((0.0, reach));
+        let zero = at(0.0);
+        return psi
+            .second(over, ray, Vec3::new(zero, zero, zero))
+            .is_some_and(|second| bent(psi.rate(q, ray) / norm, second / norm, side, band));
     }
     let Some(next) = c.next.as_deref() else {
         return false;
@@ -28066,15 +28117,15 @@ fn first_order(
     let carried = two && creased;
     if carried {
         for (sep, of, other) in [(x, y, &py), (y, x, &px)] {
-            let (Some(on), Ok(other)) = (signing_carrier(carried, sep, band), other) else {
+            let Some(on) = signing_carrier(carried, sep, band) else {
                 continue;
             };
             let psi = &on.psi;
             // Order two: across the tangent side the two part by the sine,
             // along it by tier 3's fact.
-            let bends_to_side = |p: &Presented<'_>| {
+            let bends_to_side = |p: &Presented<'_>, onto: Option<OntoLine>| {
                 let (n, extent) = node.zip(extent)?;
-                tangent_at(psi, p, n, band)
+                tangent_at(psi, p, n, onto, band)
                     .into_iter()
                     .find(|t| {
                         parts([t.sine], psi, Some(extent), band)
@@ -28089,18 +28140,23 @@ fn first_order(
             let side_of = |p: &Presented<'_>| {
                 signed(psi, None, p, None, extent, band)
                     // Where order one does not certify.
-                    .or_else(|| bends_to_side(p))
+                    .or_else(|| bends_to_side(p, None))
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
                     .or_else(|| signed_from_apex(of, sep, psi, p, band))
             };
-            let pieces = other.pieces();
-            let Some(sides) = each_piece(&pieces, side_of) else {
+            let read = other.as_ref().ok().and_then(|other| {
+                let pieces = other.pieces();
+                let sides = each_piece(&pieces, side_of)?;
+                Some((pieces, sides))
+            });
+            let Some((pieces, sides)) = read else {
                 // The whole of the face's part of the cell again, on the
-                // face's side of its corner's rim read on. The pair shares
-                // the vertex alone, so there is no crease to hold it to.
+                // face's side of its corner's rim read on, whether or not it
+                // was presented above. The pair shares the vertex alone, so
+                // there is no crease to hold it to.
                 let rim = node.and_then(|(v, _)| rim_read_on(of, v, band));
-                if rim.is_some_and(|p| bends_to_side(&p).is_some()) {
+                if rim.is_some_and(|(p, onto)| bends_to_side(&p, onto).is_some()) {
                     return Outcome::Certified { corner: true };
                 }
                 continue;
@@ -46826,6 +46882,7 @@ mod presentation_rows {
             stops: false,
             notch: false,
             one_run: None,
+            strict: false,
             far: None,
         };
         let past = PastVertex {
@@ -84076,7 +84133,7 @@ mod tied_rows {
         let Some(node) = node else {
             return sign_on(&floor(), None, p, None, band()).map(|read| (read.side(), at(1.0)));
         };
-        tangent_at(&floor(), p, node, band())
+        tangent_at(&floor(), p, node, None, band())
             .first()
             .map(|t| (t.side, t.sine))
     }
@@ -84151,7 +84208,7 @@ mod tied_rows {
                 o: p3(0.0, 0.0, height),
                 n: v3(0.0, 0.0, 1.0),
             });
-            let got = tangent_at(&psi, &p, (key(vertex), p3(0.0, 0.0, 0.0)), band());
+            let got = tangent_at(&psi, &p, (key(vertex), p3(0.0, 0.0, 0.0)), None, band());
             assert_eq!(!got.is_empty(), read, "{height:e} off, at vertex {vertex}");
         }
         // The turning bend is one sign in the cell short of its turn.
@@ -84241,6 +84298,7 @@ mod tied_rows {
                 &p,
                 (Side::YLo, &curved),
                 p3(0.0, 0.0, 0.0),
+                None,
                 Sign::Positive,
                 band(),
             )
@@ -84314,6 +84372,7 @@ mod tied_rows {
                 &p,
                 (Side::YLo, &curved),
                 p3(0.0, 0.0, 0.0),
+                None,
                 Sign::Positive,
                 band(),
             )
