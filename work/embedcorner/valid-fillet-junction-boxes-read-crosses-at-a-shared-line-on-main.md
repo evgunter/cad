@@ -2,11 +2,13 @@
 id: valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main
 kind: issue
 title: The verdict door reads Crosses at d below 3e-15 on valid bodies (the fillet line-arc junction boxes, row 3's six plane pairs), where main of 12-10 refused them Uncertified
-status: dispatched
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
 branch: embedcorner/line-arc-tangent
+closed: 2026-12-28
+pr: 11495
 ---
 
 
@@ -158,3 +160,14 @@ Main `2c82a2e543b` with EMBEDWALK's gate-log instrument, on the MEASUREMENT ONLY
 | `a_box_along_an_inflection_ruling` | 454 | 414 | 0 | 0 | 20 | 0 | 20 |
 
 No `Crosses` is left at either ε, so this row's close condition holds. The 20 at a vertex are this lane's other row's forms 2 and 3. The `TangentContact { failed: NotOneSign }` refusals at shared edges are new since the 12-20 reading, and are filed as `work/embed/the-fillet-junction-boxes-refuse-tangent-contact-not-one-sign-at-shared-edges-on-main.md`.
+
+## Closed (2026-12-28)
+
+PR 11495 merged as `2ff978d5abe`. On main at 2c82a2e the three fillet junction box tests read no `Crosses`, so the
+fillet row's close condition already held. The PR adds tier 3's `IntoCorner` fact (Ev's ruling on PR 9070) and the
+departure's `into_corner` reader: the inflection ruling's 20 `Departure` asks read `Embedded` (27 s, from 335 s).
+A side whose edge has a face on the corner face's own carrier keeps no fact (fitted NURBS edges read a false bend
+there). Left open: the Zero-bend reading is Ev's question
+(`a-zero-bend-into-a-corner-that-leaves-the-face-at-third-order-keeps-no-fact`); `bend_off` takes a fitted edge's
+second derivative as exact, written in the PR body; the pinned 12 pairs against the census door's 20 asks are not
+reconciled.

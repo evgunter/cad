@@ -170,3 +170,28 @@ again since this merge, `x = 0.2z` between).
 The priority stays with EMBEDSMOOTH. The row's own text set P2 once a body
 reaches it; this one reaches it through `subtract` alone, with no draft or
 door beyond the at-rest gate.
+
+## A spline witness (EMBEDGATE, 2026-12-28)
+
+**A slot cut through a bent loft wall.** The bar of
+`crates/sweep/tests/a_lofts_wall_that_comes_back_on_itself.rs`, less the block
+`[-0.1, 0.1] × [-0.1, 0.1] × [0.7, 0.95]`. The slot goes through the wall inside the
+bend, so at each corner of its mouth the wall fills three quarters of a turn.
+
+Main `4cd384029a8`, `f64`, ε 1e-9, that wall (`6v1`) against a flat wall of the slot:
+
+| legs apart | pair | answer |
+|---|---|---|
+| 0.2 m | 6v1/11v3, 6v1/10v5 | `Uncertified`, `Departure` at their shared edge, the depth floor; 669 splits, 22 to 27 s |
+| 1e-3 m | 6v1/11v3 | the same; 616 splits, 22 s |
+
+- **How near the legs are has nothing to do with it.**
+- The walk goes to the depth floor at the mouth's corners alone, such as
+  `(-0.0212, ±0.1, 0.7)`. The plane has a convex corner there and the spline wall a
+  reflex one, which is this row's shape. Which separators were tried there was not
+  logged.
+- Main finishes the body and the gate would refuse it. So would any window cut
+  through a curved loft wall, if this is the cause: a single flatter body was not
+  tried.
+
+The row's P3 rested on there being no witness.
