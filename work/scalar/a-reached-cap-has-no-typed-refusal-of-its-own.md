@@ -2,7 +2,7 @@
 id: a-reached-cap-has-no-typed-refusal-of-its-own
 kind: issue
 title: A cap reached has no typed refusal of its own: each cap types its own, some stand as Limit (the not-yet class), and the caps are fixed constants
-status: parked
+status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: H

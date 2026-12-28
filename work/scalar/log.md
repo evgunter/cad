@@ -4637,3 +4637,5 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
 - **Tiers.** The count: dual, since every crate will read it and it is hard to change later. The
   trace: my own read, since it lands text alone.
 - **The stop inside an operation is P1 now**, with a note on DOCTAIL's log.
+- **The cap's row is `dispatched`, not parked**: `work-bound-says-what-it-is` holds two constants of the
+  symbolic tier to an item that is open or in flight, and its first units are in flight.

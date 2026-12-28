@@ -196,6 +196,7 @@ fn a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it(
             );
             assert!(
                 off_the_wall
+                    || off_a_surface(&read)
                     || matches!(
                         read,
                         Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
@@ -467,6 +468,15 @@ enum StandOff {
     PastTheBand,
 }
 
+/// Whether `read` ends as the arc shown off one surface of its pair
+/// (CURVE's PR 11579: the strongest thing either surface shows).
+fn off_a_surface(read: &Result<EdgeCurve<f64>, CertifyError>) -> bool {
+    matches!(
+        read,
+        Err(CertifyError::Incidence(r)) if matches!(r.read(), crate::IncidenceRead::Off(Some(_)))
+    )
+}
+
 /// Whether `read` refuses undecided on limb 1's straddle of a best
 /// iterate that is no foot: an escalation of the on-locus residual whose margin, at
 /// `f64`, is an enclosure, which only the straddle mints there.
@@ -485,24 +495,32 @@ impl StandOff {
     fn holds(self, read: &Result<EdgeCurve<f64>, CertifyError>) -> bool {
         match self {
             Self::Certifies => read.is_ok(),
-            Self::Escalates => matches!(
-                read,
-                Err(CertifyError::Escalated {
-                    check: CertCheck::PlaneNurbsOnLocus,
-                    ..
-                })
-            ),
-            // Off the partner limb 1 refuses the image; off the wall
-            // there is no image to refuse.
-            Self::Refuses => matches!(
-                read,
-                Err(CertifyError::PlaneNurbs(
-                    PlaneNurbsRefusal::Limb {
-                        limb: SsiLimb::OnLocus,
+            // Since CURVE's PR 11579 a refusal is judged by both surfaces of
+            // its pair, and a read that shows the arc in the band of one
+            // outranks the limb's escalation, which proves nothing.
+            Self::Escalates => {
+                matches!(
+                    read,
+                    Err(CertifyError::Escalated {
+                        check: CertCheck::PlaneNurbsOnLocus,
                         ..
-                    } | PlaneNurbsRefusal::WallImage(WallImageStop::OffWall { .. })
-                ))
-            ),
+                    })
+                ) || matches!(read, Err(CertifyError::Incidence(r)) if r.shown_in_band())
+            }
+            // Off the partner limb 1 refuses the image; off the wall
+            // there is no image to refuse. Since PR 11579 a read that shows
+            // the arc off either surface ends it as off that surface.
+            Self::Refuses => {
+                matches!(
+                    read,
+                    Err(CertifyError::PlaneNurbs(
+                        PlaneNurbsRefusal::Limb {
+                            limb: SsiLimb::OnLocus,
+                            ..
+                        } | PlaneNurbsRefusal::WallImage(WallImageStop::OffWall { .. })
+                    ))
+                ) || off_a_surface(read)
+            }
             Self::PastTheBand => Self::Refuses.holds(read) || stopped_short(read),
         }
     }
