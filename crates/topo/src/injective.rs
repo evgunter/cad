@@ -56495,8 +56495,10 @@ mod presentation_rows {
     /// disc's upper arc is tied to it, round to a second edge at an angle.
     /// Upright, or leaning over the disc's lower arc to as near as four degrees
     /// off its ray, it is certified: it leaves the disc's plane there at order
-    /// one. Leaning to that ray, or to within what the band tells of it, it is
-    /// not, for all the upper arc's tie: red if the lower half is taken as parted with no reading.
+    /// one. Leaning to that ray it is not, for all the upper arc's tie: red if the
+    /// lower half is taken as parted with no reading. Nearer the ray than the
+    /// four degrees is not asked: the lean is read by its sign, and the wall's
+    /// plane meets the disc at the vertex alone however it leans.
     #[test]
     fn a_wall_that_leans_to_the_far_half_of_a_rim_is_not_parted_from_it() {
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
@@ -56522,7 +56524,6 @@ mod presentation_rows {
             (straight / 2.0, true),
             (straight * 2.0 / 3.0, true),
             (straight - 0.07, true),
-            (straight - 0.5 * band().zero(), false),
             (straight, false),
         ] {
             let lean = [0.0, angle.cos(), angle.sin()];

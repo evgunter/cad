@@ -85,9 +85,11 @@ fn assert_one_record(what: &str, witness: &Recorded, boxed: &Recorded) {
             format!("{:#?}", &record.verdicts[from..to])
         };
         panic!(
-            "{what}: the records part at verdict {at}\nthe witness's: {}\nthe box's: {}",
+            "{what}: the records part at verdict {at}\nthe witness's: {}\nthe box's: {}\n\
+             undecided over the box: {:#?}",
             near(witness),
-            near(boxed)
+            near(boxed),
+            boxed.escalations
         );
     }
     assert_eq!(
