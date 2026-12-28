@@ -1968,6 +1968,7 @@ impl Boundary {
     /// This boundary with its one corner at `v` cut in two by an edge `cut`
     /// with the face on both its sides, as a seam that ends there cuts it.
     /// Only the walk and the keys are such an edge's: no cell lists it.
+    #[allow(clippy::expect_used, clippy::panic)]
     pub(crate) fn with_corner_cut(mut self, v: VertexKey, cut: EdgeKey) -> Self {
         let walk = self.walk.as_ref().expect("a walk").alone();
         let rows = walk.expect("one loop").to_vec();
@@ -2000,6 +2001,7 @@ impl Boundary {
     /// face's piece at one arc and the second's at another, or no record.
     /// Each face is on record with itself across its own cut too, on both
     /// sides, which says nothing of the two.
+    #[allow(clippy::expect_used, clippy::panic)]
     pub(crate) fn with_pieces_read(
         mut self,
         v: VertexKey,
@@ -2315,6 +2317,7 @@ pub(crate) struct Near {
 #[cfg(test)]
 impl Near {
     /// The one vertex shared here.
+    #[allow(clippy::expect_used)]
     pub(crate) fn the_vertex(&self) -> VertexKey {
         one_shared_vertex(&self.vertices).expect("one shared vertex")
     }
