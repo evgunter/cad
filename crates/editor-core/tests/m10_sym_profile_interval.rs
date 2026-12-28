@@ -1,6 +1,6 @@
 //! **Where the E12 tier's time goes** — the cost profile of the
 //! symbolic normal form on the M10-3 slab and the two-hole plate
-//! (`work/sym/symbolic-tier-costs-95-percent-of-the-m10-3-drive`).
+//! (`work/tier/symbolic-tier-costs-95-percent-of-the-m10-3-drive`).
 //!
 //! The `#[ignore]`d rows are EVIDENCE-ONLY: each
 //! prints the tier's structural profile (`geom_core::sym::profile`,

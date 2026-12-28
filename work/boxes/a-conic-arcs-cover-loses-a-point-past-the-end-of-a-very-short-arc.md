@@ -56,3 +56,21 @@ rounding.
 
 **The fix:** `ArcWindow` reads the crest's side at each end, as
 `distance_within` does. Then `cover::arc_nearest` needs no circle arm. The cover is read in hot paths, so measure the cost.
+
+## Read 2026-12-26 (nothing run)
+
+`at_crest`'s other readers, not looked at above:
+
+- `ArcWindow::extent` (`crates/geom/src/curves/boxes.rs`) and `offset_extent`
+  (`crates/geom/src/curves/conic.rs`), an arc's extent along a direction. A
+  crest past the end read as held only widens the answer. A crest inside read
+  as not held leaves the greater end, short by `A(1 − cos δ)` for a crest `δ`
+  inside the end. That shortfall is no more than the margin that was misread,
+  so it is likely of the size of the rounding of `A`, whatever the arc's
+  length. An enclosure that straddles takes both.
+- The far read (`far`, `crates/geom/src/cover.rs`) asks it for the antipodal
+  crest, with zero beside it and the two ends' distances maxed in.
+
+So the large errors in the tables are likely the near read's alone, where
+"held" replaces a distance by the whole conic's clearance and not by a value
+close to the end's.

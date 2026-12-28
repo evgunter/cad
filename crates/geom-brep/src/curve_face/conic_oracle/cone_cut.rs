@@ -3,7 +3,7 @@
 //! against, and read their fixtures' poses with, never reading the arm's
 //! own bound.
 //!
-//! Every input is a stored `f64` (the cone's apex, axis and half-angle,
+//! Every input is a stored `f64` (the cone's apex, axis and slope,
 //! the plane's origin and normal, a served line's origin and direction
 //! or ellipse's fields), read exactly and carried at about 106 bits, so
 //! the oracle's own rounding is some `1e-32` of the lengths it reads.
@@ -12,7 +12,7 @@
 
 use geom_core::exact::Dd;
 
-use super::exact::root;
+use super::exact::{root, slope_sin_cos};
 
 /// `sin x` and `cos x` for `|x| ≤ π/2`, by their Taylor series.
 fn sin_cos(x: f64) -> (Dd, Dd) {
@@ -96,7 +96,7 @@ fn slants(lo: f64, hi: f64, n: u32) -> Vec<f64> {
     ts
 }
 
-/// The double cone of half-angle `alpha` about `axis` from `apex`, cut by
+/// The double cone of slope `slope` about `axis` from `apex`, cut by
 /// the plane through `origin` with normal `normal`. A slant `t` is a
 /// signed distance from the apex along a generator, positive on the
 /// nappe `axis` points into.
@@ -116,7 +116,7 @@ pub struct ConeCut {
 impl ConeCut {
     /// The cut, read from the stored `f64`s.
     #[must_use]
-    pub fn new(apex: P3, axis: P3, alpha: f64, (origin, normal): (P3, P3)) -> Self {
+    pub fn new(apex: P3, axis: P3, slope: f64, (origin, normal): (P3, P3)) -> Self {
         let apex = v(apex);
         let a = unit(v(axis));
         let n = unit(v(normal));
@@ -124,7 +124,7 @@ impl ConeCut {
         let perp = sub(n, scale(a, c));
         let s = norm(perp);
         let e1 = scale(perp, Dd::of(1.0) / s);
-        let (sin, cos) = sin_cos(alpha);
+        let (sin, cos) = slope_sin_cos(slope);
         Self {
             apex,
             a,
@@ -179,7 +179,9 @@ impl ConeCut {
                 return f64::INFINITY;
             }
         }
-        for _ in 0..200 {
+        // work-bound: unspendable — every halving is made, and where the start is placed turns on how many
+        const START_HALVINGS: u32 = 200;
+        for _ in 0..START_HALVINGS {
             let m = 0.5 * (inn + out);
             if self.at(sign * m).is_some() {
                 inn = m;
@@ -309,7 +311,9 @@ impl ConeCut {
                     if a > b {
                         continue;
                     }
-                    for _ in 0..80 {
+                    // work-bound: unspendable — every step is taken, and how near the least distance the middle comes turns on how many
+                    const THIRDS: u32 = 80;
+                    for _ in 0..THIRDS {
                         let (m1, m2) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
                         if self.from(p, sign * m1) < self.from(p, sign * m2) {
                             b = m2;

@@ -2,10 +2,12 @@
 id: planar-interiors-read-opposite-facing-faces-with-the-first-faces-normal
 kind: issue
 title: planar_interiors_meet reads two faces facing opposite ways as sharing interior where they only abut
-status: open
+status: closed
 opened: 2026-12-24
 priority: P3
 cost: E
+closed: 2026-12-24
+pr: 10746
 ---
 
 
@@ -33,3 +35,7 @@ nothing passes that should not: a user sees a refusal that is not owed. `face_in
 
 **Done when** the axis is the normal of the face read first, in either
 order, and a row reads two opposite faces that only abut as `Ok(false)`.
+
+## Closed (PR 10746, 2026-12-24)
+
+Each corner carries its own face's outward normal, and `cones_meet` is handed the normal of the face it is asked about first, in either order. `planar_interiors_meet_reads_opposite_faces_about_the_face_asked_first` reads two opposite faces that abut along an edge and at a corner as `Ok(false)`, and one square as `Ok(true)`, in both orders. The other callers of `cones_meet` were read, and each passes the first face's normal.

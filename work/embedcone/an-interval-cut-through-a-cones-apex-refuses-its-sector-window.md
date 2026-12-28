@@ -44,3 +44,20 @@ and `two_slivers_cut_through_a_cones_apex_through_one_another_cross`
 (`crates/sweep/tests/self_intersection_proves_injectivity.rs`, helper
 `the_apex_window`). Related, at f64 in the band:
 `work/splitdoor/an-extremal-ruling-within-the-band-of-a-window-bound-refuses-a-clean-secant.md`.
+
+## Read 2026-12-26 (nothing run)
+
+Where the wide window comes from: `ConeApex::azimuth_from`
+(`crates/topo/src/sector_face.rs`) takes `a = atan2(d·e2, d·e1)` and returns
+`a.select_le_zero(a + tau, a)`. `Interval::select_le_zero` hulls both arms when
+`a` is not of one sign, so an `a` within rounding of zero gives a window from
+about 0 to about 2π, and `ruling_chord` reads `sin(w/2)` of it: about 0 to 1.
+That is the recorded margin, `[−1.5e-15, 2.0]`.
+So the guess above (atan2's own branch cut, at a half turn) does not fit: that
+gives `a` in [−π, π], a window in [−π, 3π] and a margin down to about −2r.
+What makes `a` straddle zero is not traced. Two directions equal to rounding would
+do it, but then f64's window is near 0 or 2π too, both with a chord near zero,
+and f64 builds; so either f64 does not ask this at the same corner, or the
+`Interval` directions are themselves wide there.
+Next step: print `d·e1`, `d·e2` and `full_circle` at the refusing corner at both
+scalars.

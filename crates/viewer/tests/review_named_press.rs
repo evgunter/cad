@@ -452,7 +452,7 @@ fn would_work_in(
             &DocEdit::SetParam {
                 node,
                 slot: SlotId::Operand(OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(home)),
+                value: SlotValue::from(Operand::Var(home)),
                 fresh: Vec::new(),
             },
             tol,
@@ -770,7 +770,7 @@ fn the_button_and_the_press_agree_over_generated_documents() {
                 SessionOp::BeginFreeMove { node },
                 SessionOp::PreviewFreeMove {
                     node,
-                    frame: common::drawn::translated([0.05, 0.0, 0.0]),
+                    frame: common::drawn::translated([0.05, 0.0, 0.0]).into(),
                 },
                 SessionOp::CommitFreeMove { node },
             ] {
@@ -1016,7 +1016,7 @@ fn an_offer_is_kept_through_a_free_move_it_does_not_read() {
             SessionOp::BeginFreeMove { node },
             SessionOp::PreviewFreeMove {
                 node,
-                frame: common::drawn::translated([0.05, 0.0, 0.0]),
+                frame: common::drawn::translated([0.05, 0.0, 0.0]).into(),
             },
             SessionOp::CommitFreeMove { node },
         ] {
@@ -1151,7 +1151,8 @@ fn of_several_moves_the_one_in_the_way_is_named() {
         common::placed_by(&mut session, op)
     };
     let (free, read) = (place(pin), place(pin));
-    // Held in the plate's space, so no other will do.
+    // Held in the plate's space, so no other will do. (A cut of it, whose
+    // space is the first asked: a union's is that of the copy made first.)
     let [_, plate] = held_copy(&mut session, plate);
     // The union moves its copy into the pin's space, and reads it there.
     let union = common::named(&session, BooleanSpec::Union(vec![pin.into(), read.into()]));
@@ -1161,11 +1162,10 @@ fn of_several_moves_the_one_in_the_way_is_named() {
         &[(free, "Place 1"), (read, "Place 2"), (reader, "Union 1")],
     );
     let refusal = session
-        .combine_offer(&BooleanSpec::Union(vec![
-            plate.into(),
-            free.into(),
-            read.into(),
-        ]))
+        .combine_offer(&BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![free.into(), read.into()],
+        })
         .op
         .expect_err("the union holds Place 2 where it is");
     let Refusal::SpaceStillRead { placement, .. } = refusal.as_ref() else {
@@ -1199,7 +1199,7 @@ fn read_through_a_shell(tag: &str, reads: bool) -> (DocSession, [RecipeNodeId; 3
                 &DocEdit::SetParam {
                     node: copy,
                     slot: SlotId::Operand(OperandSlot::Space),
-                    value: SlotValue::Read(Operand::Var(own)),
+                    value: SlotValue::from(Operand::Var(own)),
                     fresh: Vec::new(),
                 },
                 session.tol(),
@@ -1267,7 +1267,7 @@ fn what_is_said_to_be_in_the_product_is_in_it() {
             &DocEdit::SetParam {
                 node: copy,
                 slot: SlotId::Operand(OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(VarId::WORLD)),
+                value: SlotValue::from(Operand::Var(VarId::WORLD)),
                 fresh: Vec::new(),
             },
             session.tol(),

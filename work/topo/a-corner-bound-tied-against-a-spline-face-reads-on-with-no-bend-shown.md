@@ -14,8 +14,8 @@ A corner's bound that ties at first order against a face descends to the
 bends of the two (`crates/topo/src/bound_side.rs`, `Tie::descend`).
 Against a spline face there is no certified bend, and the descent answers
 `Descent::Unresolved(Unresolved::Uncertified)`: neither decided nor
-riding. `boolean::sectors::bound_read`
-(`crates/topo/src/boolean/sectors.rs:809`) reads that as `SideCode::On`,
+riding. `boolean::sectors::measured_read`
+(`crates/topo/src/boolean/sectors.rs:871`) reads that as `SideCode::On`,
 the same code as a bound shown to ride the face. So a corner is told that
 an edge lies on a spline face where nothing showed it.
 

@@ -52,6 +52,24 @@ main. A fix that carries the circle beside the touch should list the
 touch only where the apex lies on a face of the cone's operand, or read
 it at the apex's pierce, so that a touch in the air refuses nothing.
 
+## 2026-12-25: the ball that holds the whole wall builds
+
+The ball of radius `1.3` about `(0, 0.8, 0)` builds every op in either
+order, in place and moved, at ε 1e-9, 1e-6 and 1.37e-12, each held to the
+oracle of `a_ball_holding_a_conical_holes_whole_wall_builds_every_op_in_either_order`
+(sweep, `the_cone_poses_read_elsewhere_build_through_their_door`), where it
+now is. The section still refuses the apex touch. Since PR 10298 the
+guard asks the two faces too where the section refuses
+(`ops::pair_verdict`, `faces_first::clears`), and they hold no loop. With
+that reading switched off the pair refuses `CurvedPairUnsupported` again. So
+that half of "Done when" holds, by the faces and not by the carry.
+
+The ball of radius `0.7` about `(0, 0.2, 0)` still refuses
+`GermSectionUnbuilt { why: Carry(Unminted(ApexTouch)) }` in every run at the
+three ε, pinned by `a_ball_through_a_conical_holes_apex_in_the_air_refuses_typed`:
+its circle is on the wall, so its germs need the carry. That is what is left
+here.
+
 ## Done when
 
 The circle carries beside a touch that mints nothing (the carry carries

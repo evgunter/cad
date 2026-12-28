@@ -20,10 +20,10 @@ and `rectangle` now take a `Var` or a `Formula`).
 Every verb of the Python PATHS lattice (`crates/pncad-py/src/py/path.rs`,
 stubs in `crates/pncad-py/pncad.pyi` from `class Bulge` to
 `class PathDirected`) takes numbers: `Length` for a point, a length and a
-radius (`at`, `to`, `line`, `line_to`, `arc_onto`, `tangent_arc_to`,
+radius (`at`, `to`, `line`, `line_to`, `arc_onto`,
 `fillet`, every radius of `fillet_arc`, `arc_fillet`, `arc_fillet_arc`),
 `Angle` for `angle` and `turn`, `float` for `toward` and `Bulge`, and the
-arc specs `Via`, `Center`, `Radius`, `Sweep` and `ArcLen` the same. Each
+arc specs `Via`, `Center`, `Radius`, `Sweep`, `ArcLen` and `End` the same. Each
 verb clones its kernel `profile::PartialPath<f64>` and calls the same
 Rust method, so it is drawn, and refuses, where it is called; the loop
 reaches the document by `LoopProgram::from_recorded`, as literals. A
@@ -34,7 +34,7 @@ formula at every one of these roles; Rust writes one directly.
 The one Python door that writes a chain step as a formula is
 `pncad.Chain` (`crates/pncad-py/src/py/trace.rs`, over
 `pncad::trace::Chain`), whose vocabulary is `at`, `angle`, `toward`,
-`line`, `line_to`, `continue_to`, `arc_about` and `along_trace`, and
+`tangent`, `line`, `line_to`, `arc_about` and `along_trace`, and
 which only `Node.drawn_profile` and `Doc.draw_on_face` take.
 
 ## Options

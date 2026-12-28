@@ -39,3 +39,9 @@ that reaches it. (Was item 2 of VERDICT's `blend-payloads-outside-the-margin-fam
 **2026-12-24 (tracker clean-up):** A missing test witness for a refusal tag, so P4.
 
 Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
+
+**2026-12-24.** A curved open link that ends alone at a vertex no longer
+reads its neighbours at all: its end face decides it. The neighbour arm is
+reached by a curved link only where a second requested edge shares the
+vertex, and there it refuses in the open-chain door's words as before. The
+tag's remaining reach is still a plane–plane end.

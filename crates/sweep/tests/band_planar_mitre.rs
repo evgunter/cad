@@ -436,7 +436,7 @@ fn the_mitre_carves_at_the_certified_scalar() {
         .expect("interval props")
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let bracket = Bracket::open();
         let out = match verb {
@@ -467,16 +467,15 @@ fn the_mitre_carves_at_the_certified_scalar() {
         assert_naming_totality(&body, &out, &edges, "two adjacent top edges at Interval");
         let p = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let removed = v0 - p.enclosure.volume;
+        let removed = v0 - p.enclosure.volume_bracket();
         let truth = verb.section() * 3.5 - overlap(verb);
-        let pad = p.enclosure.volume_pad.hi();
         assert!(
-            removed.lo() - pad <= truth && truth <= removed.hi() + pad,
-            "{verb:?}: ΔV {removed:?} ± {pad} brackets {truth}"
+            removed.lo() <= truth && truth <= removed.hi(),
+            "{verb:?}: ΔV {removed:?} brackets {truth}"
         );
         assert!(
-            removed.hi() - removed.lo() + 2.0 * pad < 1e-5,
-            "{verb:?}: the enclosure is a claim: {removed:?} ± {pad}"
+            removed.hi() - removed.lo() < 1e-5,
+            "{verb:?}: the enclosure is a claim: {removed:?}"
         );
     }
 }
