@@ -197,13 +197,18 @@ fn cost() {
     let f = rb.faces().next().unwrap().0;
     println!("rod offset(all) {}", time(&|| { let mut o = (*rb).clone(); let m: Vec<_> = rb.faces().map(|(f, _)| topo::ChartMove { faces: vec![f], distance: rb.get_face(f).unwrap().sense.signed(-0.1) }).collect(); short(format!("{:?}", topo::offset_surfaces_together(&mut o, &m, geom_core::Band::linear(tol).unwrap(), tol, WorkAllowance::ONE).map(|_| ()))) }));
     println!("rod shell {}", time(&|| raw_shell(&rb, 0.1)));
-    for n in [20usize, 200] {
+    let die = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../step-export/tests/fixtures/filleted_die.step")).unwrap();
+    let Ok(step_import::StepImport::Solid { body: die, .. }) = step_import::import_step(&die, &step_import::ImportOptions::default(), tol) else { panic!() };
+    let f = die.faces().map(|(f, _)| f).find(|f| matches!(die.face_surface(*f), Ok(Surface::Plane { .. }))).unwrap();
+    println!("rounded box ({} faces) offset {}", die.faces().count(), time(&|| raw_offset(&die, f, 0.01)));
+    println!("rounded box shell {}", time(&|| raw_shell(&die, 0.05)));
+    for n in [20usize, 60, 100, 200] {
         let p: Vec<P> = (0..n).map(|i| { let a = std::f64::consts::PI * i as f64 / (n - 1) as f64; let r = 4.0 + 0.1 * (a * 6.0).sin(); (r * a.cos(), r * a.sin()) }).collect();
         let sides = over(Side::spline(&p, 3), &[(0.0, -3.0)]);
         let (body, walls) = prism(&sides, 0.8);
         let u = unit();
-        println!("spline{n} offset {}", time(&|| raw_offset(&body, walls[0], 0.1 * u)));
-        if n == 20 || std::env::var("RV_SHELL").is_ok() { println!("spline{n} shell {}", time(&|| raw_shell(&body, 0.1 * u))); }
+        println!("spline{n} offset out {}", time(&|| raw_offset(&body, walls[0], -0.1 * u)));
+        if n <= 60 { println!("spline{n} shell {}", time(&|| raw_shell(&body, 0.1 * u))); }
     }
 }
 

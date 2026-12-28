@@ -206,7 +206,7 @@ fn shelled(body: &AtRestBody<f64>, t: f64, open: bool) -> (String, Option<AtRest
     match topo::shell_open(body, t * unit(), &ends, Tol::witness(), WorkAllowance::ONE) {
         Ok(m) => {
             let v = topo::mass_properties(&m.body, Tol::witness(), topo::test_support::pinned_resolution(Tol::witness()))
-                .map(|r| r.enclosure.volume / unit().powi(3));
+                .map(|r| (r.enclosure.volume / unit().powi(3), r.enclosure.volume_pad / unit().powi(3)));
             (format!("OK edges-crossing={} vol={v:?}", edges_crossing(&m.body)), Some(m.body))
         }
         Err(e) => (short(format!("ERR {e:?}  SAYS {e}")).chars().take(400).collect(), None),
@@ -248,6 +248,10 @@ fn outlines() -> Vec<(&'static str, Vec<Side>, Vec<f64>)> {
     let low = [(0.0, -2.0)];
     let mut v = vec![];
     v.push(("bulb", over(b(&BULB, 3), &low), vec![0.1, 0.19, 0.197, 0.2, 0.205, 0.21, 0.22, 0.3, -0.1]));
+    // The tracker row's own body: thirteen poles, height 3 with RV_TALL=3.
+    let half = [(-2.5, 0.0), (-1.6, 0.5), (-0.12, 1.0), (-0.12, 2.2), (-1.7, 2.5), (-1.9, 4.3)];
+    let row: Vec<P> = half.iter().map(|&(x, y)| (-x, y)).chain([(0.0, 5.2)]).chain(half.iter().rev().copied()).collect();
+    v.push(("row", over(b(&row, 3), &low), vec![0.1, 0.2, 0.22]));
     v.push(("bulb-quintic", over(b(&BULB, 5), &low), vec![0.1, 0.3, 0.6, 0.9]));
     let mut r = b(&BULB, 3); r.w = vec![1.0, 1.0, 2.0, 0.7, 0.7, 2.0, 1.0, 1.0];
     v.push(("bulb-rational", over(r, &low), vec![0.05, 0.1, 0.2, 0.3, 0.4, 0.5]));
