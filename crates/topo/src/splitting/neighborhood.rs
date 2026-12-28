@@ -35,7 +35,7 @@
 //! `dir(he_i)`** — the corner between the loop's incoming direction
 //! reversed and its outgoing direction.
 
-use geom_core::{Band, Decide, Margin, Vec3};
+use geom_core::{Band, Decide, Lever, Margin, Vec3};
 use slotmap::SecondaryMap;
 
 use super::rules::{self, WallReading};
@@ -175,12 +175,14 @@ impl Entry {
 
 /// One ON vertex's classified neighbourhood: its star, its entries with
 /// each one's side (after rules (a) and (b)), and whether the plane held it
-/// before the rules sent it to one.
+/// before the rules sent it to one; and per corner how far out its sides are read,
+/// which is where the line that the plane cuts it along is.
 pub(super) struct Classified<T: geom_core::Real> {
     pub star: Star<T>,
     pub entries: Vec<Entry>,
     pub classes: Vec<PlaneSide>,
     pub in_plane: Vec<bool>,
+    pub reaches: Vec<Lever<T>>,
 }
 
 impl<T: geom_core::Real> Classified<T> {
@@ -304,7 +306,15 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
         in_plane.push(edges[k].class() == PlaneSide::On);
         let inside = match star.sectors[k].at {
             StarFace::Tangent(_) => {
-                corner_passes(&star, (k, corner(k)), plane, &readings[k], tips, band)?
+                let lever = readings[k].clear_reach().unwrap_or(star.sectors[k].seam);
+                corner_passes(
+                    &star,
+                    (k, corner(k)),
+                    plane,
+                    (&readings[k], lever),
+                    tips,
+                    band,
+                )?
             }
             StarFace::Apex(_) => {
                 let mut last = edges[k].class();
@@ -324,10 +334,13 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
     let mut classes = all;
     rules::apply_rule_b(body, &star, (&entries, &mut classes), &readings, band)?;
     Ok(Classified {
-        star,
         entries,
         classes,
         in_plane,
+        reaches: (0..n)
+            .map(|k| readings[k].clear_reach().unwrap_or_else(|| star.span(k)))
+            .collect(),
+        star,
     })
 }
 
@@ -379,12 +392,13 @@ fn extremal_rulings<T: Decide>(
 
 /// **What corner `k` of `star`, of a face with a tangent plane at the vertex,
 /// passes between its two edges** ([`sides_passed`]), `reading` what rule (a) read
-/// of its face.
+/// of its face and `lever` the reach that the corner's points are read at: the
+/// face's own, which an edge's need not be.
 fn corner_passes<T: Decide>(
     star: &Star<T>,
     (k, edges): (usize, [EdgeSide; 2]),
     plane: &SplitPlane<T>,
-    reading: &WallReading<T>,
+    (reading, lever): (&WallReading<T>, Lever<T>),
     tips: &SlitTips,
     band: Band,
 ) -> Result<Vec<PlaneSide>, SplitReduceError> {
@@ -398,12 +412,6 @@ fn corner_passes<T: Decide>(
         reading: SectorReading::Escalated(diag),
     };
     let dirs = (star.bounds[k].dir, star.start(k).dir);
-    // The face's own reach: how far the corner's points may stand, and an
-    // edge's need not.
-    let lever = match reading {
-        WallReading::Clear { reach, .. } => *reach,
-        _ => sector.seam,
-    };
     let edge = |end| match end {
         End::Out => dirs.1.get(),
         End::Back => dirs.0.get(),
@@ -545,7 +553,7 @@ mod tests {
                     &star,
                     (k, edges),
                     &plane,
-                    &readings[k],
+                    (&readings[k], star.sectors[k].seam),
                     &SlitTips::default(),
                     band,
                 )

@@ -53,7 +53,7 @@
 //! the above end ([`Body::mev_null_run`]). Each copy's side verdict is
 //! cached ON (the old vertex's own point: structural coincidence).
 
-use geom_core::{Band, Decide, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Lever, Real, Sign, Vec3};
 use slotmap::SecondaryMap;
 
 use super::neighborhood::Entry;
@@ -121,6 +121,7 @@ fn section_chords<T: Decide>(
         entries,
         classes,
         in_plane,
+        ..
     } = *hood;
     // Entry `k`'s edge's direction, of one that the plane holds.
     let along = |k: usize| {
@@ -301,7 +302,7 @@ fn tangent_germ<T: Decide>(
         face,
         normal,
         above,
-        hood.star.span(hood.entries[c].sector()),
+        hood.reaches[hood.entries[c].sector()],
         band,
     )
     .map_err(|fault| match fault {
@@ -382,8 +383,8 @@ fn apex_germ<T: geom_brep::ScalarLanes>(
 }
 
 /// One ON vertex's classified neighbourhood (`neighborhood::classify`):
-/// its star, its entries, each one's side after rules (a) and (b), and
-/// whether the plane held it before them.
+/// its star, its entries, each one's side after rules (a) and (b),
+/// whether the plane held it before them, and each corner's reach.
 #[derive(Clone, Copy)]
 pub(super) struct Neighborhood<'a, T: Real> {
     pub vertex: VertexKey,
@@ -391,6 +392,7 @@ pub(super) struct Neighborhood<'a, T: Real> {
     pub entries: &'a [Entry],
     pub classes: &'a [PlaneSide],
     pub in_plane: &'a [bool],
+    pub reaches: &'a [Lever<T>],
 }
 
 /// Mints the vertex's null edges (module docs): one per corner of the

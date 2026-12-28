@@ -504,12 +504,23 @@ pub(super) enum WallReading<T: Real> {
         /// That margin.
         sine: MarginDiag,
         /// The face's reach that it was read at: from below at a tangent plane,
-        /// and from above at a cone's apex, where nothing reads it.
+        /// and from above at a cone's apex, where no line is read by it.
         reach: Lever<T>,
     },
     /// A plane face lying in the plane, both of whose sector's entries this
     /// rule reclassified, so neither reaches rule (b).
     InPlane,
+}
+
+impl<T: Real> WallReading<T> {
+    /// The reach at which the face reads clear of the plane, where it does at a
+    /// tangent plane or an apex.
+    pub(super) fn clear_reach(&self) -> Option<Lever<T>> {
+        match self {
+            Self::Clear { reach, .. } => Some(*reach),
+            Self::Grazed(_) | Self::InPlane => None,
+        }
+    }
 }
 
 /// Whether `edge` is a straight line: the shape of the contact a plane

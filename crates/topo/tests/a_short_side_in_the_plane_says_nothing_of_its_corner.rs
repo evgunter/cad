@@ -76,7 +76,7 @@ const NAMED: &str = "the side's line runs over the plane, and so does the top pa
 
 /// The short side's far end is the last corner or the second, 0.3 of the zero off
 /// the plane or less.
-const POSES: [Pose; 3] = [
+const POSES: [Pose; 4] = [
     (
         "the side leaves the line at 79°, and the top is wholly under the plane",
         &[[0.0, 0.0], [-20.0, -4.0], [-8.0, -18.0], [-0.02, -0.1]],
@@ -91,6 +91,11 @@ const POSES: [Pose; 3] = [
         NAMED,
         &[[0.0, 0.0], [0.04, -0.37], [15.0, -24.0], [26.0, 34.5]],
         [0.3824, -0.8235],
+    ),
+    (
+        "both sides are short, and the plane goes between them across the top",
+        &[[0.0, 0.0], [0.1, 0.0], [20.0, 1.0], [1.0, 20.0], [0.0, 0.1]],
+        [3.0, -3.0],
     ),
 ];
 

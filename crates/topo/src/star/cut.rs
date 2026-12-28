@@ -148,20 +148,27 @@ pub(crate) enum GermLineFault<E> {
 /// `n_d`'s component in that plane. A quarter turn CCW carries `u` to
 /// `n_s × u = n_s × n_d`, so a sweep starting above the section line
 /// leaves that half-plane along `n_s × n_d`, and one starting below enters
-/// it along `−n_s × n_d`; a sweep under a half-turn (every tangent-plane
-/// sector of a star) crosses the line once. A start above gives
-/// `n_s × n_d`, an end above its negation. Where a bound the verb read in
+/// it along `−n_s × n_d`. A start above gives `n_s × n_d`, an end above its
+/// negation. That is one crossing: a sweep under a half-turn (every sector
+/// of a Boolean's star) crosses the line once, and the split names every
+/// side that a corner goes to between its edges
+/// ([`crate::corner_pass`]), so that from each name to the next it crosses
+/// once however far the corner turns. Where a bound that the Boolean read in
 /// the datum folded to one side, the line runs along that bound to within
 /// the band and, the sector being convex, the ray this picks is the one
-/// along it: the germ the fold put there.
+/// along it: the germ the fold put there. (The split takes such an edge's
+/// own direction and does not ask.)
 ///
-/// The line is levered at the sector's farther reach `span`
+/// The line is levered at `span`, a reach at which the caller has read the
+/// sector off the datum. The Boolean's is the sector's farther reach
 /// ([`Star::span`]): a cut sector has a bound read definitely off the
 /// datum, beyond `K·zero`, at its reach `L`, which is at most
 /// `L·|n_s × n_d|` plus the departures of the vertices it is taken
 /// between from the sector's own plane, each up to `zero`. So this gate
 /// reads at least `(K − 2)·zero`, in the band only where the sector's
-/// tilt against the datum is undecided. What that asks is the caller's
+/// tilt against the datum is undecided. The split's is the face's reach,
+/// where rule (a) read it clear: both edges of a corner that is cut may be
+/// short and in the plane. What the gate asks is the caller's
 /// `name`: the split's, or one of the Boolean's two.
 ///
 /// # Errors

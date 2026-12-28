@@ -1211,6 +1211,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
             entries: &hood.entries,
             classes: &hood.classes,
             in_plane: &hood.in_plane,
+            reaches: &hood.reaches,
         };
         insert::insert_null_edges(
             &mut body,
