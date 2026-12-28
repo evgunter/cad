@@ -1447,6 +1447,16 @@ fn a_periodic_loop_on_a_round_wall_is_read_past_its_seam() {
     let round = geom::PeriodicNurbs3::interpolate(&ring).unwrap();
     let turn = round.period();
     let carrier = geom::Curve3::Periodic(std::sync::Arc::new(round));
+    // An arc is read on a wall that it lies on to within the band, whatever ε the
+    // run is at, and an interpolated loop stands this far off.
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    for i in 0..2048 {
+        let p = carrier.eval(turn * f64::from(i) / 2048.0);
+        assert!(
+            (p.x.hypot(p.y) - 1.0).abs() < 1e-10,
+            "the loop is on the wall"
+        );
+    }
     let surface = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture_at(1.0, tol()),
@@ -1454,7 +1464,7 @@ fn a_periodic_loop_on_a_round_wall_is_read_past_its_seam() {
     for from in [0.0, 0.37 * turn] {
         let (t0, t1) = (from, from + turn);
         let wall = RingWall::of(&surface).unwrap().into_owned();
-        let arc = wall.certified_arc(CertifiedArc::unproven(&carrier, (t0, t1)), band());
+        let arc = wall.certified_arc(CertifiedArc::unproven(&carrier, (t0, t1)), band);
         let arcs: std::sync::Arc<[_]> = [arc.unwrap()].into();
         let arriving = |share: f64| IslandReading {
             wall: wall.clone(),
@@ -1471,8 +1481,8 @@ fn a_periodic_loop_on_a_round_wall_is_read_past_its_seam() {
                 .into_iter()
                 .map(|share| {
                     let island = arriving(share);
-                    let paths = island.wall.carrier.paths((at(u, v), island.q), band());
-                    let read = |path| island.read(path, band()).ok().flatten();
+                    let paths = island.wall.carrier.paths((at(u, v), island.q), band);
+                    let read = |path| island.read(path, band).ok().flatten();
                     paths.unwrap().into_iter().filter_map(read).collect()
                 })
                 .find(|said: &Vec<Sign>| !said.is_empty())
