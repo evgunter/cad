@@ -5235,3 +5235,7 @@ picks the track up:
 - Today's part: a lofted funnel (a 5 mm circle at the base to a 20 mm circle above it), on main `0f3f16624b`.
 - Filed: P2 `a-loft-stacks-its-sections-by-a-height-not-where-they-are-drawn` (design), P3 `a-plane-a-height-up-is-made-in-the-mate-editor` (design).
 - Closed `a-bolt-circle-cut-from-a-revolved-flange-stops-the-drive-at-the-held-value-check`: replayed after BOXFINISH's PR 11700, the bushing's subtract commits; it now lights 9 cautions, noted on `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`. `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` still reproduces. The drive's release build took 70 min after a toolchain update.
+
+2026-12-28: **a note from the daily UX drive.**
+- Today's part: an open box (a 60 × 40 mm rectangle extruded 25 mm, shelled 2 mm open at the top, three vertical outer edges filleted 3 mm), driven on the build of main `0f3f16624b` while today's main compiled.
+- Filed: P3 `a-used-profiles-outline-is-drawn-over-the-finished-part` (design), P3 `the-shell-tool-opens-ready-to-commit-a-sealed-hollow`. The shell and the fillet built as asked.
