@@ -799,6 +799,48 @@ fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
     }
 }
 
+/// The 45° cone twice as high as [`cone`]'s, its apex at the same place.
+fn tall_cone() -> topo::Body<f64> {
+    revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.0),
+            (Point2::new(2.0, -1.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    )
+}
+
+/// **A cone less a shorter one tipped at its apex is embedded**: two of half a
+/// right angle's aperture, 1 and 2 high, the taller turned 0.6 about the apex.
+/// The cut leaves a notch in the taller wall between two rulings that meet at the
+/// apex, so every cell at the apex between them is near both, at any size. Red,
+/// out of cell pairs, if no such cell is dropped or parted there.
+#[test]
+fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tall = moved(
+        &one_wrap_edge(tall_cone(), true).0,
+        Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), 0.6),
+    );
+    let short = finished("the shorter", one_wrap_edge(cone(45.0), true).0, tol());
+    let Ok(BooleanResult::Body(built)) = subtract(&tall, &short, tol()) else {
+        panic!("the difference builds")
+    };
+    let report = embedded(
+        &built.body.geometric(),
+        built.body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
+    assert!(report.receipt.splits < 2_000, "{:?}", report.receipt);
+}
+
 /// **Two cones united at one apex are not refused beside it**: two of
 /// half-angles 20 and 50 about two turns of half their sum, and two of 45
 /// degrees and heights 1 and 2 turned 1.1. The turned cone's wrap seam leaves
@@ -812,21 +854,12 @@ fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
         Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
     };
     let z = Vec3::new(0.0, 0.0, 1.0);
-    let tall = revolved_about_y(
-        vec![
-            (Point2::new(0.0, -1.0), 0.0),
-            (Point2::new(2.0, -1.0), 0.0),
-            (Point2::new(0.0, 1.0), 0.0),
-        ],
-        Revolution::Full,
-        tol(),
-    );
     let skew = Vec3::new(1.0, 0.3, 1.0).normalize();
     let half = 35f64.to_radians();
     for (what, still, turned, axis, turn) in [
         ("20 and 50 about z", cone(20.0), cone(50.0), z, half),
         ("20 and 50 aslant", cone(20.0), cone(50.0), skew, half),
-        ("45 and 45, twice as tall", cone(45.0), tall, z, 1.1),
+        ("45 and 45, twice as tall", cone(45.0), tall_cone(), z, 1.1),
     ] {
         let a = finished("a", one_wrap_edge(still, true).0, tol());
         let b = moved(
@@ -845,7 +878,6 @@ fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
                 max_cell_pairs: 65_536,
             },
         );
-        println!("{what}: {:?} {}", report.verdict, report.receipt.splits);
         assert!(
             matches!(
                 report.verdict,
