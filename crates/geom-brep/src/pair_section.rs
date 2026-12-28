@@ -262,6 +262,21 @@ impl SectionChoice {
         steer_at(self, Margin::of(length), "F72", band)
     }
 
+    /// **Whether a circle at `station` along an axis is shown clear of a
+    /// region's window `(lo, hi)` along it** ([`Self::CircleReach`]), the
+    /// window widened by `pad` either way: the most the section's own
+    /// circle may stand off `station` along the axis, which each caller
+    /// argues for its pose (a coaxial wall's, a coaxial cone pair's).
+    pub(crate) fn station_clear<T: Decide>(
+        (lo, hi): (T, T),
+        station: T,
+        pad: T,
+        band: Band,
+    ) -> bool {
+        let reached = (hi - station).min(station - lo) + pad;
+        Self::CircleReach.by_length(reached, band) == Pick::Negative
+    }
+
     /// Whether some member may hold more of `length` than the band's
     /// escalation: `false` only where none does.
     pub(crate) fn held_past<T: Decide>(self, length: T, band: Band) -> bool {

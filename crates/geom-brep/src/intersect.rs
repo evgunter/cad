@@ -124,7 +124,7 @@ use geom_core::{
     UnitVec3, Vec3,
 };
 
-use geom_core::k_stats::{Pick, decide_across_reported};
+use geom_core::k_stats::decide_across_reported;
 use geom_core::scalar_map::resting_on;
 
 use crate::ExtentBall;
@@ -4712,13 +4712,9 @@ pub fn cone_cylinder_section<T: Decide>(
     let station = big_r.get() * cot;
     let (lo, hi) = region.range_along(apex, a);
     let spans = cot * band.zero_width().at::<T>();
-    let clear = |s: T| {
-        let reached = (hi - s).min(s - lo) + spans;
-        SectionChoice::CircleReach.by_length(reached, band) == Pick::Negative
-    };
     let listed: Vec<T> = [station, T::zero() - station]
         .into_iter()
-        .filter(|&s| !clear(s))
+        .filter(|&s| !SectionChoice::station_clear((lo, hi), s, spans, band))
         .collect();
     // Out to each listed station, so that no circle stands off the wall by
     // more than the sum decided; a poisoned one poisons it.

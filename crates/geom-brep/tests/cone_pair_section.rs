@@ -1507,17 +1507,74 @@ fn a_region_beside_the_axis_lists_no_coaxial_circle() {
     }
 }
 
+/// **Which coaxial circles a region lists**, of those `meridians_meet`
+/// solves: each whose plane the region's window along the axis holds and
+/// whose ball meets the region, listed whole. The ball is about the
+/// circle's centre and holds the circle, so it meets the region where the
+/// centres stand nearer than the two radii summed. Read on poses whose
+/// circles clear both tests by far more than the pads the value widens
+/// them by.
+fn coaxial_listed(
+    (apex, u): (Point3<f64>, Vec3<f64>),
+    (alpha, beta, c): (f64, f64, f64),
+    region: ExtentBall<f64>,
+) -> Vec<(f64, f64)> {
+    meridians_meet(alpha, beta, c)
+        .into_iter()
+        .filter(|&(h, r)| {
+            let w = region.center() - (apex + u * h);
+            w.dot(u).abs() < region.radius() && w.norm() < region.radius() + r
+        })
+        .collect()
+}
+
+/// **The circles listed the other way round**, `want` on the first cone's
+/// frame read on the second's: each station from the second apex along
+/// its own axis, the radius the same, sorted.
+fn on_the_second(
+    (apex, u): (Point3<f64>, Vec3<f64>),
+    second: &Surface<f64>,
+    want: &[(f64, f64)],
+) -> Vec<(f64, f64)> {
+    let Surface::Cone(two) = second else {
+        panic!("the second operand is a cone")
+    };
+    let (apex2, u2) = (two.apex(), two.axis().normalize());
+    let mut back: Vec<(f64, f64)> = want
+        .iter()
+        .map(|&(h, r)| ((apex + u * h - apex2).dot(u2), r))
+        .collect();
+    back.sort_by(|x, y| x.0.total_cmp(&y.0));
+    back
+}
+
+/// The circles `got` against the circles `want`, each station and radius
+/// within `1e-12`.
+fn same_circles(what: &str, got: &[(f64, f64)], want: &[(f64, f64)]) {
+    assert_eq!(got.len(), want.len(), "{what}: {got:?} against {want:?}");
+    for ((h, r), (wh, wr)) in got.iter().zip(want) {
+        assert!(
+            (h - wh).abs() < 1e-12 && (r - wr).abs() < 1e-12,
+            "{what}: ({h}, {r}) against ({wh}, {wr})"
+        );
+    }
+}
+
 /// **Two cones on one axis meet in their circles, in closed form**
 /// (`ConeDecision::ConesCoaxial`): the unit cone against a narrower cone
 /// up its axis, the same with its axis run back, a wider one below the
 /// apex, one held at a circle rather than at its apex, one of a near
 /// aperture whose far circle stands past the region, and the first over a
-/// ball about its near circle alone; read both ways round. Each lists the
-/// circles of `tan α·|h| = tan β·|h − c|` that the region reaches as
-/// closed circles winding about both carriers, every sample on both
-/// cones, carried with no march, and its count and witnesses agree with
-/// the traced section (`checked`). A value that sweeps the pose (general
-/// carriers), loses a nappe's circle, or lists one past the region: red.
+/// ball about its near circle alone; read both ways round. Each lists,
+/// whole, the circles of `tan α·|h| = tan β·|h − c|` whose plane the
+/// region's window along the axis holds and whose ball meets the region
+/// (`coaxial_listed`), as closed circles winding about both carriers,
+/// every sample on both cones, carried with no march, the same circles on
+/// the second cone's frame the other way round; and here, where the
+/// region holds each listed circle, its count and witnesses agree with the
+/// traced section (`checked`). A value that sweeps the pose (general
+/// carriers), loses a nappe's circle, or lists one past the window:
+/// red.
 fn two_cones_on_one_axis_meet_in_their_circles(frame: &str, apex: Point3<f64>, axis: Vec3<f64>) {
     for pose in coaxial_poses(apex, axis) {
         let what = format!("{frame}, {}", pose.what);
@@ -1530,32 +1587,49 @@ fn two_cones_on_one_axis_meet_in_their_circles(frame: &str, apex: Point3<f64>, a
             },
             "{what}"
         );
-        // A circle is listed where the region reaches it: its distance
-        // from the region's centre, `√(a² + (ρ − r)²)` for the centre's
-        // `a` along the axis from the circle's plane and `ρ` across it.
         let u = axis.normalize();
-        let want: Vec<(f64, f64)> = meridians_meet(pose.alpha, pose.beta, pose.c)
-            .into_iter()
-            .filter(|&(h, r)| {
-                let w = pose.region.center() - (apex + u * h);
-                let a = w.dot(u);
-                let rho = (w - u * a).norm();
-                a.hypot(rho - r) < pose.region.radius()
-            })
-            .collect();
+        let want = coaxial_listed((apex, u), (pose.alpha, pose.beta, pose.c), pose.region);
         assert_eq!(want.len(), pose.listed, "{what}: the oracle's circles");
         let got = coaxial_circles(&what, &pose.one, &pose.two, pose.region);
-        assert_eq!(got.len(), want.len(), "{what}: {got:?} against {want:?}");
-        for ((h, r), (wh, wr)) in got.iter().zip(&want) {
-            assert!(
-                (h - wh).abs() < 1e-12 && (r - wr).abs() < 1e-12,
-                "{what}: ({h}, {r}) against ({wh}, {wr})"
-            );
-        }
+        same_circles(&what, &got, &want);
         // The other way round: the same circles, on the second cone's
         // frame.
         let back = coaxial_circles(&what, &pose.two, &pose.one, pose.region);
-        assert_eq!(back.len(), want.len(), "{what}, back");
+        same_circles(
+            &format!("{what}, back"),
+            &back,
+            &on_the_second((apex, u), &pose.two, &want),
+        );
+    }
+}
+
+/// **A ball inside a coaxial circle lists it whole**: over a ball of
+/// radius `0.1` about the near circle's centre, which holds no point of
+/// the circle (radius `0.236`) but meets its ball, the circle is listed
+/// whole, both ways round, on `z` and on the oblique axis
+/// (`coaxial_listed`'s contract); the region holds no point of the
+/// section, so this pose is read without `checked`. A listing that
+/// asked the region to hold a point of the circle: red.
+#[test]
+fn a_ball_inside_a_coaxial_circle_lists_it_whole() {
+    for (frame, apex, axis) in [
+        ("on z", Point3::origin(), Vec3::unit_z()),
+        ("oblique", p(0.3, -0.7, 1.1), Vec3::new(1.0, 2.0, 2.0)),
+    ] {
+        let u = axis.normalize();
+        let (one, two) = (cone_about(apex, u, FRAC_PI_4), cone_about(apex + u, u, 0.3));
+        let near = meridians_meet(FRAC_PI_4, 0.3, 1.0)
+            .into_iter()
+            .map(|(h, _)| h)
+            .find(|&h| h > 0.0)
+            .unwrap();
+        let inside = ExtentBall::fixture(apex + u * near, 0.1);
+        let want = coaxial_listed((apex, u), (FRAC_PI_4, 0.3, 1.0), inside);
+        assert_eq!(want.len(), 1, "{frame}: the oracle lists the near circle");
+        let got = coaxial_circles(frame, &one, &two, inside);
+        same_circles(frame, &got, &want);
+        let back = coaxial_circles(frame, &two, &one, inside);
+        same_circles(frame, &back, &on_the_second((apex, u), &two, &want));
     }
 }
 
@@ -1579,23 +1653,25 @@ fn two_cones_on_one_axis_meet_in_their_circles_oblique() {
 
 /// **A coaxial pair in band reads as its rows decide it**: a narrower cone
 /// up the unit cone's axis, its apex moved off that axis by a third of the
-/// band's zero (coaxial: its circles listed), by three zeros (in band:
-/// escalated on `ConeDecision::ConesCoaxial`), the same row in band where
-/// the apex stands `0.9` of a zero off and the axis leans by a fraction of
-/// one, which the tilt's swing over the circles takes past the zero, and
-/// a cone of another
-/// aperture on a parallel axis `1` off (swept, its loops the general
-/// rung's); and a needle pair whose
-/// near circle's radius falls inside the escalation band while both apexes
+/// band's zero (coaxial: its circles listed); by three zeros and by five
+/// and a half (in band on `ConeDecision::ConesCoaxial`: swept, its two
+/// loops the general rung's, as before the closed form); by three over a
+/// ball clear of both circles (none listed, so the row is not read:
+/// nothing built); the apex `0.9` of a zero off with the axis leaned by a
+/// fraction of one, which the tilt's swing over the circles takes into the
+/// band (swept); a cone of another aperture on a parallel axis `1` off
+/// (swept); one whose apex stands beside the unit cone's, at its station
+/// (both circles at the apex, no radius: swept); a needle pair whose near
+/// circle's radius falls inside the escalation band while both apexes
 /// stand off the other cone past it (escalated on
-/// `ConeDecision::CoaxialCircleRadius`), and a needle whose apex stands up
+/// `ConeDecision::CoaxialCircleRadius`); and a needle whose apex stands up
 /// the unit cone's axis with the unit cone's apex half a zero off it, the
 /// near circle's radius a point's (refused on that row, `Pinched`, where
 /// the apex margin's node reading had refused unnamed). Each both ways
-/// round. Two cones on
-/// one axis through one apex stay read elsewhere, by no reading
-/// (`CONES_UNCLASSIFIED`). A coaxial reading that admits an in-band pose,
-/// or lists a circle in the band of a point: red.
+/// round. Two cones on one axis through one apex stay read elsewhere, by
+/// no reading (`CONES_UNCLASSIFIED`). A coaxial reading that admits an
+/// in-band pose, refuses a pose the sweep builds, or lists a circle in the
+/// band of a point: red.
 #[test]
 fn a_coaxial_cone_pair_in_band_reads_as_its_rows_decide_it() {
     let b = band();
@@ -1613,17 +1689,29 @@ fn a_coaxial_cone_pair_in_band_reads_as_its_rows_decide_it() {
             "{listed:?}"
         );
     }
-    let escalated = |got: &Result<SectionRead<f64>, SectionError>, name: geom_core::Predicate| matches!(got, Err(SectionError::Escalated(d)) if d.predicate.name().starts_with(name.name()));
-    let off = up(3.0 * b.zero());
-    for (x, y) in [(&cone, &off), (&off, &cone)] {
-        let got = read(x, y, region());
+    let escalated = |got: &Result<SectionRead<f64>, SectionError>, name: geom_core::Predicate| matches!(got, Err(SectionError::Escalated(d)) if d.predicate == name);
+    // Swept: each listed component the general rung's, `loops` of them.
+    let swept = |what: &str, x: &Surface<f64>, y: &Surface<f64>, region, loops| {
+        let section = built(x, y, region);
+        let listed = section.counted().unwrap();
+        assert!(general(&section), "{what}: swept: {listed:?}");
+        assert_eq!(listed.len(), loops, "{what}: {listed:?}");
         assert!(
-            escalated(&got, geom_brep::ConeDecision::ConesCoaxial.erased()),
-            "three zeros off: {got:?}"
+            listed.iter().all(|c| c.shape == ComponentShape::Loop),
+            "{what}: {listed:?}"
         );
+    };
+    for zeros in [3.0, 5.5] {
+        let off = up(zeros * b.zero());
+        for (x, y) in [(&cone, &off), (&off, &cone)] {
+            swept(&format!("{zeros} zeros off"), x, y, region(), 2);
+        }
     }
-    // The parallel-axis cone the winding rows read, its axis `1` off.
-    let beside = cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), 0.5f64.atan());
+    let off = up(3.0 * b.zero());
+    let clear = ExtentBall::fixture(p(0.0, 0.0, 3.0), 0.5);
+    for (x, y) in [(&cone, &off), (&off, &cone)] {
+        swept("three zeros off, the region clear of both", x, y, clear, 0);
+    }
     // Leaned by `0.12` of a zero, its apex `0.9` of one off the axis, over a
     // ball of `2.5`: the tilt alone leaves the axes parallel (levered from
     // the far apex, `0.84` of a zero), but what it moves the second cone
@@ -1639,18 +1727,19 @@ fn a_coaxial_cone_pair_in_band_reads_as_its_rows_decide_it() {
     );
     let small = ExtentBall::fixture(Point3::origin(), 2.5);
     for (x, y) in [(&cone, &leaned), (&leaned, &cone)] {
-        let got = read(x, y, small);
-        assert!(
-            escalated(&got, geom_brep::ConeDecision::ConesCoaxial.erased()),
-            "leaned and off: {got:?}"
-        );
+        swept("leaned and off", x, y, small, 2);
     }
+    // The parallel-axis cone the winding rows read, its axis `1` off.
+    let beside = cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), 0.5f64.atan());
     for (x, y) in [(&cone, &beside), (&beside, &cone)] {
-        let section = built(x, y, region());
+        assert!(general(&built(x, y, region())), "a parallel pose is swept");
+    }
+    // Its apex at the unit cone's station, `1` off: `c = 0`.
+    let level = cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), 0.3);
+    for (x, y) in [(&cone, &level), (&level, &cone)] {
         assert!(
-            general(&section),
-            "a parallel pose is swept: {:?}",
-            section.counted()
+            general(&built(x, y, region())),
+            "an apex beside the apex is swept"
         );
     }
     // Needles of half-angles `0.01` and `0.011`: the near circle's radius
@@ -1748,6 +1837,14 @@ fn windings(
     forward
 }
 
+/// **A cone up the unit cone's axis, moved off it and leaned**: the
+/// coaxial cone of `α = 0.3` from `(0, 0, 1)`, its apex moved `0.1` off
+/// the axis and its axis leaned by `0.05`, so the sweep reads it. Each of
+/// its two loops still goes round both axes.
+fn moved_up_the_axis() -> Surface<f64> {
+    cone_about(p(0.1, 0.0, 1.0), Vec3::new(0.05, 0.0, 1.0), 0.3)
+}
+
 /// A pose, the region it is read over, and its loops' claimed windings.
 type WindingRow = (&'static str, Surface<f64>, ExtentBall<f64>, Vec<[bool; 2]>);
 
@@ -1757,9 +1854,10 @@ type WindingRow = (&'static str, Surface<f64>, ExtentBall<f64>, Vec<[bool; 2]>);
 /// `scripts/oracles/cone_pair_sections_mpmath.py` reads at 40 digits —
 /// the rod through the cone, the fat steep wall, the narrow cone through
 /// the side, the parallel-axis cone — and the coaxial and parallel walls
-/// and cone, whose loops are parallels of the partner, or graphs over its
-/// azimuth. A sweep that drops the partner's claim (every loop
-/// `[_, false]`): red on every row here.
+/// and a cone up the axis moved off it and leaned, whose loops are
+/// parallels of the partner, or graphs over its azimuth. A sweep that
+/// drops the partner's claim (every loop `[_, false]`): red on every row
+/// here but the coaxial wall's, whose circles are closed form.
 #[test]
 fn a_loop_round_the_partner_claims_its_winding_there() {
     let cone = unit_cone();
@@ -1811,8 +1909,8 @@ fn a_loop_round_the_partner_claims_its_winding_there() {
             vec![[false, true]; 2],
         ),
         (
-            "the coaxial cone",
-            cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.3),
+            "a cone up the axis, moved off it and leaned",
+            moved_up_the_axis(),
             region(),
             vec![[true, true]; 2],
         ),
@@ -3871,15 +3969,15 @@ fn the_value_reads_at_interval_as_at_f64() {
 }
 
 /// **A carried loop winds as the classification claims it does**, about
-/// both carriers: the fat steep wall about the apex and the coaxial cone,
-/// each loop claiming `[true, true]`, and the narrow cone through the
-/// side, whose loops claim the partner alone, carried both ways round.
-/// The carry matches each branch to its listed loop by its witness and
-/// desyncs where the march's winding, read over its tube about each
-/// operand's axis, misses a claim (`PairSection::matched`). Each carried
-/// loop's winding agrees with its claim on both carriers. Red if the
-/// carry's winding misreads a cone loop (a desync), or the claim
-/// overstates it.
+/// both carriers: the fat steep wall about the apex and a cone up the axis
+/// moved off it and leaned, each swept loop claiming `[true, true]`, and
+/// the narrow cone through the side, whose loops claim the partner alone,
+/// carried both ways round. The carry matches each branch to its listed
+/// loop by its witness and desyncs where the march's winding, read over
+/// its tube about each operand's axis, misses a claim
+/// (`PairSection::matched`). Each carried loop's winding agrees with its
+/// claim on both carriers. Red if the carry's winding misreads a cone
+/// loop (a desync), or the claim overstates it.
 #[test]
 fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
     let rows = [
@@ -3894,8 +3992,8 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
             [true, true],
         ),
         (
-            "the coaxial cone",
-            cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.3),
+            "a cone up the axis, moved off it and leaned",
+            moved_up_the_axis(),
             region(),
             [true, true],
         ),
