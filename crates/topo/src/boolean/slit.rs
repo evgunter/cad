@@ -6916,6 +6916,7 @@ mod piece_rung_rows {
 mod lone_rim_rows {
     use super::*;
     use crate::test_support_fixtures::{plant_disc_face, prism_z};
+    use geom_core::Vec3;
 
     /// **A circle alone in its loop on both its faces is parted whole**: a disc
     /// planted in a block's top, its rim a ring of the top and the disc's whole
