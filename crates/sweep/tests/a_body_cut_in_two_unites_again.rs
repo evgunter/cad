@@ -704,8 +704,11 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
 /// **A slab less a bowl whose sharp rim lies in the slab's top**, with a hole
 /// beside the bowl and without: the bowl is the ball's foot less a cone on the foot's
 /// own top. The rim parts the top, and what stood in the bowl is a solid of its own that
-/// touches the rest along the rim. It is built alike whatever way the ball is poled, the
+/// touches the rest along the rim. It is built alike with the ball poled on each axis, the
 /// rim alone in its loop on the bowl's sphere or not: as many faces, at the closed form.
+///
+/// Off the axes it refuses otherwise
+/// (`work/boxfinish/a-slab-less-a-bowl-refuses-by-where-its-spheres-have-their-poles.md`).
 ///
 /// Tier 3′ is not asked: it does not read whether the curved faces of two solids
 /// touch
@@ -714,7 +717,7 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
 /// Red at the pole `X` where a rim alone in its loop is parted with one of its two
 /// edges left out: the cut answers `JoinDesync`.
 #[test]
-fn a_slab_less_a_bowl_with_its_rim_in_the_top_builds_at_every_pole() {
+fn a_slab_less_a_bowl_with_its_rim_in_the_top_builds_alike_at_three_poles() {
     let (top, floor) = (0.3, -2.0);
     let slab = rest(
         "a slab",

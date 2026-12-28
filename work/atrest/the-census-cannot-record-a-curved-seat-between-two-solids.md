@@ -144,5 +144,5 @@ it. It builds at the closed form, tier 3 passes, and tier 3′ is undecided. Mea
 poles, holed and not, turned and not: 29 such bodies, of which main at 143a3f8b82d builds 17 and
 refuses 12 as a kernel fault
 (`work/boxfinish/a-circle-alone-in-its-loop-is-parted-with-one-edge-left-out.md`). The row
-`a_body_cut_in_two_unites_again::a_slab_less_a_bowl_with_its_rim_in_the_top_builds_at_every_pole`
+`a_body_cut_in_two_unites_again::a_slab_less_a_bowl_with_its_rim_in_the_top_builds_alike_at_three_poles`
 does not ask tier 3′ of them, and can when this lands.
