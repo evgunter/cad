@@ -75,8 +75,8 @@ the nominal, in its dimension, and a bounded form contains the nominal.
 ## E3 — A measurement is one operation
 
 **`Measure { primitive }` reads the bodies its references name and
-defines one quantity**, whose kind is the primitive's: `offset` and
-`distance` a length, `angle` an angle, `solids` a count. *Not built:* a
+defines one quantity**, whose kind is the primitive's: `offset`,
+`distance` and `diameter` a length, `angle` an angle, `solids` a count. *Not built:* a
 measurement of a mass property
 (`work/atrest/a-mass-property-cannot-be-measured-in-a-document.md`). It
 is an ordinary step, so it is persisted, named, cached and evaluated at
@@ -192,7 +192,7 @@ rate on each side (DESIGN `[scalars]`), and both are reported.
 
 A derivative over a leaf may prune (E7) and bound contributions (E5),
 and never refuses (E9). *Not built:* any derivative over a box
-(`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
+(`work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
 Today's are taken at the nominal.
 
 ## E5 — The stackup report: the certified worst case gates
@@ -244,10 +244,12 @@ which is a rule of the kernel, held by a test.
   it reads none, no split can help, and the leaf refuses naming the
   node.
 - **A leaf is refused as a sliver, and not split, only where no smaller
-  leaf could decide its question.** Under a bound that may shrink with the
-  box (a reach, a pad) that is only where the reading alone lies in the band, and
-  under one that a smaller box may move either way it is nowhere
-  (`geom_core::Margin::less`, `less_unsettled`).
+  leaf could decide its question.** A smaller leaf draws a solved place
+  anew, anywhere within its reach (`geom_core::solved::Reach`), so under a
+  reach that is only where every reading within it, either way, lies in one
+  side of the band. Under a bound that a smaller box may move either way it is
+  nowhere
+  (`geom_core::Allowance`: the bound's type says which).
 - **A spent budget refuses**, naming the node it stopped on.
 
 **A reader that tries several sufficient readings owns its attempts.**
@@ -425,14 +427,13 @@ apart.
   than a point. Every read of it, a sign, a validity, a choice of arm or
   a reported range, goes through one door, which intersects the value's
   own interval with an enclosure of the expression. (The one exception is
-  the last item below.) *Not yet:* a choice of arm, which is taken from the
-  value's own interval
-  (`work/readreach/a-values-validity-and-a-selections-arm-are-not-read-through-the-door.md`).
-  A zero found this
-  way is measured, not proven. An expression that contains a value found
-  by iteration (below) gives no enclosure, so the value is read on its
-  interval alone, and a read concludes only what that value's admission
-  states.
+  the last item below.) *Not yet:* an arm chosen by a value whose number is
+  the meet of two readings, which is taken from the expression alone
+  (`work/readreach/an-arm-chosen-by-a-met-value-is-taken-from-its-expression-alone.md`).
+  A zero found this way is measured, not proven. An expression that
+  contains a value found by iteration (below) gives no enclosure, so the
+  value is read on its interval alone, and a read concludes only what that
+  value's admission states.
 - **A value that does not move is read on its interval.** It is one real
   number.
 - **A value found by iteration has no expression**: a marched point, a

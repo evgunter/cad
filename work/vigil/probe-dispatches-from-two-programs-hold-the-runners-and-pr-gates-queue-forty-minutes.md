@@ -2,13 +2,14 @@
 id: probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes
 kind: issue
 title: Probe dispatches from two programs hold the runners, and PR gates queue for forty minutes
-status: review
+status: closed
 opened: 2026-12-15
 priority: P0
 cost: M
 refs: [9312, 9329]
 branch: ciw/probe-slots
 pr: 9834
+closed: 2026-12-26
 ---
 
 
@@ -149,3 +150,11 @@ PR 10839 mends both: `scripts/ci-busy.py latency --limit 20` gives the figure at
 any time. The first night to go by is one whose 24 hours all follow its merge,
 since earlier drafts carry no label. The last window is that day's, short of
 its first hours, and a quiet one: half the runs of the window above.
+
+## Closed: 2026-12-26
+
+The scheduled nightly's alarm is green, at 16.4 minutes: `a-pr-gate-runs-twenty-minutes-before-any-queue`
+has the reading.
+This row asked for it once most open branches carry the cap. That was
+not counted, and no longer decides anything: a branch without it queues more
+probes, not fewer, and the reading held.

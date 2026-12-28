@@ -17,7 +17,7 @@
 //! edges as well, and have no direction to give one.
 //!
 //! *Not yet*: three readers take the line that the edge stores
-//! (`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
+//! (`work/leafrecord/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
 
 use geom_brep::curve_pair::Span;
 use geom_brep::{EdgeDescription, StraightEdge};
@@ -44,7 +44,7 @@ fn planes_direction<A: ReadAs<T>, T: Real>(
     };
     let [a, b] = pair.keys();
     // The two cross, as the edge's certificate decided.
-    Some(UnitVec3::squared(normal(a)?.cross(normal(b)?)))
+    Some(UnitVec3::along(normal(a)?.cross(normal(b)?)))
 }
 
 /// `edge`'s two vertices, in the order of its curve's parameters.

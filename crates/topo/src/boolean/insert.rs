@@ -2798,13 +2798,15 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
         Err(geom_brep::TangentLocusError::Escalated(margin)) => {
             return Err(BooleanError::of_margin(margin, read));
         }
-        // Both remaining arms mean the same thing to this door: the
+        // The remaining arms mean the same thing to this door: the
         // declaration promised a locus the closed-form lane does not
         // produce. Listed rather than wildcarded, so a new
         // `TangentLocusError` arm is classified here deliberately.
         Err(
             geom_brep::TangentLocusError::NotTangent { .. }
-            | geom_brep::TangentLocusError::Unsupported { .. },
+            | geom_brep::TangentLocusError::NoMeeting
+            | geom_brep::TangentLocusError::Unsupported { .. }
+            | geom_brep::TangentLocusError::Unread { .. },
         ) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "declared-Tangent germ without a closed-form locus",
@@ -3239,6 +3241,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut b = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -3482,6 +3485,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let plan = |laps: (usize, bool), recs: &[PairRecord], op, lead| {
             let h = std::f64::consts::FRAC_1_SQRT_2;
@@ -3659,6 +3663,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let recs = [
             rec(2, 0, a_codes[0]),
@@ -4105,6 +4110,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let mut abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -5032,6 +5038,7 @@ mod tests {
                 intersect: true,
                 coincident: None,
                 ray: None,
+                unplaced: None,
             };
             let r = PairRecord {
                 sa: clean(sa),

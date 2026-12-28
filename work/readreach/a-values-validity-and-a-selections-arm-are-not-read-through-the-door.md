@@ -2,11 +2,12 @@
 id: a-values-validity-and-a-selections-arm-are-not-read-through-the-door
 kind: issue
 title: A selection's arm over a box is taken from the selector's own interval, not read through the door as its sign and validity are
-status: open
+status: closed
 priority: P1
 cost: M
 opened: 2026-12-13
-branch: readreach/one-view-of-ends
+closed: 2026-12-26
+branch: readreach/a-selections-arm
 ---
 
 ERROR-DESIGN E12 names five reads that go through the read door over a
@@ -64,3 +65,52 @@ Ends whose expression holds an open selector, of the ends asked:
 
 Whether an unsettled sign over one would settle with the arm read
 through the door was not measured.
+
+## Closed (2026-12-26, PR 11645)
+
+**The arm is read where the value is.** The number a selection is made
+with may be the hull of its arms, and stays so. The door's walk (`walk` and
+`node`, `crates/geom-core/src/sym/read.rs`) takes the arm, and every read of
+a moving value's ends, validity and sign is met with it. Two places did
+not conform and now do:
+
+- `min` and `max` were ordered by their operands' ranges and not by the
+  difference, so `max(x, x + ½)` was read as both arms.
+- `Real::left_out` made its opaque remainder from the bound's own number,
+  which no later read could narrow. It takes the bound's ends.
+
+**What still reads the number itself**, from a search for its readers
+(`own_number`, `Sym::value`, `point_value`, the hull, the `LaneBox` impls):
+
+- a value whose expression holds an iterate, E12's own exception, and a
+  margin from `Decide::free_identity`, whose number bounds another real
+  than its expression (E12 states both);
+- `SpanLocate::point_value`, `plain_constant` and `Real::same_number`,
+  which name the number the build computed with, and answer at a point;
+- a number made from other numbers (each operation's, a hull's, a meet's),
+  whose own reads are the door's again;
+- `SolveScalar::upper`
+  (`work/msolve/a-mate-on-an-axis-reads-an-upper-end-as-a-sign-past-the-read-door.md`),
+  and beside it `quoted`, a proposal that is checked, and `exactly_zero`,
+  which answers only at `[0, 0]`;
+- an arm whose selector is a meet of two readings, which is taken from the
+  expression alone
+  (`an-arm-chosen-by-a-met-value-is-taken-from-its-expression-alone`).
+
+**The makers named above** need no change. `Period`'s choices are asked as
+signs, and `enclose_form_deep` reads its arguments' forms.
+
+**The unsettled asks**, recounted (default ε; a plate whose hole moves, the
+gather, a half ball on a rod, the moved pocket, the tilted cut at ± 0.2 and
+± 0.4):
+
+- `period_near_mark`, 95: nearly all are a value within rounding (about
+  1e-14) of half a period from its reference, and a few a box that spans
+  it. `near` takes the upper copy, and either copy names the same point.
+- `curve_pair_span_end_side`, 16: a box whose parameter really passes the
+  end of its span.
+
+A `select` read harder, by its normal form, settles none of them. The
+table's 2 (segment boss) and 12 (rounded pad) are not explained: neither
+left a sign open in these runs. A selector that is zero at every member is
+on `a-selections-value-over-a-box-is-the-hull-of-its-arms`.

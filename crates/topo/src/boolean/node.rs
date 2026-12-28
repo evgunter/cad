@@ -530,7 +530,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             // sweep-only door's table holds none and mints no node.
             let held = match sections.held((a_operand, fa), (b_operand, fb)) {
                 Some(Ok(held)) => held,
-                Some(Err(_)) => return Ok(CandidateRead::Unread),
+                Some(Err(why)) => return Ok(super::section_table::sectionless(why)),
                 None if sections.read_elsewhere((a_operand, fa), (b_operand, fb)) => {
                     return Ok(read);
                 }
@@ -1393,10 +1393,10 @@ mod crossing_rows {
 
     fn cone(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> geom::Surface<f64> {
         let axis = axis.normalize();
-        geom::Surface::Cone {
-            frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        }
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
     }
 
     fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> geom::Surface<f64> {
@@ -1650,7 +1650,7 @@ mod apex_rows {
         let mut reader = SectionTable::reader(None, Some(region), band());
         if let Some((sa, sb)) = read {
             let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
-            reader.read((key(a, fa), sa), (key(b, fb), sb));
+            reader.read((key(a, fa), sa), (key(b, fb), sb), None);
         }
         reader.finish()
     }
@@ -1673,14 +1673,14 @@ mod apex_rows {
     fn a_pair_read_elsewhere_reads_no_apex_node_and_an_unread_one_desyncs() {
         let ((a, fa), (b, fb)) = (face(), face());
         let apex = Point3::new(0.0, 0.0, 0.0);
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
-        let through = geom::Surface::Cone {
-            frame: geom::Frame::new(apex, Vec3::unit_x(), Vec3::unit_y()),
-            slope: geom::ConeSlope::fixture_half_angle(0.3),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
+        let through = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, Vec3::unit_x(), Vec3::unit_y()),
+            geom::ConeSlope::fixture_half_angle(0.3),
+        ));
         let ball = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.4), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(0.4, Tol::witness()),

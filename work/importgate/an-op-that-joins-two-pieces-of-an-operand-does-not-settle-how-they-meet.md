@@ -2,8 +2,9 @@
 id: an-op-that-joins-two-pieces-of-an-operand-does-not-settle-how-they-meet
 kind: issue
 title: A Boolean makes one solid of two pieces whose touch nothing states, and says nothing
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P0
 cost: M
 refs: [11653, 11129]
@@ -40,3 +41,12 @@ draft and `replace_face` keep each solid's shells in a solid of its own.
 
 Both cases refuse, naming the two pieces, or carry a record and pass tier 3′.
 Pieces that are recorded or read apart are joined as before.
+
+## Closed (2026-12-27)
+
+Both cases refuse with `JoinedTouchUnsettled`, which names the two pieces
+(`settles_the_pieces_it_joins`, `crates/topo/src/boolean/ops.rs`). The
+rows are `crates/sweep/tests/an_op_settles_how_the_pieces_it_joins_meet.rs`.
+
+What is still open has its own row:
+`two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another`.

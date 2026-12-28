@@ -137,12 +137,33 @@ jobs:
         run: cargo run -p stl --example export_acceptance -- target/stl-acceptance
       - name: admesh check (watertight/manifold, no repair accepted)
         run: scripts/check_admesh.sh target/stl-acceptance
+      # Here because this job is short and already runs one. The PR's clippy
+      # sees the examples with every feature on, so one that needs a feature
+      # and does not say so in `required-features` reds only here.
+      - name: every example compiles at default features
+        if: '!cancelled()'
+        run: cargo check --workspace --examples
   viewer-toolkit:
     name: viewer app feature (eframe + wgpu)
     runs-on: ubuntu-latest
     needs: gate
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 45
+    # The whole of viewer's suite runs here, so the kernel under it is worth
+    # optimizing. This is the all-features job's env: libraries and viewer's
+    # unit-test harness at opt 1, `tests/all.rs` at 0. The PR's viewer job
+    # keeps opt 0, since its fast set gains less than the build costs
+    # (measured 2026-12-26, work/vigil/log.md). The stack is the wrapper's
+    # rule, and also reaches the app's worker threads, which ship with 2 MiB;
+    # the PR's job runs them at that size.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
+      RUST_MIN_STACK: "8388608"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -176,7 +197,7 @@ jobs:
         if: '!cancelled()'
         run: |
           rc=0
-          cargo nextest run --profile ci --ignore-default-filter -p viewer --features app \
+          cargo nextest run --tests --profile ci --ignore-default-filter -p viewer --features app \
             --no-fail-fast || rc=$?
           scripts/nextest-failures.py "viewer app" "$rc"
           exit "$rc"
@@ -187,7 +208,7 @@ jobs:
         run: |
           set -o pipefail
           members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"
-          cargo nextest list --ignore-default-filter -p viewer --features app --message-format json \
+          cargo nextest list --tests --ignore-default-filter -p viewer --features app --message-format json \
             | python3 scripts/check-slow-set-names.py --members "$members"
       - name: failing tests (name, panic, seed)
         if: failure()
@@ -266,6 +287,9 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -278,7 +302,9 @@ jobs:
         with:
           version: ${{ env.NEXTEST_VERSION }}
       - name: every registered pin is red under the mutant
-        run: scripts/any-first-mutant.sh
+        # Capped (scripts/capped-build.sh): bare, it lost the runner at six
+        # minutes on the nights of 2026-12-26 and 12-27.
+        run: scripts/capped-build.sh 20G 12G scripts/any-first-mutant.sh
   rebuild-latency:
     name: rebuild latency (reporting)
     runs-on: ubuntu-latest
@@ -393,15 +419,22 @@ jobs:
       # ε only (#3291: minutes per run, almost never red at one ε alone), so
       # the other two rows are re-taken here, once a day. The cells assert
       # their captions inside the narration, so exit 0 is the check.
+      #
+      # The binary is the suite's own build, run by path: `cargo run` would
+      # build the kernel a second time, without the `test-support` that the
+      # suite's dev-dependencies turn on. `--no-run` builds nothing after the
+      # suite step, whatever that step's tests said. The feature's code
+      # records more and answers the same unless a test asks it otherwise.
       - name: the tour's certified cells at the other ε rows
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
           set -uo pipefail
           cd demos/tour
+          cargo nextest run --release --no-run
           red=""
           for eps in 1e-6 "$(cat ../../.config/least-eps)"; do
             echo "== demo-tour certified at eps = $eps"
-            CAD_TOLERANCE_EPS=$eps cargo run --release -- certified || red="$red $eps"
+            CAD_TOLERANCE_EPS=$eps target/release/demo-tour certified || red="$red $eps"
           done
           if [ -n "$red" ]; then
             echo "::error title=demo-tour certified::red at eps$red"
@@ -444,10 +477,13 @@ jobs:
             echo "::error title=rim-tangent loft::red at eps$red"
             exit 1
           fi
+      # The suite's own build again, as for the certified cells.
       - name: the tour die corpus is regenerable byte-for-byte
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
-          cd demos/tour && cargo run --release -- die-corpus /tmp/die_composed_tour.pncad
+          cd demos/tour
+          cargo nextest run --release --no-run
+          target/release/demo-tour die-corpus /tmp/die_composed_tour.pncad
           diff -u ../../crates/editor-core/tests/corpus/tour/die_composed_tour.pncad /tmp/die_composed_tour.pncad
       - name: k-lint tool fmt + clippy + tests (incl. the #99 litmus)
         if: '!cancelled() && matrix.row == ''dev-default'''
@@ -626,9 +662,9 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     # The build is CPU-bound on 4 cores, so its time moves with the runner's
-    # speed by up to 1.3x night to night (98 to 120+ min in 2026-12). The
-    # limit sits well past the slowest runner's build; a hosted job may run 360.
-    timeout-minutes: 200
+    # speed: 111 min one night and 185 the next (2026-12-25 and 12-26). A
+    # timeout leaves every eps leg without a run; a hosted job may run 360.
+    timeout-minutes: 240
     outputs:
       archived: ${{ steps.upload.outcome == 'success' }}
     # opt-level 2: the suite runs three times from this one build, so it is
@@ -685,20 +721,27 @@ jobs:
             done
           done >> "$CARGO_HOME/config.toml"
           cat "$CARGO_HOME/config.toml"
-      # scripts/capped-build.sh says why. Measured here: uncapped, the peak
+      # `--tests`: without it cargo also builds the workspace's examples,
+      # which no test runs and which were a seventh of this build's work
+      # (work/vigil/log.md, 2026-12-26). The watertight job compiles them.
+      #
+      # Capped: scripts/capped-build.sh says why. Measured here: uncapped, the peak
       # left 500 MB available with 8 to 12 GB of swap in use, with
       # editor-core/all at 8.7 GB, sweep/all at 4 to 7 GB and editor-core's
       # own harness at 4 to 5 GB (2026-12-16). Capped at 12 GB, on dispatched
       # nightly 50394791717 (2026-12-18), it paged 13.7 GB out, the runner
       # kept at least 2.8 GB available throughout, and the build took 103 min,
       # inside the 95-133 min of the scheduled nights from 12-11 to 12-16.
+      # The swap file is 32 GB, over the runner's own 3: at 20 GB the build of
+      # 2026-12-27 used 19.9 of the 23 there were, and a full swap costs a rustc
+      # its life and every eps leg its night.
       - name: build and archive every test binary
         id: build
         run: |
           set -o pipefail
           rc=0
-          scripts/capped-build.sh 20G 12G \
-            cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
+          scripts/capped-build.sh 32G 12G \
+            cargo nextest archive --workspace --tests --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then
             echo "::error::a [profile.*.package] override matched no package, so its crates built at opt-2"
@@ -730,12 +773,13 @@ jobs:
         if: '!cancelled()'
         run: cargo test --doc --workspace --no-fail-fast
       # The listing is also what full-suite-coverage expects every eps row to
-      # report: it comes from this build, not from the legs it audits.
+      # report: it comes from this build, not from the legs it audits. It
+      # takes the build's `--tests`, or it would build the examples here.
       - name: the slow set names only tests that exist (the whole workspace)
         if: '!cancelled() && steps.build.outcome == ''success'''
         run: |
           set -o pipefail
-          cargo nextest list --workspace --ignore-default-filter --message-format json \
+          cargo nextest list --workspace --tests --ignore-default-filter --message-format json \
             | tee "$RUNNER_TEMP/test-list.json" \
             | python3 scripts/check-slow-set-names.py --complete --elsewhere viewer
       - name: upload the test listing for full-suite-coverage

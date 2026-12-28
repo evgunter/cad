@@ -45,10 +45,10 @@ struct Pose {
 
 impl Pose {
     fn cone(&self) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(self.apex, self.axis, self.u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(self.alpha),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(self.apex, self.axis, self.u_ref),
+            geom::ConeSlope::fixture_half_angle(self.alpha),
+        ))
     }
 
     /// The plane with `(apex − origin)·normal = gap`.
