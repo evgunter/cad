@@ -3112,3 +3112,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 20:58Z **PR 12067's two reviews started** on the orchestrator's machine (draw committed); its brief is `12067.txt`.
 
 2026-12-28 21:04Z **PR 12037's slow sweep rows are finished:** 678 of 694 pass, all 16 reds main's own, none embeds a body it should refuse; topo at 189 of 283, no reds. **PR 12057 accepted** (ced56a2de13; a pin and tracker text), merges on its hosted run. The banded conics are in their full runs.
+
+2026-12-28 21:07Z **PR 12071, the soundness fix for a loosely known line (main, H), frozen** at 4ee0b60e78e: main certifies a hand-made pair that crosses; no finished body is known to pass by it. No verdict or split count differs over 29,000 questions, no body lost. Briefed (`12071.txt`), queued for two reviewers. The gate has the same fault and gets the cure by a merge of main.
