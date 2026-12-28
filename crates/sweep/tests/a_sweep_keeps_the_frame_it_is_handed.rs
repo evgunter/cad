@@ -1298,7 +1298,7 @@ fn a_slab_leaning_over_a_boxed_rise_on_a_tilted_plane_finishes() {
 /// on it each carry the lean's width, and nothing shows the one on the
 /// other, so its strut is not certified, where every member builds at
 /// `f64`. Today's truth
-/// (`work/boxfinish/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`):
+/// (`work/boxwidth/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`):
 /// the disc's half goes red when it is, and is then re-cut to hold its
 /// members.
 #[test]
@@ -1840,7 +1840,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// then at an edge's description, whose chart residual escalates
 /// in band. Every verb drawn beside a line stops in validation's span
 /// readers
-/// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+/// (`work/boxwidth/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
 /// That includes the fillet, which since PR 8960 escalates at its first
 /// line's span where it was refused at its line and circle's carrier
 /// reading. The `Radius` arrival stops in its two circles' internal

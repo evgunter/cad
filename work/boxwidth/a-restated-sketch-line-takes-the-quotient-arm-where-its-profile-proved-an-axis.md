@@ -4,6 +4,8 @@ kind: issue
 title: A sketch line restated from two moved ends takes the chord's quotient arm, so a line its profile minted on an exact axis loses that axis at Interval and Sym
 status: open
 opened: 2026-12-20
+priority: P3
+cost: M
 ---
 
 

@@ -57,7 +57,7 @@ wherever such a cut is then put, other boxes part from their members.
 
 **A Boolean parts so as well** (2026-12-27, a review of PR 11877, main the
 same). `a` is the least document of
-[the self-touching face](a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md),
+[the self-touching face](../boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md),
 `b` a wedge x 0.5–1.25 with a corner at the point, one of whose edges turns by
 0.04 ± 0.001. Four of its operations close over the box, and read `Enters`
 Positive where every member reads it Zero (`boxes 4` on

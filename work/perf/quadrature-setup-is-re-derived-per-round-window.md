@@ -182,3 +182,13 @@ is a repeat, and it is half of the measure. The bodies are
 Boolean on a spline wall and the measure of its result are slow, and this
 set-up is 5.9 of the 9.8 s of the leaf's measure, asked 12 times for 2
 distinct questions.
+
+## The area pass is out of it on the rational lanes (LATHE, 2026-12-27)
+
+`CellRounds::Each` reads no area, so a rectangle face reads its area on its
+first reading and never in a later window, a face of one span included. The
+trimmed lane forms its area bounds only where it holds no settled area. A wall
+whose weights stand still along `v` has no later window at all (`Strips`,
+`props/quad/rational.rs`). What stays is the rest of the set-up: the refined
+nets and the measure quotients on the rectangle lane's composite walls, and
+the chart's grids on the trimmed lane.

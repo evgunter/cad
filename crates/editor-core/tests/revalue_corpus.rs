@@ -1277,7 +1277,7 @@ fn revalue_loft_prism() {
     };
     // Pinned red at the least ε, where `geom_brep::ContactRead::RowSpan` re-values
     // away from the moved build
-    // (`work/boxfinish/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
+    // (`work/leafrecord/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[test_utils::least_eps()],

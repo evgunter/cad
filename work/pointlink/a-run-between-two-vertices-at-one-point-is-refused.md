@@ -13,7 +13,7 @@ Where a face touches itself at a point, its loop has two vertices there, and a
 section may come in along an edge of one and go out along an edge of the other.
 The result's corner has to be at one vertex, and minting a null edge at each of
 the two does not give that. The pose, seed 1 of
-[the row that this follows](a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md): `a` as there, `b` the box x 0.5–1,
+[the row that this follows](../boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md): `a` as there, `b` the box x 0.5–1,
 y 1.25–1.5, z 0.5–1.25, operation `a ∩ b`. Today it is the crossing records
 that come out odd.
 

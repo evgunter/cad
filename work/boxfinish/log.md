@@ -8698,3 +8698,67 @@ are inside, now none.
 - **BORDERS' two PRs with main (11316, 11337)**: a trial merge stands on branches of ours, and with it a cut's
   names are right in all eight documents where ours alone gives two to four wrong. Told on PR 11316; if nobody
   answers by 12:00Z we land both for them.
+
+**2026-12-28T05:40Z.**
+
+- **PR 11963 is on main (40e75d6d41c)**: a circle's or an ellipse's run against a plane is read at its crests in
+  place of halving. Gate green; the lane's 150 slow editor rows have six reds, all main's by name, and the two
+  `sym_9` figures are main's of today.
+- **PRs 11984 and 11985 (tracker)** are on main. A moved corner over a box waits for the cavity's gate and for a
+  new P1 row: an edge cut from a wall lies on it by how it was made, and its certificate should know that.
+- **The round edge's corner (P1)** starts: the crossing table's searched place is stored through the table's own
+  door, as the Boolean does it. A corner past the whole groove goes on refusing.
+
+**2026-12-28T05:52Z.**
+
+- **LATHE's PR 10976 is on main (97ff94cf10c): an elliptic cylinder is a Boolean wall now**, against round walls,
+  balls, rings, cones and other elliptic ones. No drawn set behind our open PRs holds that kind. So each fix pass
+  merges it in and draws one family with it: 11904 (classes at a pinch), 11974 (the glue door's kinds), 11972
+  (held sections), 11982 (a cone against it), and #47's tangent pair. PR 11975 conflicts with it in
+  `chord_join.rs`, by meaning too; its lane has the resolution.
+
+**2026-12-28T06:10Z.**
+
+- **The two reds of PR 9588 have two causes.** *The refused union*: interval sums are not isotone. `add_lo` and `add_hi`
+  (`interval-transcendentals/src/round.rs`) step outward at every inexact sum, also where it was rounded outward already, so `[0, x] + t` can
+  miss the low end of `x + t`. A vertex's box then no longer holds the edge that ends in it, once both are moved by a turn. The cure steps only where
+  the sum was rounded inward. Tier: single, full; its effect is broad, but it is two comparisons under one lemma. Products, quotients and roots
+  have the same fault and get a row. *The bearing plate* has another cause, not traced yet.
+- **A block met with a plate that a V-ring parted** has two vertices at one point of the plate's top and one circle there twice: it waits for step 4
+  of what a point holds (fuse, then contract). Answering the tie of its germs by hand builds nothing.
+- **An offset corner on a round edge past its groove**: which crossing is the corner's is read off how far anything moved, and not off where the
+  search landed. A place farther from the wall than the move is long was never on it.
+- **The gate cure for the switch's deletion**: 20,439 fast tests at three ε, main's two reds alone.
+
+## 2026-12-28 06:21Z — reviews in on 11974 and 11975, a MAJOR on 11982, 11986 opened
+
+- **PR 11982 (a cone's missing root)**: early MAJOR. On a needle cone (slope 1e-3 and less) the
+  clearance formed from the apex errs by `u·h/slope`, and a definite crossing is dropped without a
+  word, up to 1,500 ε deep, where main drops none. The cure to try reads the residual itself at the
+  run's ends. My whole read missed it. *Class*: a number formed from a far point, that decides a
+  miss, is judged in metres against ε before anything else.
+- **PR 11974 (the glue door's kinds)**: review in, 1 MAJOR (a plane through a cone's axis), cured by
+  an angle reading in the same PR; the same reviewer reads the delta. *Class*: a count of
+  certificates in which the drawn variable moves the pair itself hides what is lost where an
+  unrelated dimension moves.
+- **PR 11975 (the loft ring)**: review in, no MAJOR; I read the fix pass, and it merges.
+- **PR 11986 (a polygon of curved segments)** opened, read whole, single FULL out.
+- **The interval sums that step only where rounding went inward** (PR 9588's red): 21 fast reds in
+  nine crates, most of them pins. One is not until shown: a closed form of a cone's area now misses
+  its reference by 3e-18, so either the reference is rounded or the old wide sums hid a step that
+  nothing covers. Every place that leaned on the extra ulp is listed before it lands.
+- **The rim that a ball and a drum share** (main's red): the bowl's rim in a slab's top builds at
+  three poles; it refuses aslant and with holes, on main too (new P1 row with the cure's branch).
+- 11960's narrow form (a step only where two loops of a face touch) is measured: 66 operations as
+  main's, 62 of 105 refusals of the drawn set build. 11904 has one open red of its own, in band.
+
+## 2026-12-28 06:46Z — the track is split (Ev, in chat)
+
+Ev: "i see that BOXFINISH has become ridiculously large … can you split it and keep a portion for yourself of < 20ish units?", and that a load over 20 is fine where it finishes what is begun. It held 300 open rows and 21 parked or in flight, at 192 points against 30.
+
+- **Kept: 30 rows, load 9.** Every one is in a lane's hands, or waits on such a row. The rows in flight say `dispatched` now, which most did not.
+- **Moved: 291 rows**, with their ids, to POINTLINK (23), SELFTOUCH (20), NEARCOPY (38), LEAFRECORD (104), BOXWIDTH (94), READREACH (6) and DUALFINISH (6). Paths to them in `crates/`, `docs/` and other rows are re-written. Logs are not.
+- **The next units that lanes had been promised went too**, none with code: a link's least, a cut edge's carrier, the plate less a lump, the union with its own operand again, the operation a hair off a touch, the pierce and vertex against vertex, the fuse. What was settled about them stands in the successors' plans.
+- Five rows with no band are P3 M (BOXWIDTH): each names one thing spelled in two places, or a premise that no reader is known to break. `a-circles-closed-foot-…` was dispatched to a branch that has landed, and is open again.
+
+Since the last entry: PR 11987 is open for the ball and drum's rim, and the hosted run showed that two rows of its own were wrong, both mended. PR 11988 is open for near copies, read whole, single FULL review sent. The slit tip's rule is settled: no corner of the loop between the point asked and the tip, and two opposite runs refuse by name. PR 11981 has a MAJOR from its reviewer: a cut that main builds refuses, since the joined tool's ball has an outline that the cut cannot read.
