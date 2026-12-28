@@ -56,7 +56,7 @@ pub struct Cross {
     pub off: f64,
     /// Its own seams' turn, in degrees.
     pub spin: f64,
-    /// Whether it runs out on both sides of the run.
+    /// Whether it runs out on both sides of the run, or starts at its axis.
     pub through: bool,
     /// How many arcs its outline is drawn in.
     pub arcs: usize,
@@ -125,7 +125,12 @@ impl Run<'_> {
             } else {
                 (c.r - t, REACH - t)
             };
-            let near = if c.through { -far } else { 0.0 };
+            // A hole's own end, on the run's axis, is a wall too.
+            let near = match (c.through, c.hole) {
+                (true, _) => -far,
+                (false, true) => -t,
+                (false, false) => 0.0,
+            };
             let rod = rod_of_arcs(r, (near, far), c.arcs, c.spin);
             let shift = Vec3::new(0.0, c.off, c.z);
             let rod = placed(&rod, (Vec3::unit_y(), FRAC_PI_2), shift);
@@ -150,7 +155,9 @@ impl Run<'_> {
         let across = |c: &Cross| {
             let sides = if c.through { 2.0 } else { 1.0 };
             if c.hole {
-                tee_volume(r, 0.0, c.r + t, c.off, 0.0, sides)
+                let past = if c.through { 0.0 } else { t };
+                let end = PI * (c.r + t).powi(2) * past;
+                tee_volume(r, 0.0, c.r + t, c.off, 0.0, sides) - end
             } else {
                 tee_volume(r, 0.0, c.r - t, c.off, REACH - t, sides)
             }

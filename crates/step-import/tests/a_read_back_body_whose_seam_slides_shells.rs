@@ -7,7 +7,7 @@
 //! every radius and free end inset, neither of which an offset makes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::FRAC_PI_2;
+use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
 use step_import::{StepImport, import_step};
@@ -265,12 +265,31 @@ fn a_read_back_body_refuses(pair: &Pair, named: impl Fn(&topo::ReplaceFaceError<
     assert!(named(&error), "{label}: {error:?}");
 }
 
-/// **A seam that leaves the loop refuses on its join**: the run's, 5.95 mm
-/// off the axis of a branch of 6 mm, and on the inset walls 5.65 mm off one
-/// of 5.5.
+/// **The same body with the branch's outline drawn from its other side
+/// shells.** The first cut that comes off leaves a corner between two arcs
+/// that do not join, and the other cut comes off in its place.
 #[test]
-fn a_read_back_seam_that_leaves_the_loop_refuses_its_join() {
-    let pair = Pair {
+fn a_read_back_seam_that_slides_past_another_shells_by_either_cut() {
+    for (turn, spin) in [(0.0, 0.37 + PI), (PI, 0.37)] {
+        a_read_back_body_shells(&Pair {
+            label: "a tee drawn from its other side",
+            turn,
+            spin,
+            tilt: FRAC_PI_2,
+            thin: 0.006,
+            off: 0.002,
+            hole: false,
+            half: HALF,
+            wall: 0.001,
+        });
+    }
+}
+
+/// **A seam that leaves the loop runs whole**: the run's, 5.95 mm off the
+/// axis of a branch of 6 mm, and on the inset walls 5.65 mm off one of 5.5.
+#[test]
+fn a_read_back_seam_that_leaves_the_loop_runs_whole() {
+    a_read_back_body_shells(&Pair {
         label: "a tee off its loop",
         turn: 0.595_f64.asin(),
         spin: 0.3,
@@ -280,14 +299,6 @@ fn a_read_back_seam_that_leaves_the_loop_refuses_its_join() {
         hole: false,
         half: HALF,
         wall: 0.0005,
-    };
-    a_read_back_body_refuses(&pair, |error| {
-        matches!(
-            error,
-            topo::ReplaceFaceError::Join {
-                refusal: topo::JoinRefusal::CarrierUnsupported { closed: false, .. },
-            }
-        )
     });
 }
 

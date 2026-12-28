@@ -20,7 +20,9 @@
 //! meets on the moved wall. Where the move refuses on a further line, the
 //! clone is dropped and the next takes that one off too. The move in between
 //! keeps every key, so between the two calls no key that [`TakenOff`] holds
-//! dies. While the lines are laid only the parts of a wall change, and each
+//! dies. Where two cuts pass each other on a loop, either one off lets the
+//! other move, so where the first leaves a corner between two arcs that do not
+//! join, the other comes off in its place ([`TakenOff::unjoined`]). While the lines are laid only the parts of a wall change, and each
 //! line looks its wall's parts up afresh ([`Walls`]). Which old face a part
 //! is, is read once all of them are down, off the sides of the cuts that
 //! bound it.
@@ -284,6 +286,11 @@ impl<T: Decide> CutLine<T> {
     /// Whether `edge` is one of its cuts.
     pub(crate) fn holds(&self, edge: EdgeKey) -> bool {
         self.pieces.iter().any(|p| p.edge == edge)
+    }
+
+    /// Whether one of its cuts ends at `corner`.
+    pub(crate) fn ends_at(&self, corner: VertexKey) -> bool {
+        self.pieces.iter().any(|p| p.ends.contains(&corner))
     }
 
     /// The line as moved.
@@ -570,17 +577,19 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
     }
 
     /// **The refusal of a move that refused at a corner that the cuts alone
-    /// made**, `None` for any other. Such a corner is no corner of the solid and is joined away with the cuts; one between two
+    /// made**, and that corner; `None` for any other. Such a corner is no
+    /// corner of the solid and is joined away with the cuts; one between two
     /// arcs stated on curves of their own, as a file states them, is left, and
     /// where the move puts it says nothing of the walls.
     pub(crate) fn unjoined(
         &self,
         body: &Body<T>,
         refusal: &ReplaceFaceError<T>,
-    ) -> Option<ReplaceFaceError<T>> {
+    ) -> Option<(ReplaceFaceError<T>, VertexKey)> {
         let mut corners = corners_named(body, refusal).into_iter();
         let left = corners.find(|&v| self.is_left(body, v))?;
-        Some(refused(self.beside(left), CutTrouble::ArcsUnjoined))
+        let refusal = refused(self.beside(left), CutTrouble::ArcsUnjoined);
+        Some((refusal, left))
     }
 
     /// Whether `v` is a corner that the cuts alone made between two arcs,

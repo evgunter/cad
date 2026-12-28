@@ -2661,6 +2661,14 @@ fn carried<T: Decide>(
 enum NotMoved<T: Real> {
     /// The move refused, on this cut where one is named.
     Move(ReplaceFaceError<T>, Option<EdgeKey>),
+    /// It refused at a corner that a line of cuts left when it came off
+    /// ([`crate::cuts::TakenOff::unjoined`]), and on this cut where one is
+    /// named.
+    Left {
+        refusal: ReplaceFaceError<T>,
+        corner: VertexKey,
+        cut: Option<EdgeKey>,
+    },
     /// The cuts did not come off or go back.
     Cuts(crate::cuts::Unlaid<T>),
 }
@@ -2701,12 +2709,14 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
         .map(|(chart, faces)| chart.worn_by(faces))
         .collect();
     if let Err(refusal) = move_charts(&mut work, &left, (band, tol), false) {
+        let cut = refused_on(&work, &refusal);
         return Err(match taken.unjoined(&work, &refusal) {
-            Some(unjoined) => unjoined.into(),
-            None => {
-                let cut = refused_on(&work, &refusal);
-                NotMoved::Move(refusal, cut)
-            }
+            Some((refusal, corner)) => NotMoved::Left {
+                refusal,
+                corner,
+                cut,
+            },
+            None => NotMoved::Move(refusal, cut),
         });
     }
     let (laid, trace) = taken.lay(&mut work, band, tol).map_err(NotMoved::Cuts)?;
@@ -2938,14 +2948,31 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     }
     // The body moves as it stands, and where the move refuses on a straight
     // cut of a round wall, with that line of cuts off ([`crate::cuts`]).
-    // Each time round takes one more line off, and a body has finitely many.
+    // Each time round takes a line off that was not off before, and a body
+    // has finitely many.
     let mut lines: Vec<crate::cuts::CutLine<T>> = Vec::new();
+    // The lines that left a corner behind, laid as they were for another.
+    let mut left: Vec<crate::cuts::CutLine<T>> = Vec::new();
+    // What the first of them refused, which a turn of the wall helps, as it
+    // need not help what is refused with another in its place.
+    let mut unjoined: Option<ReplaceFaceError<T>> = None;
     let mut first: Option<ReplaceFaceError<T>> = None;
     loop {
         let (refusal, cut) = match move_without(body, &charts, lines.clone(), (band, tol), join) {
             Ok((joins, moved)) => return Ok(StagedMove { joins, need, moved }),
             Err(NotMoved::Move(refusal, cut)) => (refusal, cut),
-            Err(NotMoved::Cuts(crate::cuts::Unlaid::Refused(refusal))) => return Err(refusal),
+            Err(NotMoved::Left {
+                refusal,
+                corner,
+                cut,
+            }) => {
+                left.extend(lines.extract_if(.., |line| line.ends_at(corner)));
+                unjoined.get_or_insert(refusal.clone());
+                (refusal, cut)
+            }
+            Err(NotMoved::Cuts(crate::cuts::Unlaid::Refused(refusal))) => {
+                return Err(unjoined.unwrap_or(refusal));
+            }
             // A face that the move uses up is what the move refused on, before
             // any cut came off.
             Err(NotMoved::Cuts(crate::cuts::Unlaid::PartLost)) => {
@@ -2953,12 +2980,13 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             }
         };
         let carried = |key, line: &geom::Line<T>, at| carried(&charts, key, line, at, band);
-        let line = match cut.filter(|&cut| !lines.iter().any(|l| l.holds(cut))) {
+        let new = |cut: &EdgeKey| !lines.iter().chain(&left).any(|line| line.holds(*cut));
+        let line = match cut.filter(new) {
             Some(cut) => crate::cuts::CutLine::through(body, cut, carried, band)?,
             None => None,
         };
         let Some(line) = line else {
-            return Err(refusal);
+            return Err(unjoined.unwrap_or(refusal));
         };
         lines.push(line);
         first.get_or_insert(refusal);

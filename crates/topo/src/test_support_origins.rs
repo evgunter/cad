@@ -136,8 +136,17 @@ pub fn origins_stand(
             .iter()
             .filter_map(|&old| Some((old, stations(before, old)?)))
             .collect();
+        // Several cuts in one run straight on over what parted them.
+        let mut ends = Vec::new();
+        if matches!(origin, EdgeOrigin::Whole(_)) {
+            ends.extend(olds.iter().map(|(_, old)| [old[0].0, old[200].0]));
+        }
+        let gaps: Vec<[Point3<f64>; 2]> = (ends.iter().enumerate())
+            .flat_map(|(k, a)| ends[..k].iter().flat_map(move |b| pairs(*a, *b)))
+            .collect();
         for (at, _) in &own[20..=180] {
             let far = olds.iter().map(|(_, old)| nearest(old, *at).0);
+            let far = far.chain(gaps.iter().map(|gap| off(*gap, *at)));
             let far = far.fold(f64::INFINITY, f64::min);
             if far > reach {
                 return Err(format!("{e:?} is {far} from {origin:?} at {at:?}"));
@@ -180,6 +189,17 @@ pub fn origins_stand(
         ));
     }
     Ok(())
+}
+
+/// Each point of `a` with each of `b`.
+fn pairs([a, b]: [Point3<f64>; 2], [c, d]: [Point3<f64>; 2]) -> [[Point3<f64>; 2]; 4] {
+    [[a, c], [a, d], [b, c], [b, d]]
+}
+
+/// How far `at` is from the segment between two points.
+fn off([a, b]: [Point3<f64>; 2], at: Point3<f64>) -> f64 {
+    let along = (at - a).dot(b - a) / (b - a).dot(b - a).max(f64::MIN_POSITIVE);
+    at.distance(a + (b - a) * along.clamp(0.0, 1.0))
 }
 
 /// How far `at` is from the nearest of `old`, and the way the edge runs
