@@ -231,7 +231,7 @@ fn along<T: geom_brep::ScalarLanes>(
         let face = (surface, record.sense());
         clears(body, side, face, (at, arm), outward, band)
     };
-    let read = match read {
+    let (read, normal) = match read {
         // It leaves the face, so nothing is kept of it: a lune is refused.
         AtVertex::Off { outward, normal } => {
             if !comes_back(body, side, corner.0)
@@ -240,20 +240,29 @@ fn along<T: geom_brep::ScalarLanes>(
             {
                 return None;
             }
-            Err(AlongRefused::NeverClear)
+            (Err(AlongRefused::NeverClear), normal)
         }
-        AtVertex::Tangent { bend, arm } => bend.and_then(|fact| {
-            clear(arm, fact.outward)
-                .then_some(fact)
-                .ok_or(AlongRefused::NeverClear)
-        }),
+        AtVertex::Tangent { bend, arm, normal } => {
+            let read = bend.and_then(|fact| {
+                clear(arm, fact.outward)
+                    .then_some(fact)
+                    .ok_or(AlongRefused::NeverClear)
+            });
+            (read, normal)
+        }
     };
-    Some(match read {
+    let read = match read {
         Ok(fact) => Along::Bends(fact),
         Err(AlongRefused::Unread) => Along::Refused(AlongRefused::Unread),
         Err(_) if lies(body, side, surface, band) => Along::Lies,
         Err(cause) => Along::Refused(cause),
-    })
+    };
+    if matches!(read, Along::Refused(_)) {
+        // The refusal rests on the edge's place too: read outside the corner,
+        // there is none.
+        place(body, ties, handed, corner, (side, normal), band)?;
+    }
+    Some(read)
 }
 
 /// What [`along`] reads at the vertex alone ([`at_vertex`]).
@@ -266,10 +275,12 @@ enum AtVertex<T: geom_core::Real> {
         outward: bool,
         normal: geom_core::Vec3<T>,
     },
-    /// It leaves along the face: its bend, and the arm that was read at.
+    /// It leaves along the face: its bend, the arm that was read at, and the
+    /// face's outward normal there.
     Tangent {
         bend: Result<EdgeAlongFace, AlongRefused>,
         arm: Lever<T>,
+        normal: geom_core::Vec3<T>,
     },
 }
 
@@ -316,28 +327,51 @@ fn at_vertex<T: geom_brep::ScalarLanes>(
     Some(AtVertex::Tangent {
         bend: bends(side, (face, normal, section), (arm, reach), band),
         arm,
+        normal,
     })
 }
 
 /// Whether the corner holds `side`, about its face's outward `normal`: an
 /// undecided place is read on (module docs). `None` where a side of the
 /// corner is not read.
+///
+/// **It leaves nothing on the record.** The place only says whether the edge is
+/// read on, and one read on for want of an answer is read as one inside is: so
+/// a box that does not decide the place parts from its nominal value at
+/// nothing the answer rests on. A refusal rests on it, and has it read again
+/// for the record ([`along`]).
 fn holds<T: Decide>(
+    body: &Body<T>,
+    ties: &TieReads<'_, T>,
+    handed: &Coincidences,
+    corner: Corner,
+    side: (&Leaving<T>, geom_core::Vec3<T>),
+    band: Band,
+) -> Option<bool> {
+    let read = geom_core::k_stats::step(
+        "the place says whether the edge is read on, and undecided it is",
+        || place(body, ties, handed, corner, side, band),
+        |_| true,
+    )?;
+    Some(match read {
+        InCorner::Inside | InCorner::Undecided => true,
+        InCorner::Outside | InCorner::Settled => false,
+    })
+}
+
+/// Where the corner has `side`, about its face's outward `normal`, on the
+/// record. `None` where a side of the corner is not read.
+fn place<T: Decide>(
     body: &Body<T>,
     ties: &TieReads<'_, T>,
     handed: &Coincidences,
     (_, out, back): Corner,
     (side, normal): (&Leaving<T>, geom_core::Vec3<T>),
     band: Band,
-) -> Option<bool> {
+) -> Option<InCorner> {
     let (a, b) = (leaving(body, out)?, leaving(body, back)?);
     let one_line = |x: EdgeKey, y: EdgeKey| handed.overlap(x, y);
-    Some(
-        match ties.corner_holds_side(normal, [&a, &b], side, one_line, band) {
-            InCorner::Inside | InCorner::Undecided => true,
-            InCorner::Outside | InCorner::Settled => false,
-        },
-    )
+    Some(ties.corner_holds_side(normal, [&a, &b], side, one_line, band))
 }
 
 /// Whether `side`'s edge ends at a vertex of `face`: the edge and the face
