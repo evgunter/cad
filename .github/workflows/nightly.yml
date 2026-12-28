@@ -420,12 +420,11 @@ jobs:
       # the other two rows are re-taken here, once a day. The cells assert
       # their captions inside the narration, so exit 0 is the check.
       #
-      # The binary is the suite's own build, run by path. `cargo run` would
-      # build the kernel a second time: the suite's dev-dependencies turn
-      # `test-support` on and a plain `cargo run` turns it off (35 minutes
-      # at 2d867c8eb8). `--no-run` builds nothing after the suite step, and
-      # the whole of it where that step never got there. The code behind the
-      # feature answers as the shipped code does until a test sets it.
+      # The binary is the suite's own build, run by path: `cargo run` would
+      # build the kernel a second time, without the `test-support` that the
+      # suite's dev-dependencies turn on. `--no-run` builds nothing after the
+      # suite step, whatever that step's tests said. The feature's code
+      # records more and answers the same unless a test asks it otherwise.
       - name: the tour's certified cells at the other ε rows
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
