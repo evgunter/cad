@@ -69,6 +69,8 @@ mod a_ball_beside_a_lemon_unites;
 mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
+#[path = "a_bands_edges_read_as_its_description_says.rs"]
+mod a_bands_edges_read_as_its_description_says;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
 mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
 #[path = "a_barrel_standing_on_a_slanted_plane.rs"]
@@ -181,6 +183,8 @@ mod a_face_reads_its_chart_image;
 mod a_face_the_lane_sides_is_assembled_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
+#[path = "a_fitted_sections_cap_is_embedded.rs"]
+mod a_fitted_sections_cap_is_embedded;
 #[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]
 mod a_fitted_trim_a_rounding_off_its_wall_keeps_its_area;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
