@@ -253,10 +253,11 @@ impl Turned {
 /// axes. Where the vertex has a turn, and the chart turned for it is not stuck
 /// there too, a smaller cell may be read, and this one is `Local`.
 ///
-/// A cell of several vertices keeps its chart's answer. Such a cell is typed
-/// stuck by [`super::unread_corners`] alone, of what the pair shares at a vertex
-/// and the kinds of its edges, which no turn changes. Else it is `Local`, and
-/// comes to cells of one.
+/// A cell of several vertices, or of none, keeps its chart's answer. One of
+/// several is typed stuck by [`super::unread_corners`] alone, of what the pair
+/// shares at a vertex and the kinds of its edges, which no turn changes. Else it
+/// is `Local`, and comes to cells of one. One of none is refused for no vertex
+/// ([`super::stuck_together`]), and is split.
 pub(super) fn present<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
