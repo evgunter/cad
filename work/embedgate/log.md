@@ -2815,3 +2815,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 12:14Z **PR 10438 (a corner past a straight angle) goes to its two reviewers** on the shared machine, at 9dd9ff839e2 (H; drawn on the 24th; brief 219d7b04703). Its table is of an earlier merge; the counts run again, and will say which of the 36 bodies main frees by itself now.
 
 2026-12-28 12:16Z **PR 10600 (what a tilted cut leaves of a drum): final delta read and accepted**, the mend for the planted crossing with it (an edge has to reach each end of the face's extent; every closed loop has one, so no body loses). All 8 tilted cuts finish at three ε, volumes checked. Models filled in. It is tested on the gate's tip with PR 10599, then goes in. **The strip's fix on main** (JUNCTION lane, 9d6afec6563, not frozen): a line with no proof bounds the cell only where it cuts nothing off and nothing shared is on it; the crossing pair no longer certifies, the fault is older than PR 9588, and the cost is being counted.
+
+2026-12-28 12:17Z **PR 10438's first reviewer started 12:16Z**; the second starts when 10576's fix reader or 12015's reader ends, both near their reports.
