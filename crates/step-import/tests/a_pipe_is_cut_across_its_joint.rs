@@ -591,3 +591,50 @@ fn a_joint_beside_a_moved_flat_is_re_anchored() {
         );
     }
 }
+
+#[test]
+fn zz_revolved_leans() {
+    use geom_core::Arc2;
+    use profile::{ProfileLoop, RawLoop, Segment};
+    let tol = tol();
+    let eps = tol.eps();
+    for k in [0.0, 1.0, 30.0, 1e2, 3e2, 1e3, 3e3, 1e4, 1e5, 1e6, 1e7, 1e8] {
+        let lean = k * eps;
+        let (l, r, s, x) = (0.05_f64, 1.0_f64, 0.05_f64, 4.0);
+        let joint = Point2::new(x, l);
+        let centre = Point2::new(x - r, l);
+        let far = Point2::new(centre.x + r * s.cos(), centre.y + r * s.sin());
+        let sk = Profile::new(
+            SketchPlane::xy(),
+            vec![ProfileLoop::new(vec![
+                (Point2::new(x + l * lean, 0.0), Segment::Line),
+                (
+                    joint,
+                    Segment::Arc(Arc2 {
+                        centre,
+                        radius: r,
+                        sweep: s,
+                    }),
+                ),
+                (far, Segment::Line),
+                (Point2::new(far.x - 0.3, 0.0), Segment::Line),
+            ])],
+        )
+        .validate(tol)
+        .expect("sketch");
+        for rev in [sweep::Revolution::Full, sweep::Revolution::Partial(1.0)] {
+            let axis = RevolveAxis {
+                origin: Point2::new(0.0, 0.0),
+                dir: Vec2::new(0.0, 1.0),
+            };
+            match sweep::revolve(&sk, axis, rev, tol) {
+                Ok(_) => println!("ZZ {rev:?} {k:e}: ok"),
+                Err(e) => println!(
+                    "ZZ {rev:?} {k:e}: {}",
+                    format!("{e}").chars().take(260).collect::<String>()
+                ),
+            }
+        }
+    }
+    panic!("ZZ done");
+}
