@@ -2896,3 +2896,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 14:22Z **10576's findings are all coded**, final checks running. `embedded` asks for windows of its own, so `window_of` and every clearance caller are main's again and four crates leave the diff. The false `Crosses` across a corner is gone at every angle tried: 82° embeds, 85° and up refuse, spending the pair budget. **PR 12031** (TOPO's row, a face across a corner at a closing line, P2) read, merging on its lint.
 
 2026-12-28 14:23Z **PR 12031 merged into main** (TOPO's row).
+
+2026-12-28 14:25Z **10438: the first of two reviews is in**, approve with fixes, no crossing certified; held until the second, then blind coding and one list. A place is free on the host.
