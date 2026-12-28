@@ -820,3 +820,69 @@ fn an_edge_along_the_wall_is_right_at_any_size() {
         "{measured} measured, {refused} refused"
     );
 }
+
+/// **A height or a turn known only to within more than the band is not taken
+/// for none**: at the enclosure scalar, a narrow ellipse standing along a ruling
+/// whose height is somewhere from four tolerances to a centimetre, and a level
+/// one half a metre across the wall whose reach inward is, refuse by the name of
+/// what is not known. The first measures where its height is known to be small.
+///
+/// Mutant: an undecided class read as shown within the band (`past_band`).
+#[test]
+fn a_conic_known_only_loosely_is_not_taken_for_level() {
+    // On the world's axes, where a box along the axis is one in that
+    // coordinate alone.
+    let (a, b) = (lit::<Interval>(2.0), lit::<Interval>(1.25));
+    let size = |x: Interval| geom_core::Size::fixture(x);
+    let (out, across, up) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let on_axis = |v: f64| Point3::origin() + up * lit::<Interval>(v);
+    let Surface::EllipticCylinder { section, .. } = (Wall { a, b }).surface() else {
+        unreachable!("the wall's own kind")
+    };
+    let surface = Surface::EllipticCylinder {
+        frame: geom::Frame::new(on_axis(0.0), up, out),
+        section,
+    };
+    let rim = |v: f64, (u0, u1): (f64, f64)| {
+        let rim = geom::Ellipse::new(geom::Frame::new(on_axis(v), up, out), size(a), size(b));
+        let (lo, hi) = (u0.min(u1), u0.max(u1));
+        LoopEdge::hand_built(Curve3::Ellipse(rim), lit(lo), lit(hi), u0 < u1, 0, 1)
+    };
+    let ruling = |u: f64, up_it: bool| {
+        let (s, c) = lit::<Interval>(u).sin_cos();
+        let foot = on_axis(0.0) + out * (a * c) + across * (b * s);
+        let line = Curve3::line(foot, geom_core::UnitVec3::exact_z());
+        LoopEdge::hand_built(line, lit(0.0), lit(1.0), up_it, 0, 1)
+    };
+    let up_to = |most: f64| Interval::from_bounds(4.0 * eps(), most);
+    let measure = |normal: Vec3<Interval>, wide: f64, other: Interval| {
+        let conic = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(on_axis(1.0) + out * a, normal, across),
+            size(lit(wide)),
+            size(other),
+        ));
+        // Half of it, its ends on the level through its centre.
+        let end = wide / 1.25;
+        let edges = [
+            rim(0.0, (-0.8, end)),
+            ruling(end, true),
+            LoopEdge::hand_built(conic, lit(0.0), lit(PI), true, 0, 1),
+            rim(1.0, (-end, -0.8)),
+            ruling(-0.8, false),
+        ];
+        curved_face_loops(&surface, &[&edges], FaceSense::ALONG, band())
+    };
+    let narrow = 5.0 * eps();
+    let close = measure(out, narrow, up_to(8.0 * eps()));
+    assert!(close.is_ok(), "a height within the band: {close:?}");
+    for (normal, wide, class) in [
+        (out, narrow, "ChartClass::CylinderAxial"),
+        (up, 0.5, "ChartClass::Orientation"),
+    ] {
+        let refused = format!("{:?}", measure(normal, wide, up_to(0.01)));
+        assert!(
+            refused.starts_with("Err(Escalated") && refused.contains(class),
+            "{class}: {refused}"
+        );
+    }
+}

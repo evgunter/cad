@@ -183,7 +183,7 @@ use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::canonical_form::CanonicalSurface;
 use geom_core::k_stats::{
-    AttemptEnd, Ended, ProofSought, Replayable, decide, read_in_turn, run_replayable,
+    AttemptEnd, BandSide, Ended, ProofSought, Replayable, decide, read_in_turn, run_replayable,
 };
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
@@ -9897,26 +9897,12 @@ pub(crate) fn conic_miss<T: Real>(carrier: &Curve3<T>, wall: &RoundWall<T>) -> O
     Some(centre + off(1).min(off(-1)))
 }
 
-/// **Which way a conic turns about its wall's axis**, from its radial pair on
-/// the image `wall`: the pair's area over the radius. `None` where that is
-/// decided zero, for a conic in a plane along the axis, or too small beside
-/// the wall for its turn to show.
-fn conic_turning<T: Decide>(
-    (a_r, b_r): (Vec3<T>, Vec3<T>),
-    wall: &RoundWall<T>,
-    band: Band,
-) -> Result<Option<Turning>, Indeterminate> {
-    let orient = a_r.cross(b_r).dot(wall.frame.axis());
-    match decide(
-        ChartClass::Orientation,
-        Margin::over_lever(orient, wall.radius),
-        band,
-    ) {
-        Ok(Sign::Positive) => Ok(Some(Turning::Forward)),
-        Ok(Sign::Negative) => Ok(Some(Turning::Backward)),
-        Ok(Sign::Zero) => Ok(None),
-        Err(cause) => Err(cause.erased()),
-    }
+/// **How far a conic turns with its wall's axis**, signed, in metres
+/// (`ChartClass::Orientation`'s margin): the area of its radial pair on the
+/// image `wall`, over the radius. Zero for a conic in a plane along the axis,
+/// and within the band for one too small beside the wall for its turn to show.
+fn conic_orientation<T: Real>((a_r, b_r): (Vec3<T>, Vec3<T>), wall: &RoundWall<T>) -> Margin<T> {
+    Margin::over_lever(a_r.cross(b_r).dot(wall.frame.axis()), wall.radius)
 }
 
 /// **A conic edge of an elliptic wall, as the wall's plane section turned
@@ -9935,22 +9921,23 @@ pub(crate) struct SectionArc<T> {
 pub(crate) enum WallConic<T> {
     /// The wall's own plane section, over the edge.
     Section(SectionArc<T>),
-    /// Not shown to turn about the axis, and its height moves off its centre's
-    /// by no more than the band.
+    /// It turns about the axis by no more than the band, and its height moves
+    /// off its centre's by no more.
     Level,
-    /// Not shown to turn about the axis, and not level: a conic lying along
-    /// the wall, which holds to it over about the square root of the band.
+    /// It turns about the axis by no more than the band, and its height moves
+    /// past it: a conic lying along the wall, which holds to it over about the
+    /// square root of the band.
     Along,
 }
 
 /// **Which edge of an elliptic wall a conic is** ([`WallConic`]): one shown to
-/// turn about the axis ([`conic_turning`]) is read as the wall's section
-/// ([`section_arc`]), and any other by whether its height moves
-/// ([`cylinder_rim_axial`]).
+/// turn about the axis ([`conic_orientation`]) is read as the wall's section
+/// ([`section_arc`]), and one shown not to by whether its height moves.
 ///
 /// # Errors
 ///
-/// As [`section_arc`].
+/// As [`section_arc`]; and by the class's name, a turn or a height known only
+/// to within more than the band.
 pub(crate) fn wall_conic<T: Decide>(
     carrier: &Curve3<T>,
     edge: (T, T, bool),
@@ -9964,15 +9951,31 @@ pub(crate) fn wall_conic<T: Decide>(
     let (Some(conic), Some(frame)) = (carrier.conic(), surface.frame()) else {
         unreachable!("wall_conic: a conic on an elliptic cylinder's wall")
     };
-    // The gate reads twice the pair's sup; what is asked is the sup.
+    // Whether its height is known to stay within the band, and not whether it
+    // is known to move: a height open between the two is refused as that.
     let (a, b) = conic.semi_diameters();
-    let half = |v: Vec3<T>| v.dot(frame.axis()) / T::from_f64(2.0);
+    let rise = harmonic_sup_scalar(a.dot(frame.axis()), b.dot(frame.axis()));
     Ok(
-        match cylinder_rim_axial(half(a), half(b), band, &mut None) {
-            Ok((_, _, Axial::Tilted)) => WallConic::Along,
-            Ok(_) | Err(_) => WallConic::Level,
+        match past_band(ChartClass::CylinderAxial, Margin::of(rise), band)? {
+            BandSide::Past => WallConic::Along,
+            BandSide::Within(_) => WallConic::Level,
         },
     )
+}
+
+/// Whether a class's `length` lies past the band, or its refusal by name.
+fn past_band<T: Decide>(
+    class: ChartClass,
+    length: Margin<T>,
+    band: Band,
+) -> Result<BandSide, PcurveCertifyError> {
+    geom_core::k_stats::decide_past(class, length, band).map_err(|cause| {
+        PcurveCertifyError::Escalated {
+            check: PcurveCheck::ChartClass,
+            sample: 0,
+            cause: cause.erased(),
+        }
+    })
 }
 
 /// **The edge of a conic over `[t0, t1]`, run `forward` or back, read as a
@@ -9998,8 +10001,8 @@ pub(crate) fn wall_conic<T: Decide>(
 ///
 /// Either bound shows that the edge is on the wall, so that is not asked apart:
 /// it is read ([`read_edge_incidence`]) only to name an edge that neither bound
-/// shows. `None` for a conic not shown to turn about the axis
-/// ([`conic_turning`]), on the wall or off it.
+/// shows. `None` for a conic that turns about the axis by no more than the band
+/// ([`conic_orientation`]), on the wall or off it.
 ///
 /// # Errors
 ///
@@ -10022,10 +10025,13 @@ fn section_arc<T: Decide>(
         let v = wall.vector(v);
         v - wall.frame.axis() * v.dot(wall.frame.axis())
     };
-    let Ok(Some(turning)) = conic_turning((mapped(a), mapped(b)), &wall, band) else {
+    let orientation = conic_orientation((mapped(a), mapped(b)), &wall).value();
+    let turns = Margin::of(orientation.abs());
+    if let BandSide::Within(_) = past_band(ChartClass::Orientation, turns, band)? {
         return Ok(None);
-    };
-    let sense = angle_rate::<T>(turning.winding());
+    }
+    // copysign-mint: asked — which way a conic shown to turn about the axis turns
+    let sense = orientation.unit_sign();
     let (from, to, along) = if forward {
         (t0, t1, T::one())
     } else {
@@ -15826,11 +15832,13 @@ fn cylinder_class<T: Decide>(
             // section's orientation is the radius): its azimuth
             // swings and returns, no class of the cylinder, so
             // it takes the general lane, as on the cone.
-            let sense = match conic_turning((a_r, b_r), wall, band) {
-                Ok(Some(sense)) => sense,
-                Ok(None) => return Err(incidence::general_lane(shown, None)),
+            let orientation = conic_orientation((a_r, b_r), wall);
+            let sense = match decide(ChartClass::Orientation, orientation, band) {
+                Ok(Sign::Positive) => Turning::Forward,
+                Ok(Sign::Negative) => Turning::Backward,
+                Ok(Sign::Zero) => return Err(incidence::general_lane(shown, None)),
                 Err(cause) => {
-                    return Err(incidence::general_lane(shown, Some(cause)));
+                    return Err(incidence::general_lane(shown, Some(cause.erased())));
                 }
             };
             let beta = sense.winding();
