@@ -1455,14 +1455,15 @@ fn a_periodic_loop_on_a_round_wall_is_read_past_its_seam() {
         let (t0, t1) = (from, from + turn);
         let wall = RingWall::of(&surface).unwrap().into_owned();
         let arc = wall.certified_arc(CertifiedArc::unproven(&carrier, (t0, t1)), band());
-        let island = IslandReading {
-            wall,
-            arcs: [arc.unwrap()].into(),
+        let arcs: std::sync::Arc<[_]> = [arc.unwrap()].into();
+        let arriving = [0.5, 0.23, 0.77].map(|share| IslandReading {
+            wall: wall.clone(),
+            arcs: arcs.clone(),
             arrives_on: 0,
-            q: carrier.mid_point(t0, t1),
+            q: carrier.eval(from + share * turn),
             sense: geom_brep::FaceSense::ALONG,
-            travel: carrier.deriv(geom::mid_param(t0, t1)) * turn,
-        };
+            travel: carrier.deriv(from + share * turn) * turn,
+        });
         for (u, v) in [
             (0.1, 0.05),
             (-0.2, 0.15),
@@ -1472,11 +1473,17 @@ fn a_periodic_loop_on_a_round_wall_is_read_past_its_seam() {
             (-1.1, -0.4),
         ] {
             let inside = (u / half_turn).powi(2) + (v / half_height).powi(2) < 1.0;
-            let paths = island.wall.carrier.paths((at(u, v), island.q), band());
-            let said: Vec<_> = paths
-                .unwrap()
-                .into_iter()
-                .filter_map(|path| island.read(path, band()).ok().flatten())
+            let said: Vec<_> = arriving
+                .iter()
+                .flat_map(|island| {
+                    let paths = island.wall.carrier.paths((at(u, v), island.q), band());
+                    let read = |path| island.read(path, band()).ok().flatten();
+                    paths
+                        .unwrap()
+                        .into_iter()
+                        .filter_map(read)
+                        .collect::<Vec<_>>()
+                })
                 .collect();
             // The loop runs counterclockwise about the wall's outward normal, so
             // its inside is on its left.

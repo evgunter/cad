@@ -389,11 +389,12 @@ enum Held {
     Row,
 }
 
-/// Gives the face across `face`'s sides a plane, and describes the sides on it.
+/// Gives the face across `face`'s sides a plane, which they lie in, and describes
+/// them on it.
 fn lay_the_back_on_a_plane(body: &mut Body<f64>, face: FaceKey) {
     let back = body.faces().map(|(f, _)| f).find(|&f| f != face).unwrap();
     let plane = body
-        .set_face_surface(
+        .set_face_surface_unvouched_for_tests(
             back,
             FaceSurface::New {
                 surface: geom::Surface::Plane {
