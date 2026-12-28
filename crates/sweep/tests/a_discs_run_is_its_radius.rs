@@ -87,12 +87,20 @@ fn a_cap_runs_its_radius_however_its_rim_is_cut() {
 /// reads 0 where one of them is not raised.
 #[test]
 fn a_spheres_cap_and_the_rest_of_it_run_the_rims_radius() {
-    for z in [-0.5, 0.5] {
-        let (body, _) = topo::test_support::sphere_cap(z, Tol::witness());
-        for (r, (lo, hi)) in runs(&body) {
+    let tol = Tol::witness();
+    let (origin, up) = (geom_core::Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
+    let ball = sweep::test_support::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol);
+    let ball = topo::finish(topo::Built::of(ball), tol).expect("a ball");
+    let plane = topo::test_support::split_plane(origin + up * 0.5, up, tol);
+    let cut = topo::split(&ball, &plane, tol).expect("the ball is cut");
+    for half in [cut.above.body(), cut.below.body()] {
+        let half = half.expect("a part of the ball");
+        let rims: Vec<_> = runs(half).into_iter().filter(|(r, _)| *r < 0.9).collect();
+        assert!(!rims.is_empty(), "the cut's rim");
+        for (r, (lo, hi)) in rims {
             assert!(
                 (r - 0.75_f64.sqrt()).abs() < 1e-12 && (lo - r).abs() < 1e-12 && lo <= hi,
-                "cut at {z}: radius {r}, run {lo:e} {hi:e}"
+                "radius {r}, run {lo:e} {hi:e}"
             );
         }
     }

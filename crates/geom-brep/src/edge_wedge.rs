@@ -3063,7 +3063,10 @@ mod tests {
                 "{what}: {verdict:?}"
             );
             assert_eq!(walk.stations_differ(reach, band()), changes, "{what}");
-            assert!(walk.runs_on(reach, band()), "{what}: the normals agree");
+            assert!(
+                walk.parts(reach, band()) == Some(super::Parts::RunOn),
+                "{what}: the normals agree"
+            );
         }
     }
 

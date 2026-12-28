@@ -1009,7 +1009,12 @@ mod wedge_reach_rows {
                     pair: SurfacePair::new(sphere, plane),
                     declared: None,
                 },
-                carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(r), u),
+                carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                    centre,
+                    axis,
+                    geom_core::Size::fixture(r),
+                    u,
+                )),
                 param_start: from,
                 param_end: from + PI,
             };
