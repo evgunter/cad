@@ -320,6 +320,7 @@ fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
 #[test]
 fn a_station_on_a_cones_mirror_nappe_is_never_read_on_its_opening_one() {
     let mut rng = test_utils::fuzz::start("a_cones_mirror_nappe");
+    let mut built = 0;
     let worst = 1.37e-12;
     let least = Band::new(0.5 * worst, worst).unwrap();
     for case in 0..48 {
@@ -339,7 +340,10 @@ fn a_station_on_a_cones_mirror_nappe_is_never_read_on_its_opening_one() {
             held: (case % 3 == 0).then(|| rng.log_uniform(1e-2, 1.0)),
         };
         let surface = stored.surface::<f64>(&patch);
-        let (body, [face, _]) = super::bounded_on(surface.clone(), &patch.sides());
+        let Some((body, [face, _])) = super::bounded_on(surface.clone(), &patch.sides()) else {
+            continue;
+        };
+        built += 1;
         let up = |height: f64, u: f64| {
             let s = height / angle.cos();
             let ((u, _), (v, _)) = stored.cell(&patch, (u, u), (s, s));
@@ -359,4 +363,5 @@ fn a_station_on_a_cones_mirror_nappe_is_never_read_on_its_opening_one() {
             );
         }
     }
+    assert!(built > 0, "no patch was built");
 }

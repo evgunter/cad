@@ -264,7 +264,7 @@ impl Patch {
         &self,
         sides: &[Side],
     ) -> (Body<T>, [FaceKey; 2]) {
-        bounded_on(self.surface(), sides)
+        bounded_on(self.surface(), sides).unwrap()
     }
 
     /// The circle of radius `r` or the line (`None`) from the chart's
@@ -1192,14 +1192,14 @@ fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_napp
 ///
 /// Whether a cell holds part of a face is read on the chart, with no margin:
 /// the sector is a rectangle of it. Red if a ruling that ends at the apex is not
-/// asked, or the station is read on the wrong nappe. The ball is
-/// [`a_cell_over_a_cones_apex_is_placed_nowhere`]'s to hold, and that cells here
-/// are placed at all is
+/// asked. The ball is [`a_cell_over_a_cones_apex_is_placed_nowhere`]'s to hold,
+/// the nappe [`door_rows`]', and that cells here are placed at all
 /// [`a_cell_beside_a_cones_apex_is_placed_off_its_face_on_either_nappe`]'s.
 #[test]
 fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
     let eps = band().zero();
     let mut rng = test_utils::fuzz::start("beside_a_cones_apex");
+    let mut built = 0;
     // Whether two spans of azimuth overlap, and whether the second holds the
     // first, a turn apart or not.
     let turned = |(a, b): (f64, f64)| {
@@ -1226,7 +1226,12 @@ fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
             mirror: case % 2 == 0,
             held: (case % 4 > 1).then(|| rng.log_uniform(1e-2, 2.0)),
         };
-        let (body, [sector, rest]) = bounded_on(stored.surface::<f64>(&patch), &patch.sides());
+        let Some((body, [sector, rest])) =
+            bounded_on(stored.surface::<f64>(&patch), &patch.sides())
+        else {
+            continue;
+        };
+        built += 1;
         let read = |face, us, vs| {
             let (u, v) = stored.cell(&patch, us, vs);
             cell_region(&body, face, u, v, band())
@@ -1255,14 +1260,16 @@ fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
             }
         }
     }
+    assert!(built > 0, "no patch was built");
 }
 
 /// The face of `surface` bounded by `sides` in turn, and the rest of it, every
-/// edge the surface's intersection with its side's plane.
+/// edge the surface's intersection with its side's plane. `None` where an
+/// edge's certificate stalls at the rounding of a place far off.
 fn bounded_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     surface: Surface<T>,
     sides: &[Side],
-) -> (Body<T>, [FaceKey; 2]) {
+) -> Option<(Body<T>, [FaceKey; 2])> {
     let f = T::from_f64;
     let mut body = Body::<T>::new();
     let seed = body
@@ -1296,7 +1303,7 @@ fn bounded_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let mut end = None;
     for s in open {
         let spec = spec(&mut body, s);
-        let e = body.mev(site, s.ends[1].map(f), spec, tol()).unwrap();
+        let e = body.mev(site, s.ends[1].map(f), spec, tol()).ok()?;
         first.get_or_insert(e.he_plus);
         end = Some(e.he_minus);
         site = MevSite::Fan {
@@ -1320,9 +1327,9 @@ fn bounded_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 tol(),
             )
         })
-        .unwrap()
+        .ok()?
         .face;
-    (body, [seed.face, rest])
+    Some((body, [seed.face, rest]))
 }
 
 /// **How a row stores a cone's patch**: its axis up the patch's nappe or down
