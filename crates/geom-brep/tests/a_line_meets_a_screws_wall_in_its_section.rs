@@ -395,13 +395,40 @@ fn sweep(rng: &mut Rng, walls: usize, asks: impl Fn(usize) -> bool) -> Read {
 /// not.
 #[test]
 fn the_section_reads_what_the_walk_of_every_turn_does() {
-    let read = sweep(
-        &mut fuzz::start("a line against a screw's wall"),
-        fuzz::scaled(24),
-        |_| true,
-    );
+    let read = sweep(&mut fuzz::start(A_LINE), fuzz::scaled(24), |_| true);
     assert!(read.crossed > 0 && read.met > 0, "no line crossed a wall");
     println!("{read:?}");
+}
+
+/// The label of [`the_section_reads_what_the_walk_of_every_turn_does`]'s
+/// stream.
+const A_LINE: &str = "a line against a screw's wall";
+
+/// **A draw of [`the_section_reads_what_the_walk_of_every_turn_does`] that
+/// meets nothing where the walk crosses a patch**, pinned red at every ε
+/// row (the sweep draws its own ε, here the least): on seed
+/// `0xc98f414877de00c1` a line's walk crosses a patch and the section meets
+/// nothing there
+/// (`work/newverbs/a-screw-walls-section-meets-nothing-where-the-walk-crosses-a-patch.md`).
+/// The random row meets it only on that seed.
+#[test]
+fn the_section_reads_what_the_walk_of_every_turn_does_on_a_found_seed() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a line's section against a screw's wall",
+        &[
+            "nothing is met at PatchCrossing",
+            "Line { origin: Point3 { x: 0.014425572120368012, y: -0.0011935779869267386",
+        ],
+        || {
+            sweep(
+                &mut fuzz::pinned_sweep(A_LINE, 0xc98f_4148_77de_00c1),
+                fuzz::scaled(24),
+                |_| true,
+            );
+        },
+    );
 }
 
 /// Two lines that the sweep has drawn. On one, the walk of every turn stops
