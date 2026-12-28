@@ -334,7 +334,7 @@ pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
-pub use off_by::{OffBy, SpanBound, image_off};
+pub use off_by::{ImageOff, OffBy, SpanBound, image_off};
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, no_offset_of, offset_distance,
     offset_surface,

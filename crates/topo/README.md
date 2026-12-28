@@ -1111,6 +1111,13 @@ it.
   less.
 - The error of the shared vertex or edge itself is held within ε
   separately.
+- A shared edge that has no closed form on a face's chart is read along
+  by no value. Whether that face's image of it lies on the other face's
+  surface is tier 3's fact, one distance within ε. Where that surface is the
+  separator, how far the corner's next edge starts from the shared one's end
+  is added to it, and the sum is within ε. *Not yet*: an edge that tier 3 passed with no bound on its
+  distance, as almost every edge on a cone, keeps no such fact
+  (`work/embedchart/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`).
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.

@@ -135,8 +135,7 @@ impl<T: Real> Proof<T> {
         match &self.by {
             Prover::Door { off } => *off,
             Prover::March { limbs, .. } | Prover::Charts { limbs, .. } => {
-                let sup = Interval::from_bounds(0.0, limbs.hull_sup);
-                [crate::OffBy::enclosed(sup); 2]
+                [crate::OffBy::at_most(limbs.hull_sup); 2]
             }
             Prover::Line { .. } => [crate::OffBy::Pass; 2],
         }

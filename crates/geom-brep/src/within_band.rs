@@ -241,9 +241,7 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     match enclosure {
         Ok(margin) => Ok(BandReading::Within {
             margin,
-            off: upper.map_or(OffBy::Pass, |b| {
-                OffBy::enclosed(Interval::from_bounds(0.0, b))
-            }),
+            off: upper.map_or(OffBy::Pass, OffBy::at_most),
         }),
         Err(AnalyticRung3Refusal::Limb { margin, .. }) => Ok(BandReading::Off { margin }),
         Err(AnalyticRung3Refusal::Escalated {

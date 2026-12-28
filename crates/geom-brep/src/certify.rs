@@ -2926,35 +2926,40 @@ impl<T: Real> Certificate<T> {
             .find_map(|(key, off)| (key == surface).then_some(off))
     }
 
-    /// **Whether the edge's image on one face lies within ε of the other
-    /// face's surface**, as one distance decided once
-    /// ([`crate::OffBy::sum_within`]): the `image`'s from the carrier over the
-    /// whole span ([`crate::image_off`]), and the carrier's from `on`, that
-    /// surface ([`Self::carrier_off`]). With no `image`, the edge's on a
-    /// plane that stores no row, which is the carrier's projection onto it: as
+    /// **The edge's image on one face, off the other face's surface**, where it
+    /// lies within ε of it: one distance, decided once
+    /// ([`crate::OffBy::sum_within`]). That is the `image`'s from the carrier
+    /// over the whole span, and the carrier's from `on`, that surface
+    /// ([`Self::carrier_off`]). A plane's [`crate::ImageOff::Projection`] is as
     /// far from the carrier as the carrier is from the pair's other surface.
     ///
     /// **Why each counts as itself and not as the band.** A pass at a point
     /// scalar says a distance is within ε and no more, so a sum counts it at
     /// ε ([`crate::DecidedBy::Band`]). These two are upper ends of enclosures
-    /// taken in interval arithmetic over the whole span, whatever scalar the
-    /// body is at, so the distance is nowhere past them. A distance that has
+    /// over the whole span. The image's is read at `Interval`. The carrier's is
+    /// limb 2's, whose twin of the surface's frame is formed at the body's
+    /// scalar, so at `f64` it is of a frame a rounding away: under 2e-16 m on a
+    /// tilted cylinder up to 9 km off the origin. A distance that has
     /// no such bound is a pass, and no sum holding one is within ε.
     ///
-    /// `false` is no finding, since each distance alone is within ε.
+    /// `None` is no finding, since each distance alone is within ε.
     #[must_use]
-    pub fn image_within(&self, on: SurfaceKey, image: Option<crate::OffBy>, band: Band) -> bool {
-        let Some(carrier) = self.carrier_off(on) else {
-            return false;
+    pub fn image_within(
+        &self,
+        on: SurfaceKey,
+        image: crate::ImageOff,
+        band: Band,
+    ) -> Option<crate::SpanBound> {
+        let carrier = self.carrier_off(on)?;
+        let image = match image {
+            crate::ImageOff::Row(off) => off,
+            crate::ImageOff::Projection => {
+                let off = self.carrier_off?;
+                off.into_iter()
+                    .find_map(|(key, off)| (key != on).then_some(off))?
+            }
         };
-        let projected = || {
-            let off = self.carrier_off?;
-            off.into_iter()
-                .find_map(|(key, off)| (key != on).then_some(off))
-        };
-        image
-            .or_else(projected)
-            .is_some_and(|image| image.sum_within(carrier, band))
+        image.sum_within(carrier, band)
     }
 }
 
@@ -7266,7 +7271,7 @@ impl<T: Real> ReadSpec<T> {
 /// A distance from a lane's sup bound, the upper end of its composites'
 /// enclosures ([`crate::PlaneNurbsLimbs::hull_sup`]).
 fn hull_off(sup: f64) -> crate::OffBy {
-    crate::OffBy::enclosed(geom_core::Interval::from_bounds(0.0, sup))
+    crate::OffBy::at_most(sup)
 }
 
 /// **Check 0**: the session box of `spec`'s carrier over its stated span
@@ -11048,7 +11053,10 @@ mod tests {
             let before = counts::of(Certified::Locus);
             let edge = EdgeCurve::attach(spec, p0, p1, lookup, reach, band(), None, kept).unwrap();
             let after = counts::of(Certified::Locus);
-            let on = [near, far].map(|k| edge.certificate().image_within(k, Some(image), band()));
+            let on = [near, far].map(|k| {
+                let row = crate::ImageOff::Row(image);
+                edge.certificate().image_within(k, row, band()).is_some()
+            });
             assert_eq!(on, [true, false], "swapped: {swap}, kept: {}", kept.len());
             (edge, (after.0 - before.0, after.1 - before.1))
         };
@@ -14024,6 +14032,7 @@ mod a_locus_is_compared_by_its_numbers {
     /// bound is read, or if a limb that is a pass counts as a number.
     #[test]
     fn an_image_is_on_a_surface_by_the_sum_of_its_two_distances() {
+        use crate::ImageOff::{Projection, Row};
         let band = Band::linear(geom_core::Tol::witness()).expect("a band");
         let eps = band.zero();
         let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
@@ -14050,18 +14059,25 @@ mod a_locus_is_compared_by_its_numbers {
             (0.08, [true, true]),
             (0.9, [false, false]),
         ] {
-            let got = [0, 1].map(|k| of.image_within(keys[k], Some(by(image)), band));
-            assert_eq!(got, on, "{image} of the band");
+            let got = [0, 1].map(|k| of.image_within(keys[k], Row(by(image)), band));
+            assert_eq!(got.map(|sum| sum.is_some()), on, "{image} of the band");
         }
-        let projected = |c: &Certificate<f64>| [0, 1].map(|k| c.image_within(keys[k], None, band));
+        // The bound kept is the sum itself, rounded up.
+        let sum = of
+            .image_within(keys[0], Row(by(0.5)), band)
+            .expect("within");
+        assert!((sum.metres() / eps - 0.7).abs() < 1e-9, "{sum:?}");
+        let projected = |c: &Certificate<f64>| {
+            [0, 1].map(|k| c.image_within(keys[k], Projection, band).is_some())
+        };
         assert_eq!(projected(&of), [false; 2], "a plane's image");
         assert_eq!(projected(&off([Some(0.2), Some(0.7)])), [true; 2]);
         let unread = off([None, Some(0.2)]);
-        let got = [0, 1].map(|k| unread.image_within(keys[k], Some(by(0.1)), band));
+        let got = [0, 1].map(|k| unread.image_within(keys[k], Row(by(0.1)), band).is_some());
         assert_eq!(got, [false, true], "a limb with no bound");
         assert_eq!(projected(&unread), [false; 2], "nor a plane's image");
-        let foreign = of.image_within(keys[2], Some(by(0.0)), band);
-        assert!(!foreign, "a surface that is not the pair's");
+        let foreign = of.image_within(keys[2], Row(by(0.0)), band);
+        assert_eq!(foreign, None, "a surface that is not the pair's");
     }
 
     #[test]

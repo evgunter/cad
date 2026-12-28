@@ -294,7 +294,9 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// certified at `Interval`, or the projection onto a plane) and the
     /// carrier's from this surface (limb 2 of the edge's certificate,
     /// `geom_brep`'s README, C2), each a bound over the span, summed and decided
-    /// once ([`geom_brep::Certificate::image_within`]). Each is within ε alone,
+    /// once ([`geom_brep::Certificate::image_within`]), and kept as that sum: a
+    /// reader that concedes another distance beside it adds the two
+    /// (`crate::injective`'s `edges_on_its_surface`). Each is within ε alone,
     /// so an edge whose sum is not is a sound edge and keeps no fact here, nor
     /// does one where either was passed with no bound handed on
     /// ([`geom_brep::OffBy`]).
@@ -310,7 +312,7 @@ pub struct Tier3Facts<T: geom_core::Real> {
     ///
     /// Carried as every fact of a key is ([`Self::moved`],
     /// [`Self::graft_in`]): never decided again on the image.
-    on_surface: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<()>>>,
+    on_surface: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<geom_brep::SpanBound>>>,
     /// **Each plane face's vertices check 3 read on its plane**
     /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at
     /// every member at the body's scalar, with the residual the check
@@ -424,7 +426,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_first(&mut self.on_plane, face, edge, held);
     }
 
-    pub(crate) fn keep_on_surface(&mut self, face: FaceKey, edge: EdgeKey, held: T::Carries<()>) {
+    pub(crate) fn keep_on_surface(
+        &mut self,
+        face: FaceKey,
+        edge: EdgeKey,
+        held: T::Carries<geom_brep::SpanBound>,
+    ) {
         keep_first(&mut self.on_surface, face, edge, held);
     }
 
@@ -703,12 +710,15 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     }
 
     /// The edges check 2 decided within ε of `face`'s surface over their
-    /// whole spans.
-    pub fn on_surface(&self, face: FaceKey) -> impl Iterator<Item = EdgeKey> + '_ {
+    /// whole spans, each with the distance's bound as the scalar holds it.
+    pub fn on_surface(
+        &self,
+        face: FaceKey,
+    ) -> impl Iterator<Item = (EdgeKey, &T::Carries<geom_brep::SpanBound>)> {
         self.on_surface
             .get(face)
             .into_iter()
-            .flat_map(|edges| edges.keys().copied())
+            .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
     }
 
     /// The vertices check 3 read within ε of `face`'s plane, each with its

@@ -16,9 +16,9 @@ use geom_core::{Band, CertifiedEnclosure as _, Interval};
 use crate::Pcurve;
 
 /// **A certified upper bound on a distance over a whole span**, in metres:
-/// the upper end of an enclosure taken in interval arithmetic. Built of an
-/// enclosure alone ([`SpanBound::of`]), never of a value read at points or
-/// computed at the body's scalar.
+/// the upper end of an enclosure over the whole of it, never a value read at
+/// points. Built of the enclosure ([`SpanBound::of`]), or of an end that a
+/// limb decided by and kept as a number ([`OffBy::at_most`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpanBound(f64);
 
@@ -58,16 +58,36 @@ impl OffBy {
         SpanBound::of(distance).map_or(Self::Pass, Self::Bound)
     }
 
-    /// **Whether two distances end to end are within the band as one**: both
-    /// bounds, their sum rounded up and compared with ε once.
+    /// [`Self::Bound`] of `hi`, the upper end of an enclosure over the whole
+    /// span that a limb read and kept as a number, and [`Self::Pass`] where it
+    /// is not finite. The caller says of which enclosure it is the end: nothing
+    /// in a number does.
+    pub(crate) fn at_most(hi: f64) -> Self {
+        Self::enclosed(Interval::from_bounds(0.0, hi))
+    }
+
+    /// **Two distances end to end, where they are within the band as one**:
+    /// both bounds, their sum rounded up and compared with ε once. `None`
+    /// where it is past ε, or where either is a pass.
     #[must_use]
-    pub fn sum_within(self, other: Self, band: Band) -> bool {
+    pub fn sum_within(self, other: Self, band: Band) -> Option<SpanBound> {
         let (Self::Bound(a), Self::Bound(b)) = (self, other) else {
-            return false;
+            return None;
         };
         let at = |b: SpanBound| Interval::from_bounds(b.0, b.0);
-        SpanBound::of(at(a) + at(b)).is_some_and(|sum| crate::ssi::certify::clears(sum.0, band))
+        SpanBound::of(at(a) + at(b)).filter(|sum| crate::ssi::certify::clears(sum.0, band))
     }
+}
+
+/// **How an edge's image on a face lies off the edge's carrier**
+/// ([`crate::Certificate::image_within`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ImageOff {
+    /// A stored row, as far off as was read of it ([`image_off`]).
+    Row(OffBy),
+    /// The carrier's projection onto a plane, which stores no row: as far off
+    /// as the carrier is from that plane, the other of its pair.
+    Projection,
 }
 
 /// **How far an edge's image on an analytic chart lies from its carrier over
@@ -157,15 +177,15 @@ mod rows {
             ((OffBy::Pass, enclosed(0.0, 0.0)), false),
             ((OffBy::Pass, OffBy::Pass), false),
         ] {
-            assert_eq!(a.sum_within(b, band()), within, "{a:?} and {b:?}");
-            assert_eq!(b.sum_within(a, band()), within, "{b:?} and {a:?}");
+            assert_eq!(a.sum_within(b, band()).is_some(), within, "{a:?} and {b:?}");
+            assert_eq!(b.sum_within(a, band()).is_some(), within, "{b:?} and {a:?}");
         }
         // The sum is rounded up: the band and the least number above
         // nothing are past it, though they add to it in `f64`.
         let (whole, least) = (band().zero(), f64::from_bits(1));
         assert_eq!(whole + least, whole);
         let [whole, least] = [whole, least].map(|x| OffBy::enclosed(Interval::from_bounds(0.0, x)));
-        assert!(!whole.sum_within(least, band()));
+        assert_eq!(whole.sum_within(least, band()), None);
     }
 
     /// **A projected row's distance is bounded at `Interval` from a body at
