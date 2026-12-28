@@ -35,7 +35,7 @@ NOTVALID={'NOT-THE-QUESTION','STALE-PIN','MAIN','RE-PIN','KISS-VOID'}
 T=collections.defaultdict(list)
 for x in csv.DictReader(open(P+'slow-set-tip.tsv'),delimiter='\t',quoting=Q):
     if x['verdict']=='pass': continue
-    k=K.get(x['test']); r=RD.get(x['test']); T[k[0] if k else {'a':'MAIN','c':'RE-PIN'}[r['class']]].append(x)
+    k=K.get(x['test']); r=RD.get(x['test']); T[k[0] if k else {'a':'MAIN','ab':'MAIN','c':'RE-PIN'}.get(r['class'] if r else 'a','MAIN')].append(x)
 o=open(P+'landing-table.tsv','w'); o.write('cause\ttests red\tno verdict\tof them, the gate refuses a body\twhat it is\theld by\thow that is known\tthe reds\tpassing over a refusal\tseen to pass on the gate since (a644385f3ea)\n')
 say={'MAIN':'red on main too, for whatever reason: the gate may refuse a body besides','RE-PIN':'the test pins what the gate changes on purpose'}
 for c,v in sorted(T.items(),key=lambda z:(-len(z[1]),z[0])):

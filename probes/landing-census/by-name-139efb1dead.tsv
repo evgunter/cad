@@ -1,0 +1,19 @@
+# merge 5 in the gate, default eps, cap 3,600 s, 19 slow tests asked by name on 2026-12-28; the four on the right count what the finish door was asked
+test	head	eps	verdict	seconds	refusal	refused_inside	asked	asked_secs	dearest_secs
+editor-core::all a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it	139efb1dead	default	red	1222.0	Budget/Decisions Sphere/Plane x1		132	1221	1215.3
+editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair	139efb1dead	default	pass	207.1			2	0	0.2
+editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal	139efb1dead	default	pass	336.4			6	1	0.2
+editor-core::all a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval::die_composed_tour	139efb1dead	default	pass	1038.2			986	80	15.1
+editor-core::all contradiction_corpus::the_measured_documents_contradict_nothing_at_sym_interval	139efb1dead	default	pass	8.0			30	0	0.0
+editor-core::all e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers	139efb1dead	default	pass	774.7			41264	610	6.8
+editor-core::all sym11_exact_channel_rows::sym11_the_exact_channel_never_contradicts_past_the_ceiling	139efb1dead	default	pass	8.1			30	0	0.1
+editor-core::all the_lanes_record_alike_at_the_nominal_interval::die_composed_tour	139efb1dead	default	pass	495.4			493	38	14.9
+mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal	139efb1dead	default	pass	2.2			11	1	0.4
+mesh trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps	139efb1dead	default	red	1.4			11	1	0.3
+sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind	139efb1dead	default	pass	3.7			28	3	1.7
+sweep::all near_tangent_pierce_poses::the_pierce_germs_witnesses_build_every_run	139efb1dead	default	pass	0.4			29	0	0.0
+sweep::all review_4781_r1_probes::review_4781_kiss_with_overlap	139efb1dead	default	red	4.7	Departure at Vertex Plane/Plane x2		12	5	2.2
+sweep::all review_d2_adv_probes::d2_no_input_reaches_a_panic	139efb1dead	default	pass	1057.4		Budget/Pairs Cylinder/Plane x10; Budget/Pairs Torus/Plane x7; Budget/Pairs Plane/Torus x7	4893	959	38.9
+sweep::all sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op	139efb1dead	default	red	13.9	Departure at Vertex Cylinder/Cylinder x1		17	14	13.4
+sweep::all sheets_part_on_slanted_rims::two_slanted_rims_tangent_on_the_ruling_build_at_their_touch	139efb1dead	default	red	0.7	Departure at Vertex Cylinder/Cylinder x1		25	1	0.1
+sweep::all spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right	139efb1dead	default	pass	1433.6		Budget/Pairs Plane/Nurbs x8; Departure at Edge Plane/Nurbs x7; Departure at Edge Nurbs/Cone x3; Budget/Pairs Nurbs/Plane x1; Departure at Edge Nurbs/Plane x2	269	987	81.2

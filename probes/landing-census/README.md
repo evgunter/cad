@@ -4,7 +4,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 `9053a00a6d` and partly again at `embedgate/merge-main` `85793e605a`.
 
 - `reds.tsv`: every red found at `9053a00a6d`, one line each. Class: `a` also
-  red on main, `b` blocks landing, `t` gives no verdict in its cap where main
+  red on main, `ab` red on main and stopped by the gate for a reason of its own too
+  (the merge lane's check of 2026-12-24, on merge 5), `b` blocks landing, `t` gives no verdict in its cap where main
   passes, `c` needs a re-pin, `d` unclear, `h` a test that passes while a valid
   body in it is refused: also a blocker. The
   `cause` here is the first grouping, by face kinds or by the test's subject.
@@ -95,6 +96,12 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   1e-9, 1e-6 and 1e-12.
 - `slow-set-m5-1of2.tsv`: half 1 of 2 of topo's and sweep's slow set on merge 5 (`139efb1dead`),
   1,286 tests, default ε, 900 s a test, run in two parts on 2026-12-24 and 2026-12-28.
+- `by-name-139efb1dead.tsv`: slow tests asked by name on merge 5 on 2026-12-28, default ε,
+  3,600 s a test: those that had no verdict in 900 s, and those merge 5 was to free. Its last
+  three columns are what the finish door was asked, in how long, and the dearest one body.
+  `d2_no_input_reaches_a_panic` asks 4,893 bodies in 959 s: 504 s of it on its input
+  `boss_union`, and 433 s of that at the fillet radius 1e-6, where 14 torus tubes against
+  the box face `1v1` each run to the 65,536-pair budget and are refused, 27 to 39 s each.
 - `landing-table.tsv`: a line a cause over the 295 reds and 23 no-verdicts of the slow set.
   A red with no refused body in it that main's nightly has too is MAIN; one with a refused
   body stays at its cause.
