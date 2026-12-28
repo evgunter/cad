@@ -4090,6 +4090,20 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
     zero.along(edge) && along.edges.iter().all(of)
 }
 
+/// **Whether the plane face `of` has the edge `e` and presents it as a side of
+/// its corner's rectangle**, which a line is and a curved edge is not: beside a
+/// curved edge the rectangle's axis leans back off the edge's tangent, so that the
+/// rectangle holds the edge ([`LEANS`]). The bend read along such a side is the
+/// leaned line's off `F`'s carrier. It says nothing of the edge's, which is what
+/// tier 3's fact is of, and it leaves the carrier at first order by the lean in
+/// every cell, so no pair could be certified by it and each would be refused.
+/// The fact of a curved edge is then left to an arm that reads the curve.
+fn presented_as_itself(of: &Piece<'_>, e: EdgeKey) -> bool {
+    let rim = of.boundary.index(e).and_then(|i| of.boundary.edges.get(i));
+    rim.and_then(|r| r.arc.as_ref())
+        .is_some_and(|arc| arc.parts().0.as_line().is_some())
+}
+
 /// **The arm at a vertex the pair shares alone, where tier 3 kept an edge
 /// of one face leaving it tangent into the other's corner**
 /// ([`crate::IntoCorner`], Ev's ruling in PR 9070): the corner's face `F`
@@ -4113,6 +4127,7 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
 /// about `F`'s outward normal is `ψ`'s through `F`'s sense alone), and `G`
 /// a plane. `F` a plane is not read: its carrier has no curvature, so the
 /// piece through the vertex could never be read Within here, only refused.
+/// A fact of a curved edge is not read ([`presented_as_itself`]).
 /// Any other pair, and a pair whose pieces [`signed_beside`] does not
 /// read, is not read here: `None`, and the pair goes on to the arms after
 /// this one, as with no fact.
@@ -4143,7 +4158,7 @@ fn into_corner_apart(
             f.into_corners
                 .get(&v)?
                 .iter()
-                .find(|c| c.face() == sep.face && other.boundary.index(c.edge()).is_some())
+                .find(|c| c.face() == sep.face && presented_as_itself(other, c.edge()))
         }) else {
             continue;
         };
@@ -40472,6 +40487,122 @@ mod presentation_rows {
                     format!("{:?}", read(Some(side))),
                     format!("{bare:?}"),
                     "{what}, bending to {side:?}"
+                );
+            }
+        }
+    }
+
+    /// **A curved edge's fact is not read off the axis its corner is presented
+    /// by** ([`presented_as_itself`]): `F` a cylinder of radius 2, `G` a plane
+    /// quarter disc square to it, its rim leaving vertex 1 along `F` into `F`'s
+    /// corner and its other side a line. On a rim of radius 1 the disc is inside
+    /// `F` and the pair is valid, as a rod's cap beside a wider rod; on one of
+    /// radius 3 the disc goes through `F` beside the vertex. With tier 3's fact of
+    /// the rim, bending to either side, each pair reads in both orders as with no
+    /// fact, and neither is certified. Red if the fact is read: the bend of the
+    /// corner's leaned axis then refuses the valid pair at the vertex for good
+    /// (`AgainstTheParting`), the true fact of its rim notwithstanding.
+    ///
+    /// With a line in the rim's place the fact is read: the disc's quarter is the
+    /// quadrant left of the line, which goes through `F`, and it is refused at the
+    /// vertex against the fact's side.
+    #[test]
+    fn a_curved_edges_fact_is_not_read_off_its_corners_axis() {
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![],
+            vertices: vec![vertex(1)],
+        };
+        // The cylinder about `(-1, 0)` along `z`, over `y < 0`: its corner at the
+        // vertex is its two rulings there.
+        let ruling = |key: u64, up: f64| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some(run_edge(chord_segment(at_1, at_1 + v3([0.0, 0.0, up])))),
+            ends: [vertex(1), vertex(key + 100)],
+            uses: vec![Use {
+                plus: up > 0.0,
+                image: Some([p2((0.0, 0.0)), p2((0.0, up))]),
+                iso: Some(Iso {
+                    held: Axis::U,
+                    at: iv0(0.0),
+                    full: false,
+                }),
+                curve: None,
+            }],
+            ..Rim::bare()
+        };
+        let end = |up: f64| at_1 + v3([0.0, 0.0, up]);
+        let wall = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![ruling(4, 1.0), ruling(5, -1.0)],
+            vertices: BTreeMap::from([
+                (vertex(1), at_1),
+                (vertex(104), end(1.0)),
+                (vertex(105), end(-1.0)),
+            ]),
+            extent: Some([(-1.0, 0.0), (-1.0, 1.0)]),
+            walk: None,
+            facts: Some(Facts::default()),
+            posed: false,
+        };
+        let round = Surface::Cylinder {
+            frame: geom::Frame::new(
+                at_1 - v3([2.0, 0.0, 0.0]),
+                v3([0.0, 0.0, 1.0]),
+                v3([1.0, 0.0, 0.0]),
+            ),
+            radius: geom::Radius::fixture(iv0(2.0), geom_core::Tol::witness()),
+        };
+        let centre = |r: f64| at_1 - v3([r, 0.0, 0.0]);
+        let rim = |r: f64| {
+            Curve3::circle(
+                centre(r),
+                v3([0.0, 0.0, -1.0]),
+                geom_core::Size::fixture(iv0(r)),
+                v3([1.0, 0.0, 0.0]),
+            )
+        };
+        let down = chord_segment(at_1, at_1 + v3([0.0, -1.0, 0.0])).0;
+        let none = FacePoses::default();
+        for (what, carrier) in [("1", rim(1.0)), ("3", rim(3.0)), ("a line", down)] {
+            let mut disc = halves(true, 11, Some((carrier, 1.0)));
+            disc.edges[0].recut(|side, span| {
+                (*side, *span) = chord_segment(at_1, at_1 - v3([1.0, 0.0, 0.0]));
+            });
+            disc.vertices.insert(vertex(2), origin());
+            disc.facts = Some(Facts::default());
+            let disc = (floor(), disc);
+            let read = |fact: Option<Sign>| {
+                let mut wall = wall.clone();
+                if let Some(side) = fact {
+                    wall = wall.with_into_corner(vertex(1), (edge(11), face(1), side));
+                }
+                let wall = (round.clone(), wall);
+                let (x, y) = (
+                    cell_keyed(1, &wall, &local, (-0.004, 0.0), (-0.005, 0.005)),
+                    cell_keyed(2, &disc, &local, (0.995, 1.005), (-0.005, 0.005)),
+                );
+                [(&x, &y), (&y, &x)]
+                    .map(|(a, b)| departure(a, b, &near, band(), true, (&none, &none)))
+            };
+            let bare = read(None);
+            let certified = |o: &Outcome| matches!(o, Outcome::Certified { .. });
+            assert!(!bare.iter().any(certified), "{what}, no fact: {bare:?}");
+            for side in [Sign::Positive, Sign::Negative] {
+                let got = read(Some(side));
+                assert!(!got.iter().any(certified), "{what}, {side:?}: {got:?}");
+                let as_bare = format!("{got:?}") == format!("{bare:?}");
+                assert_eq!(
+                    as_bare,
+                    what != "a line",
+                    "{what}, {side:?}: {got:?}, and with no fact {bare:?}"
                 );
             }
         }

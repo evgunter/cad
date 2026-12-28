@@ -2586,3 +2586,4 @@ fixes are in. Letters and tiers are set here, before any draw.
   `tier-3-keeps-no-tie-at-a-lens-node`.
 - opus-first rows for PRs 11539 and 11495 are in; all agents were dispatched by alias, so both are excluded from the
   counts, and blind coding was not done.
+- 2026-12-28 (EMBEDGATE): `into_corner_apart` (PR 11495) reads a fact only of an edge that is a line. A curved edge's corner is presented by an axis that leans off the edge, and the bend read was that line's, so a rod's cap in a wider rod's wall refused `AgainstTheParting` for good. Closed as `work/embedgate/a-curved-edges-fact-is-read-off-the-line-its-corner-is-presented-by.md`.
