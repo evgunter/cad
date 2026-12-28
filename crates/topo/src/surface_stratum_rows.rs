@@ -1058,6 +1058,203 @@ fn a_cell_near_a_flat_cones_apex_plane_is_placed_on_its_nappe() {
     }
 }
 
+/// The cell `wide` across in azimuth and slant, relative to its slant `s`,
+/// about the place `(u, s)` of a cone.
+fn cell_about(u: f64, s: f64, wide: f64) -> ((f64, f64), (f64, f64)) {
+    let (a, b) = (s * (1.0 - wide), s * (1.0 + wide));
+    ((u - wide, u + wide), (a.min(b), a.max(b)))
+}
+
+/// **A cell beside a cone's apex is placed off its face, on either nappe**
+/// ([`crate::cell_region`]'s `off_the_apex`): a sector two radians wide, from
+/// the apex, on a sharp, a square and a flat cone, as built and turned, and
+/// cells a few `ε` up the slant. On the sector's nappe across the axis from it, and on the
+/// other nappe over it and across, each is `Outside`. Over the sector it is
+/// `Inside` past the band of the apex and `Undecided` within it.
+///
+/// A cell that holds part of the sector within the band is `Undecided`: across
+/// one of the rulings that end at the apex, within `ε` of it, or about it.
+///
+/// Red if the apex is held off at the band, if `Inside` is read as `Outside`
+/// is, or if a ruling is passed over.
+#[test]
+fn a_cell_beside_a_cones_apex_is_placed_off_its_face_on_either_nappe() {
+    let eps = band().zero();
+    for angle in [0.5, FRAC_PI_4, 1.2] {
+        for pose in [Pose::as_built(), Pose::turned()] {
+            let patch = Patch {
+                kind: Kind::Cone(angle),
+                pose,
+                u: (-1.0, 1.0),
+                v: (0.0, 1.0),
+            };
+            let (body, [face, _]) = patch.body::<f64>();
+            let read = |(u, v)| cell_region(&body, face, u, v, band());
+            for k in [5.0, 9.0] {
+                for (u, s) in [(PI, k), (0.0, -k), (PI, -k)] {
+                    assert_eq!(
+                        read(cell_about(u, s * eps, 1e-3)),
+                        CellRegion::Outside,
+                        "half-angle {angle}, {pose:?}: at azimuth {u}, {s} ε up"
+                    );
+                }
+            }
+            for (cell, want, what) in [
+                (
+                    cell_about(0.0, 9.0 * eps, 1e-3),
+                    CellRegion::Undecided,
+                    "9 ε up the sector",
+                ),
+                (
+                    cell_about(0.0, 30.0 * eps, 1e-3),
+                    CellRegion::Inside,
+                    "30 ε up the sector",
+                ),
+                (
+                    cell_about(1.0, 5.0 * eps, 1e-2),
+                    CellRegion::Undecided,
+                    "across a ruling",
+                ),
+                (
+                    cell_about(1.0, 0.6 * eps, 0.1),
+                    CellRegion::Undecided,
+                    "across it within ε",
+                ),
+                (
+                    cell_about(PI, 0.6 * eps, 0.1),
+                    CellRegion::Undecided,
+                    "within ε, off it",
+                ),
+                (
+                    ((3.0, 3.2), (-0.5 * eps, 0.5 * eps)),
+                    CellRegion::Undecided,
+                    "about the apex",
+                ),
+            ] {
+                assert_eq!(read(cell), want, "half-angle {angle}, {pose:?}: {what}");
+            }
+        }
+    }
+}
+
+/// **A cell whose ball holds the apex is placed on no side**: a cap that
+/// holds its apex with no vertex there, so no stop keeps a cell off it. A cell
+/// that runs over the apex from the other nappe has its middle off the cap and
+/// part of the cap in it. Beside it on that nappe a cell clear of the apex is
+/// `Outside`. Red if the ball is not asked.
+#[test]
+fn a_cell_over_a_cones_apex_is_placed_nowhere() {
+    let eps = band().zero();
+    for angle in [0.5, FRAC_PI_4] {
+        let (cap, face) = crate::test_support_fixtures::cone_cap(angle, 1.0, tol());
+        for (v, want) in [
+            ((-8.0, 0.5), CellRegion::Undecided),
+            ((-8.0, 0.0), CellRegion::Undecided),
+            ((-5.01, -5.0), CellRegion::Outside),
+            ((5.0, 5.01), CellRegion::Undecided),
+            ((30.0, 30.03), CellRegion::Inside),
+        ] {
+            let slants = (v.0 * eps, v.1 * eps);
+            assert_eq!(
+                cell_region(&cap, face, (0.3, 0.301), slants, band()),
+                want,
+                "half-angle {angle}, slants {v:?} ε"
+            );
+        }
+    }
+}
+
+/// **A cell beside the apex whose height over it does not say its nappe is
+/// placed nowhere**: on a cone so flat that 9 `ε` up the slant is a tenth of
+/// `ε` up the axis, a cell of either nappe across the axis from the sector, and
+/// the one as far down the other nappe under it. On a steeper cone each is
+/// `Outside`. Red if the nappe is read by the bare sign of that height.
+#[test]
+fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_nappe() {
+    let eps = band().zero();
+    for (angle, want) in [
+        (FRAC_PI_2 - 0.01, CellRegion::Undecided),
+        (FRAC_PI_2 - 0.3, CellRegion::Outside),
+    ] {
+        let patch = Patch {
+            kind: Kind::Cone(angle),
+            pose: Pose::turned(),
+            u: (-1.0, 1.0),
+            v: (0.0, 1.0),
+        };
+        let (body, [face, _]) = patch.body::<f64>();
+        for (u, s) in [(PI, 9.0), (0.0, -9.0), (PI, -9.0)] {
+            let (u, v) = cell_about(u, s * eps, 1e-3);
+            assert_eq!(
+                cell_region(&body, face, u, v, band()),
+                want,
+                "half-angle {angle}, slants {v:?}"
+            );
+        }
+    }
+}
+
+/// **No cell that holds part of a face is placed off it, however near the
+/// apex**: random cells within 20 `ε` of the apex of random cones, on both
+/// nappes, against the sector and against the rest of the cone. The cell's
+/// points are read against the sector by its closed form, one within `ε` of
+/// the trim said nothing of. Most cells placed are within the band
+/// of the apex. Red if the ball or a ruling is not asked.
+#[test]
+fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
+    let eps = band().zero();
+    let mut rng = test_utils::fuzz::start("beside_a_cones_apex");
+    let mut near = 0;
+    for _ in 0..24 {
+        let patch = Patch {
+            kind: Kind::Cone(rng.range(0.2, 1.4)),
+            pose: if rng.range(0.0, 1.0) < 0.5 {
+                Pose::as_built()
+            } else {
+                Pose::turned()
+            },
+            u: (-rng.range(0.1, 3.0), rng.range(0.1, 3.0)),
+            v: (0.0, 1.0),
+        };
+        let (body, [sector, rest]) = patch.body::<f64>();
+        for _ in 0..40 {
+            let (u, s) = (rng.range(-PI, PI), rng.range(-20.0, 20.0) * eps);
+            let (du, ds) = (rng.range(0.0, 0.6), rng.range(0.0, 1.2) * s.abs());
+            let (us, vs) = ((u - du, u + du), (s - ds, s + ds));
+            // Whether some point of the cell lies in the sector, and some off
+            // it, by more than `ε` from the sector's rulings and apex.
+            let (mut held, mut free) = (false, false);
+            for i in 0..=12 {
+                for j in 0..=12 {
+                    let at = us.0 + (us.1 - us.0) * f64::from(i) / 12.0;
+                    let v = vs.0 + (vs.1 - vs.0) * f64::from(j) / 12.0;
+                    let p = patch.jet(at, v).0;
+                    let trim = [patch.u.0, patch.u.1].map(|w| {
+                        let ruling = patch.jet(w, 1.0).0 - patch.pose.o;
+                        let along = (p - patch.pose.o).dot(ruling).max(0.0);
+                        (p - patch.pose.o - ruling * along).norm()
+                    });
+                    if trim[0].min(trim[1]) > 1.1 * eps {
+                        let on = patch.holds(p);
+                        held |= on;
+                        free |= !on;
+                    }
+                }
+            }
+            for (face, part, what) in [(sector, held, "the sector"), (rest, free, "the rest")] {
+                let got = cell_region(&body, face, us, vs, band());
+                assert!(
+                    got != CellRegion::Outside || !part,
+                    "{patch:?}: the cell {us:?} × {vs:?} holds part of {what} and is placed off it, {}",
+                    test_utils::fuzz::replay()
+                );
+                near += u32::from(got == CellRegion::Outside && s.abs() < 10.0 * eps);
+            }
+        }
+    }
+    assert!(near > 50, "{near} cells placed within the band of the apex");
+}
+
 /// A set of a carrier read about a piece, and the face it is asked of.
 struct Asked<'a> {
     patch: &'a Patch,

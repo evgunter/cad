@@ -798,3 +798,64 @@ fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
         );
     }
 }
+
+/// **Two cones united at one apex are not refused beside it**: two of
+/// half-angles 20 and 50 about two turns of half their sum, and two of 45
+/// degrees and heights 1 and 2 turned 1.1. The turned cone's wrap seam leaves
+/// the other's face at the apex, and the other cone goes on under it where that
+/// face does not. Each body refuses at an edge of its section, for the
+/// certificate there, and not on its seam's rest. Red, on a rest beside the
+/// apex, where no cell within the band of a cone's apex is placed off its face.
+#[test]
+fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let tall = revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.0),
+            (Point2::new(2.0, -1.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    );
+    let skew = Vec3::new(1.0, 0.3, 1.0).normalize();
+    let half = 35f64.to_radians();
+    for (what, still, turned, axis, turn) in [
+        ("20 and 50 about z", cone(20.0), cone(50.0), z, half),
+        ("20 and 50 aslant", cone(20.0), cone(50.0), skew, half),
+        ("45 and 45, twice as tall", cone(45.0), tall, z, 1.1),
+    ] {
+        let a = finished("a", one_wrap_edge(still, true).0, tol());
+        let b = moved(
+            &one_wrap_edge(turned, true).0,
+            Affine3::rotation_about_axis(NORTH, axis, turn),
+        );
+        let Ok(BooleanResult::Body(built)) = union(&a, &b, tol()) else {
+            panic!("{what}: the union builds")
+        };
+        let report = embedded(
+            &built.body.geometric(),
+            built.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        println!("{what}: {:?} {}", report.verdict, report.receipt.splits);
+        assert!(
+            matches!(
+                report.verdict,
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    arm: CertificateArm::Departure,
+                    ..
+                })
+            ),
+            "{what}: {:?}",
+            report.verdict
+        );
+    }
+}

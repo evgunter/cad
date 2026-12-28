@@ -20,7 +20,8 @@
 //!    singular point of the carrier, at the band, which a patch can be
 //!    connected through without being connected in the face: a cone's
 //!    apex, and on a torus the axis, where a spindle or horn torus meets
-//!    itself.
+//!    itself. A cell nearer a cone's apex than that, whose ball does not hold
+//!    it, may be read outside the face, and not inside ([`off_the_apex`]).
 //! 2. **Witness.** A connected patch that meets no point of the face's
 //!    trim on its carrier and no singular point of it lies wholly in one
 //!    component of the carrier minus the trim, so wholly in the face
@@ -222,11 +223,15 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
     let clear_as =
         |row: CellRegionRead, distance: Interval| clear_at_band(row, distance, ball.reach, band);
-    if !(clear_of_singular(surface, station, &clear_as) && clear_of_boundary(boundary, ball, band))
+    let past_the_band = clear_of_singular(surface, station, &clear_as);
+    if !((past_the_band || off_the_apex(surface, ball)) && clear_of_boundary(boundary, ball, band))
     {
         return CellRegion::Undecided;
     }
-    witness(body, face, (stored, boundary), (mu, mv), band)
+    match witness(body, face, (stored, boundary), (mu, mv), band) {
+        CellRegion::Inside if !past_the_band => CellRegion::Undecided,
+        side => side,
+    }
 }
 
 /// **Step 2, the witness**: the station at `(u, v)` of the face's stored
@@ -436,9 +441,12 @@ fn place<T: geom_brep::ScalarLanes>(
 /// error, never under half the `ε` it was certified at. An edge's nappe is
 /// read past the band's top, no less than the edge's own distance from the
 /// carrier. So the apex is not asked to be far:
-/// - a cell and a set about a piece hold no point within `band` of it
-///   ([`clear_of_singular`], [`cuts_in_one_piece`]), though on a flat cone
-///   the centre's height may be;
+/// - a cell read `Inside` and a set about a piece hold no point within
+///   `band` of it ([`clear_of_singular`], [`cuts_in_one_piece`]), though on a
+///   flat cone the centre's height may be;
+/// - a cell read `Outside` may be as near it as its own ball allows
+///   ([`off_the_apex`]). Its centre is off every stop past the stop's error,
+///   the apex among them where the face has it for a vertex;
 /// - a path's station ([`path_on_face`]) may be as near the apex as the
 ///   apex's own error as a stop. The door reads a point against the face's
 ///   vertices first, and the apex is one wherever the face holds it (tier
@@ -547,7 +555,8 @@ impl Ball {
 
 /// Is the carrier's singular set decided clear of the ball: the
 /// singular points of its one home but a sphere's poles, and a torus's
-/// or spindle sheet's axis.
+/// or spindle sheet's axis. A cell off a cone's apex by less is asked again
+/// ([`off_the_apex`]).
 ///
 /// A sphere's poles are not read. The carrier is a smooth sphere there,
 /// so a patch through a pole is connected in the carrier minus the
@@ -586,6 +595,44 @@ fn clear_of_singular(
         _ => true,
     };
     points_clear && axis_clear
+}
+
+/// **Whether a cell's ball holds no point of a cone's apex**, by certified
+/// distance and no band: what a cell nearer the apex than
+/// [`clear_of_singular`] asks is read `Outside` by, and never `Inside`.
+///
+/// **Why `Outside` is then right.** The patch is connected, and with the
+/// apex out of its ball it lies on one nappe less the apex. The face ends in
+/// its double cone at its trim, and at the apex where it holds that. So the
+/// patch, clear of every stop, is in the face whole or off it whole, however
+/// near the apex is: how far off it stands is no part of the argument. Which
+/// of the two the station says. Its nappe is read by the sign of its height
+/// over the apex at the trim's own error ([`placement_band`]), and a height
+/// that does not decide there places nothing.
+///
+/// - **An edge that ends at the apex, and the apex where it is a vertex, are
+///   stops**, so a cell nearer either than its error is undecided.
+/// - **A cap that holds the apex with no vertex there** has none for a stop:
+///   the ball alone keeps a cell off it.
+///
+/// **Why not `Inside` as well.** It would be as right, but it is asked for
+/// something else. `Outside` drops a cell, and no reader takes more from it
+/// than that the face is not there. `Inside` is a proof: that two faces cross
+/// (`injective::shown_to_cross`), or that a face stands within the band
+/// of another there. Two faces that share an apex are conceded to touch within
+/// the band of it, and a crossing shown inside that concession is a question
+/// that nothing has asked for yet. So the two bars differ on purpose.
+///
+/// **A cone alone.** A sphere's poles are no singular point of the sphere, and
+/// a ring torus never comes near its axis. A spindle sheet's apexes and a spline's
+/// collapsed side are kept at the band: their faces' stations are
+/// placed at the band as well, so a finer reading here would place nothing.
+fn off_the_apex(surface: &Surface<Interval>, ball: Ball) -> bool {
+    surface.cone().is_some_and(|cone| {
+        let distance = (cone.apex() - ball.centre).norm();
+        geom_core::CertifiedEnclosure::certified_bracket(distance - ball.reach)
+            .is_some_and(|clear| clear.lo() > 0.0)
+    })
 }
 
 /// The brackets of an edge's carrier, its spline spans' pieces kept as they
