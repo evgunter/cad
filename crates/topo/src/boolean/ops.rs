@@ -1553,7 +1553,7 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F104), but for its escalations: the op's answer is then the first run's refusal"
+    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F104), but for what it left open: the op's answer is then the first run's refusal"
 )]
 fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
@@ -1579,21 +1579,18 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if !first.as_ref().is_err_and(overlaps) {
         return first;
     }
-    let parted = geom_core::k_stats::sealed(|| {
-        run(Pass {
-            lines: super::Lines::Parted,
-            ..Pass::FIRST
-        })
-    });
-    if parted.look().is_ok() {
-        return parted.splice();
+    let again = Pass {
+        lines: super::Lines::Parted,
+        ..Pass::FIRST
+    };
+    let parted = geom_core::k_stats::sealed(|| geom_core::k_stats::undecided_in(|| run(again)));
+    if parted.look().0.is_ok() {
+        return parted.splice().0;
     }
-    geom_core::k_stats::relog(&geom_core::k_stats::Recorded {
-        verdicts: Vec::new(),
-        escalations: parted.recorded().escalations.clone(),
-        marks: Vec::new(),
-    });
-    let _ = parted.dropped_under("F104");
+    let (_, left) = parted.dropped_under("F104");
+    if let Some(left) = left {
+        left.stand();
+    }
     first
 }
 

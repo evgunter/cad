@@ -4154,9 +4154,9 @@ Notes (verified honest, kept for the design conversation):
   is the first run's refusal, a decided one with its verdicts on the record,
   and no verdict of the second bears on it.
 
-  **Its escalations are not dropped.** A member that decides what the second
-  run of a box could not may build, so the box may not answer for it with the
-  first refusal. They go on the record, and the box splits.
+  **What it left open stands** (`k_stats::undecided_in`). A member that decides
+  what the second run of a box could not may build, so the box may not answer
+  for it with the first refusal. It goes on the record, and the box splits.
 
   **Kind: attempt.** **Carried as `k_stats::Sealed::dropped_under("F104")`.**
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

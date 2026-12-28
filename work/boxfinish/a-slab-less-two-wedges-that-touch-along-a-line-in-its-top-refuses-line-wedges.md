@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: M
 closed: 2026-12-28
+pr: 11971
 ---
 
 **Found** by the unit `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced`; main
