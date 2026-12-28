@@ -519,3 +519,9 @@ get slower on that face, so 9cb6f23da7c is cleared of the carve's slow rows.
 it was read again whole: nothing against. Its seven planted faults were last
 put in before that move, and its author is asked to put them in again before
 the merge. It meets coaxial in `.config/nextest.toml` alone.
+
+14:21Z. Coaxial's gate: `python suite` red on main's filed row
+(`test_an_unmet_resolution_answers_its_bracket_inside_the_box`). Reach's gate:
+`test (kernel)` red on the time bar alone, by the bare module name
+(`work/vigil/a-declared-module-name-marks-unrelated-tests-new.md`), 8,369 rows
+passing. Both said once on their PRs.
