@@ -57,3 +57,11 @@ decided.
 
 **What it costs**: `a-cut-refuses-where-the-union-of-its-tools-far-solids-does`, and the time of the unions. A cut by crossing
 round solids far from the target took 2 to 9 s in 14 of 500 draws, where it took none.
+
+**Still wrong: which solid's edge a kept edge is named for.** Where the two are flush on two sides, uniting them runs an edge of
+each into one, which keeps the key of either. The cut's edge on the line of the bar's, from x = 0 to where the block ends,
+0.4 and more short of the prism, is then named for the prism's edge, with the vertex at its end. A target past the overlap was
+named so before. Now one short of it is too, where it was named for the bar's edge, the right one. Of the four prisms of
+`crates/editor-core/tests/a_cuts_tool_is_one_material_wherever_the_target_is_interval.rs`, in both orders of the tool's
+solids, three documents of eight are: 2, 4 and 2 of the 51 names. It is the cause of
+`an-edge-a-cut-joins-from-two-of-its-tools-parts-is-named-for-one-of-them`, whose cure reads such an edge by where it lies.
