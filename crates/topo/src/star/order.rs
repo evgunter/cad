@@ -4,7 +4,7 @@
 //! every tie the caller's.
 
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Lever, Margin, NonzeroSign, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Lever, Margin, NonzeroSign, Sign, SizedPass, Vec3};
 
 use super::Leaned;
 
@@ -78,9 +78,35 @@ enum Reading {
     Order,
 }
 
+impl Reading {
+    const fn name(self) -> GermOrderRead {
+        match self {
+            Self::Side => GermOrderRead::Side,
+            Self::Order => GermOrderRead::Order,
+        }
+    }
+}
+
+/// **Two germs decided on one line**: a sine of theirs ([`order_sine`]) that
+/// reads zero. That is an answer, and stands on the record as one. It is a
+/// refusal only where nothing orders the two ([`Self::refusal`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OneLine {
+    name: GermOrderRead,
+    read: Decided,
+    band: Band,
+}
+
+impl OneLine {
+    /// The refusal of two germs that coincide to the tolerance.
+    pub(crate) fn refusal(self) -> OrderRefusal {
+        geom_core::k_stats::gate_rejection(self.name, self.read, self.band, SizedPass::NonZero)
+    }
+}
+
 /// **The order's one sine**: `(g × h)·n` under `reading`'s name, levered at `arm`
 /// and the two directions' smaller lean ([`leaned`]). Its sign where
-/// definite; `Err(diag)` inside it where it decides the two on one line.
+/// definite; [`OneLine`] where it decides the two on one line.
 ///
 /// # Errors
 ///
@@ -91,20 +117,14 @@ fn order_sine<T: Decide>(
     normal: Vec3<T>,
     arm: Lever<T>,
     band: Band,
-) -> Result<Result<NonzeroSign, OrderRefusal>, OrderRefusal> {
+) -> Result<Result<NonzeroSign, OneLine>, OrderRefusal> {
     let leaned = Margin::levered(
         leaned(g.dir.cross(h.dir).dot(normal), (g.lean, h.lean)),
         arm,
     );
-    let decided = match reading {
-        Reading::Side => crate::validate::decide_nonzero(GermOrderRead::Side, leaned, band),
-        Reading::Order => crate::validate::decide_nonzero(GermOrderRead::Order, leaned, band),
-    };
-    match decided {
-        Ok(sign) => Ok(Ok(sign)),
-        Err(diag) if diag.source().margin.rejected_sign() == Some(Sign::Zero) => Ok(Err(diag)),
-        Err(diag) => Err(diag),
-    }
+    let name = reading.name();
+    let read = crate::validate::decide_reported(name, leaned, band)?;
+    Ok(read.sign.nonzero().ok_or(OneLine { name, read, band }))
 }
 
 /// Where germ `h` lies from germ `g` about the normal (`germ_side`).
@@ -112,7 +132,7 @@ enum Place {
     /// Off `g`'s line: the sign of `(g × h)·n`.
     Off(NonzeroSign),
     /// Along `g`'s direction, decided so.
-    Along(OrderRefusal),
+    Along(OneLine),
     /// Along the ray opposite `g`.
     Opposite,
 }
@@ -126,8 +146,8 @@ fn place<T: Decide>(
 ) -> Result<Place, OrderRefusal> {
     match order_sine(Reading::Side, gh, normal, arm, band)? {
         Ok(sign) => Ok(Place::Off(sign)),
-        Err(diag) => Ok(if same_sense(gh.0.dir, gh.1.dir, arm, band)? {
-            Place::Along(diag)
+        Err(line) => Ok(if same_sense(gh.0.dir, gh.1.dir, arm, band)? {
+            Place::Along(line)
         } else {
             Place::Opposite
         }),
@@ -141,7 +161,7 @@ pub(crate) enum Turn {
     /// `Negative` where `g₁` follows `g₀` clockwise about `n`.
     Off(NonzeroSign),
     /// Along one line, decided so by the reading.
-    Along(OrderRefusal),
+    Along(OneLine),
 }
 
 /// **How `g₁` turns from `g₀` about `normal`** ([`order_sine`] under
@@ -160,7 +180,7 @@ pub(crate) fn turn<T: Decide>(
     Ok(
         match order_sine(Reading::Order, germs, normal, arm, band)? {
             Ok(sign) => Turn::Off(sign),
-            Err(diag) => Turn::Along(diag),
+            Err(line) => Turn::Along(line),
         },
     )
 }
@@ -207,10 +227,10 @@ pub(crate) fn before<T: Decide, E>(
     }
     match turn(germs, normal, arm, band).map_err(&fault)? {
         Turn::Off(sign) => Ok(sign == NonzeroSign::Negative),
-        Turn::Along(diag) => match tie()? {
+        Turn::Along(line) => match tie()? {
             Some(Sign::Negative) => Ok(true),
             Some(Sign::Positive) => Ok(false),
-            Some(Sign::Zero) | None => Err(fault(diag)),
+            Some(Sign::Zero) | None => Err(fault(line.refusal())),
         },
     }
 }
@@ -249,7 +269,7 @@ pub(crate) fn germ_order<T: Decide, E, A, P>(
     band: Band,
 ) -> Result<Vec<usize>, E>
 where
-    A: FnMut(usize, usize, OrderRefusal) -> Result<bool, E>,
+    A: FnMut(usize, usize, OneLine) -> Result<bool, E>,
     P: Fn(usize, usize, Lever<T>) -> Result<Option<Sign>, E>,
 {
     let Ties {
@@ -261,9 +281,9 @@ where
     };
     let side =
         |i: usize, j: usize, arm: Lever<T>| place((germs[i].0, germs[j].0), normal, arm, band);
-    let along = |i: usize, j: usize, arm: Lever<T>| -> Result<Option<OrderRefusal>, OrderRefusal> {
+    let along = |i: usize, j: usize, arm: Lever<T>| -> Result<Option<OneLine>, OrderRefusal> {
         Ok(match side(i, j, arm)? {
-            Place::Along(diag) => Some(diag),
+            Place::Along(line) => Some(line),
             Place::Off(_) | Place::Opposite => None,
         })
     };
@@ -271,7 +291,7 @@ where
     // comparison of it uses.
     let apart = |g: Leaned<T>, arm: Lever<T>| -> Result<(), OrderRefusal> {
         match order_sine(Reading::Side, (g, from), normal, arm, band)? {
-            Err(diag) if same_sense(g.dir, from.dir, arm, band)? => Err(diag),
+            Err(line) if same_sense(g.dir, from.dir, arm, band)? => Err(line.refusal()),
             _ => Ok(()),
         }
     };
@@ -281,8 +301,8 @@ where
     let (mut order, mut head, mut tail): (Vec<usize>, Vec<usize>, Vec<usize>) =
         (vec![0], Vec::new(), Vec::new());
     for (i, &(g, g_arm)) in germs.iter().enumerate().skip(1) {
-        if let Some(diag) = along(i, 0, from_arm.min(g_arm)).map_err(&fault)? {
-            let ray = if after(0, i, diag)? {
+        if let Some(line) = along(i, 0, from_arm.min(g_arm)).map_err(&fault)? {
+            let ray = if after(0, i, line)? {
                 &mut tail
             } else {
                 &mut head
@@ -291,9 +311,9 @@ where
             for (slot, &j) in ray.iter().enumerate() {
                 // Two germs each along `germs[0]` may still read apart.
                 let later = match side(i, j, g_arm.min(germs[j].1)).map_err(&fault)? {
-                    Place::Along(diag) => after(i, j, diag)?,
+                    Place::Along(line) => after(i, j, line)?,
                     Place::Off(sign) => sign == NonzeroSign::Positive,
-                    Place::Opposite => return Err(fault(diag)),
+                    Place::Opposite => return Err(fault(line.refusal())),
                 };
                 if !later {
                     at = slot;
@@ -308,8 +328,8 @@ where
         for (slot, &j) in order.iter().enumerate().skip(1) {
             let (h, h_arm) = germs[j];
             let arm = from_arm.min(g_arm).min(h_arm);
-            if let Some(diag) = along(i, j, g_arm.min(h_arm)).map_err(&fault)? {
-                if !after(i, j, diag)? {
+            if let Some(line) = along(i, j, g_arm.min(h_arm)).map_err(&fault)? {
+                if !after(i, j, line)? {
                     at = slot;
                     break;
                 }
@@ -397,5 +417,81 @@ mod tests {
         )
         .unwrap();
         assert_eq!(got, vec![0, 2, 3, 1], "upright germs order clockwise");
+    }
+
+    /// **Opposite germs leave nothing open, and germs that nothing orders
+    /// refuse.** Four germs, two pairs of them opposite each other, order with
+    /// each zero sine on the record as an answer. Two germs along one direction
+    /// refuse by the zero that found them so, and the refusal is on the record
+    /// once. Red where a zero is asked to be a side.
+    #[test]
+    fn opposite_germs_order_with_nothing_left_open() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n = Vec3::new(0.0, 0.0, 1.0_f64);
+        let order = |degrees: &[f64]| {
+            let germs: Vec<_> = degrees
+                .iter()
+                .map(|t| t.to_radians())
+                .map(|t| {
+                    let dir = Vec3::new(t.cos(), t.sin(), 0.0);
+                    let arm = geom_core::test_support::fixture_lever(1.0);
+                    (Leaned { dir, lean: 1.0 }, arm)
+                })
+                .collect();
+            let ties = Ties {
+                along: |_, _, line: OneLine| Err::<bool, _>(line.refusal()),
+                pair: |_, _, _| Ok(None),
+            };
+            let (got, run) =
+                geom_core::k_stats::detached(|| germ_order(&germs, n, ties, |f| f, band));
+            (got, run.recorded().escalations.len())
+        };
+        let (got, open) = order(&[0.0, 90.0, 180.0, 270.0]);
+        assert_eq!(got.unwrap(), vec![0, 3, 2, 1], "clockwise");
+        assert_eq!(open, 0, "opposite germs are an answer");
+        let (got, open) = order(&[0.0, 90.0, 0.0]);
+        let why = got.unwrap_err();
+        assert_eq!(why.decision(), GermOrderRead::Side);
+        assert_eq!(why.source().margin.rejected_sign(), Some(Sign::Zero));
+        assert_eq!(open, 1, "one refusal, once");
+    }
+
+    /// **A box of germs is opposite where every member is.** The third germ
+    /// stands `off` the ray opposite the first. Within the zero the box orders
+    /// with nothing open, as its members do; one that is within it at some
+    /// members only is left open.
+    #[test]
+    fn a_box_that_is_opposite_at_some_members_stays_open() {
+        use geom_core::{Interval, Real};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let order = |lo: f64, hi: f64| {
+            let k = Interval::from_f64;
+            let n = Vec3::new(k(0.0), k(0.0), k(1.0));
+            let off = Interval::from_bounds(lo, hi);
+            let arm = geom_core::test_support::fixture_lever(k(1.0));
+            let germs = [
+                Vec3::new(k(1.0), k(0.0), k(0.0)),
+                Vec3::new(k(0.0), k(1.0), k(0.0)),
+                Vec3::new(k(-1.0), off, k(0.0)),
+            ]
+            .map(|dir| (Leaned { dir, lean: k(1.0) }, arm));
+            let ties = Ties {
+                along: |_, _, line: OneLine| Err::<bool, _>(line.refusal()),
+                pair: |_, _, _| Ok(None),
+            };
+            let (got, run) =
+                geom_core::k_stats::detached(|| germ_order(&germs, n, ties, |f| f, band));
+            (got, run.recorded().escalations.len())
+        };
+        let (got, open) = order(-5e-10, 5e-10);
+        assert_eq!(
+            (got.unwrap(), open),
+            (vec![0, 2, 1], 0),
+            "opposite throughout"
+        );
+        for (lo, hi) in [(0.0, 5e-9), (0.0, 1e-6), (-1e-6, 1e-6)] {
+            let (got, open) = order(lo, hi);
+            assert!(got.is_err() && open > 0, "{lo:e} to {hi:e}: {got:?}");
+        }
     }
 }
