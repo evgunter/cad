@@ -3152,3 +3152,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:40Z **PR 12063 (the cone apex P0), both reports in: APPROVE-WITH-FIXES twice**, no major finding, no crossing body passes, no wrong region from the boolean. Coded blind (12 findings), list sent. The fixes are rows (the mirror nappe has none), a tracker row for the pit with two spline seams (valid, newly refused) and the readers missing from the P1 row. I read the delta myself, then it merges on its hosted kernel job.
 
 2026-12-28 21:40Z **PR 12057 merged into main:** the shallow dome's pin at 1e-6. Host: 12028's fix started 21:40Z; 12071's pair is next.
+
+2026-12-28 21:46Z **PR 12045 fixed and pushed** (6c45030471f): the nappe is read once, of the query's own point, and an undecided one refuses; no body lost in the fast sets at the three ε. Goes to the reviewer who found the fault (`12045-fix.txt`), after 12071's first reviewer.
