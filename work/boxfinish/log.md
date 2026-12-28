@@ -8707,3 +8707,11 @@ are inside, now none.
   new P1 row: an edge cut from a wall lies on it by how it was made, and its certificate should know that.
 - **The round edge's corner (P1)** starts: the crossing table's searched place is stored through the table's own
   door, as the Boolean does it. A corner past the whole groove goes on refusing.
+
+**2026-12-28T05:52Z.**
+
+- **LATHE's PR 10976 is on main (97ff94cf10c): an elliptic cylinder is a Boolean wall now**, against round walls,
+  balls, rings, cones and other elliptic ones. No drawn set behind our open PRs holds that kind. So each fix pass
+  merges it in and draws one family with it: 11904 (classes at a pinch), 11974 (the glue door's kinds), 11972
+  (held sections), 11982 (a cone against it), and #47's tangent pair. PR 11975 conflicts with it in
+  `chord_join.rs`, by meaning too; its lane has the resolution.
