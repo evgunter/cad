@@ -1940,6 +1940,8 @@ mod a_plane_near_a_needle_cones_apex;
 mod a_saddle_cut_by_its_tangent_plane;
 #[path = "a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read.rs"]
 mod a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read;
+#[path = "a_touch_is_read_alike_where_a_height_is_boxed.rs"]
+mod a_touch_is_read_alike_where_a_height_is_boxed;
 #[path = "a_tube_over_a_box_leaves_no_reading_undecided.rs"]
 mod a_tube_over_a_box_leaves_no_reading_undecided;
 #[path = "fallback_rows_review_head.rs"]
@@ -1965,6 +1967,8 @@ mod a_ball_with_no_room_at_its_rim_refuses_typed;
 mod a_booleans_searches_name_what_stands;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_corner_past_a_grooves_middle_keeps_its_side.rs"]
+mod a_corner_past_a_grooves_middle_keeps_its_side;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_cut_spheroids_body_is_measured.rs"]
