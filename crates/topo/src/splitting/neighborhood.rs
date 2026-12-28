@@ -10,9 +10,9 @@
 //! cylinder of either section, cone, spline).
 //!
 //! What a corner passes between its two edges is read off the two
-//! ([`crate::corner_pass`]): each side that it goes to past its own edge's is an
-//! entry of the neighbourhood of its own ([`Entry::Between`]), with no edge and
-//! no direction.
+//! ([`crate::corner_pass`]), and a side that neither is on is an entry of the
+//! neighbourhood of its own ([`Entry::Between`]), with no edge and no
+//! direction.
 //!
 //! A corner at a cone's apex is a fan of rulings, and no plane's. Where its
 //! two edges do not say that the plane crosses it once, its sides are those
@@ -43,7 +43,7 @@ use super::{SectorReading, SplitPlane, SplitReduceError};
 use crate::PlaneSide;
 use crate::body::Body;
 use crate::bound_side::BoundSupport;
-use crate::corner_pass::{CornerStand, sides_passed};
+use crate::corner_pass::{CornerStand, left_between, sides_passed};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::link::arc::{End, way_past};
 use crate::plane_side::{EdgeSide, EntryFault, bound_side, side_of};
@@ -151,8 +151,8 @@ pub(super) fn split_star<T: Decide>(
 pub(super) enum Entry {
     /// The edge that is this bound of the star.
     Edge(usize),
-    /// An arc inside the corner after this bound, on another side of the plane
-    /// than the entry before it.
+    /// An arc inside the corner after this bound, on a side of the plane that
+    /// neither edge beside it is on.
     Between(usize),
 }
 
@@ -218,7 +218,7 @@ pub struct BoundClass {
     /// edge, or the edge before its arc.
     pub he: HalfEdgeKey,
     /// Whether the entry is an edge of the orbit, not an arc of a corner
-    /// between two, on another side than the entry before it.
+    /// that no edge beside it shares the side of.
     pub real: bool,
     /// The entry's side after rules (a) and (b).
     pub class: PlaneSide,
@@ -316,14 +316,13 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
                     band,
                 )?
             }
-            StarFace::Apex(_) => {
-                let mut last = edges[k].class();
-                let sides = rulings[k].iter().map(|&(_, side)| side);
-                sides
-                    .filter(|&side| side != PlaneSide::On)
-                    .filter(|&side| side != core::mem::replace(&mut last, side))
-                    .collect()
-            }
+            StarFace::Apex(_) => left_between(
+                corner(k).map(EdgeSide::class),
+                rulings[k]
+                    .iter()
+                    .map(|&(_, side)| side)
+                    .filter(|&side| side != PlaneSide::On),
+            ),
         };
         for side in inside {
             entries.push(Entry::Between(k));

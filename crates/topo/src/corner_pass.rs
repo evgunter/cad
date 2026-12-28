@@ -5,10 +5,15 @@
 //! A plane crosses a face's tangent plane in a line, and where that line's
 //! two rays lie in the corner is the meeting table's
 //! ([`crate::link::arc::ends_by`]). Going round from the one edge to the
-//! other, the corner changes sides at each ray inside it. Each side that it goes
-//! to past its own edge's is an arc of the corner with no edge in it: an entry of
-//! the vertex's cycle as an edge is, which holds no direction. The last may be the
-//! next edge's own side.
+//! other, the corner changes sides at each ray inside it. What is left of
+//! that once the two edges have their own sides is what the plane does to
+//! the corner:
+//!
+//! - *nothing*: the two edges say it all;
+//! - *a side that neither edge beside it is on*: an arc of the corner with no
+//!   edge in it, a corner over half a turn whose edges are on one side among
+//!   them. It is an entry of the vertex's cycle as an edge is, and holds
+//!   no direction.
 //!
 //! An edge that leaves along the plane is told apart by its bend, so the arc
 //! beside it may lie across from it. The table reads it in the plane, and its
@@ -45,8 +50,9 @@ pub(crate) enum CornerStand {
     Lines { from: PlaneSide, inside: usize },
 }
 
-/// **The sides that a corner goes to past its own edge, up to the next**, in the
-/// orbit's order (module docs). `turn` is how the corner turns. `bearing` says which side of the
+/// **The sides that a corner passes strictly between its own edge and the
+/// next**, in the orbit's order, without one that the edge beside it is on
+/// (module docs). `turn` is how the corner turns. `bearing` says which side of the
 /// plane an edge that is held in it is on at the corner's reach, and `sweep`
 /// which way a direction turning counterclockwise crosses the plane at one that is
 /// along it there too, at the same reach.
@@ -118,12 +124,8 @@ pub(crate) fn sides_passed<E>(
             }
         }
     }
-    // Sides beside each other in it differ, so at most the first is the edge's own.
-    if inside.last() == Some(&own.class()) {
-        inside.pop();
-    }
     inside.reverse();
-    Ok(inside)
+    Ok(left_between([own, next].map(EdgeSide::class), inside))
 }
 
 /// [`sides_passed`]'s `width` of a corner that turns `turn`, both its edges off the
@@ -147,6 +149,27 @@ fn corner_width<E>(
             _ => Width::Over,
         },
     })
+}
+
+/// What `sides`, a corner's in the orbit's order, leave between its own edge
+/// and the next once the edges have their own: no two alike beside each other,
+/// and none alike with the edge beside it.
+pub(crate) fn left_between(
+    [own, next]: [PlaneSide; 2],
+    sides: impl IntoIterator<Item = PlaneSide>,
+) -> Vec<PlaneSide> {
+    let mut last = own;
+    let mut kept = Vec::new();
+    for side in sides {
+        if side != last {
+            kept.push(side);
+            last = side;
+        }
+    }
+    if kept.last() == Some(&next) {
+        kept.pop();
+    }
+    kept
 }
 
 #[cfg(test)]
@@ -187,12 +210,16 @@ mod tests {
                         let walked = (1..steps)
                             .map(|j| side(of(from) + f64::from(j) * TAU / 576.0))
                             .filter(|&side| side != On);
-                        // Back from its own edge to the next, each side once.
+                        // Back from its own edge to the next, each side once, and
+                        // neither edge's own beside it.
                         let mut want: Vec<_> = walked.collect();
                         want.reverse();
                         want.dedup();
                         if want.first() == Some(&b) {
                             want.remove(0);
+                        }
+                        if want.last() == Some(&a) {
+                            want.pop();
                         }
                         let sweep = |end| {
                             let at = of(match end {
@@ -311,8 +338,8 @@ mod tests {
         };
         let rows = [
             ([Below, Below], lines(0), vec![]),
-            ([Above, Below], lines(1), vec![Below]),
-            ([Below, Below], lines(2), vec![Above, Below]),
+            ([Above, Below], lines(1), vec![]),
+            ([Below, Below], lines(2), vec![Above]),
             ([On, On], CornerStand::Along(Above), vec![Above]),
             ([Above, On], CornerStand::Along(Above), vec![]),
             ([Below, Below], CornerStand::Along(Above), vec![Above]),
