@@ -90,7 +90,7 @@ pub fn row_on_its_walls<T: Decide>(
 ) -> crate::EdgeCurveSpec<T> {
     let crate::EdgeDescriptionSpec::Intersection {
         pair,
-        selector: crate::CurveSelector::Structural(_),
+        selector: crate::CurveSelector::Structural(crate::Structural::SharedRow(_)),
     } = spec.description
     else {
         return spec;
