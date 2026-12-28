@@ -3150,3 +3150,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:35Z **PR 12074 merged into the gate** (own read, one test): a rim that leaves its circle along the tangent and crosses its hole must refuse, and is certified with PR 10468's check skipped, so the check is needed. PR 12028's slow run: 792 tests, 9 red, all main's; the fin crown's row stopped after 57 minutes.
 
 2026-12-28 21:40Z **PR 12063 (the cone apex P0), both reports in: APPROVE-WITH-FIXES twice**, no major finding, no crossing body passes, no wrong region from the boolean. Coded blind (12 findings), list sent. The fixes are rows (the mirror nappe has none), a tracker row for the pit with two spline seams (valid, newly refused) and the readers missing from the P1 row. I read the delta myself, then it merges on its hosted kernel job.
+
+2026-12-28 21:40Z **PR 12057 merged into main:** the shallow dome's pin at 1e-6. Host: 12028's fix started 21:40Z; 12071's pair is next.
