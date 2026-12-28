@@ -7,8 +7,8 @@
 //! overlapping only where a sheet of the one meets a sheet of the other.
 //! So wedges read disjoint at a point of the run are disjoint all along it
 //! where no such pair meets, and that is proved here on enclosures: each
-//! edge is cut into pieces, and over a piece its position, its tangent and
-//! its faces' normals are enclosed ([`Edge::over`]). The band has no part in
+//! edge is cut into pieces, and over a piece its position and its faces'
+//! normals are enclosed ([`Edge::over`]). The band has no part in
 //! the proof: sheets shown apart are apart, and which side a wedge is on,
 //! where the band does decide, is the points' reading.
 //!
@@ -28,6 +28,15 @@
 //! sheets at one point of the run at most three times it apart: the run's
 //! own slack and one for each image, inside the reach that pieces are
 //! paired within.
+//!
+//! **What parts two sheets** is their faces' normals alone, `m` and `n`. Both
+//! hold the run's own direction `τ`, so the two are one sheet only where `m`
+//! and `n` are parallel, and there the sheets `m × τ` and `n × τ` lie one way
+//! as `m·n` has a sign ([`Piece::sheets_apart`]). Neither asks which way an
+//! edge's carrier runs at a point: a spline's slope is certified nowhere
+//! (`crates/topo/src/link/README.md`, "A spline edge's direction"). Whether
+//! the two edges run one way along the run is one fact of the whole run, and
+//! the caller's.
 //!
 //! **Which sheets are compared.** Those of which one at least is a spline
 //! face's. Two sheets of analytic faces are read at the points alone, as
@@ -53,7 +62,8 @@ const MOST_PAIRS: usize = 4096;
 
 /// **That no sheet of `a` meets a sheet of `b` where the two edges run
 /// together**, over the pairs with a spline face's sheet in them (module
-/// docs); nothing to prove where neither edge has one. A certifying scalar
+/// docs); nothing to prove where neither edge has one. `one_way` says whether
+/// the two edges' carriers run the same way there. A certifying scalar
 /// proves it, and a dual's answer is its base build's (`geom-core` README,
 /// DL5.3).
 ///
@@ -67,10 +77,30 @@ const MOST_PAIRS: usize = 4096;
 pub(super) fn keep_apart<T: Real>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
+    one_way: bool,
     band: Band,
 ) -> Result<(), WedgeRefusal> {
-    T::certified(RunApart { body, a, b, band })?;
+    T::certified(RunApart {
+        body,
+        a,
+        b,
+        one_way,
+        band,
+    })?;
     Ok(())
+}
+
+/// Whether the sheets of `a` over one piece of its parameters are shown apart
+/// from `b`'s over one of its own, for a row to ask at one place.
+#[cfg(test)]
+pub(super) fn apart_at(
+    body: &Body<f64>,
+    (a, ta): (EdgeKey, (f64, f64)),
+    (b, tb): (EdgeKey, (f64, f64)),
+    one_way: bool,
+) -> Result<bool, TouchUnread> {
+    let (ea, eb) = (Edge::of(body, a)?, Edge::of(body, b)?);
+    Ok(ea.over(ta).sheets_apart(&eb.over(tb), one_way))
 }
 
 /// [`keep_apart`]'s half.
@@ -78,6 +108,7 @@ struct RunApart<'a, T: Real> {
     body: &'a Body<T>,
     a: EdgeKey,
     b: EdgeKey,
+    one_way: bool,
     band: Band,
 }
 
@@ -91,7 +122,13 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
     where
         T: geom_core::Certifies + CertifiedBounds,
     {
-        let Self { body, a, b, band } = self;
+        let Self {
+            body,
+            a,
+            b,
+            one_way,
+            band,
+        } = self;
         let of = |edge| move |why| WedgeRefusal::Unread(edge, why);
         if !beside_a_spline(body, a).map_err(of(a))? && !beside_a_spline(body, b).map_err(of(b))? {
             return Ok(());
@@ -117,7 +154,7 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
                     CurvedUnread::SheetsNotShownApart,
                 )));
             }
-            if pa.sheets_apart(&pb) {
+            if pa.sheets_apart(&pb, one_way) {
                 continue;
             }
             for ha in halves(&ea, ta) {
@@ -229,25 +266,34 @@ impl Edge {
     fn over(&self, (lo, hi): (f64, f64)) -> Piece {
         let t = Interval::from_bounds(lo, hi);
         let at = self.carrier.eval(t);
-        let along = self.carrier.deriv(t);
-        // A face's sheet is its normal crossed with its half's direction,
-        // which points into the face.
-        let sheets = self.sides.each_ref().map(|side| {
-            let walk = if side.along { along } else { -along };
-            (side.normal(t, at).cross(walk), side.turns())
+        let sheets = self.sides.each_ref().map(|side| Sheeted {
+            normal: side.normal(t, at),
+            along: side.along,
+            turns: side.turns(),
         });
         Piece { at, sheets }
     }
 }
 
 /// A piece of an edge: a box about its points, and each of its two faces'
-/// sheets over it, a direction of any length, with whether the face is a
-/// spline's. A face with no normal over the piece has a sheet that is not
-/// certified, which keeps apart from none.
+/// sheets over it.
 #[derive(Clone, Copy)]
 struct Piece {
     at: Point3<Interval>,
-    sheets: [(Vec3<Interval>, bool); 2],
+    sheets: [Sheeted; 2],
+}
+
+/// A face's sheet over a piece of its edge. A face with no normal over the
+/// piece has one that is not certified, which keeps apart from none.
+#[derive(Clone, Copy)]
+struct Sheeted {
+    /// The face's outward normal, of any length.
+    normal: Vec3<Interval>,
+    /// Whether its half walks along the edge: the sheet, the normal crossed
+    /// with the half's direction, points into the face.
+    along: bool,
+    /// Whether the face is a spline's.
+    turns: bool,
 }
 
 /// Whether `x` is certified and holds no zero.
@@ -269,18 +315,26 @@ impl Piece {
     }
 
     /// Whether every sheet of this piece keeps apart from every sheet of
-    /// the other, over the pairs with a spline's in them: their cross
-    /// product holds no zero, or they face away from each other, as where
-    /// one solid's face runs on smoothly into the other's across the edge.
-    fn sheets_apart(&self, other: &Self) -> bool {
-        self.sheets.iter().all(|&(a, turns)| {
-            other.sheets.iter().all(|&(b, also)| {
-                let across = a.cross(b);
-                !(turns || also)
+    /// the other, over the pairs with a spline's in them: their normals'
+    /// cross product holds no zero, or the sheets face away from each other,
+    /// as where one solid's face runs on smoothly into the other's across the
+    /// edge.
+    fn sheets_apart(&self, other: &Self, one_way: bool) -> bool {
+        self.sheets.iter().all(|a| {
+            other.sheets.iter().all(|b| {
+                let across = a.normal.cross(b.normal);
+                let facing = a.normal.dot(b.normal);
+                // Whether the two halves walk the run one way.
+                let together = (a.along == b.along) == one_way;
+                !(a.turns || b.turns)
                     || [across.x, across.y, across.z]
                         .into_iter()
                         .any(clear_of_zero)
-                    || a.dot(b).ends().is_some_and(|e| e.hi() < 0.0)
+                    || facing.ends().is_some_and(
+                        |e| {
+                            if together { e.hi() < 0.0 } else { e.lo() > 0.0 }
+                        },
+                    )
             })
         })
     }

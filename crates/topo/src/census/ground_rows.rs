@@ -26,7 +26,8 @@ fn along_faces(
 ) -> Option<Heading<f64>> {
     let metre = geom_core::test_support::fixture_lever(1.0);
     let band = Band::linear(tol()).unwrap();
-    super::along_faces(faces, edge, p, toward, (metre, band)).ok()?
+    let sheets = faces.map(|surface| Sheet::at(surface, p));
+    super::along_faces(&sheets, edge, p, toward, (metre, band)).ok()?
 }
 
 /// The most a direction between two faces that cross can stand from the
@@ -185,8 +186,7 @@ fn an_edge_runs_the_way_its_spline_goes() {
 }
 
 /// **Where the faces do not say, nothing is read**: two faces with one
-/// tangent plane, a face with no normal at the point, a spline face, and
-/// an edge no longer than its ends stand off its faces. An edge as short,
+/// tangent plane, a face with no normal at the point, and an edge no longer than its ends stand off its faces. An edge as short,
 /// with its ends on them, is read.
 #[test]
 fn what_the_faces_do_not_say_is_not_read() {
@@ -416,7 +416,8 @@ fn an_edge_too_short_for_its_faces_to_tell_is_undecided() {
         let edge = straight(at, at + u * length);
         let extent = geom_core::test_support::fixture_lever(length);
         let band = Band::linear(tol()).unwrap();
-        super::along_faces(faces, &edge, at, (0.0, 1.0), (extent, band))
+        let sheets = faces.map(|surface| Sheet::at(surface, at));
+        super::along_faces(&sheets, &edge, at, (0.0, 1.0), (extent, band))
     };
     for (what, faces, u, short, long) in [
         (
