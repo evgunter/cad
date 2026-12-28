@@ -80,15 +80,14 @@ fn three_wedges<T: Decide + geom_core::Bounds + AtRestPolicy>(longer: T) -> Reco
 }
 
 /// What two bricks that touch along the `z` axis record, united and cut by a wedge
-/// with that line flat in its side at 80°, which it is sheared back along; the
+/// with that line flat in its side along (¼, 1), which it is sheared back along; the
 /// bricks `taller` than their metre.
 fn pinch_line_in_a_side<T: Decide + geom_core::Bounds + AtRestPolicy>(taller: T) -> Recorded {
     let (tol, k) = (Tol::witness(), T::from_f64);
     let tall = [k(0.5), k(1.5) + taller];
     let bricks = [(0.0, 1.0), (-1.0, 0.0)]
         .map(|(low, high)| prism(&[(low, low), (high, low), (high, high), (low, high)], tall));
-    let ray = |deg: f64| (deg.to_radians().cos(), deg.to_radians().sin());
-    let (side, far) = (ray(80.0), ray(190.0));
+    let (side, far) = ((0.25, 1.0), (-1.0, -0.25));
     let mut wedge = Body::<T>::new();
     let back = |x: f64, y: f64, z: f64| {
         let along = 0.5 * (z - 0.5);
