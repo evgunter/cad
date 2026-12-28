@@ -2726,6 +2726,12 @@ failure-output = "immediate-final"
 # asked four ways and finished as two cavities (local, opt 1, each alone):
 #    2.96 s  topo tied_vertex::across_rows::faces_lying_on_one_another_at_one_point_key_are_not_embedded
 #    1.45 s  topo tied_vertex::across_rows::a_pinch_on_one_point_key_is_told_by_its_tie
+# The same with one rim's vertex inside the other rim's edge (local, opt 0, in a
+# run beside another):
+#    13.5 s  topo tied_vertex::across_rows::faces_tangent_at_a_vertex_inside_an_edge_are_embedded_by_their_tie
+#    1.89 s  topo tied_vertex::across_rows::a_vertex_off_its_foot_is_read_within_the_band
+#    0.64 s  topo tied_vertex::across_rows::a_tie_at_a_foot_moves_with_the_body
+#    0.49 s  topo tied_vertex::across_rows::a_tie_at_a_foot_names_the_pieces_that_leave
 # The disc a boss leaves over the hole it stands on, inside its rim, wider
 # and outside, on the gate's budgets (local, in a run beside another):
 #    7.6 s at opt 1, 58.4 s at opt 0
@@ -3167,8 +3173,12 @@ failure-output = "immediate-final"
 #    2.6 s  viewer app::drive::axis_pick_review::named_is_taken_over_two_sides_in_one_line_on_an_axis
 #    0.25 s  viewer app::drive::axis_pick_review::flip_and_re_pick_leave_a_shared_variable_and_undo
 #    0.75 s  sweep::all a_profile_touching_its_axis_twice_revolves::a_line_refused_without_building_is_refused_by_the_build
+# A flat cap against the wall its rim is tangent to, on bodies (this box, ci profile, alone):
+#    2.5 s  sweep::all a_cap_is_parted_from_a_wall_its_rim_is_tangent_to::a_cap_is_parted_from_the_rod_it_touches_inside
+#    1.2 s  sweep::all a_cap_is_parted_from_a_wall_its_rim_is_tangent_to::half_a_cap_is_parted_from_the_rod_it_is_cut_by
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_cap_is_parted_from_a_wall_its_rim_is_tangent_to::a_cap_is_parted_from_the_rod_it_touches_inside) | test(=a_cap_is_parted_from_a_wall_its_rim_is_tangent_to::half_a_cap_is_parted_from_the_rod_it_is_cut_by))) |
   (binary_id(sweep::all) & (test(=the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn))) |
   (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::a_second_foot_clear_of_the_band_builds) | test(=pinned_corners_at_the_loft_door::a_second_foot_within_the_band_of_the_other_cap_is_a_sliver))) |
   (binary_id(step-import::all) & (test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_back_within_the_band_of_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_hugs_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_builds_over_a_floor_on_a_ball_or_a_ring) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_on_a_cones_ruling_is_held_by_its_tie) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_over_a_pit_builds_where_it_clears_the_floor_past_it) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_step_over_a_pit_builds_where_its_edge_clears_the_floor_past_it) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_ledge_in_the_plane_of_its_walls_rim_is_embedded_and_not_past_it) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified))) |
@@ -3177,7 +3187,7 @@ not (
   (binary_id(sweep::all) & test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
-  (binary_id(topo) & (test(=tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded) | test(=tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band) | test(=tied_vertex::across_rows::a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else) | test(=tied_vertex::across_rows::faces_lying_on_one_another_at_one_point_key_are_not_embedded) | test(=tied_vertex::across_rows::a_pinch_on_one_point_key_is_told_by_its_tie) | test(=tied_vertex::across_rows::a_disc_a_little_narrower_than_its_hole_costs_the_walk_no_more))) |
+  (binary_id(topo) & (test(=tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded) | test(=tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band) | test(=tied_vertex::across_rows::faces_tangent_at_a_vertex_inside_an_edge_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::a_vertex_off_its_foot_is_read_within_the_band) | test(=tied_vertex::across_rows::a_tie_at_a_foot_moves_with_the_body) | test(=tied_vertex::across_rows::a_tie_at_a_foot_names_the_pieces_that_leave) | test(=tied_vertex::across_rows::a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else) | test(=tied_vertex::across_rows::a_disc_a_little_narrower_than_its_hole_costs_the_walk_no_more) | test(=tied_vertex::across_rows::faces_lying_on_one_another_at_one_point_key_are_not_embedded) | test(=tied_vertex::across_rows::a_pinch_on_one_point_key_is_told_by_its_tie))) |
   (binary_id(topo) & (test(=record_ties::a_recorded_slit_is_shared_and_only_there) | test(=record_ties::a_recorded_span_is_shared_and_only_there) | test(=record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else) | test(=record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only))) |
   (binary_id(sweep::all) & test(=shell_cavity_embedded::the_curved_dumbbell_refuses_its_neck_at_f64)) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |

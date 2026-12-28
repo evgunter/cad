@@ -54,8 +54,30 @@ Each of the first two is a plane and a free-form face across an edge that a plan
 cut from that face, `Departure` at the shared edge. That both want one reading is a
 guess from the kinds; the cells were not traced. The third may be another cause.
 
+## Re-asked on 2026-12-28: two causes
+
+**The half and the brick: read on main since PR 10466** (merged 2026-12-24,
+after merge 5's base), which reads a plane along a spline wall's own image of
+their edge. Main just before that merge refuses the pair, and the merge itself
+is `Embedded`. On main at `519da4d58f` the half and every union, difference and
+intersection of its test are `Embedded` at ε 1e-9, 1e-6 and 1.37e-12, as built
+and turned. The gate at `7f8c3d78ca` still refuses the union. `embedgate/merge-main-6`
+at `1b8439541c`, which holds PR 10466, embeds it. So this half closes with that
+merge.
+
+**The moved caps are another cause.** Main at `519da4d58f`, with PR 10466,
+refuses them as before:
+
+| cap | asked whole | asked against one face |
+|---|---|---|
+| +0.05 | `Departure`, 1v1 / 3v1 across 9v1, 27 s | `Departure` against each of the four side planes, across 9v1, 10v1, 11v1 and 12v1; `Embedded` against the bottom |
+| −0.05 | the pair budget, 1v1 / 5v1, 171 s | `Embedded` against the bottom; the sides were not asked to the end |
+
+The cap is a fitted face (`Surface::Approx`), where the half's wall is a spline
+face. Which reading a fitted face lacks was not traced.
+
 **Done when** both tests pass on the gate. The second needs both of its caps.
 
 ## Holders
 
-The half and its brick: the arc-return lane. The caps: the tiny-corner lane.
+The half and its brick: no work left but the merge of main. The caps: the tiny-corner lane.

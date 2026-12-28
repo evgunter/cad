@@ -1674,6 +1674,12 @@ pub(crate) type Owns<K> = BTreeMap<K, BTreeSet<K>>;
 /// edge's wedge. A slit, on no loop, has no entry.
 pub(crate) type Sides = BTreeMap<(EdgeKey, bool), EdgeKey>;
 
+/// **The name an edge's end is read under, where it is not the body's own**:
+/// by the body's edge and whether the end is its start, the name and whether
+/// the end is that name's start (`clearance::Named`). Tier 3 keeps what it reads
+/// at a vertex by the body's edges, and a rim is held under the name.
+pub(crate) type EndNames = BTreeMap<(EdgeKey, bool), (EdgeKey, bool)>;
+
 /// **The face's own edges the name `e` stands for**: those `owns` lists
 /// under it, or `e` itself where it lists none (the name is the edge's
 /// own). The one reading of a face's owned edges, for its facts
@@ -1685,7 +1691,7 @@ fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
 }
 
 /// **A tie kept at a vertex of the face, or brought by a record at a point
-/// that is none** ([`crate::TiedVertex`], [`RecordedTies`]),
+/// inside an edge** ([`crate::TiedVertex`], [`RecordedTies`]),
 /// as the question reads it: the two edges leaving the vertex along one
 /// ray, the direction the second stands past the first, and the arm the
 /// parting was decided at. The direction is the whole parting's
@@ -1749,7 +1755,9 @@ pub(crate) struct TieSide {
 
 /// **The ties the face's record ties bring**, by the name of the point:
 /// where a record ties two edges tangent at a point inside both, one each
-/// way along their tangent, between the pieces they are cut into there
+/// way along their tangent, between the pieces they are cut into there; and
+/// where it ties a vertex inside an edge, one for each side there and each
+/// piece of that edge along one ray, under the vertex's class
 /// (`clearance::boundary_of`).
 pub(crate) type RecordedTies = BTreeMap<VertexKey, Vec<Tie>>;
 
@@ -1794,6 +1802,53 @@ fn crossed<T: geom_core::CertifiedBounds>(
     <T as geom_core::CertifiedEnclosure>::held(held).map(|r| r.crossed(Interval::from_certified))
 }
 
+/// **Every tie the boundaries `all` hold leaves its vertex by the pieces it
+/// names**, for a row, `all` being every face of a body: each side's rim is held
+/// by some face, its end there is at the tie's vertex and leaves along the
+/// tie's ray, and the two part as the tie says. How many ties, or what fails.
+#[cfg(test)]
+pub(crate) fn ties_on_their_pieces(all: &[(crate::FaceKey, Boundary)]) -> Result<usize, String> {
+    let mut leaves: BTreeMap<(EdgeKey, bool), _> = BTreeMap::new();
+    for rim in all.iter().flat_map(|(_, b)| &b.edges) {
+        let Some((carrier, span)) = rim.arc.as_ref().map(|a| a.parts()) else {
+            continue;
+        };
+        for (start, t, v) in [(true, span.0, rim.ends[0]), (false, span.1, rim.ends[1])] {
+            let (d, d2) = (vmid(carrier.deriv(t)), vmid(carrier.deriv2(t)));
+            let away = d.normalize() * if start { 1.0 } else { -1.0 };
+            leaves.insert(
+                (rim.key, start),
+                (v, away, geom_brep::curvature_vector(d, d2)),
+            );
+        }
+    }
+    let mut n = 0;
+    for (face, b) in all {
+        for (&v, ties) in b.facts.iter().flat_map(|f| &f.ties) {
+            for t in ties {
+                let ray = vmid(t.ray);
+                let side = |i: usize| {
+                    let name = (t.edges[i], matches!(t.ends[i], End::Start));
+                    let held = leaves.get(&name).copied();
+                    let &(at, away, bend) = held.as_ref()?;
+                    (at == v && away.dot(ray) > 1.0 - 1e-6).then_some(bend)
+                };
+                let (Some(x), Some(y)) = (side(0), side(1)) else {
+                    return Err(format!(
+                        "{face:?}: a side is no piece that leaves {v:?}: {t:?}"
+                    ));
+                };
+                let parting = (y - x) - ray * (y - x).dot(ray);
+                if (parting - vmid(t.parting)).norm() > 1e-6 {
+                    return Err(format!("{face:?}: parted by {parting:?}: {t:?}"));
+                }
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
 #[cfg(any(test, feature = "test-support"))]
 impl Facts {
     /// Tier 3's class of the edge named `edge`, `None` where it kept none.
@@ -1820,14 +1875,19 @@ impl Facts {
         kept: &crate::rest_facts::FaceFacts<'_, T>,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
-        (named, owns, slits, sides, tied): (
-            &Owns<VertexKey>,
-            &Owns<EdgeKey>,
-            &BTreeSet<EdgeKey>,
-            &Sides,
-            &BTreeSet<VertexKey>,
-        ),
+        names: &crate::clearance::Named,
     ) -> Self {
+        let crate::clearance::Named {
+            vertices: named,
+            edges: owns,
+            slits,
+            sides,
+            tied,
+            ends,
+            // Brought after ([`Self::recording`]).
+            ties: _,
+        } = names;
+        let end = |own: (EdgeKey, bool)| ends.get(&own).copied().unwrap_or(own);
         let rim = Boundary::rim(edges);
         let own_edges = |e: EdgeKey| own_edges(owns, e);
         // The face's own vertices a class name stands for: tier 3 keeps
@@ -1897,7 +1957,7 @@ impl Facts {
                         .flat_map(ties)
                         .filter_map(|t| {
                             let ([a, b], [x, y]) = (t.edges(), t.from_start());
-                            Tie::crossed(t, [(a, x), (b, y)])
+                            Tie::crossed(t, [end((a, x)), end((b, y))])
                         })
                         .collect();
                     (v, ties)
@@ -1909,11 +1969,14 @@ impl Facts {
                     let along = own(v)
                         .into_iter()
                         .flat_map(|o| kept.edges_along(o))
-                        .map(|a| KeptAlong {
-                            edge: a.edge(),
-                            end: End::leaving(a.from_start()),
-                            face: a.face(),
-                            outward: a.outward(),
+                        .map(|a| {
+                            let (edge, from_start) = end((a.edge(), a.from_start()));
+                            KeptAlong {
+                                edge,
+                                end: End::leaving(from_start),
+                                face: a.face(),
+                                outward: a.outward(),
+                            }
                         })
                         .collect::<Vec<_>>();
                     (v, along)
@@ -1941,11 +2004,14 @@ impl Facts {
         }
     }
 
-    /// These facts with the ties the face's record ties bring. Each is
-    /// under a name that is no vertex of the body's, so tier 3 keeps none
-    /// there.
+    /// These facts with the ties the face's record ties bring, beside the
+    /// ones tier 3 keeps under the same name. A side is held only where every
+    /// tie of it agrees ([`held_to_facts`]), so two that put one side apart
+    /// two ways hold nothing, and neither stands in for the other.
     pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
-        self.ties.extend(ties.iter().map(|(&v, t)| (v, t.clone())));
+        for (&v, brought) in ties {
+            self.ties.entry(v).or_default().extend(brought);
+        }
         self
     }
 
@@ -13936,7 +14002,9 @@ impl Trig {
 /// plane holds the curve continued past the edge too. `past`, the vertex
 /// it runs on through, where the side runs on past that edge over the
 /// face's next arc of the same conic ([`Reading::Conic`]) or along its
-/// next edge (`run`), so the face has points on it off the shared cell:
+/// next edge (`run`), so the face has points on it off the shared cell, or,
+/// of a plane's rim ([`rim_read_on`]), over its own continuation, which is no
+/// edge and holds no point of the face but the vertex:
 /// read only where [`sign_on`] admits it, as [`Zero::Past`] is; no
 /// `past` where that next arc or edge is shared too ([`OnShared::Both`]),
 /// and `along` then names the arc read alone. With `run`, `t` stops at
@@ -14919,6 +14987,7 @@ fn through_of(
             stops: false,
             notch: false,
             one_run: None,
+            strict: false,
             far: None,
         }));
     }
@@ -14955,6 +15024,7 @@ fn through_of(
         stops,
         notch: false,
         one_run: None,
+        strict: false,
         far: None,
     }))
 }
@@ -15238,6 +15308,9 @@ enum As {
     /// The curve, over this column axis alone ([`across_the_line`],
     /// [`halves_part`]).
     Over(Axis),
+    /// The curve run on past a vertex the pair shares alone, its straight
+    /// other edge decided strictly on the face's side ([`rim_read_on`]).
+    Past,
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -15253,7 +15326,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch | As::Over(_) => None,
+        As::Curve | As::Notch | As::Over(_) | As::Past => None,
     };
     let e = piece
         .boundary
@@ -15296,9 +15369,15 @@ fn present_curved_as<'a>(
     .map(|th| Through {
         notch,
         one_run,
+        strict: matches!(how, As::Past),
         ..th
     });
     if notch && (through.is_none() || !zeroed) {
+        return Err(Unpresented::Local(None));
+    }
+    // Read past the vertex by its own form, or not at all.
+    let read_on = matches!(how, As::Past);
+    if read_on && through.as_ref().is_none_or(|th| th.stops) {
         return Err(Unpresented::Local(None));
     }
     let read = |through: Option<Through>| -> Result<Presentation<'a>, Unpresented> {
@@ -15337,7 +15416,9 @@ fn present_curved_as<'a>(
                 }
                 Err(e) => return Err(e),
             };
-            if notch && !matches!(run, GraphRun::Notch) {
+            if notch && !matches!(run, GraphRun::Notch)
+                || read_on && !matches!(run, GraphRun::Alone)
+            {
                 unread = Some(Unpresented::Local(None));
                 continue;
             }
@@ -15427,7 +15508,9 @@ fn present_curved_as<'a>(
             // read only past the vertex.
             let past = through
                 .as_ref()
-                .filter(|th| (th.conic || run.is_some()) && th.corner.on != OnShared::Both)
+                .filter(|th| {
+                    (th.conic || run.is_some() || read_on) && th.corner.on != OnShared::Both
+                })
                 .map(|th| th.corner.vertex);
             if corner.is_some_and(|c| c.on == OnShared::Alone) && past.is_none() {
                 return Err(Unpresented::Local(None));
@@ -17202,7 +17285,7 @@ enum OnShared {
     Read,
     /// Neither: the shared cell is the vertex alone. `read` is the
     /// straight wall where one of the two is straight, else the wall of
-    /// lower key.
+    /// lower key; [`rim_read_on`] hands the curve beside a straight wall.
     Alone,
     /// Neither, and the pair shares no edge or vertex in reach: both near
     /// sets are empty. The region is read with no zero. `read` is chosen
@@ -17239,6 +17322,11 @@ struct Through {
     notch: bool,
     /// The curve and its next edge are one run ([`Reading::Run`]).
     one_run: Option<StraightRun>,
+    /// The other edge is read alone, off the curve continued, only where it
+    /// leaves strictly at order one ([`rim_read_on`]): neither at order two
+    /// ([`leaving`]) nor as a horn ([`horn_graph`]), which each concede a
+    /// depth of their own.
+    strict: bool,
     /// The curve's other end read as a second corner
     /// ([`far_through`]): `span` is then continued past both ends.
     far: Option<FarEnd>,
@@ -23326,7 +23414,7 @@ fn graph_read(
                     th,
                     column,
                     tau,
-                    Some((curve_jet, toward(onward))),
+                    (!th.strict).then_some((curve_jet, toward(onward))),
                     rising,
                     above,
                     vertex,
@@ -23382,6 +23470,7 @@ fn graph_read(
                 let horn = l.leaves == Leaves::Undecided
                     && th.corner.on != OnShared::Run
                     && !th.stops
+                    && !th.strict
                     && th.far.is_none()
                     && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
@@ -26194,6 +26283,65 @@ fn leaves_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Sign, Interva
     enclosure_sign_as(sine, InjectiveRead::DepartureSide).map(|side| (side, sine.abs()))
 }
 
+/// **A plane face's corner of a straight edge and a curved rim, at the vertex
+/// `v` the pair shares alone, read as the rim's side**: the rim `E` run on past
+/// `v` by its own form, the straight edge `O` leaving onto the face's side of
+/// it. `None` where the cell holds no such corner, or it is not read so.
+///
+/// **What it is for.** [`present`] reads such a corner as a quadrant, whose
+/// axis beside a curved edge leans past the edge's tangent ([`LEANS`]). Where
+/// that tangent lies in the other face's surface and the rim bends away from
+/// it, the leaned axis leaves the surface on the far side, by the same angle
+/// in every cell, and no reading of the quadrant parts the pair at any depth.
+/// Read on, the rim is one curve through `v`, which [`tangent_at`] reads at
+/// order two along the curve itself.
+///
+/// **Why it holds the face's part of the cell.** [`graph_read`]'s argument, as
+/// for a corner whose curve is shared: in `R` the curve and its continuation
+/// are one graph `g`, no other edge is there but `O`, and `O` is decided
+/// strictly onto the face's side of `g` wherever it is in `R`
+/// ([`leaving`]'s [`Leaves::Face`]). Beside `E` the face is on that side. So
+/// is all of it in `R`: a point of the face on the other side, joined to `g`
+/// down its column, would reach either `E` from the side the face is not on,
+/// or the continuation, beside which only `O` could bring the face, and `O` is
+/// not on that side. So the presentation holds more than the face, the part
+/// between `O` and the continuation, and what is proved of it is proved of the
+/// face.
+///
+/// **What that costs.** A partner that comes into that part and not into the
+/// face is not parted here, though it is off the face. It splits, as before.
+///
+/// **Its zero is read in the carrier arm alone** ([`first_order`]), where
+/// [`tangent_at`] puts all of it but `v` off the other surface, by the
+/// curve's bend on both sides of `v`. The continuation is no edge of the face,
+/// so tier 3 keeps no fact of it, and [`held_to_facts`] asks for the rim's own.
+fn rim_read_on<'a>(piece: &Piece<'a>, v: VertexKey, band: Band) -> Option<Presented<'a>> {
+    let Surface::Plane { .. } = piece.surface else {
+        return None;
+    };
+    let walls = chart_walls(piece);
+    let corner = corner_of(piece.boundary, &walls, &[], &[v], &piece.local.vertices)
+        .filter(|c| c.on == OnShared::Alone && c.vertex == v && !c.lens)?;
+    let curved = |i: usize| {
+        let e = piece.boundary.edges.get(i);
+        e.map(|r| is_curved(piece.surface, r))
+    };
+    let (read, other) = match (curved(corner.read)?, curved(corner.other)?) {
+        (true, false) => (corner.read, corner.other),
+        (false, true) => (corner.other, corner.read),
+        _ => return None,
+    };
+    let corner = Corner {
+        read,
+        other,
+        ..corner
+    };
+    match present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Past) {
+        Ok(Presentation::Of(p)) => Some(*p),
+        _ => None,
+    }
+}
+
 /// **Whether `q` lies on `psi` within the band**: `ψ` there over its
 /// gradient's norm, which is the distance off it. A carrier's `ψ` is a
 /// distance only where its stored normal is exactly unit.
@@ -26379,7 +26527,9 @@ fn bends_to(
 /// bends off it to `side` along each of its arcs** ([`tangent_at`], [`bent`]):
 /// the arc it is read by, over its parameters in the rectangle, and where
 /// the face's side runs on along the next edge, that edge's own image. `q`
-/// is the vertex's point.
+/// is the vertex's point. A rim read on past the vertex by its own form
+/// ([`rim_read_on`]) is one arc through it, and its parameters in the rectangle
+/// lie on both sides of the vertex's: the bend is read over them all.
 ///
 /// **The next arc is read over what of it the rectangle can hold.** Every
 /// point of the face in the rectangle stands on a column whose foot is on
@@ -26661,8 +26811,8 @@ fn tangent_side<'a>(
 /// **A face proved on `side` of another's surface, tangent to it at the
 /// vertex `v`, held to the facts kept there** (DESIGN `[topology.tiers]`:
 /// where two leave along a common tangent direction, "tier 3 reads one order
-/// down", "and the side is kept as a fact"): tier 3's, or, at a point a
-/// record ties two edges tangent at, the ones the record's tie brings
+/// down", "and the side is kept as a fact"): tier 3's, and, at a point a
+/// record ties inside an edge, the ones the record's tie brings
 /// ([`RecordedTies`]). Where none is kept, the face is not held.
 ///
 /// The proof reads the sign of the bend and what it concedes, never how far
@@ -27217,6 +27367,8 @@ fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band
 ///   less than a turn and ending at `V` ([`curve_onward`]); a conic over
 ///   less than a turn meets each point once. This rests on the
 ///   reading's checks, not on the face's injectivity;
+/// - **a plane's rim read on past a corner** ([`rim_read_on`]): never here. It
+///   is read in the carrier arm alone;
 /// - **a curve run on along the next edge** ([`RunOn`]): the point is
 ///   on the run in `R`, and its image is the shared cell's, so on the
 ///   shared edge of the run's two. Were it on the run's other part, some
@@ -28434,6 +28586,7 @@ fn first_order(
                 continue;
             };
             let psi = &on.psi;
+            let at = node.zip(extent);
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
@@ -28443,16 +28596,23 @@ fn first_order(
                     // Where order one does not certify, order two: across the
                     // tangent side the two part by the sine, along it by tier
                     // 3's fact.
-                    .or_else(|| {
-                        let at = node.zip(extent);
-                        at.and_then(|at| tangent_side(of, &on, p, None, at, band))
-                    })
+                    .or_else(|| at.and_then(|at| tangent_side(of, &on, p, None, at, band)))
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
                     .or_else(|| signed_from_apex(of, sep, psi, p, band))
             };
             let pieces = other.pieces();
             let Some(sides) = each_piece(&pieces, side_of) else {
+                // The whole of the face's part of the cell again, on the
+                // face's side of its corner's rim read on. The pair shares
+                // the vertex alone, so there is no crease to hold it to.
+                let parted = |at: ((VertexKey, _), _)| {
+                    rim_read_on(of, at.0.0, band)
+                        .is_some_and(|p| tangent_side(of, &on, &p, None, at, band).is_some())
+                };
+                if at.is_some_and(parted) {
+                    return Outcome::Certified { corner: true };
+                }
                 continue;
             };
             for (p, &side) in pieces.iter().zip(&sides) {
@@ -44199,6 +44359,49 @@ mod presentation_rows {
         b
     }
 
+    /// **A tie a record brings stands beside tier 3's own at the same vertex**
+    /// ([`Facts::recording`]), and a side the two part two ways is held by
+    /// neither: a face in `y = 0` whose edge 3 is tied above the floor's edge 5.
+    /// A brought tie of another edge leaves that one there, and one of the same
+    /// edge that agrees leaves the side held. One that disagrees takes it,
+    /// whichever of the two was tier 3's. Red if a brought tie replaces tier
+    /// 3's, or is dropped where tier 3 keeps one.
+    #[test]
+    fn a_brought_tie_stands_beside_tier_3s_own() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
+        let on = OnCarrier::of(&sep, band()).unwrap();
+        let extent = geom_core::test_support::fixture_lever(iv0(1.0));
+        let at = (vertex(1), origin());
+        let read = |own: &[Tie], brought: &[Tie]| {
+            let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]);
+            let mut b = tied_at_1(b, own);
+            let brought = BTreeMap::from([(vertex(1), brought.to_vec())]);
+            b.facts = b.facts.map(|f| f.recording(&brought));
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            let kept = b.facts.as_ref().map_or(0, |f| f.ties_at(vertex(1)));
+            let held = held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, None),
+                (extent, band()),
+            );
+            (kept, held)
+        };
+        let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
+        let other = tie_up([2, 9], -1.0);
+        assert_eq!(read(&[above], &[]), (1, true), "tier 3's alone");
+        assert_eq!(read(&[], &[above]), (1, true), "the record's alone");
+        assert_eq!(read(&[above], &[other]), (2, true), "of another edge");
+        assert_eq!(read(&[above], &[above]), (2, true), "the two agree");
+        assert_eq!(read(&[above], &[below]), (2, false), "tier 3's above");
+        assert_eq!(read(&[below], &[above]), (2, false), "the record's above");
+    }
+
     /// **The angle a kept tie admits is read as depth**, not passed over
     /// ([`held_to_facts`], [`bent`]). Over a unit arm a tie is kept at a sagitta
     /// a tenth past the band's escalation with its rays just under the
@@ -48375,6 +48578,7 @@ mod presentation_rows {
             stops: false,
             notch: false,
             one_run: None,
+            strict: false,
             far: None,
         };
         let past = PastVertex {
@@ -77457,6 +77661,8 @@ mod presentation_rows {
     #[cfg(test)]
     mod filled_corner_rows;
     #[cfg(test)]
+    mod rim_read_on_rows;
+    #[cfg(test)]
     mod seam_rows;
     #[cfg(test)]
     mod shared_run_rows;
@@ -88212,13 +88418,7 @@ mod lens_reading_rows {
             ),
             &edges,
             &points,
-            (
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-            ),
+            &Default::default(),
         );
         let ends = facts
             .ties
