@@ -822,6 +822,107 @@ fn two_cones_united_at_one_apex_are_embedded_across_their_section_ellipse() {
     }
 }
 
+/// **A flat face moved into the wall it ends on is never read embedded**, by a
+/// large or a small move square to itself: 1.5, 5 and 100 `ε` as built, and 1.5
+/// `ε` and a millimetre turned askew. Its edges and the wall are left as they
+/// stand, so the two cross along the ellipse that the moved plane cuts on the
+/// cone.
+///
+/// Each kind of pair that reads a section ellipse is asked: a cone's tip and the
+/// disc that cuts it off, the disc moved toward the apex, where it is wider than
+/// the cone; and two cones united, the base of one round the foot of the other,
+/// moved away from the apex, where that foot is wider than the hole. In place
+/// each is embedded within the same thousand cell pairs. Red if a value past `ε`
+/// is conceded along the ellipse.
+#[test]
+fn a_flat_face_moved_into_the_wall_across_its_ellipse_is_not_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let ask = |body: &topo::Body<f64>| {
+        embedded(
+            &topo::Geometric::fixture(body),
+            body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1_024,
+            },
+        )
+        .verdict
+    };
+    // The surface of each flat face that a section ellipse bounds.
+    let cut_by_an_ellipse = |body: &topo::Body<f64>| {
+        let on_an_ellipse = |face: &topo::Face| {
+            core::iter::once(face.outer)
+                .chain(face.rings.iter().copied())
+                .filter_map(|l| match body.get_loop(l)?.boundary {
+                    topo::LoopBoundary::Cycle { first } => body.loop_cycle(first),
+                    topo::LoopBoundary::Empty { .. } => None,
+                })
+                .flatten()
+                .any(|h| {
+                    let edge = body.get_half_edge(h).unwrap().edge;
+                    let curve = body.get_edge(edge).unwrap().curve;
+                    let carrier = body.get_curve_geom(curve).unwrap().certified().unwrap();
+                    matches!(carrier.carrier(), geom::Curve3::Ellipse(..))
+                })
+        };
+        let flat = |s| matches!(body.get_surface(s), Ok(geom::Surface::Plane { .. }));
+        let mut cut: Vec<_> = body
+            .faces()
+            .filter(|(_, f)| flat(f.surface) && on_an_ellipse(f))
+            .map(|(_, f)| f.surface)
+            .collect();
+        cut.dedup();
+        cut
+    };
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let normal = Vec3::new(0.3_f64.sin(), 0.3_f64.cos(), 0.0);
+    let plane = topo::test_support::split_plane(Point3::new(0.0, 0.5, 0.0), normal, tol());
+    let whole = finished("the cone", one_wrap_edge(cone(45.0), true).0, tol());
+    let split = topo::splitting::split(&whole, &plane, tol()).expect("the cut splits");
+    let tip = topo::Body::clone(split.above.body().expect("the tip"));
+    let a = finished("a", one_wrap_edge(cone(20.0), true).0, tol());
+    let b = moved(
+        &one_wrap_edge(cone(50.0), true).0,
+        Affine3::rotation_about_axis(NORTH, z, 0.02),
+    );
+    let Ok(BooleanResult::Body(united)) = union(&a, &b, tol()) else {
+        panic!("the union builds")
+    };
+    let united = topo::Body::clone(&united.body);
+    let askew = Affine3::from_parts(
+        Affine3::rotation_about_axis(NORTH, Vec3::new(0.4, -0.7, 0.6).normalize(), 1.1).linear,
+        Vec3::new(0.3, -1.2, 0.7),
+    );
+    for (what, body, into) in [("a tip", &tip, 1.0), ("two cones united", &united, -1.0)] {
+        let eps = tol().eps();
+        for (pose, offs) in [
+            (Affine3::identity(), vec![1.5 * eps, 5.0 * eps, 100.0 * eps]),
+            (askew, vec![1.5 * eps, 1e-3]),
+        ] {
+            let body = moved(body, pose);
+            let apex = pose.transform_point(NORTH);
+            assert_eq!(ask(&body), Embedding::Embedded, "{what}, in place");
+            let cut = cut_by_an_ellipse(&body);
+            assert!(!cut.is_empty(), "{what}: a flat face ends on an ellipse");
+            for key in cut {
+                let Ok(&geom::Surface::Plane { frame }) = body.get_surface(key) else {
+                    unreachable!("a plane")
+                };
+                let up = frame.axis() * (apex - frame.origin()).dot(frame.axis()).signum();
+                for &off in &offs {
+                    let frame = frame.with_origin(frame.origin() + up * (into * off));
+                    let crossed = body
+                        .with_surface_moved_for_tests(key, geom::Surface::Plane { frame })
+                        .unwrap();
+                    let verdict = ask(&crossed);
+                    assert_ne!(verdict, Embedding::Embedded, "{what}, moved {off:e}");
+                }
+            }
+        }
+    }
+}
+
 /// **Two parts of a cone glued along their half-planes refuse by name at
 /// the apex**, in both orders: the edges of the glued half-planes that the
 /// record puts on the other part bound the cone's fans, which have no

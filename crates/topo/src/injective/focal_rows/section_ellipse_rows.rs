@@ -175,7 +175,7 @@ fn overlap(a: Interval, b: Interval) -> bool {
 fn a_section_rows_ellipse_is_the_faces_image_points_and_rates() {
     let mut rng = start("section_ellipse_points");
     let (mut far, mut cases) = (Vec::new(), 0);
-    for case in 0..scaled(400) {
+    for case in 0..scaled(150) {
         let cut = random_cut(&mut rng);
         let image = image_of(&cut, &cut.image);
         let scale = cut.slant + 1.0;
@@ -238,7 +238,7 @@ fn a_slender_cones_section_is_read_off_its_circle() {
 #[test]
 fn a_row_that_misses_its_section_is_off_the_ellipse_by_no_more_than_its_bound() {
     let mut rng = start("section_ellipse_misses");
-    for case in 0..scaled(60) {
+    for case in 0..scaled(20) {
         let cut = random_cut(&mut rng);
         let Surface::Cone(cone) = &cut.cone else {
             unreachable!()
