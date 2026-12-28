@@ -2,9 +2,10 @@
 id: a-tangency-outside-the-other-faces-corner-is-asked-for-a-tie
 kind: issue
 title: At the proof's tangency the question asks tier 3 for a tie it cannot hold, and refuses
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -18,3 +19,9 @@ Valid bodies refuse for it. The carry lane measured them with an untied edge owi
 ## Fix
 
 An untied edge whose ray is outside the other face's corner owes no tie: it is the proof's tangency. "Outside" then lets a pair certify, so it is decided off enclosures, on a curved face as on a plane one, and an undecided ray refuses. `inside_corner` reads it at `f64`, on a plane alone, to choose a refusal, which is not enough. Must refuse: a ray inside the corner by a little, one along its rim, and one undecided.
+
+## Closed (2026-12-24)
+
+"Outside the other face's corner" is not decided. A corner's piece is held to the ends that leave its own way (`Tangent::toward`), and the pieces the cylinder does not part are each parted by a separator of their own (`first_order`). So the end with no fact is not read off the carrier at all: a plane parts it, as it does beside a face that has no tangency.
+
+The must-refuse cases above are kept another way for the same reason: no ray is asked whether it is inside a corner. An end on the piece's own way with no fact still refuses, whatever side of the corner it is on, and one whose way is not decided is asked (`presentation_rows::a_corners_part_is_held_to_the_edges_on_its_own_way`). The bodies are in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`.
