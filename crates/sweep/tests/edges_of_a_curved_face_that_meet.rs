@@ -390,11 +390,6 @@ fn a_rim_that_touches_itself_is_no_crossing() {
                 }
                 let mut body = wall.body.clone();
                 plant(&mut body, wall.face, &wall.frame, &rim);
-                println!(
-                    "ALL {} {back} {:?}",
-                    wall.name,
-                    topo::validate_geometric_structural(&body, tol())
-                );
                 found_on(&body, wall.face)
             })
         };

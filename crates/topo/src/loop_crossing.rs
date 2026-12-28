@@ -28,11 +28,11 @@
 //!
 //! **The surface gives the normal and how fast it turns**, and nothing
 //! else. The two say which way is across an edge within the face
-//! ([`geom_brep::curve_pair::EdgeOnFace`]). A corner's sides turn about the face's outward normal at the meeting: a plane's own, a
-//! spline's at the chart point of the edge's image there, any other
-//! surface's at the point. Where there is none (a cone's apex, a kind with
-//! no reading of one) the pair is undecided
-//! ([`SelfMeetingUnread::NoNormal`]).
+//! ([`geom_brep::curve_pair::EdgeOnFace`]). A corner's sides turn about
+//! the face's outward normal at the meeting: a plane's own, a spline's at
+//! the chart point of the edge's image there, any other surface's at the
+//! point. Where there is none (a cone's apex, a kind with no reading of
+//! one) the pair is undecided ([`SelfMeetingUnread::NoNormal`]).
 //!
 //! **An edge the face lies on both sides of**, a seam, is read against the
 //! others once. The face lies all round every point inside it, and round a
@@ -238,9 +238,8 @@ struct Arm<'a, 'b, T: geom_core::Real> {
 
 /// **Whether loop `lp` of a face crosses itself** (module docs), and each
 /// touch it makes, `plane` the face's outward normal where its surface is a
-/// plane. The first
-/// crossing found is reported over an undecided pair, and the first
-/// undecided pair only where no crossing is found. An edge in `refused`
+/// plane. The first crossing found is reported over an undecided pair, and
+/// the first undecided pair only where no crossing is found. An edge in `refused`
 /// is one check 2 refused, whose carrier does not reach its vertices, and
 /// is not read.
 ///
@@ -264,12 +263,12 @@ pub(crate) fn loop_self_meetings<
     let mut reads: Vec<LoopEdge<'_, T>> = Vec::new();
     let mut unshown = Vec::new();
     for &he in kept.iter().map(|(he, _)| he).chain(&within) {
+        if refused.contains(&proven(&body.half_edges, he, EntityId::HalfEdge).edge) {
+            continue;
+        }
         let Some(read) = LoopEdge::of(body, he, band) else {
             continue; // scaffolding: check 2's
         };
-        if refused.contains(&read.edge) {
-            continue;
-        }
         // An edge not shown to be made of such parts is read whole against
         // the others, and against itself not at all.
         match geom_brep::curve_pair::parts_that_run_on(&read.span, band) {
