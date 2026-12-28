@@ -738,7 +738,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::BellyGraze
             | R::GrazeSide
             | R::Disc
-            | R::ConeOneWay
+            | R::ConeAcross
             | R::ConeLead
             | R::ConeOnSurface
             | R::ConeApex

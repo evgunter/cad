@@ -145,7 +145,7 @@
 //!   Zero ⇒ a tangent ray — graze, retry; Negative ⇒ definite miss.
 //!   The outward sign at each root is read off the SAME decided
 //!   discriminant (`d·(p − c)/r = ±√disc/r`), never re-decided.
-//! - **`line_quadric_cone_{apex, apex_spread, one_way, lead, depth, root_slack}`**:
+//! - **`line_quadric_cone_{apex, apex_spread, across, lead, depth, root_slack}`**:
 //!   the line × cone door's rungs (`line_cone_roots`), the one reading
 //!   of a line against a cone, read over the run of the ray's line
 //!   inside the ball holding the face. A run that goes one way across the

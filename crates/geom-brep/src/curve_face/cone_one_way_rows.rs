@@ -1,5 +1,5 @@
 //! **A line that goes one way across a cone over its run**
-//! (`EdgeFacePose::ConeOneWay`, `line_quadric::one_way`), parallel to a
+//! (`EdgeFacePose::ConeAcross`, `line_quadric::one_way`), parallel to a
 //! generator or not: its one root against the cone's quadric form in exact
 //! arithmetic, and over a box against its members.
 
@@ -7,9 +7,10 @@
 
 use geom_core::test_support::RawEnds;
 use geom_core::test_support::members::{Tally, trial};
-use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 
-use super::line_quadric::{ConeRoots, cone_factor, line_cone_quadratic, line_cone_roots, one_way};
+use super::OnSpan;
+use super::line_quadric::{ConeRoots, cone_stand_off, line_cone_roots, one_way};
 use crate::exact_q::Q;
 use crate::roots::Unsettled;
 
@@ -169,7 +170,7 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
     }
     let floor = test_utils::fuzz::scaled(6000) / 20;
     assert!(
-        one > 8 * floor && on_the_run > 4 * floor && past > floor && parallel > floor,
+        one > 5 * floor && on_the_run > 5 * floor && missed > 5 * floor && parallel > floor,
         "{one} one-way runs, {on_the_run} with the root on them, {past} past an end, {parallel} \
          parallel to a generator, and {missed} misses"
     );
@@ -206,9 +207,7 @@ fn a_slope_of_rounding_is_not_read_to_go_one_way() {
         };
         let (lo, hi) = asked.run;
         let held = geom::ConeSlope::fixture(slope);
-        let (centred, _) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
-        let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
-        let read = one_way(&centred, asked.run, factor);
+        let read = one_way(asked.line, (asked.cone, held), asked.run);
         if read.clear > 1.37e-11 {
             assert_eq!(
                 asked.inward(lo),
@@ -248,7 +247,7 @@ fn segment(origin: [f64; 3], dir: [f64; 3], run: (f64, f64), slope: f64) -> Aske
 ///
 /// - over a run that holds the place, the root is there: which nappe it is on is
 ///   the reader's to ask of the point;
-/// - over the runs beside it, the root is past the run's end, by as far as it is;
+/// - over the runs beside it, the line stands clear;
 /// - over a run from the place on, it is at the run's end;
 /// - a parallel line in the generator's own tangent plane goes no way across it,
 ///   and misses it, as one beside its own nappe does by the same distance all
@@ -259,14 +258,14 @@ fn a_line_parallel_to_a_generator_crosses_the_double_cone_once() {
     let b = Band::linear(Tol::witness()).unwrap();
     let s = core::f64::consts::FRAC_1_SQRT_2;
     let at = -0.25 / s;
-    for run in [
-        (-2.0, 2.0),
-        (0.0, 2.0),
-        (-3.0, -1.0),
-        (at, 1.0),
-        (-1.0, at),
-        (-1e3, 1e3),
-    ] {
+    for run in [(0.0, 2.0), (-3.0, -1.0)] {
+        let got = segment([0.5, 0.0, 0.0], [1.0, 0.0, 1.0], run, RIGHT).read(b);
+        assert!(
+            matches!(got, Some(Ok(ConeRoots::Miss))),
+            "over {run:?}: {got:?}"
+        );
+    }
+    for run in [(-2.0, 2.0), (at, 1.0), (-1.0, at), (-1e3, 1e3)] {
         let got = segment([0.5, 0.0, 0.0], [1.0, 0.0, 1.0], run, RIGHT).read(b);
         let Some(Ok(ConeRoots::One((t, _)))) = got else {
             panic!("over {run:?}: {got:?}");
@@ -317,21 +316,17 @@ fn a_ruling_beside_a_needles_wall_does_not_meet_it() {
     }
 }
 
-/// **A run past a cone that the line turns back from has no root on it**: a line
-/// square to the axis beside the cone, read over a run past its nearest, where
-/// it goes one way and never meets the cone, so the discriminant is negative.
-/// The root answered is past the run's near end. Red where the root is read off
-/// the discriminant with no floor, where it is no number's.
+/// **A run past a cone that the line turns back from misses it**: a line square
+/// to the axis beside the cone, read over a run past its nearest, where it goes
+/// one way and never meets the cone, so the discriminant is negative. It stands
+/// clear, which is asked first.
 #[test]
-fn a_run_past_a_miss_has_its_root_past_its_end() {
+fn a_run_past_a_lines_nearest_misses_the_cone() {
     let b = Band::linear(Tol::witness()).unwrap();
     // Nearest the cone at parameter 0, a tenth outside it, and going away.
     let asked = segment([0.0, 1.1, 1.0], [1.0, 0.0, 0.0], (1.0, 1.2), RIGHT);
     let got = asked.read(b);
-    let Some(Ok(ConeRoots::One((t, _)))) = got else {
-        panic!("{got:?}");
-    };
-    assert!(t < 1.0 - 1e-3, "{t}");
+    assert!(matches!(got, Some(Ok(ConeRoots::Miss))), "{got:?}");
     assert!(!asked.inside(1.0) && !asked.inside(1.2) && !asked.inside(0.0));
 }
 
@@ -371,7 +366,7 @@ fn a_short_edge_near_a_generators_direction_has_its_root() {
 }
 
 /// **A box answers as its members do, with their record**: the plate's cone
-/// `1.1 − 0.1 z` and a ruling of the disc's, `0.9 + 0.1 z`, from the bottom to
+/// `1.1 − 0.1 z` and a ruling of the disc's, `0.9 + 0.1 z`, from the bottom past
 /// the circle where they meet, whose lead is zero, with a radius, a slope or a
 /// height moving by a thousandth and by a millionth, and by the band. Every root
 /// a member reads is in the box's. Red where the lead is read first: it is
@@ -396,9 +391,14 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
             dir: UnitVec3::exact_z(),
         };
         let band = Band::linear(Tol::witness()).unwrap();
-        line_cone_roots(line, (cone, slope), (T::zero(), along.norm()), band)
-            .ok()?
-            .ok()
+        line_cone_roots(
+            line,
+            (cone, slope),
+            (T::zero(), along.norm() * f(1.5)),
+            band,
+        )
+        .ok()?
+        .ok()
     }
     let tol = Tol::witness();
     let mut tally = Tally::default();
@@ -431,4 +431,160 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
         }
     }
     tally.holds("a line across a cone over a box", 20);
+}
+
+/// Which turn a box is laid over: of the test that the run goes one way, or of
+/// the one that it stands clear.
+#[derive(Clone, Copy, Debug)]
+enum Turn {
+    Way,
+    Clear,
+}
+
+/// **A box laid over a turn leaves its members' record, or an open one**: drawn
+/// lines across and beside drawn cones, each run cut at the length where a test
+/// ahead of the cone's rungs turns, and the length, or where the line stands,
+/// moving across it. Most such boxes hold no other turn, so the rungs answer over
+/// the whole of one, and it leaves nothing open.
+///
+/// Red where a run shown to go one way, or to stand clear, leaves another record
+/// than the rungs do for the same answer.
+#[test]
+fn a_box_over_a_turn_leaves_its_members_record() {
+    fn read<T: crate::ScalarLanes>(asked: &Asked, p: T, moves: usize) -> Option<Vec<Met>> {
+        let f = T::from_f64;
+        let by = |k: usize| if k == moves { p } else { T::zero() };
+        let from = asked.line.origin;
+        let line = geom::Line {
+            origin: Point3::new(f(from.x) + by(1), f(from.y), f(from.z)),
+            dir: UnitVec3::along(asked.line.dir.get().map(f)),
+        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture(f(asked.slope)),
+        ));
+        let carrier = geom::Curve3::Line(line);
+        let run = (f(asked.run.0), f(asked.run.1) + by(0));
+        let span = crate::curve_pair::Span::new(&carrier, run);
+        let found = super::cross(&span, &cone, Band::linear(Tol::witness()).unwrap()).ok()?;
+        let met = |m: &super::Meeting<T>| match m.on_span {
+            OnSpan::Inside => Met::Inside,
+            OnSpan::End(end) => Met::End(end),
+            OnSpan::Joined { end, .. } => Met::Joined(end),
+        };
+        Some(found.meetings.iter().map(met).collect())
+    }
+
+    let tol = Tol::witness();
+    let least = 10.0 * tol.eps();
+    let mut r = test_utils::fuzz::start("boxes over a turn of the line and cone tests");
+    let mut tallies = [Tally::default(), Tally::default()];
+    let mut laid = 0;
+    for n in 0..test_utils::fuzz::scaled(4000) {
+        let turn = [Turn::Way, Turn::Clear][n % 2];
+        let mut at = || [r.range(-2.0, 2.0), r.range(-2.0, 2.0), r.range(-2.0, 2.0)];
+        let (from, along) = (at(), at());
+        let slope = r.log_uniform(0.1, 10.0);
+        // How far a run of `length` clears the turn.
+        let past = |length: f64| {
+            let asked = segment(from, along, (0.0, length), slope);
+            let held = geom::ConeSlope::fixture(slope);
+            match turn {
+                Turn::Way => one_way(asked.line, (asked.cone, held), asked.run).clear - least,
+                Turn::Clear => cone_stand_off(asked.line, (asked.cone, held), asked.run) - least,
+            }
+        };
+        let lengths: Vec<f64> = (1..=40).map(|k| f64::from(k) * 0.1).collect();
+        let Some(ends) = lengths
+            .windows(2)
+            .find(|w| (past(w[0]) > 0.0) != (past(w[1]) > 0.0))
+        else {
+            continue;
+        };
+        let (mut lo, mut hi) = (ends[0], ends[1]);
+        for _ in 0..60 {
+            let mid = f64::midpoint(lo, hi);
+            if (past(mid) > 0.0) == (past(lo) > 0.0) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let asked = segment(from, along, (0.0, lo), slope);
+        laid += 1;
+        for half in [1e-3, 1e-6] {
+            for moves in 0..2 {
+                trial(
+                    &mut tallies[n % 2],
+                    (half, tol),
+                    |p| read(&asked, p, moves),
+                    |p| read(&asked, p, moves),
+                    || format!("{turn:?} {asked:?}, the {moves}th moving by {half:e}"),
+                );
+            }
+        }
+    }
+    for (turn, tally) in ["one way", "clear"].into_iter().zip(&tallies) {
+        println!(
+            "{turn}: {laid} runs laid, {} answered, {} open, {} parted, {} otherwise",
+            tally.answered,
+            tally.open,
+            tally.parted,
+            tally.wrong + tally.refused
+        );
+    }
+    // A run that stops being shown clear has an end in the band's gap, which most
+    // boxes about it refuse.
+    let least = test_utils::fuzz::scaled(4000) / 16;
+    tallies[0].holds("a run cut where it stops being shown one way", 4 * least);
+    tallies[1].holds("a run cut where it stops being shown clear", least);
+}
+
+/// What a run answers of one meeting.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Met {
+    Inside,
+    End(crate::curve_pair::SpanEnd),
+    Joined(crate::curve_pair::SpanEnd),
+}
+
+/// **A box that the lead refuses at every width is refused on the test that a
+/// narrower one shows**: a line three zeros of the band off parallel to a
+/// generator, half a metre to one side of the axis and `w` along the generator's
+/// own way. The lead is in the band whatever `w` is. Over `w` from −1 to 0 some
+/// members stand clear and others go one way, so what is left open first is a test
+/// ahead of the lead, and a narrower box that shows its own test answers.
+///
+/// Red where the rungs' refusal goes on the record first.
+#[test]
+fn a_lead_in_the_band_is_left_open_behind_the_test_a_split_shows() {
+    let tol = Tol::witness();
+    let read = |(lo, hi): (f64, f64)| {
+        let k = Interval::from_f64;
+        let from = Point3::new(Interval::from_bounds(lo, hi), k(0.5), k(0.0));
+        let half = core::f64::consts::FRAC_PI_4 + 3.0 * tol.eps();
+        let line = geom::Curve3::Line(geom::Line {
+            origin: from,
+            dir: UnitVec3::along(Vec3::new(k(half.sin()), k(0.0), k(half.cos()))),
+        });
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture(k(RIGHT)),
+        ));
+        let span = crate::curve_pair::Span::new(&line, (k(0.0), k(1.0)));
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = super::cross(&span, &cone, Band::linear(tol).unwrap());
+        let log = bracket.finish();
+        let open: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+        (got.is_ok(), open)
+    };
+    let lead = super::pose::EdgeFacePose::ConeLead.erased();
+    let across = super::pose::EdgeFacePose::ConeAcross.erased();
+    let (answered, open) = read((-1.0, 0.0));
+    let at = |row| open.iter().position(|&p| p == row);
+    assert!(!answered && at(across).is_some(), "{open:?}");
+    assert!(at(across) < at(lead) && at(lead).is_some(), "{open:?}");
+    for part in [(-0.01, 0.0), (-0.75, -0.7)] {
+        assert_eq!(read(part), (true, Vec::new()), "{part:?}");
+    }
 }

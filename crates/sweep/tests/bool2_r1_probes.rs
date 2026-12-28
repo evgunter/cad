@@ -5,7 +5,7 @@
 //! Attack map:
 //! - generator-parallel schedule rays: a cone whose half-angle equals the
 //!   angle between the first TWO schedule members and its axis, so each
-//!   crosses the cone once (`geom_brep::EdgeFacePose::ConeOneWay`) or runs
+//!   crosses the cone once (`geom_brep::EdgeFacePose::ConeAcross`) or runs
 //!   along it, and the verdicts are right either way;
 //! - lines through the apex (every such ray has an exactly zero
 //!   discriminant, since `G` restricted to the line is `A(t − t₀)²`);

@@ -162,7 +162,7 @@ Run at main 19e6194f885, `f64`, ε 1e-9.
 ## Closed 2026-12-27
 
 A run that goes one way across the cone has one root on it at most, and that root is read without dividing by the
-lead (`line_quadric::one_way`, `EdgeFacePose::ConeOneWay`), so a parallel line is one case of it. The funnel of one
+lead (`line_quadric::one_way`, `EdgeFacePose::ConeAcross`), so a parallel line is one case of it. The funnel of one
 thickness, the tapered tube at every tilt above, the sections stacked and the waisted body against its copy build
 at their volumes (`crates/sweep/tests/a_line_parallel_to_a_cones_generator_crosses_it_once.rs`,
 `curved_copy_against_itself.rs`).
