@@ -90,4 +90,4 @@ The pair is gone.
 
 `census::enclosure_reading` stays: its two ends are in `T`, which no margin
 holds. What it leaves on the record is
-[a row of its own](a-reading-of-two-ends-in-t-leaves-a-box-other-verdicts-than-its-member.md).
+[a row of its own](../leafrecord/a-reading-of-two-ends-in-t-leaves-a-box-other-verdicts-than-its-member.md).

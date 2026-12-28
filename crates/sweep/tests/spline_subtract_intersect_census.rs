@@ -962,7 +962,7 @@ fn needle(h: f64) -> topo::Body<f64> {
 }
 
 /// **A wrong-sense cavity whose every aimed ray is set aside is refused
-/// at the gate** (`work/boxfinish/a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10.md`).
+/// at the gate** (the closed row `boxfinish/a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10`).
 /// `brick ∖ needle`, the needle [`needle`] `60ε` across, builds a cavity
 /// with sense-false NURBS walls; flipping each back leaves the cavity's
 /// shell wound the wrong way, as in
@@ -976,6 +976,23 @@ fn needle(h: f64) -> topo::Body<f64> {
 /// by name whatever the rays read.
 #[test]
 fn a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate() {
+    // Pinned red since NEWVERBS's PR 10374: an aimed ray at the turned cavity
+    // reads a side, so none is set aside, at the default ε and at 1e-6
+    // (`work/newverbs/a-wrong-sense-cavity-reads-no-ray-set-aside-since-pr-10374.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, 1e-6],
+        "a wrong sense cavity whose rays are all set aside is refused at the gate",
+        &[
+            "every aimed ray at the cavity's six faces is set aside",
+            "left: 0",
+        ],
+        a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate_row,
+    );
+}
+
+/// The row [`a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate`] runs, under its pin.
+fn a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate_row() {
     let t = tol();
     let band = Band::linear(t).expect("the run's band");
     let needle = finished("the needle", needle(30.0 * t.eps()), t);

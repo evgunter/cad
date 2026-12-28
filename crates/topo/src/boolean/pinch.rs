@@ -40,17 +40,17 @@
 //!   between the two;
 //! - an overlap over such a horn is read as over the whole corner: whether the
 //!   other solid's face reaches between its two edges is read one order down
-//!   too (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`);
+//!   too (`work/pointlink/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`);
 //! - a crossing inside an arc whose two ends are at two vertices belongs to
 //!   neither, and refuses ([`BooleanError::RunBetweenVertices`]): the null
 //!   edge there needs the two joined first
-//!   (`work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md`);
+//!   (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`);
 //! - a corner is held to its arcs at first order: two corners that overlap
 //!   over directions one of the faces does not hold, and beside a tied edge
 //!   one order down as well, are read apart;
 //! - a face at a cone's apex is not read, nor is such a plane face held to its
 //!   arcs against a cone's apex
-//!   (`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
+//!   (`work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 use std::collections::BTreeMap;
 
