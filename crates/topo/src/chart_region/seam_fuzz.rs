@@ -13,9 +13,11 @@
 //! has a cell or more between them. The rest touch, or overlap or stand
 //! apart by hairs. A hair is under a third of ε at the chart's greatest arm,
 //! so the two together are under ε, and a pair that touches by them is read
-//! as one that touches exactly. A rectangle is any width up to the period,
-//! and one in four is the whole wall, half of those drawn from a whole
-//! period, so that two walls share their sides along the channel.
+//! as one that touches exactly. A rectangle is any width up to the period.
+//! One in five is the whole wall, half of those drawn from a whole period,
+//! so that two walls share their sides along the channel; and one in five
+//! is narrower and drawn from a whole period or to one, so that its side
+//! lies on such a wall's seam.
 //!
 //! An area answered for a pair that shares none, or `Empty` for one that is
 //! not apart, is wrong; a refusal never is. Of the pairs drawn across a seam
@@ -107,15 +109,22 @@ fn draw(r: &mut Rng, channel: Channel) -> Cells {
         lo + i64::try_from(r.next_u64() % span).unwrap()
     };
     match channel {
-        // A whole wall one time in four, its seam on a whole period one
+        // A whole wall one time in five, its seam on a whole period one
         // wall in two, where two walls share their sides along the
-        // channel. Otherwise any first cell and any width up to the period.
-        // Each on a branch of its own.
+        // channel; one time in five narrower, from a whole period or to
+        // one, where its side lies on such a wall's seam. Otherwise any
+        // first cell and any width up to the period. Each on a branch of
+        // its own.
         Channel::Closed(_) => {
             let branch = CELLS * pick(-1, 2);
-            match pick(0, 7) {
+            match pick(0, 9) {
                 0 => (branch, CELLS),
                 1 => (pick(0, CELLS - 1) + branch, CELLS),
+                2 => (branch, pick(1, CELLS - 1)),
+                3 => {
+                    let width = pick(1, CELLS - 1);
+                    (branch + CELLS - width, width)
+                }
                 _ => (pick(0, CELLS - 1) + branch, pick(1, CELLS)),
             }
         }
@@ -224,6 +233,9 @@ struct Tally {
     /// Readings of two whole walls of one channel that closes, and of them
     /// those answered.
     walls: [usize; 2],
+    /// Readings of a whole wall drawn from a whole period against a
+    /// narrower face with a side on that seam, and of them those answered.
+    on_a_seam: [usize; 2],
     /// Across a seam, as drawn: an area where one is shared, and none where
     /// the two are apart.
     drawn: [usize; 2],
@@ -242,7 +254,7 @@ struct Tally {
 fn read_pair<T: Decide + Bounds>(
     surface: &Surface<T>,
     (a, b): (&FaceUv<T>, &FaceUv<T>),
-    (shares, apart, across, walls): (bool, bool, bool, bool),
+    (shares, apart, across, walls, on_a_seam): (bool, bool, bool, bool, bool),
     band: Band,
     tally: &mut Tally,
 ) -> Vec<String> {
@@ -256,6 +268,10 @@ fn read_pair<T: Decide + Bounds>(
         if walls {
             tally.walls[0] += 1;
             tally.walls[1] += usize::from(read.is_ok());
+        }
+        if on_a_seam {
+            tally.on_a_seam[0] += 1;
+            tally.on_a_seam[1] += usize::from(read.is_ok());
         }
         if let Err(why) = &read {
             let name = format!("{why:?}");
@@ -329,7 +345,14 @@ fn answers_right_on_its_copies(name: &str) {
         let walls = (0..2).any(|c| {
             matches!(channels[c], Channel::Closed(_)) && a[c].1 == CELLS && b[c].1 == CELLS
         });
-        let truth = (shares, apart, across, walls);
+        // A wall from a whole period, and a narrower face with a side there.
+        let seamed = |(w, ww): Cells, (f, wf): Cells| {
+            ww == CELLS && w % CELLS == 0 && wf < CELLS && (f % CELLS == 0 || (f + wf) % CELLS == 0)
+        };
+        let on_a_seam = (0..2).any(|c| {
+            matches!(channels[c], Channel::Closed(_)) && (seamed(a[c], b[c]) || seamed(b[c], a[c]))
+        });
+        let truth = (shares, apart, across, walls, on_a_seam);
         for band in bands {
             let hair = arms.map(|arm| band.zero() / 3.5 / arm);
             let (fa, fb) = (
@@ -355,7 +378,7 @@ fn answers_right_on_its_copies(name: &str) {
     println!(
         "{name}: {} readings, {} sharing; {} across a seam, {} of them sharing, {} answered; \
          as drawn, {} areas and {} apart right ({:?} of them answered here); \
-         two whole walls {}, {} answered; \
+         two whole walls {}, {} answered; a wall and a face on its seam {}, {} answered; \
          refused {:?}, of them sharing a cell or a cell apart {:?} (across a seam, not)",
         tally.readings,
         tally.sharing,
@@ -367,6 +390,8 @@ fn answers_right_on_its_copies(name: &str) {
         tally.kept,
         tally.walls[0],
         tally.walls[1],
+        tally.on_a_seam[0],
+        tally.on_a_seam[1],
         tally.refused,
         tally.refused_clear,
     );

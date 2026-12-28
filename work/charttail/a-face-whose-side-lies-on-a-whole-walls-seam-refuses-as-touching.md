@@ -2,8 +2,10 @@
 id: a-face-whose-side-lies-on-a-whole-walls-seam-refuses-as-touching
 kind: issue
 title: A face whose own side lies on the seam of a wall a whole period wide is read against the wall's seam sides, and the pair refuses as touching
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-28
+branch: charttail/a-wall-is-a-slab
 priority: P1
 cost: M
 ---
@@ -26,3 +28,21 @@ It is a refusal, never a wrong answer. P1 as verb breadth past the everyday shap
 
 
 The same class holds for a wall short of a period by a real gap (1e-4 m) drawn from the same seam as a whole wall and overlapping it across: it refuses `TouchingBoundary` too (found by the review of PR 11831).
+
+## Closed
+
+**What landed** (`crates/topo/src/chart_region.rs`): the row's first reading. In `overlap_of_uv`, for each copy the seam gate gives and only where both outers' order is shown, `walls_of` reads each face as a band round each closed channel (`wrap_band`, now returning a `Wall`: its sides across and which way its span runs). Where both are bands round one channel, `as_bands` reads them as before. Otherwise `as_slab` draws each face that is a decided wall as the slab it is against the other face's copy: its rectangle widened along that channel from half a period short of the other's hull to half a period past it, its sides across, sense and order kept, in each channel where it is one. The general walk then reads the slab, which has no side near the other face, so a side of that face on the wall's seam is read against nothing (`slab_or_drawn`). Where the slab reading refuses, the pair is read as drawn too, and the first answer is taken; where neither answers, the slab's refusal is the pair's, and the reading not taken is superseded. That keeps every answer the walk gave as drawn: the seam fuzzer at effort 200 found a pair on a net at `Interval` and ε 1e-12 that the walk answered as drawn and the longer slab left undecided on `ChartRegionRead::Parallel` (the precision limit filed below). A span the turn rule leaves undecided is no wall, and the walk reads the pair as drawn, as before; its escalation is superseded.
+
+**Why widening moves nothing else.** Checked in the code: `ScaledFace::build` keeps a ring only as `(|2A|, P)`, and `less_rings` and `band_overlap` read rings by those measures alone, so a ring is deducted wherever it is drawn. The slab's arms are those of the pair's window: an arm along a channel varies only across the other, and widening along `v` happens only for a wall a whole period of `v`, which the window already holds. The other face fits a period (the seam gate), so in the window of its hull the slab and the wall share with it the same set on the surface.
+
+**Pins.**
+
+- `chart_region::inf_arms::two_walls_a_whole_period_wide_are_read_as_bands_round_an_axis`: the wall `[0, τ] × [0.2, 0.6]` against `[0, 1] × [0.3, 0.5]` on the cylinder of radius 2 answers `PositiveArea` (was `TouchingBoundary`, *Not yet*). The "hair short" row of `walls_read_as_bands` (a wall short of a period by 4e-9 m at the greatest arm, against a whole wall) now answers `PositiveArea` both orders on every kind: the whole wall is read as its slab, and the two do share an area.
+- `chart_region::inf_arms::a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab` (fast: cylinder, and a torus's tube channel, ε default) and `..._at_every_eps` (slow set: cylinder, cone, sphere zone, torus both channels, nets closed in `u`, in `v` and both ways, at ε default, 1e-6 and 1e-12): faces drawn from the seam, to it, astride it and a period on, and **the review's case**, a wall short of a period by a real gap of 1e-4 m drawn from the same seam as a whole wall, read against the wall: `PositiveArea` where they overlap across, `TouchingBoundary` at either rim, `Empty` apart; both orders, at `f64` and `Interval`. The review's case now answers, and rightly: the short wall overlaps the whole one across, so they share an area, and at a rim they touch. Two pads each side of the seam (no bands) still refuse `TouchingBoundary`. At `Interval` a rim touch may escalate instead, and on a net past ε default any row may refuse (`a-pair-off-a-nets-first-period-escalates-parallel-at-an-enclosure-in-one-order`, filed): a refusal, never a wrong answer.
+- `crates/sweep/tests/a_loop_round_its_wall_bounds_no_chart_region.rs`: `a_quadrant_pad_from_a_donuts_seam_shares_an_area_with_its_tube` (fast): a donut with both seams at their default angles and the quadrant pad from its seam about the axis, less the donut: the tube against the pad's hollow answers `PositiveArea` (it refused `TouchingBoundary` with the slab switched off). `every_pose_of_a_quadrant_pad_from_a_donuts_seam_answers_right` (slow set): the seam about the axis at twelve angles, the tube's at three, the quadrants from that seam and to it: all 72 answer `PositiveArea`.
+- `chart_region/seam_fuzz.rs`: one rectangle in five in a closed channel is now narrower and drawn from a whole period or to one, beside the one in five that is a whole wall, so whole-wall-against-pad pairs share a seam side; the tally counts those readings and how many answer. Zero wrong on all eight walls at effort 50, both scalars, three ε; of the wall-and-face-on-its-seam readings, 75 to 100 % answer (the rest refuse a real touch at a rim, an unbounded arm or an escalation on a net).
+
+**Sweep** (the shape: a reader that takes a whole-period wall's sides along its channel as boundary against a face that is no band). `chart_region`'s general walk, the one hit, mended here for a decided wall against any face; the cylinder arm reaches it through its fold. `outline_apart::interiors` has no caller but `chart_region`. Searched a second way for readers naming a whole or full period in `crates/topo/src` (`one_region`, `injective`, `split`, `containment`, `merge_faces`, `pcurves`, `spline_trim` and others): their hits read edges, cells or one loop, not two faces' outlines against each other; `cell_region.rs`, `region.rs`, `torus_region.rs` read a seam edge as no boundary, as the previous row's sweep found.
+
+**Filed.** `a-pair-off-a-nets-first-period-escalates-parallel-at-an-enclosure-in-one-order` (P3).
+
