@@ -70,27 +70,11 @@ pub(crate) fn same_sense<T: Decide>(
         .map(|sign| sign == NonzeroSign::Positive)
 }
 
-/// Which of the order's readings an [`order_sine`] is: a germ's side of another
-/// (`germ_side`) or two germs' turn in one half-turn (`germ_order`).
-#[derive(Clone, Copy)]
-enum Reading {
-    Side,
-    Order,
-}
-
-impl Reading {
-    const fn name(self) -> GermOrderRead {
-        match self {
-            Self::Side => GermOrderRead::Side,
-            Self::Order => GermOrderRead::Order,
-        }
-    }
-}
-
-/// **Two germs decided on one line**: a sine of theirs ([`order_sine`]) that
-/// reads zero. That is an answer, and stands on the record as one. It is a
-/// refusal only where nothing orders the two ([`Self::refusal`]).
-#[derive(Clone, Copy, Debug)]
+/// **Two germs whose sine reads zero** ([`order_sine`]): on one line, as far as
+/// their leans let it be read. That is an answer, and stands on the record as one.
+/// Where nothing orders the two it is a refusal, and [`Self::refuse`] puts that on
+/// the record too.
+#[derive(Debug)]
 pub(crate) struct OneLine {
     name: GermOrderRead,
     read: Decided,
@@ -98,33 +82,70 @@ pub(crate) struct OneLine {
 }
 
 impl OneLine {
-    /// The refusal of two germs that coincide to the tolerance.
-    pub(crate) fn refusal(self) -> OrderRefusal {
+    /// **The refusal of two germs that coincide to the tolerance**, which this puts
+    /// on the record: asked once, and only where nothing orders the two.
+    pub(crate) fn refuse(&self) -> OrderRefusal {
         geom_core::k_stats::gate_rejection(self.name, self.read, self.band, SizedPass::NonZero)
+    }
+
+    /// **The two germs' order by the caller's `tie` rule**, and the refusal
+    /// ([`Self::refuse`]) wherever it gives none.
+    ///
+    /// # Errors
+    ///
+    /// The refusal as `fault` has it, where the rule says nothing or reads zero;
+    /// the rule's own, with the refusal on the record beside it.
+    pub(crate) fn ordered_by<E>(
+        &self,
+        tie: Result<Option<Sign>, E>,
+        fault: impl FnOnce(OrderRefusal) -> E,
+    ) -> Result<NonzeroSign, E> {
+        match tie {
+            Ok(Some(Sign::Negative)) => Ok(NonzeroSign::Negative),
+            Ok(Some(Sign::Positive)) => Ok(NonzeroSign::Positive),
+            Ok(Some(Sign::Zero) | None) => Err(fault(self.refuse())),
+            Err(why) => {
+                let _ = self.refuse();
+                Err(why)
+            }
+        }
     }
 }
 
-/// **The order's one sine**: `(g × h)·n` under `reading`'s name, levered at `arm`
-/// and the two directions' smaller lean ([`leaned`]). Its sign where
-/// definite; [`OneLine`] where it decides the two on one line.
+/// Two germs' turn: off each other's line (the sign of `(g₀ × g₁)·n`) or on one
+/// line, decided so.
+#[derive(Debug)]
+pub(crate) enum Turn {
+    /// `Negative` where `g₁` follows `g₀` clockwise about `n`.
+    Off(NonzeroSign),
+    /// On one line, along each other or opposite: no reading of the turn says
+    /// which.
+    OnOneLine(OneLine),
+}
+
+/// **The order's one sine**: `(g × h)·n` under `name`, one of
+/// [`GermOrderRead::Side`] and [`GermOrderRead::Order`], levered at `arm`
+/// and the two directions' smaller lean ([`leaned`]).
 ///
 /// # Errors
 ///
 /// The reading in the band.
 fn order_sine<T: Decide>(
-    reading: Reading,
+    name: GermOrderRead,
     (g, h): (Leaned<T>, Leaned<T>),
     normal: Vec3<T>,
     arm: Lever<T>,
     band: Band,
-) -> Result<Result<NonzeroSign, OneLine>, OrderRefusal> {
+) -> Result<Turn, OrderRefusal> {
     let leaned = Margin::levered(
         leaned(g.dir.cross(h.dir).dot(normal), (g.lean, h.lean)),
         arm,
     );
-    let name = reading.name();
     let read = crate::validate::decide_reported(name, leaned, band)?;
-    Ok(read.sign.nonzero().ok_or(OneLine { name, read, band }))
+    Ok(match read.sign.nonzero() {
+        Some(sign) => Turn::Off(sign),
+        None => Turn::OnOneLine(OneLine { name, read, band }),
+    })
 }
 
 /// Where germ `h` lies from germ `g` about the normal (`germ_side`).
@@ -144,9 +165,9 @@ fn place<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<Place, OrderRefusal> {
-    match order_sine(Reading::Side, gh, normal, arm, band)? {
-        Ok(sign) => Ok(Place::Off(sign)),
-        Err(line) => Ok(if same_sense(gh.0.dir, gh.1.dir, arm, band)? {
+    match order_sine(GermOrderRead::Side, gh, normal, arm, band)? {
+        Turn::Off(sign) => Ok(Place::Off(sign)),
+        Turn::OnOneLine(line) => Ok(if same_sense(gh.0.dir, gh.1.dir, arm, band)? {
             Place::Along(line)
         } else {
             Place::Opposite
@@ -154,19 +175,10 @@ fn place<T: Decide>(
     }
 }
 
-/// Two germs' turn: off each other's line (the sign of `(g₀ × g₁)·n`) or
-/// along one direction, decided so ([`turn`]).
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Turn {
-    /// `Negative` where `g₁` follows `g₀` clockwise about `n`.
-    Off(NonzeroSign),
-    /// Along one line, decided so by the reading.
-    Along(OneLine),
-}
-
 /// **How `g₁` turns from `g₀` about `normal`** ([`order_sine`] under
-/// `germ_order`). Two germs it puts on one line are the caller's tie
-/// ([`Turn::Along`]).
+/// `germ_order`). Two germs that it puts on one line are the caller's tie
+/// ([`Turn::OnOneLine`]): it reads no sense, and the caller's two lie in one
+/// half-turn or in one convex sector, where they are not opposite.
 ///
 /// # Errors
 ///
@@ -177,12 +189,7 @@ pub(crate) fn turn<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<Turn, OrderRefusal> {
-    Ok(
-        match order_sine(Reading::Order, germs, normal, arm, band)? {
-            Ok(sign) => Turn::Off(sign),
-            Err(line) => Turn::Along(line),
-        },
-    )
+    order_sine(GermOrderRead::Order, germs, normal, arm, band)
 }
 
 /// **Whether `germs.0` comes before `germs.1` clockwise about `normal`
@@ -227,11 +234,7 @@ pub(crate) fn before<T: Decide, E>(
     }
     match turn(germs, normal, arm, band).map_err(&fault)? {
         Turn::Off(sign) => Ok(sign == NonzeroSign::Negative),
-        Turn::Along(line) => match tie()? {
-            Some(Sign::Negative) => Ok(true),
-            Some(Sign::Positive) => Ok(false),
-            Some(Sign::Zero) | None => Err(fault(line.refusal())),
-        },
+        Turn::OnOneLine(line) => Ok(line.ordered_by(tie(), &fault)? == NonzeroSign::Negative),
     }
 }
 
@@ -269,7 +272,7 @@ pub(crate) fn germ_order<T: Decide, E, A, P>(
     band: Band,
 ) -> Result<Vec<usize>, E>
 where
-    A: FnMut(usize, usize, OneLine) -> Result<bool, E>,
+    A: FnMut(usize, usize, &OneLine) -> Result<bool, E>,
     P: Fn(usize, usize, Lever<T>) -> Result<Option<Sign>, E>,
 {
     let Ties {
@@ -290,8 +293,8 @@ where
     // A germ off `germs[0]`'s line at one arm is off it at every arm a
     // comparison of it uses.
     let apart = |g: Leaned<T>, arm: Lever<T>| -> Result<(), OrderRefusal> {
-        match order_sine(Reading::Side, (g, from), normal, arm, band)? {
-            Err(line) if same_sense(g.dir, from.dir, arm, band)? => Err(line.refusal()),
+        match order_sine(GermOrderRead::Side, (g, from), normal, arm, band)? {
+            Turn::OnOneLine(line) if same_sense(g.dir, from.dir, arm, band)? => Err(line.refuse()),
             _ => Ok(()),
         }
     };
@@ -302,7 +305,7 @@ where
         (vec![0], Vec::new(), Vec::new());
     for (i, &(g, g_arm)) in germs.iter().enumerate().skip(1) {
         if let Some(line) = along(i, 0, from_arm.min(g_arm)).map_err(&fault)? {
-            let ray = if after(0, i, line)? {
+            let ray = if after(0, i, &line)? {
                 &mut tail
             } else {
                 &mut head
@@ -311,9 +314,9 @@ where
             for (slot, &j) in ray.iter().enumerate() {
                 // Two germs each along `germs[0]` may still read apart.
                 let later = match side(i, j, g_arm.min(germs[j].1)).map_err(&fault)? {
-                    Place::Along(line) => after(i, j, line)?,
+                    Place::Along(line) => after(i, j, &line)?,
                     Place::Off(sign) => sign == NonzeroSign::Positive,
-                    Place::Opposite => return Err(fault(line.refusal())),
+                    Place::Opposite => return Err(fault(line.refuse())),
                 };
                 if !later {
                     at = slot;
@@ -329,7 +332,7 @@ where
             let (h, h_arm) = germs[j];
             let arm = from_arm.min(g_arm).min(h_arm);
             if let Some(line) = along(i, j, g_arm.min(h_arm)).map_err(&fault)? {
-                if !after(i, j, line)? {
+                if !after(i, j, &line)? {
                     at = slot;
                     break;
                 }
@@ -439,7 +442,7 @@ mod tests {
                 })
                 .collect();
             let ties = Ties {
-                along: |_, _, line: OneLine| Err::<bool, _>(line.refusal()),
+                along: |_, _, line: &OneLine| Err::<bool, _>(line.refuse()),
                 pair: |_, _, _| Ok(None),
             };
             let (got, run) =
@@ -476,7 +479,7 @@ mod tests {
             ]
             .map(|dir| (Leaned { dir, lean: k(1.0) }, arm));
             let ties = Ties {
-                along: |_, _, line: OneLine| Err::<bool, _>(line.refusal()),
+                along: |_, _, line: &OneLine| Err::<bool, _>(line.refuse()),
                 pair: |_, _, _| Ok(None),
             };
             let (got, run) =

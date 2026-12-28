@@ -2,11 +2,12 @@
 //! box.** An L is split by the plane that passes the edge at its inner corner
 //! and goes on into the solid on both sides: on the floor and the lid the
 //! plane's trace runs straight on through the corner. And three wedges that
-//! touch on a line in a slab's top are united and met with the slab.
+//! touch on a line in a slab's top are united and met with the slab. And two bricks that touch
+//! along a line are united with a wedge that has the line flat in its side.
 //!
 //! Each takes the record of its members whole and leaves nothing open. Red with
 //! the zero sine of two germs on one line left on the record as a refusal
-//! (`GermOrderRead::Side`), which it then was at `f64` too.
+//! (`GermOrderRead::Side`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -78,6 +79,37 @@ fn three_wedges<T: Decide + geom_core::Bounds + AtRestPolicy>(longer: T) -> Reco
     run.recorded().clone()
 }
 
+/// What two bricks that touch along the `z` axis record, united and cut by a wedge
+/// with that line flat in its side at 80°, which it is sheared back along; the
+/// bricks `taller` than their metre.
+fn pinch_line_in_a_side<T: Decide + geom_core::Bounds + AtRestPolicy>(taller: T) -> Recorded {
+    let (tol, k) = (Tol::witness(), T::from_f64);
+    let tall = [k(0.5), k(1.5) + taller];
+    let bricks = [(0.0, 1.0), (-1.0, 0.0)]
+        .map(|(low, high)| prism(&[(low, low), (high, low), (high, high), (low, high)], tall));
+    let ray = |deg: f64| (deg.to_radians().cos(), deg.to_radians().sin());
+    let (side, far) = (ray(80.0), ray(190.0));
+    let mut wedge = Body::<T>::new();
+    let back = |x: f64, y: f64, z: f64| {
+        let along = 0.5 * (z - 0.5);
+        Point3::new(k(x - side.0 * along), k(y - side.1 * along), k(z))
+    };
+    let faces = fx::FaceGeometry::Certified;
+    let corners = [(0.0, 0.0), side, far];
+    fx::prism_ops(&mut wedge, &corners, (0.5, 1.0), back, faces, tol);
+    fx::describe_as_intersections(&mut wedge, tol);
+    let wedge = fx::finished("the wedge", wedge, tol);
+    let [a, b] = &bricks;
+    let (_, run) = detached(|| {
+        let pair = match topo::union(a, b, tol) {
+            Ok(BooleanResult::Body(built)) => built.body,
+            other => panic!("the pair, got {:?}", other.map(|_| "none")),
+        };
+        topo::union(&pair, &wedge, tol).unwrap_or_else(|e| panic!("the union: {e:?}"));
+    });
+    run.recorded().clone()
+}
+
 /// `drive` over `at ± half`, against three members.
 fn certifies(
     drive: impl Fn(Boxed) -> Recorded,
@@ -125,4 +157,11 @@ fn a_cut_through_an_inner_corner_certifies_over_a_box() {
 #[test]
 fn three_wedges_on_a_line_in_a_slabs_top_certify_over_a_box() {
     certifies(three_wedges, three_wedges, (0.0, 1e-3));
+}
+
+/// Red with the refusal of two directions that run the same way
+/// (`GermOrderRead::Order`) left on the record where a tie orders them.
+#[test]
+fn a_line_flat_in_a_side_certifies_over_a_box() {
+    certifies(pinch_line_in_a_side, pinch_line_in_a_side, (0.0, 1e-6));
 }
