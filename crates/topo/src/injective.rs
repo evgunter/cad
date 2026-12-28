@@ -27627,6 +27627,16 @@ fn bows_off(
             (bend, deep)
         }
     };
+    // `ψ` over the part of a coordinate line that bounds the rectangle.
+    let on_line = |iso: Iso| {
+        let c = iso.at.ends()?.pair();
+        let (x, y) = if iso.held == across {
+            rect(c, run)
+        } else {
+            rect(width, c)
+        };
+        on_side(psi, &whole, x, y)
+    };
     let (mut classes, mut decided, mut off) = (Vec::new(), false, at(0.0));
     for e in &b.edges {
         // Where an edge with no carrier runs is not known.
@@ -27637,7 +27647,11 @@ fn bows_off(
             let Some(own) = one_edge(face, sep, e.key) else {
                 return false;
             };
-            let Some(read) = off_carrier(psi, face, e, band) else {
+            let line = || match e.uses.as_slice() {
+                [u] => u.iso.and_then(on_line),
+                _ => None,
+            };
+            let Some(read) = off_carrier(psi, face, e, band).or_else(line) else {
                 return false;
             };
             off = hull(off, read.abs());
@@ -27653,12 +27667,8 @@ fn bows_off(
                 (Some(iso), _) if iso.held == along => true,
                 // Every line that leaves by it leaves at this value.
                 (Some(iso), _) => {
-                    let on = iso
-                        .at
-                        .ends()
-                        .map(|c| rect(c.pair(), run))
-                        .and_then(|(x, y)| on_side(psi, &whole, x, y))
-                        .and_then(|v| enclosure_sign_as(v, InjectiveRead::Departure));
+                    let on =
+                        on_line(iso).and_then(|v| enclosure_sign_as(v, InjectiveRead::Departure));
                     decided |= on == Some(side);
                     on == Some(side)
                 }
@@ -27710,7 +27720,9 @@ fn one_edge(x: &Piece<'_>, y: &Piece<'_>, key: EdgeKey) -> Option<EdgeKey> {
 /// - off any other carrier, `ψ` along the face's own image of the edge
 ///   ([`Form::psi`]).
 ///
-/// `None` for a curve neither reads.
+/// `None` for a curve neither reads. One that is a coordinate line of `face`
+/// is then read by its caller, over the part of the line its cell's lines
+/// reach.
 fn off_carrier(psi: &Psi, face: &Piece<'_>, e: &Rim, band: Band) -> Option<Interval> {
     let Psi::Carrier(Implicit::Plane { o, n }) = *psi else {
         let form = form_of(face.surface, e, band)?;
@@ -57885,11 +57897,12 @@ mod presentation_rows {
     ///   holding edges of their own: each lies on its own face alone, a band
     ///   from the other. Read between two ends, a slice asks no class, so
     ///   nothing else refuses it. So too where the wall holds the cut's own
-    ///   edge under the name and another tied to it.
+    ///   edge under the name and another tied to it, and where the edge is a
+    ///   slit of the cut, on no loop of it.
     /// - A vertex a side of the wall's chart collapses to, which the cut does
     ///   not hold: a line may leave the wall there, off the cut.
     /// - An unshared edge with a carrier and nothing read of where it runs in
-    ///   the wall's chart.
+    ///   the wall's chart, and one with no carrier, wherever its image runs.
     #[test]
     fn a_slice_is_not_signed_where_what_it_rests_on_is_not_known() {
         let a = 1e-3;
@@ -57924,6 +57937,24 @@ mod presentation_rows {
         assert!(
             !read(&two, &|cut| owning(cut, 11, 12)),
             "a tie beside the edge"
+        );
+        let slit = |mut cut: Boundary| {
+            let facts = cut.facts.get_or_insert_default();
+            facts.slits.insert(edge(1));
+            cut
+        };
+        assert!(read(&slice(), &|cut| cut), "the slice");
+        assert!(!read(&slice(), &slit), "a ruling a slit of the cut");
+        let mut beside = slice().edges[2].clone();
+        beside.key = edge(5);
+        assert!(
+            read(&wall_slice((-a, a), vec![beside.clone()]), &|cut| cut),
+            "an unshared edge the lines run beside"
+        );
+        beside.arc = None;
+        assert!(
+            !read(&wall_slice((-a, a), vec![beside]), &|cut| cut),
+            "the same with no carrier"
         );
         let pinched = Boundary {
             facts: Some(Facts {
