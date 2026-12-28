@@ -289,24 +289,29 @@ fn square_over_its_extent() -> (Surface<Interval>, Boundary) {
 /// `u = 0`, shared, and the rim `v = 0`, in the cell two turns on that is no wider
 /// than the turns' rounding of the corner, from under the extent to well up the
 /// ruling. The rim covers no width of it for certain, and the cell is presented to
-/// the rim all the same, its side on the ruling. A third edge at the corner, or the
-/// rim gone, leaves nothing to stop the side at, and the cell is not presented.
+/// the rim all the same, its side on the ruling; to the far bound of a rim read a
+/// tenth of the tolerance wide.
 ///
-/// *Breaks if* the rim is not read there, or is read where the corner is not the two
-/// edges' alone.
+/// It is not presented where the corner is not the two edges' alone: a third edge
+/// there, the face passed twice, a seam that ends there; nor where the rim ends at
+/// another vertex; nor where it leaves the corner the other way, a reflex one; nor
+/// where another line of the face, facing the rim, stands in what it would cut off.
+///
+/// *Breaks if* the rim is not read there, is read at its near bound, or is read in any
+/// of those.
 #[test]
 fn a_convex_corners_edges_bound_a_cell_inside_its_joint_together() {
     let (s, b) = square_over_its_extent();
     let ruling = wrap_by(iv0(0.0), 2.0);
-    let cell = (span_of(ruling), (-4e-16, 1e-8));
-    assert!(cell.0.0 < cell.0.1, "two turns round");
+    let across = span_of(ruling);
+    assert!(across.0 < across.1, "two turns round");
     let local = Local {
         edges: vec![0, 3],
         vertices: vec![vertex(1)],
     };
-    let read = |b: &Boundary| {
+    let read_in = |b: &Boundary, local: &Local, v: (f64, f64)| {
         let x = (s.clone(), b.clone());
-        let piece = cell_keyed(1, &x, &local, cell.0, cell.1);
+        let piece = cell_keyed(1, &x, local, across, v);
         match present_chart(&piece, &[3], &[vertex(1)], band()) {
             Ok(Presentation::Of(p)) => match &p.zero {
                 Zero::Side(Side::XLo, a) => Some((p.y.0, a.on_edges)),
@@ -315,13 +320,102 @@ fn a_convex_corners_edges_bound_a_cell_inside_its_joint_together() {
             _ => None,
         }
     };
+    let read = |b: &Boundary| read_in(b, &local, (-4e-16, 1e-8));
     assert_eq!(read(&b), Some((0.0, true)), "to the rim, on the ruling");
-    let mut third = b.clone();
-    third
-        .edges
-        .push(rim(5, [1, 5], Axis::U, 0.0, (0.0, 0.0), (0.0, -1.0)));
-    assert_eq!(read(&third), None, "a third edge at the corner");
-    let mut gone = b;
+
+    let half = 0.05 * band().zero();
+    let wide = Interval::from_bounds(-half, half);
+    let mut thick = b.clone();
+    thick.extent = Some([(0.0, 1.0), (-2.0 * half, 1.0)]);
+    thick.edges[0].uses[0].iso.as_mut().expect("a line").at = wide;
+    for (ei, k) in [(0, 0), (3, 1)] {
+        thick.edges[ei].uses[0].image.as_mut().expect("read")[k].y = wide;
+    }
+    assert_eq!(
+        read_in(&thick, &local, (-2.0 * half, 0.01)),
+        Some((-half, true)),
+        "to the wide rim's far bound"
+    );
+
+    let with = |more: Vec<Rim>| {
+        let mut b = b.clone();
+        b.edges.extend(more);
+        b
+    };
+    let down = |n: u64, far: u64| rim(n, [1, far], Axis::U, 0.0, (0.0, 0.0), (0.0, -1.0));
+    let back = rim(6, [6, 1], Axis::V, 0.0, (-1.0, 0.0), (0.0, 0.0));
+    let mut seam_there = down(7, 7);
+    seam_there.uses.push(Use {
+        plus: false,
+        ..seam_there.uses[0].clone()
+    });
+    for (what, b) in [
+        ("a third edge at the corner", with(vec![down(5, 5)])),
+        ("the face passed twice there", with(vec![down(5, 5), back])),
+        ("a seam that ends there", with(vec![seam_there])),
+    ] {
+        assert_eq!(read(&b), None, "{what}");
+    }
+    let mut gone = b.clone();
     gone.edges[0].ends[0] = vertex(9);
     assert_eq!(read(&gone), None, "the rim from another vertex");
+    let mut reflex = b.clone();
+    reflex.edges[0] = rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (-1.0, 0.0));
+    assert_eq!(read(&reflex), None, "the rim leaving the other way");
+
+    // A strip of the face under the rim, its upper line in the cell.
+    let strip = rim(8, [8, 9], Axis::V, -1e-9, (1.0, -1e-9), (-1.0, -1e-9));
+    let mut under = with(vec![strip]);
+    under.extent = Some([(-1.0, 1.0), (-1.0, 1.0)]);
+    let near = Local {
+        edges: vec![0, 3, 4],
+        ..local.clone()
+    };
+    assert_eq!(
+        read_in(&under, &near, (-1e-8, 1e-8)),
+        None,
+        "a strip under it"
+    );
+}
+
+/// **An edge covers to every reading of the vertex it ends at** ([`readings_at`]): on
+/// a torus, a meridian's edge up to `v = 3.785…`, and the parallel from the same
+/// vertex stored a turn back, whose reading a turn on is up to three floats higher.
+/// The side that ends at that reading is covered, as one that ends at the edge's own.
+/// It is not covered where the parallel begins at another vertex, nor by an edge whose
+/// vertex has a reading farther off than a joint.
+///
+/// *Breaks if* a vertex is read by its edge's own lift alone, or a reading is taken for
+/// it without its key or its measure.
+#[test]
+fn an_edge_covers_to_its_vertexs_reading_on_another_lift() {
+    let s = ring(2.0);
+    let (own, back) = (3.785_093_762_383_077_4_f64, -2.498_091_544_796_509_3_f64);
+    let on = wrap_by(iv0(back), 1.0);
+    assert!(certified_hi(on) > own, "the other reading is past this one");
+    let face = |from: u64, back: f64| Boundary {
+        edges: vec![
+            rim(1, [1, 2], Axis::U, 1.5, (1.5, 0.5), (1.5, own)),
+            rim(2, [from, 3], Axis::V, back, (1.5, back), (2.5, back)),
+        ],
+        ..Boundary::default()
+    };
+    let covers = |b: &Boundary, hi: f64| {
+        let lines = Lines::of(&s, band());
+        let ranges = line_ranges(b, lines, &[0], Axis::U, (1.5, 1.5)).expect("read");
+        covered((1.0, hi), &ranges, Axis::V, lines)
+    };
+    let shared = face(2, back);
+    assert!(covers(&shared, own), "to its own reading");
+    assert!(covers(&shared, certified_hi(on)), "to the other lift's");
+    assert!(
+        !covers(&shared, certified_hi(on).next_up()),
+        "a float past both"
+    );
+    assert!(!covers(&face(4, back), certified_hi(on)), "another vertex");
+    let far = back + 1e2 * band().zero();
+    assert!(
+        !covers(&face(2, far), certified_hi(wrap_by(iv0(far), 1.0))),
+        "a reading off by more than a joint"
+    );
 }

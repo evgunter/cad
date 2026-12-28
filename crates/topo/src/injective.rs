@@ -12578,15 +12578,24 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
 /// reaches the cell only inside `v`'s joint and `c`'s, a line on the other axis,
 /// certainly does: `v` is a corner of their two edges alone, a convex one.
 ///
-/// Wherever in its enclosure `v` is, `d`'s edge begins there and runs on past the
-/// cell, as no other end of it is in reach, and `c`'s begins there too. So the two
-/// are one run through the cell, the face its quadrant, and what lies behind `d`
-/// is off the face, beside `d`'s edge or behind `c` as well. Nothing is conceded.
+/// **What the clip cuts off is off the face.** Wherever in its enclosure `v` is,
+/// `d`'s edge begins there and runs on past the cell, as no other end of it is in
+/// reach, and `c`'s begins there too: the two are one run through the cell, with
+/// the face on one side. The corner is convex by signs alone ([`convex`]), which no
+/// tolerance decides, as two lines on different axes are square; so the face is the
+/// quadrant between them, and a place behind `d` is across that run from it. Any
+/// other edge that may put the face there has a line of its own, which is asked
+/// before the clip is made, as it is for every clip ([`Behind`]). The clip is at the
+/// line's bound away from the face. So nothing is conceded.
+///
+/// Every half-edge at `v` is counted. A third is another sheet of the face or
+/// another corner of it, and the face may be behind `d`. A seam's two are among
+/// them: a seam is a coordinate line with the face on both sides, and none lies
+/// inside a square corner.
 fn bounds_at(b: &Boundary, c: &Clip, d: &Clip, v: VertexKey) -> bool {
     let half_edges = b
         .edges
         .iter()
-        .filter(|e| !seam(e))
         .map(|e| e.uses.len() * e.ends.iter().filter(|&&w| w == v).count())
         .sum::<usize>();
     let one_end = |ei: &usize| b.edges.get(*ei).is_some_and(|e| e.ends[0] != e.ends[1]);
