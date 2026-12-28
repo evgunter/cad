@@ -550,16 +550,14 @@ fn tangent_at<T: crate::props::AtRestPolicy>(
 /// vertex and a meeting are never joined, nor are two meetings.
 ///
 /// A meeting ends the cell only where `e` crosses the rim, and only as the
-/// meeting with the very edge crossed there. On a cylinder the reading of the
-/// cells does not say which edge that is ([`BoundAt::Unsaid`]). The meeting
-/// says it: it is `e`'s own, with an edge of the rim, read where the two
-/// edges meet, and it lies at the bound.
+/// meeting with the very edge crossed there.
 ///
 /// # Errors
 ///
 /// [`SlitUnread::Undecided`] where a cut between the cells does not read,
 /// or where whether a name lies at a bound is in band and would change the
-/// pick, or whether a vertex does at one no name lies at. [`SlitUnread::Kind`] with:
+/// pick, or where what bounds the cell is undecided and no vertex names it.
+/// [`SlitUnread::Kind`] with:
 ///
 /// - [`UnreadTie::EdgeFaceOffPlanes`] where the snapshot holds `e` as no
 ///   line, or `f` is neither a plane nor a cylinder;
@@ -580,7 +578,8 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     let Some(line) = super::line_edge(geo, e) else {
         return Err(SlitUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
     };
-    let [[lo, hi]] = cells_in(body, geo, line, f, band)?[..] else {
+    let cells = cells_in(body, geo, line, f, band)?;
+    let [[lo, hi]] = &cells[..] else {
         return Err(SlitUnread::Kind(UnreadTie::EdgeFace));
     };
     // Each name with its place.
@@ -592,7 +591,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         .collect();
     let one = |x: TiePoint, y: TiePoint| one_tie_point(body, pairs, x, y);
     let gap = |p: geom_core::Point3<T>, s: T| Margin::of((p - line.p0).dot(line.dir.get()) - s);
-    let end_at = |(s, at): (T, BoundAt)| {
+    let end_at = |&(s, ref at): &Bound<T>| {
         // The names at the bound, and those not decided to be there or not.
         let (mut here, mut open) = (Vec::new(), Vec::new());
         for &(name, p) in &named {
@@ -613,45 +612,24 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         if let Some((_, cause)) = open.into_iter().find(changes) {
             return Err(SlitUnread::Undecided(cause));
         }
-        let at_the_crossing = |i: usize| match at {
-            BoundAt::Vertex => false,
-            BoundAt::Crossing(g) => met.iter().any(|&(j, m)| j == i && m.edges.contains(&g)),
-            BoundAt::Unsaid => true,
+        // The edge of the rim that `e` crosses there, `None` at a vertex.
+        let crossed = || match at {
+            Ok(super::CutAt::Vertex) => Ok(None),
+            Ok(super::CutAt::Crossing(g) | super::CutAt::CurvedCrossing(g)) => Ok(Some(*g)),
+            Err(cause) => Err(SlitUnread::Undecided(cause.clone())),
         };
-        // Whether the bound is a vertex, of the edge or of the face's rim.
-        let at_a_vertex = || match at {
-            BoundAt::Vertex => Ok(true),
-            BoundAt::Crossing(_) => Ok(false),
-            BoundAt::Unsaid => {
-                let own = <[VertexKey; 2]>::from(crate::query::edge_ends(body, e));
-                let rim = body.face(f).into_iter().flat_map(|f| f.boundary());
-                let bound = line.p0 + line.dir.get() * s;
-                let mut cause = Vec::new();
-                let mut at_bound = |v: VertexKey| {
-                    let off = Margin::norm3(*geo.vmap.get(&v)? - bound);
-                    super::gap_is_zero_as(super::CensusRead::BoundVertex, off, band, &mut cause)
-                };
-                let mut all = own.into_iter().chain(rim.map(|m| m.vertex()));
-                if all.any(|v| at_bound(v) == Some(true)) {
-                    Ok(true)
-                } else if cause.is_empty() {
-                    Ok(false)
-                } else {
-                    Err(SlitUnread::Undecided(cause))
-                }
-            }
+        let at_the_crossing = |i: usize| {
+            let mut with = met.iter().filter(|&&(j, _)| j == i);
+            crossed().map(|g| g.is_some_and(|g| with.any(|(_, m)| m.edges.contains(&g))))
         };
         let unnamed = || {
-            at_a_vertex().map(|vertex| {
-                if vertex {
-                    UnreadTie::EdgeFaceEndUnrecorded
-                } else {
-                    UnreadTie::EdgeFaceAcrossRim
-                }
+            crossed().map(|g| match g {
+                Some(_) => UnreadTie::EdgeFaceAcrossRim,
+                None => UnreadTie::EdgeFaceEndUnrecorded,
             })
         };
         Err(SlitUnread::Kind(match end {
-            Some(TiePoint::Meeting(i)) if !at_the_crossing(i) => unnamed()?,
+            Some(TiePoint::Meeting(i)) if !at_the_crossing(i)? => unnamed()?,
             Some(end) => return Ok(end),
             None if !here.is_empty() => UnreadTie::EdgeFace,
             None => unnamed()?,
@@ -662,23 +640,18 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     Ok((ends, sides.into_iter().collect()))
 }
 
-/// What sits at a bound of an edge's cell in a face ([`cells_in`]).
-#[derive(Clone, Copy, Debug)]
-enum BoundAt {
-    /// An end of the edge or a vertex of the face's rim.
-    Vertex,
-    /// This edge of the rim, crossed inside both.
-    Crossing(EdgeKey),
-    /// Either: the reading does not say.
-    Unsaid,
-}
+/// A bound of an edge's cell in a face ([`cells_in`]): how far along the edge,
+/// and the cell of the face's rim or the end of the edge there, or what did
+/// not decide which.
+type Bound<T> = (T, Result<super::CutAt, Vec<ValidationError>>);
 
 /// **The cells of line edge `e` in face `f`'s interior**, each as its two
 /// bounds along the edge: on a plane the census's overlap cells
 /// ([`super::ef_overlap_cells`]); on a cylinder, whose rulings are the only
 /// lines on it, the runs the face holds of an edge read to lie on it
 /// ([`super::runs_in_curved_face`]), which is how the edge–face record on a
-/// curved face is confirmed.
+/// curved face is confirmed. What bounds a run there is read as that confirm
+/// reads it ([`super::read_on_boundary`]).
 ///
 /// # Errors
 ///
@@ -691,19 +664,12 @@ fn cells_in<T: crate::props::AtRestPolicy>(
     e: &super::EdgeGeo<T>,
     f: crate::FaceKey,
     band: Band,
-) -> Result<Vec<[(T, BoundAt); 2]>, SlitUnread> {
+) -> Result<Vec<[Bound<T>; 2]>, SlitUnread> {
     let mut undecided = Vec::new();
     let cells = if let Some(plane) = super::planar_face(geo, f) {
-        let at = |cut: super::Cut<T>| {
-            let at = match cut.at {
-                super::CutAt::Vertex => BoundAt::Vertex,
-                super::CutAt::Crossing(g) | super::CutAt::CurvedCrossing(g) => BoundAt::Crossing(g),
-            };
-            (cut.s, at)
-        };
         super::ef_overlap_cells(body, e, plane, geo, band, &mut undecided)
             .into_iter()
-            .map(|cell| [at(cell.lo), at(cell.hi)])
+            .map(|cell| [cell.lo, cell.hi].map(|cut| (cut.s, Ok(cut.at))))
             .collect()
     } else if cylindrical(body, f) {
         let on = body.face(f).and_then(|f| f.surface().ok()).and_then(|on| {
@@ -714,7 +680,9 @@ fn cells_in<T: crate::props::AtRestPolicy>(
                 let whole = (T::zero(), e.len);
                 super::runs_in_curved_face(body, e, f, whole, (band, true), &mut undecided)
                     .into_iter()
-                    .map(|(lo, hi)| [(lo, BoundAt::Unsaid), (hi, BoundAt::Unsaid)])
+                    .map(|(lo, hi)| {
+                        [lo, hi].map(|s| (s, super::read_on_boundary(body, geo, e, f, s, band)))
+                    })
                     .collect()
             }
             Some(Err(cause)) => {

@@ -4672,6 +4672,73 @@ fn a_slit_leaning_off_its_ruling_is_read_within_eps_alone() {
     }
 }
 
+/// **A slit that passes a straight rim of its wall within the band is never
+/// embedded**, though each of its ends is recorded on the wall: the unit drum
+/// cut in half through its axis, and the part of
+/// [`an_edge_along_a_ruling_is_a_slit_of_the_wall`] on what is left, its edge
+/// `low` from the straight rim at its foot and `high` at its upper end, inside
+/// the wall. Clear of the rim all along, the same slit is embedded.
+///
+/// The verdict is the question's alone, whatever the sides say: where the slit
+/// leans they are undecided at its ends, by the rim and clear of it. So the row
+/// holds also where the slit is read in the wall by an end of it past the band,
+/// its middle not placed: the question finds the rim too near.
+///
+/// Red if the question takes a stretch of the boundary in band of the other
+/// face for one clear of it.
+#[test]
+fn a_slit_beside_a_straight_rim_is_not_embedded() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let eps = tol().eps();
+    let off = [[0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
+    for (low, high, clear) in [
+        (0.1, 0.1, true),
+        (0.1, 0.1 + 12.0 * eps, true),
+        (0.0, 12.0 * eps, false),
+        (0.5 * eps, 0.5 * eps, false),
+        (0.5 * eps, 12.0 * eps, false),
+        (3.0 * eps, 3.0 * eps, false),
+        (3.0 * eps, 14.0 * eps, false),
+        (14.0 * eps, 3.0 * eps, false),
+    ] {
+        let (s, c) = (0.7_f64 + low).sin_cos();
+        let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
+        let drum = crate::test_support::finished("the drum", drum, tol());
+        let normal = geom_core::Vec3::new(-s, c, 0.0);
+        let plane = crate::test_support_fixtures::split_plane(Point3::origin(), normal, tol());
+        let halves = crate::split(&drum, &plane, tol()).expect("the drum splits");
+        let half = halves.below.body().expect("the side of angle 0.7");
+        let mut body = Body::clone(half);
+        let part = on_the_wall(0.0, [[0.0, low - high, 0.3], off[0], off[1]]);
+        let foot = graft_into_the_solid(&mut body, &part_body(part), part.0);
+        let wall = drum_wall(&body);
+        let (o, a) = (part.0, part.1);
+        let end = Point3::new(o[0] + a[0], o[1] + a[1], o[2] + a[2]);
+        let far = body
+            .vertex_points()
+            .find(|(_, p)| p.equals_exactly(end))
+            .map(|(v, _)| v)
+            .expect("the edge's upper end");
+        let edge = edge_between(&body, foot, far);
+        let records = decided(&[
+            (Edge(edge), Face(wall)),
+            (Vertex(foot), Face(wall)),
+            (Vertex(far), Face(wall)),
+        ]);
+        let got = crate::census::self_ties(&body, &records, false, band());
+        let read = got.unread.is_empty();
+        let why = format!("{:?} {:?}", got.unread, got.sides);
+        let slits = got.ties.slits.len();
+        let verdict = read.then(|| verdict_tied(&body, got.ties));
+        assert_eq!(
+            matches!(verdict, Some(Embedding::Embedded)),
+            clear,
+            "{low:e} from the rim to {high:e}, {slits} read: {verdict:?} {why}"
+        );
+    }
+}
+
 /// **The sides along a ruling are read at the gate, and the question is not
 /// asked to find them** ([`crate::census::self_ties`]'s sides, which the gate
 /// reads first): the part of [`along_a_ruling`] with

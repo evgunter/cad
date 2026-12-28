@@ -112,4 +112,5 @@ It freed `sweep::all a_pierce_held_in_a_curved_face`'s
 sides where a line crosses the wall's rim. Each holds a square prism's edge on a rod's wall.
 
 `EdgeFaceOffPlanes` still refuses an edge on any other curved face, a curved edge, and an
-edge with a curved face of its own.
+edge with a curved face of its own. An edge on a cylinder for only a
+stretch of its length is `an-edge-on-a-cylinder-for-only-a-stretch-is-no-slit`.
