@@ -2829,3 +2829,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 12:25Z **PR 10464 read and accepted** (two flat faces on one edge parted at one's vertices): what ε allows at a shared end is one value now, decided once, and the wedge that crossed 1.9ε deep refuses. What it buys on main has shrunk to fewer splits and one body, and its body says so. Merges on its hosted kernel run. The shared-edge lane goes on with the strip pencil.
 
 2026-12-28 12:25Z **PR 10612 merged into main** (fec2a337f4d), and tracker PR 12025. 
+
+2026-12-28 12:27Z **The cover's slack** (pole lane, main): one cell certifies a crossing planted in the strip of 8 ulps past a shared edge's end. The strip passes the 4ε a joint concedes only near `u = 2π` on bodies past 360 km at 1e-9, or 490 m at the least ε. P1 while the neighbour cell is asked; P0 if that certifies too. Ruled local: an edge that ends at a pole covers to its window's end by name, and no width in ulps stays.
