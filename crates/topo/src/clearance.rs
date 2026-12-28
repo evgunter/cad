@@ -3093,7 +3093,7 @@ impl Enclosure<'_> {
             })
         };
         let middle = |(p, q): ((f64, f64), (f64, f64))| {
-            let mid = |s: f64, t: f64| s + (t - s) * 0.5;
+            let mid = |s: f64, t: f64| geom_core::bracket_mid((s, t));
             (mid(p.0, q.0), mid(p.1, q.1))
         };
         if in_ball(&[[a, b]], middle((a, b))) {
