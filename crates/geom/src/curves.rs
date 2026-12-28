@@ -82,7 +82,9 @@ use geom_core::{
 
 use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
-pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, SpanDers, SpeedsBySpan};
+pub use nurbs::{
+    CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, SpanBall, SpanDers, SpeedsBySpan,
+};
 pub use on_carrier::{
     CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
     PieceRead, PieceStep, PieceWalkRefusal, Sought, ellipse_level_clearance, held_in,
@@ -2012,7 +2014,7 @@ impl<T: SpanLocate> Curve3<T> {
     }
 }
 
-impl Curve3<geom_core::Interval> {
+impl<T: Real> Curve3<T> {
     /// **The same curve, remembering what its net restricts**
     /// ([`NurbsCurve3::with_span_memo`], whose caller contract this
     /// shares: one question's edge, never a stored curve). A closed-form

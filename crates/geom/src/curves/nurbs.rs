@@ -268,6 +268,8 @@ struct Memo<T: Real> {
     speed_sup: OnceLock<geom_core::SupSpeed<T>>,
     /// Each span's speed pieces, read ([`SpeedSpans`]).
     speed_spans: OnceLock<SpeedSpans<T>>,
+    /// [`NurbsCurve3::speeds_by_span`]; a 2-D curve's is never read.
+    speeds_by_span: OnceLock<SpeedsBySpan<T>>,
     /// `accel_upper_bound`.
     accel: OnceLock<T>,
     /// `accel_upper_bound_over`'s table.
@@ -298,6 +300,7 @@ impl<T: Real> Default for Memo<T> {
             speed: OnceLock::new(),
             speed_sup: OnceLock::new(),
             speed_spans: OnceLock::new(),
+            speeds_by_span: OnceLock::new(),
             accel: OnceLock::new(),
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
@@ -317,6 +320,7 @@ impl<T: Real> Memo<T> {
             speed,
             speed_sup,
             speed_spans,
+            speeds_by_span,
             accel,
             accel_spans,
             scale,
@@ -333,6 +337,7 @@ impl<T: Real> Memo<T> {
         filled.extend([
             ("speed", speed.get().is_some()),
             ("speed_sup", speed_sup.get().is_some()),
+            ("speeds_by_span", speeds_by_span.get().is_some()),
             ("accel", accel.get().is_some()),
             ("accel_spans", accel_spans.get().is_some()),
             ("scale", scale.get().is_some()),
@@ -346,13 +351,29 @@ impl<T: Real> Memo<T> {
 
 /// What a memoised edge has read, range by range
 /// ([`NurbsCurve3::with_span_memo`]), keyed by `[lo, hi]`'s bits.
-#[derive(Default)]
-pub(crate) struct SpanMemo {
+pub(crate) struct SpanMemo<T: Real> {
     enclosures: Table<[u64; 2], Option<Point3<Interval>>>,
     derivs: Table<[u64; 2], Option<Vec3<Interval>>>,
     /// The cover over a window, as its nearest from a point is read.
     covers: Table<[EndKey; 2], Arc<Pieced<Interval>>>,
+    /// A range's ball ([`NurbsCurve3::kept_ball`]).
+    balls: Table<[u64; 2], SpanBall<T>>,
 }
+
+impl<T: Real> Default for SpanMemo<T> {
+    fn default() -> Self {
+        Self {
+            enclosures: Table::default(),
+            derivs: Table::default(),
+            covers: Table::default(),
+            balls: Table::default(),
+        }
+    }
+}
+
+/// **A ball that holds a curve over a parameter range, and a point of the
+/// curve in it**: its centre, its reach, and the point.
+pub type SpanBall<T> = (Point3<T>, T, Point3<T>);
 
 /// A window's end as [`SpanMemo`]'s covers are keyed by it: its bounds'
 /// bits, and whether it is certified.
@@ -506,7 +527,7 @@ macro_rules! nurbs_curve {
                 /// Each range's restricted enclosure and derivative, kept
                 /// where [`NurbsCurve3::with_span_memo`] asked for them;
                 /// `None` keeps nothing.
-                $spans: Option<Arc<SpanMemo>>,
+                $spans: Option<Arc<SpanMemo<T>>>,
             )?
         }
 
@@ -2633,12 +2654,13 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
     }
 }
 
-impl NurbsCurve3<Interval> {
+impl<T: Real> NurbsCurve3<T> {
     /// **The same edge, remembering what it restricts**: each range's
-    /// [`Self::span_enclosure`] and [`Self::span_deriv`], and its cover's
-    /// nearest ([`crate::Curve3::nearest_over`]), is computed on its first
-    /// read and served from then on, to this value and its
-    /// clones, keyed by the range's exact bits.
+    /// ball ([`Self::kept_ball`]) and, at [`Interval`],
+    /// [`NurbsCurve3::span_enclosure`], [`NurbsCurve3::span_deriv`] and its
+    /// cover's nearest ([`crate::Curve3::nearest_over`]), is computed on its
+    /// first read and served from then on, to this value and its clones,
+    /// keyed by the range's exact bits.
     ///
     /// **What the caller owes**, as [`crate::NurbsSurface::with_rect_memo`]:
     /// the memo is never trimmed, so call this only on an edge owned by
@@ -2656,9 +2678,24 @@ impl NurbsCurve3<Interval> {
     pub fn memo_entries(&self) -> Option<usize> {
         self.spans
             .as_deref()
-            .map(|m| m.enclosures.len() + m.derivs.len() + m.covers.len())
+            .map(|m| m.enclosures.len() + m.derivs.len() + m.covers.len() + m.balls.len())
     }
 
+    /// `read`'s ball of this edge over the range `lo..hi`, through the memo
+    /// where the edge keeps one ([`Self::with_span_memo`]). `read` is a
+    /// function of this curve and the range alone, and one reading of them:
+    /// the memo tells no two readings apart.
+    pub fn kept_ball(&self, lo: f64, hi: f64, read: impl FnOnce() -> SpanBall<T>) -> SpanBall<T> {
+        kept(
+            self.spans.as_deref(),
+            |m| &m.balls,
+            [lo.to_bits(), hi.to_bits()],
+            read,
+        )
+    }
+}
+
+impl NurbsCurve3<Interval> {
     /// **The curve over the parameter range `lo..hi`**, enclosed: the
     /// hull of the dehomogenized control points of each knot span's
     /// piece restricted to the range, which narrows with the range.

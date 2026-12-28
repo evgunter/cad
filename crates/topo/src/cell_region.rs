@@ -72,7 +72,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Decide, Margin, Point3, Sign, Vec
 
 use crate::Body;
 use crate::clearance::{longest_between, piece_off_plane};
-use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
+use crate::contain::{CurvedPlacement, FaceContainment, FaceReader, contfp};
 use crate::containment::{conic_floor, held_arc_floor};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
@@ -181,8 +181,7 @@ pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
         return CellRegion::Undecided;
     };
     cell_region_lifted(
-        body,
-        face,
+        &FaceReader::once(body, face),
         (
             stored,
             &geom_core::scalar_map::Reads::read_brackets(stored),
@@ -212,8 +211,7 @@ pub(crate) fn centre(u: (f64, f64), v: (f64, f64)) -> (f64, f64) {
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
-    body: &Body<T>,
-    face: FaceKey,
+    reader: &FaceReader<'_, T>,
     (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
     u: (f64, f64),
     v: (f64, f64),
@@ -228,7 +226,7 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     {
         return CellRegion::Undecided;
     }
-    witness(body, face, (stored, boundary), (mu, mv), band)
+    witness(reader, (stored, boundary), (mu, mv), band)
 }
 
 /// **Step 2, the witness**: the station at `(u, v)` of the face's stored
@@ -251,17 +249,16 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
 pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
-    body: &Body<T>,
-    face: FaceKey,
+    reader: &FaceReader<'_, T>,
     (stored, boundary): (&Surface<T>, &[BoundaryStop]),
     (u, v): (f64, f64),
     band: Band,
 ) -> CellRegion {
     if stored.spline_chart().is_some() {
-        return side_of_station(body, face, (stored, boundary), (u, v), band);
+        return side_of_station(reader, (stored, boundary), (u, v), band);
     }
     let at = placement_band(stored, boundary, band);
-    match place(body, face, stored, stored.eval_at(u, v), (band, at)) {
+    match place(reader, stored, stored.eval_at(u, v), (band, at)) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
@@ -368,12 +365,21 @@ fn certified_worst(boundary: &[BoundaryStop]) -> Option<f64> {
 pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
-    (u, v): (f64, f64),
+    uv: (f64, f64),
     band: Band,
 ) -> Option<FaceContainment> {
-    let surface = body.face(face)?.surface().ok()?;
-    let station = geom_brep::eval_at_in_cover(surface, (u, v), band);
-    place(body, face, surface, station, (band, band))
+    station_point(&FaceReader::once(body, face), uv, band)
+}
+
+/// [`station_region`] through `reader`.
+fn station_point<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    reader: &FaceReader<'_, T>,
+    uv: (f64, f64),
+    band: Band,
+) -> Option<FaceContainment> {
+    let surface = reader.body().face(reader.face())?.surface().ok()?;
+    let station = geom_brep::eval_at_in_cover(surface, uv, band);
+    place(reader, surface, station, (band, band))
 }
 
 /// **Where `face` holds the place `(u, v)` of its stored chart**, or of the
@@ -412,8 +418,20 @@ pub fn station_on_its_sheet<T: geom_brep::ScalarLanes + CertifiedBounds>(
     uv: (f64, f64),
     band: Band,
 ) -> Option<FaceContainment> {
+    station_in_chart(&FaceReader::once(body, face), uv, band)
+}
+
+/// [`station_on_its_sheet`] through `reader`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+pub(crate) fn station_in_chart<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    reader: &FaceReader<'_, T>,
+    uv: (f64, f64),
+    band: Band,
+) -> Option<FaceContainment> {
+    let (body, face) = (reader.body(), reader.face());
     let surface = body.face(face)?.surface().ok()?;
-    let by_its_point = || station_region(body, face, uv, band);
+    let by_its_point = || station_point(reader, uv, band);
     if surface.spline_chart().is_none() {
         return by_its_point();
     }
@@ -485,12 +503,12 @@ pub(crate) fn is_its_foot<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// carrier) is checked at, the verdict's; `band` the one the door places
 /// it at ([`placement_band`]).
 fn place<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
+    reader: &FaceReader<'_, T>,
     surface: &Surface<T>,
     station: Point3<T>,
     (held, band): (Band, Band),
 ) -> Option<FaceContainment> {
+    let (body, face) = (reader.body(), reader.face());
     crate::held::Held::constructed(station, "a station of the face's own stored chart")
         .check(surface, held);
     match *surface {
@@ -498,7 +516,7 @@ fn place<T: geom_brep::ScalarLanes>(
             let normal = frame.axis();
             contfp(body, face, normal, station, band).ok()
         }
-        _ => match curved_face_placement(body, face, station, band).ok()? {
+        _ => match reader.curved_placement(station, band).ok()? {
             CurvedPlacement::Trim(at) => at,
             // A spline chart's station is read by the spline region's own
             // search (hull cells and feet), and `Held::check` does not
@@ -1509,8 +1527,7 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
-    body: &Body<T>,
-    face: FaceKey,
+    reader: &FaceReader<'_, T>,
     (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
     path: &FacePath,
     band: Band,
@@ -1519,7 +1536,7 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
         clears_every_stop(&path.chord, boundary, Reach::of(path.bow), band).is_some()
     };
     let holds = |uv: (f64, f64)| {
-        side_of_station(body, face, (stored, boundary), uv, band) == CellRegion::Inside
+        side_of_station(reader, (stored, boundary), uv, band) == CellRegion::Inside
     };
     let [from, to] = path.places;
     let both_nappes = from.1.min(to.1) < 0.0 && from.1.max(to.1) > 0.0;
@@ -1575,15 +1592,15 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
-    body: &Body<T>,
-    face: FaceKey,
+    reader: &FaceReader<'_, T>,
     (stored, boundary): (&Surface<T>, &[BoundaryStop]),
     uv: (f64, f64),
     band: Band,
 ) -> CellRegion {
     if stored.spline_chart().is_none() {
-        return witness(body, face, (stored, boundary), uv, band);
+        return witness(reader, (stored, boundary), uv, band);
     }
+    let (body, face) = (reader.body(), reader.face());
     let bands = crate::spline_trim::ChartBands {
         chart: band,
         clear: chart_clearance(body, face, (stored, boundary), band),
@@ -1610,6 +1627,8 @@ mod stood_off_rows;
 pub(crate) mod margin_rows {
     use geom::Surface;
     use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Tol, Vec3};
+
+    use crate::contain::FaceReader;
 
     use super::{
         Ball, BoundaryStop, CellRegion, Near, Reach, StopError, cell_region, clear_of_boundary,
@@ -1661,7 +1680,7 @@ pub(crate) mod margin_rows {
         if near_is_free((surface, boundary), &near, band).is_none() {
             return CellRegion::Undecided;
         }
-        witness(body, face, (stored, boundary), uv, band)
+        witness(&FaceReader::once(body, face), (stored, boundary), uv, band)
     }
 
     /// **A ball wider than the carrier's own radius cuts it in one piece**
