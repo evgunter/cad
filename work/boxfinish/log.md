@@ -8663,3 +8663,13 @@ are inside, now none.
   form that I had proposed rested on a trace that was read wrong, and is dropped.
 - **Hosted runs read**: PR 11974's older head, 10 red of 1,522, all main's by name; PR 11942's lanes rows, 37
   of 37; PR 11971's slow rows, 643 of 646, three main's. (BOXFINISH)
+
+**2026-12-28T05:20Z.**
+
+- **PR 11965 is merged** (d2d914e4809): a cut whose tool touches itself along a line gets names, where main
+  panicked. Its gate was read job by job; the one red is main's own bar over its supports (BORDERS' row). PR
+  11971, which was stacked on it, now has main as its base.
+- **Six boxes that certify over a member whose `Enters` has another sign**: the cause by run is one. Each asks
+  about a line that `star::place` draws through a wide corner, and the box and the member draw it elsewhere.
+  The bodies are the same. So it gets no cure of its own: the drawn line goes with step 3 of the points' plan,
+  and the six are run on that step's last part. Its lane takes the red curved unions now. (BOXFINISH)
