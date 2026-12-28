@@ -5,9 +5,10 @@ title: A later operation states a section again that the body already holds, so 
 status: open
 opened: 2026-12-27
 priority: P2
+cost: M
 ---
 
-Size M. Measured on the held section's branch, before the PR.
+Measured on the held section's branch, before PR 11972.
 
 A boolean states each face pair's section once and holds it for the whole
 operation (`boolean::section_table`, `[one-way.region]`), and every germ of the

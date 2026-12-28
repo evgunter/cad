@@ -18,8 +18,8 @@
 //! The germ runs along `A`'s ellipse edge inside `B`'s wall, so the join
 //! reads the walls' axes, finds them apart, and hands the germ to the
 //! walls' own section rather than the parallel pair's radical plane.
-//! At every spin pinned, every op builds a sound body at
-//! its closed form, the walls' own section riding the carried lane, its
+//! At every spin pinned, every op builds a sound body at its closed
+//! form, the walls' own section riding the carried lane, its
 //! volume enclosure held to `differential`'s budget, or `ε·AREA/2` where
 //! ε is too coarse to reach it ([`pad_ceiling`]). The live check is
 //! `|v − want| ≤ 1e-7 + pad`: the pad's own ceiling holds by
@@ -127,9 +127,9 @@ fn not_building((sa, sb, x0): (f64, f64, f64)) -> Vec<String> {
 }
 
 /// **The crossing pair is not read as parallel**: at the row's pose
-/// every op in both orders joins along the ellipse edge and builds a sound body at its closed form, and none
-/// refuses at the parallel pair's radical plane (`JoinDesync`). An op
-/// that refuses moves this pin.
+/// every op in both orders joins along the ellipse edge and builds a sound
+/// body at its closed form, and none refuses at the parallel pair's
+/// radical plane (`JoinDesync`). An op that refuses moves this pin.
 #[test]
 fn crossing_rods_build_past_the_ellipse_edge_copy() {
     let moved = not_building((0.4, 0.3, 0.2));

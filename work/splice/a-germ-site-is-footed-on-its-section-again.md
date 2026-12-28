@@ -5,6 +5,7 @@ title: The join foots each germ site on its section loop again (join.rs germ_bra
 status: open
 opened: 2026-11-03
 priority: P3
+pr: 11972
 cost: M
 refs: [joining-a-spline-carrier-is-unbuilt, a-meeting-on-a-spline-boundary-edge-has-no-split-parameter]
 ---

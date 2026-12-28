@@ -157,8 +157,9 @@ fn feet_read<R>(run: impl FnOnce() -> R) -> (R, usize) {
 
 /// **A site is read once, and the join reads no foot again**: the
 /// reduction reads as many feet as its germs stand at places, and the
-/// whole union reads as many feet as its reduction does, so each solid's chord takes both of its ends,
-/// the one it leaves and the one it arrives at, from its germs.
+/// whole union reads as many as its reduction does, so each solid's chord
+/// takes both of its ends, the one it leaves and the one it arrives at,
+/// from its germs.
 ///
 /// *Breaks if* an end is looked up by its vertex: a chord can arrive at the
 /// copy of its site across the null edge, whose vertex is not its germ's.
