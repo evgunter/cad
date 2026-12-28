@@ -112,6 +112,19 @@ impl<S: Real> Wall<S> {
         (at_mid - slope, at_mid + slope + bend)
     }
 
+    /// **A lower bound on `p`'s distance from the wall**
+    /// ([`crate::implicit::elliptic_distance_floor`]).
+    pub(crate) fn point_floor(&self, p: Point3<S>) -> S {
+        let w = p - self.origin;
+        let [a, b] = self.semi_axes;
+        let [x, y] = [0, 1].map(|i| w.dot(self.axes[i]) / self.semi_axes[i]);
+        crate::implicit::elliptic_reach(
+            (x.powi(2) + y.powi(2) - S::one()).abs(),
+            (x / a).powi(2) + (y / b).powi(2),
+            a.min(b),
+        )
+    }
+
     /// The range of signed distances from the wall, positive outside, that
     /// a range of `Q` holds (module docs).
     fn distances(&self, (lo, hi): (S, S)) -> (S, S) {
@@ -344,19 +357,32 @@ pub(crate) fn distance_range<T: Real>(
     if let Some(line) = carrier.as_line() {
         return Some(wall.line_range((line.origin, line.dir.get()), span));
     }
-    let position = carrier.conic()?.position();
-    let [x, y] = [0, 1].map(|i| {
-        position
-            .height(wall.origin, wall.axes[i])
-            .divided(wall.semi_axes[i])
-            .square()
-    });
-    let range = wall.distances(x.sum(&y).shifted(-T::one()).range_over_turn());
+    let range = wall.distances(conic_form(carrier.conic()?, frame, section));
     let round = RoundWall::elliptic(*frame, section);
     Some(cut_to(
         range,
         crate::pcurve_cache::conic_miss(carrier, &round)?,
     ))
+}
+
+/// The range of `Q` (module docs) along a conic over its whole turn.
+pub(crate) fn conic_form<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+) -> (T, T) {
+    let position = conic.position();
+    let square = |axis, semi_axis| {
+        position
+            .height(frame.origin(), axis)
+            .divided(semi_axis)
+            .square()
+    };
+    let (x, y) = (
+        square(frame.u_ref(), section.semi_u()),
+        square(frame.v_ref(), section.semi_v()),
+    );
+    x.sum(&y).shifted(-T::one()).range_over_turn()
 }
 
 /// **What a plane that leaves the axis cuts from a cylinder's wall** of the
@@ -787,6 +813,27 @@ impl<T: Real> RoundWall<T> {
         }
     }
 
+    /// **The most that a unit of a radial miss on the image is on the wall
+    /// itself**, over the points of the hull of `points`, their images off
+    /// the axis: at a point of radial direction `(cos θ, sin θ)` it is
+    /// `√((cos θ/k_u)² + (sin θ/k_v)²)`, `k` the factors the section grew by.
+    ///
+    /// A point's foot on the image is along its radius, and that foot's own
+    /// point is the wall's on the ray from the axis, so a miss read on the
+    /// image over a stretch of a curve, times this over the stretch, bounds
+    /// the curve's distance from the wall there. It is `1` where the stretch
+    /// meets the longer semi-axis and falls to the ratio of the semi-axes at
+    /// the shorter: along the flat side of a slender section, where most of
+    /// its curves lie, a miss on the image is that much shorter on the wall.
+    ///
+    /// It is read off the hull's box: the least offset along each axis over
+    /// the greatest radius is the least that each component of a direction
+    /// is, and only the shrunk one enters.
+    pub fn own_share(&self, points: impl IntoIterator<Item = Vec3<T>>) -> T {
+        self.stretch
+            .map_or_else(T::one, |s| share_of(s.along, points))
+    }
+
     /// **The image of a point's foot on the wall**, `w` the point's image
     /// off the axis: to first order in the point's distance from the wall,
     /// and `w` itself on a round wall, where the foot is along it.
@@ -821,6 +868,16 @@ impl<T: Real> RoundWall<T> {
         })
     }
 
+    /// The origin and the three vectors whose dot products with a point's
+    /// offset from it are the coordinates of the point's image in the
+    /// image's own frame: `None` on a round wall, whose frame they are.
+    pub(crate) fn axes(&self) -> Option<(Point3<T>, [Vec3<T>; 3])> {
+        self.stretch.map(|Stretch { own, along }| {
+            let axes = [own.u_ref() * along.0, own.v_ref() * along.1, own.axis()];
+            (own.origin(), axes)
+        })
+    }
+
     /// The point whose image is `p`.
     pub fn preimage(&self, p: Point3<T>) -> Point3<T> {
         let Some(Stretch { own, along }) = self.stretch else {
@@ -833,6 +890,33 @@ impl<T: Real> RoundWall<T> {
     }
 }
 
+/// [`RoundWall::own_share`] on a section grown by `along`.
+pub(crate) fn share_of<T: Real>(along: (T, T), points: impl IntoIterator<Item = Vec3<T>>) -> T {
+    let mut hull: Option<[T; 5]> = None;
+    for w in points {
+        let far = w.x.powi(2) + w.y.powi(2);
+        hull = Some(
+            hull.map_or([w.x, w.x, w.y, w.y, far], |[x0, x1, y0, y1, r]| {
+                [
+                    x0.min(w.x),
+                    x1.max(w.x),
+                    y0.min(w.y),
+                    y1.max(w.y),
+                    r.max(far),
+                ]
+            }),
+        );
+    }
+    let Some([x0, x1, y0, y1, far]) = hull else {
+        return T::one();
+    };
+    let least = |lo: T, hi: T| lo.max(-hi).max(T::zero()).powi(2) / far;
+    let lost = |k: T| T::one() - T::one() / k.powi(2);
+    (T::one() - lost(along.0) * least(x0, x1) - lost(along.1) * least(y0, y1))
+        .max(T::zero())
+        .sqrt()
+}
+
 impl<T: Decide> RoundWall<T> {
     /// **A curve of the wall, mapped**, each point at its own parameter: a
     /// ruling to a ruling, and a plane section to the section of the image
@@ -840,8 +924,9 @@ impl<T: Decide> RoundWall<T> {
     /// ([`crate::plane_cylinder_section`]): the circle where its plane
     /// reads square to the axis (`SectionPoseRead::PlaneCylinderRim`), else
     /// the ellipse, whose principal axes the tilt gives and no difference of
-    /// semi-axes. `None` for a curve this map has no image for (a spline, a
-    /// spiric), or a section whose image refuses.
+    /// semi-axes. A spline goes to the spline of its controls' images, the
+    /// map being affine. `None` for a curve this map has no image for (a
+    /// spiric, a periodic spline), or a section whose image refuses.
     ///
     /// The curve is one of the wall, as an edge of its face is at rest; off
     /// it the image is of no meaning.
@@ -854,6 +939,11 @@ impl<T: Decide> RoundWall<T> {
             // A ruling keeps its own speed.
             let dir = geom_core::UnitVec3::along(self.vector(line.dir.get()));
             return Some(Curve3::line(self.point(line.origin), dir));
+        }
+        if let Curve3::Nurbs(net) = curve {
+            return Some(Curve3::Nurbs(std::sync::Arc::new(
+                net.map_points(|p| self.point(p)),
+            )));
         }
         let (a, b) = curve.conic()?.semi_diameters();
         let (a, b) = (self.vector(a), self.vector(b));

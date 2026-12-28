@@ -4750,12 +4750,13 @@ fn spans_of(
                 upper(far, ok),
                 (lower(z.0, ok), upper(z.1, ok)),
             );
+            let share = meters.own_share(&controls);
             let meters_sup = meters.part_bound(
                 f_sup,
                 (rho_lo, rho_hi),
                 z,
                 |lever| lower(lever, true),
-                |m| upper(m, true),
+                |m| upper(share.map_or(m, |share| m * share), true),
             );
             // A Bézier part interpolates its end controls, so they are
             // its points at its ends.
@@ -4788,6 +4789,7 @@ fn spans_of(
                 rho_lo,
                 rho_hi,
                 z,
+                share: share.map_or(1.0, |share| upper(share, ok)),
                 meters: meters_sup,
                 floors,
                 signed,
@@ -4900,6 +4902,8 @@ mod span_memo {
             // The sign of `major` names the sheet.
             Meters::Spindle { major, minor } => k.variant(5, &[major, minor]),
             Meters::Spheroid { equatorial, polar } => k.variant(6, &[equatorial, polar]),
+            // `round` is the greater of the two.
+            Meters::Elliptic { semi, .. } => k.variant(7, &semi),
         }
         k.word(input.parts.key());
         k.count(knots.degree());
@@ -4981,7 +4985,7 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
             Limb2Locus::Carrier => projected::Locus::Carrier,
         };
         let twin = limb2_twin(surface);
-        let Some((o, te)) = projected::chart_frame(&twin) else {
+        let Some((o, te)) = projected::form_frame(&twin) else {
             unreachable!("an analytic chart has a frame")
         };
         let frame = crate::carrier_net::Frame::of(o, te);
@@ -5629,6 +5633,7 @@ mod limb2_quick {
                 rho_lo: 1.0,
                 rho_hi: 1.0,
                 z: (0.0, 0.0),
+                share: 1.0,
                 meters: 0.0,
                 floors: (0.0, 0.0),
                 signed: (0.0, 0.0),
@@ -9892,6 +9897,28 @@ pub(crate) fn conic_miss<T: Real>(carrier: &Curve3<T>, wall: &RoundWall<T>) -> O
     Some(centre + off(1).min(off(-1)))
 }
 
+/// **Which way a conic turns about its wall's axis**, from its radial pair on
+/// the image `wall`: the pair's area over the radius. `None` where that is
+/// decided zero, for a conic in a plane along the axis, or too small beside
+/// the wall for its turn to show.
+fn conic_turning<T: Decide>(
+    (a_r, b_r): (Vec3<T>, Vec3<T>),
+    wall: &RoundWall<T>,
+    band: Band,
+) -> Result<Option<Turning>, Indeterminate> {
+    let orient = a_r.cross(b_r).dot(wall.frame.axis());
+    match decide(
+        ChartClass::Orientation,
+        Margin::over_lever(orient, wall.radius),
+        band,
+    ) {
+        Ok(Sign::Positive) => Ok(Some(Turning::Forward)),
+        Ok(Sign::Negative) => Ok(Some(Turning::Backward)),
+        Ok(Sign::Zero) => Ok(None),
+        Err(cause) => Err(cause.erased()),
+    }
+}
+
 /// **A conic edge of an elliptic wall, as the wall's plane section turned
 /// from the edge's own start** ([`section_arc`]): at the eccentric anomaly
 /// `δ` past the start it stands `climb·sin δ − level·(1 − cos δ)` above it.
@@ -9902,6 +9929,50 @@ pub(crate) struct SectionArc<T> {
     pub(crate) level: T,
     /// The height's rate in the anomaly at the start.
     pub(crate) climb: T,
+}
+
+/// **What a conic edge of an elliptic wall is there** ([`wall_conic`]).
+pub(crate) enum WallConic<T> {
+    /// The wall's own plane section, over the edge.
+    Section(SectionArc<T>),
+    /// Not shown to turn about the axis, and its height moves off its centre's
+    /// by no more than the band.
+    Level,
+    /// Not shown to turn about the axis, and not level: a conic lying along
+    /// the wall, which holds to it over about the square root of the band.
+    Along,
+}
+
+/// **Which edge of an elliptic wall a conic is** ([`WallConic`]): one shown to
+/// turn about the axis ([`conic_turning`]) is read as the wall's section
+/// ([`section_arc`]), and any other by whether its height moves
+/// ([`cylinder_rim_axial`]).
+///
+/// # Errors
+///
+/// As [`section_arc`].
+pub(crate) fn wall_conic<T: Decide>(
+    carrier: &Curve3<T>,
+    edge: (T, T, bool),
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<WallConic<T>, PcurveCertifyError> {
+    if let Some(arc) = section_arc(carrier, edge, surface, band)? {
+        return Ok(WallConic::Section(arc));
+    }
+    read_edge_incidence(carrier, edge.0, edge.1, surface, band)?;
+    let (Some(conic), Some(frame)) = (carrier.conic(), surface.frame()) else {
+        unreachable!("wall_conic: a conic on an elliptic cylinder's wall")
+    };
+    // The gate reads twice the pair's sup; what is asked is the sup.
+    let (a, b) = conic.semi_diameters();
+    let half = |v: Vec3<T>| v.dot(frame.axis()) / T::from_f64(2.0);
+    Ok(
+        match cylinder_rim_axial(half(a), half(b), band, &mut None) {
+            Ok((_, _, Axial::Tilted)) => WallConic::Along,
+            Ok(_) | Err(_) => WallConic::Level,
+        },
+    )
 }
 
 /// **The edge of a conic over `[t0, t1]`, run `forward` or back, read as a
@@ -9919,23 +9990,42 @@ pub(crate) struct SectionArc<T> {
 ///   edge a small part of a section kilometres long from reading the
 ///   rounding of its far side;
 /// - over the whole conic ([`conic_miss`]), as check 4 meters the edge's
-///   stored image, so an edge that a body holds is read here too.
+///   stored image. That section is turned as the conic is, and not from the
+///   edge's start, so where only this bound holds, the arc returned can stand
+///   off the edge along the wall by more, on a flat section some tens of the
+///   band
+///   (`work/lathe/a-flat-sections-edge-is-measured-from-its-start-where-the-whole-conics-bound-shows-it.md`).
+///
+/// Either bound shows that the edge is on the wall, so that is not asked apart:
+/// it is read ([`read_edge_incidence`]) only to name an edge that neither bound
+/// shows. `None` for a conic not shown to turn about the axis
+/// ([`conic_turning`]), on the wall or off it.
 ///
 /// # Errors
 ///
-/// As [`read_edge_incidence`], for an edge not on the wall; and a residual
-/// past the band, or in it, for one that is on it and not its section.
-pub(crate) fn section_arc<T: Decide>(
+/// As [`read_edge_incidence`], for an edge not shown on the wall; and a
+/// residual past the band, or in it, for one that is on it and is not shown to
+/// follow its section.
+fn section_arc<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1, forward): (T, T, bool),
     surface: &Surface<T>,
     band: Band,
-) -> Result<SectionArc<T>, PcurveCertifyError> {
-    read_edge_incidence(carrier, t0, t1, surface, band)?;
-    let (Some(conic), Surface::EllipticCylinder { frame, section }) = (carrier.conic(), surface)
+) -> Result<Option<SectionArc<T>>, PcurveCertifyError> {
+    let (Some(conic), Some(wall), Surface::EllipticCylinder { frame, section }) =
+        (carrier.conic(), RoundWall::of(surface), surface)
     else {
         unreachable!("section_arc: a conic on an elliptic cylinder's wall")
     };
+    let (a, b) = conic.semi_diameters();
+    let mapped = |v: Vec3<T>| {
+        let v = wall.vector(v);
+        v - wall.frame.axis() * v.dot(wall.frame.axis())
+    };
+    let Ok(Some(turning)) = conic_turning((mapped(a), mapped(b)), &wall, band) else {
+        return Ok(None);
+    };
+    let sense = angle_rate::<T>(turning.winding());
     let (from, to, along) = if forward {
         (t0, t1, T::one())
     } else {
@@ -9945,11 +10035,8 @@ pub(crate) fn section_arc<T: Decide>(
     let radial = |v: Vec3<T>| v - axis * v.dot(axis);
     let two = T::from_f64(2.0);
     // The conic about its centre at the start, and its rate there.
-    let (a, b) = conic.semi_diameters();
     let (s, c) = from.sin_cos();
     let (out, ahead) = (a * c + b * s, b * c - a * s);
-    // copysign-mint: asked — which way the conic turns about the wall's axis
-    let sense = out.cross(ahead).dot(axis).unit_sign();
     // The section about the axis there, and its rate in the anomaly.
     let start = carrier.eval(from) - frame.origin();
     let (x, y) = section.unit_of(frame, start);
@@ -9970,24 +10057,26 @@ pub(crate) fn section_arc<T: Decide>(
     let standoff = at.norm() * ((square - T::one()) / (far + T::one())).abs();
     let from_start =
         standoff + (radial(ahead) - on * sense).norm() * sine + (radial(out) - at).norm() * versine;
-    let round = RoundWall::of(surface).and_then(|wall| conic_miss(carrier, &wall));
-    let bound = round.map_or(from_start, |whole| from_start.min(whole));
+    let bound = conic_miss(carrier, &wall).map_or(from_start, |whole| from_start.min(whole));
     let turn = sense * along * span;
     let end = || {
         let (s, c) = turn.sin_cos();
         (radial(carrier.eval(to) - frame.origin()) - (at * c + on * s)).norm()
     };
-    envelope_verdict(
+    if let Err(refusal) = envelope_verdict(
         Held::bound_read(bound),
         ((T::zero(), T::zero()), end),
         band,
         || PcurveCheck::EnvelopeTerm(EnvelopeTerm::Radius),
-    )?;
-    Ok(SectionArc {
+    ) {
+        read_edge_incidence(carrier, t0, t1, surface, band)?;
+        return Err(refusal);
+    }
+    Ok(Some(SectionArc {
         turn,
         level: out.dot(axis),
         climb: ahead.dot(axis) * sense,
-    })
+    }))
 }
 
 /// How far a conic's radial pair on the image stands from the section
@@ -15737,17 +15826,11 @@ fn cylinder_class<T: Decide>(
             // section's orientation is the radius): its azimuth
             // swings and returns, no class of the cylinder, so
             // it takes the general lane, as on the cone.
-            let orient = a_r.cross(b_r).dot(axis);
-            let sense = match decide(
-                ChartClass::Orientation,
-                Margin::over_lever(orient, radius),
-                band,
-            ) {
-                Ok(Sign::Positive) => Turning::Forward,
-                Ok(Sign::Negative) => Turning::Backward,
-                Ok(Sign::Zero) => return Err(incidence::general_lane(shown, None)),
+            let sense = match conic_turning((a_r, b_r), wall, band) {
+                Ok(Some(sense)) => sense,
+                Ok(None) => return Err(incidence::general_lane(shown, None)),
                 Err(cause) => {
-                    return Err(incidence::general_lane(shown, Some(cause.erased())));
+                    return Err(incidence::general_lane(shown, Some(cause)));
                 }
             };
             let beta = sense.winding();
@@ -17981,6 +18064,9 @@ pub(crate) mod spline_door_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod stated_image_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod stretched_net_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod trim_error_rows;
