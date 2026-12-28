@@ -2645,3 +2645,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 08:37Z **PR 10690 is being closed**: with PR 10576 on main 405b44efc9d, two faces of one spline wall read `Embedded` at the line that cuts them, which was its subject. Left as a P2: one wrapped face on both sides of its own cut. 10576 turns its two pinned refusals into passes and closes two P1 rows.
 
 2026-12-28 08:48Z **PR 12004 (a line edge along a cylinder face's ruling is a slit of it), into the gate: letter H, dual** (it certifies bodies the gate refused, by a new reading of a record). Drawn after this line.
+
+2026-12-28 08:48Z **PR 12004: both reviews started** on 00070fe275 (draw on the draws branch). **A possible wrong acceptance in the gate, being traced by the ties lane:** the finish of the reflex union passes with its vertex–vertex record (7v1 with 25v3) left out, where leaving out either other record refuses. No door is known to drop such a record.
