@@ -114,3 +114,11 @@ long cells halved by reach. There it turns the part below the cut's
 `Uncertified { Departure }` refusals at the floor into `Budget(Pairs)`
 refusals, at about 310 s each (run 49710582244, against 49703053743). It
 moves no verdict and costs more, so it was not built.
+
+## 2026-12-24 — one witness is certified, not typed (embedgate)
+
+The cone cut a millionth past a graze is embedded in every pose, in one split.
+`injective::bows_off` signs the cone across the sliver's whole width, from one
+shared ruling to the other. Its row is now
+`a_cone_cut_a_millionth_past_a_graze_and_one_a_hundred_thousandth_are_embedded_in_every_pose`.
+The other witnesses here were not asked again.

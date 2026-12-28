@@ -2,8 +2,9 @@
 id: a-tilted-cuts-face-is-read-at-its-tip-on-a-drums-rim-at-some-places-round-the-rim-and-not-others
 kind: issue
 title: A tilted cut's face is read at its tip on a drum's rim at some places round the rim and not others, so the bigger side of a cut drum refuses Departure at most of them
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -54,4 +55,15 @@ the wall read there as its two horns
 asks whether a chart face pinched so can be built: this one is, with two of its
 edges curved).
 
-Rows: `sweep::all what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed`.
+Rows: `sweep::all what_a_tilted_cut_leaves_of_a_drum_finishes`.
+
+## Closed (2026-12-28, `embedgate/sliver-between-shared-edges`)
+
+The wall and the cut are signed from the arc on by the wall's bend off the cut
+(`injective::bows_off`), so neither face has to be read at `V`. Of 70 cuts (14
+places round the rim, the twelve above among them, at ψ 1e-1 to 1e-5) all
+finish both sides, and each side asked again at three turns about a generic axis
+is embedded. `f64`, default ε, on the gate's tip `964c5cc40d`.
+
+Why `monotone_run` declines at one place and not another was not looked for:
+no body here depends on it now.
