@@ -206,7 +206,10 @@ pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
     let joins = offset_planes_together_staged(body, moves, band, tol, true)?;
-    Ok(crate::replace_face::OffsetOutcome::of(source, joins))
+    Ok(crate::replace_face::OffsetOutcome::of(
+        source,
+        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+    ))
 }
 
 /// [`offset_planes_together`], ending with the join where `join` is set. Unset, the
@@ -219,7 +222,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     band: Band,
     tol: Tol,
     join: bool,
-) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     // ---- Decide: the chart moves are well formed. ----
     let seen = well_formed(body, moves)?;
 
@@ -446,6 +449,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             }
             (Curve3::Line(moved), moved.param(p_start), t1)
         };
+        crate::replace_face::corners_in_order(body, edge, (&carrier, (t0, t1)), point_at, band)?;
 
         let displacement = p_start - old_start;
         let sides = [
@@ -459,16 +463,13 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         // with the same in-plane frame, so its image is still exact;
         // an edge whose planes both hold does not move.
         let slides = pa.old_key != pb.old_key && (sides[0].1 || sides[1].1);
-        // A declaration is 3-space sketch data, so it translates with
-        // the edge. The planes move rigidly by construction, so a
-        // displacement always exists and only the rotation-family
-        // refusal is reachable.
-        let carried = |mc: geom_brep::MappedCurve<T>| {
-            crate::replace_face::translate_mapped(mc, displacement).ok_or(
-                ReplaceFaceError::CarrierLaneUnsupported {
-                    edge,
-                    what: "it was swept by a rotation, and its sweep does not shift with the face",
-                },
+        let carried = |mc| {
+            crate::offset_restate::carried_record(
+                mc,
+                Some(displacement),
+                (&carrier, t0, t1),
+                edge,
+                band,
             )
         };
         // The edge's two planes as the door leaves them.
@@ -527,7 +528,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                         )
                     },
                 )?,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }),
@@ -571,6 +572,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     // carry the account of what stays linear in the body).
     work.close_gated("offset_planes_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
+    crate::replace_face::moved_edges_apart(&staged, specs.iter().map(|&(e, _)| e), band)?;
     let joins =
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);

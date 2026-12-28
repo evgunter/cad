@@ -35,7 +35,7 @@
 //!
 //! **What these rows do NOT cover, so nobody infers a full set.**
 //! Five of D21's seventeen sites have no door-level row here:
-//! `boolean/combine.rs`'s two and `splitting/finish.rs`'s one sit in
+//! `graft.rs`'s two and `splitting/finish.rs`'s one sit in
 //! `pub(crate)` helpers whose keys are minted by the same call, so
 //! there is no door to hand a stale key to; and
 //! `merge_coplanar_faces`' two are reached only through a merge that

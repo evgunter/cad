@@ -34,6 +34,15 @@ per 100k draws.
 site, as the review ran for PR 5552. Charge only the sites a witness
 reaches. No witness yet.
 
+**Since PR 11879 nothing in `seg` charges a computed point**, the two radial
+certificates named above included: `arc_clear_of_carrier` and
+`arc_clear_of_circle` take no foot and no extreme, and read which way the arc
+heads at its ends (`seg::misses_nearest`). So "charge only the sites a witness
+reaches" is not the remedy any more. Inside the session box a coordinate rounds
+inside the band's headroom, and what is left is a far segment end past it, the
+question of `circle-side-reads-a-far-segment-ends-rim-uncharged`. The two rows
+can be one.
+
 ## Re-homed at PATHS's close (2026-10-21)
 
 Filed on PATHS's slate on the day it closed (PR 5552's review) and moved to PROFILETAIL (`work/profiletail/`) with the merge that closes PATHS. PROFILEREST holds validation's other reads but was at budget. The item's id, content and history are unchanged.

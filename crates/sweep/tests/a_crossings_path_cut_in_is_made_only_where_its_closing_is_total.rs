@@ -227,7 +227,7 @@ fn run(label: &str, op: BooleanOp, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> 
             site: topo::PairRefusalSite::InteriorLoopGuard,
             ..
         }) => Got::Guard,
-        Err(BooleanError::Escalated { .. }) => Got::Escalated,
+        Err(BooleanError::Escalated(..)) => Got::Escalated,
         other => panic!("{label}: a body, the interior-loop guard or an escalation, not {other:?}"),
     };
     println!("[closing] {label}: {got:?}");

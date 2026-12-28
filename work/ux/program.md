@@ -2,7 +2,7 @@
 id: ux
 kind: program
 title: UX — what a person making a part in the viewer trips over
-status: active
+status: ready
 opened: 2026-12-10
 group: gui/viewer
 prefix: ux/

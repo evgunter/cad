@@ -42,9 +42,10 @@ GATE_SELFTEST_ARGS=()
 # the same file, and two gates running at once never share one.
 GATE_MATCHER_FAILED=${TMPDIR:-/tmp}/gate-matcher-failed.$$
 # A citation of a `work/` row, `work/<program>/<id>` with or without
-# `.md`: the one spelling, read by `pin-cites-an-open-row.sh` (awk) and,
-# through `engine-leaves.sh`, by `engine_leaves.py` (Python), so both
-# take the same text for a citation. An ERE both dialects read alike.
+# `.md`: the one spelling, read by `pin-cites-an-open-row.sh` and
+# `work-bound-says-what-it-is.sh` (awk) and, through `engine-leaves.sh`,
+# by `engine_leaves.py` (Python), so all three take the same text for a
+# citation. An ERE both dialects read alike.
 GATE_ROW_CITATION_ERE='work/[a-z0-9-]+/[A-Za-z0-9_.-]*[A-Za-z0-9]'
 # `gate_base_file`'s copy of a file at the base, named and removed
 # the same way.
@@ -113,6 +114,62 @@ gate_reader_died_refusal() {
   gate_error "$(gate_name): $1 exited $2, so what it did not read is unknown and every check below it decided less than the gate claims — that is not a clean scan.${3:+ $3}"
   : >> "$GATE_MATCHER_FAILED"
   exit "$2"
+}
+
+# --- A CITED `work/` ROW -----------------------------------------------
+#
+# A marker or a pin that names the row it waits on is honest only while
+# that row is open, so whoever holds one asks here.
+
+gate_require_rows() {
+  local rows=(work/*/*.md)
+  if [ ! -f "${rows[0]}" ]; then
+    gate_error "$(gate_name): no work/<program>/<id>.md under $PWD, so no citation can be resolved — that is not a pass"
+    exit 1
+  fi
+}
+
+# `work/<program>/<file>.md<TAB>status<TAB>kind` for every row, `-` where
+# the header carries none (plan.md, log.md, …). The header is the first
+# dozen lines; nothing past it is read.
+gate_row_index() {
+  awk 'FNR == 1 { st[FILENAME] = "-"; kd[FILENAME] = "-" }
+       FNR > 12 { nextfile }
+       /^status:/ { st[FILENAME] = $2 }
+       /^kind:/ { kd[FILENAME] = $2 }
+       END { for (f in st) print f "\t" st[f] "\t" kd[f] }' work/*/*.md \
+    || gate_reader_died_refusal "the work/ row index (awk)" "$?"
+}
+
+# gate_row_faults CLOSED — reads `FILE<TAB>LINE<TAB>work/<program>/<id>`
+# with a fourth column, `strict` where the row must be an open item and
+# not only unclosed, and prints one line for each citation of a row that
+# is closed, moved or missing. CLOSED is what the caller's reader does
+# about a closed one. A row that moved is told at its new path: the id is
+# the file name, so the same id under another program is the row meant.
+gate_row_faults() {
+  local index
+  # `|| return`: a caller runs this in a command substitution, where `set
+  # -e` is off, and with no index every open row would read as missing.
+  index=$(gate_row_index) || return
+  CLOSED="$1" awk -F'\t' '
+    NR == FNR { st[$1] = $2; kd[$1] = $3; n = split($1, p, "/"); id = p[n]; at[id] = at[id] (at[id] ? " " : "") $1; next }
+    $0 == "" { next }
+    {
+      path = $3; sub(/\.md$/, "", path); row = path ".md"
+      if (row in st) {
+        if (st[row] == "closed") print $1 ":" $2 ": cites " $3 " — that row is closed; " ENVIRON["CLOSED"]
+        else if ($4 == "strict" && (kd[row] == "program" || st[row] !~ /^(open|spec|dispatched|review)$/)) print $1 ":" $2 ": cites " $3 " — that is not an open item (kind " kd[row] ", status " st[row] "); cite the item, open, spec, dispatched or review, that settles this site"
+        next
+      }
+      n = split(row, p, "/"); id = p[n]; live = ""; dead = ""
+      m = split(at[id], hits, " ")
+      for (k = 1; k <= m; k++) { if (st[hits[k]] == "closed") dead = hits[k]; else live = hits[k] }
+      if (live != "") print $1 ":" $2 ": cites " $3 " — that row moved to " live "; cite it there"
+      else if (dead != "") print $1 ":" $2 ": cites " $3 " — that row moved to " dead ", where it is closed; " ENVIRON["CLOSED"]
+      else print $1 ":" $2 ": cites " $3 " — that row does not exist under work/; point it at the open row that settles this site, or file one"
+    }' <(printf '%s\n' "$index") - \
+    || gate_reader_died_refusal "the row resolver (awk)" "$?"
 }
 
 # A GATE THAT SCANNED NOTHING IS NOT A PASS. `crates/*/src` is a glob:
@@ -252,6 +309,31 @@ gate_base_tree() {
   fi
 }
 
+# gate_base_same REF PATHSPEC... — whether the working tree holds, under the
+# paths a census reads, exactly what REF does: no tracked file differs and
+# no file, ignored or not, is there that git does not track. Where git does
+# not look, the answer is no: a file it is told to leave alone
+# (assume-unchanged, skip-worktree), and a directory under a PATHSPEC's
+# fixed part that is a repository of its own, which git names whole, as
+# `crates/d/`, and no PATHSPEC matches. So it is where git cannot say.
+gate_base_same() {
+  local ref=$1 p top specs=() tops=() found
+  shift
+  for p in "$@"; do
+    specs+=(":(glob)$p")
+    top=${p%%[*?[]*}
+    case "$top" in "$p") ;; */*) top=${top%/*} ;; *) top=. ;; esac
+    tops+=(":(literal)$top")
+  done
+  git diff --quiet "$ref" -- "${specs[@]}" 2>/dev/null || return 1
+  found=$(git ls-files --others -- "${specs[@]}" 2>/dev/null) || return 1
+  [ -z "$found" ] || return 1
+  found=$(git ls-files -v -- "${specs[@]}" 2>/dev/null) || return 1
+  ! grep -q '^[[:lower:]S] ' <<<"$found" || return 1
+  found=$(git ls-files --others -- "${tops[@]}" 2>/dev/null) || return 1
+  ! grep -qE '/"?$' <<<"$found"
+}
+
 # gate_base_renames REF PATH... — `OLD NEW` for every file git's rename
 # detection moved under PATH between REF and the working tree, so REF's
 # count follows its file. Stops the gate if git cannot list them.
@@ -304,7 +386,9 @@ gate_ratchet() {
 # `census_of_tree [--counts-only]`: run from a tree's root, it reads that
 # tree and prints its counter's `COUNT KIND N PATH` lines (and, unless
 # `--counts-only`, the rest of its report). The base's half runs in the
-# background while the gate reads its own tree.
+# background while the gate reads its own tree. Where the two trees are the
+# same under what the census reads (`gate_base_same`), one run of the
+# counter is both, and the base's half does not run.
 #
 # gate_base_census_start SPEC... — extracts the base's SPECs
 # (`gate_base_tree`) and starts `census_of_tree --counts-only` there.
@@ -314,7 +398,7 @@ GATE_BASE_CENSUS_SPECS=()
 gate_base_census_start() {
   gate_base_require || return 1
   GATE_BASE_CENSUS_SPECS=("$@")
-  gate_base_census_run "$GATE_BASE"
+  gate_base_same "$GATE_BASE" "$@" || gate_base_census_run "$GATE_BASE"
 }
 
 gate_base_census_run() {
@@ -330,13 +414,18 @@ gate_base_census_run() {
 gate_base_census_compare() {
   local now=$1 out=$2
   shift 2
-  gate_ratchet "$now" "$out" "" gate_base_census_at "$@"
+  gate_ratchet "$now" "$out" "" gate_base_census_at "$now" "$@"
 }
 
-# One commit's half of it; the base's is already running.
+# One commit's half of it; the base's is already running, or is NOW itself.
 gate_base_census_at() {
-  local ref=$1 to=$2 status=0
-  shift 2
+  local ref=$1 to=$2 now=$3 status=0
+  shift 3
+  if [ -z "$GATE_BASE_CENSUS_PID" ] && gate_base_same "$ref" "${GATE_BASE_CENSUS_SPECS[@]}"; then
+    cp "$now" "$to.counts"
+    gate_base_renames "$ref" "$@" > "$to.renames"
+    return 0
+  fi
   [ -n "$GATE_BASE_CENSUS_PID" ] || gate_base_census_run "$ref"
   wait "$GATE_BASE_CENSUS_PID" || status=$?
   GATE_BASE_CENSUS_PID=
@@ -434,6 +523,24 @@ gate_grep() {
   # handled above, so a status reaching here is not "no match".
   gate_reader_died_refusal grep "$status" \
     "Exit 1 is \"no match\" and this is not that — it is grep saying it could not search. Call: grep $shown"
+}
+
+# gate_files_spelling ERE FILE... — the FILEs whose raw text matches ERE, a
+# word or an alternation of words, one per line: the files worth reading
+# through a view for a matcher that needs one of those words. It loses no
+# site, because a word is one token and nothing can sit inside a token: a
+# word the code view holds stands whole in the file. (The view closes up
+# `fo/**/o`, which `rustc` reads as two words.) That is an argument about
+# words alone, so an ERE with a space, a bracket or a path in it is not one
+# to narrow by.
+#
+# A word left out reads as clean, so each word is held to the matcher: for
+# every word of its ERE (and for one, where words are read off the tree) a
+# caller's self-test plants a site in a file that spells no other of them,
+# and that file must red. A new word comes with its plant.
+gate_files_spelling() {
+  local ere=$1; shift
+  gate_grep -lE -e "$ere" -- "$@"
 }
 
 # Subshells INHERIT this trap, so the marker may only be removed by the
@@ -665,7 +772,7 @@ GATE_CFG_TEST_NOT_RE='#\[cfg\([^]]*(any|not)\('
 # gap is stated. Keeping the two apart is what stops a fix landing in
 # the wrong file.
 gate_rust_code() {
-  local skip_cfg_test=0 mode=lines window=0 keep_literals=0 status=0
+  local skip_cfg_test=0 mode=lines window=0 keep_literals=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --skip-cfg-test) skip_cfg_test=1; shift ;;
@@ -676,13 +783,46 @@ gate_rust_code() {
     esac
   done
   [ $# -gt 0 ] || return 0
-  gate_view_cache_serve "c${skip_cfg_test}l${keep_literals}-$mode$window" "$@" && return 0
+  local key="c${skip_cfg_test}l${keep_literals}-$mode$window"
+  gate_view_cache_serve "$key" "$@" && return 0
+  gate_rust_read "$key" "" "$@"
+}
+
+# gate_rust_read KEYS DIR FILE... — the reader itself: one lexing of each
+# FILE, and every view KEYS names built from it. A key is the one
+# `gate_view_cache_key` files a view under (`c1l0-statements0`). With DIR
+# empty KEYS is one key and its records go to stdout. Otherwise DIR is a
+# view cache being built, and a file's records go to the entry its index
+# names for it: `DIR/KEY/N`. The views share one stripped line and one
+# window buffer, so keys that differ in keeping literals, and two windows,
+# are refused.
+gate_rust_read() {
+  local status=0 keys=$1 dir=$2; shift 2
   GATE_CFG_TEST_RE="$GATE_CFG_TEST_RE" GATE_CFG_TEST_NOT_RE="$GATE_CFG_TEST_NOT_RE" \
-  awk -v SKIPTEST="$skip_cfg_test" -v MODE="$mode" -v WIN="$window" \
-      -v KEEPLIT="$keep_literals" '
+  awk -v KEYS="$keys" -v DIR="$dir" '
     # A single quote cannot be written inside this program, which is
     # itself single-quoted; CODEBRK is built rather than spelled.
-    BEGIN { Q = sprintf("%c", 39); CODEBRK = "[\"" Q "/]" }
+    BEGIN {
+      Q = sprintf("%c", 39); CODEBRK = "[\"" Q "/]"
+      views = split(KEYS, KEY, " ")
+      for (v = 1; v <= views; v++) {
+        if (!match(KEY[v], /^c[01]l[01]-(lines|statements|window)[0-9]+$/)) {
+          print "ERROR: the shared Rust reader was asked for a view it does not build: " KEY[v] > "/dev/stderr"; failed = 1; exit 2
+        }
+        SKIPS[v] = substr(KEY[v], 2, 1) + 0; if (SKIPS[v]) SKIPTEST = 1
+        KEEPLIT = substr(KEY[v], 4, 1) + 0
+        if (KEEPLIT != substr(KEY[1], 4, 1) + 0) mixed = 1
+        MODE[v] = substr(KEY[v], 6); match(MODE[v], /[0-9]+$/)
+        if (MODE[v] ~ /^window/) { WIN = substr(MODE[v], RSTART) + 0; windows++ }
+        MODE[v] = substr(MODE[v], 1, RSTART - 1)
+        DEST[v] = "/dev/stdout"
+      }
+      if (mixed || windows > 1 || (DIR == "" && views != 1)) {
+        print "ERROR: the shared Rust reader cannot build these views in one reading: " KEYS > "/dev/stderr"; failed = 1; exit 2
+      }
+      if (DIR != "")
+        while ((getline entry < (DIR "/index")) > 0) { split(entry, column, "\t"); id[column[3]] = column[1] }
+    }
     # A KEPT LITERAL\x27S BRACES ARE NOT CODE: a test that searches its own
     # source for `"\n}\n"` once closed its `#[cfg(test)]` module early in
     # the skip below, and the rest of the module read as production. Each
@@ -693,7 +833,10 @@ gate_rust_code() {
       u = t; lc += gsub(/\}/, "}", u)
       return t
     }
-    FNR == 1 { state = 0; cdepth = 0; depth = 0; skipping = 0; seen_open = 0 }
+    FNR == 1 {
+      state = 0; cdepth = 0; depth = 0; skipping = 0; seen_open = 0
+      if (DIR != "") enter()
+    }
     {
       s = $0; out = ""; i = 1; n = length(s); lo = 0; lc = 0
       # THE FAST PATH, and it is worth its four lines: a line carrying no
@@ -815,6 +958,13 @@ gate_rust_code() {
         out = out Q; i++
       }
 
+      # A line whose code content is whitespace is not a record: the
+      # indentation of a comment-only line is all that survives the
+      # strip, and a record made of it starts a window one line above
+      # the code that window carries. It holds no brace and no `;`, so it
+      # moves no state below either.
+      if (out ~ /^[ \t]*$/) next
+
       # `#[cfg(test)]` items, dropped as whole brace-balanced blocks when
       # the caller asks. WHICH attribute is test-only is `GATE_CFG_TEST_RE`
       # and its subtraction, one spelling for this predicate and for the
@@ -822,6 +972,7 @@ gate_rust_code() {
       # BRACE COUNTING IS PAID FOR ONLY BY THE CALLER THAT ASKED. `gsub`
       # over every line of crates/*/src costs ~8 s on its own, so the
       # gates that do not skip test modules never run it.
+      dropped = 0
       if (SKIPTEST == 1) {
         opens = 0; closes = 0
         if (index(out, "{") > 0) opens = gsub(/\{/, "{", out)
@@ -836,65 +987,76 @@ gate_rust_code() {
           depth += opens - closes
           if (seen_open == 1 && depth <= skip_depth) skipping = 0
           else if (seen_open == 0 && index(out, ";") > 0) skipping = 0
-          next
+          dropped = 1
+        } else depth += opens - closes
+      }
+      for (v = 1; v <= views; v++) {
+        if (dropped && SKIPS[v]) continue
+        if (MODE[v] == "lines") { print FILENAME ":" FNR ":" out > DEST[v]; continue }
+        if (MODE[v] == "window") {
+          # Buffered per file, flushed when the file changes: a window
+          # starting at line i needs the lines after it.
+          if (FILENAME != wfile) { flushwin(v); wfile = FILENAME; wn = 0 }
+          wn++; WT[wn] = out; WL[wn] = FNR
+          continue
         }
-        depth += opens - closes
-      }
-      # A line whose code content is whitespace is not a record: the
-      # indentation of a comment-only line is all that survives the
-      # strip, and a record made of it starts a window one line above
-      # the code that window carries.
-      if (out ~ /^[ \t]*$/) next
-      if (MODE == "lines") { print FILENAME ":" FNR ":" out; next }
-      if (MODE == "window") {
-        # Buffered per file, flushed when the file changes: a window
-        # starting at line i needs the lines after it.
-        if (FILENAME != wfile) { flushwin(); wfile = FILENAME; wn = 0 }
-        wn++; WT[wn] = out; WL[wn] = FNR
-        next
-      }
-      # --- statements ---------------------------------------------
-      # NO CONTIGUITY ASSUMPTION. An earlier version of this joined
-      # records only while their line numbers ran consecutively, which a
-      # blank line or a column-zero block comment silently broke — the
-      # statement reset and the matcher went blind mid-`where` clause.
-      # A statement ends at a delimiter and at nothing else.
-      if (FILENAME != sfile) { flushstmt(); sfile = FILENAME; stmt = ""; sline = 0 }
-      code = out
-      while (length(code) > 0) {
-        if (match(code, /[{};]/)) {
-          cut = RSTART
-          if (stmt == "") sline = FNR
-          stmt = stmt " " substr(code, 1, cut - 1)
-          emitstmt()
-          code = substr(code, cut + 1)
-        } else {
-          if (stmt == "") sline = FNR
-          stmt = stmt " " code
-          code = ""
+        # --- statements ---------------------------------------------
+        # NO CONTIGUITY ASSUMPTION. An earlier version of this joined
+        # records only while their line numbers ran consecutively, which a
+        # blank line or a column-zero block comment silently broke — the
+        # statement reset and the matcher went blind mid-`where` clause.
+        # A statement ends at a delimiter and at nothing else.
+        if (FILENAME != sfile[v]) { flushstmt(v); sfile[v] = FILENAME; stmt[v] = ""; sline[v] = 0 }
+        code = out
+        while (length(code) > 0) {
+          if (match(code, /[{};]/)) {
+            cut = RSTART
+            if (stmt[v] == "") sline[v] = FNR
+            stmt[v] = stmt[v] " " substr(code, 1, cut - 1)
+            emitstmt(v)
+            code = substr(code, cut + 1)
+          } else {
+            if (stmt[v] == "") sline[v] = FNR
+            stmt[v] = stmt[v] " " code
+            code = ""
+          }
         }
       }
     }
-    function emitstmt(  t) {
-      t = stmt; stmt = ""
+    function emitstmt(v,   t) {
+      t = stmt[v]; stmt[v] = ""
       gsub(/[ \t]+/, " ", t); sub(/^ /, "", t); sub(/ $/, "", t)
-      if (t != "") print sfile ":" sline ": " t
-      sline = 0
+      if (t != "") print sfile[v] ":" sline[v] ": " t > DEST[v]
+      sline[v] = 0
     }
-    function flushstmt() { if (stmt != "") emitstmt() }
-    function flushwin(  i, j, w) {
+    function flushstmt(v) { if (stmt[v] != "") emitstmt(v) }
+    function flushwin(v,   i, j, w) {
       for (i = 1; i <= wn; i++) {
         w = WT[i]
         for (j = i + 1; j <= i + WIN - 1 && j <= wn; j++) w = w " " WT[j]
         gsub(/[ \t]+/, " ", w); sub(/^ /, "", w); sub(/ $/, "", w)
-        if (w != "") print wfile ":" WL[i] ": " w
+        if (w != "") print wfile ":" WL[i] ": " w > DEST[v]
       }
       wn = 0
     }
-    END {
-      if (MODE == "statements") flushstmt()
-      else if (MODE == "window") flushwin()
+    function flush(   v) {
+      for (v = 1; v <= views; v++) {
+        if (MODE[v] == "statements") flushstmt(v)
+        else if (MODE[v] == "window") flushwin(v)
+      }
     }
+    # The file before is whole: its open statements go to its own entries.
+    function enter(   v) {
+      flush()
+      if (!(FILENAME in id)) {
+        print "ERROR: the view cache being built has no entry for " FILENAME > "/dev/stderr"; failed = 1; exit 1
+      }
+      for (v = 1; v <= views; v++) {
+        if (DEST[v] != "/dev/stdout") close(DEST[v])
+        DEST[v] = DIR "/" KEY[v] "/" id[FILENAME]
+      }
+    }
+    END { if (!failed) flush() }
   ' "$@" || status=$?
   # A READER THAT DIED IS NOT AN EMPTY FILE SET — `gate_grep`'s rule,
   # applied to the other half of the scan. Every gate that reads Rust
@@ -925,8 +1087,9 @@ gate_rust_code() {
 # lexer, skip and statement state resets at a file's first line and is
 # flushed when the next file starts — so the view of a file list is the
 # concatenation of each file's own view, in the order asked. The cache
-# holds exactly that: the reader above, run once per view over every
-# `.rs` file in the tree, and its output cut at the file boundaries.
+# holds exactly that: one entry per view and file, for every `.rs` file in
+# the tree, written by the reader above, which lexes each file once and
+# builds every view from that (`gate_rust_read`).
 # `gate_rust_code` serves a call from it when, and only when, every file
 # the call names is in it and unchanged; any other call reads the tree
 # as it always did. The test-only mount set (`gate_test_only_mounts`) is
@@ -944,16 +1107,15 @@ gate_rust_code() {
 # directly). Each file's path is the string the caller passed, matched
 # exactly, so `./crates/x.rs` beside an indexed `crates/x.rs` is a miss,
 # not a guess. Each file's `stat` (device, inode, size, mtime and ctime
-# to the nanosecond) is the one taken when its view was cut, so a file
-# written after the build is a miss. A path carrying a `:`, a tab or a
-# newline is not indexed, so the cut at the first `:` of a record is
-# where its file column ends. The same file named twice in a row is a
-# miss too: the reader carries a statement or window across that seam,
-# and the concatenation would not.
+# to the nanosecond) is the one taken before it was read, so a file
+# written after the build is a miss. A path carrying a tab or a newline is
+# not indexed, since the index is one tab-separated line per file. The
+# same file named twice in a row is a miss too: the reader carries a
+# statement or window across that seam, and the concatenation would not.
 #
 # `view-cache-agrees.sh` is the evidence: plain, every cached view of
 # the tree against the reader's own; under `--selftest`, the same over a
-# fixture built to break the cut, and each refusal above.
+# fixture built to break the reader, and each refusal above.
 GATE_VIEW_CACHE_VIEWS=(
   ''
   '--skip-cfg-test'
@@ -1029,13 +1191,14 @@ gate_view_cache_serve() {
 
 # gate_view_cache_build DIR — run from the root the cache is for; fills
 # DIR, which exists and is empty, and writes `complete` last.
-# Every view is cut at once, beside the mount set.
+# The files are shared out to one reader per CPU, each building every view
+# of its share in one pass, beside the mount set.
 gate_view_cache_build() {
-  local dir=$1 flags key status=0
-  local -a paths=() pids=() keys=()
+  local dir=$1 flags key status=0 share cpus
+  local -a paths=() pids=() parts=() keys=()
   unset GATE_VIEW_CACHE
   mapfile -t paths < <(find . \( -name '.?*' -o -name target \) -prune -o -type f -name '*.rs' \
-      ! -path '*:*' ! -path "*"$'\t'"*" ! -path "*"$'\n'"*" -print | sed 's#^\./##' | LC_ALL=C sort)
+      ! -path "*"$'\t'"*" ! -path "*"$'\n'"*" -print | sed 's#^\./##' | LC_ALL=C sort)
   pwd -P > "$dir/root"
   if [ "${#paths[@]}" -gt 0 ]; then
     paste -d '\t' <(seq "${#paths[@]}") \
@@ -1047,49 +1210,46 @@ gate_view_cache_build() {
   for flags in "${GATE_VIEW_CACHE_VIEWS[@]}"; do
     # shellcheck disable=SC2086
     key=$(gate_view_cache_key $flags)
-    # shellcheck disable=SC2086
-    ( mkdir "$dir/$key" && gate_view_cache_cut "$dir" "$key" $flags ) &
-    pids+=("$!"); keys+=("$key")
+    keys+=("$key")
+    # Every entry exists before a record is written to one: a file with no
+    # record has an empty view, which is not a missing one.
+    mkdir "$dir/$key" || return 1
+    [ "${#paths[@]}" -eq 0 ] || (cd "$dir/$key" && seq "${#paths[@]}" | xargs touch) || return 1
+  done
+  cpus=${GATE_JOBS:-$(nproc 2>/dev/null || echo 1)}
+  if [ "${#paths[@]}" -gt 0 ]; then
+    # Each file to the share with the least in it so far, by size.
+    awk -F '\t' -v D="$dir" -v N="$cpus" '{
+        split($2, sig, ":"); least = 1
+        for (i = 2; i <= N; i++) if (load[i] + 0 < load[least] + 0) least = i
+        load[least] += sig[3]; print $3 > (D "/share." least)
+      }' "$dir/index" || return 1
+  fi
+  for share in "$dir"/share.*; do
+    [ -e "$share" ] || continue
+    ( gate_view_cache_read "$dir" "${keys[*]}" "$share" ) &
+    pids+=("$!"); parts+=("the views of ${share##*/}")
   done
   ( gate_view_cache_mounts "$dir" ) &
-  pids+=("$!"); keys+=(mounts)
+  pids+=("$!"); parts+=("the mount set")
   local i
   for i in "${!pids[@]}"; do
     if ! wait "${pids[$i]}"; then
-      printf 'view cache: building %s failed\n' "${keys[$i]}" >&2
+      printf 'view cache: building %s failed\n' "${parts[$i]}" >&2
       status=1
     fi
   done
   [ "$status" -eq 0 ] || return 1
-  printf '%s\n' "${keys[*]}" > "$dir/complete"
+  printf '%s\n' "${keys[*]} mounts" > "$dir/complete"
 }
 
-# One view over every indexed file, cut into one entry per file: the
-# entry is named by the file's index number and holds that file's
-# records, empty for a file with none.
-gate_view_cache_cut() {
-  local dir=$1 key=$2; shift 2
+# Every view of the files SHARE lists, one entry per view and file.
+gate_view_cache_read() {
+  local dir=$1 keys=$2 share=$3
   local -a paths
-  mapfile -t paths < <(cut -f3- "$dir/index")
-  [ "${#paths[@]}" -gt 0 ] || return 0
-  local GATE_MATCHER_FAILED=$dir/$key.reader-failed
-  gate_rust_code "$@" "${paths[@]}" \
-    | awk -F '\t' -v D="$dir/$key" '
-        FILENAME == ARGV[1] { n++; path[n] = $3; next }
-        {
-          f = substr($0, 1, index($0, ":") - 1)
-          while (k < n && path[k] != f) {
-            if (k > 0) close(D "/" k)
-            k++
-            printf "" > (D "/" k)
-          }
-          if (path[k] != f) { bad = 1; exit }
-          print > (D "/" k)
-        }
-        END {
-          if (bad) { print "view cache: a record names no indexed file at or after " path[k] > "/dev/stderr"; exit 1 }
-          while (k < n) { if (k > 0) close(D "/" k); k++; printf "" > (D "/" k) }
-        }' "$dir/index" - || return 1
+  mapfile -t paths < "$share"
+  local GATE_MATCHER_FAILED=$share.reader-failed
+  gate_rust_read "$keys" "$dir" "${paths[@]}" || return 1
   [ ! -e "$GATE_MATCHER_FAILED" ]
 }
 
@@ -1743,19 +1903,19 @@ gate_norm_path() {
 #     are named here, so the raw read is one line long and cannot pick up
 #     a mount the code view does not have.
 #
-# `gate_declaration_shapes FILE LINE:NAME...` answers every declaration
-# FILE carries in ONE pass, one query per `LINE:NAME` (the declaration's
-# statement line and module name). The module chain and the brace depth
-# are a property of the file, the same whichever declaration is asked
-# about; what is per declaration is when it is reached and the `#[path]`
-# it carries, so each query keeps those and is answered at the first
-# delimiter after its own name, exactly where a pass for it alone would
-# stop.
+# `gate_declaration_shapes LINE:NAME:FILE...` answers every declaration
+# in ONE pass over the files that carry them, one query each (the
+# declaration's statement line, module name and file). The module chain
+# and the brace depth are a property of the file, the same whichever
+# declaration is asked about; what is per declaration is when it is
+# reached and the `#[path]` it carries, so each query keeps those and is
+# answered at the first delimiter after its own name, exactly where a
+# pass for it alone would stop.
 #
-# Prints `LINE:NAME|KIND|CHAIN|PATH_LINE|PATH_INDEX|PATH_COUNT` for each
-# query placed — `|` and not a tab, because a tab is IFS whitespace and
-# `read` folds a run of it, so an empty CHAIN would shift every field
-# after it by one.
+# Prints `N|KIND|CHAIN|PATH_LINE|PATH_INDEX|PATH_COUNT` for each query
+# placed, N its place among the arguments, from 0 — `|` and not a tab,
+# because a tab is IFS whitespace and `read` folds a run of it, so an
+# empty CHAIN would shift every field after it by one.
 # KIND is `attr` (a `#[path]` mount), `default` (rustc's positional
 # rule), `inline` (no file) or `refuse` (an enclosing brace that is not a
 # module, where rustc mounts a non-inline module only through `#[path]`).
@@ -1763,9 +1923,17 @@ gate_norm_path() {
 # means the code view does not place the declaration the statement view
 # reported — also a refusal, and the caller says so.
 gate_declaration_shapes() {
-  local file=$1; shift
-  gate_rust_code "$file" \
-    | gate_record_awk -v queries="$*" '
+  local decl file
+  local -a files=()
+  local -A seen=()
+  for decl in "$@"; do
+    file=${decl#*:}; file=${file#*:}
+    [ -z "${seen[$file]+set}" ] || continue
+    seen[$file]=1
+    files+=("$file")
+  done
+  gate_rust_code "${files[@]}" \
+    | gate_record_awk '
     # THE ANSWER IS HELD TO `END`, NOT PRINTED AND EXITED ON. This `awk`
     # reads a pipe, and exiting at the last declaration closes it while
     # the shared reader upstream is still writing: that write fails, the
@@ -1773,64 +1941,75 @@ gate_declaration_shapes() {
     # job as a pipeline that broke. Whether it lands is a race between
     # two processes, which is the worst way for a gate to be wrong —
     # green on one machine and red on the next over the same tree.
-    BEGIN {
-      nq = split(queries, qs, " ")
-      for (q = 1; q <= nq; q++) {
-        split(qs[q], qf, ":"); start[q] = qf[1] + 0; name[q] = qf[2]
-      }
-      live = nq
+    #
+    # The queries come first, one line each; the records follow on stdin.
+    function enter(f,   i, qf) {
+      file = f; depth = 0; pending = ""
+      nq = split(asked[f], q, " "); live = nq
     }
-    function emit(q, kind,   i, c) {
-      done[q] = 1; live--
+    function emit(n, kind,   i, c) {
+      done[n] = 1; live--
       c = ""
       for (i = 1; i <= depth; i++) {
-        if (chain[i] == "") { out[q] = "refuse||0|0|0"; return }
+        if (chain[i] == "") { out[n] = "refuse||0|0|0"; return }
         c = (c == "") ? chain[i] : c "/" chain[i]
       }
-      out[q] = sprintf("%s|%s|%d|%d|%d", kind, c, pline[q], pidx[q], pcount[q])
+      out[n] = sprintf("%s|%s|%d|%d|%d", kind, c, pline[n], pidx[n], pcount[n])
     }
-    live == 0 { next }
+    FILENAME == ARGV[1] {
+      match($0, /^[0-9]+:/); start[total + 0] = substr($0, 1, RLENGTH - 1) + 0
+      rest = substr($0, RLENGTH + 1); at = index(rest, ":")
+      name[total + 0] = substr(rest, 1, at - 1); f = substr(rest, at + 1)
+      asked[f] = asked[f] " " (total + 0); total++
+      next
+    }
     {
       if (!gate_record_split($0)) next
+      if (GR_FILE != file) enter(GR_FILE)
+      if (live == 0) next
       s = GR_TEXT
       ln = GR_LINE + 0
       k = 0; t = s
-      while (match(t, /#\[[ \t]*path[ \t]*=/)) { k++; t = substr(t, RSTART + RLENGTH) }
+      if (index(s, "path") > 0)
+        while (match(t, /#\[[ \t]*path[ \t]*=/)) { k++; t = substr(t, RSTART + RLENGTH) }
       if (k > 0)
-        for (q = 1; q <= nq; q++)
-          if (!done[q] && ln >= start[q] && pline[q] == 0) { pline[q] = ln; pidx[q] = 1; pcount[q] = k }
-      i = 1; L = length(s)
-      while (i <= L) {
-        c = substr(s, i, 1)
+        for (i = 1; i <= nq; i++) {
+          n = q[i]
+          if (!done[n] && ln >= start[n] && pline[n] == 0) { pline[n] = ln; pidx[n] = 1; pcount[n] = k }
+        }
+      # From one delimiter or `mod NAME` to the next: nothing between
+      # them decides anything.
+      before = ""
+      while (match(s, /[{};]|mod[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
+        c = substr(s, RSTART, 1); w = substr(s, RSTART, RLENGTH)
+        if (RSTART > 1) before = substr(s, RSTART - 1, 1)
         if (c == "{") {
-          for (q = 1; q <= nq; q++) if (!done[q] && want[q]) emit(q, "inline")
-          depth++; chain[depth] = pending; pending = ""; i++; continue
-        }
-        if (c == ";") {
-          for (q = 1; q <= nq; q++) if (!done[q] && want[q]) emit(q, pline[q] > 0 ? "attr" : "default")
-          pending = ""; i++; continue
-        }
-        if (c == "}") {
+          for (i = 1; i <= nq; i++) { n = q[i]; if (!done[n] && want[n]) emit(n, "inline") }
+          depth++; chain[depth] = pending; pending = ""
+        } else if (c == ";") {
+          for (i = 1; i <= nq; i++) { n = q[i]; if (!done[n] && want[n]) emit(n, pline[n] > 0 ? "attr" : "default") }
+          pending = ""
+        } else if (c == "}") {
           # The declaration was found and neither delimiter followed it —
           # a shape this reader cannot place, so it says nothing and the
           # caller refuses.
-          for (q = 1; q <= nq; q++) if (!done[q] && want[q]) { done[q] = 1; live--; out[q] = "" }
+          for (i = 1; i <= nq; i++) { n = q[i]; if (!done[n] && want[n]) { done[n] = 1; live--; out[n] = "" } }
           if (depth > 0) { chain[depth] = ""; depth-- }
-          pending = ""; i++; continue
-        }
-        r = substr(s, i)
-        if (match(r, /^mod[ \t]+[A-Za-z_][A-Za-z0-9_]*/) &&
-            (i == 1 || substr(s, i - 1, 1) !~ /[A-Za-z0-9_]/)) {
-          w = substr(r, RSTART, RLENGTH); sub(/^mod[ \t]+/, "", w)
-          i += RLENGTH
+          pending = ""
+        } else if (before ~ /[A-Za-z0-9_]/) {
+          before = "m"; s = substr(s, RSTART + 1); continue
+        } else {
+          nx = RSTART + RLENGTH
+          sub(/^mod[ \t]+/, "", w)
           pending = w
-          for (q = 1; q <= nq; q++) if (!done[q] && ln >= start[q] && w == name[q]) want[q] = 1
+          for (i = 1; i <= nq; i++) { n = q[i]; if (!done[n] && ln >= start[n] && w == name[n]) want[n] = 1 }
+          before = substr(s, nx - 1, 1); s = substr(s, nx)
           continue
         }
-        i++
+        before = c; s = substr(s, RSTART + 1)
       }
     }
-    END { for (q = 1; q <= nq; q++) if (out[q] != "") print qs[q] "|" out[q] }'
+    END { for (n = 0; n < total; n++) if (out[n] != "") print n "|" out[n] }' <(printf '%s\n' "$@") -
 }
 
 # THE MOUNT'S PAYLOAD, from the one raw line the code view named. This
@@ -1873,7 +2052,7 @@ gate_refuse_declaration() {
 # is a whole path, a DIRECTORY entry ends in `/` and is a path prefix.
 gate_test_only_mounts() {
   local file line name shape kind chain pline pidx pcount
-  local base payload target narrowed=() cands=()
+  local base payload target n narrowed=() cands=()
   [ $# -gt 0 ] || return 0
   if gate_view_cache_applies && [ -f "$GATE_VIEW_CACHE/mounts.key" ] \
       && [ "$(gate_view_cache_mounts_key "$@" 2>/dev/null)" = "$(cat "$GATE_VIEW_CACHE/mounts.key")" ]; then
@@ -1910,8 +2089,8 @@ gate_test_only_mounts() {
   # fields before it are a line number and a `mod` name, neither of
   # which can hold a colon by the shapes that produced them.
   local -a decls=()
-  local -A queries=() shapes=()
-  local decl answer answers
+  local -a shapes=()
+  local answer answers
   # THE NARROWING IS THE DECLARATION'S TAIL AND NOTHING ELSE. It used to
   # be `-oE "$GATE_RECORD_PREFIX_RE.*[[:space:]]mod …$"`, which is the
   # record prefix asked to say where the FILE column ends: a record from
@@ -1931,30 +2110,19 @@ gate_test_only_mounts() {
           sub(/^.*[[:space:]]mod[[:space:]]+/, "", name)
           print GR_LINE ":" name ":" GR_FILE
         }')
-  for decl in ${decls[@]+"${decls[@]}"}; do
-    IFS=: read -r line name file <<<"$decl"
-    [ -n "$file" ] || continue
-    queries[$file]+=" $line:$name"
-  done
-  for decl in ${decls[@]+"${decls[@]}"}; do
-    IFS=: read -r line name file <<<"$decl"
-    [ -n "$file" ] || continue
-    # ONE READ PER DECLARING FILE, answering all its declarations, taken
-    # when the first of them is reached.
-    if [ -n "${queries[$file]}" ]; then
-      # A READER THAT DIED IS NOT AN ANSWER either, and captured in a
-      # command substitution it would otherwise die under errexit with
-      # its status thrown away and no diagnosis at all.
-      # shellcheck disable=SC2086
-      if ! answers=$(gate_declaration_shapes "$file" ${queries[$file]}); then
-        gate_refuse_declaration "reading $file to place its \`mod $name;\` failed, so where that module lives was not decided"
-      fi
-      queries[$file]=
-      while IFS= read -r answer; do
-        [ -n "$answer" ] && shapes[$file$'\n'${answer%%|*}]=${answer#*|}
-      done <<<"$answers"
-    fi
-    shape=${shapes[$file$'\n'$line:$name]:-}
+  [ "${#decls[@]}" -gt 0 ] || return 0
+  # A READER THAT DIED IS NOT AN ANSWER either, and captured in a command
+  # substitution it would otherwise die under errexit with its status
+  # thrown away and no diagnosis at all.
+  if ! answers=$(gate_declaration_shapes "${decls[@]}"); then
+    gate_refuse_declaration "reading the files that declare a test-only module, to place it, failed, so where those modules live was not decided"
+  fi
+  while IFS= read -r answer; do
+    [ -z "$answer" ] || shapes[${answer%%|*}]=${answer#*|}
+  done <<<"$answers"
+  for n in "${!decls[@]}"; do
+    IFS=: read -r line name file <<<"${decls[$n]}"
+    shape=${shapes[$n]:-}
     IFS='|' read -r kind chain pline pidx pcount <<<"$shape"
     case "$kind" in
       inline) continue ;;
@@ -2381,7 +2549,42 @@ gate_selftest_main_merge() {
   gate_selftest_case --also "$raised" "$want" gate_plant_main_merge_raised "$add"
   GATE_FORK=refs/no-such-commit
   gate_selftest_case "named by GATE_MERGED_MAIN or GATE_FORK, is not a commit" gate_plant_main_merge "$add"
+  gate_selftest_base_same
   printf '%s selftest OK (a merge of main): sites main and the branch each added are a rise from the branch alone and none once main'"'"'s commit and the fork are named, one more is a rise from their sum, and a commit it cannot read is refused\n' "$(gate_name)"
+}
+
+# `gate_base_same`'s own cases, beside the ratchet they stand under: a
+# census that skipped the base's half over trees that differ would read any
+# rise as none.
+gate_selftest_base_same() {
+  local tmp case want got
+  for case in same:yes outside:yes edited:no untracked:no nested:no unwatched:no; do
+    want=${case#*:} case=${case%:*} got=no
+    tmp=$(mktemp -d)
+    mkdir -p "$tmp/crates/a/src" "$tmp/docs"
+    printf 'fn a() {}\n' > "$tmp/crates/a/src/lib.rs"
+    git -C "$tmp" init -q
+    git -C "$tmp" add -A
+    git -C "$tmp" -c user.name=gate -c user.email=gate@localhost commit -qm base
+    case $case in
+      outside) printf 'x\n' > "$tmp/crates/a/notes" ;;
+      untracked) printf 'fn b() {}\n' > "$tmp/crates/a/src/b.rs" ;;
+      nested)
+        mkdir -p "$tmp/crates/d/src"
+        printf 'fn d() {}\n' > "$tmp/crates/d/src/lib.rs"
+        git -C "$tmp/crates/d" init -q
+        git -C "$tmp/crates/d" add -A
+        git -C "$tmp/crates/d" -c user.name=gate -c user.email=gate@localhost commit -qm own ;;
+      unwatched) git -C "$tmp" update-index --assume-unchanged crates/a/src/lib.rs ;;&
+      edited|unwatched) printf 'fn b() {}\n' >> "$tmp/crates/a/src/lib.rs" ;;
+    esac
+    if (cd "$tmp" && gate_base_same HEAD 'crates/*/src/**'); then got=yes; fi
+    rm -rf "$tmp"
+    if [ "$got" != "$want" ]; then
+      printf 'SELFTEST FAILED: gate_base_same says %s, wanted %s, of a tree that is: %s\n' "$got" "$want" "$case" >&2
+      exit 1
+    fi
+  done
 }
 
 # The fixture's tree committed as refs/gate-fork, the branch from it as

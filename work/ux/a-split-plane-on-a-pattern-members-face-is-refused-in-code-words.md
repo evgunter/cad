@@ -27,3 +27,17 @@ Two things are wrong with it for a person:
 
 `the-split-mirror-and-pattern-seats-read-a-picked-members-whole-family`
 (DOORS) is the same reading at the body's seat. This is the plane's.
+
+## Read 2026-12-26 (nothing run)
+
+Is one member's face always read as the whole family? Not by the code. `tool_plane` goes through
+`picked_body` to `picked_selection` (`crates/viewer/src/session.rs`), which reads a face by the name
+that the family's own table holds as one member (`BodyRead::member`), and reads the whole family only
+where the table does not hold the name (the copied body's own name for it).
+The test's face is of the second sort: it is built by hand, node `family` with the name `cap(repeated,
+..)` of the body that the pattern repeats (`crates/viewer/tests/combine_offers.rs`). The doc of
+`read_selection` says that a drawn member's entities go by the family's names, so a face clicked in
+the viewport likely takes the member branch and does not meet this refusal.
+Next step: drive the pick from the picture, or give the test a name out of the family's table. If
+that one is accepted, what is left here is the wording of the refusal, which is written at the
+`write a binder` text of `crates/editor-core/src/edit.rs`.

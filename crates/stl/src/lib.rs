@@ -14,6 +14,12 @@
 //! naming δ and what failed; no writer sees it. Solids are read apart,
 //! so a body whose solids touch or overlap is written as it is.
 //!
+//! **A mesh with no triangles is refused by the writers**
+//! ([`StlError::NoTriangles`]). It passes the read, since every point
+//! winds 0 about it, but the format's keyword is `solid`, and a file
+//! with no facets claims one that is not there. An empty body
+//! tessellates to such a mesh.
+//!
 //! The writers consume the mesh's positions and each patch's triangles
 //! and drop the back-reference keys (faces/edges/vertices mean nothing to
 //! STL). Everything a file carries that is *not* triangles — the ASCII
@@ -45,28 +51,28 @@
 //! any practical δ, but not covered by the certificates). The cast is
 //! `as f32` (round-to-nearest-even), deterministic.
 //!
+//! **The file states one zero**: a coordinate or normal component that is
+//! `-0.0`, or narrows to it, is written `0`. The format has no vertex
+//! table, so a reader joins triangles by their corners' coordinates, and
+//! one that joins them by bytes would part a corner written `-0` from the
+//! same corner written `0`.
+//!
 //! # Normals
 //!
-//! Each facet normal is computed in f64 from the triangle's vertex
-//! winding (`(b−a)×(c−a)`, normalized), then cast to f32. That the
-//! normal means anything is the mesh's promise, not this writer's, and
-//! it is a promise about the **f64 mesh**: every triangle
-//! `mesh::tessellate` returns has a winding resolved above the f64
-//! rounding of its own positions (`crates/mesh/README.md`
-//! `[mesh.winding]`), and `mesh::validate::check_winding` re-derives
-//! that for a mesh of any other provenance. The writer does not
-//! re-derive it. The file carries that normal, computed in f64, beside
-//! vertices narrowed to f32: a triangle resolved in f64 can be far
-//! inside f32's rounding (the allowance is a few f64 epsilons of the
-//! coordinate scale, and one f32 ulp is about 5·10⁸ f64 epsilons), so a
-//! reader that recomputes a normal from the file's own vertices may get
-//! zero or the other sign. What the file can carry is the f64 normal;
-//! what it cannot is vertices that reproduce it. What it refuses is the one case in which it could
-//! not write a normal at all, a cross product of length exactly zero or
-//! not finite: a typed [`StlError::DegenerateTriangle`], never a
-//! silently zeroed or guessed normal (fail loud, D4/D9). `Mesh`'s
-//! fields are public, so a hand-built mesh reaches it; a tessellated one
-//! does not.
+//! **A facet answers to the file**: its normal is computed from the f32
+//! vertices written beside it (`(b−a)×(c−a)`, normalized, the arithmetic
+//! in f64), so a reader that recomputes it from the file gets the same
+//! one, and the read that made the [`mesh::Bounds`] took its winding from
+//! the same coordinates. A triangle with no area there has no normal, and
+//! is refused, typed ([`StlError::DegenerateTriangle`]), never given a
+//! zeroed or a guessed one (fail loud, D4/D9). It cannot be dropped
+//! instead: where its three corners are distinct its edges are its
+//! neighbours' too, and the file's edges would no longer balance.
+//!
+//! A tessellated mesh has area at every triangle in f64
+//! (`crates/mesh/README.md` `[mesh.winding]`), so it reaches the refusal
+//! only where a triangle is as small as f32's spacing at its distance from
+//! the origin (0.06 mm near a kilometre): a fine feature on a part far out.
 //!
 //! The normal's *direction* is therefore whatever the winding says,
 //! and STL's own rule (facet normal ≈ outward, agreeing with the
@@ -106,9 +112,12 @@ pub use options::{
 /// is about a value the caller supplied through options.
 #[derive(Debug)]
 pub enum StlError {
-    /// A triangle's winding cross product is exactly zero or not finite:
-    /// no normal can be written. A mesh `mesh::tessellate` returned does
-    /// not reach it (`crates/mesh/README.md` `[mesh.winding]`).
+    /// The mesh holds no triangle, so there is no solid to write (crate
+    /// docs). `mesh::tessellate` returns such a mesh for a body with no
+    /// faces.
+    NoTriangles,
+    /// A triangle has no area on the f32 coordinates the file holds, so no
+    /// normal can be written (crate docs, "Normals").
     DegenerateTriangle {
         /// The triangle's position indices.
         triangle: [u32; 3],
@@ -126,11 +135,17 @@ pub enum StlError {
 impl core::fmt::Display for StlError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::NoTriangles => write!(
+                f,
+                "stl export: the mesh has no triangles, so there is no solid to write; \
+                 a body with no faces meshes to nothing, so check that the body \
+                 is not empty before you export it"
+            ),
             Self::DegenerateTriangle { triangle } => write!(
                 f,
-                "stl export: triangle [{}, {}, {}] has a zero or non-finite winding \
-                 cross product, so no normal can be written (a tessellated mesh's \
-                 windings are resolved; this mesh is not one)",
+                "stl export: triangle [{}, {}, {}] has no area in the f32 coordinates \
+                 the file holds, so no normal can be written; mesh at a coarser δ, or \
+                 place the body nearer the origin, where f32 is finer",
                 triangle[0], triangle[1], triangle[2]
             ),
             Self::TooManyTriangles { count } => write!(
@@ -157,16 +172,26 @@ impl From<std::io::Error> for StlError {
     }
 }
 
-/// One facet as both writers see it: the f64 unit normal and the three
-/// f64 vertices, in patch-then-triangle order. Shared by the binary
-/// and ASCII writers so both emit the identical triangle stream.
+/// One facet as the file holds it: the unit normal and the three
+/// vertices, each component [`written`]. Shared by the binary and ASCII
+/// writers so both emit the identical triangle stream.
 pub(crate) struct Facet {
-    pub normal: [f64; 3],
-    pub vertices: [[f64; 3]; 3],
+    pub normal: [f32; 3],
+    pub vertices: [[f32; 3]; 3],
 }
 
-/// Iterate the mesh's facets in the fixed export order, computing each
-/// winding normal in f64 (module docs). This is the single triangle
+/// A component as the file holds it: narrowed to f32, then its zero
+/// unsigned (crate docs). The fold follows the narrowing, which itself
+/// makes `-0.0` of a negative value too small for f32.
+fn written(component: f64) -> f32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let narrowed = component as f32;
+    // Under round-to-nearest only `-0.0` changes: `-0.0 + 0.0` is `0.0`.
+    narrowed + 0.0
+}
+
+/// Iterate the mesh's facets in the fixed export order, each with the
+/// normal of its written vertices (crate docs). This is the single triangle
 /// walk both writers share. Every index is in range: the read that made
 /// the [`mesh::Bounds`] refuses one that is not.
 pub(crate) fn facets(mesh: &mesh::Bounds<'_>) -> Result<Vec<Facet>, StlError> {
@@ -174,21 +199,12 @@ pub(crate) fn facets(mesh: &mesh::Bounds<'_>) -> Result<Vec<Facet>, StlError> {
     let mut out = Vec::new();
     for patch in &mesh.patches {
         for tri in &patch.triangles {
-            // The normal is computed from the f64 vertices — the
-            // honest normal of the certified tessellation. Its
-            // ORIENTATION comes from the triangle order and nothing
-            // else: each triangle's winding is outward against its own
-            // face, sense-correct (module docs), and the read the
+            // The normal's ORIENTATION comes from the triangle order and
+            // nothing else: each triangle's winding is outward against its
+            // own face, sense-correct (crate docs), and the read the
             // `Bounds` passed is what says the whole bounds a region.
-            // (Not computed from the f32-narrowed vertices:
-            // apex-fan slivers become EXACTLY collinear
-            // under f32 rounding at every practical δ, so an
-            // "as-written" normal doesn't exist for them; external
-            // checkers recomputing normals from the file's f32
-            // vertices may report small disagreements on such slivers
-            // — a narrowing artifact, not an orientation defect.)
-            let vertex = |i: u32| mesh.positions[i as usize].to_array();
-            let [a, b, c] = [vertex(tri[0]), vertex(tri[1]), vertex(tri[2])];
+            let vertices = tri.map(|i| mesh.positions[i as usize].to_array().map(written));
+            let [a, b, c] = vertices.map(|p| p.map(f64::from));
             let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
             let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
             let cross = [
@@ -197,14 +213,19 @@ pub(crate) fn facets(mesh: &mesh::Bounds<'_>) -> Result<Vec<Facet>, StlError> {
                 u[0] * v[1] - u[1] * v[0],
             ];
             let len = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
-            if len == 0.0 || !len.is_finite() {
+            // Finite: the read refuses a coordinate that is not, and no
+            // f32 is large enough for the squares to leave f64's range.
+            if len == 0.0 {
                 return Err(StlError::DegenerateTriangle { triangle: *tri });
             }
             out.push(Facet {
-                normal: [cross[0] / len, cross[1] / len, cross[2] / len],
-                vertices: [a, b, c],
+                normal: cross.map(|n| written(n / len)),
+                vertices,
             });
         }
+    }
+    if out.is_empty() {
+        return Err(StlError::NoTriangles);
     }
     Ok(out)
 }

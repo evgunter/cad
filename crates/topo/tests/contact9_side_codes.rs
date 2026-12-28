@@ -503,12 +503,12 @@ where
     let meet = match intersect(&block, &wedge, tol) {
         Ok(BooleanResult::Body(b)) => b.body.clone().into_body(),
         Ok(other) => panic!("the sliver's ∩ is a body: {other:?}"),
-        Err(BooleanError::Escalated { .. }) => return None,
+        Err(BooleanError::Escalated(..)) => return None,
         Err(BooleanError::Merge(merge))
             if matches!(
                 merge.error(),
                 topo::MergeCoplanarError::Escalated { diag, .. }
-                    if diag.predicate == Some(geom_brep::PlaneEqRead::Parallel.erased())
+                    if diag.predicate == geom_brep::PlaneEqRead::Parallel.erased()
             ) =>
         {
             return None;
@@ -799,11 +799,11 @@ fn a_near_coincident_pair_at_a_corner_refuses_typed() {
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            )) if diag.predicate == Some(topo::FanRead::Parallel.erased())
+            )) if diag.predicate == topo::FanRead::Parallel.erased()
                 && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
         );
         assert!(
-            corner || (tol.eps() > 1e-9 && matches!(r, Err(BooleanError::Escalated { .. }))),
+            corner || (tol.eps() > 1e-9 && matches!(r, Err(BooleanError::Escalated(..)))),
             "{what}: the near-coincidence refuses at the corner's tilt, got {:?}",
             r.as_ref().err()
         );
