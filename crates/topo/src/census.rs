@@ -15073,11 +15073,18 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
 /// apex: where its corners stand. The way an edge leaves the apex does not
 /// say it, since a spline's may point at the other half.
 ///
+/// The least and the greatest of the corners' heights above the apex are
+/// asked, which hold every other between them. Tier 3 refuses a face that
+/// runs on both halves before the census reads it
+/// (`geom_brep::props::PropsError::NappeSpanning`), so the second refusal
+/// answers only a body that no gate has passed.
+///
 /// # Errors
 ///
-/// [`TouchUnread::InBand`] where a corner's station is in band of the apex;
-/// [`CurvedUnread::NoTangentPlane`] where they stand on both sides of it, or
-/// all at it.
+/// [`TouchUnread::InBand`] where one of the two is in band of the apex's
+/// height and the other does not settle it;
+/// [`CurvedUnread::NoTangentPlane`] where they are on both sides of it, or
+/// both at it.
 fn apex_nappe<T: Decide>(
     body: &Body<T>,
     f: FaceKey,
@@ -15091,15 +15098,12 @@ fn apex_nappe<T: Decide>(
     })
 }
 
-/// Whether `e` lies on a spline, whose slope nothing certifies.
-fn is_spline<T: Real>(body: &Body<T>, e: EdgeKey) -> bool {
+/// Whether `e` lies on a line, which leaves a cone's apex along its ruling.
+/// Nothing certifies the way any other edge leaves it
+/// ([`crate::link::ApexLobe::along`]).
+fn is_on_line<T: Real>(body: &Body<T>, e: EdgeKey) -> bool {
     let curve = body.edge(e).and_then(crate::live::EdgeView::certified);
-    curve.is_some_and(|curve| {
-        matches!(
-            curve.carrier(),
-            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
-        )
-    })
+    curve.is_some_and(|curve| curve.carrier().as_line().is_some())
 }
 
 /// **Face `f`'s tangent sectors at `p`**, held as `holds` say
@@ -15169,7 +15173,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     vertex: *geo.vmap.get(&half.start).ok_or(TouchUnread::Corrupt)?,
                     nappe: apex_nappe(body, f, band)?,
                     ends: [(d0, half.edge), (d1, e_in)],
-                    along: [half.edge, e_in].map(|e| !is_spline(body, e)),
+                    along: [half.edge, e_in].map(|e| is_on_line(body, e)),
                     spur: back == he,
                 }));
                 continue;

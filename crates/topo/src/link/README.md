@@ -311,12 +311,14 @@ scale that its corner reaches.
   bad, so this is read and not assumed.
 - **Which nappe is where the face's corners stand**
   (`offset_nappe::face_nappe_reading`), and never the way an edge leaves
-  the apex. A ruling edge says it as well. A spline's does not: its
-  certificate bounds where it lies, and it may leave toward the other half
-  and be back on its ruling within ε. So the axis is the cone's, turned to
-  that nappe, the ruling the readings below use is drawn off the cone, and
-  a spline is asked nothing about its direction. Corners in band of the
-  apex, or on both sides of it, refuse.
+  the apex. An edge on a line says it as well, since it is a ruling. No other
+  edge does: its certificate bounds where it lies, and it may leave toward
+  the other half and be back on its ruling within ε. So the axis is the
+  cone's, turned to that nappe, the ruling the readings below use is drawn
+  off the cone, and only a line is asked which way it leaves. The least and
+  the greatest of the corners' heights above the apex are asked: where they
+  are on both sides of it, both at it, or in band of it with neither
+  settling it, the apex refuses.
 - **The nappe bounds a convex solid cone `C`**. With axis `a`,
   half-angle `α` and `c = p + a·l·cos α`, its rulings at the arm are a
   circle of radius `ρ = l·sin α`. Their heights off a plane of normal
@@ -345,11 +347,12 @@ angle between the axes.
 The windings follow from the nesting. A nappe just inside a thorn has to
 be a needle, and the other way round.
 
-*Not read*, and refused: a nappe that is not whole, one in two corners
-with a spline between them (whether the two are apart would be read off its
-slope), a horn beside a
+*Not read*, and refused: a nappe that is not whole, a horn beside a
 nappe, and a plane that cuts a nappe where the sector itself may miss
-it.
+it. *Not yet* read, and refused: a nappe in two corners with an edge between
+them that is on no line, since whether the two are apart would be read off
+its slope
+(`work/embedgate/a-nappe-in-two-corners-with-a-spline-between-them-is-refused.md`).
 
 ## The chord reading: a curved face as its chord (`FaceSector::chord`)
 

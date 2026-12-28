@@ -22,7 +22,7 @@ use crate::link::LinkRead;
 /// [`TouchVerdict::Crossing`]; a side left in band is
 /// [`TouchUnread::InBand`]; anything else is
 /// [`crate::CurvedUnread::NoTangentPlane`], the apex refused. The
-/// argument: `crates/topo/README.md`, beside the first-order one.
+/// argument: `crates/topo/src/link/README.md`, "A cone's apex".
 pub(super) fn at_apex<T: Decide>(
     link: &Link<T, Dir<T>>,
     band: Band,
@@ -298,7 +298,7 @@ enum Rulings {
 /// ruling, against the cone's tangent plane along that ruling; the far
 /// one also against the plane through `p` square to the axis, ahead of
 /// which `θ + α_b` is under a quarter turn. The argument:
-/// `crates/topo/README.md`, beside [`at_apex`]'s.
+/// `crates/topo/src/link/README.md`, "A cone's apex".
 fn rulings_against<T: Decide>(
     l: geom_brep::LeverBounds<T>,
     a: &WholeNappe<T>,
@@ -338,9 +338,9 @@ fn rulings_against<T: Decide>(
 /// the cone's rulings at the arm (all the lobes' least reach) decidedly
 /// ahead of the plane through `p` square to the nappe's axis, the cone's
 /// turned to the half its face lies on ([`super::super::ApexLobe`]). An
-/// edge known to leave along a ruling must leave along that nappe's. A
-/// spline is not asked which way it leaves, so two corners of which one
-/// is bounded by a spline are not told apart and make no nappe. The
+/// edge on a line must leave along a ruling of that nappe. Any other is
+/// not asked which way it leaves, so two corners of which one is bounded
+/// by such an edge are not told apart and make no nappe. The
 /// nappes and the arm's length; a ruling in band of that plane, or
 /// rulings in band of each other, is [`TouchUnread::InBand`], anything
 /// else no nappe ([`crate::CurvedUnread::NoTangentPlane`]).
