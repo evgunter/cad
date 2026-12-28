@@ -405,8 +405,9 @@ fn the_section_reads_what_the_walk_of_every_turn_does() {
 const A_LINE: &str = "a line against a screw's wall";
 
 /// **A draw of [`the_section_reads_what_the_walk_of_every_turn_does`] that
-/// meets nothing where the walk crosses a patch**, pinned red at every ε
-/// row (the sweep draws its own ε, here the least): on seed
+/// meets nothing where the walk crosses a patch**, pinned red at the 1e-6 row,
+/// the one the stream draws this line at (the line is read at the least ε,
+/// which the sweep draws): on seed
 /// `0xc98f414877de00c1` a line's walk crosses a patch and the section meets
 /// nothing there
 /// (`work/newverbs/a-screw-walls-section-meets-nothing-where-the-walk-crosses-a-patch.md`).
@@ -415,7 +416,7 @@ const A_LINE: &str = "a line against a screw's wall";
 fn the_section_reads_what_the_walk_of_every_turn_does_on_a_found_seed() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
+        &[1e-6],
         "a line's section against a screw's wall",
         &[
             "nothing is met at PatchCrossing",
