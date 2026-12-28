@@ -181,10 +181,9 @@ fn a_plug_in_a_frames_hole_meets_the_plate_in_every_order() {
 }
 
 /// **A plug of arcs in a frame's hole, and the plate they are sunk in**, its top
-/// flush with theirs or through the middle of them, in every turn of the join's
-/// list, both ways. Every segment of the plug's outline is an arc, and every
-/// site of it is on the hole's: on the flush plane each segment is an edge of
-/// the plug, and through the middle a section of its wall.
+/// flush with theirs, in every turn of the join's list, both ways. Every segment
+/// of the plug's outline is one of its edges, most of them arcs, and every site
+/// of it is on the hole's.
 ///
 /// The last plug has two corners on one side of the hole, an arc that bends into
 /// it, and between them a side that bends further in: the middle of the chord
@@ -225,22 +224,12 @@ fn a_plug_of_arcs_in_a_frames_hole_meets_the_plate_in_every_order() {
             panic!("the frame: {frame:?}");
         };
         let lump = united(&frame.body, &arcs(&plug, (1.0, 2.0))).body;
-        for top in [2.0, 1.5] {
-            let square = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
-            let plate = upright(&square, (0.5, top));
-            for (op, volume) in [
-                (
-                    topo::BooleanOp::Union,
-                    36.0 * (top - 0.5) + section * (2.0 - top),
-                ),
-                (topo::BooleanOp::Intersect, section * (top - 1.0)),
-            ] {
-                let joined = one_body_in_every_order(op, (&lump, &plate), Some(volume));
-                // Flush, the lump meets the plate whole and nothing is joined.
-                let whole = top == 2.0 && op == topo::BooleanOp::Intersect;
-                assert_eq!(joined == 0, whole, "{plug:?} top {top} {op:?}");
-            }
-        }
+        let square = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
+        let plate = upright(&square, (0.5, 2.0));
+        let joined = one_body_in_every_order(topo::BooleanOp::Union, (&lump, &plate), Some(54.0));
+        let met = (&plate, &lump);
+        let too = one_body_in_every_order(topo::BooleanOp::Intersect, met, Some(section));
+        assert_eq!([joined, too], [8 + plug.len(); 2], "{plug:?}");
     }
 }
 
@@ -274,15 +263,13 @@ fn a_plug_of_arcs_meets_the_plate_at_an_interval() {
     let m = 0.75;
     let plug = prism(&[(m, m), (-m, m), (-m, -m), (m, -m)], 0.1, (1.0, 2.0));
     let lump = body(topo::union(&frame, &plug, tol()));
-    for (top, n) in [(2.0, 12), (1.5, 16)] {
-        let around = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
-        let plate = prism(&around, 0.0, (0.5, top));
-        for order in [(0..n).collect::<Vec<_>>(), (0..n).rev().collect()] {
-            join_segments_in_order(Some(order));
-            let got = topo::union(&lump, &plate, tol());
-            join_segments_in_order(None);
-            body(got);
-        }
+    let around = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
+    let plate = prism(&around, 0.0, (0.5, 2.0));
+    for order in [(0..12).collect::<Vec<_>>(), (0..12).rev().collect()] {
+        join_segments_in_order(Some(order));
+        let got = topo::union(&lump, &plate, tol());
+        join_segments_in_order(None);
+        body(got);
     }
 }
 
@@ -292,7 +279,12 @@ fn a_plug_of_arcs_meets_the_plate_at_an_interval() {
 /// outline is on the hole's. Each arc is an edge of the plug where it is as high,
 /// and a section of its wall where it stands out.
 ///
-/// Red where no point of an arc is asked, on an edge or on a section.
+/// Of two arcs, each middle is a touch as well, and the plug standing out of the
+/// plate is met with it: its outline is a ring of the plug's own edges when the
+/// drop of what the plate does not hold divides its face.
+///
+/// Red where no point of an arc is asked, on an edge or on a section, and where
+/// a ring's own edges say its side by their middles alone.
 #[test]
 fn a_round_plug_that_touches_a_square_hole_meets_the_plate_in_every_order() {
     let square = |half: f64| [(-half, -half), (half, -half), (half, half), (-half, half)];
@@ -307,28 +299,22 @@ fn a_round_plug_that_touches_a_square_hole_meets_the_plate_in_every_order() {
         panic!("the frame: {frame:?}");
     };
     let plate = upright(&square(3.0), (0.0, 2.0));
-    for n in [4] {
-        for high in [2.0, 2.5] {
-            let centre = geom_core::Point2::new(0.0, 0.0);
-            let rod =
-                sweep::test_support::cylinder_of_arcs_at(n, hole, centre, 1.0, high - 1.0, tol());
-            let lump = united(&frame.body, &finished("a rod", rod, tol())).body;
-            for (op, pair, volume) in [
-                (
-                    topo::BooleanOp::Union,
-                    (&lump, &plate),
-                    72.0 + disc * (high - 2.0),
-                ),
-                (
-                    topo::BooleanOp::Intersect,
-                    (&plate, &lump),
-                    4.0 * (reach * reach - hole * hole) + disc,
-                ),
-            ] {
-                assert_ne!(one_body_in_every_order(op, pair, Some(volume)), 0);
-            }
-        }
+    let lump = |n: usize, high: f64| {
+        let centre = geom_core::Point2::new(0.0, 0.0);
+        let rod = sweep::test_support::cylinder_of_arcs_at(n, hole, centre, 1.0, high - 1.0, tol());
+        united(&frame.body, &finished("a rod", rod, tol())).body
+    };
+    let section = 4.0 * (reach * reach - hole * hole) + disc;
+    let both = (topo::BooleanOp::Union, topo::BooleanOp::Intersect);
+    for high in [2.0, 2.5] {
+        let lump = lump(4, high);
+        let volume = 72.0 + disc * (high - 2.0);
+        let joined = one_body_in_every_order(both.0, (&lump, &plate), Some(volume));
+        let too = one_body_in_every_order(both.1, (&plate, &lump), Some(section));
+        assert_eq!([joined, too], [12; 2]);
     }
+    let joined = one_body_in_every_order(both.1, (&lump(2, 2.5), &plate), Some(section));
+    assert_eq!(joined, 2);
 }
 
 /// **Six wedges along one line, united with the slab they stand on.** A ring

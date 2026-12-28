@@ -4048,9 +4048,10 @@ fn carried_arc<T: geom::StoresFoot>(
 }
 
 /// **Where in a segment not yet joined its side of a run is read**, as
-/// hundredths of its span: one of [`OFF_THE_MIDDLE`]. A segment may touch the run between
-/// its ends, and says nothing where it does. A drawn fit is symmetric, so that is
-/// its middle: the half of a round plug in a square hole touches a side there.
+/// hundredths of its span: one of [`OFF_THE_MIDDLE`]. A segment may touch the
+/// run between its ends, and says nothing where it does. A drawn fit is
+/// symmetric, so that is its middle: the half of a round plug in a square hole
+/// touches a side there.
 const INSIDE_A_SEGMENT: u32 = OFF_THE_MIDDLE[1];
 
 /// The parameter at [`INSIDE_A_SEGMENT`] of a span.
@@ -4066,7 +4067,7 @@ pub(crate) fn inside_chord<T: Real>((p, q): (Point3<T>, Point3<T>)) -> Point3<T>
 /// **A point inside a segment not yet joined that rides a carried component**,
 /// at [`INSIDE_A_SEGMENT`] of its arc's parameter from the first of its
 /// `halves`' sites. `component`, `nodes` and `lever` are as [`carried_arc`] takes
-/// them, and `face` is one that the halves stand on.
+/// them.
 ///
 /// The arc is read by the door that its own join reads it by ([`carried_arc`]),
 /// and read again there, since that join picks the site its curve starts at and
@@ -7485,8 +7486,8 @@ impl ChordJoiner {
     /// still to be joined connect is on one side of the run. One ring of it
     /// that a point places, or one end on the outline of either piece, speaks
     /// for the rest. Where nothing in it is placed, every site of its polygon
-    /// is on the run, and a point inside each of its segments says the side: the run
-    /// goes round one side of the whole polygon. A ring that none of this
+    /// is on the run, and a point inside each of its segments says the side: the
+    /// run goes round one side of the whole polygon. A ring that none of this
     /// places refuses: whatever it will be joined to has been asked.
     ///
     /// **One point of a segment speaks for all of it**, on an arc as on a
@@ -7830,9 +7831,9 @@ fn ring_in_run<T: geom_brep::ScalarLanes>(
 /// is the division, and the ring is one it does not cross). It may touch
 /// the run at a vertex, a pinch where two sections meet at one point, or at
 /// every one, where its corners stand inside the run's edges; then points of its
-/// own edges are asked ([`ring_edge_points`]). [`RingSide::Unsaid`] only where every point is
-/// decided to be on the run: a strut has no edge with a middle, and one joined
-/// along the run's own line has all of it there. A kept refusal refuses only
+/// own edges are asked ([`ring_edge_points`]). [`RingSide::Unsaid`] only where
+/// every point is decided to be on the run: a strut has no edge to ask, and one
+/// joined along the run's own line has all of it there. A kept refusal refuses only
 /// where no point decides; the premise's residual is [`paths_rung`]'s.
 fn ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
