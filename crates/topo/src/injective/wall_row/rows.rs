@@ -710,9 +710,11 @@ fn a_wall_off_the_carrier_at_the_vertex_is_not_exempt() {
             (0.9, 0.0, true),
             (-0.9, 0.0, true),
             (0.0, 0.9, true),
-            (20.0, 0.0, false),
-            (-20.0, 0.0, false),
-            (0.0, 20.0, false),
+            (1.1, 0.0, false),
+            (-1.1, 0.0, false),
+            (0.0, 1.1, false),
+            (0.6, 0.6, false),
+            (0.45, 0.45, true),
         ] {
             let got = exempt(kind, lift, moved, key(1));
             assert_eq!(got, [want; 2], "{kind:?}, {lift} ε off, {moved} ε aside");

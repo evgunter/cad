@@ -45,11 +45,11 @@
 //! as for any curve ([`super::leaves_by`]), is one sign: so the wall stands
 //! on that side but for the strip that ε leaves beside the edge.
 
-use geom_core::{Band, Bounds as _, Interval, Margin, Point3, Real as _, Sign};
+use geom_core::{Band, Bounds as _, Interval, Point3, Real as _, Sign};
 
 use super::{
     Axis, Boundary, CarrierLaps, ChartCurve, Departs, EdgeKey, Form, Implicit, InjectiveRead, Map,
-    Presented, Psi, Rim, STRIPS, Side, Surface, VertexKey, Zero, at, certified_lo, cuts_of, decide,
+    Presented, Psi, Rim, STRIPS, Side, Surface, VertexKey, Zero, at, certified_lo, cuts_of,
     enclosure_sign_as, is_zero, iv, leaves_by,
 };
 
@@ -130,7 +130,7 @@ pub(super) fn may_read(
 }
 
 /// Whether the least the carrier stands off the wall's image, and the least the
-/// image stands off the stored curve, are past ε summed, at the end of `row`'s
+/// image stands off the stored curve, are not within ε summed, at the end of `row`'s
 /// edge at `v`; at both ends of an edge closed there. `None` where a reading
 /// does not certify, or `v` is no end of the edge.
 fn off_at(psi: &Psi, row: &WallRow<'_>, b: &Boundary, v: VertexKey, band: Band) -> Option<bool> {
@@ -145,7 +145,7 @@ fn off_at(psi: &Psi, row: &WallRow<'_>, b: &Boundary, v: VertexKey, band: Band) 
         let carrier = psi.value(point)?.abs() / psi.gradient_norm();
         let image = (point - laps.enclosure((t, t))?).norm();
         let least = at(certified_lo(carrier).max(0.0)) + at(certified_lo(image).max(0.0));
-        if decide(InjectiveRead::OnShared, Margin::of(least), band) != Ok(Sign::Positive) {
+        if is_zero(least, band) {
             return Some(false);
         }
     }
