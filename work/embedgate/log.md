@@ -2894,3 +2894,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 14:20Z **The `Behind` fix, interim** (JUNCTION lane): the gate has main's two faults too; it gets the fix with a merge of main after merge 6. Cost at 1e-9 so far nothing: 2,499 whole bodies, no verdict changed, the same splits. No cell found that never settles at f64; over a box still to be asked. Freeze next, H.
 
 2026-12-28 14:22Z **10576's findings are all coded**, final checks running. `embedded` asks for windows of its own, so `window_of` and every clearance caller are main's again and four crates leave the diff. The false `Crosses` across a corner is gone at every angle tried: 82° embeds, 85° and up refuse, spending the pair budget. **PR 12031** (TOPO's row, a face across a corner at a closing line, P2) read, merging on its lint.
+
+2026-12-28 14:23Z **PR 12031 merged into main** (TOPO's row).
