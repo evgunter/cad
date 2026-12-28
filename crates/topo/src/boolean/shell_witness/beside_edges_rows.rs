@@ -117,7 +117,10 @@ fn a_line_reads_each_side_and_keeps_one_in_band() {
     ] {
         let line = edge_line(x, 1.0);
         let near = indexed.near().holding(line.at);
-        let read = material_beside((&body, Operand::B), &near, &line, into, band()).unwrap();
+        let (read, run) = geom_core::k_stats::detached(|| {
+            material_beside((&body, Operand::B), &near, &line, into, band()).unwrap()
+        });
+        let left = run.recorded().escalations.len();
         let read = match read {
             Rung::Answers(side) => Some(Some(side.unwrap())),
             Rung::Passes => Some(None),
@@ -125,6 +128,12 @@ fn a_line_reads_each_side_and_keeps_one_in_band() {
             other => panic!("{x} {into:?}: {other:?}"),
         };
         assert_eq!(read, want, "at x = {x}, {into:?}");
+        // One that answers or runs along rests on nothing that it left in band.
+        assert_eq!(
+            left > 0,
+            want.is_none(),
+            "at x = {x}, {into:?}: {left} open"
+        );
     }
 }
 

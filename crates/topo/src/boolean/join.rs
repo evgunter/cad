@@ -5715,7 +5715,7 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     if undecided(&o) && undecided(&r) {
-        let wall = cutting_solid(red, side.other(), cut_by, other_pristine)?;
+        let wall = cutting_solid(clone_of(red, side.other()), cut_by, other_pristine)?;
         for (l, reading) in [(outer, &mut o), (ring, &mut r)] {
             if let Some(s) =
                 seam_germ_side(body, face, l, ((other_pristine, side.other()), &wall), band)?
@@ -5731,19 +5731,23 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     loop_roles(face, (outer, o), (ring, r))
 }
 
-/// The faces, in the operand `pristine`, of the solid of `operand` whose wall
-/// cuts a section: the one that holds the null face `cut` which the section
-/// left in that operand's working copy, whose cells keep the operand's keys.
-fn cutting_solid<T: crate::props::AtRestPolicy>(
-    red: &BooleanReduction<T>,
-    operand: Operand,
+/// The faces, in the operand `pristine`, of the solid whose wall cuts a
+/// section: the one that holds the null face `cut` which the section left in
+/// `working`, that operand's working copy, whose cells keep the operand's keys.
+/// They are of every shell of the solid, a void's too: what the solid holds
+/// beside its outer wall is what a void that touches the wall leaves of it.
+///
+/// **Each cut asks its own solid.** Where two solids of the operand have a wall
+/// each through one line, each wall cuts a section of its own, with a null face
+/// in each operand, and a section's two loops are of its one null face.
+fn cutting_solid<T: Real>(
+    working: &Body<T>,
     cut: FaceKey,
     pristine: &Body<T>,
 ) -> Result<Vec<FaceKey>, BooleanError> {
     let gone = || BooleanError::JoinDesync {
         what: "the solid whose wall cuts a section no longer resolves",
     };
-    let working = clone_of(red, operand);
     let shell = working.get_face(cut).ok_or_else(gone)?.shell;
     let solid = working.get_shell(shell).ok_or_else(gone)?.solid;
     let shells = &pristine.get_solid(solid).ok_or_else(gone)?.shells;
