@@ -8,7 +8,7 @@
 
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
-use profile::{ConstructedLoop, ConstructedProfile, Open, Profile, SketchPlane, Start};
+use profile::{ConstructedLoop, ConstructedProfile, Profile, SketchPlane, Start, start};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::Body;
 
@@ -75,8 +75,7 @@ fn profile_slab_ends_at_its_vertices(what: &str, profile: &profile::ValidatedPro
 fn a_stated_leg_after_a_fillet_bound_direction_first() {
     let t = tol();
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
-    let lp = Open
-        .at(Point2::new(-1.0, -1.0))
+    let lp = start(Point2::new(-1.0, -1.0))
         .angle(east, t)
         .unwrap()
         .fillet(0.25, t)
@@ -99,8 +98,7 @@ fn a_stated_leg_after_a_fillet_bound_direction_first() {
 fn a_stated_leg_after_a_fillet_bound_position_first() {
     let t = tol();
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
-    let lp = Open
-        .at(Point2::new(-1.0, -1.0))
+    let lp = start(Point2::new(-1.0, -1.0))
         .angle(east, t)
         .unwrap()
         .fillet(0.25, t)

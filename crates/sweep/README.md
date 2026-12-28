@@ -17,10 +17,11 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 
 | Concern | Module |
 |---|---|
-| Extrude: translational sweep along the sketch normal, or leaning off it as far as the profile lets it, by a slide of its far end (`Extrusion::Distance`) or along a vector (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
+| Extrude: translational sweep along the sketch normal, or leaning off it, by a slide of its far end (`Extrusion::Distance`) or along any vector out of the sketch plane (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| The screw sweep: a section moved along a screw, its three stances, whether two turns meet, the walls' assembly (the fit, its certificate and what is read off the section are `crates/geom/src/surfaces/screw_fit.rs`) | `crates/sweep/src/screw.rs` |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
@@ -377,16 +378,58 @@ direction would read the world's axes.
 
 ## The screw, and threads `[sweep.screw]`
 
-*Not yet* (`work/newverbs/a-thread-cannot-be-authored.md`).
+The door is `screw_sweep`, and its steps, stances and refusals are
+`src/screw.rs`'s docs. *Not yet*, each a unit of
+`work/newverbs/a-thread-cannot-be-authored.md`:
+
+- cutting a screw's wall by anything but a plane square to its axis or a
+  cylinder about it, so a hole with a chamfered or countersunk mouth cannot
+  yet be threaded
+  (`work/newverbs/a-screw-wall-meets-a-cone-on-its-axis.md`);
+- a bar exactly as wide as the thread's crest, its root or any other corner of
+  its section, joined on its end or cut by its die
+  (`work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`);
+- a cylinder's cut of a thread too fine for the tolerance: at 1e-9 one of
+  0.5 mm pitch on 14 mm, and at 1e-7 every ISO size
+  (`work/newverbs/a-thread-is-seldom-cut-at-a-loose-tolerance.md`), or of a flank
+  within a hair of square to the cylinder, a round wire bored at its own middle
+  among them (`work/newverbs/a-rim-that-meets-a-cylinder-nearly-square-refuses.md`);
+- a cut that takes a window out of a wall, as a groove in a twisted bar does
+  (`work/newverbs/a-cut-that-leaves-a-hole-in-a-wall-is-not-measured.md`);
+- a cylinder within some micrometres of a corner of the section, or that
+  grazes a round wire
+  (`work/newverbs/a-cylinder-that-grazes-a-section-is-undecided.md`);
+- a cylinder's cut of a long thread in a time that does not grow with its turns
+  (`work/newverbs/a-long-threads-column-is-certified-chord-by-chord.md`), above
+  all at a tight tolerance
+  (`work/newverbs/a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader.md`);
+- a thread by its standard size
+  (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
+- a screw at a dual scalar
+  (`work/newverbs/a-screw-sweep-refuses-a-dual.md`);
+- the self-crossing check reading the section, and with it the census of a
+  thread of about ten turns or more, cut or not, which gives up
+  (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`);
+- the census of a threaded part that a cut leaves in two pieces
+  (`work/newverbs/a-tapped-plate-cut-in-two-is-not-checked-whole.md`);
+- two threads near enough for their boxes to overlap, in one cut
+  (`work/newverbs/two-threads-in-one-cut-refuse-each-other.md`);
+- a flat face that stands clear of a thread but in a corner of its box
+  (`work/newverbs/a-face-beside-a-thread-refuses-by-the-threads-box.md`), or
+  near the height where a cut took a wall's end off
+  (`work/newverbs/a-plane-where-a-cut-wall-used-to-end-refuses.md`);
+- a split of a thread, which has a gate of its own
+  (`work/newverbs/a-split-reads-a-screws-wall-by-its-box.md`).
 
 **A sweep carries a section by a motion, and the motion can be stated in
 more than one form.** One form is a path. Another is a screw: an axis,
-the climb for each turn (its sign is the hand), how many turns, and how
-the section stands to the axis. A form is kept as it was written. A
-constant turn about a straight axis is written as a screw and never as a
-path with a roll, so there is one way to say it. A path whose section
-rolls by a stated rule is a further form, and until it exists a path
-sweep keeps `[sweep.frame]`'s law.
+the climb for each turn (its sign is the hand), how far it goes (so many
+turns, or so long along the axis), and how the section stands to the
+axis. A form is kept as it was written. A constant turn about a straight
+axis is written as a screw and never as a path with a roll, so there is
+one way to say it. A path whose section rolls by a stated rule is a
+further form, and until it exists a path sweep keeps `[sweep.frame]`'s
+law.
 
 **What is known of a screw is used, and not searched for.** Its wall
 carries the motion and the curve that it moves, and is a fit certified

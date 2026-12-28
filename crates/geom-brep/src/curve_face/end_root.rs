@@ -854,8 +854,7 @@ mod rows {
                             | EndRootRefusal::Spread(Some(diag))
                             | EndRootRefusal::Window(Some(diag)),
                         ) => {
-                            spreads +=
-                                usize::from(diag.predicate == Some(EndRootRead::Spread.erased()));
+                            spreads += usize::from(diag.predicate == EndRootRead::Spread.erased());
                             assert_eq!(on_record, [diag], "{what}");
                         }
                         Err(EndRootRefusal::Spread(None) | EndRootRefusal::Window(None)) => {
@@ -904,7 +903,7 @@ mod rows {
         let Err(EndRootRefusal::Spread(Some(diag))) = read else {
             panic!("the spread refuses on an undecided reading: {read:?}");
         };
-        assert_eq!(diag.predicate, Some(EndRootRead::WindowClear.erased()));
+        assert_eq!(diag.predicate, EndRootRead::WindowClear.erased());
         assert_eq!(
             log.escalations.iter().map(|e| e.source).collect::<Vec<_>>(),
             [diag]
@@ -958,7 +957,7 @@ mod rows {
         let between = read(0.5 * (b.zero() + b.escalate()));
         assert!(
             matches!(&between, Err(EndRootRefusal::Window(Some(d)))
-                if d.predicate == Some(EndRootRead::Whole.erased())),
+                if d.predicate == EndRootRead::Whole.erased()),
             "{between:?}"
         );
         let past = read(3.0 * b.escalate()).expect("a window");
@@ -1110,7 +1109,7 @@ mod rows {
         .fixture_at(geom_core::lift::Embed);
         let line: Curve3<geom_core::Interval> = Curve3::Line(geom::Line {
             origin: Point3::new(big + 0.6 * r, 0.0, 0.8 * r),
-            dir: geom_core::UnitVec3::squared(Vec3::new(0.3, 0.5, -0.4)),
+            dir: geom_core::UnitVec3::along(Vec3::new(0.3, 0.5, -0.4)),
         })
         .fixture_at(geom_core::lift::Embed);
         let span = [0.0, 0.05].map(geom_core::Interval::from_f64).into();

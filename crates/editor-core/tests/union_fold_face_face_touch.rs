@@ -45,7 +45,11 @@ fn upright_rod(doc: ProfileDoc, cx: f64, length: f64) -> (ProfileDoc, RecipeNode
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle_split(cx, 2.5, 0.5, 2, 0.0).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle_split(cx, 2.5, 0.5, 2, 0.0)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -513,7 +517,11 @@ fn a_cut_whose_crescent_is_material_refuses_its_missing_cusp_edges_at_the_node()
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle_split(0.0, 1.5, 0.5, 2, 0.0).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle_split(0.0, 1.5, 0.5, 2, 0.0)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -809,7 +817,9 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
                 doc,
                 Node::Profile(ProfileProgram {
                     loops: vec![
-                        LoopProgram::circle_split(cx, 2.5, 0.5, 2, phase).expect("a finite circle"),
+                        LoopProgram::circle_split(cx, 2.5, 0.5, 2, phase)
+                            .expect("a finite circle")
+                            .into(),
                     ],
                     ids: Vec::new(),
                     on: None,

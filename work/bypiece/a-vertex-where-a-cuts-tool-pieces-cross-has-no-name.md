@@ -1,11 +1,12 @@
 ---
 id: a-vertex-where-a-cuts-tool-pieces-cross-has-no-name
 kind: issue
-title: "A document's cut by pieces that overlap refuses its names where the result keeps a vertex at which the pieces' skins cross, though the kernel builds it"
-status: open
+title: A document's cut by pieces that overlap refuses its names where the result keeps a vertex at which the pieces' skins cross, though the kernel builds it
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
 ---
 
 ## Finding
@@ -68,3 +69,9 @@ The error carries only the vertex and the shape, so the refusal does not say
 which. Not known: which one the pinned row meets. In 1 the kernel did not say
 the edge; in 2 the edge has a name and only the point has none. Next step:
 run the pinned row with the three told apart, since the fix may differ.
+
+## Closed (2026-12-26): one row for one question
+
+BORDERS' `a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named` (P1) asks
+the same, and is next on that program. The scene and the pinned test above are
+in it now, as a second shape of the point.

@@ -4,7 +4,7 @@ kind: issue
 title: Two meetings of one stretch that a box leaves in no order leave that reading open beside the answer
 status: open
 opened: 2026-12-25
-priority: P1
+priority: P2
 cost: E
 ---
 
@@ -44,3 +44,34 @@ are joined, unlike the order inside one stretch in `stretches`.
 Next step: taking `MeetRead::Order` off the record at `run_from` needs its own argument,
 or a loop that does not stop between two meetings in no order. The cure for `stretches`
 does not cover it by itself.
+
+## Driven 2026-12-26 (on main at e0cfd50b5d2)
+
+**At plain `Interval` it is met; at `Sym<Interval>`, the scalar at which a leaf is certified, it was
+not.** That is why it is P2. No leaf is certified at plain `Interval`
+(`a-document-can-still-be-built-over-a-parameter-box-at-plain-interval`).
+
+**The pose.** A short arc lies whole in the zero of a long line, and the line slides along itself by
+more than half the arc's length. Both ends of the arc are meetings on the line, joined into one, and
+each has a parameter that moves by the slide. For one: the unit circle's arc from -2.0e-6 to 3.4e-7 m
+about its top, the line 6.4e-11 m under the top, slid by ±7.4e-6 m.
+
+| scalar | draws | asked inside one stretch | left open |
+|---|---|---|---|
+| `Interval` | 60,000 | 41,824 | 4,018 |
+| `Sym<Interval>` | 7,000 | 7,940 | 0 |
+
+At `Sym<Interval>` the slide cancels in the difference of the two parameters, and so does an arc's turn
+about its own centre. At plain `Interval`, `SpanRead::On` was open beside every answer that kept
+`MeetRead::Order` open, so the cure alone would have closed none of them.
+
+**What the draws did not contain**: splines, ellipses, two edges moving by two parameters whose
+difference does not cancel, and whole documents.
+
+**`before` was never left open.** `run_from` asks it where three meetings are listed. The `curve_pair`
+tests ask it over 10,000 times, decided every time. The draws above never reached it.
+
+**The cure, if it is wanted**: in `stretches`, read the order of two of one stretch by
+`geom_core::k_stats::steer`, a pick off the record, since only which is listed first hangs on it. It
+does not cover `run_from`. There the loop would ask every meeting whether the run joins it, in no order
+and with no early stop, which may leave more `EndRunRead` readings open beside the answer.

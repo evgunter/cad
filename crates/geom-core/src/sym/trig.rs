@@ -1,9 +1,11 @@
-//! **Rule D — trig of `atan`, exact** behind
-//! [`SymRules::trig_of_atan`](super::SymRules::trig_of_atan): a `sin`
-//! or `cos` node whose argument form is `q · atan(X)`, with `q` a
-//! dyadic rational, rewrites to its CLOSED FORM in `X` and the atom
-//! `sqrt(1 + X²)`. Nothing here reads a value: every identity below is
-//! a theorem about the reals, and the fold is an equality of forms.
+//! **Rule D — trig of `atan`, `asin` and `atan2`, exact** behind two dials
+//! (below): a `sin`
+//! or `cos` node whose argument form is `q · atan(X)` or `q · asin(X)`,
+//! with `q` a dyadic rational, or `k · atan2(Y, X)`, with `k` an integer,
+//! rewrites to its CLOSED FORM in the operands and the atom
+//! `sqrt(1 + X²)`, `sqrt(1 − X²)` or `sqrt(X² + Y²)`. Nothing here reads a
+//! value: every identity below is a theorem about the reals, and the
+//! fold is an equality of forms.
 //!
 //! # Why the two spellings of an arc need it
 //!
@@ -19,7 +21,7 @@
 //! closed form both sides are rational functions of `X` and one
 //! `sqrt` atom, and rules A/B (`super::algebra`) close the ring.
 //!
-//! # The identities, and why each is unconditional
+//! # The arctangent: multiples and halves
 //!
 //! Let `φ = atan X`. For EVERY real `X`, `φ ∈ (−π/2, π/2)`, so `cos φ >
 //! 0` and
@@ -48,13 +50,109 @@
 //! ψ − sin(nψ)·sin ψ` and `sin((n+1)ψ) = sin(nψ)·cos ψ + cos(nψ)·sin
 //! ψ`, and `cos(−kψ) = cos(kψ)`, `sin(−kψ) = −sin(kψ)`.
 //!
+//! # The arcsine
+//!
+//! A circle meets a plane at `φ₀ ± 2·asin(√ρ)` (`geom::arc_past`), and
+//! the point there lies on that plane only through
+//! `cos(2·asin √ρ) = 1 − 2ρ`.
+//!
+//! `φ = asin X` exists for `X ∈ [−1, 1]`, and there `φ ∈ [−π/2, π/2]`,
+//! so `cos φ ≥ 0` and
+//!
+//! ```text
+//! sin φ = X,      cos φ = sqrt(1 − X²).
+//! ```
+//!
+//! Outside `[−1, 1]` the angle has no value, and no more has the root:
+//! the numeric channel answers both first (clause 1 of the zero test).
+//!
+//! **Halves, at the ends of the domain too.** At `X = ±1` the cosine of
+//! `φ` itself is zero, but nothing divides by it. What a halving divides
+//! by is the half's cosine, and the half lies in `[−π/4, π/4]`, ends
+//! included, where the cosine is at least `cos(π/4)`.
+//!
+//! **An even multiple of an `X` that is non-negative by its form** is
+//! read over `ψ = 2φ ∈ [0, π]`: `cos ψ = 1 − 2X²` and
+//! `sin ψ = 2·sqrt(X²·(1 − X²))`, whose root is ONE atom, as a
+//! construction writes a half chord. As `X·sqrt(1 − X²)` with `X = √ρ`
+//! it would be a product of two root atoms, which the ring does not
+//! know for the root of their product. The price is the other
+//! spelling: `2·sin φ·cos φ` is that product and does not meet it.
+//!
+//! **A sum with such a term is split** ([`split`](trig::split)): `sin(ω + q·asin X)`
+//! and its cosine by angle addition, the arcsine's part in closed form
+//! and `ω`'s asked of the rules again. A root's angle is such a sum, its
+//! crest's angle and the half chord's, and no rule sees into an atom
+//! over the whole of it. A sum with an `atan` is left whole.
+//!
+//! # The angle of a direction
+//!
+//! `φ = atan2(Y, X)` is the angle of `(X, Y)`, so for a direction with a
+//! length
+//!
+//! ```text
+//! cos φ = X / sqrt(X² + Y²),      sin φ = Y / sqrt(X² + Y²).
+//! ```
+//!
+//! **The length is a premise.** `atan2(0, 0)` is `0` at a point, and the
+//! two quotients have no value there, so an `atan2` folds only where
+//! `X² + Y²` is POSITIVE by its form (`manifest::positive`). Read bare,
+//! `cos(atan2(λ²b, λ²))` would be `1/sqrt(1 + b²)` at `λ = 0` as well,
+//! where it is `1`. A construction that decided the length says so in what
+//! it writes ([`Real::direction_angle`](crate::Real::direction_angle)):
+//! the angle of the unit direction `(X/ρ, Y/ρ)`, whose square is `1` by its
+//! form and which has no value at the origin either.
+//!
+//! Its integer multiples fold, by angle addition, and no fraction: the
+//! range is `(−π, π]`, and the half of `π` has a cosine of zero.
+//!
+//! # A direction along an axis: `atan2`'s own value
+//!
+//! **`atan2(0, N) = 0` for an `N` non-negative by its syntax**
+//! (`manifest::nonneg`): the cylinder chart's phase,
+//! `atan2(a_r · v_ref, a_r · u_ref)` with `u_ref` the start's own
+//! radial, is `atan2(0, r²/sqrt(r²))`. `atan2(z, n)` is the angle of the
+//! point `(n, z)`; with `z` the zero form it is `0` for `n > 0` and `π`
+//! for `n < 0`, and IEEE's `atan2(0, 0)` is `0` too. So non-negativity is
+//! enough, where rule F needs strict positivity: `atan2`'s value at the
+//! zero is the folded one under either spelling of that zero, and a
+//! `copysign`'s is not.
+//!
+//! **`atan2(Y, 0) = ±π/2` for a `Y` positive or negative by its syntax**
+//! (`manifest::positive`, `manifest::negative`): the point `(0, Y)` is a
+//! quarter turn round either way, which is how a rounded corner's arc states
+//! its start. The sign has to be strict: `atan2(0, 0)` is no quarter turn.
+//!
+//! In both the zero is the zero FORM: a numeric zero is a coincidence. Every
+//! other `atan2` stays an atom, `atan2(0, X)` for a plain parameter `X` among
+//! them, whose sine and cosine fold where its direction has a length (above).
+//!
+//! # A half-multiple of `π`
+//!
+//! `sin`/`cos` at exactly `(k/2)·π` is its constant (`fold_at_half_pi`): what
+//! the branch-stabilized azimuth leaves behind on a definitely-negative frame,
+//! where the phase is `atan2(−y, −x) + π` and, once the `atan2` has folded, `π`
+//! itself. `π` is the form's own indeterminate, so this is the value of a
+//! function at a known constant read off the form; `cos(π/3)`, and `π` beside
+//! an angle that nothing here folds, are rule H's (`turn`).
+//!
+//! # Two dials
+//!
+//! [`SymRules::trig_of_atan`](super::SymRules::trig_of_atan) holds the
+//! arctangent's folds, `atan2(0, N)` and the half-multiples of `π`: the chart's
+//! phase and the arc's two spellings together are what the plate's study needed.
+//! [`SymRules::root_angles`](super::SymRules::root_angles) holds the arcsine, the
+//! direction and the quarter turn: together they are the angle a circle's root
+//! stands at, measured from an arc's start.
+//!
 //! # What folds, and what never does
 //!
 //! Only an argument whose form is EXACTLY `q · A` — one term, the
-//! indeterminate `A` an `atan` atom to the first power, the coefficient
-//! `q = k / 2ᵐ` with `|k| ≤ MAX_MULTIPLE` and `m ≤ MAX_HALVINGS`
-//! — and nothing else: an `atan2` atom (a different op), `q·atan(X) +
-//! c` (two terms), `atan(X)·atan(Y)` (degree two), a non-dyadic `q`
+//! indeterminate `A` an `atan` or `asin` atom to the first power, the
+//! coefficient `q = k / 2ᵐ` with `|k| ≤ MAX_MULTIPLE` and `m ≤ MAX_HALVINGS`
+//! — or an integer multiple of a direction's angle, or a sum with a term
+//! of either of the last two, and nothing else: `q·atan(X) + c` (two terms),
+//! `atan(X)·atan(Y)` (degree two), a non-dyadic `q`
 //! (`atan(X)/3` has no closed form this module states), or an atom
 //! over a poisoned argument, all stay opaque, which is the conservative
 //! direction. The certifier's schedule produces `q = i/2` and `i/4` for
@@ -74,42 +172,6 @@
 //! (`m10_10_evidence_interval`
 //! at `CAD_M10_10_DOC=r1_segment_boss` and the `r2_d_tab_*` documents;
 //! the pins in `m10_bulge_interval`).
-//!
-//! **The second fold: `atan2(0, N) = 0` for an `N` non-negative by its
-//! syntax** (`manifest::nonneg`, which is where that predicate lives
-//! and where rule F sharpens it to strict positivity) — the cylinder
-//! chart's phase,
-//! `atan2(a_r · v_ref, a_r · u_ref)` with `u_ref` the start's own
-//! radial, is `atan2(0, r²/sqrt(r²))`, and the arc exists only where
-//! that radial length is positive. `atan2(z, n)` is the angle of the
-//! point `(n, z)`; with `z` the zero form it is `0` for `n > 0` and `π`
-//! for `n < 0`, and such an `N` is `> 0` at every parameter point where
-//! it is defined and not zero, so the fold is a theorem there; where
-//! `N = 0` the geometry it comes from is degenerate (a radial of length
-//! zero), clause 1 — the numeric channel's own domain answer — decides
-//! first, and IEEE's `atan2(0, 0) = 0` agrees with the fold wherever a
-//! value exists. NON-negativity is enough here, where rule F needs
-//! strict positivity, because `atan2`'s value at the zero is the
-//! folded one under either spelling of that zero; a `copysign`'s is
-//! not. Every other `atan2` stays an atom: `atan2(0, X)` for a plain
-//! parameter `X` (an odd power, no sign known), `atan2(Y, N)` with `Y`
-//! not the zero form (a numeric zero is a coincidence, not a form),
-//! and any `N` that is non-negative only in value.
-//!
-//! **The third fold: `sin`/`cos` at an exact half-multiple of π**
-//! (`fold_at_half_pi`) — what the branch-stabilized azimuth leaves
-//! behind on a definitely-negative frame, where the phase is
-//! `atan2(−y, −x) + π` and, once the `atan2` has folded, `π` itself:
-//! `cos π = −1`, `sin π = 0`, and the other three quadrants likewise.
-//! `π` is the form's own indeterminate, so this is the value of a
-//! function at a known constant read off the form; `cos(π/3)` and
-//! `π` beside anything else stay atoms.
-//!
-//! Both A1 folds live under rule D's dial: they are the same rule's
-//! posture (a function's range or value at a form the rule can read,
-//! no value of any parameter read) and the same measurement's
-//! mechanism — the chart's phase is what stood between the plate and
-//! its real study, and the two folds together are what takes it.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -119,7 +181,7 @@ use super::rational::{Int, Rat};
 use super::{INDET_PI, Session, SymOp};
 
 /// The largest `|k|` in `q = k / 2ᵐ` this rule folds.
-// work-bound: construction — a larger multiple of an arctangent is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
+// work-bound: construction — a larger multiple of an arctangent or an arcsine is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const MAX_MULTIPLE: i128 = 32;
 
 /// **Lowest terms leans on the halving being at LEAST one.** The normal
@@ -127,8 +189,8 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// by `c₂ = cos(φ/2ʲ) > cos(π/4)`, which holds because every halving
 /// this loop performs has `j ≥ 1`; a zeroth halving would put `c₂` at
 /// `cos φ`, which `atan`'s range keeps positive but not away from
-/// zero. The number below bounds `j` from ABOVE and is not what that
-/// argument needs.
+/// zero, and which is zero at the ends of `asin`'s domain. The number
+/// below bounds `j` from ABOVE and is not what that argument needs.
 ///
 /// The most halvings `m` in `q = k / 2ᵐ` this rule folds: the
 /// certifier's schedule needs quarter angles at most (`q = i/2` from
@@ -150,19 +212,33 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// spelled with a `sqrt` or a denominator inside `X` mints a different
 /// atom and the residual stays NUMERIC (never false: two atoms that
 /// are not the same node are two indeterminates).
-// work-bound: construction — a finer fraction of an arctangent is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
+// work-bound: construction — a finer fraction of an arctangent or an arcsine is not folded; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const MAX_HALVINGS: u32 = 2;
 
-/// The argument form read as `(k / 2ᵐ) · atan(X)`: `(k, m, X)`, or
-/// `None` where the form is not of that shape.
-fn read_argument(arg: &Form, sess: &Session) -> Option<(i128, u32, Arc<Form>)> {
+/// The inverse function whose multiple an argument is, with its operands.
+enum Inverse {
+    Atan(Arc<Form>),
+    Asin(Arc<Form>),
+    /// `atan2(y, x)`, of a direction whose square is positive by its form.
+    Direction {
+        x: Arc<Form>,
+        y: Arc<Form>,
+    },
+}
+
+/// An argument form read as `(k / 2ᵐ) · of`.
+struct Multiple {
+    k: i128,
+    m: u32,
+    of: Inverse,
+}
+
+/// `arg` as a [`Multiple`], or `None` where it is not of that shape.
+fn read_argument(arg: &Form, sess: &Session) -> Option<Multiple> {
     if arg.poisoned {
         return None;
     }
     let den = arg.den.as_constant()?;
-    if den.is_zero() {
-        return None;
-    }
     let [(mono, coeff)] = arg.num.terms() else {
         return None;
     };
@@ -170,10 +246,17 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<(i128, u32, Arc<Form>)> {
         return None;
     };
     let info = sess.atoms.get(atom)?;
-    if info.op != SymOp::Atan {
-        return None;
-    }
-    let x = info.args[0].clone()?;
+    let operand = |i: usize| info.args[i].clone();
+    let of = match info.op {
+        SymOp::Atan => Inverse::Atan(operand(0)?),
+        SymOp::Asin if sess.rules.root_angles => Inverse::Asin(operand(0)?),
+        // `atan2`'s operands are `(Y, X)`.
+        SymOp::Atan2 if sess.rules.root_angles => Inverse::Direction {
+            x: operand(1)?,
+            y: operand(0)?,
+        },
+        _ => return None,
+    };
     let q = coeff.mul(&den.recip()?)?;
     // A dyadic rational is `k · 2^e` with an odd `k` and no other
     // denominator (`Rat` keeps its integers odd).
@@ -203,11 +286,16 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<(i128, u32, Arc<Form>)> {
     if k.unsigned_abs() > MAX_MULTIPLE.unsigned_abs() || m > MAX_HALVINGS {
         return None;
     }
-    Some((k, m, x))
+    // The half of a direction's angle has a cosine of zero at `π`, which
+    // is in `atan2`'s range, so nothing here halves one.
+    if matches!(of, Inverse::Direction { .. }) && m > 0 {
+        return None;
+    }
+    Some(Multiple { k, m, of })
 }
 
-/// **`sin`/`cos` at an exact half-multiple of π** — the third fold of
-/// rule D: an argument form that is exactly `(k/2) · π`, `k` an
+/// **`sin`/`cos` at an exact half-multiple of π**, by rule D:
+/// an argument form that is exactly `(k/2) · π`, `k` an
 /// integer, has `cos = 1, 0, −1, 0` and `sin = 0, 1, 0, −1` by `k mod
 /// 4`. The value of a function at a known constant, read off the form
 /// (π is the form's own indeterminate, [`INDET_PI`]); no value is
@@ -233,9 +321,6 @@ fn fold_at_half_pi(op: SymOp, arg: &Form) -> Option<Form> {
         return None;
     }
     let den = arg.den.as_constant()?;
-    if den.is_zero() {
-        return None;
-    }
     let [(mono, coeff)] = arg.num.terms() else {
         return None;
     };
@@ -301,7 +386,7 @@ fn scaled(p: &Poly, c: i128) -> Option<Poly> {
 }
 
 /// **The fold**: the closed form of `sin`/`cos` (`op`) at the argument
-/// form `arg`, or `None` where the argument is not `q · atan(X)` of a
+/// form `arg`, or `None` where the argument is no [`Multiple`] of a
 /// foldable shape or the closed form does not fit the session's budget
 /// (the caller then keeps the opaque atom — a missed cancellation, never
 /// a wrong one).
@@ -352,64 +437,138 @@ pub(super) struct Closed {
     den: Poly,
 }
 
-/// The closed forms of one argument as held in the session's memo:
-/// under the rules and the ring bound they were built under, a refusal
+/// The closed forms of one argument as kept in the session's memo: under
+/// the rules, the budget and the ring bound they were built under, a refusal
 /// included.
-pub(super) struct Held {
-    rules: super::SymRules,
-    bits: u64,
-    forms: Option<Rc<Closed>>,
-    /// Whether the budget cost the build something without refusing it
-    /// ([`form::fell_short`](super::form::fell_short)), reported again
-    /// on a hit.
-    short: bool,
+pub(super) struct Kept {
+    under: (super::SymRules, super::SymBudget, u64),
+    forms: super::form::Held<Option<Rc<Closed>>>,
 }
 
 fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
-    // Keyed by the rules and the ring bound beside the argument, as
-    // `Session::reductions` is: a retry attempt builds under its own,
-    // and a refusal is kept.
-    let (key, rules, bits) = (arg.digest(), sess.rules, super::rational::coeff_bound());
-    if let Some(held) = sess
+    // Keyed by the rules, the budget and the ring bound beside the argument,
+    // as `Session::reductions` is: a retry attempt builds under its own, and
+    // a refusal is kept.
+    let (key, under) = (arg.digest(), sess.builds_under());
+    if let Some(kept) = sess
         .trig_closed
         .get(&key)
-        .and_then(|held| held.iter().find(|h| h.rules == rules && h.bits == bits))
+        .and_then(|kept| kept.iter().find(|k| k.under == under))
     {
-        if held.short {
-            super::form::fell_short();
-        }
-        return held.forms.clone();
+        return kept.forms.take();
     }
-    let before = super::form::take_fell_short();
-    let built = build_closed_forms(arg, sess).map(Rc::new);
-    let short = super::form::take_fell_short();
-    if before || short {
-        super::form::fell_short();
-    }
-    sess.trig_closed.entry(key).or_default().push(Held {
-        rules,
-        bits,
-        forms: built.clone(),
-        short,
-    });
+    let forms = super::form::Held::of(|| build_closed_forms(arg, sess).map(Rc::new))?;
+    let built = forms.take();
+    let kept = Kept { under, forms };
+    sess.trig_closed.entry(key).or_default().push(kept);
     built
 }
 
-fn build_closed_forms(arg: &Form, sess: &mut Session) -> Option<Closed> {
-    let (k, m, x) = read_argument(arg, sess)?;
+/// The closed forms of the angle `of`, or of `2φ` where `doubled`.
+///
+/// The shared denominator stays ONE polynomial even when the root is a
+/// quotient: `C/(D·S)` with `S = Sn/Sd` is `C·Sd/(D·Sn)`, so a root with
+/// a denominator multiplies the numerators instead of splitting the
+/// representation ([`fold`] argues why one shared denominator is the
+/// whole of rule D's cost).
+fn whole_angle(of: &Inverse, doubled: bool, sess: &mut Session) -> Option<Closed> {
     let budget = sess.budget;
     let one = Form::poly(Poly::one());
-    // φ = atan X, X = N / Dx: cos φ = Dx / (Dx·S), sin φ = N / (Dx·S)
-    // with S = sqrt(1 + X²).
-    let s = sqrt_atom(one.add(&x.mul(&x, sess.cx(true))?, sess.cx(true))?, sess);
-    // The shared denominator stays ONE polynomial even when the root
-    // is a quotient: `C/(D·S)` with `S = Sn/Sd` is `C·Sd/(D·Sn)`, so a
-    // root with a denominator multiplies the numerators instead of
-    // splitting the representation (this function's header argues why
-    // one shared denominator is the whole of rule D's cost).
-    let mut den = x.den.mul(&s.num, budget)?;
-    let mut cn = x.den.mul(&s.den, budget)?;
-    let mut sn = x.num.mul(&s.den, budget)?;
+    match of {
+        // cos φ = X/R, sin φ = Y/R, R = sqrt(X² + Y²), over one
+        // denominator Dx·Dy·R (module docs, "The angle of a direction").
+        Inverse::Direction { x, y } => {
+            let square = x.mul(x, sess.cx(true))?;
+            let both = square.add(&y.mul(y, sess.cx(true))?, sess.cx(true))?;
+            if !super::manifest::positive(&both, sess) {
+                return None;
+            }
+            let r = sqrt_atom(both, sess);
+            let over = r.den.mul(&x.den, budget)?;
+            Some(Closed {
+                cos: x.num.mul(&y.den, budget)?.mul(&r.den, budget)?,
+                sin: y.num.mul(&over, budget)?,
+                den: x.den.mul(&y.den, budget)?.mul(&r.num, budget)?,
+            })
+        }
+        // cos φ = Dx / (Dx·S), sin φ = N / (Dx·S), S = sqrt(1 + X²).
+        Inverse::Atan(x) => {
+            let square = x.mul(x, sess.cx(true))?;
+            let s = sqrt_atom(one.add(&square, sess.cx(true))?, sess);
+            Some(Closed {
+                cos: x.den.mul(&s.den, budget)?,
+                sin: x.num.mul(&s.den, budget)?,
+                den: x.den.mul(&s.num, budget)?,
+            })
+        }
+        // cos 2φ = (1 − X²) − X², sin 2φ = 2·sqrt(X²·(1 − X²)).
+        Inverse::Asin(x) if doubled => {
+            let square = x.mul(x, sess.cx(true))?;
+            let rest = one.add(&square.neg()?, sess.cx(true))?;
+            let c = rest.add(&square.neg()?, sess.cx(true))?;
+            let s = sqrt_atom(square.mul(&rest, sess.cx(true))?, sess);
+            Some(Closed {
+                cos: c.num.mul(&s.den, budget)?,
+                sin: scaled(&s.num, 2)?.mul(&c.den, budget)?,
+                den: c.den.mul(&s.den, budget)?,
+            })
+        }
+        // cos φ = C, sin φ = N / Dx, C = sqrt(1 − X²).
+        Inverse::Asin(x) => {
+            let square = x.mul(x, sess.cx(true))?;
+            let c = sqrt_atom(one.add(&square.neg()?, sess.cx(true))?, sess);
+            Some(Closed {
+                cos: x.den.mul(&c.num, budget)?,
+                sin: x.num.mul(&c.den, budget)?,
+                den: x.den.mul(&c.den, budget)?,
+            })
+        }
+    }
+}
+
+/// `omega = rest + part`: the rest, and the `(sin, cos)` of the part, its
+/// first term that is a [`Multiple`] of an arcsine or of a direction's angle
+/// and has a closed form. `None` where it has none, or is that term alone.
+pub(super) fn split(omega: &Form, sess: &mut Session) -> Option<(Form, (Form, Form))> {
+    if omega.poisoned || omega.num.terms().len() < 2 {
+        return None;
+    }
+    let per = omega.den.as_constant()?.recip()?;
+    let (at, part) = (omega.num.terms().iter().enumerate()).find_map(|(i, (mono, c))| {
+        let term = Form::poly(Poly::term(mono.clone(), c.mul(&per)?));
+        if matches!(read_argument(&term, sess)?.of, Inverse::Atan(_)) {
+            return None;
+        }
+        let pair = (
+            fold(SymOp::Sin, &term, sess)?,
+            fold(SymOp::Cos, &term, sess)?,
+        );
+        Some((i, pair))
+    })?;
+    let mut rest = Poly::zero();
+    for (i, (mono, c)) in omega.num.terms().iter().enumerate() {
+        if i != at {
+            rest.insert(mono.clone(), c.mul(&per)?)?;
+        }
+    }
+    Some((Form::poly(rest), part))
+}
+
+fn build_closed_forms(arg: &Form, sess: &mut Session) -> Option<Closed> {
+    let Multiple { mut k, m, of } = read_argument(arg, sess)?;
+    let budget = sess.budget;
+    // An even multiple of an arcsine of a non-negative `X`, over `2φ`
+    // (module docs, "The arcsine").
+    let doubled =
+        m == 0 && k % 2 == 0 && matches!(&of, Inverse::Asin(x) if super::manifest::nonneg(x, sess));
+    if doubled {
+        k /= 2;
+    }
+    let Closed {
+        cos: mut cn,
+        sin: mut sn,
+        mut den,
+    } = whole_angle(&of, doubled, sess)?;
     // ψ = φ / 2ᵐ, each halving on the positive branch (module docs):
     // c₂ = sqrt((1 + cos θ) / 2) = sqrt((D + C) / (2·D)), then
     // cos(θ/2) = (D + C) / (2·c₂·D), sin(θ/2) = S / (2·c₂·D).
@@ -501,10 +660,48 @@ mod tests {
         let narrow =
             crate::sym::rational::with_coeff_bound(1, || closed_forms(&arg, &mut sess).is_some());
         assert!(!narrow, "at one bit the build refuses");
+        let before = super::super::form::Mark::now();
+        assert!(crate::sym::rational::with_coeff_bound(1, || {
+            closed_forms(&arg, &mut sess).is_none()
+        }));
+        assert!(
+            before.lost().stopped,
+            "and the memo's refusal notes the bound again"
+        );
         assert!(
             closed_forms(&arg, &mut sess).is_some(),
             "at the ring's own bound it builds, whatever was refused before"
         );
+    }
+
+    /// **A hit comes to what the build came to at a wider ring**, and one
+    /// that ran out of its allowance is not held: it may be half done. Red
+    /// with a hit that notes no work, and with the build held.
+    #[test]
+    fn a_closed_forms_work_is_noted_on_a_hit_and_half_a_one_is_not_held() {
+        use super::super::form::{Allowance, Mark};
+        let x = Form::poly(Poly::indet(7));
+        let atan = indet_atom(SymOp::Atan.tag(), 0, &[x.digest()]);
+        let atan2 = indet_atom(SymOp::Atan2.tag(), 0, &[x.digest(), x.digest()]);
+        let mut sess = session_with(&x, atan, atan2);
+        let mut arg = Poly::zero();
+        arg.insert(vec![(atan, 1)], Rat::new(3, 4, 0).unwrap())
+            .unwrap();
+        let arg = Form::poly(arg);
+        crate::sym::rational::with_coeff_bound(1024, || {
+            let mut work = || {
+                let before = Mark::now();
+                let built = closed_forms(&arg, &mut sess).is_some();
+                (built, before.since().spent)
+            };
+            {
+                let _none = Allowance::of(0);
+                assert!(!work().0);
+            }
+            let first = work();
+            assert!(first.0 && first.1 > 0, "{first:?}");
+            assert_eq!(work(), first);
+        });
     }
 
     /// The argument reader takes exactly `q · atan(X)` with a dyadic
@@ -521,7 +718,7 @@ mod tests {
             Form::poly(p)
         };
         let q = |n, d| Rat::new(n, d, 0).unwrap();
-        let read = |f: &Form| read_argument(f, &sess).map(|(k, m, _)| (k, m));
+        let read = |f: &Form| read_argument(f, &sess).map(|read| (read.k, read.m));
         assert_eq!(read(&scaled(atan, q(3, 4))), Some((3, 2)), "3/4 · atan X");
         assert_eq!(read(&scaled(atan, q(2, 1))), Some((2, 0)), "2 · atan X");
         assert_eq!(read(&scaled(atan, q(-1, 2))), Some((-1, 1)), "−½ · atan X");
@@ -540,9 +737,10 @@ mod tests {
             read(&scaled(atan, q(1, 3))).is_none(),
             "atan(X)/3 is not dyadic and never folds"
         );
+        assert_eq!(read(&scaled(atan2, q(-3, 1))), Some((-3, 0)), "−3 · atan2");
         assert!(
-            read(&scaled(atan2, q(1, 1))).is_none(),
-            "an atan2 atom is not an atan atom"
+            read(&scaled(atan2, q(1, 2))).is_none(),
+            "a direction's angle is never halved"
         );
         let plus_c = scaled(atan, q(1, 2))
             .add(&Form::poly(Poly::one()), Cx::plain(budget()))

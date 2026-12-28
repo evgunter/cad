@@ -181,6 +181,7 @@ pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
+pub(crate) mod carrier_pair;
 pub(crate) mod carve;
 mod cell;
 pub mod cell_region;
@@ -196,6 +197,8 @@ pub mod clearance;
 pub mod coincidence;
 pub mod construction;
 pub mod contact;
+pub(crate) mod contact_records;
+pub mod contact_verify;
 mod contain;
 mod contain_loop;
 pub mod containment;
@@ -212,7 +215,10 @@ mod over_base_delta_rows;
 mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
+pub(crate) mod describe;
 mod draft;
+pub(crate) mod edge_join;
+pub(crate) mod edges_apart;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -233,6 +239,7 @@ pub(crate) mod fixtures;
 pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
+pub(crate) mod graft;
 pub(crate) mod injective;
 #[cfg(test)]
 mod near_run_bodies;
@@ -255,6 +262,7 @@ pub(crate) mod tangent_line;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+pub(crate) mod touch_at_rest;
 pub use loop_crossing::SelfMeetingUnread;
 pub use tied_vertex::{TieGap, TieRefused};
 
@@ -281,7 +289,9 @@ pub mod instance;
 pub(crate) mod iso;
 pub mod joint;
 pub(crate) mod kept_reading;
+pub(crate) mod keys_back;
 mod lean;
+mod least_draft;
 pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
@@ -322,6 +332,7 @@ pub(crate) mod ray_order;
 pub(crate) mod ray_walk;
 pub(crate) mod read_as;
 pub mod readback;
+mod release;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
@@ -350,6 +361,7 @@ pub(crate) mod ring_path;
 #[cfg(test)]
 mod row_walk_proofs;
 pub mod rows;
+pub mod screw_turns;
 mod seat;
 pub use seat::Seat;
 pub(crate) mod sector_face;
@@ -364,6 +376,7 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spheroid_region;
 pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
 pub(crate) mod spline_arc;
@@ -563,8 +576,8 @@ pub mod test_support {
     /// [`crate::SurfaceSlot::offset`]); the call resets both. Counted on
     /// this thread: a row reads it about the finish it just ran.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn offset_reads() -> (usize, usize) {
-        crate::validate::offset_read_tally::take()
+    pub fn approx_reads() -> (usize, usize) {
+        crate::validate::approx_read_tally::take()
     }
 
     /// **An approximating slot at `T` holding the `f64` fit's
@@ -888,26 +901,29 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
-        barrel_solid_windowed, barrel_volume, straight_barrel,
+        barrel, barrel_section, barrel_solid, barrel_solid_one_face,
+        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, straight_barrel,
+        weighted,
     };
-    #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
-        RingFaceOps, StraddleSeat, arc_chain_over_the_jump, assert_every_chord_named_by_the_fence,
-        brick, brick_with_fresh_keys, computed_edge_channels, crossed_blocks_on_one_top, cube_into,
-        cyl_arc_at, cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
-        describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
-        fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
-        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
-        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
+        RingFaceOps, ShelfSeat, StraddleSeat, arc_chain_over_the_jump,
+        assert_every_chord_named_by_the_fence, brick, brick_with_fresh_keys,
+        computed_edge_channels, crossed_blocks_on_one_top, cube_into, cyl_arc_at, cyl_wall_sheet,
+        cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube, describe_as_intersections,
+        drill_hole, every_chord_stated_as_its_pair, face_facing, flush_seat, fresh_keyed_body,
+        geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line, mapped_cube,
+        mef_unit_circle, overhang_seat, plane, plane_every_face, plant_disc_face, plant_ring_face,
+        prism, prism_ops, prism_z, set_sheet_sense, spike_overhang_seat, split_plane,
+        straddle_seat, tool_on_a_block_corner, turned_brick, unit_circle_from,
+        wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
+    #[cfg(feature = "test-support")]
+    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -1536,9 +1552,11 @@ pub mod test_support {
     /// # Errors
     ///
     /// The door's refusal, as text, or a tolerance that forms no band.
-    pub fn measure_to(
-        body: &Body<f64>,
-        settle: crate::Settle<f64>,
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+    // bracket; the bound carries the body to `props::measure_to`, which reads it
+    pub fn measure_to<T: crate::AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        settle: crate::Settle<T>,
         tol: geom_core::Tol,
     ) -> Result<(crate::Stop, crate::VolumeEnclosure), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
@@ -1948,36 +1966,36 @@ pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, EdgeTurn, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod crease_run;
 mod wedge_reach;
-pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};
+pub use crease_run::{EdgeRun, PartingRefusal, PartingStopped, RunTurn};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
+pub(crate) mod plane_side;
+pub(crate) mod union_find;
 pub(crate) mod vertex_section;
+pub mod voids;
 
 pub use body::Body;
 pub use boolean::{
     AimedPair, AlongFace, Apart, AskedReading, BoolNullEdgeRecord, BooleanBody, BooleanDecision,
     BooleanError, BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
-    BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, CarryRefusal,
-    Cell, Coincide, CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords,
-    DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin,
+    BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, Coincide,
+    CompletedPolygonPair, DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap,
     EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions,
-    GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JOIN_LEVER, JOIN_SUBJECT,
-    JoinReading, JoinRefusal, JoinUndecided, JudgedRow, JunctionEndGap, KilledSplits, LeverArm,
-    LineUnread, LineWedgeFault, LostParts, LostRegion, LostRegions, LostStretch, MemberFace,
-    NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
-    NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandEdge, OperandKeys,
-    OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
-    PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
-    RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt, SectorRead,
-    SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
+    GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JoinedPieces, JudgedRow,
+    JunctionEndGap, KilledSplits, LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion,
+    LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced,
+    NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
+    NullEdgePairRecord, Operand, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal,
+    PairRefusalSite, PairSite, PairTaken, PairUnread, PartedRegions, PierceRingRecord, Placed,
+    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
+    RegionMeets, RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung,
+    SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen,
     ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
-    SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal,
-    ToolStep, TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence,
-    VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed,
-    boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids, intersect,
-    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge, nary_boolean,
+    SubstitutedFace, SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread,
+    UncutFace, UnreadPartner, VfContact, VvContact, WallRung, boolean_op_with, boolean_placed,
+    boolean_reduce, decision_words, flush_pair_relation, intersect, nary_boolean,
     nary_boolean_apart, nary_placed, region_meeting, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
@@ -2004,17 +2022,19 @@ pub use solid_contain::{
 #[cfg(feature = "sweep-testing")]
 pub use boolean::{
     CarriedMinted, PlantedDegradation, SharedClass, StagePoints, arm_carried_minted,
-    arm_output_stage_points, forget_branches, swap_split_roles, sweep_records, sweep_split,
-    sweep_traces, sweep_traces_with_pad, take_carried_minted, take_output_stage_points,
-    take_shared_points,
+    arm_output_stage_points, forget_branches, join_segments_in_order, swap_split_roles,
+    sweep_records, sweep_split, sweep_traces, sweep_traces_with_pad, take_carried_minted,
+    take_output_stage_points, take_shared_points,
 };
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
+pub use cell::{Cell, is_conventional_vertex};
 pub use census::{
     CensusStrategy, CensusTrace, ContactPlace, ContactPlaces, FlushAtRest, RecordedAtRest,
     census_cell_solid, census_contact_row, census_entity_solid, census_finding_solids,
     census_interference_solids, census_rest_decision, census_uncleared_solids, faces_bounded_at,
-    line_segments_meet, line_segments_overlap, record_at_rest, with_flush_findings,
+    line_segments_fold, line_segments_meet, line_segments_overlap, record_at_rest,
+    with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
@@ -2056,8 +2076,8 @@ pub use geom_brep::{
     Structural, SurfacePair,
 };
 pub use geometry::{
-    ApproxRead, CurveKey, HeldOffset, Pending, PointKey, SurfaceKey, SurfaceMiss, SurfaceSlot,
-    UncertifiedApprox,
+    ApproxRead, CurveKey, HeldOffset, HeldScrew, Pending, PointKey, ScrewWallRead, SurfaceKey,
+    SurfaceMiss, SurfaceSlot, UncertifiedApprox,
 };
 pub use instance::{
     GraftKeys, graft_disjoint, graft_disjoint_all, graft_disjoint_all_keyed, per_part_gate_owed,
@@ -2110,9 +2130,7 @@ pub fn mint_pcurves<T: AtRestPolicy>(
 #[cfg(any(test, feature = "test-support"))]
 // pcurve-posture: Maintains — IS the pass restricted to a face subset: clears exactly those faces'
 // rows, then re-mints exactly those faces. `Maintains` FOR A CALLER THAT LEAVES NO ROW OF A DEAD
-// HALF-EDGE: the two simultaneous offset doors kill none, and `join_edges_within` drops its dead
-// half-edges' rows first; it cannot discharge the whole-body claim by itself, and its own docs
-// carry why
+// HALF-EDGE: it cannot discharge the whole-body claim by itself, and its own docs carry why
 // tier1: survives — writes fields tier 1 does not constrain: pcurve caches of a face subset only;
 // no topology touched
 pub fn mint_pcurves_of<T: AtRestPolicy>(
@@ -2138,12 +2156,12 @@ pub use boolean::BooleanSiteRead;
 pub use boolean::TouchLocusRead;
 pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, ConeNappeRead,
-    CrossingsApartRead, DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead,
-    FanNappeRead, FanRead, FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead,
-    InteriorCutRead, JunctionRead, NodeRead, NodeUnraisedRead, OverlapRead, PairTouchRead,
-    ReclassifyRead, ReduceUnraisedRead, SectionCertRead, SectorPairRead, SectorUnaskedRead,
-    ShellWitnessRead, SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead,
-    VertexFaceRead, VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
+    CrossingsApartRead, DeclaredSectorRead, FaceReadingRead, FactoredCrossingRead, FanNappeRead,
+    FanRead, FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead, InteriorCutRead,
+    JunctionRead, NodeRead, NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead,
+    ReduceUnraisedRead, SectionCertRead, SectorPairRead, SectorUnaskedRead, ShellWitnessRead,
+    SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead, VertexFaceRead,
+    VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
 pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
@@ -2156,9 +2174,9 @@ pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, SectionEndReading, SectionPinMiss,
-    TangentArc,
 };
 pub use clearance::ClearanceRead;
+pub use contact_records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 pub use contain::ContainRead;
 pub use containment::LoopRead;
 pub use containment::{
@@ -2169,6 +2187,11 @@ pub use cover::CoverRead;
 pub use draft::{
     CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeutralPlane, SayCell,
     draft_faces,
+};
+pub use edge_join::EdgeJoinRead;
+pub use edge_join::{
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
+    join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
@@ -2184,8 +2207,12 @@ pub use finish::{finishes_on_this_thread, gates_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_core::Reflection;
+pub use graft::PlacedGraftError;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
+pub use least_draft::{
+    AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, least_draft,
+};
 pub use link::LinkRead;
 pub use made::{AddedMaterial, AddedPair, FinishedMade, Made, MadeRead, SolidDescent};
 pub use mirror::mirror_body;
@@ -2197,11 +2224,16 @@ pub use offset_together::OffsetTogetherRead;
 pub use one_record::OneRecordRead;
 pub use pcurves::{PcurveJointRead, PcurveMintRead, PcurveSiteRead, RingPlaceRead};
 pub use pieces::PieceSortError;
+pub use plane_side::PlaneSide;
 pub use query::PoseQueryRead;
-pub use query::{CurveKind, CurveKindSet, RimBreak, RimError, SurfaceKind, SurfaceKindSet};
+pub use query::{
+    CurveKind, CurveKindSet, EdgeTurnSet, Listed, RimBreak, RimError, SetOf, SurfaceKind,
+    SurfaceKindSet, TurnUnread,
+};
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
+pub use release::{Release, ReleaseRead, Undercut, Unproven, releases_along};
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
     MovedEdgeCause, OffsetOutcome, PassCause, ReplaceFaceError, UsedUp, replace_face_offset,
@@ -2216,7 +2248,7 @@ pub use replace_face::{
 pub use revert::RevertError;
 pub use rim_wedge::{RimWedgeRead, TouchExtentRead};
 pub use ring_path::{RingPathRead, SplineWallPathRead};
-pub use rows::{FateRead, SlitRead, SplitRuleRead};
+pub use rows::{FateRead, SlitRead, SplitFinishRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
 pub use sector_shape::{ApexSectorRead, WithinSectorRead};
 pub use separating::SeparatingRead;
@@ -2236,15 +2268,13 @@ pub use spline_trim::{CurvedSideWhy, SplineTrimRead};
 #[cfg(any(test, feature = "test-support"))]
 pub use splitting::SplitLeverRead;
 pub use splitting::{
-    BoundClass, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite, NullEdgeRecord,
-    PlaneSide, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
-    SectionPolygon, SectionRegion, SectorReading, SplitError, SplitFinishError, SplitPart,
-    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
-    classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
+    BoundClass, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite, NullEdgeRecord, Section,
+    SectionEdge, SectionError, SectionGermFault, SectionGermReading, SectionPolygon, SectionRegion,
+    SectorReading, SplitError, SplitFinishError, SplitPart, SplitPlane, SplitReduceError,
+    SplitReduction, SplitResult, TangencyReadings, classify_neighborhood, plane_section, split,
+    split_reduce, vertex_sides,
 };
-pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead,
-};
+pub use splitting::{SplitClassifyRead, SplitFaceRead, SplitJoinRead, SplitOrderRead};
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;
@@ -2265,6 +2295,9 @@ pub use validate::{
     validate_pseudomanifold_certificate_structural, validate_pseudomanifold_structural,
 };
 pub use vertex_section::VertexSectionRead;
+pub use voids::{
+    VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, insert_void, insert_voids,
+};
 #[cfg(test)]
 mod loop_crossing_rows;
 #[cfg(test)]

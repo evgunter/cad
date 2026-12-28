@@ -1323,17 +1323,12 @@ fn overlap(pieces: &[Brick]) -> bool {
 
 /// The refusals that bricks with flush faces and shared corners meet, one
 /// solid a side as well as several: a vertex on two faces or beside a partner,
-/// edges and faces met along each other, a solid whose whole boundary lies on
-/// the other's, a section whose side no point off a boundary reads, a tool
-/// whose record or whose own union says less than the cut needs.
-///
-/// A solid whose whole boundary lies on the other's (`CoincidentShell`) is
-/// [2, 4] × [1, 2] × [3, 4] cut by itself with [3, 4] × [1, 3] × [2, 3] below
-/// it. A section whose side no such point reads (`Join`) is
+/// edges and faces met along each other, a section whose side no point off a
+/// boundary reads, a tool whose record or whose own union says less than the
+/// cut needs. A section whose side no such point reads (`Join`) is
 /// [1, 2] × [3, 4] × [0, 4] met with [1, 2] × [3, 4] × [0, 2] and
 /// [0, 4] × [3, 4] × [2, 3], and only a meet is let refuse so.
-const FLUSH_REFUSALS: [BooleanErrorKind; 12] = [
-    BooleanErrorKind::CoincidentShell,
+const FLUSH_REFUSALS: [BooleanErrorKind; 11] = [
     BooleanErrorKind::VertexReadTwice,
     BooleanErrorKind::PartnerAlongFace,
     BooleanErrorKind::LineWedges,

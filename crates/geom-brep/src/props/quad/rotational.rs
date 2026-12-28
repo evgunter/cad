@@ -786,7 +786,8 @@ impl<const K: usize> FrameJets<K> {
 pub struct ChartTermQ {
     /// The closed-form edges' `o·A⃗`.
     pub closed: Interval,
-    /// The chart origin less the point the flux is about.
+    /// The chart origin less the point the flux is about, on the cylinder
+    /// across its axis alone ([`ChartPlaceQ`]).
     pub lever: RVec3,
     /// The rational carriers, about the chart origin.
     pub rationals: Vec<RationalEdgeQ>,
@@ -813,7 +814,9 @@ pub struct RotationalFaceQ {
 
 /// **Where a face's chart term is taken from**: the two readings of the
 /// chart origin less the point the flux is about that [`ChartTermQ`]
-/// holds, made of one point by whoever knows it.
+/// holds, made of one point by whoever knows it. On the cylinder it is the
+/// part across the axis: `a·A⃗ = 0` for a face on the wall, so where on the
+/// axis the origin is stored is no lever.
 #[derive(Clone, Copy, Debug)]
 pub struct ChartPlaceQ {
     /// [`ChartTermQ::closed`].
@@ -884,7 +887,7 @@ impl UnplacedFaceQ {
 
 /// **A face with its edges entered** ([`edge_entry`]), which is most of what a
 /// reading of it costs, as [`rotational_material_sign`] leaves it, or entered
-/// for a cover census ([`torus_region_cover`]). An entry reads the edge and the
+/// for a cover census ([`region_cover_by_area`]). An entry reads the edge and the
 /// chart's radii alone, so it holds for the face on either side of its loops
 /// and about any point.
 #[derive(Clone, Debug)]
@@ -894,13 +897,15 @@ pub struct EnteredFaceQ {
 }
 
 impl EnteredFaceQ {
-    /// `face` with its edges entered, no round read.
+    /// `face` with its edges entered, and with them what its chart reads at
+    /// round 0 ([`RoundZero`]): the round that a census starts at, and the
+    /// face's volume after it.
     ///
     /// # Errors
     ///
     /// The lane's own refusals of an edge.
     pub fn enter(face: UnplacedFaceQ) -> Result<Self, PropsError> {
-        let entries = face_entries(&face.0, None)?;
+        let entries = face_entries(&face.0, round_zero_reading(&face.0, SIDE_ROUNDS.first))?;
         Ok(Self { face, entries })
     }
 
@@ -2511,7 +2516,7 @@ fn torus_chains(
 /// Each loop's `[−∮F du, −∮G du]` on the chart's lift at `round`
 /// ([`torus_loop`]), over [`torus_chains`]' lifts and connectors: the one
 /// home of what the lane ([`rotational_cut_face_rounds`]) and the cover
-/// census ([`torus_region_cover`]) both sum.
+/// census ([`region_cover_by_area`]) both sum.
 fn torus_loops(
     face: &RotationalFaceQ,
     (entries, turns): (&[Vec<EdgeEntry>], &[[i64; 2]]),
@@ -2999,8 +3004,8 @@ fn require_holes_wound_against(
     crate::props::curved::require_holes_wound_against(FaceRead::AreaSide, whole, &holes, band)
 }
 
-mod torus_cover;
-pub use torus_cover::{TorusMemberQ, torus_cover_by_count, torus_region_cover};
+mod region_cover;
+pub use region_cover::{RegionClaimQ, RegionMemberQ, region_cover_by_area, region_cover_by_count};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -3386,7 +3391,7 @@ mod tests {
                 matches!(
                     &at0,
                     Err(PropsError::Escalated { cause, .. })
-                        if cause.predicate == Some(FaceRead::RingWinding.erased())
+                        if cause.predicate == FaceRead::RingWinding.erased()
                             && !cause.terminal_sliver
                 ),
                 "ring {r} at {level}: round 0's enclosure must straddle the band: {at0:?}"
@@ -3469,8 +3474,7 @@ mod tests {
             &mut to_target(eps),
         ) {
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(FaceRead::RingWinding.erased())
-                    && cause.terminal_sliver =>
+                if cause.predicate == FaceRead::RingWinding.erased() && cause.terminal_sliver =>
             {
                 cause.margin
             }

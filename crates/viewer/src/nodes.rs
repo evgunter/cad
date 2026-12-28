@@ -1491,7 +1491,8 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
 }
 
 /// **[`said`] over the document on screen**: each node it mentions by
-/// [`called`], as a drawn sentence says it.
+/// [`called`] and each variable as [`mention_in`] says it, which is how
+/// a drawn sentence says them.
 pub fn said_in(doc: &Doc<ProfileProgram>, sentence: &pncad::document::Sentence) -> String {
     said_by(sentence, &|mention| mention_in(doc, mention))
 }
@@ -1579,11 +1580,18 @@ pub fn mention_text(mention: &pncad::document::Mention) -> String {
 }
 
 /// [`mention_text`] over the document on screen: a node by [`called`]
-/// where the mention is of that document.
+/// where the mention is of that document, and an unnamed variable `doc`
+/// holds by its reader ([`crate::props::variable_label`], VR2), as the
+/// button that offers it says it.
 pub fn mention_in(doc: &Doc<ProfileProgram>, mention: &pncad::document::Mention) -> String {
     match mention.mentioned() {
         pncad::document::Mentioned::Node(node) if mention.document() == Some(doc.id()) => {
             called(doc, node)
+        }
+        pncad::document::Mentioned::Var(var)
+            if var.name().is_none() && doc.var(var.id()).is_some() =>
+        {
+            crate::props::variable_label(doc, var.id())
         }
         _ => mention_text(mention),
     }
@@ -2337,7 +2345,8 @@ pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad
                     editor_core::MeasureReads::Pair { refs, .. } => {
                         refs.into_iter().copied().collect()
                     }
-                    editor_core::MeasureReads::Solids { of } => vec![*of],
+                    editor_core::MeasureReads::Solids { of }
+                    | editor_core::MeasureReads::Diameter { of } => vec![*of],
                 })
                 .collect()
         }
@@ -3024,6 +3033,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Skin { .. }
         | NodeErrorKind::Loft(_)
         | NodeErrorKind::PathSweep(_)
+        | NodeErrorKind::ScrewSweep(_)
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::ParamBox { .. }
         | NodeErrorKind::Seed { .. }

@@ -137,9 +137,11 @@ pub enum SymRegistration {
     /// torus the sides are many ULPs apart), which is why the arm is
     /// keyed to the KIND of witness and not to a second threshold.
     ///
-    /// Nothing is recorded, and the refusal is counted exactly as
-    /// [`SymRegistration::Contradicted`] is
-    /// ([`crate::SymCounts::registrations_refused`]).
+    /// Nothing is recorded. The refusal is counted
+    /// ([`crate::SymCounts::registrations_refused`]) only where
+    /// [`crate::Sym`] asked for the witness with a session installed: at
+    /// bare `f64` and [`crate::Probe`] there is no receipt, and this
+    /// answer is its only trace.
     Disputed,
     /// **REFUSED, typed: the registration would close a cycle** — the
     /// right node's expression already contains the left one, so
@@ -174,7 +176,10 @@ impl SymRegistration {
     ///   configuration it was handed, or an upstream enclosure does not
     ///   contain its real. Live in release (the arm's own doc).
     /// - [`SymRegistration::Disputed`] is an inexact witness's refusal,
-    ///   counted in the session's receipt and never asserted on.
+    ///   never asserted on and dropped here. The count is
+    ///   [`crate::Sym::register_equal`]'s, taken in the installed
+    ///   session's receipt before the answer arrives, so at a bare
+    ///   scalar (`f64`, [`crate::Probe`]) a dispute leaves no trace.
     /// - Every other arm is a record, a no-op, or nothing to record, and
     ///   none of them is a defect.
     ///
@@ -254,6 +259,52 @@ pub enum Witness {
     /// of those is a false claim by the form, so none of them may be
     /// charged to the form: the numeric answer is kept.
     Inexact,
+}
+
+/// `v/|v|` by the plain formula ([`Vec3::normalize`](crate::Vec3::normalize)):
+/// [`Real::unit_along`] over the reals.
+pub(crate) fn plain_unit_along<T: Real>([x, y, z]: [T; 3]) -> [T; 3] {
+    let d = crate::Vec3::new(x, y, z).normalize();
+    [d.x, d.y, d.z]
+}
+
+/// `u × v` by the plain formula ([`Vec3::cross`](crate::Vec3::cross)):
+/// [`Real::cross_of_units`] over the reals.
+pub(crate) fn plain_cross<T: Real>(u: [T; 3], v: [T; 3]) -> [T; 3] {
+    let [u, v] = [u, v].map(|[x, y, z]| crate::Vec3::new(x, y, z));
+    let c = u.cross(v);
+    [c.x, c.y, c.z]
+}
+
+/// **The unit vector along `v` at `f64`, stored so that it stays**: `v`
+/// over its length ([`plain_unit_along`]), taken again where that brings
+/// the length nearer one by at least a float's spacing at 1: where `1 + d`
+/// falls, `d = |v·v − 1|`. It is the rule a stated frame's axes are
+/// corrected by, on one column. What falls is a float at that spacing, so
+/// the corrections end; and what is stored is its own answer, so a
+/// direction written and read again keeps every bit. A plain quotient
+/// does not: about a third of drawn directions move under a second one,
+/// and some go back and forth between two vectors for ever.
+///
+/// It picks between stored forms of one direction, and decides nothing.
+/// Poison whole where `v` has no direction: an infinite entry leaves the
+/// finite ones at zero.
+fn corrected_unit(v: [f64; 3]) -> [f64; 3] {
+    let off = |[x, y, z]: [f64; 3]| 1.0 + (x * x + y * y + z * z - 1.0).abs();
+    let mut held = v;
+    let mut held_off = off(held);
+    while held_off != 1.0 {
+        let next = plain_unit_along(held);
+        if (next[0] + next[1] + next[2]).is_nan() {
+            return [f64::NAN; 3];
+        }
+        let next_off = off(next);
+        if next_off >= held_off {
+            break;
+        }
+        (held, held_off) = (next, next_off);
+    }
+    held
 }
 
 /// **The plain formula `(q − o)·n`**, in [`crate::Vec3::dot`]'s order:
@@ -818,10 +869,52 @@ pub trait Real:
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
     /// projection a refusal payload takes of a scalar
-    /// ([`crate::Told`]); the reading has no accessor, so nothing
-    /// decides on it. Declared, never defaulted: a new scalar says what
-    /// a person reads of it.
+    /// ([`crate::Told`]). The reading has no accessor, so no code outside
+    /// this crate takes a number from it; whether two values are one is
+    /// [`Real::same_number`]'s to say, not two readings'. Declared, never
+    /// defaulted: a new scalar says what a person reads of it.
     fn told_reading(&self) -> crate::told::Reading;
+
+    /// **Whether the two are one real number, at every member the scalar
+    /// stands for**: one datum held in two places. A caller reads one
+    /// value for the other on a yes.
+    ///
+    /// - **At a point scalar**: the same number. `−0` and `0` are one.
+    /// - **At [`crate::Sym`]**: as its lane at a point. Over a box, one
+    ///   expression; two numbers that are the same point; or two with one
+    ///   bracket that the structural question proves one real (ERROR-DESIGN
+    ///   E12). Two moving values that merely share their brackets, or their
+    ///   ends, are two: `s` and `t` over one range, `x` and `(x + x) − x`.
+    /// - **At a dual**: its value part's answer. The derivative takes no
+    ///   part, so a dual reads the structure its base does (DUAL-DESIGN
+    ///   DL3); a yes there is no claim that the two move alike.
+    /// - **At [`crate::Interval`]**: the same certified ends, whichever
+    ///   certifying decoration each carries. This is short of the question
+    ///   where they are wider than a point: a copy has the ends of its
+    ///   original, and so can another real, and nothing held there tells
+    ///   them apart
+    ///   (`work/readreach/equal-wide-enclosures-are-read-as-one-value-by-six-readers.md`).
+    ///
+    /// Two refusals (NaN, poison, an enclosure that does not certify) are
+    /// one answer, and a refusal beside a number is two. Neither refusal has
+    /// a real, so a yes there claims nothing: a caller whose result does not
+    /// read the value, and so would not refuse with it, asks for a reading
+    /// itself: its ends ([`crate::Bounds::ends`]), since an enclosure that
+    /// does not certify is no poison ([`Real::is_poison`]).
+    ///
+    /// A no is no proof that the two differ: one real computed two ways is
+    /// two here, so a caller's no has to be a sound path as well.
+    ///
+    /// Declared, never defaulted: a new scalar says what tells its values
+    /// apart. Its neighbours ask other questions.
+    /// [`crate::SpanLocate::point_value`] is the number of a structure two
+    /// records share, which every scalar must read as the `f64` build
+    /// does, so it has none for an enclosure and cannot match its copy.
+    /// [`crate::bit_identity::eq_bits`] is a fenced channel for the stored
+    /// description and has none at a dual. [`Real::same_value`] asks
+    /// whether a certificate may be read in place of its derivation, and
+    /// is always `false` at `Sym`.
+    fn same_number(self, other: Self) -> bool;
 
     /// The additive identity.
     fn zero() -> Self;
@@ -845,11 +938,14 @@ pub trait Real:
 
     /// Is this value the type's **poison** (module docs: NaN at `f64`,
     /// NaI/empty at the interval scalar, a poisoned value channel at
-    /// the dual scalar)?
+    /// the dual scalar)? At [`crate::Sym`] a value that moves over a box
+    /// is poison where its number is and its expression is not shown
+    /// defined at every member (ERROR-DESIGN E12): a caller concludes
+    /// "there is no real here" from a yes, and a value with certified
+    /// ends has one.
     ///
-    /// This is a *value-channel* question — the one every scalar can
-    /// answer without a bracket — and it exists for **structure
-    /// discrimination**, not for deciding geometry. Predicates on real
+    /// Every scalar can answer it without a bracket, and it exists for
+    /// **structure discrimination**, not for deciding geometry. Predicates on real
     /// margins keep going through `Decide`, whose poison arm carries
     /// the diagnostic; this method never replaces one.
     fn is_poison(self) -> bool;
@@ -860,14 +956,17 @@ pub trait Real:
     /// both endpoints are finite and the enclosure is not poison — an
     /// exact fact about the representation, as [`Self::is_poison`] is,
     /// not a margin read against a band. The value channel answers at
-    /// the dual and symbolic scalars.
+    /// the dual scalar. At [`crate::Sym`] the number answers yes, or
+    /// for a value that moves over a box its ends do (ERROR-DESIGN E12):
+    /// a caller concludes that every real the value stands for is
+    /// finite, and either enclosure shows it.
     ///
     /// It is [`is_finite_length`] with the enclosure's case decided
     /// rather than waved through. That predicate keeps waving it
     /// through on purpose (an overflowed norm still ENCLOSES the true
     /// length); this one is for a value that must itself be finite to
     /// be what its type claims — a rigid motion's angle and
-    /// translation (`linalg::RigidMotion`'s mints and `f64` door), and
+    /// translation (`linalg::RigidMotion`'s mints), and
     /// a length every rung of a door levers by (`topo`'s
     /// `chart_region::edge_lengths`), where an enclosure reaching `∞`
     /// would divide a finite height to zero at its lower end.
@@ -1047,11 +1146,45 @@ pub trait Real:
     /// **The unit vector nearest `v`, which is a unit vector over the
     /// reals**: [`Real::nearest_rotation`]'s one-column case. A vector of
     /// another length over the reals has no reading here. At a value scalar
-    /// `v` over its length; at an enclosure `v` itself; at a scalar that
-    /// carries `T`'s value channel, `T`'s own over `v`'s derivative or
+    /// [`Real::unit_along`]'s answer; at an enclosure `v` itself; at a scalar
+    /// that carries `T`'s value channel, `T`'s own over `v`'s derivative or
     /// form. There is no default, as for [`Real::difference_dot`].
     #[must_use]
     fn nearest_unit(v: [Self; 3]) -> [Self; 3];
+
+    /// **The unit vector along `v`**, `v/|v|` of a `v` of any length:
+    /// how a direction is made ([`UnitVec3::along`](crate::UnitVec3::along)).
+    /// At a value scalar the quotient, read at an exact power of two
+    /// that keeps the squares in the format and taken again only while
+    /// that brings the length nearer one, so the answer's own answer is
+    /// itself, bit for bit. At an enclosure each
+    /// component's own range over the box: `x/√(x² + q)`, `q` the other
+    /// two's squares, rises with `x` and is monotone in `q`, so its two
+    /// ends stand at two corners, where the plain quotient would count the
+    /// length's width a second time; a box that may hold the zero vector
+    /// has the plain quotient's unbounded answer. A scalar that carries
+    /// `T`'s value channel computes it through `T`'s own, and its
+    /// derivative or form is the plain quotient's. There is no default, as
+    /// for [`Real::difference_dot`].
+    #[must_use]
+    fn unit_along(v: [Self; 3]) -> [Self; 3];
+
+    /// **`u × v` of two unit vectors, posed so its digits are its own at any
+    /// angle** ([`UnitVec3::cross`](crate::UnitVec3::cross)). Formed as
+    /// written each component subtracts two products that near parallel are
+    /// far longer than it, so the vector keeps a roundoff of theirs, which
+    /// tilts it by a roundoff over the sine.
+    ///
+    /// At a value scalar it is `(u + v) × (v − u) / 2`, the same vector over
+    /// the reals. The sum and the difference of two unit vectors are square
+    /// to each other, so nothing cancels in it. At an enclosure it is
+    /// `u × v` as written: a stated direction is there every unit vector
+    /// that rounds to it, whose crosses spread as far whatever the form. A
+    /// scalar that carries `T`'s value channel computes it through `T`'s
+    /// own, and its derivative or form is the plain formula's. There is no
+    /// default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3];
 
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
@@ -1214,10 +1347,10 @@ pub trait Real:
     ///   reaches an opaque node (a value found by iteration, a proposal a
     ///   check admitted) or a free variable, or an operation with no
     ///   enclosure over the box, or, its value being invalid, one not
-    ///   shown inside its domain. The door's second method, the normal
-    ///   form's enclosure, reads past one that cancels in the form, and
-    ///   declines on one left in it, on an invalid value, and on a form
-    ///   past the session's budget.
+    ///   shown inside its domain. The door's methods that enclose a form,
+    ///   the normal one and the early one, read past one that cancels in the
+    ///   form, and decline on one left in it, on an invalid value, and on a
+    ///   form past the session's budget.
     ///
     /// The last is not rare on a boxed body: one opaque term in a lever
     /// or a crossing puts every margin built on it there.
@@ -1337,9 +1470,10 @@ pub trait Real:
     /// general-purpose equality and must never stand in for one.
     ///
     /// `#[must_use]`: a refusal a caller drops is a lie nobody sees.
-    /// The registrant handles the typed answer; a refusal is also
-    /// counted in the session's receipt
-    /// ([`crate::SymCounts::registrations_refused`]).
+    /// The registrant handles the typed answer. At [`crate::Sym`] with a
+    /// session installed a refusal is also counted in the session's
+    /// receipt ([`crate::SymCounts::registrations_refused`]); at a bare
+    /// scalar the answer is all there is.
     #[must_use]
     fn register_equal(self, _other: Self, _tol: Tol) -> SymRegistration {
         SymRegistration::Unwitnessed
@@ -1475,6 +1609,19 @@ pub trait Real:
 
     /// The four-quadrant arctangent of `self` (= y) and `x`, in (−π, π].
     fn atan2(self, x: Self) -> Self;
+
+    /// **[`Self::atan2`] of a direction that has a length**: the angle of
+    /// `(x, y)`, `self = y`, where the caller has decided that the two are
+    /// not both zero.
+    ///
+    /// It is the number `atan2` reads. What it adds is the expression a
+    /// symbolic scalar keeps: `atan2(y/ρ, x/ρ)`, `ρ = √(x² + y²)`, whose
+    /// sine and cosine are the two quotients. **It has no value where both
+    /// are zero**, where the expression divides by zero: a value scalar
+    /// answers poison there, and an enclosure that holds the origin is
+    /// uncertified, as `atan2`'s own is. So a caller that decided wrongly
+    /// gets no angle, and not an identity about one.
+    fn direction_angle(self, x: Self) -> Self;
 
     /// The smaller of two values — a **lattice operation for geometry
     /// values** (bounding-box corners), never control flow. It returns
@@ -1633,6 +1780,21 @@ pub trait Real:
     ///   `min`/`max` kink convention), and hulls both tangents wherever
     ///   the value channel hulls.
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self;
+
+    /// **A real known only to lie between `lo` and `hi`**, `lo ≤ hi`: what
+    /// a limit read by a finite number of steps of a two-sided bracket is.
+    ///
+    /// - a point scalar (`f64`): `lo`. The caller runs the bracket until
+    ///   the two agree to rounding.
+    /// - `Interval`: the hull of the two, so whatever the bracket has not
+    ///   closed is in the enclosure.
+    /// - `Dual<T>`: each channel between its own two. The value's reading
+    ///   is `T`'s; a tangent is no bracket of the limit's, and is read as
+    ///   near as the steps have carried it.
+    /// - `Sym<T>`: an unknown of that value. Neither bound's expression is
+    ///   the limit's, so neither is claimed.
+    #[must_use]
+    fn between(lo: Self, hi: Self) -> Self;
 
     /// Range reduction into one period: `self − period·floor(self/period)`
     /// — for `period > 0`, the representative of `self` modulo `period`
@@ -1881,7 +2043,8 @@ pub fn is_finite_length<T: Real>(x: T) -> bool {
 /// gives its own spread otherwise, and a site that spells `x − x` reads
 /// as a mistake. Its callers are what `grep -rn "geom_core::width\|real::width"
 /// crates` finds: [`is_finite_length`], and `geom_brep::curve_pair`'s
-/// touch spread, a closed form's angle read as its enclosure.
+/// touch spread, a closed form's angle read as its enclosure, and its search
+/// for a touch's ends, which asks what a level's middle is worth.
 #[allow(clippy::eq_op)]
 pub fn width<T: Real>(x: T) -> T {
     x - x
@@ -2279,10 +2442,23 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// [`SpanLocate::middle`](crate::SpanLocate::middle).
 pub trait Bounds: crate::spline::SpanLocate {
     /// The ends of the bracket, or `None` where the value does not
-    /// certify: NaN at `f64`, an enclosure below `Def` at
-    /// [`Interval`](crate::Interval), the inner scalar's answer at the
-    /// wrappers. At a dual it says its value was defined; it does not
-    /// make a dual certify ([`CertifiedEnclosure`]).
+    /// certify:
+    ///
+    /// - at `f64`, the value twice, and `None` for NaN;
+    /// - at [`Interval`](crate::Interval), the enclosure's, and `None`
+    ///   below `Def`;
+    /// - at a dual, its value part's: they say its value was defined, and
+    ///   do not make a dual certify ([`CertifiedEnclosure`]);
+    /// - at [`Sym`](crate::Sym), its lane's at a point; over a box, for a
+    ///   value that moves, the read door's (ERROR-DESIGN E12), which can
+    ///   be narrower than the lane's and can certify where the lane does
+    ///   not.
+    ///
+    /// **They hold every member's real value**, and no member's rounded
+    /// one: at a step of the expression (`floor`, `atan2` at its cut, a
+    /// selection, a root at zero) whose argument cancels to exactly the
+    /// step, an `f64` build's rounding can land on the other side, and
+    /// its number outside these ends.
     fn ends(self) -> Option<crate::Ends>;
 
     /// **Runs a reading on the value channel**, whose bracket is this
@@ -2895,8 +3071,11 @@ pub mod bounds_allowlist {
 ///   brackets they store never leave the door.
 /// - `k_stats::Probe` (feature `probe`) — refuses on NaN, byte-for-byte
 ///   as `f64` does; D9 forbids the recording lane diverging.
-/// - [`crate::Sym`] — delegates to its numeric channel, so it refuses
-///   exactly where the scalar it wraps does.
+/// - [`crate::Sym`] — a value that moves over a box answers its read
+///   door's ends, met with its number's, and refuses where neither its
+///   number is valid nor its expression shown defined at every member
+///   (ERROR-DESIGN E12); every other value answers and refuses as the
+///   scalar it wraps does.
 ///
 /// Every one of them therefore honours one postcondition, which is what
 /// a generic `T: CertifiedEnclosure` body may rely on: **a `Some` never
@@ -2931,26 +3110,9 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
     /// point, which is the inclusion's ([`crate::lift::InclusionTarget::point`]);
     /// at `Interval` the value itself; at the probe its `f64`'s point; at
-    /// `Sym` its numeric channel's own enclosure, the bracket ERROR-DESIGN
-    /// E12 puts through the read door, taken here outside it. A dual has
-    /// none: it is no enclosure (DL1).
+    /// `Sym` the value's ends, the read door's where the value moves over a
+    /// box (ERROR-DESIGN E12). A dual has none: it is no enclosure (DL1).
     fn bracket_read(self) -> crate::Interval;
-
-    /// **This value's bracket through the read door**, where the scalar
-    /// has a door and the value moves over the box it speaks for: its
-    /// expression's enclosure (`sym::read`), met with the value's
-    /// certified bracket where it has one. `None` where the door does not
-    /// read it, and [`Self::certified_bracket`] is the read: a point
-    /// scalar, an interval, a value whose expression holds no parameter
-    /// of real width, and one whose expression gives no enclosure.
-    /// Required, as [`crate::sym::LaneBox`] is: a new certifying scalar
-    /// says whether it has a door.
-    fn door_bracket(self) -> Option<(f64, f64)>;
-
-    /// Whether this scalar has a read door at all: `false` where
-    /// [`Self::door_bracket`] is `None` for every value, so a caller can
-    /// skip building the values it would ask it of.
-    const DOOR: bool;
 
     /// `record`, held as this scalar holds a certifying door's record
     /// ([`Real::Carries`]): a constructor of a held record on the trait
@@ -3243,13 +3405,6 @@ impl CertifiedEnclosure for f64 {
         <crate::Interval as crate::lift::InclusionTarget>::point(self)
     }
 
-    const DOOR: bool = false;
-
-    /// A point has no door.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
-    }
-
     fn certified_bracket(self) -> Option<crate::Ends> {
         self.ends()
     }
@@ -3454,6 +3609,10 @@ impl Real for f64 {
         self.to_bits() == other.to_bits()
     }
 
+    fn same_number(self, other: Self) -> bool {
+        self == other || (self.is_nan() && other.is_nan())
+    }
+
     /// **INEXACT**: `f64` compares one rounded number against another.
     /// Its [`Real::register_equal`] refuses with
     /// [`SymRegistration::Disputed`] for that reason, and the same
@@ -3531,10 +3690,24 @@ impl Real for f64 {
         ]
     }
 
-    /// `v` over its length.
+    /// [`Real::unit_along`]'s answer.
     fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
-        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-        v.map(|x| x / n)
+        Self::unit_along(v)
+    }
+
+    /// The quotient, corrected while that brings its length nearer one
+    /// ([`corrected_unit`]).
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        corrected_unit(v)
+    }
+
+    /// The sum's cross with the difference, halved.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let (sum, apart) = (
+            core::array::from_fn(|i| u[i] + v[i]),
+            core::array::from_fn(|i| v[i] - u[i]),
+        );
+        plain_cross(sum, apart).map(|x| x * 0.5)
     }
 
     /// The double-double reading where it already holds the belly
@@ -3816,12 +3989,18 @@ impl Real for f64 {
     }
 
     fn sin_cos(self) -> (Self, Self) {
-        // Deliberately two separate libm calls, not libm::sincos: the
-        // bit-identity-with-the-projections contract is what matters, and
-        // `(libm::sin, libm::cos)` satisfies it by construction. libm has a
-        // fused `sincos`, but revisit only with evidence that a fused
-        // override is both bit-identical and worth the audit burden.
-        (libm::sin(self), libm::cos(self))
+        // The fused call reduces the argument once, where `(libm::sin,
+        // libm::cos)` reduces it twice. It must equal that pair bit for bit,
+        // since `sin` and `cos` below are the separate calls, and it does:
+        // the three share one reduction, two kernels and one quadrant table,
+        // and part in one place. From about `2⁻²⁷√2` up to `2⁻²⁶`,
+        // `libm::sin` answers `x` and `sincos` runs the kernel,
+        // `x + x³·(−1/6 + …)`. The term added is under `|x|·2⁻⁵⁴`, which is
+        // less than half the spacing of the floats beside `x`, so the sum
+        // rounds to `x`. `the_pair_is_the_two_projections` holds it there and
+        // at every other place where one of the three could part from the
+        // others.
+        libm::sincos(self)
     }
 
     fn left_out(self) -> Self {
@@ -3836,18 +4015,16 @@ impl Real for f64 {
         }
     }
 
-    /// Overrides the [`Real::sin`] projection so scalar sine does not pay for
-    /// a discarded cosine. Trivially bit-identical to the projection: f64's
-    /// [`Real::sin_cos`] *is* the two libm calls `(libm::sin, libm::cos)`, so
-    /// this is exactly its first component (under test).
+    /// Overrides the [`Real::sin`] projection so scalar sine does not pay
+    /// for a discarded cosine. The same bits as the projection, by the
+    /// argument in [`Real::sin_cos`]'s body and under test.
     fn sin(self) -> Self {
         libm::sin(self)
     }
 
     /// Overrides the [`Real::cos`] projection so scalar cosine does not pay
-    /// for a discarded sine. Trivially bit-identical to the projection: f64's
-    /// [`Real::sin_cos`] *is* the two libm calls `(libm::sin, libm::cos)`, so
-    /// this is exactly its second component (under test).
+    /// for a discarded sine. The same bits as the projection, by the
+    /// argument in [`Real::sin_cos`]'s body and under test.
     fn cos(self) -> Self {
         libm::cos(self)
     }
@@ -3869,6 +4046,13 @@ impl Real for f64 {
     }
 
     fn atan2(self, x: Self) -> Self {
+        libm::atan2(self, x)
+    }
+
+    fn direction_angle(self, x: Self) -> Self {
+        if self == 0.0 && x == 0.0 {
+            return f64::NAN;
+        }
         libm::atan2(self, x)
     }
 
@@ -3921,6 +4105,10 @@ impl Real for f64 {
         } else {
             f64::copysign(self, sign)
         }
+    }
+
+    fn between(lo: Self, _hi: Self) -> Self {
+        lo
     }
 
     /// The IEEE comparison `self <= 0.0` behind the trait's poison
@@ -4725,6 +4913,76 @@ mod tests {
         );
     }
 
+    /// Asserts that `sin_cos` answers what `sin` and `cos` answer, bit for
+    /// bit; at an infinity or a NaN, that all four are NaN.
+    fn assert_the_pair_is_the_two_projections(x: f64) {
+        let (s, c) = Real::sin_cos(x);
+        let (sin, cos) = (Real::sin(x), Real::cos(x));
+        if x.is_finite() {
+            assert_eq!(s.to_bits(), sin.to_bits(), "the sine at {x:e}");
+            assert_eq!(c.to_bits(), cos.to_bits(), "the cosine at {x:e}");
+        } else {
+            assert!(s.is_nan() && c.is_nan() && sin.is_nan() && cos.is_nan());
+        }
+    }
+
+    /// `f64`'s `sin_cos` is one fused libm call and its `sin` and `cos` two
+    /// others, so their agreement is a fact about libm. It is read here, on
+    /// both signs, at every place where one of the three could part from the
+    /// others: from `2⁻³⁰` to `2⁻²⁰`, past the least arguments that each sends
+    /// to its kernel (about `2⁻²⁷√2` and `2⁻²⁶`), so that a libm that moves one
+    /// shows; where the reduction starts (`π/4`), where its quadrant turns
+    /// over, and beside the multiples of `π/4`, where it cancels most; at the
+    /// switch to the reduction of large arguments (`2²⁰·π/2`), and at large
+    /// arguments past it; and at the ends of the format.
+    #[test]
+    fn the_pair_is_the_two_projections() {
+        let both = |x: f64| {
+            assert_the_pair_is_the_two_projections(x);
+            assert_the_pair_is_the_two_projections(-x);
+        };
+        let around = |x: f64| {
+            for step in 0..500_u64 {
+                both(f64::from_bits(x.to_bits() + step));
+                both(f64::from_bits(x.to_bits() - step));
+            }
+        };
+        // The three compare the high word alone, so a branch turns over where
+        // the low word is zero.
+        for high in [
+            0x3e46_a09e_u64,
+            0x3e50_0000,
+            0x3fe9_21fc,
+            0x4002_d97d,
+            0x400f_6a7b,
+            0x4015_fdbd,
+            0x401c_463c,
+            0x4139_21fb,
+        ] {
+            around(f64::from_bits(high << 32));
+        }
+        let (least, most) = (0x3e10_0000_0000_0000_u64, 0x3eb0_0000_0000_0000_u64);
+        for i in 0..20_000_u64 {
+            both(f64::from_bits(least + i * ((most - least) / 20_000)));
+        }
+        for k in 1..=64_u32 {
+            around(f64::from(k) * core::f64::consts::FRAC_PI_4);
+        }
+        for power in [20, 21, 30, 52, 53, 100, 500, 1023] {
+            around(2.0_f64.powi(power));
+        }
+        for x in [
+            0.0,
+            f64::from_bits(1),
+            f64::MIN_POSITIVE,
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ] {
+            both(x);
+        }
+    }
+
     proptest! {
         #[test]
         fn pythagorean_identity(x in -1.0e3..1.0e3f64) {
@@ -4736,15 +4994,20 @@ mod tests {
         /// f64's *overridden* `sin`/`cos` must be bit-identical to the
         /// projections of the required `sin_cos` primitive — the tested
         /// direction of the override contract. This is not tautological: f64
-        /// overrides `sin`/`cos` (separate scalar libm calls) rather than
-        /// inheriting the projection defaults, so the test genuinely verifies
-        /// those overrides match `sin_cos`'s components, guarding against an
-        /// override or an edit to `sin_cos` that breaks bit-identity.
+        /// overrides `sin`/`cos` (separate scalar libm calls beside
+        /// `sin_cos`'s fused one) rather than inheriting the projection
+        /// defaults, so the test genuinely verifies those overrides match
+        /// `sin_cos`'s components, guarding against an override or an edit to
+        /// `sin_cos` that breaks bit-identity.
         #[test]
         fn sin_cos_bit_identical_to_components(x in -1.0e6..1.0e6f64) {
-            let (s, c) = Real::sin_cos(x);
-            prop_assert_eq!(s.to_bits(), Real::sin(x).to_bits());
-            prop_assert_eq!(c.to_bits(), Real::cos(x).to_bits());
+            assert_the_pair_is_the_two_projections(x);
+        }
+
+        /// The same over every bit pattern, so at every exponent.
+        #[test]
+        fn sin_cos_is_the_two_projections_at_any_bits(bits: u64) {
+            assert_the_pair_is_the_two_projections(f64::from_bits(bits));
         }
 
         /// Quadrant correctness of atan2. Magnitudes are bounded within

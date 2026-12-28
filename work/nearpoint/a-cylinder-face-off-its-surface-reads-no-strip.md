@@ -15,6 +15,10 @@ cost: M
 
 The feet of a coaxial circle are a coaxial circle, so the strip is a band or an annulus in closed form.
 
+**A body reaches it** (the review of PR 11815, `review/settle-idle-rule/report.md` at `43add07fb5`): two coaxial rods whose radii part by 0.9 ε, joined, at ε 1e-6. The joined rods, `r` 0.1 and 6 m long, read a volume of 0.1884952765 with a pad of 0. The two rods as drawn are 0.1884938628, and one rod of radius `r` throughout 0.1884955592. Cut by a post or a ball, 128 such bodies at 0.5 and 0.9 ε read 1e-7 to 4e-5 m³ outside their bracket, on main's reading as on PR 11815's.
+
+**The quadrature lane takes the strip no more than the closed form does.** `rotational_face` (`crates/topo/src/props/quad_lane.rs`) reads the region that the face's pcurves bound on the wall. Its pad pays for the carriers' stand-off from the wall across the axis alone.
+
 
 ## Ruling
 

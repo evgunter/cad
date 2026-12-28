@@ -39,11 +39,14 @@ fn side_by_side(gap: f64, half: f64) -> ProfileDoc {
     let (doc, q) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [x(2.5), len(0.5)],
-                [x(2.5), len(2.0)],
-                [x(1.0), len(2.0)],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [x(2.5), len(0.5)],
+                    [x(2.5), len(2.0)],
+                    [x(1.0), len(2.0)],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

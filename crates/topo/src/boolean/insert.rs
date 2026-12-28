@@ -2746,11 +2746,7 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 ) -> Result<Leaned<T>, BooleanError> {
     // What the door read of the pair, which the questions below refuse
     // alike declared or not: no class settles them.
-    let read = declared.read(
-        &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
-        Coincide::TangentLocus,
-        &[],
-    );
+    let read = declared.declared_read(&[(super::Operand::A, sa.face, super::Operand::B, sb.face)]);
     // A junction's locus is its rim, a BOUND of both sectors, not a line
     // through their interiors: its codes (the rim bound `On`, every other
     // `Out`, `sectors::junction_bound_side`) name the germ's ray as any
@@ -2795,13 +2791,15 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
         Err(geom_brep::TangentLocusError::Escalated(margin)) => {
             return Err(BooleanError::of_margin(margin, read));
         }
-        // Both remaining arms mean the same thing to this door: the
+        // The remaining arms mean the same thing to this door: the
         // declaration promised a locus the closed-form lane does not
         // produce. Listed rather than wildcarded, so a new
         // `TangentLocusError` arm is classified here deliberately.
         Err(
             geom_brep::TangentLocusError::NotTangent { .. }
-            | geom_brep::TangentLocusError::Unsupported { .. },
+            | geom_brep::TangentLocusError::NoMeeting
+            | geom_brep::TangentLocusError::Unsupported { .. }
+            | geom_brep::TangentLocusError::Unread { .. },
         ) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "declared-Tangent germ without a closed-form locus",
@@ -3236,6 +3234,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut b = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -3479,6 +3478,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let plan = |laps: (usize, bool), recs: &[PairRecord], op, lead| {
             let h = std::f64::consts::FRAC_1_SQRT_2;
@@ -3656,6 +3656,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let recs = [
             rec(2, 0, a_codes[0]),
@@ -4102,6 +4103,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let mut abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -5029,6 +5031,7 @@ mod tests {
                 intersect: true,
                 coincident: None,
                 ray: None,
+                unplaced: None,
             };
             let r = PairRecord {
                 sa: clean(sa),

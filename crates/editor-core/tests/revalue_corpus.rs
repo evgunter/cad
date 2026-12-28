@@ -1001,16 +1001,14 @@ fn holds_until_parting(
 /// box, of each edge and of each carrier's stored extent
 /// (`geom_brep::SessionBoxRead`), and among the checks the reader of a
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
-/// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
-/// whether the plate, whose holes are arcs, leans
-/// (`sweep::ExtrusionRead::Obliquity`). What settles a pair of the
-/// profile's segments is among the steps, and the pair's answer among the
-/// choices (`profile::Gate::SegmentsMeet`).
+/// that runs clockwise (`topo`'s `loop_winding::turn`). What settles a pair
+/// of the profile's segments is among the steps, and the pair's answer among
+/// the choices (`profile::Gate::SegmentsMeet`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3898, 7298, 2610, 2477],
+        [3897, 7298, 2610, 2477],
         (
             PerRow {
                 at_1e6: 2727,
@@ -1060,14 +1058,12 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// ones, tilted, are kept (`topo`'s `separating::face_axes`, F61), so the two
 /// builds read other axes from the first merge that turns. A
 /// merge is off the record, which goes on in step past it to where one build
-/// asks for a chart incidence and the other does not. One of the decisions
-/// in step is whether the boss, whose profile is a circle, leans
-/// (`sweep::ExtrusionRead::Obliquity`).
+/// asks for a chart incidence and the other does not.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2480, 3926, 3014, 3915],
+        [2479, 3926, 3014, 3915],
         (
             PerRow {
                 at_1e6: 1668,
@@ -1202,23 +1198,102 @@ fn revalue_boss_union() {
     );
 }
 
-/// Apart, a pinned red: a census of the loft's edge pairs reads two edges as exactly parallel at the
-/// nominal (margin `0.0`), so the apart move flips it and the row compares
-/// in step
-/// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
+/// Apart. **What is left unread is how two edges meet**, asked of the loft's
+/// straight cap edges, two of which are exactly parallel at the nominal, or
+/// have two ends exactly level. The answer is one in both builds, and no
+/// step of the other build is a partner to these:
+///
+/// - Two edges that are parallel at the nominal and tilted by the move, in 6
+///   questions, 30 steps. The nominal reads what they share as a run (the
+///   order of their ends along it, its length, and the gap between the
+///   lines), and the moved build reads where they cross (the spans and the
+///   gap there).
+/// - Two edges that stay parallel, in 2 questions, one step each. Two pairs of
+///   their ends tie in order at the nominal and part under the move, so the
+///   run is measured to another end. The steps after it match.
+///
+/// So this move reads neither the order nor the length in the 6 questions.
+/// [`the_loft_prism_reads_a_shared_run_in_step`] does, where both builds
+/// read a run.
+///
+/// The opaque steps are the crossing of a spline wall and a cap, whose sine
+/// is levered at a certified bound of the wall's curvature, an `f64` that
+/// enters no scalar. Two of the eight take their arm from another candidate
+/// in each build: at the nominal one wall bulges within a plane, bends
+/// nowhere, and leaves the reach as the arm. Moved off that plane it is read
+/// by a bound of its bend, and the arm is a sixth of the reach.
 #[test]
 fn revalue_loft_prism() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "loft_prism under the apart move",
-        &[
-            "loft_prism: the row compared under another move than its pin",
-            "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
-            "left: Some(InStep)\n right: Some(Apart)",
-        ],
-        || holds("loft_prism", Move::Apart, 259, Owes::default()),
+    let at_every = |count| PerRow {
+        at_1e6: count,
+        at_1e9: count,
+        at_least: count,
+    };
+    holds(
+        "loft_prism",
+        Move::Apart,
+        304,
+        Owes {
+            left: &[
+                (EDGES_MEET, at_every(32), PerRow::default()),
+                (
+                    "geom_brep::ContactRead::Crossing",
+                    PerRow::default(),
+                    at_every(8),
+                ),
+            ],
+            ..Owes::default()
+        },
     );
+    the_loft_prism_reads_a_shared_run_in_step();
+}
+
+/// How two straight edges meet, as a question is named.
+const EDGES_MEET: &str = "topo::CensusRead::EdgesMeet";
+
+/// **A shared run's order and length re-value to the moved build's bits.** In
+/// step the loft is scaled whole, so edges parallel at the nominal stay so
+/// and both builds read a run of them, and every length of it moves.
+fn the_loft_prism_reads_a_shared_run_in_step() {
+    let cd = corpus::documents()
+        .into_iter()
+        .find(|cd| cd.name == "loft_prism")
+        .expect("loft_prism is a corpus document");
+    let found = compare_moved(&cd.doc, Move::InStep, Until::End)
+        .expect("in step the builds take the same decisions");
+    assert!(
+        !found.left.contains_key(EDGES_MEET),
+        "a step of how two edges meet re-values to none of the scaled build's ({found:?})"
+    );
+    assert!(
+        found.laundered.is_empty() && found.drifted == 0,
+        "{found:?}"
+    );
+    let vars = continuous_vars(&cd.doc);
+    let read = |at: BTreeMap<VarId, f64>, step: &str| -> Vec<f64> {
+        let decisions = replayed(&at, |opts| build(&cd.doc, opts)).0.decisions;
+        (decisions.iter())
+            .filter(|d| d.off_record.is_some_and(|q| q.name == EDGES_MEET))
+            .filter(|d| d.predicate.to_string() == step)
+            .map(own)
+            .collect()
+    };
+    for step in [
+        "topo::CensusRead::SpanOrder",
+        "topo::CensusRead::EdgesOverlap",
+    ] {
+        let nominal = read(vars.iter().map(|(id, _)| (*id, 0.0)).collect(), step);
+        let scaled = read(offsets(&vars, Move::InStep), step);
+        assert_eq!(
+            nominal.len(),
+            scaled.len(),
+            "{step}: both builds read a run"
+        );
+        assert!(
+            nominal.iter().zip(&scaled).any(|(a, b)| !same(*a, *b)),
+            "{step}: no margin of it moves, so its re-valuing says nothing ({nominal:?})"
+        );
+    }
 }
 
 /// Apart: a point asked of a fin stands exactly on the plane of one of its
@@ -1947,12 +2022,15 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     let (doc, outline) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(-3.0), len(-0.5)],
-                [len(-2.0), len(-0.5)],
-                [len(-2.0), len(0.5)],
-                [len(-3.0), len(0.5)],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(-3.0), len(-0.5)],
+                    [len(-2.0), len(-0.5)],
+                    [len(-2.0), len(0.5)],
+                    [len(-3.0), len(0.5)],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -1968,10 +2046,13 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     let (doc, disc) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -2020,12 +2101,15 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         &doc,
         BodyRead::plain(Operand::output(cylinder, 0)),
         cap,
-        vec![LoopProgram::polygon_expr([
-            [len(-0.2), len(-0.2)],
-            [len(0.2), len(-0.2)],
-            [len(0.2), len(0.2)],
-            [len(-0.2), len(0.2)],
-        ])],
+        vec![
+            LoopProgram::polygon_expr([
+                [len(-0.2), len(-0.2)],
+                [len(0.2), len(-0.2)],
+                [len(0.2), len(0.2)],
+                [len(-0.2), len(0.2)],
+            ])
+            .into(),
+        ],
         OnFace {
             slides: [len(0.0), len(0.0)],
             traced: Vec::new(),

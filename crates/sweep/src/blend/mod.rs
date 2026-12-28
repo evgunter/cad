@@ -427,8 +427,7 @@ impl BlendDecision {
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
-            geom_brep::WedgeRung::Kind(_)
-            | geom_brep::WedgeRung::Normal
+            geom_brep::WedgeRung::Normal
             | geom_brep::WedgeRung::Image
             | geom_brep::WedgeRung::Span
             | geom_brep::WedgeRung::Wedge
@@ -446,8 +445,8 @@ impl BlendDecision {
         match rung {
             geom_brep::MustCarryRung::Arm => Self::ContactArm,
             geom_brep::MustCarryRung::Wedge => Self::ContactWedge,
-            // A limit of the kernel either way, whose question is the contact's.
-            geom_brep::MustCarryRung::Span | geom_brep::MustCarryRung::Kind(_) => Self::ContactSpan,
+            // A limit of the kernel, whose question is the contact's.
+            geom_brep::MustCarryRung::Span => Self::ContactSpan,
             geom_brep::MustCarryRung::Bend => Self::ContactSecondOrder,
         }
     }
@@ -705,7 +704,7 @@ impl BlendDecision {
     fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
-                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.erased()) =>
+                if source.predicate == geom_brep::WedgeRead::PairingWedge.erased() =>
             {
                 Some(("wedge opening", SizedPass::Positive))
             }
@@ -796,6 +795,7 @@ pub(crate) fn carrier_frame_refused(
             detail: match e.axis {
                 geom_core::OrthoAxis::U => "a band's surface axis has no direction",
                 geom_core::OrthoAxis::V => "a band's surface seam lies along its axis",
+                geom_core::OrthoAxis::Origin => "a band's surface stands at no finite point",
             },
         },
     }
@@ -905,15 +905,11 @@ impl fmt::Display for ClassifiedMargin {
 }
 
 impl ClassifiedMargin {
-    /// What `predicate` decided, judged against `band`: the one place
-    /// this module's deciders turn a verdict into a refusal payload.
-    pub(crate) fn of(
-        predicate: geom_core::Predicate,
-        decided: geom_core::Decided,
-        band: Band,
-    ) -> Self {
+    /// What was `decided`, judged against `band`: the one place this
+    /// module's deciders turn a verdict into a refusal payload.
+    pub(crate) fn of(decided: geom_core::Decided, band: Band) -> Self {
         Self {
-            predicate,
+            predicate: decided.predicate,
             reading: decided.margin,
             band,
             sign: decided.sign,
@@ -929,6 +925,7 @@ impl ClassifiedMargin {
             Sign::Zero => RefusedArm::Zero(Classified {
                 margin: self.reading,
                 band: self.band,
+                predicate: self.predicate,
             }),
             Sign::Positive | Sign::Negative => RefusedArm::SignCertain(None),
         }
@@ -3199,17 +3196,6 @@ impl BlendError {
             Self::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
-            } if let geom_brep::WedgeRung::Kind(kind) = escalation.rung() => write!(
-                f,
-                "{} is not read yet: one of its faces is on a {}, whose curvature the kernel \
-                 does not read. {}",
-                BlendDecision::of_wedge(escalation.rung()).subject(),
-                kind.word(),
-                geom_core::NOT_YET_ENDING
-            ),
-            Self::WedgeUnsettled {
-                wedge: UnsettledWedge::InBand(escalation),
-                ..
             } => {
                 let diag = escalation.diag();
                 let decision = BlendDecision::of_wedge(escalation.rung());
@@ -3963,18 +3949,6 @@ mod recourse_tests {
             },
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
-                wedge: UnsettledWedge::InBand(geom_brep::WedgeEscalation::at(
-                    geom_brep::WedgeRung::Kind(geom::SurfaceKind::Spheroid),
-                    Indeterminate {
-                        margin: MarginDiag::INVALID,
-                        band: Band::new(1e-9, 1e-8).expect("a band"),
-                        predicate: Some(geom_brep::WedgeRead::Arm.erased()),
-                        terminal_sliver: false,
-                    },
-                )),
-            },
-            BlendError::WedgeUnsettled {
-                edge: EdgeKey::default(),
                 wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::Sign {
                     convex: 1,
                     concave: 2,
@@ -4066,7 +4040,7 @@ mod recourse_tests {
                 unread: topo::LoopTurnUnread::fixture(Indeterminate {
                     margin: MarginDiag::value(0.0),
                     band,
-                    predicate: Some(topo::LoopTurnRead::Gap.erased()),
+                    predicate: topo::LoopTurnRead::Gap.erased(),
                     terminal_sliver: false,
                 }),
             },
@@ -4190,7 +4164,7 @@ mod recourse_tests {
                     source: Indeterminate {
                         margin: MarginDiag::value(0.0),
                         band,
-                        predicate: Some(decision.predicate()),
+                        predicate: decision.predicate(),
                         terminal_sliver: false,
                     },
                 }),
@@ -4366,14 +4340,11 @@ mod recourse_tests {
             let decided = geom_core::Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(m),
+                predicate: BlendDecision::CornerIndependence.predicate(),
             };
             BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
                 vertex: VertexKey::default(),
-                margin: Some(ClassifiedMargin::of(
-                    BlendDecision::CornerIndependence.predicate(),
-                    decided,
-                    band,
-                )),
+                margin: Some(ClassifiedMargin::of(decided, band)),
             })
             .render(geom_brep::recourse::Reading::Build)
         };
@@ -4600,7 +4571,7 @@ mod recourse_tests {
                 ..
             } => assert_eq!(
                 source.predicate,
-                Some(crate::blend::BlendDecision::CarrierFrame.erased())
+                crate::blend::BlendDecision::CarrierFrame.erased()
             ),
             other => panic!("an in-band seam escalates the carrier frame: {other:?}"),
         }

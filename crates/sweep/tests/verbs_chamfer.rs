@@ -266,7 +266,7 @@ fn a_circular_prisms_rims_chamfer_as_frustums() {
     assert_eq!(out.band_faces.len(), 2, "a frustum per rim");
     for f in &out.band_faces {
         assert!(
-            matches!(out.body.face_surface(*f), Ok(Surface::Cone { .. })),
+            matches!(out.body.face_surface(*f), Ok(Surface::Cone(_))),
             "a frustum band is a cone"
         );
     }

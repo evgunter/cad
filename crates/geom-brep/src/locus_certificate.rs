@@ -39,8 +39,9 @@
 //! that its proof is about. Its fields are private, and a constructor
 //! either runs the limbs on the curve it then holds, as the edge door's
 //! ([`LocusCertificate::of_edge`], and on a spline wall
-//! [`LocusCertificate::of_spline_edge`]) and a search's
-//! ([`LocusCertificate::searched`]) do, or moves a proof and its whole
+//! [`LocusCertificate::of_spline_edge`]), a search's
+//! ([`LocusCertificate::searched`]) and a known row's
+//! ([`LocusCertificate::of_row`]) do, or moves a proof and its whole
 //! support by a translation that rounds none of their numbers
 //! ([`LocusCertificate::chart_proof_moved`]).
 //!
@@ -53,7 +54,7 @@
 //! proved it, once however often it is read. A release build (the
 //! viewer's, debug assertions and all) carries no pin, so a read costs
 //! the comparison and the replay of its record there. The replay and the
-//! pin are [`k_stats::replay_or_derive`]'s.
+//! pin are [`k_stats::replay_or_prove`]'s.
 //!
 //! **A read records what the proof it rests on recorded.** A certificate
 //! keeps those decisions and a read replays them ([`k_stats::relog`]), so
@@ -64,6 +65,7 @@
 
 use std::sync::Arc;
 
+use geom::surfaces::screw_fit::ScrewNet;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
@@ -77,6 +79,7 @@ use crate::ssi::certify::{
     narrow_rung,
 };
 use crate::ssi::enclose::Box3;
+use crate::ssi::known_line::{AboutAxis, KnownLine};
 use crate::ssi::pose::Anchor;
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
@@ -150,6 +153,50 @@ enum Prover<T: Real> {
         /// The extent its tube was levered by.
         extent: T,
     },
+    /// The limbs on a line of a wall's chart that is its whole section by a
+    /// plane or a cylinder (`ssi::known_line`).
+    Line {
+        /// What its limbs left.
+        limbs: SsiCertificate,
+        /// What they read, as it was read: a section is found at `f64`.
+        read: Arc<LineRead>,
+    },
+}
+
+/// What a known line's limbs read ([`LocusCertificate::of_row`],
+/// [`LocusCertificate::of_column`]).
+#[derive(Clone, Debug)]
+struct LineRead {
+    line: KnownLine,
+    wall: Arc<geom::NurbsSurface<f64>>,
+    on: LineOn,
+    extent: geom_core::Lever<geom_core::Interval>,
+}
+
+/// The partner of a known line's wall, as its limbs read it.
+#[derive(Clone, Debug)]
+enum LineOn {
+    /// The plane that a row lies in.
+    Plane(geom::Frame<f64>),
+    /// The cylinder about the axis that a column lies on, and the wall as
+    /// its screw's net.
+    Cylinder {
+        net: Arc<ScrewNet>,
+        about: AboutAxis,
+    },
+}
+
+impl LineRead {
+    /// The limbs, and how far the wall's points on the partner stand from
+    /// the line.
+    fn limbs(&self, band: Band) -> Result<(SsiCertificate, f64), SsiError> {
+        use crate::ssi::known_line::{column_limbs, row_limbs};
+        let (line, wall, extent) = (&self.line, &*self.wall, self.extent);
+        match &self.on {
+            LineOn::Plane(plane) => row_limbs(line, (wall, plane), extent, band),
+            LineOn::Cylinder { net, about } => column_limbs(line, (wall, net, about), extent, band),
+        }
+    }
 }
 
 /// **The region an ℝ³ march's limb 3 was cut to**: the march's box, and
@@ -239,7 +286,9 @@ impl<T: Real> LocusCertificate<T> {
     pub fn limbs(&self) -> Option<&SsiCertificate> {
         match &self.0.by {
             Prover::Door => None,
-            Prover::March { limbs, .. } | Prover::Charts { limbs, .. } => Some(limbs),
+            Prover::March { limbs, .. }
+            | Prover::Charts { limbs, .. }
+            | Prover::Line { limbs, .. } => Some(limbs),
         }
     }
 
@@ -247,7 +296,7 @@ impl<T: Real> LocusCertificate<T> {
     /// spline side.
     fn images(&self) -> Option<&ChartImages> {
         match &self.0.by {
-            Prover::Door | Prover::March { .. } => None,
+            Prover::Door | Prover::March { .. } | Prover::Line { .. } => None,
             Prover::Charts { images, .. } => Some(images),
         }
     }
@@ -265,11 +314,7 @@ impl<T: Real> LocusCertificate<T> {
     /// search's and read the double cone too, so one stands for the other.
     fn reads_both_nappes(&self) -> bool {
         matches!(self.0.by, Prover::March { .. })
-            && self
-                .0
-                .pair
-                .iter()
-                .any(|s| matches!(s, Surface::Cone { .. }))
+            && self.0.pair.iter().any(|s| matches!(s, Surface::Cone(_)))
     }
 }
 
@@ -454,6 +499,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
                 .spline_limbs(read, *span, sides(pair), images, *extent, *band)
                 .err()
                 .map(|e| format!("{e:?}")),
+            Prover::Line { read, .. } => read.limbs(*band).err().map(|e| format!("{e:?}")),
         }
     }
 
@@ -697,6 +743,69 @@ impl LocusCertificate<f64> {
         ))
     }
 
+    /// **The certificate of a wall's row in a plane that the whole wall
+    /// climbs through** (`ssi::known_line`): the row, over its whole
+    /// domain, and how far the wall's points in the plane stand from it.
+    ///
+    /// # Errors
+    ///
+    /// The limbs' refusal.
+    pub(crate) fn of_row(
+        row: KnownLine,
+        (wall, plane): (&geom::NurbsSurface<f64>, &geom::Frame<f64>),
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let partner = Surface::Plane { frame: *plane };
+        Self::of_line(row, (wall, partner), LineOn::Plane(*plane), extent, band)
+    }
+
+    /// **The certificate of a screw's wall's column on a cylinder about its
+    /// axis** (`ssi::known_line`): the column, over its whole domain, and
+    /// how far the wall's points on the cylinder stand from it.
+    ///
+    /// # Errors
+    ///
+    /// The limbs' refusal.
+    pub(crate) fn of_column(
+        column: KnownLine,
+        (wall, net): (&geom::NurbsSurface<f64>, Arc<ScrewNet>),
+        (cylinder, about): (&Surface<f64>, AboutAxis),
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let on = LineOn::Cylinder { net, about };
+        Self::of_line(column, (wall, cylinder.clone()), on, extent, band)
+    }
+
+    /// The certificate of a known line of `wall` on `partner`, whose limbs
+    /// read it as `on`.
+    fn of_line(
+        line: KnownLine,
+        (wall, partner): (&geom::NurbsSurface<f64>, Surface<f64>),
+        on: LineOn,
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let carrier = Curve3::Nurbs(Arc::new(line.curve().clone()));
+        let read = LineRead {
+            line,
+            wall: Arc::new(wall.clone()),
+            on,
+            extent,
+        };
+        let (proved, recorded) = k_stats::run_replayable(|| read.limbs(band));
+        let (limbs, pad) = proved?;
+        let pair = [partner, Surface::Nurbs(Arc::clone(&read.wall))];
+        let span = fitted_span(&carrier);
+        let by = Prover::Line {
+            limbs,
+            read: Arc::new(read),
+        };
+        let held = Self::of(carrier, span, pair, band, by, recorded);
+        Ok((held, pad))
+    }
+
     /// The clamped net the limbs were proved on: the carrier over its
     /// span, a loop's base opening.
     pub(crate) fn net(&self) -> Arc<NurbsCurve3<f64>> {
@@ -909,7 +1018,7 @@ fn first_read<'a, R: 'a, X>(
 ///
 /// `held` is what a reader's comparison found, in the order it is read.
 /// The one it reads ([`first_read`]) is returned, and its record is
-/// replayed in the derivation's place ([`k_stats::replay_or_derive`]), so
+/// replayed in the derivation's place ([`k_stats::replay_or_prove`]), so
 /// the frame holds exactly what the proof it rests on left. Where there is
 /// none, `derive` runs, and records its decisions where the caller's go.
 ///
@@ -945,7 +1054,7 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
         return Ok(held.certificate);
     }
     // What is held of the proof is that nothing is amiss with it.
-    k_stats::replay_or_derive(
+    k_stats::replay_or_prove(
         Some((None, held.recorded)),
         || again(&held.certificate),
         |_, amiss| {
@@ -1339,10 +1448,10 @@ mod tests {
     /// covered by either. Red without the exception.
     #[test]
     fn a_searchs_certificate_against_a_cone_covers_no_edge() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let (c, spline, span) = (cylinder(1.0), net(), (0.0, 1.0));
         let limbs = SsiCertificate {
             samples: 0,
@@ -1732,15 +1841,15 @@ mod tests {
     /// keeps other images than its limbs read.
     #[test]
     fn a_chart_searchs_certificate_beside_a_cone_is_read() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let at = |x: f64, z: f64| Point3::new(x, 0.0, z);
         let wall = sheet([at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)]);
         let ruling = segment(at(0.25, 0.25), at(0.75, 0.75));
         let chart = wall.spline_chart().unwrap();
-        let image = crate::carrier_image::carrier_image(&ruling, (0.0, 1.0), chart, band());
+        let image = crate::carrier_image::alone::carrier_image(&ruling, (0.0, 1.0), chart, band());
         let image = image.map_err(|_| "no image").unwrap();
         let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(chart).unwrap() else {
             panic!("a chart operand");

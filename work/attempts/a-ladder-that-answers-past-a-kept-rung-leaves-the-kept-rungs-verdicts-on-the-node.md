@@ -96,11 +96,14 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   from its witness and still certify. Every caller of
   `splice_superseded` in the crates' `src` was read (2026-12-23, none of
   these reproduced):
-  - whichever way it answers: `topo` `cover::holds_points`,
+  - whichever way it answers: `topo`
     `boolean/reduce.rs`'s read at the corners, `contact_verify`'s
     `contact_tangent_second_order_at`; `geom-brep` `locus`'s section
-    reading, `certify`'s `named_by_parallelism`, `reach`'s
-    `REACH_FOLD_BINDS`. Each says so at its site;
+    reading, `certify`'s `named_by_parallelism`. Each says so at
+    its site (`cover::holds_points` and `reach`'s `REACH_FOLD_BINDS` were
+    listed here and are not such: each picks between bounds that are sound
+    either way, what is decided at the one taken is on the record, and an
+    open point stands. Neither leaves a verdict since PR 11871);
   - on one arm: the Zero arm of `boolean/join.rs`'s nearest-sign check
     (which says so); `cover`'s `constraint` and `sphere_window` where
     they answer `None`; `boolean/point_touch.rs` where nothing touches;
@@ -298,6 +301,18 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     band's zero either way, so those rows draw their places about the band's
     edges (`turning`): with the harness's own widths few bodies build, and with
     its own places no reading turns.
+- 2026-12-26 — **Part 2, the third group's second PR** (`attempts/ladder-sites-4`):
+  the three readers whose answer is a side.
+  - `insides_at` asks whether the witness lies on any other shell, and where it
+    lies on none, one question for each shell: a solid may have more shells than
+    one answer can state.
+  - `shell_side`, and `side_of_a_loop_the_division_does_not_cross` for its two
+    readers (`ring_side`, `rehome`), answer the side. Each rests on a premise
+    of its caller's, that the plane or the cut does not cross the thing asked
+    about, and each row's poses keep it. A vertex that no verdict was cached for
+    is asserted against in `shell_side`.
+  - `rehome` can be posed over a box: its reading of a vertex is a function of
+    its own (`ring_vertex_rung`), asked of a face and points about its edge.
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
   `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
   and where that is undecided it answers "neither beside nor end to end" and the
@@ -316,3 +331,13 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   answers for no other. Rows: `boolean/shell_witness/complex_side_rows.rs`. Left as they are:
   `stands::witness_insides`, which asks no one question and keeps its route
   (`Route::Kept`), and `ladder_agreeing`, which checks the premise. (BOXFINISH)
+- 2026-12-26 — **`contact_verify`'s table at the two ends of a run is narrowed, not gone**
+  (`at_both_ends`): where the two ends answer and record alike the near one is dropped (F99). Where
+  they answer alike and record apart, as two refusals in band can, it is still
+  spliced superseded, so the site keeps its citation of this row. (BOXFINISH)
+- 2026-12-27 — **a run's walk within the band is one question** (`EndRunRead::Throughout`,
+  `curve_face::carrier_distance::recorded_run`), for its three readers: the end rule, `between` and
+  `run_on_curve`. A definite answer leaves one verdict and none of the bounds that were halved on the way.
+  An undecided run is no answer, so its readings are still spliced, superseded where the reader refuses on
+  what it is handed, and the site keeps its citation of this row. (BOXFINISH,
+  `boxfinish/an-ends-run-is-one-question`)

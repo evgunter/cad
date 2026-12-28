@@ -32,3 +32,6 @@ stated points at an enclosure. The new door differs from
 `from_aim_and_reference` only in how `Self::residual` decides.
 `corner_chart` also maps `LeveredUnitError::Arm` (an arm undecided or not
 positive) into `UnitVec3Error`, so the door has to answer for the arm too.
+
+Since `oneround/stored-direction` (2026-12-26) `about_at_an_enclosure` is
+gone: the aim door keeps its aim as `w` and squares `u` and `v` against it.
