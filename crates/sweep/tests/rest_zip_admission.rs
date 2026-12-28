@@ -281,6 +281,35 @@ fn the_reflex_site_off_the_pins_poses_never_ships_the_overlap_twice() {
     }
 }
 
+/// **A union that touches itself is a legal operand with its records, and with
+/// none left out** (`sweep::test_support::legal_operand`): the reflex site at
+/// its pure contact `dRight` (0.5, 0.5), whose strut lies along the other
+/// part's top. Handed all of its records it passes. Handed none, or all but
+/// any one, it is refused as no finished body.
+#[test]
+fn a_union_touching_itself_is_a_legal_operand_with_every_record_alone() {
+    let (p, b, _) = reflex_beside_a_post("dRight", 0.5, 0.5, -2.0);
+    let Ok(BooleanResult::Body(u)) = topo::union(&p.a, &b, tol()) else {
+        panic!("the pure contact builds");
+    };
+    let asked = |records: &topo::ContactRecords| {
+        sweep::test_support::legal_operand(&u.body, records, tol())
+    };
+    let rows = u.contacts().rows();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert_eq!(asked(u.contacts()), Ok(()), "with every record");
+    let refused = |without: &str, records: &topo::ContactRecords| {
+        let why = asked(records).expect_err(without);
+        assert!(why.contains("no finished body"), "{without}: {why}");
+    };
+    refused("with none", &topo::ContactRecords::default());
+    for (i, left_out) in rows.iter().enumerate() {
+        let rest = rows.iter().enumerate().filter(|&(j, _)| j != i);
+        let rest = rest.map(|(_, row)| row.clone()).collect();
+        refused(&format!("without {:?}", left_out.record), &rest);
+    }
+}
+
 fn rounded_at(at: (f64, f64, f64), w: f64, h: f64, r: f64, height: f64) -> AtRestBody<f64> {
     let t = tol();
     finished(
