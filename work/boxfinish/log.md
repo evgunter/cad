@@ -8680,3 +8680,20 @@ are inside, now none.
   tour's bearing plate red. The merge before it is green here. Both rows are claimed on main and one lane traces them.
 - **PR 11982 is open** (draft, 6ba8b882678): a line parallel to a cone's generator has its root, so a funnel of
   one thickness and a tapered tube build. I read the whole of it, in two parts. One reviewer, on its lane's box.
+
+**2026-12-28T05:32Z.**
+
+- **What stops the deletion of the sweep's shortcut has its cure.** `kitchen_sink` 42 and 44 at ±1e-4: the check
+  whether one solid holds another asks a gate of the two extents even of two solids that touch on record, and one
+  margin of it is as wide as the box where two extents are level. The gate is not asked of such a pair now
+  (`boxfinish/a-pair-on-record-is-not-gated`, d2f2b4e7090). **Tier: my own read**, a dozen lines provable by
+  reading, with a row that is red without it.
+- **The deletion against main at ±1e-4, one variable at a time**: 857 answered on both trees, 484 certify on
+  both, 9 on main alone. The nine are those two, five of `kitchen_sink` where main's certificate covers members
+  that differ, and two of `pin_in_bore` whose certificates on main are false.
+- **A moved corner on a round wall, over a box: its own root parks.** With it no document certifies: behind it
+  stand the edge's certificate and then the shell's cavity walk, which did not end in 25 minutes. The lane takes
+  the round edge's corner past a groove's middle instead, a refusal at a point (P1, moved here from SHELL).
+- **BORDERS' two PRs with main (11316, 11337)**: a trial merge stands on branches of ours, and with it a cut's
+  names are right in all eight documents where ours alone gives two to four wrong. Told on PR 11316; if nobody
+  answers by 12:00Z we land both for them.
