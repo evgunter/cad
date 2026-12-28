@@ -10,7 +10,7 @@ cost: M
 
 ## Finding (embedcorner/tongue-needle, 2026-12-17)
 
-`tongue_rows::*::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds`
+`tongue_rows::*::the_control_tongue_is_embedded_in_each_pose_that_builds`
 builds the control tongue in five poses: as built; turned about (1, 2, 3)
 by 0.9; a hundred units out; at non-dyadic coordinates; and mirrored
 across a generic plane. Some of the posed bodies do not build. The
@@ -24,7 +24,7 @@ and on the scalar (measured on `5e761767d9`, in CI and locally):
 | 1e-6 | all build | all build |
 | 1e-12 | turned, mirrored refused | turned, a hundred out, non-dyadic, mirrored refused |
 
-The body as built builds everywhere, so the needle's tip refusal is
+The body as built builds everywhere, so its verdict is
 pinned there in every case. In the posed bodies the row accepts either
 outcome, since a pose that the builder refuses never reaches the
 certificate. The cause is not traced. The tongue carries a 1e-7 sliver

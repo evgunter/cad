@@ -51,7 +51,7 @@ fn wall_face() -> Boundary {
         (12, start(&rims[0])),
         (13, start(&rims[1])),
     ];
-    walled(rims, &points, geom_brep::FaceSense::ALONG).with_vertex_runs(&[vertex(1)])
+    walled(rims, &points, geom_brep::FaceSense::ALONG).with_tier_3_read()
 }
 
 /// The ellipse about `c` with half-axes `major` and `minor`, square to one
@@ -143,7 +143,7 @@ fn disc(
         (15, carrier.eval(iv0(span))),
         (16, carrier.eval(iv0(-span))),
     ];
-    let mut b = walled(rims, &points, geom_brep::FaceSense::ALONG).with_vertex_runs(&[vertex(1)]);
+    let mut b = walled(rims, &points, geom_brep::FaceSense::ALONG).with_tier_3_read();
     let along = [(5, End::Start), (6, End::Finish)]
         .into_iter()
         .zip(sides)

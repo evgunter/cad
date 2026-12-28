@@ -2987,12 +2987,13 @@ fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::Eng
             },
         ),
         (
-            "OpensWithinBand",
-            R::OpensWithinBand {
+            "TangentContact",
+            R::TangentContact {
                 a: face,
                 b: face,
-                vertex: VertexKey::default(),
-                edge: crate::entity::EdgeKey::default(),
+                shared: SharedCell::Vertex(VertexKey::default()),
+                radius: 1.0,
+                failed: crate::clearance::TangentReading::Deep,
             },
         ),
         (

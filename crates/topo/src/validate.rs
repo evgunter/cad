@@ -15060,9 +15060,11 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             "a turn the question proved across a crease is not the one tier 3 decided".into()
         }
         R::BoxDependent { .. } => "the parameter box does not decide a near pair".into(),
-        R::OpensWithinBand { .. } => {
-            "two plane faces open from a shared vertex at an angle within the band".into()
-        }
+        R::TangentContact { radius, failed, .. } => format!(
+            "two faces leave what they share along one tangent ray, and at a point of it {}",
+            failed.clause(*radius)
+        )
+        .into(),
         R::TangencyUnread { .. } => {
             "an edge of one face leaves a vertex tangent to another face, inside its corner, and \
              how the two part there is not read"

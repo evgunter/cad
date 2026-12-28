@@ -141,7 +141,7 @@ use crate::var::VarId;
 pub use topo::clearance::{
     Budgets, CellBudget, CellReceipt, CertificateArm, ClearanceBound, DEFAULT_MAX_CELL_DEPTH,
     DischargeWidths, EngineRefusal, GATE_BUDGETS, GATE_MAX_CELL_PAIRS, MinSeparationRefusal,
-    NearPart, SharedCell, StrangerPart, Which,
+    NearPart, SharedCell, StrangerPart, TangentReading, Which,
 };
 
 /// Whether the monotonicity accelerator may run (E7's "duals

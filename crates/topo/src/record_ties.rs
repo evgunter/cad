@@ -5245,7 +5245,7 @@ fn assert_ties_on_their_pieces(
             );
             let arm = if up > 0.0 { 0.7 } else { 0.3 };
             assert!(
-                (side.arm - arm).abs() < 1e-9,
+                side.arm.is_some_and(|kept| (kept - arm).abs() < 1e-9),
                 "{what}, {face:?}: at its way's arm: {side:?}"
             );
             // The line stands past the rim, outward, by the rim's curvature.
