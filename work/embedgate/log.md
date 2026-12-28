@@ -3202,3 +3202,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:17Z **PR 12063:** its hosted run was cancelled at the start (undrafted within seconds of a push), so nothing had run; main merged in, new head e9d2b24047a, CI running. After an undraft, check that a CI run is in progress.
 
 2026-12-28 23:17Z **A loft's wall that comes to a point, traced:** the corner of the strut and the collapsed side is read under a plane and never under the strut's graph. With that reading put in by a probe, all five bodies are embedded, the merge lane's last two among them. Ruled local, go; H, off 12077. **PR 12085** (tracker, the tilted D's row) to main.
+
+2026-12-28 23:17Z **PR 12081:** drawn (in the draws); R1 to the host's free place, R2 here when one is free. **PR 12071:** one of its two reports is in.
