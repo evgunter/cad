@@ -77,52 +77,13 @@
 //! Every chart image has a mirror image, a spiric's included
 //! (`map_isometry`'s `reflected_image`).
 
-use geom_brep::{EdgeDescription, Pcurve};
-use geom_core::linalg::frame::{FrameError, mirror_across_plane, mirror_across_unit_plane};
-use geom_core::{Affine3, Band, Decide, Point3, Real, Tol, UnitVec3, Vec3};
+use geom_brep::EdgeDescription;
+use geom_core::{Band, Decide, Reflection, Tol};
 
 use crate::body::Body;
 use crate::entity::EdgeKey;
 use crate::null::CurveGeom;
 use crate::transform::{Isometry, OrientationClass, TransformError, map_isometry};
-
-/// A reflection across a plane, decided at its one door
-/// ([`Reflection::across`]): its linear part is a Householder matrix,
-/// determinant `−1`, so no rigid motion is one.
-#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
-pub struct Reflection<T: Real> {
-    map: Affine3<T>,
-}
-
-impl<T: Decide> Reflection<T> {
-    /// The reflection across the plane through `point` with normal
-    /// `normal` (of any nonzero length).
-    ///
-    /// # Errors
-    ///
-    /// [`mirror_across_plane`]'s: a normal whose length is not
-    /// definitely nonzero and finite, or a tolerance with no band.
-    pub fn across(point: Point3<T>, normal: Vec3<T>, tol: Tol) -> Result<Self, FrameError> {
-        mirror_across_plane(point, normal, tol).map(|map| Self { map })
-    }
-}
-
-impl<T: Real> Reflection<T> {
-    /// The reflection across the plane through `point` with the decided
-    /// unit normal `normal`.
-    #[must_use]
-    pub fn across_unit(point: Point3<T>, normal: UnitVec3<T>) -> Self {
-        Self {
-            map: mirror_across_unit_plane(point, normal),
-        }
-    }
-
-    /// The affine map.
-    #[must_use]
-    pub fn to_affine(&self) -> Affine3<T> {
-        self.map
-    }
-}
 
 /// The mirror image of `body` across `reflection`'s plane (module docs):
 /// a new body with the source's keys, every certificate carried and no
@@ -142,7 +103,7 @@ pub fn mirror_body<T: Decide>(
     tol: Tol,
 ) -> Result<Body<T>, TransformError> {
     let band = Band::linear(tol).map_err(TransformError::Band)?;
-    let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?.body;
+    let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?;
     inside_out.pcurves.clear();
     inside_out.joints.clear();
     place_stated_images(&mut inside_out, band)?;
@@ -176,22 +137,17 @@ fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), 
             |surface, image| match body.get_surface(surface) {
                 Ok(s)
                     if OrientationClass::of(s) == OrientationClass::Analytic
-                        && (row || matches!(image, Pcurve::Projected(_))) =>
+                        && (row || image.is_projected()) =>
                 {
                     image
-                        .placed_again(held.stored_carrier(), held.params(), s, band)
+                        .placed_again(held.carrier(), held.params(), s, band)
                         .map_err(|refusal| TransformError::Unplaced { edge, refusal })
                 }
                 _ => Ok(image.clone()),
             },
             || TransformError::PlacedOffItsRow { edge },
         )?;
-        let restated = held.carried(
-            held.stored_carrier().clone(),
-            T::one(),
-            description,
-            held.authority(),
-        );
+        let restated = held.carried(held.stored_carrier().clone(), description, held.authority());
         body.curves[curve] = CurveGeom::Certified(restated);
     }
     Ok(())
@@ -202,11 +158,14 @@ fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), 
 mod tests {
     use super::*;
     use geom::{ApproxSurface, Surface, SurfaceDescription};
+    use geom_core::{Point3, Tol, Vec3};
 
     /// The offset surface's own point, `base(u, v) + d·n(u, v)`, read off
     /// its description rather than its fit.
     fn described(s: &ApproxSurface<f64>, u: f64, v: f64) -> Point3<f64> {
-        let SurfaceDescription::Offset { base, d } = s.description();
+        let SurfaceDescription::Offset { base, d } = s.description() else {
+            panic!("the fixture's face is an offset")
+        };
         base.eval(u, v) + Surface::Nurbs(base.clone()).normal(u, v) * *d
     }
 

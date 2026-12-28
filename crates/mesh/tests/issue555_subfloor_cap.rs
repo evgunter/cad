@@ -1,12 +1,13 @@
 //! Issue 555: the far point's engineered exact-zero v-coordinate goes
 //! sub-floor, and an ordinary annular cap refuses `Triangulation`.
 //!
-//! The consumer that found it is the tour's Klein bottle (`klein.rs`,
-//! wall 7): the bulb's inner-tube top rim is a plain slit annulus at
-//! plain coordinates on a tier-3-valid body, and it refused at every δ
-//! — whether it refused turning on the bulb's flare angle and bottom
-//! rim radius, parameters the cap's own geometry does not depend on.
-//! That e2e witness lives in the demo; these rows carry the same
+//! The consumer that found it is the tour's Klein bottle (`klein.rs`):
+//! the bulb's inner-tube top rim is a plain slit annulus at plain
+//! coordinates on a tier-3-valid body, and it refused at every δ —
+//! whether it refused turning on the bulb's flare angle and bottom rim
+//! radius, parameters the cap's own geometry does not depend on. That
+//! e2e witness is `the_bulb_meshes_at_other_proportions`
+//! (`demos/tour/tests/klein.rs`); these rows carry the same
 //! signature in-crate, where the mechanism can be stated exactly:
 //!
 //! `chart_frame` builds `u` as the far point's own rejection from the
@@ -75,10 +76,7 @@ fn skewed_prism_ringed(
     }
     extrude(
         &validated(plane, loops),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude")

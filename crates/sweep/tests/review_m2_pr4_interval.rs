@@ -49,10 +49,7 @@ fn interval_reversed_l_profile_all_tiers() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.5),
-            side: ExtrudeSide::Against,
-        },
+        Extrusion::straight(Interval::from_f64(1.5), ExtrudeSide::Against),
         Tol::witness(),
     )
     .unwrap();
@@ -94,10 +91,7 @@ fn interval_axis_aligned_bridge_ring_path_genus_one() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -133,10 +127,7 @@ fn fixed_interval_diagonal_bridge_builds_tier_valid() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -172,10 +163,7 @@ fn fixed_interval_rotated_placement_builds_tier_valid() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();

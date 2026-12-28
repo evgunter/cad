@@ -22,7 +22,7 @@ fn in_band() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(3e-11),
         band: Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     }
 }

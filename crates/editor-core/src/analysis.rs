@@ -228,6 +228,17 @@ impl AnalyzedBox {
         self.params.get(&var)
     }
 
+    /// The axis whose variable the document it was taken of names
+    /// `name`, if any: [`crate::Doc::var_named`] over the box's axes.
+    pub fn var_named(&self, name: &str) -> Option<VarId> {
+        self.spoken.iter().find_map(|(&id, spoken)| {
+            spoken
+                .name()
+                .is_some_and(|held| held.as_str() == name)
+                .then_some(id)
+        })
+    }
+
     /// The axis `var` as the document it was taken of speaks it.
     pub fn spoken(&self, var: VarId) -> SpokenVar {
         self.spoken
@@ -694,7 +705,7 @@ where
 /// over that box (DUAL-DESIGN DL3, [`crate::eval::BoundToRecord`]),
 /// which `Interval` cannot represent. What a derivative over a box is
 /// read at is open
-/// (`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
+/// (`work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
 impl<T: AxisScalar, D: geom_core::Tangent<T>> AxisScalar for geom_core::Dual<T, D>
 where
     geom_core::Dual<T, D>: geom_core::Real,
@@ -1561,10 +1572,8 @@ pub fn var_env_over<T: AxisScalar + geom_core::predicate::Decide, P>(
         bindings.insert(id, v);
     }
     let mut env = crate::expr::VarEnv {
-        bindings,
-        refused: BTreeMap::new(),
-        written: std::collections::BTreeSet::new(),
-        turns: BTreeMap::new(),
+        bindings: bindings.into(),
+        ..crate::expr::VarEnv::default()
     };
     // A defined variable is no axis: it binds its definition over the
     // widened inputs, so it carries their enclosure.
@@ -1637,10 +1646,8 @@ pub fn var_env_symbolic_pinned<T: AxisScalar + geom_core::predicate::Decide, P>(
         bindings.insert(id, v);
     }
     let mut env = crate::expr::VarEnv {
-        bindings,
-        refused: BTreeMap::new(),
-        written: std::collections::BTreeSet::new(),
-        turns: BTreeMap::new(),
+        bindings: bindings.into(),
+        ..crate::expr::VarEnv::default()
     };
     doc.bind_definitions(&mut env);
     Ok(env)

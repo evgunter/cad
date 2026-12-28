@@ -1,7 +1,7 @@
 ---
 id: a-union-with-a-spline-plug-half-a-band-inside-a-rim-gives-no-answer-in-thirty-minutes
 kind: issue
-title: A union with a spline plug whose foot sits half a band inside a rim gives no answer in 30 minutes
+title: A union with a spline plug whose foot sits half a band from a rim builds, and takes minutes
 status: open
 opened: 2026-12-23
 priority: P2
@@ -11,9 +11,10 @@ cost: M
 ## What
 
 `topo::union` of a solid with a spline plug whose foot is a circle half a
-band inside the solid's rim ran for 30 minutes without an answer at ε 1e-9,
-and at 1e-12 it refuses after 17 to 24. The plug whose foot is half a band
-*outside* the rim builds, right, in 3 to 11.
+band from the solid's rim, inside it or outside, builds, and right, but takes
+minutes. On main `1838512f8d` the foot inside the rim gave no answer in 30
+minutes at ε 1e-9 and refused at 1e-12. On `9b254e3be7`, which is in main,
+every one builds. Which change did it was not looked for.
 
 ## Recipe
 
@@ -49,7 +50,25 @@ The intersection is empty in every pose that ended. The refusal is
 DescriptionUncertified { error: PlaneNurbs(TubeNotOneArc { rungs: 20, .. })
 } }`, on the half ball `EdgeKey(6v3)`.
 
-## Where the time goes
+On `9b254e3be7`, 2026-12-24, the union and the intersection together, up to
+six runs at once on four cores. Each union is one solid with no
+contact recorded, its volume the two operands' sum, and each intersection is
+empty. The least ε is 1.37e-12, which replaced 1e-12.
+
+| partner | ε | `t` | time | union: volume, faces |
+|---|---|---|---|---|
+| cylinder | 1e-9 | −0.5 | under 200 s | 1.134650384, 8 |
+| cylinder | 1e-9 | +0.5 | under 200 s | 1.134650385, 8 |
+| half ball | 1e-9 | −0.5 | 351 s | 0.611051608, 6 |
+| half ball | 1e-9 | +0.5 | 366 s | 0.611051609, 6 |
+| cylinder | 1.37e-12 | −0.5 | 474 s | 1.134650412, 8 |
+| cylinder | 1.37e-12 | +0.5 | 382 s | 1.134650412, 8 |
+| half ball | 1.37e-12 | −0.5 | 467 s | 0.611051637, 6 |
+| half ball | 1.37e-12 | +0.5 | 479 s | 0.611051637, 6 |
+
+No test holds these: each is minutes long in a release build.
+
+## Where the time went, before
 
 Stack samples of the cylinder's pose at 1e-9, on
 `sectarms/guard-asks-the-faces-first`. At 1 and 2.5 minutes the run is in
@@ -72,5 +91,4 @@ along the wall's own chart side.
 
 ## Owed
 
-A refusal in seconds where the one-arc proof cannot succeed along a chart
-side at any rung, or the proof.
+The answer in seconds, and then a row that holds it.

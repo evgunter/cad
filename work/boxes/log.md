@@ -702,3 +702,8 @@ Dispatched alongside: `cover-carrier-level-piece`'s single FULL review (PR 6631)
   - The price: whole operations on balls cut at a tilt run about 16% slower. `a-face-cover-is-read-again-for-every-direction` is the recovery, and goes P4 to P2.
   - No P0 or P1 row is left.
 - 2026-12-24 — **`a-line-edges-cover-is-as-wide-as-its-carrier-not-its-ends` is closed by BOXFINISH's PR 10137**: a straight edge's cover is the segment between its vertices. (BOXFINISH)
+- 2026-12-24 — **`boxes/cover-leftovers` lands (PR 10726), and the sitting ends.** (BOXES orchestrator)
+  - Three cheap rows close. `nurbs_surface_aabb` is deleted. A face with no cover stands to a ladder by its cause, and at rest it is a defect whatever the cause. The ring path reads an ellipse arc's floor off its cover, through `cover::arc_nearest`, which `sphere_region` reads too.
+  - The review (single, FULL) raised no MAJOR. It showed that the new floor is weaker than the old on very short arcs of nearly round ellipses: safe, and the same defect that keeps a circle off its cover. It is filed for both kinds.
+  - `an-edges-diameter-and-exactness-have-no-cover-method` had no band; it is P3, M.
+  - No P0 or P1 row is left, so the track is handed back `ready`. `plan.md` has the order.

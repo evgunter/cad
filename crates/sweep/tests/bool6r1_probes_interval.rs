@@ -54,6 +54,7 @@ fn an_interior_slab_at_the_band_edges_decides_the_same_at_interval() {
         let got = sweep::test_support::loft_body_construction::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&sections),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
+            &sweep::LoftMatch::InOrder,
             2,
             tol,
         )
@@ -92,6 +93,7 @@ fn a_forward_stack_builds_at_interval_at_every_station_count() {
         let out = sweep::test_support::loft_body_construction::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&sections),
             &sweep::test_support::lift_places::<Interval>(&stacked(&zs), geom_core::Tol::witness()),
+            &sweep::LoftMatch::InOrder,
             k.min(4) - 1,
             tol,
         );

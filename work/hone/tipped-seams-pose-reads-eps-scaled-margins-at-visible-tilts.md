@@ -55,3 +55,21 @@ the same pose re-run at a tilt line that misses the seams.
 - Moved to HONEPOSE (`work/honepose/`) by `git mv`, id and body unchanged: the P2 track opened for in-band refusals at measured poses: a reading that lands in band where the pose is not near a decision. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPOSE to HONE on 2026-11-20, by `git mv`, when HONEPOSE merged into HONE: HONEPOSE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Read 2026-12-26 (nothing run)
+
+The table's `conic_quadric_odd` and `conic_quadric_split_lead` rows cannot
+come from this pose as the code stands. Both are the half-angle ladder's
+quartic rows (`CONIC_QUADRIC_LADDER`, `geom-brep/src/rows.rs`), and the
+ladder now runs only against a cone: `conic_quadric_method` sends a
+cylinder's ladder form to `conic_distance::walk`, which is given only the
+ladder's `verify` rows. This pose has cylinders alone.
+
+That also bears on the open question. The ladder reads its margins in its
+root variable, not in metres off the surface
+(`half-angle-ladder-escalates-in-its-own-metric`), which is likely what
+those two margins were; that does not explain by itself why one scaled
+with ε. The `PierceCurvature` and `GermFrameUnsupported` rows were not
+traced. The next step is to re-run the table at θ = 1e-4, 1e-3 and 1e-2:
+`parallel_cylinder_join.rs` poses `seams_on_the_walls` only upright, at
+tips under the band, and at 0.2.

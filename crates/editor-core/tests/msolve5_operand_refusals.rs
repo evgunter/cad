@@ -48,6 +48,7 @@ fn box_part(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -85,6 +86,7 @@ fn slotted_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, body, b, [0.0, 0.0, 1.0]);
@@ -298,7 +300,7 @@ fn a_poisoned_operand_never_reaches_the_gate() {
     let doc = fixture::pin(
         doc,
         xf,
-        &editor_core::Frame::translation([0.0, 0.0, 10.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 10.0]),
         &opts,
     );
     let (doc, _, pattern) = crate::fixture::linear(doc, xf, [1.0, 0.0, 0.0], SPACING, 2);

@@ -31,7 +31,7 @@ fn plane_y1<T: geom_core::Decide>() -> SplitPlane<T> {
 /// (coplanar-artifact faces, rule (a)) and a V-notch whose tip edge
 /// lies exactly ON the plane (the tangent-edge rule-(b) site); the
 /// Above side is three disconnected prisms. Deliberately asymmetric.
-const NOTCHED: &[(f64, f64)] = &[
+pub(crate) const NOTCHED: &[(f64, f64)] = &[
     (0.0, 0.0),
     (8.0, 0.0),
     (8.0, 2.0), // → crossing on segment (8,0)→(8,2) at (8,1)
@@ -46,7 +46,7 @@ const NOTCHED: &[(f64, f64)] = &[
 /// The touching-wedge fixture: the notched block mirrored through the
 /// plane (y ↦ 2 − y, order reversed to stay CCW) — material above, the
 /// V tip touches y = 1 from below: the BOB rule-(b) site.
-const MIRRORED: &[(f64, f64)] = &[
+pub(crate) const MIRRORED: &[(f64, f64)] = &[
     (0.0, 0.0),
     (3.0, 0.0),
     (4.0, 1.0), // ON — the Λ tip (touching wedge)

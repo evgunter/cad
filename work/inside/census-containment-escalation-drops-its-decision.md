@@ -49,3 +49,20 @@ Each reader routes the carried decision to its own renderer:
 that offers no tolerance, and the census through a carried field. The
 sphere region gets its own boundary decision, or the walk's
 `LoopDecision::Boundary`, with the `Escalation` tag kept.
+
+## Read 2026-12-26 (nothing run)
+
+- Census: still so. `census::read_containment` matches
+  `ContainError::Escalated { diag: cause, .. }` and hands `cause` alone to
+  `PairFindings::undecided`.
+- Census has a second such reader that this row does not name: the match on
+  `carrier_loop`'s refusal beside `EF_CROSS_CONIC` folds
+  `ContainError::Escalated { diag, .. }` to `CrossRefusal::Escalated(vec![diag])`.
+- Rim wedge: `lift` is gone, and the fold is now `RimUnread::of_door`
+  (`crates/topo/src/rim_wedge.rs`), which keeps a margin's `diag` in
+  `RimUnread::ReaderInBand(ReaderMargin { diag })`. Its other refusals keep
+  the `ContainError` whole (`Unplaced::Door`).
+- Sphere region: the fold moved to `crates/topo/src/region.rs`, where the
+  conic arc's and the pieced arc's escalations become
+  `RegionRefusal::Escalated(diag)`. The torus region uses the same type, so a
+  decision on that variant would serve both.

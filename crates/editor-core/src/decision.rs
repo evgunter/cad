@@ -7,11 +7,16 @@
 //! what was being decided instead, and reads the words here.
 //!
 //! The words live with each predicate's owner, beside the decision
-//! they describe: the naming layer's (`names::DECISION_WORDS`), this
-//! crate's evaluation's (`eval::DECISION_WORDS`), the mate solve's
-//! (`mate::DECISION_WORDS`), the boolean's
-//! (`topo::decision_words`) and the sketch validator's
-//! (`profile::gate::decision_subject`). This function only consults them, so
+//! they describe:
+//!
+//! - the naming layer's, `names::DECISION_WORDS`;
+//! - this crate's evaluation's, `eval::DECISION_WORDS`;
+//! - the mate solve's, `mate::DECISION_WORDS`;
+//! - the boolean's, `topo::decision_words`;
+//! - the sweeps', `sweep::decision_words`;
+//! - the sketch validator's, `profile::gate::decision_subject`.
+//!
+//! This function only consults them, so
 //! a predicate is given words in one place, where it is decided.
 
 use geom_core::{COINCIDENCE_RECOURSE, EndingKind, Indeterminate};
@@ -24,6 +29,7 @@ pub(crate) fn words(predicate: geom_core::Predicate) -> Option<&'static str> {
         .or_else(|| lookup(crate::eval::DECISION_WORDS, predicate))
         .or_else(|| lookup(crate::mate::DECISION_WORDS, predicate))
         .or_else(|| topo::decision_words(predicate))
+        .or_else(|| sweep::decision_words(predicate))
         .or_else(|| profile::gate::decision_subject(predicate))
 }
 
@@ -44,6 +50,14 @@ const SIZED: EndingKind = EndingKind::Sized(COINCIDENCE_RECOURSE);
 /// No size the user chose (an angle, a direction's gauge, a curve
 /// parameter): the coincidence lever alone.
 const LEVER: EndingKind = EndingKind::Lever(COINCIDENCE_RECOURSE);
+
+/// A lean that its two bounds do not settle: no size of the user's, and
+/// no box to subdivide. What helps is to leave the face to the user.
+const LOOSE_LEAN: EndingKind = EndingKind::Lever(
+    "the bounds on how far this face runs sideways are loose here, so its lean may well not be in \
+     doubt; put a surface kind ahead of the lean, which leaves this face out of the answer, or name \
+     the face by itself",
+);
 
 /// Declares [`Decision`] from one table, so each decision's name and
 /// kind are written once, side by side, and [`Decision::ALL`] holds
@@ -90,9 +104,15 @@ decisions! {
     OnMemberEdge => crate::names::NameRead::OnMemberEdge, SIZED;
     /// Whether a chord lies on its rim: a distance in the result.
     ChordOnRim => crate::names::NameRead::ChordOnRim, SIZED;
+    BesideLost => crate::names::NameRead::BesideLost, SIZED;
     /// A distance from a plane against a stated value: a length the user
     /// wrote.
     SelPlaneDistance => crate::pose::SelectionRead::PlaneDistance, SIZED;
+    /// How far a face runs sideways leaning one way: a distance in the
+    /// result.
+    SelFaceLean => crate::pose::SelectionRead::FaceLean, SIZED;
+    /// The same distance, its two bounds deciding apart.
+    SelFaceLeanStraddle => crate::pose::SelectionRead::FaceLeanStraddle, LOOSE_LEAN;
 }
 
 impl Decision {
@@ -105,23 +125,17 @@ impl Decision {
 /// What an escalation was deciding, in words, read off the name its
 /// funnel recorded ([`Indeterminate::predicate`]):
 /// [`geom_core::UNNAMED_DECISION`] where this crate has no words for
-/// that name, or the escalation named none.
+/// that name.
 pub(crate) fn subject(source: &Indeterminate) -> &'static str {
-    source
-        .predicate
-        .and_then(words)
-        .unwrap_or(geom_core::UNNAMED_DECISION)
+    words(source.predicate).unwrap_or(geom_core::UNNAMED_DECISION)
 }
 
 /// The one ending of an escalation under `predicate`, read at the build
-/// its door reports: its [`Decision`]'s kind. A name with no row, and an
-/// escalation with no name, ends as a sized one and says no recourse is
-/// recorded for it ([`geom_core::MissingRecourse`]).
-pub(crate) fn ending(predicate: Option<geom_core::Predicate>, source: &Indeterminate) -> String {
-    source.ending_by(
-        predicate.and_then(Decision::named).map(Decision::ending),
-        predicate,
-    )
+/// its door reports: its [`Decision`]'s kind. A name with no row ends as a
+/// sized one and says no recourse is recorded for it
+/// ([`geom_core::MissingRecourse`]).
+pub(crate) fn ending(predicate: geom_core::Predicate, source: &Indeterminate) -> String {
+    source.ending_by(Decision::named(predicate).map(Decision::ending))
 }
 
 #[cfg(test)]
@@ -151,7 +165,7 @@ mod census {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod undecided_text {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
@@ -163,7 +177,7 @@ mod undecided_text {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         }
     }
@@ -271,8 +285,11 @@ mod undecided_text {
     #[test]
     fn a_placement_axis_escalation_keeps_its_sentence() {
         let band = Band::new(1e-9, 1e-8).expect("zero < escalate");
-        let refusal = crate::Frame::rotate_then_translate([5e-9, 0.0, 0.0], 1.0, [0.0; 3], band)
-            .expect_err("an axis inside the band escalates");
+        let Err(crate::PlacementRefusal::Axis(refusal)) =
+            crate::rotate_then_translate([5e-9, 0.0, 0.0], 1.0, [0.0; 3], band)
+        else {
+            panic!("an axis inside the band escalates");
+        };
         assert!(
             matches!(refusal.kind(), NodeErrorKind::PlacementAxisEscalated { .. }),
             "{:?}",

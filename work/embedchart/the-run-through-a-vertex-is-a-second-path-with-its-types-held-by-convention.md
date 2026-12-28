@@ -56,3 +56,21 @@ of PR 7320's body red on the same or finer rows afterwards.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: structure items with no behaviour.
+
+## Read 2026-12-26 (nothing run)
+
+Which items still hold on current main (`crates/topo/src/injective.rs`):
+- **Moved.** The branch quoted above is gone. `graph_read` now asks
+  `th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)`,
+  with a comment at the branch on when the two edges are one run. `Corner::run`
+  is now `Corner::on`, an `OnShared`.
+- **Still so.** `Leaves::Undecided` and `Leaves::Reflex` are still told apart
+  by separate comparisons in that block (`horn` asks for `Undecided`, the error
+  arm for `Reflex`), not by one `match`. `leaves_graph` still wraps `leaving`
+  for `present_wall` alone, its only call site. `RunOn`, `RunEnd`,
+  `Curved::run`, `On::run` and `Graph::run` (now a `GraphRun`) all remain.
+- `docs/predicate-dimension-audit.md` still names `leaves_graph`. It has rows
+  for `self_intersection_column` and `self_intersection_graph`; whether they
+  list the quantities this row says were gained was not compared.
+
+Not looked at: the mutants, and the proof's steps at `present_corner`.

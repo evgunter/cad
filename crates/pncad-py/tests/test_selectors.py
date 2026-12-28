@@ -15,26 +15,36 @@ import unittest
 from pathlib import Path
 
 from pncad import (
+    ArcSweep,
     CapEnd,
+    Center,
     Cmp,
+    CurveKind,
     Doc,
     DocEdit,
+    EdgeTurn,
     EntityKind,
     EvalError,
     Formula,
     FreeVar,
+    LoftMatch,
     VarName,
     GeomPred,
+    Lean,
     NamePat,
     Node,
+    start,
     SegPat,
     SegTag,
     SelectRefusal,
     Selector,
+    Start,
+    StationMove,
     SurfaceKind,
     circle,
     evaluate,
     m,
+    rad,
 )
 
 
@@ -179,6 +189,246 @@ class TestPlaneDistance(unittest.TestCase):
         self.assertIsNone(refusal.dim)
 
 
+class TestEdgeTurn(unittest.TestCase):
+    """The KEPT turn: how the two faces meet at an edge, by the angle the
+    material fills there."""
+
+    EDGES = Selector.of(NamePat.of_kind(EntityKind.Edge))
+
+    def turning(self, ev, body, turns):
+        return ev.select_where(body, self.EDGES, [GeomPred.edge_turn(turns)])
+
+    def test_a_notch_is_concave_and_a_set_is_either(self):
+        doc = Doc()
+        corners = [(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)]
+        outline = doc.insert(
+            Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners])
+        )
+        body = doc.insert(Node.extrude(outline, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+        convex = self.turning(ev, body, EdgeTurn.Convex)
+        concave = self.turning(ev, body, EdgeTurn.Concave)
+        self.assertEqual((len(convex), len(concave)), (17, 1))
+        self.assertEqual(self.turning(ev, body, EdgeTurn.Smooth), [])
+        sharp = [EdgeTurn.Convex, EdgeTurn.Concave]
+        self.assertEqual(self.turning(ev, body, sharp), ev.all_edges(body))
+        self.assertIn("{Convex, Concave}", repr(GeomPred.edge_turn(sharp[::-1])))
+
+        faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+        self.assertEqual(ev.select_where(body, faces, [GeomPred.edge_turn(sharp)]), [])
+
+    def test_a_cylinders_seams_are_smooth(self):
+        doc = Doc()
+        disc = doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m)))
+        rod = doc.insert(Node.extrude(disc, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+        seams = ev.select_where(rod, self.EDGES, [GeomPred.curve_kind(CurveKind.Line)])
+        self.assertTrue(seams)
+        self.assertEqual(self.turning(ev, rod, EdgeTurn.Smooth), seams)
+
+    def test_asking_for_no_turn_refuses(self):
+        doc = Doc()
+        cube = unit_cube(doc)
+        with self.assertRaises(SelectRefusal) as caught:
+            self.turning(evaluate(doc), cube, [])
+        self.assertEqual(caught.exception.reason, "no_turn_asked")
+        self.assertIsNone(caught.exception.name)
+
+    def test_an_edge_with_no_answer_refuses_and_its_kinds_leave_it_out(self):
+        """A square turned about a line that meets it in one corner alone:
+        its rims run into that corner."""
+        doc = Doc()
+        corners = [(0, 0), (1, 1), (0, 2), (-1, 1)]
+        first, *then = (
+            doc.insert(
+                Node.polygon([
+                    (Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners
+                ])
+            )
+            for _ in range(3)
+        )
+        wedge = doc.insert(
+            Node.loft(
+                first,
+                [
+                    (section, [StationMove.spin("x", Formula.angle_in(by, rad))])
+                    for section, by in zip(then, (0.4, 0.8), strict=True)
+                ],
+                LoftMatch.in_order(),
+                Formula.count(2),
+            )
+        )
+        ev = evaluate(doc)
+        with self.assertRaises(SelectRefusal) as caught:
+            self.turning(ev, wedge, EdgeTurn.Convex)
+        self.assertEqual(caught.exception.reason, "turn_unread")
+        self.assertIn(caught.exception.name, ev.all_edges(wedge))
+        walls = GeomPred.adjacent_kinds(SurfaceKind.Nurbs, SurfaceKind.Nurbs)
+        rule = [walls, GeomPred.edge_turn([EdgeTurn.Convex, EdgeTurn.Concave])]
+        self.assertEqual(len(ev.select_where(wedge, self.EDGES, rule)), 3)
+
+
+class TestFaceLean(unittest.TestCase):
+    """The DECIDED lean: which way a face leans against a pull, the way
+    one of the body's own planar faces faces."""
+
+    FACES = Selector.of(NamePat.of_kind(EntityKind.Face))
+
+    def test_a_drafted_and_an_undercut_wall_are_told_from_a_straight_one(self):
+        doc = Doc()
+        corners = [(0, 0), (4, 0), (3, 1), (3.5, 2), (0, 2)]
+        outline = doc.insert(
+            Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners])
+        )
+        body = doc.insert(Node.extrude(outline, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+
+        # Pulled along +z, every wall of an extrude is parallel.
+        def cap_at(z):
+            (cap,) = [
+                f for f in ev.all_faces(body) if ev.face_frame(body, f).origin[2].meters == z
+            ]
+            return cap
+
+        def leaning(pull, lean):
+            return ev.select_where(body, self.FACES, [GeomPred.face_lean(pull, lean)])
+
+        top, bottom = cap_at(1.0), cap_at(0.0)
+        self.assertEqual(leaning(top, Lean.With), [top])
+        self.assertEqual(leaning(top, Lean.Against), [bottom])
+        self.assertEqual(len(leaning(top, Lean.Parallel)), 5)
+        self.assertEqual(leaning(top, Lean.Both), [])
+
+        # Pulled along +y, the first right wall narrows the body and the
+        # second widens it again.
+        (lid,) = [
+            f
+            for f in ev.all_faces(body)
+            if ev.face_frame(body, f).origin[1].meters == 2.0
+        ]
+        with_, against = leaning(lid, Lean.With), leaning(lid, Lean.Against)
+        self.assertEqual((len(with_), len(against)), (2, 2))
+        self.assertIn(lid, with_)
+        self.assertEqual(len(leaning(lid, Lean.Parallel)), 3)
+
+        # A set is one question: what leans back anywhere is two leans,
+        # and so is all that the pull releases.
+        self.assertEqual(leaning(lid, [Lean.Against, Lean.Both]), against)
+        self.assertIn(
+            "{Against, Both}",
+            repr(GeomPred.face_lean(lid, [Lean.Both, Lean.Against])),
+        )
+        self.assertEqual(
+            leaning(lid, [Lean.With, Lean.Parallel]),
+            [f for f in ev.all_faces(body) if f not in against],
+        )
+        self.assertEqual(leaning(lid, []), [])
+
+    def test_a_rod_across_the_pull_leans_both_ways(self):
+        """A round over a flat narrower than it overhangs the flat, and
+        only the round leans each way."""
+        doc = Doc()
+        outline = doc.insert(
+            Node.profile(
+                start((-0.6 * m, -0.8 * m))
+                .line_to((0.6 * m, -0.8 * m))
+                .arc_to(Center((0 * m, 0 * m), ArcSweep.Ccw, Start))
+            )
+        )
+        rod = doc.insert(Node.extrude(outline, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+        (flat,) = [
+            f
+            for f in ev.all_faces(rod)
+            if ev.face_carrier_kind(rod, f) == SurfaceKind.Plane
+            and abs(ev.face_frame(rod, f).axis[1]) > 0.5
+        ]
+        both = ev.select_where(rod, self.FACES, [GeomPred.face_lean(flat, Lean.Both)])
+        self.assertTrue(both)
+        for face in both:
+            self.assertEqual(ev.face_carrier_kind(rod, face), SurfaceKind.Cylinder)
+
+    def test_a_sliver_of_draft_refuses_and_a_set_it_cannot_change_answers(self):
+        """A wall 1 m high that runs in by the band's midpoint neither
+        leans with the pull nor is parallel to it, and still is no
+        undercut."""
+        doc = Doc()
+        sliver = doc.epsilon * (1.0 + 10.0) / 2.0
+        corners = [(0, 0), (1, 0), (1 - sliver, 1), (0, 1)]
+        outline = doc.insert(
+            Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners])
+        )
+        block = doc.insert(Node.extrude(outline, Formula.length_in(0.5, m)))
+        ev = evaluate(doc)
+        (lid,) = [
+            f
+            for f in ev.all_faces(block)
+            if ev.face_frame(block, f).origin[1].meters == 1.0
+        ]
+
+        def leaning(leans):
+            return ev.select_where(block, self.FACES, [GeomPred.face_lean(lid, leans)])
+
+        for undecided in (Lean.With, Lean.Parallel):
+            with self.assertRaises(SelectRefusal) as caught:
+                leaning(undecided)
+            self.assertEqual(caught.exception.reason, "in_band")
+            self.assertIn(caught.exception.name, ev.all_faces(block))
+        self.assertEqual(len(leaning([Lean.Against, Lean.Both])), 1)
+        self.assertEqual(len(leaning([Lean.With, Lean.Parallel])), 5)
+
+    def test_a_lofted_wall_refuses_unread_and_its_kind_leaves_it_out(self):
+        doc = Doc()
+        wide, narrow = (
+            doc.insert(
+                Node.polygon([
+                    (Formula.length_in(x * s, m), Formula.length_in(y * s, m))
+                    for x, y in [(0, 0), (1, 0), (1, 1), (0, 1)]
+                ])
+            )
+            for s in (1.0, 0.5)
+        )
+        loft = doc.insert(
+            Node.loft(
+                wide,
+                [(narrow, [StationMove.slide("z", Formula.length_in(1, m))])],
+                LoftMatch.in_order(),
+                Formula.count(1),
+            )
+        )
+        ev = evaluate(doc)
+        planes = ev.select_where(loft, self.FACES, [GeomPred.surface_kind(SurfaceKind.Plane)])
+        top = next(f for f in planes if ev.face_frame(loft, f).origin[2].meters == 1.0)
+        rule = GeomPred.face_lean(top, Lean.With)
+        with self.assertRaises(SelectRefusal) as caught:
+            ev.select_where(loft, self.FACES, [rule])
+        self.assertEqual(caught.exception.reason, "lean_unread")
+        self.assertIn(caught.exception.name, ev.all_faces(loft))
+        narrowed = [GeomPred.surface_kind(SurfaceKind.Plane), rule]
+        self.assertEqual(ev.select_where(loft, self.FACES, narrowed), [top])
+
+    def test_a_pull_that_is_no_plane_refuses_typed(self):
+        doc = Doc()
+        cube = unit_cube(doc)
+        rod = doc.insert(
+            Node.extrude(
+                doc.insert(Node.profile(circle((3 * m, 0 * m), 0.5 * m))),
+                Formula.length_in(1, m),
+            )
+        )
+        ev = evaluate(doc)
+        wall = next(
+            f for f in ev.all_faces(rod) if ev.face_carrier_kind(rod, f) == SurfaceKind.Cylinder
+        )
+        with self.assertRaises(SelectRefusal) as caught:
+            ev.select_where(rod, self.FACES, [GeomPred.face_lean(wall, Lean.With)])
+        self.assertEqual(caught.exception.reason, "not_a_plane")
+        self.assertEqual(caught.exception.face, wall)
+        with self.assertRaises(SelectRefusal) as caught:
+            ev.select_where(cube, self.FACES, [GeomPred.face_lean(wall, Lean.With)])
+        self.assertEqual(caught.exception.reason, "face_unresolved")
+
+
 class TestPatternBoundary(unittest.TestCase):
     """The pattern vocabulary's runtime boundary: the same shapes the
     ty fixtures pin statically, refused for interpreter-only users."""
@@ -231,7 +481,7 @@ import json
 import sys
 import threading
 
-from pncad import Doc, DocEdit, Formula, NamePat, Node, SegPat, VarDecl, VarName, evaluate, m
+from pncad import Doc, Formula, NamePat, Node, SegPat, VarName, evaluate, m
 
 copies, wraps = int(sys.argv[1]), int(sys.argv[2])
 said = {}
@@ -254,12 +504,13 @@ def run():
     node = doc.insert(Node.extrude(square, one))
     source = node
     for level in range(copies):
-        k = VarName(f"k{level}")
-        doc.apply(DocEdit.declare_var(k, VarDecl.index(1)))
-        node = doc.insert(
-            Node.linear_pattern(k, source, doc.space(node), [("x", Formula.length_in(2, m))])
+        node = doc.linear_pattern(
+            1,
+            source,
+            doc.space(node),
+            [("x", Formula.length_in(2, m))],
+            name=VarName(f"k{level}"),
         )
-        doc.apply(DocEdit.set_yields(k, [doc.output(node)]))
         source = node[0]
     face = evaluate(doc).all_faces(node)[0]
     try:

@@ -33,10 +33,16 @@ fn lofted(vertices: &[(Point2<f64>, f64)], scales: [f64; 3]) -> Body<f64> {
             )]
         })
         .collect();
-    sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, Tol::witness())
-        .expect("the loop lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the loop lofts")
+    .body
+    .into_body()
 }
 
 /// Every edge's mark, counted: `(smooth, transverse, other)`, a smooth

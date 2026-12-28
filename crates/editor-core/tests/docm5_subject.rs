@@ -55,6 +55,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, editor_core::EvalOptions, Re
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (part_ref, body) = store.insert_part((part, body), Tol::witness());
@@ -647,6 +648,7 @@ fn twin(id: &str) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place(doc, body).0
@@ -704,6 +706,7 @@ fn slab(doc: ProfileDoc, dz: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -731,6 +734,40 @@ fn the_registry_split_is_measured_at_a_pinned_point() {
     );
 }
 
+/// **A product's volume and area are the sums of its copies' own**
+/// (DESIGN `[topology.amounts]`), wherever the copies stand: apart,
+/// sharing a wall, overlapping, and in one place.
+#[test]
+fn a_products_amounts_add_over_its_copies() {
+    let tol = Tol::witness();
+    for (id, apart) in [
+        ("amounts-apart", 4.0),
+        ("amounts-touching", 1.0),
+        ("amounts-overlapping", 0.4),
+        ("amounts-in-one-place", 0.0),
+    ] {
+        let doc = twin_pair(id, apart);
+        let ev: Evaluation<f64> = corpus::eval(&doc);
+        let product = product_recorded(&doc, &ev, tol).expect("the pair gathers");
+        let m = topo::mass_properties(
+            &product.body,
+            tol,
+            topo::test_support::pinned_resolution(tol),
+        )
+        .expect("a product is measured whatever its copies share");
+        assert!(
+            (m.enclosure.volume - 2.0).abs() < 1e-12,
+            "{id}: volume {}",
+            m.enclosure.volume
+        );
+        assert!(
+            (m.enclosure.surface_area - 12.0).abs() < 1e-12,
+            "{id}: area {}",
+            m.enclosure.surface_area
+        );
+    }
+}
+
 /// Two extruded squares, the second offset by `apart` in x, each placed,
 /// so the at-rest resident has a pair to read and has
 /// something to disagree about between two twins. Node ids are assigned
@@ -752,6 +789,7 @@ fn twin_pair(id: &str, apart: f64) -> ProfileDoc {
         Node::Extrude {
             profile: first.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, second) = on_frame(
@@ -766,6 +804,7 @@ fn twin_pair(id: &str, apart: f64) -> ProfileDoc {
         Node::Extrude {
             profile: second.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place_all(doc, &[a, b])

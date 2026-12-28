@@ -2,7 +2,9 @@
 id: main-red-eight-corpus-documents-persisted-text-moved-with-a-revolves-axis
 kind: issue
 title: main red (slow set): the persisted text of eight corpus documents is off its pin since a revolve's axis became a line of its profile
-status: open
+status: closed
+closed: 2026-12-25
+pr: 11173
 opened: 2026-12-24
 priority: P1
 ---
@@ -29,3 +31,10 @@ name it: `a-diff-that-moves-corpus-ids-runs-none-of-the-slow-set-id-pins`
 (CIW) is that gap.
 
 Found by the review of PR 10553, on a branch where the same eight fail.
+
+## Closed (GREEN, lane C, 2026-12-25, PR 11173)
+
+Settled on main by UX PR 10749 (merge `99fa1da82cb`, commit `bd28810d26e`): it re-pins the
+eight documents' persisted text, names and placements for the revolve's axis line of PR 10323,
+and judges `kitchen_sink`'s body against its closed forms. The row passes on main `9553aac6b8c`,
+local, and in nightly 51731502766 (main `977a256b55`).

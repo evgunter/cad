@@ -75,6 +75,12 @@ fn face_points(body: &topo::Body<f64>, face: topo::FaceKey) -> Vec<Point3<f64>> 
 /// lies wholly past `x = x0`, and its record's plane: origin and
 /// normal, coordinate by coordinate.
 fn plane_beyond(body: &topo::Body<f64>, up: bool, x0: f64) -> [f64; 6] {
+    plane_over(body, up, (x0, f64::INFINITY))
+}
+
+/// [`plane_beyond`] for the face whose boundary lies wholly between
+/// `x = x0` and `x = x1`.
+fn plane_over(body: &topo::Body<f64>, up: bool, (x0, x1): (f64, f64)) -> [f64; 6] {
     for (f, face) in body.faces() {
         let Ok(geom::Surface::Plane { frame, .. }) = body.face_surface(f) else {
             continue;
@@ -88,12 +94,12 @@ fn plane_beyond(body: &topo::Body<f64>, up: bool, x0: f64) -> [f64; 6] {
         if (outward > 0.9) != up || outward.abs() < 0.9 {
             continue;
         }
-        if face_points(body, f).iter().all(|p| p.x > x0) {
+        if face_points(body, f).iter().all(|p| p.x > x0 && p.x < x1) {
             return [origin.x, origin.y, origin.z, normal.x, normal.y, normal.z];
         }
     }
     panic!(
-        "a face facing {} past x = {x0}",
+        "a face facing {} past x = {x0} and short of x = {x1}",
         if up { "up" } else { "down" }
     )
 }
@@ -195,9 +201,15 @@ fn two_flush_blocks_beside_a_far_anchor_measure_their_sum() {
 /// `0.05 ε` about `x = 0`, flush against the plate's near end. The
 /// near fragment is in band of the block's top over the two of them,
 /// the far one is not. The plate's record is also worn by the far
-/// fragment, which no verdict decided, so it is kept: the block's top
-/// moves onto it, the far fragment keeps its record, and the union
-/// builds in both orders at its operands' sum.
+/// fragment, which no verdict decided, so it is kept there; the block's
+/// top and the near fragment merge into one face on the first operand's
+/// record (`[topo.one-record.kept]`). The union builds in both orders,
+/// at the volume its records bound: the near top's plane over
+/// `[−2, 10]`, read at the middle, the slot's floor and the far
+/// fragment. With the plate first the near top is the plate's `z = 1`,
+/// and the volume `512`. With the block first it is the block's, which
+/// leans on to `x = 10` half an ε over the plate, and the volume
+/// `512 + 2.4 ε`: within ε over the merged top of the operands' sum.
 #[test]
 fn a_slotted_plates_far_fragment_keeps_its_record() {
     let eps = tol().eps();
@@ -221,9 +233,17 @@ fn a_slotted_plates_far_fragment_keeps_its_record() {
     for (order, x, y) in [("A ∪ P", &leaning, &plate), ("P ∪ A", &plate, &leaning)] {
         let u = united(order, x, y);
         let v = vol(order, &u);
+        let [ox, _, oz, nx, _, nz] = plane_over(&u, true, (-3.0, 11.0));
+        let near = oz - (4.0 - ox) * nx / nz;
+        let bounded = 12.0 * near + 980.0 * 0.5 + 10.0;
         assert!(
-            (v - sum).abs() <= 2.0 * eps,
-            "{order}: {v} against the operands' {sum}, off by {:e} past 2ε",
+            (v - bounded).abs() <= 4.0 * 512.0 * f64::EPSILON,
+            "{order}: {v} against the {bounded} its records bound, off by {:e}",
+            v - bounded
+        );
+        assert!(
+            (v - sum).abs() <= 12.0 * eps,
+            "{order}: {v} against the operands' {sum}, off by {:e} past ε over the near top",
             v - sum
         );
         assert_eq!(
