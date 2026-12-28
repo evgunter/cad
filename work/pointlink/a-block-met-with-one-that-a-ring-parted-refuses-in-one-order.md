@@ -2,10 +2,11 @@
 id: a-block-met-with-one-that-a-ring-parted-refuses-in-one-order
 kind: issue
 title: A plate met with a wider one that a V-ring cut a disc free of refuses GermOrderRead in one order, and builds in the other
-status: open
+status: parked
 opened: 2026-12-27
 priority: P1
 cost: M
+blocked_on: [a-run-between-two-vertices-at-one-point-is-refused]
 ---
 
 **Found** counting the drawn chains of PR 11920's review, once a line parallel to a cone's generator had its
@@ -47,8 +48,8 @@ refused `SolidsOverlap` before it came to this.
 6. The order that builds has the right volume, `16 − 0.2π`. `validate_pseudomanifold` answers `CensusUndecidable` on
    it, the cross-solid backstop (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 
-**Waits for** step 4 of `what-a-point-holds`, whose row is `a-run-between-two-vertices-at-one-point-is-refused`: the
-one point's two vertices fused, and the run between them contracted.
+**Waits for** `a-run-between-two-vertices-at-one-point-is-refused`, step 4 of `what-a-point-holds`: the one point's two
+vertices fused, and the run between them contracted.
 
 **Done when** the plate `[-2, 2] × [0, 1] × [-2, 2]` met with the ringed one builds in both orders, at the volume
 `16 − 0.2π`, with a row, and the less and the united answer in both orders too.

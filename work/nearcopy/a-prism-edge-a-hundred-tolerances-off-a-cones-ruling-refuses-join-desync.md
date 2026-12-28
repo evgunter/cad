@@ -22,6 +22,8 @@ whose corner edge is the ruling of the frustum with `d = 0` from `y = 1.5` down 
 | 1e-2 | builds | builds |
 | -1e-2 | `CurvedSectorSideUnsupported` | builds |
 
+It comes nearer than the table's least too: at 30 ε off the ruling, 3 of 6 drawn documents (the review of PR 11982).
+
 Alike for the union, the meet and the prism less the frustum. A desync is a kernel fault's name, and the bodies are
 sound.
 
