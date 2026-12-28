@@ -1167,9 +1167,6 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
 }
 
 /// [`describe_as_intersections`] on one straight edge.
-// pcurve-posture: Completes — `set_edge_curve` on `edge_key`, on that entry's terms
-// tier1: survives — a test-support fixture builder: rewrites one transverse edge's description
-// through `set_edge_curve` (asserting)
 fn describe_as_intersection<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edge_key: EdgeKey,
