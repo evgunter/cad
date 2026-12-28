@@ -10,7 +10,9 @@ use geom_core::test_support::members::{Tally, trial};
 use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 
 use super::OnSpan;
-use super::line_quadric::{ConeRoots, cone_stand_off, line_cone_roots, one_way};
+use super::line_quadric::{
+    ConeRoots, cone_factor, cone_stand_off, line_cone_quadratic, line_cone_roots, one_way,
+};
 use crate::exact_q::Q;
 use crate::roots::Unsettled;
 
@@ -207,7 +209,9 @@ fn a_slope_of_rounding_is_not_read_to_go_one_way() {
         };
         let (lo, hi) = asked.run;
         let held = geom::ConeSlope::fixture(slope);
-        let read = one_way(asked.line, (asked.cone, held), asked.run);
+        let (centred, _) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
+        let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
+        let read = one_way(&centred, asked.run, factor);
         if read.clear > 1.37e-11 {
             assert_eq!(
                 asked.inward(lo),
@@ -490,7 +494,11 @@ fn a_box_over_a_turn_leaves_its_members_record() {
             let asked = segment(from, along, (0.0, length), slope);
             let held = geom::ConeSlope::fixture(slope);
             match turn {
-                Turn::Way => one_way(asked.line, (asked.cone, held), asked.run).clear - least,
+                Turn::Way => {
+                    let (centred, _) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
+                    let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
+                    one_way(&centred, asked.run, factor).clear - least
+                }
                 Turn::Clear => cone_stand_off(asked.line, (asked.cone, held), asked.run) - least,
             }
         };

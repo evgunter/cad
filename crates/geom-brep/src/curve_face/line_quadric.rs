@@ -1198,8 +1198,9 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         read,
         // Roots read past the run are no crossing of a face to the reader, as a
         // clear run is none, so nothing rests on which of the two it is told. What
-        // the reading leaves is no part of a leaf's record either: a ray is one of
-        // several attempts at one answer (`topo`'s `side_reader`).
+        // the reading leaves is no part of a leaf's record either. Its readers are
+        // rays, `topo`'s `ray_walk::walk` and `side_reader::side_at_infinity`, each
+        // ray one attempt of `k_stats::read_in_turn`, which records the one answer.
         |read| match read {
             Ok(Ok(ConeRoots::Miss)) => Answers::Shown,
             Ok(Ok(_)) => Answers::Moot,
@@ -1341,20 +1342,14 @@ fn least_between<T: Decide>([x, y]: [T; 2]) -> T {
 ///
 /// `A` is taken in magnitude and divides nothing. At `A = 0`, a line parallel to
 /// a generator, the slope is one over the whole line.
-pub(super) fn one_way<T: Decide>(
-    line: geom::Line<T>,
-    cone: (geom::Line<T>, geom::ConeSlope<T>),
-    run: (T, T),
-) -> OneWay<T> {
-    let (lo, hi) = super::ascending(run);
-    let (centred, _) = line_cone_quadratic(line, cone.0, cone.1, (lo, hi));
+pub(super) fn one_way<T: Decide>(centred: &Centred<T>, (lo, hi): (T, T), factor: T) -> OneWay<T> {
     let [a, b, _] = centred.coeffs;
     let least = least_between([lo, hi].map(|t| a * (t - centred.shift) + b));
     let length = hi - lo;
     let steady = least - a.abs() * length;
     OneWay {
         least,
-        clear: steady * length / cone_factor(line, cone, (lo, hi)),
+        clear: steady * length / factor,
     }
 }
 
@@ -1406,7 +1401,7 @@ fn cone_root_read<T: Decide>(
 ) -> [(T, T, bool); 1] {
     let (lo, hi) = super::ascending((t0, t1));
     let (centred, charge) = line_cone_quadratic(line, cone, slope, (lo, hi));
-    let least = one_way(line, (cone, slope), (lo, hi)).least;
+    let least = one_way(&centred, (lo, hi), T::one()).least;
     let disc = centred.disc().max(least.max(T::zero()).powi(2));
     let [_, b, c] = centred.coeffs;
     let t = centred.shift + crate::quartic::quadratic_near_root(b, c, disc);

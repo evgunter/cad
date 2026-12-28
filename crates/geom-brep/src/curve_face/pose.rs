@@ -491,9 +491,10 @@ pub fn pose<T: ScalarLanes>(
 /// against a curved surface ([`culled`]).
 pub(super) enum Answers {
     /// What the bound shows holds of every member, and each finds so where the
-    /// box does. Of a clearance: no point of the run is on the surface. So a closed form's empty answer, and an `Apart`; not
-    /// a conic's empty answer, whose roots are searched: another member's
-    /// search may refuse where this one found none.
+    /// box does. Of a clearance: no point of the run is on the surface. So a
+    /// closed form's empty answer, and an `Apart`; not a conic's empty answer,
+    /// whose roots are searched: another member's search may refuse where this
+    /// one found none.
     Shown,
     /// Nothing rests on the bound. No member can be shown it (of a clearance: the
     /// pose says so, [`Pose::meets`], or each has a meeting on the run), or the
@@ -2653,9 +2654,10 @@ pub(super) fn line_cone_read<T: Decide>(
             }),
         };
     }
+    let factor = super::line_quadric::cone_factor(line, (cone, slope), (lo, hi));
     let across = geom_core::k_stats::one_sided(
         EdgeFacePose::ConeAcross,
-        Margin::of(super::line_quadric::one_way(line, (cone, slope), (lo, hi)).clear),
+        Margin::of(super::line_quadric::one_way(&centred, (lo, hi), factor).clear),
         band,
         "a proof: a run shown to go one way meets the cone only by crossing it, once at most, \
          and the rungs find the same where they find two roots or none",
