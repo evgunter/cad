@@ -219,6 +219,7 @@ failure-output = "immediate-final"
 #   0.33 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line
 #    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
 #    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
+#    2.6 s  editor-core::all two_facing_cones_certify_over_a_caps_height_interval::the_union_certifies_whole (a 4-core cloud box, beside a build)
 #    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
 # The font readers' tests that compile a reader or run it many times (the hosted
 # gate, alone, scaled to the median runner):
@@ -5705,6 +5706,7 @@ not (
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again)) |
+  (binary_id(editor-core::all) & test(=two_facing_cones_certify_over_a_caps_height_interval::the_union_certifies_whole)) |
   (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
   (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
   (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
