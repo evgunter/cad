@@ -1083,7 +1083,7 @@ fn reach_to_the_bends_centre(band: &Band, guide: &Guide) -> f64 {
 /// 31 mm in radius, 9.2 mm off the axis and 65.6 degrees to it. *Breaks
 /// if* a solve that has come down to rounding is not known to have
 /// finished, which loses the edge partway round. The numbers are written
-/// out because the solve creeps so at one in five of the offsets next to
+/// out because the solve creeps so at two in five of the offsets next to
 /// this one, and not at rounded ones.
 #[test]
 fn a_hole_beside_its_shafts_axis_has_its_chamfer() {

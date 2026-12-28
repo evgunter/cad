@@ -406,10 +406,12 @@ impl core::fmt::Display for BlendCertError {
 impl std::error::Error for BlendCertError {}
 
 /// How many cells the first round has.
+// work-bound: unspendable — always all of them; it picks the first round's sections
 const SEED_CELLS: usize = 16;
 
 /// The most stations one round may have. No call hands the fit an
 /// allowance, so no factor reaches this or [`BLEND_FIT_WORK`].
+// work-bound: cap — refuses as `BlendFitError::WallReached`
 pub const BLEND_FIT_STATION_CAP: Cap = Cap::new(
     &Counted {
         name: "blend_fit_station_cap",
@@ -419,6 +421,7 @@ pub const BLEND_FIT_STATION_CAP: Cap = Cap::new(
 );
 
 /// The most stations all the rounds of a fit may have between them.
+// work-bound: cap — refuses as `BlendFitError::WallReached`
 pub const BLEND_FIT_WORK: Cap = Cap::new(
     &Counted {
         name: "blend_fit_work",
