@@ -214,6 +214,8 @@ mod over_base_delta_rows;
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod over_base_review_rows;
 pub use over_base::OverBase;
+#[cfg(test)]
+mod convex_wall_rows;
 pub mod cover;
 pub(crate) mod describe;
 mod draft;
@@ -264,7 +266,7 @@ pub(crate) mod tied_vertex;
 mod tongue_rows;
 pub(crate) mod touch_at_rest;
 pub use loop_crossing::SelfMeetingUnread;
-pub use tied_vertex::{TieGap, TieRefused};
+pub use tied_vertex::{IntoCornerRefused, TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
@@ -1969,7 +1971,9 @@ pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-pub use rest_facts::{EdgeClass, EdgeTurn, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{
+    EdgeClass, EdgeTurn, Geometric, HeldResidual, IntoCorner, TiedVertex, Tier3Facts,
+};
 mod crease_run;
 mod wedge_reach;
 pub use crease_run::{EdgeRun, PartingRefusal, PartingStopped, RunTurn};
