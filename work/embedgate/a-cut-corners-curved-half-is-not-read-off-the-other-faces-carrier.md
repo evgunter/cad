@@ -22,7 +22,7 @@ It is fail-closed: no body is certified wrongly. Both reviews of PR 12034 built 
 
 `A ∖ C` refuses `Uncertified`, `Departure`, at the end of the ruling `x = 0.8`, `y = 1`: the pocket's floor or roof against the hollow wall. The reviews ran it at `ρ = 0.4`, `0.3` and `0.15`, at rest and turned, for the blind pocket and for `z` in `[0, 0.5]`. The other five operations build at their closed-form volumes. The pocket falls away from the wall on both sides of the ruling, so the two touch along it alone, as the box's pocket does.
 
-@@ROUND@@
+**A round tool is the same pair.** A cylinder tangent to the walls at the ruling, `C` a disc of radius `ρ` about `(0.8, 1 - ρ)` over the same `z`, refuses `A ∖ C` at `ρ = 0.3`, `0.4` and `0.45`. Traced beside the arc tool at the same `ρ`: the one finding is the pocket's floor or roof against the hollow wall at the ruling's end, `Departure`; the floor's corner is cut in two; a plane parts the half on the convex arc's side; and the half on the tool's arc is parted by no plane and read off no carrier. The reviewer who built it saw it refuse at `ρ = 0.3` too. So one cure serves both.
 
 ## Fix
 
