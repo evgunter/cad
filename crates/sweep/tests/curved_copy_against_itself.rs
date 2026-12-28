@@ -259,6 +259,86 @@ fn a_copy_moved_within_or_past_the_band_builds_right_or_refuses() {
     }
 }
 
+/// **A curved body and its copy moved by less than ε are that body**, whichever
+/// way it moves: the two stand within the band all over. A copy's tangent plane
+/// at a line's middle turns by the move over the radius that the face bends at,
+/// so read over a line longer than that radius it parts by more than the move.
+/// Red where a side beside a line is read as far out as the line runs.
+///
+/// *Not yet*: the dome and the lantern moved far enough along their axis refuse
+/// in band at a rim.
+#[test]
+fn a_curved_body_moved_by_less_than_the_band_is_one_with_its_copy() {
+    let turned = |profile: &[(f64, f64, f64)]| {
+        let at = |&(x, y, bulge)| (geom_core::Point2::new(x, y), bulge);
+        let profile = profile.iter().map(at).collect();
+        revolved_about_y(profile, sweep::Revolution::Full, tol())
+    };
+    let slanted = Vec3::new(0.48, 0.6, 0.64);
+    let ways = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z(), slanted];
+    let more = [
+        (
+            "a great ball",
+            ball_poled_z(10.0, Vec3::new(0.0, 0.0, 0.0), tol()),
+            4000.0 * PI / 3.0,
+        ),
+        (
+            "a rod",
+            turned(&[
+                (0.0, 0.0, 0.0),
+                (1.0, 0.0, 0.0),
+                (1.0, 2.0, 0.0),
+                (0.0, 2.0, 0.0),
+            ]),
+            2.0 * PI,
+        ),
+        // Thirty times as long as it bends.
+        (
+            "a thin rod",
+            turned(&[
+                (0.0, 0.0, 0.0),
+                (0.2, 0.0, 0.0),
+                (0.2, 6.0, 0.0),
+                (0.0, 6.0, 0.0),
+            ]),
+            0.24 * PI,
+        ),
+        (
+            "a cone",
+            turned(&[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]),
+            PI / 3.0,
+        ),
+        // A tube of radius 0.4 about a circle of radius 1.4.
+        (
+            "a torus",
+            turned(&[(1.0, 0.0, 1.0), (1.8, 0.0, 1.0)]),
+            2.0 * PI * PI * 1.4 * 0.16,
+        ),
+    ];
+    let eps = tol().eps();
+    for (label, body, want) in bodies().into_iter().chain(more) {
+        for way in ways {
+            for share in [0.3, 0.5, 0.9] {
+                let along_its_axis = way.y > 0.0 && share * way.y > 0.4;
+                let capped = matches!(label, "a dome" | "a lantern") && along_its_axis;
+                let copy = shifted(&body, way * (share * eps));
+                for (op, r) in every_op(&body, &copy) {
+                    let label = format!("{label} moved {share} ε along {way:?}, {op}");
+                    if capped && r.is_err() {
+                        let in_band = matches!(r, Err(BooleanError::Escalated(..)));
+                        assert!(in_band, "{label}: {r:?}");
+                    } else if op.contains('∖') {
+                        let nothing = matches!(r, Ok(BooleanResult::Empty));
+                        assert!(nothing, "{label}: nothing: {r:?}");
+                    } else {
+                        one_body(&label, r, want);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// **A curved body against its copy turned about its own axis**, the
 /// same point set in another chart (the ball's pole turned off its axis
 /// too): `∪` and `∩` are the body, each difference nothing.

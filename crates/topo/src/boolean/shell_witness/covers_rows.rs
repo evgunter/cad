@@ -17,7 +17,7 @@ use crate::test_support_fixtures::{FaceGeometry, brick, prism_ops};
 use geom::NurbsSurface;
 use geom_brep::CarrierRelation;
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Point3, Tol};
+use geom_core::{Band, Point3, RigidMotion, Tol, Vec3};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -77,6 +77,28 @@ fn a_pair_covers_by_the_area_it_shares() {
                 want,
                 "at ({x}, {y}), opposed {opposed}"
             );
+        }
+    }
+}
+
+/// **Two discs apart by part of ε share their area**, though their rims say
+/// nothing at a corner, where each turns by the move over the radius and is read
+/// over the diameter. Red where the rims alone are asked.
+#[test]
+fn a_disc_covers_its_copy_moved_by_part_of_the_band() {
+    let band = Band::linear(tol()).unwrap();
+    let (cone, _) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol());
+    let top = |body: &Body<f64>| {
+        let flat = |f: &FaceKey| crate::face_normal::face_plane(body, *f).is_some();
+        body.faces().map(|(f, _)| f).find(flat).unwrap()
+    };
+    let same = CarrierUse::fixture(CarrierRelation::SameOriented);
+    for share in [0.0, 0.3, 0.5, 0.9] {
+        for way in [Vec3::unit_x(), Vec3::unit_y()] {
+            let by = RigidMotion::translation(way * (share * band.zero())).unwrap();
+            let moved = crate::transform_rigid(&cone, &by).unwrap();
+            let read = covers((&cone, top(&cone)), (&moved, top(&moved)), same, band);
+            assert!(matches!(read, Ok(true)), "{share} ε along {way:?}");
         }
     }
 }

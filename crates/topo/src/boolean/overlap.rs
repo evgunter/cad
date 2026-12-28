@@ -11,6 +11,9 @@
 //! shared boundary are read about one normal, which that premise makes
 //! the same.
 //!
+//! A point well inside both of two flat faces settles it ([`within_both`]).
+//! Where there is none, their boundaries do.
+//!
 //! Each boundary edge of either face is cut where it meets the other
 //! face's boundary, and at each end of the window of a boundary member
 //! the pass could not read (the curve × face boundary pass, located,
@@ -489,6 +492,29 @@ impl RegionMeeting {
     }
 }
 
+/// **Whether a point strictly inside one of two flat faces reads strictly
+/// inside the other**, which shares area with it then, wherever their outlines
+/// run. Two outlines within the band of each other say nothing of it: their
+/// turns are read at a corner, over an arc's whole reach. Where no point does,
+/// the outlines are read, and a curved face offers none.
+fn within_both<T: geom_brep::ScalarLanes>(
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+    band: Band,
+) -> bool {
+    geom_core::k_stats::step(
+        "no point found says nothing, and the outlines are read whole",
+        || {
+            [(a, b), (b, a)].into_iter().any(|((body, face), other)| {
+                let offered = crate::stands::planar_interior_point(body, face, band);
+                let inside = |q| matches!(place(other, q, band), Ok(FaceContainment::In));
+                offered.is_ok_and(|offered| offered.at.is_some_and(inside))
+            })
+        },
+        |found| !found,
+    )
+}
+
 /// **How regions `a` and `b`, which a verdict put on one carrier, meet**
 /// (module docs). The two may be of two bodies.
 ///
@@ -513,6 +539,12 @@ pub fn region_meeting<T: geom_brep::ScalarLanes>(
     }
     if let (Some((a, a_turned)), Some((b, b_turned))) = (a.sided(), b.sided()) {
         one_sense(a, (b, a_turned != b_turned), band)?;
+        if within_both(a, b, band) {
+            return Ok(RegionMeeting {
+                least: Some(RegionMeets::Area),
+                undecided: None,
+            });
+        }
     }
     let mut least = None;
     let mut kept = Evidence::default();
