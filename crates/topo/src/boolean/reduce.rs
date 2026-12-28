@@ -2589,9 +2589,9 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
             what: "a piece of an edge lying in a face vanished",
         })?;
         if plane.is_none() {
-            // No operation is known to reach an `Off` here: the crossing
-            // layer refuses a face whose edge is a chord of its tangent
-            // circle first. `settle_in_face_rows` holds the read.
+            // No operation is known to reach an `Off` or an `EndOnly` here:
+            // the crossing layer refuses a face whose edge is a chord of its
+            // tangent circle first. `settle_in_face_rows` holds the read.
             let curve = certified(edge)?;
             let on = super::slit::carrier_on_surface(
                 y,
@@ -2602,7 +2602,7 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
             )?;
             match on {
                 super::slit::Placed::On(_) => {}
-                super::slit::Placed::Off => continue,
+                super::slit::Placed::Off | super::slit::Placed::EndOnly => continue,
                 super::slit::Placed::Unread(_) => {
                     unread = true;
                     continue;
