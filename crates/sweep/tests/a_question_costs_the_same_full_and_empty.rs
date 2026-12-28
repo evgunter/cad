@@ -105,3 +105,23 @@ fn a_drum_shelled() {
         },
     );
 }
+
+/// A loft whose walls twist, cut by a plane across all of them.
+#[test]
+fn a_twisted_loft_cut_by_a_brick() {
+    let tol = Tol::witness();
+    asks_alike(
+        10_000,
+        || {
+            let brick = ts::brick::<f64>((-1.0, 3.0), (-1.0, 3.0), (0.4, 2.0), tol);
+            let twisted = crate::common::approx::twisted_lofted(0.6);
+            (
+                finished("the loft", twisted.body.into_body()),
+                finished("the brick", brick),
+            )
+        },
+        |(twisted, brick)| {
+            topo::subtract(twisted, brick, tol).expect("the loft is cut");
+        },
+    );
+}

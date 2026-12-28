@@ -9604,6 +9604,10 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
             Ask::Refine(read.iter().map(Option::is_none).collect())
         }
     });
+    questions
+        .into_inner()
+        .into_iter()
+        .for_each(geom_core::work::InTurns::end);
     let held: Vec<Option<MassPropsError>> = match walked {
         Walked::Decided(()) => vec![None; n],
         Walked::Exhausted { refused } => {

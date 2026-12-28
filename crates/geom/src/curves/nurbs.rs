@@ -3559,7 +3559,7 @@ mod tests {
         let first = c.accel_upper_bound();
         assert_eq!(first.to_bits(), fresh.to_bits(), "the memo moved the bound");
         assert_eq!(
-            c.memo.accel.get().map(|a| a.to_bits()),
+            c.memo.accel.get().map(|a| a.read().to_bits()),
             Some(fresh.to_bits()),
             "the first read left the memo empty or holding another value"
         );
@@ -3567,7 +3567,7 @@ mod tests {
         // value, a fresh curve answers that value, so nothing recomputes.
         let planted = swaying();
         let sentinel = f64::from_bits(fresh.to_bits() ^ 1);
-        planted.memo.accel.set(sentinel).unwrap();
+        planted.memo.accel.set(geom_core::work::Held::here(|| sentinel)).unwrap();
         assert_eq!(
             planted.accel_upper_bound().to_bits(),
             sentinel.to_bits(),
@@ -3575,7 +3575,7 @@ mod tests {
         );
         let held = c.clone();
         assert_eq!(
-            held.memo.accel.get().map(|a| a.to_bits()),
+            held.memo.accel.get().map(|a| a.read().to_bits()),
             Some(fresh.to_bits()),
             "a clone carries the memo of the same value"
         );

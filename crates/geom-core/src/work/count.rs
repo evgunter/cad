@@ -448,17 +448,31 @@ impl<V> Held<V> {
     }
 }
 
-/// **A question whose work is done in turns**, others' between them: a walk
-/// that refines each of several bodies until its own answer settles, a round
-/// of each at a time. Each body is a question, and none is charged for
-/// another's rounds. It is asked where this is dropped.
+/// **A question whose work is done in turns**, others' between them: the
+/// second way to open one, beside [`Search::open`].
+///
+/// *When it may be used*: for a walk that refines several subjects a round
+/// of each at a time, until its own answer settles on them all, where the
+/// caller asks one question of each subject. A [`Search`] is open for as
+/// long as it lives, so one of each would charge the first for the rounds
+/// of all. Where a question's work can be done in one stretch, it is a
+/// [`Search`].
+///
+/// *What holds it*: between two turns it is paused, and its count is a
+/// value of its own that only [`Self::turn`] reaches, so nothing is charged
+/// to it then. It ends at [`Self::end`]. One dropped while it is paused is
+/// a walk that forgot a question, and one that takes a turn inside another
+/// question than it was opened in would be charged twice: both are errors
+/// that a debug build panics on.
 ///
 /// Inside a question that is open already it is none of its own: its work is
 /// that one's.
 #[derive(Debug)]
+#[must_use = "a question in turns is ended"]
 pub struct InTurns {
     /// Its count so far; `None` where it is a part of the question around it.
     counted: Option<Question>,
+    ended: bool,
     /// Its tally is this thread's.
     _here: PhantomData<*const ()>,
 }
@@ -466,7 +480,6 @@ pub struct InTurns {
 impl InTurns {
     /// Opens it, named by the place that calls this ([`Search::open`]).
     #[track_caller]
-    #[must_use]
     pub fn open() -> Self {
         let at = Location::caller();
         let inside = TALLY.with(|t| t.borrow().within());
@@ -477,12 +490,18 @@ impl InTurns {
                 kept: 0,
                 charged: Ids::default(),
             }),
+            ended: false,
             _here: PhantomData,
         }
     }
 
     /// `f`, one turn of it.
     pub fn turn<R>(&mut self, f: impl FnOnce() -> R) -> R {
+        debug_assert_eq!(
+            TALLY.with(|t| t.borrow().within()),
+            self.counted.is_none(),
+            "a question takes its turns where it was opened"
+        );
         let Some(question) = &mut self.counted else {
             return f();
         };
@@ -492,13 +511,11 @@ impl InTurns {
         Job(told).settle();
         out
     }
-}
 
-impl Drop for InTurns {
-    fn drop(&mut self) {
-        if let Some(q) = &self.counted
-            && !std::thread::panicking()
-        {
+    /// Ends it: it is asked, and takes no turn more.
+    pub fn end(mut self) {
+        self.ended = true;
+        if let Some(q) = self.counted.take() {
             TALLY.with(|t| {
                 let mut t = t.borrow_mut();
                 if t.settles {
@@ -509,6 +526,16 @@ impl Drop for InTurns {
                 }
             });
         }
+    }
+}
+
+impl Drop for InTurns {
+    fn drop(&mut self) {
+        debug_assert!(
+            self.ended || std::thread::panicking(),
+            "a question left paused: {:?}",
+            self.counted.as_ref().map(|q| q.at)
+        );
     }
 }
 
@@ -807,7 +834,7 @@ mod tests {
     fn a_kept_results_own_question_is_told_at_a_hit() {
         let cell: OnceLock<Held<()>> = OnceLock::new();
         let get = || {
-            *cell
+            cell
                 .get_or_init(|| {
                     Held::here(|| {
                         let _q = Search::open();
@@ -896,14 +923,43 @@ mod tests {
                         store.get(round.min(k));
                     });
                 }
+                // Between its turns nothing is a question's in turns.
+                sums(100);
             }
+            both.into_iter().for_each(super::InTurns::end);
         };
         assert_eq!(asked(turns), [3 + 1, 33 + 1 + 2]);
         let told = asked(|| {
             let _q = Search::open();
             turns();
         });
-        assert_eq!(told, [36 + 1 + 2]);
+        assert_eq!(told, [36 + 300 + 1 + 2]);
+    }
+
+    /// One left paused is an error, inside another question too.
+    #[test]
+    #[cfg(debug_assertions)]
+    fn a_question_left_paused_is_seen() {
+        let seen = |f: fn()| std::panic::catch_unwind(f).is_err();
+        let leave = || {
+            super::InTurns::open().turn(|| sums(3));
+        };
+        assert!(seen(leave));
+        assert!(seen(|| {
+            let _q = Search::open();
+            let _paused = super::InTurns::open();
+        }));
+        // Nor is one opened outside a question given a turn inside it.
+        assert!(seen(|| {
+            let mut one = super::InTurns::open();
+            let _q = Search::open();
+            one.turn(|| sums(3));
+        }));
+        assert!(!seen(|| {
+            let mut one = super::InTurns::open();
+            one.turn(|| sums(3));
+            one.end();
+        }));
     }
 
     /// **Parallel parts count to one number in any schedule**: a map whose
@@ -975,7 +1031,7 @@ mod tests {
             let before = last;
             last = Held::here(|| {
                 sums(1);
-                *before.read();
+                before.read();
             });
         }
         let ((), work) = work_of(|| *last.read());

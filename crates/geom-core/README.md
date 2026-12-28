@@ -26,6 +26,7 @@ topology.
 | Scalars: `f64`, `Dual`, `Interval`, `Sym`, and the `Probe` recorder | `real.rs`, `dual.rs`, `interval.rs`, `sym.rs`, `k_stats.rs` |
 | Decisions and tolerance | `predicate.rs`, `tolerance.rs`, `bit_identity.rs` |
 | Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, and what a reached cap claims: the claim is no literal, and that it came of the loop's own rounds is a rule that no type holds |
+| The count of work (DESIGN `[failure]`) | `work/count.rs`, what a question's work comes to: a search that nothing is open around opens a question, a kept result is charged once in it, and jobs of a parallel map are settled by who asked for them; `work/content.rs`, what tells two kept results apart. The operations on intervals are counted in `interval-transcendentals` (`work.rs`), and the tests against the tolerance in `k_stats.rs`. It reports, and refuses nothing. *Not yet:* [a finished body's and a certificate's readings](../../work/scalar/kept-readings-of-a-body-are-known-by-the-cell.md) are known by the cell that holds them |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
 | Where a plane or a line is stored | `stored_point.rs` |

@@ -805,8 +805,10 @@ pub(crate) fn joined_as_alone<D: Paths<f64>>(
 /// `edge` with no cover to read, which every leg is crossed with.
 #[cfg(test)]
 pub(crate) fn uncovered<T: Decide>(edge: &RegionEdge<T>) -> RegionEdge<T> {
+    let covered = OnceShared::new();
+    covered.get_or_init(|| None);
     RegionEdge {
-        covered: None.into(),
+        covered,
         ..edge.clone()
     }
 }
