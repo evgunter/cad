@@ -314,7 +314,8 @@ impl<T: Decide> FaceRun<T> {
     ///   they do not: each covered place's first exit is at most the far
     ///   edge of a box over it, so `hi` bounds it.
     /// - Whether they stand over it is one length read in the scalar, what
-    ///   is left uncovered (`uncovered`). Where a box of the inputs holds it
+    ///   is left uncovered (`uncovered`), two places nearer than the band
+    ///   being one. Where a box of the inputs holds it
     ///   at zero and past it, `hi` holds both readings, and so the run is
     ///   left open.
     /// - A step on the locus is no exit. The face lies to its left under
@@ -362,8 +363,9 @@ impl<T: Decide> FaceRun<T> {
         // A step along the locus a point at an end of the boundary's hull
         // along it: at an end of the locus. A skip, read on the box, an
         // outer bound: a box within the allowance of the hull's end holds a
-        // curve there, off every run the allowance shrinks the domain by,
-        // since the runs lie inside the face and so inside the hull.
+        // curve there, and what it would cover is nearer that end than the
+        // allowance, since the runs lie inside the face and so inside the
+        // hull.
         let at_an_end = |s: &ChartStep<T>| {
             (tol - (s.along.1 - s.along.0)).structure_positive()
                 && ((a_lo + tol - s.along.1).structure_positive()
@@ -373,14 +375,14 @@ impl<T: Decide> FaceRun<T> {
         // where the face stands along it.
         let domains: Vec<Option<(T, T)>> = if boundary.locus_runs.is_empty() {
             vec![match boundary.along {
-                AlongDomain::Hull => Some((a_lo + tol, a_hi - tol)),
+                AlongDomain::Hull => Some((a_lo, a_hi)),
                 AlongDomain::Turn => None,
             }]
         } else {
             boundary
                 .locus_runs
                 .iter()
-                .map(|&(r0, r1)| Some((r0.min(r1) + tol, r0.max(r1) - tol)))
+                .map(|&(r0, r1)| Some((r0.min(r1), r0.max(r1))))
                 .collect()
         };
         // A step whose box stands along the locus wholly off its runs
@@ -402,7 +404,9 @@ impl<T: Decide> FaceRun<T> {
         let seams = seam_sides(boundary, slack, |s| !off_the_runs(s));
         // The most of any of the domains that `stretches` leave uncovered.
         let left_of = |stretches: &[(T, T)]| {
-            let mut left = domains.iter().map(|&domain| uncovered(stretches, domain));
+            let mut left = domains
+                .iter()
+                .map(|&domain| uncovered(stretches, domain, tol));
             let first = left.next()??;
             left.try_fold(first, |most, left| Some(most.max(left?)))
         };
@@ -654,10 +658,9 @@ impl<T: Real> SideRead<T> {
 /// The stretch along the locus between a curve's two ends, the lesser
 /// first: the places a connected curve between them stands over. The ends
 /// are the image's evaluated end points, which may overreach the curve's
-/// own by a rounding. That reaches only a gap narrower than a rounding,
-/// far inside the allowance along the locus the run is read to, by which
-/// its domain is already shrunk at its ends; at a vertex two steps share
-/// there is no gap, the boundary being one curve through it.
+/// own by a rounding, or fall short of it, as at a vertex that two steps'
+/// images each place: far inside the allowance along the locus, which every
+/// gap is read less ([`uncovered`]).
 fn stretch<T: Real>((a, b): (T, T)) -> (T, T) {
     (a.min(b), a.max(b))
 }
@@ -1074,41 +1077,43 @@ fn copies_within<T: Decide>((lo, hi): (T, T), at: T, periodic: bool, reach: T) -
 /// **How much of `domain` along the locus `stretches` leave uncovered**, or
 /// of the whole turn where `domain` is `None`: at most zero where they cover
 /// it. It is the widest gap of the chain of stretches whose widest gap is
-/// least, from the domain's start to its end. The whole turn is read from zero,
-/// so a gap that holds zero counts as two. `None` where no stretch has a place
-/// to be read at.
+/// least, from the domain's start to its end, less `within`. `None` where no
+/// stretch has a place to be read at.
+///
+/// Two places nearer along the locus than `within`, the band's width, are one
+/// place, so what lies between them is no place that is left uncovered: a
+/// vertex that two steps' images place a last bit apart, and a ring's own
+/// start. It is taken off each gap and never summed over them.
 ///
 /// Each gap is a difference of two places, taken in the scalar. A step's end
 /// and the locus's end that is read off it move together over a box, and
 /// their difference holds still: two brackets, each read at the end that
 /// grants less, would lose by the box's width a cover that every member has.
-fn uncovered<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>) -> Option<T> {
+fn uncovered<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>, within: T) -> Option<T> {
     // The least place a value may stand at: it orders the stretches and
     // chooses their copies, and grants nothing.
     let place = |x: T| x.structure_ends().map(|ends| ends.lo());
-    let mut spans: Vec<(f64, (T, T))> = Vec::with_capacity(stretches.len());
-    let mut least: Option<T> = None;
-    let mut lesser = |gap: T| least = Some(least.map_or(gap, |least| least.min(gap)));
-    let (from, to) = domain.unwrap_or((T::zero(), T::tau()));
-    for &(lo, hi) in stretches {
-        let Some(at) = place(lo) else {
-            continue;
-        };
-        if domain.is_some() {
-            spans.push((at, (lo, hi)));
-            continue;
-        }
-        // Round the turn: one that runs all round it is a cover alone, and
-        // any other is read at its place in the turn and a turn either side.
-        lesser(T::tau() - (hi - lo));
+    let placed = || (stretches.iter()).filter_map(|&(lo, hi)| place(lo).map(|at| (at, (lo, hi))));
+    let mut spans: Vec<(f64, (T, T))> = Vec::with_capacity(3 * stretches.len());
+    let (from, to) = if let Some(domain) = domain {
+        spans.extend(placed());
+        domain
+    } else {
+        // The turn is read round from the start of a stretch, so no gap is
+        // cut in two, and each stretch at its place in it and a turn either
+        // side.
+        let (start, (from, _)) = placed().next()?;
         let turn = place(T::tau())?;
-        #[allow(clippy::cast_possible_truncation)]
-        let first = -(at / turn).floor() as i32 - 1;
-        for k in first..=first + 2 {
-            let by = T::integer(k) * T::tau();
-            spans.push((at + f64::from(k) * turn, (lo + by, hi + by)));
+        for (at, (lo, hi)) in placed() {
+            #[allow(clippy::cast_possible_truncation)]
+            let nearest = ((start - at) / turn).round() as i32;
+            for k in nearest - 1..=nearest + 1 {
+                let by = T::integer(k) * T::tau();
+                spans.push((at + f64::from(k) * turn, (lo + by, hi + by)));
+            }
         }
-    }
+        (from, from + T::tau())
+    };
     // The widest gap up to each stretch, on the chain that keeps it least:
     // from the domain's start to it, or on from the end of another. The order
     // only settles most of them in one pass, and passes go on until none
@@ -1136,10 +1141,12 @@ fn uncovered<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>) -> Option<
             break;
         }
     }
-    for (&widest, &(_, (_, hi))) in widest.iter().zip(&spans) {
-        lesser(widest.max(to - hi));
-    }
-    least
+    widest
+        .iter()
+        .zip(&spans)
+        .map(|(&widest, &(_, (_, hi)))| widest.max(to - hi))
+        .reduce(T::min)
+        .map(|least| least - within)
 }
 
 /// **The chord slack of an allowance on a circle**: `π·a/r` radians, the
@@ -2634,11 +2641,19 @@ mod tests {
         assert!(open.iter().all(|e| e.predicate() == run), "{open:?}");
     }
 
+    /// What [`FaceRun::of_chart`] takes for a side by `gap`: 0 where it is
+    /// covered, and 1 where it is not.
+    fn taken<T: Decide>(gap: T) -> (f64, f64) {
+        ends(gap.select_le_zero(T::zero(), T::one()))
+    }
+
     /// **A ring whose start moves with a box covers the turn**, in one stretch
     /// or in two that meet, and one that stops short of its start does not.
+    /// Red where a gap is read with no allowance: rounding leaves the ring's
+    /// own start open at every width of the box.
     #[test]
     fn a_ring_whose_start_moves_covers_the_turn() {
-        fn rings<T: Decide>(v: T) -> [T; 3] {
+        fn rings<T: Decide>(v: T) -> [(f64, f64); 3] {
             let half = T::pi();
             let at = |x: f64| T::from_f64(x) + v;
             let one = [(at(0.0), at(0.0) + T::tau())];
@@ -2647,18 +2662,83 @@ mod tests {
                 (at(1.0) + half, at(1.0) + T::tau()),
             ];
             let short = [(at(0.0), at(0.0) + half), (at(0.0) + half, at(6.0))];
-            [&one[..], &two[..], &short[..]].map(|s| uncovered(s, None).unwrap())
+            let within = T::from_f64(band().zero());
+            [&one[..], &two[..], &short[..]].map(|s| taken(uncovered(s, None, within).unwrap()))
         }
-        for v in [-half(), 0.0, half()] {
-            let [one, two, short] = rings(v);
-            assert!(one <= 1e-15 && two <= 1e-15, "at {v:e}: {one:e}, {two:e}");
-            // The gap that is left is cut where the turn is, so what is read
-            // of it is less by where the ring starts.
-            assert!((short - 0.283_185_3).abs() < half() + 1e-6, "{short}");
+        let read = [(0.0, 0.0), (0.0, 0.0), (1.0, 1.0)];
+        for v in [-half(), 0.0, 1e-7, half()] {
+            assert_eq!(rings(v), read, "at {v:e}");
         }
-        let [one, two, short] = over(|v| rings(v).map(ends));
-        assert!(one.1 <= 1e-14 && two.1 <= 1e-14, "{one:?}, {two:?}");
-        assert!(short.0 > 0.28, "{short:?}");
+        assert_eq!(over(rings), read, "over the box");
+    }
+
+    /// **A vertex that two steps' images place each its own way is one
+    /// place**, at a member and over a box that moves it. Red where a gap is
+    /// read with no allowance: its two places stand a last bit apart.
+    #[test]
+    fn a_vertex_that_two_steps_place_apart_by_a_rounding_leaves_no_gap() {
+        fn read<T: Decide>(v: T) -> (f64, f64) {
+            let k = T::from_f64;
+            let top = k(1.0) + v;
+            let (c, s) = (k(0.3).cos(), k(0.3).sin());
+            let turned = top * c * c + top * s * s;
+            let steps = [(k(0.0), k(0.1) + (top - k(0.1)) * k(1.0)), (turned, k(2.0))];
+            let within = k(band().zero());
+            taken(uncovered(&steps, Some((k(0.0), k(2.0))), within).unwrap())
+        }
+        for i in -10..=10 {
+            let v = 0.1 * f64::from(i) * half();
+            assert_eq!(read(v), (0.0, 0.0), "at {v:e}");
+        }
+        assert_eq!(over(read), (0.0, 0.0), "over the box");
+    }
+
+    /// **The allowance is taken off each gap, and never summed.** Steps that
+    /// each stand 0.9 of it from the next cover the locus, and the turn, and
+    /// one gap of 1.1 of it does not, wherever round the turn it stands. Red
+    /// where the gaps are added up, or where the turn is cut through a gap.
+    #[test]
+    fn a_gap_is_read_less_the_allowance_each_alone() {
+        let within = band().zero();
+        let (inside, past) = (0.9 * within, 1.1 * within);
+        let left = |steps: &[(f64, f64)], domain| uncovered(steps, domain, within).unwrap();
+        let steps =
+            |gap: f64| (0..8).map(move |i| (0.25 * f64::from(i) + gap, 0.25 * f64::from(i + 1)));
+        let narrow: Vec<_> = steps(inside).collect();
+        assert!(left(&narrow, Some((0.0, 2.0))) <= 0.0, "eight narrow gaps");
+        let turn = core::f64::consts::TAU;
+        let round: Vec<_> = (narrow.iter().copied())
+            .chain([(2.0 + inside, turn)])
+            .collect();
+        assert!(left(&round, None) <= 0.0, "nine of them round the turn");
+        for at in 0..8 {
+            let one: Vec<_> = steps(inside)
+                .zip(steps(past))
+                .enumerate()
+                .map(|(i, (narrow, wide))| if i == at { wide } else { narrow })
+                .collect();
+            assert!(left(&one, Some((0.0, 2.0))) > 0.0, "a wide gap at {at}");
+        }
+        // The gap holds zero, half of it to each side.
+        let ring = [(0.5 * past, 3.0), (3.0, turn - 0.5 * past)];
+        assert!(left(&ring, None) > 0.0, "a wide gap at the turn's zero");
+    }
+
+    /// **A box that holds the place where a gap passes the allowance leaves
+    /// the cover open**, and holds what each member reads.
+    #[test]
+    fn a_gap_that_passes_the_allowance_in_a_box_is_open() {
+        fn read<T: Decide>(v: T) -> (f64, f64) {
+            let k = T::from_f64;
+            let within = k(band().zero());
+            let gap = within * (k(1.0) + v * k(0.5 / half()));
+            let steps = [(k(0.0), k(1.0)), (k(1.0) + gap, k(2.0))];
+            taken(uncovered(&steps, Some((k(0.0), k(2.0))), within).unwrap())
+        }
+        assert_eq!(read(-half()), (0.0, 0.0), "half the allowance");
+        assert_eq!(read(-0.5 * half()), (0.0, 0.0), "three quarters of it");
+        assert_eq!(read(half()), (1.0, 1.0), "half as much again");
+        assert_eq!(over(read), (0.0, 1.0), "over the box");
     }
 
     /// **What is left uncovered is the least widest gap, in whatever order the
@@ -2677,7 +2757,7 @@ mod tests {
                 .iter()
                 .map(|&((a, b), (ma, mb))| (place(a, ma), place(b, mb)))
                 .collect();
-            uncovered(&read, Some((T::zero(), T::from_f64(2.0)))).unwrap()
+            uncovered(&read, Some((T::zero(), T::from_f64(2.0))), T::zero()).unwrap()
         }
         let mut rng = test_utils::fuzz::start("shared-run-cover");
         let (mut covered, mut straddled) = (0, 0);
