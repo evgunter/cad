@@ -856,10 +856,10 @@ fn quarter(wall: &[(f64, f64, f64)]) -> (Body<f64>, Vec<EdgeKey>) {
 /// that leaves the top steeply and comes back.
 #[test]
 fn a_rims_corner_onto_a_leaning_or_a_round_wall_refuses_the_walls() {
-    let turned = (60.0 + 0.5_f64.atan().to_degrees()).to_radians();
-    let r = 0.0125_f64.sqrt();
+    let turned = 60.0_f64.to_radians() + 0.125_f64.atan();
+    let r = 0.05_f64.hypot(0.4);
     let bead = [(
-        1.4 + 0.5 * r,
+        1.1 + 0.5 * r,
         0.95 - 0.75_f64.sqrt() * r,
         (turned / 4.0).tan(),
     )];
@@ -879,14 +879,6 @@ fn a_rims_corner_onto_a_leaning_or_a_round_wall_refuses_the_walls() {
             );
         }
     }
-    let (body, edges) = quarter(&bead);
-    let got = blended(&body, &edges, Verb::Chamfer, 0.1);
-    panic!(
-        "PROBE {:?} from {:?}: {:?}",
-        got.as_ref().map(|b| volume(&b.body)),
-        volume(&body),
-        got.as_ref().map(|b| validate_geometric(&b.body, tol()))
-    );
 }
 
 /// **A flat chamfer round a rim of two arcs**: a ball with a smaller one
