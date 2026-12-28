@@ -4,7 +4,7 @@ kind: issue
 title: A split orders a conic's crossings from the conic's branch cut, so a crossing that stands on the cut parts a box from its members with nothing open
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: E
 ---
 

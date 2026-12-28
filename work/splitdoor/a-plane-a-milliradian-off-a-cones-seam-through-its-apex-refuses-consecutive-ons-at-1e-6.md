@@ -1,10 +1,10 @@
 ---
 id: a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6
 kind: issue
-title: a plane through a cone's apex holding its seam ruling a milliradian off tangency refuses ConsecutiveOnSectors at 1e-6, where off the seam it lands whole
+title: A plane through a cone's apex that holds its seam ruling a milliradian off tangency refuses at 1e-6, since the crossing at the seam's foot reads the side of a stretch that is in the band
 status: open
 opened: 2026-10-28
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -49,3 +49,22 @@ Measured on hosted CI, probe run 45317834459: `ConsecutiveOnSectors` on
 and on `a433ff83d6`. `a_plane_through_a_cones_apex.rs` pins the crossing
 refusal now. This row's question (two consecutive Ons read as one contact)
 has no witness on main until the crossing settles the in-plane edge.
+
+## 2026-12-28: where it comes from (BOXFINISH, PR 11970)
+
+The apex is no longer in the way: its corner is read whole, and at 1e-6 it lies on
+the material's side. The join then finds a lone crossing at the
+seam's foot, and the split names that vertex (`SliverSector`), whose fault this is.
+
+The base circle leaves that foot by a tangent that rises off the plane, and it bends
+back under it. At the top of that rise it stands about 3e-7 off, in the band.
+`classify::edge_roots` finds the second meeting and joins it to the start
+(`OnSpan::Joined`), so the circle has no crossing there. The vertex's reading takes
+the circle's side by its tangent and says Above, and so the plane leaves the foot by
+the wall with nothing at the other end.
+
+One of the two has to follow the other. An edge that has a crossing joined to its
+end is on the side that it keeps past that crossing, and the vertex's reading and the
+crossings' should take that from one reader. The seam poses, both normals,
+at half-angles 30° and 45° are pinned as refusals in
+`crates/sweep/tests/a_plane_through_a_cones_apex.rs`.

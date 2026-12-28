@@ -152,9 +152,11 @@ fn closed_forms(r: f64, pose: &Pose) -> [(f64, f64); 2] {
 /// that variant, `None` at an ε no row measured.
 ///
 /// - ε 1e-6: the sliver lies within the band. Off the seam it lands
-///   whole on its material side. Along the seam the reduction reads the
-///   seam edge, which lies in the plane, and the extremal ruling beside
-///   it both On (`ConsecutiveOnSectors`,
+///   whole on its material side. Along the seam the base circle leaves the
+///   seam's foot by a tangent that rises off the plane, and bends back to it
+///   within the band: the foot is read by the tangent, and the circle's second
+///   meeting is the foot's own, so the crossing at the foot has no partner
+///   (`SliverSector`,
 ///   `a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6`).
 ///   At 60° the base circle reads the near graze in band first, at every
 ///   azimuth (`CrossingEscalated`, its pose's `BellyGraze` rung,
@@ -171,7 +173,7 @@ fn near_tangent(deg: f64, theta: f64, eps: f64) -> Option<Option<&'static str>> 
         if deg == 60.0 {
             Some("CrossingEscalated")
         } else if theta == 0.0 {
-            Some("ConsecutiveOnSectors")
+            Some("SliverSector")
         } else {
             None
         }
@@ -187,9 +189,7 @@ fn near_tangent(deg: f64, theta: f64, eps: f64) -> Option<Option<&'static str>> 
 /// The variant name of a refusal [`near_tangent`] names.
 fn refusal_name(e: &SplitError) -> Option<&'static str> {
     match e {
-        SplitError::Reduce(SplitReduceError::ConsecutiveOnSectors { .. }) => {
-            Some("ConsecutiveOnSectors")
-        }
+        SplitError::Reduce(SplitReduceError::SliverSector { .. }) => Some("SliverSector"),
         SplitError::Reduce(SplitReduceError::CrossingEscalated { .. }) => Some("CrossingEscalated"),
         SplitError::Reduce(SplitReduceError::SectionGermsEscalated { .. }) => {
             Some("SectionGermsEscalated")

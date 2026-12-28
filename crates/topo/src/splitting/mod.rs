@@ -1349,14 +1349,15 @@ pub(in crate::splitting) fn split_scratch<T: geom_core::Decide + crate::props::A
     red.body.enter_surgery();
     let connected = join::split_connect(&mut red, band, tol).map_err(|refused| {
         // A crossing that nothing pairs with, or a section of no area, beside a side
-        // that lies in the plane by its shortness: which of its two ends the plane
-        // goes by is what was not read.
+        // that lies in the plane by its shortness, or an edge that bends back to it
+        // within the band: which side the material is on there is what was not read.
         let among = match refused {
             JoinError::UnpairedCrossings { face, .. } => Some(face),
             JoinError::DegenerateSection { .. } | JoinError::PartedCrossings { .. } => None,
             _ => return refused.into(),
         };
         neighborhood::short_side(operand, plane, &red.sides, among, band)
+            .or_else(|| classify::bent_back(operand, plane, &red.sides, among?, band))
             .map_or_else(|| refused.into(), SplitError::Reduce)
     });
     let (completed, rows) = connected?;

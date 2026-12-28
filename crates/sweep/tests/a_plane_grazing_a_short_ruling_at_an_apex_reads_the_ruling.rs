@@ -195,3 +195,42 @@ fn a_plane_grazing_a_conical_pits_short_ruling_is_a_knife_edge() {
         ),
     );
 }
+
+/// **A plane that grazes the pit along a ruling with no edge is a knife edge at the
+/// apex.** The ruling is the one opposite the seam, 99 long where the seam, the
+/// corner's arm, is 1. Turned `0.5·ε` along it the plane stands `50ε` off the wall at
+/// the rim, where nothing reads it as touching. Red where the plane's extremal
+/// ruling inside the corner is not read with its edges.
+#[test]
+fn a_plane_grazing_a_pit_between_its_seams_is_a_knife_edge_at_the_apex() {
+    use topo::splitting::{KnifeEdgeSite, SplitError, SplitReduceError};
+    let tol = Tol::witness();
+    let eps = Band::linear(tol).unwrap().zero();
+    if eps == test_utils::least_eps() {
+        println!("SKIPPED at ε {eps:e}: the pit's oblique cut refuses");
+        return;
+    }
+    let body = oblique_pit().unwrap_or_else(|why| panic!("the oblique cut: {why}"));
+    let apex = Point3::new(0.0, 1.0, 0.0);
+    let ruling = Vec3::new(-1.0, 1.0, 0.0) * (1.0 / R2);
+    let outward = Vec3::new(1.0, 1.0, 0.0) * (1.0 / R2);
+    for c in [0.0, 0.5, -0.5] {
+        for sign in [1.0, -1.0] {
+            let n = (outward + ruling * (c * eps)) * sign;
+            let plane = topo::test_support::split_plane(apex, n.normalize(), tol);
+            let got = split(&body, &plane, tol);
+            let Err(SplitError::Reduce(SplitReduceError::KnifeEdge(knife))) = &got else {
+                panic!("turned {c}·ε, normal {sign}: {got:?}")
+            };
+            let KnifeEdgeSite::Vertex(at) = knife.at else {
+                panic!("turned {c}·ε, normal {sign}: {knife:?}")
+            };
+            let point = body.vertex_points().find(|&(v, _)| v == at);
+            let off = (point.expect("a vertex of the pit").1 - apex).norm();
+            assert!(
+                off < 1e-6,
+                "turned {c}·ε, normal {sign}: {off} off the apex"
+            );
+        }
+    }
+}

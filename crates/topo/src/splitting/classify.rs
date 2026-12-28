@@ -5,7 +5,7 @@
 //! finds.
 
 use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, cross};
-use geom_brep::curve_pair::{MeetFault, Span};
+use geom_brep::curve_pair::{MeetFault, Span, SpanEnd};
 use geom_core::{Band, BandWidth, Decide, DistanceFloor, Margin, Sign, Tol};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
@@ -622,6 +622,60 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
                 ),
             }
         })
+}
+
+/// **The refusal of an edge of `face` that leaves the plane at a vertex on it and
+/// comes back within the band**, so that its second meeting is joined to the first
+/// ([`OnSpan::Joined`]) and [`edge_roots`] mints no crossing there: the vertex's
+/// reading takes the side of the stretch between them, which is the one refused, at
+/// its middle. Asked only where the join found a crossing with no partner. `None`
+/// where the face has no such edge.
+pub(super) fn bent_back<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    plane: &SplitPlane<T>,
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    face: FaceKey,
+    band: Band,
+) -> Option<SplitReduceError> {
+    let surface = plane.surface();
+    body.face(face)?.boundary().find_map(|member| {
+        let crate::live::BoundaryMember::Edge { edge, .. } = member else {
+            return None;
+        };
+        let curve = edge.certified()?;
+        let span = Span::new(curve.carrier(), curve.params());
+        let found = cross(&span, &surface, band).ok()?;
+        found.meetings.iter().find_map(|m| {
+            let OnSpan::Joined { end, several, .. } = m.on_span else {
+                return None;
+            };
+            let (from, vertex) = match end {
+                SpanEnd::Start => (curve.params().0, edge.record().he_plus),
+                SpanEnd::Stop => (curve.params().1, edge.record().he_minus),
+            };
+            let vertex = body.get_half_edge(vertex)?.start;
+            if several || sides.get(vertex) != Some(&PlaneSide::On) {
+                return None;
+            }
+            let to = stored_crossing(&m.place, &span, &surface, band).ok()?;
+            let middle = curve.carrier().eval(geom::mid_param(from, to));
+            let name = crate::rows::SplitRuleRead::Bearing;
+            let off = geom::plane_offset(plane.origin, plane.normal.get(), middle);
+            let diag = match crate::validate::decide_reported(name, Margin::of(off), band) {
+                Ok(read) if read.sign.is_zero() => {
+                    let pass = geom_core::SizedPass::NonZero;
+                    geom_core::k_stats::gate_rejection(name, read, band, pass).erased()
+                }
+                Ok(_) => return None,
+                Err(why) => why.erased(),
+            };
+            Some(SplitReduceError::SliverSector {
+                vertex,
+                face,
+                reading: super::SectorReading::Escalated(diag),
+            })
+        })
+    })
 }
 
 /// [`edge_roots`]'s answer: each meeting strictly inside the span at its

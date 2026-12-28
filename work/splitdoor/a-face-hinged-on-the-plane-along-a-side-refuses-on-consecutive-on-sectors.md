@@ -2,8 +2,10 @@
 id: a-face-hinged-on-the-plane-along-a-side-refuses-on-consecutive-on-sectors
 kind: issue
 title: A body lying wholly below the split plane and touching it along a side of a face tilted off it refuses on ConsecutiveOnSectors, where the level pose answers whole below
-status: open
+status: closed
 opened: 2026-11-30
+closed: 2026-12-28
+pr: 11970
 priority: P2
 cost: M
 ---
