@@ -244,18 +244,21 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 /// (from `0x1ca5_e8f5_8fa7_0021`, `0x335c_ddf2_7d3d_222f`,
 /// `0xd2d2_25d0_bfce_e0a8` and `0xba07_6588_2d96_f092`): the section
 /// passes near the ball's pole, and its edges are chorded finely only
-/// there (102 vertices and 200 triangles at θ `2·10⁻⁹`).
+/// there (102 vertices and 200 triangles at θ `2·10⁻⁹`). A turn's diagonal
+/// spelt with one cosine (`Mat3::rodrigues`) moved all eight: most vertices
+/// by at most 1.2e-16 m, and four to nineteen of the slab face's triangles
+/// turned, with the counts and the ball face's triangles the same.
 #[test]
 fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
     const PINNED: [(f64, f64, u64); 8] = [
-        (0.3, 2e-9, 0xffb5_90c2_cec7_fa1e),
-        (0.3, 3e-9, 0x9fb2_4d95_9912_6ce1),
-        (0.3, 5e-9, 0x720c_0a24_41db_c9ec),
-        (0.3, 8e-9, 0xda1e_2003_96af_2788),
-        (0.6, 2e-9, 0xc343_e71b_c639_267c),
-        (0.6, 3e-9, 0x2394_9130_d927_b25f),
-        (0.6, 5e-9, 0xb758_56a8_ff6e_db43),
-        (0.6, 8e-9, 0x72b4_90c9_38b6_4232),
+        (0.3, 2e-9, 0x328a_0507_3e2f_c892),
+        (0.3, 3e-9, 0xe681_5080_2f27_a2fe),
+        (0.3, 5e-9, 0x0157_db82_fd73_c6cd),
+        (0.3, 8e-9, 0x34a3_90f7_4b45_7e85),
+        (0.6, 2e-9, 0x694d_a732_d770_c35e),
+        (0.6, 3e-9, 0x7200_7827_ecc2_e8f0),
+        (0.6, 5e-9, 0x784d_b69a_41b0_dfec),
+        (0.6, 8e-9, 0x1e6d_94c8_f0fb_58ec),
     ];
     for (x0, theta, want) in PINNED {
         let body = ball_less_a_tilted_slab(x0, theta);
@@ -352,13 +355,13 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "ball less a slab at 0.3 turned 2e-9",
             0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
-            0xffb5_90c2_cec7_fa1e,
+            0x328a_0507_3e2f_c892,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
             0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
-            0x72b4_90c9_38b6_4232,
+            0x1e6d_94c8_f0fb_58ec,
         ),
     ];
     let corpus = k_corpus();
@@ -429,7 +432,9 @@ fn obliquely_posed_washer() -> Body<f64> {
 /// chart lane lays its cylinder lattice on them. Pinned at ε 1e-9.
 /// The order in which a wall lists its triangles is in the bytes, and a
 /// moved last place in the frame can reorder them with every vertex and
-/// every triangle the same.
+/// every triangle the same. A turn's diagonal spelt with one cosine
+/// (`Mat3::rodrigues`) did so last: 26 of the 50 vertices by at most
+/// 8.9e-16 m, 5 m from the origin.
 #[test]
 fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     let body = obliquely_posed_washer();
@@ -444,7 +449,7 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0x79b2_2a77_6faf_51d1,
+        0xf320_1aa0_3569_41ef,
         "the pinned bytes"
     );
 }
