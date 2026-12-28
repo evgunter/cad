@@ -88,8 +88,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   what the test's own checker spends on a sample of each. The time is the checker's, at the
   smooth-contact reader's two margins, and main's PR 10178 ends it.
 - `caught.tsv`: wrong bodies that main ships and the gate rightly refuses. They are no loss.
-- `known-losses.tsv`: valid bodies main builds that the gate will refuse on landing, by
-  decision, whose tests pin the refusal. They are in no count of reds: count them from here.
+- `known-losses.tsv`: bodies main builds that the gate refuses and that need counting by hand. Some
+  tests pin the refusal, so no count of reds shows them. The others main's own question
+  refuses as well; their tests are red. The column on how a test reads says which.
   ARC-RETURN's shared arc of 64 eps was one: it builds on merge 5 (`139efb1dead`) at
   1e-9, 1e-6 and 1e-12.
 - `slow-set-m5-1of2.tsv`: half 1 of 2 of topo's and sweep's slow set on merge 5 (`139efb1dead`),
