@@ -8,8 +8,9 @@
 //! certified by the kernel's certifier. Its fit is the kernel's own, or one
 //! stated by hand, whose feet cross their supports halfway up within a
 //! fraction of ε, as a fit's may. It stays within ε of the band, and its
-//! normals there turn by hundreds of times what the wedge resolves, so a
-//! reader that measures refuses or finds a crease where the ball touches.
+//! normals there turn. Measured, those faces can read smooth too, and the
+//! class then carries the margin it was decided on. A tangency that is
+//! stated carries none, which is how these rows tell the two apart.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -307,12 +308,18 @@ fn wedge(body: &Body<f64>, edge: EdgeKey) -> WedgeVerdict {
     topo::edge_wedge(body, edge, band()).unwrap()
 }
 
+/// Whether `read` is a tangency taken from a band's description, which no
+/// margin decided.
+fn is_stated_touch(read: &WedgeVerdict) -> bool {
+    matches!(read, WedgeVerdict::Seam { margin: None, .. })
+}
+
 /// Each of `edges` reads as `form` says.
 fn assert_described(what: &str, body: &Body<f64>, edges: &[EdgeKey], form: BlendForm) {
     for &edge in edges {
         let read = wedge(body, edge);
         let as_described = match form {
-            BlendForm::Ball => matches!(read, WedgeVerdict::Seam { .. }),
+            BlendForm::Ball => is_stated_touch(&read),
             BlendForm::Chamfer => matches!(read, WedgeVerdict::Crease { .. }),
         };
         assert!(as_described, "{what}: {form:?} {edge:?}: {read:?}");
@@ -466,12 +473,12 @@ fn a_replaced_support_leaves_its_edge_to_the_measure() {
     };
     let again = wear(0.0);
     assert!(
-        matches!(again, WedgeVerdict::Seam { .. }),
+        is_stated_touch(&again),
         "a second record of the support: {again:?}"
     );
     wear(0.01 * tol().eps());
     assert!(
-        !matches!(wedge(&of.body, first), WedgeVerdict::Seam { .. }),
+        !is_stated_touch(&wedge(&of.body, first)),
         "the edge is measured: {:?}",
         wedge(&of.body, first)
     );

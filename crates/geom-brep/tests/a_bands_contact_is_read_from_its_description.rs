@@ -620,8 +620,8 @@ fn a_bands_row_certifies_beside_the_support_it_names() {
             assert!(
                 matches!(
                     edge.certify(100.0 * eps(), (0.0, RUN)),
-                    Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) })
-                        if surface == edge.band
+                    Err(CertifyError::Incidence(read))
+                        if matches!(read.read(), geom_brep::IncidenceRead::Off(_))
                 ),
                 "a line off the fit's boundary is no row of it"
             );
