@@ -119,6 +119,15 @@ certificate, on all five charts and the spindle. It does not touch:
 - the `OnPair` arm's lines and conics (its spline carriers are bounded
   since PR 10440).
 
+**How far such a conic can pass** (2026-12-26, computed, no body built). On the
+`OnPair` arm the nine samples of a full turn are 45° apart. A deviation of ε at
+the worst sample can then reach `1/cos(π/8)`, 1.08ε, between them where it goes
+once round the turn, and `√2`, 1.41ε, where it goes twice. A shorter arc is
+sampled closer. Tier 3 reads it again, on a plane by check 5 and on a curved face
+by its row's envelope, so this is a body before its finish.
+`topo::SolidSeparation::of` states tier 3 as its precondition for this reason
+(PR 11734).
+
 ## Read 2026-12-26 (nothing run)
 
 Can the net's bounded read serve a conic or a spiric as it stands? Half of it.
