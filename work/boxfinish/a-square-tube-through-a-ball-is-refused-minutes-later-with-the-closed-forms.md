@@ -23,6 +23,8 @@ do not end within 120 s and 4.6 GB with the folds. No pose here certifies on eit
 | axis through the middle, bore ±1e-6 | main `883445cd422` | refused, which way a ring run winds, ±4.2e-9 | 64 |
 | the same | the folds alone, `da553cfe61` | refused, the same decision | 522 |
 
+With the crest reading as well the two at ±1e-6 refuse at the same decisions, in 168 and 131 s.
+
 **The time is not the size of a form.** On the tree with the crest reading, a fold was left out where its argument squared has more terms than a cap,
 numerator and denominator together. The bore at ±1e-3 refuses in 0.7 and 0.8 s at caps 0 and 1, main's refusal at cap 0, and in 78 to 88 s at every cap of
 2, 3, 4, 8, 12, 16, 24 and 40. So folds of one term over one term are enough, and the sunk ball that the folds win at ±1e-6 needs a cap of 3.

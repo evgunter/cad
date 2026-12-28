@@ -728,13 +728,12 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
 /// approximating surface (an offset's wall) has none, and the refusal that
 /// it earns is pair-scoped like every other kind's.
 ///
-/// **An elliptic cylinder is armed against a plane alone.** Its section
-/// with a plane is a section value and a straight edge meets it by
-/// certified roots; its section with a curved surface
+/// **An elliptic cylinder is armed against a plane, a cylinder of either
+/// kind, a cone, a sphere and a torus.** Those sections are section values, and a straight edge
+/// meets the wall by certified roots. Its section with any other
+/// curved surface
 /// (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`)
-/// and with another elliptic one
-/// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`)
-/// is not built, so the pair refuses here and no later door is asked of
+/// is not built, so that pair refuses here and no later door is asked of
 /// it.
 ///
 /// The answer is the pair's, whichever kind is named first. Which of the two
@@ -749,7 +748,10 @@ pub(super) fn wants_an_arm(kind: geom::SurfaceKind, other: geom::SurfaceKind) ->
     use geom::SurfaceKind as K;
     match kind {
         K::Plane | K::Cylinder | K::Sphere | K::Spheroid | K::Torus | K::Cone | K::Nurbs => false,
-        K::EllipticCylinder => other != K::Plane,
+        K::EllipticCylinder => !matches!(
+            other,
+            K::Plane | K::Cylinder | K::EllipticCylinder | K::Cone | K::Sphere | K::Torus
+        ),
         K::Spindle | K::Approx => true,
     }
 }
@@ -820,8 +822,8 @@ pub(super) enum PairGap {
 /// the pair's own directions is not parted there: an edge of it reaches
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
-/// a spindle face, a curved edge against a spheroid's, and any but a line or a
-/// conic clear of it against an elliptic cylinder's, typed (no lane yet). The
+/// a spindle face, a curved edge against a spheroid's, and a spiric or a spline
+/// against an elliptic cylinder's, typed (no lane yet). The
 /// converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
