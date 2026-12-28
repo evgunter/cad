@@ -5713,7 +5713,8 @@ fn a_tangent_tie_moves_with_its_body() {
 }
 
 /// A drum of radius `r` standing on the plane of the unit-high drum of radius
-/// `low`'s top, beside it: their two rims in `z = 1` are tangent at the angle
+/// `low`'s top, beside it where `beside`, and else over it: their two rims in
+/// `z = 1` are tangent at the angle
 /// `phi` round the lower one, whose vertex is at the angle 0, and the upper
 /// one's vertex is a quarter turn from the touch. One solid, the two rims,
 /// and a decided record of them as tier 3′ reads it.
@@ -5721,6 +5722,7 @@ fn two_rims_of_one_plane(
     low: f64,
     r: f64,
     phi: f64,
+    beside: bool,
 ) -> (Body<f64>, [crate::EdgeKey; 2], crate::census::SelfTies<f64>) {
     let drum = |r| crate::test_support_fixtures::seamless_drum::<f64>(r, 1.0, tol());
     let mut body = drum(low);
@@ -5734,7 +5736,8 @@ fn two_rims_of_one_plane(
     let turn =
         geom_core::RigidMotion::rotation_about_axis(Point3::origin(), up, quarter).expect("a turn");
     let (s, c) = phi.sin_cos();
-    let centre = geom_core::Vec3::new((low + r) * c, (low + r) * s, 1.0);
+    let off = if beside { low + r } else { low - r };
+    let centre = geom_core::Vec3::new(off * c, off * s, 1.0);
     let shift = geom_core::RigidMotion::translation(centre).expect("a shift");
     let beside = crate::transform_rigid(&drum(r), &turn)
         .and_then(|b| crate::transform_rigid(&b, &shift))
@@ -5764,7 +5767,7 @@ fn two_rims_of_one_plane(
 fn a_tangent_meeting_undecided_one_way_refuses_by_its_name() {
     // The rims' curvatures add to 2, so over an arc `h` they part by `h²`.
     let phi = (9.2 * band().zero()).sqrt();
-    let (_, _, read) = two_rims_of_one_plane(1.0, 1.0, phi);
+    let (_, _, read) = two_rims_of_one_plane(1.0, 1.0, phi, true);
     assert!(
         read.ties.meetings.is_empty()
             && matches!(
@@ -5775,23 +5778,29 @@ fn a_tangent_meeting_undecided_one_way_refuses_by_its_name() {
     );
 }
 
-/// **Two tangent rims of one plane tie, and the question refuses the valid
-/// body**, at radii 1 and 1 and at 0.3 and 3: the drums' two faces in
-/// `z = 1` touch at a point and bend apart there, and no separator the
-/// question tries parts two faces of one plane
-/// (`work/embedgate/two-faces-tangent-to-a-plane-through-their-vertex-have-no-separator.md`).
-/// Red if the tie is lost, or the body is told to cross. Retire the refusal
-/// with that row.
+/// **Two tangent rims of one plane tie, and the faces they bound are embedded
+/// where they lie beside each other and not where one lies over the other**,
+/// at radii 1 and 1, 0.3 and 3, 1 and 100, and 1 and 0.5. The drums' two faces in
+/// `z = 1` touch at a point inside both rims. Beside each other they bend
+/// apart there, and the cylinder one rim sweeps parts them
+/// (`injective::rim_cylinder_read`), held to the meeting's two ties. Over each
+/// other the rims part as decidedly, and the faces overlap: refused at the
+/// touch, at once. Red if the tie is lost, or the cylinder's reading is not held
+/// to it.
 #[test]
-fn two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question() {
-    for (low, r) in [(1.0, 1.0), (0.3, 3.0), (3.0, 0.3)] {
-        let (body, _, read) = two_rims_of_one_plane(low, r, 2.0);
-        assert!(
-            read.unread.is_empty() && read.sides.is_empty(),
-            "{low}, {r}: {read:?}"
-        );
+fn two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other() {
+    for (low, r, phi, beside) in [
+        (1.0, 1.0, 2.0, true),
+        (0.3, 3.0, 2.0, true),
+        (3.0, 0.3, 2.0, true),
+        (1.0, 100.0, 0.3, true),
+        (1.0, 0.5, 2.0, false),
+        (0.5, 1.0, 2.0, false),
+    ] {
+        let (body, _, read) = two_rims_of_one_plane(low, r, phi, beside);
         let (_, ties) = the_tangency(&read);
-        let kappa = 1.0 / low + 1.0 / r;
+        let of_r = if beside { 1.0 / r } else { -1.0 / r };
+        let kappa = (1.0 / low + of_r).abs();
         for tie in ties {
             let parting = tie.parting().norm();
             assert!(
@@ -5799,17 +5808,27 @@ fn two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question() {
                 "{low}, {r}: bending apart: {tie:?}"
             );
         }
+        if beside {
+            assert!(
+                read.unread.is_empty() && read.sides.is_empty(),
+                "{low}, {r}: {read:?}"
+            );
+        }
         let got = verdict_tied(&body, read.ties);
-        assert!(
-            matches!(
-                got,
-                Embedding::Refused(crate::clearance::EngineRefusal::Uncertified {
-                    arm: crate::clearance::CertificateArm::Departure,
-                    ..
-                })
-            ),
-            "{low}, {r}: {got:?}"
-        );
+        if beside {
+            assert!(matches!(got, Embedding::Embedded), "{low}, {r}: {got:?}");
+        } else {
+            use crate::clearance::{EngineRefusal, SharedCell};
+            let shared = match &got {
+                Embedding::Refused(EngineRefusal::Uncertified { shared, .. }) => Some(*shared),
+                Embedding::Refused(EngineRefusal::Sliver { near, .. }) => {
+                    near.as_ref().map(|part| part.shared)
+                }
+                _ => None,
+            };
+            let at_the_touch = matches!(shared, Some(SharedCell::Vertex(_)));
+            assert!(at_the_touch, "{low}, {r}: {got:?}");
+        }
     }
 }
 
@@ -6244,4 +6263,298 @@ fn a_tie_reaches_the_faces_on_its_vertexs_point_key() {
         read.len() < body.faces().count(),
         "not every face: {read:?}"
     );
+}
+
+/// **Two blocks meeting along edges of one plane, one solid**: the prism
+/// over the loop `block` for `0 ≤ z ≤ 1`, and the one over `filler` for
+/// `−1 ≤ z ≤ 0`, turned by `tilt` first, its shell grafted into the first's
+/// solid. The points `met` of `block` are met by `filler`'s first ones, in
+/// order, the corner second. A far point more than a tenth of a metre from the
+/// one it answers is met short or past: the nearer the corner of the two
+/// rests inside the other's edge. Returns the body and a record of each
+/// meeting, of the vertices and of the edges between them, stated wherever
+/// the filler's own lie.
+fn a_filled_notch(
+    block: &[(f64, f64)],
+    met: &[(f64, f64)],
+    filler: &[(f64, f64)],
+    tilt: Option<&geom_core::RigidMotion<f64>>,
+) -> (
+    Body<f64>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    crate::ContactRecords,
+) {
+    let mut body = crate::test_support::prism_z::<f64>(block, 0.0, 1.0, tol()).body;
+    let near = |body: &Body<f64>, at: (f64, f64)| {
+        let off = |p: Point3<f64>| (p.x - at.0).hypot(p.y - at.1).hypot(p.z);
+        body.vertex_points()
+            .map(|(v, p)| (v, off(p)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(v, _)| v)
+            .expect("a vertex")
+    };
+    let on_block: Vec<_> = met.iter().map(|&at| near(&body, at)).collect();
+    // A prism's loop runs counter-clockwise; `filler` may be listed either way.
+    let twice: f64 = (0..filler.len())
+        .map(|i| (filler[i], filler[(i + 1) % filler.len()]))
+        .map(|(p, q)| p.0 * q.1 - q.0 * p.1)
+        .sum();
+    let mut own = filler.to_vec();
+    if twice < 0.0 {
+        own.reverse();
+    }
+    let part = crate::test_support::prism_z::<f64>(&own, -1.0, 0.0, tol()).body;
+    let part = match tilt {
+        Some(m) => crate::transform::transform_rigid(&part, m).expect("it turns"),
+        None => part,
+    };
+    let there: Vec<_> = part.vertex_points().collect();
+    let on_part: Vec<Point3<f64>> = filler[..met.len()]
+        .iter()
+        .map(|&at| {
+            let v = near(&part, at);
+            there.iter().find(|(w, _)| *w == v).expect("live").1
+        })
+        .collect();
+    let first = graft_into_the_solid(&mut body, &part, [on_part[1].x, on_part[1].y, on_part[1].z]);
+    let on_part: Vec<VertexKey> = on_part
+        .iter()
+        .map(|at| {
+            body.vertex_points()
+                .filter(|(v, _)| !on_block.contains(v))
+                .find(|(_, p)| p.equals_exactly(*at))
+                .expect("grafted")
+                .0
+        })
+        .collect();
+    assert_eq!(on_part[1], first, "the corner");
+    let point = |v: VertexKey| {
+        let live = body.vertex_points().find(|&(w, _)| w == v);
+        live.expect("live").1
+    };
+    let mut pairs: Vec<_> = on_block
+        .iter()
+        .zip(&on_part)
+        .map(|(&a, &b)| {
+            if (point(a) - point(b)).norm() < 0.1 {
+                return (crate::Cell::Vertex(a), crate::Cell::Vertex(b));
+            }
+            let from_the_corner = |v: VertexKey| (point(v) - point(first)).norm();
+            let (resting, on) = if from_the_corner(a) < from_the_corner(b) {
+                (a, edge_between(&body, first, b))
+            } else {
+                (b, edge_between(&body, on_block[1], a))
+            };
+            (crate::Cell::Vertex(resting), crate::Cell::Edge(on))
+        })
+        .collect();
+    for i in 0..met.len() - 1 {
+        pairs.push((
+            crate::Cell::Edge(edge_between(&body, on_block[i], on_block[i + 1])),
+            crate::Cell::Edge(edge_between(&body, on_part[i], on_part[i + 1])),
+        ));
+    }
+    (body, decided(&pairs))
+}
+
+/// The notched block's loop, its corner filled from `x = −1.3` on and up
+/// to `(lean, 1)`: the last three points are the notch's.
+fn notched(lean: f64) -> [(f64, f64); 6] {
+    [
+        (-1.3, -1.0),
+        (1.7, -1.0),
+        (1.7, 1.0),
+        (lean, 1.0),
+        (0.0, 0.0),
+        (-1.3, 0.0),
+    ]
+}
+
+/// The turn by `by` about the line through `at` along `axis`.
+fn turn_about(
+    axis: geom_core::UnitVec3<f64>,
+    at: [f64; 3],
+    by: f64,
+) -> geom_core::RigidMotion<f64> {
+    geom_core::RigidMotion::rotation_about_axis(Point3::from_array(at), axis, by).expect("a turn")
+}
+
+/// `body` in a general pose.
+fn turned(body: &Body<f64>) -> Body<f64> {
+    let z = turn_about(geom_core::UnitVec3::exact_z(), [0.1, 0.2, 0.3], 0.7);
+    let x = turn_about(geom_core::UnitVec3::exact_x(), [0.3, 0.1, 0.0], 1.4);
+    let once = crate::transform::transform_rigid(body, &z).expect("it moves");
+    crate::transform::transform_rigid(&once, &x).expect("it moves")
+}
+
+/// **What the gate makes of `body` over `records`**: whether the ties the
+/// census reads of them refuse, by a record unread or its sides; and the
+/// question over the ties it kept, asked whichever they do, within `pairs`
+/// cell pairs.
+fn told_over(
+    body: &Body<f64>,
+    pairs: usize,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    records: &crate::ContactRecords,
+) -> (bool, Embedding) {
+    let read = crate::census::self_ties(body, records, false, band());
+    let refused = !(read.unread.is_empty() && read.sides.is_empty());
+    let budgets = crate::clearance::Budgets {
+        max_cell_pairs: pairs,
+        ..GATE_BUDGETS
+    };
+    (refused, verdict_within(body, read.ties, budgets))
+}
+
+/// **A notch's corner filled by a face in the notched face's plane is
+/// embedded, the two meeting along both the corner's edges**: at a right
+/// angle, leaning either way and in a general pose, the meetings recorded.
+/// The filler moved over the notched face is not, whatever its records say:
+/// along one edge, along the other, at the corner alone, turned through the
+/// face about either edge, by 3ε, 30ε and `1e4ε`; nor laid on the face from
+/// the same two edges. There the records' sides refuse too, so the gate
+/// never asks; the question is asked here all the same.
+///
+/// Red where two faces are parted only by what holds both their edges
+/// (`injective::parted_edge_by_edge`), or where that reads two tied edges
+/// as one without asking where each lies: the corner over by 30ε is then
+/// embedded.
+#[test]
+fn a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there() {
+    let quadrant = |[a, c, b]: [(f64, f64); 3]| vec![a, c, b, (-1.3, 1.0)];
+    for lean in [0.0, 0.4, -0.4, 1.0, -1.0] {
+        let block = notched(lean);
+        let fills = quadrant([(lean, 1.0), (0.0, 0.0), (-1.3, 0.0)]);
+        let (body, records) = a_filled_notch(&block, &block[3..], &fills, None);
+        for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
+            let (refused, got) = told_over(&body, GATE_BUDGETS.max_cell_pairs, &records);
+            assert!(
+                !refused && matches!(got, Embedding::Embedded),
+                "lean {lean}, {pose}: {refused} {got:?}"
+            );
+        }
+    }
+    let exact = [(0.0, 1.0), (0.0, 0.0), (-1.3, 0.0)];
+    /// What a filler moved over the face is called, its loop and its tilt.
+    type Moved = (String, Vec<(f64, f64)>, Option<geom_core::RigidMotion<f64>>);
+    let mut over: Vec<Moved> = Vec::new();
+    for by in [3.0, 30.0, 1e4] {
+        let d = by * tol().eps();
+        let rows = [
+            ("the upright edge", [(d, 1.0), (d, 0.0), (-1.3, 0.0)]),
+            (
+                "the upright edge's far end",
+                [(d, 1.0), (0.0, 0.0), (-1.3, 0.0)],
+            ),
+            ("the flat edge", [(0.0, 1.0), (0.0, -d), (-1.3, -d)]),
+            ("the corner alone", [(0.0, 1.0), (d, -d), (-1.3, 0.0)]),
+        ];
+        for (what, met) in rows {
+            over.push((format!("over {what} by {by}ε"), quadrant(met), None));
+        }
+        for (what, axis) in [
+            ("flat", geom_core::UnitVec3::exact_x()),
+            ("upright", geom_core::UnitVec3::exact_y()),
+        ] {
+            let through = turn_about(axis, [0.0; 3], d);
+            over.push((
+                format!("through the face about the {what} edge by {by}ε"),
+                quadrant(exact),
+                Some(through),
+            ));
+        }
+    }
+    let laid = [(-1.3, -0.5), (0.7, -0.5), (0.7, 1.0)];
+    over.push((
+        "laid on the face".to_owned(),
+        exact.into_iter().chain(laid).collect(),
+        None,
+    ));
+    let block = notched(0.0);
+    for (what, filler, tilt) in over {
+        let (body, records) = a_filled_notch(&block, &block[3..], &filler, tilt.as_ref());
+        for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
+            let (refused, got) = told_over(&body, 4096, &records);
+            assert!(refused, "{what}, {pose}: the records' sides refuse it");
+            assert!(
+                !matches!(got, Embedding::Embedded),
+                "{what}, {pose}: the question embeds it"
+            );
+        }
+    }
+}
+
+/// **A filler tied along part of the notch's edge is embedded, and moved
+/// over the notched face it is refused by the span's own reading**: its
+/// upright edge half the notch's and half as long again, so that the shorter
+/// edge's end rests inside the longer, at rest and in a general pose. Over
+/// the face at that end by 1.1ε, the first offset past the band, by 3ε, 30ε
+/// and `1e4ε`, the census keeps no span ([`crate::census::self_ties`]), and
+/// the question over the ties it kept does not embed the body.
+///
+/// The question decides nothing at that end: both faces' boundaries hold the
+/// resting vertex's own point there (`injective::near_one_edge`), and the two
+/// faces in the plane are parted whatever the offset. Red where the census
+/// keeps a span whose end lies off the other edge. The longer filler over by
+/// 1.1ε is then embedded by the question, and at the other offsets another
+/// pair of the body's faces refuses.
+#[test]
+fn a_filler_tied_along_part_of_a_notchs_edge_is_held_there_by_the_span() {
+    let block = notched(0.0);
+    for long in [0.5, 1.5_f64] {
+        for by in [0.0, 1.1, 3.0, 30.0, 1e4] {
+            let over = by * tol().eps() * long.max(1.0);
+            let filler = [(over, long), (0.0, 0.0), (-1.3, 0.0), (-1.3, 1.0)];
+            let (body, records) = a_filled_notch(&block, &block[3..], &filler, None);
+            for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
+                let what = format!("{long} m along, over by {by}ε, {pose}");
+                let spans = crate::census::self_ties(&body, &records, false, band())
+                    .ties
+                    .spans;
+                assert_eq!(
+                    spans.len(),
+                    usize::from(by == 0.0),
+                    "{what}: the spans kept"
+                );
+                let (refused, got) = told_over(&body, 4096, &records);
+                assert_eq!(refused, by != 0.0, "{what}: the records refuse it");
+                assert_eq!(
+                    matches!(got, Embedding::Embedded),
+                    by == 0.0,
+                    "{what}: the question, {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A union that fills a notch's corner in its face's plane finishes**,
+/// in either order: a block with a notch in its lower face, and one laid
+/// against that face beside the notch and over it, past the notch's far
+/// corner, one edge of it tied whole and the other over a part of the
+/// second block's. At rest and in a general pose. Red where the question
+/// parts the two faces only by what holds both their edges.
+#[test]
+fn a_union_filling_a_notchs_corner_in_its_faces_plane_finishes() {
+    let prism = |points: &[(f64, f64)], z: (f64, f64)| {
+        crate::test_support::prism_z::<f64>(points, z.0, z.1, tol()).body
+    };
+    for lean in [0.0, 0.3] {
+        let mut notched = notched(lean).to_vec();
+        notched[0].0 = -3.0;
+        notched.extend([(-1.3, 1.0), (-3.0, 1.0)]);
+        let block = prism(&notched, (0.0, 1.0));
+        let past = [(0.0, 0.0), (1.5 * lean, 1.5), (-2.4, 1.5), (-2.4, 0.0)];
+        let filler = prism(&past, (-1.0, 0.0));
+        for posed in [false, true] {
+            let [a, b] = [&block, &filler].map(|b| {
+                let b = if posed { turned(b) } else { b.clone() };
+                crate::finish(crate::Built::of(b), tol()).expect("an operand finishes")
+            });
+            for (a, b) in [(&a, &b), (&b, &a)] {
+                let whole = united(a, b);
+                assert_eq!(whole.solids().count(), 1, "one solid");
+            }
+        }
+    }
 }

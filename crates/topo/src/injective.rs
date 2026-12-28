@@ -457,8 +457,8 @@
 //! distance off the separator, or off the other curve, is less than they
 //! add over its distance from the shared cell.
 //!
-//! **Three readings of the carrier arm and the planes concede one distance
-//! each**, decided within ε. It bounds how deep a crossing they do not see
+//! **Four readings of the carrier arm, the planes and a rim's cylinder concede
+//! one distance each**, decided within ε. It bounds how deep a crossing they do not see
 //! may be, and not how long:
 //!
 //! - **where a side is tangent to the other face's own surface** at a
@@ -472,6 +472,9 @@
 //!   [`OnCarrier::outside`]), which the reading is held to
 //!   ([`held_to_facts`]); over the rest of the cell the bend's one sign
 //!   keeps the side rising;
+//! - **under the cylinder a circular rim sweeps** ([`rim_cylinder_read`]),
+//!   that depth and how far the rim itself lies off the cylinder, the two
+//!   added;
 //! - **from a spindle sheet's apex alone** ([`BesideApex::side`]), how far
 //!   the sheet's axis stands off the other face's plane over the cell. The
 //!   sheet is on its one side of the plane but for that depth, and how far
@@ -2705,6 +2708,11 @@ pub(crate) struct Refine {
     /// face of one closed edge is measured, not derived: leaning past the
     /// bound on every face turns the notched rod red, and leaning past it
     /// here does not.
+    ///
+    /// Never at a vertex the pair shares alone that this side's cell does
+    /// not hold: such a cell is unpresented at every size, and what parts
+    /// the pair there is a smaller cell of the partner, which leaning past
+    /// the bound never asks for.
     pub(crate) disc: bool,
 }
 
@@ -2732,14 +2740,18 @@ impl Refine {
     fn read(
         (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
         (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+        near: &Near,
     ) -> Option<Self> {
         Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
             let (piece, read) = match r.side {
                 Which::First => (x, px),
                 Which::Second => (y, py),
             };
+            let holds = !near.edges.is_empty() || near.vertices.iter().any(|&v| piece.holds(v));
             Self {
-                disc: matches!(read, Err(Unpresented::Local(_))) && bounded_by_one_curve(piece),
+                disc: holds
+                    && matches!(read, Err(Unpresented::Local(_)))
+                    && bounded_by_one_curve(piece),
                 ..r
             }
         })
@@ -3577,6 +3589,20 @@ fn over_rects<R>(
     };
     let ((lx, bx), (ly, by)) = (read(x, rx), read(y, ry));
     ask(&x.grown(rx, &lx, bx), &y.grown(ry, &ly, by))
+}
+
+/// The vertices the two faces share that tier 3 kept a tie at on either.
+fn tied_at<'a>(
+    x: &'a Piece<'_>,
+    y: &'a Piece<'_>,
+    shared: &'a Shared,
+) -> impl Iterator<Item = VertexKey> + 'a {
+    let tied = |p: &Piece<'_>, v| {
+        let facts = p.boundary.facts.as_ref();
+        facts.is_some_and(|f| f.ties.get(&v).is_some_and(|t| !t.is_empty()))
+    };
+    let at = move |&v: &VertexKey| tied(x, v) || tied(y, v);
+    shared.vertices.iter().copied().filter(at)
 }
 
 /// **A piece's rectangle grown to hold the shared edge `i`**: the hull
@@ -6851,23 +6877,23 @@ fn unit_chart(w: [Interval; 2]) -> [Interval; 2] {
     [w[0] / l, w[1] / l]
 }
 
-/// **The ray into a plane's corner that cuts it in two**: the sum of the
-/// unit directions `of`, over its length, where it is decided to stand on
-/// the face side of both edges, whose `normals` point into the face; `None`
-/// where it is not. Each is a side read by sign
-/// ([`enclosure_sign_as`]) at [`InjectiveRead::Corner`], the edge touching
-/// the line along the ray at the vertex alone.
-fn ray_between(of: [[Interval; 2]; 2], normals: [[Interval; 2]; 2]) -> Option<[Interval; 2]> {
+/// **The ray that bisects a plane's corner**: the sum of the unit directions
+/// `of`, over its length.
+fn middle_ray(of: [[Interval; 2]; 2]) -> [Interval; 2] {
     let [p, q] = of.map(unit_chart);
-    let ray = [p[0] + q[0], p[1] + q[1]];
-    normals
-        .iter()
-        .all(|&n| {
-            let n = unit_chart(n);
-            enclosure_sign_as(ray[0] * n[0] + ray[1] * n[1], InjectiveRead::Corner)
-                == Some(Sign::Positive)
-        })
-        .then(|| unit_chart(ray))
+    unit_chart([p[0] + q[0], p[1] + q[1]])
+}
+
+/// **Whether `ray` cuts a plane's corner in two**: it is decided to stand on
+/// the face side of both edges, whose `normals` point into the face. Each is a
+/// side read by sign ([`enclosure_sign_as`]) at [`InjectiveRead::Corner`], the
+/// edge touching the line along the ray at the vertex alone.
+fn cuts(ray: [Interval; 2], normals: [[Interval; 2]; 2]) -> bool {
+    normals.iter().all(|&n| {
+        let n = unit_chart(n);
+        enclosure_sign_as(ray[0] * n[0] + ray[1] * n[1], InjectiveRead::Corner)
+            == Some(Sign::Positive)
+    })
 }
 
 /// A half-edge's coordinate line at one of its ends ([`corner_cut`]):
@@ -13041,7 +13067,11 @@ fn present_plane<'a>(
             //   `Zero::Point`; this piece's zero is a `Zero::Side` within its
             //   shared edge. Re-checked when the straight corner (above)
             //   became a source of `Zero::Past`: it is another presentation,
-            //   never this piece. This list is kept by hand: a separator kind added
+            //   never this piece; and for [`parted_edge_by_edge`], which
+            //   presents a face near one of two shared edges, so as this
+            //   piece where near both it is the sector: it is signed there by
+            //   the same separators ([`pieces_parted`]), over the whole
+            //   rectangle. This list is kept by hand: a separator kind added
             //   to [`first_order`]'s list, or a new arm of [`sign_on`], is
             //   argued here too.
             // - **The sine across the zero side.** The `y` axis is the
@@ -13110,13 +13140,14 @@ fn present_plane<'a>(
             // there it is `Structural`, whatever the pair shares; a cell off
             // the vertex may be split to one holding one edge, which is read
             // alone, so there it is `Local`.
-            let Some(ray) = ray_between(if acute { [a, bv] } else { [n1, n2] }, [n1, n2]) else {
+            let ray = middle_ray(if acute { [a, bv] } else { [n1, n2] });
+            if !cuts(ray, [n1, n2]) {
                 return Err(if piece.holds(vtx) {
                     Unpresented::Structural(Stuck::at(vtx))
                 } else {
                     Unpresented::Local(None)
                 });
-            };
+            }
             if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
                 return Err(Unpresented::Local(None));
             }
@@ -13726,6 +13757,51 @@ fn over(q: Interval, d: Interval) -> Option<Interval> {
 }
 
 impl Trig {
+    /// **A cylinder's `ψ = ρ − r` along the curve over `t`, with its sign**:
+    /// `(ρ² − r²)/(ρ + r)`, the numerator [`trig`]'s, where [`Trig::psi`]
+    /// bounds the size alone.
+    fn off_axis(&self, psi: &Psi, t: Interval) -> Option<Interval> {
+        let Psi::Carrier(Implicit::Cylinder { o, axis, r }) = *psi else {
+            return None;
+        };
+        let perp = |w| off_axis(w, axis.get());
+        let mut k = square3(perp(self.c - o), perp(self.a), perp(self.b));
+        let rho = trig(k, t).max(at(0.0)).sqrt();
+        k[0] = k[0] - r.powi(2);
+        Some(trig(k, t) / (rho + r))
+    }
+
+    /// **A cylinder's `ψ` along the curve, twice differentiated in closed
+    /// form** ([`curve_bends_to`]): `f = (ρ² − r²)/2r`, whose sign and zeros are
+    /// `ψ = ρ − r`'s, as [`trig`]'s coefficients. Its first derivative at the
+    /// parameter `from`, its second over `t`, and the most metres of `ψ` one
+    /// unit of `f` stands for over `t`: `|ψ| = |f|·2r/(ρ + r)`.
+    ///
+    /// Read off the curve's box, the second derivative of `ψ` is as wide as the
+    /// cell, and holds zero until the cell is smaller than the difference of
+    /// the curve's bend and the cylinder's. Here that difference is a
+    /// coefficient: a circle of radius `r − d` square to the axis, touching the
+    /// cylinder at `t = 0`, has `f = d·(1 − d/r)·(cos t − 1)`, whose second
+    /// derivative keeps its sign for a quarter turn to either side however
+    /// small `d` is.
+    fn about_axis(&self, psi: &Psi, from: f64, t: Interval) -> Option<(Interval, Interval, f64)> {
+        let Psi::Carrier(Implicit::Cylinder { o, axis, r }) = *psi else {
+            return None;
+        };
+        let perp = |w| off_axis(w, axis.get());
+        let k = square3(perp(self.c - o), perp(self.a), perp(self.b));
+        let (zero, two, four) = (at(0.0), at(2.0), at(4.0));
+        let first = [zero, k[2], -k[1], k[4] * two, -k[3] * two];
+        let second = [zero, -k[1], -k[2], -k[3] * four, -k[4] * four];
+        let d = r * two;
+        let rho = trig(k, t).max(zero).sqrt();
+        Some((
+            trig(first, at(from)) / d,
+            trig(second, t) / d,
+            certified_hi(d / (rho + r)),
+        ))
+    }
+
     /// **The image of a harmonic chart curve on `surface`**, where it is
     /// a curve of this form: on a plane, any image with no linear term;
     /// on a cylinder, an image winding the azimuth once (`u = φ ± t`)
@@ -13860,7 +13936,9 @@ impl Trig {
 /// plane holds the curve continued past the edge too. `past`, the vertex
 /// it runs on through, where the side runs on past that edge over the
 /// face's next arc of the same conic ([`Reading::Conic`]) or along its
-/// next edge (`run`), so the face has points on it off the shared cell:
+/// next edge (`run`), so the face has points on it off the shared cell, or,
+/// of a plane's rim ([`rim_read_on`]), over its own continuation, which is no
+/// edge and holds no point of the face but the vertex:
 /// read only where [`sign_on`] admits it, as [`Zero::Past`] is; no
 /// `past` where that next arc or edge is shared too ([`OnShared::Both`]),
 /// and `along` then names the arc read alone. With `run`, `t` stops at
@@ -14843,6 +14921,7 @@ fn through_of(
             stops: false,
             notch: false,
             one_run: None,
+            strict: false,
             far: None,
         }));
     }
@@ -14879,6 +14958,7 @@ fn through_of(
         stops,
         notch: false,
         one_run: None,
+        strict: false,
         far: None,
     }))
 }
@@ -15159,8 +15239,12 @@ enum As {
     Notch,
     /// The curve and its next edge, one run ([`Reading::Run`]).
     Run(StraightRun),
-    /// The curve, over this column axis alone ([`across_the_line`]).
+    /// The curve, over this column axis alone ([`across_the_line`],
+    /// [`halves_part`]).
     Over(Axis),
+    /// The curve run on past a vertex the pair shares alone, its straight
+    /// other edge decided strictly on the face's side ([`rim_read_on`]).
+    Past,
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -15176,7 +15260,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch | As::Over(_) => None,
+        As::Curve | As::Notch | As::Over(_) | As::Past => None,
     };
     let e = piece
         .boundary
@@ -15219,9 +15303,15 @@ fn present_curved_as<'a>(
     .map(|th| Through {
         notch,
         one_run,
+        strict: matches!(how, As::Past),
         ..th
     });
     if notch && (through.is_none() || !zeroed) {
+        return Err(Unpresented::Local(None));
+    }
+    // Read past the vertex by its own form, or not at all.
+    let read_on = matches!(how, As::Past);
+    if read_on && through.as_ref().is_none_or(|th| th.stops) {
         return Err(Unpresented::Local(None));
     }
     let read = |through: Option<Through>| -> Result<Presentation<'a>, Unpresented> {
@@ -15260,7 +15350,9 @@ fn present_curved_as<'a>(
                 }
                 Err(e) => return Err(e),
             };
-            if notch && !matches!(run, GraphRun::Notch) {
+            if notch && !matches!(run, GraphRun::Notch)
+                || read_on && !matches!(run, GraphRun::Alone)
+            {
                 unread = Some(Unpresented::Local(None));
                 continue;
             }
@@ -15350,7 +15442,9 @@ fn present_curved_as<'a>(
             // read only past the vertex.
             let past = through
                 .as_ref()
-                .filter(|th| (th.conic || run.is_some()) && th.corner.on != OnShared::Both)
+                .filter(|th| {
+                    (th.conic || run.is_some() || read_on) && th.corner.on != OnShared::Both
+                })
                 .map(|th| th.corner.vertex);
             if corner.is_some_and(|c| c.on == OnShared::Alone) && past.is_none() {
                 return Err(Unpresented::Local(None));
@@ -17125,7 +17219,7 @@ enum OnShared {
     Read,
     /// Neither: the shared cell is the vertex alone. `read` is the
     /// straight wall where one of the two is straight, else the wall of
-    /// lower key.
+    /// lower key; [`rim_read_on`] hands the curve beside a straight wall.
     Alone,
     /// Neither, and the pair shares no edge or vertex in reach: both near
     /// sets are empty. The region is read with no zero. `read` is chosen
@@ -17162,6 +17256,11 @@ struct Through {
     notch: bool,
     /// The curve and its next edge are one run ([`Reading::Run`]).
     one_run: Option<StraightRun>,
+    /// The other edge is read alone, off the curve continued, only where it
+    /// leaves strictly at order one ([`rim_read_on`]): neither at order two
+    /// ([`leaving`]) nor as a horn ([`horn_graph`]), which each concede a
+    /// depth of their own.
+    strict: bool,
     /// The curve's other end read as a second corner
     /// ([`far_through`]): `span` is then continued past both ends.
     far: Option<FarEnd>,
@@ -21054,7 +21153,7 @@ enum Uncut {
 /// ([`Uncut`]).
 ///
 /// The ray is the sum of the two edges' unit normals into the face at
-/// `V` ([`ray_between`]), which bisects the face's sector there at any
+/// `V` ([`middle_ray`]), which bisects the face's sector there at any
 /// angle. Each piece is the quadrant between it and one edge
 /// ([`quadrant`]): a line is the quadrant's side, and a curve's axis leans
 /// back off its tangent along the ray, so the tangent is inside. It leans
@@ -21081,9 +21180,12 @@ enum Uncut {
 /// corners are.
 ///
 /// **What is lost.** The corner moves by the ends' gap across the ray over
-/// the sine of half the sector, and is then read within ε as any corner is:
-/// ends about ε apart, or nearer than that beside a sector near a full
-/// turn, may leave a pair unread that the two ends alone would not. A
+/// the sine of its own edge against the ray, and is then read within ε as any
+/// corner is. Under the bisector that is the sine of half the sector, small
+/// only beside a sector near a full turn; under a ray given it may be small at
+/// any corner, the ray lying near that edge. So ends about ε apart, or nearer
+/// than that where the sine is small, may leave a pair unread that the two ends
+/// alone would not. A
 /// curve's quadrant must hold its start too, within ε of the corner
 /// ([`leaves_line`]), so the corner moved is a line's where there is one,
 /// and else that of the lesser key: what is read does not turn on the order
@@ -21099,6 +21201,24 @@ fn present_cut_corner<'a>(
     v: VertexKey,
     band: Band,
 ) -> Result<Presentation<'a>, Uncut> {
+    let [(p, _), (q, _)] = cut_corner(piece, v, None, band)?;
+    Ok(Presentation::Pair(p, q))
+}
+
+/// One piece of a corner cut in two ([`cut_corner`]), and the chart
+/// direction its own edge leaves the vertex along.
+type CutPiece<'a> = (Box<Presented<'a>>, [Interval; 2]);
+
+/// **The two pieces of [`present_cut_corner`]**, which argues them, cut along
+/// `by` where it is given and along the bisector where not. That argument
+/// asks of the ray only that it stand strictly on the face side of both edges
+/// at `V`, which is decided here of either ([`cuts`]).
+fn cut_corner<'a>(
+    piece: &Piece<'a>,
+    v: VertexKey,
+    by: Option<[Interval; 2]>,
+    band: Band,
+) -> Result<[CutPiece<'a>; 2], Uncut> {
     let (b, surface) = (piece.boundary, piece.surface);
     if !matches!(surface, Surface::Plane { .. }) {
         return Err(Uncut::Chart);
@@ -21153,7 +21273,10 @@ fn present_cut_corner<'a>(
     if interval_sign_as(sine * chord, InjectiveRead::Corner, band) == Some(Sign::Positive) {
         return Err(Uncut::Convex);
     }
-    let ray = ray_between([e.2, f.2], [e.2, f.2]).ok_or(Uncut::OneRay)?;
+    let ray = by.unwrap_or_else(|| middle_ray([e.2, f.2]));
+    if !cuts(ray, [e.2, f.2]) {
+        return Err(Uncut::OneRay);
+    }
     let ray = ray.map(|x| at(mid(x)));
     // The strip: how far the first edge's ray stands short of the second's,
     // along the first edge's tangent. Where it does not, the quadrants
@@ -21170,12 +21293,12 @@ fn present_cut_corner<'a>(
         };
         let leg: Vec<Leg> = leg.into_iter().collect();
         match quadrant(piece, v, &walls, corner, (axis, ray), &leg, band) {
-            Ok(Presentation::Of(p)) => Ok(p),
+            Ok(Presentation::Of(p)) => Ok((p, away)),
             _ => Err(Uncut::Reach(corner.map(mid))),
         }
     };
     let own = half(e, [first, second])?;
-    Ok(Presentation::Pair(own, half(f, [second, first])?))
+    Ok([own, half(f, [second, first])?])
 }
 
 /// **Whether a smaller cell about the vertex `v` cuts the corner this cell
@@ -23225,7 +23348,7 @@ fn graph_read(
                     th,
                     column,
                     tau,
-                    Some((curve_jet, toward(onward))),
+                    (!th.strict).then_some((curve_jet, toward(onward))),
                     rising,
                     above,
                     vertex,
@@ -23281,6 +23404,7 @@ fn graph_read(
                 let horn = l.leaves == Leaves::Undecided
                     && th.corner.on != OnShared::Run
                     && !th.stops
+                    && !th.strict
                     && th.far.is_none()
                     && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
@@ -25990,7 +26114,8 @@ fn held_from_apex(
 
 /// **A face that leaves a vertex tangent to another's surface, read at order
 /// two along the side tangent to it** ([`tangent_at`]): the side of the
-/// surface it stands on, and the sine it leaves that side at.
+/// surface it stands on, the sine it leaves that side at and the depth
+/// conceded.
 ///
 /// **It is no proof until it is held to tier 3's facts.** The sign of the
 /// bend says nothing of how far the side parts from the surface. At the
@@ -26001,11 +26126,19 @@ fn held_from_apex(
 struct Tangent {
     side: Sign,
     sine: Interval,
+    /// How far past the surface it may stand, at most ([`bent`]).
+    depth: Interval,
     /// The way the tangent side runs from the vertex, where the face's part
     /// lies on that way alone; `None` where it runs on through the vertex. It
     /// is the image's derivative along that side enclosed over the whole piece
     /// ([`Presented::leaving`]), of no set length: a direction to take signs
     /// against and not a unit.
+    ///
+    /// **A caller that has cut the part at the vertex may narrow it to one
+    /// half's way** ([`tangent_side`]). That is sound because the bend is read
+    /// over the whole part either way, so its depth is bounded on both halves,
+    /// and what a way chooses is only whose fact is asked: the points of a half
+    /// stand over that half's edge, and the other half is parted on its own.
     toward: Option<Vec3<Interval>>,
 }
 
@@ -26044,16 +26177,17 @@ fn tangent_at(
     (v, q): (VertexKey, Point3<Interval>),
     band: Band,
 ) -> Vec<Tangent> {
-    let across = |s: Side| {
-        leaves_across(psi, p, s).map(|(side, sine)| Tangent {
-            side,
-            sine,
-            toward: None,
-        })
-    };
     match &p.zero {
-        Zero::Curve(s, c) if c.past == Some(v) => across(*s)
-            .filter(|t| curve_bends_to(psi, p, (*s, c), q, t.side, band))
+        Zero::Curve(s, c) if c.past == Some(v) => leaves_across(psi, p, *s)
+            .and_then(|(side, sine)| {
+                let depth = curve_bends_to(psi, p, (*s, c), q, side, band)?;
+                Some(Tangent {
+                    side,
+                    sine,
+                    depth,
+                    toward: None,
+                })
+            })
             .into_iter()
             .collect(),
         // The corner as presented is on the surface, by value.
@@ -26061,12 +26195,13 @@ fn tangent_at(
             [(*s, *t), (*t, *s)]
                 .into_iter()
                 .filter_map(|(along, away)| {
-                    across(along)
-                        .filter(|t| bends_to(psi, p, along, away, t.side, band))
-                        .map(|t| Tangent {
-                            toward: Some(p.leaving(away)),
-                            ..t
-                        })
+                    let (side, sine) = leaves_across(psi, p, along)?;
+                    Some(Tangent {
+                        side,
+                        sine,
+                        depth: bends_to(psi, p, along, away, side, band)?,
+                        toward: Some(p.leaving(away)),
+                    })
                 })
                 .collect()
         }
@@ -26080,6 +26215,65 @@ fn leaves_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Sign, Interva
     let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
     let sine = rate / (psi.gradient_norm() * p.leaving(s).norm());
     enclosure_sign_as(sine, InjectiveRead::DepartureSide).map(|side| (side, sine.abs()))
+}
+
+/// **A plane face's corner of a straight edge and a curved rim, at the vertex
+/// `v` the pair shares alone, read as the rim's side**: the rim `E` run on past
+/// `v` by its own form, the straight edge `O` leaving onto the face's side of
+/// it. `None` where the cell holds no such corner, or it is not read so.
+///
+/// **What it is for.** [`present`] reads such a corner as a quadrant, whose
+/// axis beside a curved edge leans past the edge's tangent ([`LEANS`]). Where
+/// that tangent lies in the other face's surface and the rim bends away from
+/// it, the leaned axis leaves the surface on the far side, by the same angle
+/// in every cell, and no reading of the quadrant parts the pair at any depth.
+/// Read on, the rim is one curve through `v`, which [`tangent_at`] reads at
+/// order two along the curve itself.
+///
+/// **Why it holds the face's part of the cell.** [`graph_read`]'s argument, as
+/// for a corner whose curve is shared: in `R` the curve and its continuation
+/// are one graph `g`, no other edge is there but `O`, and `O` is decided
+/// strictly onto the face's side of `g` wherever it is in `R`
+/// ([`leaving`]'s [`Leaves::Face`]). Beside `E` the face is on that side. So
+/// is all of it in `R`: a point of the face on the other side, joined to `g`
+/// down its column, would reach either `E` from the side the face is not on,
+/// or the continuation, beside which only `O` could bring the face, and `O` is
+/// not on that side. So the presentation holds more than the face, the part
+/// between `O` and the continuation, and what is proved of it is proved of the
+/// face.
+///
+/// **What that costs.** A partner that comes into that part and not into the
+/// face is not parted here, though it is off the face. It splits, as before.
+///
+/// **Its zero is read in the carrier arm alone** ([`first_order`]), where
+/// [`tangent_at`] puts all of it but `v` off the other surface, by the
+/// curve's bend on both sides of `v`. The continuation is no edge of the face,
+/// so tier 3 keeps no fact of it, and [`held_to_facts`] asks for the rim's own.
+fn rim_read_on<'a>(piece: &Piece<'a>, v: VertexKey, band: Band) -> Option<Presented<'a>> {
+    let Surface::Plane { .. } = piece.surface else {
+        return None;
+    };
+    let walls = chart_walls(piece);
+    let corner = corner_of(piece.boundary, &walls, &[], &[v], &piece.local.vertices)
+        .filter(|c| c.on == OnShared::Alone && c.vertex == v && !c.lens)?;
+    let curved = |i: usize| {
+        let e = piece.boundary.edges.get(i);
+        e.map(|r| is_curved(piece.surface, r))
+    };
+    let (read, other) = match (curved(corner.read)?, curved(corner.other)?) {
+        (true, false) => (corner.read, corner.other),
+        (false, true) => (corner.other, corner.read),
+        _ => return None,
+    };
+    let corner = Corner {
+        read,
+        other,
+        ..corner
+    };
+    match present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Past) {
+        Ok(Presentation::Of(p)) => Some(*p),
+        _ => None,
+    }
 }
 
 /// **Whether `q` lies on `psi` within the band**: `ψ` there over its
@@ -26181,21 +26375,33 @@ fn collapse_reach_within(
 /// its first derivative `rate` there and its second derivative `bend` over
 /// the piece, both per metre of the function: the bend is decided one sign,
 /// `side`'s, and the depth the rate could carry the piece across is decided
-/// within ε ([`crate::order_two::bends_past`]).
+/// within ε ([`crate::order_two::bends_past_by`]), and handed back.
 ///
 /// The rate is read by its size and not asked to hold zero: at a point
 /// scalar it is the stored data's own rounding, which has a sign. Taylor's
 /// theorem puts the function no lower than minus the depth whichever way
 /// the rate points, and a rate that is no rounding is deeper than ε.
-fn bent(rate: Interval, bend: Interval, side: Sign, band: Band) -> bool {
+fn bent(rate: Interval, bend: Interval, side: Sign, band: Band) -> Option<Interval> {
+    bent_by(rate, bend, 1.0, side, band)
+}
+
+/// [`bent`] of a function that stands for at most `metres` to its unit over the
+/// piece.
+fn bent_by(
+    rate: Interval,
+    bend: Interval,
+    metres: f64,
+    side: Sign,
+    band: Band,
+) -> Option<Interval> {
     // The bend alone is turned to `side`: the rate is read by its size, which
     // turning does not change.
     let toward = at(if side == Sign::Negative { -1.0 } else { 1.0 });
-    crate::order_two::bends_past(
+    crate::order_two::bends_past_by(
         (InjectiveRead::TangentBend, InjectiveRead::TangentDepth),
         rate,
         bend * toward,
-        1.0,
+        metres,
         band,
     )
 }
@@ -26230,26 +26436,34 @@ fn c1_chart(surface: &Surface<Interval>) -> bool {
 /// second over the whole side. `false` on a chart with a crease in it
 /// ([`c1_chart`]): Taylor's theorem from the corner steps over no jump of
 /// the first derivative.
-fn bends_to(psi: &Psi, p: &Presented<'_>, along: Side, away: Side, side: Sign, band: Band) -> bool {
+fn bends_to(
+    psi: &Psi,
+    p: &Presented<'_>,
+    along: Side,
+    away: Side,
+    side: Sign,
+    band: Band,
+) -> Option<Interval> {
     if !c1_chart(p.surface) {
-        return false;
+        return None;
     }
     let place = p.bound(away);
     let (v0, _) = p.along_side(along, (place, place));
     let (v, a) = p.along_side(along, p.span(along));
     let (x, y) = p.side_box(along, p.span(along));
     let norm = psi.gradient_norm();
-    psi.second(p.image(x, y), v, a).is_some_and(|second| {
-        let rate = psi.rate(p.corner(along, away), v0) / norm;
-        bent(rate, second / norm, side, band)
-    })
+    let second = psi.second(p.image(x, y), v, a)?;
+    let rate = psi.rate(p.corner(along, away), v0) / norm;
+    bent(rate, second / norm, side, band)
 }
 
 /// **Whether a curve read on past the vertex `v`, tangent to `ψ` there,
 /// bends off it to `side` along each of its arcs** ([`tangent_at`], [`bent`]):
 /// the arc it is read by, over its parameters in the rectangle, and where
 /// the face's side runs on along the next edge, that edge's own image. `q`
-/// is the vertex's point.
+/// is the vertex's point. A rim read on past the vertex by its own form
+/// ([`rim_read_on`]) is one arc through it, and its parameters in the rectangle
+/// lie on both sides of the vertex's: the bend is read over them all.
 ///
 /// **The next arc is read over what of it the rectangle can hold.** Every
 /// point of the face in the rectangle stands on a column whose foot is on
@@ -26261,7 +26475,8 @@ fn bends_to(psi: &Psi, p: &Presented<'_>, along: Side, away: Side, side: Sign, b
 /// edge was built, so it is first moved by the whole turns that bring its
 /// end at the vertex to the read arc's.
 ///
-/// `false` where `q` is off `ψ` by more than the band, on a form with no
+/// The greater of the two arcs' depths; `None` where `q` is off `ψ` by more
+/// than the band, on a form with no
 /// image in space of the harmonic kind, where an arc does not pass `q` at
 /// the band ([`Trig::place`]), or where no piece of the next arc meets the
 /// columns: the vertex is on one of them, so a row that meets none is not
@@ -26273,11 +26488,11 @@ fn curve_bends_to(
     q: Point3<Interval>,
     side: Sign,
     band: Band,
-) -> bool {
+) -> Option<Interval> {
     let norm = psi.gradient_norm();
     // The vertex on the surface, order zero, as a corner's point is read.
     if !on_surface(psi, q, band) {
-        return false;
+        return None;
     }
     let placed = |form: &Form, span: (f64, f64)| {
         let Form::Harmonic { image, .. } = form else {
@@ -26289,7 +26504,7 @@ fn curve_bends_to(
     // Whether the arc bends off `ψ` from its place at the vertex over `t`.
     let bends = |form: &Form, place: f64, t: (f64, f64)| {
         let Form::Harmonic { image, .. } = form else {
-            return false;
+            return None;
         };
         let (v0, _) = image.jets(at(place));
         let t = iv((t.0.min(place), t.1.max(place)));
@@ -26304,26 +26519,19 @@ fn curve_bends_to(
             }
             None => psi.second(image.point(t), v, a),
         };
-        second.is_some_and(|second| {
-            let rate = psi.rate(image.point(at(place)), v0) / norm;
-            bent(rate, second / norm, side, band)
+        let rate = psi.rate(image.point(at(place)), v0) / norm;
+        bent(rate, second? / norm, side, band).or_else(|| {
+            let (rate, second, metres) = image.about_axis(psi, place, t)?;
+            bent_by(rate, second, metres, side, band)
         })
     };
-    let Some(place) = placed(&c.form, c.t) else {
-        return false;
-    };
-    if !bends(&c.form, place, c.t) {
-        return false;
-    }
+    let place = placed(&c.form, c.t)?;
+    let depth = bends(&c.form, place, c.t)?;
     if c.run.is_none() {
-        return true;
+        return Some(depth);
     }
-    let Some(next) = c.next.as_deref() else {
-        return false;
-    };
-    let Some(end) = placed(&next.form, next.t) else {
-        return false;
-    };
+    let next = c.next.as_deref()?;
+    let end = placed(&next.form, next.t)?;
     // A curve's chart is the rectangle's own; in any other frame its
     // columns are not the chart's, and the whole arc is read.
     let over = match (p.map, &c.form, &next.form) {
@@ -26347,7 +26555,8 @@ fn curve_bends_to(
         }
         _ => Some(next.t),
     };
-    over.is_some_and(|t| bends(&next.form, end, t))
+    let other = bends(&next.form, end, over?)?;
+    Some(at(max_bound(certified_hi(depth), certified_hi(other))))
 }
 
 /// **Which edges of `of` leave `v` tangent to the surface `psi`**, each
@@ -26508,16 +26717,24 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
 /// ways it can be read tangent, the first whose sine across is past the band
 /// ([`parts`]) and that is held to the facts there ([`held_to_facts`]). The
 /// one such reading: [`first_order`] asks it where the carrier has to sign
-/// every piece of a face, and where some may be set aside.
+/// every piece of a face, and where some may be set aside, and [`halves_part`]
+/// of one half of a cut face, `half` the way that half's own edge leaves `n`:
+/// the bend and the sine are then the whole piece's, and the facts asked are
+/// that edge's alone ([`Tangent::toward`]).
 fn tangent_side<'a>(
     of: &Piece<'a>,
     sep: &OnCarrier<'_, 'a>,
     p: &Presented<'_>,
+    half: Option<Vec3<Interval>>,
     (n, extent): ((VertexKey, Point3<Interval>), Lever<Interval>),
     band: Band,
 ) -> Option<Sign> {
     tangent_at(&sep.psi, p, n, band)
         .into_iter()
+        .map(|t| Tangent {
+            toward: half.or(t.toward),
+            ..t
+        })
         .find(|t| {
             parts([t.sine], &sep.psi, Some(extent), band)
                 && held_to_facts(of, sep, n, t, (extent, band))
@@ -26579,7 +26796,9 @@ fn tangent_side<'a>(
 /// part along that edge is read by its own piece, or parted from `sep` by a
 /// separator of its own ([`first_order`]). Against is decided off the
 /// enclosures, so an edge whose way is not read is asked. A part that runs on
-/// through `v` holds both ends, and every edge is asked.
+/// through `v` holds both ends, and every edge is asked, unless the caller has
+/// cut it there and asks for one half, whose edge alone it then names
+/// ([`halves_part`]).
 ///
 /// **The angle between the tie's two edges is not the tie's to count**: tier 3
 /// admits it up to the band at the arm, at one vertex as at two a record makes
@@ -26603,12 +26822,26 @@ fn tangent_side<'a>(
 fn held_to_facts<'a>(
     of: &Piece<'a>,
     sep: &OnCarrier<'_, 'a>,
+    at: (VertexKey, Point3<Interval>),
+    tangent: &Tangent,
+    levers: (Lever<Interval>, Band),
+) -> bool {
+    held_on(of, (sep.face, &sep.psi, sep.outside()), at, tangent, levers)
+}
+
+/// [`held_to_facts`] off a surface `psi` every edge `sep` has at `v` lies on.
+/// That is the caller's to hold, and is not checked here: of `sep`'s own
+/// carrier tier 3 holds it, and of a rim's cylinder [`rim_cylinder`] asks that
+/// every edge there be that rim's circle. `out` is the side of `psi`
+/// that the outward normal of `sep`'s face points to, `None` where a side
+/// tier 3 kept off that face is no word on `psi`.
+fn held_on<'a>(
+    of: &Piece<'a>,
+    (sep, psi, out): (&Piece<'a>, &Psi, Option<Sign>),
     (v, q): (VertexKey, Point3<Interval>),
     &Tangent { side, toward, .. }: &Tangent,
     (extent, band): (Lever<Interval>, Band),
 ) -> bool {
-    let psi = &sep.psi;
-    let out = sep.outside();
     // Whether the fact agrees; `None` where it is not read.
     let agrees = |fact: Fact<'_>| match fact {
         Fact::Side(kept) => out.map(|out| (side == out) == kept.outward),
@@ -26616,7 +26849,7 @@ fn held_to_facts<'a>(
     };
     let held = |&(e, end, _): &(EdgeKey, End, Vec3<Interval>)| {
         let mut held = false;
-        for read in facts_of_end(of, sep.face, v, (e, end)).filter_map(agrees) {
+        for read in facts_of_end(of, sep, v, (e, end)).filter_map(agrees) {
             if !read {
                 return false;
             }
@@ -26656,6 +26889,208 @@ fn tie_parts(
         Margin::sagitta(off, tie.arm),
         band,
     ) == Some(Sign::Positive)
+}
+
+/// **The cylinder a plane face's circular rim sweeps along its axis**
+/// ([`rim_cylinder_read`]): where the face `p` presents of `sep` is bounded
+/// in its rectangle by one circle run on through the vertex `v` the pair
+/// shares alone, that cylinder, the side of the rectangle the circle bounds
+/// and the curve.
+///
+/// **Every edge the face has at `v` is that circle** ([`one_conic`]): its
+/// closed rim, or two arcs of it. [`held_on`] is asked of the edges of
+/// `sep` as edges on `ψ`, and an edge elsewhere is not on it; nor is a rim
+/// that runs on along another edge ([`RunOn`]) bounded by the circle alone.
+/// A circle only: the wall an ellipse sweeps is no carrier `ψ` is written
+/// for.
+fn rim_cylinder<'p>(
+    (sep, p): (&Piece<'_>, &'p Presented<'_>),
+    v: VertexKey,
+) -> Option<(Psi, Side, &'p Curved)> {
+    let (Surface::Plane { .. }, Zero::Curve(s, c)) = (sep.surface, &p.zero) else {
+        return None;
+    };
+    let (&[key], Some(w), None) = (c.along.edges.as_slice(), c.past, c.run) else {
+        return None;
+    };
+    let edges = &sep.boundary.edges;
+    let rim = edges.iter().find(|r| r.key == key)?;
+    let psi = swept(rim)?;
+    let alone = edges
+        .iter()
+        .filter(|r| r.ends.contains(&v))
+        .all(|r| r.key == key || one_conic(rim, r));
+    (w == v && alone).then_some((psi, *s, &**c))
+}
+
+/// The cylinder a circular rim sweeps along its axis, `None` for another.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the conic's centre: the cylinder through a circle about its axis is a separator whose signs are read, owed a reading through the position as the sphere through it is (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn swept(rim: &Rim) -> Option<Psi> {
+    let Curve3::Circle(circle) = rim.arc.as_ref()?.carrier() else {
+        return None;
+    };
+    Some(Psi::Carrier(Implicit::Cylinder {
+        o: circle.frame().origin(),
+        axis: circle.frame().axis_unit(),
+        r: circle.radius(),
+    }))
+}
+
+/// **Two plane faces whose rims touch at a vertex, read away from it by the
+/// cylinder one's circular rim sweeps** ([`swept`]): order zero, by value.
+/// Either face's rim is tried.
+///
+/// The one face's part of its cell stands on one side of the cylinder: its rim
+/// is on it within ε ([`Curved::run_zero`]), and across the rim the face
+/// leaves it at one sign over the whole rectangle ([`leaves_across`]). The
+/// other's part is read past the band on the opposite side: its own rim's `ψ`,
+/// in closed form over the rim's parameters ([`Trig::off_axis`]), and across
+/// that rim the face leaves further to that side; or, where its cell reaches
+/// no such rim, `ψ` over all of it. Both sides are read, and neither is taken
+/// from a loop's turn. Nothing is conceded but the first rim's ε, under the
+/// band's `K·ε` that the other stands clear by.
+///
+/// Beside a cylinder of nearly its own bend an arc stands off it by the
+/// difference of the bends alone, and a cell small enough for its box to be
+/// clear of it is that much smaller again: two rims within a thousandth of one
+/// radius take tens of thousands of cells so, and here a few to a quarter turn.
+///
+/// Asked at the circles that end at a tied vertex ([`tied_at`]), each cell
+/// reaching no more than one of them.
+pub(crate) fn beyond_a_rim(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
+    if !(shared.edges.is_empty() && plane(x) && plane(y)) {
+        return None;
+    }
+    let tied: Vec<VertexKey> = tied_at(x, y, shared).collect();
+    if tied.is_empty() {
+        return None;
+    }
+    // The one circle ending there that the cell reaches, if any.
+    let rim_of = |p: &Piece<'_>| {
+        let at_tie = |i: &usize| {
+            p.boundary
+                .edges
+                .get(*i)
+                .is_some_and(|r| r.ends.iter().any(|v| tied.contains(v)) && swept(r).is_some())
+        };
+        let rims: Vec<usize> = p.local.edges.iter().copied().filter(at_tie).collect();
+        let psi = rims.first().and_then(|&i| swept(p.boundary.edges.get(i)?));
+        (rims.len() <= 1).then_some((rims, psi))
+    };
+    let ((rx, sx), (ry, sy)) = (rim_of(x)?, rim_of(y)?);
+    let (ox, oy) = (Poses::of(faces.0), Poses::of(faces.1));
+    let px = present(x, &rx, &[], band, &ox).ok()?;
+    let py = present(y, &ry, &[], band, &oy).ok()?;
+    [(&px, sx, &py), (&py, sy, &px)]
+        .into_iter()
+        .any(|(sep, psi, of)| {
+            let Some(psi) = psi else {
+                return false;
+            };
+            let stands = |p: &Presented<'_>| match &p.zero {
+                Zero::Curve(s, c) if c.run_zero(&psi, band) => {
+                    leaves_across(&psi, p, *s).map(|(side, _)| side)
+                }
+                _ => None,
+            };
+            let clear = |v| interval_sign_as(v, InjectiveRead::Departure, band);
+            let past = |p: &Presented<'_>| match &p.zero {
+                Zero::None => clear(centred(&psi, p, p.x, p.y)?),
+                Zero::Curve(s, c) if c.run.is_none() => {
+                    let Form::Harmonic { image, .. } = &c.form else {
+                        return None;
+                    };
+                    let side = clear(image.off_axis(&psi, iv(c.t))?)?;
+                    let (leaves, _) = leaves_across(&psi, p, *s)?;
+                    (leaves == side).then_some(side)
+                }
+                _ => None,
+            };
+            let (sep, of) = (sep.pieces(), of.pieces());
+            match (each_piece(&sep, stands), each_piece(&of, past)) {
+                (Some(a), Some(b)) => a.iter().all(|&a| b.iter().all(|&b| a == flip(b))),
+                _ => false,
+            }
+        })
+        .then_some(Outcome::Certified { corner: false })
+}
+
+/// **Two faces whose rims touch at the vertex `v` they share alone, read
+/// against the cylinder one's circular rim sweeps** ([`rim_cylinder`]),
+/// either face's tried. What it is built for is two faces of one plane, a disc
+/// in a hole it touches at one point: each face's surface is the other's, and
+/// the common tangent line has both faces on one of its sides. It does not ask
+/// that the two be of one plane, and rests on nothing of it.
+///
+/// **Why it is sound.** Say `x`'s rim is the circle.
+/// - **`x`'s side is read, not taken from the rim.** The rim is on the
+///   cylinder by value: `ψ` along the curve's image in the face's plane,
+///   over every column of the rectangle, is zero within ε
+///   ([`Curved::psi`]). The image is the stored circle put into the
+///   plane, so this is what the circle's lying in the plane is worth here.
+///   Across the rim `ψ`'s derivative is one sign over the whole rectangle
+///   ([`leaves_across`]); a cell that reaches the axis reads none, as `ψ`
+///   has no gradient there. So off its rim `x` stands strictly on one side.
+/// - **The other face stands on the opposite side**: tangent to `ψ` at `v` it
+///   is read at order two ([`tangent_at`]), held to the ties tier 3 kept of
+///   its edges there with `x`'s, which are on `ψ` ([`held_on`]). A side it
+///   kept of one off `x`'s face is off that face's plane and not off `ψ`, so
+///   it is not read here, for or against.
+///
+/// So the two meet at `v` alone, up to what is conceded. In one plane nothing
+/// else reads such a pair: an overlap crosses no surface of either face.
+///
+/// **What is conceded.** How far `x`'s rim lies off the cylinder, and the
+/// depth the other face may stand past it before its bend carries it off.
+/// The rim may be off anywhere along its run and the depth is greatest a
+/// little way from the vertex, so the two may fall at one point: they are
+/// added, and the sum is decided within ε, one ε for the pair (DESIGN
+/// `[topology.tiers]`). The shared vertex's own distance off the cylinder is
+/// that point's error, and is held within ε apart from it
+/// (`crates/topo/README.md`, "A side is read at the order of contact"). *Not
+/// yet*: it is held for each rim. One rim 0.99 ε off the vertex to one side and
+/// the other 0.99 ε off it to the other cross 1.98 ε deep there
+/// (main's tracker, `each-face-of-a-pair-concedes-the-shared-cells-error-for-itself`).
+///
+/// **Two rims of nearly one bend** are read as any two are: the bend is taken
+/// in closed form ([`Trig::about_axis`]), so no cell has to be as small as the
+/// two bends' difference. A cell too wide for the rest is split where the
+/// narrow cell [`departure`] asks before a refusal is certified
+/// ([`parted_in_a_smaller`]), and refused at once where it is not.
+fn rim_cylinder_read(
+    (x, px): (&Piece<'_>, &Presented<'_>),
+    (y, py): (&Piece<'_>, &Presented<'_>),
+    n: (VertexKey, Point3<Interval>),
+    extent: Lever<Interval>,
+    band: Band,
+) -> bool {
+    [((x, px), (y, py)), ((y, py), (x, px))]
+        .into_iter()
+        .any(|((sep, p), (of, other))| {
+            let Some((psi, s, c)) = rim_cylinder((sep, p), n.0) else {
+                return false;
+            };
+            let Some(((side, sine), off)) = leaves_across(&psi, p, s).zip(c.psi(&psi)) else {
+                return false;
+            };
+            tangent_at(&psi, other, n, band).into_iter().any(|t| {
+                // One ε for the rim's place and the depth: see the doc.
+                t.side == flip(side)
+                    && zero_at(InjectiveRead::TangentDepth, off.abs() + t.depth, band)
+                    && parts([sine, t.sine], &psi, Some(extent), band)
+                    && held_on(of, (sep, &psi, None), n, &t, (extent, band))
+            })
+        })
 }
 
 /// **A tangency of the body at a vertex the pair shares alone that tier 3
@@ -26866,6 +27301,8 @@ fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band
 ///   less than a turn and ending at `V` ([`curve_onward`]); a conic over
 ///   less than a turn meets each point once. This rests on the
 ///   reading's checks, not on the face's injectivity;
+/// - **a plane's rim read on past a corner** ([`rim_read_on`]): never here. It
+///   is read in the carrier arm alone;
 /// - **a curve run on along the next edge** ([`RunOn`]): the point is
 ///   on the run in `R`, and its image is the shared cell's, so on the
 ///   shared edge of the run's two. Were it on the run's other part, some
@@ -27329,7 +27766,10 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    carrier is read at order two, and held to tier 3's facts there
 ///    ([`tangent_side`]). It is asked twice: to sign every piece of the other,
 ///    first of all, and after 2, 3 and 5 to set aside the pieces it does read
-///    so, where each pair it leaves is parted by one of those;
+///    so, where each pair it leaves is parted by one of those. After that it is
+///    asked half by half of a plane face whose rim runs on through the vertex,
+///    each half its own edge's facts, a half it does not read parted by 2, 3 or
+///    5 ([`halves_part`]);
 /// 2. the planes through the shared cell ([`planes_through`]): through
 ///    straight shared edges, a conic one's own plane, or a vertex the pair
 ///    shares alone;
@@ -27344,21 +27784,33 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// 6. at a node of two cylinders' walls, one wall's carrier read on the
 ///    other face as their pencil: at a lens, where both faces are stuck and
 ///    nothing above signs them, the two shared arcs' planes ([`pencil`]);
-///    where they share one arc, last of all, its plane and one read off the
-///    carriers ([`arc_pencil`]);
+///    where they share one arc, after every other separator, its plane and
+///    one read off the carriers ([`arc_pencil`]);
 /// 7. where 1 to 5 part nothing, and before the last of 6: across a seam,
 ///    the second-order arm ([`seam_parted`]); across a crease of two spline
 ///    faces beside the vertex it closes to a cusp at, the quadric between
-///    them ([`closing_crease`]).
+///    them ([`closing_crease`]);
+/// 8. at a vertex the pair shares alone, the cylinder a plane face's
+///    circular rim through it sweeps, the other face read against it at
+///    order two and held to tier 3's ties ([`rim_cylinder_read`]). It is
+///    asked straight after separator 1. A pair off the vertex is asked
+///    against that cylinder by value ([`beyond_a_rim`]).
 ///
-/// Three more readings bring no separator of their own. They ask those of 2
+/// Four more readings bring no separator of their own. They ask those of 2
 /// to 5 of a face presented another way:
 /// - a corner at a vertex shared alone in pieces, before the faces are read
 ///   as stuck there ([`cut_apart`]);
 /// - a corner's curve over its other axis ([`across_the_line`]);
 /// - a piece whose zero is a shared vertex alone, parted there
 ///   ([`parted_at_its_vertex`]), and a face at a notch in two pieces
-///   ([`notch_apart`]).
+///   ([`notch_apart`]);
+/// - last of all, two plane faces near more than one shared edge, the
+///   partner presented again for each piece of one, near that piece's edge
+///   alone ([`parted_edge_by_edge`]).
+///
+/// At a vertex the two share alone a plane's corner of a straight angle or more
+/// is also read in the two pieces a ray cuts it into, each piece pair parted by
+/// 2, 3 or 5 ([`cut_apart`]): before a pair stuck there is refused.
 ///
 /// Where none parts a pair at a vertex the two share alone, and a face
 /// collapses a side of its chart to it, all of [`first_order`] is read again
@@ -27382,8 +27834,10 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// carrier parts a piece from all of its own face's at once, so it parts the
 /// pair where it signs every piece of the other face; and at a vertex the pair
 /// shares alone the pieces it reads at order two are parted by it and the
-/// pairs left by the rest. The pieces cover each face's part of its cell,
-/// so a coincidence of the faces is one of some piece pair, and the pair
+/// pairs left by the rest. The other face is the one presentation of it
+/// against the shared cell, but where a reading above presents it again for
+/// a piece. The pieces cover each face's part of its cell, however it is
+/// presented, so a coincidence of the faces is one of some piece pair, and the pair
 /// is certified only where all of them are.
 ///
 /// **A tied vertex with no run the question reads** ([`Facts::ties`]):
@@ -28042,7 +28496,7 @@ fn first_order(
             EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
-                refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
+                refine: Refine::read((x, &ex, &px), (y, &ey, &py), near),
             },
             EndExit::Refuse => refused,
         };
@@ -28066,6 +28520,7 @@ fn first_order(
                 continue;
             };
             let psi = &on.psi;
+            let at = node.zip(extent);
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
@@ -28075,16 +28530,23 @@ fn first_order(
                     // Where order one does not certify, order two: across the
                     // tangent side the two part by the sine, along it by tier
                     // 3's fact.
-                    .or_else(|| {
-                        let at = node.zip(extent);
-                        at.and_then(|at| tangent_side(of, &on, p, at, band))
-                    })
+                    .or_else(|| at.and_then(|at| tangent_side(of, &on, p, None, at, band)))
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
                     .or_else(|| signed_from_apex(of, sep, psi, p, band))
             };
             let pieces = other.pieces();
             let Some(sides) = each_piece(&pieces, side_of) else {
+                // The whole of the face's part of the cell again, on the
+                // face's side of its corner's rim read on. The pair shares
+                // the vertex alone, so there is no crease to hold it to.
+                let parted = |at: ((VertexKey, _), _)| {
+                    rim_read_on(of, at.0.0, band)
+                        .is_some_and(|p| tangent_side(of, &on, &p, None, at, band).is_some())
+                };
+                if at.is_some_and(parted) {
+                    return Outcome::Certified { corner: true };
+                }
                 continue;
             };
             for (p, &side) in pieces.iter().zip(&sides) {
@@ -28142,6 +28604,21 @@ fn first_order(
             }
             return Outcome::Certified {
                 corner: corner(&pieces),
+            };
+        }
+    }
+    // Two faces' rims tangent at the vertex the pair shares alone, one of
+    // them a circle about a plane face: that circle's own cylinder. Asked
+    // here because two rims read on through one vertex are stuck together
+    // below, and it alone parts two faces of one plane.
+    if two && let (Some(n), Some(extent), Ok(px), Ok(py)) = (node, extent, &px, &py) {
+        let (qxs, qys) = (px.pieces(), py.pieces());
+        let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+            rim_cylinder_read((x, qx), (y, qy), n, extent, band)
+        };
+        if every_piece_pair(&qxs, &qys, parted) {
+            return Outcome::Certified {
+                corner: corner(&qxs) || corner(&qys),
             };
         }
     }
@@ -28214,7 +28691,7 @@ fn first_order(
             refine: None,
         });
     }
-    let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
+    let refine = Refine::read((x, &ex, &px), (y, &ey, &py), near);
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
@@ -28282,7 +28759,7 @@ fn first_order(
                 carriers[k]
                     .get_or_init(|| OnCarrier::of(sep, band))
                     .as_ref()
-                    .is_some_and(|on| tangent_side(of, on, q, at, band).is_some())
+                    .is_some_and(|on| tangent_side(of, on, q, None, at, band).is_some())
             })
         };
         let known = |k: usize, i: usize| aside[k][i].get() == Some(&true);
@@ -28297,6 +28774,16 @@ fn first_order(
                 corner: corner(&qxs) || corner(&qys),
             };
         }
+    }
+    // A rim run on through that vertex, in the half over each of its edges.
+    if two
+        && creased
+        && near.edges.is_empty()
+        && let Some(at) = node.zip(extent)
+        && (halves_part((x, &qxs), (y, &qys), at, band, parted)
+            || halves_part((y, &qys), (x, &qxs), at, band, |q, p| parted(p, q)))
+    {
+        return Outcome::Certified { corner: true };
     }
     // Either face's second reading of a corner, against the other's first
     // and its second.
@@ -28439,11 +28926,169 @@ fn first_order(
     {
         return outcome;
     }
+    if let Some(corner) = parted_edge_by_edge(x, y, near, (&qxs, &qys), extent, band) {
+        return Outcome::Certified { corner };
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
         refine,
     }
+}
+
+/// **`near` with the shared edge `edge` alone**, and those of the vertices
+/// the pair is near that end it; `None` where the two faces' sides on it are
+/// not held to be one edge. A certificate near it alone rests on that
+/// ([`parted_edge_by_edge`]).
+///
+/// Each face's side is zero as a side on the edge's name, wherever its own
+/// edge lies, and a record can give two edges one name. What holds the two
+/// together depends on the end:
+///
+/// - *A vertex of both edges, or two a record ties:* the two faces' own
+///   points there are decided one point at the band, here.
+/// - *A cut*, where a record rests a vertex inside an edge, or two edges
+///   meet inside both: both faces hold the one point under its name, so here
+///   it is compared with itself. That it lies on the other edge is decided
+///   where the span is ([`crate::census::self_ties`]), and nothing is decided
+///   again here: a pair asked over a span that is false is not told so.
+///
+/// So two edges tied end to end may lie about 3ε apart: ε between their
+/// ends, and each edge's own pin off its end, ε for each of the two
+/// ([`Facts`]'s end pins). That is the shared edge's own error, which the
+/// README holds beside the depth.
+///
+/// Nothing is asked where each face owns one edge under the name and it is
+/// the one edge of the body, by its own key: its ends are its ends on both
+/// faces. Asked there, a vertex that moves over a box would not be decided
+/// one point with itself: a box less itself is as wide as twice the box. A
+/// name that stands for several edges of either face is checked, though one
+/// of them be common to both, and so is a face that holds no facts.
+///
+/// Main's reading of a pair near two shared edges (`parted_near_one`, PR
+/// 10264) builds the same pair near one edge. Where the two meet it is built
+/// here
+/// (`work/embedgate/the-two-readings-near-one-of-several-shared-edges-share-one-helper-that-checks-its-ends.md`).
+fn near_one_edge(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    edge: (usize, usize),
+    band: Band,
+) -> Option<Near> {
+    let rim = x.boundary.edges.get(edge.0)?;
+    let own = |p: &Piece<'_>| match &p.boundary.facts {
+        Some(f) => own_edges(&f.owns, rim.key),
+        None => Vec::new(),
+    };
+    let one_edge = matches!((own(x).as_slice(), own(y).as_slice()), ([a], [b]) if a == b);
+    let one_point = |v: &VertexKey| {
+        let at = |p: &Piece<'_>| p.boundary.vertices.get(v).copied();
+        at(x)
+            .zip(at(y))
+            .is_some_and(|(p, q)| is_zero((p - q).norm(), band))
+    };
+    if !one_edge && !rim.ends.iter().all(one_point) {
+        return None;
+    }
+    let ends = near.vertices.iter().filter(|v| rim.ends.contains(v));
+    Some(Near {
+        edges: vec![edge],
+        vertices: ends.copied().collect(),
+    })
+}
+
+/// **Two plane faces near more than one shared edge, parted one edge at a
+/// time.** Each piece of one face rests on one shared edge; the whole
+/// partner is presented again against that edge and its shared ends
+/// alone, and each of its pieces is parted from the piece
+/// ([`pieces_parted`], on that edge alone). Either face may be the one
+/// read in pieces. `None` where neither way parts them, else whether a
+/// piece was read at a corner.
+///
+/// **What it reads.** Two faces in one plane, one filling a corner of the
+/// other: two edges of the filled corner are shared, so the one plane
+/// [`planes_through`] offers a pair near both, the plane of the two lines,
+/// holds both faces and signs neither. No one line parts them, as one of
+/// them turns more than half way round the corner.
+///
+/// **Why it is sound.** [`parted_at_its_vertex`]'s argument, with an edge
+/// for the vertex: a common point of the two faces' parts lies in some piece
+/// and in some piece of the partner as presented against that piece's edge,
+/// and that pair is signed apart, so the point is on both zero sets. The
+/// piece's zero is that edge's side, on the edge ([`Along::on_edges`]), so
+/// the point is on the edge or is its end, which the pair shares.
+///
+/// - *Every piece is accounted for.* One that rests on no shared edge, on
+///   two, or on an edge's line run on past it is not read, and the pair is
+///   not parted. Neither is a pair with a face not presented here.
+/// - *Nothing is conceded past the edge's end.* The partner's zero is held
+///   to the same edge and its ends: a side of it run on past an end
+///   ([`Zero::Past`]) is read only against a zero on the shared cell
+///   ([`past_read`]), which the piece's is.
+/// - *The edge is one edge* ([`near_one_edge`]). Without that the filling
+///   corner moved over the other face, its edges still named as tied, is
+///   parted here, and no other pair of the solid's faces need find it.
+/// - *No two pairs' concessions are added.* Each piece pair is certified
+///   under its own separator, with that reading's own, a slab within ε of
+///   the separator at a corner, and a common point left unread lies in one
+///   pair's slab. The shared edge's own error is beside it.
+/// - *The partner's other shared edge is still its rim.* It is presented
+///   from every line edge its cell holds, near or not
+///   ([`present_plane`]).
+///
+/// **Planes alone.** The pieces of a curved face are read on its chart,
+/// where a side may lie on an edge by the chart and not by its line; no
+/// such pair has been read this way
+/// (`work/embedgate/a-filled-corner-is-parted-edge-by-edge-on-planes-alone.md`).
+fn parted_edge_by_edge(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (qxs, qys): (&[&Presented<'_>], &[&Presented<'_>]),
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> Option<bool> {
+    let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
+    if near.edges.len() < 2 || !plane(x) || !plane(y) {
+        return None;
+    }
+    let unposed = FacePoses::default();
+    let unposed = Poses::none(&unposed);
+    // The one shared edge `q` rests on, with its shared ends, once the two
+    // faces' sides on it are held to be one edge: a premise of the argument
+    // above ([`near_one_edge`]).
+    let own = |q: &Presented<'_>| -> Option<Near> {
+        let Zero::Side(_, along) = &q.zero else {
+            return None;
+        };
+        let ([key], true) = (along.edges.as_slice(), along.on_edges) else {
+            return None;
+        };
+        let named =
+            |&&(i, _): &&(usize, usize)| x.boundary.edges.get(i).is_some_and(|rim| rim.key == *key);
+        let mut on = near.edges.iter().filter(named);
+        let (Some(&edge), None) = (on.next(), on.next()) else {
+            return None;
+        };
+        near_one_edge(x, y, near, edge, band)
+    };
+    let by_edge = |which: Which| -> Option<bool> {
+        let first = matches!(which, Which::First);
+        let (mine, other) = if first { (qxs, y) } else { (qys, x) };
+        let cornered = each_piece(mine, |q| {
+            let one = own(q)?;
+            let theirs = present(other, &one.side(first), &one.vertices, band, &unposed).ok()?;
+            let theirs = theirs.pieces();
+            every_piece(&theirs, |r| {
+                let (a, b) = if first { (q, r) } else { (r, q) };
+                pieces_parted(x, y, &one, a, b, extent, band)
+            })
+            .then(|| q.corner || theirs.iter().any(|r| r.corner))
+        })?;
+        Some(cornered.contains(&true))
+    };
+    by_edge(Which::First).or_else(|| by_edge(Which::Second))
 }
 
 /// **What a pencil's reading at the node `v` makes of the pair**, `None`
@@ -28517,6 +29162,111 @@ fn pieces_parted(
     planes_in_turn(x, y, near, qx, qy).any(|sep| read_apart(qx, qy, sep, extent, band))
         || graphs_part(x, y, near, qx, qy, extent, band)
         || tied_apart(x, y, near, qx, qy, band)
+}
+
+/// **A plane face whose rim runs on through a vertex `V` the pair shares
+/// alone, parted from the other face half by half** ([`first_order`]): the
+/// face `x`, read as one conic on through `V` ([`Curved::past`]), against
+/// every piece of `y`.
+///
+/// **The halves.** The rim is a graph over a chart axis in the whole cell
+/// ([`present_curved`]: read over no axis along which it turns back, which
+/// refuses here too), so each point of the face stands on one column, over
+/// one foot. The face is cut along the column through `V`. A point whose foot
+/// is on the one edge there is of the one half, on the other edge of the
+/// other, and one over `V` of either. Each half is parted by one of two
+/// readings:
+///
+/// - **by the curve, off `y`'s carrier at order two** ([`tangent_side`]), held
+///   to tier 3's facts of the half's own edge ([`held_to_facts`]);
+/// - **by a plane through `V`** from each piece of `y` ([`pieces_parted`]),
+///   the half read as the cut corner's quadrant ([`cut_corner`]). A point
+///   over this edge is not inside the other quadrant, and the two hold the
+///   face: it is in this one. A piece of `y` that runs on under both halves
+///   is parted from this one by no plane.
+///
+/// **What the plane stands in for is a fact, not a sign.** The curve's bend off
+/// `y`'s carrier is bounded over both edges ([`tangent_at`]), so where it signs
+/// at all it puts the whole face off that carrier, the far half too. But that
+/// is the proof's own reading, and the question certifies no tangency on it
+/// where tier 3 kept no fact. The near half has its edge's. The far edge may
+/// have none, leaving outside `y`'s corner, and its half is then parted by a
+/// plane, or not at all.
+///
+/// **Why the column, and not the bisector [`present_cut_corner`] takes.** The
+/// near half is read by the height of each point over its foot. Cut along the
+/// column, every foot is on the half's own edge, whose fact is asked. Along any
+/// other ray some points of the near half would stand over the far edge, which
+/// may have no fact. It is the argument that asks for the column:
+/// neither ray parts every pair the other does.
+///
+/// **What is conceded is one reading's**, within ε: under the curve the depth
+/// of the point's foot, under a plane the corner it moved. A point over `V`
+/// rests on whichever half it is given to and on no other. A foot between the
+/// two edges' ends, each at `V` within ε, is on the one conic both lie on.
+///
+/// **Why both axes.** Each fails where the other may not. Near the turn at which
+/// the rim's tangent runs along an axis's column, the rim turns back over that
+/// axis in the cell. And the half with no fact reaches round to the column: one
+/// that leans, from the square to the rim, toward `y` may leave that half under
+/// none of the planes the pair offers. A wall that runs far round the rim's side
+/// leaves a few degrees of the chart's turn at which neither axis serves, and
+/// the pair is refused there.
+fn halves_part<'a>(
+    (x, qxs): (&Piece<'a>, &[&Presented<'_>]),
+    (y, qys): (&Piece<'_>, &[&Presented<'_>]),
+    (n, extent): ((VertexKey, Point3<Interval>), Lever<Interval>),
+    band: Band,
+    parted: impl Fn(&Presented<'_>, &Presented<'_>) -> bool,
+) -> bool {
+    let v = n.0;
+    let runs_on = |q: &Presented<'_>| matches!(&q.zero, Zero::Curve(_, c) if c.past == Some(v) && c.run.is_none());
+    let &[q] = qxs else {
+        return false;
+    };
+    if !runs_on(q) {
+        return false;
+    }
+    let ends_at_v = |&i: &usize| {
+        let edge = x.boundary.edges.get(i);
+        edge.is_some_and(|r| r.ends.contains(&v))
+    };
+    let walls: Vec<usize> = x.walls().into_iter().filter(ends_at_v).collect();
+    let Some(corner) = corner_of(x.boundary, &walls, &[], &[v], &[v]) else {
+        return false;
+    };
+    let on = OnCarrier::of(y, band);
+    [Axis::U, Axis::V].into_iter().any(|axis| {
+        let over = As::Over(axis);
+        let read = present_curved_as(x, corner.read, Some(corner), &[], &[v], band, over);
+        let Ok(Presentation::Of(q)) = read else {
+            return false;
+        };
+        let Zero::Curve(side, _) = &q.zero else {
+            return false;
+        };
+        if !runs_on(&q) {
+            return false;
+        }
+        // The column through `V`, into the face.
+        let into = at(Side::into(*side));
+        let column = match side.axis() {
+            Axis::U => [into, at(0.0)],
+            Axis::V => [at(0.0), into],
+        };
+        // A plane's alone: no other face is cut ([`Uncut::Chart`]).
+        let Ok(halves) = cut_corner(x, v, Some(column), band) else {
+            return false;
+        };
+        let jet = x.surface.jet(iv(q.x), iv(q.y));
+        halves.iter().all(|(half, away)| {
+            let own = Some(jet.du * away[0] + jet.dv * away[1]);
+            let carried = on
+                .as_ref()
+                .is_some_and(|on| tangent_side(x, on, &q, own, (n, extent), band).is_some());
+            carried || qys.iter().all(|qy| parted(half, qy))
+        })
+    })
 }
 
 /// What [`cut_apart`] read.
@@ -30327,6 +31077,8 @@ pub(crate) fn pencil_plane_read(
 /// quarter turn. Off a curved surface a smaller cell may decide what this one
 /// does not, so there [`departure`] asks a narrow cell before it takes the
 /// refusal ([`parted_in_a_smaller`]).
+/// Two rims that a circular rim's cylinder parts are read before this is asked
+/// ([`rim_cylinder_read`]).
 ///
 /// **Two arms are asked of a pair stuck together** ([`first_order`]), each
 /// resting on its own argument and not on the loci: the tied-vertex arm,
@@ -43529,6 +44281,7 @@ mod presentation_rows {
         Tangent {
             side,
             sine: iv0(1.0),
+            depth: iv0(0.0),
             toward,
         }
     }
@@ -43551,7 +44304,7 @@ mod presentation_rows {
     fn the_angle_a_kept_tie_admits_is_read_as_depth() {
         let past = band().escalate();
         let bend = 2.0 * 1.105 * past;
-        let read = |angle: f64| bent(iv0(angle), iv0(bend), Sign::Positive, band());
+        let read = |angle: f64| bent(iv0(angle), iv0(bend), Sign::Positive, band()).is_some();
         for way in [1.0, -1.0] {
             assert!(!read(way * 0.99 * past), "just under the escalation");
             assert!(read(way * 0.6 * past), "at six tenths of it");
@@ -43922,6 +44675,521 @@ mod presentation_rows {
             "{certified} certified and {through} through, of {cases}; {}",
             test_utils::fuzz::replay()
         );
+    }
+
+    /// A face of the plane `z = 0` whose rim runs through vertex 1, the
+    /// origin, along the circle of curvature `|bend|` about
+    /// `(1/bend, 0, 0)`: the disc (`disc`), or the plane outside it. One
+    /// closed edge `key` (`closed`), or two half arcs, `key` leaving the
+    /// origin first as the circle runs counterclockwise and `key + 1` the
+    /// other way. `turn` turns the circle about the origin, off the tangent
+    /// `±y`.
+    #[derive(Clone, Copy, Debug)]
+    struct Round {
+        bend: f64,
+        disc: bool,
+        closed: bool,
+        key: u64,
+        turn: f64,
+    }
+
+    impl Round {
+        fn face(self) -> (Surface<Interval>, Boundary) {
+            let Self {
+                bend,
+                disc,
+                closed,
+                key,
+                turn,
+            } = self;
+            let (r, way) = (1.0 / bend.abs(), bend.signum());
+            let (sin, cos) = turn.sin_cos();
+            let centre = pt3(cos / bend, sin / bend, 0.0);
+            let u = Vec3::new(iv0(-way * cos), iv0(-way * sin), iv0(0.0));
+            let rim = |key: u64, axis: Vec3<Interval>, span: f64, ends: [u64; 2], plus: bool| Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some(RunEdge::new(
+                    Curve3::circle(centre, axis, geom_core::Size::fixture(iv0(r)), u),
+                    (iv0(0.0), iv0(span)),
+                )),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            };
+            let turn = core::f64::consts::TAU;
+            let (edges, far) = if closed {
+                (vec![rim(key, ez(), turn, [1, 1], disc)], None)
+            } else {
+                let far = key + 200;
+                let half = turn / 2.0;
+                (
+                    vec![
+                        rim(key, ez(), half, [1, far], disc),
+                        rim(key + 1, -ez(), half, [1, far], !disc),
+                    ],
+                    Some((vertex(far), pt3(2.0 * cos / bend, 2.0 * sin / bend, 0.0))),
+                )
+            };
+            let boundary = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges,
+                vertices: [(vertex(1), origin())].into_iter().chain(far).collect(),
+                ..Boundary::default()
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)]);
+            let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+            (floor, boundary)
+        }
+
+        /// The edge, and its end at the origin, that leaves it along `±y`.
+        fn leaving(self, up: bool) -> (EdgeKey, End) {
+            // Counterclockwise the circle leaves the origin along `−y`
+            // where it is centred on `+x`.
+            let first = up != (self.bend > 0.0);
+            match (self.closed, first) {
+                (_, true) => (edge(self.key), End::Start),
+                (true, false) => (edge(self.key), End::Finish),
+                (false, false) => (edge(self.key + 1), End::Start),
+            }
+        }
+
+        /// Tier 3's ties at the origin between this rim and `other`'s, one
+        /// along each ray, over a unit arm.
+        fn ties(self, other: Self) -> Vec<Tie> {
+            [true, false]
+                .into_iter()
+                .map(|up| {
+                    let ((e, a), (o, b)) = (self.leaving(up), other.leaving(up));
+                    let apart = other.bend - self.bend;
+                    let x = |x: f64| Vec3::new(iv0(x), iv0(0.0), iv0(0.0));
+                    let y = if up { 1.0 } else { -1.0 };
+                    Tie {
+                        edges: [e, o],
+                        ends: [a, b],
+                        ray: Vec3::new(iv0(0.0), iv0(y), iv0(0.0)),
+                        parting: x(apart),
+                        parting_dir: x(apart.signum()),
+                        arm: geom_core::test_support::fixture_lever(iv0(1.0)),
+                    }
+                })
+                .collect()
+        }
+    }
+
+    /// Whether the departure arm certifies the two faces' cells within
+    /// `half` of the origin, which they share alone, over `ties`: asked
+    /// either way.
+    fn rounds_part([f, g]: [&(Surface<Interval>, Boundary); 2], ties: &[Tie], half: f64) -> bool {
+        let [f, g] = [f, g].map(|(s, b)| (s.clone(), tied_at_1(b.clone(), ties)));
+        let local = |b: &Boundary| Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: vec![vertex(1)],
+        };
+        let (lf, lg) = (local(&f.1), local(&g.1));
+        let about = (-half, half);
+        let (x, y) = (
+            cell_keyed(1, &f, &lf, about, about),
+            cell_keyed(2, &g, &lg, about, about),
+        );
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let none = FacePoses::default();
+        let certified = |x: &Piece<'_>, y: &Piece<'_>| {
+            matches!(
+                departure(x, y, &near, band(), true, (&none, &none)),
+                Outcome::Certified { .. }
+            )
+        };
+        let got = certified(&x, &y);
+        assert_eq!(
+            got,
+            certified(&y, &x),
+            "the order of the pair decides nothing"
+        );
+        got
+    }
+
+    /// **Two faces of one plane whose circular rims touch at one vertex are
+    /// parted by the cylinder one rim sweeps** ([`rim_cylinder_read`]): a
+    /// disc in a hole it touches, and two discs touching from outside, each
+    /// mirrored, each rim one closed edge or two arcs. Not where the faces
+    /// overlap: a disc wider than its hole, one disc inside another, two
+    /// planes outside their circles. Not with no tie kept, nor ties that give the other side, nor
+    /// one circle twice. Red if the ties are not asked. (That the two sides are
+    /// opposite is asked beside them, and of these pairs the ties refuse each
+    /// one it would.)
+    #[test]
+    fn coplanar_faces_touching_at_a_vertex_are_parted_by_a_rims_cylinder() {
+        let row = |a: (f64, bool), b: (f64, bool), closed: bool| {
+            let round = |(bend, disc), key| Round {
+                bend,
+                disc,
+                closed,
+                key,
+                turn: 0.0,
+            };
+            (round(a, 10), round(b, 20))
+        };
+        let (disc, plane) = (true, false);
+        let part =
+            |[a, b]: [Round; 2], ties: &[Tie]| rounds_part([&a.face(), &b.face()], ties, 0.05);
+        let of = |a: (f64, bool), b: (f64, bool), way: f64, closed| {
+            let (a, b) = row((a.0 * way, a.1), (b.0 * way, b.1), closed);
+            ([a, b], a.ties(b))
+        };
+        let (inside, outside) = (((1.0, disc), (0.8, plane)), ((1.0, disc), (-1.4, disc)));
+        for ((a, b), closed) in [(inside, true), (inside, false), (outside, false)] {
+            for way in [1.0, -1.0] {
+                let (faces, ties) = of(a, b, way, closed);
+                assert!(part(faces, &ties), "{a:?}, {b:?}, {way}, closed {closed}");
+            }
+        }
+        let (faces, ties) = of(inside.0, inside.1, 1.0, false);
+        assert!(!part(faces, &[]), "no tie");
+        assert!(!part(faces, &ties[..1]), "one ray's tie alone");
+        let turned: Vec<Tie> = ties
+            .iter()
+            .map(|t| Tie {
+                parting: -t.parting,
+                parting_dir: -t.parting_dir,
+                ..*t
+            })
+            .collect();
+        assert!(!part(faces, &turned), "ties the other way");
+        for (what, a, b) in [
+            ("a disc wider than its hole", (0.8, disc), (1.0, plane)),
+            ("a disc in a disc", (1.0, disc), (0.8, disc)),
+            ("two planes", (1.0, plane), (-1.4, plane)),
+            ("one circle twice", (1.0, disc), (1.0, plane)),
+        ] {
+            let (faces, ties) = of(a, b, 1.0, false);
+            assert!(!part(faces, &ties), "{what}");
+        }
+    }
+
+    /// `ask` of two faces' cells within `half` of vertex 1, each presented
+    /// against it alone and by one piece, beside the cell its rim's cylinder is
+    /// read off: the same cell, the face bounded by `rims`' edges in its own's
+    /// stead.
+    fn beside_vertex_1<R>(
+        faces: &[(Surface<Interval>, Boundary); 2],
+        rims: [&Boundary; 2],
+        half: f64,
+        ask: impl FnOnce([(&Piece<'_>, &Presented<'_>); 2]) -> R,
+    ) -> R {
+        let on = [0, 1].map(|i: usize| (faces[i].0.clone(), rims[i].clone()));
+        let about = (-half, half);
+        let local = [0, 1].map(|i: usize| Local {
+            edges: (0..faces[i].1.edges.len()).collect(),
+            vertices: vec![vertex(1)],
+        });
+        let none = FacePoses::default();
+        let poses = Poses::of(&none);
+        let cell = |of: &'static str, i: usize| {
+            let face = if of == "face" { &faces[i] } else { &on[i] };
+            cell_keyed(i as u64 + 1, face, &local[i], about, about)
+        };
+        let read = [0, 1].map(|i| {
+            present(&cell("face", i), &[], &[vertex(1)], band(), &poses).expect("presented")
+        });
+        let one = |i: usize| match read[i].pieces()[..] {
+            [q] => q,
+            ref more => panic!("one piece, got {}", more.len()),
+        };
+        let seps = [0, 1].map(|i| cell("rims", i));
+        ask([(&seps[0], one(0)), (&seps[1], one(1))])
+    }
+
+    /// **What a rim's cylinder parts of two pieces** ([`rim_cylinder_read`]),
+    /// each asked alone, either first: the disc in its hole, in a small cell and
+    /// in one half a radius wide, and radii a thousandth apart as well, where
+    /// the bends' difference is a five hundredth of the cell. Not:
+    /// - two faces on one side of a rim, a disc in a disc and a hole round a
+    ///   hole;
+    /// - with no tie; a side tier 3 kept off the other face's plane says
+    ///   nothing here, beside a tie or without one;
+    /// - the two sines over the pair's extent falling in the band;
+    /// - the disc's rim stored off its image, the hole's own cylinder put out
+    ///   of use by a third edge there.
+    ///
+    /// The rim off the cylinder and the hole past it are conceded one ε
+    /// together: three fifths of the zero each is too much, and either alone,
+    /// or three tenths each, is not. Red if a side tier 3 kept off a plane is
+    /// read off the cylinder, the ties not asked for, the sines not levered,
+    /// the bend read off the cell's box alone, or the rim's place not read or
+    /// conceded an ε of its own.
+    #[test]
+    fn a_rims_cylinder_parts_two_pieces_held_to_their_ties_within_one_eps() {
+        let round = |bend, disc, key| Round {
+            bend,
+            disc,
+            closed: false,
+            key,
+            turn: 0.0,
+        };
+        let lever = |metres: f64| geom_core::test_support::fixture_lever(iv0(metres));
+        // The first face's cylinder is read off the edges of `rims`.
+        let read =
+            |a: Round, b: Round, rims: [&Boundary; 2], half: f64, extent: f64, tied: bool| {
+                let ties = if tied { a.ties(b) } else { Vec::new() };
+                let faces = [a, b].map(|r| {
+                    let (s, b) = r.face();
+                    (s, tied_at_1(b, &ties))
+                });
+                let rims = rims.map(|b| tied_at_1(b.clone(), &ties));
+                beside_vertex_1(&faces, [&rims[0], &rims[1]], half, |[x, y]| {
+                    let n = (vertex(1), origin());
+                    assert!(rim_cylinder(x, vertex(9)).is_none());
+                    let one = rim_cylinder_read(x, y, n, lever(extent), band());
+                    let two = rim_cylinder_read(y, x, n, lever(extent), band());
+                    assert_eq!(one, two, "{a:?} against {b:?}: either first");
+                    one
+                })
+            };
+        let plain =
+            |a: Round, b: Round, half: f64| read(a, b, [&a.face().1, &b.face().1], half, 1.0, true);
+        let (disc, hole) = (round(1.0, true, 10), round(0.8, false, 20));
+        let near = round(0.999, false, 20);
+        for half in [0.05, 0.5] {
+            assert!(plain(disc, hole, half), "{half}");
+            assert!(plain(disc, near, half), "{half}, a thousandth apart");
+            for (what, a, b) in [
+                ("a disc in a disc", disc, round(0.8, true, 20)),
+                ("a hole round a hole", round(1.0, false, 10), hole),
+            ] {
+                assert!(!plain(a, b, half), "{what}, {half}");
+            }
+        }
+        let own = [disc.face().1, hole.face().1];
+        let by = |extent, tied| read(disc, hole, [&own[0], &own[1]], 0.05, extent, tied);
+        assert!(!by(1.0, false), "no tie");
+        assert!(!by(0.1 * band().zero(), true), "an extent in the band");
+        // A side tier 3 kept of each edge off the other face, a plane.
+        for outward in [true, false] {
+            let beside = [0, 1].map(|i: usize| {
+                let sides = [disc, hole][i].face().1.edges.into_iter().flat_map(|r| {
+                    let of = |end| KeptAlong {
+                        edge: r.key,
+                        end,
+                        face: face(2 - i as u64),
+                        outward,
+                    };
+                    [of(End::Start), of(End::Finish)]
+                });
+                along_at_1(own[i].clone(), &sides.collect::<Vec<_>>())
+            });
+            let by = |tied| read(disc, hole, [&beside[0], &beside[1]], 0.05, 1.0, tied);
+            assert!(by(true), "{outward}: a side beside a tie");
+            assert!(!by(false), "{outward}: a side and no tie");
+        }
+        // The hole's boundary with a third edge at the vertex: no cylinder.
+        let with_a_third = |hole: Round| {
+            let mut third = hole.face().1;
+            third.edges.push(line_rim(
+                30,
+                [0.0, 0.0, 0.0],
+                [-1.0, 0.0, 0.0],
+                (0.0, 1.0),
+                [1, 40],
+                true,
+            ));
+            third
+        };
+        // The rim off its cylinder by `off` of the zero at the cell's end, and
+        // the hole turned to a depth of `depth` of it past the cylinder, off
+        // which it bends by the difference of the two curvatures. The pair is
+        // so short that a side so turned is still along the ray.
+        let eps = band().zero();
+        let half = 0.005_f64;
+        let both = |off: f64, depth: f64| {
+            let grown = off * eps / half.powi(2);
+            let rims = round(1.0 / (1.0 + grown), true, 10).face().1;
+            // One closed edge: turned, two arcs' images are one curve only to
+            // rounding.
+            let turned = Round {
+                turn: (2.0 * 0.2 * depth * eps).sqrt(),
+                closed: true,
+                ..hole
+            };
+            read(
+                disc,
+                turned,
+                [&rims, &with_a_third(turned)],
+                half,
+                10.0 * eps.sqrt(),
+                true,
+            )
+        };
+        for (off, depth, parted) in [
+            (0.0, 0.0, true),
+            (0.6, 0.0, true),
+            (0.0, 0.6, true),
+            (0.3, 0.3, true),
+            (0.6, 0.6, false),
+            (1.2, 0.0, false),
+            (0.0, 1.2, false),
+        ] {
+            let got = both(off, depth);
+            assert_eq!(got, parted, "{off} of the zero off it, {depth} past it");
+        }
+    }
+
+    /// **Two rims that touch at a vertex are read against the cylinder one
+    /// sweeps where neither cell holds the vertex** ([`beyond_a_rim`]): a disc a
+    /// thousandth narrower than its hole, and two discs touching from outside,
+    /// over cells a twentieth to either side of points a fifth of a radian round
+    /// the disc's rim and, of the disc in its hole, one and three. Not a disc a thousandth wider than its
+    /// hole, a disc in a disc, or two planes outside their circles, whose parts
+    /// meet or lie on one side; nor with no tie kept, where the vertex is no
+    /// touch the reading is for. Red if either face's side is taken from the
+    /// rim and not read, the two are not asked to be opposite, or the vertex is
+    /// not asked to be tied.
+    #[test]
+    fn two_rims_that_touch_are_read_by_a_cylinder_away_from_the_touch() {
+        let round = |(bend, disc): (f64, bool), key| Round {
+            bend,
+            disc,
+            closed: true,
+            key,
+            turn: 0.0,
+        };
+        let read = |a: (f64, bool), b: (f64, bool), round_by: f64, tied: bool| {
+            let (a, b) = (round(a, 10), round(b, 20));
+            let ties = if tied { a.ties(b) } else { Vec::new() };
+            let [f, g] = [a, b].map(|r| {
+                let (s, b) = r.face();
+                (s, tied_at_1(b, &ties))
+            });
+            // On the first's rim, a circle about `(1/bend, 0)`.
+            let radius = 1.0 / a.bend;
+            let (u, v) = (radius * (1.0 - round_by.cos()), radius * round_by.sin());
+            let half = 0.05;
+            let rect = ((u - half, u + half), (v - half, v + half));
+            let whole = Local {
+                edges: vec![0],
+                vertices: Vec::new(),
+            };
+            let cell = |n, face| cell_keyed(n, face, &whole, rect.0, rect.1);
+            let shared = Shared::of(&f.1, &g.1, false);
+            let none = FacePoses::default();
+            over_rects(
+                (&cell(1, &f), rect),
+                (&cell(2, &g), rect),
+                band(),
+                |x, y| {
+                    let one = beyond_a_rim(x, y, &shared, band(), (&none, &none)).is_some();
+                    let two = beyond_a_rim(y, x, &shared, band(), (&none, &none)).is_some();
+                    assert_eq!(one, two, "either first");
+                    one
+                },
+            )
+        };
+        let (disc, plane) = (true, false);
+        assert!(
+            read((1.0, disc), (-1.4, disc), 0.2, true),
+            "from outside, both rims in the cells"
+        );
+        for round_by in [0.2, 1.0, 3.0] {
+            for (what, a, b, parted) in [
+                ("narrower", (1.0, disc), (0.999, plane), true),
+                ("wider", (0.999, disc), (1.0, plane), false),
+                ("a disc in a disc", (1.0, disc), (0.999, disc), false),
+                ("two planes", (1.0, plane), (-1.4, plane), false),
+            ] {
+                assert_eq!(read(a, b, round_by, true), parted, "{what}, {round_by}");
+            }
+            assert!(
+                !read((1.0, disc), (0.999, plane), round_by, false),
+                "no tie"
+            );
+        }
+    }
+
+    /// **What the rims' cylinder does not read** ([`rim_cylinder`]): of the
+    /// disc in its hole, certified in a cell of a twentieth or of a fifth,
+    /// - a cell reaching past the disc's centre, where the wall has no
+    ///   gradient, and past the hole's too;
+    /// - ties whose sagitta is half the band's escalation, where at one and a
+    ///   half of it the pair is certified, and radii as close as that;
+    /// - the vertex off both rims by three times the band's escalation;
+    /// - the disc bounded at the vertex by a third edge.
+    ///
+    /// Red if the face's edges at the vertex are not all asked to be the circle.
+    #[test]
+    fn a_rims_cylinder_reads_a_face_bounded_by_its_circle_alone() {
+        let round = |bend, disc, key| Round {
+            bend,
+            disc,
+            closed: false,
+            key,
+            turn: 0.0,
+        };
+        let (a, b) = (round(1.0, true, 10), round(0.8, false, 20));
+        let ties = a.ties(b);
+        let (f, g) = (a.face(), b.face());
+        assert!(rounds_part([&f, &g], &ties, 0.05), "the control");
+        assert!(rounds_part([&f, &g], &ties, 0.2), "a wider cell");
+        assert!(!rounds_part([&f, &g], &ties, 1.3), "past the axes");
+        for (sagitta, parted) in [(0.5, false), (1.5, true)] {
+            // Over a tie's unit arm a curvature stands half of itself off.
+            let apart = 2.0 * sagitta * band().escalate();
+            let hair: Vec<Tie> = ties
+                .iter()
+                .map(|t| Tie {
+                    parting: t.parting_dir * iv0(apart),
+                    ..*t
+                })
+                .collect();
+            assert_eq!(
+                rounds_part([&f, &g], &hair, 0.05),
+                parted,
+                "ties apart by {sagitta} of the escalation"
+            );
+        }
+        let hair = round(1.0 - band().escalate(), false, 20);
+        assert!(
+            !rounds_part([&f, &hair.face()], &a.ties(hair), 0.05),
+            "radii a hair apart"
+        );
+        let off = |face: &(Surface<Interval>, Boundary)| {
+            let mut face = face.clone();
+            let at = pt3(-3.0 * band().escalate(), 0.0, 0.0);
+            face.1.vertices.insert(vertex(1), at);
+            face
+        };
+        assert!(
+            !rounds_part([&off(&f), &off(&g)], &ties, 0.05),
+            "the vertex off the rims"
+        );
+        // The side of the cylinder read off the edges of `rims` the face is on.
+        let read = |face: &(Surface<Interval>, Boundary), rims: &Boundary| {
+            let faces = [face.clone(), face.clone()];
+            beside_vertex_1(&faces, [rims, rims], 0.05, |[(sep, q), _]| {
+                let (psi, s, _) = rim_cylinder((sep, q), vertex(1))?;
+                leaves_across(&psi, q, s).map(|(side, _)| side)
+            })
+        };
+        assert_eq!(read(&f, &f.1), Some(Sign::Negative), "the disc is inside");
+        assert_eq!(read(&g, &g.1), Some(Sign::Positive), "the plane is outside");
+        let mut third = f.1.clone();
+        third.edges.push(line_rim(
+            30,
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            (0.0, 1.0),
+            [1, 40],
+            true,
+        ));
+        assert_eq!(read(&f, &third), None, "a third edge at the vertex");
     }
 
     /// **A sheet proved from its apex alone is held to a tie of every edge
@@ -47188,6 +48456,7 @@ mod presentation_rows {
             stops: false,
             notch: false,
             one_run: None,
+            strict: false,
             far: None,
         };
         let past = PastVertex {
@@ -51779,6 +53048,329 @@ mod presentation_rows {
             "the disc and the outside meet along both halves, and each is stuck \
              at the vertex they share alone: {got:?}"
         );
+    }
+
+    /// **A wall `v` in `(0, 1)` on the plane of the unit circle, over a circle
+    /// tangent to it at vertex 1, `(1, 0)`**: of radius `r` about `(1 − r, 0)`,
+    /// so that a negative `r` is one outside, its chart's `u` from the vertex.
+    /// Over `u > 0`, the side of the upper arc for `r > 0`, or over both. Its rim
+    /// over `u > 0` is edge 5, and edge 4 the rim over `u < 0` or the ruling.
+    fn wall_on_the_rim(r: f64, both: bool) -> (Surface<Interval>, Boundary) {
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let centre = Point3::new(iv0(1.0) - iv0(r), iv0(0.0), iv0(0.0));
+        let (size, out) = (r.abs(), v3(r.signum(), 0.0, 0.0));
+        let round = Surface::Cylinder {
+            frame: geom::Frame::new(centre, v3(0.0, 0.0, 1.0), out),
+            radius: geom::Radius::fixture(iv0(size), geom_core::Tol::witness()),
+        };
+        let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let hung = |key: u64, arc, plus, held, to: (f64, f64)| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some(run_edge(arc)),
+            ends: [vertex(1), vertex(key + 100)],
+            uses: vec![Use {
+                plus,
+                image: Some([p2((0.0, 0.0)), p2(to)]),
+                iso: Some(Iso {
+                    held,
+                    at: iv0(0.0),
+                    full: false,
+                }),
+                curve: None,
+            }],
+            ..Rim::bare()
+        };
+        let rim = |way: f64| {
+            Curve3::circle(
+                centre,
+                v3(0.0, 0.0, way),
+                geom_core::Size::fixture(iv0(size)),
+                out,
+            )
+        };
+        let span = (iv0(0.0), iv0(1.0));
+        let up = Point3::new(iv0(1.0), iv0(0.0), iv0(1.0));
+        let other = if both {
+            hung(4, (rim(-1.0), span), false, Axis::V, (-1.0, 0.0))
+        } else {
+            hung(4, chord_segment(at_1, up), false, Axis::U, (0.0, 1.0))
+        };
+        let boundary = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![hung(5, (rim(1.0), span), true, Axis::V, (1.0, 0.0)), other],
+            vertices: BTreeMap::from([(vertex(1), at_1), (vertex(104), up)]),
+            extent: Some([(if both { -1.0 } else { 0.0 }, 1.0), (0.0, 1.0)]),
+            walk: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)]);
+        (round, boundary)
+    }
+
+    /// The tie of the unit circle's arc `arc` and the rim `rim` of
+    /// [`wall_on_the_rim`], leaving vertex 1 along `±y`: `bend` how much less a
+    /// metre the rim bends toward `-x` than the arc, `1 − 1/r` in truth.
+    fn arc_tie(arc: u64, rim: u64, way: f64, bend: f64) -> Tie {
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        Tie {
+            edges: [edge(arc), edge(rim)],
+            ray: v3(0.0, way, 0.0),
+            parting: v3(bend, 0.0, 0.0),
+            parting_dir: v3(bend.signum(), 0.0, 0.0),
+            ..tie_up([3, 5], 1.0)
+        }
+    }
+
+    /// **Whether the unit circle's `flat`, the disc or the face outside it, and
+    /// a [`wall_on_the_rim`] are parted at vertex 1**, either face first, both
+    /// with `ties`: the flat face's chart turned by `turn` degrees about its
+    /// normal, its cell `about` the vertex in that chart, and the wall's `size`
+    /// round from it and up.
+    fn rim_parted_from_a_wall(
+        flat: Boundary,
+        turn: f64,
+        (r, both): (f64, bool),
+        ties: &[Tie],
+        (about, size): ([(f64, f64); 2], f64),
+    ) -> [bool; 2] {
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let local = both_arcs();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let (sin, cos) = turn.to_radians().sin_cos();
+        let turned = Surface::Plane {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(cos, sin, 0.0)),
+        };
+        let flat = (turned, tied_at_1(flat.with_vertex_runs(&[vertex(1)]), ties));
+        let (round, wall) = wall_on_the_rim(r, both);
+        let wall = (round, tied_at_1(wall, ties));
+        let lo = if both { -size } else { 0.0 };
+        let [u, v] = [(about[0], cos), (about[1], -sin)].map(|((lo, hi), c)| (c + lo, c + hi));
+        let (x, y) = (
+            cell_keyed(1, &flat, &local, u, v),
+            cell_keyed(2, &wall, &local, (lo, size), (0.0, size)),
+        );
+        [
+            certify_pair(&x, &y, &near, band()),
+            certify_pair(&y, &x, &near, band()),
+        ]
+        .map(|o| matches!(o, Outcome::Certified { .. }))
+    }
+
+    /// **A face whose rim runs on through a vertex shared alone is parted
+    /// half by half** ([`halves_part`]): the unit circle about `(1, 0)` as two
+    /// arcs, the disc in it and the face outside it, each against a wall that
+    /// stands on their plane over the upper arc's side of the vertex alone. The
+    /// disc's wall is on the circle three times as wide, the outer face's on
+    /// one a third as wide, both tangent there. With tier 3's tie of the upper
+    /// arc and the wall's rim, parting them as they part, each pair is
+    /// certified, either face first: the half over the upper arc by its tie,
+    /// the other by a plane. With no tie, with one that parts them the other
+    /// way, or with one of the lower arc, which the wall's rim does not leave
+    /// along, it is not. Where the wall stands on both sides of the vertex no
+    /// plane parts the lower half, and the upper arc's tie alone certifies
+    /// nothing; both arcs' ties do. Each is asked with the plane's chart turned
+    /// about its normal, so that the column the face is cut along stands at any
+    /// angle to the rim; which ray it is cut along is
+    /// [`a_rim_is_cut_along_its_column_and_not_its_bisector`]'s. Red if the other chart axis is not tried, if the half
+    /// over the lower arc is not read, if it is passed over, or if the upper
+    /// one is read with no fact.
+    #[test]
+    fn a_rim_run_through_a_vertex_alone_is_parted_in_the_half_over_each_edge() {
+        let cells = ([(-0.005, 0.005); 2], 0.004);
+        for (what, inside, r) in [
+            ("the disc", true, 3.0),
+            ("the outer face", false, 1.0 / 3.0),
+        ] {
+            let bend = 1.0 - 1.0 / r;
+            let flat = halves(inside, 11, None);
+            let (own, far) = (arc_tie(10, 5, 1.0, bend), arc_tie(11, 4, -1.0, bend));
+            for turn in [
+                0.0, 5.0, 30.0, 45.0, 60.0, 85.0, 90.0, 135.0, 180.0, 200.0, 270.0, 315.0,
+            ] {
+                let read = |both, ties: &[Tie]| {
+                    rim_parted_from_a_wall(flat.clone(), turn, (r, both), ties, cells)
+                };
+                let at = format!("{what}, the chart turned {turn}°");
+                assert_eq!(read(false, &[own]), [true; 2], "{at}: on its tie");
+                for (which, ties) in [
+                    ("no tie", vec![]),
+                    ("a tie the other way", vec![arc_tie(10, 5, 1.0, -bend)]),
+                    ("the lower arc's", vec![arc_tie(11, 5, -1.0, bend)]),
+                ] {
+                    assert_eq!(read(false, &ties), [false; 2], "{at}: {which}");
+                }
+                assert_eq!(read(true, &[own, far]), [true; 2], "{at}: both sides");
+                assert_eq!(read(true, &[own]), [false; 2], "{at}: both sides, one tie");
+                // A far end parted by less than the band's escalation.
+                let near_far = arc_tie(11, 4, -1.0, bend.signum() * 1.6 * band().escalate());
+                assert_eq!(
+                    read(true, &[own, near_far]),
+                    [false; 2],
+                    "{at}: both sides, the far one parted within the band"
+                );
+            }
+        }
+    }
+
+    /// **The face is cut along the column through the vertex, and not along the
+    /// bisector of its rim's two ways out** ([`halves_part`]): the face outside
+    /// the circle, in a cell a twentieth wide, against a wall on a circle about
+    /// a fifth as wide or nine tenths, the chart turned so that the column leans
+    /// off the bisector. Each is certified on the upper arc's tie, either face
+    /// first. Red if the halves are cut along the bisector.
+    #[test]
+    fn a_rim_is_cut_along_its_column_and_not_its_bisector() {
+        let cells = ([(-0.05, 0.05); 2], 0.05);
+        for (r, turn) in [(0.188, 112.13), (0.883, 109.34)] {
+            let tie = arc_tie(10, 5, 1.0, 1.0 - 1.0 / r);
+            let outer = halves(false, 11, None);
+            let got = rim_parted_from_a_wall(outer, turn, (r, false), &[tie], cells);
+            assert_eq!(got, [true; 2], "a wall of radius {r}, turned {turn}°");
+        }
+    }
+
+    /// **A wall whose rim runs into the face is parted from it by no tie**
+    /// ([`halves_part`]): the disc and a wall on a circle inside its own, half as
+    /// wide, and the outer face and one twice as wide, so that the rim lies in
+    /// the face beside the vertex; over the upper arc, or over both. Each is
+    /// asked with the rims' true ties, and is not certified at any turn. Red if a
+    /// tie holds a half on the side it does not give.
+    #[test]
+    fn a_wall_whose_rim_runs_into_a_rims_face_is_not_parted_from_it() {
+        let cells = ([(-0.005, 0.005); 2], 0.004);
+        for (inside, r) in [(true, 0.5), (false, 2.0)] {
+            let bend = 1.0 - 1.0 / r;
+            let ties = [arc_tie(10, 5, 1.0, bend), arc_tie(11, 4, -1.0, bend)];
+            for turn in [0.0, 30.0, 45.0, 85.0, 90.0, 200.0] {
+                for both in [false, true] {
+                    let ties = if both { &ties[..] } else { &ties[..1] };
+                    let flat = halves(inside, 11, None);
+                    let got = rim_parted_from_a_wall(flat, turn, (r, both), ties, cells);
+                    assert_eq!(got, [false; 2], "inside {inside}, {turn}°, both {both}");
+                }
+            }
+        }
+    }
+
+    /// **A cell cut at the vertex's own row is read as one about it**: the disc's
+    /// cells above the row, over the arc the wall is tied to, and below it, over
+    /// the other, each against the wall on the upper side, as the walk cuts a
+    /// boss's foot over the hole it touches. Both are certified on the tie, and
+    /// neither with none. Red if a half is taken from what the cell reaches.
+    #[test]
+    fn a_rims_cell_cut_at_its_vertex_is_parted_as_one_about_it() {
+        let across = (-0.005, 0.005);
+        for (inside, r) in [(true, 3.0), (false, 1.0 / 3.0)] {
+            let tie = arc_tie(10, 5, 1.0, 1.0 - 1.0 / r);
+            for along in [(0.0, 0.005), (-0.005, 0.0)] {
+                let read = |ties: &[Tie]| {
+                    let flat = halves(inside, 11, None);
+                    let cells = ([across, along], 0.004);
+                    rim_parted_from_a_wall(flat, 0.0, (r, false), ties, cells)
+                };
+                assert_eq!(read(&[tie]), [true; 2], "inside {inside}, {along:?}");
+                assert_eq!(read(&[]), [false; 2], "inside {inside}, {along:?}: no tie");
+            }
+        }
+    }
+
+    /// **The corner a cut moves is the one its pieces are held to**
+    /// ([`cut_corner`]): the disc whose upper arc starts `2 ε` along the circle
+    /// from the vertex is not certified against the wall it is tied to, and the
+    /// one whose arc starts at it is. Red if the strip between the two arcs'
+    /// ends is passed over.
+    #[test]
+    fn a_rim_whose_arc_starts_off_the_vertex_is_not_parted() {
+        let tie = arc_tie(10, 5, 1.0, 1.0 - 1.0 / 3.0);
+        for (off, parted) in [(0.0, true), (2.0, false)] {
+            let mut disc = halves(true, 11, None);
+            disc.edges[0].recut(|_, span| span.0 = iv0(off * band().zero()));
+            let cells = ([(-0.005, 0.005); 2], 0.004);
+            let got = rim_parted_from_a_wall(disc, 0.0, (3.0, false), &[tie], cells);
+            assert_eq!(got, [parted; 2], "{off} ε along the circle");
+        }
+    }
+
+    /// **The half over the edge with no fact is parted by a plane or not at
+    /// all** ([`halves_part`]): the unit disc of
+    /// `a_rim_run_through_a_vertex_alone_…` against the plane `x = 1`, which it
+    /// touches at the vertex, a wall there from the ray `+y`, along which the
+    /// disc's upper arc is tied to it, round to a second edge at an angle.
+    /// Upright, or leaning over the disc's lower arc to as near as four degrees
+    /// off its ray, it is certified: it leaves the disc's plane there at order
+    /// one. Leaning to that ray, or to within what the band tells of it, it is
+    /// not, for all the upper arc's tie: red if the lower half is taken as parted with no reading.
+    #[test]
+    fn a_wall_that_leans_to_the_far_half_of_a_rim_is_not_parted_from_it() {
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let local = both_arcs();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        // The disc's upper arc bends one a metre toward `-x`, the wall's edge
+        // not at all.
+        let tie = Tie {
+            edges: [edge(10), edge(5)],
+            ray: v3([0.0, 1.0, 0.0]),
+            parting: v3([1.0, 0.0, 0.0]),
+            parting_dir: v3([1.0, 0.0, 0.0]),
+            ..tie_up([3, 5], 1.0)
+        };
+        let disc = tied_at_1(
+            halves(true, 11, None).with_vertex_runs(&[vertex(1)]),
+            &[tie],
+        );
+        let disc = (floor(), disc);
+        let straight = core::f64::consts::PI;
+        for (angle, apart) in [
+            (straight / 2.0, true),
+            (straight * 2.0 / 3.0, true),
+            (straight - 0.07, true),
+            (straight - 0.5 * band().zero(), false),
+            (straight, false),
+        ] {
+            let lean = [0.0, angle.cos(), angle.sin()];
+            let ray = [0.0, 1.0, 0.0];
+            let (_, mut wall) = sector_at_vertex_1(PX, ray, lean, (5, 4));
+            for (rim, d) in wall.edges.iter_mut().zip([lean, ray]) {
+                rim.recut(|carrier, span| {
+                    (*carrier, *span) = chord_segment(at_1, at_1 + v3(d) * iv0(4.0));
+                });
+            }
+            for at in wall.vertices.values_mut() {
+                *at = *at + v3(PX);
+            }
+            let upright = Surface::Plane {
+                frame: geom::Frame::new(at_1, v3(PX), v3(ray)),
+            };
+            let wall = (
+                upright,
+                tied_at_1(wall.with_vertex_runs(&[vertex(1)]), &[tie]),
+            );
+            let (x, y) = (
+                cell_keyed(1, &disc, &local, (0.995, 1.005), (-0.005, 0.005)),
+                cell_keyed(2, &wall, &local, (-0.005, 0.005), (0.0, 0.005)),
+            );
+            for (a, b) in [(&x, &y), (&y, &x)] {
+                let got = certify_pair(a, b, &near, band());
+                assert_eq!(
+                    matches!(got, Outcome::Certified { .. }),
+                    apart,
+                    "the wall's second edge {angle} round: {got:?}"
+                );
+            }
+        }
     }
 
     /// **A run's junction is read off the two carriers' points at the
@@ -76071,6 +77663,10 @@ mod presentation_rows {
     #[cfg(test)]
     mod cylinder_notch_rows;
     #[cfg(test)]
+    mod filled_corner_rows;
+    #[cfg(test)]
+    mod rim_read_on_rows;
+    #[cfg(test)]
     mod seam_rows;
     #[cfg(test)]
     mod shared_run_rows;
@@ -84730,6 +86326,7 @@ mod tied_rows {
                 Sign::Positive,
                 band(),
             )
+            .is_some()
         };
         let read = |first, second, reach| read_from(0.0, first, second, reach);
         assert!(read(1.0, 1.0, 0.5), "both arcs bend up");
@@ -84803,6 +86400,7 @@ mod tied_rows {
                 Sign::Positive,
                 band(),
             )
+            .is_some()
         };
         for turn in [0.0, 1.0, -1.0] {
             assert!(read(turn, (-0.5, 0.5)), "short of a quarter turn, {turn}");

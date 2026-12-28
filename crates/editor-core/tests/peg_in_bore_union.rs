@@ -134,5 +134,9 @@ fn a_peg_in_a_bore_of_its_own_radius_unions() {
         (v - want).abs() <= 1e-9 * want,
         "the peg and the block only touch: {v} against {want}"
     );
-    sweep::test_support::assert_legal_operand("peg ∪ block", body.body(), Tol::witness());
+    sweep::test_support::assert_legal_operand(
+        "peg ∪ block",
+        body.holding().at_f64(),
+        Tol::witness(),
+    );
 }
