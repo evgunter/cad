@@ -731,7 +731,7 @@ fn zz_oracle_joined_both_sphere() {
                     "{name} span {span:?} ends {offs:?}: refused {:?}",
                     r.windows
                         .iter()
-                        .map(|w| (w.window, w.why.diag().and_then(|d| d.predicate)))
+                        .map(|w| (w.window, w.why.diag().map(|d| d.predicate)))
                         .collect::<Vec<_>>()
                 ),
             }

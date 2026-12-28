@@ -472,7 +472,7 @@ fn disjoint_intersect(mut r: corpus::Recorder) -> (Evaluation<f64>, RecipeNodeId
         distance: len(L),
         slide: editor_core::straight(),
     });
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b = r.against(a, b, &geom_core::RigidMotion::identity());
     let boolean = r.insert(Node::Intersect {
         members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
     });

@@ -338,7 +338,7 @@ fn two_boss_feet_meter_each_other_and_say_which_stop_they_met() {
         &[
             "gap 0: Escalated { site: Chain, decision: FaceClearance",
             "margin: MarginDiag(Value(-4.100096529402464e-6",
-            "predicate: Some(\"sweep::BlendDecision::FaceClearance\")",
+            "predicate: \"sweep::BlendDecision::FaceClearance\"",
         ],
         two_boss_feet_say_which_stop_they_met,
     );

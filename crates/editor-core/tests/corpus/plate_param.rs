@@ -72,7 +72,7 @@ pub fn hole_loop(centre: (f64, f64)) -> LoopProgram<Formula> {
 pub fn outline() -> LoopProgram<Formula> {
     let (x0, x1, y0, y1) = PLATE;
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(x0), len(y0)]),
+        ProgramStep::Start([len(x0), len(y0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
@@ -130,7 +130,7 @@ pub fn document() -> CorpusDoc {
     let placed_tab = r.against(
         plate,
         tab,
-        &editor_core::Frame::translation([0.0, 0.0, 0.125]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.125]),
     );
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![plate.into(), placed_tab.into()]),

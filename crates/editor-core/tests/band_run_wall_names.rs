@@ -27,7 +27,7 @@ fn to(x: f64, y: f64) -> ProgramTarget<Formula> {
 /// `(x0 + 2, 0)`: segments 0 and 1 are one run.
 fn subdivided(x0: f64) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([x0, 0.0])),
+        ProgramStep::Start(len2([x0, 0.0])),
         ProgramStep::LineTo(to(x0 + 1.0, 0.0)),
         ProgramStep::Tangent,
         ProgramStep::LineTo(to(x0 + 2.0, 0.0)),
@@ -157,7 +157,7 @@ fn an_extruded_run_wall_is_named_by_its_pieces() {
 #[test]
 fn a_wrapping_run_begins_after_the_start_vertex() {
     let (doc, ex) = extruded(vec![
-        ProgramStep::At(len2([1.0, 0.0])),
+        ProgramStep::Start(len2([1.0, 0.0])),
         ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
@@ -268,7 +268,7 @@ fn a_one_piece_run_is_spelled_as_its_locator() {
 /// diameter.
 fn d_of_two_arcs(x0: f64) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([x0, -1.0])),
+        ProgramStep::Start(len2([x0, -1.0])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: to(x0 + 1.0, 0.0),
             b: scl((std::f64::consts::PI / 8.0).tan()),
@@ -400,7 +400,7 @@ fn offers_follow_an_arc_station_in_and_out() {
         ("full revolve", Some(std::f64::consts::TAU), 2.0),
     ] {
         let plain = vec![
-            ProgramStep::At(len2([x0, -1.0])),
+            ProgramStep::Start(len2([x0, -1.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: to(x0, 1.0),
                 b: scl(1.0),
@@ -434,7 +434,7 @@ fn offers_follow_an_arc_station_in_and_out() {
         );
         let quarter = (std::f64::consts::PI / 8.0).tan();
         let bent = vec![
-            ProgramStep::At(len2([x0, -1.0])),
+            ProgramStep::Start(len2([x0, -1.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: to(x0 + 1.1, 0.0),
                 b: scl(quarter),

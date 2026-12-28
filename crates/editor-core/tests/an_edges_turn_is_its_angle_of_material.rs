@@ -9,7 +9,7 @@ use crate::fixture::{self, ang, insert, len, scl, slid};
 use editor_core::names::{EntityKey, EntityRef};
 use editor_core::{
     Axis3, Bodies, BodyRead, EdgeTurn, EdgeTurnSet, EntityKind, EvalOptions, Evaluation, Formula,
-    Frame, GeomPred, LoftMatch, LoftSection, LoopProgram, NamePat, Node, Operand, ProfileDoc,
+    GeomPred, LoftMatch, LoftSection, LoopProgram, NamePat, Node, Operand, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
     SelectRefusal, Selector, StableName, StationMove, SurfaceKindSet, TurnUnread, select_where,
 };
@@ -271,10 +271,7 @@ fn a_tilted_tool_and_a_turned_copy() {
     for joined in [false, true] {
         let (d, a) = block(doc(), (0.0, 3.0), (0.0, 1.0), 0.5);
         let (d, t) = block(d, (0.0, 0.7), (0.0, 0.6), 0.9);
-        let frame = Frame {
-            columns: r,
-            translation: at,
-        };
+        let frame = editor_core::test_support::pose(r, at);
         let (d, t) = fixture::against(d, a, t, &frame);
         let (d, out) = if joined {
             union(d, a, t)
@@ -294,10 +291,7 @@ fn a_tilted_tool_and_a_turned_copy() {
             out,
             &inside,
         );
-        let world = Frame {
-            columns: r,
-            translation: [31.3, -12.7, 7.1],
-        };
+        let world = editor_core::test_support::pose(r, [31.3, -12.7, 7.1]);
         let (d, copy) = fixture::in_world(d, out, &world);
         let ev = eval(&d);
         let body = held(&ev, copy);
@@ -368,7 +362,7 @@ fn fillets_and_a_ball() {
     });
 
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(-0.3)]),
+        ProgramStep::Start([len(0.0), len(-0.3)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(0.0), len(0.3)]),
             b: scl(1.0),

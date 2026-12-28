@@ -27,3 +27,19 @@ The row moved with the PR that read sides by departure. `tilted_sphere_pair::a_s
 
 - 2026-12-07 — **Evidence (TESSLANE, PR 8331): four mesh rows now wait on this refusal.** A ball of radius 0.01 whose circle passes 1e-5 rad from the unit ball's pole refuses every op at ε 1e-9 (`Coincidence(SectorSide, Moot)`, margin 4.9997e-9, predicate `curve_face_departure`), against the whole ball and against the ball trimmed at x ≥ 0.9; so does the tilted pair at d 1e-4 unspun. `sweep`'s `spheres_crossing_off_every_edge` (three rows) and `mesh::chords`' `near_a_pole_the_count_grows_as_the_log_of_the_distance` pin those cells as this refusal and stand their meshing down loudly. At ε 1e-12 all twelve cells build and mesh closed. If the refusal is ever narrowed, those pins go red and the meshing assertions beside them (the 1e-3 and 1e-7 poses keep theirs) are what to restore.
 - 2026-12-07 — **Evidence (HELDRECORDS `pi-seam-main-red`): the capped tube turned `√(R·escalate)` refuses alike.** `sweep`'s `the_sphere_capped_tube_turned_within_a_hair_of_aligned` builds no longer at `apart = ±√(R·escalate)`: ∪ refuses both orders `Coincidence(SectorSide, Moot)` on `curve_face_departure`, margin `escalate/2` at every ε (bisected to this PR). The row pins that refusal (`Expect::Departure`). ∖ and ∩ still part the pair there, filed as `the-turned-capped-tubes-union-refuses-a-ruling-side-its-subtract-and-intersect-part`. If the refusal is narrowed, that pin goes red too.
+
+## Corrected (2026-12-24, SECTARMS, PR 10478): the bound was a divider, not an edge
+
+The arc over parameters 1.57066 to 1.57080 is no edge of either ball. It is
+the section of the unit ball's face by a corner's divider
+(`crates/topo/src/boolean/sectors.rs`, `section_span`), at the pole, where
+the meridian's last piece is 1.4e-4 long and the corner is cut square to
+it. The kernel chose that direction, and its side of the partner ball says
+nothing about the model. The refusal of an *edge* in band over its whole
+span stands as ruled above; this pose never held one.
+
+The corner is now cut clear of the partner (`topo::star::place`), and the
+pose builds under every op at its closed form. The pins this row names in
+`tilted_sphere_pair`, `spheres_crossing_off_every_edge` and `mesh::chords`
+are gone, and the meshing assertions beside them are restored. The capped
+tube's pin (`Expect::Departure`) is unchanged.

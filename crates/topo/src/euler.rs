@@ -1581,6 +1581,55 @@ pub enum EulerOpError {
     /// [`FaceSurface::Slot`] ([`crate::SurfaceSlot`]'s doors). Raised in
     /// the plan phase, so the body is untouched.
     ApproxUncertified,
+    /// A face that is a blend's support would go to another surface, and
+    /// the blend's band, described by the surface that its support wears
+    /// (C7), does not name that one. A glue ([`Body::one_record`]) restates
+    /// the band and refuses where it does not certify; the other doors that
+    /// change a face's surface restate none.
+    /// Raised in the plan phase, so the body is untouched.
+    BandUnrestated {
+        /// The blend's face.
+        band: FaceKey,
+        /// The face that is its support, which the act would move.
+        support: FaceKey,
+        /// Why the band is not restated on the other surface.
+        why: BandUnrestated,
+    },
+}
+
+/// Why a blend's band is not restated on the surface its support goes to
+/// ([`EulerOpError::BandUnrestated`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum BandUnrestated {
+    /// The door moves the face and restates no band.
+    NotAsked,
+    /// Another face along the same foot stays on the old surface, and one
+    /// description serves both.
+    FootStays {
+        /// The face that stays.
+        face: FaceKey,
+    },
+    /// The scalar certifies no fit
+    /// ([`crate::AtRestPolicy::offset_fit_lane`]).
+    NoCertifier,
+    /// The band does not certify against the other surface.
+    Uncertified {
+        /// The certificate's refusal.
+        error: Box<geom_brep::OffsetFitError>,
+    },
+}
+
+impl core::fmt::Display for BandUnrestated {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NotAsked => f.write_str("is not moved with it"),
+            Self::FootStays { face } => {
+                write!(f, "runs along face {face} too, which stays where it is")
+            }
+            Self::NoCertifier => f.write_str("cannot be certified there in this arithmetic"),
+            Self::Uncertified { .. } => f.write_str("does not hold there within the tolerance"),
+        }
+    }
 }
 
 /// **The ending of a sized reading the band left undecided, at `at`**: a
@@ -1941,6 +1990,10 @@ impl EulerOpError {
                  {stated}, where the operator derives {derived} on that chart"
             ),
             Self::ApproxUncertified => crate::UncertifiedApprox.to_string(),
+            Self::BandUnrestated { band, support, why } => format!(
+                "face {support} would move to another surface, and the blend at face \
+                 {band}, which was made against it, {why}. Recourse: do this first, then blend"
+            ),
         }
     }
 }
@@ -2122,7 +2175,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(AttachRead::RechartBoundary.erased()),
+                predicate: AttachRead::RechartBoundary.erased(),
                 terminal_sliver: false,
             },
         },
@@ -2167,7 +2220,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(VertexJoinRead::Join.erased()),
+                predicate: VertexJoinRead::Join.erased(),
                 terminal_sliver: false,
             },
         },
@@ -2206,7 +2259,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::SpanRead::EndChord.erased()),
+                predicate: geom_brep::SpanRead::EndChord.erased(),
                 terminal_sliver: false,
             },
         },
@@ -2215,7 +2268,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+                predicate: geom_brep::WedgeRead::Arm.erased(),
                 terminal_sliver: false,
             },
         },
@@ -2224,7 +2277,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased(),
                 terminal_sliver: false,
             },
         },
@@ -2233,7 +2286,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-0.5),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+                predicate: geom_brep::WedgeChartRead::Span.erased(),
                 terminal_sliver: false,
             },
             spent: None,
@@ -2250,7 +2303,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased(),
                 terminal_sliver: false,
             },
         },
@@ -2267,7 +2320,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(PcurveJointRead::Branch.erased()),
+                predicate: PcurveJointRead::Branch.erased(),
                 terminal_sliver: false,
             }),
         },
@@ -2276,7 +2329,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(PcurveSiteRead::TurnCloses.erased()),
+                predicate: PcurveSiteRead::TurnCloses.erased(),
                 terminal_sliver: false,
             }),
         },
@@ -2319,6 +2372,11 @@ pub(crate) fn every_euler_op_error_once()
             derived: false,
         },
         EulerOpError::ApproxUncertified,
+        EulerOpError::BandUnrestated {
+            band: fc,
+            support: fc,
+            why: BandUnrestated::NotAsked,
+        },
     ];
     for (i, kind) in EulerOpErrorKind::iter().enumerate() {
         assert_eq!(kind as usize, i, "EnumIter order is the discriminant order");
@@ -2500,7 +2558,6 @@ fn past_the_endpoint_pins(error: CertifyError) -> bool {
         | E::UnresolvedSurface { .. }
         | E::PendingSurface { .. }
         | E::Unimplemented
-        | E::KindUnbuilt { .. }
         | E::IntersectionSameSurface { .. }
         | E::WrapOnNonPeriodic
         | E::IntervalNotForward { .. }
@@ -4302,6 +4359,27 @@ impl<T: Decide> Body<T> {
             edge: subject,
             error,
         })
+    }
+
+    /// **`spec`, restated from an edge over another interval, with the
+    /// images it states placed over its own** on this body's surfaces
+    /// ([`EdgeCurveSpec::placed`]): what a door that cuts, joins or
+    /// re-anchors an edge does before it certifies.
+    ///
+    /// # Errors
+    ///
+    /// [`EulerOpError::DescriptionUncertified`] naming `subject`.
+    pub(crate) fn placed_spec(
+        &self,
+        subject: EdgeSubject,
+        spec: EdgeCurveSpec<T>,
+        band: Band,
+    ) -> Result<EdgeCurveSpec<T>, EulerOpError> {
+        spec.placed(|key| self.get_surface(key).ok(), band)
+            .map_err(|error| EulerOpError::DescriptionUncertified {
+                edge: subject,
+                error,
+            })
     }
 
     /// The image `edge` already carries on the spline side of its

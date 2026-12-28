@@ -65,7 +65,7 @@ use pncad::authoring::{p2, p3, v3, validated};
 use pncad::geom_core::{RigidMotion, Tol, Vec3};
 use pncad::prelude::SurfaceKind;
 use pncad::prelude::{SurfaceKindSet, query};
-use pncad::profile::{ConstructedLoop, Open, SketchPlane, Start, ValidatedProfile, circle_split};
+use pncad::profile::{ConstructedLoop, SketchPlane, Start, ValidatedProfile, circle_split, start};
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::{AtRestBody, Body, BooleanBody};
@@ -129,7 +129,7 @@ const V_MATED: f64 = 2.0 * PLATE_VOL;
 fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
     let r = S::from_f64(CORNER_R);
     let (w, h) = (PLATE.0, PLATE.1);
-    Open.at(p2::<S>(w / 2.0, 0.0))
+    start(p2::<S>(w / 2.0, 0.0))
         .toward(S::from_f64(1.0), S::from_f64(0.0), tol)
         .expect("the south side runs east")
         .fillet(r, tol)

@@ -2,13 +2,12 @@
 id: a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre
 kind: issue
 title: A centre-held far conic's touch is dropped: the carrier walk's clear_by reads the conic clear of its own point at u·far, and line_conic answers Apart
-status: parked
+status: open
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [7553, 7258]
 branch: conic/far-touch
-blocked_on: [a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol]
 ---
 
 
@@ -46,3 +45,10 @@ A touch on a centre-held far conic is either placed or refused typed, never drop
 
 Held on PR 9160 at `54ea3d9c3b`, which carries the door: `geom::lever_is_read`. Until a `Tol` hands the rounding reach down, the door compares the lever against the session box, as ONEROUND ruled (`work/oneround/log.md`, 2026-12-13). At the default ε that refuses nine committed rows across geom-brep, the STEP import, sweep and loft, plus both `thin_far_rows`. That costs more than the defect it closes, which shows only at ε ≤ 1e-12. Once R is handed down, the swap is one compare in `lever_is_read`, and the PR body lists every row that goes green with it.
 
+
+## Opened, 2026-12-26 (ONEROUND lane)
+
+The trigger has fired: the conic walk unit (PR 9591) threaded the run's
+`Tol` through the curve-face doors, and the row this waited on closed
+without needing the reach. The rounding reach can be read from that `Tol`
+(`geom_core::tolerance::rounding_reach`).

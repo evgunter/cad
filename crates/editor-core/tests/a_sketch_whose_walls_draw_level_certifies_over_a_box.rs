@@ -142,7 +142,7 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
     };
     let bow = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let slot = LoopProgram::Chain(vec![
-        ProgramStep::At([at(s(1.0)), len(0.5)]),
+        ProgramStep::Start([at(s(1.0)), len(0.5)]),
         toward(1.0, 0.0),
         ProgramStep::Line(len(2.5)),
         ProgramStep::Tangent,
@@ -273,5 +273,24 @@ fn walls_that_touch_at_one_end_of_the_box_refuse_there() {
                 }
             }
         }
+    }
+}
+
+/// **A sketch with an ellipse arc certifies whole**: an ellipse whose long
+/// semi-axis moves. Its form was asked where the sketch was drawn, and a
+/// replay keeps the ellipse arc with nothing asked. Red where the two do not
+/// log alike.
+#[test]
+fn a_sketch_with_an_ellipse_arc_certifies_whole() {
+    let outline = LoopProgram::Ellipse {
+        centre: [len(0.0), len(0.0)],
+        along: [scl(1.0), scl(0.0)],
+        a: at(s(2.0)),
+        b: len(1.0),
+    };
+    for half in [1e-6, 1e-3, 0.1] {
+        let verdict = driven(&[outline.clone().into()], half);
+        let refused: Vec<_> = verdict.refused().iter().map(|r| &r.reason).collect();
+        assert!(refused.is_empty(), "±{half}: {refused:?}");
     }
 }

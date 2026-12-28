@@ -84,9 +84,9 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             my_dist_sphere(center, radius.get(), p)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            my_dist_cone(apex, axis, slope.half_angle(), p)
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
+            my_dist_cone(apex, axis, cone.slope().half_angle(), p)
         }
         Surface::Torus {
             frame,
@@ -100,7 +100,8 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
         }
         // No closed-form distance oracle for a spheroid, a spline locus or
         // a fit.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => f64::NAN,

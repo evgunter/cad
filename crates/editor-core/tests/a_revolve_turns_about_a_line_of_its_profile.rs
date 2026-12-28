@@ -42,7 +42,7 @@ fn full_turn() -> Formula {
 /// step after the pen's, its arc the last.
 fn half_disc(from: [f64; 2], to: [f64; 2]) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2(from)),
+        ProgramStep::Start(len2(from)),
         ProgramStep::LineTo(ProgramTarget::Point(len2(to))),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
             target: ProgramTarget::Start,
@@ -365,7 +365,7 @@ fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgra
     DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::AxisLine),
-        value: SlotValue::Read(line.into()),
+        value: line.into(),
         fresh: Vec::new(),
     }
 }
@@ -375,7 +375,7 @@ fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgra
 /// document and the revolve.
 fn rounded_foot() -> (ProfileDoc, RecipeNodeId) {
     let steps = vec![
-        ProgramStep::At(len2([0.5, 0.0])),
+        ProgramStep::Start(len2([0.5, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
@@ -510,7 +510,7 @@ fn off_square() -> Vec<ProgramStep<Formula>> {
         .into_iter()
         .enumerate()
         .map(|(k, p)| match k {
-            0 => ProgramStep::At(len2(p)),
+            0 => ProgramStep::Start(len2(p)),
             _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
         })
         .chain([ProgramStep::LineTo(ProgramTarget::Start)])
@@ -520,7 +520,7 @@ fn off_square() -> Vec<ProgramStep<Formula>> {
 /// A triangle whose first leg runs up the y axis.
 fn on_y() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]))),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -628,7 +628,7 @@ fn a_kept_step_that_becomes_an_arc_refuses_the_edit() {
     let (doc, half, _) = ball();
     let ids = steps_of(&doc, half);
     let bent = vec![
-        ProgramStep::At(len2(FROM)),
+        ProgramStep::Start(len2(FROM)),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2(TO)),
             b: scl(0.5),
@@ -723,7 +723,7 @@ fn an_edit_of_the_line_alone_builds_again_over_a_prior_run() {
     assert!((least(&prior, turned) - 2.0).abs() < 1e-12);
     // The other profile's leg up the y axis, moved to x = 1.
     let moved = vec![
-        ProgramStep::At(len2([1.0, 0.0])),
+        ProgramStep::Start(len2([1.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]))),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -1035,7 +1035,7 @@ fn a_deleted_variable_a_revolve_reads_does_not_stop_its_other_edits() {
                     DocEdit::SetParam {
                         node: body,
                         slot: SlotId::Operand(OperandSlot::Profile),
-                        value: SlotValue::Read(other.into()),
+                        value: other.into(),
                         fresh: Vec::new(),
                     },
                 ),

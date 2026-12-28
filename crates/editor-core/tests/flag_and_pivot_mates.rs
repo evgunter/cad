@@ -194,7 +194,7 @@ pub(crate) fn values(
     let own = editor_core::test_support::frame_on(
         doc,
         &target,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let mut doc = doc.clone();
@@ -268,7 +268,10 @@ pub(crate) fn stands(doc: &ProfileDoc, placement: RecipeNodeId) -> Affine3<f64> 
     if let Some(fault) = poses.fault(placement) {
         panic!("the placement refused: {fault}");
     }
-    poses.relative_map(placement).expect("the copy stands")
+    poses
+        .relative(placement)
+        .expect("the copy stands")
+        .to_affine()
 }
 
 /// Why `placement` refused.
@@ -1769,8 +1772,8 @@ fn each_definition_is_saved_and_loaded() {
     let solved = |doc: &ProfileDoc| {
         let poses = fixture::solve(doc, &EvalOptions::default(), Tol::witness());
         [copy, pin].map(|placed| {
-            let map = poses.relative_map(placed);
-            format!("{:?}", map.expect("the copy stands"))
+            let map = poses.relative(placed);
+            format!("{:?}", map.expect("the copy stands").to_affine())
         })
     };
     assert_eq!(solved(&doc), solved(&loaded));
