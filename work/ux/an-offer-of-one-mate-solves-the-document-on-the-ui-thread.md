@@ -8,6 +8,7 @@ closed: 2026-12-28
 priority: P1
 cost: M
 branch: ux/one-mate-offer-reads-one-placement
+pr: 11999
 ---
 
 ## Finding
