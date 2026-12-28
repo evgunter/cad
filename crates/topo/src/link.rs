@@ -1284,9 +1284,15 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
-mod arc;
+pub(crate) mod arc;
 mod dir;
 pub(crate) use dir::Dir;
+
+/// A plain reading on `band`, for a caller outside the link's own readings
+/// ([`arc::arcs`]).
+pub(crate) fn plain_reading<T: Real>(band: Band) -> impl Into<metric::ConeReading<T>> {
+    Reading::plain(band)
+}
 
 impl<T: Real> Bound<T> {
     /// Whether two bounds along one ray lie there as their faces keep
@@ -1295,8 +1301,14 @@ impl<T: Real> Bound<T> {
     /// (`rest::kept_bound`, `second_order::one_circle`); a lens's pinch
     /// takes this alone.
     pub(crate) fn kept_with(self, other: Self) -> bool {
-        self.edge == other.edge || (self.line && other.line)
+        kept_along((self.edge, self.line), (other.edge, other.line))
     }
+}
+
+/// Whether two edges along one ray, each with whether it is a line, lie there
+/// as their faces keep them by structure ([`Bound::kept_with`]).
+pub(crate) fn kept_along((e, line): (EdgeKey, bool), (f, other): (EdgeKey, bool)) -> bool {
+    e == f || (line && other)
 }
 
 /// **Where a face meets the point, to first order** — the shape
@@ -1476,6 +1488,16 @@ pub(crate) enum Unsettled<T> {
 }
 
 impl<T> Unsettled<T> {
+    /// The K row of the gate that refused, where one did: in band, or a
+    /// decided zero.
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
+        match self {
+            Self::InBand(why) => Some(why.predicate),
+            Self::Zero(name, _) => Some(name.erased()),
+            Self::Slack | Self::Unplaced | Self::Contradicted => None,
+        }
+    }
+
     /// What this refusal is to a ladder over the cone's readings
     /// ([`Sector::place`]'s wedges, [`Cone::reads_given`]'s references),
     /// as each variant's docs state it. Every reading a band decided
@@ -1575,11 +1597,7 @@ impl<T: Decide> Unread<T> {
     /// The K row of the reading that refused, where it was one gate's:
     /// in band, or a decided zero.
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
-        match self.why()? {
-            Unsettled::InBand(why) => Some(why.predicate),
-            Unsettled::Zero(name, _) => Some(name.erased()),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
-        }
+        self.why()?.predicate()
     }
 
     /// Whether the refusal carries an escalation
@@ -3638,12 +3656,7 @@ pub(crate) fn ends_at_other<T: Decide>(
     band: Band,
 ) -> Result<bool, TouchUnread> {
     let unread = || TouchUnread::Curved(CurvedUnread::Unreadable);
-    let cusp = |_| {
-        second_order::cusp(m, (out, back), [bend, other], band).map(|cusp| match cusp {
-            second_order::Cusp::Horn => Tie::AtStart,
-            second_order::Cusp::Whole => Tie::FullTurn,
-        })
-    };
+    let cusp = |_| tied(m, (out, bend), (back, other), band);
     // The other's ray first, so that it stands for both where the two lie
     // along each other.
     let backs = [Coming::Along(back), Coming::Straight];
@@ -3655,6 +3668,26 @@ pub(crate) fn ends_at_other<T: Decide>(
         Err(TouchUnread::PieceInBand) => Err(TouchUnread::InBand),
         Err(why) => Err(why),
     }
+}
+
+/// **How a face that leaves a point along `out` and comes back along `back`,
+/// the two on one ray, turns between them**, by the two edges' bends
+/// ([`second_order::cusp`]), about its outward unit normal `m`.
+///
+/// # Errors
+///
+/// [`second_order::cusp`]'s.
+pub(crate) fn tied<T: Decide>(
+    m: Vec3<T>,
+    (out, bend): (Dir<T>, Vec3<T>),
+    (back, other): (Dir<T>, Vec3<T>),
+    band: Band,
+) -> Result<Tie, TouchUnread> {
+    let cusp = second_order::cusp(m, (out, back), [bend, other], band)?;
+    Ok(match cusp {
+        second_order::Cusp::Horn => Tie::AtStart,
+        second_order::Cusp::Whole => Tie::FullTurn,
+    })
 }
 
 /// **A corner's fan** about `apex` in the plane of unit normal `m`, from
@@ -8842,5 +8875,7 @@ mod arm_rows;
 #[cfg(test)]
 mod depth_rows;
 
+#[cfg(test)]
+mod meet_rows;
 #[cfg(test)]
 mod on_carrier_rows;
