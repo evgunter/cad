@@ -44,9 +44,11 @@ four still parted there, at the nominal and at both ends of the box, and on PR 1
   the slack between two vertices is nothing. It is at a member and is not shown so over the box, whose curved edge then
   reads `Unresolved::Slack` against a plane, off the record. `vtxfac::cone_classes` hands the cone a side for both
   sectors at the member and for one over the box. The cone climbs the same ray in both.
-- **1555, open.** Where an arc's root stands to its own ends (`Span::place_root`, by `curve_face/cross.rs`
-  `place_by_runs`): the member's chord to the end is zero, and the box goes on to the sides and the runs and leaves 233
-  verdicts more. Not shown to be the cause that the die's pip has: its chord stays open.
+- **1555 is cured.** Which side of a run a ring is on (`chord_join::path_ring_side`) is climbed over paths. A member
+  decides by the first. The box leaves that one in band, decides the same side by a later one, and kept the readings of
+  those it passed over. The record holds the side alone now (`RingPathRead::RingSide`), and
+  `a_rings_side_of_a_run_is_one_answer_over_a_box` (`crates/sweep/tests/`) holds it. The end's chord named in the table
+  is only the first reading that differed. Not shown to be the cause that the die's pip has: its chord stays open.
 
 **The class, drawn.** 2,698 further seeds (0 to 8, 2500 to 3783, 5000 to 6404), 1,209 boxes with nothing open, whole
 records against three members each: 2 part, 2843 and 5583, both

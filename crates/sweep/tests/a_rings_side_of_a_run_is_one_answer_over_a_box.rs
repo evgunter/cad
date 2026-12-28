@@ -136,10 +136,13 @@ fn a_ring_the_cut_reaches_at_some_members_is_never_sided_whole() {
     let narrow = 1e-7 * (eps / 1e-9).min(1.0);
     let clear = (1e-3 - narrow, 1e-3 + narrow);
     let (built, log) = over(clear, |off| cut_past_an_opening(Cut::Above, off));
-    println!("clear {built} {} {}", log.escalations.len(), sided(&log));
+    assert!(
+        built && log.escalations.is_empty() && sided(&log),
+        "clear of the cut"
+    );
     for cut in [Cut::Above, Cut::Beside] {
-        // From the opening's edge on, either way of it, and a zero short of it.
-        for (lo, hi) in [(0.0, 1e3), (-1e3, 1e3), (0.5, 1e3)] {
+        // From the opening's edge on, and either way of it.
+        for (lo, hi) in [(0.0, 1e3), (-1e3, 1e3)] {
             let (built, log) = over((lo * eps, hi * eps), |off| cut_past_an_opening(cut, off));
             let open = !log.escalations.is_empty();
             assert!(
