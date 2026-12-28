@@ -84,7 +84,9 @@ the same way.
   point **inside one of its walls** builds
   (`crates/sweep/tests/a_barrel_standing_on_a_slanted_plane.rs`). The pose of
   *On whole bodies* touches at a seam between two walls, which is an edge's own
-  touch, and is not run again. What is left is the two spline arms of the
+  touch. On main at 0a429e6f53 (2026-12-28) all three of its operations still
+  refuse at 1e-6, 1e-9 and 1.37e-12, `Escalated` on
+  `CompositeRead::PastTheBand`. What is left is the two spline arms of the
   table. `a_dip_within_the_band_is_never_two_crossings` and
   `a_dip_within_the_band_of_a_spline_face_is_never_two_crossings` hold both
   refusals, and `a_face_that_ends_inside_the_near_arc_is_not_glued` and

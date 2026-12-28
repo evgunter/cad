@@ -47,3 +47,6 @@ Both lofts, cut twice, unite in steps from either end and as one n-ary union,
 to the loft's volume and area, with a closed mesh. The class of three that
 the n-ary union may read is
 `work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`.
+
+- 2026-12-28 — on main at 0a429e6f53 both lofts unite in steps from either
+  end at 1e-6, 1e-9 and 1.37e-12. The n-ary union refuses as above at each.

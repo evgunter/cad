@@ -4036,7 +4036,7 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
 /// `other`'s face at the glue door.
 ///
 /// **Not at a cone's apex.** The carrier there is both nappes, and the
-/// side read is of the face's own ([`super::fan::face_side_code`]), so an
+/// side read is of the face's own ([`super::fan::face_side_code`]), so a
 /// bound on the carrier may leave along the other nappe, off the face's. No
 /// other face reaches here at a singular point of its chart but a sphere's
 /// at its pole, where the carrier has one tangent plane: a spindle's face,
@@ -4174,7 +4174,7 @@ pub(super) enum Departed {
 
 /// **A bound's reading past first order against another sector's face,
 /// the one rule** ([`side_read`] and the line cone's membership): a bound
-/// whose bound the glue's record puts on the face's carrier is on it
+/// that the glue's record puts on the face's carrier is on it
 /// ([`Departed::Recorded`]), and nothing of it is measured. That holds across
 /// a glued touch too: such an edge is on both of the touch's faces, so on
 /// their locus. Any other bound, across a glued touch (`touch`) and tied
