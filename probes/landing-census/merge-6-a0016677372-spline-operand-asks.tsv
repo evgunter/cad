@@ -1,0 +1,172 @@
+# sweep::all spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right on merge 6 (a0016677372), 1e-9, cut at 900 s: every finished question of a solid, in the order they ended. The scene is given for the refused ones: matched from the test's own step lines by order and seconds, not logged with the question. Keys are those of the body as asked; the shared cell has its key and no curve kind.
+n	scalar	faces	candidates	discharged	splits	seconds	the refused pair and its surfaces	shared	arm	spent	verdict	scene
+1	f64	3	5	5	0	0.004					Embedded	
+2	f64	2	3	10	7	0.010					Embedded	
+3	f64	3	5	5	0	0.004					Embedded	
+4	f64	2	3	10	7	0.009					Embedded	
+5	f64	6	18	30	12	0.005					Embedded	
+6	f64	6	18	18	0	0.302					Embedded	
+7	f64	6	18	18	0	0.183					Embedded	
+8	f64	6	0	0	0	0.000					Embedded	
+9	f64	6	0	0	0	0.000					Embedded	
+10	f64	6	0	0	0	0.000					Embedded	
+11	f64	6	0	0	0	0.000					Embedded	
+12	f64	12	18	30	12	0.006					Embedded	
+13	f64	6	20	23	3	0.087					Embedded	
+14	f64	6	20	23	3	0.086					Embedded	
+15	f64	6	0	0	0	0.000					Embedded	
+16	f64	6	0	0	0	0.000					Embedded	
+17	f64	6	0	0	0	0.000					Embedded	
+18	f64	6	0	0	0	0.000					Embedded	
+19	f64	12	20	23	3	0.070					Embedded	
+20	f64	1	1	1	0	0.000					Embedded	
+21	f64	1	1	1	0	0.000					Embedded	
+22	f64	6	0	0	0	0.000					Embedded	
+23	f64	6	0	0	0	0.000					Embedded	
+24	f64	1	0	0	0	0.000					Embedded	
+25	f64	1	0	0	0	0.000					Embedded	
+26	f64	7	1	1	0	0.001					Embedded	
+27	f64	3	5	5	0	0.004					Embedded	
+28	f64	6	0	0	0	0.000					Embedded	
+29	f64	6	0	0	0	0.000					Embedded	
+30	f64	3	0	0	0	0.000					Embedded	
+31	f64	3	0	0	0	0.000					Embedded	
+32	f64	9	5	5	0	0.006					Embedded	
+33	f64	2	3	10	7	0.010					Embedded	
+34	f64	6	0	0	0	0.000					Embedded	
+35	f64	6	0	0	0	0.000					Embedded	
+36	f64	2	0	0	0	0.000					Embedded	
+37	f64	2	0	0	0	0.000					Embedded	
+38	f64	8	3	10	7	0.007					Embedded	
+39	f64	6	18	30	12	0.005					Embedded	
+40	f64	11	21	3473	3680	13.068	FaceKey(5v1)=Nurbs FaceKey(8v3)=Plane	Edge(EdgeKey(13v5))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(8v3), shared: Edge(EdgeKey(13v5)), arm: Departure, spent: Some(40) })	loft prism × a brick across the wall / O∪B
+41	f64	11	21	3473	3680	13.396	FaceKey(14v9)=Nurbs FaceKey(7v9)=Plane	Edge(EdgeKey(25v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(7v9), b: FaceKey(14v9), shared: Edge(EdgeKey(25v1)), arm: Departure, spent: Some(40) })	loft prism × a brick across the wall / B∪O
+42	f64	6	17	3411	3557	15.532	FaceKey(2v3)=Plane FaceKey(7v5)=Nurbs	Edge(EdgeKey(18v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(7v5), shared: Edge(EdgeKey(18v1)), arm: Departure, spent: Some(40) })	loft prism × a brick across the wall / O∩B
+43	f64	6	17	3410	3557	16.056	FaceKey(6v11)=Nurbs FaceKey(8v7)=Plane	Edge(EdgeKey(24v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(6v11), b: FaceKey(8v7), shared: Edge(EdgeKey(24v1)), arm: Departure, spent: Some(40) })	loft prism × a brick across the wall / B∩O
+44	f64	11	22	3475	3680	12.486	FaceKey(5v1)=Nurbs FaceKey(8v3)=Plane	Edge(EdgeKey(20v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(8v3), shared: Edge(EdgeKey(20v1)), arm: Departure, spent: Some(40) })	loft prism × a brick across the wall / O∖B
+45	f64	6	17	3410	3557	11.137	FaceKey(5v9)=Nurbs FaceKey(7v9)=Plane	Edge(EdgeKey(25v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(5v9), b: FaceKey(7v9), shared: Edge(EdgeKey(25v1)), arm: Departure, spent: Some(40) })	loft prism × a brick across the wall / B∖O
+46	f64	6	20	29	9	0.090					Embedded	
+47	f64	6	20	29	9	0.069					Embedded	
+48	f64	1	1	1	0	0.000					Embedded	
+49	f64	1	1	1	0	0.000					Embedded	
+50	f64	3	5	5	0	0.002					Embedded	
+51	f64	8	9	165	156	3.303					Embedded	
+52	f64	8	8	164	156	3.691					Embedded	
+53	f64	3	5	133	128	3.400					Embedded	
+54	f64	3	4	132	128	3.095					Embedded	
+55	f64	8	9	179	170	4.893					Embedded	
+56	f64	3	4	122	118	4.542					Embedded	
+57	f64	2	3	10	7	0.006					Embedded	
+58	f64	6	20	44	24	0.100					Embedded	
+59	f64	6	20	44	24	0.063					Embedded	
+60	f64	6	18	30	12	0.005					Embedded	
+61	f64	11	21	79	58	0.115					Embedded	
+62	f64	11	21	79	58	0.077					Embedded	
+63	f64	6	17	29	12	0.003					Embedded	
+64	f64	6	17	29	12	0.005					Embedded	
+65	f64	11	22	104	82	0.074					Embedded	
+66	f64	6	17	29	12	0.005					Embedded	
+67	f64	6	18	30	12	0.004					Embedded	
+68	f64	16	42	6949	7313	48.032	FaceKey(4v1)=Nurbs FaceKey(7v7)=Plane	Edge(EdgeKey(13v5))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(7v7), shared: Edge(EdgeKey(13v5)), arm: Departure, spent: Some(40) })	loft prism × a slab through every wall / O∪B
+69	f64	16	42	6948	7312	48.075	FaceKey(1v9)=Plane FaceKey(8v9)=Nurbs	Edge(EdgeKey(38v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(8v9), shared: Edge(EdgeKey(38v1)), arm: Departure, spent: Some(40) })	loft prism × a slab through every wall / B∪O
+70	f64	6	18	6874	7116	47.745	FaceKey(3v3)=Plane FaceKey(7v5)=Nurbs	Edge(EdgeKey(26v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(7v5), shared: Edge(EdgeKey(26v1)), arm: Departure, spent: Some(40) })	loft prism × a slab through every wall / O∩B
+71	f64	6	18	5473	5993	35.691	FaceKey(3v9)=Nurbs FaceKey(4v9)=Plane	Edge(EdgeKey(37v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(3v9), b: FaceKey(4v9), shared: Edge(EdgeKey(37v1)), arm: Departure, spent: Some(40) })	loft prism × a slab through every wall / B∩O
+72	f64	10	26	6939	7193	37.962	FaceKey(4v1)=Nurbs FaceKey(8v3)=Plane	Edge(EdgeKey(21v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v3), shared: Edge(EdgeKey(21v1)), arm: Departure, spent: Some(40) })	loft prism × a slab through every wall / O∖B
+73	f64	6	17	3520	3766	21.638	FaceKey(1v9)=Plane FaceKey(6v11)=Nurbs	Edge(EdgeKey(38v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(1v9), b: FaceKey(6v11), shared: Edge(EdgeKey(38v1)), arm: Departure, spent: Some(40) })	loft prism × a slab through every wall / B∖O
+74	f64	6	17	3496	3742	19.885	FaceKey(4v11)=Nurbs FaceKey(7v9)=Plane	Edge(EdgeKey(33v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(4v11), b: FaceKey(7v9), shared: Edge(EdgeKey(33v1)), arm: Departure, spent: Some(40) })	loft prism × a slab through every wall / B∖O (its second solid)
+75	f64	3	5	5	0	0.002					Embedded	
+76	f64	2	3	10	7	0.005					Embedded	
+77	f64	3	5	5	0	0.002					Embedded	
+78	f64	2	3	10	7	0.005					Embedded	
+79	f64	6	18	30	12	0.003					Embedded	
+80	f64	6	20	144	124	0.068					Embedded	
+81	f64	6	20	144	124	0.074					Embedded	
+82	f64	6	0	0	0	0.000					Embedded	
+83	f64	6	0	0	0	0.000					Embedded	
+84	f64	6	0	0	0	0.000					Embedded	
+85	f64	6	0	0	0	0.000					Embedded	
+86	f64	12	34	46	12	0.004					Embedded	
+87	f64	6	20	23	3	0.060					Embedded	
+88	f64	6	20	23	3	0.056					Embedded	
+89	f64	6	0	0	0	0.000					Embedded	
+90	f64	6	0	0	0	0.000					Embedded	
+91	f64	6	0	0	0	0.000					Embedded	
+92	f64	6	0	0	0	0.000					Embedded	
+93	f64	12	44	47	3	0.067					Embedded	
+94	f64	1	1	1	0	0.000					Embedded	
+95	f64	1	1	1	0	0.000					Embedded	
+96	f64	6	0	0	0	0.000					Embedded	
+97	f64	6	0	0	0	0.000					Embedded	
+98	f64	1	0	0	0	0.000					Embedded	
+99	f64	1	0	0	0	0.000					Embedded	
+100	f64	7	5	5	0	0.002					Embedded	
+101	f64	3	5	5	0	0.004					Embedded	
+102	f64	6	0	0	0	0.000					Embedded	
+103	f64	6	0	0	0	0.000					Embedded	
+104	f64	3	0	0	0	0.000					Embedded	
+105	f64	3	0	0	0	0.000					Embedded	
+106	f64	9	13	13	0	0.006					Embedded	
+107	f64	2	3	10	7	0.009					Embedded	
+108	f64	6	0	0	0	0.000					Embedded	
+109	f64	6	0	0	0	0.000					Embedded	
+110	f64	2	0	0	0	0.000					Embedded	
+111	f64	2	0	0	0	0.000					Embedded	
+112	f64	8	11	18	7	0.007					Embedded	
+113	f64	1	1	1	0	0.000					Embedded	
+114	f64	1	1	1	0	0.000					Embedded	
+115	f64	3	5	5	0	0.003					Embedded	
+116	f64	8	16	1356	1531	22.965	FaceKey(3v1)=Nurbs FaceKey(8v5)=Cone	Edge(EdgeKey(21v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v1)), arm: Departure, spent: Some(40) })	lofted cylinder × a cone frustum across the wall / O∪B
+117	f64	8	15	1332	1477	23.835	FaceKey(3v3)=Nurbs FaceKey(5v7)=Cone	Edge(EdgeKey(12v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(5v7), shared: Edge(EdgeKey(12v1)), arm: Departure, spent: Some(40) })	lofted cylinder × a cone frustum across the wall / B∪O
+118	f64	4	10	971	1009	16.878	FaceKey(6v3)=Cone FaceKey(7v1)=Nurbs	Edge(EdgeKey(19v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v1), shared: Edge(EdgeKey(19v1)), arm: Departure, spent: Some(40) })	lofted cylinder × a cone frustum across the wall / O∩B
+119	f64	4	9	970	1009	25.507	FaceKey(3v1)=Cone FaceKey(5v9)=Nurbs	Edge(EdgeKey(1v5))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v9), shared: Edge(EdgeKey(1v5)), arm: Departure, spent: Some(40) })	lofted cylinder × a cone frustum across the wall / B∩O
+120	f64	8	18	1131	1204	21.976	FaceKey(3v1)=Nurbs FaceKey(8v5)=Cone	Edge(EdgeKey(21v1))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(21v1)), arm: Departure, spent: Some(40) })	lofted cylinder × a cone frustum across the wall / O∖B
+121	f64	4	7	1106	1238	26.612	FaceKey(1v5)=Nurbs FaceKey(5v7)=Cone	Edge(EdgeKey(9v3))	Departure	Some(40)	Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(5v7), shared: Edge(EdgeKey(9v3)), arm: Departure, spent: Some(40) })	lofted cylinder × a cone frustum across the wall / B∖O
+122	f64	2	3	10	7	0.005					Embedded	
+123	f64	6	20	44	24	0.056					Embedded	
+124	f64	6	20	44	24	0.056					Embedded	
+125	f64	6	18	30	12	0.003					Embedded	
+126	f64	11	29	87	58	0.025					Embedded	
+127	f64	11	29	87	58	0.024					Embedded	
+128	f64	6	17	29	12	0.003					Embedded	
+129	f64	6	17	29	12	0.003					Embedded	
+130	f64	11	34	124	90	0.028					Embedded	
+131	f64	6	17	29	12	0.004					Embedded	
+132	f64	3	5	5	0	0.002					Embedded	
+133	f64	2	3	10	7	0.005					Embedded	
+134	f64	3	5	5	0	0.002					Embedded	
+135	f64	2	3	10	7	0.005					Embedded	
+136	f64	6	18	30	12	0.003					Embedded	
+137	f64	6	18	40	22	0.202					Embedded	
+138	f64	6	18	40	22	0.206					Embedded	
+139	f64	6	0	0	0	0.000					Embedded	
+140	f64	6	0	0	0	0.000					Embedded	
+141	f64	6	0	0	0	0.000					Embedded	
+142	f64	6	0	0	0	0.000					Embedded	
+143	f64	12	28	40	12	0.009					Embedded	
+144	f64	6	20	23	3	0.057					Embedded	
+145	f64	6	20	23	3	0.057					Embedded	
+146	f64	6	0	0	0	0.000					Embedded	
+147	f64	6	0	0	0	0.000					Embedded	
+148	f64	6	0	0	0	0.000					Embedded	
+149	f64	6	0	0	0	0.000					Embedded	
+150	f64	12	20	23	3	0.058					Embedded	
+151	f64	1	1	1	0	0.000					Embedded	
+152	f64	1	1	1	0	0.000					Embedded	
+153	f64	6	0	0	0	0.000					Embedded	
+154	f64	6	0	0	0	0.000					Embedded	
+155	f64	1	0	0	0	0.000					Embedded	
+156	f64	1	0	0	0	0.000					Embedded	
+157	f64	7	3	3	0	0.005					Embedded	
+158	f64	3	5	5	0	0.003					Embedded	
+159	f64	6	0	0	0	0.000					Embedded	
+160	f64	6	0	0	0	0.000					Embedded	
+161	f64	3	0	0	0	0.000					Embedded	
+162	f64	3	0	0	0	0.000					Embedded	
+163	f64	9	5	5	0	0.005					Embedded	
+164	f64	2	3	10	7	0.005					Embedded	
+165	f64	6	0	0	0	0.000					Embedded	
+166	f64	6	0	0	0	0.000					Embedded	
+167	f64	2	0	0	0	0.000					Embedded	
+168	f64	2	0	0	0	0.000					Embedded	
+169	f64	8	3	10	7	0.008					Embedded	
+170	f64	6	18	30	12	0.003					Embedded	

@@ -1,22 +1,30 @@
 # Every test by name over 60 s on merge 6 or on main. Merge 6: this container, four tests at a time, cut at 900 s. Main: its nightly at b5f71c32d3, another machine. The two machines' own ratio, merge 6's seconds over main's: none.
 batch	test	merge 6	seconds	main	seconds on main	ratio	questions asked	seconds in finished questions	longest
+b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	timeout	900	pass	170	>5.3	20	856	116
 a	topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded	timeout	900	timeout	1800		0	0	0
 b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned	timeout	900	pass	154	>5.9	29	710	151
+b	sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	timeout	900	pass	196	>4.6	17	842	346
 a	mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes	timeout	900	pass	47	>19.2	29	865	41
 a	mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta	timeout	900	pass	14	>64.5	3	0	0
+b	sweep::all germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint	timeout	900	pass	239	>3.8	5	512	511
 a	mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes	timeout	900	pass	76	>11.9	29	825	69
+b	sweep::all spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right	timeout	900	pass	424	>2.1	170	504	48
+b	sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	timeout	900	pass	245	>3.7	61	762	71
 a	mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes	timeout	900	pass	103	>8.8	31	804	38
 a	mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders	timeout	900	pass	124	>7.3	3	0	0
 a	mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes	pass	819	pass	157	5.2	38	750	44
 a	mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes	pass	740	pass	71	10.5	33	708	45
 a	mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops	pass	733	pass	155	4.7	15	668	119
 a	topo::all holes_meeting_at_a_vertex::every_four_hole_grid_configuration_builds_p_minus_u_sound	pass	703	pass	73	9.7	5321	640	1
+b	sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	pass	660	pass	82	8.1	14	620	195
 b	sweep::all a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord	pass	654	pass	104	6.3	38	609	71
 a	mesh::all reach_probes::crossing_rods_mesh_manifold	pass	646	pass	55	11.7	18	620	166
 a	mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes	fail	610	pass	94		17	588	66
+b	sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_outcomes	pass	608	pass	117	5.2	34	554	120
 a	mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis	pass	590	pass	56	10.5	33	561	25
 b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops	pass	513	pass	90	5.7	30	460	85
 b	sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op	pass	399	pass	93	4.3	30	345	44
+b	sweep::all verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume	pass	305	pass	73	4.2	20	271	44
 a	topo::all a_vertex_read_again_classes_every_edge::partners_along_the_face_build_sound_against_the_germ	fail	290	pass	137		6800	198	43
 b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart	pass	272	pass	59	4.6	29	248	25
 a	mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes	pass	237	pass	20	12.1	13	227	34
@@ -27,7 +35,9 @@ a	mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_l
 a	mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in	pass	139	pass	24	5.8	10	123	24
 a	mesh::all one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count	pass	137	pass	0	276.0	30	137	15
 a	mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks	pass	130	pass	14	9.0	8	123	104
+b	sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	fail	128	pass	46		11	127	82
 a	topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ	pass	117	pass	19	6.0	4500	90	0
 a	topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	pass	88	pass	31	2.8	3080	56	0
 a	topo boolean::refusal_routes::offer_rows::every_offered_tolerance_passes_just_below_it	pass	88	pass	1	139.1	160	97	46
+b	sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op	fail	81	pass	59		176	66	31
 a	mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause	pass	74	pass	3	21.3	112	72	12
