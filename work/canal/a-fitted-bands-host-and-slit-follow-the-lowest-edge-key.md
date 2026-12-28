@@ -21,7 +21,9 @@ the rim's edges, can swap the names of the two trims, or hand the slit to
 the other wall's seam, and a selection of either then resolves to the wrong
 edge or to none.
 
-Not yet measured: the case that shows it.
+A tee of the same two rods, a branch of radius 3 mm on a pipe of 10 mm,
+filleted at 1 mm: with the branch's seam at 0.3 rad and the pipe's at 0.4
+the host is the branch, and with both seams at 0 it is the pipe.
 
 A covariant rule would say which wall by a name: the two walls' own names,
 or the edge's side.

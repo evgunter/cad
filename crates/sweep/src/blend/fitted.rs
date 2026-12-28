@@ -33,8 +33,8 @@
 //! the seam of one wall can fall on the other side of a seam of the other
 //! wall than it does on the edge. The carve takes the crossings in the
 //! edge's order, so the slit starts at a crossing about which each trim
-//! meets its own support's seams in that order. A crossing that one seam
-//! meets comes first, so the slit's end there is that seam's alone.
+//! meets its own support's seams in that order: the first of the run's for
+//! which that holds.
 //!
 //! **The witness** of the description, which says which of the crossing
 //! offsets' paths the band is on, is the closure's centre. A half-plane may
@@ -307,10 +307,8 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
     at_rest: (Band, Tol),
 ) -> Result<Plan<T>, BlendError> {
     let crossed = crossings(body, run)?;
-    let mut starts: Vec<usize> = (0..crossed.len()).collect();
-    starts.sort_by_key(|&i| crossed[i].seams.iter().flatten().count());
     let mut first = None;
-    for closure in starts {
+    for closure in 0..crossed.len() {
         let turned = |i: usize| (i + closure) % crossed.len();
         let parts: Vec<Part> = (0..crossed.len()).map(|i| run.parts[turned(i)]).collect();
         let at: Vec<At> = (0..crossed.len()).map(|i| crossed[turned(i)]).collect();
@@ -523,6 +521,10 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
             }
         };
         let centre = description.witness;
+        // The half-plane of a drill's seam holds a centre at each of the
+        // drill's two mouths, and one seam runs under both, so the foot
+        // alone does not tell the edge's own from the other's. No solve from
+        // a centre of this growth has been seen to land on the other.
         if !in_a_section(run, centre) {
             continue;
         }

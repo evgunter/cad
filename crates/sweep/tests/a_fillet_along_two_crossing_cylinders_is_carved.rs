@@ -648,17 +648,17 @@ fn seams_that_meet_the_rim_close_together_are_carried_across_the_band() {
         small: HOLE,
     };
     assert_blended("the window's shaft", &b, &made, &[rolled], volume);
-    // The window at each of the two places where the shaft's seam meets the
-    // rim, so that its slit cannot start at either's crossing by habit; and
-    // the two seams at one vertex.
+    // Out of the window on each side; the window where the shaft's seam comes
+    // back to the rim, and on the shaft's other side, where the first
+    // crossing of the run is one that the slit cannot start at; and the two
+    // seams at one vertex.
     for (wide, narrow) in [
         (1.04, PI / 3.0),
-        (1.22, PI / 3.0),
         (1.24, PI / 3.0),
         (1.1, -PI / 3.0),
-        (1.2, -PI / 3.0),
+        (PI - 1.05, PI - 1.11),
+        (PI - 1.05, PI + 1.11),
         (PI / 3.0, PI / 3.0),
-        (PI / 3.0, -PI / 3.0),
     ] {
         let what = format!("the shaft's seam at {wide}, the hole's at {narrow}");
         assert_seams_carry(&what, &seamed(true, wide, narrow), BALL);
@@ -685,21 +685,22 @@ fn a_rim_is_filleted_wherever_its_walls_seams_are() {
 }
 
 /// **A seam beside the rim's side**: its half-plane holds two of the ball's
-/// centres close together, one on each side of the rim, and only one of
-/// them touches the wall on the seam.
+/// centres close together, one above the branch and one below, and only one
+/// of them touches the wall on the seam's own piece.
 #[test]
 fn a_seam_beside_the_rims_side_starts_the_slit_on_itself() {
-    for (y, ball) in [
-        (0.005999, 0.001),
-        (0.0059999, 0.001),
-        (0.005999, 0.002),
-        (0.0059999, 0.003),
+    let beside = |y: f64| (y / BRANCH).acos();
+    for (wide, narrow, ball) in [
+        (beside(0.005999), 1.25, 0.001),
+        (beside(0.005999), 1.25, 0.002),
+        (beside(0.0059999), 1.25, 0.003),
+        // Both walls' seams at the one vertex, so that the slit can only
+        // start where the pipe's comes back, as close to the rim's side.
+        (beside(0.005999), beside(0.005999), 0.001),
+        (beside(0.0059999), beside(0.0059999), 0.003),
     ] {
-        let b = united(
-            &turned_pipe((y / PIPE).asin()),
-            &rod(SketchPlane::yz(), BRANCH, BRANCH_LONG),
-        );
-        assert_seams_carry(&format!("the seam at y {y}, a ball of {ball}"), &b, ball);
+        let what = format!("the seams at {wide} and {narrow}, a ball of {ball}");
+        assert_seams_carry(&what, &seamed(false, wide, narrow), ball);
     }
 }
 
