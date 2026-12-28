@@ -840,10 +840,11 @@ fn a_wall_bounded_loosely_whole_answers_at_a_finer_cut() {
     assert_eq!(on_line(&small, 0.25, (0.0, 1.0)), Ok(true));
 }
 
-/// **An edge of a body on such a bend refuses with the radius it was read
-/// at**, and not as an edge that nothing is read of. The body is cut where its
-/// wall has a corner, and its faces are then on that wall with the corner's
-/// double knot parted, so that it bends there at about 3 ε.
+/// **An edge of a body beside such a bend refuses with the radius it was read
+/// at**, and not as an edge that nothing is read of. The body is cut 5 ε from a
+/// corner of its wall, and its faces are then on that wall with the corner's
+/// double knot parted, so that it bends there at about 3 ε. On the bend itself
+/// the wall is refused a normal before its radius is read.
 #[test]
 fn a_generator_on_a_bend_within_the_band_refuses_with_its_radius() {
     let sharp = cornered(0.1);
@@ -859,7 +860,9 @@ fn a_generator_on_a_bend_within_the_band_refuses_with_its_radius() {
     let least = least_radius(&wall, 0.25) / eps;
     assert!((2.0..4.0).contains(&least), "bends at {least} eps");
 
-    let (mut body, edge, _) = cut_at(&sharp, 0.25);
+    // Beside the bend and not on it, where the wall still has a normal.
+    let beside = 0.25 - 5.0 * eps / sharp.ders(0.25 - 1e-9, 0.5).du.norm();
+    let (mut body, edge, _) = cut_at(&sharp, beside);
     let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
     let rows = [sides.plus, sides.minus].map(|side| (side, body.pcurves[side.half_edge].clone()));
     body.set_face_surface_unvouched_for_tests(

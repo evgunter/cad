@@ -1333,8 +1333,8 @@ comes from structure is one record already.
 - **`[topo.one-record.rest]` At rest, keys say what an edge is.** One
   record on both sides is a curve of that chart, and two records are
   their intersection. No value is read. *Not yet*: an edge between two faces
-  of one spline record refuses where the record's own seam parts them
-  (`work/sectarms/a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses.md`),
+  of one spline record refuses where the wall turns a corner along it
+  (`work/sectarms/a-spline-wall-with-a-corner-along-its-parting-line-refuses.md`),
   where it is no line of the chart
   (`work/sectarms/an-edge-inside-one-spline-wall-on-a-general-image-refuses.md`),
   and where it ends on a crease line

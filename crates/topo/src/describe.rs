@@ -406,10 +406,11 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
 /// their contact determines no curve, and no second order is read. One key
 /// is the ground: two records that agree within the band are two surfaces.
 ///
-/// [`geom_brep::one_smooth_line`] says where it does. No station is read for it. An edge that this does not
-/// show it of is read as any other smooth seam ([`must_carry_reading`]), which
-/// refuses a spline. A surface with an implicit form is not asked here: that
-/// reading has its second order, and takes one surface on both sides for a touch.
+/// [`geom_brep::one_smooth_line`] says where it does, and no station is read for
+/// it. An edge that it does not show this of is read as any other smooth seam
+/// ([`must_carry_reading`]), which refuses a spline. A surface with an implicit
+/// form is not asked here: that reading has its second order, and takes one
+/// surface on both sides for a touch.
 ///
 /// # Errors
 ///
