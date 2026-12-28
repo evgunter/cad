@@ -52,6 +52,7 @@ fn prism(plane: SketchPlane<f64>, loops: &[Ring], h: f64) -> AtRestBody<f64> {
     let extrusion = Extrusion::Distance {
         depth: h,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     extrude(&profile, extrusion, tol()).unwrap().body
 }
@@ -234,18 +235,23 @@ fn clear_of(growth: &Growth, other: &Body<f64>) -> Result<(), BlendError> {
     region_reach(other, growth.region().unwrap(), band())
 }
 
+/// What a refusal that only says it was not shown clear names: more work
+/// would not have shown it, or the work ran out.
+fn not_shown_clear(got: &Result<(), BlendError>) -> Option<EntityId> {
+    match *got {
+        Err(
+            BlendError::FaceClearance {
+                at, bounded: true, ..
+            }
+            | BlendError::ReachSpent { at, .. },
+        ) => Some(at),
+        _ => None,
+    }
+}
+
 fn assert_refused_as_a_bound(what: &str, got: Result<(), BlendError>) {
-    assert!(
-        matches!(
-            got,
-            Err(BlendError::FaceClearance {
-                at: EntityId::Face(_),
-                bounded: true,
-                ..
-            })
-        ),
-        "{what}: {got:?}"
-    );
+    let at = not_shown_clear(&got);
+    assert!(matches!(at, Some(EntityId::Face(_))), "{what}: {got:?}");
 }
 
 /// **A rod beside the mouth** touches the region first at the top of the
@@ -340,7 +346,7 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
                     meets: vec![Meet::Edge(e)],
                     size: Size::given(r * MM).unwrap(),
                 };
-                let coaxial = band_reach(&req, band());
+                let coaxial = band_reach(&req, (band(), tol()));
                 let general = asked(&body, vec![e], Convexity::Convex, r * MM);
                 let general = within(&body, &[general]);
                 let what = format!("R {big} bore {bore} off {off} gap {gap}");
@@ -663,14 +669,7 @@ fn two_bands_that_run_into_each_other_refuse() {
             assert!(got.is_ok(), "{gap}, both: {got:?}");
         } else {
             assert!(
-                matches!(
-                    got,
-                    Err(BlendError::FaceClearance {
-                        at: EntityId::Edge(_),
-                        bounded: true,
-                        ..
-                    })
-                ),
+                matches!(not_shown_clear(&got), Some(EntityId::Edge(_))),
                 "{gap}, both: {got:?}"
             );
         }
@@ -707,7 +706,8 @@ fn a_cut_that_comes_back_into_the_strip_refuses() {
             u.normalize(),
         );
         let to = carrier.eval(turn);
-        let slit = EdgeCurveSpec::arc_of_circle(carrier, 0.0, turn).unwrap();
+        let slit =
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, turn).unwrap();
         body.mev(MevSite::Fan { he1: top, he2: top }, to, slit, tol())
             .unwrap();
         let got = within(
