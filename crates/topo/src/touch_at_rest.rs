@@ -864,6 +864,16 @@ pub(crate) fn witness_span<T: geom_brep::ScalarLanes>(
     ))
 }
 
+/// **The strip about a tangent circle or line within which carriers that part at
+/// radius `parting` across it are not told apart**, `2√(2ρm) + m`, `m`
+/// twice the band's escalation threshold: at a distance `s` past it they
+/// stand `s²/2ρ` apart, at least four times `m`.
+pub(crate) fn second_order_strip<T: geom_core::Real>(parting: T, band: Band) -> T {
+    let two = T::from_f64(2.0);
+    let m = two * band.escalate_width().at::<T>();
+    two * (two * parting * m).sqrt() + m
+}
+
 /// Whether two faces' extents along their tangent line meet along a
 /// length: the one gate the op's interiors read
 /// (`boolean::locus_through_both_faces`) and the census's face–face confirm

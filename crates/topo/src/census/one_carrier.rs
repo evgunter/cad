@@ -393,7 +393,7 @@ fn apart_along<T: geom_core::Real>(
 /// beside the corner, and so are two that cross a circle at two parts of its
 /// turn, where no direction parts them.
 ///
-/// [`second_order_strip`]: crate::boolean::second_order_strip
+/// [`second_order_strip`]: crate::touch_at_rest::second_order_strip
 pub(crate) fn stand_along<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
@@ -459,7 +459,7 @@ fn by_the_pieces<T: geom_brep::ScalarLanes>(
 }
 
 /// The strip about the curve that the two faces' carriers touch along
-/// ([`crate::boolean::second_order_strip`]), by how fast they part across it
+/// ([`crate::touch_at_rest::second_order_strip`]), by how fast they part across it
 /// where it starts; `None` where a carrier does not read.
 fn strip_beside<T: geom_brep::ScalarLanes>(
     sides: [(&Body<T>, FaceKey); 2],
@@ -470,7 +470,7 @@ fn strip_beside<T: geom_brep::ScalarLanes>(
     let [sa, sb] = sides.map(|(body, face)| body.proven_face(face).surface().ok());
     let (p, along) = curve.ders1(at);
     let jet = geom_brep::tangent_jet(sa?, sb?, p, along);
-    Some(crate::boolean::second_order_strip(
+    Some(crate::touch_at_rest::second_order_strip(
         T::one() / jet.kappa_rel.abs(),
         band,
     ))
@@ -870,7 +870,7 @@ mod rows {
             ];
             wall_beside(&outline, (0.0, 1.0))
         };
-        let strip = crate::boolean::second_order_strip(1.0, band());
+        let strip = crate::touch_at_rest::second_order_strip(1.0, band());
         assert_eq!(slot(3.0 * strip), super::Stand::Parted);
         for near in [0.9, 0.5, 0.1] {
             assert_eq!(

@@ -13,7 +13,7 @@
 // census-origin: crates/topo/src/boolean/mod.rs (the tangent line's runs, which
 // the glue door and the census both read)
 
-use geom_core::{Band, Margin, Real, Sign};
+use geom_core::{Band, Decide, Margin, Real, Sign};
 
 use crate::body::Body;
 use crate::contain::FaceContainment;
@@ -260,14 +260,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     let mut open_unknown = false;
     for run in cuts.windows(2) {
         // A run inside the zero band is one cut met twice.
-        if matches!(
-            decide(
-                crate::boolean::BooleanSiteRead::TangentLineRun,
-                Margin::of(run[1] - run[0]),
-                band
-            ),
-            Ok(Sign::Zero | Sign::Negative)
-        ) {
+        if no_length((run[0], run[1]), band) {
             continue;
         }
         let p = locus.eval(geom::mid_param(run[0], run[1]));
@@ -342,6 +335,19 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     }
 }
 
+/// Whether a run of the curve is inside the zero band, or runs backward. One in
+/// band of that is taken for a run: it is read, and may hold.
+fn no_length<T: Decide>((from, to): (T, T), band: Band) -> bool {
+    matches!(
+        decide(
+            crate::boolean::BooleanSiteRead::TangentLineRun,
+            Margin::of(to - from),
+            band
+        ),
+        Ok(Sign::Zero | Sign::Negative)
+    )
+}
+
 /// A compare-exchange sort: `min`/`max` order any scalar.
 fn in_order<T: Real>(cuts: &mut [T]) {
     for i in 0..cuts.len() {
@@ -387,20 +393,9 @@ pub(crate) fn pieces_in_face<T: geom_brep::ScalarLanes>(
         });
         (at.ok().filter(|_| !undecided)).map(|at| at != FaceContainment::Out)
     };
-    let no_length = |(a, b): (T, T)| {
-        let length = Margin::of(b - a);
-        matches!(
-            decide(
-                crate::boolean::BooleanSiteRead::TangentLineRun,
-                length,
-                band
-            ),
-            Ok(Sign::Zero | Sign::Negative)
-        )
-    };
     // A stretch inside the zero band is one point, and so is one whose ends stand
     // the other way round: two extents that do not meet have no more between them.
-    if no_length(span) {
+    if no_length(span, band) {
         let at = geom::mid_param(span.0, span.1);
         let held = holds(at);
         return Pieces {
@@ -433,7 +428,7 @@ pub(crate) fn pieces_in_face<T: geom_brep::ScalarLanes>(
     for run in cuts.windows(2) {
         let run = (run[0], run[1]);
         // A run inside the zero band is one cut met twice, and is held as such.
-        if no_length(run) {
+        if no_length(run, band) {
             continue;
         }
         let known = (read.as_ref()).is_some_and(|l| l.undecided_over(&swept, run, band).is_none());
