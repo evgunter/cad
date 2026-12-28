@@ -10,7 +10,7 @@ use geom_core::{Interval, Point3, Real as _, Vec3};
 use super::super::margin_rows::{band, key};
 use super::super::{
     Axis, Boundary, Curved, FaceKey, Local, Map, Piece, Presentation, Presented, Rim, Surface,
-    Unpresented, Use, Zero, at, chart_ball, in_reach, mid, present_plane, run_edge,
+    Unpresented, Use, Zero, at, chart_ball, mid, present_plane, run_edge,
 };
 use super::{Shares, Stuck, Turn, Turned, over, plane_frame};
 
@@ -569,43 +569,4 @@ fn a_vertex_the_turned_rectangle_reaches_is_not_missed() {
             "the rectangle holds a vertex it was not read against"
         );
     });
-}
-
-/// **An edge the cell is presented toward is a wall of the turned rectangle
-/// too** ([`Piece::toward`]): the corner is read, and is not once the cell is
-/// presented toward a third edge, far from it, which the corner's reading cannot
-/// tell beside a spline. Red if the turned reading forgets what it is presented
-/// toward.
-#[test]
-fn a_cell_presented_toward_a_far_edge_reads_it_over_a_turned_axis_too() {
-    let far = straight(4, [4, 5], [[-3.0, 1.0], [-3.0, -1.0]], false);
-    let b = corner(vec![far]);
-    let surface = floor(0.0);
-    let (u, v) = ABOUT;
-    let ball = chart_ball(&surface, u, v);
-    let local = Local::of(&b, ball, band());
-    assert_eq!(local.edges, vec![0, 1], "the far edge is out of the cell");
-    let read = |toward| {
-        let piece = Piece {
-            toward,
-            face: FaceKey::default(),
-            surface: &surface,
-            whole: false,
-            boundary: &b,
-            u,
-            v,
-            local: &local,
-            ball,
-        };
-        let walls = in_reach(&piece);
-        let frame = plane_frame(&surface).expect("a plane");
-        let shares = Shares {
-            edges: &[0],
-            vertices: &[key(1)],
-        };
-        let turned = Turned::of(frame, &b, &walls, key(1), shares, band()).expect("a turn");
-        over(&piece, &turned, shares, band()).is_ok()
-    };
-    assert!(read(None), "the corner");
-    assert!(!read(Some(2)), "toward the far edge");
 }

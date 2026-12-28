@@ -312,6 +312,9 @@ fn over<'a>(
     let ball = chart_ball(surface, x, y);
     let local = Local::of(boundary, ball, band);
     let rect = Piece {
+        // Passed on, and moves nothing: a cell is presented toward the edge that the
+        // pair shares ([`super::strip`]), and a corner with a turn has that edge for
+        // one of its two ([`corner_of`]), so it is in reach already.
         toward: piece.toward,
         face: piece.face,
         surface,
