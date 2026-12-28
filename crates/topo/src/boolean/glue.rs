@@ -698,7 +698,13 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         // or no hull holds one of its face pairs) is read over the
         // operation's region if traced, and over none otherwise.
         let domain = match domains.get(&(ka, kb)) {
-            Some(Some(cover)) => PairRegion::Own(cover.clone()),
+            Some(Some(cover))
+                if !(sa.kind() == geom::SurfaceKind::Cylinder
+                    && sb.kind() == geom::SurfaceKind::Cylinder) =>
+            {
+                PairRegion::Own(cover.clone())
+            }
+            Some(Some(_)) => PairRegion::Operation,
             Some(None) | None => PairRegion::without_its_own(sa.kind(), sb.kind()),
         };
         // The door asks a pair for its coincidences, and one with none is
