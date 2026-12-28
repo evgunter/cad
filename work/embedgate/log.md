@@ -3058,3 +3058,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 19:47Z **PR 12045**: the second review is in; the first still runs, and the joint list waits for it and the blind coding.
 
 2026-12-28 19:50Z **PR 12045: both reviews in, APPROVE-WITH-FIXES twice; one MAJOR, found by one of them.** At the least ε, far out and on a flat cone's mirror nappe, a cell of the face is read `Outside`: the door reads the height twice, the second time of a point on the wrong nappe. Main has it past the band. Ruled: the nappe is decided once, of the query's own point, and refuses where undecided. Coded blind (6 findings, 2 in both); nine points sent; one push, the same reviewer reads it.
+
+2026-12-28 19:51Z **PR 12059 (fitted caps moved inwards) to review**, M, single, no draw, frozen at 19c40f95784, brief at 2d5619d4a87. +0.05 embeds on main since PR 11224; −0.05 needs this. The lane meanwhile runs its five sweep reds on plain main and the suites at the other two ε.
