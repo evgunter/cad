@@ -1196,7 +1196,8 @@ fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_napp
 
 /// **No cell that holds part of a face is placed off it, however near the
 /// apex**: random cells within 20 `ε` of the apex of random cones, on both
-/// nappes, against the sector and against the rest of the cone. The cell's
+/// nappes, against the sector and against the rest of its nappe. The other
+/// nappe is in neither face, as it is past the band of the apex. The cell's
 /// points are read against the sector by its closed form, one within `ε` of
 /// the trim said nothing of. Most cells placed are within the band
 /// of the apex. Red if the ball or a ruling is not asked.
@@ -1217,6 +1218,14 @@ fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
             v: (0.0, 1.0),
         };
         let (body, [sector, rest]) = patch.body::<f64>();
+        for face in [sector, rest] {
+            let (u, v) = cell_about(rng.range(-PI, PI), -1e4 * eps, 1e-3);
+            assert_eq!(
+                cell_region(&body, face, u, v, band()),
+                CellRegion::Outside,
+                "{patch:?}: the other nappe, past the band"
+            );
+        }
         for _ in 0..40 {
             let (u, s) = (rng.range(-PI, PI), rng.range(-20.0, 20.0) * eps);
             let (du, ds) = (rng.range(0.0, 0.6), rng.range(0.0, 1.2) * s.abs());
@@ -1237,7 +1246,7 @@ fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
                     if trim[0].min(trim[1]) > 1.1 * eps {
                         let on = patch.holds(p);
                         held |= on;
-                        free |= !on;
+                        free |= !on && v > 0.0;
                     }
                 }
             }
