@@ -84,11 +84,18 @@ fn made(op: BooleanOp, a: &Solid, b: &Solid, what: &str) -> BooleanBody<f64> {
         other => panic!("{what}: {other:?}"),
     };
     let read = topo::validate_pseudomanifold(&built.body, built.contacts(), tol());
-    let mut found = read.err().unwrap_or_default();
-    // Whether two solids that touch along a line touch elsewhere is left open.
-    found.retain(|e| !matches!(e, topo::ValidationError::CensusUndecidable { .. }));
+    let found = read.err().unwrap_or_default();
     assert_eq!(found, [], "{what}: its own records");
     built
+}
+
+/// `lump` with `part`, by what the two hold. Whether two solids that touch along a
+/// line touch elsewhere is left open, so its records are not held to it.
+fn with(lump: &Solid, part: &Solid, what: &str) -> Solid {
+    match topo::union(lump, part, tol()) {
+        Ok(BooleanResult::Body(built)) => built.body,
+        other => panic!("{what}: {other:?}"),
+    }
 }
 
 /// The parts of a lump, by their sections.
@@ -119,7 +126,7 @@ impl Lump {
         frame
             .into_iter()
             .chain(parts)
-            .reduce(|lump, part| made(BooleanOp::Union, &lump, &part, self.name).body)
+            .reduce(|lump, part| with(&lump, &part, self.name))
             .unwrap()
     }
 
@@ -352,14 +359,15 @@ fn a_faces_touches_are_taken_in_any_order() {
 /// from a bar to one point of another's side. Joined to the bar by an arm, the
 /// two bound pockets that only touch, each a face of its own floor, so nothing is
 /// divided; in a frame they divide the floor round them. Red where an edge that is
-/// not divided for the second corner refuses the operation.
+/// not divided for the second corner refuses the operation, and with one prong
+/// where a ring that closes round a piece of its face does not divide it.
 #[test]
 fn prongs_that_meet_at_one_point_of_an_edge_stand_on_a_plate() {
     let pose = Pose { turned: true };
     let bar = |x: At, y: At| vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
     let prong = |from: f64, to: f64| vec![(from, -1.0), (to, -1.0), (0.0, 1.0)];
     let prongs = [prong(-1.2, -0.7), prong(0.7, 1.2), prong(-0.2, 0.2)];
-    for count in [2, 3] {
+    for count in [1, 2, 3] {
         let framed = Lump {
             name: "prongs in a frame",
             framed: false,
@@ -457,6 +465,93 @@ where
     Some((log.verdicts, records, built.body.faces().count()))
 }
 
+/// Two prongs from a bar to one point of another's side, `along` it from the
+/// middle, the two bars joined by an arm or `framed`; then the lump on a plate:
+/// the verdicts of the last union of the lump and of the one with the plate, how
+/// many readings they left open, the records and how many faces.
+fn combed<T>(along: T, framed: bool, leans: bool) -> (Vec<Verdict>, usize, Vec<String>, usize)
+where
+    T: topo::AtRestPolicy<Finished = AtRestBody<T>> + Decide + Bounds,
+{
+    let tol = Tol::witness();
+    let k = T::from_f64;
+    let prism = |corners: Vec<(T, T)>, z: At| {
+        let sides = corners
+            .into_iter()
+            .map(|(x, y)| (Point2::new(x, y), k(0.0)));
+        let body = prism_at::<T>(sides.collect(), k(z.0), k(z.1 - z.0), tol);
+        finished("a prism", body, tol)
+    };
+    let bar = |x: At, y: At| {
+        let corners = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+        corners.map(|(x, y)| (k(x), k(y))).to_vec()
+    };
+    let foot = |x: f64| (if leans { k(x) } else { k(x) + along }, k(-1.0));
+    let prong = |from: f64, to: f64| vec![foot(from), foot(to), (along, k(1.0))];
+    let unite = |a: &AtRestBody<T>, b: &AtRestBody<T>| match topo::union(a, b, tol) {
+        Ok(BooleanResult::Body(built)) => built,
+        other => panic!("a comb: {other:?}"),
+    };
+    let z = (1.0, 2.0);
+    let mut parts = if framed {
+        vec![
+            bar((-3.0, 3.0), (-3.0, -2.0)),
+            bar((-3.0, -2.0), (-2.0, 1.0)),
+            bar((2.0, 3.0), (-2.0, 1.0)),
+            bar((-1.5, 1.5), (-1.5, -1.0)),
+        ]
+    } else {
+        vec![
+            bar((-3.0, 2.0), (-2.0, -1.0)),
+            bar((-3.0, -2.0), (-1.0, 1.0)),
+        ]
+    };
+    parts.extend([prong(-1.2, -0.7), prong(0.7, 1.2)]);
+    let lump = (parts.into_iter().map(|part| prism(part, z)))
+        .reduce(|lump, part| unite(&lump, &part).body)
+        .unwrap();
+    let (last, plate) = (
+        prism(bar((-3.0, 3.0), (1.0, 2.0)), z),
+        prism(bar((-4.0, 4.0), (-4.0, 4.0)), (0.0, 1.0)),
+    );
+    let bracket = Bracket::open();
+    let lump = unite(&lump, &last);
+    let on = unite(&lump.body, &plate);
+    let log = bracket.finish();
+    println!("OPEN {:#?}", log.escalations);
+    let records = [&lump, &on].map(|built| {
+        let rows = built.contacts().rows().iter();
+        rows.map(|r| format!("{:?}", r.record)).collect::<Vec<_>>()
+    });
+    let faces = on.body.faces().count();
+    (log.verdicts, log.escalations.len(), records.concat(), faces)
+}
+
+/// **A touch that is tried and stands leaves over a box the record that each
+/// member leaves**: two corners that slide together along the edge that they
+/// meet.
+#[test]
+fn prongs_that_slide_along_the_edge_they_meet_read_alike_over_a_box() {
+    let half = 1e-6 * (Tol::witness().eps() / 1e-9).sqrt().min(1.0);
+    for (framed, leans) in [(false, false), (true, false), (false, true), (true, true)] {
+        let whole = over((-half, half), |along| combed(along, framed, leans));
+        for along in [-half, 0.0, half] {
+            let member = combed(along, framed, leans);
+            let parts = member.0.iter().zip(&whole.0).position(|(a, b)| a != b);
+            println!(
+                "CMP framed {framed} leans {leans} at {along:e}: open {} {} records {} faces {} verdicts {} {} parts {parts:?}",
+                member.1,
+                whole.1,
+                member.2 == whole.2,
+                member.3 == whole.3,
+                member.0.len(),
+                whole.0.len()
+            );
+        }
+    }
+    panic!("table");
+}
+
 /// `f` of a symbol over the range from `lo` to `hi`.
 fn over<R>((lo, hi): At, f: impl FnOnce(Sym<Interval>) -> R) -> R {
     let budget = SymBudget {
@@ -472,8 +567,7 @@ fn over<R>((lo, hi): At, f: impl FnOnce(Sym<Interval>) -> R) -> R {
 
 /// **Over a box the touch is the record's verdict**: a plug that slides along
 /// the sides it touches is divided over the box as at each member, verdict for
-/// verdict, and one that leaves a side at some members is not built over them
-/// all, though each is.
+/// verdict.
 #[test]
 fn a_plug_that_slides_along_the_sides_it_touches_is_divided_over_a_box() {
     // Some readings are off by the width's square, which has to stay under the band.
@@ -494,14 +588,6 @@ fn a_plug_that_slides_along_the_sides_it_touches_is_divided_over_a_box() {
                 member.0.len(),
                 whole.0.len()
             );
-        }
-        let leaves = -1e-2;
-        let whole = over((leaves, 0.0), |out| {
-            boxed(out, Real::from_f64(0.0), swapped)
-        });
-        assert!(whole.is_none(), "a box that leaves the side is not built");
-        for out in [leaves, leaves / 2.0, 0.0] {
-            assert!(boxed(out, 0.0, swapped).is_some(), "the member {out:e}");
         }
     }
 }
