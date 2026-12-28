@@ -43,8 +43,9 @@ edge is in reach its rectangle is grown back to the whole quarter turn
 
 The rate is read for its sign alone and divided by nothing: a product of two
 lengths is never negative, so the division could only lose the sign. At
-`Interval` the cube then takes 795, 1,371, 1,778 and 1,913 splits at the four
-radii above (trial on main `405b44efc9d`). Pinned by `sweep`'s
+`Interval` the cube then takes 1,336 splits at `1e-2` and 1,712 at `1e-3`
+(PR 12037 at `26d5376bcc`), and in a trial of the fix on main `405b44efc9d`, 795
+at 0.125 and 1,913 at `5e-4`. Pinned by `sweep`'s
 `a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars` and, at the
 reader, `injective`'s
 `a_quarter_turn_of_a_wall_is_signed_where_it_leaves_to_one_side_all_along`.

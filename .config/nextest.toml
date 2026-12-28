@@ -2527,9 +2527,11 @@ failure-output = "immediate-final"
 # A row a docs-only edit of its file put under the added-or-edited bar,
 # the gate's hosted reading (0.43 s alone on a runner at 1.225x):
 #    0.35 s  sweep::all self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres
-#    4.6 s   sweep::all self_intersection_proves_injectivity::a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars (this box, opt 1, beside other tests)
 # Another, moved by an edit of a different row in its file:
 #    0.25 s  sweep::all self_intersection_proves_injectivity::a_turned_flush_union_holds
+# A cube with every edge filleted, built and walked at two radii and both
+# scalars (this box, opt 1, beside other tests):
+#    4.6 s   sweep::all self_intersection_proves_injectivity::a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars
 # A cylinder split at Interval (0.57 s alone, locally):
 #    0.57 s  sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
