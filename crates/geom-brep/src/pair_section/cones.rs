@@ -963,6 +963,9 @@ impl<T: Real> RuledCone<T> {
     }
 }
 
+/// Reviewer probe: main's sweep.
+pub static PROBE_MAIN: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// **The circles two cones of two apertures on one axis meet in**
 /// (module docs): on the first cone's frame, each the region is not
 /// decided clear of ([`super::locus_listed`]); `None` where the second
@@ -990,6 +993,9 @@ fn coaxial_cone_circles<T: Decide>(
     let Surface::Cone(cone) = first else {
         unreachable!("two cones read their first cone")
     };
+    if PROBE_MAIN.load(core::sync::atomic::Ordering::Relaxed) {
+        return Ok(None);
+    }
     let off = geom::Line {
         origin: one.apex,
         dir: one.axis_unit,

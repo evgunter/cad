@@ -3945,3 +3945,86 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+// Reviewer probe rows (review-12016-r1): each reports and fails, so the log shows it.
+fn probe_summary(a: &Surface<f64>, b: &Surface<f64>, region: ExtentBall<f64>) -> String {
+    match read(a, b, region) {
+        Ok(SectionRead::Built(section)) => match section.counted() {
+            Some(l) => format!(
+                "Built {} [{}]",
+                l.len(),
+                l.iter()
+                    .map(|c| format!(
+                        "{:?}/{}",
+                        c.shape,
+                        match &c.carrier {
+                            ClassCarrier::Closed(_) => "Closed",
+                            ClassCarrier::General => "General",
+                            _ => "Other",
+                        }
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            None => "Built, uncounted".to_string(),
+        },
+        Ok(other) => format!("Ok-other {other:?}").chars().take(160).collect(),
+        Err(e) => format!("Err {e:?}").chars().take(300).collect(),
+    }
+}
+
+fn probe_both(what: &str, a: &Surface<f64>, b: &Surface<f64>, region: ExtentBall<f64>) -> String {
+    use core::sync::atomic::Ordering::Relaxed;
+    let flag = &geom_brep::pair_section::cones::PROBE_MAIN;
+    let mut out = String::new();
+    for (order, x, y) in [("ab", a, b), ("ba", b, a)] {
+        flag.store(false, Relaxed);
+        let head = probe_summary(x, y, region);
+        flag.store(true, Relaxed);
+        let main = probe_summary(x, y, region);
+        flag.store(false, Relaxed);
+        out += &format!("\nPROBE {what} {order}\n  head: {head}\n  main: {main}");
+    }
+    out
+}
+
+#[test]
+fn probe_a_ball_on_the_axis_inside_the_near_circle() {
+    let two = cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.3);
+    let h = 0.3f64.tan() / (1.0 + 0.3f64.tan());
+    let ball = ExtentBall::fixture(p(0.0, 0.0, h), 0.1);
+    let trace = std::panic::catch_unwind(|| checked(&unit_cone(), &two, ball, 0.05).0);
+    panic!(
+        "{}\n  checked: {:?}",
+        probe_both("inside the near circle", &unit_cone(), &two, ball),
+        trace.map_err(|_| "checked panicked")
+    );
+}
+
+#[test]
+fn probe_three_zeros_off() {
+    let b = band();
+    let two = cone_about(p(3.0 * b.zero(), 0.0, 1.0), Vec3::unit_z(), 0.3);
+    let mut out = probe_both("three zeros off, region 5", &unit_cone(), &two, region());
+    let far = ExtentBall::fixture(p(0.0, 0.0, 3.0), 0.5);
+    out += &probe_both(
+        "three zeros off, region clear of both circles",
+        &unit_cone(),
+        &two,
+        far,
+    );
+    let coax = cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.3);
+    out += &probe_both(
+        "coaxial, region clear of both circles",
+        &unit_cone(),
+        &coax,
+        far,
+    );
+    let mid = cone_about(
+        p(0.5 * (b.zero() + b.escalate()), 0.0, 1.0),
+        Vec3::unit_z(),
+        0.3,
+    );
+    out += &probe_both("mid-band off, region 5", &unit_cone(), &mid, region());
+    panic!("{out}\n zero {:e} escalate {:e}", b.zero(), b.escalate());
+}
