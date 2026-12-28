@@ -3,8 +3,9 @@
 //! read off a ray aimed at a planar face from beyond the body, off its
 //! closest crossing (`side_reader::side_at_infinity`). The selection's
 //! signed volume, whose margin `V/A` is `t/(2 + 4t)` for a slab `t`
-//! thick, in band for every slab from `10ε` (the thinnest the prism door
-//! builds, its span margin) to `20ε`, would not read it.
+//! thick, in band for every slab from `11ε` (no thinner one is a finished
+//! body: an edge across it is nowhere past the band of the face it leaves,
+//! `docs/DESIGN.md` `[topology.tiers]`) to `20ε`, would not read it.
 //!
 //! Every pose scales with the run's ε, so each row runs at every ε.
 
@@ -15,9 +16,9 @@ use common::brick;
 use geom_core::{Band, Point3, Tol};
 use topo::{AtRestBody, Body, BooleanResult, SolidContainment, ValidationError, point_in_solid};
 
-/// The slab thicknesses, in ε: the in-band window of `V/A`, its ends
-/// included.
-const WINDOW: [f64; 4] = [10.0, 12.0, 15.0, 20.0];
+/// The slab thicknesses, in ε, over the in-band window of `V/A` that the
+/// at-rest gate keeps.
+const WINDOW: [f64; 4] = [11.5, 12.0, 15.0, 20.0];
 
 /// Points a metre or more off a unit-square slab at `z ∈ [0, t]`: above,
 /// below, beside at mid-thickness, and off a corner.

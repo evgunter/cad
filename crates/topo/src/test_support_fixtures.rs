@@ -2637,14 +2637,15 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
     merged.shells().any(|(shell, _)| no_ray(shell))
 }
 
-/// **A needle's width at `tol`**: ten and a half ε, just past the band's
-/// `Kε`, so a brick `1 × w × w` builds and no face of it is wide enough to
+/// **A needle's width at `tol`**: eleven and a half ε, just past the
+/// `(K + 1)ε` that an edge across a finished body leaves a face by
+/// (`docs/DESIGN.md` `[topology.tiers]`), so a brick `1 × w × w` builds and no face of it is wide enough to
 /// offer an aimed ray (the side reader's needle rows); its role is its
 /// volume's sign. The rows that read a dual's role at its base on a
 /// needle size it here.
 #[must_use]
 pub fn needle_width(tol: Tol) -> f64 {
-    10.5 * tol.eps()
+    11.5 * tol.eps()
 }
 
 /// **A wall trimmed obliquely, its rim one closed ellipse on one seam

@@ -1844,10 +1844,10 @@ mod kind_rows {
 
     /// **A line and a spline that runs straight along it are not one edge.**
     /// The unit cube twice, one copy's edge restated as a spline of degree
-    /// one. As lines the two are one edge. Restated, the census reads a
-    /// meeting at a point and no shared run, and a spline is no edge the
-    /// question cuts at one ([`super::cuttable`]), so the record refuses
-    /// (`EdgePointOffPlanes`). Red if the two are read as one edge.
+    /// one. As lines the two are one edge. Restated, the census decides
+    /// no meeting of the two, so the record refuses
+    /// ([`UnreadTie::EdgeMeetingUnread`]); and a spline is no edge the
+    /// question cuts at a point ([`super::cuttable`]). Red if the two are read as one edge.
     #[test]
     fn a_line_and_a_straight_spline_along_it_are_not_one_edge() {
         let tol = Tol::witness();
@@ -1907,7 +1907,8 @@ mod kind_rows {
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         body.set_edge_curve(b, spec, tol)
             .expect("the spline is on both walls");
-        assert_eq!(read(&body), Ok(super::Lie::AtAPoint), "a line and a spline");
+        let unread = Err(super::UnreadTie::EdgeMeetingUnread);
+        assert_eq!(read(&body), unread, "a line and a spline");
         assert!(super::cuttable(&body, a), "a line between planes is cut");
         assert!(!super::cuttable(&body, b), "and a spline is not");
     }

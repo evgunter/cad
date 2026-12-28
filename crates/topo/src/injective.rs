@@ -60138,11 +60138,10 @@ mod presentation_rows {
     /// section tangent to it. Its complement is not read, nor is it with the
     /// tie put the other way or none kept, or kept at another end of either
     /// edge. A section that rises over the parallel before it falls is conceded
-    /// where the rise, levered at the tie's arm, is within ε, and no farther;
-    /// past that its rate is the parallel's reading's refusal, reflex at any
-    /// depth of cell. So is one that stands past ε over the parallel, its slope
-    /// decided across it, for all its tie; one the tie concedes, in a cell too
-    /// wide to read it, is not. Red if the horn is read from one of its edges
+    /// where it stands within ε over the parallel, whatever its slope, and no
+    /// farther; past that its rate is the parallel's reading's refusal, reflex
+    /// at any depth of cell, for all its tie. One the tie concedes, in a cell
+    /// too wide to read it, is not. Red if the horn is read from one of its edges
     /// alone, or without the tie, or by an end the tie is not of, or without the
     /// rate at the vertex, or if the tie's refusal hides the rate's or the
     /// rate's stands where a smaller cell reads the tie.
@@ -60176,27 +60175,6 @@ mod presentation_rows {
                     "edge {shared} shared: the tie at {what} other end"
                 );
             }
-            for (rise, conceded) in [
-                (0.1, true),
-                (0.98, true),
-                (1.01, false),
-                (30.0, false),
-                (3000.0, false),
-            ] {
-                let b = parallels_horn(rise * band().zero() / 0.5, short, true, -1.0);
-                let read = horn_read(&b, &[shared], TIP);
-                let what = format!("edge {shared} shared: {rise} eps at the arm, {read:?}");
-                if conceded {
-                    assert_eq!(read, Ok(own), "{what}");
-                } else {
-                    assert!(read.is_err(), "{what}");
-                }
-                // At the finest ε a rise of 30 ε is within what the walk
-                // tells the parallel's rate to, and stays undecided.
-                if shared == 0 && rise > 1000.0 {
-                    assert!(matches!(read, Err(Unpresented::Structural(_))), "{what}");
-                }
-            }
             // Past a quarter turn the section bends the other way, so a cell
             // that far round decides nothing, and a smaller one reads it.
             let b = parallels_horn(0.98 * band().zero() / 0.5, [2.0; 2], true, -1.0);
@@ -60207,12 +60185,19 @@ mod presentation_rows {
             );
             assert_eq!(horn_read_by(&b, shared), own, "the same, at its tip");
             // Its curvature is a half, so a slope `r` stands `r²` over.
-            for dip in [1.01, 30.0] {
+            // The least bend is read over the cell's run, so what is conceded
+            // over a cell stops short of ε.
+            for (dip, conceded) in [(0.1, true), (0.5, true), (1.01, false), (30.0, false)] {
                 let b = parallels_horn((dip * band().zero()).sqrt(), short, true, -1.0);
                 let read = horn_read(&b, &[shared], TIP);
                 let what = format!("edge {shared} shared: {dip} eps over, {read:?}");
+                if conceded {
+                    assert_eq!(read, Ok(own), "{what}");
+                    continue;
+                }
                 assert!(read.is_err(), "{what}");
-                if shared == 0 {
+                // One in the band is left to a smaller cell.
+                if shared == 0 && dip > 10.0 {
                     assert!(matches!(read, Err(Unpresented::Structural(_))), "{what}");
                 }
             }

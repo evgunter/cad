@@ -751,7 +751,7 @@ fn the_cone_sections_loop_through_its_own_vertex() {
 /// refuses at rest `UnrecordedContact` once per cap while it records
 /// nothing. Its touch is the tip's whole edge, on the slab's top face, so
 /// the two ends' records alone do not finish it: the question refuses the
-/// tangency along the edge, which nothing states
+/// edge, no point of it past the band of the face, which nothing states
 /// (`work/embedgate/tier-3-asks-for-an-edge-on-a-faces-two-ends-and-not-for-the-edge.md`).
 /// With the edge recorded on that face too it finishes. The prism whose
 /// notch runs through its far side refuses at tier 3, its meetings recorded
@@ -824,9 +824,8 @@ fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
         matches!(
             refused.as_slice(),
             [ValidationError::EmbeddingUncertified {
-                refusal: crate::clearance::EngineRefusal::TangencyUnread { edge, .. },
-                ..
-            }] if *edge == tip
+                refusal: crate::clearance::EngineRefusal::Sliver {
+                    near: Some(near), .. }, .. }] if near.stranger == crate::clearance::StrangerPart::WholeEdge(tip)
         ),
         "the two ends alone: {refused:?}"
     );

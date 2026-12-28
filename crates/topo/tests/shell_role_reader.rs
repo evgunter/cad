@@ -1,7 +1,7 @@
 //! **A shell's role is the side at infinity of its faces** (D10,
 //! Booleans), read by a ray aimed at one of them from beyond the shell,
 //! and a solid's orientation (D1 tier 3, check 7) by the same reader. A
-//! slab `t` thick whose two faces are a definite pair (`t > Kε`) reads
+//! slab `t` thick whose two faces are a definite pair (`t > (K + 1)ε`) reads
 //! its role and orientation off that pair, however thin its volume over
 //! its area: `brick ∖ slab` holds the slab as a cavity, `slab ∪ brick`
 //! far apart is two solids, a lone slab classifies `Outer` by arity, and
@@ -9,9 +9,12 @@
 //! its pair.
 //!
 //! The thicknesses are in ε and the poses scale with it; the rows were
-//! measured at ε 1e-9 and 1e-6, and `Kε` itself is a knife-edge for
-//! every instrument, so the pins sit at 10.5ε, never at `Kε`. That is
-//! the distance a pair's verdict wants; a volume read off a body 10.5ε
+//! measured at ε 1e-9 and 1e-6, and a knife-edge is no instrument's to
+//! hold, so the pins sit at 11.5ε. An edge across a slab no thicker than
+//! `(K + 1)ε` meets the slab's face and is nowhere past the band of the
+//! other, so the at-rest gate refuses the slab for that edge
+//! (`docs/DESIGN.md` `[topology.tiers]`: "an edge with no rest refuses").
+//! That is the distance a pair's verdict wants; a volume read off a body 11.5ε
 //! across is another matter, its `f64` sum rounding by a few percent of it
 //! ([`channel_rows`]).
 
@@ -26,7 +29,7 @@ use topo::{
 use crate::common;
 
 /// The definite thicknesses, in ε.
-const ABOVE_K: [f64; 4] = [10.5, 12.0, 15.0, 19.0];
+const ABOVE_K: [f64; 4] = [11.5, 12.0, 15.0, 19.0];
 
 /// A thickness just under `Kε`.
 const BELOW_K: f64 = 9.9;
@@ -292,7 +295,7 @@ fn a_slab_in_the_plane_x_equals_y_reads_its_role() {
 // ---------------------------------------------------------------------
 
 /// The needle widths, in ε.
-const NEEDLE: [f64; 5] = [10.5, 12.0, 15.0, 21.0, 30.0];
+const NEEDLE: [f64; 5] = [11.5, 12.0, 15.0, 21.0, 30.0];
 
 fn needle(w: f64, tol: Tol) -> Body<f64> {
     common::brick::<f64>((0.0, 1.0), (0.0, w), (0.0, w), tol)
@@ -602,7 +605,7 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 /// holds `area` to `1e-8` of itself there too, summed exactly, so the 5%
 /// is the `f64` sum's rounding: each long face's vector area cancels
 /// products of its metre-long edges, about `u = 2⁻⁵³` each, down to `w`,
-/// and `u` is all of `w²` at 10.5ε. Measured, no run rounds by more than
+/// and `u` is all of `w²` at 11.5ε. Measured, no run rounds by more than
 /// `0.1·u`: under `1e-8` of `area` aligned, 2.6% turned (15ε) and 3.4%
 /// moved (12ε)
 /// (`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`).
@@ -712,7 +715,7 @@ fn a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void() {
     }
     let at_1e9 = (tol.eps() - 1e-9).abs() < 1e-18;
     for pose in [Pose::Aligned, Pose::Turned, Pose::Moved] {
-        for m in [10.5, 12.0, 15.0, 21.0, 30.0] {
+        for m in [11.5, 12.0, 15.0, 21.0, 30.0] {
             channel_rows(pose, m, 0.0, tol, |_| match pose {
                 Pose::Turned if at_1e9 && m == 12.0 => Want::Corner,
                 _ => Want::Builds,

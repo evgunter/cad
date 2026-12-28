@@ -41,6 +41,15 @@ fn unit_brick<T: AtRestPolicy + Decide>() -> T::Finished {
     crate::finish(crate::Built::of(body), tol()).unwrap()
 }
 
+/// A part whose own boundary crosses itself, finished with the embedding
+/// question left unasked, which refuses it: what the census says of such a
+/// part must not rest on that question having been asked.
+fn crossing_part() -> <f64 as AtRestPolicy>::Finished {
+    let body = super::self_touch::crossing_tetrahedra(0.125);
+    crate::validate::unasked::during(|| crate::finish(crate::Built::of(body), tol()))
+        .expect("nothing but the question refuses it")
+}
+
 /// The gate's census over `graft`, `passes` times, as
 /// [`record_at_rest`] repeats it: each pass's findings, and how many
 /// pairs inside one arrival the pair sweeps examined in it.
@@ -105,14 +114,11 @@ fn own_pairs_read_do_not_grow_with_the_copies_or_the_passes() {
 
 /// **A part whose own boundary crosses itself is reported at every
 /// copy**, each finding naming that copy's cells, as the census reports
-/// it with every pair read in place. Its own finish says nothing: a
-/// body's gate searches for no meeting. Red where a part is called clean
+/// it with every pair read in place. Red where a part is called clean
 /// whatever its pairs found.
 #[test]
 fn a_part_that_crosses_itself_is_reported_at_every_copy() {
-    let body = super::self_touch::crossing_tetrahedra(0.125);
-    let part =
-        crate::finish(crate::Built::of(body), tol()).expect("its own finish does not search");
+    let part = crossing_part();
     let graft = row_of::<f64>(&part, 3, [40.0, 0.0, 0.0]);
     let in_place = census_and_certify(
         graft.body(),
@@ -133,8 +139,7 @@ fn a_part_that_crosses_itself_is_reported_at_every_copy() {
 #[test]
 fn a_crossing_part_after_a_clean_one_is_reported() {
     let clean = unit_brick::<f64>();
-    let bad = super::self_touch::crossing_tetrahedra(0.125);
-    let bad = crate::finish(crate::Built::of(bad), tol()).unwrap();
+    let bad = crossing_part();
     let mut graft = Assembled::<f64>::new();
     for (part, x) in [(&clean, 0.0), (&bad, 40.0), (&clean, 80.0), (&bad, 120.0)] {
         let by = RigidMotion::translation(Vec3::new(x, 0.0, 0.0)).unwrap();
