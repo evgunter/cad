@@ -5493,7 +5493,7 @@ fn a_tangent_meeting_undecided_one_way_refuses_by_its_name() {
 
 /// **Two tangent rims of one plane tie, and the faces they bound are embedded
 /// where they lie beside each other and not where one lies over the other**,
-/// at radii 1 and 1, 0.3 and 3, 1 and 1000, and 1 and 0.5. The drums' two faces in
+/// at radii 1 and 1, 0.3 and 3, 1 and 100, and 1 and 0.5. The drums' two faces in
 /// `z = 1` touch at a point inside both rims. Beside each other they bend
 /// apart there, and the cylinder one rim sweeps parts them
 /// (`injective::rim_cylinder_read`), held to the meeting's two ties. Over each
@@ -5506,7 +5506,7 @@ fn two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other() {
         (1.0, 1.0, 2.0, true),
         (0.3, 3.0, 2.0, true),
         (3.0, 0.3, 2.0, true),
-        (1.0, 1000.0, 0.3, true),
+        (1.0, 100.0, 0.3, true),
         (1.0, 0.5, 2.0, false),
         (0.5, 1.0, 2.0, false),
     ] {

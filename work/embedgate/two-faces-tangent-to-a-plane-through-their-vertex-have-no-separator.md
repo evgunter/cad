@@ -23,4 +23,4 @@ Three pairs at a cylinder's node (`crates/sweep/tests/rim_star_nodes.rs`) were f
 
 `rim_cylinder_read` in `crates/topo/src/injective.rs`: the cylinder a plane face's circular rim sweeps about its axis is a separator. The face is read off its rim by value, the other face at order two, held to tier 3's ties. In the two tests the touch is two vertices a contact record joins, so it stands on the ties tier 3′ keeps across a record (`tied_vertex::ties_across`).
 
-The poses with one-segment rims build. **Both tests stay red**, for their poses with two-arc rims. Those refuse at another pair, which this row does not own: the plate's top against half of the hole's wall. That is `a-disc-whose-rim-runs-through-a-vertex-is-asked-for-both-ends-in-a-cell-that-holds-one`, filed in PR 10518 and not on the gate until that merges.
+The poses with one-segment rims build. **Both tests stay red**, for their poses with two-arc rims. Those refuse at another pair, which this row does not own: the plate's top against half of the hole's wall. That is `a-disc-whose-rim-runs-through-a-vertex-is-asked-for-both-ends-in-a-cell-that-holds-one`.
