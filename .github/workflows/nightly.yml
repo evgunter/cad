@@ -419,15 +419,22 @@ jobs:
       # ε only (#3291: minutes per run, almost never red at one ε alone), so
       # the other two rows are re-taken here, once a day. The cells assert
       # their captions inside the narration, so exit 0 is the check.
+      #
+      # The binary is the suite's own build, run by path: `cargo run` would
+      # build the kernel a second time, without the `test-support` that the
+      # suite's dev-dependencies turn on. `--no-run` builds nothing after the
+      # suite step, whatever that step's tests said. The feature's code
+      # records more and answers the same unless a test asks it otherwise.
       - name: the tour's certified cells at the other ε rows
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
           set -uo pipefail
           cd demos/tour
+          cargo nextest run --release --no-run
           red=""
           for eps in 1e-6 "$(cat ../../.config/least-eps)"; do
             echo "== demo-tour certified at eps = $eps"
-            CAD_TOLERANCE_EPS=$eps cargo run --release -- certified || red="$red $eps"
+            CAD_TOLERANCE_EPS=$eps target/release/demo-tour certified || red="$red $eps"
           done
           if [ -n "$red" ]; then
             echo "::error title=demo-tour certified::red at eps$red"
@@ -470,10 +477,13 @@ jobs:
             echo "::error title=rim-tangent loft::red at eps$red"
             exit 1
           fi
+      # The suite's own build again, as for the certified cells.
       - name: the tour die corpus is regenerable byte-for-byte
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
-          cd demos/tour && cargo run --release -- die-corpus /tmp/die_composed_tour.pncad
+          cd demos/tour
+          cargo nextest run --release --no-run
+          target/release/demo-tour die-corpus /tmp/die_composed_tour.pncad
           diff -u ../../crates/editor-core/tests/corpus/tour/die_composed_tour.pncad /tmp/die_composed_tour.pncad
       - name: k-lint tool fmt + clippy + tests (incl. the #99 litmus)
         if: '!cancelled() && matrix.row == ''dev-default'''
