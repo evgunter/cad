@@ -13,9 +13,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{Recorder, desc, len, own_failure};
+use editor_core::test_support::evaluate;
+use editor_core::test_support::evaluate_recorded;
 use editor_core::{
     Axis3, CancelToken, EvalOptions, Evaluation, Formula, LoftSection, Node, NodeErrorKind,
-    ProfileDoc, RecipeNodeId, RecordMispairing, StationMove, evaluate, evaluate_recorded,
+    ProfileDoc, RecipeNodeId, RecordMispairing, StationMove,
 };
 use geom_core::{Dual64, Tol};
 

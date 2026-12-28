@@ -142,9 +142,8 @@ fn driven_the_radius_offered_to_two_blends_builds_when_typed() {
 fn driven_a_radius_by_variable_is_offered_the_size_its_variable_builds_at() {
     let label = "blend-remedy-variable";
     let (mut session, fillet) = filleted(label, true);
-    // In the window's unit: the slot is written `r`, in none of its own
-    // (`ux/prefer-the-authors-unit-over-metres`).
-    assert_offered(&shown(label, &session, fillet), "0.0249 m builds");
+    // In the unit `r` is written in.
+    assert_offered(&shown(label, &session, fillet), "24.9 mm builds");
     let var = (session.committed_doc().var_named("r")).expect("r is declared");
     let set = session.perform(SessionOp::SetVariableText {
         var,

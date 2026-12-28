@@ -505,10 +505,11 @@ fn at_the_tightest(what: &str) -> Tightest {
 /// enclosure's upper end at `hi` ([`touch_encloses`]).
 pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
     let text = format!("{e:?}");
+    let band = format!("{:?}", Band::linear(tol()).expect("a linear band"));
     for piece in [
         "surgery contact edge",
         "Escalated { check: Transversality",
-        "Band { zero: 1e-12, escalate: 1e-11 }",
+        &band,
     ] {
         assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
     }

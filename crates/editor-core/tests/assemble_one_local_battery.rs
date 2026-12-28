@@ -21,7 +21,8 @@
 
 use crate::fixture::{place, two_blocks_and_their_union};
 
-use editor_core::{CancelToken, EvalOptions, evaluate, product_recorded};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, product_recorded};
 use geom_core::Tol;
 use geom_core::k_stats::{self, MarginSample, Probe};
 

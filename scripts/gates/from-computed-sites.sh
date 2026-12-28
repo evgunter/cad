@@ -271,6 +271,7 @@ FROM_COMPUTED_DOOR_RE='^crates/geom-core/src/solved([.]rs$|/)'
 # The place steps, `path:fn`: the only callers of `from_place` but a
 # scalar's own impl, each crate-private.
 FROM_PLACE_STEPS=(
+  crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/topo/src/spline_trim.rs:split

@@ -29,7 +29,7 @@ use fixture::{insert, len, on_frame, square};
 use geom_core::Tol;
 
 fn run(doc: &ProfileDoc) -> Evaluation<f64> {
-    editor_core::evaluate::<f64>(
+    editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),

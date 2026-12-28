@@ -3107,7 +3107,8 @@ mod tests {
 
     /// The index of a cube `side` metres a side, its corner at the origin.
     fn cube(side: f64) -> crate::pickindex::PickIndex {
-        use pncad::document::{CancelToken, Doc, EvalOptions, Node, ProfileProgram, evaluate};
+        use editor_core::test_support::evaluate;
+        use pncad::document::{CancelToken, Doc, EvalOptions, Node, ProfileProgram};
 
         use crate::generation::Generation;
         use crate::pickindex::{PickIndex, PictureKey};

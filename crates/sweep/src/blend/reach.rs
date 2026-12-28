@@ -2418,12 +2418,11 @@ fn sheet_clip<T: geom_brep::ScalarLanes>(
     // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let cover = topo::face_cover(body, face, band).ok()?;
     let axis = geom::cover::Site::Line(meridian);
-    let base = (o - Point3::origin()).dot(a.get());
-    let (z0, z1) = cover.range_along(a.get());
+    let (z0, z1) = cover.range_along(o, a.get());
     // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let near = topo::face_nearest(body, face, &cover, &axis, band);
     let far = cover.farthest_from(&axis);
-    Some([near, far, z0 - base, z1 - base])
+    Some([near, far, z0, z1])
 }
 
 /// **Whether the sheet rectangle `[ρ0, ρ1] × [z0, z1]` is empty**: a

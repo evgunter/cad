@@ -13,10 +13,10 @@
 //! scalar and how the payload is built, and the sweep pair's
 //! ([`sweep::ProfileVerb`]), how the resolved arguments become a typed
 //! door and how its bundle is named. A verb with one lowering of its
-//! own — the boolean, the split, the shell — calls its kernel door and
+//! own — the boolean, the split, the shell, the draft — calls its kernel door and
 //! its emitter directly from `crate::eval`'s lowering, and keeps here
 //! only what another reader needs: its slot join ([`SlotJoin`]), the
-//! split's tool reading, the shell's refusal fold.
+//! split's tool reading, the shell's and the draft's refusal folds.
 //!
 //! Each kernel door hands back its own family's record, typed, so no
 //! correspondence projects a record or refuses another family's.
@@ -26,6 +26,7 @@
 //! [`SlotId`]: crate::node::SlotId
 
 pub(crate) mod blend;
+pub(crate) mod draft;
 pub(crate) mod shell;
 pub(crate) mod split;
 pub(crate) mod sweep;
@@ -51,12 +52,13 @@ use crate::node::SlotId;
 /// can say which of the NODE's slots that parameter is — a slot is
 /// document vocabulary, and a verb that one day carries two scalars
 /// will need two of these. One type for every one-scalar verb (the two
-/// blends, the shell), so the content key and the attach doors read
+/// blends, the shell, the draft), so the content key and the attach doors read
 /// one shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SlotJoin {
     /// The slot whose evaluated scalar is the verb's parameter: the
-    /// fillet's radius, the chamfer's setback, the shell's wall.
+    /// fillet's radius, the chamfer's setback, the shell's wall, the
+    /// draft's angle.
     pub(crate) size_slot: SlotId,
     /// Which kernel scalar parameter that slot IS.
     pub(crate) size_param: ScalarParam,

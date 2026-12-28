@@ -153,7 +153,8 @@ impl<T: Real> Frame<T> {
 /// its taker does not run tier 3 again, at either lane.
 #[derive(Debug)]
 pub enum Held<T: topo::AtRestPolicy> {
-    /// A finished body: a Boolean's, a split's, a shell's, a blend's.
+    /// A finished body: what a verb that finishes its result hands back
+    /// (a Boolean's, a split's, a shell's, a draft's, a blend's).
     Finished(Arc<T::Finished>),
     /// The scalar's leaf.
     Leaf(Arc<T::Leaf>),

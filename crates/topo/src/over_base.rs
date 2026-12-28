@@ -247,7 +247,7 @@ where
             carried,
             arrivals: crate::finish::Arrivals {
                 by_solid: arrivals.by_solid,
-                kept: None,
+                kept: crate::finish::KeptArrivals::Derived,
                 // No arrival is read whole at the copy: the base's gate
                 // asks every pair, as it derives every arrival.
                 whole: std::collections::BTreeSet::new(),

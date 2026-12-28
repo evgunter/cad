@@ -212,9 +212,7 @@ macro_rules! narrow_faces_at {
             // edge along the wall across the gap, within the band of that
             // wall, before the walk. The base's wall and the dip's, which
             // share nothing, asked alone, refuse by their bracket, its
-            // lower end at their distance, in the band: as built and
-            // mirrored, at the band; turned, there or at the bracket's own
-            // budget.
+            // lower end at their distance, in the band.
             for w in [3.0 * tol().eps(), 0.7 * k] {
                 let (whole, alone, [base, wall, left], edge_faces) = dip_asked!($t, w, pose);
                 // A cap's edge along one side of the gap, named within the
@@ -255,17 +253,14 @@ macro_rules! narrow_faces_at {
                         && lo <= w + 1e-17
                         && w - 1e-17 <= hi
                 };
-                let refused = match &alone {
-                    Embedding::Refused(EngineRefusal::BandGap { separation, .. }) => {
-                        at_w(*separation)
-                    }
-                    Embedding::Refused(EngineRefusal::BracketBudget {
-                        separation, ..
-                    }) => at_w(*separation) && matches!(pose, Pose::Turned),
-                    _ => false,
-                };
                 assert!(
-                    refused,
+                    matches!(
+                        &alone,
+                        Embedding::Refused(
+                            EngineRefusal::BandGap { separation, .. }
+                            | EngineRefusal::BracketBudget { separation, .. }
+                        ) if at_w(*separation)
+                    ),
                     "{what}: the base's wall and the dip's, alone, refuse in the band by a \
                      bracket from their distance: {alone:?}"
                 );
@@ -292,15 +287,13 @@ macro_rules! narrow_faces_at {
 ///   bracket (`crate::clearance`'s `least_distance`), whose lower end
 ///   is their distance, in the band. So no work raises it, and the pair is
 ///   in band and not told, whichever of two refusals says so:
-///   [`EngineRefusal::BandGap`] where the bracket's upper end stops
-///   narrowing, or [`EngineRefusal::BracketBudget`] where it still narrows
-///   when the bracket's own budget ends. As built and mirrored it is the
-///   first. **Turned, either is taken**: which one it is hangs on the last
-///   bit of the walls' planes and of the cuts between two equal axes. It was
-///   the second at both scalars until PR 9759 read a thin face's plane
-///   tighter, and at `f64` the first since. A certificate, a crossing, a
-///   bracket that does not hold their distance or a lower end short of it by
-///   a hundredth is red in every pose.
+///   [`EngineRefusal::BandGap`] where the bracket stalls, or
+///   [`EngineRefusal::BracketBudget`] where its upper end still narrows at
+///   its own budget. Which of the two turns on the bracket's last digits, so
+///   either is read
+///   (`work/embed/a-pair-in-the-band-is-refused-at-the-band-or-at-its-budget-by-the-brackets-last-digits.md`).
+///   A certificate, a crossing, a bracket that does not hold their distance
+///   or a lower end short of it by a hundredth is red in every pose.
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).

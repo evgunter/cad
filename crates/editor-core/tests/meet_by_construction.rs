@@ -49,7 +49,7 @@ fn placed_on_a_meet(held_z: f64, angle: f64) -> [f64; 3] {
         Operand::Var(target),
         placed.bundle(),
     ));
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &r.doc,
         None,
         &editor_core::CancelToken::new(),

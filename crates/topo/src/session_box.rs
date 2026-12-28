@@ -435,9 +435,9 @@ fn placed_edge<T: Decide>(
     ))
 }
 
-/// **One edge's cover where it stands**: its carrier's cover over its
-/// span hulled with its two ends as they stand (`cover::edge_cover_over`,
-/// the image's `Body::edge_cover`).
+/// **One edge's cover where it stands**, off its two ends as they stand:
+/// a line's segment between them, a curve's carrier over its span hulled
+/// with them (`cover::edge_cover_over`, the image's `Body::edge_cover`).
 fn edge_cover_where<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     ends: (Point3<T>, Point3<T>),
@@ -493,7 +493,7 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
         // cover-reader: refuses — a face's region bounded by its carrier and boundary alone, read first at every finish, move and placement: where it reaches past the box the face's own cover is read, so looseness here costs that read and never a verdict
         Ok(crate::cover::face_cover_unproven(
             surface,
-            // cover-reader: examines — whether a face's outer loop is a cycle, read only to pass to face_cover_unproven as face_cover reads it, so the stage-1 bound and the face's own cover read one boundary rule; it bounds nothing itself
+            // cover-reader: examines — whether a face has an outline, read only to pass to face_cover_unproven as face_cover reads it, so the stage-1 bound and the face's own cover read one boundary rule; it bounds nothing itself
             crate::cover::outer_bounds(f),
             geom::cover::Apex::MayHold,
             || {

@@ -333,3 +333,13 @@ A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says n
 - `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch`: the reader of a shell's role may owe, inside an operation, the condition that the loop's reader has here;
 - `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width`: `chart_region_area`;
 - `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect`.
+
+## The reader on a plane, measured (2026-12-23)
+
+`crates/topo/src/loop_winding/turn.rs` reads the turn behind `loop_winding`'s planar doors, for the ring runs, `loop_holds_outer`, `merged_outline_ring`, the splitter's `loop_sense`, check 6 on a plane and the fate cut. Of unit 3, `certify_section_area`, the sweep's `loop_turn` and `contact`, and check 6's silence where a turn is not read still stand.
+
+Counted once, at `ed2ecfdbd8f`, by an instrument that is not in the tree: every loop that the fast suites of `topo` and `profile` read at ε 1e-9, by the old mean width and by the new reader. Of 53,245 readings 178 refused, none was read the other way, and 157 were read that the mean width held in band. Of the 178, 170 have no point ε off every edge, 5 cross themselves, and 3 are seen edge-on, on a face planted across its loop. The area alone reads every loop that the reader reads there. The point is for thin tails and wedges, which the suites' own bodies do not hold.
+
+An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edges, so a movement within ε takes its turn away (`turn.rs`, "What is asked"). The points moved are all of the loop's and not its corners alone, so an edge may bend.
+
+What is refused beyond the rule is a loop whose point the search misses (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).

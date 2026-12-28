@@ -22,7 +22,10 @@
 //!   no other meeting (one strictly inside the span, or one at the other
 //!   end) lies inside that end's reach: a second meeting in one stretch,
 //!   which C5 escalates, leaves the piece no end's, and the reading holds
-//!   it.
+//!   it. A span that lies in a boundary edge's zero from end to end has one
+//!   meeting there, named at one end, and the whole span is that end's: it is
+//!   in the zero of the face's boundary, and no point of it is the face's
+//!   beside that meeting.
 //! - **Every other piece** is cut at each meeting's stretch and read by
 //!   the walk: a piece clear of the carrier past the band holds no
 //!   meeting ([`Side::Clear`]); a piece inside a meeting's `within` is
@@ -354,7 +357,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
                 pose: "a run beside a face with an edge that has no certified curve",
             })));
         };
-        let (spans, lone) = (boundary.spans(), boundary.lone_points());
+        let (spans, lone) = (boundary.courses(), boundary.lone_points());
         let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
         if let Some(u) = located.undecided_over(span, window, band) {
             return match u.why {
@@ -571,7 +574,8 @@ impl<T: Decide> Cut<T> {
             }
             // Any other meeting the end's reach runs to, strictly inside
             // the span or at its other end, the reach's own end included, is
-            // a second meeting of its stretch: no end's piece.
+            // a second meeting of its stretch: no end's piece. (Two that a run
+            // in the zero joins are one, and are listed once.)
             let second = stretched.iter().any(|(m, _)| {
                 !matches!(m.on_span, Hit::End(e) if e == which)
                     && !outside_reach(at, span.at(m.on_span), reach)

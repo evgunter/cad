@@ -25,9 +25,8 @@
 
 use crate::corpus;
 
-use editor_core::{
-    CancelToken, EvalOptions, Node, Stand, ValuePayload, evaluate, expr::ParamValue,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Node, Stand, ValuePayload, expr::ParamValue};
 use geom_core::Tol;
 use profile::ValidatedProfile;
 
@@ -56,7 +55,8 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
     let mut profiles = 0usize;
     for doc in corpus::documents() {
         let skipped = evaluate::<f64>(&doc.doc, None, &CancelToken::new(), &opts, tol);
-        let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol);
+        let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol)
+            .expect("nothing stops the run");
         for (id, result) in skipped.stands() {
             let second = ran.stand(id);
             // A family: its logs, and each member's served profile form,
@@ -189,9 +189,10 @@ fn under_a_degenerate_offset_box_the_f64_lane_runs_the_second_pass() {
         tol,
     ));
     let served = form_of(&evaluate(&doc.doc, None, &CancelToken::new(), &boxed, tol));
-    let ran = form_of(&editor_core::eval::evaluate_running_pass_two(
-        &doc.doc, &boxed, tol,
-    ));
+    let ran = form_of(
+        &editor_core::eval::evaluate_running_pass_two(&doc.doc, &boxed, tol)
+            .expect("nothing stops the run"),
+    );
     assert_ne!(served.0, nominal.0, "the offset moves the profile");
     assert_eq!(served, ran, "the boxed profile is the second pass's");
 }

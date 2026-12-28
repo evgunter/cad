@@ -81,11 +81,12 @@ fn kind(body: &Body<f64>, face: topo::FaceKey) -> geom::SurfaceKind {
 /// **Lily's four cap × wall pairs clear.** Each body's base cap is the
 /// plane `x = 0`, and the other body's two walls stand on it along
 /// their rim: the plane holds a side of each wall's rectangle, and the
-/// wall's normal is never the plane's, so the regularity sweep proves
-/// every component open, ending on sides that bound the wall (W1′).
+/// wall's normal is never the plane's, so the two faces' own reading
+/// (F1) proves every component open, ending on sides that bound the wall
+/// (W1′).
 /// Read in both operand orders, at the run's ε (the suite runs it at
-/// 1e-9, 1e-6 and 1e-12). Red against the plane × spline arm dropped
-/// (each pair refuses on reach), and against the sweep's verdict read
+/// 1e-9, 1e-6 and 1e-12). Red without that reading (the pairs clear by
+/// the whole section's, `Reaches`), and against the sweep's verdict read
 /// as a loop.
 #[test]
 fn lilys_four_cap_pairs_clear() {
@@ -111,10 +112,10 @@ fn lilys_four_cap_pairs_clear() {
             .collect();
         eprintln!("{what}: the pass read every pair in {:.2?}", t.elapsed());
         let mut want = vec![
-            "Plane × Nurbs: Ok([Reaches(G)])".to_string(),
-            "Plane × Nurbs: Ok([Reaches(G)])".to_string(),
-            "Nurbs × Plane: Ok([Reaches(F)])".to_string(),
-            "Nurbs × Plane: Ok([Reaches(F)])".to_string(),
+            "Plane × Nurbs: Ok([Faces])".to_string(),
+            "Plane × Nurbs: Ok([Faces])".to_string(),
+            "Nurbs × Plane: Ok([Faces])".to_string(),
+            "Nurbs × Plane: Ok([Faces])".to_string(),
         ];
         let mut got = caps.clone();
         got.sort();

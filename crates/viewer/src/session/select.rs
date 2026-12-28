@@ -781,14 +781,6 @@ impl Standing {
                 NodeStanding::Failed { node } | NodeStanding::Poisoned { through: node, .. } => {
                     sentence!(this, " waits on ", by.node(node), ", which failed")
                 }
-                NodeStanding::NotEvaluated { node } => {
-                    sentence!(
-                        this,
-                        " waits on ",
-                        by.node(node),
-                        ", which has not evaluated yet"
-                    )
-                }
                 // The run did not hold the node: said against the
                 // landed document, never as the run's pairing.
                 NodeStanding::NotInDocument { node } => match landed {

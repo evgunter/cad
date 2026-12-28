@@ -31,16 +31,21 @@ from pncad import (
     Bulge,
     Center,
     Doc,
+    DocEdit,
     Formula,
     Frame,
+    FreeVar,
     Node,
     Open,
     Radius,
     Role,
     Start,
+    Stretched,
+    VarName,
     Via,
     circle,
     circle_split,
+    ellipse,
     deg,
     evaluate,
     load,
@@ -155,6 +160,57 @@ class TestTheLatticeWalks(unittest.TestCase):
             with self.subTest(mode=name):
                 self.assertEqual(loop.vertex_count, 2)
 
+    def test_an_ellipse_arc_is_a_leg_of_its_own(self):
+        # The 2:1 head from its pole down to the wall, whose departure is
+        # the arc's own end tangent.
+        head = Stretched((0 * m, 5 * m), (1.0, 0.0), 2.0, ArcSweep.Cw, (2 * m, 5 * m))
+        loop = (
+            Open.at((0 * m, 6 * m))
+            .ellipse_to(head)
+            .tangent()
+            .line(5 * m)
+            .line_to(ORIGIN)
+            .line_to(Start)
+        )
+        self.assertEqual(loop.vertex_count, 4)
+
+        # Seamed at the wall's top, the closer is what declares the joint.
+        up = Stretched((0 * m, 5 * m), (1.0, 0.0), 2.0, ArcSweep.Ccw, (0 * m, 6 * m))
+        loop = (
+            Open.at((2 * m, 5 * m))
+            .ellipse_to(up)
+            .line_to(ORIGIN)
+            .line_to((2 * m, 0 * m))
+            .line_to(Start.arrives_tangent())
+        )
+        self.assertEqual(loop.vertex_count, 4)
+
+        # From the wall up, `.tangent()` declares it.
+        wall = Open.at((2 * m, 0 * m)).line_to((2 * m, 5 * m))
+        with self.assertRaises(pncad.PathError) as caught:
+            wall.ellipse_to(up)
+        self.assertEqual(caught.exception.variant, "junction_turn_within_tolerance")
+        loop = wall.tangent().ellipse_to(up).line_to(ORIGIN).line_to(Start)
+        self.assertEqual(loop.vertex_count, 4)
+        with self.assertRaises(pncad.PathError) as caught:
+            wall.turn(0.5 * rad).ellipse_to(up)
+        self.assertEqual(caught.exception.variant, "departure_off_direction")
+
+    def test_an_ellipse_arc_refuses_by_name(self):
+        def variant(along, factor, p):
+            with self.assertRaises(pncad.PathError) as caught:
+                Open.at((2 * m, 0 * m)).ellipse_to(
+                    Stretched(ORIGIN, along, factor, ArcSweep.Ccw, p)
+                )
+            return caught.exception.variant
+
+        pole, x = (0 * m, 1 * m), (1.0, 0.0)
+        self.assertEqual(variant((0.0, 0.0), 2.0, pole), "zero_direction")
+        self.assertEqual(variant(x, 0.0, pole), "nonpositive_stretch_factor")
+        self.assertEqual(variant(x, 1.0, (0 * m, 2 * m)), "stretch_near_circle")
+        self.assertEqual(variant(x, 2.0, (0 * m, 2 * m)), "stretch_end_off_ellipse")
+        self.assertEqual(variant(x, 2.0, Start), "degenerate_ellipse_chord")
+
     def test_two_arcs_on_one_carrier_meet_at_a_constructed_tangent_joint(self):
         # The half-disc equator's shape at the +y pole: the second arc
         # leaves along the first's tangent (a CONSTRUCTED tangent joint —
@@ -241,6 +297,11 @@ class TestTheLatticeWalks(unittest.TestCase):
         split = circle_split(ORIGIN, 1 * m, 3, 0 * rad)
         self.assertEqual(split.step_count, 1)
         self.assertEqual(split.vertex_count, 3)
+        oval = ellipse((1 * m, 2 * m), (3, 4), 2 * m, 1 * m)
+        self.assertEqual((oval.step_count, oval.vertex_count), (1, 1))
+        self.assertEqual(oval.step.piece(0).role, Role.piece(0))
+        with self.assertRaises(pncad.StepHandleError):
+            oval.step.piece(1)
         box = rectangle((1 * m, 2 * m), 3 * m, 1 * m)
         self.assertEqual((box.step_count, box.vertex_count), (1, 4))
         # Its four sides are the one step's pieces 0..3, and no more.
@@ -384,6 +445,11 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         self.refuses("circle_split_count", lambda: circle_split(ORIGIN, 1 * m, 1, 0 * rad))
         self.refuses("nonpositive_rectangle_side", lambda: rectangle(ORIGIN, 0 * m, 1 * m))
         self.refuses("nonpositive_rectangle_side", lambda: rectangle(ORIGIN, 1 * m, -1 * m))
+        x, flat = (1.0, 0.0), "nonpositive_ellipse_semi_axis"
+        self.refuses(flat, lambda: ellipse(ORIGIN, x, 0 * m, 1 * m))
+        self.refuses(flat, lambda: ellipse(ORIGIN, x, 1 * m, -1 * m))
+        self.refuses("zero_direction", lambda: ellipse(ORIGIN, (0, 0), 2 * m, 1 * m))
+        self.refuses("stretch_near_circle", lambda: ellipse(ORIGIN, x, 1 * m, 1 * m))
         self.refuses("zero_direction", lambda: Open.toward(0.0, 0.0))
         # A director past the ~1e154 overflow band is NOT a zero
         # direction and does not get that word: the norm overflows to
@@ -625,6 +691,25 @@ class TestTheProfileNode(unittest.TestCase):
         doc.insert(Node.extrude(doc.insert(Node.profile(self.rounded())), Formula.length_in(1, m)))
         replayed = load(doc.save())
         self.assertTrue(doc.bit_eq(replayed), "replay is bit-identical, not merely close")
+
+    def test_an_ellipse_arc_survives_persistence_bit_for_bit(self):
+        lid = Stretched(ORIGIN, (0.6, 0.8), 1.6, ArcSweep.Ccw, (-0.6 * m, -0.8 * m))
+        half = Open.at((0.6 * m, 0.8 * m)).ellipse_to(lid).line_to(Start)
+        doc = Doc()
+        doc.insert(Node.profile(half))
+        self.assertTrue(doc.bit_eq(load(doc.save())))
+
+    def test_a_whole_ellipse_survives_persistence_and_reads_variables(self):
+        doc = Doc()
+        doc.insert(Node.profile(ellipse(ORIGIN, (3, 4), 2 * m, 1 * m)))
+        doc.apply(DocEdit.declare_var(VarName("w"), FreeVar.length(0.5 * m)))
+        read = doc.insert(Node.profile(ellipse(ORIGIN, (3, 4.0), doc.var(VarName("w")), 1 * m)))
+        self.assertTrue(evaluate(doc).succeeded(read))
+        self.assertTrue(doc.bit_eq(load(doc.save())))
+        # A length at the direction's slot is refused where the loop
+        # enters a profile.
+        with self.assertRaises(pncad.PncadError):
+            doc.insert(Node.profile(ellipse(ORIGIN, (1 * m, 0 * m), 2 * m, 1 * m)))
 
 
 class TestTheWorkedExample(unittest.TestCase):

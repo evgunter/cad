@@ -780,7 +780,8 @@ fn a_port_re_point_keys_apart_and_the_memo_serves_no_stale_half() {
     );
     let opts = editor_core::EvalOptions::default();
     let cancel = editor_core::CancelToken::new();
-    let prior = editor_core::evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness());
+    let prior =
+        editor_core::test_support::evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness());
     let moved = applied(
         &doc,
         DocEdit::SetParam {
@@ -791,8 +792,15 @@ fn a_port_re_point_keys_apart_and_the_memo_serves_no_stale_half() {
         },
     )
     .doc;
-    let fresh = editor_core::evaluate::<f64>(&moved, None, &cancel, &opts, Tol::witness());
-    let memo = editor_core::evaluate::<f64>(&moved, Some(&prior), &cancel, &opts, Tol::witness());
+    let fresh =
+        editor_core::test_support::evaluate::<f64>(&moved, None, &cancel, &opts, Tol::witness());
+    let memo = editor_core::test_support::evaluate::<f64>(
+        &moved,
+        Some(&prior),
+        &cancel,
+        &opts,
+        Tol::witness(),
+    );
     let key = |ev: &editor_core::Evaluation<f64>| ev.value(boolean).map(|v| v.content_key);
     assert_ne!(key(&prior), key(&fresh), "the two halves key apart");
     assert_ne!(

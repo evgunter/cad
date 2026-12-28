@@ -5,8 +5,8 @@
 //! - **An edge's class** ([`EdgeClass`]): what check 4's whole-edge fold
 //!   read there, beside a spline face as beside an analytic one.
 //! - **Where a crease closes** ([`geom_brep::contact::CreaseCloses`]): the
-//!   ends of its edge its two faces close at, and the order each was read
-//!   at, as the same fold decided it.
+//!   ends of its edge its two faces close at, as the same fold decided
+//!   them.
 //! - **A face's run from each edge and vertex of its boundary**
 //!   ([`geom_brep::BoundaryStations`]): how far the face runs from that
 //!   cell, measured across it and from below. Two faces that share the
@@ -920,28 +920,36 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.edges_along[vertex].push(fact);
     }
 
-    /// **These facts on the aggregate `dst` their body `src` was grafted
-    /// into** with `keys` ([`crate::Assembled::graft_finished`]): every
-    /// key re-keyed to the one the graft minted for it. The sides of a tie
-    /// and of an edge along a face are half-edges, which the key bridge does
-    /// not name: each is the side
-    /// of its edge's image in the same slot (`he_plus` or `he_minus`), as
-    /// the transplant mints it. Nothing else changes: a disjoint graft
-    /// moves no datum, so every length and class is the source's, and an
-    /// edge's start and end are its curve's, which the graft carries on its
-    /// own parameter.
+    /// **`arrival`'s facts, on `src`, written into these**, the facts of
+    /// the aggregate `dst` that `src` was grafted into with `keys`
+    /// ([`crate::Assembled::graft_finished`]): every key re-keyed to the
+    /// one the graft minted for it. They are written straight into the
+    /// one table of the aggregate, and never into one of the arrival's
+    /// own: a table is as long as the greatest slot it holds, so one of an
+    /// arrival's alone would be about as long as the aggregate.
+    ///
+    /// The sides of a tie and of an edge along a face are half-edges, which
+    /// the key bridge does not name: each is the side of its edge's image in
+    /// the same slot (`he_plus` or `he_minus`), as the transplant mints it.
+    /// Nothing else changes: a disjoint graft moves no datum, so every length
+    /// and class is the source's, and an edge's start and end are its
+    /// curve's, which the graft carries on its own parameter.
     ///
     /// # Panics
     ///
-    /// Where `keys` has no image of a key the facts hold, or a half-edge
-    /// the facts hold is not on `src`: the graft maps every cell of its
-    /// source and the facts are that source's, so either is a kernel bug.
-    pub(crate) fn grafted_into(
-        &self,
+    /// Where `keys` has no image of a key the facts hold, a half-edge
+    /// the facts hold is not on `src`, or these facts already hold one in
+    /// the slot of a key the graft minted, at whatever version: the graft
+    /// maps every cell of its source, the facts are that source's, and the
+    /// aggregate loses no cell a fact is kept at, so any of the three is a
+    /// kernel bug.
+    pub(crate) fn graft_in(
+        &mut self,
+        arrival: &Self,
         src: &crate::Body<T>,
         dst: &crate::Body<T>,
         keys: &crate::GraftKeys,
-    ) -> Self {
+    ) {
         let face = |f: FaceKey| {
             keys.face(f).unwrap_or_else(|| {
                 unreachable!("the graft maps every face of its source, {f:?} among them")
@@ -981,13 +989,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             vertices_on_plane,
             end_pins,
             closes,
-        } = self;
-        let mut grafted = Self::default();
+        } = arrival;
         for (e, class) in classes {
-            grafted.classes.insert(edge(e), *class);
+            keep_fresh(&mut self.classes, edge(e), *class);
         }
         for (f, runs) in edge_runs {
-            grafted.edge_runs.insert(
+            keep_fresh(
+                &mut self.edge_runs,
                 face(f),
                 runs.iter().map(|(&e, &run)| (edge(e), run)).collect(),
             );
@@ -996,7 +1004,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         // of `src`: it is the records' reading, re-derived with them at the
         // graft's gate.
         for (f, runs) in vertex_runs {
-            grafted.vertex_runs.insert(
+            keep_fresh(
+                &mut self.vertex_runs,
                 face(f),
                 runs.iter()
                     .filter(|&(&v, _)| src.vertices.contains_key(v))
@@ -1005,12 +1014,15 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             );
         }
         for (f, at) in singular {
-            grafted
-                .singular
-                .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
+            keep_fresh(
+                &mut self.singular,
+                face(f),
+                at.iter().map(|&v| vertex(v)).collect(),
+            );
         }
         for (f, edges) in on_plane {
-            grafted.on_plane.insert(
+            keep_fresh(
+                &mut self.on_plane,
                 face(f),
                 edges
                     .iter()
@@ -1019,7 +1031,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             );
         }
         for (f, at) in vertices_on_plane {
-            grafted.vertices_on_plane.insert(
+            keep_fresh(
+                &mut self.vertices_on_plane,
                 face(f),
                 at.iter()
                     .map(|(&v, held)| (vertex(v), held.clone()))
@@ -1027,10 +1040,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             );
         }
         for (e, pins) in end_pins {
-            grafted.end_pins.insert(edge(e), pins.clone());
+            keep_fresh(&mut self.end_pins, edge(e), pins.clone());
         }
         for (e, at) in closes {
-            grafted.closes.insert(edge(e), *at);
+            keep_fresh(&mut self.closes, edge(e), *at);
         }
         for (v, ties) in ties {
             let ties = ties
@@ -1045,7 +1058,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     ..*tie
                 })
                 .collect();
-            grafted.ties.insert(vertex(v), ties);
+            keep_fresh(&mut self.ties, vertex(v), ties);
         }
         for (v, facts) in edges_along {
             let facts = facts
@@ -1057,54 +1070,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     ..*fact
                 })
                 .collect();
-            grafted.edges_along.insert(vertex(v), facts);
+            keep_fresh(&mut self.edges_along, vertex(v), facts);
         }
-        grafted
-    }
-
-    /// **`other`'s facts beside these**: the facts of two arrivals of one
-    /// disjoint graft, whose keys no two share.
-    ///
-    /// # Panics
-    ///
-    /// Where a key is held by both: two arrivals of a disjoint graft
-    /// share no cell, so that is a kernel bug.
-    pub(crate) fn absorb(&mut self, other: Self) {
-        fn into<K: slotmap::Key, V>(mine: &mut SecondaryMap<K, V>, theirs: SecondaryMap<K, V>) {
-            for (k, v) in theirs {
-                if mine.insert(k, v).is_some() {
-                    unreachable!(
-                        "two arrivals of one disjoint graft hold a fact at one key: the graft \
-                         mints fresh keys for every cell, so this is a kernel defect"
-                    );
-                }
-            }
-        }
-        let Self {
-            classes,
-            edge_runs,
-            vertex_runs,
-            singular,
-            ties,
-            edges_along,
-            // Re-derived over the graft's own records at its gate
-            // (`AtRestBody::read_ties`), never carried from an arrival.
-            records: _,
-            on_plane,
-            vertices_on_plane,
-            end_pins,
-            closes,
-        } = other;
-        into(&mut self.classes, classes);
-        into(&mut self.edge_runs, edge_runs);
-        into(&mut self.vertex_runs, vertex_runs);
-        into(&mut self.singular, singular);
-        into(&mut self.ties, ties);
-        into(&mut self.edges_along, edges_along);
-        into(&mut self.on_plane, on_plane);
-        into(&mut self.vertices_on_plane, vertices_on_plane);
-        into(&mut self.end_pins, end_pins);
-        into(&mut self.closes, closes);
     }
 
     /// **These facts on `body`'s image under `map`**, an isometry's
@@ -1534,6 +1501,23 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
     }
 }
 
+/// `fact` kept under `key`, a key a graft minted for it.
+///
+/// # Panics
+///
+/// Where `key`'s slot holds a fact already, at `key` or at another
+/// version of it, which an insert would replace or drop without a word:
+/// only a vacant slot makes the map longer.
+fn keep_fresh<K: slotmap::Key, V>(map: &mut SecondaryMap<K, V>, key: K, fact: V) {
+    let before = map.len();
+    map.insert(key, fact);
+    assert!(
+        map.len() == before + 1,
+        "a fact is kept already in the slot of {key:?}, which a disjoint graft minted for an \
+         arrival's cell: the aggregate loses no cell a fact is kept at, so this is a kernel defect"
+    );
+}
+
 /// `item` kept under `key` with its `held` residual, the first reading
 /// standing where one is already kept.
 fn keep_first<K: slotmap::Key, I: Ord, H>(
@@ -1776,9 +1760,8 @@ mod rows {
     /// half-edge is the other of the same edge, which leaves the vertex on
     /// the image's reversed loops, and the edge, the end it leaves by, the
     /// face and the side are the same; grafted beside another brick, every
-    /// key is the graft's and the side the image of its side; absorbed into
-    /// the other's facts, it is still there. Red if any door drops the fact,
-    /// or turns its side or its end over.
+    /// key is the graft's and the side the image of its side. Red if any door
+    /// drops the fact, or turns its side or its end over.
     #[test]
     fn an_edge_along_a_face_keeps_its_side_through_every_carry() {
         let tol = Tol::witness();
@@ -1832,7 +1815,8 @@ mod rows {
                 );
                 let mut both = brick(5.0);
                 let keys = crate::instance::graft_disjoint_all_keyed(&mut both, &body).unwrap();
-                let grafted = facts.grafted_into(&body, &both, &keys);
+                let mut grafted = super::Tier3Facts::default();
+                grafted.graft_in(&facts, &body, &both, &keys);
                 let (v, e) = (keys.vertex(vertex).unwrap(), keys.edge(edge).unwrap());
                 let record = both.get_edge(e).unwrap();
                 let image = if from_start {
@@ -1842,9 +1826,6 @@ mod rows {
                 };
                 let want = (image, e, from_start, keys.face(face).unwrap(), outward);
                 assert_eq!(read(&grafted, v), want);
-                let mut held = super::Tier3Facts::default();
-                held.absorb(grafted);
-                assert_eq!(read(&held, v), want);
             }
         }
     }
@@ -1939,10 +1920,9 @@ mod rows {
             }),
             ("where a crease closes changed", |k, _, e, _| {
                 // A brick's faces stand apart up to both ends.
-                let order = geom_brep::contact::CloseOrder::First;
                 let closes = k.closes.get_mut(e).expect("read on a brick's edge");
-                assert_eq!(closes.start, None);
-                closes.start = Some(order);
+                assert!(!closes.start);
+                closes.start = true;
             }),
             ("edge run gone", |k, f, e, _| {
                 k.edge_runs[f].remove(&e);
@@ -2039,5 +2019,31 @@ mod rows {
             .map(|(what, _)| what)
             .collect();
         assert!(missed.is_empty(), "read as the same face: {missed:?}");
+    }
+
+    /// A slot's first key and the key minted in it once that one is gone.
+    fn two_versions() -> [crate::EdgeKey; 2] {
+        let mut minted = slotmap::SlotMap::<crate::EdgeKey, ()>::with_key();
+        let old = minted.insert(());
+        minted.remove(old);
+        [old, minted.insert(())]
+    }
+
+    #[test]
+    #[should_panic(expected = "a fact is kept already in the slot")]
+    fn a_fact_at_a_newer_key_never_replaces_the_slots_own() {
+        let [old, new] = two_versions();
+        let mut map = slotmap::SecondaryMap::new();
+        super::keep_fresh(&mut map, old, ());
+        super::keep_fresh(&mut map, new, ());
+    }
+
+    #[test]
+    #[should_panic(expected = "a fact is kept already in the slot")]
+    fn a_fact_at_an_older_key_is_never_dropped() {
+        let [old, new] = two_versions();
+        let mut map = slotmap::SecondaryMap::new();
+        super::keep_fresh(&mut map, new, ());
+        super::keep_fresh(&mut map, old, ());
     }
 }

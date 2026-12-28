@@ -65,7 +65,7 @@ use crate::chord_join::ApexRulingFault;
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 use crate::null::NewVertexSide;
-use crate::star::{Cut, CutEnd, GermLineFault, Leaned, OrderFault, Star, StarFace};
+use crate::star::{Cut, CutEnd, GermLineFault, GermOrderRead, Leaned, Star, StarFace};
 
 /// **The section's corners at the vertex** (module docs): `cuts` (two or
 /// more pairs) paired as the material lies between their germs round
@@ -151,11 +151,18 @@ fn section_chords<T: Decide>(
             let StarFace::Tangent(face) = star.sectors[c].at else {
                 unreachable!("a cut sector at a cone's apex at {vertex:?} has its apex germ")
             };
-            let line = crate::star::germ_line(face.vec(), normal, above, star.span(c), band)
-                .map_err(|fault| match fault {
-                    GermLineFault::Coplanar => unordered(SectionGermFault::NoLine),
-                    GermLineFault::Undecided(diag) => escalated(SectionGermReading::Line, diag),
-                })?;
+            let line = crate::star::germ_line(
+                crate::star::StarCutRead::Line,
+                face.vec(),
+                normal,
+                above,
+                star.span(c),
+                band,
+            )
+            .map_err(|fault| match fault {
+                GermLineFault::Coplanar => unordered(SectionGermFault::NoLine),
+                GermLineFault::Undecided(why) => escalated(SectionGermReading::Line, why.erased()),
+            })?;
             Ok((line, arm, None))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -218,12 +225,14 @@ fn section_chords<T: Decide>(
             },
             pair: |i: usize, j: usize, arm| Ok(Some(curving(rep(i), rep(j), arm)?.flip())),
         },
-        |fault| match fault {
-            OrderFault::Coincident(diag) if diag.margin.rejected_sign() == Some(Sign::Zero) => {
+        |why| match why.decision() {
+            GermOrderRead::Side | GermOrderRead::Order
+                if why.source().margin.rejected_sign() == Some(Sign::Zero) =>
+            {
                 unordered(SectionGermFault::Coincident)
             }
-            OrderFault::Coincident(diag) | OrderFault::Sense(diag) => {
-                escalated(SectionGermReading::Order, diag)
+            GermOrderRead::Side | GermOrderRead::Order | GermOrderRead::Sense => {
+                escalated(SectionGermReading::Order, why.erased())
             }
         },
         band,

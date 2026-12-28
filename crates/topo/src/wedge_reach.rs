@@ -464,7 +464,7 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// `face`'s cover, read on first ask, once per reader, with the
     /// question whether it holds the face's stored points asked once
     /// beside it. A plane face's cover is the convex hull of its
-    /// boundary's edge covers, each hulled with its stored ends
+    /// boundary's edge covers, each holding its stored ends
     /// ([`crate::cover::face_cover`]: a plane bounds no region whole), so
     /// it holds every stored vertex by its construction, to rounding. The
     /// hold is decided on the nearest distance charged that rounding
@@ -511,7 +511,7 @@ fn held<T: geom_brep::ScalarLanes>(
     assert!(
         !matches!(surface, Some(Surface::Plane { .. })),
         "{}: its plane face's cover, the convex hull of its boundary's edge covers each \
-         hulled with its stored ends, does not hold a stored vertex of the face, past the \
+         holding its stored ends, does not hold a stored vertex of the face, past the \
          rounding its distance is charged",
         EntityId::Face(face)
     );
@@ -800,27 +800,23 @@ impl<'e, T: Decide> RimPieces<'e, T> {
         let normal = dir.cross(off);
         let toward = normal.cross(dir);
         let height = |n: Vec3<T>, p: Point3<T>| n.dot(p - line.origin);
-        let floor = |n: Vec3<T>| n.dot(line.origin - Point3::origin());
-        let side_of = |n: Vec3<T>, (lo, hi): (T, T)| match (
-            enclosure_side(lo - floor(n)),
-            enclosure_side(hi - floor(n)),
-        ) {
+        let side_of = |(lo, hi): (T, T)| match (enclosure_side(lo), enclosure_side(hi)) {
             (Some(Sign::Positive), _) => Some(Sign::Positive),
             (_, Some(Sign::Negative)) => Some(Sign::Negative),
             _ => None,
         };
         let mut odd = false;
         for (carrier, spans, pieces) in self.pieces() {
-            let across = pieces.range_along(normal);
+            let across = pieces.range_along(line.origin, normal);
             // Read only for an edge with a piece the plane's side does
             // not decide.
             let ahead = std::cell::OnceCell::new();
             for (k, (&(t0, t1), across)) in spans.iter().zip(across).enumerate() {
-                if side_of(normal, across?).is_some() {
+                if side_of(across?).is_some() {
                     continue;
                 }
-                let ahead = ahead.get_or_init(|| pieces.range_along(toward));
-                if side_of(toward, ahead[k]?)? == Sign::Positive {
+                let ahead = ahead.get_or_init(|| pieces.range_along(line.origin, toward));
+                if side_of(ahead[k]?)? == Sign::Positive {
                     let a = enclosure_side(height(normal, carrier.eval(t0)))?;
                     let b = enclosure_side(height(normal, carrier.eval(t1)))?;
                     odd ^= a != b;
@@ -1167,7 +1163,7 @@ mod wedge_reach_rows {
 
     /// **A plane face's cover that misses one of its stored vertices is
     /// the kernel's bug, and panics**: the cover is the convex hull of
-    /// the face's boundary's edge covers, each hulled with its stored
+    /// the face's boundary's edge covers, each holding its stored
     /// ends, so a miss can be only the cover's. A cover standing a metre
     /// off the face's one vertex stands in for one.
     #[test]

@@ -445,7 +445,9 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
     (a, b): (EdgeKey, EdgeKey),
     band: Band,
 ) -> Result<MeetingTie<T>, UnreadTie> {
-    let read = super::edges_meet(body, geo, (a, b), band).map_err(|why| match why {
+    // A run ties nothing here, so what lies beside one is not asked.
+    let asked = super::MeetingAsked::Whether;
+    let read = super::edges_meet(body, geo, (a, b), asked, band).map_err(|why| match why {
         super::EdgesUnread::NotOne => UnreadTie::EdgeMeetingNotOne,
         super::EdgesUnread::Finding(_) => UnreadTie::EdgeMeetingUnread,
     })?;

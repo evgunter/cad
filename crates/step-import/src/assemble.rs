@@ -172,7 +172,7 @@ impl Target {
                     });
                 }
                 loops.push(seq);
-                if lp.outer {
+                if lp.role == crate::entities::BoundRole::Outer {
                     outer_id = loop_idx;
                 } else {
                     ring_ids.push(loop_idx);

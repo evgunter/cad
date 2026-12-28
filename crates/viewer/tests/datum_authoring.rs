@@ -610,7 +610,7 @@ fn an_empty_profile_on_a_datums_frame_evaluates() {
             }),
             tol,
         );
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             &doc,
             None,
             &editor_core::CancelToken::new(),
