@@ -80907,6 +80907,10 @@ mod contact_depth_rows {
     /// curve's own depth. A cylinder's other side, a circle, has none. Red if a
     /// wall's ruling is not read as a plane's side is, or a spline's is read on a
     /// curved edge.
+    ///
+    /// **So the spline's and a plane's are held to one spread there**
+    /// ([`one_spread`]): three fifths each toward each other are past it, and on
+    /// a curved edge nothing is read. Red if a straight edge is not told apart.
     #[test]
     fn a_side_on_a_straight_edge_has_a_value_under_its_graph() {
         let off = 0.6 * band().zero();
@@ -80947,6 +80951,24 @@ mod contact_depth_rows {
                 assert_eq!(round.err(), Some(Unread::CurvedGraph), "a circle");
             }
         }
+        // A graph along `x` through the sheet's edge, and a plane 1.2 of the zero
+        // over the sheet: the two are that far past each other.
+        let over = Surface::Plane {
+            frame: geom::Frame::new(p3(0.0, 0.0, 2.0 * off), z, x),
+        };
+        let (low, high) = (
+            sheet_cell(&sheet, (0.25, 0.75), 0.1),
+            sheet_cell(&over, (0.25, 0.75), 0.1),
+        );
+        let held =
+            |zeros, straight| one_spread(&graph(z, x), zeros, straight, Sign::Positive, band());
+        assert_eq!(
+            held([&low, &high], true),
+            OneSpread::Past,
+            "past each other"
+        );
+        assert_eq!(held([&high, &low], true), OneSpread::Within, "apart");
+        assert_eq!(held([&low, &high], false), OneSpread::Unread, "unread");
     }
 
     /// **On a spline chart the contact's point is read at the point**:

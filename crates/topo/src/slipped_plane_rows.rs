@@ -51,8 +51,7 @@ fn band() -> Band {
 }
 
 type Corners = Vec<(&'static str, P)>;
-type Face = (&'static str, &'static [&'static str]);
-type Faces = &'static [Face];
+type Faces = &'static [(&'static str, &'static [&'static str])];
 
 /// A wedge on a hinge a metre long, a metre wide, its top rising `rise`.
 fn wedge(rise: f64) -> (Corners, Faces) {
@@ -113,7 +112,7 @@ fn grooved(w: f64, lean: f64) -> (Corners, Faces) {
 /// the unit vector given, and what the question says of that pair on a budget of
 /// `pairs` pairs of cells.
 fn asked<T: Scalar>(
-    (corners, faces): (Corners, &[Face]),
+    (corners, faces): (Corners, Faces),
     pair: [(&'static str, P, f64); 2],
     pairs: usize,
 ) -> Embedding {
@@ -236,9 +235,8 @@ fn two_planes_slipped_at_every_slope_are_held_to_one_eps_at_interval() {
 
 /// A slab with a boss on its top whose front `Y` climbs out over the top `X`
 /// from their shared edge, a metre long, `rise` for each unit it runs. `X` goes
-/// on past both ends of that edge, round its own reflex corners there. The faces
-/// are listed, and so built and asked, with `X` before `Y`, or `turned` about.
-fn overhung(rise: f64, turned: bool) -> (Corners, Vec<Face>) {
+/// on past both ends of that edge, round its own reflex corners there.
+fn overhung(rise: f64) -> (Corners, Faces) {
     let corners = vec![
         ("B0", [-2.0, -1.0, -1.0]),
         ("B1", [3.0, -1.0, -1.0]),
@@ -269,10 +267,6 @@ fn overhung(rise: f64, turned: bool) -> (Corners, Vec<Face>) {
         ("boss right", &["K1", "E1", "T1", "U1"]),
         ("boss top", &["U0", "U1", "T1", "T0"]),
     ];
-    let mut faces = faces.to_vec();
-    if turned {
-        faces.reverse();
-    }
     (corners, faces)
 }
 
@@ -287,12 +281,14 @@ fn overhung(rise: f64, turned: bool) -> (Corners, Vec<Face>) {
 fn unlike_slips<T: Scalar>() {
     let of = |turned: bool, rise: f64, x: f64, y: f64| {
         let n = f64::hypot(rise, 1.0);
-        let into = [
+        let mut into = [
             ("X", [0.0, 0.0, 1.0], x),
             ("Y", [0.0, rise / n, -1.0 / n], y),
         ];
-        let (corners, faces) = overhung(rise, turned);
-        asked::<T>((corners, &faces), into, 4096)
+        if turned {
+            into.reverse();
+        }
+        asked::<T>(overhung(rise), into, 4096)
     };
     for turned in [false, true] {
         for (rise, a, b) in [
