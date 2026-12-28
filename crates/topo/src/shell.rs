@@ -1364,8 +1364,8 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
     /// **What the shell made of each operand cell** (D1), read through
     /// the closing join. The outer walls keep their operand keys and
     /// their places. The rim surgery opens each designated chart: on the
-    /// outer shell, every designated face is divided into the rim, the
-    /// region at each further boundary ([`RimNaming::holes`]) and the
+    /// outer shell, every designated face is divided into the rim's parts
+    /// ([`RimNaming::parts`]) and the
     /// face itself where it is a branch of a seamed band, the rings'
     /// edges and vertices minted in it; a divided seam
     /// ([`RimNaming::seam_pieces`]) into its pieces and the ring corners
