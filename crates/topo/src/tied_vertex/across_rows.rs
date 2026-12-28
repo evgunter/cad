@@ -279,6 +279,8 @@ fn two_rims_crossing_at_a_recorded_pair_are_not_tied() {
     );
     let at = at_touch(&crossed, [1.0, 0.0, 1.0]);
     assert!(ties_across(&crossed, &[at], band()).is_empty());
+    let keyed = on_one_key(crossed, at[0], at[1]);
+    assert!(ties_across(&keyed, &[], band()).is_empty(), "on one key");
     assert!(
         !ties_across(&body, &[pair], band()).is_empty(),
         "the control"
@@ -293,7 +295,8 @@ fn two_rims_crossing_at_a_recorded_pair_are_not_tied() {
 /// end alone the parting reads and is kept; tied at both, the arcs stand
 /// apart by a quarter of it at most, and it is not: by one record either way
 /// round, by one point key, or through a third vertex. Red if the far ends
-/// are not asked, or not by the question's own classes.
+/// are not asked, or not by the question's own classes, or if the body is
+/// embedded where nothing states the far ends' meeting.
 #[test]
 fn two_arcs_tied_at_both_ends_keep_no_tie() {
     const BEND: f64 = 1e-2;
@@ -352,6 +355,26 @@ fn two_arcs_tied_at_both_ends_keep_no_tie() {
     assert!(
         kept.get(near[0]).is_none_or(|t| arcs(t) == 0),
         "far ends on one point key"
+    );
+    // The near ends on one key, and nothing says the far ends are one: the tie
+    // is kept, and the meeting there is one that no tie states.
+    let near_keyed = on_one_key(body.clone(), near[0], near[1]);
+    let count_on = |pairs: &[[VertexKey; 2]]| {
+        ties_across(&near_keyed, pairs, band())
+            .get(near[0])
+            .map_or(0, |t| arcs(t))
+    };
+    assert_eq!(count_on(&[]), 1, "near ends on one point key");
+    assert_eq!(count_on(&[far]), 0, "and far ends by a record");
+    let kept = std::sync::Arc::new(facts(&near_keyed, &[], true));
+    let of = crate::Geometric::new(&near_keyed, kept);
+    let solid = near_keyed.solids().map(|(s, _)| s).next().unwrap();
+    let faces = near_keyed.faces_of_solid(solid).unwrap();
+    let every = crate::clearance::Asked::Every;
+    let got = crate::clearance::embedded_at_rest(&of, faces, every, band(), CONTROL).verdict;
+    assert!(
+        !matches!(got, crate::clearance::Embedding::Embedded),
+        "the far ends' meeting is stated by nothing: {got:?}"
     );
     let post = seamless_drum::<f64>(0.25, 1.0, tol());
     let end = body.points[body.vertices[far[0]].point];
@@ -527,18 +550,11 @@ fn a_record_dropped_drops_its_ties() {
             .ties
             .across
     };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let record = || -> crate::ContactRecords {
-        [crate::Cited::new(
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-            crate::Contact::of(crate::Cell::Vertex(v), crate::Cell::Vertex(w)).unwrap(),
-            crate::Cites::decided(0),
-        )]
-        .into_iter()
-        .collect()
-    };
-    assert_eq!(read(record(), false)[v].len(), 2, "the record's");
-    assert!(read(record(), true).is_empty(), "held on its citation");
+    assert_eq!(read(record([v, w]), false)[v].len(), 2, "the record's");
+    assert!(
+        read(record([v, w]), true).is_empty(),
+        "held on its citation"
+    );
     assert!(read(Default::default(), false).is_empty(), "dropped");
 }
 
@@ -1615,19 +1631,9 @@ fn faces_lying_on_one_another_at_one_point_key_are_not_embedded() {
     }
 }
 
-/// **A block with the circle of radius 1 about `(0, 0, 0)` imprinted on its
-/// top `z = 0`, and a drum of radius `boss` standing on that plane, the two
-/// rims touching at `(1, 0, 0)`**: inside, on the circle's side of it, or
-/// `outside`. The body, the pair of vertices there, the block's top outside
-/// the circle and the drum's floor: two faces of one plane, clear of each
-/// other only where the drum is the narrower and inside. The disc the
-/// imprint cuts lies under the floor, so only the two are asked. The floor's
-/// rim is one closed edge, or `arcs`, two halves that meet at the touch.
-fn boss_over_a_rim(
-    boss: f64,
-    (outside, arcs): (bool, bool),
-    map: Option<&Affine3<f64>>,
-) -> (Body<f64>, [VertexKey; 2], (FaceKey, FaceKey)) {
+/// A block with the circle of radius 1 about `(0, 0, 0)` imprinted on its top
+/// `z = 0`, its vertex at `(1, 0, 0)`, and the top's face outside the circle.
+fn block_with_a_circle() -> (Body<f64>, FaceKey) {
     let mut block =
         crate::test_support_fixtures::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-1.0, 0.0), tol());
     // The block's top, by its plane's height, and a half-edge of its loop.
@@ -1672,6 +1678,23 @@ fn boss_over_a_rim(
             tol(),
         )
         .unwrap();
+    (block, top)
+}
+
+/// **A block with the circle of radius 1 about `(0, 0, 0)` imprinted on its
+/// top `z = 0`, and a drum of radius `boss` standing on that plane, the two
+/// rims touching at `(1, 0, 0)`**: inside, on the circle's side of it, or
+/// `outside`. The body, the pair of vertices there, the block's top outside
+/// the circle and the drum's floor: two faces of one plane, clear of each
+/// other only where the drum is the narrower and inside. The disc the
+/// imprint cuts lies under the floor, so only the two are asked. The floor's
+/// rim is one closed edge, or `arcs`, two halves that meet at the touch.
+fn boss_over_a_rim(
+    boss: f64,
+    (outside, arcs): (bool, bool),
+    map: Option<&Affine3<f64>>,
+) -> (Body<f64>, [VertexKey; 2], (FaceKey, FaceKey)) {
+    let (block, top) = block_with_a_circle();
     let mut part = seamless_drum::<f64>(boss, 1.0, tol());
     if arcs {
         let low = |e| {
@@ -1845,4 +1868,157 @@ fn a_pinch_on_one_point_key_is_told_by_its_tie() {
     let (hollow, _) = keyed(joined(hollow, &part(7.0).revert().unwrap()));
     let got = crate::finish(crate::Built::of(hollow), tol());
     assert!(got.is_ok(), "the block: {:?}", got.err());
+}
+
+/// The confirmed record of `v` and `w`, alone.
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+fn record([v, w]: [VertexKey; 2]) -> crate::ContactRecords {
+    [crate::Cited::new(
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        crate::Contact::of(crate::Cell::Vertex(v), crate::Cell::Vertex(w)).unwrap(),
+        crate::Cites::decided(0),
+    )]
+    .into_iter()
+    .collect()
+}
+
+/// **A tie on a point key excuses no side**: the sides at two vertices on one
+/// point key are read where no record reaches them. A drum on its side inside
+/// the unit drum, its rim's top touching the unit rim from below, stands in the
+/// unit's own material: its rim is tied to the unit's, and the sides refuse the
+/// point, with no record in the solid and with one at a touch elsewhere in it.
+/// They refuse it undecided, the two being tangent there; a corner whose sides
+/// decide is `census::self_touch`'s (`the_gate_reads_the_sides_at_every_tied_point`).
+/// So do they where a drum stands on the unit drum inside its rim, its own rim
+/// lying in the unit's top face.
+/// A drum outside the unit circle is let through at the sides, and the whole
+/// solid is then embedded by its ties. Red if the gate keeps the tie of two
+/// vertices whose sides it does not read.
+#[test]
+fn a_tie_on_a_point_key_does_not_excuse_its_sides() {
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::unit_y(),
+        -core::f64::consts::FRAC_PI_2,
+    );
+    let on_side = placed(
+        &placed(&seamless_drum::<f64>(0.25, 1.0, tol()), &turn),
+        &Affine3::translation(Vec3::new(1.0, 0.0, 0.75)),
+    );
+    let within = joined(seamless_drum::<f64>(1.0, 1.0, tol()), &on_side);
+    let at = at_touch(&within, [1.0, 0.0, 1.0]);
+    // A drum hung under the unit one, touching its lower rim: a touch of its
+    // own, recorded.
+    let hung = placed(
+        &seamless_drum::<f64>(0.5, 1.0, tol()),
+        &Affine3::translation(Vec3::new(1.5, 0.0, -1.0)),
+    );
+    let half_turn = Affine3::rotation_about_axis(
+        Point3::new(1.5, 0.0, 0.0),
+        Vec3::unit_z(),
+        core::f64::consts::PI,
+    );
+    let also = joined(within.clone(), &placed(&hung, &half_turn));
+    let below = at_touch(&also, [1.0, 0.0, 0.0]);
+
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    let sides = |body: &Body<f64>, records: &crate::ContactRecords, v: VertexKey| {
+        let read = crate::census::self_ties(body, records, false, band());
+        assert!(read.ties.across.contains_key(v), "a tie at the point");
+        assert!(read.unread.is_empty(), "every record reads");
+        read.sides
+    };
+    let (standing, on_top) = drums::<f64>(0.5, false, HERE);
+    for (what, body, at, records) in [
+        ("no record", within, at, Default::default()),
+        ("a record elsewhere", also, at, record(below)),
+        ("standing on it", standing, on_top, Default::default()),
+    ] {
+        let got = sides(&on_one_key(body, at[0], at[1]), &records, at[0]);
+        assert!(
+            matches!(
+                got[..],
+                [crate::ValidationError::BoundaryCrossesItselfUndecided { .. }]
+            ),
+            "within, {what}: {got:?}"
+        );
+    }
+
+    let (beside, pair) = drums::<f64>(0.5, true, HERE);
+    let beside = on_one_key(beside, pair[0], pair[1]);
+    assert_eq!(sides(&beside, &Default::default(), pair[0]), [], "beside");
+    let of = crate::Geometric::new(&beside, std::sync::Arc::new(facts(&beside, &[], true)));
+    let solid = beside.solids().map(|(s, _)| s).next().unwrap();
+    let got = crate::clearance::embedded_at_rest(
+        &of,
+        beside.faces_of_solid(solid).unwrap(),
+        crate::clearance::Asked::Every,
+        band(),
+        crate::clearance::GATE_BUDGETS,
+    )
+    .verdict;
+    assert!(
+        matches!(got, crate::clearance::Embedding::Embedded),
+        "beside: {got:?}"
+    );
+}
+
+/// **An edge that lies in a face at two tied vertices is refused at its sides**:
+/// a brick standing on one edge on a block's top, neither of its faces along
+/// the top, the edge leaving the vertex of a circle imprinted there along the
+/// circle's tangent, so inside the top's corner outside the circle. The edge
+/// is tied to the circle, by a record or on one point key, and tier 3′ refuses
+/// the point: one order down the edge's point lies on the top's own sheet
+/// (`link::second_order::parts`). So it does with the edge off the top by a
+/// rounding, or by half the band at its far end, either way, at rest and turned, along the tangent either way. Rising
+/// from the top the edge has no tie and rests; dipping into it, it crosses. Red
+/// if a tie is kept of an edge in a face and the sides let the point through.
+#[test]
+fn an_edge_in_a_face_at_two_tied_vertices_is_refused_at_its_sides() {
+    use crate::ValidationError as E;
+    let about_axis = |axis, by| Affine3::rotation_about_axis(Point3::origin(), axis, by);
+    let turn = about_axis(Vec3::new(1.0, 2.0, 3.0).normalize(), 0.7);
+    // On its edge along `y`, that edge rising by `slope` from the origin.
+    let blade = |slope: f64, half: f64| {
+        let part =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+        let part = placed(
+            &part,
+            &about_axis(Vec3::unit_y(), -core::f64::consts::FRAC_PI_4),
+        );
+        let part = placed(&part, &about_axis(Vec3::unit_x(), slope));
+        let part = placed(&part, &about_axis(Vec3::unit_z(), half));
+        placed(&part, &Affine3::translation(Vec3::new(1.0, 0.0, 0.0)))
+    };
+    // Off the top by half the band's zero at the far end of the metre's edge.
+    let half_band = 0.5 * band().zero();
+    for (slope, want) in [
+        (0.0, (true, "undecided")),
+        (1e-16, (true, "undecided")),
+        (-1e-16, (true, "undecided")),
+        (half_band, (true, "undecided")),
+        (-half_band, (true, "undecided")),
+        (0.3, (false, "rests")),
+        (-0.3, (false, "crosses")),
+    ] {
+        for half in [0.0, core::f64::consts::PI] {
+            let body = joined(block_with_a_circle().0, &blade(slope, half));
+            let at = at_touch(&body, [1.0, 0.0, 0.0]);
+            for body in [placed(&body, &turn), body] {
+                let on_key = on_one_key(body.clone(), at[0], at[1]);
+                for (body, records) in [(body, record(at)), (on_key, Default::default())] {
+                    let read = crate::census::self_ties(&body, &records, false, band());
+                    assert!(read.unread.is_empty(), "every record reads");
+                    let tied = read.ties.across.contains_key(at[0]);
+                    let sides = match &read.sides[..] {
+                        [E::BoundaryCrossesItselfUndecided { .. }] => "undecided",
+                        [E::BoundaryCrossesItself { .. }] => "crosses",
+                        [] => "rests",
+                        _ => "more than one finding",
+                    };
+                    assert_eq!((tied, sides), want, "{slope}, {half}: {:?}", read.sides);
+                }
+            }
+        }
+    }
 }

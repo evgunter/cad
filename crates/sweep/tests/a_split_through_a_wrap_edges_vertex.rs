@@ -928,6 +928,26 @@ fn a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound() {
     report(&failures, 3);
 }
 
+/// **The same at tilt 0.9, where the tie across two vertices parts the
+/// union's faces**: the one-segment hole and the two-arc one, either winding,
+/// every op sound at its closed form. In A ∪ B the plane's straight edges and
+/// the hole's rim leave the touch from two vertices on one point key, no record
+/// between them. Red if tier 3′ keeps no tie of such a pair.
+#[test]
+fn a_boolean_tangent_to_a_steep_holes_rim_builds_sound() {
+    let mut failures = Vec::new();
+    for (build, form) in [
+        (holed_block as Build, "one segment"),
+        (two_arc_holed_block, "two arcs"),
+    ] {
+        for sweep in [TAU, -TAU] {
+            let what = format!("{form}, sweep {sweep}, tilt 0.9");
+            failures.extend(tangent_boolean(build, sweep, 0.9, false, &what));
+        }
+    }
+    report(&failures, 12);
+}
+
 /// **A curved face tangent to a hole's rim at a vertex**: the two-arc
 /// holed block turned 0.4 about x, against the ball of radius `R` whose
 /// sphere touches the world plane `z = z₀` from below at the turned
