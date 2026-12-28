@@ -18414,10 +18414,14 @@ mod first_finding_rows {
         let stalls = q.stalls.as_mut().unwrap();
         stalls.brackets.insert(2, gap.clone());
         let decisions = geom_core::scope::decisions();
-        for (k, splits) in [(1, 0), (2, 3)] {
-            stalls.take_up(k, super::Spent { splits, decisions });
+        // Two whole levels: the first candidate takes most of the one, the
+        // stalled one all of the other.
+        for level in [[(1, 0), (2, 3)], [(1, 3), (2, 3)]] {
+            for (k, splits) in level {
+                stalls.take_up(k, super::Spent { splits, decisions });
+            }
+            stalls.ended = true;
         }
-        stalls.ended = true;
         let stop = super::CellBudget::Pairs { max_cell_pairs: 8 };
         q.keep_below(EngineRefusal::Budget { stop, a, b }, None, 8, |_| true);
         assert_eq!(q.lower_refusal, Some(gap));
