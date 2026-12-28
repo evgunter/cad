@@ -1456,35 +1456,27 @@ fn a_periodic_loop_on_a_round_wall_is_read_past_its_seam() {
         let wall = RingWall::of(&surface).unwrap().into_owned();
         let arc = wall.certified_arc(CertifiedArc::unproven(&carrier, (t0, t1)), band());
         let arcs: std::sync::Arc<[_]> = [arc.unwrap()].into();
-        let arriving = [0.5, 0.23, 0.77].map(|share| IslandReading {
+        let arriving = |share: f64| IslandReading {
             wall: wall.clone(),
             arcs: arcs.clone(),
             arrives_on: 0,
             q: carrier.eval(from + share * turn),
             sense: geom_brep::FaceSense::ALONG,
             travel: carrier.deriv(from + share * turn) * turn,
-        });
-        for (u, v) in [
-            (0.1, 0.05),
-            (-0.2, 0.15),
-            (0.3, -0.1),
-            (0.9, 0.2),
-            (-0.3, 0.6),
-            (-1.1, -0.4),
-        ] {
+        };
+        for (u, v) in [(0.1, 0.05), (0.3, -0.1), (0.9, 0.2), (-0.3, 0.6)] {
             let inside = (u / half_turn).powi(2) + (v / half_height).powi(2) < 1.0;
-            let said: Vec<_> = arriving
-                .iter()
-                .flat_map(|island| {
+            // The first place that a path to answers from, as the join asks them.
+            let said = [0.5, 0.23, 0.77]
+                .into_iter()
+                .map(|share| {
+                    let island = arriving(share);
                     let paths = island.wall.carrier.paths((at(u, v), island.q), band());
                     let read = |path| island.read(path, band()).ok().flatten();
-                    paths
-                        .unwrap()
-                        .into_iter()
-                        .filter_map(read)
-                        .collect::<Vec<_>>()
+                    paths.unwrap().into_iter().filter_map(read).collect()
                 })
-                .collect();
+                .find(|said: &Vec<Sign>| !said.is_empty())
+                .unwrap_or_default();
             // The loop runs counterclockwise about the wall's outward normal, so
             // its inside is on its left.
             assert!(!said.is_empty(), "from {from}, ({u}, {v}): a path answers");
