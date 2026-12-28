@@ -1,0 +1,15 @@
+You are an implementer lane for the SHELL program of evgunter/cad. Your branch is `shell/opening-mode`; push there and nowhere else (memories/orchestration-model.md gives the permission for `shell/*` branches). Cut it from the head of `shell/re-entrant-opening` (PR 11528, in its fix pass, main merged in), since that PR rewrites the same door; merge that branch in when it moves, and main once it has landed. Read first, in full: CLAUDE.md, docs/prompts/implementer-discipline.md, docs/prompts/ci-and-merging.md, and memories/MEMORY.md with what it points you to. Unlike the harness default, your commits carry NO Co-Authored-By trailer, and nothing that you write names a model.
+
+THE UNIT (P0, letter M, one full review after you): `work/shell/a-shell-does-not-say-how-its-walls-end.md`. The row is on the branch `shell/orchestrator-1224` until it reaches main: `git fetch origin shell/orchestrator-1224 && git show FETCH_HEAD:work/shell/a-shell-does-not-say-how-its-walls-end.md`. Its definition is on main, in crates/geom-brep/README.md, O4 *Opened*, with the reasons in PR 10989's body and comments. Do not build the square or the mitred end.
+
+What I need from the result:
+1. A form in which the bad states cannot be stated: an opening without a mode, and a closed shell with one. Weigh where the opened faces and the mode live together (the kernel's door, the recipe's node, the document, the wire, Python, the GUI's panel) and use one type for it, not one a layer.
+2. Every door that opens a shell takes the mode, with no default anywhere in the kernel or in Python. Find the doors by sweeping for the shape, and list what your sweep could not match.
+3. Changing the mode in the document is an edit like any other: undo, a changed content key, the evaluation again, names of the rim's faces that survive where the face does.
+4. A document that says nothing of a mode refuses to load with words that tell its author what to write. The checked-in documents, demos, the guide and Python's examples say flat.
+5. The two unbuilt modes refuse by name before any geometry is read. Flat's own refusals name square where the README says so, and do not offer as a way out what the kernel cannot do yet without saying so.
+6. The GUI: a choice in the shell's panel, shown only where faces are opened, starting at flat for now, in the words a person would use. Look at a screenshot of it, and put one in the PR.
+7. Nothing that main opens changes: same bodies, same volumes, same names. Say how you measured it.
+Run the rows at the default ε, at 1e-6 and at 1.37e-12 where they read geometry.
+
+Open a draft PR early, based on `shell/re-entrant-opening`, titled for what a user gains, its body by the repo's conventions. Never delete that base branch. Mode is mindful: it stays draft until the review is in. When you think it is done, freeze the head and report by the claude-code-remote send_message tool to session_01VyvYnLKk5qkbVKjPSsczhp: the head and its merge base, what you decided and why, what you could not verify, and the rows filed. If a design question turns out to be a real fork, stop and tell me the problem as you see it.
