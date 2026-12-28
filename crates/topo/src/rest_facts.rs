@@ -263,6 +263,15 @@ impl<T: geom_core::Real> TiedVertex<T> {
         self.arm
     }
 
+    /// This tie as one between the starts of two other edges, for a row that
+    /// asks only where a tie is read.
+    #[cfg(test)]
+    pub(crate) fn between(mut self, edges: [EdgeKey; 2]) -> Self {
+        self.edges = edges;
+        self.from_start = [true; 2];
+        self
+    }
+
     /// This tie with its second side on the other side of its first, for a row.
     #[cfg(test)]
     pub(crate) fn parting_the_other_way(mut self) -> Self {

@@ -1386,3 +1386,88 @@ fn a_tie_at_a_spans_end_names_the_shared_piece() {
         assert!(n > 0, "{back} {first}: ties");
     }
 }
+
+/// **A tie at a foot is brought to the faces that hold one of its two edges, and
+/// not to one that holds both** (`crate::clearance::boundary_of`): a block with a
+/// hole whose corner rests inside an edge of its top face, and a tie put
+/// between that edge and one of the hole's there. The block's front and the
+/// hole's wall each hold it, and the top, which both edges bound, does not. Red
+/// if a face is brought a tie between two edges of its own.
+#[test]
+fn a_tie_at_a_foot_between_a_faces_own_edges_is_not_brought() {
+    use crate::test_support_fixtures as f;
+    let pt = f::identity_map::<f64>;
+    let mut body = Body::<f64>::new();
+    let ops = f::prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)],
+        (0.0, 2.0),
+        pt,
+        f::FaceGeometry::Declined,
+        tol(),
+    );
+    let hole = |z: f64| {
+        [
+            pt(1.0, 0.0, z),
+            pt(1.5, 0.5, z),
+            pt(1.0, 1.0, z),
+            pt(0.5, 0.5, z),
+        ]
+    };
+    let entry = ops.sides[0].he_plus;
+    f::drill_hole(
+        &mut body,
+        entry,
+        ops.bottom.face,
+        &hole(2.0),
+        &hole(0.0),
+        tol(),
+    );
+    f::plane_every_face(&mut body, tol());
+    let at = |x: f64, y: f64| {
+        let mut at = body.vertex_points();
+        at.find(|(_, p)| (*p - Point3::new(x, y, 2.0)).norm() < 1e-9)
+            .unwrap()
+            .0
+    };
+    let edge = |v: VertexKey, w: VertexKey| {
+        let mut edges = body.edges.keys();
+        edges
+            .find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                (a, b) == (v, w) || (a, b) == (w, v)
+            })
+            .unwrap()
+    };
+    let v = at(1.0, 0.0);
+    let (front, own) = (edge(at(0.0, 0.0), at(2.0, 0.0)), edge(v, at(1.5, 0.5)));
+    let (drums, w, rim) = resting::<f64>(0.5, false, HERE, 2.0);
+    let foot = feet(&drums, &[(w, rim)])[0];
+    let ties = crate::rest_facts::RecordTies {
+        feet: vec![FootTie {
+            at: v,
+            tie: foot.tie.between([own, front]),
+            inside: [false, true],
+        }],
+        ..at_rest_on(&body, &[(v, front)], false)
+    };
+    let ties = crate::clearance::PointTies::of_tied(&body, &ties);
+    let held = |face| {
+        let (_, _, named) = crate::clearance::boundary_of(&body, face, &ties).expect("it lifts");
+        named.brought()
+    };
+    let of = |e: EdgeKey| {
+        let edge = body.edge(e).unwrap();
+        let r = edge.record();
+        [r.he_plus, r.he_minus].map(|he| body.face_of_half_edge(he).unwrap())
+    };
+    let (fronts, owns) = (of(front), of(own));
+    let top = *fronts.iter().find(|f| owns.contains(f)).unwrap();
+    for face in fronts.into_iter().chain(owns) {
+        assert_eq!(
+            held(face),
+            usize::from(face != top),
+            "{face:?}, the top {top:?}"
+        );
+    }
+}

@@ -23,10 +23,12 @@ use std::cell::RefCell;
 
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use topo::clearance::{
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell, embedded,
+};
 use topo::construction::Construct as _;
 use topo::test_support::{Stored, restate_geometry, restate_surface};
-use topo::{AtRestBody, SurfaceKey};
+use topo::{AtRestBody, Body, SurfaceKey, ValidationError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -311,7 +313,7 @@ fn carrier_scalars(carrier: &Curve3<f64>) -> Vec<f64> {
 /// keeps its foot's ellipse, so each foot stays, each cap's rim and top vertex
 /// move by twice the lean, and each wall is the cylinder of the lean
 /// reversed. Every edge keeps its parameters.
-fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
+fn bosses_leaning_across((lx, ly): Lean) -> Body<f64> {
     let mut body = two_on_a_plate(Rods::Bosses, (-lx, -ly), (lx, ly)).into_body();
     let slid = |p: Point3<f64>| p - Vec3::new(lx, ly, 0.0) * (2.0 * p.x.signum() * p.z);
     // The new carriers, and each scalar run they restate, old and new.
@@ -403,16 +405,49 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
         body.set_edge_curve(e, spec, tol()).unwrap();
     }
     topo::mint_pcurves(&mut body, tol()).unwrap();
-    finished("the crossing bosses", body, tol())
+    body
 }
 
 /// **Two bosses whose walls pass through each other from the common vertex
-/// are not `Embedded`.** Tier 3 passes the body, since it checks no two faces
-/// against each other. Red if the arm's one-sided case reads the walls
-/// without asking how they lean (`injective::opening`): it reads `Embedded`.
+/// are no finished body.** Tier 3 passes the body, since it checks no two
+/// faces against each other. The finish asks the embedding question, and it
+/// refuses, once, at the two walls' one shared vertex, which no separator
+/// parts them at. Red if the arm's one-sided case reads the walls without
+/// asking how they lean (`injective::opening`): the body then finishes.
 #[test]
 fn two_bosses_crossing_from_a_common_vertex_are_not_embedded() {
     let body = bosses_leaning_across((0.05, -0.25));
-    let verdict = asked(&body, 1 << 12);
-    assert!(!matches!(verdict, Embedding::Embedded), "{verdict:?}");
+    assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "tier 3");
+    let refused = topo::finish(topo::Built::of(body.clone()), tol())
+        .map(|_| ())
+        .expect_err("the walls cross");
+    let [
+        ValidationError::EmbeddingUncertified {
+            refusal:
+                EngineRefusal::Uncertified {
+                    a,
+                    b,
+                    shared: SharedCell::Vertex(at),
+                    arm: CertificateArm::Departure,
+                },
+            ..
+        },
+    ] = refused.as_slice()
+    else {
+        panic!("the embedding question, at a vertex: {refused:?}");
+    };
+    for wall in [a, b] {
+        assert!(
+            matches!(body.face_surface(*wall), Ok(Surface::Cylinder { .. })),
+            "a boss's wall: {wall:?}"
+        );
+    }
+    let (_, at) = body
+        .vertex_points()
+        .find(|(v, _)| v == at)
+        .expect("a vertex of the body");
+    assert!(
+        (at - Point3::origin()).norm() < 1e-12,
+        "the common vertex: {at:?}"
+    );
 }

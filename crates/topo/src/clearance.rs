@@ -7289,6 +7289,12 @@ impl Named {
         names.get(&k).cloned().unwrap_or_else(|| [k].into())
     }
 
+    /// How many ties the face's record ties bring it, for the rows.
+    #[cfg(test)]
+    pub(crate) fn brought(&self) -> usize {
+        self.ties.values().map(Vec::len).sum()
+    }
+
     /// The face's own edge behind a side of a name, for the rows.
     #[cfg(test)]
     pub(crate) fn behind_side(&self, side: (EdgeKey, bool)) -> Option<EdgeKey> {
