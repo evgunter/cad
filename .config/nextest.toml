@@ -2719,6 +2719,10 @@ failure-output = "immediate-final"
 # past the bar when PR 9734's fix pass edited its file's module doc (the
 # gate's re-run alone, PR 9734's first head, run 50789251559):
 #    0.657 s sweep::all four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean
+# A box taken from a prism along an inflection ruling: the pocket's facts in four
+# poses, and each pair they name over 108 results (local, opt 0):
+#   0.42 s   sweep::all an_edge_into_a_corner_is_kept_as_a_fact::a_pocket_beside_an_inflection_ruling_keeps_its_edges_into_the_corner
+#    5.3 s   sweep::all an_edge_into_a_corner_is_kept_as_a_fact::every_pair_an_inflection_rulings_fact_names_is_embedded
 # Two drums touching at a recorded pair of vertices: each tangent pair of
 # faces with its tie and without, the overlapping pair on the gate's budgets,
 # and the pair with its vertices apart (local, opt 0, in a run beside another):
