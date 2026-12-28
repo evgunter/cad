@@ -8550,3 +8550,14 @@ are inside, now none.
   still stall, on an identity that it does not fold.
 - **The round shell's fact** (one identity: the presented face's image of the edge lies on the other face) certifies a
   rod whose wall moves in seconds, where main ran past 7 GB. A pot is slow for another cause.
+
+## 2026-12-28T00:26Z
+
+- **PR 11966 merged** (5696bd818a3): what a record leaves open is one reading, `Recorded::left_open`, which the drive
+  asks too. The row stays open for the four other readers.
+- **A cut's tool joined wherever the target is** (P1 now, P0 before): since PR 11914 no drawn document shows the false
+  certificate, 120 of them asked; at `f64` two to four of 51 names still hang on where the target stands. PR 11914 left
+  a question open over one box that certified before; its reading is being traced.
+- **The loss with flush solids** is a null face: beside a piece that two coincident cuts bound, the other section's
+  null face was read as a wall and gave a side. "The join asks the one solid whose wall cuts" was run, is wrong, and is
+  dropped: a null face is not read, and the join and the shell both ask the whole operand.
