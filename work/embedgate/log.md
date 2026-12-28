@@ -3158,3 +3158,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:46Z **PR 12067, first report in: APPROVE-WITH-FIXES** (0/4/3): no crossing body passes, none newly refused; the text claims more than the bodies finish (a lone point touch, a touched cylinder, a rod near the plate's rim). Second report awaited.
 
 2026-12-28 21:52Z **Census of merge 6, batch b, 124 of 382: 60 red** = 44 refused (main passes 42; 40 of them were refused before) / 10 without a verdict (main passes all; 8 were refused before) / 5 main's own / 1 count row. New refusal kinds `Sliver` (a lune past the band, came back) and `Floor` (a thin turned sliver, valid): traced by the torus-meridian lane. Four cone tests held by one body each: cones lane. The spline-walled brick: arc-return lane.
+
+2026-12-28 21:57Z **PR 12044's rework: APPROVE-WITH-FIXES** from the reviewer who refused it (0/2/3): all it had lost is back, no false certificate in 12,000 random pairs. Text, one row and a P2 (a body refused in 0.4 s on main now takes 189 s to refuse). One push with today's main; own read; merges on its hosted kernel job.
