@@ -13,7 +13,7 @@ use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::{
@@ -1415,6 +1415,64 @@ fn a_cancelling_segment_end_is_enclosed_at_interval() {
         "the nearest distance {near:?} above the end's {:?}",
         (end - q.x).abs()
     );
+}
+
+/// **A segment along the line that it is measured from stands its offset
+/// away over a box**, whether the box moves its ends or not, as each member's
+/// does. Red where the foot on it is read by its length across the line, which
+/// is nothing: the distance is then no number.
+#[test]
+fn a_segment_along_a_line_is_its_offset_from_it_over_a_box() {
+    fn near<T: Decide>(moved: T, x: [f64; 2]) -> (f64, f64) {
+        let k = T::from_f64;
+        let line = Line {
+            origin: Point3::new(k(0.1), k(0.2), k(0.0)),
+            dir: UnitVec3::along(Vec3::unit_z()),
+        };
+        let end = |x: f64, z: f64| Point3::new(k(x), k(0.6), k(z) + moved);
+        let cover = Cover::segment(end(x[0], 1.0), end(x[1], 1.5)).unwrap();
+        let near = cover.nearest_from(&Site::Line(line));
+        near.structure_ends().expect("a number").pair()
+    }
+    let half = 1e-3;
+    let box_ = Interval::from_bounds(-half, half);
+    // Along the line, and with one end nearer it than the other.
+    for (x, away) in [([0.4, 0.4], 0.5), ([0.1, 0.4], 0.4)] {
+        let v = geom_core::ParamSymbol::new(0x5e6);
+        let budget = geom_core::SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let driven = |moves: bool| {
+            let read = || {
+                near(
+                    if moves {
+                        Sym::param_over(v, box_, -half, half)
+                    } else {
+                        Sym::zero()
+                    },
+                    x,
+                )
+            };
+            geom_core::sym::with_session(budget, read).0
+        };
+        for (what, (lo, hi)) in [
+            ("a member", near(half, x)),
+            ("a box at `Interval`", near(box_, x)),
+            ("a box that does not move it", driven(false)),
+            ("a box that does", driven(true)),
+        ] {
+            let wide = 5.0 * half;
+            assert!(
+                lo <= away + 1e-12 && lo > away - wide,
+                "{what}: {lo} for {away}"
+            );
+            assert!(
+                hi >= away - 1e-12 && hi < away + wide,
+                "{what}: {hi} for {away}"
+            );
+        }
+    }
 }
 
 /// **The nearest distance is posed as a distance**: from a point `δ`

@@ -3056,17 +3056,22 @@ pub(crate) fn whole_line_distance<T: Real>(curve: &crate::Curve3<T>, p: Point3<T
 
 /// The segment's nearest point's distance: the clamped foot of the site on
 /// it as the site reads it.
+///
+/// Over a box, a segment along the site's line, or one of no length, is read
+/// as one whose offsets from it may be equal, and its foot is then unbounded.
+/// Its nearest point is still one of its points: no nearer than its nearer end
+/// is, by more than the two offsets differ.
 fn segment_nearest<T: Real>(a: Point3<T>, b: Point3<T>, site: &Site<T>) -> T {
     let (a_rel, b_rel) = (site.relative(vec_of(a)), site.relative(vec_of(b)));
     let d = b_rel - a_rel;
     let den = d.norm_squared();
-    let s = den.select_le_zero(
-        T::zero(),
-        (T::zero() - a_rel.dot(d) / den)
-            .max(T::zero())
-            .min(T::one()),
-    );
-    (a_rel + d * s).norm()
+    let foot = T::zero() - a_rel.dot(d) / den;
+    if foot.is_bounded() {
+        let s = den.select_le_zero(T::zero(), foot.max(T::zero()).min(T::one()));
+        return (a_rel + d * s).norm();
+    }
+    let end = a_rel.norm().min(b_rel.norm());
+    T::between((end - d.norm()).max(T::zero()), end)
 }
 
 /// The segment's farthest, at an end: a distance from a point or a line is

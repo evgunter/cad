@@ -367,6 +367,8 @@ mod a_ring_on_a_sphere_face;
 mod a_rod_crossing_a_cones_side_at_a_tangency;
 #[path = "a_rod_down_the_donuts_tube_answers_its_chord_integral.rs"]
 mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
+#[path = "a_rod_flush_in_a_rod_that_it_touches.rs"]
+mod a_rod_flush_in_a_rod_that_it_touches;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
 #[path = "a_round_edge_clear_of_a_leaned_wall_combines.rs"]

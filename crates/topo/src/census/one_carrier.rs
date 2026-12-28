@@ -819,7 +819,7 @@ mod rows {
         }
         let bad = bad.into_inner();
         assert!(bad.is_empty(), "against the shape: {bad:#?}");
-        tally.holds("stand_along", 60);
+        tally.holds("stand_along", 55);
     }
 
     /// **A flat that holds a little of the line meets the wall there**, wherever
@@ -837,9 +837,18 @@ mod rows {
             ("to the line", tab(&[(0.0, 0.4), (0.0, 0.3)])),
             ("by a corner", tab(&[(0.0, 0.35)])),
         ] {
-            let stand = wall_beside(&outline);
+            let stand = wall_beside(&outline, (0.0, 1.0));
             assert_eq!(stand, super::Stand::Meet, "{what}");
         }
+    }
+
+    /// **Two faces whose extents along the line meet at one point of it are
+    /// read there**: a flat that starts where the wall ends. Red where that
+    /// point is read as a stretch, which has no run to place.
+    #[test]
+    fn a_flat_that_starts_where_the_wall_ends_meets_it() {
+        let above = [(-1.0, 1.0), (1.0, 1.0), (1.0, 2.0), (-1.0, 2.0)];
+        assert_eq!(wall_beside(&above, (1.0, 1.0)), super::Stand::Meet);
     }
 
     /// **A flat whose slot holds the line is apart from a wall that fills
@@ -849,7 +858,7 @@ mod rows {
     #[test]
     fn a_flat_with_a_slot_about_the_line_is_apart_past_the_strip() {
         let slot = |half: f64| {
-            wall_beside(&[
+            let outline = [
                 (-1.0, -0.5),
                 (1.0, -0.5),
                 (1.0, 1.0),
@@ -858,7 +867,8 @@ mod rows {
                 (-half, -0.2),
                 (-half, 1.0),
                 (-1.0, 1.0),
-            ])
+            ];
+            wall_beside(&outline, (0.0, 1.0))
         };
         let strip = crate::boolean::second_order_strip(1.0, band());
         assert_eq!(slot(3.0 * strip), super::Stand::Parted);
@@ -872,13 +882,13 @@ mod rows {
     }
 
     /// How a wall `u` in `[-0.8, 0.9]`, `z` in `[0, 1]`, stands to a flat of
-    /// this outline on the plane that it is tangent to.
-    fn wall_beside(outline: &[(f64, f64)]) -> super::Stand {
+    /// this outline on the plane that it is tangent to, over a stretch of the line.
+    fn wall_beside(outline: &[(f64, f64)], stretch: (f64, f64)) -> super::Stand {
         let [a, b] = wall_and_flat::<f64>(((-0.8, 0.9), (0.0, 1.0)), outline, (0.0, 0.0));
         let line = crate::rim_wedge::Locus::Line(geom::Line {
             origin: geom_core::Point3::new(1.0, 0.0, 0.0),
             dir: geom_core::UnitVec3::along(geom_core::Vec3::unit_z()),
         });
-        super::stand_along((&a.0, a.1), (&b.0, b.1), line, (0.0, 1.0), band())
+        super::stand_along((&a.0, a.1), (&b.0, b.1), line, stretch, band())
     }
 }

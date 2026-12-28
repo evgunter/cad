@@ -586,4 +586,42 @@ mod rows {
         );
         assert!(handed.get() > 0, "nothing handed on");
     }
+
+    /// **Where a member of the boundary is not read, what the face holds is not
+    /// known whole**, and a run's middle speaks for that point alone: the plate
+    /// with a tooth of the row above, its apex in the band's gap below the line.
+    #[test]
+    fn a_face_with_an_unread_corner_beside_the_line_is_not_known_whole() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let line = Curve3::line(Point3::new(0.0, 0.0, 1.0), geom_core::UnitVec3::exact_x());
+        let pieces = |apex: f64| {
+            let profile = [
+                (0.0, -1.0),
+                (3.0, -1.0),
+                (3.0, -0.5),
+                (2.1, -0.5),
+                (2.0, apex),
+                (1.9, -0.5),
+                (1.0, -0.5),
+                (1.0, 1.0),
+                (0.0, 1.0),
+            ];
+            let plate = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+            super::pieces_in_face((&plate.body, plate.top_face), &line, (0.2, 2.8), band)
+        };
+        let read = pieces(-0.3);
+        assert!(read.whole, "a tooth well below the line");
+        assert!(
+            read.held
+                .iter()
+                .any(|&(a, b)| a == 0.2 && (b - 1.0).abs() < 1e-9)
+        );
+        assert!(
+            read.held.iter().all(|&(_, b)| b < 1.0 + 1e-9),
+            "{:?}",
+            read.held
+        );
+        assert!(!pieces(-5.0 * tol.eps()).whole, "one in the band's gap");
+    }
 }
