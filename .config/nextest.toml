@@ -393,7 +393,7 @@ failure-output = "immediate-final"
 #    8.7 s  topo::all a_face_across_its_walls_seam_is_embedded::a_ring_beside_the_seam_is_read_in_its_faces_lap
 #    5.3 s  topo::all a_face_across_its_walls_seam_is_embedded::a_closed_wall_that_crosses_itself_beside_its_seam_is_read_crossing
 #    4.5 s  topo::all a_face_across_its_walls_seam_is_embedded::a_wall_that_does_not_repeat_is_refused_typed
-#   @@ s  topo::all a_face_across_its_walls_seam_is_embedded::a_face_that_reaches_both_ends_of_its_lap_is_no_crossing
+#   31.2 s  topo::all a_face_across_its_walls_seam_is_embedded::a_face_that_reaches_both_ends_of_its_lap_is_no_crossing
 #    2.3 s  topo::all a_face_across_its_walls_seam_is_embedded::a_face_nearly_a_whole_turn_wide_is_embedded
 #    1.7 s  topo::all a_face_across_its_walls_seam_is_embedded::a_face_wrapped_once_is_refused_at_its_cut
 #    1.0 s  topo::all a_face_across_its_walls_seam_is_embedded::a_face_wrapped_once_and_cut_on_the_seam_is_embedded
