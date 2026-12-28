@@ -2,10 +2,12 @@
 id: main-red-the-python-row-of-an-unmet-resolution-finds-none-unmet
 kind: issue
 title: Main red: the Python row whose measure stops short of its resolution refuses for another reason, and its refusal has no stop
-status: open
+status: closed
 opened: 2026-12-28
 priority: P1
 cost: E
+closed: 2026-12-28
+pr: 12080
 ---
 
 
@@ -31,3 +33,10 @@ and rightly has no `stop`. The row's own doc says that a change to the quadratur
 
 The row has a body whose measure does stop short, or, if no uncut body does any more, says so and
 asks its question of one that does (a cut spline wall, say).
+
+## Closed 2026-12-28 (GREEN, lane C, PR 12080)
+
+Reproduced on main `37effee9858` with a local build of the extension, and dated
+to LATHE PR 11816 (merge `9157d0a93b6`): its first parent passes, the merge
+fails in the same words. The row is pinned on that stop, and the fix is LATHE's
+`work/lathe/the-unmet-resolution-row-has-no-body-whose-measure-stops-short.md` (P2).
