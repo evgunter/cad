@@ -134,7 +134,7 @@ fn two_readings_that_disagree_at_a_corner_are_both_named() {
     let disagree = EngineRefusal::ReadingsDisagree {
         a: k,
         b: k,
-        vertex: VertexKey::default(),
+        vertex: topo::VertexKey::default(),
         edge: EdgeKey::default(),
     };
     assert_eq!(

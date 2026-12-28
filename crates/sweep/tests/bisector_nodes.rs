@@ -3187,7 +3187,7 @@ fn a_tees_corners_apart_go_with_the_body() {
 /// long and the open rim runs 2 m. The rim is decided over its own length
 /// and not over the least edge, so tier 3 keeps no side of the two
 /// (`topo::NoSide::SideUndecided`), and no operation is refused as an invalid
-/// result: each builds, or the join refuses the short arc by name.
+/// result: each builds.
 /// That speaks of a finish that does not ask the embedding question: one
 /// that does refuses the bodies it finds no side for
 /// (`work/embedcorner/an-open-rim-beside-a-far-shorter-edge-at-its-corner-keeps-no-side.md`). Red if the
@@ -3223,7 +3223,6 @@ fn a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing() {
         ] {
             let out = match &r {
                 Ok(BooleanResult::Body(out)) => &out.body,
-                _ if arc_tangent(&r).is_some() => continue,
                 other => panic!("{what}, {d:e} off, {op}: {other:?}"),
             };
             let of = out.geometric();
