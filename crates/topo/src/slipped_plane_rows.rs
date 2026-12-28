@@ -3,25 +3,44 @@
 //! faces cross past the edge as deep as the two slips together.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::body::Body;
 use crate::clearance::{
     Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell, embedded,
 };
 use crate::construction::FaceSurface;
+use crate::entity::FaceKey;
 use crate::polyhedron_by_euler_ops::{Built, P, topology};
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use geom_core::{Band, Interval, Point3, Tol};
 
 /// The scalars the rows are asked at.
-trait Scalar:
-    geom_core::Certifies
-    + geom_brep::ScalarLanes
-    + crate::AtRestPolicy
-    + geom_core::Bounds
-    + geom_core::CertifiedBounds
-{
+trait Scalar: geom_core::Decide + crate::AtRestPolicy {
+    /// What the question says of `pair` in `body`, which tier 3 passes.
+    fn says(body: &Body<Self>, pair: Vec<FaceKey>) -> Embedding;
 }
-impl Scalar for f64 {}
-impl Scalar for Interval {}
+
+impl Scalar for f64 {
+    fn says(body: &Body<Self>, pair: Vec<FaceKey>) -> Embedding {
+        let of = crate::geometric(body, Tol::witness()).expect("tier 3 passes it");
+        embedded(&of, pair, band(), BUDGETS).verdict
+    }
+}
+
+impl Scalar for Interval {
+    fn says(body: &Body<Self>, pair: Vec<FaceKey>) -> Embedding {
+        let of = crate::geometric(body, Tol::witness()).expect("tier 3 passes it");
+        embedded(&of, pair, band(), BUDGETS).verdict
+    }
+}
+
+const BUDGETS: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 65_536,
+};
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
 
 type Corners = Vec<(&'static str, P)>;
 type Faces = &'static [(&'static str, &'static [&'static str])];
@@ -112,13 +131,8 @@ fn asked<T: Scalar>(
         built.body.set_face_surface(face, to).unwrap();
     }
     describe_as_intersections(&mut built.body, tol);
-    let geometric = crate::geometric(&built.body, tol).expect("tier 3 passes it");
-    let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: 65_536,
-    };
     let pair = pair.map(|(name, _)| built.faces[name]).to_vec();
-    embedded(&geometric, pair, Band::linear(tol).unwrap(), budgets).verdict
+    T::says(&built.body, pair)
 }
 
 /// What the question says of a wedge rising `rise`, its two planes
