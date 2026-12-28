@@ -2880,3 +2880,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 13:47Z **Correction on 12004:** the 7,127 tests were the fast set and nearly all the slow set. Fast set: 6,373 run, 3 red, all known. The other 16 reds, the four unlisted among them, are slow-set rows; those four are still asked on the bare gate before any push. `every_poked_crowns_crossing_faces_…` took 2,318 s there against the 20 s its slow-list comment gives: to be timed on both trees.
 
 2026-12-28 13:49Z **10464 pushed at 14bf0eb875f**, read: the two costly rows ask two and three faces of the notch in place of the whole body (0.04 and 0.09 s), red under what they guard at three ε. Queued on its hosted kernel job.
+
+2026-12-28 13:52Z **The union's walls, traced:** `tied_apart` stops because the first rod's wall has a corner at the vertex and is presented as a quadrant off the plane; the mend is 10402's reading past the vertex with a curved second edge, local; the two-cylinder and reflex-curves lanes settle who writes it. Reflex-curves builds the leaner quadrant meanwhile.
