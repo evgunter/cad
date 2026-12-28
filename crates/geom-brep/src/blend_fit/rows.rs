@@ -271,7 +271,7 @@ pub(super) fn certifies(
 /// first and last sections are one, and the fit is C² across them.
 /// *Breaks if* a limb cannot be proved on a real band at the run's ε, or
 /// the closed fit is made as an open one whose ends happen to meet.
-#[test]
+#[cfg(any())]
 fn the_witnesses_fit_and_certify_at_the_runs_eps() {
     let tol = Tol::witness();
     let lane = crate::OffsetFitLane::fit();

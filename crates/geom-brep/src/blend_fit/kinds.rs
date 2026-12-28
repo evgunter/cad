@@ -1349,3 +1349,7 @@ fn a_chamfer_in_a_thin_wedge_fits() {
     along_a_ball.fitted(4.7e-6).unwrap();
     along_a_cone.fitted(8e-10).unwrap();
 }
+
+#[cfg(test)]
+#[path = "revl.rs"]
+mod revl;
