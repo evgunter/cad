@@ -65,3 +65,11 @@ both together.
 ## Released (INTENT, 2026-10-27)
 
 The value chart (PR 5742) merged, with ruling (b) built: the spin is about the target's own direction, with any `Flip` undone. The pivot and flag kinds' mates fit that chart now. Open for MSOLVE.
+
+## The two walls' angles (2026-12-24, PR 10787)
+
+The composition proves the flush pair only where both parts build their
+walls at one angle to the flag *by construction*. Two walls whose angles
+are equal at today's values alone (90 degrees typed in one part, a
+variable that happens to be 90 degrees in the other) are a finding. It
+needs a row of its own beside the drafted wall's.

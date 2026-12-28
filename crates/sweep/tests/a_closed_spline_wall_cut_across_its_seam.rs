@@ -52,27 +52,31 @@ fn strip(d: f64) -> f64 {
 }
 
 /// **A half space whose plane runs up the wall five millimetres off its
-/// seam** leaves the solid's closed form: the half on the other side of
-/// `y = 0`, about which the wall is symmetric, and the strip between
-/// ([`strip`]). The rims it cuts run past the seam by those five millimetres.
+/// seam, on either side of it, leaves the solid's closed form**: the half on
+/// the far side of `y = 0`, about which the wall is symmetric, and the strip
+/// between ([`strip`]) more or less. The rims it cuts run past the seam by
+/// those five millimetres.
 ///
-/// *Breaks if* the section's image stops at the seam (the operation
-/// refuses), or the face left across it is measured on the net's extension.
+/// *Breaks if* the section's image stops at the seam, or the foot of a point
+/// on the seam's low side does (the operation refuses), or the face left
+/// across it is measured on the net's extension.
 #[test]
 fn a_half_space_beside_the_seam_leaves_its_closed_form() {
-    let d = 5e-3;
-    let (left, pad) = left_by(sweep::test_support::brick(
-        (-3.0, 3.0),
-        (d, 3.0),
-        (-1.0, 2.0),
-        tol(),
-    ));
-    let want = 0.5 * barrel_section() + strip(d);
-    let off = (left - want).abs();
-    assert!(
-        off <= pad + 1e-14 && pad < 1e-4,
-        "{left} is left to {pad:e}, not {want}"
-    );
+    for side in [1.0, -1.0] {
+        let d = side * 5e-3;
+        let (left, pad) = left_by(sweep::test_support::brick(
+            (-3.0, 3.0),
+            (d, 3.0),
+            (-1.0, 2.0),
+            tol(),
+        ));
+        let want = 0.5 * barrel_section() + side * strip(5e-3);
+        let off = (left - want).abs();
+        assert!(
+            off <= pad + 1e-14 && pad < 1e-4,
+            "{d}: {left} is left to {pad:e}, not {want}"
+        );
+    }
 }
 
 /// **A round notch down the wall across its seam**: a rod of radius 0.3

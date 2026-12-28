@@ -35,7 +35,8 @@
 //! unresolved face of the boundary pass where the section touches or
 //! runs along a side, or through a corner, that nothing handed in covers)
 //! is a pinch named by its decision; an escalation is the value's
-//! escalation; and any other refusal, the pass's incapacity
+//! escalation; a cap that ran out is that cap ([`SectionError::Spent`]);
+//! and any other refusal, the pass's incapacity
 //! ([`crate::ssi::PairBoundaryCause`]) and an accounting that did not
 //! close among them, is [`SectionError::Unaccounted`], carrying its
 //! cause. A row the caller hands in that is no row on a side of each
@@ -50,20 +51,20 @@ use super::{
     SectionComponent, SsiLaneOf,
 };
 use crate::ExtentBall;
-use crate::Pcurve;
+use crate::PcurveCache;
 use crate::intersect::SectionError;
+use crate::ssi::pose::Anchor;
 use crate::ssi::{BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow};
 
 /// **A row the caller hands in as known**: each wall's image of one
-/// curve over one parameter span, the first wall's then the second's, in
-/// the order the pose is asked of ([`crate::ssi::PairRow`], which admits
-/// only a row on a side of each chart).
+/// curve over one parameter span, certified on that wall against that
+/// curve, the first wall's then the second's, in the order the pose is
+/// asked of ([`crate::ssi::PairRow`], which admits only a row on a side of
+/// each chart).
 #[derive(Clone, Debug)]
 pub struct KnownRow<T: Real> {
     /// The first wall's image, then the second's.
-    pub images: [Pcurve<T>; 2],
-    /// The span both images are stated over.
-    pub span: (T, T),
+    pub images: [PcurveCache<T>; 2],
 }
 
 /// **What a caller hands a spline pair's reading as known**: the rows and
@@ -181,6 +182,33 @@ pub(super) fn section(
     pose: SplinePairPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
+    // The pair read about a point of its own (`ssi::pose`), and its
+    // section written back to the pose it was asked of.
+    let grid = Anchor::of_net(&[&pose.nets[0], &pose.nets[1]], None);
+    if grid.is_world() {
+        return section_read(pose, grid, band);
+    }
+    let [na, nb] = pose.nets.clone().map(|n| grid.wall(&n));
+    let posed = SplinePairPose {
+        a: Surface::Nurbs(std::sync::Arc::new(na.clone())),
+        b: Surface::Nurbs(std::sync::Arc::new(nb.clone())),
+        nets: [na, nb],
+        known: pose.known.clone(),
+    };
+    // As a search's certificate holds the pair: each operand's net.
+    let pair = pose
+        .nets
+        .clone()
+        .map(|n| Surface::Nurbs(std::sync::Arc::new(n)));
+    section_read(posed, grid, band)?.written_back(PairPose::SplinePair(Box::new(pose)), &pair, grid)
+}
+
+/// [`section`] on the pose as it is read, about `grid`.
+fn section_read(
+    pose: SplinePairPose<f64>,
+    grid: Anchor,
+    band: Band,
+) -> Result<PairSection<f64>, SectionError> {
     let ball = pose.ball();
     let other = SplinePairPose {
         nets: [pose.nets[1].clone(), pose.nets[0].clone()],
@@ -199,8 +227,8 @@ pub(super) fn section(
         .rows
         .iter()
         .map(|r| {
-            let [ia, ib] = r.images.clone();
-            PairRow::new((na, ia), (nb, ib), r.span).map_err(|e| SectionError::Unaccounted {
+            let [ia, ib] = &r.images;
+            PairRow::new((na, ia), (nb, ib)).map_err(|e| SectionError::Unaccounted {
                 cause: e.to_string(),
             })
         })
@@ -208,9 +236,10 @@ pub(super) fn section(
     let reading =
         crate::ssi::Section::of_known(na, nb, domain, band, (rows, pose.known.corners.clone()))
             .map_err(super::whole_reading_refused)?
+            .on_grid(grid)
             .read_all()
             .map_err(super::whole_reading_refused)?;
-    listed(pose, reading)
+    listed(pose, grid, reading)
 }
 
 /// **The whole reading as the section's components** (module docs).
@@ -221,6 +250,7 @@ pub(super) fn section(
 /// rectangles.
 fn listed(
     pose: SplinePairPose<f64>,
+    grid: Anchor,
     reading: crate::ssi::PairReading,
 ) -> Result<PairSection<f64>, SectionError> {
     let open = |rims: [ChartReach; 2]| ComponentShape::Open {
@@ -261,7 +291,7 @@ fn listed(
                 });
             }
         };
-        let witness = crate::ssi::pair::branch_witness((&pose.nets[0], &pose.nets[1]), b);
+        let witness = crate::ssi::pair::branch_witness((&pose.nets[0], &pose.nets[1]), b, grid);
         components.push(SectionComponent {
             shape,
             winds: [false, false],

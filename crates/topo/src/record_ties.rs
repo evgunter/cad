@@ -123,7 +123,7 @@ fn verdict_within(
 ) -> Embedding {
     let fixture = crate::Geometric::fixture(body);
     let mut facts = fixture.facts().clone();
-    facts.keep_record_ties(body, ties, band());
+    facts.keep_record_ties(ties);
     let of = crate::Geometric::new(body, Arc::new(facts));
     let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
     let [solid] = solids.as_slice() else {
@@ -438,7 +438,7 @@ fn an_end_pin_is_withheld_at_every_tied_vertex_and_nowhere_else() {
         vertices: pairs.to_vec(),
         ..RecordTies::default()
     };
-    facts.keep_record_ties(&pinched, ties, band());
+    facts.keep_record_ties(ties);
     let corners = corners_on_an_edge(&[0.25, 0.75]);
     let apexes = apexes_on_a_face(&[0.25, 0.75]);
     let lines = united(
@@ -509,7 +509,7 @@ fn an_open_edge_with_tied_ends_is_read_by_no_lap() {
         vertices: vec![[a, b]],
         ..RecordTies::default()
     };
-    facts.keep_record_ties(&body, ties, band());
+    facts.keep_record_ties(ties);
     let of = crate::Geometric::new(&body, Arc::new(facts));
     let mut read = 0;
     for (_, boundary) in crate::clearance::gate_boundaries(&of).expect("each face reads") {
@@ -5273,7 +5273,7 @@ fn off_centre(span: (f64, f64)) -> (Body<f64>, crate::Tier3Facts<f64>, [bool; 2]
     let (_, ties) = the_tangency(&read);
     let from_start = ties[0].from_start();
     let mut facts = crate::Geometric::fixture(&body).facts().clone();
-    facts.keep_record_ties(&body, read.ties, band());
+    facts.keep_record_ties(read.ties);
     (body, facts, from_start)
 }
 

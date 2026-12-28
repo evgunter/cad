@@ -959,17 +959,12 @@ pub(super) fn against_a_spline_face<T: geom_core::Bounds + crate::props::AtRestP
         )
     })
     .unwrap();
-    let ((u, pu), (v, pv)) = super::edge_ends(a, edge).unwrap();
     super::curved_face_arm(
         a,
         b,
         Operand::A,
         a.proven_edge(edge),
-        u,
-        v,
         face,
-        pu,
-        pv,
         &GluedPairs::default(),
         &mut super::ContactAcc::default(),
         geom_core::Band::linear(Tol::witness()).unwrap(),

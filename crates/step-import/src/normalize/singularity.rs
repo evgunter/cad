@@ -41,7 +41,7 @@
 //! it, and one the file cannot place is not placed finer.
 
 use geom::{ChartInverse, Curve3, Surface};
-use geom_brep::chart_singularity::{self as home, Lies, Unread};
+use geom_brep::chart_singularity::{self as home, CarrierUnread, Lies, Unread};
 use geom_brep::curve_pair::{self, Span, SpanEnd};
 use geom_brep::props::LoopEdge;
 use geom_core::interval::max_bound;
@@ -52,7 +52,7 @@ use super::surgery::{
 };
 use super::valences;
 use crate::entities::{EdgeSpec, EdgeUse, SolidSpec};
-use crate::error::StepImportError;
+use crate::error::{BuiltEntity, StepImportError};
 use crate::interpret::FileBand;
 use crate::interpret::Reading;
 use crate::{FaceCensus, NormalizationKind, SingularityFound, StructureNormalization};
@@ -264,7 +264,20 @@ impl Read {
                 side: why,
                 file: self.coincidence(),
             },
-            Unread::Carrier { .. } => foreign_carrier(id),
+            Unread::Carrier {
+                why: CarrierUnread::Spent(out),
+                ..
+            } => StepImportError::BuildSpent {
+                entity: BuiltEntity::Face,
+                id,
+                what: "how near the face's edges pass to its pole or apex".to_string(),
+                out,
+                file: self.coincidence(),
+            },
+            Unread::Carrier {
+                why: CarrierUnread::NoSpeedBound | CarrierUnread::Floor,
+                ..
+            } => foreign_carrier(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
             Unread::Loop { .. } | Unread::SplineSide => unreadable(id),
         }
@@ -1859,10 +1872,49 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod every_point_of_an_edge {
-    use geom_brep::chart_singularity::Unread;
+    use geom_brep::chart_singularity::{CarrierUnread, Unread};
 
     use super::Read;
     use crate::error::StepImportError;
+
+    /// **An edge whose reading ran out of a cap is the kernel's limit, and
+    /// holds the cap**; at the reading's floor, or with no speed bound, it is
+    /// a carrier the normalization cannot cut. Mutant: the spent arm taken
+    /// out of `unread`.
+    #[test]
+    fn an_edge_whose_reading_spent_its_cap_says_the_cap() {
+        let out = geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+            &geom_core::work::Counted {
+                name: "sampled_carrier_cuts",
+                unit: "bisections of a carrier",
+            },
+            4,
+        ))
+        .ran_out(4);
+        let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
+        let said = |why| {
+            read.unread(
+                Unread::<f64>::Carrier {
+                    r#loop: 0,
+                    edge: 0,
+                    why,
+                },
+                7,
+            )
+        };
+        let spent = said(CarrierUnread::Spent(out));
+        assert!(
+            matches!(&spent, StepImportError::BuildSpent { id: 7, out: held, .. } if *held == out),
+            "{spent:?}"
+        );
+        for why in [CarrierUnread::Floor, CarrierUnread::NoSpeedBound] {
+            let other = said(why);
+            assert!(
+                matches!(&other, StepImportError::Topology { id: 7, .. }),
+                "{other:?}"
+            );
+        }
+    }
 
     /// **A point within the band of every point of a circle edge is
     /// refused as its own reading**: the edge's vertices off its circle,

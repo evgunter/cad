@@ -4893,3 +4893,35 @@ read of the fixes).
   one command after it. The three reds are main's own (PR 10580), and the PR's
   body is corrected. **A landing reads each check's result from a file that names
   the head, and refuses one that is red and has no row.**
+
+**2026-12-24 18:05Z. The slow rows that our own merges turned red** (PR 10749; the
+orchestrator's read, as only tests change).
+
+- **A pin that holds an id by its number moves at every new id before it.** One
+  variable more in a revolve (PR 10323) turned four tables red with no body and
+  no name moved. The digests now read an id by its rank among the ids that the
+  names mention, so an id that nothing names moves none of them. What proved the
+  new spelling: with the old one put back on the same tree, every old pin held.
+- **"Pinned, unjudged" was the debt here**: `kitchen_sink`'s digest had moved at
+  three merges, and nobody could say whether the body was right. A row now holds
+  the body to its recipe's closed form, so the next move of the digest can be
+  judged.
+- **A row whose distances were written for one ε** (from PR 10277) was red at the
+  other two. They are multiples of ε now.
+
+**2026-12-24 20:55Z. Every reader of a door's census logs what its counting decided**
+(PR 10762; one full review, since a pin that holds says nothing here: no corpus
+document has a node that reads such a door).
+
+- **The bug was old, and the serial walk hid it.** A `⊔`'s counting runs where
+  a reader first asks, and only that reader logged it. While nodes ran in one
+  order the first reader was always the same node. PR 10701 starts nodes as they
+  become ready, and a reviewer's drawn schedules found two records of one
+  document. So the cure lands first, and 10701 is green with it at that seed and
+  42 more.
+- **The rule for whoever keeps a result:** what a value works out late, for
+  whoever asks first, says the same and is recorded the same to every reader.
+  `Replayable::replay` is the door. Its steps are written out in three places
+  today, and the second PR (`ux/census-log-sym`) makes them one, beside the
+  symbolic record that is still its first reader's
+  (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).

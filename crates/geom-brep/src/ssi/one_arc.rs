@@ -114,7 +114,11 @@ use geom_core::bisect::{Budget, Step, bisect_within};
 mod fold;
 
 /// The deepest a walk cuts one edge or face piece.
-pub(crate) const EXIT_DEPTH: u32 = 40;
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a walk that spends it leaves its rung undecided, and the tube's next
+/// rung or layout is the one a branch then stores.
+pub(crate) const EXIT_DEPTH: usize = 40;
 
 /// Where a walk cuts a piece, as a fraction of it from its low end. The
 /// value is a choice, not a derivation: off the middle, where the
@@ -138,6 +142,9 @@ pub(crate) const EXIT_STRIP: f64 = 1.0 / 1_073_741_824.0;
 /// one wall they share. It is not [`geom_core::bisect::PIECE_BUDGET`],
 /// which bounds one walk; the two share a size by choice, not by
 /// derivation.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// spent, it picks the next rung or layout, as [`EXIT_DEPTH`] does.
 pub(crate) const EXIT_PIECES: Budget = Budget::new(4096);
 
 /// Why a chain was not proved one arc.
@@ -273,7 +280,7 @@ fn edge_runs<'p, T: CertifiedBounds>(
     let piece = |s: f64, t: f64| if along_u { (s, t, c, c) } else { (c, c, s, t) };
     let sign_at = |s: f64| sign(phi_over(boxes, partner, piece(s, s)));
     let mut out = Vec::new();
-    let walked = bisect_within([(a, b, 0u32)], pieces, |(s, t, depth)| {
+    let walked = bisect_within([(a, b, 0)], pieces, |(s, t, depth)| {
         // The derivative over a strip across the edge: of positive width,
         // since a net is cut only to a rectangle that has one and a strip
         // of none would read the whole span cell's, and thin beside the
@@ -1187,8 +1194,12 @@ enum Region {
     Fold(usize, [Interval; 2]),
 }
 
-/// The most times [`narrow`] reads an operator again: a cap on a loop
-/// that ends sooner, where the meet stalls. A choice.
+/// The most times [`narrow`] reads an operator again. The loop ends sooner,
+/// where the meet stalls. A choice.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the box it reached holds the solution at any count, and a listed branch's
+/// witness stands at its centre (`super::pair::branch_witness`).
 pub(crate) const NARROWINGS: u32 = 64;
 
 /// **An isolated solution's enclosure `q`, narrowed**: met with its
@@ -1439,7 +1450,7 @@ fn face_walk<T: CertifiedBounds>(
 ) -> Option<()> {
     let (i, j) = ((k + 1) % 3, (k + 2) % 3);
     let mut budget = *walk.pieces;
-    let walked = bisect_within([(whole, 0u32)], &mut budget, |(x, depth)| {
+    let walked = bisect_within([(whole, 0)], &mut budget, |(x, depth)| {
         if sign(implicit_sign_enclosure(s1, x)).is_some()
             || sign(implicit_sign_enclosure(s2, x)).is_some()
         {

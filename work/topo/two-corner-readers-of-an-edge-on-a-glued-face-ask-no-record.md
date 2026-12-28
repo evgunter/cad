@@ -16,12 +16,12 @@ An edge that bounds a face glued one carrier with another solid's face is
 on that face's surface, by the glue's decision
 (`crates/topo/README.md`, "An edge that lies in the surface is on it").
 Where a vertex of each solid meets, `boolean::sectors::side_read` reads it
-so from the record (`bound_side::Rides`). Two other readers of a corner
+so from the record (`BoundCurve::recorded` in `bound_side.rs`). Two other readers of a corner
 against a face measure the edge again:
 
 - the vertex-on-face pass, whose star is built against no partner vertex
   (`crates/topo/src/boolean/vtxfac.rs`, its `build_sectors` call), so its
-  bounds are `Rides::Unasked`;
+  bounds hold no record;
 - the reduction's section at a vertex on a plane
   (`crates/topo/src/boolean/reduce.rs`, `decide_vertex_on_plane`'s
   caller).

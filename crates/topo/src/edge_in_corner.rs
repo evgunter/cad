@@ -331,7 +331,7 @@ fn holds<T: Decide>(
     band: Band,
 ) -> Option<bool> {
     let (a, b) = (leaving(body, out)?, leaving(body, back)?);
-    let one_line = |x: EdgeKey, y: EdgeKey| handed.holds(x, y);
+    let one_line = |x: EdgeKey, y: EdgeKey| handed.overlap(x, y);
     Some(
         match ties.corner_holds_side(normal, [&a, &b], side, one_line, band) {
             InCorner::Inside | InCorner::Undecided => true,

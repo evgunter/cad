@@ -20,12 +20,12 @@
 
 use core::f64::consts::PI;
 
-use geom::SurfaceKind::{Cone, Cylinder, Sphere, Torus};
-use geom_core::{Point2, Tol};
+use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Torus};
+use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
-use sweep::test_support::{finished, revolved_about_y};
+use sweep::test_support::{extruded, finished, revolved_about_y};
 use topo::boolean::RimDoor;
-use topo::{AtRestBody, BooleanResult};
+use topo::{AtRestBody, BooleanResult, FinishedBody as _};
 
 fn body(what: &str, verts: Vec<(Point2<f64>, f64)>, rev: Revolution<f64>) -> AtRestBody<f64> {
     finished(
@@ -440,6 +440,51 @@ fn no_body_on_the_rods_cap_unions_to_a_wrong_solid() {
     );
 }
 
+/// **A flared body unions with the rod off the origin as at it.** The
+/// flare's torus proves no side of the rod's wall, so the rim, one closed
+/// edge, is read against the wall at each of its ends, which are one
+/// vertex. About the origin the rim's point a whole turn on stands
+/// `2.4e-16` off that vertex, `sin 2π` as it rounds; about an axis 5 off,
+/// that rounds away and the two are one point to the bit. Red where which
+/// end the junction is at is read off the two ends' distances from it:
+/// they tie.
+#[test]
+fn a_flared_body_unions_with_the_rod_off_the_origin() {
+    let off = geom_core::RigidMotion::translation(geom_core::Vec3::new(5.0, 0.0, 5.0)).unwrap();
+    let moved = |body: AtRestBody<f64>| body.moved(&off, Tol::witness()).unwrap();
+    let want = 2.0 * PI + bell_volume();
+    for (i, r) in outcome(&moved(rod()), &moved(bell()))
+        .into_iter()
+        .enumerate()
+    {
+        let v = r.unwrap_or_else(|e| panic!("order {i}: {e}"));
+        assert!((v - want).abs() <= 1e-9 * want, "order {i}: {v} vs {want}");
+    }
+}
+
+/// **The ball's seam is read against the wall once.** It runs into the rim
+/// tangent to the wall, and the stretch beside the rim is walked over the
+/// wall's trim, which leaves two of its pieces open. Whether the seam lies on
+/// the wall is its pose's to say, and takes no walk. Red (four pieces) where
+/// a look ahead for a lying arc walks the stretch as well.
+#[test]
+fn the_balls_seam_is_read_against_the_wall_once() {
+    for (what, a, b) in [
+        ("rod first", rod(), half_ball()),
+        ("ball first", half_ball(), rod()),
+    ] {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let built = topo::union(&a, &b, Tol::witness());
+        let open = bracket.finish().escalations;
+        assert!(built.is_ok(), "{what}: {:?}", built.map(|_| ()));
+        let walks = open
+            .iter()
+            .filter(|e| format!("{}", e.predicate()).ends_with("CarrierTouchRead::PieceClear"))
+            .count();
+        assert!(walks <= 2, "{what}: {walks} pieces left open");
+    }
+}
+
 /// **Every junction on the rim parts under ∖ and ∩**, in both member
 /// orders: the two bodies share only the rim (and the cap's disc), so each
 /// difference is its minuend whole, at tier 3 and 3′, and each ∩ is empty.
@@ -540,5 +585,147 @@ fn a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way
             ),
             "the corner {off:e} off the rim: {answer:?}"
         );
+    }
+}
+
+/// The polygon or circle of `v` in the plane `z = -3`, extruded to `z = 3`.
+fn across(what: &str, v: &[(Point2<f64>, f64)]) -> AtRestBody<f64> {
+    let foot = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, -3.0)).unwrap();
+    let outline = vec![profile::test_support::bulge_loop(v.to_vec())];
+    let plane = profile::SketchPlane::from_frame(foot);
+    let tol = Tol::witness();
+    finished(what, extruded(plane, outline, 6.0, tol), tol)
+}
+
+/// The rod less `cut`.
+fn cut_rod(cut: &AtRestBody<f64>) -> AtRestBody<f64> {
+    match topo::subtract(&rod(), cut, Tol::witness()) {
+        Ok(BooleanResult::Body(b)) => {
+            topo::test_support::finished("the cut rod", b.body, Tol::witness())
+        }
+        other => panic!("the cut rod builds: {other:?}"),
+    }
+}
+
+/// The rod cut off below by the plane through `(1, -d)` and `(-1, -d - 2s)`:
+/// its wall ends below on an ellipse, `d` under the rim at the nearest, and it
+/// holds `π(d + s)`.
+fn slanted_rod(d: f64, s: f64) -> AtRestBody<f64> {
+    let y = |x: f64| -d + s * (x - 1.0);
+    cut_rod(&across(
+        "the slant cut",
+        &[
+            p(-3.0, y(-3.0), 0.0),
+            p(-3.0, -9.0, 0.0),
+            p(3.0, -9.0, 0.0),
+            p(3.0, y(3.0), 0.0),
+        ],
+    ))
+}
+
+/// **A rod whose far end is cut on a slant unions with what is built on its
+/// cap**, at the closed form in either order: its wall has an ellipse for an
+/// edge, which does not meet the rim, from a rod's length off to `10⁴ ε`. Red
+/// where an ellipse beside a rim is a curve that the rim's reading does not
+/// place: no junction is glued, and the union refuses.
+#[test]
+fn a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap() {
+    let ball = 2.0 / 3.0 * PI;
+    let near = 1e4 * Tol::witness().eps();
+    for (d, s) in [(1.0, 0.3), (0.1, 0.05), (near, 0.3)] {
+        let rod = slanted_rod(d, s);
+        let mut tops = vec![
+            ("half ball", half_ball(), Sphere, ball),
+            ("quarter ball", quarter_ball(), Sphere, ball / 4.0),
+        ];
+        if d > near {
+            tops.push(("bell", bell(), Torus, bell_volume()));
+        }
+        for (what, top, wall, volume) in &tops {
+            let what = format!("{what}, {d:e} under the rim");
+            door(&what, &rod, top, (Cylinder, *wall), RimDoor::Junction);
+            let want = PI * (d + s) + volume;
+            for r in outcome(&rod, top) {
+                let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
+                assert!(
+                    (v - want).abs() <= 1e-8 * want,
+                    "{what}: {v} against {want}"
+                );
+            }
+        }
+    }
+}
+
+/// **A rod whose far end is cut by a cylinder across it glues a junction on its
+/// cap**: the wall has a spline for an edge, which does not meet the rim. Red
+/// as [`a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap`].
+#[test]
+fn a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap() {
+    let rod = cut_rod(&across(
+        "the cross cut",
+        &[p(-1.5, -2.5, 1.0), p(1.5, -2.5, 1.0)],
+    ));
+    for (what, top, wall) in [("half ball", half_ball(), Sphere), ("bell", bell(), Torus)] {
+        door(what, &rod, &top, (Cylinder, wall), RimDoor::Junction);
+    }
+}
+
+/// **A face that runs over its rim along a long arc is no junction there,
+/// however the rim leans.** A ring of radius `5000 ε` whose rounded top comes in
+/// flat to its hole, and a peg in the hole. The peg's top ends on the ring's
+/// rim over `50°` of it, and beside that runs out over the rim both ways, its
+/// far edge an arc of radius `10⁹ ε` through the hole's middle. So over part of
+/// the rim the peg's top does not end there, and nothing glues. The peg leans
+/// about the arc's chord by up to `9e-5`, which takes no point of the rim off
+/// its top by the zero. Red where the arc's two meetings with the rim are lost,
+/// as they are to a reader that takes the two for circles across each other's
+/// planes: the door then glues a junction.
+#[test]
+fn a_top_running_out_over_a_small_leaning_rim_is_no_junction() {
+    let far = 1e9 * Tol::witness().eps();
+    let r = 5e-6 * far;
+    let ring = body(
+        "the ring",
+        vec![
+            p(r, -0.5 * r, 0.0),
+            p(1.5 * r, -0.5 * r, q()),
+            p(r, 0.0, 0.0),
+        ],
+        Revolution::Full,
+    );
+    let on_rim = |deg: f64| Point2::new(r * deg.to_radians().cos(), r * deg.to_radians().sin());
+    let (half, over) = (5e-3_f64, 0.2 * r);
+    let sag = half * half / 2.0 * far;
+    let bulge = -(half.asin() / 2.0).tan();
+    let half = half * far;
+    let outline = [
+        p(-half, -sag, bulge),
+        p(half, -sag, 0.0),
+        p(half, over, 0.0),
+        p(0.4 * r, over, 0.0),
+        (on_rim(30.0), (50.0_f64.to_radians() / 4.0).tan()),
+        (on_rim(80.0), 0.0),
+        p(0.0, over, 0.0),
+        p(-half, over, 0.0),
+    ];
+    for lean in [0.0, 5e-5, 9e-5] {
+        for along in [1.0, -1.0] {
+            let up = Vec3::new(f64::sin(lean), f64::cos(lean), 0.0);
+            let foot = geom_core::Point3::origin() - up * r;
+            let frame = geom_core::RigidMotion::squared(foot, up, Vec3::new(0.0, 0.0, along));
+            let peg = finished(
+                "the peg",
+                extruded(
+                    profile::SketchPlane::from_frame(frame),
+                    vec![profile::test_support::bulge_loop(outline.to_vec())],
+                    r,
+                    Tol::witness(),
+                ),
+                Tol::witness(),
+            );
+            let what = format!("leaning {lean:e}, along {along}");
+            door(&what, &ring, &peg, (Torus, Plane), RimDoor::Unrouted);
+            door(&what, &peg, &ring, (Plane, Torus), RimDoor::Unrouted);
+        }
     }
 }

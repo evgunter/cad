@@ -373,7 +373,7 @@ fn facts(body: &Body<f64>, pairs: &[[VertexKey; 2]], read: bool) -> crate::Tier3
         across,
         ..Default::default()
     };
-    facts.keep_record_ties(body, ties, band());
+    facts.keep_record_ties(ties);
     facts
 }
 

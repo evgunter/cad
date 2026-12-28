@@ -317,3 +317,45 @@ fn the_seed_sweep_mints_one_unknown_per_sample() {
         "the quarter arc is one span: one unknown per sweep sample"
     );
 }
+
+/// **A restated view's ends are the asked numbers, not constants.** A
+/// view of a periodic loop over a span that moves with a parameter reads
+/// the span through its value, and whole turns off the base turn its ends
+/// are those numbers again. At another value of the parameter a build
+/// would ask another span, so an end there re-values to no number.
+#[test]
+fn a_restated_views_ends_are_no_constants_of_a_span_that_moves() {
+    use geom_core::sym::revalue::revalue;
+    use geom_core::sym::with_session;
+    use geom_core::{ParamSymbol, Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let points: Vec<Point3<f64>> = (0..9)
+        .map(|i| {
+            let a = core::f64::consts::TAU * f64::from(i) / 9.0;
+            Point3::new(
+                3.0 * Real::cos(a),
+                2.0 * Real::sin(a),
+                0.2 * Real::sin(2.0 * a),
+            )
+        })
+        .collect();
+    let shift = ParamSymbol::new(1);
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let ((asked, ends), _) = with_session(budget, || {
+        let fit = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        let lap = geom::Curve3::Periodic(std::sync::Arc::new(fit.fixture_at(S::from_f64)));
+        let at = |x: f64| S::from_f64(x) + S::param(shift, 0.0);
+        let view = lap.clamped_net((at(5.4), at(5.7))).unwrap().unwrap();
+        let (a, b) = view.knot_values().domain();
+        let other = |_: ParamSymbol| Some(0.25);
+        (
+            revalue(at(5.4).node(), &other),
+            [revalue(a.node(), &other), revalue(b.node(), &other)],
+        )
+    });
+    assert_eq!(asked, Some(5.65), "the asked end moves with the parameter");
+    assert_eq!(ends, [None, None], "a view's end claims to be a constant");
+}

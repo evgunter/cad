@@ -324,6 +324,9 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "AlongRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
                      "in crates/topo/src/edge_in_corner.rs; the carry is "
                      "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "LoopTurnWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
+                    "in crates/topo/src/loop_winding/turn.rs; the carry is "
+                    "work/bind/payload-rungs-behind-struct-payloads.md"),
     "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                           "in crates/topo/src/loop_crossing.rs; the carry is "
                           "work/bind/payload-rungs-behind-struct-payloads.md"),

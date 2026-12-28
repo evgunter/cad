@@ -9,9 +9,10 @@
 //! plane door, the conic × quadric door (a sphere and a cylinder), the
 //! conic × torus door and the line × quadric door (a line into a sphere),
 //! the ends' distances checked first. A straight line on the plane door
-//! takes the inside arc alone: an arc of it with both ends within the
-//! band rises less than the band's escalation, and the pose refuses it
-//! whole (`EdgeFacePose::AxisParallel`).
+//! takes the inside arc alone: an arc of it beside the crossing stands on
+//! one side of the plane, within the band's escalation at both ends, and so
+//! drifts by less than that. Neither its ends nor its drift settle it, and
+//! the pose refuses it whole (`PoseRung::AxisParallel`).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 

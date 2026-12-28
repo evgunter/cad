@@ -122,7 +122,7 @@
 //! escalates.
 
 use crate::curves::one_foot::FootRead;
-use geom_core::bisect::{Step, bisect};
+use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered, choose,
@@ -164,9 +164,6 @@ geom_core::decisions! {
         /// Beside [`Self::On`]: the foot is the one settled from the piece
         /// the walk kept.
         OnRestarted,
-        /// The question refused on a walk that cannot run, where no
-        /// reading's escalation says so.
-        Unwalked,
         /// Whether the carrier runs one way over a stretch, by its
         /// velocity's change against its speed.
         OneWay,
@@ -318,7 +315,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// [`CarrierRefusal`]: an escalation where neither decides, the lower
     /// bound in the band's zero and the gap past it straddling the band
     /// (`CarrierRead::Straddle` on the record), or a spline's walk that
-    /// cannot run, recorded as `CarrierRead::Unwalked` where no reading's
+    /// cannot run, recorded as ended unanswered ([`geom_core::k_stats::unanswered`]) where no reading's
     /// escalation is.
     pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal>
     where
@@ -397,7 +394,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             unreachable!("both readings are tried before the question is refused")
         };
         Err(match unread {
-            Unread::Reading(Err(diag)) => diag.into(),
+            Unread::Reading(Err(how)) => CarrierRefusal::Escalated(how),
             // One reading alone, decided and no answer: the bound's walk
             // would have refused in its place.
             Unread::Reading(Ok(_)) => unreachable!("the gap and the bound are both read"),
@@ -406,7 +403,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             )),
             Unread::Unwalked(refusal) => {
                 if !escalated {
-                    geom_core::k_stats::answered(CarrierRead::Unwalked, Sign::Zero);
+                    geom_core::k_stats::unanswered();
                 }
                 refusal
             }
@@ -467,7 +464,7 @@ impl Answer for At {
 /// What the readings of [`Foot::on_carrier`] keep for its refusal.
 enum Unread {
     /// One reading, no answer: the gap at the foot, or the lower bound.
-    Reading(Result<Decided, Indeterminate>),
+    Reading(Result<Decided, CarrierEscalation>),
     /// Both decided, and neither an answer: the bound in the band's zero
     /// and the gap past it.
     Apart(Decided, Decided),
@@ -479,7 +476,7 @@ impl Unread {
     /// This reading's attempt, ended without answering.
     fn ended(self) -> Ended<Self> {
         let ending = match &self {
-            Self::Reading(Err(diag)) => (*diag).into(),
+            Self::Reading(Err(how)) => how.diag().into(),
             Self::Reading(Ok(_)) | Self::Apart(..) => AttemptEnd::Unread,
             Self::Unwalked(_) => AttemptEnd::Unsettled,
         };
@@ -548,24 +545,26 @@ impl<T: Decide> Foot<'_, T> {
     /// At a foot nothing admitted, a gap read in the zero certifies no
     /// parameter: it is refused under `CarrierRead::Unadmitted`, so the
     /// point's reading escalates where nothing else decides it.
-    fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
+    fn gap_reading(&self, band: Band) -> Result<Decided, CarrierEscalation> {
         let reach = if super::one_foot::mutant("on-without-reach") {
             None
         } else {
             self.held.reach()
         };
         let gap = decide_lengthened(CarrierRead::Gap, Margin::of(self.gap), reach, band)
-            .map_err(Escalation::erased)?;
+            .map_err(|e| CarrierEscalation::Gap(e.erased()))?;
         if gap.sign != Sign::Zero || self.held.certifies() {
             return Ok(gap);
         }
-        Err(geom_core::k_stats::gate_rejection(
-            CarrierRead::Unadmitted,
-            gap,
-            band,
-            geom_core::SizedPass::NonZero,
-        )
-        .erased())
+        Err(CarrierEscalation::InBand(
+            geom_core::k_stats::gate_rejection(
+                CarrierRead::Unadmitted,
+                gap,
+                band,
+                geom_core::SizedPass::NonZero,
+            )
+            .erased(),
+        ))
     }
 }
 
@@ -672,7 +671,9 @@ pub enum CarrierRefusal {
 /// How the band escalated a carrier reading ([`CarrierRefusal::Escalated`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CarrierEscalation {
-    /// A decision the answer rests on fell in the band's gap.
+    /// The point's gap at its foot fell in the band (`CarrierRead::Gap`).
+    Gap(Indeterminate),
+    /// Any other decision the answer rests on fell in the band's gap.
     InBand(Indeterminate),
     /// The lower bound on the band's zero side and the gap past it
     /// straddle the whole band (`CarrierRead::Straddle`): two decided
@@ -681,11 +682,11 @@ pub enum CarrierEscalation {
 }
 
 impl CarrierEscalation {
-    /// The diagnostics, either way.
+    /// The diagnostics, whichever it is.
     #[must_use]
     pub const fn diag(self) -> Indeterminate {
         match self {
-            Self::InBand(diag) | Self::Straddle(diag) => diag,
+            Self::Gap(diag) | Self::InBand(diag) | Self::Straddle(diag) => diag,
         }
     }
 }
@@ -833,10 +834,26 @@ impl<T: Decide> Curve3<T> {
     pub fn point_walk<R>(
         &self,
         q: Point3<T>,
+        span: (T, T),
+        visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
+    ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
+        self.point_walk_within(q, span, PIECE_BUDGET, visit)
+    }
+
+    /// [`Self::point_walk`] in at most `most` pieces, for a caller whose
+    /// bound on them is its own.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::bisect::Exhausted`] past `most` pieces.
+    pub fn point_walk_within<R>(
+        &self,
+        q: Point3<T>,
         (t0, t1): (T, T),
+        most: usize,
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
-        bisect([(t0, t1)], |(a, b)| {
+        bisect_within([(t0, t1)], &mut Budget::new(most), |(a, b)| {
             let mid = crate::mid_param(a, b);
             let hi = crate::carrier_speed::speed_sup_between(self, a, b);
             let read = PieceRead {
@@ -1124,7 +1141,8 @@ impl<T: Decide> Curve3<T> {
     ///
     /// Why no foot was found, for the caller to refuse on: its escalation
     /// is on the record where the band left a reading undecided
-    /// ([`FootUnsettled::undecided`]), and nothing is where it did not.
+    /// ([`FootUnsettled::undecided`]), and where it did not the record says
+    /// that the question went unanswered ([`geom_core::k_stats::unanswered`]).
     pub fn settle_foot(
         &self,
         q: Point3<T>,
@@ -1154,7 +1172,6 @@ impl<T: Decide> Curve3<T> {
             };
             at
         })
-        .map_err(|refused| refused.refusal)
     }
 
     /// **The one foot of `q` on this carrier, as a place to read on from**
@@ -1300,7 +1317,7 @@ impl<T: Decide> Curve3<T> {
                 sign: Sign::Positive,
                 ..
             }) => Ok(Answered::bare(At::Off)),
-            _ => Err(Unread::Reading(clear)),
+            _ => Err(Unread::Reading(clear.map_err(CarrierEscalation::InBand))),
         }
     }
 

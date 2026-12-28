@@ -119,8 +119,9 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
     /// **Whether a reader of this carry can run a door's census**
     /// ([`crate::product::Census`]): it carries one, or pieces a census
     /// reads, itself or on a member. A census runs where a reader first
-    /// asks for it and logs and counts there, so which reader that is
-    /// is a fact about the run, not about any one node's inputs.
+    /// asks for it, and its symbolic record is counted there alone, so
+    /// which reader counts it is a fact about the run, not about any one
+    /// node's inputs.
     pub(crate) fn touches_census(&self) -> bool {
         self.census.is_some()
             || self.pieces.is_some()

@@ -580,11 +580,14 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         return Err(SlitUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
     };
     let mut undecided = Vec::new();
-    let cells = super::ef_overlap_cells(body, line, plane, geo, band, &mut undecided);
+    let read = super::ef_overlap_cells(body, line, plane, geo, band, &mut undecided);
     if !undecided.is_empty() {
         return Err(SlitUnread::Undecided(undecided));
     }
-    let [cell] = &cells[..] else {
+    if read.unread {
+        return Err(SlitUnread::Kind(UnreadTie::EdgeFace));
+    }
+    let [cell] = &read.cells[..] else {
         return Err(SlitUnread::Kind(UnreadTie::EdgeFace));
     };
     // Each name with its place.
@@ -1174,7 +1177,7 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
     } else {
         let mut errors = Vec::new();
         match super::ee_meeting(&ga, &gb, band, &mut errors) {
-            Some(Some(super::Meeting::Cross(_))) => Ok(Lie::AtAPoint),
+            Some(Some(super::Meeting::Cross(..))) => Ok(Lie::AtAPoint),
             Some(Some(super::Meeting::Overlap(..))) => Err(UnreadTie::EdgeSpan),
             Some(None) | None => Err(UnreadTie::EdgeMeetingUnread),
         }

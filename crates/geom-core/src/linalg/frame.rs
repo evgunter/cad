@@ -308,7 +308,8 @@ fn refused_direction(e: UnitVec3Error, input: FrameInput) -> FrameError {
 /// Evaluation order (fixed, D9): `aim = target − eye`; the aim length
 /// is decided; `ẑ = aim / |aim|`; `perp = roll_reference × ẑ`; then
 /// `RigidMotion::from_aim`'s order, which decides `perp`'s length,
-/// divides by it, and crosses.
+/// squares it against the aim and crosses, so the frame is a rotation to
+/// rounding at every roll, however near the aim.
 ///
 /// # Errors
 ///

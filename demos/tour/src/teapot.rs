@@ -941,9 +941,8 @@ fn build_doc(tol: Tol) -> Recipe {
     // ---- the lid ----
     let plain_lid = revolved(&mut doc, lid_meridian(), tol);
     // THREE rims, THREE DIFFERENT coaxial arms, in ONE request. The
-    // radius is per REQUEST, not per edge, and each later rim's
-    // seam-piece identities are re-read against the partially-carved
-    // body, so the convenient spelling is the door's grain.
+    // radius is per REQUEST, not per edge, and each band cuts the
+    // piece of a shared wall's seam that still meets its own rim, so the convenient spelling is the door's grain.
     //
     // Each rim is one closed edge, asked for whole ([`rim_names`]).
     //
@@ -2211,9 +2210,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // cylinder × plane. Each is a latitude circle of one closed edge, and
     // each band carves it whole.
     //
-    // The radius is per REQUEST rather than per edge, and each later
-    // rim's seam-piece identities are re-read against the
-    // partially-carved body.
+    // The radius is per REQUEST rather than per edge, and each
+    // band cuts the piece of a shared wall's seam that still meets its own
+    // rim.
     let rolled = body_at(&ev, r.lid, tol);
     assert_eq!(
         (

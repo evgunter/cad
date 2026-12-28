@@ -66,7 +66,6 @@ fn unarmed_tops() -> Vec<Surface<f64>> {
             ),
             ring: geom::RingTorus::fixture(0.2, 0.05, geom_core::Tol::witness()),
         },
-        Surface::Nurbs(Arc::new(bowed_patch())),
         Surface::Approx(Arc::clone(approx.surface())),
     ]
 }

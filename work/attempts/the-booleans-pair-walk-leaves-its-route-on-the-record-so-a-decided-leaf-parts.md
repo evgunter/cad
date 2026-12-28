@@ -70,3 +70,11 @@ certificate.
   `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`
   reads, door shut, 18 certified, 31 parted and 15 at the budget, where it
   pins 18, 33 and 13. No cause was looked for. (pose-router lane)
+- 2026-12-24 — **That pin is re-cut to 31 and 15** (PR 10501), with the cause
+  still not looked for. With the read door open some of its leaves now
+  certify. One of them, lift offset 0.1 to 0.10625 (door shut), holds
+  members whose record is not the witness's: past offset 0.1 the second
+  subtract walks one face pair fewer, one that the witness read clear. Every
+  other decision has the witness's sign, so nothing turned. A row that
+  compares a certified leaf's members with the witness on the whole record
+  is red there until this row closes. (ladders lane)

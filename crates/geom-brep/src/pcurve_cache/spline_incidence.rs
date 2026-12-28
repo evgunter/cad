@@ -374,16 +374,18 @@ fn blend<T: SpanLocate>(x: Control<T>, y: Control<T>, t: T) -> Control<T> {
     core::array::from_fn(|c| T::homogeneous_step(x[c], y[c], t))
 }
 
+/// **The point the walk reads the chart about**, the middle of its
+/// control box: a place. The chart and each sample are both read less it,
+/// so the distances between them are the same about any.
+fn read_about<T: Real>(lo: [f64; 3], hi: [f64; 3]) -> Vec3<T> {
+    let at = |k: usize| T::from_place(geom_core::bracket_mid((lo[k], hi[k])));
+    Vec3::new(at(0), at(1), at(2))
+}
+
 impl<'a, T: Decide<Value = T>> Net<'a, T> {
     fn of(chart: &'a NurbsSurface<T>, band: Band) -> Option<Self> {
         let (lo, hi) = shadow_box(chart.control());
-        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Net::of: the
-        //   cell walk's translation origin, data (its row closed without it)
-        let centre = Vec3::new(
-            T::from_computed(geom_core::bracket_mid((lo[0], hi[0]))),
-            T::from_computed(geom_core::bracket_mid((lo[1], hi[1]))),
-            T::from_computed(geom_core::bracket_mid((lo[2], hi[2]))),
-        );
+        let centre = read_about(lo, hi);
         let Cut { cells, pu, pv } = Cut::of(chart, centre)?;
         let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
         let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);

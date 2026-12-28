@@ -275,16 +275,15 @@ impl<T: Decide> Dir<T> {
     }
 
     /// **The weighted sum `a·wa + b·wb` of two directions' rays**, read
-    /// over the far side of the wedge they span ([`Dir`]). A weight's sign
-    /// picks which bound of each reach bounds the sum from which side
-    /// ([`geom_brep::Spread::weighted`]). `None` where the result has no
-    /// extent: a weight whose sign is not one for every value it stands
-    /// for, a sum `Σ(wᵢ / lᵢ)` that can vanish or change sign (a point
-    /// extrapolated past an end), or rays that cancel. Every reader but
+    /// over the far side of the wedge they span ([`Dir`]), each weight of
+    /// either sign or zero ([`geom_brep::Spread::weighted`]). `None` where
+    /// the result has no extent ([`geom_brep::Spread::far_side`]): a sum
+    /// `Σ(wᵢ / lᵢ)` that can vanish or change sign (a point extrapolated
+    /// past an end), or rays that cancel. Every reader but
     /// [`super::picture::Picture::meet_to_clear`] draws with weights of one
     /// sign that do not all vanish, where it is never `None`.
     pub(crate) fn drawn(a: Self, wa: T, b: Self, wb: T) -> Option<Self> {
-        let spread = a.spread.weighted(wa)?.plus(b.spread.weighted(wb)?);
+        let spread = a.spread.weighted(wa).plus(b.spread.weighted(wb));
         let v = a.v * wa + b.v * wb;
         let extent = spread.far_side(v.norm())?;
         Some(Self {

@@ -223,8 +223,6 @@ geom_core::decisions! {
         At,
         /// The parameter a point is read on at is a restart's.
         Restarted,
-        /// The question ended where a walk could not run.
-        Unwalked,
         /// The span is proved near a point.
         Near,
         /// The whole span stands off a point.
@@ -1256,8 +1254,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// so a box that proves it by another reading than its witness records
     /// alike. A refusal is the one `readings` gives, ranked by `refused`,
     /// and the record holds one escalation, `name`'s, on its margin, or
-    /// says that a walk could not run (`SpanRead::Unwalked`).
-    fn asked<A: Answer, V: k_stats::Value, E>(
+    /// says that a walk could not run ([`k_stats::unanswered`]).
+    pub(super) fn asked<A: Answer, V: k_stats::Value, E>(
         name: SpanRead,
         readings: impl FnOnce() -> Result<Answered<A, V>, E>,
         refused: impl Fn(&E) -> CarrierRefusal,
@@ -1266,12 +1264,6 @@ impl<'a, T: Decide> Span<'a, T> {
             refused(refusal)
                 .escalation()
                 .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
-        })
-        .map_err(|k_stats::Refused { refusal, escalated }| {
-            if !escalated {
-                k_stats::answered(SpanRead::Unwalked, Sign::Zero);
-            }
-            refusal
         })
     }
 
@@ -1807,6 +1799,19 @@ impl<'a, T: Decide> Span<'a, T> {
     /// decides zero is the end `q` is at. Otherwise the chords as they
     /// read: which gap chord escalates is the reader's, by the end its
     /// answer stands on. A root's runs are [`Self::place_root`]'s.
+    ///
+    /// **A point within the zero of both ends reads the start**, at a point
+    /// scalar. Over a box the start's chord can be undecided where the
+    /// stop's decides zero, and the box then reads the stop, where a member
+    /// reads the start. No answer turns on which:
+    /// - the start's undecided chord stays on the log beside the box's
+    ///   answer, so no leaf certifies on that end. Where the start's chord
+    ///   is decided, every member decides it alike;
+    /// - a reader that holds a decided meeting's record off the log
+    ///   (`topo`'s `meet_unlogged`, ledger row F54) reads the end as a cut
+    ///   or as its vertex. A whole turn's two ends are one vertex, and two
+    ///   vertices within the zero of each other are a contact the census's
+    ///   vertex pass reads for itself.
     fn end_rule(&self, q: Point3<T>, band: Band) -> EndRule {
         const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         let mut chords = [None, None];

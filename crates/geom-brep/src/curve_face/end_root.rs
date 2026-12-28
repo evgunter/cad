@@ -57,6 +57,7 @@
 use geom::{Curve3, Surface};
 use geom_core::canonical_form::{FormTerm, Over, Powers};
 use geom_core::k_stats::decide;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::pcurve_cache::projected::{Locus, Meters};
@@ -127,11 +128,25 @@ pub enum EndRootRefusal {
     Window(Option<Indeterminate>),
 }
 
-/// The halvings each of the door's three searches takes at most (the
-/// window against its tail, the window's far end, the spread's
-/// bisection): a double's mantissa, past which a halving moves the
-/// window's length by less than the start's own rounding.
+/// The halvings each of a window's two searches takes at most (against its
+/// tail, and for a clear far end): a double's mantissa, past which a
+/// halving moves the window's length by less than the start's own rounding.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a pivot that spends them gives way to the next, which reads another
+/// window.
 const HALVINGS: u32 = 52;
+
+/// The halvings that close on a window's spread, as many as [`HALVINGS`].
+/// A cap: the spread stands at the bracket's upper end, so a search cut
+/// short leaves it wider and moves neither window nor pivot.
+const SPREAD_HALVINGS: Cap = Cap::new(
+    &Counted {
+        name: "end_root_spread",
+        unit: "halvings of an end root's spread",
+    },
+    52,
+);
 
 /// `Σ |c_j| s^j` over `js`.
 fn abs_terms<T: Real>(a: &[T], js: impl Iterator<Item = usize>, s: T) -> T {
@@ -418,7 +433,7 @@ impl<T: Decide> Pivot<'_, T> {
                     // The spread, bracketed from above: the least `s` the
                     // excess is proven positive at.
                     let (mut lo, mut hi) = (T::zero(), s_w);
-                    for _ in 0..HALVINGS {
+                    for _ in 0..Allowed::fixed(SPREAD_HALVINGS).limit() {
                         let mid = geom_core::mid_param(lo, hi);
                         if geom_core::k_stats::prove(
                             EndRootRead::Spread,

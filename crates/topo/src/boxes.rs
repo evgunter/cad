@@ -67,9 +67,10 @@
 //!   the overlap (`separating`, reaches along directions that
 //!   turn with the operands) parts the pair.
 //! - the glue door (`boolean::glue`) only PRUNES: a face pair whose
-//!   boxes clear is never asked, and whether two faces lie on one
-//!   carrier is decided by the carrier ladder through `Decide`, so a
-//!   bigger box costs exact work there and decides nothing.
+//!   boxes clear is never asked. Whether two faces lie on one carrier is
+//!   decided by the carrier ladder, and whether two that do meet each other
+//!   by `census::one_carrier`, both through `Decide`. So a bigger box costs
+//!   exact work there and decides nothing.
 //! - `separation` GRANTS on non-overlap — `Ok(())` IS the
 //!   disjointness certificate — so a bigger box refuses a placement
 //!   pair that is genuinely separated.

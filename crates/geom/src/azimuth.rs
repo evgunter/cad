@@ -334,10 +334,9 @@ impl Azimuth<geom_core::Interval> {
     /// its half-plane.
     pub fn about_middle(self) -> Option<geom_core::Interval> {
         use geom_core::{Bounds, Interval, SpanLocate as _};
-        // from_computed: owed(constants-spelled-through-from-computed) — Azimuth::about_middle: a
-        //   reference angle chosen at f64 at the concrete Interval, about which the enclosed angle
-        //   is read: a choice, from_f64's
-        let theta = Interval::from_computed(Real::atan2(self.y.middle()?, self.x.middle()?));
+        // from_f64: concrete — the angle this reads about is whichever f64 is chosen here: the read
+        //   encloses the direction's angle about any
+        let theta = Interval::from_f64(Real::atan2(self.y.middle()?, self.x.middle()?));
         let (s, c) = theta.sin_cos();
         let along = self.x * c + self.y * s;
         let across = self.y * c - self.x * s;

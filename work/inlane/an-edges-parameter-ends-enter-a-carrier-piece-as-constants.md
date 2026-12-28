@@ -45,3 +45,8 @@ Found by `from-f64-is-split-by-where-the-number-comes-from`, which read every `f
 
 - `geom_core::spline::knot_values::Knots::on_domain` (`lo`, `hi`): the ends a carrier is re-expressed on.
 - `geom::curves::nurbs` `inserted` and `geom::surfaces::nurbs` `map_u_columns`, `remove_knot_u` (four): a knot a plan brings in at the caller's `f64` parameter where the carrier holds no value for it.
+- `geom::curves::periodic_nurbs` `restated` (2026-12-24): the two ends of a
+  periodic loop's view cut whole turns away. They are the asked `f64`s,
+  entered through `from_computed`, so at `Sym` they are unknowns and not
+  constants (`a_restated_views_ends_are_no_constants_of_a_span_that_moves`).
+  Taken at `T`, they would move with the edge.

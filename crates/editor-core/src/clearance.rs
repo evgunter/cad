@@ -139,9 +139,9 @@ use crate::var::VarId;
 /// carry: the funnel sites, the budgets and the depth dial, the bound,
 /// the receipt, the widths and the engine's refusals.
 pub use topo::clearance::{
-    Budgets, CellBudget, CellReceipt, CertificateArm, ClearanceBound, DEFAULT_MAX_CELL_DEPTH,
-    DischargeWidths, EngineRefusal, GATE_BUDGETS, GATE_MAX_CELL_PAIRS, MinSeparationRefusal,
-    NearPart, SharedCell, StrangerPart, TangentReading, Which,
+    Budgets, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceBound,
+    DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, GATE_BUDGETS, GATE_MAX_CELL_PAIRS,
+    MinSeparationRefusal, NearPart, SharedCell, StrangerPart, TangentReading, Which,
 };
 
 /// Whether the monotonicity accelerator may run (E7's "duals

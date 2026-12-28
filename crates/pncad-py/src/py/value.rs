@@ -2265,8 +2265,9 @@ impl Evaluation {
     /// exact atoms are total and cannot refuse, but a DECIDED atom's
     /// in-band margin (`reason="in_band"`), a tied name whose
     /// candidates disagree (`"tied_disagrees"`), an unreadable
-    /// candidate (`"unreadable"`), a distance measured from a face that
-    /// is not planar (`"not_a_plane"`) or that the body does not hold
+    /// candidate (`"unreadable"`), a face whose lean nothing bounds
+    /// (`"lean_unread"`), a distance or a pull read off a face that is
+    /// not planar (`"not_a_plane"`) or that the body does not hold
     /// (`"face_unresolved"`) all refuse rather than silently including or
     /// dropping a candidate. The band this query classifies against is
     /// built before any candidate is read, so an ambient tolerance that

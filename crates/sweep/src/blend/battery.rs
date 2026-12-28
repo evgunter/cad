@@ -1998,34 +1998,21 @@ fn chain_turns<T: Decide + Bounds, B: Banded<T>>(
         );
         let (ca, ta0, ta1) = carrier_of(body, a.edge())?;
         let (cb, tb0, tb1) = carrier_of(body, b.edge())?;
-        // Tangents taken at the junction END of each carrier, so
-        // "not G1" means a genuine kink and not a parameterization
-        // artefact: on each side pick the parameter whose point is
-        // the junction vertex.
         let tv = body
             .get_vertex(*v)
             .and_then(|x| body.get_point(x.point))
             .copied();
-        let pick = |c: &Curve3<T>, t0: T, t1: T| -> Vec3<T> {
-            match tv {
-                Some(pt) => {
-                    let d0 = (c.eval(t0) - pt).norm();
-                    let d1 = (c.eval(t1) - pt).norm();
-                    // `min` is a total lattice op: no comparison
-                    // operator, no branch on a scalar the interval
-                    // lane cannot answer.
-                    if certified_lo(d0.min(d1)) == certified_lo(d0) {
-                        -c.deriv(t0)
-                    } else {
-                        c.deriv(t1)
-                    }
-                }
-                None => c.deriv(t1),
+        // Each link's tangent at its end on the junction's vertex, heading
+        // INTO the junction, so a smooth joint reads the two opposed. A
+        // link's carrier runs from its start vertex to its end.
+        let into = |l: &Link<T, B>, c: &Curve3<T>, t0: T, t1: T| -> Vec3<T> {
+            if l.start() == *v {
+                -c.deriv(t0)
+            } else {
+                c.deriv(t1)
             }
         };
-        // Each tangent heads INTO the junction, so a smooth joint reads
-        // them opposed.
-        let (tau_a, tau_b) = (pick(&ca, ta0, ta1), pick(&cb, tb0, tb1));
+        let (tau_a, tau_b) = (into(a, &ca, ta0, ta1), into(b, &cb, tb0, tb1));
         let arm = junction_arm(&[(&ca, (ta0, ta1)), (&cb, (tb0, tb1))], tv);
         let g1 = chain_g1(tau_a, tau_b, arm, *v, band);
         if g1.is_ok() && junction_pairs(body, a, b)? == SupportPairs::Two {

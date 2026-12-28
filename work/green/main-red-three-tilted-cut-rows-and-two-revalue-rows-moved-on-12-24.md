@@ -1,0 +1,31 @@
+---
+id: main-red-three-tilted-cut-rows-and-two-revalue-rows-moved-on-12-24
+kind: issue
+title: Main red (slow set): three rows of the tilted cut's door and two revalue rows moved off their pins on 2026-12-24
+status: open
+opened: 2026-12-24
+---
+
+
+Five slow rows of `editor-core` fail at the default ε on main at `0f6203ce1e`,
+run alone from a clean checkout. All five say the same, to the digit, on
+PR 10675's branch, where they were met.
+
+| row | pinned | read |
+|---|---|---|
+| `a_tilted_cut_is_read_through_the_door_interval::where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there` | the ± 0.05 leaf parts, `(0, 1)` | it certifies, `(1, 0)` |
+| `…::the_tilted_cuts_certified_set_ends_short_of_its_real_change` | four leaves of ± 0.4 part at the subtract | none does |
+| `…::review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided` | the leaf's subtract stops short of the witness's 32 `topo::VertexFaceRead::Plane` | it decides all 32 |
+| `revalue_corpus::revalue_boss_union_apart_to_its_parting` | `(3020, 2607)` | `(3014, 2205)` |
+| `revalue_corpus::revalue_plate_param_apart_to_its_parting` | `(4471, 5433)` | `(4471, 5425)` |
+
+The first three are better answers, and the pins are to be read again.
+
+**When.** The three passed at PR 10675's commit `24c96acb585`, on an older main.
+On main's `772898a893` merged into it the three failed, and `boss_union` read
+`(3014, 2211)` there, while `plate_param` passed. Not bisected. PR 10267 (a pair
+that validation reads clear leaves no record) merged after that commit, so it
+is not the cause of the three; it may be what moved the last two again.
+
+Done when the five are green on main, or pinned to a row that says why they are
+right.
