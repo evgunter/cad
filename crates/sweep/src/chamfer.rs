@@ -18,7 +18,9 @@
 //!    instead of the rolling-ball cylinder, two supports meeting in a
 //!    circle about their common axis to
 //!    [`crate::blend::arms::coaxial_chamfer`] instead of the rolling-ball
-//!    torus, and every other support pair refuses [`crate::blend::BlendError::ChamferArmUnsupported`].
+//!    torus, and every other support pair refuses: [`crate::blend::BlendError::Ungrown`] where
+//!    its edge grows into no flat of that setback, and
+//!    [`crate::blend::BlendError::ChamferArmUnsupported`] otherwise.
 //! 2. **Which predicates are questions.** C8's six are the fillet's;
 //!    two of them (radius-vs-curvature headroom, spine regularity) are
 //!    facts about a rolling BALL, and a ruled strip has neither
@@ -64,7 +66,8 @@
 //! corner's own rule, not the convexity one.
 //!
 //! Everything else refuses typed and names itself: another curved
-//! pair ([`crate::blend::BlendError::ChamferArmUnsupported`]), a band
+//! pair ([`crate::blend::BlendError::ChamferArmUnsupported`], or
+//! [`crate::blend::BlendError::Ungrown`]), a band
 //! end the blend does not build ([`crate::blend::BlendError::UnbuiltEnd`],
 //! one tag per reason), a mixed corner whose shared face leans
 //! ([`crate::blend::BlendError::ObliqueMixedCorner`]), and a chain on

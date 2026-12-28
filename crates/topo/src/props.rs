@@ -431,6 +431,8 @@ impl MassPropsError {
                                 "an approximating surface the base fits no offset of",
                             geom::DescribedKind::Screw =>
                                 "a screw's wall, which the base does not certify",
+                            geom::DescribedKind::Blend =>
+                                "a blend's surface, which the base does not certify",
                         },
                         geom_core::NOT_YET_ENDING
                     ),
