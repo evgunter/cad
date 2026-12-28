@@ -2306,6 +2306,96 @@ pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body
 }
 
+/// **Half of a solid cylinder, cut through its axis**: the unit cylinder
+/// about `+z` between `z = 0` and `z = 1`, over the azimuths from `to − π`
+/// up to `to`. Its wall's boundary has a straight rim at each of those two,
+/// and the flat between them is one plane face through the axis.
+///
+/// The wall and its twin are [`cyl_wall_sheet_keyed`]'s. The twin is the
+/// flat, once a chord across each arc has cut a cap off it.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+#[cfg(test)]
+pub(crate) fn half_drum(to: f64, tol: Tol) -> Body<f64> {
+    use geom_brep::FaceSense;
+    let from = to - core::f64::consts::PI;
+    let frame = CylFrame::canonical(1.0);
+    let mut body = Body::<f64>::new();
+    let (wall, _) = cyl_wall_sheet_keyed(
+        &mut body,
+        frame,
+        CylKey::OnSeed,
+        (from, to),
+        (0.0, 1.0),
+        tol,
+    );
+    set_sheet_sense(&mut body, wall, FaceSense::ALONG, tol);
+    let twin = body
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| f != wall)
+        .expect("the sheet's other face");
+    let corner = |body: &Body<f64>, u: f64, v: f64| {
+        let at = frame.at(u, v);
+        body.vertex_points()
+            .find(|(_, p)| p.equals_exactly(at))
+            .map(|(k, _)| k)
+            .expect("the sheet's corner")
+    };
+    let rim_plane = |body: &Body<f64>, v: f64| {
+        body.described_surfaces()
+            .find(|(_, s)| {
+                matches!(s, Surface::Plane { frame }
+                    if frame.origin().equals_exactly(Point3::new(0.0, 0.0, v)))
+            })
+            .map(|(k, _)| k)
+            .expect("the rim's plane")
+    };
+    let caps = [
+        (0.0, [to, from], rim_plane(&body, 0.0), FaceSense::AGAINST),
+        (1.0, [from, to], rim_plane(&body, 1.0), FaceSense::ALONG),
+    ];
+    for (v, ends, key, sense) in caps {
+        let [a, b] = ends.map(|u| corner(&body, u, v));
+        let up = corner(&body, ends[1], 1.0 - v);
+        let arc = body.find_half_edge(twin, a, b).expect("the rim's arc");
+        let ruling = body
+            .find_half_edge(twin, b, up)
+            .expect("the ruling past it");
+        let chord = EdgeCurveSpec::line_between(frame.at(ends[0], v), frame.at(ends[1], v));
+        body.mef(
+            MefSite::Chords {
+                he1: arc,
+                he2: ruling,
+            },
+            chord,
+            FaceSurface::Shared { key, sense },
+            tol,
+        )
+        .unwrap();
+    }
+    // Past its arcs the twin is the flat: its edges are lines.
+    body.set_face_surface(
+        twin,
+        FaceSurface::New {
+            surface: Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    -frame.radial(to - core::f64::consts::FRAC_PI_2),
+                    Vec3::unit_z(),
+                ),
+            },
+            sense: FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    describe_as_intersections(&mut body, tol);
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
 /// Which arena a scalar [`restate_geometry`] hands its map is stored in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stored {

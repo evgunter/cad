@@ -4861,8 +4861,9 @@ fn a_slit_leaning_round_the_axis_is_refused() {
 /// holds also where the slit is read in the wall by an end of it past the band,
 /// its middle not placed: the question finds the rim too near.
 ///
-/// Red if the question takes a stretch of the boundary in band of the other
-/// face for one clear of it.
+/// The question's search for a part inside the band
+/// (`clearance::part_distance`) is not what refuses here: with it off the row
+/// holds.
 #[test]
 fn a_slit_beside_a_straight_rim_is_not_embedded() {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -4879,14 +4880,8 @@ fn a_slit_beside_a_straight_rim_is_not_embedded() {
         (3.0 * eps, 14.0 * eps, false),
         (14.0 * eps, 3.0 * eps, false),
     ] {
-        let (s, c) = (0.7_f64 + low).sin_cos();
-        let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
-        let drum = crate::test_support::finished("the drum", drum, tol());
-        let normal = geom_core::Vec3::new(-s, c, 0.0);
-        let plane = crate::test_support_fixtures::split_plane(Point3::origin(), normal, tol());
-        let halves = crate::split(&drum, &plane, tol()).expect("the drum splits");
-        let half = halves.below.body().expect("the side of angle 0.7");
-        let mut body = Body::clone(half);
+        let half = crate::test_support_fixtures::half_drum(0.7 + low, tol());
+        let mut body = Body::clone(&crate::test_support::finished("half a drum", half, tol()));
         let part = on_the_wall(0.0, [[0.0, low - high, 0.3], off[0], off[1]]);
         let foot = graft_into_the_solid(&mut body, &part_body(part), part.0);
         let wall = drum_wall(&body);
