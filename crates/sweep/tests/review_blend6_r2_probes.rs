@@ -199,7 +199,7 @@ fn no_chamfer_refusal_is_ever_one_of_the_ball_only_arms() {
 /// chamfer-only arm is unreachable from the FILLET door on the same
 /// fixture that reaches it from the chamfer door.
 ///
-/// The dome's equator carries a plane and a sphere. Through
+/// The rod's creases are a plane and a cylinder along a ruling. Through
 /// `chamfer_edges` that is the chamfer's own arm-table refusal; through
 /// `fillet_edges` the same edges go to the analytic table instead, so
 /// `ChamferArmUnsupported` — claimed chamfer-only — must never appear.
@@ -207,13 +207,13 @@ fn no_chamfer_refusal_is_ever_one_of_the_ball_only_arms() {
 /// rather than only the ball-only half.
 #[test]
 fn the_chamfer_only_arm_is_unreachable_from_the_fillet_door() {
-    let cyl = sweep::test_support::dome(1.0, Tol::witness());
-    let edges = query::all_edges(&cyl);
+    let rod = sweep::test_support::rod_with_flat(Tol::witness());
+    let edges = sweep::test_support::rod_creases(&rod);
     let t = Tol::witness();
 
     // The chamfer door reaches its own arm on this fixture.
-    let chamfered = chamfer_edges(&sweep::test_support::at_rest(&cyl, t), &edges, D, t)
-        .expect_err("a sphere support has no chamfer band");
+    let chamfered = chamfer_edges(&sweep::test_support::at_rest(&rod, t), &edges, D, t)
+        .expect_err("a cylinder along a ruling has no chamfer band");
     assert!(
         matches!(chamfered.error, BlendError::ChamferArmUnsupported { .. }),
         "the fixture must reach the chamfer's own arm: {:?}",
@@ -222,7 +222,7 @@ fn the_chamfer_only_arm_is_unreachable_from_the_fillet_door() {
 
     // The fillet door, same fixture, same size: whatever it answers,
     // it is never the chamfer's arm.
-    if let Err(refusal) = fillet_edges(&sweep::test_support::at_rest(&cyl, t), &edges, D, t) {
+    if let Err(refusal) = fillet_edges(&sweep::test_support::at_rest(&rod, t), &edges, D, t) {
         assert!(
             !matches!(refusal.error, BlendError::ChamferArmUnsupported { .. }),
             "a fillet reached the chamfer-only arm: {:?}",
@@ -232,7 +232,7 @@ fn the_chamfer_only_arm_is_unreachable_from_the_fillet_door() {
 
     // And per-edge, so a whole-body refusal cannot mask the claim.
     for e in &edges {
-        if let Err(refusal) = fillet_edges(&sweep::test_support::at_rest(&cyl, t), &[*e], D, t) {
+        if let Err(refusal) = fillet_edges(&sweep::test_support::at_rest(&rod, t), &[*e], D, t) {
             assert!(
                 !matches!(refusal.error, BlendError::ChamferArmUnsupported { .. }),
                 "a single-edge fillet reached the chamfer-only arm: {:?}",
