@@ -2719,9 +2719,23 @@ mod tests {
                 .collect();
             assert!(left(&one, Some((0.0, 2.0))) > 0.0, "a wide gap at {at}");
         }
-        // The gap holds zero, half of it to each side.
-        let ring = [(0.5 * past, 3.0), (3.0, turn - 0.5 * past)];
-        assert!(left(&ring, None) > 0.0, "a wide gap at the turn's zero");
+        // A ring's one gap reads alike wherever on the turn it stands, across
+        // the turn's zero too.
+        for at in [0.0, 1.0, 3.5, 6.0] {
+            for (gap, covered) in [(inside, true), (past, false)] {
+                let (from, to) = (at + 0.5 * gap, at + turn - 0.5 * gap);
+                let one = left(&[(from, to)], None);
+                let two = left(&[(from, 3.0 + at), (3.0 + at, to)], None);
+                assert_eq!(
+                    (one <= 0.0, two <= 0.0),
+                    (covered, covered),
+                    "{gap:e} at {at}"
+                );
+                // The same ring, its boundary starting on the zero's other side.
+                let split = left(&[(0.5 * gap, 3.0), (3.0, turn - 0.5 * gap)], None);
+                assert_eq!(split <= 0.0, covered, "{gap:e} across the zero");
+            }
+        }
     }
 
     /// **A box that holds the place where a gap passes the allowance leaves
