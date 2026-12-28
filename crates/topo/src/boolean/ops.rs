@@ -8335,14 +8335,14 @@ impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
     /// So a pair whose every two are apart is apart, and one that leaves any
     /// two open stays unread. Only a pair that was not read is asked: an area
     /// found in the result is one.
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
-    // certified face boxes the sweep built; forwards and reads no bracket of its own
     fn apart_at_rest(
         &self,
         pairs: impl Iterator<Item = [FaceKey; 2]>,
         band: Band,
         tol: Tol,
     ) -> BTreeSet<[FaceKey; 2]>
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+    // certified face boxes the sweep built; forwards and reads no bracket of its own
     where
         T: Decide + Bounds + AtRestPolicy,
     {
@@ -8350,14 +8350,12 @@ impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
             return BTreeSet::new();
         };
         let sorted = |[f, g]: [FaceKey; 2]| if f <= g { [f, g] } else { [g, f] };
-        let came: Vec<([FaceKey; 2], Vec<(Operand, [FaceKey; 2])>)> = pairs
+        let came: Vec<_> = pairs
             .map(|pair| {
-                (
-                    pair,
-                    (self.joined.every_two_pieces(pair[0], pair[1]))
-                        .map(|(side, _, faces)| (side, faces))
-                        .collect(),
-                )
+                let from: Vec<_> = (self.joined.every_two_pieces(pair[0], pair[1]))
+                    .map(|(side, _, faces)| (side, faces))
+                    .collect();
+                (pair, from)
             })
             .collect();
         // Every pair of the operand's faces left open; none where one of

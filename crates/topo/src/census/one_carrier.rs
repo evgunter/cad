@@ -604,8 +604,8 @@ mod rows {
 
     /// **Two parts of one spline wall are shown apart by the parts alone**,
     /// whose nets a direction parts though they are one carrier's: past the
-    /// band's escalation width, and at no gap within it. Those that touch
-    /// meet.
+    /// band's escalation width and an ε for each, and at no gap within it.
+    /// Those that touch meet.
     #[test]
     fn two_parts_of_one_spline_wall_are_parted_past_the_band() {
         let chart = crossing_itself();
@@ -616,7 +616,8 @@ mod rows {
             (0.5, false),
             (3.0, false),
             (9.0, false),
-            (11.0, true),
+            (11.5, false),
+            (12.5, true),
             (30.0, true),
         ] {
             let (b, fb) = over(&chart, (0.25, 0.75), (0.5 + gap * band.zero(), 0.8));
@@ -630,9 +631,8 @@ mod rows {
 
     /// **A part of a spline wall is parted from a flat face past the band**,
     /// though the wall's whole net runs through that face: a block's
-    /// underside over the part's top. Red where the wall is read by its
-    /// whole net, where a gap within the band's escalation width parts the
-    /// two, or where more or less than their own error is taken off it.
+    /// underside over the part's top. The wall's error is ε and the flat
+    /// face's 2ε, and more or less taken off the gap moves where the two part.
     #[test]
     fn a_part_of_a_spline_wall_is_parted_from_a_flat_face_past_the_band() {
         let chart = crossing_itself();
@@ -642,8 +642,9 @@ mod rows {
         for (gap, parted) in [
             (0.0, false),
             (9.0, false),
-            (11.0, false),
-            (15.0, true),
+            (11.5, false),
+            (12.5, false),
+            (13.5, true),
             (30.0, true),
         ] {
             let foot = 0.5 + gap * band.zero();
@@ -660,27 +661,23 @@ mod rows {
         }
     }
 
-    /// **What an edge stands off its wall is taken off the wall's gap**: a
-    /// triangle on a wall all but flat, whose slanted side is a chord 0.8 ε
-    /// off it, against a block that is near enough for that to decide. The
-    /// square beside it has every side on the wall.
+    /// **Which side of a flat face the part is on is no matter**, nor which of
+    /// the two is asked first: a block's near side, whose normal looks at the
+    /// part, and one whose far side looks away from it.
     #[test]
-    fn an_edge_off_its_wall_is_taken_off_the_gap() {
+    fn a_flat_face_on_either_side_of_a_part_is_parted_from_it() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
-        let eps = band.zero();
-        let chart = crate::spline_region::rows::twisted(0.8 * eps / 0.0225);
-        let x = 0.5 + 12.4 * eps;
-        let square = [(x, -2.0), (2.0, -2.0), (2.0, 2.0), (x, 2.0)];
-        let block =
-            crate::test_support::prism_z::<f64>(&square, -1.0, 1.0, geom_core::Tol::witness());
-        let near = (&block.body, block.side_faces[3]);
-        for (corners, parted) in [
-            (&[(0.2, 0.2), (0.5, 0.2), (0.5, 0.5), (0.2, 0.5)][..], true),
-            (&[(0.2, 0.2), (0.5, 0.2), (0.2, 0.5)][..], false),
-        ] {
-            let (a, wall) = crate::spline_region::rows::sheet(&chart, corners);
-            let apart = crate::census::spline_faces_apart(&a, wall, near.0, near.1, band);
-            assert_eq!(apart, parted, "{corners:?}");
+        let chart = crate::spline_region::rows::twisted(0.0);
+        let (a, wall) = over(&chart, (0.2, 0.5), (0.2, 0.5));
+        for (x0, x1) in [(0.6, 2.0), (-2.0, 0.1)] {
+            let square = [(x0, -2.0), (x1, -2.0), (x1, 2.0), (x0, 2.0)];
+            let block =
+                crate::test_support::prism_z::<f64>(&square, -1.0, 1.0, geom_core::Tol::witness());
+            for side in [1, 3] {
+                let (b, flat) = (&block.body, block.side_faces[side]);
+                assert!(crate::census::spline_faces_apart(&a, wall, b, flat, band));
+                assert!(crate::census::spline_faces_apart(b, flat, &a, wall, band));
+            }
         }
     }
 

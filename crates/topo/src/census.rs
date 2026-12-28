@@ -11160,15 +11160,13 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
         | DoorOne::Clear => return None,
         DoorOne::Neither => match off_surface::carriers_part(balls, (fa, fb), band) {
             Parting::Each | Parting::OneWay => return None,
-            Parting::Neither if planar().is_some() => {
-                match area(CarrierPremise::InBand(Facing::Opposite)) {
-                    Some(OpposedArea::NoArea) => return None,
-                    Some(OpposedArea::Shared | OpposedArea::Unread(_)) | None => {
-                        RestUnread::Unparted
-                    }
+            Parting::Neither => {
+                let in_band = || area(CarrierPremise::InBand(Facing::Opposite));
+                if planar().is_some() && matches!(in_band(), Some(OpposedArea::NoArea)) {
+                    return None;
                 }
+                RestUnread::Unparted
             }
-            Parting::Neither => RestUnread::Unparted,
         },
         DoorOne::Undecided(why) => match area(CarrierPremise::InBand(Facing::Opposite)) {
             Some(OpposedArea::NoArea) => return None,

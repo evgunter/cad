@@ -19,7 +19,7 @@
 
 use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, answered, read_in_turn};
 use geom_core::scalar_map::Reads;
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Certifies, Interval, Margin, Point3, Real, Sign, Vec3, mid_param};
 
 use super::one_carrier::OneCarrierRead;
 use crate::body::Body;
@@ -28,13 +28,15 @@ use crate::live::BoundaryMember;
 use crate::validate::decide;
 
 /// How many planes across each face's edges are tried as directions.
+// work-bound: cap — two faces that only a further plane parts are not shown apart, and the
+// caller's reading of the pair stands
 const PLANES: usize = 4;
 
 /// The middle of `x`, which only aims a direction; `None` where it has no
 /// ends.
 fn middle(x: Interval) -> Option<f64> {
     let ends = x.ends()?;
-    Some(0.5 * (ends.lo() + ends.hi()))
+    Some(mid_param(ends.lo(), ends.hi()))
 }
 
 /// The part of its wall a face covers: the control points of the wall's net
@@ -59,16 +61,17 @@ impl Part {
     /// by its loops within the sheet, so it lies in the hull of their images,
     /// a complement's outer loop being one of them.
     ///
-    /// The allowance is what each stored image may be off its edge by, and
-    /// the way from the sheet's end to where an image runs past it, at the
-    /// sheet's greatest speed.
-    fn of<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    /// The allowance is the zero width of `band`, within which each stored
+    /// image was decided to lie on its edge ([`crate::cover::RowAllowance`]'s
+    /// width, on the same terms), and the way from the sheet's end to where
+    /// an image runs past it, at the sheet's greatest speed.
+    fn of<T: geom_brep::ScalarLanes + Certifies>(
         body: &Body<T>,
         face: FaceKey,
         band: Band,
     ) -> Option<Self> {
         let view = body.proven_face(face);
-        let net = (view.surface().ok()?.spline_chart()?).read_brackets_whole()?;
+        let net = (view.surface().ok()?.spline_chart()?).structure_brackets()?;
         let loops = crate::cover::closed_loops(body, face)?;
         if !has_an_edge(&net, band) {
             return None;
@@ -76,26 +79,15 @@ impl Part {
         let mut window: Option<geom_brep::ChartWindow<Interval>> = None;
         for step in loops.iter().flat_map(|lp| &lp.steps) {
             let ((t0, t1), image, _) = step.as_ref()?;
-            let read = match image.read_brackets_whole()? {
+            let read = match image.structure_brackets()? {
                 Some(own) => own,
-                None => geom_brep::Pcurve::General(image.net()?.read_brackets_whole()?),
+                None => geom_brep::Pcurve::General(image.net()?.structure_brackets()?),
             };
-            let (t0, t1) = (Interval::from_certified(*t0), Interval::from_certified(*t1));
+            let (t0, t1) = (t0.structure_brackets()?, t1.structure_brackets()?);
             let own = read.chart_box(t0, t1);
             window = Some(window.map_or(own, |held| held.hull(own)));
         }
         let window = window?;
-        let mut allowance = Interval::zero();
-        for (_, members, _) in view.boundary_by_loop() {
-            for member in members {
-                if let BoundaryMember::Edge { he, .. } = member {
-                    let row = body.pcurve(he)?.certificate();
-                    allowance = allowance
-                        .max(Interval::from_bounds(row.envelope, row.envelope))
-                        .max(Interval::from_certified(row.max_residual));
-                }
-            }
-        }
         // The window's meet with the sheet along one axis, and how far past
         // the sheet's ends the window runs, in metres.
         let clip = |(lo, hi): (Interval, Interval), (d0, d1): (Interval, Interval), speed| {
@@ -122,12 +114,12 @@ impl Part {
             let mids: Vec<f64> = net.iter().map(|p| middle(read(p))).collect::<Option<_>>()?;
             let lo = mids.iter().copied().reduce(f64::min)?;
             let hi = mids.iter().copied().reduce(f64::max)?;
-            Some(0.5 * (lo + hi))
+            Some(mid_param(lo, hi))
         };
         let centre = Point3::new(along(|p| p.x)?, along(|p| p.y)?, along(|p| p.z)?);
         Some(Self {
             net,
-            allowance: allowance + past_u + past_v,
+            allowance: band.zero_width().at::<Interval>() + past_u + past_v,
             centre,
         })
     }
@@ -156,7 +148,7 @@ enum Held<T: Real> {
     Cover(geom::cover::Cover<T>, f64),
 }
 
-impl<T: geom_brep::ScalarLanes + CertifiedBounds> Held<T> {
+impl<T: geom_brep::ScalarLanes + Certifies> Held<T> {
     /// What holds `face`, or `None` where nothing is shown to.
     fn of(body: &Body<T>, face: FaceKey, band: Band) -> Option<Self> {
         let spline = (body.proven_face(face).surface().ok()?.spline_chart()).is_some();
@@ -188,13 +180,14 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Held<T> {
                 Vec3::new(at(n.x), at(n.y), at(n.z)),
             ),
             Self::Cover(cover, _) => {
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a direction and a point chosen at f64 to read the cover along
                 let at = T::from_f64;
                 let (lo, hi) = cover.range_along(
                     Point3::new(at(from.x), at(from.y), at(from.z)),
                     Vec3::new(at(n.x), at(n.y), at(n.z)),
                 );
-                let ends = |x| Interval::from_certified(x).ends();
-                Some((ends(lo)?.lo(), ends(hi)?.hi()))
+                Some((lo.structure_ends()?.lo(), hi.structure_ends()?.hi()))
             }
         }
     }
@@ -207,7 +200,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Held<T> {
         };
         let along = |x, y, z| {
             let (lo, hi) = part.range(Point3::origin(), Vec3::new(x, y, z))?;
-            Some(0.5 * (lo + hi))
+            Some(mid_param(lo, hi))
         };
         let centre = [
             along(1.0, 0.0, 0.0)?,
@@ -252,13 +245,15 @@ fn has_an_edge(net: &geom::NurbsSurface<Interval>, band: Band) -> bool {
 /// The normals of `face`'s own plane and of the planes across its edges, the
 /// first [`PLANES`] of them: a cut's own among them, which is what most often
 /// parts two pieces of one wall, or one of them from a cap.
-fn normals<T: geom_brep::ScalarLanes + CertifiedBounds>(
+fn normals<T: geom_brep::ScalarLanes + Certifies>(
     body: &Body<T>,
     face: FaceKey,
 ) -> impl Iterator<Item = Vec3<f64>> {
     let across = (body.proven_face(face).boundary_by_loop())
         .flat_map(|(_, members, _)| members)
         .filter_map(|member| {
+            // loop-discard: audited — a lone vertex has no face across it, and a direction less is
+            // tried
             let BoundaryMember::Edge { he, .. } = member else {
                 return None;
             };
@@ -270,7 +265,7 @@ fn normals<T: geom_brep::ScalarLanes + CertifiedBounds>(
             let geom::Surface::Plane { frame } = body.proven_face(on).surface().ok()? else {
                 return None;
             };
-            let mid = |x: T| middle(Interval::from_certified(x));
+            let mid = |x: T| middle(x.structure_brackets()?);
             let n = frame.axis();
             Some(Vec3::new(mid(n.x)?, mid(n.y)?, mid(n.z)?))
         })
@@ -287,7 +282,7 @@ fn normals<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// A direction is a candidate alone, and which are tried decides only what
 /// is shown: the normals of up to [`PLANES`] planes on and beside each face,
 /// and the line between the two middles. They are one question, tried in turn.
-pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + CertifiedBounds>(
+pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + Certifies>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
