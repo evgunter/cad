@@ -104,3 +104,13 @@ measuring run; the branch reads the same figures, so its folds are not the cause
 
 Both passed on the nightly of 2026-12-26 (`8ac85a28f1`), and both read these figures on main `bc19e36a7b`. Not re-pinned: the
 merge that moved them is not named.
+
+**2026-12-27, both still red** (BOXFINISH, clean main at `cec9c41a54e`,
+default ε; both have been re-pinned since the readings above):
+
+- `sym_9_the_drive_writes_the_ladders_receipt`: symbolic **1610** against
+  the pin 1591;
+- `sym_9_the_brackets_leaf_needs_no_rung`: `[1464, 2282, 0, 4]` against
+  `[1459, 2272, 0, 4]`.
+
+The merges that moved them are not known.
