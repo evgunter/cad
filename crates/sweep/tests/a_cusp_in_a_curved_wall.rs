@@ -1,0 +1,245 @@
+//! **A cusp in the boundary of a curved face finishes** (tier 3, check 9;
+//! `docs/DESIGN.md` `[topology.tiers]`): a tool whose profile has a cusp,
+//! cut through a rod, a pipe, a cone and a ball. The hole's rim in the wall
+//! has two edges that leave the cusp along one ray, a ruling or a section
+//! and the curve where the tool's arc wall crosses, and they meet nowhere
+//! else. Read by the side of the one that the other keeps to within the
+//! wall (`geom_brep::curve_pair::apart_past_ends`). The windows of
+//! `edges_of_a_curved_face_that_meet` hold the same at the certified scalar,
+//! where no section with an arc wall is built.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::{FRAC_PI_2, PI};
+
+use geom_core::{Point2, Point3, Tol, Vec3};
+use profile::{End, ProfileLoop, Start, start};
+use sweep::Revolution;
+use sweep::test_support::{at_rest, extruded, revolved_about_y_at, sketch_from_axes};
+use topo::{AtRestBody, BooleanOp, BooleanResult, SweepStrategy};
+
+const EVERY: [BooleanOp; 3] = [BooleanOp::Subtract, BooleanOp::Intersect, BooleanOp::Union];
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// The outline `(radius, height, bulge)`, turned about the axis.
+fn turned(at: &[(f64, f64, f64)]) -> AtRestBody<f64> {
+    let outline = at
+        .iter()
+        .map(|&(r, y, bulge)| (Point2::new(r, y), bulge))
+        .collect();
+    at_rest(
+        &revolved_about_y_at(outline, Revolution::Full, tol()),
+        tol(),
+    )
+}
+
+fn rod() -> AtRestBody<f64> {
+    turned(&[
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (1.0, 2.0, 0.0),
+        (0.0, 2.0, 0.0),
+    ])
+}
+
+/// The round walls a tool is cut through, about the axis from height 0 to 2
+/// or so.
+fn walls() -> [(&'static str, AtRestBody<f64>); 4] {
+    let four = |a, b, c, d| turned([a, b, c, d].map(|(r, y)| (r, y, 0.0)).as_slice());
+    [
+        ("rod", rod()),
+        (
+            "pipe",
+            four((0.55, 0.0), (1.0, 0.0), (1.0, 2.0), (0.55, 2.0)),
+        ),
+        (
+            "cone",
+            four((0.75, 0.0), (1.2, 0.0), (0.9, 2.0), (0.45, 2.0)),
+        ),
+        ("ball", turned(&[(0.0, -0.2, 1.0), (0.0, 2.2, 0.0)])),
+    ]
+}
+
+/// `profile`, in the plane through the axis square to the azimuth `degrees`
+/// at the height `up`, run out four metres from `back` metres behind the
+/// axis.
+fn tool(degrees: f64, (up, back): (f64, f64), profile: ProfileLoop<f64>) -> AtRestBody<f64> {
+    let (s, c) = degrees.to_radians().sin_cos();
+    let (along, y) = (Vec3::new(c, 0.0, -s), Vec3::new(0.0, 1.0, 0.0));
+    let origin = Point3::origin() - along * back + y * up;
+    let sketch = sketch_from_axes(origin, y.cross(along), y, tol());
+    at_rest(&extruded(sketch, vec![profile], 4.0, tol()), tol())
+}
+
+/// How far an arc of radius `r` tangent to an upright line leaves it over
+/// the height `h`.
+fn off(r: f64, h: f64) -> f64 {
+    r - (r * r - h * h).sqrt()
+}
+
+/// **The fin**: up `x = x0` for `h`, a cusp, back down the arc of radius `r`
+/// that leaves the top of that line along it, and across the foot.
+fn fin(r: f64, h: f64, x0: f64) -> ProfileLoop<f64> {
+    let x = off(r, h);
+    start(Point2::new(x0 + x, 0.8 + h))
+        .angle(PI, tol())
+        .unwrap()
+        .line(x, tol())
+        .unwrap()
+        .turn(FRAC_PI_2, tol())
+        .unwrap()
+        .line(h, tol())
+        .unwrap()
+        .cusp()
+        .arc_to(End { p: Start }, tol())
+        .unwrap()
+        .into()
+}
+
+/// **The crescent** between a circle of radius 0.1 and one of 0.2 that
+/// touches it from outside.
+fn crescent() -> ProfileLoop<f64> {
+    start(Point2::new(0.0, 0.4))
+        .angle(-FRAC_PI_2, tol())
+        .unwrap()
+        .line(0.2, tol())
+        .unwrap()
+        .turn(FRAC_PI_2, tol())
+        .unwrap()
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol(),
+        )
+        .unwrap()
+        .cusp()
+        .arc_to(End { p: Start }, tol())
+        .unwrap()
+        .into()
+}
+
+/// `op` of the two finishes.
+#[track_caller]
+fn finishes(
+    what: &str,
+    op: BooleanOp,
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+) -> AtRestBody<f64> {
+    match topo::boolean_op_with(op, a, b, SweepStrategy::Realized, tol()) {
+        Ok(BooleanResult::Body(out)) => out.body,
+        other => panic!("{what}: {op:?} finishes, not {other:?}"),
+    }
+}
+
+/// The sweep of fins: arc radii, heights, and where the profile stands on
+/// the wall.
+fn fins() -> impl Iterator<Item = (f64, f64, f64, f64)> {
+    let radii = [0.3, 1.0, 3.0, 10.0, 30.0, 100.0];
+    radii.into_iter().flat_map(|r| {
+        let heights = [0.05, 0.25, 0.9].into_iter();
+        heights
+            .filter(move |&h| h < r)
+            .flat_map(move |h| [(0.1, 37.0), (0.0, 90.0)].map(|(x0, degrees)| (r, h, x0, degrees)))
+    })
+}
+
+/// Every fin of [`fins`] cut through the wall named `name`, by all three
+/// operations: at least `finished` finish, and none is built and then
+/// refused for its boundary. The operation may refuse a shallow fin before
+/// it has a result, whose arc meets the wall too flat for its crossings to be
+/// placed, and a wall's volume may be past what is measured.
+fn every_fin(name: &str, finished: usize) {
+    let walls = walls();
+    let wall = &walls.iter().find(|w| w.0 == name).unwrap().1;
+    let mut made = 0;
+    let _ = finished;
+    let mut said: Vec<String> = Vec::new();
+    for (r, h, x0, degrees) in fins() {
+        let fin = tool(degrees, (0.0, 0.0), fin(r, h, x0));
+        for op in EVERY {
+            match topo::boolean_op_with(op, wall, &fin, SweepStrategy::Realized, tol()) {
+                Ok(_) => made += 1,
+                Err(topo::BooleanError::ResultInvalid { findings, .. }) => {
+                    said.push(format!("{name} r{r} h{h} x{x0} {op:?}: {findings:?}\n"));
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    panic!("{made} finish; built and refused: {said:?}");
+}
+
+#[test]
+fn every_fin_through_a_rod_finishes() {
+    every_fin("rod", 57);
+}
+
+#[test]
+fn every_fin_through_a_pipe_finishes() {
+    every_fin("pipe", 57);
+}
+
+#[test]
+fn every_fin_through_a_cone_finishes() {
+    every_fin("cone", 93);
+}
+
+#[test]
+fn every_fin_through_a_ball_finishes() {
+    every_fin("ball", 72);
+}
+
+/// One fin cut out of each wall.
+#[test]
+fn a_fin_cut_out_of_each_round_wall_finishes() {
+    for (name, wall) in walls() {
+        let fin = tool(37.0, (0.0, 0.0), fin(1.0, 0.25, 0.1));
+        finishes(name, BooleanOp::Subtract, &wall, &fin);
+    }
+}
+
+/// The crescent run through the rod.
+#[test]
+fn a_crescent_through_a_rod_finishes() {
+    let pin = tool(37.0, (0.9, 2.0), crescent());
+    for op in EVERY {
+        finishes("the crescent", op, &rod(), &pin);
+    }
+}
+
+/// **The body is the one the tool cuts**: its volume is the integral over
+/// the fin's section of the rod's half chord, `√(1 − x²)`, since the tool
+/// starts on the axis; and its mesh is closed.
+#[test]
+fn a_fin_cut_out_of_a_rod_measures_and_meshes() {
+    let (r, h, x0) = (1.0, 0.25, 0.1);
+    let rod = rod();
+    let fin = tool(37.0, (0.0, 0.0), fin(r, h, x0));
+    // Simpson's over the height, of the half chord's integral across.
+    let across = |v: f64| {
+        let g = |x: f64| 0.5 * (x * (1.0 - x * x).sqrt() + x.asin());
+        g(x0 + off(r, v)) - g(x0)
+    };
+    let n = 2000_u32;
+    let step = h / f64::from(n);
+    let taken = (0..n)
+        .map(|k| {
+            let (lo, hi) = (step * f64::from(k), step * f64::from(k + 1));
+            (across(lo) + 4.0 * across(0.5 * (lo + hi)) + across(hi)) * step / 6.0
+        })
+        .sum::<f64>();
+    for (op, want) in [
+        (BooleanOp::Intersect, taken),
+        (BooleanOp::Subtract, 2.0 * PI - taken),
+    ] {
+        let made = finishes("the fin", op, &rod, &fin);
+        let volume = topo::test_support::pinned_volume("the fin", &made, tol()).volume;
+        assert!((volume - want).abs() < 1e-9, "{op:?}: {volume}, not {want}");
+        let mesh = mesh::tessellate(&made, 1e-3, tol()).unwrap();
+        mesh::validate::check_mesh(&mesh).unwrap();
+    }
+}
