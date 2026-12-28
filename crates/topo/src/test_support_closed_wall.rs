@@ -11,6 +11,7 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{ChartAxis, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::fixture;
 use geom_core::{Point2, Point3, Real, Tol, Vec3};
 
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
@@ -189,13 +190,13 @@ fn stated<T: Real>(spec: EdgeCurveSpec<f64>) -> EdgeCurveSpec<T> {
     let EdgeDescriptionSpec::Chart { surface, image, .. } = &spec.description else {
         panic!("a wall's edge is a curve of its chart");
     };
-    let point = geom_core::lift::Stated(T::from_f64);
-    let image = image.as_ref().unwrap().fixture_at(&point);
+    let point = geom_core::lift::Stated(fixture);
+    let image = image.as_ref().unwrap().fixture_at(point);
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(*surface, image),
-        carrier: geom_brep::StatedCurve::new(spec.carrier.fixture_at(&point)),
-        param_start: T::from_f64(spec.param_start),
-        param_end: T::from_f64(spec.param_end),
+        carrier: geom_brep::StatedCurve::new(spec.carrier.fixture_at(point)),
+        param_start: fixture(spec.param_start),
+        param_end: fixture(spec.param_end),
     }
 }
 
@@ -473,12 +474,12 @@ fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
 ) -> (Body<T>, [crate::FaceKey; 2], crate::FaceKey) {
     let (net, sense) = charted(wall, axis);
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(at(wall, a, 0.0).map(T::from_f64), sense).unwrap();
+    let seed = body.mvfs(at(wall, a, 0.0).map(fixture), sense).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64))),
+                surface: Surface::Nurbs(Arc::new(net.fixture_at(fixture))),
                 sense,
             },
         )
@@ -489,7 +490,7 @@ fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
             MevSite::Lone {
                 r#loop: seed.r#loop,
             },
-            at(wall, b, 0.0).map(T::from_f64),
+            at(wall, b, 0.0).map(fixture),
             stated(rim(wall, key, axis, (a, b), 0.0)),
             tol,
         )
@@ -509,7 +510,7 @@ fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
     let up_a = body
         .mev(
             fan(first.he_plus),
-            at(wall, a, 1.0).map(T::from_f64),
+            at(wall, a, 1.0).map(fixture),
             stated(generator(wall, key, axis, a)),
             tol,
         )
@@ -517,7 +518,7 @@ fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
     let up_b = body
         .mev(
             fan(floor.he_plus),
-            at(wall, b, 1.0).map(T::from_f64),
+            at(wall, b, 1.0).map(fixture),
             stated(generator(wall, key, axis, b)),
             tol,
         )
@@ -716,7 +717,7 @@ fn try_capped<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
 ) -> Result<Body<T>, crate::PcurveMintError> {
     let plane = |z: f64, n: Vec3<T>| Surface::Plane {
         frame: geom::Frame::new(
-            Point3::new(T::zero(), T::zero(), T::from_f64(z)),
+            Point3::new(T::zero(), T::zero(), fixture(z)),
             n,
             Vec3::unit_x(),
         ),
