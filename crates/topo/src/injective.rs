@@ -30684,6 +30684,7 @@ fn one_line(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
 
 /// How many times [`edge_piece`] halves a piece of an edge: a [`PIECES`]th
 /// of the span over `2²⁰`, about `1.5e-8` of it.
+// work-bound: cap — the piece of the edge is wider than more would leave it, which can only withhold a certificate
 const EDGE_HALVINGS: u32 = 20;
 
 /// The piece of the shared edge whose points can lie in the two
@@ -30766,7 +30767,6 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
         }
     };
     let narrow = |(mut a, mut b): (f64, f64), from_left: bool| -> f64 {
-        // work-bound: cap — the piece of the edge is wider than more would leave it, which can only withhold a certificate
         for _ in 0..EDGE_HALVINGS {
             let m = geom::mid_param(a, b);
             if !(a < m && m < b) {
@@ -30802,7 +30802,6 @@ fn reaches_box(laps: &CarrierLaps<'_>, t: (f64, f64), bx: Point3<Interval>) -> b
     };
     let size = longest(bx);
     let mut left = vec![(t, EDGE_HALVINGS)];
-    // work-bound: cap — a piece still met after its halvings is kept, which can only widen the hull
     while let Some(((a, b), halvings)) = left.pop() {
         let long = match laps.enclosure((a, b)) {
             Some(enc) if !overlap(enc, bx) => continue,
@@ -88798,6 +88797,7 @@ mod lap_review_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod edge_piece_rows;
 
 /// **A closed edge's carrier is read past its span by whole laps**
