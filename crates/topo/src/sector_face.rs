@@ -70,6 +70,8 @@ pub(crate) enum SectorCarrier {
     Cylinder,
     /// A sphere: the normal is the radial from the centre.
     Sphere,
+    /// A spheroid: the normal is the outward gradient at the vertex.
+    Spheroid,
     /// A ring torus: the normal is the point minus its foot on the
     /// core circle.
     Torus,
@@ -174,10 +176,7 @@ impl<T: geom_core::Real> ConeApex<T> {
 impl<T: Decide> ConeApex<T> {
     /// The cone as a surface, on the frame its surface holds.
     pub(crate) fn surface(&self) -> geom::Surface<T> {
-        geom::Surface::Cone {
-            frame: self.frame,
-            slope: self.slope,
-        }
+        geom::Surface::Cone(geom::Cone::at_apex(self.frame, self.slope))
     }
 
     /// The outward normal along the ruling `d` leaves the apex by: the
@@ -422,6 +421,12 @@ pub(crate) fn resolve<T: Decide>(
             let center = frame.origin();
             charted((point() - center).normalize(), SectorCarrier::Sphere)
         }
+        // `(ρ/a², z/c²)` in the meridian's plane, never zero on the
+        // surface.
+        s @ geom::Surface::Spheroid { .. } => charted(
+            geom_brep::implicit_gradient(s, point()).normalize(),
+            SectorCarrier::Spheroid,
+        ),
         // The chart normal of a ring torus at `p` is `p` minus its foot
         // on the core circle, over `r` — the implicit gradient, read from
         // its one home rather than re-derived here. It is `0/0` only on
@@ -435,17 +440,9 @@ pub(crate) fn resolve<T: Decide>(
         // A cone's implicit gradient IS its chart normal, nappe sign
         // included, everywhere off its axis. On the axis it is `0/0`, and
         // the axis point of the surface is the apex, read as its rulings.
-        s @ &geom::Surface::Cone { frame, slope } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        s @ &geom::Surface::Cone(cone) => {
             let p = point();
-            match crate::face_normal::cone_point(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                p,
-                band,
-            ) {
+            match crate::face_normal::cone_point(&cone, p, band) {
                 Ok(ConePoint::OffAxis) => charted(
                     geom_brep::implicit_gradient(s, p).normalize(),
                     SectorCarrier::Cone,
@@ -461,8 +458,8 @@ pub(crate) fn resolve<T: Decide>(
                 Ok(ConePoint::Apex) => Ok(SectorFace {
                     face,
                     at_vertex: VertexFace::Apex(ConeApex {
-                        frame,
-                        slope,
+                        frame: cone.apex_frame(),
+                        slope: cone.slope(),
                         sense,
                     }),
                     carrier: SectorCarrier::Cone,
@@ -703,14 +700,14 @@ pub(crate) mod tests {
             body.set_face_surface(
                 face,
                 crate::construction::FaceSurface::New {
-                    surface: geom::Surface::Cone {
-                        frame: geom::Frame::new(
+                    surface: geom::Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(
                             at - g * along,
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        slope: geom::ConeSlope::fixture_half_angle(alpha),
-                    },
+                        geom::ConeSlope::fixture_half_angle(alpha),
+                    )),
                     sense: geom_brep::FaceSense::ALONG,
                 },
             )
@@ -722,6 +719,49 @@ pub(crate) mod tests {
                 VertexFace::Tangent(_) => "off",
             };
             assert_eq!(read, want, "{along} along the generator");
+        }
+    }
+
+    /// **The spheroid arm answers the outward normal at the base vertex**,
+    /// at 1.5:1 and a hundred to one either way, with the face's sense
+    /// folded once: `(cos v/a, sin v/c)` in the meridian of a vertex at
+    /// chart latitude `v`, normalised.
+    ///
+    /// Mutant: the normal from the centre, a sphere's.
+    #[test]
+    fn the_spheroid_arm_reads_the_outward_normal_at_the_vertex() {
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            for (sense, sign) in [
+                (geom_brep::FaceSense::ALONG, 1.0),
+                (geom_brep::FaceSense::AGAINST, -1.0),
+            ] {
+                let p = raw_prism(3, Tol::witness());
+                let face = p.face_side[0];
+                let mut body = p.body;
+                let vertex = corners(&body, face)[0];
+                let at = *body
+                    .get_point(body.get_vertex(vertex).unwrap().point)
+                    .unwrap();
+                let (sin, cos) = 0.6_f64.sin_cos();
+                let centre = at - Vec3::new(a * cos, 0.0, c * sin);
+                body.set_face_surface(
+                    face,
+                    crate::construction::FaceSurface::New {
+                        surface: geom::Surface::Spheroid {
+                            frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_y()),
+                            radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+                        },
+                        sense,
+                    },
+                )
+                .unwrap();
+                let got = resolve(&body, vertex, sector_of(&body, vertex, face), band())
+                    .expect("the spheroid arm resolves");
+                assert_eq!(got.carrier, SectorCarrier::Spheroid);
+                let want = Vec3::new(cos / a, 0.0, sin / c).normalize() * sign;
+                let n = got.at_vertex.tangent();
+                assert!((n - want).norm() < 1e-12, "({a}, {c}), {sense:?}: {n:?}");
+            }
         }
     }
 

@@ -32,7 +32,7 @@
 //!
 //! Every chart constructs here, from the face's chart row
 //! (`crate::chart_table`): the analytic charts — **cylinder**, **cone**,
-//! **sphere**, **torus** and **spindle sheet** — and, since M7's montage
+//! **sphere**, **spheroid**, **torus** and **spindle sheet** — and, since M7's montage
 //! skin-scenes unit, **described NURBS** (the loft/sweep walls; RATIONAL
 //! faces since M8-5, whose Hessian bound is the second-order quotient
 //! statement over the homogeneous nets).
@@ -57,7 +57,7 @@
 //! each image's UV step by the arm's lattice steps
 //! (`geom_brep::Pcurve::speed_bound`) — except the cylinder arm's, which
 //! is chorded at its target alone — and each triangle's certificate is
-//! the row's. A singular row the loop passes (a sphere's pole, a cone's
+//! the row's. A singular row the loop passes (a sphere's or a spheroid's pole, a cone's
 //! apex, a spindle sheet's apex) is a side of the trim polygon
 //! ([`singular_row_shape`]): the loop's lift (`topo::Body::loop_lift`)
 //! runs along the row through the face's turn there, so each run of the
@@ -457,7 +457,7 @@ struct Rounds {
 pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 
 /// **Whether the walk takes a face** (`crate::ruled_walk`): a cylinder
-/// or cone face with no ring whose lift is two rows, its rims, or a rim
+/// (of either kind) or cone face with no ring whose lift is two rows, its rims, or a rim
 /// and the apex. The shape is read from the outer lift's image forms
 /// ([`straight_row`]): an image that holds the chart's `u` is a straight
 /// side and one that holds `v` is a rim, and the loop is one of the
@@ -470,8 +470,10 @@ pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 /// finish refuses a chart singularity in a face's closure that is not a
 /// vertex (`topo::ValidationError::ChartSingularityNotAVertex`).
 fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: impl FnOnce() -> bool) -> bool {
-    if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
-        || !lift.rings().is_empty()
+    if !matches!(
+        surface,
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_)
+    ) || !lift.rings().is_empty()
     {
         return false;
     }
@@ -4430,7 +4432,7 @@ pub(super) mod tests {
         ));
         let carrier = geom::Curve3::line(
             Point3::new(0.1, 0.1, 0.0),
-            geom_core::UnitVec3::checked(geom_core::Vec3::new(
+            geom_core::UnitVec3::along(geom_core::Vec3::new(
                 core::f64::consts::FRAC_1_SQRT_2,
                 core::f64::consts::FRAC_1_SQRT_2,
                 0.0,
@@ -5250,7 +5252,7 @@ pub(super) mod tests {
     /// by the section ellipse.
     fn cone_and_torus_bodies() -> Vec<(String, topo::AtRestBody<f64>)> {
         use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
-        use profile::path::{Open, Start};
+        use profile::path::{Start, start};
         use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
         use sweep::{Revolution, RevolveAxis, revolve};
         let tol = Tol::witness();
@@ -5265,8 +5267,7 @@ pub(super) mod tests {
             dir: Vec2::new(0.0, dir),
         };
         let at = |x: f64, y: f64| Point2::new(x / 64.0, y / 64.0);
-        let vessel: ProfileLoop<f64> = Open
-            .at(at(0.0, 0.0))
+        let vessel: ProfileLoop<f64> = start(at(0.0, 0.0))
             .line_to(at(5.0, 0.0), tol)
             .unwrap()
             .line_to(at(5.0, 4.0), tol)
@@ -5367,14 +5368,14 @@ pub(super) mod tests {
             let routes = crate::tessellate::Routes::witness(&body);
             for (fk, face) in body.faces() {
                 let surface = body.face_surface(fk).unwrap();
-                let geom::Surface::Cone { frame, slope, .. } = *surface else {
+                let geom::Surface::Cone(cone) = *surface else {
                     continue;
                 };
-                let (apex, axis) = (frame.origin(), frame.axis());
+                let (apex, axis) = (cone.apex(), cone.axis());
                 if routes.lane(fk).unwrap().is_none() {
                     continue;
                 }
-                let window = crate::sizing::cone_face_rho_max(&body, fk, slope).unwrap();
+                let window = crate::sizing::cone_face_rho_max(&body, fk, cone.slope()).unwrap();
                 let (mut widest, mut rim) = (0.0f64, 0.0f64);
                 for (_, ek, _) in crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap() {
                     let curve = body
@@ -5444,7 +5445,7 @@ pub(super) mod tests {
                     let surface = body.face_surface(fk).unwrap();
                     if !matches!(
                         surface,
-                        geom::Surface::Cone { .. } | geom::Surface::Torus { .. }
+                        geom::Surface::Cone(_) | geom::Surface::Torus { .. }
                     ) {
                         continue;
                     }
@@ -5943,10 +5944,10 @@ pub(super) mod tests {
         for scale in [1e-2, 1.0, 1e3] {
             let surfaces = [
                 (
-                    Surface::Cone {
-                        frame: geom::Frame::new(far, axis, u_ref),
-                        slope: geom::ConeSlope::fixture_half_angle(0.5),
-                    },
+                    Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(far, axis, u_ref),
+                        geom::ConeSlope::fixture_half_angle(0.5),
+                    )),
                     Analytic::Cone {
                         slope: geom::ConeSlope::fixture_half_angle(0.5),
                         rho_max: scale,
@@ -5960,6 +5961,24 @@ pub(super) mod tests {
                     Analytic::Sphere {
                         radius: scale,
                         widest: 1.0,
+                    },
+                ),
+                (
+                    Surface::Spheroid {
+                        frame: geom::Frame::new(far, axis, u_ref),
+                        radii: geom::SpheroidRadii::fixture(
+                            scale,
+                            3.0 * scale,
+                            geom_core::Tol::witness(),
+                        ),
+                    },
+                    Analytic::Spheroid {
+                        radii: geom::SpheroidRadii::fixture(
+                            scale,
+                            3.0 * scale,
+                            geom_core::Tol::witness(),
+                        ),
+                        latitudes: (1.0, 0.0),
                     },
                 ),
                 (
@@ -6043,8 +6062,8 @@ pub(super) mod tests {
         }
         assert_eq!(
             seen,
-            3 * (1 + 2 + 2),
-            "the cone's apex, the sphere's poles, the sheet's apexes"
+            3 * (1 + 2 + 2 + 2),
+            "the cone's apex, the sphere's and the spheroid's poles, the sheet's apexes"
         );
     }
 
@@ -7065,14 +7084,19 @@ pub(super) mod tests {
             .map(|t| (pa.x + t * (pb.x - pa.x), pa.y + t * (pb.y - pa.y)))
             .map(|(x, y)| (x.atan2(y) / sin_alpha, x.hypot(y)))
             .collect();
+        assert!(samples.is_sorted_by(|p, q| p.0 <= q.0));
         // A quarter of a step, whatever the lane ships: the row is about
         // which plane the box is read in.
         let c = 0.25;
         let step = (0.11, 0.03);
         let holds = |n: &Node, grow: f64| {
             let half = (c * step.0 * grow, c * step.1 * grow);
-            samples
+            // The samples run in order of `u`: those a step either side of the
+            // rectangle hold every one in it.
+            let from = samples.partition_point(|&(u, _)| u < n.u - step.0);
+            samples[from..]
                 .iter()
+                .take_while(|&&(u, _)| u <= n.u + step.0)
                 .any(|&(u, v)| (u - n.u).abs() <= half.0 && (v - n.v).abs() <= half.1)
         };
         let (mut met, mut bowed) = (0, 0);
@@ -7804,14 +7828,14 @@ pub(super) mod tests {
         use crate::types::{SphereTrimCause, TessellateError};
 
         fn cone(half_angle: f64) -> Surface<f64> {
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            }
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            ))
         }
 
         /// **Which points are one CDT vertex in the development**
@@ -8326,7 +8350,7 @@ pub(super) mod tests {
                 let (fk, surface) = body
                     .faces()
                     .map(|(fk, _)| (fk, body.face_surface(fk).unwrap()))
-                    .find(|(_, surface)| matches!(surface, Surface::Cone { .. }))
+                    .find(|(_, surface)| matches!(surface, Surface::Cone(_)))
                     .expect("the cone face");
                 let row = ChartRow::of(&body, fk, surface, &bounds).unwrap();
                 let ChartRow::Analytic(ref analytic) = row else {

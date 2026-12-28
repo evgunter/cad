@@ -11,7 +11,6 @@ use std::sync::Arc;
 
 use crate::clearance::{Embedding, GATE_BUDGETS, embedded};
 use crate::rest_facts::{RecordTies, TiePoint};
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::{AtRestBody, Body, BooleanResult, VertexKey};
 use geom_core::{Band, Point3, Tol};
 
@@ -72,15 +71,11 @@ fn two_pinches() -> Body<f64> {
         tol(),
     );
     let prism = crate::finish(crate::Built::of(prism.body), tol()).expect("the prism finishes");
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let union = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match crate::union(a, b, tol()) {
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         Ok(BooleanResult::Body(r)) => r.body,
         other => panic!("the pinched union finishes at the gate: {other:?}"),
     };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let top = union(&prism, &cube_at(TOP, [1.0, 1.3, 0.7], 0.5));
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     union(&top, &cube_at(BOTTOM, [1.0, 1.3, -0.7], 0.5)).into_body()
 }
 
@@ -200,9 +195,7 @@ fn united<F: crate::FinishedBody>(a: &F, b: &F) -> <F::Scalar as crate::AtRestPo
 where
     F::Scalar: geom_core::Bounds,
 {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     match crate::union(a, b, tol()) {
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         Ok(BooleanResult::Body(r)) => r.body,
         Ok(_) => panic!("the union is a body"),
         Err(e) => panic!("the union builds: {e:?}"),
@@ -211,13 +204,11 @@ where
 
 /// A record of each of `pairs`, each decided, as a confirmed record is
 /// cited.
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 fn decided(pairs: &[(crate::Cell, crate::Cell)]) -> crate::ContactRecords {
     pairs
         .iter()
         .map(|&(a, b)| {
             crate::Cited::new(
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 crate::Contact::of(a, b).expect("two cells apart"),
                 crate::Cites::decided(0),
             )
@@ -228,7 +219,6 @@ fn decided(pairs: &[(crate::Cell, crate::Cell)]) -> crate::ContactRecords {
 /// `body` finished again over `records`.
 fn refinished(
     body: &Body<f64>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: crate::ContactRecords,
 ) -> Result<AtRestBody<f64>, crate::NotFinished> {
     crate::finish(crate::Built::of(body.clone()).recording(records), tol())
@@ -248,12 +238,10 @@ fn refused_never_told_crossing(refinish: &Result<AtRestBody<f64>, crate::NotFini
 fn without(
     body: &AtRestBody<f64>,
     drop: impl Fn(crate::EdgeKey, crate::EdgeKey) -> bool,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 ) -> crate::ContactRecords {
     body.records()
         .rows()
         .iter()
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         .filter(|r| !matches!(r.record.kind(), crate::ContactKind::EdgeEdge(a, b) if drop(a, b)))
         .cloned()
         .collect()
@@ -312,7 +300,6 @@ fn a_class_of_tied_edges_needs_a_record_for_every_pair() {
     let apart = body
         .vertex_points()
         .map(|(v, _)| v)
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         .find_map(|v| crate::Contact::new(body, crate::Cell::Vertex(v), crate::Cell::Edge(e)).ok())
         .expect("a vertex apart from the edge");
     let mut on_tied = cut.records().clone();
@@ -604,13 +591,11 @@ fn a_recorded_vertex_on_an_edge_is_shared_and_only_there() {
             .map(|(_, p)| p.x)
             .expect("a live vertex")
     };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let second = |r: &crate::Cited<crate::Contact>| matches!(r.record.kind(), crate::ContactKind::VertexEdge(v, _) if (x_of(v) - 0.75).abs() < 1e-9);
     assert!(
         both.records().rows().iter().any(second),
         "the second corner holds a vertex–edge record"
     );
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let records: crate::ContactRecords = both
         .records()
         .rows()
@@ -738,13 +723,11 @@ fn a_recorded_vertex_on_a_face_is_shared_and_only_there() {
             .map(|(_, p)| p.x)
             .expect("a live vertex")
     };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let second = |r: &crate::Cited<crate::Contact>| matches!(r.record.kind(), crate::ContactKind::VertexFace(v, _) if (x_of(v) - 0.75).abs() < 1e-9);
     assert!(
         both.records().rows().iter().any(second),
         "the second apex holds a vertex–face record"
     );
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let records: crate::ContactRecords = both
         .records()
         .rows()
@@ -1578,22 +1561,20 @@ fn a_recorded_span_is_shared_and_only_there() {
         refused_never_told_crossing(&refusal),
         "the span untied is refused, never told it crosses: {refusal:?}"
     );
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let ends: crate::ContactRecords = joined
-        .records()
-        .rows()
-        .iter()
-        .enumerate()
-        .filter(|(i, r)| {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-            !(matches!(r.record.kind(), crate::ContactKind::VertexEdge(..))
-                && joined.records().rows().iter().position(|q| {
-                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-                    matches!(q.record.kind(), crate::ContactKind::VertexEdge(..))
-                }) == Some(*i))
-        })
-        .map(|(_, r)| r.clone())
-        .collect();
+    let ends: crate::ContactRecords =
+        joined
+            .records()
+            .rows()
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| {
+                !(matches!(r.record.kind(), crate::ContactKind::VertexEdge(..))
+                    && joined.records().rows().iter().position(|q| {
+                        matches!(q.record.kind(), crate::ContactKind::VertexEdge(..))
+                    }) == Some(*i))
+            })
+            .map(|(_, r)| r.clone())
+            .collect();
     let refusal = refinished(body, ends);
     assert!(
         format!("{refusal:?}").contains("EdgeSpanEndUnrecorded"),
@@ -1652,11 +1633,8 @@ fn the_sides_of_a_partial_span_are_read_at_the_gate() {
             })
             .expect("the part's edge on the line");
         let records = decided(&[
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Edge(cube), crate::Cell::Edge(line)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(corners[0]), crate::Cell::Edge(cube)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(x1), crate::Cell::Edge(line)),
         ]);
         let read = crate::census::confirm_only(&body, &records, band(), None);
@@ -1704,7 +1682,6 @@ fn a_spans_ends_are_named_by_records_on_the_other_edge_or_by_a_key() {
     let low = |o: [f64; 3], len: f64| -> Part {
         (o, [len, 0.0, 0.0], [0.0, -0.3, -0.1], [0.0, -0.1, -0.3])
     };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let read = |body: &Body<f64>, r: &crate::ContactRecords| {
         crate::census::self_ties(body, r, false, band())
     };
@@ -1720,9 +1697,7 @@ fn a_spans_ends_are_named_by_records_on_the_other_edge_or_by_a_key() {
     let got = read(
         &body,
         &records(&[
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Edge(cube), crate::Cell::Edge(line)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(far), crate::Cell::Edge(cube)),
         ]),
     );
@@ -1744,15 +1719,12 @@ fn a_spans_ends_are_named_by_records_on_the_other_edge_or_by_a_key() {
             e != line && (s == c || t == c)
         })
         .expect("another edge of the part at its corner");
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let span = (crate::Cell::Edge(cube), crate::Cell::Edge(line));
     let got = read(
         &body,
         &records(&[
             span,
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(c), crate::Cell::Edge(cube)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(x1), crate::Cell::Edge(other)),
         ]),
     );
@@ -1764,11 +1736,8 @@ fn a_spans_ends_are_named_by_records_on_the_other_edge_or_by_a_key() {
         &body,
         &records(&[
             span,
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(c), crate::Cell::Edge(cube)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(x1), crate::Cell::Edge(line)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(far), crate::Cell::Edge(cube)),
         ]),
     );
@@ -1803,13 +1772,9 @@ fn a_spans_ends_are_named_by_records_on_the_other_edge_or_by_a_key() {
     let got = read(
         &body,
         &records(&[
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Edge(cube), crate::Cell::Edge(twin_line)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Edge(cube), crate::Cell::Edge(line)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(c), crate::Cell::Edge(cube)),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (crate::Cell::Vertex(x1), crate::Cell::Edge(line)),
         ]),
     );
@@ -2246,23 +2211,17 @@ fn the_sides_along_a_slit_are_read_at_the_gate() {
             };
             let start = if from == 0.0 {
                 (
-                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                     crate::Cell::Vertex(cube_at([0.0, 0.0, 0.0])),
-                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                     crate::Cell::Vertex(c),
                 )
             } else {
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 (crate::Cell::Vertex(c), crate::Cell::Face(floor))
             };
             let r = records(&[
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 (crate::Cell::Edge(edge), crate::Cell::Face(floor)),
                 start,
                 (
-                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                     crate::Cell::Vertex(cube_at([1.0, 1.0, 0.0])),
-                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                     crate::Cell::Vertex(far),
                 ),
             ]);
@@ -2302,9 +2261,7 @@ fn a_ridge_on_its_floor() -> AtRestBody<f64> {
     let ridge =
         crate::test_support::prism_z::<f64>(&[(1.5, 1.0), (2.1, 2.5), (0.9, 2.5)], 1.0, 3.0, tol());
     let ridge = crate::finish(crate::Built::of(ridge.body), tol()).expect("the ridge finishes");
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let cut = match crate::subtract(&solid, &slot, tol()) {
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         Ok(BooleanResult::Body(r)) => r.body,
         other => panic!("the slot subtracts: {other:?}"),
     };
@@ -2336,7 +2293,6 @@ fn a_recorded_slit_is_shared_and_only_there() {
         read.unread.is_empty() && read.sides.is_empty() && read.ties.slits.len() == 1,
         "one slit tie, nothing refuses: {read:?}"
     );
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let dropping = |drop: &dyn Fn(crate::ContactKind) -> bool| -> crate::ContactRecords {
         let mut first = true;
         joined
@@ -2353,7 +2309,6 @@ fn a_recorded_slit_is_shared_and_only_there() {
     };
     let refusal = refinished(
         body,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         dropping(&|k| matches!(k, crate::ContactKind::EdgeFace(..))),
     );
     assert!(
@@ -2362,7 +2317,6 @@ fn a_recorded_slit_is_shared_and_only_there() {
     );
     let refusal = refinished(
         body,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         dropping(&|k| matches!(k, crate::ContactKind::VertexFace(..))),
     );
     assert!(
@@ -2728,7 +2682,6 @@ fn a_slit_and_a_span(
     [crate::EdgeKey; 2],
     crate::FaceKey,
 ) {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
     let diagonal = |[from, to]: [f64; 2], [b, c]: [[f64; 3]; 2]| -> Part {
         ([from, from, 0.0], [to - from, to - from, 0.0], b, c)
@@ -2897,9 +2850,8 @@ fn a_slit_beside_a_span_of_its_edge_is_read() {
 ///   decision's escalation, and no slit read.
 #[test]
 fn a_piece_in_a_slit_and_a_span_both_refuses() {
-    use crate::UnreadTie as U;
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face};
+    use crate::UnreadTie as U;
     let kinds = |got: &crate::census::SelfTies<f64>| -> Vec<_> {
         got.unread.iter().map(|&(_, cells, k)| (cells, k)).collect()
     };
@@ -3072,11 +3024,8 @@ fn prism_and_part(
 fn an_edge_across_a_notch_is_no_slit() {
     let (body, [start, far], edge, floor) = prism_and_part(&L, [1.8, 0.5, 0.0], [-1.3, 1.3, 0.0]);
     let records = decided(&[
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         (crate::Cell::Edge(edge), crate::Cell::Face(floor)),
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         (crate::Cell::Vertex(start), crate::Cell::Face(floor)),
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         (crate::Cell::Vertex(far), crate::Cell::Face(floor)),
     ]);
     let read = crate::census::self_ties(&body, &records, false, band());
@@ -3132,7 +3081,6 @@ fn edge_where(body: &Body<f64>, on: impl Fn(Point3<f64>) -> bool) -> crate::Edge
 /// far one.
 #[test]
 fn a_slits_end_is_where_its_edge_enters_the_face() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
     let mut ran = Vec::new();
     for outward in [false, true] {
@@ -3174,7 +3122,6 @@ fn a_slits_end_is_where_its_edge_enters_the_face() {
 /// `EdgeFaceEndUnrecorded`.
 #[test]
 fn a_slit_starts_where_its_edge_enters_not_where_it_first_touches_the_rim() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
     for (o, a) in [
         ([2.0, 1.5, 0.0], [-2.0, -1.0, 0.0]),
@@ -3241,7 +3188,6 @@ fn a_slit_starts_where_its_edge_enters_not_where_it_first_touches_the_rim() {
 ///   cross along it.
 #[test]
 fn a_slit_ends_inside_an_edge_of_its_faces_rim() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
     let across = |b: [f64; 3], c: [f64; 3]| -> Part { ([0.5, 0.0, 0.0], [0.0, 1.0, 0.0], b, c) };
     let down = across([0.2, 0.0, -0.1], [0.0, 0.0, -0.3]);
@@ -3359,9 +3305,8 @@ fn a_slit_ends_inside_an_edge_of_its_faces_rim() {
 ///   cross.
 #[test]
 fn a_slit_ends_where_its_edge_crosses_its_faces_rim() {
-    use crate::UnreadTie as U;
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
+    use crate::UnreadTie as U;
     let below = ([0.2, 0.0, -0.1], [0.0, 0.0, -0.3]);
     let above = ([0.0, 0.0, 0.3], [0.2, 0.0, 0.1]);
     let part = |from: f64, (b, c): ([f64; 3], [f64; 3])| -> Part {
@@ -3521,7 +3466,6 @@ fn a_slit_ends_where_its_edge_crosses_its_faces_rim() {
 ///   slit is read.
 #[test]
 fn an_edge_over_a_gap_between_two_coplanar_faces_is_a_slit_of_each() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
     let part: Part = (
         [0.3, 0.4, 0.0],
@@ -3611,7 +3555,6 @@ fn an_edge_over_a_gap_between_two_coplanar_faces_is_a_slit_of_each() {
 /// crossing cross.
 #[test]
 fn a_slit_leaving_its_face_across_a_reflex_rim_crosses_there() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
     let mut body = crate::test_support::prism_z::<f64>(&L, 0.0, 1.0, tol()).body;
     let part: Part = (
@@ -3660,7 +3603,6 @@ fn a_slit_leaving_its_face_across_a_reflex_rim_crosses_there() {
 /// `y = 2` is not. `EdgeFaceAcrossRim`; with it recorded, one slit.
 #[test]
 fn a_slit_leaving_its_face_at_an_unnamed_crossing_is_refused() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
     let (body, [start, _], edge, floor) = prism_and_part(&L, [1.25, 1.0, 0.0], [-1.5, 1.5, 0.0]);
     let point = |v| {
@@ -3808,9 +3750,7 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
             }
         )
     };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let got = crate::union(&two, &block, tol());
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let Ok(BooleanResult::Body(board)) = got else {
         panic!("the checkerboard builds, its cut read: {got:?}");
     };
@@ -4070,9 +4010,7 @@ fn a_decided_crossing_is_read_at_its_point_and_a_stale_one_refuses() {
     let read_with = |lift: f64, carried: bool| {
         let (body, [a, b]) = crossing_parts(lift, &[]);
         let records: crate::ContactRecords = if carried {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             std::iter::once(crate::Cited::new(
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 crate::Contact::of(crate::Cell::Edge(a), crate::Cell::Edge(b))
                     .expect("two cells apart"),
                 crate::Cites::one(crate::Backing::Carried {
@@ -4345,7 +4283,6 @@ fn a_vertex_resting_on_a_drums_wall_is_shared_and_only_there() {
 /// the question handed that tie reads it embedded.
 #[test]
 fn a_vertex_within_the_band_of_a_drums_wall_is_shared_with_it() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Face, Vertex};
     let half = 0.5 * tol().eps();
     for off in [half, -half] {
@@ -4394,9 +4331,8 @@ fn a_block_through_a_drums_wall_crosses_there_beside_a_corner_tied_to_it() {
 ///   the question reads the meeting no tie states.
 #[test]
 fn a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides() {
-    use crate::ValidationError as E;
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Face, Vertex};
+    use crate::ValidationError as E;
     let cavity = |edges| {
         let (body, corners, _) = drum_and_shells(&[on_the_wall(0.0, edges)], true);
         let (v, wall) = (corners[0], drum_wall(&body));
@@ -4455,7 +4391,6 @@ fn a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides() {
 /// the sides.
 #[test]
 fn a_finish_reads_the_sides_at_a_walls_corner_before_it_asks() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Face, Vertex};
     let mut chord = OFF_THE_WALL;
     chord[0] = [-0.03, 0.9, 0.0];
@@ -4511,7 +4446,6 @@ fn an_edge_along_a_drums_ruling_is_not_read_by_its_corners_tie() {
 /// is not asked of it.
 #[test]
 fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Face, Vertex};
     let (sin, cos) = 0.5_f64.sin_cos();
     let ring = crate::boxes::tests::torus_wall(
@@ -4818,16 +4752,12 @@ fn a_meeting_on_a_tied_arc_is_refused() {
         .0;
     let edge = edge_between(&body, corners[0], far);
     let unread = |tied: bool| {
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let mut cells = vec![(crate::Cell::Edge(top), crate::Cell::Edge(edge))];
         if tied {
             cells.extend([
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 (crate::Cell::Edge(top), crate::Cell::Edge(other)),
                 (
-                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                     crate::Cell::Vertex(ends(top)[0]),
-                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                     crate::Cell::Vertex(ends(other)[0]),
                 ),
             ]);
@@ -5388,12 +5318,9 @@ fn a_drum_and_a_wedge_tangent_to_its_rim_finish_at_interval() {
 fn a_tangent_tie_moves_with_its_body() {
     let axis = geom_core::Vec3::new(1.0, 2.0, 3.0);
     let through = Point3::new(0.2, 0.1, -0.3);
-    let turn = geom_core::RigidMotion::rotation_about_axis(
-        through,
-        geom_core::UnitVec3::squared(axis),
-        1.1,
-    )
-    .expect("a turn");
+    let turn =
+        geom_core::RigidMotion::rotation_about_axis(through, geom_core::UnitVec3::along(axis), 1.1)
+            .expect("a turn");
     let mirror = crate::Reflection::across(through, axis, tol()).expect("a mirror");
     for span in OFF_CENTRE {
         let (body, facts, _) = off_centre(span);
@@ -5445,7 +5372,7 @@ fn two_rims_of_one_plane(
         .find(|&e| (place(&body, crate::query::edge_ends(&body, e).0).z - 1.0).abs() < 1e-12)
         .expect("the lower drum's top rim");
     let quarter = phi + 0.5 * core::f64::consts::PI;
-    let up = geom_core::UnitVec3::squared(geom_core::Vec3::unit_z());
+    let up = geom_core::UnitVec3::along(geom_core::Vec3::unit_z());
     let turn =
         geom_core::RigidMotion::rotation_about_axis(Point3::origin(), up, quarter).expect("a turn");
     let (s, c) = phi.sin_cos();
@@ -5741,9 +5668,7 @@ fn an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it() {
                 assert_eq!(asked, every, "tied, beside {what}: every pair asked");
             }
             let cutter = block((0.1, 0.85), (-1.2, 0.2), (0.05, 0.8));
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             let (cut, asked) = asking(|| match crate::subtract(&held, &cutter, tol()) {
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 Ok(BooleanResult::Body(r)) => r.body,
                 other => panic!("the cut builds: {other:?}"),
             });
@@ -5992,11 +5917,7 @@ fn a_filled_notch(
     met: &[(f64, f64)],
     filler: &[(f64, f64)],
     tilt: Option<&geom_core::RigidMotion<f64>>,
-) -> (
-    Body<f64>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    crate::ContactRecords,
-) {
+) -> (Body<f64>, crate::ContactRecords) {
     let mut body = crate::test_support::prism_z::<f64>(block, 0.0, 1.0, tol()).body;
     let near = |body: &Body<f64>, at: (f64, f64)| {
         let off = |p: Point3<f64>| (p.x - at.0).hypot(p.y - at.1).hypot(p.z);
@@ -6104,12 +6025,7 @@ fn turned(body: &Body<f64>) -> Body<f64> {
 /// census reads of them refuse, by a record unread or its sides; and the
 /// question over the ties it kept, asked whichever they do, within `pairs`
 /// cell pairs.
-fn told_over(
-    body: &Body<f64>,
-    pairs: usize,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    records: &crate::ContactRecords,
-) -> (bool, Embedding) {
+fn told_over(body: &Body<f64>, pairs: usize, records: &crate::ContactRecords) -> (bool, Embedding) {
     let read = crate::census::self_ties(body, records, false, band());
     let refused = !(read.unread.is_empty() && read.sides.is_empty());
     let budgets = crate::clearance::Budgets {

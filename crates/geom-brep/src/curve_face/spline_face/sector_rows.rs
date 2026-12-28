@@ -158,7 +158,7 @@ fn a_crossing_within_the_sectors_reach_is_found() {
     let chart = hook();
     let out = Curve3::line(
         Point3::new(0.0, 5.0, 0.0),
-        geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, -0.5)),
+        geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, -0.5)),
     );
     let got = crate::NurbsLane::<f64>::certified().chart_meetings(&out, (0.0, 2.0), &chart, band());
     let found = got.unwrap_or_else(|e| panic!("the crossing reads: {e:?}"));

@@ -509,21 +509,27 @@ fn every_op(
             // the faces a merge after the parting glued included.
             let descent = topo::FaceDescent::of(&r.naming);
             for (f, _) in body.faces() {
-                let source = descent.source(f);
-                let input = match source.operand {
-                    topo::Operand::A => x.body,
-                    topo::Operand::B => y.body,
-                };
-                assert!(
-                    input.get_face(source.root).is_some(),
-                    "{what}: result face {f:?} reads back to {source:?}, no face of its operand"
-                );
+                let held = descent
+                    .held(f)
+                    .unwrap_or_else(|e| panic!("{what}: {f:?}: {e:?}"));
+                assert!(!held.is_empty(), "{what}: result face {f:?} holds no face");
+                for source in held {
+                    let input = match source.operand {
+                        topo::Operand::A => x.body,
+                        topo::Operand::B => y.body,
+                    };
+                    assert!(
+                        input.get_face(source.root).is_some(),
+                        "{what}: result face {f:?} reads back to {source:?}, no face of its operand"
+                    );
+                }
             }
-            for (kept, held) in descent.merged() {
+            for (kept, absorbed) in &r.naming.merge_groups {
                 assert!(
-                    body.get_face(kept).is_some()
-                        && held[1..].iter().all(|&g| body.get_face(g).is_none()),
-                    "{what}: the merged face {kept:?} is dead, or one it absorbed of {held:?} lives"
+                    body.get_face(*kept).is_some()
+                        && absorbed.iter().all(|&g| body.get_face(g).is_none()),
+                    "{what}: the merged face {kept:?} is dead, or one it absorbed of {absorbed:?} \
+                     lives"
                 );
             }
             // Tier 3′ reads every touch the op made, and the census may

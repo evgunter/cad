@@ -33,10 +33,10 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished, prism};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::boolean::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::clearance::{
     BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
+use topo::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::{Body, FaceKey, ShellError, Shelled};
 
 use crate::common::shell_operands::{tube_at, vessel_at};
@@ -313,7 +313,7 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
             if matches!(
                 &*error,
                 topo::ReplaceFaceError::Escalated { source }
-                    if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
+                    if source.predicate == topo::OffsetDeriveRead::CornerOnSurface.erased()
             ) => {}
         other => panic!(
             "the general offset door refuses the curved twin at Interval, typed; got {other:?}"
@@ -358,11 +358,14 @@ fn crosses_on_both_caps<T: topo::AtRestPolicy>(got: &Result<(), ShellError<T>>) 
 /// refuses as at `f64`.
 #[test]
 fn the_box_with_a_cylindrical_void_refuses_at_the_moved_walls_read() {
-    let at_f64 = shell(box_with_void::<f64>(), 0.1);
+    let Err(ShellError::OffsetsCross { overlap, .. }) = shell(box_with_void::<f64>(), 0.1) else {
+        panic!("at f64: the walls cross")
+    };
+    // The void's end, a disc of radius 0.75 about x = 3.2, on x = 3.9.
+    let chord = 2.0 * (0.75_f64.powi(2) - 0.7_f64.powi(2)).sqrt();
     assert!(
-        matches!(at_f64, Err(ShellError::OffsetsCross { .. })),
-        "at f64: {:?}",
-        at_f64.err()
+        (overlap - chord).abs() < 1e-9,
+        "the overlap is the disc's chord {chord}, got {overlap}"
     );
     let at_interval = shell(box_with_void::<Interval>(), 0.1);
     assert!(

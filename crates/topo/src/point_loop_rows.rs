@@ -101,10 +101,10 @@ fn carriers() -> Vec<Carried> {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: frame(),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                frame(),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             [p(slope, 0.0, 1.0), p(0.0, 2.0 * slope, 2.0)],
         ),
         (
@@ -251,7 +251,7 @@ fn refused_by_every_area_reader(
     // elsewhere, which holds the far point.
     let cover = crate::cover::face_cover(body, face, band());
     match view.surface().unwrap() {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => assert!(
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone(_) => assert!(
             matches!(&cover, Err(why) if why
                 .carrier()
                 .unwrap()

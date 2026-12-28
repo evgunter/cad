@@ -498,7 +498,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
                 Ok(l.origin + l.dir.get() * ((p - l.origin).dot(n_e) / l.dir.get().dot(n_e)))
             };
             let (g1, g2) = (pierce(f1)?, pierce(f2)?);
-            let d = UnitVec3::squared(g2 - g1);
+            let d = UnitVec3::along(g2 - g1);
             let w = perp_unit(p - g1, d);
             let chord_trim = geom::Line {
                 origin: g1 + w * radius,

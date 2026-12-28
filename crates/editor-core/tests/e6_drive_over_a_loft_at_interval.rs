@@ -35,7 +35,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
         editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),
@@ -70,7 +70,7 @@ fn loft_doc(
     let mut sections = Vec::new();
     for _ in 0..2 {
         sections.push(r.insert(Node::Profile(ProfileProgram {
-            loops: vec![section()],
+            loops: vec![section().into()],
             ids: Vec::new(),
             on: None,
         })));
@@ -95,10 +95,7 @@ fn loft_doc(
         r.in_world(loft, &fixture::axes_at([0.0; 3], u, v))
     };
     r.insert(Node::Profile(ProfileProgram {
-        loops: vec![rect(Formula::named(
-            VarName::from_static("w"),
-            Dimension::Length,
-        ))],
+        loops: vec![rect(Formula::named(VarName::from_static("w"), Dimension::Length)).into()],
         ids: Vec::new(),
         on: None,
     }));

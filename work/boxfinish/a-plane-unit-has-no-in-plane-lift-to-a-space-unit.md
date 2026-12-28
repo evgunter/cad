@@ -19,8 +19,8 @@ Four sites spell it by hand:
 - `geom_core::RigidMotion::spun_onto` (`along = (c.x, c.y, 0)`, then
   `transform_vec` and the frame's measurement);
 - `editor_core::trace::heading_in_body`
-  (`UnitVec3::checked(lift_vec(heading.get()))`: the witness dropped to
-  a bare vector and measured again);
+  (`UnitVec3::along(lift_vec(heading.get()))`: the witness dropped to
+  a bare vector and made again);
 - `editor_core::mate::reach` (an arc's start radial,
   `Vec3::new(start.get().x, start.get().y, 0)`, handed to
   `RigidMotion::squared_about_stated`, which squares it).

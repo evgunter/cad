@@ -578,7 +578,7 @@ impl ExtrudeError {
                 f,
                 "{}",
                 source.undecided(
-                    if source.predicate == Some(ExtrusionRead::Obliquity.erased()) {
+                    if source.predicate == ExtrusionRead::Obliquity.erased() {
                         "whether the extrusion's slide leans it off the sketch plane's normal, \
                          as only a profile of straight segments may,"
                     } else {
@@ -608,7 +608,7 @@ impl ExtrudeError {
                 escalation,
             } => {
                 let join = format!("the wall join at loop {loop_index} vertex {vertex_index}");
-                swept::sliver_text(f, &join, *escalation)
+                swept::sliver_text(f, &join, *escalation, at)
             }
             Self::SliverRim {
                 loop_index,
@@ -618,7 +618,7 @@ impl ExtrudeError {
                 let rim = format!(
                     "the rim where loop {loop_index} segment {segment_index}'s wall meets a cap"
                 );
-                swept::sliver_text(f, &rim, *escalation)
+                swept::sliver_text(f, &rim, *escalation, at)
             }
             Self::WallInvariant {
                 loop_index,
@@ -732,6 +732,8 @@ fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> geom_brep::FaceSe
 }
 
 impl<T: Real> SweptChord<T> for WallSeg<T> {
+    /// An ellipse arc is refused at the traversal.
+    type Ellipse = core::convert::Infallible;
     fn a(&self) -> Point2<T> {
         self.chord.a
     }
@@ -885,9 +887,9 @@ fn leaned<T: Real>(
     across: Vec2<T>,
     reversed: bool,
 ) -> (T, Course<T>) {
-    let normal = place.w().get();
+    let normal = place.linear().c2;
     let axis = if reversed { -normal } else { normal };
-    let lean = place.u().get() * (across.x / rise) + place.v().get() * (across.y / rise);
+    let lean = place.linear().c0 * (across.x / rise) + place.linear().c1 * (across.y / rise);
     (
         rise * (T::one() + lean.dot(lean)).sqrt(),
         Course {
@@ -935,6 +937,14 @@ fn sweeps_planes_alone<T: Real>(profile: &ValidatedProfile<T>) -> bool {
         .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
 }
 
+/// Loop `loop_index`'s ellipse arc, as an extrude refuses it.
+pub(crate) fn ellipse_unbuilt(loop_index: usize) -> impl Fn(swept::EllipseUnbuilt) -> ExtrudeError {
+    move |swept::EllipseUnbuilt { segment_index }| ExtrudeError::EllipseUnbuilt {
+        loop_index,
+        segment_index,
+    }
+}
+
 /// **Each loop's swept traversal with its wall runs collapsed** to one
 /// segment per run (`swept::collapse_runs`: a station inside a run has
 /// no entity), decided up front from the segments alone, before
@@ -952,13 +962,7 @@ pub(crate) fn loop_runs<T: Decide>(
 ) -> Result<Vec<Collapsed<WallSeg<T>>>, ExtrudeError> {
     let mut runs = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
-        let segs =
-            wall_segments(lp, reverse).map_err(|swept::EllipseUnbuilt { segment_index }| {
-                ExtrudeError::EllipseUnbuilt {
-                    loop_index: li,
-                    segment_index,
-                }
-            })?;
+        let segs = wall_segments(lp, reverse).map_err(ellipse_unbuilt(li))?;
         if profile::validate::is_full_turn(&segs) {
             runs.push(Collapsed::whole(segs[0]));
             continue;
@@ -1188,7 +1192,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             let reversed = side == ExtrudeSide::Against;
             let (length, course) = leaned(place, depth, slide, reversed);
             let rise = normal * if reversed { -depth } else { depth };
-            let across = place.u().get() * slide.x + place.v().get() * slide.y;
+            let across = place.linear().c0 * slide.x + place.linear().c1 * slide.y;
             (rise + across, length, course)
         }
         Extrusion::Vector(v) => {
@@ -1208,7 +1212,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             // expression and not in the value. The Zeros such a
             // coordinate rested on are the vector's and the frame's, and
             // `lean` still reads both.
-            let (su, sv) = (place.u().get(), place.v().get());
+            let (su, sv) = (place.linear().c0, place.linear().c1);
             let spelled = |c: T| match c.expression().and_then(Expression::proves_zero) {
                 Some(_) => T::zero(),
                 None => c,
@@ -1585,7 +1589,7 @@ fn side_surface<T: Decide>(
             // `(1, lean · r)` and cycled back. A zero lean spins by
             // nothing.
             let about_d = permuted(wall, (1, false), (2, false));
-            let tilt = course.lean.dot(about_d.v().get());
+            let tilt = course.lean.dot(about_d.linear().c1);
             let spun = about_d.spun_toward(Vec2::new(T::one(), tilt));
             let wall = permuted(spun, (2, false), (0, false));
             let frame = geom::Frame::of_motion(&wall.with_origin(origin));
@@ -1729,7 +1733,7 @@ mod tests {
             source: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ExtrusionRead::NormalComponent.erased()),
+                predicate: ExtrusionRead::NormalComponent.erased(),
                 terminal_sliver: false,
             },
         }

@@ -8,7 +8,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, Tol, Vec3};
-use topo::splitting::{PlaneSide, SplitError, SplitFinishError, SplitResult, split};
+use topo::PlaneSide;
+use topo::splitting::{SplitError, SplitFinishError, SplitResult, split};
 
 /// The unit drum, `z` from 0 to 1, cut through `(cos φ, sin φ, 0)` leaning
 /// `ψ` off the wall.

@@ -43,3 +43,22 @@ there and one with a closed ellipse, both presented. That is the shape PR
 is a shared section spline beside another. Here the shared edge is a
 coordinate line and the other a harmonic curve, which `reading_in` does have a
 reading for (`Reading::Line`), so what declines it is something else.
+
+## Read 2026-12-26 (nothing run)
+
+- The shared ruling may be tens of nanometres long. Both tests
+  (`crates/sweep/tests/section_end_poses.rs`) cut a unit cylinder by a plane
+  through `(1, 0, d)`, `d` a few ε from the seam vertex, and the builds that
+  are asked include `d` = ±`CLEARLY_OFF`·ε = ±50ε. The seam's stretch
+  between the base rim and that plane is `d`, 5e-8 m at ε 1e-9. Which build
+  refuses, and whether `3v1` is that stretch and not the other seam at
+  `x` = −1, is not in this row: likely, not shown.
+- If it is, the corner is not only an angle: a cell at the depth floor can
+  hold both ends. `present_line_corner` (`crates/topo/src/injective.rs`) then
+  goes through `corner_reach` to `far_corner`, which reads the far end as a
+  second corner, and answers `Local` where the second is not read.
+- `reading_in` gives a cylinder's line beside a harmonic curve
+  `Reading::Line` with `Reflex::Unread`, so no run is tried after the line's
+  own refusal, whichever exit it was.
+- Next step: print the pose, the length of `3v1`, and which exit of
+  `present_line_corner` or `corner_reach` answers.

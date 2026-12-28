@@ -28,6 +28,13 @@ the assembly. The drive goes to depth 8:
 
 With the block from 0.7 to 0.9, 0.3 off the notch, it is the same.
 
+**So are two leaves beside flush where the pair of solids is shown apart** (PR 11705, eps 1e-9). An
+angle 1 cm high and a square block of side 8 mm in its notch, the block's top sliding from 1 mm under
+the angle's to 1 mm over it: driven to depth 6, 14 leaves certify and the 2 beside flush are refused.
+Read again as boxes of 1e-5 m ending at flush, each is undecided at `CensusRead::CornerOffPlane`,
+`PlaneEqRead::Offset` and `CensusRead::SharesInterior`, the readings of the two tops alone, and none
+of them is final. The two solids' own pair leaves nothing there.
+
 **What may cure it:** another reading of the two outlines, taken in one plane:
 no side of one is within the band of a side of the other, and neither holds a
 corner of the other. `in_plane::apart_in_plane` reads so where the two are on

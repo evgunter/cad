@@ -290,10 +290,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
         })
     };
-    let m = 2.0 * band.escalate();
     let reach = |parting: Option<T>| match parting.map(certified_hi) {
         Some(rho) if rho.is_finite() && rho >= 0.0 => {
-            (2.0 * (2.0 * rho * m).sqrt() + m).max(pad).max(rho)
+            super::second_order_strip(rho, band).max(pad).max(rho)
         }
         _ => f64::INFINITY,
     };
@@ -445,7 +444,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 fa,
                 b,
                 fb,
-                (census.moving(), &census.moved),
+                (census.moving().of_pair(), &census.moved),
                 band,
             ) {
                 Ok(Ok(read)) => read.one(),
@@ -495,7 +494,8 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// plane and a cylinder or two cylinders, tangent along a line the
 /// witness lane certifies through both faces' interiors (`Tangent`), a
 /// coaxial pair tangent along the circle its pose reading certifies
-/// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that both end on one circle. The second is a `Junction`
+/// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that
+/// both end on one circle. The second is a `Junction`
 /// where the routing reads the π seam with the faces leaving on opposite
 /// sides and each operand's own rim edge is convex: the rim's identity
 /// and its wedge, the smooth seam the zip builds, with no touch claimed
@@ -509,7 +509,12 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// margin, an undecidable rim identity, a rim that is not one wedge, an
 /// unreadable face) is the operation's: a pair the lane has a locus for
 /// never reaches a later stage unglued on a reading the door could not
-/// take (C8).
+/// take (C8). One is narrower. A coaxial reading is of two whole carriers,
+/// so in band it refuses only where both faces come to the circle they
+/// would touch along (`super::coaxial_circle_typed`). Where one is proved
+/// clear of it, whether the carriers touch there is no question of the two
+/// faces, there is nothing for the door to glue, and the pair is met by
+/// its section.
 ///
 /// Beside the glue, whether the pair stands ([`read_candidate`]): one with
 /// a glue does, and so does a junction the routing places outside what
@@ -544,19 +549,17 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
         Err(TangencyFailure::Refused(e)) => Err(e),
         Err(TangencyFailure::Unrouted) => Ok((CandidateRead::Stands, None)),
         Err(TangencyFailure::NotTangent) => Ok((CandidateRead::Clear, None)),
-        // No reading of the pair's kinds is built in this pose.
+        // Nobody says that the pair touches along no curve: no reading of its
+        // kinds is built in this pose, or the one that is did not decide.
         Err(TangencyFailure::Unsupported) => Ok((CandidateRead::Unread, None)),
     }
 }
 
-/// Whether two carriers' kinds are the witness lane's line pairs: a
-/// plane and a cylinder, or two cylinders.
+/// Whether two carriers' kinds are the witness lane's line pairs
+/// ([`geom_brep::CurveKind::Ruling`]): a pair with an elliptic cylinder is
+/// glued nothing here, and refused at its operand gate.
 fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-    use geom::SurfaceKind::{Cylinder, Plane};
-    matches!(
-        kinds,
-        (Plane, Cylinder) | (Cylinder, Plane) | (Cylinder, Cylinder)
-    )
+    geom_brep::curve_kinds(kinds.0, kinds.1).contains(&geom_brep::CurveKind::Ruling)
 }
 
 /// **The cross pairs whose face boxes overlap**, each face's carrier one
@@ -653,12 +656,12 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         // the boxes passed by is one no stage asks for.
         read_candidate(SECTION_PAIRS, place, || {
             let before = rows.len();
-            // A refusal adds no row, and leaves the pair unread: where the
-            // faces meet, a later reading of the pair refuses
+            // A refusal adds no row: where the faces meet, a later reading
+            // of the pair refuses
             // (`honeone/coaxiality-of-two-revolution-carriers-is-tested-five-ways`).
             let section = table.read((ka, &sa), (kb, &sb));
-            if matches!(section, Some(Err(_))) {
-                return (CandidateRead::Unread, ());
+            if let Some(Err(why)) = section {
+                return (super::section_table::sectionless(why), ());
             }
             if let Some(Ok(section)) = section
                 && recorded

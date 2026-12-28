@@ -1270,7 +1270,7 @@ fn bore_refusal(
 /// (`CensusUndecidable { MayOverlap }`).
 #[test]
 fn a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read() {
-    use topo::boolean::{VoidContainment, VoidEvidence, insert_void};
+    use topo::{VoidContainment, VoidEvidence, insert_void};
     let mut body = brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol());
     let (solid, _) = body.solids().next().unwrap();
     let rod = ext("rod", vec![circle(0.0, 1.5, 0.5, 0.0)], 0.25, 0.5).into_body();

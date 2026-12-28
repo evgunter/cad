@@ -28,6 +28,8 @@
 //! - [`operands`] — the plain named bodies a boolean row puts
 //!   something else against: the shared boxes and the conic corpus's
 //!   rounded plate (body authoring, same routing);
+//! - [`beside`] — what a blend says of the solids beside the one it
+//!   blends: a check of what a door hands back, beside [`census`];
 //! - [`approx`] — the `Surface::Approx` surgery vocabulary (body
 //!   authoring, so it routes to this module rather than to a suite);
 //! - [`cavity`] — the vented-cavity fixture vocabulary (body
@@ -180,6 +182,7 @@ pub mod arc_seats;
 /// the fixtures the OFF-C rows convert, and the surface + carrier +
 /// pcurve surgery itself. Body authoring, so it routes here.
 pub mod approx;
+pub mod beside;
 
 /// The vented-cavity fixture vocabulary the concave blend suites
 /// carve — brick, rod, prism, the vented cavity itself and the
@@ -368,7 +371,7 @@ pub mod departure_floor;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use profile::{Open, Profile, SketchPlane, Start};
+use profile::{Profile, SketchPlane, Start, start};
 use profile::{RawLoop, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{ProfileLoop, Section};
@@ -565,7 +568,7 @@ pub fn three_arc(centre: Point2<f64>, radius: f64, first: f64) -> ProfileLoop<f6
 /// the join refuses when another solid's wall lies on that line.
 pub fn rounded(w: f64, h: f64, r: f64) -> ProfileLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(w / 2.0, 0.0))
+    start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(r, t)

@@ -147,7 +147,7 @@ impl Sector {
             RunEdge::new(
                 Curve3::line(
                     Point3::new(at(p.x), at(p.y), at(p.z)),
-                    geom_core::UnitVec3::checked(Vec3::new(at(d.x), at(d.y), at(d.z))),
+                    geom_core::UnitVec3::along(Vec3::new(at(d.x), at(d.y), at(d.z))),
                 ),
                 (iv0(0.0), iv0(d.norm())),
             )

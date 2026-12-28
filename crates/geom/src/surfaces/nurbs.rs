@@ -628,6 +628,14 @@ impl<T: SpanLocate> NurbsSurface<T> {
     }
 }
 
+impl NurbsSurface<f64> {
+    /// The weights, same layout as [`NurbsSurface::control`]. At any other
+    /// scalar they are [`Self::held_weights`].
+    pub fn weights(&self) -> &[f64] {
+        self.weights.values()
+    }
+}
+
 impl<T: Real> NurbsSurface<T> {
     /// Certified **upper** bounds on `‖S_u‖` and `‖S_v‖` over the whole
     /// domain, in m/param: the max over the [`STRETCH_PIECE_SPLITS`]²
@@ -766,21 +774,17 @@ impl<T: Real> NurbsSurface<T> {
             && all(self.weights.values(), other.weights.values())
     }
 
-    /// The weights held in `T`, same layout as
-    /// [`NurbsSurface::control`].
-    pub fn weights(&self) -> &[T] {
+    /// The weights held in `T`, same layout as [`NurbsSurface::control`]
+    /// ([`crate::NurbsCurve3::held_weights`] says what a reader owes that
+    /// compares two of them).
+    pub fn held_weights(&self) -> &[T] {
         self.weights.values()
     }
 
-    /// **C6's interim**: the weights' value channel, same layout, the
-    /// `f64` every structure decision on them reads. Arithmetic reads
-    /// [`Self::weights`]. A carrier's door admits only point weights
-    /// ([`SplineError::CarrierWeightNotAPoint`]), so a built surface
-    /// always has it. Counted by `scripts/gates/knots-f64-interim.sh`;
-    /// it goes in C6's S5.
-    #[track_caller]
-    pub fn weights_f64_interim(&self) -> &[f64] {
-        self.weights.weights_f64_interim()
+    /// The weights as numbers, where every one is
+    /// ([`crate::NurbsCurve3::point_weights`]).
+    pub fn point_weights(&self) -> Option<&[f64]> {
+        self.weights.as_points()
     }
 
     /// `(nu, nv)` — control counts per direction.
@@ -1067,9 +1071,18 @@ impl<T: Real> NurbsSurface<T> {
     }
 
     /// Extracts v-column `iv` — a curve in the u direction — as its
-    /// points, weights and weights' value channel.
-    fn u_column(&self, iv: usize) -> Column<T> {
+    /// points, weights and the weights as numbers. The surface's knot
+    /// algebra runs at the projective scalars alone, where every weight is
+    /// a number.
+    fn u_column(&self, iv: usize) -> Column<T>
+    where
+        T: ProjectiveScalar,
+    {
         let (nu, nv) = self.control_counts();
+        let points = self
+            .weights
+            .as_points()
+            .unwrap_or_else(|| unreachable!("a projective scalar's weights are numbers"));
         let mut col = Column {
             points: Vec::with_capacity(nu),
             weights: Vec::with_capacity(nu),
@@ -1078,8 +1091,7 @@ impl<T: Real> NurbsSurface<T> {
         for iu in 0..nu {
             col.points.push(self.control[iu * nv + iv]);
             col.weights.push(self.weights.values()[iu * nv + iv]);
-            col.channel
-                .push(self.weights.weights_f64_interim()[iu * nv + iv]);
+            col.channel.push(points[iu * nv + iv]);
         }
         col
     }
@@ -1551,12 +1563,18 @@ impl<T: geom_core::CertifiedBounds> NurbsSurface<T> {
     /// `geom_core::spline::compose::tensor`: channel `d`, control
     /// index `i` in the row-major `iu·nv + iv` layout, as `[x, y, z]`
     /// channels of certification enclosures. Pair with
-    /// [`Self::knots_u_f64_interim`]/[`Self::knots_v_f64_interim`]/[`Self::weights`] to build a
+    /// [`Self::knots_u_f64_interim`]/[`Self::knots_v_f64_interim`]/[`Self::certified_weights`] to build a
     /// `SurfaceCertData` for composite residual bounds. The rank does
     /// not enter the lift, so this is the same body the curves use
     /// (`net::certified_coords`).
     pub fn certified_coords(&self) -> Vec<Vec<geom_core::Interval>> {
         net::certified_coords(&self.control)
+    }
+
+    /// The weights as certification enclosures, beside
+    /// [`Self::certified_coords`].
+    pub fn certified_weights(&self) -> Vec<geom_core::Interval> {
+        net::certified_weights(self.weights.values())
     }
 }
 
@@ -1809,6 +1827,68 @@ impl NurbsSurface<Interval> {
             }
         }
         acc
+    }
+}
+
+impl<T: SpanLocate> NurbsSurface<T> {
+    /// **Upper bounds on `‖S_u‖` and `‖S_v‖` over the rectangle `u × v`
+    /// alone**, for every member of the net: [`NurbsSurface::rect_jet`] on
+    /// the net's own ends ([`SpanLocate::structure_ends`]), so one reader at
+    /// every scalar, and outward at each. The partials are formed on the
+    /// knot cells and then restricted, so a rectangle a few ulps wide reads
+    /// as well as a wide one; a side with no width is read a few ulps wide,
+    /// inside the domain.
+    ///
+    /// `None` for a rectangle past the knot domain or one that holds no
+    /// number, a net with a value that has no ends, and whatever `rect_jet`
+    /// refuses.
+    #[must_use]
+    pub fn stretch_sup_over(
+        &self,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<(geom_core::SupSpeedEnds, geom_core::SupSpeedEnds)> {
+        let held = |x: T| {
+            x.structure_ends()
+                .map(|e| Interval::from_bounds(e.lo(), e.hi()))
+        };
+        let knots = |of: &Knots<T>| {
+            of.values()
+                .iter()
+                .all(|&k| held(k).is_some())
+                .then_some(())?;
+            of.map(|k| held(k).unwrap_or(Interval::from_bounds(f64::NAN, f64::NAN)))
+                .ok()
+        };
+        let control = self.control.iter().map(|p| {
+            let (x, y, z) = (held(p.x)?, held(p.y)?, held(p.z)?);
+            Some(Point3::new(x, y, z))
+        });
+        let weights = self.weights.values().iter().map(|&w| held(w));
+        let net = NurbsSurface::new(
+            knots(&self.knots_u)?,
+            knots(&self.knots_v)?,
+            control.collect::<Option<_>>()?,
+            weights.collect::<Option<_>>()?,
+        )
+        .ok()?;
+        let wide = |(a, b): (f64, f64), of: &Knots<Interval>| {
+            if a < b {
+                return Some((a, b));
+            }
+            let top = of.domain().1.ends()?.lo();
+            Some(if a < top {
+                (a, a.next_up())
+            } else {
+                (a.next_down(), a)
+            })
+        };
+        let (du, dv, _) = net.rect_jet(wide(u, &net.knots_u)?, wide(v, &net.knots_v)?)?;
+        let most = |d: Vec3<Interval>| {
+            let greatest = d.norm().ends()?.hi();
+            Some(geom_core::SupSpeed::new(greatest).into())
+        };
+        Some((most(du)?, most(dv)?))
     }
 }
 

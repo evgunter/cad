@@ -45,7 +45,7 @@ pub fn speed_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<T> {
 /// negative or poison: its assemblies are joined by `max`, and each may
 /// read below zero where the hodograph runs near the origin). A rational spline's bounds are certified at `Interval`;
 /// at `f64` they are the same expressions in round-to-nearest, not a
-/// bound at extreme weights.
+/// bound at extreme weights ([`ProvedSpeed`]'s is).
 ///
 /// **A reader of one half asks [`speed_inf`] or [`speed_sup`].** On a
 /// spline either half reads every knot span of the net, and the curve holds
@@ -64,6 +64,82 @@ pub fn speed_inf<T: SpanLocate>(carrier: &crate::Curve3<T>) -> InfSpeed<T> {
 /// [`speed_range`]'s bound from above, alone.
 pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
     Kind::of(carrier).sup()
+}
+
+/// **A carrier's greatest speed, proved on a clamped spline at every
+/// scalar**: in outward-rounded arithmetic, once per curve, piece by
+/// piece of each knot span ([`crate::NurbsCurve3::span_speed_upper_bounds`]
+/// at `Interval`), and one number at every scalar. [`speed_sup`] reads a
+/// spline at its scalar, and at `f64` a rational one's is no bound at
+/// extreme weights ([`speed_range`]).
+///
+/// **Why a spline's is never low.** With `A = Σ N wP` and `W = Σ N w`, `C′`
+/// is `(A′W − AW′)/W²`. Over a Bézier piece both halves are Bernstein
+/// polynomials, raised to one degree with coefficients `a_k` and `b_k`, and
+/// every `b_k` is positive as every weight is. So `C′` is a convex
+/// combination of the ratios `a_k/b_k`, and `|C′| ≤ max_k |a_k|/b_k`
+/// (`geom_core::spline::derivative`, "The quotient bound"). The pieces cover
+/// their span, the stored numbers are included exactly, and each step from
+/// them to the ratios is rounded outward. It may be loose, since the ratios
+/// are of a hull; a shorter stretch reads tighter.
+///
+/// Every other carrier's is [`speed_sup`]'s: certified at `Interval`, and
+/// at `f64` short by no more than the rounding of its own terms, which have
+/// no weights to spread it.
+pub struct ProvedSpeed<'a, T: SpanLocate>(Proof<'a, T>);
+
+enum Proof<'a, T: SpanLocate> {
+    Pieces(std::sync::Arc<[crate::curves::nurbs::PieceSpeed]>),
+    Carrier(&'a crate::Curve3<T>),
+}
+
+impl<'a, T: SpanLocate> ProvedSpeed<'a, T> {
+    /// `carrier`'s, or `None` for a spline that has no finite bound.
+    #[must_use]
+    pub fn of(carrier: &'a crate::Curve3<T>) -> Option<Self> {
+        Some(Self(match carrier {
+            crate::Curve3::Nurbs(n) => Proof::Pieces(n.proved_speeds()?),
+            _ => Proof::Carrier(carrier),
+        }))
+    }
+
+    /// A bound from above on `|C′|` over the whole carrier.
+    #[must_use]
+    pub fn sup(&self) -> SupSpeed<T> {
+        match &self.0 {
+            Proof::Pieces(pieces) => greatest(pieces),
+            Proof::Carrier(carrier) => speed_sup(carrier),
+        }
+    }
+
+    /// A bound from above on `|C′|` between `a` and `b`, in either order: a
+    /// clamped spline's over the pieces of its knot spans that they meet,
+    /// since its speed can run over many orders along it, and any other
+    /// carrier's over the whole of it.
+    #[must_use]
+    pub fn sup_between(&self, a: T, b: T) -> SupSpeed<T> {
+        let (Proof::Pieces(pieces), Some(a), Some(b)) =
+            (&self.0, a.structure_ends(), b.structure_ends())
+        else {
+            return self.sup();
+        };
+        let (lo, hi) = (a.lo().min(b.lo()), a.hi().max(b.hi()));
+        let from = pieces.partition_point(|p| p.ends.1 < lo);
+        let to = pieces.partition_point(|p| p.ends.0 <= hi);
+        match pieces.get(from..to) {
+            Some(met) if !met.is_empty() => greatest(met),
+            // Past an end of the domain, which no piece states.
+            _ => self.sup(),
+        }
+    }
+}
+
+/// The greatest of the bounds of `pieces`, each finite.
+fn greatest<T: Real>(pieces: &[crate::curves::nurbs::PieceSpeed]) -> SupSpeed<T> {
+    let sup = pieces.iter().map(|p| p.sup).fold(0.0, f64::max);
+    // from_f64: owed(a-splines-proved-speed-enters-t-as-a-constant) — a bound: the greatest
+    //   speed proved at `Interval`, for the `SupSpeed<T>` every other carrier answers
+    SupSpeed::new(T::from_f64(sup))
 }
 
 /// **The parameter `metres` of the carrier spans at most**: over

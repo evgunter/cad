@@ -64,6 +64,9 @@ const LOCUS_LENGTH_LEVER: &str =
 /// ladder's own axis rung (`geom_brep::CarrierEqRead::CylAxisParallel`) reads in too.
 pub(crate) const CYLINDER_AXES_PARALLEL: &str = "whether two cylinders' axes are parallel";
 
+/// [`BooleanDecision::ScrewStand`]'s subject.
+const SCREW_STAND: &str = "how a face stands to a screw's wall";
+
 /// The corner edge-length lever as a literal, for `concat!`
 /// ([`CORNER_EDGES`]).
 macro_rules! corner_edges {
@@ -169,6 +172,11 @@ pub enum BooleanDecision {
     /// across the operation's region (`geom_brep::CcDecision::Parallel`, the pair's
     /// pose on its section value).
     CylinderAxes,
+    /// How a face stands to a screw's wall of the other solid: whether it
+    /// keeps clear of it, whether it is a plane square to the axis, and
+    /// whether that plane is at an end of the wall
+    /// (`geom_brep::screw_stand::ScrewStandRead`).
+    ScrewStand,
     /// How many times a straight edge crosses a torus: the certified
     /// count of the line × torus quartic's real roots.
     TorusRoots,
@@ -196,6 +204,13 @@ pub enum BooleanDecision {
     /// residual and for either end of the range; otherwise the
     /// half-angle quartic's rows.
     ArcSphereRoots,
+    /// Where a straight edge crosses a spheroid: the depth of the line
+    /// below the tangent plane beside it, and a touch's distance from the
+    /// spheroid (`geom_brep::curve_face::pose`'s `line_spheroid_read`,
+    /// `geom_brep::EdgeFacePose::Disc` and `SpheroidGraze`).
+    SpheroidRoots,
+    /// Where an arc crosses a spheroid.
+    ArcSpheroidRoots,
     /// Where an arc crosses a cylinder wall: the conic × quadric door's
     /// certified roots (`conic_quadric`), by the same two arms — the
     /// first-harmonic arm's extremes on a circle square to the wall's
@@ -444,19 +459,35 @@ impl<T: crate::props::AtRestPolicy> super::GluedPairs<T> {
         question: Coincide,
         admitted: &[GlueClass],
     ) -> DeclarationRead {
-        if let Some(class) = pairs
+        let settling = || {
+            admitted
+                .iter()
+                .copied()
+                .find(|&class| question.settled_by(class))
+                .map(|class| DeclarationRead::Settles(Settling { class, question }))
+        };
+        match self.declared_read(pairs) {
+            DeclarationRead::Moot => settling().unwrap_or(DeclarationRead::Moot),
+            read => read,
+        }
+    }
+
+    /// [`Self::read`] at a door that admits no class: the first declared
+    /// pair's class, or nothing. No declaration settles a question there,
+    /// so what it read is one for every question, and the site names none.
+    pub(super) fn declared_read(
+        &self,
+        pairs: &[(
+            super::Operand,
+            crate::entity::FaceKey,
+            super::Operand,
+            crate::entity::FaceKey,
+        )],
+    ) -> DeclarationRead {
+        pairs
             .iter()
             .find_map(|&(o1, f1, o2, f2)| self.class_of(o1, f1, o2, f2))
-        {
-            return DeclarationRead::Spent(class);
-        }
-        admitted
-            .iter()
-            .copied()
-            .find(|&class| question.settled_by(class))
-            .map_or(DeclarationRead::Moot, |class| {
-                DeclarationRead::Settles(Settling { class, question })
-            })
+            .map_or(DeclarationRead::Moot, DeclarationRead::Spent)
     }
 }
 
@@ -1386,6 +1417,11 @@ impl AskedReading {
         Self::new(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
     }
 
+    /// How a screw's wall stands to a face ([`geom_brep::screw_stand`]).
+    pub(super) const fn of_screw_stand(diag: Indeterminate) -> Self {
+        Self::new(BooleanDecision::ScrewStand, diag)
+    }
+
     /// The question.
     #[must_use]
     pub const fn decision(&self) -> BooleanDecision {
@@ -1598,8 +1634,10 @@ impl AskedReading {
         let which = match on {
             geom::SurfaceKind::Plane => Coincide::EdgeOnPlane,
             geom::SurfaceKind::Cylinder
+            | geom::SurfaceKind::EllipticCylinder
             | geom::SurfaceKind::Cone
             | geom::SurfaceKind::Sphere
+            | geom::SurfaceKind::Spheroid
             | geom::SurfaceKind::Torus
             | geom::SurfaceKind::Spindle
             | geom::SurfaceKind::Nurbs
@@ -1704,6 +1742,12 @@ impl AskedReading {
             | SplineFaceRefusal::Unread(_)
             | SplineFaceRefusal::Fault(_) => None,
         }
+    }
+
+    /// Where on an edge its touch with a glued curve is, read in band over a
+    /// box ([`geom_brep::curve_pair::own_meeting`]).
+    pub(super) const fn of_touch_place(diag: Indeterminate) -> Self {
+        Self::on_edge(diag)
     }
 
     /// Two edges' meeting read in band where one is divided: where it lands
@@ -1930,7 +1974,8 @@ impl AskedReading {
     }
 
     /// A seam's must-carry reading undecided: its arm, its wedge or its
-    /// bend. `Err` for a span no bound carries, a limit of the kernel.
+    /// bend. `Err` for a span no bound carries and for a kind not read yet,
+    /// limits of the kernel.
     pub(super) const fn of_seam(
         escalation: &geom_brep::MustCarryEscalation,
     ) -> Result<Self, Indeterminate> {
@@ -2188,26 +2233,6 @@ impl AskedReading {
             BooleanDecision::SelfCheck(SelfCheck::RingWinding),
             margin.reading(),
         )
-    }
-
-    /// A ring run's corner in band of the run's chord, where the run's
-    /// winding read nothing: the same check. `None` for the family's other
-    /// readings, which refuse as the join's desyncs.
-    pub(super) fn of_run_corner(
-        escalation: geom_core::Escalation<super::join::GermJoinUnraisedRead>,
-    ) -> Option<Self> {
-        use super::join::GermJoinUnraisedRead;
-        match escalation.decision() {
-            GermJoinUnraisedRead::RunCornerOnChord => Some(Self::new(
-                BooleanDecision::SelfCheck(SelfCheck::RingWinding),
-                escalation.erased(),
-            )),
-            GermJoinUnraisedRead::PlaneNormal
-            | GermJoinUnraisedRead::ConeApexPlane
-            | GermJoinUnraisedRead::SeamGermSide
-            | GermJoinUnraisedRead::SeamGermOnPlane
-            | GermJoinUnraisedRead::RingRunTurn => None,
-        }
     }
 
     /// A cut-in's section in band.
@@ -2485,7 +2510,7 @@ const fn roots(
     use geom::SurfaceKind;
     use geom_brep::curve_face::PoseRung;
     match (line, on) {
-        (true, SurfaceKind::Cylinder) => {
+        (true, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
             BooleanDecision::WallRoots(if matches!(rung, Some(PoseRung::AxisParallel)) {
                 WallRung::AxisParallel
             } else {
@@ -2493,12 +2518,20 @@ const fn roots(
             })
         }
         (true, SurfaceKind::Sphere) => BooleanDecision::SphereRoots,
+        (true, SurfaceKind::Spheroid) => BooleanDecision::SpheroidRoots,
         (true, SurfaceKind::Torus) => BooleanDecision::TorusRoots,
-        (true, _) => BooleanDecision::ConeRoots,
+        (true, SurfaceKind::Cone) => BooleanDecision::ConeRoots,
         (false, SurfaceKind::Sphere) => BooleanDecision::ArcSphereRoots,
         (false, SurfaceKind::Cylinder) => BooleanDecision::ArcCylinderRoots,
+        (false, SurfaceKind::Spheroid) => BooleanDecision::ArcSpheroidRoots,
         (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
-        (false, _) => BooleanDecision::ArcConeRoots,
+        (false, SurfaceKind::Cone) => BooleanDecision::ArcConeRoots,
+        // No closed form's roots: the question without a kind's name.
+        (false, SurfaceKind::EllipticCylinder)
+        | (
+            _,
+            SurfaceKind::Plane | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx,
+        ) => BooleanDecision::CurveMeeting,
     }
 }
 
@@ -2582,12 +2615,15 @@ impl BooleanDecision {
                 "whether an edge crosses a cylinder wall, grazes it or misses it"
             }
             Self::CylinderAxes => CYLINDER_AXES_PARALLEL,
+            Self::ScrewStand => SCREW_STAND,
             Self::TorusRoots => "how many times an edge crosses a torus",
             Self::ArcTorusRoots => "how many times an arc crosses a torus",
             Self::CurveMeeting => CURVE_MEETING,
             Self::BoundaryMeeting => BOUNDARY_MEETING,
             Self::SphereRoots => "whether an edge crosses a sphere, grazes it or misses it",
             Self::ArcSphereRoots => "whether an arc crosses a sphere, grazes it or misses it",
+            Self::SpheroidRoots => "whether an edge crosses a spheroid, grazes it or misses it",
+            Self::ArcSpheroidRoots => "whether an arc crosses a spheroid, grazes it or misses it",
             Self::ArcCylinderRoots => {
                 "whether an arc crosses a cylinder wall, grazes it or misses it"
             }
@@ -2760,6 +2796,15 @@ impl BooleanDecision {
             Self::CylinderAxes => {
                 Ending::Lever("turn one part so the two cylinders' axes are clearly parallel")
             }
+            // A clear face passes, and a plane square to the axis at an
+            // end or clearly inside; a lean or a crossing refuses at the
+            // gate. The margins are lengths, but of three questions with
+            // different passes.
+            Self::ScrewStand => Ending::Lever(
+                "make the face square to the screw's axis, at or clearly off an end of its wall, or \
+                 round that axis and clearly wider or thinner than the crest and root, or clear of \
+                 the wall",
+            ),
             // Two roots pass at every arm; a miss passes where both ends
             // are off the wall and refuses where one is on it (a miss
             // cannot hold a zero endpoint); a zero is a tangency, refused
@@ -2804,6 +2849,13 @@ impl BooleanDecision {
             // escalation does not say which refused.
             Self::ArcSphereRoots => Ending::Lever(
                 "move the parts so the arc clearly crosses the sphere or clearly misses it",
+            ),
+            // As the sphere's, on the readings of the spheroid's image.
+            Self::SpheroidRoots => Ending::Lever(
+                "move the parts so the edge clearly crosses the spheroid or clearly misses it",
+            ),
+            Self::ArcSpheroidRoots => Ending::Lever(
+                "move the parts so the arc clearly crosses the spheroid or clearly misses it",
             ),
             // The two lanes' rungs together: the extremes' sets, and the
             // quartic's rows, which are not all lengths.
@@ -2930,15 +2982,15 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn a_straddle_through_the_rim_cover_ends_in_the_lever_alone() {
         use crate::contact::GlueClass;
-        use geom_core::{Decided, Sign};
+        use geom_core::{SettledSign, Sign};
         let band = band();
         let straddle = geom_core::k_stats::straddle(
             ContainRead::ArcStraddle,
-            Decided {
+            SettledSign {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5 * band.zero()),
             },
-            Decided {
+            SettledSign {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(3.0 * band.escalate()),
             },
@@ -2977,7 +3029,7 @@ pub(in crate::boolean) mod tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -3204,12 +3256,15 @@ pub(in crate::boolean) mod tests {
                     WallRung::iter().map(BooleanDecision::WallRoots).collect()
                 }
                 BooleanDecisionKind::CylinderAxes => vec![BooleanDecision::CylinderAxes],
+                BooleanDecisionKind::ScrewStand => vec![BooleanDecision::ScrewStand],
                 BooleanDecisionKind::TorusRoots => vec![BooleanDecision::TorusRoots],
                 BooleanDecisionKind::ArcTorusRoots => vec![BooleanDecision::ArcTorusRoots],
                 BooleanDecisionKind::CurveMeeting => vec![BooleanDecision::CurveMeeting],
                 BooleanDecisionKind::BoundaryMeeting => vec![BooleanDecision::BoundaryMeeting],
                 BooleanDecisionKind::SphereRoots => vec![BooleanDecision::SphereRoots],
                 BooleanDecisionKind::ArcSphereRoots => vec![BooleanDecision::ArcSphereRoots],
+                BooleanDecisionKind::SpheroidRoots => vec![BooleanDecision::SpheroidRoots],
+                BooleanDecisionKind::ArcSpheroidRoots => vec![BooleanDecision::ArcSpheroidRoots],
                 BooleanDecisionKind::ArcCylinderRoots => vec![BooleanDecision::ArcCylinderRoots],
                 BooleanDecisionKind::JunctionEndOrder => vec![BooleanDecision::JunctionEndOrder],
                 BooleanDecisionKind::JunctionEndOnRim => vec![BooleanDecision::JunctionEndOnRim],
@@ -3515,6 +3570,14 @@ pub(in crate::boolean) mod tests {
                     "Recourse: turn one part so the two cylinders' axes are clearly parallel",
                 ),
             ),
+            BooleanDecision::ScrewStand => (
+                SCREW_STAND,
+                Ending::Lever(
+                    "Recourse: make the face square to the screw's axis, at or clearly off an \
+                     end of its wall, or round that axis and clearly wider or thinner than the \
+                     crest and root, or clear of the wall",
+                ),
+            ),
             BooleanDecision::WallRoots(WallRung::Discriminant) => (
                 "whether an edge crosses a cylinder wall, grazes it or misses it",
                 Ending::Lever(WALL_LEVER),
@@ -3558,6 +3621,20 @@ pub(in crate::boolean) mod tests {
                 "whether an arc crosses a sphere, grazes it or misses it",
                 Ending::Lever(
                     "Recourse: move the parts so the arc clearly crosses the sphere or clearly \
+                     misses it",
+                ),
+            ),
+            BooleanDecision::SpheroidRoots => (
+                "whether an edge crosses a spheroid, grazes it or misses it",
+                Ending::Lever(
+                    "Recourse: move the parts so the edge clearly crosses the spheroid or clearly \
+                     misses it",
+                ),
+            ),
+            BooleanDecision::ArcSpheroidRoots => (
+                "whether an arc crosses a spheroid, grazes it or misses it",
+                Ending::Lever(
+                    "Recourse: move the parts so the arc clearly crosses the spheroid or clearly \
                      misses it",
                 ),
             ),
@@ -4010,7 +4087,7 @@ pub(in crate::boolean) mod tests {
                 let diag = Indeterminate {
                     margin,
                     band: band(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 };
                 let text = format!(
@@ -4132,7 +4209,7 @@ pub(in crate::boolean) mod tests {
         else {
             panic!("an in-band point off the wall escalates: {refusal:?}");
         };
-        assert_eq!(diag.predicate, Some(ContainRead::CurvedCarrier.erased()));
+        assert_eq!(diag.predicate, ContainRead::CurvedCarrier.erased());
         assert_eq!(
             decision,
             Some(crate::boolean::ContainDecision::Carrier),
@@ -4178,7 +4255,7 @@ pub(in crate::boolean) mod tests {
         )];
         for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
-                predicate: Some(predicate),
+                predicate,
                 ..diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0))
             };
             let join = || crate::JoinError::Section {
@@ -4334,7 +4411,7 @@ pub(in crate::boolean) mod tests {
             panic!("{predicate}: the gate refuses the poisoned datum: {err:?}");
         };
         assert_eq!(datum, want, "{predicate}: the datum read");
-        assert_eq!(diag.predicate, Some(predicate), "{diag:?}");
+        assert_eq!(diag.predicate, predicate, "{diag:?}");
         assert!(
             pair.iter().all(|&(operand, _)| operand == Operand::A),
             "{predicate}: both neighbours are the operand's: {pair:?}"
@@ -4526,14 +4603,14 @@ pub(in crate::boolean) mod tests {
         };
         let (flat, half) = split(0.0, 0.0);
         let [f1, f2] = pair_of(&flat, half);
-        let reach = crate::boolean::carrier_pair::pair_extent(&flat, f1, &flat, f2, b)
+        let reach = crate::carrier_pair::pair_extent(&flat, f1, &flat, f2, b)
             .expect("the split top's extent reads")
             .reach
             .radius();
         let share = 0.6 * b.zero();
         let (body, half) = split(share, share / reach);
         let [f1, f2] = pair_of(&body, half);
-        let extent = crate::boolean::carrier_pair::pair_extent(&body, f1, &body, f2, b)
+        let extent = crate::carrier_pair::pair_extent(&body, f1, &body, f2, b)
             .expect("the split top's extent reads");
         let plane = |f| crate::face_normal::face_plane(&body, f).expect("a planar half");
         assert_eq!(
@@ -5026,6 +5103,7 @@ pub(in crate::boolean) mod tests {
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(zero_margin),
                         band: b,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     }),
                 },
                 Some(zero_margin),
@@ -5073,6 +5151,7 @@ pub(in crate::boolean) mod tests {
             Refused::Zero(Classified {
                 margin: MarginDiag::value(zero_margin),
                 band: b,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             Refused::Negative {
                 margin: MarginDiag::value(-1e-3),

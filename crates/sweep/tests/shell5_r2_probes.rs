@@ -210,20 +210,20 @@ fn r2_a_thin_curved_wall_refuses_its_crossing_walls_at_the_cavity() {
     let mut body = can(1.0, 0.0, 3.0);
     let solid = body.solids().next().expect("one solid").0;
     let cavity = can(0.8, 1.0, 2.0);
-    let evidence = topo::boolean::VoidEvidence {
+    let evidence = topo::VoidEvidence {
         shells: cavity
             .shells()
             .map(|(k, _)| {
                 (
                     k,
-                    topo::boolean::VoidContainment::Carried {
+                    topo::VoidContainment::Carried {
                         sign: geom_core::Sign::Positive,
                     },
                 )
             })
             .collect(),
     };
-    topo::boolean::insert_void(&mut body, solid, cavity, &evidence).expect("the void grafts");
+    topo::insert_void(&mut body, solid, cavity, &evidence).expect("the void grafts");
     assert_eq!(body.solids().count(), 1);
     assert_eq!(body.shells().count(), 2, "outer plus one cylindrical void");
 

@@ -4,7 +4,7 @@ kind: issue
 title: A line edge parallel to a cone's generator, a generator lying on the cone included, is not answered by the line x cone lane: its quadratic degenerates and the lead rung keeps the frontier
 status: open
 opened: 2026-10-06
-priority: P2
+priority: P0
 cost: M
 refs: [4135]
 ---
@@ -91,3 +91,57 @@ Moved from ROOTS to GERM on 2026-11-02, by `git mv`, when ROOTS merged into GERM
 The ray's own generator-parallel row (`bool_ray_cone_lead`) is retired:
 both callers read `line_quadric_cone_lead`'s `Unsettled::Degenerate`,
 which an edge refuses and a ray grazes. Neither pose is answered yet.
+## 2026-12-26: a funnel of one wall thickness cannot be cut (DEMOS)
+
+A frustum less a coaxial one of the same slope refuses
+`CurvedPierceUnsupported` in all three ops, at ε 1e-6, 1e-9 and 1.37e-12:
+the first pose above, the cut frustum's seam ruling against the other
+one's cone. As `(radius, height)`, each turned once about the axis:
+
+- the outside from `(2, 0)` to `(1, 2)`;
+- the inside from `(2.3, −1)` to `(0.3, 3)`, which runs parallel to it 0.2
+  further in and past both its ends.
+
+With the inside's first point at `(2.2, −1)`, which is not parallel, all
+three ops build. The surfaces do not meet, so the difference is the
+plain funnel.
+
+Found from the tour's Klein bottle, whose bulb is a wall of one thickness
+with a conical flare: the solid inside its outer face less the one inside
+its inner face refuses the same way at the same three ε. The scene draws
+the wall's section and turns it once, which needs no boolean.
+
+## 2026-12-27: a tapered tube cut in two does not unite (IMPORTGATE)
+
+The first pose again, on a tube whose two walls are cones of one slope. The
+seam of one half's bore runs parallel to the other half's outer cone, and the
+union refuses `CurvedPierceUnsupported` on that edge and that face.
+
+Profile as `(radius, height)`, turned once about the axis: `(0.2, 0)`,
+`(0.3, 0)`, `(0.48, 0.6)`, `(0.38, 0.6)`. Cut by a block whose face passes
+through height 0.3 on the axis. Both halves build. Their union should be the
+tube, volume 0.128176980266. At ε 1e-6, 1e-9 and 1.37e-12 alike:
+
+| the cut's tilt, rad | union, either order |
+|---|---|
+| 0 (level), 0.05, 0.3, 0.6, 0.9 | refuses |
+| 1.2 | builds, with the right volume |
+
+At 1.2 the plane crosses all four rims of the tube. At the other tilts it misses
+at least one.
+
+- **Two sections drawn apart and stacked refuse too**, all three ops in both
+  orders at the three ε: this profile up to height 0.3, and
+  `(0.29, 0.3)`, `(0.39, 0.3)`, `(0.48, 0.6)`, `(0.38, 0.6)`.
+- **With the walls not parallel it builds**: the level cut, the bore's slope
+  0.301 against the outside's 0.3, at each ε. At 0.300001 it builds at 1e-9 and
+  1.37e-12 and refuses at 1e-6.
+- **What builds at every tilt above**: a solid frustum, a whole cone, a
+  tapered bore in a straight outside, and a solid cylinder.
+
+In a random draw of 58 tubes cut on a slant and united, 30 did not build, all
+of them here: 13 of 24 at 1e-9, 12 of 24 at 1e-6 and 5 of 10 at 1.37e-12. All
+16 straight tubes built, and 12 tapered ones.
+
+P0 from P2, by the README's own words: a normal verb broken on normal geometry
+(a union of two halves of a funnel, level cut included).

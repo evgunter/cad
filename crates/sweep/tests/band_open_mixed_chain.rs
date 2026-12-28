@@ -183,7 +183,7 @@ pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError)
                 geom_brep::CertifyRead::OnSurface2,
             ]
             .iter()
-            .any(|d| text.contains(&format!("predicate: Some({:?}", d.key()))))
+            .any(|d| text.contains(&format!("predicate: {:?}", d.key()))))
             || text.contains("AnalyticRung3(Stalled { operand: Cone"));
     if !contact {
         assert_shared_row_unadmitted(what, e);
@@ -419,7 +419,7 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::Certified
         assert!(
             matches!(
                 (arc, surface),
-                (true, geom::Surface::Cone { .. }) | (false, geom::Surface::Plane { .. })
+                (true, geom::Surface::Cone(_)) | (false, geom::Surface::Plane { .. })
             ),
             "{what}: an arc's band is a frustum and a line's a strip, got {surface:?}"
         );
@@ -727,7 +727,7 @@ where
 /// heading is read off its side (`topo::injective`'s `heading`).
 ///
 /// Red if a pair at that vertex is refused in any pose
-/// (`work/embed/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// (`work/embedcorner/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
 /// at `Interval`, `r = 0.14`, as built, where the heading was the chord
 /// to the strip's middle.
 #[test]

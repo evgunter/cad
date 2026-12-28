@@ -65,3 +65,15 @@ and to make it unrepresentable or refused where it can.
 **Done when** no production code relogs a raw `Recorded` in place of a
 derivation, or each that does says at its site why the four cannot arise,
 with a row that would go red if one did.
+
+## Read 2026-12-26 (nothing run)
+
+Are there more than three holders on main? A search for `relog(` in `crates/*/src` finds four more
+callers that hold a raw `Recorded`, and all four relog it in the function that took it:
+`door_one` (`crates/topo/src/census.rs`), `moved_and_asked` and the refusal arm of `held_leaf::held`
+(`crates/topo/src/finish.rs`), and `placed_dual` (`crates/topo/src/over_base.rs`). Nothing is kept
+for another place there, so role and attempt are the same by construction.
+`Held::leave` (`crates/topo/src/kept_reading.rs`) and `read_or_derive`
+(`crates/geom-brep/src/locus_certificate.rs`) relog what `Replayable::here` gave.
+So the row's list of three stands. A type that keeps a `Recorded` past its function would have to
+leave these four alone, or give them a bracket that puts its own record back.

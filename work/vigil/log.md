@@ -106,3 +106,20 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 - The other nightly reds have rows: GREEN's on the font readers' doc link and the wasm32 check, CIW's on the square gate's self-test. The code-quality scan of 12-25 filed 18 P3 rows here.
 - CIW is `active`, with nothing for this session.
 - **Main's reds in PR 11196's run:** a Python row and a slow `sweep` row, filed on GREEN (`main-red-a-python-row-reads-conformal-patch-and-a-donut-row-is-slow-on-12-25`); the impeller's digest and two `sweep` rows at 1e-6 have rows already.
+
+## 2026-12-26: `mesh`'s two test crates build at opt 0 (the daily speed-up session)
+
+- **`vigil/mesh-test-crates-at-opt-0`** closes `mesh-builds-its-two-test-crates-at-opt-2-in-every-test-job`: the build of `test (app)`'s packages goes from 763 s to 673 s on one box, and what ends it is `editor-core`'s `tests/all.rs`. Letter **E**, tier **single, FULL**: the wrapper decides what every test job builds. The day's numbers are on `analysis/speed/daily`.
+- **Merged:** PR 11374, the slow-set job's build without the tests it does not run.
+- **Filed on GREEN:** two import rows over the one-second bar (`main-red-two-bent-pipe-import-rows-are-over-the-one-second-bar`), on main since PR 10588; every run that tests `step-import` is red by them.
+
+## 2026-12-26: the daily check, 18:23Z
+
+- **Nightly 51902506956** (main `8ac85a28f1`): every eps leg reported and `full suite coverage` is green. The `all-features` suite built and ran, its first run with a log since 12-15 (43m45s of build, 23,729 tests, three red). The shared build held under `memory.max` alone, with no kill and at least 2.7 GB available.
+- **The alarm** reads 16.4 minutes at the median (p90 32.5, 199 runs), the first scheduled night whose 24 hours all follow the draft label. **The three P0 rows close.** The 24 hours to 18:28Z today read 19.3 (p90 53.3, 288 runs), so the margin under 20 is thin.
+- **The shared build took 185 minutes of the job's 200**, against 111, 122 and 152 the three nights before. The runner was slow from the start (`topo`'s lib took 20 samples against 12, before memory was short), so it is not the new cap. The limit goes to 240.
+- **Taken as the day's test improvement:** that build compiled 24 example programs at opt-level 2 that no test runs, 13 to 15% of the rustc processes its sampler saw on the last four nights. Side by side on two machines it saved no wall time as read (162 minutes with, 168 without); allowing for the second being 1.17 times as slow on the same units, 162 against 143. Letter **E**, tier **single, FULL**: nothing but the nightly reads this build, and a mistake there costs a night.
+  Review (PR 11699): approve with fixes, all taken. The archive was the only build of eight examples at default features, so the nightly's watertight job, three minutes long, now runs `cargo check --workspace --examples`.
+- **The nightly's viewer job was cancelled at its 45 minutes** with 2,917 of 3,581 tests reported and the listing check unrun; no row held it. Its suite was 2,477 tests on 12-23, and its test pass took 17, 21 and 28 minutes on the nights before. It now builds with the `all-features` job's settings: libraries and viewer's own unit-test harness at opt 1, `tests/all.rs` at 0. Letter **E**, tier **single, FULL**, in PR 11699. One hosted run each over all 3,619, external crates + build + tests: 1,958 seconds as it was (70 + 239 + 1,649), 1,142 with the change (133 + 763 + 246), and 1,705 with `tests/all.rs` at opt 1 too, on a slower machine. The PR's viewer job runs the fast set only and keeps opt 0: 829 against 989. Not tried: viewer's harness at opt 0 over the optimized libraries. Review: approve with fixes, all taken.
+- **Filed on UX:** a viewer row that failed once in two passes of that build (`the-first-of-many-offered-acts-is-worked-out-again-at-its-press-on-a-fast-build`).
+- GREEN's `main-red-fourteen-tests-no-row-holds-at-the-nightly-of-2026-12-26` and the rows it names hold the night's red tests. CIW is `active`, with nothing for this session.

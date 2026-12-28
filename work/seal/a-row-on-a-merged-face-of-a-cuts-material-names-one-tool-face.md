@@ -30,6 +30,7 @@ A row on a merged face of a cut's material is stated by the faces that hold it, 
   - A seam the union minted with no split parent (`Through::seam_faces`) is restated, in a row, as the meeting of the first tool face on each side.
 
   The editor names a face holding several tool faces from its holdings (`Merged`), not from that root. Not measured: whether any name reads the root of such a face's division row; the editor's fragment grouping (`descend_face`) is the reader to check.
+  - 2026-12-26: answered, no name reads it. `descend_face` (`crates/editor-core/src/names/emit_topo.rs`) reads what the face holds and no fragment row, and is asked only of a face that holds one operand face. That the holdings of such a face name every tool face it was made of, met or not, is `a-cut-by-tools-that-touch-names-every-tool-face-of-a-merged-one` (boxfinish).
 
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`, PR 7602)
 

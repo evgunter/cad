@@ -24,13 +24,16 @@ use geom_core::Tol;
 /// A square profile `[o,s]²` on its own xy, as a loop program.
 fn square(o: f64, s: f64) -> AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(o), len(o)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(o), len(o)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -435,7 +438,7 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
     let escalation = geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(2e-10),
         band: geom_core::Band::linear(geom_core::Tol::witness()).expect("a witness band forms"),
-        predicate: Some(sweep::LoftRead::Stacking.erased()),
+        predicate: sweep::LoftRead::Stacking.erased(),
         terminal_sliver: false,
     };
     let band = geom_core::BandError::Empty {

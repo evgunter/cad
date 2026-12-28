@@ -49,6 +49,7 @@ all_classes! {
     Skin,
     Loft,
     PathSweep,
+    ScrewSweep,
     MissingInput,
     UnresolvedRead,
     LoftStrut,
@@ -143,7 +144,7 @@ fn diag(tol: Tol) -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band: band(tol),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     }
 }
@@ -279,6 +280,11 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::Loft => K::Loft(sweep::LoftError::Band(band_error())),
         C::PathSweep => K::PathSweep(crate::PathSweepRefusal::Cusp { leg: 1 }),
+        C::ScrewSweep => K::ScrewSweep(Box::new(crate::ScrewSweepRefusal {
+            source: sweep::ScrewSweepError::NoClimb,
+            section: n(3),
+            segments: Vec::new(),
+        })),
         C::MissingInput => K::MissingInput { input: n(3) },
         C::UnresolvedRead => K::UnresolvedRead {
             slot: crate::OperandSlot::Target,
@@ -569,11 +575,13 @@ fn witness(class: C, tol: Tol) -> K {
             b: "plane",
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         },
-        C::MeasureUnsupported => K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported {
-            verb: "distance",
-            a: "cylinder",
-            b: "torus",
-        }),
+        C::MeasureUnsupported => {
+            K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported::Pair {
+                verb: "distance",
+                a: "cylinder",
+                b: "torus",
+            })
+        }
         C::PayloadExpr => K::PayloadExpr {
             what: "the assertion's value",
             source: EvalError::NonFiniteResult,

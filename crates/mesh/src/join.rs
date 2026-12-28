@@ -577,6 +577,13 @@ fn held(
 ///   `FoldedTriangle`, one off the surface past δ the certificate's
 ///   refusal; a piece that does neither is meshed, over the trim, and no
 ///   check of the join reads that.
+/// - **On a spheroid, the ray's point and not the foot**: the chart reads
+///   the surface point on the midpoint's ray from the centre, which is
+///   the sphere's foot under the stretch the spheroid is of it. It is not
+///   the nearest point, and a stretch keeps no angle, so a piece can wind
+///   against a spheroid where the sphere's does not, and its face then
+///   refuses `FoldedTriangle`
+///   (`work/tesslane/a-forced-split-on-a-long-spheroid-can-refuse-as-folded.md`).
 /// - **By surface kind, the chart midpoint**: a spindle sheet and a spline
 ///   or fitted face have no foot in closed form, and keep it. So does a
 ///   side whose midpoint has no single foot, on a cylinder's, cone's or
@@ -608,9 +615,11 @@ fn point_at(
     let mid = straight_midpoint(pa, pb);
     let foot = match surface {
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => surface.foot(mid),
+        // The point its ray from the centre reads, which has none there.
+        Surface::Spheroid { frame, .. } => ((mid - frame.origin()).norm() > 0.0).then_some(mid),
         _ => None,
     };
     let (Some(foot), Some(frame)) = (foot, surface.frame()) else {
@@ -634,17 +643,21 @@ fn point_at(
     match *surface {
         // atan2: chart — the chart's own closed form
         Surface::Cylinder { .. } => [copy(Real::atan2(y, x), chart[0]), h],
-        Surface::Cone { .. } => {
-            // The mirror nappe (`v < 0`) runs along −radial(u).
-            let nappe = if h < 0.0 { -1.0 } else { 1.0 };
+        Surface::Cone(cone) => {
+            // The mirror nappe runs along −radial(u).
+            let nappe = if cone.radius_at(h) < 0.0 { -1.0 } else { 1.0 };
+            let (sin, cos) = cone.slope().sin_cos();
+            let v = h * cos + (nappe * rho - cone.radius()) * sin;
             // atan2: chart — the chart's own closed form
-            [
-                copy(Real::atan2(nappe * y, nappe * x), chart[0]),
-                nappe * Real::sqrt(rho.powi(2) + h.powi(2)),
-            ]
+            [copy(Real::atan2(nappe * y, nappe * x), chart[0]), v]
         }
         // atan2: chart — the chart's own closed form
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
+        // atan2: chart — the chart's own closed form
+        Surface::Spheroid { radii, .. } => [
+            copy(Real::atan2(y, x), chart[0]),
+            Real::atan2(h / radii.polar_radius(), rho / radii.equatorial_radius()),
+        ],
         Surface::Torus { ring, .. } => {
             // atan2: chart — the chart's own closed form
             let v = copy(Real::atan2(h, rho - ring.major_radius()), chart[1]);
@@ -858,7 +871,8 @@ mod tests {
 
     /// **A side splits at the foot of its straight midpoint, read back to
     /// the chart on the copy nearest its chart midpoint.** On a cylinder,
-    /// cones of half-angle 0.1 to 1.2 on either nappe, a sphere and a ring
+    /// cones of half-angle 0.1 to 1.2 on either nappe and held at the apex
+    /// or at a circle, a sphere and a ring
     /// torus, sides up to a third of a turn wide and across the seam
     /// (`u` past a turn): the split point is on the surface, nearer the
     /// straight midpoint than the chart midpoint's point is (or as near),
@@ -882,13 +896,13 @@ mod tests {
             },
         ];
         for half_angle in [0.1, 0.5, 1.2] {
-            surfaces.push(Surface::Cone {
-                frame: frame(),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            });
+            let slope = geom::ConeSlope::fixture_half_angle(half_angle);
+            let radius = geom::Radius::fixture(2.0, Tol::witness());
+            surfaces.push(Surface::Cone(geom::Cone::at_apex(frame(), slope)));
+            surfaces.push(Surface::Cone(geom::Cone::at_circle(frame(), radius, slope)));
         }
         for surface in &surfaces {
-            let nappes: &[f64] = if matches!(surface, Surface::Cone { .. }) {
+            let nappes: &[f64] = if matches!(surface, Surface::Cone(_)) {
                 &[1.0, -1.0]
             } else {
                 &[1.0]
@@ -933,7 +947,7 @@ mod tests {
                 }
             }
             let (apex, end) = match surface {
-                Surface::Cone { .. } => ([7.0, 0.0], [0.5, 2.0]),
+                Surface::Cone(cone) => ([7.0, cone.apex_v()], [0.5, 2.0]),
                 Surface::Sphere { .. } => ([7.0, core::f64::consts::FRAC_PI_2], [0.5, 0.3]),
                 _ => continue,
             };
@@ -955,6 +969,72 @@ mod tests {
             [0.5, 0.7],
             "a spindle sheet keeps its chart midpoint"
         );
+    }
+
+    /// **A spheroid's side splits where the sphere's does** that it is a
+    /// stretch of: between the same two chart points, a pole among them,
+    /// prolate and oblate to 10:1.
+    #[test]
+    fn a_spheroids_side_splits_where_its_spheres_does() {
+        let tol = Tol::witness();
+        let sphere = Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let pole = [7.0, core::f64::consts::FRAC_PI_2];
+        for (a, c) in [(1.0, 10.0), (10.0, 1.0), (0.3, 0.3)] {
+            let spheroid = Surface::Spheroid {
+                frame: frame(),
+                radii: geom::SpheroidRadii::fixture(a, c, tol),
+            };
+            for (from, to, at_pole) in [
+                ([0.1, 0.4], [0.9, 1.0], false),
+                ([5.9, -0.4], [6.6, 0.5], false),
+                ([1.0, 1.1], [3.0, 0.3], false),
+                (pole, [0.5, 0.3], true),
+            ] {
+                let split = |s: &Surface<f64>| {
+                    let ends = (s.eval(from[0], from[1]), s.eval(to[0], to[1]));
+                    point_at(s, ends, (from, at_pole), (to, false))
+                };
+                let (got, want) = (split(&spheroid), split(&sphere));
+                assert!(
+                    (got[0] - want[0]).abs() < 1e-12 && (got[1] - want[1]).abs() < 1e-12,
+                    "a {a} c {c}, {from:?} to {to:?}: {got:?} against {want:?}"
+                );
+            }
+        }
+    }
+
+    /// **A forced split of a long spheroid's zone refuses as folded**, where
+    /// its sphere's meshes: latitudes −0.5 to 0.9 over 2 rad, with every
+    /// inside side split ([`FORCED`]), at radii 1:1 and 1:10. No body has
+    /// been found that does so unforced
+    /// (`work/tesslane/a-forced-split-on-a-long-spheroid-can-refuse-as-folded.md`).
+    #[test]
+    fn a_forced_split_of_a_long_spheroids_zone_refuses_as_folded() {
+        let turn = sweep::Revolution::Partial(2.0);
+        let tol = Tol::witness();
+        for part in [0.3, 0.1, 0.03] {
+            for (ratio, folds) in [(1.0, false), (10.0, true)] {
+                let radii = (1.0, ratio);
+                let zone = sweep::test_support::spheroid_zone::<f64>(radii, (-0.5, 0.9), turn, tol);
+                let body = topo::test_support::finished("the zone", zone, tol);
+                FORCED.with(|f| f.set(true));
+                let got = crate::tessellate(&body, part, tol);
+                FORCED.with(|f| f.set(false));
+                match got {
+                    Ok(mesh) => {
+                        assert!(!folds, "ratio {ratio}, δ {part}: meshes");
+                        assert_eq!(crate::validate::check_mesh(&mesh), Ok(()));
+                    }
+                    Err(e) => assert!(
+                        folds && matches!(e, TessellateError::FoldedTriangle { .. }),
+                        "ratio {ratio}, δ {part}: {e:?}"
+                    ),
+                }
+            }
+        }
     }
 
     /// **`held` alone, the unit row it is**: a piece handed straight to it

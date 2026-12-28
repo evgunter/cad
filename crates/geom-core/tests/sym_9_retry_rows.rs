@@ -35,6 +35,14 @@ fn p(name: &str, v: f64) -> Sym<f64> {
     Sym::param(ParamSymbol::new(test_utils::symbol_id(name)), v)
 }
 
+/// `margin`'s decision by a caller that keeps the proof of its zero: at a
+/// point scalar the number of a zero is one already, and the ring's attempt is
+/// made only where the proof is kept (`geom_core::sym::Asks::KeptProof`).
+fn decide(margin: Margin<Sym<f64>>) -> Result<Sign, geom_core::Escalation<Asked>> {
+    geom_core::k_stats::decide_keeping_proof(Asked::Sym9Retry, margin, band())
+        .map(|sought| sought.decided().sign)
+}
+
 fn label(out: Result<Sign, geom_core::Escalation<Asked>>, c: &SymCounts) -> String {
     match out {
         Ok(Sign::Zero) if c.symbolic == 1 => "proven".to_owned(),
@@ -46,7 +54,7 @@ fn label(out: Result<Sign, geom_core::Escalation<Asked>>, c: &SymCounts) -> Stri
 /// One decision through the ladder `retry`, answering `(label, counts)`.
 fn through(retry: SymRetry, build: impl FnOnce() -> Sym<f64>) -> (String, SymCounts) {
     let (out, counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
-        geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(build()), band())
+        decide(Margin::of(build()))
     });
     (label(out, &counts), counts)
 }
@@ -129,10 +137,8 @@ fn a_retrys_wider_ring_does_not_leak_into_the_next_decision() {
         ..SymRetry::none()
     };
     let (_, counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
-        let a =
-            geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(two_spellings(5, 2)), band());
-        let b =
-            geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(two_spellings(6, 2)), band());
+        let a = decide(Margin::of(two_spellings(5, 2)));
+        let b = decide(Margin::of(two_spellings(6, 2)));
         (a, b)
     });
     println!("two decisions under a 512 ladder: {counts:?}");
@@ -174,10 +180,8 @@ fn a_retrys_form_never_serves_the_first_attempt() {
         ..SymRetry::none()
     };
     let (_, counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
-        let a =
-            geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(two_spellings(5, 2)), band());
-        let b =
-            geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(two_spellings(5, 2)), band());
+        let a = decide(Margin::of(two_spellings(5, 2)));
+        let b = decide(Margin::of(two_spellings(5, 2)));
         (a, b)
     });
     println!("the same margin twice under a 512 ladder: {counts:?}");
@@ -237,7 +241,7 @@ fn a_plain_theorem_is_the_same_receipt_at_every_shape() {
         x + Sym::from_f64(2.0) * x - Sym::from_f64(3.0) * x
     };
     let (_, base) = with_session_rules(budget(), SymRules::shipped(), || {
-        geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(margin()), band())
+        decide(Margin::of(margin()))
     });
     for (name, retry) in [
         ("none", SymRetry::none()),

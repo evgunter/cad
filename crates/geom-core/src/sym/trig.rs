@@ -160,9 +160,6 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<(i128, u32, Arc<Form>)> {
         return None;
     }
     let den = arg.den.as_constant()?;
-    if den.is_zero() {
-        return None;
-    }
     let [(mono, coeff)] = arg.num.terms() else {
         return None;
     };
@@ -233,9 +230,6 @@ fn fold_at_half_pi(op: SymOp, arg: &Form) -> Option<Form> {
         return None;
     }
     let den = arg.den.as_constant()?;
-    if den.is_zero() {
-        return None;
-    }
     let [(mono, coeff)] = arg.num.terms() else {
         return None;
     };
@@ -352,46 +346,30 @@ pub(super) struct Closed {
     den: Poly,
 }
 
-/// The closed forms of one argument as held in the session's memo:
-/// under the rules and the ring bound they were built under, a refusal
+/// The closed forms of one argument as kept in the session's memo: under
+/// the rules, the budget and the ring bound they were built under, a refusal
 /// included.
-pub(super) struct Held {
-    rules: super::SymRules,
-    bits: u64,
-    forms: Option<Rc<Closed>>,
-    /// Whether the budget cost the build something without refusing it
-    /// ([`form::fell_short`](super::form::fell_short)), reported again
-    /// on a hit.
-    short: bool,
+pub(super) struct Kept {
+    under: (super::SymRules, super::SymBudget, u64),
+    forms: super::form::Held<Option<Rc<Closed>>>,
 }
 
 fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
-    // Keyed by the rules and the ring bound beside the argument, as
-    // `Session::reductions` is: a retry attempt builds under its own,
-    // and a refusal is kept.
-    let (key, rules, bits) = (arg.digest(), sess.rules, super::rational::coeff_bound());
-    if let Some(held) = sess
+    // Keyed by the rules, the budget and the ring bound beside the argument,
+    // as `Session::reductions` is: a retry attempt builds under its own, and
+    // a refusal is kept.
+    let (key, under) = (arg.digest(), sess.builds_under());
+    if let Some(kept) = sess
         .trig_closed
         .get(&key)
-        .and_then(|held| held.iter().find(|h| h.rules == rules && h.bits == bits))
+        .and_then(|kept| kept.iter().find(|k| k.under == under))
     {
-        if held.short {
-            super::form::fell_short();
-        }
-        return held.forms.clone();
+        return kept.forms.take();
     }
-    let before = super::form::take_fell_short();
-    let built = build_closed_forms(arg, sess).map(Rc::new);
-    let short = super::form::take_fell_short();
-    if before || short {
-        super::form::fell_short();
-    }
-    sess.trig_closed.entry(key).or_default().push(Held {
-        rules,
-        bits,
-        forms: built.clone(),
-        short,
-    });
+    let forms = super::form::Held::of(|| build_closed_forms(arg, sess).map(Rc::new))?;
+    let built = forms.take();
+    let kept = Kept { under, forms };
+    sess.trig_closed.entry(key).or_default().push(kept);
     built
 }
 
@@ -501,10 +479,48 @@ mod tests {
         let narrow =
             crate::sym::rational::with_coeff_bound(1, || closed_forms(&arg, &mut sess).is_some());
         assert!(!narrow, "at one bit the build refuses");
+        let before = super::super::form::Mark::now();
+        assert!(crate::sym::rational::with_coeff_bound(1, || {
+            closed_forms(&arg, &mut sess).is_none()
+        }));
+        assert!(
+            before.lost().stopped,
+            "and the memo's refusal notes the bound again"
+        );
         assert!(
             closed_forms(&arg, &mut sess).is_some(),
             "at the ring's own bound it builds, whatever was refused before"
         );
+    }
+
+    /// **A hit comes to what the build came to at a wider ring**, and one
+    /// that ran out of its allowance is not held: it may be half done. Red
+    /// with a hit that notes no work, and with the build held.
+    #[test]
+    fn a_closed_forms_work_is_noted_on_a_hit_and_half_a_one_is_not_held() {
+        use super::super::form::{Allowance, Mark};
+        let x = Form::poly(Poly::indet(7));
+        let atan = indet_atom(SymOp::Atan.tag(), 0, &[x.digest()]);
+        let atan2 = indet_atom(SymOp::Atan2.tag(), 0, &[x.digest(), x.digest()]);
+        let mut sess = session_with(&x, atan, atan2);
+        let mut arg = Poly::zero();
+        arg.insert(vec![(atan, 1)], Rat::new(3, 4, 0).unwrap())
+            .unwrap();
+        let arg = Form::poly(arg);
+        crate::sym::rational::with_coeff_bound(1024, || {
+            let mut work = || {
+                let before = Mark::now();
+                let built = closed_forms(&arg, &mut sess).is_some();
+                (built, before.since().spent)
+            };
+            {
+                let _none = Allowance::of(0);
+                assert!(!work().0);
+            }
+            let first = work();
+            assert!(first.0 && first.1 > 0, "{first:?}");
+            assert_eq!(work(), first);
+        });
     }
 
     /// The argument reader takes exactly `q · atan(X)` with a dyadic

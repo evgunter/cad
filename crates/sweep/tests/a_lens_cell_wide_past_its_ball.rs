@@ -199,7 +199,7 @@ fn a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval() {
             "DescriptionUncertified { edge: Keyed(EdgeKey(7v1))",
             "Enclosure { lo: 0.0, hi: 2.6558755195153543e-12",
             "band: Band { zero: 1.37e-12, escalate: 1.37e-11 }",
-            "predicate: Some(\"geom_brep::ChartIncidence::Line\")",
+            "predicate: \"geom_brep::ChartIncidence::Line\"",
         ],
         || every_pose_is_embedded::<Interval>("Interval"),
     );

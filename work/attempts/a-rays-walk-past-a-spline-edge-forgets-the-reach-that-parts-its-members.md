@@ -27,3 +27,21 @@ at `6e67914614b` (branch `attempts/review-one-sided-door-2`).
 
 **PR 11018 is the cure**: it replaces the function, and leaves the seed's reading
 where it parts the members. Done when that row, or one like it, is green there.
+
+## Read 2026-12-26 (nothing run)
+
+Still so in this checkout: the `None` arm of `clear` in `curved_edges::passes`
+keeps its `step(.., |_| true)`, with a *Not yet* comment that names this row.
+The arm beside it, for a carrier with a closed-form `clearance`, already goes
+through `one_sided(..)` and keeps its reading, so the walked carriers were taken to be
+the only ones left. They are not:
+
+## A searched foot does the same, rarely (review of PR 11851, 2026-12-27)
+
+On a copy of `passes` with main's form, 6 of 20,000 boxes about a spiric's edge at
+`Interval`, and 1 of 1,500 about an ellipse's at `Sym`, read clear and leave
+nothing over a member that is not clear. Both feet are one number, searched from the
+box's middle. Why the first reading leaves nothing there was not looked into. The draw is
+`straddle_rows::a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members`
+in `curved_edges.rs`,
+which at 6,000 boxes a kind finds 2 more about a spiric and none about the other three.

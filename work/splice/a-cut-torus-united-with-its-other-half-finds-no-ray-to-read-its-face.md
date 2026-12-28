@@ -58,3 +58,39 @@ same union, a circle about the torus's axis, is asked first and passes.
 ## Done when
 
 The union is the torus, `4π²`, in both orders at 1e-6, 1e-9 and 1e-12.
+
+## Read 2026-12-26 (nothing run)
+
+Does main answer one surface twice yet? By reading this checkout, no. In
+`describe_edges` (`crates/topo/src/boolean/ops.rs`) the smooth arm calls
+`must_carry_reading` with no question whether the two sides' surface keys
+(`s1`, `s2`) are one, and `must_carry_over_edge`
+(`crates/geom-brep/src/dihedral.rs`) has no such early answer either. So the
+halves' union likely still stops where the row says. The keys are in scope at
+that call, before the pair is sorted.
+
+## The halves unite at 1e-6 and 1e-9, and the volume is right (2026-12-27, CIW)
+
+On main `837651b23bd` the cut at `x = 1.5` builds in both orders, each body with
+6 vertices, 12 edges and 6 faces. The volume against `4π²` (runs 52069133430 and
+52069119993):
+
+| ε | order | volume − 4π² | pad |
+|---|---|---|---|
+| 1e-6 | near ∪ far | −4.9e-9 | 1.5e-5 |
+| 1e-6 | far ∪ near | −1.4e-14 | 1.5e-5 |
+| 1e-9 | near ∪ far | −6.3e-13 | 1.9e-8 |
+| 1e-9 | far ∪ near | −2.1e-14 | 1.9e-8 |
+
+So the refusal that `a_torus_cut_by_a_plane_answers_the_brick_again` expects of
+the union is out of date at those two ε, and the test is red there: in the
+nightly of 2026-12-27 (52062352842), and before it at `cf29078e6ca` at 1e-9 (run
+52034651374). At 1.37e-12 it passes, so the union still refuses there, at the
+corner that the table above gives.
+
+**Not read:** the merge that changed it, and the cuts at `x = 2.3` and `0.5`.
+PR 10966, which gives the answer named above, is still open, so it is not what
+changed it.
+
+**Left:** the test's expected refusal becomes the whole torus at 1e-6 and 1e-9,
+and the union at 1.37e-12.

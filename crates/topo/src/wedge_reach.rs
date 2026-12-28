@@ -972,7 +972,7 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.erased()),
+                geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.erased(),
                 "refused on the wedge's straddle row"
             ),
             other => panic!("a straddle of the band, got {other:?}"),
@@ -1110,8 +1110,8 @@ mod wedge_reach_rows {
                 "WedgeReach::new(",
             ),
             (
-                "boolean/combine.rs",
-                include_str!("boolean/combine.rs"),
+                "graft.rs",
+                include_str!("graft.rs"),
                 "fn graft_solids_impl<",
                 "wedge_reach_unfinished(",
                 "crate::wedge_reach(",

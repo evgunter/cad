@@ -14,12 +14,15 @@
 //! chord, a circle or ellipse arc is crossed on its conic, and a spiric
 //! or spline arc piece by piece on its own carrier.
 
+use geom::cover::to_spheroid;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Sign, Vec3};
 
 use crate::body::Body;
-use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
+use crate::containment::{
+    BoundaryRows, EdgeContact, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side,
+};
 use crate::entity::{EdgeKey, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing};
 use crate::read_as::AsValue;
@@ -810,6 +813,100 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
     Ok(PrePass::Off(read))
 }
 
+/// Every cell of a face's boundary that holds a point ([`face_cells_at`]).
+#[derive(Default)]
+pub(crate) struct CellsAt {
+    /// The vertices, each once, those of a lone-vertex loop among them.
+    pub(crate) vertices: Vec<VertexKey>,
+    /// The edges that hold it between their ends, each once: none with an end
+    /// among [`Self::vertices`].
+    pub(crate) edges: Vec<EdgeKey>,
+}
+
+/// **Every cell of `face`'s boundary that holds `q`**, where a placement
+/// ([`boundary_pre_pass`]) names the first that it meets. A face can hold a
+/// point in several: a corner of it on another of its own edges, two of its
+/// edges that touch, two vertices at one place.
+///
+/// Read by the pre-pass's own rows, so the cell that it names is among them.
+/// `at` is a cell that the caller holds `q` in, taken as read, and so is a
+/// vertex on the same [`crate::PointKey`] as one: a posed box is no point apart
+/// from itself by its values. An edge with an end among the vertices is not
+/// asked: it bounds the face there by that end.
+///
+/// `census::solid_cells_at` gathers the same of a solid. It stays apart: it is
+/// asked of edges and not of loops, keeps no reason of a refusal, and is
+/// recorded under the census's own reads.
+///
+/// # Errors
+///
+/// As the pre-pass: a cell read in band refuses, since it may hold the point.
+/// `None` where an edge's own reading does not place the point.
+pub(crate) fn face_cells_at<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (face, at): (FaceKey, FaceContainment),
+    q: Point3<T>,
+    band: Band,
+) -> Result<Option<CellsAt>, ContainError> {
+    let key = |v| body.get_vertex(v).map(|v| v.point);
+    let known = |u| matches!(at, FaceContainment::OnVertex(v) if u == v || key(u) == key(v));
+    let q = q.map(T::without_tangent);
+    let boundary = |why: Indeterminate| ContainError::on(LoopDecision::Boundary, why);
+    let loops = face_loops(body, face)?;
+    let cycles: Vec<AreaCycle<'_, T>> = loops.cycles().map(|(lp, _)| lp).collect();
+    let mut cells = CellsAt::default();
+    let vertices = (cycles.iter())
+        .flat_map(|&lp| loop_cycle_points(lp.cycle_loop()))
+        .map(|(v, _, p)| (v, p))
+        .chain(
+            (loops.point_rings().iter())
+                .flat_map(|ring| ring.vertices.iter().map(|&v| (v, ring.point))),
+        );
+    for (v, p) in vertices {
+        if cells.vertices.contains(&v) {
+            continue;
+        }
+        if known(v)
+            || one_vertex_at(ContainRead::Vertex, q, p.map(T::without_tangent), band)
+                .map_err(|why| boundary(why.erased()))?
+                .is_some()
+        {
+            cells.vertices.push(v);
+        }
+    }
+    for &cycle in &cycles {
+        let ends = loop_cycle_points(cycle.cycle_loop());
+        let n = ends.len();
+        let held = |i: usize| cells.vertices.contains(&ends[i % n].0);
+        if (0..n).all(|i| held(i) || held(i + 1)) {
+            continue;
+        }
+        // question-mark: not-a-search — a loop left unread may hold the point in a cell not named.
+        let lp = carrier_loop::<AsValue, _, _>(cycle, ROWS.conic(), band)?;
+        for (i, edge) in lp.edges.iter().enumerate() {
+            if held(i) || held(i + 1) || cells.edges.contains(&lp.keys[i]) {
+                continue;
+            }
+            let on = at == FaceContainment::OnEdge(lp.keys[i])
+                || match edge
+                    .contact((lp.verts[i], lp.verts[(i + 1) % n]), q, ROWS, band)
+                    .map_err(|e| ContainError::Escalated {
+                        decision: Some(LoopDecision::Boundary.into()),
+                        escalation: e.escalation,
+                        diag: e.diag,
+                    })? {
+                    EdgeContact::Off => false,
+                    EdgeContact::On(_) => true,
+                    EdgeContact::End | EdgeContact::Unread => return Ok(None),
+                };
+            if on {
+                cells.edges.push(lp.keys[i]);
+            }
+        }
+    }
+    Ok(Some(cells))
+}
+
 /// What [`boundary_pre_pass`] found: a boundary verdict, or every loop
 /// read on its carriers — with `q` definitely off each of their edges —
 /// for the walk that follows.
@@ -1390,17 +1487,8 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
         // nappe), because that is the surface the face's carrier states:
         // a point on the mirror nappe is ON the carrier, and the face's
         // region puts it outside the face.
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            let elevation = geom_brep::cone_elevation(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                slope,
-                None,
-                q,
-            );
+        geom::Surface::Cone(cone) => {
+            let elevation = geom_brep::cone_elevation(&cone, None, q);
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
         geom::Surface::Sphere { frame, radius, .. } => {
@@ -1410,6 +1498,16 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
                 radius: radius.get(),
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
+        }
+        // From above: a point is on the spheroid where one of its points is
+        // within the band.
+        geom::Surface::Spheroid { frame, radii } => {
+            let elevation = to_spheroid(frame, radii, q);
+            ruled_face_containment(body, face, elevation, q, band, asked)
+        }
+        geom::Surface::EllipticCylinder { frame, section } => {
+            let elevation = crate::solid_contain::elliptic_elevation(&frame, section, q);
+            ruled_face_containment(body, face, elevation, q, band, asked)
         }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
@@ -1469,7 +1567,7 @@ fn trimmed<T: geom_brep::ScalarLanes>(
     q: Point3<T::Value>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    match FaceRegion::of(body, face).map_err(solid_err)? {
+    match FaceRegion::of(body, face, band).map_err(solid_err)? {
         Some(region) => region_placement(face, region.contains_beside(q, &[], band)),
         None => Ok(CurvedPlacement::Trim(None)),
     }
@@ -1605,7 +1703,7 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
     let Asked::Station(station) = asked else {
         return trimmed(body, face, q, band);
     };
-    match FaceRegion::of(body, face).map_err(solid_err)? {
+    match FaceRegion::of(body, face, band).map_err(solid_err)? {
         Some(FaceRegion::Torus(region)) => {
             region_placement(face, region.contains_at_chart(station.uv, band))
         }
@@ -1672,6 +1770,7 @@ const PLACED: usize = 4;
 #[derive(Clone)]
 enum FaceRegion<T: geom_core::Real> {
     Sphere(crate::sphere_region::SphereFaceRegion<T>),
+    Spheroid(crate::spheroid_region::SpheroidFaceRegion<T>),
     Torus(crate::torus_region::TorusFaceRegion<T>),
     Ruled(crate::ruled_region::RuledFaceRegion<T>),
 }
@@ -1687,21 +1786,28 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
     fn of<S: geom_brep::ScalarLanes<Value = T>>(
         body: &Body<S>,
         face: FaceKey,
+        band: Band,
     ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
-        use crate::{ruled_region, sphere_region, torus_region};
+        use crate::{ruled_region, sphere_region, spheroid_region, torus_region};
         let surface = body
             .proven_face(face)
             .surface()
             .map_err(|_| crate::solid_contain::PointInSolidError::PendingFace { face })?;
         Ok(match surface {
-            geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
-                ruled_region::ruled_face_region_as::<AsValue, _>(body, face)?.map(Self::Ruled)
+            geom::Surface::Cylinder { .. }
+            | geom::Surface::EllipticCylinder { .. }
+            | geom::Surface::Cone(_) => {
+                ruled_region::ruled_face_region_as::<AsValue, _>(body, face, band)?.map(Self::Ruled)
             }
             geom::Surface::Sphere { .. } => {
                 sphere_region::sphere_face_region_as::<AsValue, _>(body, face)?.map(Self::Sphere)
             }
             geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
                 torus_region::torus_face_region_as::<AsValue, _>(body, face)?.map(Self::Torus)
+            }
+            geom::Surface::Spheroid { .. } => {
+                spheroid_region::spheroid_face_region_as::<AsValue, _>(body, face)?
+                    .map(Self::Spheroid)
             }
             geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
                 None
@@ -1718,6 +1824,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
     ) -> Result<Option<bool>, RegionRefusal> {
         match self {
             Self::Sphere(region) => region.contains_beside(q, placed, band),
+            Self::Spheroid(region) => region.contains_beside(q, placed, band),
             Self::Torus(region) => region.contains_beside(q, placed, band),
             Self::Ruled(region) => region.contains_beside(q, placed, band),
         }
@@ -1748,8 +1855,12 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
     /// # Errors
     ///
     /// As [`FaceRegion::of`]'s.
-    pub(crate) fn of(body: &Body<T>, face: FaceKey) -> Result<Option<Self>, ContainError> {
-        let region = FaceRegion::of(body, face).map_err(solid_err)?;
+    pub(crate) fn of(
+        body: &Body<T>,
+        face: FaceKey,
+        band: Band,
+    ) -> Result<Option<Self>, ContainError> {
+        let region = FaceRegion::of(body, face, band).map_err(solid_err)?;
         Ok(region.map(|region| Self {
             face,
             region,
@@ -1762,6 +1873,7 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
         use crate::region::Region as _;
         let region = match self.region.clone() {
             FaceRegion::Sphere(region) => FaceRegion::Sphere(region.keep_cycles(keep)),
+            FaceRegion::Spheroid(region) => FaceRegion::Spheroid(region.keep_cycles(keep)),
             FaceRegion::Torus(region) => FaceRegion::Torus(region.keep_cycles(keep)),
             FaceRegion::Ruled(region) => FaceRegion::Ruled(region.keep_cycles(keep)),
         };
@@ -2108,7 +2220,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let above = diag(MarginDiag::value(5e-9));
@@ -2455,7 +2567,7 @@ mod tests {
             matches!(
                 contfp(&body, cap, Vec3::unit_z(), q, narrow),
                 Err(ContainError::Escalated { diag, .. })
-                    if diag.predicate == Some(geom_brep::SpanRead::EndStraddle.erased())
+                    if diag.predicate == geom_brep::SpanRead::EndStraddle.erased()
             ),
             "the band's own parting escalates on the end's straddle"
         );
@@ -2472,7 +2584,7 @@ mod tests {
                         decision: Some(ContainDecision::Loop(LoopDecision::Boundary)),
                         escalation: Escalation::Margin,
                         diag,
-                    }) if diag.predicate == Some(ContainRead::Vertex.erased())
+                    }) if diag.predicate == ContainRead::Vertex.erased()
                 ),
                 "at the run's K the corner gap is in band, and escalates"
             );

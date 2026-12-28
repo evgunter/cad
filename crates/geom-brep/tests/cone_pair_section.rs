@@ -39,10 +39,10 @@ fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
 
 fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 fn unit_cone() -> Surface<f64> {
@@ -103,10 +103,10 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
                 w.dot(w) - radius.get() * radius.get(),
             )
         }
-        Surface::Cone { frame, slope } => {
-            let d = frame.axis().normalize();
-            let c2 = slope.cos().powi(2);
-            let w = b - frame.origin();
+        Surface::Cone(cone) => {
+            let d = cone.axis().normalize();
+            let c2 = cone.slope().cos().powi(2);
+            let w = b - cone.apex();
             let (dw, dv) = (d.dot(w), d.dot(v));
             (
                 dv * dv - c2,
@@ -225,12 +225,12 @@ fn traced(
     region: ExtentBall<f64>,
     link: f64,
 ) -> Trace {
-    let Surface::Cone { frame, slope } = *cone else {
+    let Surface::Cone(cone) = *cone else {
         panic!("the oracle rules a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis().normalize());
+    let (apex, axis) = (cone.apex(), cone.axis().normalize());
     let (n, m) = axis.orthonormal_basis();
-    let (s, c) = slope.sin_cos();
+    let (s, c) = cone.slope().sin_cos();
     let (centre, radius) = (region.center(), region.radius());
     let mut points = Vec::new();
     let mut ruling_of = Vec::new();
@@ -1059,7 +1059,7 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 matches!(
                     got,
                     Err(SectionError::Escalated(ref d))
-                        if d.predicate.is_some_and(|p| p.name().starts_with(predicate.name()))
+                        if d.predicate.name().starts_with(predicate.name())
                 ),
                 "{what}: escalated on {predicate}, got {got:?}"
             );
@@ -1161,14 +1161,14 @@ fn a_crossing_reads_the_same_wherever_the_cones_seam_stands() {
     let mut first = None;
     for k in 0..48 {
         let seam = TAU * f64::from(k) / 48.0;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::new(seam.cos(), seam.sin(), 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let section = built(&cone, &rod, region());
         assert_eq!(section.nodes().len(), 1, "seam {seam:.3}: one crossing");
         let read = describe(&section);
@@ -1709,7 +1709,7 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
             Err(SectionError::Escalated(ref d))
                 if extent > 1.0
                     && band().zero() < 1e-10
-                    && d.predicate == Some(geom_brep::RulingRead::CutStraddle.erased()) =>
+                    && d.predicate == geom_brep::RulingRead::CutStraddle.erased() =>
             {
                 continue;
             }
@@ -2124,7 +2124,7 @@ fn before_the_pick(e: &SectionError) -> bool {
     use geom_brep::{ConeDecision, RulingRead};
     let read = match e {
         SectionError::Spent(cap) => return cap.to_string().contains("cells of the ruling's turn"),
-        SectionError::Escalated(why) => why.predicate,
+        SectionError::Escalated(why) => Some(why.predicate),
         SectionError::Pinched { predicate } => Some(*predicate),
         _ => None,
     };
@@ -2253,7 +2253,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
             assert!(
                 matches!(
                     &got,
-                    Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                    Err(SectionError::Escalated(why)) if why.predicate == geom_brep::RulingRead::Tangency.erased()
                 ),
                 "the narrow cone at the widest band: {got:?}"
             );
@@ -2293,7 +2293,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
                 assert!(
                     matches!(
                         &got,
-                        Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                        Err(SectionError::Escalated(why)) if why.predicate == geom_brep::RulingRead::Tangency.erased()
                     ),
                     "the narrow cone under motion {i} at the widest band: {got:?}"
                 );

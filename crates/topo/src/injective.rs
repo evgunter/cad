@@ -266,7 +266,7 @@
 //!   continued) is zero at the vertex but for a rounding, and at a horn, of two
 //!   curves or, at a vertex the pair shares alone, of a cylinder's parallel and
 //!   a curve, where tier 3's tie leaves that rate undecided up to its band
-//!   ([`horn_beside`], [`HornRay::opens`]), the edge is read on its bend's
+//!   ([`horn_tied`], [`HornRay::opens`]), the edge is read on its bend's
 //!   side, and it may stand on the other side beside the vertex by up to
 //!   the depth, decided within the band on its own, beside the vertex's
 //!   gap and not summed with it, so a face point within the depth of the
@@ -1008,11 +1008,10 @@ pub(crate) struct Rim {
     pub(crate) tied_ends: bool,
     /// **A plane line edge's chart image at the pair**: at the curve's
     /// start then its end, each chart coordinate `(p − origin)·u_ref`,
-    /// `·v_ref` computed in the body's scalar and read through the read
-    /// door, where the coordinate moves over the box the body speaks
-    /// for (`CertifiedEnclosure::door_bracket`). `None` where it does
-    /// not move, and for every scalar with no door, where the chart image
-    /// of the lifted carrier ([`Rim::plane_chart`]) is the read.
+    /// `·v_ref` computed in the body's scalar and read at its certified
+    /// ends (`crate::clearance`'s `pair_chart`). `None` where those do
+    /// not certify, and at a scalar that rounds, where the chart image of
+    /// the lifted carrier ([`Rim::plane_chart`]) is the read.
     pub(crate) pair_chart: [[Option<Interval>; 2]; 2],
     /// The face's half-edges on it: two on a seam.
     pub(crate) uses: Vec<Use>,
@@ -2793,15 +2792,25 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm.
+/// to the monotone arm. An elliptic cylinder, whose readings are not
+/// built.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
+        Surface::EllipticCylinder { .. } => Err(EngineRefusal::Unsupported {
+            carrier: "an elliptic cylinder face, which no reading takes yet",
+            face,
+            side: Which::First,
+        }),
+        // An approximated face is one policy with its fit: `window_of`
+        // ([`crate::clearance`]) lifts the fit, as `Nurbs`, so no window
+        // it makes carries `Approx`.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
@@ -6101,16 +6110,18 @@ fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
 // these) and the presentations read the same table and the same turn.
 
 /// **Whether a chart axis is periodic**: the azimuth of a cylinder, cone,
-/// sphere or spindle sheet, and a torus's both angles; no axis of a
-/// plane or a free-form chart.
+/// sphere, spheroid, elliptic cylinder or spindle sheet, and a torus's both angles; no axis
+/// of a plane or a free-form chart.
 pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
     match surface {
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => axis == Axis::U,
         Surface::Torus { .. } => true,
-        _ => false,
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
     }
 }
 
@@ -6535,7 +6546,7 @@ impl Params {
 impl Along {
     /// The edges `edges` of `b`, along a coordinate line of `surface`'s
     /// chart (a plane's affine one included). On an analytic carrier that
-    /// line's image is a line or a circle, so an edge on it whose carrier
+    /// line's image is a line or a circle, or a spheroid's meridian ellipse, so an edge on it whose carrier
     /// is a line or a circle has that line or circle as its own.
     ///
     /// **This reads the carrier's kind, not which line or circle it is.**
@@ -6553,8 +6564,9 @@ impl Along {
             surface,
             Surface::Plane { .. }
                 | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::Cone(_)
                 | Surface::Sphere { .. }
+                | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }
         );
@@ -6961,11 +6973,12 @@ impl Partials<Vec3<Interval>> {
     }
 }
 
-/// A [`Presented::dotted`] reading's key: `n`'s bounds and whether each
-/// component certifies (a reading certifies only off a certified `n`, and
-/// no reader reads a decoration past that cut), and the rectangle's
-/// bounds.
-type DottedKey = ([(u64, u64, bool); 3], [u64; 4]);
+/// A [`Presented::dotted`] reading's key: `n`'s certified bounds and the
+/// rectangle's. A component that does not certify is keyed by `NaN`
+/// ([`certified_lo`]), which no certified one's bounds are, so it never
+/// answers for a certified one of the same ends; no reader reads a
+/// decoration past that cut.
+type DottedKey = ([(u64, u64); 3], [u64; 4]);
 
 /// **Which of `n·Φ`'s partials a reader reads** ([`Presented::dotted`]):
 /// the first ones and the mixed one, or all five.
@@ -7418,13 +7431,7 @@ impl<'a> Presented<'a> {
     ) -> Partials<Interval> {
         let key = {
             let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
-            let enclosure = |c: Interval| {
-                (
-                    certified_lo(c).to_bits(),
-                    certified_hi(c).to_bits(),
-                    c.is_certified(),
-                )
-            };
+            let enclosure = |c: Interval| (certified_lo(c).to_bits(), certified_hi(c).to_bits());
             ([n.x, n.y, n.z].map(enclosure), cell)
         };
         if let Some((_, _, d)) = self
@@ -8128,8 +8135,12 @@ fn present<'a: 'h, 'h>(
         Surface::Plane { .. } => present_plane(piece, near_edges, near_vertices, band),
         Surface::Nurbs(_) => present_chart(piece, near_edges, near_vertices, band),
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        // [`crate::clearance`]'s `window_of` refuses an elliptic cylinder,
+        // so none is presented.
+        | Surface::EllipticCylinder { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
@@ -8164,7 +8175,9 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        // No chart is read on an approximated carrier, in any cell.
+        // [`crate::clearance`]'s `window_of` lifts the fit, as `Nurbs`, so
+        // no window it makes comes here, and no chart is read on the
+        // carrier itself.
         Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
     }
 }
@@ -8348,7 +8361,9 @@ pub(crate) fn sphere_pole_slivers(
     (u, v): ChartRect,
     outside: impl FnOnce((f64, f64)) -> bool,
 ) -> Option<Vec<ChartRect>> {
-    if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
+    if !matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
+        || !(u.0 <= u.1 && v.0 <= v.1)
+    {
         return None;
     }
     let (s, n) = (pole_latitude(false), pole_latitude(true));
@@ -9541,23 +9556,31 @@ fn on_nappe(
 }
 
 /// **Whether a latitude span lies on the chart's canonical sheet**, its
-/// singular latitudes' range to [`chart_slack`]: a sphere's
-/// `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that runs on
-/// through a pole onto the twin sheet (`v` past `π/2`, the point
+/// singular latitudes' range to [`chart_slack`]: a sphere's or a
+/// spheroid's `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that
+/// runs on through a pole onto the twin sheet (`v` past `π/2`, the point
 /// `(u + π, π − v)`) and back has rows off it, and its hull is then no
-/// bound of the face on the canonical sheet the cells are read on.
-/// `true` on a chart whose `v` has no such range (a cone's runs through
-/// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
-/// singular latitude does not certify, so no hull is granted on it.
+/// bound of the face on the canonical sheet the cells are read on. `true`
+/// on a chart whose `v` has no such range (a cone's runs through its apex
+/// onto the other nappe, read by [`on_nappe`]); `false` where a singular
+/// latitude does not certify, so no hull is granted on it.
 fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
     let singular = match surface {
-        Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            (pole_latitude(false), pole_latitude(true))
+        }
         Surface::Spindle { sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let v = geom::sheet_apex(major_radius, minor_radius).v;
             (-v, v)
         }
-        _ => return true,
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
+        | Surface::Torus { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return true,
     };
     on_sheet(singular, range).is_some()
 }
@@ -9618,9 +9641,9 @@ fn face_nappe(
     band: Band,
 ) -> Option<(bool, Point3<Interval>)> {
     match surface {
-        Surface::Cone { frame, .. } => {
-            let apex = frame.origin();
-            Some((nappe(b, apex, frame.axis(), band)?, apex))
+        Surface::Cone(cone) => {
+            let apex = cone.apex();
+            Some((nappe(b, apex, cone.axis(), band)?, apex))
         }
         _ => None,
     }
@@ -9758,26 +9781,28 @@ fn singular_ends(
         Singularity, sheet_apexes, sphere_poles, vertex_at_singular_point,
     };
     let held = |point| matches!(vertex_at_singular_point(p, point, band), Ok(true));
+    let poles = |frame: &geom::Frame<Interval>, polar: Interval| {
+        let line = geom::Line {
+            origin: frame.origin(),
+            dir: frame.axis_unit(),
+        };
+        Some(
+            sphere_poles(line, polar)
+                .into_iter()
+                .filter(|&(_, point)| held(point))
+                .map(|(pole, point)| {
+                    let north = pole == Singularity::North;
+                    (Side::of(Axis::V, !north), pole_latitude(north), point)
+                })
+                .collect(),
+        )
+    };
     match *surface {
-        Surface::Sphere { frame, radius, .. } => {
-            let line = geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            };
-            Some(
-                sphere_poles(line, radius.get())
-                    .into_iter()
-                    .filter(|&(_, point)| held(point))
-                    .map(|(pole, point)| {
-                        let north = pole == Singularity::North;
-                        (Side::of(Axis::V, !north), pole_latitude(north), point)
-                    })
-                    .collect(),
-            )
-        }
-        Surface::Cone { frame, .. } if held(frame.origin()) => {
-            let apex = frame.origin();
-            let low = nappe(b, apex, frame.axis(), band)?;
+        Surface::Sphere { frame, radius } => poles(&frame, radius.get()),
+        Surface::Spheroid { frame, radii } => poles(&frame, radii.polar_radius()),
+        Surface::Cone(cone) if held(cone.apex()) => {
+            let apex = cone.apex();
+            let low = nappe(b, apex, cone.axis(), band)?;
             Some(vec![(Side::of(Axis::V, low), at(0.0), apex)])
         }
         Surface::Spindle { frame, sheet, .. } => {
@@ -9813,7 +9838,11 @@ fn singular_ends(
         }
         Surface::Nurbs(ref net) => spline_ends(net, held),
         Surface::Approx(ref a) => spline_ends(a.fit(), held),
-        _ => Some(Vec::new()),
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
+        | Surface::Torus { .. } => Some(Vec::new()),
     }
 }
 
@@ -11504,7 +11533,7 @@ fn present_chart_in<'a>(
     // are collapsed sides of the chart: `v = ±π/2`, bounds of the
     // sphere's canonical domain, `v = 0`, and a bound of the knot domain
     // ([`singular_ends`]).
-    let on_cone = matches!(piece.surface, Surface::Cone { .. });
+    let on_cone = matches!(piece.surface, Surface::Cone(_));
     for &v in &piece.local.vertices {
         let Some(&p) = b.vertices.get(&v) else {
             continue;
@@ -11740,8 +11769,8 @@ pub(crate) type ChartRect = ((f64, f64), (f64, f64));
 /// across it, each normalized. The vectors are enclosures of the exact
 /// unit frame the stored ones normalize to, so every reading in the pose
 /// holds for that exact chart of the sphere: the frame is stated about
-/// the axis's enclosure held ([`geom_core::UnitVec3::held`],
-/// [`geom_core::RigidMotion::squared_about_stated`]). `None` where either
+/// the axis's enclosure
+/// ([`geom_core::RigidMotion::squared_about_stated`]). `None` where either
 /// does not normalize.
 fn pose_frame(
     c: Point3<Interval>,
@@ -11755,7 +11784,7 @@ fn pose_frame(
     let a = unit(axis)?;
     let x = unit(u_ref - a * u_ref.dot(a))?;
     Some(geom::Frame::of_motion(
-        &geom_core::RigidMotion::squared_about_stated(c, geom_core::UnitVec3::held(a), x),
+        &geom_core::RigidMotion::squared_about_stated(c, geom_core::UnitVec3::along(a), x),
     ))
 }
 
@@ -12657,7 +12686,7 @@ fn leaves_rim(
     band: Band,
 ) -> Option<LeavesRim> {
     // The rim is a cylinder's ([`closed_line_at`]), and the other reading
-    // beside a tie at a wall's vertex, [`horn_beside`], is a plane's alone,
+    // beside a tie at a wall's vertex, [`horn_tied`], is a plane's alone,
     // so no corner reaches both.
     debug_assert!(
         matches!(s, Surface::Cylinder { .. }),
@@ -12697,9 +12726,7 @@ fn leaves_rim(
             End::Finish
         };
         let at_v = LensVertex::tied(b, v, point, (rim.key, o.key), [Some(ray), Some(end)])?;
-        let past = at_v.tie.parting_dir.dot(across) * at(at_v.past * sigma);
-        (enclosure_sign_as(past, InjectiveRead::DepartureSide) == Some(Sign::Positive))
-            .then_some(way)
+        parts_toward(at_v.parting(), across * at(sigma)).then_some(way)
     };
     let tied = tied();
     let rises = enclosure_sign_as(rate, InjectiveRead::CornerDeparts) == Some(Sign::Positive);
@@ -14780,8 +14807,8 @@ impl Trig {
                 // cos(φ + w·t) = cos φ·cos t − w·sin φ·sin t, and
                 // sin(φ + w·t) = sin φ·cos t + w·cos φ·sin t: the radial
                 // and its derivative at φ.
-                let at_cos = frame.radial(h.p0[0]) * radius.get();
-                let at_sin = frame.tangential(h.p0[0]) * (radius.get() * at(w));
+                let at_cos = frame.radial(h.p0[0]).get() * radius.get();
+                let at_sin = frame.tangential(h.p0[0]).get() * (radius.get() * at(w));
                 Some(Self {
                     c: origin + axis * h.p0[1],
                     a: axis * h.pa[1] + at_cos,
@@ -16104,13 +16131,16 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
     let inside =
         |low: Interval, high: Interval| certified_hi(low) < y.0 && y.1 < certified_lo(high);
     match surface {
-        Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
-        Surface::Sphere { .. } => inside(pole_latitude(false), pole_latitude(true)),
+        Surface::Cone(_) => y.0 > 0.0 || y.1 < 0.0,
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            inside(pole_latitude(false), pole_latitude(true))
+        }
         Surface::Spindle { sheet, .. } => {
             inside(apex_latitude(sheet, false), apex_latitude(sheet, true))
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Torus { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => true,
@@ -16774,7 +16804,7 @@ impl ChartCurve {
     /// [`Form::Cap`] wherever [`CapImage::of`] reads it ([`Form::of`]
     /// asks that first); this answers for the caps it refuses.
     fn enclosed_on(&self, surface: &Surface<Interval>) -> bool {
-        self.is_enclosed_only() || (self.is_focal() && matches!(surface, Surface::Cone { .. }))
+        self.is_enclosed_only() || (self.is_focal() && matches!(surface, Surface::Cone(_)))
     }
 
     /// Whether the row is a projected image, a spline image (general or
@@ -18058,10 +18088,9 @@ fn bends_onto_face(
 /// `onward` (`InjectiveRead::CornerStraight`), the way the read edge
 /// came to the vertex. One leaving the other way runs back along the read
 /// edge's own ray: a tied vertex, tier 3's, which the order-two reading does
-/// not read but in two places, each beside the tie: a horn's
-/// ([`horn_beside`], in [`leaves_curve`]), and a rim closed at the vertex,
-/// whose line runs on both ways and whose caller has read the tie
-/// ([`leaves_rim`]). The one test of all
+/// not read, but at a rim closed at the vertex, whose line runs on both ways
+/// and whose caller has read the tie ([`leaves_rim`]), and at a plane's horn
+/// of two curves, its side the tie's ([`horn_tied`]). The one test of all
 /// three readers ([`leaves_line`], [`leaving`], [`leaves_curve`]), each
 /// handing in its edge's advance at the vertex.
 fn straight_angle(advance: Interval, onward: Sign) -> bool {
@@ -18169,6 +18198,14 @@ impl OverGraph {
     /// straight edge is the case `h″ = 0`.
     fn bend(&self, ha: Interval, (ha2, hb2): (Interval, Interval)) -> Interval {
         (hb2 - self.slope * ha2 - self.second * ha.powi(2)) * self.orient
+    }
+
+    /// The direction in space a vector's [`Self::rate`] is its dot with, on
+    /// a plane, whose chart rates are a direction's dots with its axes `e_a`
+    /// (the column axis's) and `e_b`: `(e_b − g′·e_a)` oriented, `g′` at the
+    /// other edge's end.
+    fn across(&self, (ea, eb): (Vec3<Interval>, Vec3<Interval>)) -> Vec3<Interval> {
+        (eb - ea * self.slope_at_end) * self.orient
     }
 }
 
@@ -18581,7 +18618,7 @@ fn corner_of(
 ///    standing across beside `V` within the depth, decided within ε
 ///    ([`bends_onto_face`]); at a plane's horn of two curves, where `O` runs
 ///    back along `E`'s own ray, by the same bend and depth where tier 3's tie
-///    puts `O` on the face's side ([`horn_beside`]); at a horn read
+///    puts `O` on the face's side ([`horn_tied`]); at a horn read
 ///    from its curve, on a plane or a cylinder, where no order of contact
 ///    decides the line, by tier 3's tie putting the
 ///    curve past the line or parallel toward its face, within the tie's
@@ -19099,7 +19136,7 @@ fn reading_in(
             Surface::Cylinder { .. } if straight || curve.harmonic().is_some() || projected => {
                 Reflex::Unread
             }
-            Surface::Cone { .. } if straight || curve.is_focal() || projected => Reflex::Unread,
+            Surface::Cone(_) if straight || curve.is_focal() || projected => Reflex::Unread,
             Surface::Sphere { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => Reflex::OneRun,
@@ -19624,11 +19661,15 @@ fn reach_of(boxes: impl Iterator<Item = [Interval; 2]>) -> [(f64, f64); 2] {
 enum Leaves {
     /// Onto the curve's face side: strictly, at first order; or at a
     /// straight angle at order two, beside the vertex within the depth
-    /// decided within ε ([`bends_onto_face`]).
+    /// decided within ε ([`bends_onto_face`]); or, at a plane's horn of two
+    /// curves, the same way from the vertex, on the side tier 3's tie
+    /// settles ([`horn_tied`]).
     Face,
     /// Strictly onto its other side: a reflex corner.
     Reflex,
-    /// Neither is decided: the two edges may meet at first order.
+    /// Neither is decided: the two edges may meet at first order. From
+    /// [`leaves_curve`], a tied horn of two curves this cell does not read
+    /// and a smaller one would ([`smaller_cell_reads`]).
     Undecided,
 }
 
@@ -19960,32 +20001,25 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
 /// one given, a notch must ask no second order, or one whose edge falls by
 /// less than the depth would be read as leaving onto the face.
 ///
-/// **At a plane's horn** `η′` holds zero at the vertex too, and the edge
-/// leaves back along the curve's own ray, over the columns the curve came
-/// by. Where tier 3 keeps the tie there and puts the edge past the curve
-/// toward the face ([`horn_beside`]), the piece at the vertex is read by
-/// the same bend and the same depth. What keeps the edge on the face's
-/// side in every column of `R`, those behind the vertex included:
-/// - **the curve is one graph over them.** [`graph_read`]'s step 1 reads
-///   one monotone run of the curve across all the columns, both sides of
-///   the vertex, and holds its other runs apart from `R`. Behind the
-///   vertex that run is the curve's own arc, up to its far end where that
-///   is in the columns and continued past it. So `g` there is the curve,
-///   and `η` is the edge's height over it.
-/// - **the first piece** stands on the face's side but for the depth: `η″`
-///   is one sign over the whole piece, `g′` and `g″` enclosed over every
-///   column.
-/// - **every later piece in `R`** rises too, by `η′` at first order, and
-///   the run advances one way along the columns, so a height past the
-///   first piece only grows.
-/// - **the edge cannot come back into `R`**: a piece that meets `R` once
-///   the run has left it is read by nothing ([`walk_from_vertex`]), nor is
-///   one whose advance turns.
-///
-/// So the two arcs meet in `R` at the vertex alone, but for the conceded
-/// depth, and arcs that cross again within `R` are not read. The loop's
-/// traversal names the curve's side the face is on, the edge is on that
-/// side, and the face is between the two.
+/// **At a plane's horn** the edge leaves back along the curve's own ray,
+/// into the columns the curve came by, and tier 3 keeps a tie at the
+/// vertex. Where that tie puts the edge past the curve toward its face
+/// ([`horn_tied`]), a piece the first order does not sign is read one order
+/// up the same way, from the vertex: `η′` at `V` held to zero, and `η″`, the
+/// curve's own bend `g″` taken in, decided onto the face over the stretch
+/// from `V` to the piece's far end, with the depth decided within ε. By
+/// Taylor's theorem from `V` the edge stands on the curve's face side over
+/// that stretch, within the depth: the face is the horn between the two. A
+/// piece the first order signs keeps its sign, so a lean decided onto the
+/// far side is reflex against the tie. The walk reads the pieces in order
+/// from `V`, each read so holding the run's one advance, so the stretch is
+/// theirs and runs one way across the columns: each of its points has its
+/// column between `V`'s and one in `R`'s, where `g′` and `g″` are
+/// enclosed. No row reaches a tied horn whose advance turns in `R`. A
+/// tied horn not read in `R` is [`Leaves::Undecided`] where a
+/// smaller cell would read it ([`smaller_cell_reads`]). Its reflex twin, the
+/// face all round the two, is tied away from the curve's face side and not
+/// read so.
 ///
 /// **Defence, not load-bearing.** The height alone keeps the edge on
 /// the face's side wherever it is in the columns, since `g′` is read
@@ -20002,7 +20036,7 @@ fn leaves_curve(
     th: &Through,
     column: Axis,
     (tau_a, tau_b): (Interval, Interval),
-    (curve_jet, onward): (Jet, Sign),
+    (curve_jet, onward, curve): (Jet, Sign, &ChartCurve),
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
@@ -20049,44 +20083,62 @@ fn leaves_curve(
     // curved far edges onto the face at order two there, and is refused
     // with that withheld off a plane (`sweep`'s
     // `band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds`).
+    let columns = (a.of((vertex[0], vertex[1])), a.of((start[0], start[1])));
     let graph = (th.corner.on != OnShared::Both)
-        .then(|| {
-            let columns = (a.of((vertex[0], vertex[1])), a.of((start[0], start[1])));
-            OverGraph::of((tau_a, tau_b), curve_jet, side, columns)
-        })
+        .then(|| OverGraph::of((tau_a, tau_b), curve_jet, side, columns))
         .flatten();
     let metres_per_unit = speed[0].max(speed[1]);
-    let horn = std::cell::LazyCell::new(|| {
-        horn_beside(piece, th, end, (jet, column), above, vertex) == Some(true)
-    });
+    // A plane's horn: where the edge leaves back along the curve's own ray,
+    // the side at the vertex is tier 3's tie's ([`horn_tied`]).
+    let tied = graph
+        .as_ref()
+        .is_some_and(|g| horn_tied(piece, th, end, a, g, vertex));
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
     let mut dip = at(0.0);
+    // The height's bend over `t`, against the curve's graph `g`.
+    let bend_over = |g: &OverGraph, t: Interval| {
+        g.bend(h.rate(a, t), (h.second_rate(a, t), h.second_rate(b, t)))
+    };
+    // η′ at the vertex, against `g`.
+    let rate_at_v = |g: &OverGraph| g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
+    // Onto the face within a depth, which the reading keeps the greatest of.
+    let onto = |depth: Option<Interval>, dip: &mut Interval| {
+        *dip = dip.max(depth?);
+        Some(Sign::Positive)
+    };
     let read = |t: Interval, order| {
         let ha = h.rate(a, t);
         let on = column_advance(ha * away);
         let side_read = match (order, &graph) {
             (AtOrder::First, _) => {
                 let hb = h.rate(b, t);
-                enclosure_sign_as(
+                let first = enclosure_sign_as(
                     (hb * tau_a - ha * tau_b) * at(side) * away,
                     InjectiveRead::CornerDeparts,
-                )
+                );
+                // A tied horn's piece the first order does not sign is read
+                // from the vertex: the height's bend over the whole stretch
+                // from `V` to the piece's far end ([`horn_tied`]). A decided
+                // sign stands against the tie.
+                match &graph {
+                    Some(g) if tied && first.is_none() => {
+                        let stretch = hull(t_v, t);
+                        let bend = bend_over(g, stretch);
+                        let depth = bends_onto_face(rate_at_v(g), bend, metres_per_unit, band);
+                        onto(depth, &mut dip)
+                    }
+                    _ => first,
+                }
             }
-            // One test over the piece: its advance decided `onward` along
-            // the columns, a straight angle, or back, a horn. The piece
-            // holds the vertex, so this holds at the vertex too, and over
-            // the whole piece (a cusp turns back inside it).
-            (AtOrder::Two, Some(g))
-                if straight_angle(ha * away, onward)
-                    || (straight_angle(ha * away, onward.flip()) && *horn) =>
-            {
-                let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
-                let bend = g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
-                bends_onto_face(rate, bend, metres_per_unit, band).map(|depth| {
-                    dip = dip.max(depth);
-                    Sign::Positive
-                })
+            // One straight-angle test, over the piece: its advance decided
+            // `onward` along the columns. The piece holds the vertex, so
+            // this holds at the vertex too (a horn leaves back along the
+            // curve's own ray there), and over the whole piece (a cusp
+            // turns back inside it).
+            (AtOrder::Two, Some(g)) if straight_angle(ha * away, onward) => {
+                let depth = bends_onto_face(rate_at_v(g), bend_over(g, t), metres_per_unit, band);
+                onto(depth, &mut dip)
             }
             (AtOrder::Two, _) => None,
         };
@@ -20104,55 +20156,115 @@ fn leaves_curve(
     match walked {
         Walked::Holds => Some((Leaves::Face, dip)),
         Walked::Reflex => Some((Leaves::Reflex, at(0.0))),
+        // A tied horn not read here is left to a smaller cell where one
+        // would be ([`smaller_cell_reads`]).
+        Walked::Unread
+            if tied
+                && smaller_cell_reads(
+                    (curve, th.t),
+                    (&h, t_v, away, (t0, t1)),
+                    (side, columns),
+                    (a, metres_per_unit),
+                    band,
+                ) =>
+        {
+            Some((Leaves::Undecided, at(0.0)))
+        }
         Walked::Unread => None,
     }
 }
 
-/// **Whether a plane's horn of two curves opens toward the face**
-/// ([`leaves_curve`]): tier 3 keeps a tie at the corner's vertex between
-/// the read curve and the other edge, at the ends they have there, and
-/// its parting puts the other edge past the curve toward the face
-/// (`above` it on the axis across `column`). `None` where no tie is kept
-/// or the chart is no plane's.
+/// **A tied horn's other edge `h` would be read in a smaller cell**
+/// ([`leaves_curve`]): it is read from the vertex, as `R` reads it, in the
+/// finest cell the walk cuts about `V`, [`crate::clearance::FINE_CELL`] ε
+/// across: the read curve's graph over the parameters `curve` covers
+/// within half that of its own `t_v`, `h`'s rate at its `t_v` (`away` its
+/// way from the vertex) holding zero, its bend over the stretch of its span
+/// `(t0, t1)` within half that of `V` decided onto the face's side, and the depth within ε
+/// ([`bends_onto_face`]). Where the rate is decided the first order's sign
+/// stands (a lean onto the curve's far side); where the curves bend alike
+/// to second order, or so nearly alike that the finest cell does not
+/// decide the bend, or the depth is past ε, no cell reads the horn. Each
+/// of those is refused as any curve leaving back along the ray is
+/// ([`curve_onward`]). A plane's alone ([`horn_tied`]), whose chart is in
+/// metres.
+fn smaller_cell_reads(
+    (curve, t_e): (&ChartCurve, f64),
+    (h, t_v, away, (t0, t1)): (&ChartCurve, Interval, Interval, (f64, f64)),
+    (side, columns): (f64, (Interval, Interval)),
+    (a, metres_per_unit): (Axis, f64),
+    band: Band,
+) -> bool {
+    let b = a.other();
+    let w = crate::clearance::FINE_CELL * band.zero() / 2.0;
+    // A parameter step over which `c` moves at most `w` from `t`.
+    let step = |c: &ChartCurve, t: Interval| {
+        w / (certified_hi(c.rate(a, t).abs()) + certified_hi(c.rate(b, t).abs()))
+    };
+    let de = step(curve, at(t_e));
+    let ts = Interval::from_bounds(t_e - de, t_e + de);
+    let near = (certified_lo(columns.0) - w, certified_hi(columns.0) + w);
+    let tau = (curve.rate(a, ts), curve.rate(b, ts));
+    let far = t_v + away * at(step(h, t_v));
+    let stretch = Interval::from_bounds(
+        t0.max(certified_lo(t_v).min(certified_lo(far))),
+        t1.min(certified_hi(t_v).max(certified_hi(far))),
+    );
+    OverGraph::of(tau, Jet::of(curve, a, t_e, ts, near), side, columns).is_some_and(|g| {
+        let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
+        let bend = g.bend(
+            h.rate(a, stretch),
+            (h.second_rate(a, stretch), h.second_rate(b, stretch)),
+        );
+        bends_onto_face(rate, bend, metres_per_unit, band).is_some()
+    })
+}
+
+/// **A plane's horn of two curves, tied onto the read curve's face side**
+/// ([`leaves_curve`]): the curve `E` read through the corner and its other
+/// edge `O`, which leaves the vertex back along `E`'s own ray, so that no
+/// order of contact decides `O`'s side of `E` there. That side is tier 3's
+/// (`[topology.tiers]`: a tied vertex's side is settled once for every
+/// reader), as a horn's straight side is ([`horn_graph`],
+/// [`present_plane_corner`]): its tie at `V` between `E` and `O`, at their
+/// ends there, parts `O` past `E` ([`LensVertex::parting`]) toward the face
+/// across `E`'s graph at `O`'s end ([`OverGraph::across`]), decided by its
+/// sign alone ([`parts_toward`]). The direction is the fact's, never read
+/// off the edges.
 ///
-/// The product with the parting is read by its sign alone, off its
-/// enclosure ([`enclosure_sign_as`]), so no length or scale of either
-/// vector enters. The parting is square to the ray the two arcs leave by,
-/// so against the axis across `column`, which that ray is not along, its
-/// sign is its side of the curve.
-///
-/// **Planes are the scope, not a condition of the argument.** The bend and
-/// the depth are read in the chart on any surface. On a chart with a
-/// periodic axis [`reading_in`] gives two tangent curves no reading, so a
-/// cylinder's horn of two curves is not read beside the one it shares
-/// (`work/embedgate/a-cylinders-horn-of-two-arcs-beside-a-shared-arc-is-read-from-neither-arc.md`).
-/// Where one of the two is a parallel it is read from either
-/// ([`present_line_corner`], [`horn_graph`]).
-fn horn_beside(
+/// The tie settles the side at `V` alone; [`leaves_curve`] reads the rest
+/// from `V` by Taylor's theorem. A plane's only: a plane's chart is its
+/// frame's own, so a direction's chart rates are its dots with the frame's
+/// axes. `false` where the vertex holds no such tie.
+fn horn_tied(
     piece: &Piece<'_>,
     th: &Through,
     end: End,
-    ((fu, fv, _), column): (RectJet, Axis),
-    above: bool,
+    column: Axis,
+    g: &OverGraph,
     vertex: [Interval; 2],
-) -> Option<bool> {
-    let Surface::Plane { .. } = piece.surface else {
-        return None;
+) -> bool {
+    let &Surface::Plane { frame } = piece.surface else {
+        return false;
     };
     let b = piece.boundary;
-    let (e, o) = (b.edges.get(th.corner.read)?, b.edges.get(th.corner.other)?);
-    let tied = LensVertex::tied(
+    let (Some(e), Some(o)) = (b.edges.get(th.corner.read), b.edges.get(th.corner.other)) else {
+        return false;
+    };
+    LensVertex::tied(
         b,
         th.corner.vertex,
         vertex,
         (e.key, o.key),
         [Some(th.end), Some(end)],
-    )?;
-    let across = match column {
-        Axis::U => fv,
-        Axis::V => fu,
-    } * at(if above { 1.0 } else { -1.0 });
-    Some(parts_toward(tied.parting(), across))
+    )
+    .is_some_and(|t| {
+        let axes = (frame.u_ref(), frame.v_ref());
+        parts_toward(
+            t.parting(),
+            g.across((column.of(axes), column.other().of(axes))),
+        )
+    })
 }
 
 /// **What a run's other edge adds to `R`** ([`graph_read`]): its reach
@@ -21380,7 +21492,10 @@ impl LineCorner {
             Surface::Plane { .. } | Surface::Cylinder { .. } => Some(Self::Any),
             Surface::Cone { .. } | Surface::Torus { .. } | Surface::Nurbs(_) => Some(Self::Leaning),
             Surface::Sphere { .. } => Some(Self::Convex),
-            Surface::Spindle { .. } | Surface::Approx(_) => None,
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Approx(_) => None,
         }
     }
 
@@ -23746,13 +23861,13 @@ fn lens_leaves(
         .ok_or_else(unread)?;
     let runs = lens_runs(h, span, &legs, periodic, (reach.x, reach.y)).ok_or_else(unread)?;
     let mut read = Vec::with_capacity(ends.len());
-    for ((vertex, &(end, _)), t) in ends.iter().zip(&legs).zip(runs) {
+    for ((tied, &(end, _)), t) in ends.iter().zip(&legs).zip(runs) {
         // A run with no ends to read is no run short of the far end.
         let run = t.ends().ok_or_else(unread)?;
         read.push(LensEnd {
             t,
             leaving: carrier.deriv(at(end.pick(span))) * at(end.away()),
-            past: vertex.parting(),
+            past: tied.parting(),
             far: matches!(ends, [_])
                 .then(|| end.flip().pick(span))
                 .filter(|&f| run.lo() <= f && f <= run.hi())
@@ -24442,8 +24557,11 @@ fn graph(
 /// and `None` where no rate was decided; a curve, where its piece at the
 /// vertex runs back across the columns. A curved other edge decided onto
 /// the face's side ([`leaves_curve`]) is read alone, as a straight one
-/// is; on a chart with a periodic axis it is read no other way, decided
-/// reflex `Some(Err(Structural))`, else `None`, but for two wall images
+/// is, a plane's horn of two curves among them where tier 3's tie puts
+/// the other on the curve's face side ([`horn_tied`]); such a horn this
+/// cell does not read and a smaller one would is `None`, left to that
+/// cell and not read as one run. On a chart with a periodic axis it is
+/// read no other way, decided reflex `Some(Err(Structural))`, else `None`, but for two wall images
 /// on a torus ([`walls_run`]) and two edges that are one run
 /// ([`Through::one_run`]), read as one run there too. At a vertex the
 /// pair shares alone the curved other edge is read as one run on any
@@ -24885,7 +25003,7 @@ fn graph_read(
                     th,
                     column,
                     tau,
-                    (curve_jet, toward(onward)),
+                    (curve_jet, toward(onward), p.chart),
                     rising,
                     above,
                     vertex,
@@ -24923,6 +25041,11 @@ fn graph_read(
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     dip = over;
                     None
+                } else if leaves == Some(Leaves::Undecided) {
+                    // A tied horn left to a smaller cell ([`leaves_curve`]),
+                    // not one run with the curve, which [`curve_onward`]
+                    // would refuse for good.
+                    return None;
                 } else if !runs_on {
                     return match leaves {
                         Some(Leaves::Reflex) => {
@@ -24983,7 +25106,7 @@ fn graph_read(
                         &far_th,
                         column,
                         tau,
-                        order_two,
+                        (order_two.0, order_two.1, p.chart),
                         rising,
                         above,
                         fp,
@@ -26554,14 +26677,14 @@ pub(crate) mod rates_on_rows {
     const U0: f64 = 0.7;
 
     fn cone() -> Surface<Interval> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(at(0.0), at(0.0), at(0.0)),
                 Vec3::new(at(0.0), at(0.0), at(1.0)),
                 Vec3::new(at(1.0), at(0.0), at(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(at(ALPHA)),
-        }
+            geom::ConeSlope::fixture_half_angle(at(ALPHA)),
+        ))
     }
 
     /// The plane through the apex holding the ruling at [`U0`], turned
@@ -26741,6 +26864,27 @@ pub(crate) mod rates_on_rows {
         assert!(wrong.is_empty(), "each cell reads as pinned: {wrong:#?}");
     }
 
+    /// **A refused direction is not answered from a certified one's cached
+    /// reading**: `√[−1, 4]` is refused and has the ends of a certified
+    /// enclosure, and one presentation asked along the certified one and
+    /// then along the refused one, over one rectangle, certifies the first
+    /// reading alone. Red if [`Presented::dotted`]'s key takes a
+    /// direction's ends without asking whether they certify.
+    #[test]
+    fn a_refused_direction_is_not_answered_from_a_certified_ones_reading() {
+        use geom_core::Real as _;
+        let refused = Interval::from_bounds(-1.0, 4.0).sqrt();
+        let sure = Interval::from_bounds(refused.lo(), refused.hi());
+        assert!(sure.is_certified() && !refused.is_certified());
+        let surface = cone();
+        let (x, y) = ((0.2, 0.4), (0.5, 0.6));
+        let p = presented(&surface, x, y);
+        let along = |c: Interval| p.dotted(Vec3::new(c, at(0.0), at(0.0)), x, y).y;
+        let (first, second) = (along(sure), along(refused));
+        assert!(first.is_certified(), "the certified direction: {first:?}");
+        assert!(!second.is_certified(), "the refused direction: {second:?}");
+    }
+
     /// The sheet `S(u, v) = (x(u), y(u), v)`, quadratic in `u`, linear in
     /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
     /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
@@ -26786,7 +26930,8 @@ pub(crate) mod rates_on_rows {
     /// is read over the box beside it on one side alone ([`hair`]), or if
     /// the flat rectangle defers to its own whole rectangle's jet
     /// ([`Presented::jet_on`] reading [`Presented::jet`] while that jet is
-    /// being read, which panics).
+    /// being read, which recurses until the stack overflows, so the row
+    /// aborts and names no assertion).
     #[test]
     fn a_flat_spline_rectangle_reads_its_jet_on_its_own_line() {
         let surface = sheet();
@@ -26932,8 +27077,10 @@ fn chart_side(p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<ChartRe
 
 /// **Whether a chart's coordinate lines `held = const` are circles**:
 /// by the surface's kind and the axis alone, whatever the constant. A
-/// torus's, a spindle sheet's and a sphere's both families, a cylinder's
-/// and a cone's parallels. A plane's, a spline's and a fitted surface's
+/// torus's, a spindle sheet's and a sphere's both families, a cylinder's,
+/// a cone's and a spheroid's parallels. A spheroid's meridians are
+/// ellipses, as an elliptic cylinder's sections are, and its rulings are
+/// lines. A plane's, a spline's and a fitted surface's
 /// are not.
 ///
 /// **The one list of these kinds.** [`iso_circle`] asks this before it
@@ -26943,16 +27090,20 @@ fn chart_side(p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<ChartRe
 fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
     match surface {
         Surface::Torus { .. } | Surface::Spindle { .. } | Surface::Sphere { .. } => true,
-        Surface::Cylinder { .. } | Surface::Cone { .. } => held == Axis::V,
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
+        Surface::Cylinder { .. } | Surface::Cone(_) | Surface::Spheroid { .. } => held == Axis::V,
+        Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => false,
     }
 }
 
 /// **The image of an analytic chart's coordinate line `held = b`, where
 /// it is a circle**, in the moving coordinate: a torus's meridians and
-/// parallels, a spindle sheet's and a sphere's, and a cylinder's or a
-/// cone's parallels. `None`
-/// for a ruling, which is a line, and for every other carrier.
+/// parallels, a spindle sheet's and a sphere's, and a cylinder's, a
+/// cone's or a spheroid's parallels. `None`
+/// for a ruling, which is a line, for a spheroid's meridian, an ellipse,
+/// and for every other carrier.
 fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     if !iso_is_circle(surface, held) {
         return None;
@@ -26975,7 +27126,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         ) => {
             let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
-            let radial = torus_frame.radial(b);
+            let radial = torus_frame.radial(b).get();
             Some(Trig {
                 c: center + radial * major_radius,
                 a: radial * minor_radius,
@@ -27008,7 +27159,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             Axis::U,
         ) => {
             let (center, axis) = (sphere_frame.origin(), sphere_frame.axis());
-            let radial = sphere_frame.radial(b);
+            let radial = sphere_frame.radial(b).get();
             Some(Trig {
                 c: center,
                 a: radial * radius.get(),
@@ -27031,6 +27182,21 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             ))
         }
         (
+            &Surface::Spheroid {
+                frame: spheroid_frame,
+                radii,
+            },
+            Axis::V,
+        ) => {
+            let (center, axis) = (spheroid_frame.origin(), spheroid_frame.axis());
+            let (s, c) = b.sin_cos();
+            Some(ring(
+                spheroid_frame,
+                center + axis * (radii.polar_radius() * s),
+                radii.equatorial_radius() * c,
+            ))
+        }
+        (
             &Surface::Cylinder {
                 frame: cylinder_frame,
                 radius,
@@ -27040,16 +27206,13 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
             Some(ring(cylinder_frame, origin + axis * b, radius.get()))
         }
-        (
-            &Surface::Cone {
-                frame: cone_frame,
-                slope,
-            },
-            Axis::V,
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
-            let (s, c) = slope.sin_cos();
-            Some(ring(cone_frame, apex + axis * (b * c), b * s))
+        (Surface::Cone(cone), Axis::V) => {
+            let (_, c) = cone.slope().sin_cos();
+            Some(ring(
+                cone.held_frame(),
+                cone.held_point() + cone.axis() * (b * c),
+                cone.radius_along(b),
+            ))
         }
         // A kind and axis [`iso_is_circle`] answers for and no arm
         // above builds: none, pinned by
@@ -27984,8 +28147,10 @@ fn c1_chart(surface: &Surface<Interval>) -> bool {
     match surface {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => true,
         Surface::Nurbs(s) => [s.knot_values_u(), s.knot_values_v()]
@@ -28271,7 +28436,8 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
     /// which it read the edge's bend ([`crate::edge_in_corner`]). The face's
     /// sense turns all three alike.
     ///
-    /// **`None` for a cone: the side is not read.** Tier 3 read the clear
+    /// **`None` for an elliptic cylinder and a spheroid**, which hold no edge
+    /// to its side yet, **and for a cone: the side is not read.** Tier 3 read the clear
     /// point by the double cone, whichever nappe is nearer, and `ψ` is one
     /// nappe's, so inside the other nappe the two have opposite signs. A
     /// side off a cone neither holds an edge nor refuses it
@@ -28294,6 +28460,8 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
                 })
             }
             Surface::Cone { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -29358,9 +29526,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
                 r: radius.get(),
             }
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            let (sin, cos) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
+            let (sin, cos) = cone.slope().sin_cos();
             let positive = nappe(piece.boundary, apex, axis.get(), band)?;
             Implicit::Cone {
                 apex,
@@ -29384,7 +29552,12 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         // On a spindle the distance to the spine less `r` vanishes on the
         // apple sheet alone and is negative on both sides of the lemon
         // sheet, so a face on the lemon would be read inside it.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's form is not enclosed yet.
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return None,
     })
 }
 
@@ -34433,6 +34606,118 @@ mod iso_circle_rows {
             }
         }
     }
+
+    /// **An elliptic cylinder's chart facts, each beside the round
+    /// cylinder's.** The two share a chart's topology: `u` goes round, `v`
+    /// is a length without end, every sheet is canonical and every point
+    /// regular. They part where the stretch shows: a parallel is an
+    /// ellipse, so no chart line of the wall is a circle. Red if a reader's
+    /// wildcard answers for the kind.
+    #[test]
+    fn an_elliptic_cylinder_shares_a_cylinders_period_and_not_its_parallels() {
+        let frame = geom::Frame::new(
+            Point3::new(at(0.3), at(-0.2), at(0.1)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let tol = geom_core::Tol::witness();
+        let round = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(at(2.0), tol),
+        };
+        assert!(iso_circle(&round, Axis::V, 0.4).is_some());
+        for semi_v in [0.5, 3.0] {
+            let wall = Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::fixture_at(2.0, semi_v, tol),
+            };
+            assert_eq!(super::periodic_axes(&wall), [true, false]);
+            assert_eq!(super::periodic_axes(&round), [true, false]);
+            for range in [(-1.0, 1.0), (1.0, 1.7), (-9.0, 40.0)] {
+                assert!(super::on_canonical_sheet(&wall, range), "{range:?}");
+                assert!(super::chart_regular(&wall, range), "{range:?}");
+            }
+            assert!(iso_circle(&wall, Axis::V, 0.4).is_none(), "a parallel");
+            assert!(iso_circle(&wall, Axis::U, 0.4).is_none(), "a ruling");
+        }
+    }
+
+    /// **A spheroid's chart facts, each beside the sphere's.** The two
+    /// share a chart's topology: one period, a pole at each end of the
+    /// latitude, one canonical sheet between them. They part where the
+    /// stretch shows: a spheroid's meridian is an ellipse, so only its
+    /// parallels trace a circle. Red if a reader's wildcard answers for the
+    /// kind.
+    #[test]
+    fn a_spheroid_shares_a_spheres_poles_and_period_and_not_its_meridians() {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        let frame = geom::Frame::new(
+            Point3::new(p(0.3), p(-0.2), p(0.1)),
+            Vec3::new(p(0.0), p(0.0), p(1.0)),
+            Vec3::new(p(1.0), p(0.0), p(0.0)),
+        );
+        let tol = geom_core::Tol::witness();
+        let sphere = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(p(2.0), tol),
+        };
+        for polar in [0.5, 3.0] {
+            let spheroid = Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(p(2.0), p(polar), tol),
+            };
+            assert_eq!(
+                super::periodic_axes(&spheroid),
+                super::periodic_axes(&sphere)
+            );
+            assert_eq!(super::periodic_axes(&spheroid), [true, false]);
+            for range in [(-1.0, 1.0), (1.0, 1.7), (-1.7, 0.0), (1.6, 3.0)] {
+                assert_eq!(
+                    super::on_canonical_sheet(&spheroid, range),
+                    super::on_canonical_sheet(&sphere, range),
+                    "the canonical sheet over {range:?}"
+                );
+                assert_eq!(
+                    super::chart_regular(&spheroid, range),
+                    super::chart_regular(&sphere, range),
+                    "a regular chart over {range:?}"
+                );
+            }
+            assert!(!super::on_canonical_sheet(&spheroid, (1.0, 1.7)));
+            assert!(!super::chart_regular(&spheroid, (1.0, 1.7)));
+            assert!(iso_circle(&spheroid, Axis::U, 0.7).is_none(), "a meridian");
+            for (v, u) in [(0.4, 0.7), (-1.2, 2.5)] {
+                let c = iso_circle(&spheroid, Axis::V, v).expect("a parallel is a circle");
+                let (sin, cos) = at(u).sin_cos();
+                let traced = c.c + c.a * cos + c.b * sin;
+                let chart = spheroid.eval(at(u), at(v));
+                let meets = |x: Interval, y: Interval| x.lo() <= y.hi() && y.lo() <= x.hi();
+                assert!(
+                    meets(traced.x, chart.x)
+                        && meets(traced.y, chart.y)
+                        && meets(traced.z, chart.z),
+                    "the parallel {v} at {u}: {traced:?} is not the chart's {chart:?}"
+                );
+            }
+            assert_eq!(super::by_kind(crate::FaceKey::default(), &spheroid), Ok(()));
+            // A vertex at either pole, half its polar radius along the
+            // axis, meets that end of the latitude, and one at the
+            // equatorial radius along it meets none.
+            let band = geom_core::Band::linear(tol).unwrap();
+            let boundary = super::Boundary::default();
+            let ends = |h: f64| {
+                let at = frame.origin() + frame.axis() * p(h);
+                super::singular_ends(&spheroid, &boundary, at, band)
+                    .expect("a chart with poles")
+                    .into_iter()
+                    .map(|(side, _, _)| side)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ends(polar), [super::Side::of(Axis::V, false)], "the north");
+            assert_eq!(ends(-polar), [super::Side::of(Axis::V, true)], "the south");
+            assert_eq!(ends(2.0), [], "a place on the axis off the surface");
+        }
+    }
 }
 
 /// **A test row's segment from `a` to `b`**, stated points: its chord, a
@@ -34609,7 +34894,7 @@ mod presentation_rows {
         let w0 = Vec3::new(0.3, 0.9, -0.2);
         let cyl = Psi::Carrier(Implicit::Cylinder {
             o: Point3::origin() + o.map(iv0),
-            axis: geom_core::UnitVec3::checked(d.map(wide)),
+            axis: geom_core::UnitVec3::along(d.map(wide)),
             r: iv0(0.2),
         });
         let rate = cyl.rate(b, w0.map(wide));
@@ -36393,10 +36678,10 @@ mod presentation_rows {
             frame: frame(),
             radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
         };
-        let cone = Surface::Cone {
-            frame: frame(),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(0.5)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame(),
+            geom::ConeSlope::fixture_half_angle(iv0(0.5)),
+        ));
         for (s, rim_v, cell_v, what) in [
             (sphere, 0.5, (1.0, 1.5), "the cap toward the pole"),
             (cone, 1.0, (0.2, 0.8), "the cone face toward the apex"),
@@ -36549,14 +36834,14 @@ mod presentation_rows {
     /// while its lines and extent put it at `v ∈ [−1, −1/2]`. Read in the
     /// cell `u ∈ [1.2, 1.8]`, `v`, at its apex vertex.
     fn off_its_nappe(v: (f64, f64)) -> Read {
-        let s = Surface::Cone {
-            frame: geom::Frame::new(
+        let s = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let up = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(1.0));
         let b = Boundary {
             closes: false,
@@ -36736,14 +37021,14 @@ mod presentation_rows {
     /// nappe is read against the extent with no slack.
     #[test]
     fn a_cone_face_at_its_apex_is_read_on_its_own_nappe() {
-        let s = Surface::Cone {
-            frame: geom::Frame::new(
+        let s = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let vertices = BTreeMap::from([
             (vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(1.0))),
             (vertex(9), origin()),
@@ -36822,14 +37107,14 @@ mod presentation_rows {
     /// holding the vertex could read it.
     #[test]
     fn a_cone_face_with_no_one_nappe_refuses_at_its_apex() {
-        let s = Surface::Cone {
-            frame: geom::Frame::new(
+        let s = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let b = Boundary {
             closes: false,
             unmet: None,
@@ -36878,14 +37163,14 @@ mod presentation_rows {
     /// and reads the face as holding nothing.
     #[test]
     fn a_cone_face_whose_extent_has_no_height_on_its_nappe_refuses() {
-        let s = Surface::Cone {
-            frame: geom::Frame::new(
+        let s = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         for z in [1.0, -1.0] {
             let b = Boundary {
                 closes: false,
@@ -38057,14 +38342,14 @@ mod presentation_rows {
     /// cell would then present, the second be clipped or read empty).
     #[test]
     fn rulings_joined_through_an_apex_are_not_one_line() {
-        let s = Surface::Cone {
-            frame: geom::Frame::new(
+        let s = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let b = Boundary {
             closes: false,
             unmet: None,
@@ -38849,10 +39134,10 @@ mod presentation_rows {
             ),
             (
                 "cone",
-                Surface::Cone {
-                    frame: frame(),
-                    slope: geom::ConeSlope::fixture_half_angle(iv0(0.5)),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    frame(),
+                    geom::ConeSlope::fixture_half_angle(iv0(0.5)),
+                )),
                 [false, true],
             ),
             (
@@ -38862,6 +39147,18 @@ mod presentation_rows {
                     radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
                 },
                 [true, true],
+            ),
+            (
+                "spheroid",
+                Surface::Spheroid {
+                    frame: frame(),
+                    radii: geom::SpheroidRadii::fixture(
+                        iv0(1.0),
+                        iv0(0.5),
+                        geom_core::Tol::witness(),
+                    ),
+                },
+                [false, true],
             ),
             (
                 "torus",
@@ -40729,14 +41026,14 @@ mod presentation_rows {
         let alpha = 0.4_f64;
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
         let apex = Point3::new(iv0(-0.5), iv0(0.0), iv0(0.0));
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 apex,
                 v3([alpha.cos(), alpha.sin(), 0.0]),
                 v3([alpha.sin(), -alpha.cos(), 0.0]),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(alpha)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(alpha)),
+        ));
         let read = |class, v: (f64, f64), swap: bool| {
             let (plane, b) = sector_at_vertex_1(PZ, PX, heading(170.0), (1, 2));
             let f = (plane, b.with_class(edge(1), class));
@@ -41911,15 +42208,6 @@ mod presentation_rows {
         [-v[2], v[0], -v[1]]
     }
 
-    /// Whether the posed straight face's rims are one stored line as
-    /// values: off the origin by a non-dyadic offset its two carriers'
-    /// origins differ by a rounding off the line, so it reads a corner's
-    /// two pieces there (the residue row
-    /// `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces`).
-    fn one_line_as_values(p: [f64; 3]) -> bool {
-        p != [0.1, 0.3, -0.7]
-    }
-
     /// Whether the face about vertex 1, sharing `shared`, reads one side.
     fn reads_one_side(f: &(Surface<Interval>, Boundary), shared: &[usize]) -> bool {
         let local = both_rims_and_vertex_1();
@@ -42012,9 +42300,8 @@ mod presentation_rows {
                     ..pose
                 },
             );
-            assert_eq!(
+            assert!(
                 reads_one_side(&f, &[0, 1]),
-                one_line_as_values(p),
                 "{w} {p:?} rev {rev}: the face's reading"
             );
             assert!(
@@ -42035,9 +42322,8 @@ mod presentation_rows {
         for pose in straight_poses() {
             let (w, p, rev) = (pose.what, pose.at, pose.reversed);
             let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
-            assert_eq!(
+            assert!(
                 reads_one_side(&f, &[1]),
-                one_line_as_values(p),
                 "{w} {p:?} rev {rev}: the face's reading"
             );
             // Quadrant x ≥ 0, y ≥ 0: rims +x (key 1) and +y (key 3).
@@ -45339,7 +45625,7 @@ mod presentation_rows {
             arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(o[0]), iv0(o[1]), iv0(o[2])),
-                    geom_core::UnitVec3::checked(Vec3::new(iv0(d[0]), iv0(d[1]), iv0(d[2]))),
+                    geom_core::UnitVec3::along(Vec3::new(iv0(d[0]), iv0(d[1]), iv0(d[2]))),
                 ),
                 (iv0(span.0), iv0(span.1)),
             )),
@@ -47075,10 +47361,10 @@ mod presentation_rows {
         let (sin, cos) = 0.3_f64.sin_cos();
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let (apex, axis) = (origin() - ex(), v3(cos, 0.0, -sin));
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(apex, axis, v3(sin, 0.0, cos)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(0.3)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, v3(sin, 0.0, cos)),
+            geom::ConeSlope::fixture_half_angle(iv0(0.3)),
+        ));
         (cone, apex, axis)
     }
 
@@ -47216,10 +47502,10 @@ mod presentation_rows {
             }
         }
         // A cone's face stands on the nappe its vertices do.
-        let cone = Surface::Cone {
+        let cone = Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(iv0(0.6)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(0.6)),
+        ));
         for up in [1.0, -1.0] {
             let on_nappe = |h: f64| {
                 let (sin, cos) = 0.6_f64.sin_cos();
@@ -48049,10 +48335,10 @@ mod presentation_rows {
                     frame,
                     radius: geom::Radius::fixture(iv0(1.0), tol),
                 },
-                1 => Surface::Cone {
+                1 => Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: geom::ConeSlope::fixture_half_angle(iv0(PI / 5.0)),
-                },
+                    geom::ConeSlope::fixture_half_angle(iv0(PI / 5.0)),
+                )),
                 2 => Surface::Torus {
                     frame,
                     ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), tol),
@@ -49466,10 +49752,7 @@ mod presentation_rows {
             // unit direction and its length, both enclosures
             // ([`geom_core::UnitVec3::chord`]), as a built body's line is.
             // Its far end is then an enclosure that holds `to`, a
-            // rounding wide, and not a point equal to it. A point box of
-            // the rounded quotient is no unit vector at an enclosure
-            // scalar: at 45 degrees its squares sum past 1 and the
-            // direction is poison.
+            // rounding wide, and not a point equal to it.
             arc: Some(run_edge({
                 let (dir, len) = geom_core::UnitVec3::chord(p(to) - p(from));
                 (Curve3::line(p(from), dir), (iv0(0.0), len))
@@ -49486,10 +49769,9 @@ mod presentation_rows {
     }
 
     /// [`segment`] from `from` over `len`, its direction poison: what
-    /// [`geom_core::UnitVec3::checked`] answers for a box that holds no
-    /// unit vector.
+    /// [`geom_core::UnitVec3::along`] reads as along the zero vector.
     fn poisoned_segment(n: u64, ends: [u64; 2], from: (f64, f64), len: f64) -> Rim {
-        let dir = geom_core::UnitVec3::checked(Vec3::new(iv0(0.6), iv0(0.6), iv0(0.0)));
+        let dir = geom_core::UnitVec3::along(Vec3::new(iv0(0.0), iv0(0.0), iv0(0.0)));
         assert!(
             dir.get().x.lo().is_nan(),
             "the fixture's direction is poison"
@@ -49503,8 +49785,8 @@ mod presentation_rows {
     }
 
     /// **Every reader of a line edge refuses one whose direction is
-    /// poison.** A `UnitVec3` that its door refused is NaN in every
-    /// component and is announced nowhere before a read
+    /// poison.** A `UnitVec3` along a vector with no direction reads NaN
+    /// in every component and is announced nowhere before a read
     /// (`work/embed/a-poisoned-unit-direction-is-announced-nowhere-between-its-door-and-a-read.md`),
     /// so each reader of the edge's ends or direction has to refuse it
     /// by its own decision. Injected at each: a plane's one line edge
@@ -51231,8 +51513,8 @@ mod presentation_rows {
         }
     }
 
-    /// The segment from `from` along `dir` (a box held as a unit
-    /// direction) over `len`, from vertex `ends[0]` to `ends[1]`, run
+    /// The segment from `from` along `dir` (a box of
+    /// vectors) over `len`, from vertex `ends[0]` to `ends[1]`, run
     /// forward by the loop or back (`plus`).
     fn line_along(
         n: u64,
@@ -51246,7 +51528,7 @@ mod presentation_rows {
         rim.arc = Some(RunEdge::new(
             Curve3::line(
                 Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)),
-                geom_core::UnitVec3::checked(Vec3::new(dir[0], dir[1], iv0(0.0))),
+                geom_core::UnitVec3::along(Vec3::new(dir[0], dir[1], iv0(0.0))),
             ),
             (iv0(0.0), iv0(len)),
         ));
@@ -51696,7 +51978,7 @@ mod presentation_rows {
             arc: Some(RunEdge::new(
                 Curve3::line(
                     on(0.6, 0.1),
-                    geom_core::UnitVec3::checked(Vec3::new(
+                    geom_core::UnitVec3::along(Vec3::new(
                         iv0(0.3_f64.cos()),
                         iv0(0.3_f64.sin()),
                         iv0(0.0),
@@ -53864,7 +54146,7 @@ mod presentation_rows {
             arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)),
-                    geom_core::UnitVec3::checked(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
+                    geom_core::UnitVec3::along(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
                 ),
                 (iv0(0.0), iv0(1.0)),
             )),
@@ -53924,7 +54206,7 @@ mod presentation_rows {
         for (angle, dir) in [("tangent", (0.0, -1.0)), ("at 135°", (-h, -h))] {
             let ray = Curve3::line(
                 p(1.0, 0.0),
-                geom_core::UnitVec3::checked(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
+                geom_core::UnitVec3::along(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
             );
             for (key, read) in [(5, "the line read"), (11, "the arc read")] {
                 let b = halves(true, key, Some((ray.clone(), 1.0)));
@@ -58425,14 +58707,14 @@ mod presentation_rows {
 
     /// A right-angled cone with its apex at `(0, 0, c)`, its axis `z`.
     fn cone_at(c: f64) -> Surface<Interval> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(iv0(0.0), iv0(0.0), iv0(c)),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        }
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ))
     }
 
     /// **The extent moves to a singular latitude where its stored end is
@@ -59634,7 +59916,7 @@ mod presentation_rows {
     /// **A horn of two circles tier 3 keeps no tie at is read alone in no
     /// case**: the radius-½ circle leaves `(1, 0)` upward, along the unit
     /// arc's own ray, not its continuation ([`straight_angle`]). Red if
-    /// [`leaves_curve`] reads a horn without its tie ([`horn_beside`]).
+    /// [`leaves_curve`] reads a horn without its tie ([`horn_tied`]).
     #[test]
     fn a_horn_of_two_circles_is_read_alone_in_no_case() {
         let horn = circle_arc_about(
@@ -64657,14 +64939,14 @@ mod presentation_rows {
     /// patch. Red if a collapsed side is read at its end rays only.
     #[test]
     fn a_fan_crossing_between_two_clear_end_rays_is_not_signed() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(0.5)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(0.5)),
+        ));
         // The cone's ray at azimuth `u` is on this plane's far side for
         // `cos u > 0.9`.
         let (sin, cos) = 0.5_f64.sin_cos();
@@ -67153,9 +67435,9 @@ mod presentation_rows {
     #[test]
     fn two_line_edges_are_parallel_as_stated_and_alike_as_lifted() {
         let d = UnitVec3::stated(Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt()))
-            .expect("unit within its rounding");
+            .expect("a direction");
         let off = UnitVec3::stated(Vec3::new(d.get().x.next_up(), d.get().y, d.get().z))
-            .expect("unit within its rounding");
+            .expect("a direction");
         let rim = |dir: UnitVec3<f64>, k: u64| {
             let line = Curve3::Line(geom::Line {
                 origin: Point3::new(k as f64 * 1e-6, 0.0, 0.0),
@@ -67430,9 +67712,10 @@ mod presentation_rows {
                 linear: geom_core::Mat3::from_cols(u, v, w),
                 translation: o - Point3::origin(),
             };
-            geom::Frame::of_motion(
-                &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-            )
+            geom::Frame::of_motion(&geom_core::test_support::rigid(
+                &map,
+                geom_core::Tol::witness(),
+            ))
         };
         let rim = |f: geom::Frame<f64>, stated: bool| {
             let c = Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.0)));
@@ -67565,9 +67848,10 @@ mod presentation_rows {
                 linear: geom_core::Mat3::from_cols(x, v, z),
                 translation: Vec3::new(0.3, -1.1, 2.9),
             };
-            geom::Frame::of_motion(
-                &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-            )
+            geom::Frame::of_motion(&geom_core::test_support::rigid(
+                &map,
+                geom_core::Tol::witness(),
+            ))
         };
         let tilted_v = Vec3::new(y.x, y.y, y.z + 1e-17);
         assert!(
@@ -67713,9 +67997,9 @@ mod presentation_rows {
         let mirrored = e.reversed().mapped(geom::Frame::half_turned);
         let (m, n) = (e.frame().motion(), mirrored.frame().motion());
         assert!(
-            n.w().get().equals_exactly(-m.w().get())
-                && n.u().get().equals_exactly(-m.u().get())
-                && n.v().get().equals_exactly(m.v().get()),
+            n.linear().c2.equals_exactly(-m.linear().c2)
+                && n.linear().c0.equals_exactly(-m.linear().c0)
+                && n.linear().c1.equals_exactly(m.linear().c1),
             "the axis and u_ref negated, v kept: {e:?} {mirrored:?}"
         );
         let apart = (e.frame().origin() - mirrored.frame().origin()).norm();
@@ -67790,9 +68074,10 @@ mod presentation_rows {
                 translation: Vec3::new(0.3, -1.1, 2.9),
             };
             geom::Ellipse::new(
-                geom::Frame::of_motion(
-                    &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-                ),
+                geom::Frame::of_motion(&geom_core::test_support::rigid(
+                    &map,
+                    geom_core::Tol::witness(),
+                )),
                 geom_core::Size::fixture(2.0),
                 geom_core::Size::fixture(1.0),
             )
@@ -67834,16 +68119,26 @@ mod presentation_rows {
     fn a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses() {
         let rim = |e| ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let stated = |a, b| one_stated_conic(&Curve3::Ellipse(a), &Curve3::Ellipse(b));
-        let e = generic_arc_held();
-        let q = e.quarter_turned_where(1.0);
+        // Of generic seams, one whose turned second direction rounds.
+        let (e, q) = [0.1, 0.2, 0.3, 0.4, 0.5]
+            .into_iter()
+            .map(|z| {
+                let e = geom::Ellipse::anchored(
+                    Point3::new(0.3, -1.1, 2.9),
+                    Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                    Vec3::new(0.6, -0.8, z),
+                    geom_core::Size::fixture(0.75),
+                    geom_core::Size::fixture(0.4),
+                )
+                .quarter_turned_where(1.0);
+                (e, e.quarter_turned_where(1.0))
+            })
+            .find(|(e, q)| !q.frame().v_ref().equals_exactly(-e.frame().u_ref()))
+            .expect("a turned second direction is a rounding off");
         let (f, g) = (e.frame(), q.frame());
         assert!(
-            g.motion().v().get().equals_exactly(-f.u_ref()),
+            g.motion().linear().c1.equals_exactly(-f.u_ref()),
             "the stored axes are permuted: {f:?} {g:?}"
-        );
-        assert!(
-            !g.v_ref().equals_exactly(-f.u_ref()),
-            "the turned second direction is a rounding off: {f:?} {g:?}"
         );
         assert!(!stated(e, q), "a quarter turn, rounded, as stated");
         assert!(!one_conic(&rim(e), &rim(q)), "a quarter turn, rounded");
@@ -68450,7 +68745,7 @@ mod presentation_rows {
                 }
             });
             assert!(
-                mapped.weights().iter().any(|w| w.lo() == to.lo()),
+                mapped.held_weights().iter().any(|w| w.lo() == to.lo()),
                 "the middle weight is {to:?}"
             );
             Surface::Nurbs(std::sync::Arc::new(mapped))
@@ -68538,7 +68833,7 @@ mod presentation_rows {
         let moved = |c: Point3<Interval>, axis: Vec3<Interval>, major: f64, minor: f64| {
             Psi::Carrier(Implicit::Torus {
                 c,
-                axis: geom_core::UnitVec3::checked(axis),
+                axis: geom_core::UnitVec3::along(axis),
                 major: iv0(major),
                 minor: iv0(minor),
             })
@@ -68617,7 +68912,7 @@ mod presentation_rows {
         let torus = |axis: Vec3<Interval>| {
             Psi::Carrier(Implicit::Torus {
                 c: origin(),
-                axis: geom_core::UnitVec3::checked(axis),
+                axis: geom_core::UnitVec3::along(axis),
                 major: iv0(2.0),
                 minor: iv0(0.5),
             })
@@ -68689,11 +68984,7 @@ mod presentation_rows {
         let tilt = 1e-3_f64;
         let psi = Psi::Carrier(Implicit::Torus {
             c: origin(),
-            axis: geom_core::UnitVec3::checked(Vec3::new(
-                iv0(0.0),
-                iv0(tilt.sin()),
-                iv0(tilt.cos()),
-            )),
+            axis: geom_core::UnitVec3::along(Vec3::new(iv0(0.0), iv0(tilt.sin()), iv0(tilt.cos()))),
             major: iv0(2.0),
             minor: iv0(0.5),
         });
@@ -68811,7 +69102,7 @@ mod presentation_rows {
     fn a_run_is_zero_under_a_carrier_only_where_its_next_edge_is_too() {
         let torus = Psi::Carrier(Implicit::Torus {
             c: origin(),
-            axis: geom_core::UnitVec3::checked(ez()),
+            axis: geom_core::UnitVec3::along(ez()),
             major: iv0(2.0),
             minor: iv0(0.5),
         });
@@ -70543,7 +70834,7 @@ mod presentation_rows {
             stated: None,
             key: edge(5),
             arc: Some(RunEdge::new(
-                Curve3::line(o, geom_core::UnitVec3::checked(x)),
+                Curve3::line(o, geom_core::UnitVec3::along(x)),
                 (iv0(0.0), iv0(radius)),
             )),
             ends: [vertex(4), vertex(1)],
@@ -70974,7 +71265,7 @@ mod presentation_rows {
         let on = |u: f64, w: f64| Point3::new(iv0(u.cos()), iv0(w), iv0(-u.sin()));
         let ruling = Curve3::line(
             on(-LEAN_V, 0.0),
-            geom_core::UnitVec3::checked(v3a([0.0, 1.0, 0.0])),
+            geom_core::UnitVec3::along(v3a([0.0, 1.0, 0.0])),
         );
         let (line, ellipse) = (
             coordinate_rim(
@@ -72090,7 +72381,7 @@ mod presentation_rows {
                 stated: None,
                 key: edge(5),
                 arc: Some(RunEdge::new(
-                    Curve3::line(p(W, ye(), W), geom_core::UnitVec3::checked(-ez())),
+                    Curve3::line(p(W, ye(), W), geom_core::UnitVec3::along(-ez())),
                     (iv0(0.0), iv0(2.0 * W)),
                 )),
                 ends: [vertex(1), vertex(2)],
@@ -76100,14 +76391,14 @@ mod presentation_rows {
         let (p0, p1) = (p3(s2, 0.0, s2), p3(0.0, -s2, s2));
         // The plane's second edge ends at `q`, its chart point `far`.
         let q = p3(far.1, 0.0, far.0);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 apex,
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 apex,
@@ -76276,10 +76567,10 @@ mod presentation_rows {
             let (dir, len) = geom_core::UnitVec3::chord(b - a);
             Some(RunEdge::new(Curve3::line(a, dir), (iv0(0.0), len)))
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let plane = Surface::Plane {
             frame: geom::Frame::new(origin(), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0)),
         };
@@ -76518,10 +76809,10 @@ mod presentation_rows {
         let s2 = core::f64::consts::FRAC_1_SQRT_2;
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let root = origin() + v3(1f64.cos() * s2, 1f64.sin() * s2, s2);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let (dir, len) = geom_core::UnitVec3::chord(root - origin());
         let mut slit = rim(9, [1, 2], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0));
         slit.arc = Some(RunEdge::new(Curve3::line(origin(), dir), (iv0(0.0), len)));
@@ -77507,10 +77798,10 @@ mod presentation_rows {
         let s2 = core::f64::consts::FRAC_1_SQRT_2;
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let on = |u: f64| origin() + v3(u.cos() * s2, u.sin() * s2, s2);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         for (other, in_the_cell) in [(-5e-3, true), (5e-3, true), (-0.5, false), (2.0, false)] {
             let ruling = |n: u64, to: u64, u: f64| {
                 let mut r = rim(n, [1, to], Axis::U, u, (u, 0.0), (u, 1.0));
@@ -77889,10 +78180,10 @@ mod presentation_rows {
     /// The 45° cone about `z`, its apex at the origin.
     fn apex_cone() -> Surface<Interval> {
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
-        Surface::Cone {
-            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ))
     }
 
     /// [`apex_cone`]'s unit ruling at `u`, from the apex.
@@ -78002,14 +78293,14 @@ mod presentation_rows {
     #[test]
     fn a_cone_cell_across_both_nappes_at_its_apex_is_presented_on_its_nappe() {
         let s2 = core::f64::consts::FRAC_1_SQRT_2;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let p0 = Point3::new(iv0(s2), iv0(0.0), iv0(s2));
         let mut seam = rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0));
         seam.arc = Some(RunEdge::new(
@@ -78121,14 +78412,14 @@ mod presentation_rows {
         let apex = origin();
         let (p0, p1) = (p3(s2, 0.0, s2), p3(0.0, -s2, s2));
         let q = p3(far.1, 0.0, far.0);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 apex,
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(if recone { -1.0 } else { 1.0 })),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 apex,
@@ -79557,12 +79848,11 @@ mod rate_rows {
     // Retired: a cylinder's rate about a long axis, and a cone's about
     // an axis off unit by the stored convention (`|dir|²` to 1e-10). A
     // carrier's axis is a `UnitVec3<Interval>` (PR 7349,
-    // `onehome/carrier-directions`), which no door admits off unit at
-    // `Interval` (`UnitVec3::checked` keeps a box only where `v·v − 1`
-    // holds zero), so a non-unit axis reaching `rate` is unrepresentable:
+    // `onehome/carrier-directions`), unit by its type, so a
+    // non-unit axis reaching `rate` is unrepresentable:
     // a stronger guarantee than these rows gave. `rate`'s division by the
     // axis's length and `square_to`'s any length are left without a pin:
-    // `work/embed/rate-reads-an-axis-length-the-unit-axis-type-retired.md`.
+    // `work/oneround/formulas-measure-a-unit-directions-length-again.md`.
 
     /// **Over a box holding a cylinder's or a cone's axis, or the
     /// cone's apex, no sign is read off the rate.**
@@ -81191,10 +81481,10 @@ mod posed_rows {
         let slant = |x: f64| (c - x) / alpha.cos();
         let (near, far) = (slant(A), slant(0.5));
         let t_top = (1.0 - 2.0 * A * A).sqrt().atan2(A);
-        let s = Surface::Cone {
-            frame: geom::Frame::new(pt(c, 0.0, 0.0), v3(-1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(alpha)),
-        };
+        let s = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(pt(c, 0.0, 0.0), v3(-1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(alpha)),
+        ));
         let on = |u: f64, v: f64| {
             let r = v * alpha.sin();
             pt(c - v * alpha.cos(), r * u.cos(), -r * u.sin())
@@ -83323,14 +83613,14 @@ mod margin_reach_rows {
         use geom_brep::Convexity;
         let alpha = 0.4_f64;
         let (o, e1) = ([0.0; 3], [1.0, 0.0, 0.0]);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 pa(o),
                 va([alpha.cos(), alpha.sin(), 0.0]),
                 va([alpha.sin(), -alpha.cos(), 0.0]),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(alpha)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(alpha)),
+        ));
         // A third vertex of the cone's face, off the floor, a unit along
         // its ruling at a quarter turn.
         let third = [alpha.cos().powi(2), alpha.cos() * alpha.sin(), alpha.sin()];
@@ -83888,14 +84178,14 @@ mod focal_rows {
 
     /// [`cone`] at the half-angle `alpha`.
     fn cone_of(alpha: f64) -> Surface<Interval> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(alpha)),
-        }
+            geom::ConeSlope::fixture_half_angle(iv0(alpha)),
+        ))
     }
 
     /// The cone's point at the chart point `(u, v)`.
@@ -84370,7 +84660,7 @@ mod focal_rows {
             Axis::U => (
                 Curve3::line(
                     on_cone_of(alpha, lo.0, lo.1),
-                    geom_core::UnitVec3::checked(Vec3::new(
+                    geom_core::UnitVec3::along(Vec3::new(
                         iv0(s * lo.0.cos()),
                         iv0(s * lo.0.sin()),
                         iv0(c),
@@ -89580,6 +89870,10 @@ mod lens_reading_rows {
     use core::f64::consts::FRAC_PI_2;
     use geom_core::test_support::RawEnds as _;
 
+    // Marked test-only here too, so the gates read this file as a test file.
+    #[cfg(test)]
+    mod two_arc_horn_rows;
+
     fn circle(r: f64) -> Curve3<Interval> {
         Curve3::Circle(geom::Circle::new(
             geom::Frame::new(
@@ -91054,7 +91348,7 @@ mod lens_reading_rows {
     }
 
     /// **A plane horn of two arcs is read from its shared one, the other's
-    /// side from tier 3's tie and its bend** ([`horn_beside`],
+    /// side from tier 3's tie and its bend** ([`horn_tied`],
     /// [`leaves_curve`]): bent apart, and bent one way with the other the
     /// flatter, from either arc. Tied away, or with no tie kept, it is not
     /// read. Where `O` bends past `E` the face on `E`'s far side is no
@@ -92413,9 +92707,12 @@ mod lens_reading_rows {
     /// the circle turned as far the other way, run the other way round are
     /// the face all about `V` but the horn, its side read across the line
     /// too, tied by tier 3 just the same, its parting off the face. That
-    /// corner is truly reflex and is refused `Structural`. Red if a tie
-    /// excuses a reflex reading whichever side of the line the tie parts
-    /// the curve to, or excuses none.
+    /// corner is truly reflex and is refused `Structural`. Each is read
+    /// the same with the tie stored curve first, its parting the line's
+    /// past the curve. Red if a tie excuses a reflex reading whichever side
+    /// of the line the tie parts the curve to, or excuses none, or, for a
+    /// tie stored curve first, if its parting is not turned to the curve's
+    /// ([`LensVertex::parting`]).
     #[test]
     fn a_tied_full_turn_at_a_vertex_alone_is_refused_structural() {
         use super::margin_rows::key;
@@ -92423,12 +92720,22 @@ mod lens_reading_rows {
             edges: vec![0, 1],
             vertices: vec![key(11)],
         }));
-        let read = |full_turn: bool| {
+        let read = |full_turn: bool, curve_first: bool| {
             let base = horn_dipping(1.0, [1, 2], if full_turn { -1e-15 } else { 1e-15 });
             let mut b = base.boundary.clone();
             if full_turn {
                 for e in &mut b.edges {
                     e.uses[0].plus = !e.uses[0].plus;
+                }
+            }
+            // The same tie stored the other way: its edges and ends turned
+            // about, its parting from the curve to the line.
+            if curve_first && let Some(f) = b.facts.as_mut() {
+                for t in f.ties.values_mut().flatten() {
+                    t.edges.reverse();
+                    t.ends.reverse();
+                    t.parting = t.parting * at(-1.0);
+                    t.parting_dir = t.parting_dir * at(-1.0);
                 }
             }
             let piece = Piece {
@@ -92438,16 +92745,18 @@ mod lens_reading_rows {
             };
             present_plane(&piece, &[], &[key(11)], band()).map(|_| ())
         };
-        let horn = read(false);
-        assert!(
-            !matches!(horn, Err(Unpresented::Structural(_))),
-            "the horn: left to its tie, {horn:?}"
-        );
-        let turn = read(true);
-        assert!(
-            matches!(turn, Err(Unpresented::Structural(_))),
-            "the full turn: reflex, {turn:?}"
-        );
+        for curve_first in [false, true] {
+            let horn = read(false, curve_first);
+            assert!(
+                !matches!(horn, Err(Unpresented::Structural(_))),
+                "the horn, stored curve first {curve_first}: left to its tie, {horn:?}"
+            );
+            let turn = read(true, curve_first);
+            assert!(
+                matches!(turn, Err(Unpresented::Structural(_))),
+                "the full turn, stored curve first {curve_first}: reflex, {turn:?}"
+            );
+        }
     }
 
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`

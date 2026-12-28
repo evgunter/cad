@@ -176,10 +176,21 @@ pub(crate) fn certified_coords<T: CertifiedBounds, P: ControlPoint<T>>(
     lanes
 }
 
+/// The weights as certification enclosures, in the net's order: a weight
+/// that is a number is that point, and any other its own bracket, crossed
+/// as a control point is ([`certified_coords`]).
+pub(crate) fn certified_weights<T: CertifiedBounds>(weights: &[T]) -> Vec<Interval> {
+    let point = |w: T| w.ends().and_then(geom_core::Ends::point);
+    let certified = |w: T| {
+        let held = || Interval::from_certified(w);
+        point(w).map_or_else(held, |w| Interval::from_bounds(w, w))
+    };
+    weights.iter().copied().map(certified).collect()
+}
+
 /// The weights' value channel: each weight's one `f64`
 /// ([`SpanLocate::point_value`]), what every structure decision on the
-/// weights reads (C6's interim: the knot algebra's plans, the
-/// certificates). A poison weight reads as NaN, so the positivity check
+/// weights reads (C6's interim: the knot algebra's plans). A poison weight reads as NaN, so the positivity check
 /// beside this refuses it as it refuses a NaN `f64` weight
 /// ([`SplineError::NonPositiveWeight`]).
 ///

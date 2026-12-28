@@ -564,7 +564,7 @@ fn an_arc_fillet_a_later_step_completes_draws_its_fillet_circle() {
 /// the corner is `(3, 0)` and the arrival anchor `(3, 2)`.
 fn bare_fillet(r: f64) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Fillet { radius: r },
         Step::Toward { dx: 0.0, dy: 1.0 },

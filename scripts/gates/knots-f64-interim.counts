@@ -1,7 +1,7 @@
 # C6's interim f64 knot vector: callers per crate (scripts/gates/knots-f64-interim.sh).
 # A ratchet: lower a count when a slice moves readers; S5 deletes this file.
-crates/editor-core 5
-crates/geom 200
+crates/editor-core 3
+crates/geom 179
 # geom 200 -> 198 -> 200: a surface's transpose and u-reversal re-index
 #   their weights by `Weights::selected`, held values and channel
 #   together (-2); the knots and weights seal's review rows read the
@@ -46,8 +46,8 @@ crates/geom 200
 # from the net held and not from the knots (SCALAR).
 # geom-brep 219 -> 218: the exact rule's node reads through the one located
 # collapse, which borrows its knots, and not through a reader of its own.
-crates/geom-brep 218
-crates/geom-core 18
+crates/geom-brep 199
+crates/geom-core 15
 # mesh 27 -> 26: a rational carrier's second-order bound has no degree
 # ceiling to read the knots for (QUAD, the quotient statement).
 crates/mesh 26
@@ -65,8 +65,8 @@ crates/step-export 9
 # step-import 30 -> 25: surface_sig's knot and weight reads went with it
 # (records follow the file, EXPORT).
 crates/step-import 25
-crates/sweep 136
-crates/topo 34
+crates/sweep 133
+crates/topo 29
 demos/tour 2
 # Fields holding f64 knots or weights, by crate (src/ outside test modules):
 # the copies an interim read leaves behind. A ratchet too; S5 states where
@@ -75,5 +75,5 @@ holders:crates/geom 2
 # geom-brep 13 -> 14: a collapse located on its direction borrows the
 # direction's knot slice for the one read (props/quad/net.rs's Located),
 # where four readers located it apart; it keeps no copy.
-holders:crates/geom-brep 14
-holders:crates/geom-core 27
+holders:crates/geom-brep 13
+holders:crates/geom-core 25

@@ -143,6 +143,16 @@ pub(crate) fn split_half_tan<T: Real>(across: T, along: T, len: T) -> T {
     )
 }
 
+/// [`split_half_tan`] of a split whose `across` a decision has put on the
+/// side `sense`, to call wherever one has. The split is read over
+/// `sense·across`, positive by that decision: `across` is then the literal
+/// `sense` and the hypotenuse a root over one quotient, where a root of the
+/// components is a magnitude that no form ties to `across`.
+pub(crate) fn split_half_tan_on_side<T: Real>(sense: ArcSweep, across: T, along: T) -> T {
+    let slope = along / (sense.sign::<T>() * across);
+    split_half_tan(sense.sign(), slope, (T::one() + slope.powi(2)).sqrt())
+}
+
 /// [`split_half_tan`]'s first arm alone, for a construction whose split
 /// stays clear of `along = −len`, where it cancels: an arc fillet's
 /// centre split, whose arc sweeps under a half turn. A select is one
@@ -1988,6 +1998,47 @@ mod tests {
         assert!((past(FilletLeg::Incoming, 1e-9) + 1e-9).abs() < 1e-18);
         assert!((past(FilletLeg::Outgoing, -1e-9) + 1e-9).abs() < 1e-18);
         assert!((past(FilletLeg::Outgoing, 0.3) - 0.3).abs() < 1e-15);
+    }
+
+    /// **A split read on its decided side errs as little as the split as it
+    /// stands** ([`split_half_tan_on_side`], [`split_half_tan`]), at `f64`:
+    /// `across` from the chord's own size down to `10⁻¹⁴` of it, on either
+    /// side, the target ahead (a short arc) and behind (an arc near a full
+    /// turn, where `len + along` cancels), chords from a millimetre to a
+    /// kilometre. The two are within 4 ulps of each other and each of the
+    /// enclosure of the exact value. Red with [`split_half_tan_near`] in the
+    /// place of the choice of arms.
+    #[test]
+    fn a_split_on_its_decided_side_is_read_as_well_as_the_split() {
+        use geom_core::{Interval, test_support::RawEnds as _};
+        for ratio in (0..=140).map(|k| 10f64.powf(-0.1 * f64::from(k))) {
+            for (size, ahead) in [1e-3, 0.7, 1.0, 37.0, 1e3]
+                .into_iter()
+                .flat_map(|size| [(size, 1.0), (size, -1.0)])
+            {
+                let off = size * ratio;
+                let along = ahead * size * (1.0 - ratio * ratio).max(0.0).sqrt();
+                for sense in [ArcSweep::Ccw, ArcSweep::Cw] {
+                    let across = sense.sign::<f64>() * off;
+                    let on_side = split_half_tan_on_side(sense, across, along);
+                    let plain = split_half_tan(across, along, along.hypot(across));
+                    let [x, y] = [across, along].map(Interval::from_f64);
+                    let truth = split_half_tan(x, y, (x.powi(2) + y.powi(2)).sqrt());
+                    let slack = 4.0 * f64::EPSILON * plain.abs();
+                    let at = format!("ratio {ratio:e}, size {size}, ahead {ahead}");
+                    assert!(
+                        (on_side - plain).abs() <= slack,
+                        "{at}: {on_side:e}, {plain:e}"
+                    );
+                    for read in [on_side, plain] {
+                        assert!(
+                            truth.lo() - slack <= read && read <= truth.hi() + slack,
+                            "{at}: {read:e} against {truth:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

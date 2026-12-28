@@ -27,14 +27,13 @@ fn eps() -> f64 {
 }
 
 /// The plane `z = 0`, its frame's origin at `origin`, off edge 1's
-/// line, its first leg held as the enclosure `x·[1 − w, 1 + w]` before
-/// the frame squares it.
+/// line, its first leg `x` turned in the plane through `[−w, w]`.
 fn plane_at(origin: (f64, f64), w: f64) -> Surface<Interval> {
     Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(iv0(origin.0), iv0(origin.1), iv0(0.0)),
             Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-            Vec3::new(Interval::from_bounds(1.0 - w, 1.0 + w), iv0(0.0), iv0(0.0)),
+            Vec3::new(iv0(1.0), Interval::from_bounds(-w, w), iv0(0.0)),
         ),
     }
 }
@@ -54,7 +53,7 @@ fn edge_one(delta: f64, lift: f64) -> Rim {
         arc: Some(RunEdge::new(
             Curve3::line(
                 Point3::new(iv0(0.0), iv0(0.0), iv0(lift)),
-                geom_core::UnitVec3::checked(Vec3::new(c, s, iv0(0.0))),
+                geom_core::UnitVec3::along(Vec3::new(c, s, iv0(0.0))),
             ),
             (iv0(0.0), iv0(1.0)),
         )),
@@ -326,18 +325,16 @@ fn a_corner_that_is_not_the_origin_is_read_by_its_value() {
 
 /// **A frame is read as the rotation its type holds at each member**
 /// (the frame's part): the face's frame held as an enclosure, its first
-/// leg `x·[1 − w, 1 + w]` before it is squared, as a family's frame is.
-/// Squared, its legs' enclosures read about `4·w²` off unit, though each
-/// member's legs are `x` and `y` exactly. With `w = 4·10⁻³·√ε` that is
-/// about `6·10⁻⁵·ε`; its origin stands `10⁵` m out, so edge 1's end lies
-/// about `1.4·10⁵` m from it, and a read of `G` over the family would
-/// place the corner several ε off the edge's line. The corner, read off
+/// leg `x` turned in the plane through `[−w, w]`, as a family's frame is,
+/// `w = 6·10⁻⁵·ε`. Its origin stands `10⁵` m out, so edge 1's end lies
+/// about `1.4·10⁵` m from it, and a read over the family would place the
+/// corner several ε off the edge's line. The corner, read off
 /// edge 1 which check 5 reads on the plane, is signed at `δ = 10⁻³` and
 /// at one member, with the frame's origin far and near; its value alone
 /// does not settle it. Red if the frame's part is read over the family.
 #[test]
 fn a_corner_placed_through_a_turning_frame_is_read_per_member() {
-    let w = 4e-3 * eps().sqrt();
+    let w = 6e-5 * eps();
     for origin in [(-1e5, -1e5), (-0.5, -1.0)] {
         let surface = plane_at(origin, w);
         let Surface::Plane { frame } = surface else {
@@ -379,7 +376,7 @@ fn a_corner_placed_through_a_turning_frame_is_read_per_member() {
 /// signed at `δ = 10⁻³` and at one member.
 #[test]
 fn a_short_normal_reads_the_frames_part_per_member() {
-    let surface = plane_at((-1e5, -1e5), 4e-3 * eps().sqrt());
+    let surface = plane_at((-1e5, -1e5), 6e-5 * eps());
     let a = across();
     let lean = 1e-2_f64;
     let m = Vec3::new(
@@ -425,7 +422,7 @@ fn every_members_corner_lies_within_what_the_read_concedes() {
                 arc: Some(RunEdge::new(
                     Curve3::line(
                         Point3::new(iv0(0.0), iv0(0.0), iv0(lift)),
-                        geom_core::UnitVec3::checked(
+                        geom_core::UnitVec3::along(
                             Vec3::new(theta.cos(), theta.sin(), 0.0).map(iv0),
                         ),
                     ),
@@ -803,6 +800,94 @@ fn each_recorded_residual_enters_the_sum_as_its_kind_counts_it() {
     }
 }
 
+/// **A corner reads alike over a narrow box and over the wide one it was
+/// split from, where its residuals are zero by an identity that only the
+/// ring's attempt proves.** Edge 1 is lifted, and a vertex too, by
+/// `c⁶·x² − c³·(c³·x·x)`, zero at every `x`: tier 3's checks 5 and 3 read them on
+/// the plane, and their records are summed at the corner. Over `x` in `±h`
+/// each number is within `0.6ε`, a zero already, and two of those pass the
+/// band; over `±1` each is open. With the ring in the ladder both boxes hold
+/// identities, which count nothing, and the corner is signed. Without it the
+/// narrow box holds the two values, and the corner is not. Red with the proof
+/// not sought where the record is made.
+#[test]
+fn a_corner_is_signed_by_an_identity_that_only_the_ring_proves() {
+    use geom_core::sym::with_session_retry;
+    use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
+    type S = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let records = |half: f64, bits| {
+        let ladder = SymRetry {
+            bits,
+            ..SymRetry::none()
+        };
+        with_session_retry(budget, SymRules::shipped(), ladder, || {
+            let f = |x: f64| S::from_f64(x);
+            let over = Interval::from_bounds(-half, half);
+            let symbol = ParamSymbol::new(test_utils::symbol_id("corner_by_the_ring"));
+            let x = S::param_over(symbol, over, -half, half);
+            let c = || f(1.0 / 3.0);
+            let three = || c() * c() * c();
+            let lift = three() * three() * (x * x) - three() * (three() * x * x);
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(f(0.0), f(0.0), f(0.0)),
+                    Vec3::new(f(0.0), f(0.0), f(1.0)),
+                    Vec3::new(f(1.0), f(0.0), f(0.0)),
+                ),
+            };
+            let at_the_lift = Point3::new(f(0.0), f(0.0), lift);
+            let along = geom_core::UnitVec3::along(Vec3::new(f(0.6), f(0.8), f(0.0)));
+            let mut facts = crate::Tier3Facts::<S>::default();
+            let line = Curve3::line(at_the_lift, along);
+            let span = (f(0.0), f(1.0));
+            let five = crate::validate::edge_on_plane(
+                &mut facts,
+                (face(1), edge(1)),
+                &line,
+                span,
+                &plane,
+                band(),
+            );
+            assert!(five.is_none(), "check 5, over ±{half}: {five:?}");
+            let three = geom_brep::read_point_incidence_held(at_the_lift, &plane, band());
+            let three = three.expect("check 3 reads the vertex on the plane");
+            let mut on_plane = facts.on_plane(face(1));
+            let (_, five) = on_plane.next().expect("kept");
+            [crossed::<S>(five), crossed::<S>(&three)]
+                .map(|record| record.expect("a line's and a point's are held"))
+        })
+        .0
+    };
+    let surface = plane();
+    let rim = edge_one(1e-3, 0.0);
+    let (psi, on) = at_the_vertex(&rim);
+    let signed = |[five, pin]: [geom_brep::Recorded<Interval>; 2]| {
+        let p = spelled_from_the_edge(&surface, &rim, five, pin);
+        sign_on(&psi, Some(&on), &p, None, band()).is_some()
+    };
+    let narrow = (250.0 * eps()).sqrt();
+    let alone = records(narrow, None);
+    for record in alone {
+        assert_eq!(record.by(), geom_brep::DecidedBy::Value);
+        let size = record.count(band()).hi() / eps();
+        assert!((0.5..1.0).contains(&size), "{size}ε");
+    }
+    assert!(!signed(alone), "two values past the band together");
+    for half in [narrow, 1.0] {
+        let kept = records(half, Some(1024));
+        assert_eq!(
+            kept.map(|record| record.by()),
+            [geom_brep::DecidedBy::Identity; 2],
+            "over ±{half}"
+        );
+        assert!(signed(kept), "over ±{half}");
+    }
+}
+
 /// **Check 5 keeps the residual it decided, with how it was decided**
 /// ([`crate::Tier3Facts::on_plane`]): a line on the plane `z = 0`, read by
 /// [`crate::validate::edge_on_plane`] at a point scalar and at an
@@ -823,7 +908,7 @@ fn check_five_keeps_its_residual_with_how_it_was_decided() {
         };
         let line = Curve3::line(
             Point3::new(f(0.0), f(0.0), f(lift)),
-            geom_core::UnitVec3::checked(Vec3::new(f(0.6), f(0.8), f(0.0))),
+            geom_core::UnitVec3::along(Vec3::new(f(0.6), f(0.8), f(0.0))),
         );
         let mut facts = crate::Tier3Facts::<T>::default();
         let finding = crate::validate::edge_on_plane(

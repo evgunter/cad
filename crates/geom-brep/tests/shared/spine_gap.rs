@@ -159,10 +159,14 @@ impl Truth {
                 let big = Dd::of(ring.major_radius());
                 (frame, Partner::Circle(big), [r + rc, (r - rc).abs()])
             }
-            Surface::Cone { frame, slope } => {
-                let k = Dd::of(slope.get());
+            Surface::Cone(cone) => {
+                let k = Dd::of(cone.slope().get());
                 let cos = Dd::of(1.0) / (k * k + Dd::of(1.0)).sqrt();
-                (frame, Partner::Cone { cos, sin: k * cos }, [r, r])
+                (
+                    &cone.apex_frame(),
+                    Partner::Cone { cos, sin: k * cos },
+                    [r, r],
+                )
             }
             _ => unreachable!(),
         };

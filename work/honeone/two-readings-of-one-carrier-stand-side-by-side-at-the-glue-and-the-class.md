@@ -31,3 +31,9 @@ A pair the class reading would hold is never offered when the ball round both fa
 ## Owed
 
 One reading of "one carrier": the proposal and the class read the same question, or the ball reading is renamed for what it answers (two faces over one ball) and no reader takes it for the glue's question. Whether a pose within the band should glue at all is `work/onedoor/a-boolean-that-glues-before-it-computes.md`'s question, not this row's.
+
+## Read 2026-12-26 (nothing run)
+
+Does the glue still propose on one ball round both faces? Yes. `glue::decided_glue` asks `carrier_pair_decided`, whose extent is `enclosing_pair`, the ball enclosing the two faces' balls. Only a pair it reads `PairVerdict::One` goes on to `carrier_pair_decided_over`.
+
+That second reading cannot recover a pair the first reads apart: it is asked of the proposed pairs alone, and `glue_extent` starts from the same pair ball and adds the moved faces' balls, so its extent is never smaller. The false reading of the 100-deep slab therefore has to be fixed at the first call. The circle guard's `uncut` and `own` make the same call.

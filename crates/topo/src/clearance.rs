@@ -857,7 +857,7 @@ pub const GATE_BUDGETS: Budgets = Budgets {
 /// sixteen is the next power of two. A wider bound loses certificates
 /// (`near_run_bodies`' corner of 40ε at 64). Nothing here pins it from
 /// below: at 4 the same bodies were certified.
-const FINE_CELL: f64 = 16.0;
+pub(crate) const FINE_CELL: f64 = 16.0;
 
 /// **How many splits past the depth budget one injectivity question
 /// takes**: a bound on how fine it reads, beside the caps on its work, the
@@ -2752,9 +2752,7 @@ pub enum CellFloor {
 /// so does the parameter-box driver that hands the engine its leaves,
 /// so the two cannot drift apart on what a sliver is.
 pub fn sliver(source: &geom_core::Indeterminate) -> Option<geom_core::Predicate> {
-    source
-        .terminal_sliver
-        .then(|| source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
+    source.terminal_sliver.then_some(source.predicate)
 }
 
 /// The counting receipt of one clearance query.
@@ -3664,7 +3662,7 @@ impl Sweep {
                     // distance topology fixed at 0.
                     let sliver = |r: &Reading| match r {
                         Reading::Undecided(source) => Some(EngineRefusal::Sliver {
-                            predicate: source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+                            predicate: source.predicate,
                             a: x.face,
                             b: y.face,
                             near: None,
@@ -5450,7 +5448,7 @@ impl LocalMemo {
         c: Cell,
         off: impl FnOnce((f64, f64)) -> bool,
     ) -> Option<Rc<Vec<Rect>>> {
-        if c.capped || !matches!(w.surface, Surface::Sphere { .. }) {
+        if c.capped || !globe(&w.surface) {
             return None;
         }
         // The boundary is read on the carrier it is lifted on, the body's
@@ -5478,7 +5476,7 @@ impl LocalMemo {
         index: usize,
         w: &Window<'_, T>,
     ) -> Option<Rc<Vec<injective::Mark>>> {
-        if !matches!(w.surface, Surface::Sphere { .. }) {
+        if !globe(&w.surface) {
             return None;
         }
         self.frontiers
@@ -5496,13 +5494,31 @@ impl LocalMemo {
         index: usize,
         w: &Window<'_, T>,
     ) -> Option<Rc<injective::SphereChain>> {
-        if !matches!(w.surface, Surface::Sphere { .. }) {
+        if !globe(&w.surface) {
             return None;
         }
         self.chains
             .entry((side_b, index))
             .or_insert_with(|| injective::sphere_chain(&w.boundary).map(Rc::new))
             .clone()
+    }
+}
+
+/// Whether `surface`'s chart is a sphere's: a sphere's own, or a spheroid's,
+/// the same azimuth and latitude under a stretch, one to one off its two
+/// poles.
+fn globe(surface: &Surface<Interval>) -> bool {
+    matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
+}
+
+/// **How far from its pole a [`globe`]'s cap reaches**, its reach read as
+/// `outset` by [`crate::cover::ChartChannels::of`]: on a spheroid that is the reach
+/// on the sphere of its lesser radius, which it is a stretch of by at most
+/// the quotient of the two.
+fn cap_outset<T: Real>(surface: &Surface<T>, outset: T) -> T {
+    match surface {
+        Surface::Spheroid { radii, .. } => outset * (radii.greatest() / radii.least()),
+        _ => outset,
     }
 }
 
@@ -5555,7 +5571,11 @@ fn one_sphere<T: Real>(
     // `LocalMemo::frontier` checks the kind too, for its reader's domain,
     // so either check alone declines; this one is what the argument rests
     // on.
-    let Surface::Sphere { radius, .. } = x.surface else {
+    if !globe(&x.surface) {
+        return false;
+    }
+    // The most that a radian of the chart moves a point.
+    let Some(radius) = geom::cover::own_size(&x.surface) else {
         return false;
     };
     let (Some(fa), Some(fb)) = (
@@ -5577,7 +5597,7 @@ fn one_sphere<T: Real>(
     injective::one_sphere_meets_on_shared(
         (&fa, &fb),
         ((pair.a.u, pair.a.v), (pair.b.u, pair.b.v)),
-        (radius.get(), band),
+        (radius, band),
         &mut off,
     )
 }
@@ -7292,8 +7312,8 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 .map_or(full_turn(), |u| within_turn(u.turn));
             superset(u, along(origin, axis))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             // `slant` encloses `v` over the boundary. The face's `v`
             // peaks on its boundary or at the apex, so `slant` widened
             // to `0` holds it, and `slant` alone does wherever it holds
@@ -7304,7 +7324,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             // homologous, on the punctured nappe, to the whole boundary,
             // which would wind once. So a boundary winding nowhere
             // leaves the apex off the face, or `0` inside `slant`.
-            let slant = offset(apex, axis) / slope.cos();
+            let slant = offset(apex, axis) / cone.slope().cos();
             let (lo, hi) = (certified_lo(slant), certified_hi(slant));
             let v = if winds_nowhere(body, f) {
                 (lo, hi)
@@ -7313,7 +7333,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             };
             superset(full_turn(), v)
         }
-        Surface::Sphere { .. } => {
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             let whole = (full_turn(), full_latitude());
             let (u, v) = chart().map_or(whole, |w| {
                 let [south, north] = w.poles;
@@ -7333,7 +7353,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 if matches!(u.turn, TurnWindow::Whole(_)) {
                     return (full_turn(), v);
                 }
-                let outset = u.outset();
+                let outset = u.outset().map(|outset| cap_outset(stored, outset));
                 let u = within_turn(u.turn);
                 match outset.map(|o| o.certified_bracket().map(geom_core::Ends::hi)) {
                     None => (u, v),
@@ -7345,6 +7365,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 }
             });
             superset(u, v)
+        }
+        Surface::EllipticCylinder { .. } => {
+            return unsupported("an elliptic cylinder face, which no clearance reading takes yet");
         }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
@@ -7581,6 +7604,10 @@ mod lift {
 /// knot domain ([`knot_domain`]), which holds every point of a face on
 /// it. `None` where a crossing does not certify ([`certified_lift`]).
 fn carrier_lifted<T: CertifiedBounds>(stored: &Surface<T>) -> Option<Surface<Interval>> {
+    geom::surfaces::screw::screw_took_general_route(
+        stored,
+        "a face as the distance and crossing searches read it",
+    );
     certified_lift(|lift| match stored.spline_chart() {
         Some(net) => Surface::Nurbs(std::sync::Arc::new(lift.brackets(net))),
         None => lift.brackets(stored),
@@ -9129,11 +9156,12 @@ pub(crate) fn window_rims_for_rows<T: geom_core::Certifies + CertifiedBounds>(
 /// its carrier's ends at `t0` and `t1`, each chart coordinate
 /// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a
 /// parameter the point and the plane's origin both carry enters the
-/// coordinate once, and read through the read door
-/// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
-/// does not move over the box reads `None`, and the lifted carrier's
-/// chart image is its read; at a scalar with no door
-/// ([`geom_core::CertifiedEnclosure::DOOR`]) nothing is computed.
+/// coordinate once, and read at its certified ends
+/// ([`geom_core::Bounds::ends`]): over a box, its expression's. `None`
+/// where those do not certify, and for every coordinate at a scalar that
+/// rounds ([`geom_core::Witness`]), whose computed number does not
+/// enclose the coordinate; the lifted carrier's chart image is the read
+/// there.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
 // reading a chart coordinate over a box through E12's read door (Ev, PR 8421: a lift at the pair
 // reads the door's bracket); the bracket is an enclosure the lift meets, and decides nothing here
@@ -9142,14 +9170,12 @@ fn pair_chart<T: Decide + CertifiedBounds>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
 ) -> [[Option<Interval>; 2]; 2] {
-    let Some(frame) = plane.filter(|_| T::DOOR && !carrier.is_curved()) else {
+    let encloses = matches!(T::WITNESS, geom_core::Witness::Exact);
+    let Some(frame) = plane.filter(|_| encloses && !carrier.is_curved()) else {
         return Default::default();
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let read = |x: T| {
-        x.door_bracket()
-            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
-    };
+    let read = |x: T| x.ends().map(Interval::from);
     let chart = |t: T| {
         let d = carrier.eval(t) - origin;
         [read(d.dot(u_ref)), read(d.dot(v_ref))]
@@ -10229,10 +10255,9 @@ fn part_support(
 /// ([`depth_gap::gaps_in_depth`]). At `Interval` the carried site encloses each enclosed
 /// motion's image; at `f64` it and the motion are read as real
 /// numbers, and no rounding is charged (`[simple.conditioned]`). Each
-/// gap is less the pads [`depth_gap`] takes off it: a tolerance for
-/// each face's placement misread within the band and its boundary's
-/// vertices within ε of it, taken as the census takes it and not
-/// derived again for this reader.
+/// gap is less the census's pads ([`depth_gap::swept`]), a tolerance that
+/// holds each face's boundary vertices within ε of it and is not derived for
+/// this reader.
 /// `lift` crosses a gap to the bracket it is compared in; a gap that
 /// does not certify clears nothing, since the funnel refuses its
 /// margin. It is the caller's, which holds the certification bound
@@ -10249,8 +10274,14 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
     let (Some(rx), Some(ry)) = (read(x), read(y)) else {
         return false;
     };
-    depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
+    let allowed = depth_gap::swept(band);
+    depth_gap::gaps_in_depth(
+        (x.seat(), x.face, &rx),
+        (y.seat(), y.face, &ry),
+        allowed,
+        band,
+    )
+    .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -12734,6 +12765,119 @@ mod buried_rows {
         })
         .unwrap();
         body
+    }
+
+    /// **A face on an elliptic cylinder is refused by the clearance window
+    /// as a kind it does not take yet**, and not as clear. Red if the
+    /// window answers a round cylinder's chart for it.
+    #[test]
+    fn an_elliptic_cylinder_face_refuses_by_its_kind() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() =
+            crate::SurfaceSlot::plain(geom::Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::new(1.0, 1.0, 1.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                section: geom::SectionAxes::fixture(1.0, 0.5, tol()),
+            })
+            .unwrap();
+        let window = super::window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &super::PointTies::default(),
+        );
+        assert!(
+            matches!(
+                window,
+                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
+                    if named == face
+                        && carrier.contains("elliptic cylinder")
+                        && carrier.ends_with("yet")
+            ),
+            "the window: {:?}",
+            window.err()
+        );
+    }
+
+    /// **A face on a spheroid has a clearance window**, the whole chart where
+    /// its boundary bounds none of it, and the containment door crosses it.
+    #[test]
+    fn a_spheroid_face_has_a_window_and_a_containment() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 1.0, 1.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol()),
+        })
+        .unwrap();
+        let window = super::window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &super::PointTies::default(),
+        )
+        .unwrap();
+        let (u, v) = (window.u, window.v);
+        assert!(u.1 - u.0 >= core::f64::consts::TAU, "the turn: {u:?}");
+        assert!(
+            v.0 <= -core::f64::consts::FRAC_PI_2 && core::f64::consts::FRAC_PI_2 <= v.1,
+            "the latitude: {v:?}"
+        );
+        assert_eq!(crate::solid_contain::uncrossable(&body, face), None);
+    }
+
+    /// **A spheroid's chart levers hold its lengths**: a step of the chart
+    /// moves a point by no more than its [`geom::cover::own_size`], and each
+    /// point as far from the pole as a cap's rim, on the sphere of its lesser
+    /// radius, is within [`super::cap_outset`] of the pole, long and flat.
+    ///
+    /// Mutants: the lever the lesser radius; the outset as it was read.
+    #[test]
+    fn a_spheroids_chart_levers_hold_its_lengths() {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            let surface = geom::Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(a, c, tol()),
+            };
+            let lever = geom::cover::own_size(&surface).unwrap();
+            let least = a.min(c);
+            for i in -8..=8 {
+                let v = f64::from(i) * core::f64::consts::FRAC_PI_2 / 8.0;
+                let p = surface.eval(0.4, v);
+                for (du, dv) in [(1e-3, 0.0), (0.0, 1e-3), (1e-3, -1e-3), (0.5, 0.2)] {
+                    let moved = surface.eval(0.4 + du, v + dv).distance(p);
+                    let by = f64::hypot(du, dv) * lever;
+                    assert!(
+                        moved <= by * (1.0 + 1e-9),
+                        "({a}, {c}) at {v}: {moved} by {by}"
+                    );
+                }
+                // The cap's own axis distance, on the lesser sphere.
+                let pole = surface.eval(0.0, core::f64::consts::FRAC_PI_2);
+                if v > 0.0 {
+                    let outset = 2.0 * least * (0.5 * (core::f64::consts::FRAC_PI_2 - v)).sin();
+                    let held = super::cap_outset(&surface, outset);
+                    let off = p.distance(pole);
+                    assert!(
+                        off <= held * (1.0 + 1e-9) + 1e-9,
+                        "({a}, {c}) at {v}: {off} past {held}"
+                    );
+                }
+            }
+        }
     }
 
     /// [`buried`] of `a`'s pieces against `b`'s material and back, both
@@ -15327,10 +15471,10 @@ mod rational_window {
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::new(D, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        ));
         let carrier = Curve3::Nurbs(Arc::new(arc.clone()));
         let (body, face) = crate::boxes::tests::conic_sector(
             plane,
@@ -15419,10 +15563,10 @@ mod rational_window {
             Surface::Plane {
                 frame: geom::Frame::new(Point3::new(D, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(ALPHA),
+            )),
             carrier.clone(),
             (0.0, 0.5),
             carrier.eval(0.25),
@@ -16052,10 +16196,10 @@ mod support_rows {
         let surfaces = [
             (
                 "cone",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, axis, u_ref),
-                    slope: geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, axis, u_ref),
+                    geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
+                )),
                 (1.0, 1.1),
             ),
             (
@@ -16150,7 +16294,7 @@ mod support_rows {
         let middle = core::f64::consts::FRAC_1_SQRT_2;
         let walked = net.fixture_at(|x: Interval| if x.lo() == middle { trv(middle) } else { x });
         assert!(
-            walked.weights().iter().any(|w| !w.is_certified()),
+            walked.held_weights().iter().any(|w| !w.is_certified()),
             "the middle weights do not certify"
         );
         let walked = Surface::Nurbs(Arc::new(walked));

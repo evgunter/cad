@@ -19,7 +19,8 @@
 //! it.
 //!
 //! **The singular points** are [`singular_points`], the one home every
-//! reader asks: a sphere's two poles ([`sphere_poles`]), a cone's apex
+//! reader asks: a sphere's or a spheroid's two poles ([`sphere_poles`],
+//! at the radius along the axis), a cone's apex
 //! and a spindle sheet's two apexes ([`sheet_apexes`]), from the chart's
 //! own frame; and a spline net's collapsed sides ([`collapsed_sides`]),
 //! each boundary iso whose control points are all one stored point,
@@ -73,6 +74,7 @@
 //! loop's chart image, its spurs taken out by the caller from the
 //! face's structure (`topo::surface_boundary`): this home sees no keys.
 
+use geom::carrier_speed::ProvedSpeed;
 use geom::{ChartArm, ChartInverse, Curve3, Nearest, Surface};
 use geom_core::NonzeroSign;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
@@ -291,7 +293,8 @@ pub fn sheet_apex_copy<T: Decide>(
 
 /// **A sphere's two poles**, north first: its centre plus and minus its
 /// unit `axis` times its radius. The one spelling of them, which
-/// [`singular_points`] states for a sphere's chart.
+/// [`singular_points`] states for a sphere's chart, and for a spheroid's
+/// at its polar radius.
 pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, Point3<T>); 2] {
     let geom::Line {
         origin: center,
@@ -303,19 +306,24 @@ pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, P
     ]
 }
 
-/// **A surface's singular points, the one home**: a sphere's two poles,
-/// north first ([`sphere_poles`]), a cone's apex, and a spindle sheet's
-/// two apexes ([`sheet_apexes`]), from the chart's own frame; a spline
-/// net's collapsed sides ([`collapsed_sides`]), an `Approx` read through
-/// its fitted net; none for a plane, a cylinder or a ring torus.
+/// **A surface's singular points, the one home**: a sphere's or a
+/// spheroid's two poles, north first ([`sphere_poles`]), a cone's apex,
+/// and a spindle sheet's two apexes ([`sheet_apexes`]), from the chart's
+/// own frame; a spline net's collapsed sides ([`collapsed_sides`]), an
+/// `Approx` read through its fitted net; none for a plane, a cylinder of
+/// either kind or a ring torus.
 pub fn singular_points<T: Real>(surface: &Surface<T>) -> Vec<(Singularity, Point3<T>)> {
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => Vec::new(),
-        Surface::Sphere { .. } | Surface::Cone { .. } | Surface::Spindle { .. } => {
-            ChartInverse::of(surface)
-                .map(|chart| analytic_points(&chart))
-                .unwrap_or_default()
-        }
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Torus { .. } => Vec::new(),
+        Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Cone(_)
+        | Surface::Spindle { .. } => ChartInverse::of(surface)
+            .map(|chart| analytic_points(&chart))
+            .unwrap_or_default(),
         Surface::Nurbs(_) | Surface::Approx(_) => surface
             .spline_chart()
             .map(|net| {
@@ -333,9 +341,13 @@ fn analytic_points<T: Real>(chart: &ChartInverse<T>) -> Vec<(Singularity, Point3
     let axis = chart.frame().axis_line();
     match chart.arm() {
         ChartArm::Sphere { radius } => sphere_poles(axis, radius).to_vec(),
-        ChartArm::Cone { .. } => vec![(Singularity::Apex, axis.origin)],
+        ChartArm::Spheroid { polar, .. } => sphere_poles(axis, polar).to_vec(),
+        ChartArm::Cone(cone) => vec![(Singularity::Apex, cone.apex())],
         ChartArm::Spindle { major, minor } => sheet_apexes(axis, major, minor).to_vec(),
-        ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => Vec::new(),
+        ChartArm::Plane
+        | ChartArm::Cylinder { .. }
+        | ChartArm::EllipticCylinder { .. }
+        | ChartArm::Torus { .. } => Vec::new(),
     }
 }
 
@@ -488,6 +500,9 @@ pub enum CuspKind {
 pub enum CarrierUnread {
     /// The carrier states no speed bound to refine against.
     NoSpeedBound,
+    /// A rational spline under a spline net's collapsed side, which is not
+    /// read against one (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`).
+    RationalUnderASide,
     /// A span at the refinement's floor stays unclear, while the interior
     /// sample nearest the point decides clear of it.
     Floor,
@@ -822,7 +837,8 @@ pub fn locate<T: Decide>(
             .map(|&(singularity, x)| Located {
                 singularity,
                 point: x,
-                lies: place_on_boundary(loops, x, band).and_then(|on| on.ok_or(Unread::SplineSide)),
+                lies: place_on_boundary(loops, (singularity, x), band)
+                    .and_then(|on| on.ok_or(Unread::SplineSide)),
             })
             .collect();
     };
@@ -845,7 +861,7 @@ fn locate_one<T: Decide>(
     band: Band,
     sides: &mut Sides<'_, T>,
 ) -> Result<Lies<T>, Unread<T>> {
-    if let Some(on) = place_on_boundary(loops, x, band)? {
+    if let Some(on) = place_on_boundary(loops, (singularity, x), band)? {
         return Ok(on);
     }
     // Inside the face.
@@ -871,7 +887,7 @@ fn locate_one<T: Decide>(
 /// on the boundary.
 pub fn place_on_boundary<T: Decide>(
     loops: &[FaceLoop<'_, T>],
-    x: Point3<T>,
+    (point, x): (Singularity, Point3<T>),
     band: Band,
 ) -> Result<Option<Lies<T>>, Unread<T>> {
     // At a vertex: one question of every corner, decided on the least of
@@ -903,7 +919,18 @@ pub fn place_on_boundary<T: Decide>(
         .enumerate()
         .flat_map(|(l, lp)| lp.edges.iter().enumerate().map(move |(k, e)| (l, k, e)));
     climb(Answering::First, edges, |(l, k, e)| {
-        match nearest_on_edge(e, x, band) {
+        // Read before the distance is, so an edge plainly clear of the side is
+        // unread too: a pair read clear would go on to the side's own
+        // reading, which refuses a cut that builds today
+        // (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
+        let under_a_side = matches!(point, Singularity::Side(_))
+            && matches!(&e.carrier, Curve3::Nurbs(n) if crate::props::is_rational(n));
+        let near = if under_a_side {
+            Near::Unsettled(CarrierUnread::RationalUnderASide)
+        } else {
+            nearest_on_edge(e, x, band)
+        };
+        match near {
             Near::Off => Rung::Passes,
             Near::On { t } => Rung::Answers(Lies::InsideEdge {
                 r#loop: l,
@@ -1050,7 +1077,7 @@ const SAMPLED_CUTS: Cap = Cap::new(
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
-/// carrier's speed bound `L` ([`speed_bound`]): every
+/// carrier's speed bound `L` over it ([`speed_bound`]): every
 /// point of a span `[a, b]` lies within `L·|b − a|/2` of the midpoint of
 /// its end samples, so the span is clear of `x` where that midpoint's
 /// distance less the reach decides past the band
@@ -1113,7 +1140,7 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: A
                 (pa.y + pb.y) * T::from_f64(0.5),
                 (pa.z + pb.z) * T::from_f64(0.5),
             );
-            let reach = speed * (b - a).abs() * T::from_f64(0.5);
+            let reach = speed.sup_between(a, b).to_meters((b - a).abs()) * T::from_f64(0.5);
             if matches!(
                 decide(
                     ChartSingularityRead::SampledClear,
@@ -1355,8 +1382,8 @@ struct WalkSample<T: Real> {
 /// `None` where a sample reads no chart point away from every singular
 /// point, fewer than three samples read, a step cannot be certified to
 /// turn by less than a sixteenth of a turn (a step the area refinement
-/// left included), an edge has no speed bound ([`speed_bound`]: a
-/// rational spline), the loop winds more than once, or a walk certified
+/// left included), an edge has no speed bound ([`speed_bound`]), the
+/// loop winds more than once, or a walk certified
 /// again does not clear its area at winding 0.
 #[must_use]
 pub fn walk_loop<T: Decide>(
@@ -1365,7 +1392,7 @@ pub fn walk_loop<T: Decide>(
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Option<LoopWalk<T>> {
-    let shapes: Vec<EdgeShape<T>> = edges
+    let shapes: Vec<EdgeShape<'_, T>> = edges
         .iter()
         .map(|e| EdgeShape::of(&e.carrier, chart.frame().axis()))
         .collect::<Option<_>>()?;
@@ -1546,14 +1573,18 @@ enum ShapeKind<T> {
 }
 
 impl<T: Decide> Shape<T> {
+    /// `None` for a spheroid, whose area element has no closed `g` here
+    /// yet: its walk is unread ([`Unread::Loop`]).
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone { slope } => ShapeKind::Cone(slope.sin(), slope.cos()),
+            ChartArm::Cone(cone) => ShapeKind::Cone(cone.slope().sin(), cone.slope().cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
-            ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
-                ShapeKind::Other
-            }
+            ChartArm::Spheroid { .. } => return None,
+            ChartArm::Plane
+            | ChartArm::Cylinder { .. }
+            | ChartArm::EllipticCylinder { .. }
+            | ChartArm::Torus { .. } => ShapeKind::Other,
         };
         Some(Self {
             axis: chart.frame().axis_line(),
@@ -1580,26 +1611,19 @@ impl<T: Decide> Shape<T> {
     }
 }
 
-/// **A carrier's speed bound, where it is one at every scalar**: the sup
-/// of [`geom::carrier_speed::speed_range`], positive and readable. `None`
-/// for a rational spline, whose bound `speed_range` certifies only at
-/// `Interval`: at `f64` its expressions run in round-to-nearest and are
-/// no bound at extreme weights, and a reading generic over the scalar
-/// cannot tell the two apart. A sampled arm with no bound settles
-/// nothing ([`Unread::Carrier`], and a walk over it [`Unread::Loop`]):
-/// both exempt, never decided on a bound that may not hold.
-fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<T> {
-    if let Curve3::Nurbs(spline) = carrier
-        && crate::props::is_rational(spline)
-    {
-        return None;
-    }
-    let speed = geom::carrier_speed::speed_sup(carrier).get();
-    (!speed.is_poison()
+/// **A carrier's speed bound** ([`ProvedSpeed`]: proved at every scalar on
+/// a clamped spline, and at `f64` to rounding on any other), where
+/// its sup over the whole carrier is positive and finite. A sampled arm
+/// with no bound settles nothing ([`Unread::Carrier`], and a walk over
+/// it [`Unread::Loop`]).
+fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<ProvedSpeed<'_, T>> {
+    let speed = ProvedSpeed::of(carrier)?;
+    let sup = speed.sup().get();
+    (geom_core::is_finite_length(sup)
         && matches!(
             decide(
                 ChartSingularityRead::SampledSpeed,
-                Margin::sign_of(speed),
+                Margin::sign_of(sup),
                 Band::enclosure_sign()
             ),
             Ok(Sign::Positive)
@@ -1612,15 +1636,14 @@ fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<T> {
 /// (whose azimuth is monotone, so a step turns by its principal step),
 /// and a circle's height range about the chart axis over its whole turn,
 /// `2r·|â × n̂|` (zero for a parallel).
-#[derive(Clone, Copy)]
-struct EdgeShape<T> {
-    speed: T,
+struct EdgeShape<'a, T: Decide> {
+    speed: ProvedSpeed<'a, T>,
     line: bool,
     height: Option<T>,
 }
 
-impl<T: Decide> EdgeShape<T> {
-    fn of(carrier: &Curve3<T>, axis: Vec3<T>) -> Option<Self> {
+impl<'a, T: Decide> EdgeShape<'a, T> {
+    fn of(carrier: &'a Curve3<T>, axis: Vec3<T>) -> Option<Self> {
         let speed = speed_bound(carrier)?;
         Some(match *carrier {
             Curve3::Line(_) => Self {
@@ -1652,14 +1675,18 @@ impl<T: Decide> EdgeShape<T> {
 /// it is not.
 fn step_bound<T: Decide>(
     shape: &Shape<T>,
-    edges: &[EdgeShape<T>],
+    edges: &[EdgeShape<'_, T>],
     s: WalkSample<T>,
     q: WalkSample<T>,
 ) -> Option<T> {
     let half = T::from_f64(0.5);
     let along = !s.last;
     let reach = if along {
-        edges[s.edge].speed * (q.t - s.t).abs() * half
+        edges[s.edge]
+            .speed
+            .sup_between(s.t, q.t)
+            .to_meters((q.t - s.t).abs())
+            * half
     } else {
         (q.p - s.p).norm() * half
     };
@@ -1761,7 +1788,7 @@ impl<T: Real> WalkSum<T> {
 /// samples read a chart point or the loop winds more than once.
 fn sum_walk<T: Decide>(
     shape: &Shape<T>,
-    edges: &[EdgeShape<T>],
+    edges: &[EdgeShape<'_, T>],
     samples: &[WalkSample<T>],
 ) -> Option<WalkSum<T>> {
     let charted: Vec<(usize, Point2<T>)> = samples
@@ -1986,7 +2013,7 @@ pub fn spline_collapsed_row<T: Real>(
 /// [`Unread::refusal`], the one ranking of what [`place_on_boundary`]
 /// and [`Sides::holds`] keep, stated on the type.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod refusal_rows {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
@@ -1997,7 +2024,7 @@ mod refusal_rows {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -2011,6 +2038,51 @@ mod refusal_rows {
         let why = Unread::<f64>::EveryPoint { r#loop: 0, edge: 0 };
         assert_eq!(why.refusal(), Refusal::Unsettled);
         assert_eq!(Undecided::of(&why), Some(Undecided::EveryPoint));
+    }
+
+    /// **A spheroid's singular points are its two poles**, north first,
+    /// at its polar radius along the axis, where its chart's `u` partial
+    /// vanishes.
+    #[test]
+    fn a_spheroids_singular_points_are_its_poles() {
+        use super::Singularity;
+        use geom::Surface;
+        use geom_core::{Point3, Vec3};
+        for (a, c) in [(2.5, 1.25), (1.25, 3.0)] {
+            let s = Surface::Spheroid {
+                frame: geom::Frame::new(
+                    Point3::new(-0.5, 4.0, 1.25),
+                    Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
+                    Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
+                ),
+                radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let [(first, north), (second, south)] = super::singular_points(&s)[..] else {
+                panic!("a spheroid has two poles")
+            };
+            assert_eq!((first, second), (Singularity::North, Singularity::South));
+            let quarter = core::f64::consts::FRAC_PI_2;
+            for (pole, v) in [(north, quarter), (south, -quarter)] {
+                assert!(pole.distance(s.eval(0.3, v)) < 1e-14, "({a}, {c}) at {v}");
+                assert!(s.deriv_u(0.3, v).norm() < 1e-14);
+            }
+            assert!((north.distance(south) - 2.0 * c).abs() < 1e-14);
+        }
+    }
+
+    /// **A loop's walk about a spheroid's pole has no shape to read**: a
+    /// sphere's at either radius would be another surface's area element.
+    #[test]
+    fn a_spheroids_walk_has_no_shape() {
+        use geom_core::{Point3, Vec3};
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let Ok(chart) = super::ChartInverse::of(&s) else {
+            panic!("a spheroid is an analytic chart")
+        };
+        assert!(super::Shape::of(&chart, Vec::new(), 1e-8).is_none());
     }
 
     /// **Each reading's refusal**: a margin is ranked by itself, a
@@ -2105,7 +2177,9 @@ mod corner_rows {
     use geom_core::k_stats::detached;
     use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
-    use super::{ChartSingularityRead, FaceLoop, Lies, LoopEdge, Unread, place_on_boundary};
+    use super::{
+        ChartSingularityRead, FaceLoop, Lies, LoopEdge, Singularity, Unread, place_on_boundary,
+    };
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -2123,7 +2197,7 @@ mod corner_rows {
         let at = |x: T, y: T| Point3::new(p + x, y, o);
         let (c, d, b) = (at(h, h), at(h, -h), at(o, o));
         let edge = |from: Point3<T>, along: Vec3<T>, length: T| {
-            let line = Curve3::line(from, UnitVec3::checked(along));
+            let line = Curve3::line(from, UnitVec3::along(along));
             LoopEdge::hand_built(line, o, length, true, 0, 1)
         };
         let edges = [
@@ -2135,7 +2209,9 @@ mod corner_rows {
             edges: &edges,
             corners: &[c, d, b],
         }];
-        let (read, record) = detached(|| place_on_boundary(&loops, Point3::new(o, o, o), band()));
+        let (read, record) = detached(|| {
+            place_on_boundary(&loops, (Singularity::Apex, Point3::new(o, o, o)), band())
+        });
         let record = record.recorded();
         let row = ChartSingularityRead::AtVertex.erased();
         let corner = |of: geom_core::Predicate| row == of;
@@ -2303,7 +2379,8 @@ mod axis_rows {
     use geom_core::{Decide, Point3, Real, Sign, Size, Vec3};
 
     use super::{
-        CarrierUnread, FaceLoop, Near, Unread, nearest_on_edge, place_on_boundary, sampled_near,
+        CarrierUnread, FaceLoop, Near, Singularity, Unread, nearest_on_edge, place_on_boundary,
+        sampled_near,
     };
     use crate::props::LoopEdge;
 
@@ -2534,7 +2611,7 @@ mod axis_rows {
                 edges: &[e],
                 corners: &[corner],
             }],
-            x,
+            (Singularity::Apex, x),
             band(),
         );
         assert!(
@@ -2546,7 +2623,7 @@ mod axis_rows {
                 edges: &[ei],
                 corners: &[thin(corner)],
             }],
-            thin(x),
+            (Singularity::Apex, thin(x)),
             band(),
         );
         assert!(

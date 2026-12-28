@@ -135,7 +135,9 @@ use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
-pub use crate::blend::reach::band_reach_for_tests as band_reach;
+pub use crate::blend::reach::{
+    band_neighbours_for_tests as band_neighbours, band_reach_for_tests as band_reach,
+};
 pub use crate::blend::surgery::ring_clearance_for_tests as ring_clearance;
 use crate::skin::{Section, segment_curve};
 use crate::{Extrusion, Lofted, SketchSegment, extrude, sweep_body};
@@ -349,8 +351,8 @@ pub fn at_rest<T: topo::AtRestPolicy>(body: &Body<T>, tol: Tol) -> T::Finished {
 /// If the profile door refuses the construction, a fixture bug.
 #[must_use]
 pub fn lune(tol: Tol) -> ProfileLoop<f64> {
-    use profile::{Open, Start};
-    Open.at(Point2::new(0.0, 4.0))
+    use profile::{Start, start};
+    start(Point2::new(0.0, 4.0))
         .angle(-core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)
@@ -653,6 +655,67 @@ pub fn try_revolved_about_y_at<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Body<T>, crate::RevolveError> {
     keyed::try_revolved_about_y_at(verts, rev, tol).map(|r| r.body)
+}
+
+/// **A solid of a spheroid between two planes across its axis**: the
+/// spheroid about the origin of radius `a` across y and `c` along it, from
+/// the latitude `lo` to `hi`, turned about y. A latitude at a pole is the
+/// pole, and has no plane. A sphere's where `a` is `c`.
+pub fn spheroid_zone<T: Decide + topo::AtRestPolicy>(
+    (a, c): (f64, f64),
+    (lo, hi): (f64, f64),
+    turn: crate::Revolution<f64>,
+    tol: Tol,
+) -> Body<T> {
+    use core::f64::consts::FRAC_PI_2;
+    let f = geom_core::test_support::fixture::<T>;
+    let p = |x: f64, y: f64| Point2::new(f(x), f(y));
+    let (centre, sweep) = (p(0.0, 0.0), f(hi - lo));
+    let wall = if a == c {
+        profile::Segment::Arc(geom_core::Arc2 {
+            centre,
+            radius: f(a),
+            sweep,
+        })
+    } else {
+        profile::Segment::Ellipse(geom_core::Ellipse2 {
+            centre,
+            principal: geom_core::UnitVec2::exact_x(),
+            semi_u: f(a),
+            semi_v: f(c),
+            sweep,
+        })
+    };
+    let pole = |v: f64| v.abs() == FRAC_PI_2;
+    let line = profile::Segment::Line;
+    let mut chain = Vec::new();
+    if pole(lo) {
+        chain.push((p(0.0, -c), wall));
+    } else {
+        chain.push((p(0.0, c * Real::sin(lo)), line));
+        chain.push((p(a * Real::cos(lo), c * Real::sin(lo)), wall));
+    }
+    if !pole(hi) {
+        chain.push((p(a * Real::cos(hi), c * Real::sin(hi)), line));
+    }
+    let top = if pole(hi) { c } else { c * Real::sin(hi) };
+    chain.push((p(0.0, top), line));
+    let profile = Profile::new(SketchPlane::xy(), vec![RawLoop::new(chain)])
+        .validate(tol)
+        .unwrap();
+    let axis = crate::RevolveAxis {
+        origin: centre,
+        dir: Vec2::new(T::zero(), T::one()),
+    };
+    let turn = match turn {
+        crate::Revolution::Full => crate::Revolution::Full,
+        crate::Revolution::Partial(by) => crate::Revolution::Partial(f(by)),
+    };
+    use topo::LeafBody as _;
+    crate::revolve(&profile, axis, turn, tol)
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// **A full revolve's one-face ball cut into its two lunes**, in place:
@@ -1918,6 +1981,10 @@ pub use rims::{
 /// integral of closed forms with its error stated: the lens a cut-in's
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
+
+/// A rod drilled at a slant and its insets' volume, for the shell's rows
+/// here and on a body read back from STEP.
+pub mod slanted_hole;
 
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,

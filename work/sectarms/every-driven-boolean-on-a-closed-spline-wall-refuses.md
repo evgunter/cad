@@ -28,7 +28,7 @@ poses (`tiltxy`, 1e-12, barrel) ran past 100 s.
 | a ball of radius 1.5, and one of radius 0.3 on the seam edge | `GermSectionUnbuilt`, `Carry(PadsMeet { stop: Work })`, pads about 1e-5 |
 | a ball of radius 0.3 inside one face | `FallbackExtentUnsupported`: a closed loop interior to both faces (`work/germ/interior-loop-cut-in.md` is the kind) |
 | a cylinder of radius 0.2 crossing the axis | `GermSectionUnbuilt`, `Carry(Unminted(ChartLoop))` |
-| a half space through the seam, within ε | `SplineCrossingUnsettled { why: Tangency }`, or `PadsMeet` |
+| a half space through the seam | the seam inside a face: builds, both halves with half the volume (`a_half_space_through_the_seam_leaves_half`). The seam on an edge (cuts at 0 and 0.5): `ConicBend` at margin 0 |
 | a half space 20ε off the seam | `Escalated`, `bool_spline_region_carrier`, margin 4.74e-6 |
 | a half space across the axis, level | the section comes back with a branch of no length |
 
@@ -95,3 +95,12 @@ C¹ across its seam, refuses every level cut: the split as
 second reads as a defect and not a limit. The weights are not the cause: an
 unweighted meridian refuses the split alike. In two walls or four the same
 cuts build.
+
+Traced: the section lists the ring as open, its two ends at one point. SPLINEWALL
+has taken that as
+`work/splinewall/a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open.md`,
+and the level cut above of the smooth barrel is likely the same.
+
+**One pose more, not in the table:** a brick taken out across the seam of such a
+wall (one closed wall, unweighted, `splinewall/ovoid-probe` at `613f38050d`)
+refuses `RingIslandUnread`. Clear of the seam the same brick builds.

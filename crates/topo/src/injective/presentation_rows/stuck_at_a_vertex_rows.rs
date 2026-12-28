@@ -463,10 +463,10 @@ fn a_collapsed_vertex_has_no_one_chart_point() {
         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
         Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
     );
-    let cone = Surface::Cone {
+    let cone = Surface::Cone(geom::Cone::at_apex(
         frame,
-        slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-    };
+        geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+    ));
     let sphere = Surface::Sphere {
         frame,
         radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),

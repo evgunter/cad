@@ -1157,7 +1157,9 @@ pub(crate) enum ClearedBy {
 ///   elsewhere. `m` falls as `|θ|` grows from `0` to `π`, so those angles
 ///   are one interval about `0`, or the whole turn: a disc, or a belt
 ///   round the nappe, and either is connected.
-/// - **A spindle sheet, a spline, a fitted surface**: not read.
+/// - **An elliptic cylinder, a spheroid, a spindle sheet, a spline, a fitted
+///   surface**: not read. A ball between the two flat sides of a thin oval
+///   wall cuts it in two pieces.
 pub(crate) fn cuts_in_one_piece(
     surface: &Surface<Interval>,
     piece: &NearPiece,
@@ -1172,13 +1174,17 @@ pub(crate) fn cuts_in_one_piece(
         SurfaceKind::Cone => {
             let radius = Interval::from_bounds(within, within);
             surface
-                .frame()
-                .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
+                .cone()
+                .and_then(|cone| piece_off_plane((cone.apex(), cone.axis_unit()), piece))
                 .is_some_and(|height| {
                     clear_at_band(CellRegionRead::ApexPlaneGap, height, radius, band)
                 })
         }
-        SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => false,
+        SurfaceKind::EllipticCylinder
+        | SurfaceKind::Spheroid
+        | SurfaceKind::Spindle
+        | SurfaceKind::Nurbs
+        | SurfaceKind::Approx => false,
     }
 }
 
@@ -2602,10 +2608,10 @@ pub(crate) mod margin_rows {
                 Box::new(move |rho, _| rho - r),
             ),
             Shape::Cone(a) => (
-                Surface::Cone {
-                    frame: along(-h / a.sin()),
-                    slope: geom::ConeSlope::fixture_half_angle(a),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    along(-h / a.sin()),
+                    geom::ConeSlope::fixture_half_angle(a),
+                )),
                 Box::new(move |rho, z| rho * a.cos() - z * a.sin()),
             ),
             Shape::Sphere(r) => (
@@ -3023,7 +3029,7 @@ pub(crate) mod margin_rows {
         let carrier = match curve.carrier() {
             geom::Curve3::Line(l) => geom::Curve3::line(
                 l.origin + off[0],
-                geom_core::UnitVec3::squared(l.dir.get() + (off[1] - off[0])),
+                geom_core::UnitVec3::along(l.dir.get() + (off[1] - off[0])),
             ),
             other => panic!("a line: {other:?}"),
         };

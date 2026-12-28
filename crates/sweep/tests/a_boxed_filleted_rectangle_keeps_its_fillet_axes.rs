@@ -22,7 +22,7 @@ use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec3};
 use profile::{
-    ArcCarrierScalar, ConstructedLoop, ConstructedProfile, Open, PathError, SketchPlane, Start,
+    ArcCarrierScalar, ConstructedLoop, ConstructedProfile, PathError, SketchPlane, Start, start,
 };
 use sweep::{ExtrudeSide, Extrusion, extrude};
 
@@ -48,8 +48,7 @@ fn width3(v: Vec3<Boxed>) -> f64 {
 /// exact axis, each corner filleted at `r`.
 fn rect<T: ArcCarrierScalar>(w: T, r: T, t: Tol) -> Result<ConstructedLoop<T>, PathError<T>> {
     let k = T::from_f64;
-    let p = Open
-        .at(Point2::new(k(1.0), k(0.0)))
+    let p = start(Point2::new(k(1.0), k(0.0)))
         .toward(k(1.0), k(0.0), t)?
         .fillet(r, t)?
         .at(Point2::new(w, k(0.5)), t)?

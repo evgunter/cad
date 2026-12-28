@@ -52,7 +52,7 @@ fn bracketed<T: Decide + Bounds + CertifiedEnclosure>(
     let control = (chart.control().iter())
         .map(|p| Point3::new(ring(p.x), ring(p.y), ring(p.z)))
         .collect();
-    let weights = chart.weights().iter().map(|&w| ring(w)).collect();
+    let weights = chart.held_weights().iter().map(|&w| ring(w)).collect();
     let (ku, kv) = (knots(chart.knot_values_u())?, knots(chart.knot_values_v())?);
     NurbsSurface::new(ku, kv, control, weights).map_err(|_| refuse(DEFECT))
 }
@@ -132,10 +132,14 @@ fn repeated_u(
         )
     };
     let own = runs(net.knot_values_u()).ok_or(refuse(DEFECT))?;
+    // Equal ends show no one weight, and need not: the row that is kept
+    // encloses the end weights of the lap on each side of it. The seam's
+    // knot is held at the degree, so no span crosses it: a span reads the
+    // kept row and rows of its own lap, and encloses its own lap's member.
     let same = |a: Interval, b: Interval| a.ends().is_some() && a.ends() == b.ends();
     let (ku, control, weights) = repeat_rows(
         (net.knot_values_u().degree(), &own, nv),
-        (net.control(), net.weights()),
+        (net.control(), net.held_weights()),
         (laps, from, to),
         (hull, same),
     )
@@ -267,15 +271,22 @@ fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
         ]
     };
     let segment = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+    let points = |weights: &[f64]| -> Vec<Interval> {
+        weights.iter().map(|&w| Interval::point(w)).collect()
+    };
     let past = match &chord.piece {
         Some(piece) => crate::ssi::certify::past_the_seams(
-            (piece.knots(), piece.weights(), &channels(piece.control())),
+            (
+                piece.knots(),
+                &points(piece.weights()),
+                &channels(piece.control()),
+            ),
             chart,
             band,
         ),
         // An iso image is its chord.
         None => crate::ssi::certify::past_the_seams(
-            (&segment, &[1.0; 2], &channels(&[chord.a, chord.b])),
+            (&segment, &points(&[1.0; 2]), &channels(&[chord.a, chord.b])),
             chart,
             band,
         ),
@@ -515,9 +526,10 @@ mod tests {
     }
 
     /// **A wall with unequal weights is repeated where its knots move
-    /// exactly, and refuses where they round, or where its seam's two rows
-    /// differ in weight.** *Breaks if* its weights are dropped by the cut
-    /// into cells, or one side's weights are taken for the other's.
+    /// exactly.** It refuses where they round, and where its last row's
+    /// weights are its first's times a factor: the wall closes there, and no
+    /// one net holds both laps. *Breaks if* its weights are dropped by the
+    /// cut into cells, or one side's weights are taken for the other's.
     #[test]
     fn a_weighted_wall_whose_knots_round_refuses() {
         let read = |period: f64| {
@@ -538,7 +550,10 @@ mod tests {
         assert!(refused(read(1.1)));
         let even = wall(1.0, 0.0, 1.0);
         let mut weights = even.weights().to_vec();
-        weights[16] = 2.0;
+        for weight in &mut weights[15..] {
+            *weight *= 2.0;
+        }
+        // In one proportion, so the wall closes.
         let parted = NurbsSurface::new(
             even.knot_values_u().clone(),
             even.knot_values_v().clone(),
@@ -546,6 +561,7 @@ mod tests {
             weights,
         )
         .unwrap();
+        assert!(crate::spline_net_closes(&parted, ChartAxis::U, band()));
         assert!(refused(trim_in_cover(
             vec![chord(0.9, 1.4)],
             &parted,

@@ -135,8 +135,9 @@ impl Patch {
                 let r = radius.get();
                 (frame, segment([r, lo], [r, hi]), [true; 2])
             }
-            Surface::Cone { frame, slope } => {
-                let slope = slope.get();
+            Surface::Cone(cone) => {
+                let frame = cone.apex_frame();
+                let slope = cone.slope().get();
                 let at = |h: f64| [h * slope, h];
                 // One nappe, ended at the apex where the face's heights
                 // reach it. A finished face meets its apex only at a

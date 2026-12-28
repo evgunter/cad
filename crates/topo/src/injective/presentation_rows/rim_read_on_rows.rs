@@ -209,7 +209,7 @@ impl Cap {
             ..Rim::bare()
         };
         let d = up * self.line.cos() + inward * self.line.sin();
-        let d = geom_core::UnitVec3::checked(d.map(at));
+        let d = geom_core::UnitVec3::along(d.map(at));
         let line = Rim {
             key: edge(6),
             arc: Some(geom_brep::RunEdge::new(

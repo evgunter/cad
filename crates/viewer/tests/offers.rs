@@ -692,7 +692,9 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
     let mut session = blocks(tol, 3.0 * SIDE);
     let profile = session.perform(SessionOp::AddProfile {
         loops: vec![
-            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005)
+                .expect("a finite circle")
+                .into(),
         ],
     });
     assert!(profile.refusal.is_none(), "{:?}", profile.refusal);
@@ -741,7 +743,9 @@ fn a_failed_node_offers_no_product_door() {
     let mut session = blocks(tol, 3.0 * SIDE);
     let profile = session.perform(SessionOp::AddProfile {
         loops: vec![
-            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005)
+                .expect("a finite circle")
+                .into(),
         ],
     });
     let profile = profile.made.expect("a profile");
@@ -832,14 +836,14 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
     let p = |x: f64, y: f64| [len(x / 1000.0), len(y / 1000.0)];
     let to = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point(p(x, y)));
     let drawn = |rest: Vec<ProgramStep<_>>| {
-        let mut steps = vec![ProgramStep::At(p(0.0, 0.0)), to(10.0, 0.0)];
+        let mut steps = vec![ProgramStep::Start(p(0.0, 0.0)), to(10.0, 0.0)];
         steps.extend(rest);
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));
         let doc = Doc::<ProfileProgram>::empty_derived("a-cusp", tol);
         let (doc, profile) = inserted(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -907,6 +911,92 @@ fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
 #[test]
 fn a_face_an_overlap_finding_names_selects_a_resolving_face() {
     each_named_face_resolves(SIDE - 0.002, |row| row.bounds);
+}
+
+/// **An overlap that a fillet's own material makes names its two faces as
+/// buttons**: an L and a block that stands clear in its corner, assembled, and
+/// the corner filled into the block. The row is over the fillet, says that
+/// what it adds overlaps another piece, and each button selects a face that
+/// resolves there. Red where such an overlap draws no face, or names one as
+/// the pieces had it.
+#[test]
+fn an_overlap_a_fillet_adds_names_its_two_faces() {
+    let tol = Tol::witness();
+    let ell = pncad::document::LoopProgram::polygon([
+        (0.0, 0.0),
+        (2.0 * SIDE, 0.0),
+        (2.0 * SIDE, SIDE),
+        (SIDE, SIDE),
+        (SIDE, 2.0 * SIDE),
+        (0.0, 2.0 * SIDE),
+    ])
+    .expect("finite corners");
+    let ell = Node::Profile(ProfileProgram {
+        loops: vec![ell.into()],
+        ids: Vec::new(),
+        on: None,
+    });
+    let near = SIDE * 1.05;
+    let mut doc = Doc::<ProfileProgram>::empty_derived("a-fill-into-a-block", tol);
+    for profile in [ell, rectangle([near, near], 0.5 * SIDE, 0.5 * SIDE)] {
+        let (with, profile) = inserted(&doc, profile, tol);
+        let node = Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.01),
+            slide: pncad::document::straight(),
+        };
+        let (with, block) = inserted(&with, node, tol);
+        doc = placed(&with, block, tol).0;
+    }
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let joined = common::product_assemble(&session);
+    let evaluation = session.evaluation().expect("landed");
+    let corner: Vec<_> = pncad::select::all_edges(evaluation, joined)
+        .into_iter()
+        .filter(|name| {
+            pncad::select::edge_frame(evaluation, joined, name).is_ok_and(|pose| {
+                pose.axis.x.abs() + pose.axis.y.abs() < 1e-9
+                    && (pose.origin.x - SIDE).abs() + (pose.origin.y - SIDE).abs() < 1e-9
+            })
+        })
+        .collect();
+    assert_eq!(corner.len(), 1, "the L's inner corner: {corner:?}");
+    let fillet = common::session_insert(
+        &mut session,
+        SessionOp::AddFillet {
+            target: joined,
+            radius: len(0.5 * SIDE),
+            selection: corner,
+        },
+    );
+    session.pump();
+    let row = check_rows(&mut session)
+        .into_iter()
+        .find(|row| viewer::nodes::said(&row.headline).contains("adds to one piece"))
+        .expect("the fillet's own overlap is a row");
+    let [added, reached] = &row.bounds[..] else {
+        panic!("two faces: {:?}", row.bounds)
+    };
+    assert_ne!(added.label, reached.label);
+    for button in [added, reached] {
+        let viewer::session::Selection::Face(face) = &button.select else {
+            panic!("a face: {button:?}")
+        };
+        assert_eq!(face.node, fillet, "a face of the fillet's own output");
+        let outcome = session.perform(SessionOp::Select(button.select.clone()));
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        let viewer::session::Standing::Face { resolution, .. } = session.standing() else {
+            panic!("a face is selected: {:?}", session.standing())
+        };
+        assert!(
+            matches!(
+                resolution.as_deref(),
+                Some(pncad::select::Resolution::Resolved(_))
+            ),
+            "{button:?} resolves: {resolution:?}"
+        );
+    }
 }
 
 /// One block placed into the world twice, the second copy slid by `by`
@@ -1037,7 +1127,9 @@ fn the_checks_window_lists_the_most_severe_finding_first() {
     let mut session = blocks(tol, 0.5 * SIDE);
     let profile = session.perform(SessionOp::AddProfile {
         loops: vec![
-            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005)
+                .expect("a finite circle")
+                .into(),
         ],
     });
     assert!(profile.refusal.is_none(), "{:?}", profile.refusal);

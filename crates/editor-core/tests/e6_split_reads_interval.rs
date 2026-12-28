@@ -55,7 +55,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
         editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),
@@ -67,7 +67,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
 /// extrude.
 fn slab(r: &mut Recorder, width: Formula, depth: Formula) -> (RecipeNodeId, RecipeNodeId) {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![rect(width)],
+        loops: vec![rect(width).into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -109,7 +109,7 @@ fn arc_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
             loops: vec![LoopProgram::Circle {
                 centre: [len(0.0), len(0.0)],
                 radius: len(1.0),
-            }],
+            }.into()],
             ids: Vec::new(),
             on: None,
         })));
@@ -595,23 +595,11 @@ fn the_first_undecided_node_in_evaluation_order_chooses_the_axis() {
 /// following a read at its definition.
 #[test]
 fn moving_a_variable_moves_no_key_outside_its_readers() {
-    fn run(
-        doc: &ProfileDoc,
-        prior: Option<&editor_core::Evaluation<f64>>,
-    ) -> editor_core::Evaluation<f64> {
-        editor_core::test_support::evaluate::<f64>(
-            doc,
-            prior,
-            &editor_core::CancelToken::new(),
-            &editor_core::EvalOptions::default(),
-            Tol::witness(),
-        )
-    }
     let mut compared = 0usize;
     let mut moved = 0usize;
     for d in crate::corpus::documents() {
         let reads = d.doc.free_reads();
-        let nominal = run(&d.doc, None);
+        let nominal = crate::fixture::run_after(&d.doc, None, &editor_core::EvalOptions::default());
         let continuous: Vec<(VarId, f64)> = d
             .doc
             .free_vars()
@@ -629,7 +617,11 @@ fn moving_a_variable_moves_no_key_outside_its_readers() {
             let there = editor_core::apply(&d.doc, &edit, Tol::witness())
                 .unwrap_or_else(|e| panic!("{}: a value edit applies: {e:?}", d.name))
                 .doc;
-            let at = run(&there, Some(&nominal));
+            let at = crate::fixture::run_after(
+                &there,
+                Some(&nominal),
+                &editor_core::EvalOptions::default(),
+            );
             for &node in &nominal.order {
                 let (Some(a), Some(b)) = (nominal.value(node), at.value(node)) else {
                     continue;

@@ -54,7 +54,7 @@ fn block_on(
     h: f64,
 ) -> RecipeNodeId {
     let b = block(r, xs, ys, h);
-    r.against(target, b, &editor_core::Frame::translation([0.0, 0.0, z0]))
+    r.against(target, b, &editor_core::test_support::shift([0.0, 0.0, z0]))
 }
 
 /// The document's node for the kernel verb `op` over `a` and `b`: a
@@ -352,7 +352,7 @@ fn a_union_with_an_inner_member_against_the_outer() {
 fn a_twin_answers() {
     let mut r = Recorder::new();
     let x = block(&mut r, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let place = |r: &mut Recorder| r.against(x, x, &editor_core::Frame::IDENTITY);
+    let place = |r: &mut Recorder| r.against(x, x, &geom_core::RigidMotion::identity());
     let (s, t) = (place(&mut r), place(&mut r));
     let twin = block_on(&mut r, x, (0.0, 1.0), (0.0, 1.0), 0.0, 1.0);
     let cases: Vec<(String, RecipeNodeId)> = OPS
@@ -379,27 +379,53 @@ fn a_twin_answers() {
     assert_answers(&ev, &rows);
 }
 
-/// **A surface the coincidences cover one way only refuses**: X against
-/// X with a pocket sunk from its top face. Every point the union tries
-/// on X lies on the pocketed body, and every face of X is the same face
-/// as one of the pocketed body's, by recipe; but the pocket's faces are
-/// the same face as none of X's, so X's surface is not certified to lie
-/// on one surface of the other that lies back on it. The refusal names
-/// no face pair, and the kernel's refusal crosses as it is.
+/// **A surface the coincidences cover one way only is no whole-shell `On`**:
+/// X against X with a pocket sunk from its top face. Every point the union
+/// tries on X lies on the pocketed body, and every face of X is the same face
+/// as one of the pocketed body's, by recipe; but the pocket's faces are the
+/// same face as none of X's. The pocket's rim says that X's top leaves the
+/// pocketed body there, and the union is X.
 #[test]
-fn a_surface_covered_one_way_refuses_coincident_shell() {
+fn a_surface_covered_one_way_is_not_on_the_other() {
     let mut r = Recorder::new();
     let x = block(&mut r, (0.0, 1.0), (0.0, 1.0), 1.0);
     let pocket = block_on(&mut r, x, (0.05, 0.25), (0.75, 0.95), 0.5, 1.5);
     let pocketed = boolean(&mut r, BooleanOp::Subtract, x, pocket);
-    let joined = boolean(&mut r, BooleanOp::Union, x, pocketed);
+    let rows = [
+        ("X ∪ pocketed", BooleanOp::Union, x, pocketed, 1.0),
+        ("pocketed ∪ X", BooleanOp::Union, pocketed, x, 1.0),
+        ("X ∩ pocketed", BooleanOp::Intersect, x, pocketed, 0.98),
+    ]
+    .map(|(label, op, a, b, volume)| {
+        let node = boolean(&mut r, op, a, b);
+        (label.to_owned(), node, Some((volume, 1)))
+    });
+    assert_answers(&eval(&r.doc), &rows);
+}
+
+/// **A solid beside faces on its own planes that only touch it refuses**: X
+/// met with its union with a clasp that touches it along two of its upright
+/// edges. That union holds X's shell unchanged, and each of its faces is one
+/// plane with a face of the clasp's too. The refusal names no face pair, and
+/// the kernel's refusal crosses as it is
+/// (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
+#[test]
+fn a_surface_beside_faces_that_only_touch_it_refuses_coincident_shell() {
+    let mut r = Recorder::new();
+    let x = block(&mut r, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let mut clasp = block_on(&mut r, x, (-1.0, 3.0), (-2.0, 2.0), 0.0, 1.0);
+    for (xs, ys) in [((-2.0, 1.0), (0.0, 3.0)), ((0.0, 2.0), (-1.0, 1.0))] {
+        let tool = block_on(&mut r, x, xs, ys, -1.0, 3.0);
+        clasp = boolean(&mut r, BooleanOp::Subtract, clasp, tool);
+    }
+    let clasped = boolean(&mut r, BooleanOp::Union, clasp, x);
+    let joined = boolean(&mut r, BooleanOp::Union, x, clasped);
     let ev = eval(&r.doc);
     assert!(
         matches!(
             error_of(&ev, joined),
             NodeErrorKind::Boolean { error, .. } if matches!(**error, topo::BooleanError::CoincidentShell {
                 operand: topo::Operand::A,
-                orientation: topo::ShellOrientation::Same,
                 ..
             })
         ),

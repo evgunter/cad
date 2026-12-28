@@ -499,15 +499,16 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
             matches!(
                 (verb, surface),
                 (Verb::Fillet, geom::Surface::Torus { .. })
-                    | (Verb::Chamfer, geom::Surface::Cone { .. })
+                    | (Verb::Chamfer, geom::Surface::Cone(_))
             ),
             "{what}: the band over the arcs is a torus or a frustum, got {surface:?}"
         );
         let frame = match surface {
-            geom::Surface::Torus { frame, .. } | geom::Surface::Cone { frame, .. } => frame,
+            geom::Surface::Torus { frame, .. } => *frame,
+            geom::Surface::Cone(cone) => cone.held_frame(),
             _ => unreachable!("matched a torus or a cone above"),
         };
-        let seam = seam_margin(&out.body, *band, frame);
+        let seam = seam_margin(&out.body, *band, &frame);
         assert!(
             seam > 1e-6,
             "{what}: the band's chart seam lies outside the face's turn, got a margin of {seam}"

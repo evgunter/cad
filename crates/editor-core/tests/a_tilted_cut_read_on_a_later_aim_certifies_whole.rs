@@ -60,12 +60,15 @@ fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
     let (doc, q) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(-1.0), lift()],
-                [len(2.0), len(0.9)],
-                [len(2.0), len(3.0)],
-                [len(-1.0), len(3.0)],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(-1.0), lift()],
+                    [len(2.0), len(0.9)],
+                    [len(2.0), len(3.0)],
+                    [len(-1.0), len(3.0)],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
