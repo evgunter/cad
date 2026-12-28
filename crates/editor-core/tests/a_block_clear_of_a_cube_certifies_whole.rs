@@ -288,7 +288,7 @@ fn beside(
 
 /// **A block in a notch is not shown clear**, 0.05 off it: no one direction
 /// parts the two faces. Pinned at what it gives
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
 /// the parts whose heights are past the gap certify, and the rest is refused.
 #[test]
 fn a_block_in_a_notch_certifies_outside_the_gap_alone() {
@@ -454,7 +454,7 @@ fn standing_in(outline: &[(f64, f64)], part: LoopProgram<Formula>, proud: (f64, 
 /// the two are apart throughout. A post beside a cut certifies whole; a block
 /// in a notch, but for the eighth on each side of flush, where the two tops
 /// are in the band of one plane and no direction parts them
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
 /// Red where the box says whether the pair leaves a name.
 #[test]
 fn a_part_whose_top_slides_through_flush_certifies_on_both_sides() {
