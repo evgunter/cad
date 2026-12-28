@@ -516,9 +516,8 @@ fn an_edge_that_leaves_along_the_rims_tangent_is_not_read_off_it() {
 
 /// **With the walls' true curves in space, over what is in reach of the
 /// cells**: parted as with the stand-ins, and not where a third edge of the
-/// wall ends at the vertex or another edge crosses the cell. Red if a wall
-/// with more than two edges at the vertex is read from its rim, or the other
-/// edges in reach are not cleared.
+/// wall ends at the vertex or another edge crosses the cell. Red if such an
+/// edge is not cleared by what presents the corner.
 #[test]
 fn a_rims_corner_is_read_over_what_the_cell_reaches() {
     let near = Near {

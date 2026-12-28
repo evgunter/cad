@@ -5102,6 +5102,8 @@ fn tied_rim<'a>(piece: &Piece<'a>, v: VertexKey, tie: &Tie, band: Band) -> Optio
     let at_v: Vec<usize> = (0..edges.len())
         .filter(|&i| edges[i].ends.contains(&v))
         .collect();
+    // Two edges and no more, as a defence that no row reaches: a third in
+    // reach is not cleared by the curve's own reading ([`graph_read`]).
     let &[i, j] = at_v.as_slice() else {
         return None;
     };

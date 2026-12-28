@@ -51,8 +51,9 @@ vertex along its conic, where the ruling leaves onto the arc's face side
   against a wall, where tier 3 keeps no tie between the two faces. No reading of
   the tied arc reaches those.
 - `A ∪ B` with the lower rod cut flat at other tilts of the upper cut. At
-  (0, 0.004), (0, 0.05) and (0, 1.3) it is refused at the flat cap 1v5 against
-  the outer wall 8v7, with this reading or without (the reviews of PR 12038):
+  (0, 0.004) and (0, 0.05) it is refused at the flat cap 1v5 against the outer
+  wall 8v7, and at (0, 1.3) at two pieces of the outer rod's cut cap, with this
+  reading or without (the reviews of PR 12038):
   `the-crossing-rims-flat-cap-against-the-outer-wall-is-refused-at-tilts-a-corners-quadrant-leans-past`.
 - The same corner on a plane is read too, but the kiss, which lists this cause,
   has others as well and is not tried yet.
