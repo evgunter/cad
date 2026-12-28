@@ -2978,3 +2978,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 17:03Z **PR 12037** (a side's sign without the division, thin fillets; M, head 774b8432a3d, main d050351e01e) to the host: its three places are full (12043, 12044, 12037).
 
 2026-12-28 17:10Z **All 96 two-arc unions are embedded on the gate** (b8ae9aee7e3) at 1e-9, 1e-6 and 1e-12; table `gate-b8ae9aee7e3.tsv`. Merge 6's list isn't started: its build was one of five at once; one at a time from now. PR 12037's review runs since 17:04Z.
+
+2026-12-28 17:14Z **PR 12045 frozen** (a cell beside a cone's apex is placed off its face; letter H, two reviews; head 52a7b6fbd12, main ac81a5ccb30). Diff read; brief at `probes/review-briefs/12045.txt`. The byte is drawn when two places are free.
