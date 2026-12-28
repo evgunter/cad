@@ -1930,7 +1930,10 @@ const PINCH_UNSAID: &str = "a member of a union is pinched at a point, and the f
 
 /// Of member `read`'s vertices `at` one point, each with its name, those that
 /// a finished vertex there is: all of them where they share a name, and else
-/// those among `said`, the member vertices its fold name descends from.
+/// those among `said`, the member vertices its fold name descends from. One that
+/// is a set of corners in its own table is said by them, since a set cites what a
+/// set holds and never the set (N3). Beside it another vertex that is one of those
+/// corners alone is said too, and adds nothing to the name.
 ///
 /// # Errors
 ///
@@ -1942,7 +1945,12 @@ fn descended<K>(
     said: &BTreeSet<MemberEntity>,
 ) -> Result<Vec<(K, NameRef)>, NamingError> {
     if at.windows(2).any(|two| two[0].1 != two[1].1) {
-        at.retain(|(_, name)| said.contains(&(read, name.clone())));
+        let is_said = |name: &StableName| said.contains(&(read, NameRef::new(name.clone())));
+        at.retain(|(_, name)| {
+            is_said(name)
+                || crate::names::merged::constituents_through_wrappers(name)
+                    .is_some_and(|set| set.iter().all(is_said))
+        });
         if at.is_empty() {
             return Err(NamingError::Emission { what: PINCH_UNSAID });
         }
