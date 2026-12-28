@@ -7986,6 +7986,44 @@ mod pose_reach_rows {
         }
     }
 
+    /// **A corner just past the place where its loop's parameter starts is
+    /// found**, from an old end's foot on either side of it and from the
+    /// loop's other side: on a loop ten times as long as it is wide, the
+    /// first corner of an arc stands 0.00645 of a turn past the start. Each
+    /// end is at its corner, a whole number of turns off at most. Red where
+    /// the loop is opened at its own start, and not half a turn from the
+    /// foot ([`super::net_about`]).
+    #[test]
+    fn a_corner_just_past_its_loops_start_is_found() {
+        let body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
+        let (edge, _) = body.edges().next().expect("a cube has edges");
+        let (start, end) = crate::query::edge_ends(&body, edge);
+        let points: Vec<_> = (0..24)
+            .map(|k| core::f64::consts::TAU * (0.1 + f64::from(k) / 24.0))
+            .map(|a| Point3::new(a.cos(), 0.1 * a.sin(), 0.0))
+            .collect();
+        let (carrier, turn) = a_loop_through(&points);
+        let places = [0.00645, 0.3];
+        let [p, q] = places.map(|place| carrier.eval(place * turn));
+        let corners = std::collections::BTreeMap::from([(start, p), (end, q)]);
+        for foot in [0.6866, 0.9, 0.02] {
+            let sides = [super::SurfaceKey::default(); 2];
+            let feet = (foot * turn, foot * turn);
+            let mut plan = an_arc(edge, &carrier, sides, [start, end], feet);
+            let lane = <f64 as crate::props::AtRestPolicy>::spline_foot();
+            super::read_ends(&mut plan, &corners, None, band(), Tol::witness(), lane)
+                .unwrap_or_else(|e| panic!("from {foot}: {e:?}"));
+            for (place, t) in places
+                .into_iter()
+                .zip([plan.spec.param_start, plan.spec.param_end])
+            {
+                let turns = t / turn - place;
+                let off = turns - turns.round();
+                assert!(off.abs() < 1e-9, "from {foot}: {place} is read {off} off");
+            }
+        }
+    }
+
     /// **An edge of a loop runs forward by less than a turn**, and an edge
     /// that is its whole loop by a turn. Red where the turn is not asked.
     #[test]

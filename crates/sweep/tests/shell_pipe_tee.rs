@@ -17,7 +17,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use sweep::test_support::slanted_hole::{drilled_at_a_slant, drilled_at_a_slant_volume};
+use sweep::test_support::slanted_hole::SlantedHole;
 use sweep::test_support::{ball_poled_z, finished, prism_at, revolved_about_y};
 use topo::{AtRestBody, Body, BooleanResult, FaceKey};
 
@@ -391,16 +391,13 @@ fn a_drilled_rod_whose_seam_stands_clear_shells() {
     assert!(mesh.is_ok(), "it meshes: {:?}", mesh.map(|_| ()));
 }
 
-/// [`drilled_at_a_slant`] with its seams at 0 shelled by `t`, against the
-/// wall's closed volume.
-fn a_slanted_hole_shells(degrees: f64, hole: f64, t: f64) {
+/// `drilled` shelled by `t`, against the wall's closed volume.
+fn a_slanted_hole_shells(drilled: SlantedHole, t: f64) {
     let tol = Tol::witness();
-    let label = format!("{degrees}°, a hole of {hole}, by {t}");
-    let of = |inset| drilled_at_a_slant_volume(degrees, hole, inset);
-    let want = of(0.0) - of(t);
+    let want = drilled.volume(0.0) - drilled.volume(t);
     let rel = 1e-9 + 6e-3 * tol.eps() / want;
-    let body = drilled_at_a_slant(degrees, hole, (0.0, 0.0), tol);
-    shells(&label, &body, t, &[], want, rel);
+    let label = format!("{drilled:?}, by {t}");
+    shells(&label, &drilled.body(tol), t, &[], want, rel);
 }
 
 /// **A hole at a shallow slant shells**: its loop on the run is long and
@@ -408,7 +405,7 @@ fn a_slanted_hole_shells(degrees: f64, hole: f64, t: f64) {
 /// section is first read over, which is sized at the edge's middle.
 #[test]
 fn a_hole_whose_tips_outrun_the_edges_middle_shells() {
-    a_slanted_hole_shells(25.0, 0.003, 0.0005);
+    a_slanted_hole_shells(SlantedHole::crossing(25.0, 0.003, (0.0, 0.0)), 0.0005);
 }
 
 /// **A corner past the middle of the widened hole keeps its own side**: the
@@ -416,7 +413,7 @@ fn a_hole_whose_tips_outrun_the_edges_middle_shells() {
 /// the hole of 1.5 mm stands nearer the other crossing.
 #[test]
 fn a_corner_nearer_the_holes_far_side_keeps_its_own() {
-    a_slanted_hole_shells(45.0, 0.0015, 0.0025);
+    a_slanted_hole_shells(SlantedHole::crossing(45.0, 0.0015, (0.0, 0.0)), 0.0025);
 }
 
 /// **A loop's corner that slides past its old end's side of the loop is
@@ -424,7 +421,39 @@ fn a_corner_nearer_the_holes_far_side_keeps_its_own() {
 /// two sides, and its foot is on either.
 #[test]
 fn a_thin_hole_widened_at_a_slant_shells() {
-    a_slanted_hole_shells(25.0, 0.0015, 0.0025);
+    a_slanted_hole_shells(SlantedHole::crossing(25.0, 0.0015, (0.0, 0.0)), 0.0025);
+}
+
+/// **A loop's arc whose tip leaves its reading is read over a wider one.**
+/// The hole's two corners stand inside the ball that the section is first
+/// read over, and the loop's long tip between them outside it.
+#[test]
+fn a_loop_whose_tip_stands_past_its_corners_shells() {
+    let drilled = SlantedHole::crossing(18.0, 0.0015, (2.002, 1.015));
+    a_slanted_hole_shells(drilled, 0.0025);
+}
+
+/// **A loop's arcs are told by the order of its corners**, with three seams
+/// on the hole: an old arc's middle is nearest the moved loop's other side.
+#[test]
+fn an_arc_nearest_the_loops_other_side_shells() {
+    let drilled = SlantedHole {
+        degrees: 39.7,
+        hole: 0.001,
+        off: 0.00593,
+        seams: (3, 2),
+        spins: (PI, 0.0),
+    };
+    a_slanted_hole_shells(drilled, 0.0015);
+}
+
+/// **An arc at a loop's tip keeps its loop**: its nearest place on the
+/// moved loop is on the flank, which runs across it, and on the loop at the
+/// rod's far side there is one that runs with it.
+#[test]
+fn an_arc_at_a_loops_tip_keeps_its_loop() {
+    let drilled = SlantedHole::crossing(48.65, 0.002, (-1.05, -3.07));
+    a_slanted_hole_shells(drilled, 0.0025);
 }
 
 /// **Two seams that pass each other on a slanted loop refuse**, though the
@@ -434,7 +463,7 @@ fn a_thin_hole_widened_at_a_slant_shells() {
 /// the walls moved by 0.5 mm they are at 1.13 and 0.95.
 #[test]
 fn two_seams_that_pass_on_a_slanted_loop_refuse() {
-    let body = drilled_at_a_slant(25.0, 0.0015, (0.6, 0.1), Tol::witness());
+    let body = SlantedHole::crossing(25.0, 0.0015, (0.6, 0.1)).body(Tol::witness());
     let error = face_refusal("25°", &body, 0.0005);
     assert!(
         matches!(
