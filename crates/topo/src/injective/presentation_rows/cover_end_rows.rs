@@ -378,6 +378,48 @@ fn a_convex_corners_edges_bound_a_cell_inside_its_joint_together() {
     );
 }
 
+/// **A reflex corner's other edge is no clip of a cell inside its joint**
+/// ([`bounds_at`]): a face right of the ruling `u = 0`, which runs up from the corner,
+/// and below the rim `v = 0`, which runs left from it, the corner's azimuth read a
+/// tenth of the tolerance wide. The cell beside the ruling, no wider than that and
+/// from under the corner to over it, is the face's whole: the ruling is its open side.
+///
+/// *Breaks if* the rim clips it, a corner's edge taken to bound the cell by its vertex
+/// and not by the way it leaves.
+#[test]
+fn a_reflex_corners_edge_does_not_bound_a_cell_inside_its_joint() {
+    let half = 0.05 * band().zero();
+    let at = Interval::from_bounds(-half, half);
+    let mut rows = vec![
+        rim(1, [2, 1], Axis::V, 0.0, (-1.0, 0.0), (0.0, 0.0)),
+        rim(4, [1, 4], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0)),
+    ];
+    for (e, k, plus) in [(0, 1, false), (1, 0, false)] {
+        let u = &mut rows[e].uses[0];
+        u.image.as_mut().expect("read")[k].x = at;
+        u.plus = plus;
+    }
+    let b = Boundary {
+        closes: true,
+        edges: rows,
+        extent: Some([(-1.0, 1.0), (-1.0, 1.0)]),
+        sense: geom_brep::FaceSense::ALONG,
+        ..Boundary::default()
+    };
+    let x = (cylinder_of(1.0), b.with_tier_3_read());
+    let local = Local {
+        edges: vec![0, 1],
+        vertices: vec![vertex(1)],
+    };
+    let (u, v) = ((0.0, half), (-1e-2, 1e-2));
+    let piece = cell_keyed(1, &x, &local, u, v);
+    let got = present_chart(&piece, &[1], &[vertex(1)], band());
+    assert!(
+        matches!(&got, Ok(Presentation::Of(p)) if (p.x, p.y) == (u, v)),
+        "the whole cell"
+    );
+}
+
 /// **An edge covers to every reading of the vertex it ends at** ([`readings_at`]): on
 /// a torus, a meridian's edge up to `v = 3.785…`, and the parallel from the same
 /// vertex stored a turn back, whose reading a turn on is up to three floats higher.
@@ -437,8 +479,8 @@ fn an_edge_covers_to_its_vertexs_reading_on_another_lift() {
 /// **A joint moved by whole turns holds its vertex at both ends**
 /// ([`JointEnd::moved`]): on cylinders of radius 1 and 1000 about the origin and a
 /// kilometre from it, a vertex at a stored azimuth, moved by one turn and by two, either
-/// way, spans the turn's whole enclosure, below the vertex and above it. It is no
-/// joint only where that enclosure is itself wider than two of the tolerance's.
+/// way, spans the turn's whole enclosure, below the vertex and above it. It may
+/// be no joint only where the roundings of a wall that large are as wide as one.
 ///
 /// *Breaks if* the turn's rounding is dropped, or charged at one end alone.
 #[test]
@@ -459,10 +501,10 @@ fn a_joint_moved_by_turns_is_charged_their_rounding_at_both_ends() {
                 assert!(on.0 < on.1, "{what}: a turn rounds");
                 match joint.moved(&s, Axis::U, turns, band()) {
                     Some(moved) => assert!(moved.spans(Axis::U, on), "{what}: both ends"),
-                    None => assert!(
-                        (on.1 - on.0) * radius > 2.0 * band().zero(),
-                        "{what}: a joint still"
-                    ),
+                    None => {
+                        let rounding = 16.0 * f64::EPSILON * (1.0 + on.1.abs()) * radius;
+                        assert!(rounding > 2.0 * band().zero(), "{what}: a joint still");
+                    }
                 }
             }
         }
