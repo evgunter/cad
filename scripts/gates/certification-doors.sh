@@ -226,6 +226,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/quad/spheroid_rim.rs
   crates/geom-brep/src/props/trig.rs
   crates/geom-brep/src/props/quad/trimmed.rs
+  crates/geom-brep/src/props/quad/wall.rs
   crates/geom-brep/src/props/rational_rim.rs
   crates/geom-brep/src/props/spiric.rs
   crates/geom-brep/src/props/taylor.rs

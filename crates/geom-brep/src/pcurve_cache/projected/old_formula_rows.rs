@@ -192,7 +192,7 @@ fn compare<T: Real>(
                     assert!(
                         same,
                         "{:?} m {m} n {n} at {:?}: new ({:?}, {:?}), old ({:?}, {:?})",
-                        chart.kind(),
+                        chart,
                         (bits(p.x), bits(p.y), bits(p.z)),
                         bits(new.x),
                         bits(new.y),

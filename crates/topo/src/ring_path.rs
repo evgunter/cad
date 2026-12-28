@@ -1251,6 +1251,18 @@ impl<T: Decide> SplineArc<T> {
         Self::spline(carrier, params)
     }
 
+    /// **The arc on the round wall that an elliptic one shrinks to**
+    /// ([`geom_brep::RoundWall::shrunk`]), the arc one of the elliptic wall.
+    /// The map lengthens no distance, so an arc within the band of the wall
+    /// has its image within the band of the image, and its evidence is the
+    /// image's.
+    pub(crate) fn shrunk(&self, wall: &geom_brep::RoundWall<T>, band: Band) -> Option<Self> {
+        Some(Self {
+            carrier: wall.curve(&self.carrier, band)?,
+            span: self.span,
+        })
+    }
+
     /// A fixture's arc, whose spline lies on the surface by construction.
     #[cfg(test)]
     pub(crate) fn on_by_construction(carrier: &geom::Curve3<T>, params: (T, T)) -> Option<Self> {

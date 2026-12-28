@@ -4676,9 +4676,9 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
 /// plane, a steep section is off by many ε all along (pinned by
 /// `boolean::join`'s `a_walls_island_is_closed_by_the_chord_on_its_own_plane`).
 ///
-/// A sphere, a cone or a torus face winds without a chart
-/// ([`path_island_winding`]), and so does a cylinder or a spline face a
-/// carried chord closes; any other curved kind refuses typed
+/// An elliptic cylinder, a sphere, a cone or a torus face winds without a
+/// chart ([`path_island_winding`]), and so does a cylinder or a spline face
+/// a carried chord closes; any other curved kind refuses typed
 /// ([`ring_island_unread`]).
 pub(crate) fn chart_island_region<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -4870,10 +4870,13 @@ impl<T: Decide> RingWall<'_, T> {
     }
 
     /// The loop arc of a spline curve of the face, by its evidence of
-    /// lying there: `None` on an elliptic wall, whose image the evidence
-    /// says nothing of.
-    fn spline_arc(&self, arc: Option<SplineArc<T>>) -> Option<LoopArc<T>> {
-        arc.filter(|_| self.shrunk.is_none()).map(LoopArc::Spline)
+    /// lying there: on an elliptic wall its image ([`SplineArc::shrunk`]).
+    fn spline_arc(&self, arc: Option<SplineArc<T>>, band: Band) -> Option<LoopArc<T>> {
+        let arc = match self.shrunk {
+            None => arc,
+            Some(wall) => arc?.shrunk(&wall, band),
+        };
+        arc.map(LoopArc::Spline)
     }
 
     /// The loop arc of a closed-form curve of the face over `params`
@@ -4975,7 +4978,7 @@ fn run_loop_arcs<T: Decide>(
                     }
                     _ => None,
                 });
-                wall.spline_arc(arc)
+                wall.spline_arc(arc, band)
             }
             closed_form => wall
                 .closed_form_arc(closed_form, curve.params(), band)
@@ -5236,7 +5239,7 @@ impl<T: Decide> IslandReading<T> {
                     // The chord's locus, read in either sense: the arc
                     // its evidence was taken on.
                     geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-                        wall.spline_arc(arc.cloned())
+                        wall.spline_arc(arc.cloned(), band)
                     }
                     closed_form => wall
                         .closed_form_arc(closed_form, (t0, t1), band)

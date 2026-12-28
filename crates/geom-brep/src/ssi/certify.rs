@@ -5362,12 +5362,11 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             .fold(0.0_f64, max_bound)
     };
     let on_partner = |partner: &Surface<T>, apex: Box3| {
-        let value = super::enclose::implicit_enclosure(partner, apex);
-        value.ends().is_some_and(|value| {
+        super::enclose::implicit_reach(partner, apex).is_some_and(|reach| {
             matches!(
                 crate::dihedral::decide_magnitude(
                     SectionLimbRead::ApexOnPartner,
-                    Margin::of(value.mag()),
+                    Margin::of(reach),
                     band,
                 ),
                 Ok(geom_core::k_stats::Magnitude::Zero)
