@@ -165,9 +165,9 @@ fn holds_with_the_plane(across: usize, most: usize) {
 /// **A spline wall that sways through a plane holds with it at their cut's
 /// corners**: the two walls across `x`. The cut is a straight line across the
 /// wall, and at its ends, where the loft's corner edges cross the plane, the
-/// plane face's part is a corner of two spline edges, which is not presented.
-/// So nothing but the plane itself is left to sign the wall there, and it has
-/// to be read as holding the cut. Red, refused `Departure` at the cut, if it
+/// plane face's part is a corner of two spline edges, which no reading may
+/// present. Then nothing but the plane itself is left to sign the wall there, and
+/// it has to be read as holding the cut. Red, refused `Departure` at the cut, if it
 /// is not. The cells clear in 55 to 157 splits.
 ///
 /// **The least ε.** The cells of every ask clear there too, in as many splits.

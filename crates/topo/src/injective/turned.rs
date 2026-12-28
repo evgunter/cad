@@ -127,8 +127,9 @@ impl Turned {
                     axis,
                 )),
             },
-            // A plane's uses hold no reading. No line is lifted into this chart
-            // either: each edge's image is derived in it, and encloses one value.
+            // A plane's uses hold no reading. Nor is the boundary a pose's
+            // ([`Boundary::posed`]), of lines lifted from another chart: that is
+            // read of a use's coordinate line, and a plane's use has none.
             boundary: in_another_chart(b, |_, u| Use {
                 plus: u.plus,
                 image: None,
@@ -345,6 +346,8 @@ fn over<'a>(
         local: &local,
         ball,
     };
+    // The rectangle's walls, and not the cell's. Were one left out,
+    // [`super::beside_of`] would still refuse it, from `local`.
     let walls = in_reach(&rect);
     let read = curved_walls(
         &rect,
