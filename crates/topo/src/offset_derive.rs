@@ -4743,7 +4743,17 @@ mod own_crossing_rows {
                 frame: geom::Frame::new(Point3::origin() + out * half.cos(), out, Vec3::unit_z()),
             }
         };
-        for (half, middle) in [(0.4, 0.6), (0.05, 0.08), (1.5, PI)] {
+        // Ten zeros off half a turn, where a stretch ending there would leave
+        // the crossing in its end's band.
+        let near = 10.0 * tol.eps();
+        let poses = [
+            (0.4, 0.6),
+            (0.05, 0.08),
+            (1.5, PI),
+            (1.5, PI + near),
+            (1.5, PI - near),
+        ];
+        for (half, middle) in poses {
             for side in [1.0, -1.0] {
                 let at = side * half;
                 let (p, d) = edge.ders1(at);
