@@ -55,8 +55,8 @@ use geom_core::{Band, Interval, Real as _, Sign, Vec3};
 use super::{
     Axis, Boundary, Cache, End, Local, Map, Piece, Pieces, Presentation, Presented, Sheet, Stuck,
     Surface, Unpresented, Use, at, certified_hi, certified_lo, chart_ball, column_advance,
-    corner_of, corner_read, curved_wall, curved_walls, form_of, in_another_chart, in_reach,
-    near_at, through_of, unit, vmid,
+    corner_of, curved_wall, curved_walls, form_of, in_another_chart, in_reach, near_at, through_of,
+    unit, vmid,
 };
 use crate::entity::VertexKey;
 
@@ -143,8 +143,7 @@ impl Turned {
     /// of `walls` that end there: in along one of them and out along the other.
     /// `None` where there are not two, or no cell holding `v` reads them as one
     /// graph over that axis: their pieces at `v` do not advance along it opposite
-    /// ways ([`Self::leaves`]), or no corner reading reads what the pair shares of
-    /// them ([`corner_read`]).
+    /// ways ([`Self::leaves`]).
     fn of(
         frame: &geom::Frame<Interval>,
         b: &Boundary,
@@ -178,14 +177,10 @@ impl Turned {
                 vmid(frame.v_ref()).dot(through),
             ),
         );
+        // Along the difference of two directions they do leave opposite ways, but
+        // where all of it is their rounding, as a horn's may be.
         let [e, f] = turned.leaves([e, f], v, shares, band)?;
-        let Shares { edges, vertices } = shares;
-        let shared = vertices.contains(&v) || at_v.iter().any(|i| edges.contains(i));
-        let read = || {
-            let (s, b) = (&turned.surface, &turned.boundary);
-            corner_read(s, b, false, &at_v, edges, vertices, v, band)
-        };
-        (e != f && (!shared || read())).then_some(turned)
+        (e != f).then_some(turned)
     }
 
     /// **Which way along the turned axis each of the edges `at_v` leaves `v`**,
@@ -246,17 +241,19 @@ impl Turned {
 
 /// **`piece`'s part of a plane face, read over a turned axis** (the module
 /// docs), where its stored chart reads none of it, for `unread`. It is read
-/// where the cell holds one vertex and two of its `walls` end there.
+/// where the cell holds one vertex, and that vertex has a turn
+/// ([`Turned::of`]).
 ///
 /// Where the turned chart reads nothing either, the stored chart's answer
-/// stands, unless it is that the part is stuck at vertices of the cell. That
-/// says that no cell holding one of them is read, at any depth, and it is said
-/// of the stored axes. It stands where every one of them is stuck over its
-/// turned axis too: it has no turn ([`Turned::of`]), or the chart turned for it
-/// says so. Else a smaller cell may be read there, and this one is `Local`. So a
-/// cell stuck at two vertices, one of them read over a turned axis, is `Local`
-/// whole; the smaller cell that holds the other alone says again that it is
-/// stuck.
+/// stands, but for one: that the part is stuck at the vertex. That says that no
+/// cell holding the vertex is read, at any depth, and it is said of the stored
+/// axes. Where the vertex has a turn, and the chart turned for it is not stuck
+/// there too, a smaller cell may be read, and this one is `Local`.
+///
+/// A cell of several vertices keeps its chart's answer. Such a cell is typed
+/// stuck by [`super::unread_corners`] alone, of what the pair shares at a vertex
+/// and the kinds of its edges, which no turn changes. Else it is `Local`, and
+/// comes to cells of one.
 pub(super) fn present<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
@@ -265,46 +262,25 @@ pub(super) fn present<'a>(
     unread: Unpresented,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let Some(frame) = plane_frame(piece.surface) else {
-        return Err(unread);
-    };
     let shares = Shares {
         edges: near_edges,
         vertices: near_vertices,
     };
-    let turned = |v: VertexKey| Turned::of(frame, piece.boundary, walls, v, shares, band);
-    // A cell of several vertices is not read, only asked whether a smaller one
-    // may be: by the turn, and with no reading made of it.
-    let alone = match piece.local.vertices.as_slice() {
-        [v] => Some((*v, turned(*v).map(|t| over(piece, &t, shares, band)))),
-        _ => None,
-    };
-    let asked = match alone {
-        Some((_, Some(Ok(read)))) => return Ok(read),
-        Some((v, Some(Err(unread)))) => Some((v, stuck_at(&unread, piece, v))),
-        Some((v, None)) => Some((v, true)),
-        None => None,
-    };
-    let Unpresented::Structural(Stuck::Vertices(vs)) = &unread else {
+    let (Some(frame), &[v]) = (plane_frame(piece.surface), piece.local.vertices.as_slice()) else {
         return Err(unread);
     };
-    let stuck_too = |v: &VertexKey| match asked {
-        Some((at, stuck)) if at == *v => stuck,
-        _ => turned(*v).is_none(),
+    let Some(turned) = Turned::of(frame, piece.boundary, walls, v, shares, band) else {
+        return Err(unread);
     };
-    Err(if vs.iter().all(stuck_too) {
-        unread
-    } else {
-        Unpresented::Local(None)
-    })
-}
-
-/// Whether `unread`, of `piece`'s part, says that no cell holding `v` is read,
-/// at any depth.
-fn stuck_at(unread: &Unpresented, piece: &Piece<'_>, v: VertexKey) -> bool {
-    match unread {
-        Unpresented::Structural(stuck) => stuck.vertices(piece).contains(&v),
-        Unpresented::Local(_) | Unpresented::Collapsed(_) => false,
+    match (over(piece, &turned, shares, band), &unread) {
+        (Ok(read), _) => Ok(read),
+        (Err(Unpresented::Structural(stuck)), _) if stuck.vertices(piece).contains(&v) => {
+            Err(unread)
+        }
+        (Err(_), Unpresented::Structural(Stuck::Vertices(vs))) if vs.iter().all(|w| *w == v) => {
+            Err(Unpresented::Local(None))
+        }
+        (Err(_), _) => Err(unread),
     }
 }
 

@@ -553,54 +553,6 @@ fn a_spike_too_narrow_for_its_edges_pieces_is_stuck_at_once() {
     });
 }
 
-/// **A cell stuck at two vertices is stuck only where both have no turn.** The
-/// cell holds the narrow spike above, at the origin, and a square corner beside
-/// it that a turned axis reads: a smaller cell reads that one, so the cell of
-/// both is `Local`; the spike's own cell is stuck. Red if one vertex that is
-/// stuck over every axis speaks for the cell.
-#[test]
-fn a_cell_of_a_spike_and_a_corner_a_turned_axis_reads_is_not_stuck() {
-    let turn = -127_f64.to_radians();
-    let (c, s) = (turn.cos(), turn.sin());
-    // A corner of a line and a straight spline along the chart's own axes, at
-    // `(0, 0.02)`: neither is a graph over the other's.
-    let from = [0.0, 0.02];
-    let along = |[u, v]: [f64; 2]| [from[0] + u * c - v * s, from[1] + u * s + v * c];
-    let mut edges = vec![arriving(1.0), leaving(0.02)];
-    edges.push(straight(3, [6, 7], [along([0.0, -0.5]), from], true));
-    edges.push(straight(4, [7, 8], [from, along([0.5, 0.0])], false));
-    let b = bounded(edges);
-    let at = |x: [f64; 2], h: f64| {
-        let [u, v] = [x[0] * c + x[1] * s, x[1] * c - x[0] * s];
-        ((u - h, u + h), (v - h, v + h))
-    };
-    let surface = floor(turn);
-    let unread = |cell: Cell| {
-        let ball = chart_ball(&surface, cell.0, cell.1);
-        let local = Local::of(&b, ball, band());
-        let piece = Piece {
-            toward: None,
-            face: FaceKey::default(),
-            surface: &surface,
-            whole: false,
-            boundary: &b,
-            u: cell.0,
-            v: cell.1,
-            local: &local,
-            ball,
-        };
-        present_plane(&piece, &[0, 2], &[], band()).err()
-    };
-    assert_eq!(unread(at(from, 0.005)), None, "the corner's own cell");
-    assert_eq!(
-        unread(at([0.0, 0.0], 0.005)),
-        Some(Unpresented::Structural(Stuck::at(key(1)))),
-        "the spike's own cell"
-    );
-    let both = ((-0.03, 0.03), (-0.03, 0.03));
-    assert_eq!(unread(both), Some(Unpresented::Local(None)), "both");
-}
-
 /// **A vertex that only the turned rectangle reaches is not missed**: the cell
 /// of [`an_edge_the_turned_rectangle_reaches_is_not_missed`], and a vertex of no
 /// edge where that row has one. Red if the rectangle's own vertices in reach are
