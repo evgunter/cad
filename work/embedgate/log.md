@@ -3154,3 +3154,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:40Z **PR 12057 merged into main:** the shallow dome's pin at 1e-6. Host: 12028's fix started 21:40Z; 12071's pair is next.
 
 2026-12-28 21:46Z **PR 12045 fixed and pushed** (6c45030471f): the nappe is read once, of the query's own point, and an undecided one refuses; no body lost in the fast sets at the three ε. Goes to the reviewer who found the fault (`12045-fix.txt`), after 12071's first reviewer.
+
+2026-12-28 21:46Z **PR 12067, first report in: APPROVE-WITH-FIXES** (0/4/3): no crossing body passes, none newly refused; the text claims more than the bodies finish (a lone point touch, a touched cylinder, a rod near the plate's rim). Second report awaited.
