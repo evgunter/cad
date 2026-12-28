@@ -58,3 +58,11 @@ it passes, and stands near ε.
 The envelope a volume is padded by is a bound near the miss itself, with
 what that costs measured, or the README says why it is left at ε. Then the
 census's unmeasured entries go back to what they were.
+
+**A donut and a tilted square rod at ε 1e-6** (`germ_torus_rods`, seed
+`0x9b2dcb33e7acee31`, rod 12), asked at the suites' 1024 ε: `A ∖ B` reads
+± 6.4e-5 here and ± 2.3e-7 on main, both met. Its middle is 5.5e-7 off the
+donut less the rod's share, integrated line by line apart from the kernel, and
+2.2e-9 off on main. Asked at ε it is 2.0e-9 off, in ± 8.4e-7. The bodies are
+right; the row had held `vol(A ∖ B) + vol(A ∩ B) = vol(A)` to 1e-8 of the
+volume at the wide width, and now asks at 10 ε and allows the pads.
