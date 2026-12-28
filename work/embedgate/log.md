@@ -3146,3 +3146,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:34Z **PR 12036 merged into main** (0501866b37ad): cells are cut to the face before the finer reading. Owed after the merge: the 1,134 solids again and the slow refusal rows at 1e-9.
 
 2026-12-28 21:35Z **10586's three fixtures on plain main, measured:** main misreads a torus corner that never leaves the band as a sliver, at 1e-9 in a few of the deepest cells, and certified no crossing pair by it; at 1e-6 the search was cut at 12,000 pairs. P2, filed on 10686's branch, closed by 10438. No body has the corner.
+
+2026-12-28 21:35Z **PR 12074 merged into the gate** (own read, one test): a rim that leaves its circle along the tangent and crosses its hole must refuse, and is certified with PR 10468's check skipped, so the check is needed. PR 12028's slow run: 792 tests, 9 red, all main's; the fin crown's row stopped after 57 minutes.
