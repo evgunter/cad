@@ -173,10 +173,19 @@ jobs:
           if [ "$EPS" = least ]; then EPS="$(cat .config/least-eps)"; fi
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
+          export CAD_EDGE_LOG="$RUNNER_TEMP/edges"; mkdir -p "$CAD_EDGE_LOG"
           rc=0
           cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
+      - name: edges
+        if: always()
+        run: find "$RUNNER_TEMP/edges" -name '*.tsv' -print0 | xargs -0 -r cat | LC_ALL=C sort | uniq -c | gzip > "$RUNNER_TEMP/edges.tsv.gz"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edges
+          path: ${{ runner.temp }}/edges.tsv.gz
       - name: failing tests (name, panic, seed)
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
