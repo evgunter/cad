@@ -63,7 +63,7 @@ fn probe_meridian_sphere_torus() {
             pair: SurfacePair::new(k1, k2),
             witness: circle.eval(quarter / 2.0),
         },
-        carrier: circle,
+        carrier: geom_brep::StatedCurve::new(circle),
         param_start: 0.0,
         param_end: quarter,
     };

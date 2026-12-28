@@ -22,7 +22,7 @@ midpoint sits in band off the section plane).
 
 ## What
 
-`chord_join.rs` `between_edge_is_section` (~1694) returns `None` for an
+`chord_join.rs` `edge_is_paired_section` (~1694) returns `None` for an
 in-band verdict on every arm (`bool_between_line_on_wall`,
 `split_conic_inplane_mid`, `bool_between_arc_window`), and drops the
 `Indeterminate` it was given (`Err(_) => Ok(None)`). Its one caller,
@@ -40,7 +40,7 @@ it would refuse as an invariant break rather than as the coincidence it is.
 
 ## The fix
 
-Carry the `Indeterminate` out of `between_edge_is_section` and refuse
+Carry the `Indeterminate` out of `edge_is_paired_section` and refuse
 as an escalation with its margin (the boolean's `Escalated` funnel, a
 decision naming the join's adjacency question), keeping
 `SectionInvariant` for the structural breaks it already names. The

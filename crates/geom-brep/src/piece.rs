@@ -17,6 +17,7 @@ geom_core::decisions! {
 /// bracket of normal parameters needs to close on adjacent scalars from
 /// any finite width. Each loop stops first, where its middle is no
 /// longer strictly between its ends.
+// work-bound: unspendable — the ends are adjacent floats first
 pub(crate) const HALVINGS: u32 = 1100;
 
 /// **What a bisection reads at a parameter** ([`sign_change`]): the side

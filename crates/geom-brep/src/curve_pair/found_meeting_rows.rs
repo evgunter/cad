@@ -24,8 +24,8 @@ use test_utils::fuzz::{self, Rng};
 
 use super::pose::EdgePairPose;
 use super::{
-    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Ring, Span, WindowBound, WindowSpans,
-    meet, posed, ring,
+    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, PlaceRead, Ring, Span, WindowBound,
+    WindowSpans, meet, posed, ring,
 };
 
 type Boxed = Sym<Interval>;
@@ -53,11 +53,11 @@ fn circle<T: Real>(x: T, y: T, r: T) -> Curve3<T> {
 }
 
 fn line<T: Real>(origin: Point3<T>, dir: [f64; 3]) -> Curve3<T> {
-    Curve3::line(origin, UnitVec3::squared(v(dir)))
+    Curve3::line(origin, UnitVec3::along(v(dir)))
 }
 
 /// `f` at `c ± h`, in a session at the drive's shipped dials.
-fn over_a_box<R>(c: f64, h: f64, f: impl FnOnce(Boxed) -> R) -> R {
+pub(super) fn over_a_box<R>(c: f64, h: f64, f: impl FnOnce(Boxed) -> R) -> R {
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
@@ -233,7 +233,7 @@ fn a_box_from_a_tangent_to_a_crossing_is_refused() {
         let k = Boxed::from_f64;
         let (sin, cos) = t.sin_cos();
         let from = Point3::new(k(0.5), k(0.0), k(0.0));
-        let dir = UnitVec3::squared(Vec3::new(k(0.0) - sin, cos, k(0.0)));
+        let dir = UnitVec3::along(Vec3::new(k(0.0) - sin, cos, k(0.0)));
         let (c, l) = (circle(k(0.0), k(0.0), k(0.5)), Curve3::line(from, dir));
         for (met, open) in both(
             &Span::new(&c, (k(0.0), k(3.0))),
@@ -486,6 +486,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     floor: k(f64::NEG_INFINITY),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
+                    members: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -542,6 +543,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     floor: k(floor),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
+                    members: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -549,7 +551,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
             let same = |e: &geom_core::k_stats::Escalation| {
-                e.source.predicate == Some(super::MeetRead::Same.erased())
+                e.source.predicate == super::MeetRead::Same.erased()
             };
             let log = bracket.finish().escalations;
             (found.held.len(), log.iter().filter(|e| same(e)).count())
@@ -558,6 +560,49 @@ fn an_open_ring_passed_leaves_no_escalation() {
     assert_eq!(left(0.0, None), (1, 1), "on both spans");
     assert_eq!(left(1.0, None), (0, 0), "off one");
     assert_eq!(left(1.0, Some(0.5)), (0, 0), "its window clears it");
+}
+
+/// **A candidate in a found meeting's ring leaves one record, windowed or
+/// not**: the ring answers for both, and passes over the two places read before
+/// it. Red where the places of one with no window go off the record in silence.
+/// Only a row meets it: the one caller of [`Found::read_pair`] with no window
+/// (`walk::one_spline_run`) has found nothing yet.
+#[test]
+fn a_candidate_in_a_found_ring_leaves_its_places_windowed_or_not() {
+    let left = |windowed: bool| {
+        let k = Boxed::from_f64;
+        let x = line(Point3::origin(), [1.0, 0.0, 0.0]);
+        let y = line(Point3::origin(), [0.0, 1.0, 0.0]);
+        // At the start of each, where a place takes a decision.
+        let from = (k(0.0), k(1.0));
+        let (a, b) = (Span::new(&x, from), Span::new(&y, from));
+        let mut found = found_at_the_origin();
+        let c = Candidate {
+            point: Point3::origin(),
+            ta: k(0.0),
+            tb: k(0.0),
+            bound: windowed.then(|| WindowBound {
+                floor: k(f64::NEG_INFINITY),
+                reach: k(f64::INFINITY),
+                bend: k(f64::INFINITY),
+                members: k(0.0),
+                spans: WindowSpans::Held,
+            }),
+            root: crate::curve_pair::Root::Own,
+        };
+        let bracket = Bracket::open();
+        let places = [&a, &b].map(|span| PlaceRead::of(span, k(0.0), band()));
+        found.read_pair(&a, &b, c, places.into(), band());
+        assert_eq!(
+            (found.points.len(), found.held.len()),
+            (1, 0),
+            "in the ring"
+        );
+        bracket.finish()
+    };
+    let point = left(false);
+    assert!(point.verdicts.len() > 1, "the places are on it: {point:?}");
+    assert_eq!(point, left(true));
 }
 
 /// Whether `row` answered `sign` for the line through the conic's vertex
@@ -651,7 +696,7 @@ fn both_runs_leave_one_record_beside_the_crossings_threshold() {
         let k = T::from_f64;
         let from = Point3::new(k(0.5), k(0.0), k(0.0));
         let dir = Vec3::new(k(0.0), (k(1.0) - tilt.powi(2)).sqrt(), tilt);
-        let l = Curve3::line(from, UnitVec3::squared(dir));
+        let l = Curve3::line(from, UnitVec3::along(dir));
         let c = circle(k(0.0), k(0.0), k(0.5));
         let (arc, run) = ((k(0.0), k(1.5)), (k(0.0), k(0.5)));
         let bracket = Bracket::open();
@@ -908,7 +953,7 @@ fn a_root_of_an_open_side_is_offered_over_a_box() {
         let c = circle(f(0.0), f(0.0), f(r));
         let dir = Vec3::new(T::zero() - turn.sin(), turn.cos(), T::zero());
         let o = Point3::new(f(r), T::zero(), T::zero());
-        let l = Curve3::line(o, UnitVec3::squared(dir));
+        let l = Curve3::line(o, UnitVec3::along(dir));
         let half = 15e-9 / r;
         let arc = Span::new(&c, (f(half), f(core::f64::consts::TAU - half)));
         both(&arc, &Span::new(&l, (f(-0.2), f(0.2))))
@@ -1288,4 +1333,178 @@ fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
         let fault = met.unwrap_err().fault;
         assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
     }
+}
+
+/// **A box answers only where each of its members does**: a line that ends on
+/// an ellipse's lowest point, leaning by a hundredth in the ellipse's plane and
+/// a ten-thousandth out of it, its height boxed. Boxed to the zero, a member
+/// crosses the ellipse again tens of zeros from that end, and leaves the
+/// stretch between undecided; the box's own polish lands on the end, in the
+/// ring of the meeting found there. Boxed far narrower, every member's
+/// crossing is in that ring, and the box answers. Red where the ring is asked
+/// about the place that the box's polish lands on alone: the wide box answers
+/// with the end and leaves nothing open. Red too where a point scalar's pair is
+/// charged for lying elsewhere: a line that ends short of the crossing refuses.
+#[test]
+fn a_ring_is_open_where_a_members_pair_may_leave_it() {
+    fn read<T: StoresFoot>(p: T, flip: bool) -> (Option<usize>, usize) {
+        let k = T::from_f64;
+        let round = ellipse(1.0, 0.5);
+        let lean = UnitVec3::along(Vec3::new(k(1.0), k(0.01), k(1e-4)));
+        let own = Curve3::line(Point3::new(k(0.0), k(-0.5) + p, k(0.0)), lean);
+        let (round, own) = (
+            Span::new(&round, (k(-2.5), k(-0.5))),
+            Span::new(&own, (k(-1.0), k(0.0))),
+        );
+        let bracket = Bracket::open();
+        let met = if flip {
+            meet(&own, &round, band())
+        } else {
+            meet(&round, &own, band())
+        };
+        let met = met.ok().map(|m| m.points.len());
+        (met, bracket.finish().escalations.len())
+    }
+    for flip in [false, true] {
+        for (half, answers) in [(0.8 * Z, false), (0.005 * Z, true)] {
+            let members = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|x| read(x * half, flip));
+            let all = members.iter().all(|&m| m == (Some(1), 0));
+            for (x, &m) in [-1.0, -0.5, 0.0, 0.5, 1.0].iter().zip(&members) {
+                let dual = read(geom_core::Dual::<f64>::variable(x * half), flip);
+                assert_eq!(dual, m, "a dual reads its value's own pair");
+            }
+            assert_eq!(members[0], (Some(1), 0), "a crossing past the line's end");
+            assert_eq!(all, answers, "{half:e}: {members:?}");
+            let (met, open) = over_a_box(0.0, half, |p| read(p, flip));
+            assert_eq!(
+                met.is_some() && open == 0,
+                answers,
+                "{half:e}: {met:?}, {open}"
+            );
+        }
+    }
+}
+
+/// **A span centred in another of its curve is read over a box on its slide
+/// as at the nominal**: a line's and a circle's, in both orders, with the
+/// `f64` reading's decisions in its order and none left open. The two spans'
+/// middles are one point at the nominal alone, and a run read by its length
+/// asks nothing of either. Red where a run is shown by a span's middle and
+/// both are read.
+#[test]
+fn a_span_centred_in_another_reads_its_run_over_a_box_on_its_slide() {
+    type Record = Vec<(geom_core::Predicate, geom_core::Sign)>;
+    fn read<T: geom::StoresFoot>(s: T, round: bool) -> [(Met<T>, Record, usize); 2] {
+        let k = T::from_f64;
+        let c = if round {
+            circle(k(0.0), k(0.0), k(1.0))
+        } else {
+            line(Point3::origin(), [1.0, 0.0, 0.0])
+        };
+        let a = Span::new(&c, (k(0.0), k(1.0)));
+        let b = Span::new(&c, (s - k(0.25), s + k(0.25)));
+        [(&a, &b), (&b, &a)].map(|(a, b)| {
+            let bracket = Bracket::open();
+            let met = meet(a, b, band());
+            let log = bracket.finish();
+            let signs = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+            (met, signs.collect(), log.escalations.len())
+        })
+    }
+    for round in [false, true] {
+        let at_f64 = read(0.5, round);
+        let boxed = over_a_box(0.5, 1e-6, |s| read(s, round));
+        for ((_, want, _), (met, got, open)) in at_f64.iter().zip(&boxed) {
+            assert!(
+                met.as_ref().is_ok_and(Meetings::shares_a_run),
+                "round {round}: {met:?}"
+            );
+            assert_eq!(*open, 0, "round {round}: nothing is left open");
+            assert_eq!(got, want, "round {round}");
+        }
+    }
+}
+
+/// **A member's pair can leave the ring where the box's holds both its
+/// points** (`Seat`): a line that ends on a flat ellipse
+/// and leans on it by 2.4e-3, slid across by a twelfth of the zero. The box's own
+/// pair is a gap of less than that from the meeting at the end, and the members
+/// of its lower part refuse. Red where a box's pair is not charged for how far a
+/// member's can lie.
+#[test]
+fn a_box_is_open_where_its_own_pair_is_in_the_ring_and_a_members_is_not() {
+    fn read<T: StoresFoot>(p: T, flip: bool) -> (Option<usize>, usize) {
+        let k = T::from_f64;
+        let (major, minor) = (
+            0.048964186422999406,
+            0.048964186422999406 * 0.003033330841413024,
+        );
+        let (foot, turn, tilt) = (
+            1.9886839961525633_f64,
+            -0.0024354207688456427_f64,
+            0.0006925895101925965_f64,
+        );
+        let round = ellipse(major, minor);
+        let (tx, ty) = (-0.9999990928986955, -0.0013469230810255629);
+        let ((s, c), (up, flat)) = (turn.sin_cos(), tilt.sin_cos());
+        let lean = Vec3::new((tx * c - ty * s) * flat, (tx * s + ty * c) * flat, up);
+        let at = Point3::new(k(major * foot.cos()), k(minor * foot.sin()) + p, k(0.0));
+        let own = Curve3::line(
+            at,
+            UnitVec3::along(Vec3::new(k(lean.x), k(lean.y), k(lean.z))),
+        );
+        let round = Span::new(&round, (k(1.0946250749269288), k(3.0485954451665656)));
+        let own = Span::new(&own, (k(-6.47658845371482e-10), k(0.0388670688213117)));
+        let bracket = Bracket::open();
+        let met = if flip {
+            meet(&own, &round, band())
+        } else {
+            meet(&round, &own, band())
+        };
+        let met = met.ok().map(|m| m.points.len());
+        (met, bracket.finish().escalations.len())
+    }
+    let half = 0.08 * Z;
+    for flip in [false, true] {
+        assert_eq!(read(-half, flip).0, None, "the lower members refuse");
+        assert_eq!(read(half, flip).0, Some(1), "the upper ones answer");
+        let (met, open) = over_a_box(0.0, half, |p| read(p, flip));
+        assert!(met.is_none() || open > 0, "flip {flip}: {met:?} in silence");
+    }
+}
+
+/// **Which scalars hold one member** ([`super::one_member`]).
+#[test]
+fn a_box_is_not_one_member_at_any_scalar_that_holds_one() {
+    use super::one_member;
+    assert!(one_member::<f64>() && one_member::<geom_core::Dual<f64>>());
+    assert!(one_member::<geom_core::Sym<f64>>());
+    assert!(!one_member::<geom_core::Interval>() && !one_member::<Boxed>());
+    assert!(!one_member::<geom_core::Dual<geom_core::Interval>>());
+}
+
+/// **A box says open what its own pair's place answers and a member's may not**
+/// ([`super::first_unanswered`]): a refusal on a meter, which leaves no reading
+/// of its own on the log, held at a pair in a found meeting's ring. Where a
+/// member's pair can lie a metre off, something is left open. Red where a held
+/// refusal is asked about the box's own pair alone.
+#[test]
+fn a_held_refusal_is_said_open_where_a_members_pair_may_leave_the_ring() {
+    let open = |members: f64| {
+        over_a_box(0.0, 1e-3, |_| {
+            let points = found_at_the_origin().points;
+            let seat = super::Seat {
+                point: Point3::origin(),
+                pair: Some((Point3::origin(), Boxed::from_f64(members))),
+            };
+            let meter = super::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                row: super::MeetRead::Window.erased(),
+            });
+            let bracket = Bracket::open();
+            let fault = super::first_unanswered(&[(seat, meter)], &points, band());
+            assert!(fault.is_none(), "the box's own pair is there: {fault:?}");
+            bracket.finish().escalations.len()
+        })
+    };
+    assert_eq!([open(0.0), open(1.0)], [0, 1]);
 }

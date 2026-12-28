@@ -24,7 +24,7 @@ and by the stretch reading (`carrier_touch::Walk::read_run`):
 | 1, 1e-2 | off | off | off |
 | 1e-4 | off | pass refuses, `curve_pair_meet_stretch` | held: the walk's piece budget |
 | 1e-6, 0 | pass refuses, `curve_pair_meet_stretch` | the same | the same |
-| −1e-4 | pass refuses, `curve_pair_meet_window` | pass refuses, `curve_pair_meet_stretch` | held: the walk's piece budget |
+| −1e-4 | pass refuses, `MeetRead::PairGap` | pass refuses, `curve_pair_meet_stretch` | held: the walk's piece budget |
 
 The designers measured 1e-4 off at ε 1e-9.
 

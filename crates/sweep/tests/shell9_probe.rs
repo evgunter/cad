@@ -152,7 +152,7 @@ fn drum_reverted_plane_circle_image_is_the_one_a_fresh_derivation_gives() {
                 wrap: c.wrap,
                 declared: None,
             },
-            carrier: curve.carrier().clone(),
+            carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
             param_start: curve.params().0,
             param_end: curve.params().1,
         };

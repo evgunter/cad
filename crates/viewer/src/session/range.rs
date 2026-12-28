@@ -432,6 +432,16 @@ impl Say for Reason<'_> {
                 "{STALL_LEVELS} halvings past a width of {} decided nothing",
                 props::shown_text(self.unit, *width)
             ),
+            Unproven::Depth {
+                max_depth,
+                stopped_on,
+            } => {
+                write!(
+                    out,
+                    "the search halved this side as finely as it may ({max_depth} halvings), and "
+                )?;
+                deciding(out, by, stopped_on)
+            }
             Unproven::Floor(floor) => match floor {
                 RefusalReason::SliverTerminal { .. } => {
                     out.write_str("a decision here sits within tolerance of its boundary")
@@ -489,14 +499,15 @@ impl Say for Reason<'_> {
                         BudgetKind::Leaves { max_leaves } => {
                             write!(out, "the search spent its {max_leaves} leaves")
                         }
-                        BudgetKind::Resolution => {
-                            out.write_str("the ground is as narrow as the number grid allows")
-                        }
                     }?;
                     let Some(stopped_on) = stopped_on else {
                         return Ok(());
                     };
                     out.write_str(", and ")?;
+                    deciding(out, by, stopped_on)
+                }
+                RefusalReason::Resolution(stopped_on) => {
+                    out.write_str("the ground is as narrow as the number grid allows, and ")?;
                     deciding(out, by, stopped_on)
                 }
                 RefusalReason::ReadsNoVariable(stopped_on) => {
@@ -618,13 +629,10 @@ mod tests {
                     side: Side::Above,
                     past: 0.003,
                     nominal: 0.002,
-                    reason: Unproven::Floor(RefusalReason::Budget {
-                        kind: BudgetKind::Resolution,
-                        stopped_on: Some(Deciding {
-                            node,
-                            unsettled: Unsettled::Undecided,
-                        }),
-                    }),
+                    reason: Unproven::Floor(RefusalReason::Resolution(Deciding {
+                        node,
+                        unsettled: Unsettled::Undecided,
+                    })),
                     more_time_helps: false,
                 },
                 &format!(
@@ -736,7 +744,7 @@ mod tests {
                 node,
                 role: geom_core::k_stats::Role::Choice,
                 flip: editor_core::resolve::VerdictFlip {
-                    predicate: profile::Gate::SegmentGap.erased(),
+                    predicate: profile::Gate::PathJunctionTurn.erased(),
                     from: geom_core::Sign::Negative,
                     to: geom_core::Sign::Positive,
                 },
@@ -768,7 +776,7 @@ mod tests {
             ),
             (
                 Unproven::Floor(RefusalReason::SliverTerminal {
-                    predicate: profile::Gate::SegmentGap.erased(),
+                    predicate: profile::Gate::PathJunctionTurn.erased(),
                 }),
                 "a decision here sits within tolerance of its boundary",
             ),
@@ -787,13 +795,13 @@ mod tests {
                 "the solver may have no solution over part of this ground",
             ),
             (
-                Unproven::Floor(RefusalReason::Budget {
-                    kind: BudgetKind::Depth { max_depth: 32 },
-                    stopped_on: Some(Deciding {
+                Unproven::Depth {
+                    max_depth: 32,
+                    stopped_on: Deciding {
                         node,
                         unsettled: Unsettled::Undecided,
-                    }),
-                }),
+                    },
+                },
                 &format!(
                     "the search halved this side as finely as it may (32 halvings), and {called} \
                      does not settle"
@@ -820,13 +828,10 @@ mod tests {
                 &format!("the search spent its 9 leaves, and {called} fails (a sliver)"),
             ),
             (
-                Unproven::Floor(RefusalReason::Budget {
-                    kind: BudgetKind::Resolution,
-                    stopped_on: Some(Deciding {
-                        node,
-                        unsettled: Unsettled::Undecided,
-                    }),
-                }),
+                Unproven::Floor(RefusalReason::Resolution(Deciding {
+                    node,
+                    unsettled: Unsettled::Undecided,
+                })),
                 &format!(
                     "the ground is as narrow as the number grid allows, and {called} does not \
                      settle"

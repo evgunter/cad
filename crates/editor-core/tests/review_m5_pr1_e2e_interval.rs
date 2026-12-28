@@ -38,7 +38,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
-use geom_core::predicate::{Band, Decide, Indeterminate, MarginDiag};
+use geom_core::predicate::{Band, Decide, MarginDiag, OpenSign};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Real};
 use topo::{validate, validate_closed};
@@ -59,6 +59,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
         Node::Extrude {
             profile: cube_p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     // A second, ROTATED cutter well inside the cube: rotation angle 0.5 rad
@@ -81,15 +82,12 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
         Node::Extrude {
             profile: cut_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
-    let at = editor_core::Frame::rotate_then_translate(
-        [0.0, 0.0, 1.0],
-        0.5,
-        [1.0, 1.0, 0.5],
-        fixture::band(),
-    )
-    .expect("a literal axis");
+    let at =
+        editor_core::rotate_then_translate([0.0, 0.0, 1.0], 0.5, [1.0, 1.0, 0.5], fixture::band())
+            .expect("a literal axis");
     let (doc, placed) = fixture::against(doc, cube, cut, &at);
     let (doc, sub) = insert(
         doc,
@@ -127,7 +125,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume;
+    .volume_bracket();
     // Interior rotated cuboid 0.5 x 0.5 x 1.0 => volume exactly 8 - 0.25.
     let oracle = 8.0 - 0.25;
     assert!(
@@ -161,7 +159,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
     let refused = Interval::from_bounds(-1.0, 4.0).sqrt(); // clamped [0,2] @ Trv
     let chained = (refused * Interval::pi()).sin() + Interval::from_f64(10.0);
     match chained.sign_within(band).map(|d| d.sign) {
-        Err(Indeterminate {
+        Err(OpenSign {
             margin: MarginDiag::INVALID,
             ..
         }) => println!("e2e refusal: refused with Invalid margin, as contracted"),
@@ -210,6 +208,7 @@ fn a_degenerate_document_refuses_typed_end_to_end() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(0.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = evaluate::<Interval>(

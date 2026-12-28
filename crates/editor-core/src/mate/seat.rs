@@ -7,11 +7,11 @@
 //! identity) and the viewer's placement editor.
 //!
 //! The chart's mate ([`super::pin::chart_mate`]: the first fixing a
-//! direction `d`, a plane, an axis or a direction) is the one the seat
+//! direction `d`, a plane, an axis, a pivot or a direction) is the one the seat
 //! reads. Its seat is the least motion that makes it hold: the copy's
 //! mated direction, where the copy stands, turned by the least turn onto
 //! `d` ([`turn_onto`]), and its mated point carried onto the target's
-//! plane or line by the shortest move. A point mate beside it then
+//! plane, line or point by the shortest move. A point mate beside it then
 //! carries the copy's mated point onto the target's. The orientation
 //! written is [`seated`]'s: the one nearest where that least turn stands
 //! the copy, or where the least turn is undetermined (the copy's
@@ -20,19 +20,20 @@
 //! orientation written carries the copy's direction least along
 //! ([`Seat::along`]). With no mate fixing a direction, a point mate
 //! moves the copy onto its point and nothing turns it, and with no mate
-//! the copy stands where it stands. A frame fixes every freedom and
-//! leaves no value.
+//! the copy stands where it stands. A flag turns the copy whole and
+//! moves it across the target's line alone, and leaves the slide along
+//! it. A frame fixes every freedom and leaves no value.
 //!
 //! The numbers are read back where the seat stands the copy through the
 //! chart that places it ([`super::read_back`]), never a second spelling
 //! of it.
 
 use super::MateRead;
-use geom_core::linalg::{Affine3, Mat3, Point3, Vec3};
+use geom_core::linalg::{Point3, Vec3};
 use geom_core::{Band, RigidMotion, Tol, UnitVec3};
 
 use crate::node::{ConstraintId, RecipeNodeId};
-use crate::pose::PoseValue;
+use crate::pose::{FlagLine, PoseValue};
 use crate::{DocEdit, EditError, Evaluation, Formula, Node, OperandSlot, ProfileDoc, Recording};
 
 use super::{
@@ -42,7 +43,7 @@ use super::{
 };
 
 /// **The orientation a gesture writes** for a copy standing at the
-/// rotation `at` whose mated direction `copy_dir` (its own coordinates)
+/// `at` whose mated direction `copy_dir` (its own coordinates)
 /// is mated onto `d`: the orientation nearest where the least turn
 /// carrying the copy's direction onto `d` stands it
 /// ([`Orientation::nearest`] of `least · at`, the least turn
@@ -55,30 +56,33 @@ use super::{
 /// where `copy_dir` or `d` is no direction the band mints.
 #[must_use]
 pub fn seated(
-    at: &Mat3<f64>,
+    at: RigidMotion<f64>,
     copy_dir: Vec3<f64>,
     d: Vec3<f64>,
     band: Band,
     tol: Tol,
 ) -> Option<Orientation> {
-    match least_turn_onto(*at * copy_dir, d, band, tol)? {
-        Some(least) => Some(Orientation::nearest(&(least * *at))),
-        None => Some(Orientation::nearest(at).toward(copy_dir, d)),
+    match least_turn_onto(at.transform_vec(copy_dir), d, band, tol)? {
+        Some(least) => Some(Orientation::nearest(&at.carried_by(least).linear())),
+        None => Some(Orientation::nearest(&at.linear()).toward(copy_dir, d)),
     }
 }
 
 /// **The copy's mated point**, in its own coordinates: on its plane
-/// nearest its origin, its line's foot, or its origin for a direction.
+/// nearest its origin, its line's foot, its pivot's point, or its origin
+/// for a direction.
 fn copy_point(mated: &MatedDirection<f64>) -> Vec3<f64> {
     match mated.hold {
         MatedHold::Plane { copy_offset, .. } => mated.copy_dir.get() * copy_offset,
-        MatedHold::Line { copy_foot, .. } => copy_foot - Point3::origin(),
+        MatedHold::Line { copy_foot: p, .. } | MatedHold::Point { copy_point: p, .. } => {
+            p - Point3::origin()
+        }
         MatedHold::Free => Vec3::zero(),
     }
 }
 
 /// **The point of what the target holds nearest `p`**: the shortest
-/// move onto its plane or its line, none for a direction.
+/// move onto its plane, its line or its point, none for a direction.
 fn held_nearest(mated: &MatedDirection<f64>, p: Vec3<f64>) -> Vec3<f64> {
     let dir = mated.dir.get();
     match mated.hold {
@@ -87,16 +91,18 @@ fn held_nearest(mated: &MatedDirection<f64>, p: Vec3<f64>) -> Vec3<f64> {
             let foot = foot - Point3::origin();
             foot + dir * dir.dot(p - foot)
         }
+        MatedHold::Point { point, .. } => point - Point3::origin(),
         MatedHold::Free => p,
     }
 }
 
 /// `pose`, read in the target space where the copy stands at `at`,
 /// carried back into the copy's own coordinates.
-fn unplaced(pose: PoseValue<f64>, at: &Affine3<f64>, tol: Tol) -> Option<PoseValue<f64>> {
-    let (back, t) = (at.linear.transpose(), at.translation);
+fn unplaced(pose: PoseValue<f64>, at: RigidMotion<f64>, tol: Tol) -> Option<PoseValue<f64>> {
+    let (back, t) = (at.linear().transpose(), at.origin() - Point3::origin());
     let band = Band::linear(tol).ok()?;
     let unit = |v: Vec3<f64>| UnitVec3::new(back * v, MateRead::SeatUnplaced, band).ok();
+    let framed = |frame| at.inverse().and_then(|back| back.compose(frame)).ok();
     Some(match pose {
         PoseValue::Plane { normal, offset } => PoseValue::Plane {
             normal: unit(normal.get())?,
@@ -112,12 +118,12 @@ fn unplaced(pose: PoseValue<f64>, at: &Affine3<f64>, tol: Tol) -> Option<PoseVal
         PoseValue::Point { position } => PoseValue::Point {
             position: Point3::origin() + back * (position - Point3::origin() - t),
         },
-        PoseValue::Frame(frame) => PoseValue::Frame(
-            RigidMotion::check_rigid(at)
-                .and_then(RigidMotion::inverse)
-                .and_then(|back| back.compose(frame))
-                .ok()?,
-        ),
+        PoseValue::Pivot { point, dir } => PoseValue::Pivot {
+            point: Point3::origin() + back * (point - Point3::origin() - t),
+            dir: unit(dir.get())?,
+        },
+        PoseValue::Flag(flag) => PoseValue::Flag(FlagLine::through(framed(flag.frame())?).ok()?),
+        PoseValue::Frame(frame) => PoseValue::Frame(framed(frame)?),
     })
 }
 
@@ -133,7 +139,7 @@ type BoundMate = (PoseValue<f64>, PoseValue<f64>, bool);
 #[derive(Debug, Clone)]
 pub struct Seat {
     /// The copy's relative pose, seated.
-    at: Affine3<f64>,
+    at: RigidMotion<f64>,
     /// The orientation the gesture writes for the chart's mate
     /// ([`seated`]).
     pub orient: Option<Orientation>,
@@ -148,7 +154,7 @@ pub struct Seat {
     /// Where the copy stood, for a placement whose near sides read its
     /// own output there ([`reads_its_own_output`]): what
     /// [`Self::near_point`] carries a point back from.
-    reads_at: Option<Affine3<f64>>,
+    reads_at: Option<RigidMotion<f64>>,
 }
 
 impl Seat {
@@ -157,9 +163,7 @@ impl Seat {
     #[must_use]
     pub fn near_point(&self, p: Point3<f64>) -> Point3<f64> {
         let own = match &self.reads_at {
-            Some(at) => {
-                Point3::origin() + at.linear.transpose() * (p - Point3::origin() - at.translation)
-            }
+            Some(at) => Point3::origin() + at.linear().transpose() * (p - at.origin()),
             None => p,
         };
         self.at.transform_point(own)
@@ -167,7 +171,7 @@ impl Seat {
 
     /// **Where the seat stands the copy**: its pose in its target space.
     #[must_use]
-    pub fn stands(&self) -> Affine3<f64> {
+    pub fn stands(&self) -> RigidMotion<f64> {
         self.at
     }
 
@@ -214,7 +218,7 @@ impl Seat {
             against: *against,
             orient: orient.or(self.orient).unwrap_or(Orientation::IDENTITY),
         });
-        read_back(chart, &self.at, coords, band, tol)
+        read_back(chart, &self.at.to_affine(), coords, band, tol)
     }
 
     /// **The new chart's spin as a link of the loaded chain `chain`**,
@@ -250,7 +254,7 @@ fn bound(
     ev: &Evaluation<f64>,
     (id, mate): (ConstraintId, &Mate),
     instance: bool,
-    at: &Affine3<f64>,
+    at: RigidMotion<f64>,
     tol: Tol,
 ) -> Option<BoundMate> {
     let bind = |side, var| {
@@ -292,8 +296,8 @@ pub fn loaded_chain_turn<R>(
     let node = doc.node(placement)?;
     let instance = reads_its_own_output(node);
     let m = node.bundle()?.iter().find(|c| c.id == id)?.mate()?;
-    let at = crate::SolvedPoses::of(doc, ev).relative_map(placement)?;
-    let (on, to, against) = bound(doc, ev, (id, m), instance, &at, tol)?;
+    let at = crate::SolvedPoses::of(doc, ev).relative(placement)?;
+    let (on, to, against) = bound(doc, ev, (id, m), instance, at, tol)?;
     spin_as_chain_turn(
         Charted {
             on: &on,
@@ -335,7 +339,7 @@ pub fn seat_after(
     tol: Tol,
     before: impl FnOnce(&mut Recording<'_, crate::ProfileProgram>) -> Result<(), EditError>,
 ) -> Option<Seat> {
-    let at = crate::SolvedPoses::of(doc, ev).relative_map(placement)?;
+    let at = crate::SolvedPoses::of(doc, ev).relative(placement)?;
     let reads_at = reads_its_own_output(doc.node(placement)?).then_some(at);
     let mut run = Recording::start(doc, tol);
     let written = before(&mut run).is_ok()
@@ -363,7 +367,7 @@ pub fn seat_after(
     let read: Option<Vec<BoundMate>> = raw
         .iter()
         .filter_map(|c| c.mate().map(|m| (c.id, m)))
-        .map(|mate| bound(doc, ev, mate, instance, &at, tol))
+        .map(|mate| bound(doc, ev, mate, instance, at, tol))
         .collect();
     let Some(read) = read else {
         return Some(unseated);
@@ -378,7 +382,21 @@ pub fn seat_after(
         }
         _ => None,
     });
-    let (r0, t0) = (at.linear, at.translation);
+    // A flag mate turns the copy whole, and moves it across the target's
+    // line alone.
+    if let [(on @ PoseValue::Flag(o), to @ PoseValue::Flag(p), against)] = read.as_slice() {
+        let seat = p.frame().compose(o.frame().inverse().ok()?).ok()?;
+        let slide = super::value::FlagSlide::new(seat, p, *against);
+        let stood = at.transform_point(o.line().foot());
+        return Some(Seat {
+            at: slide.seated_by(stood).ok()?,
+            orient: None,
+            chart: Some((on.clone(), to.clone(), *against)),
+            leaves: None,
+            mates: poses,
+            reads_at,
+        });
+    }
     // The chart's mate ([`super::pin::chart_mate`]), the bundle holding
     // the mates in the order written.
     let Some((on, to, against, mated)) = super::pin::chart_mate(doc, mates)
@@ -388,11 +406,11 @@ pub fn seat_after(
         // No mate fixes a direction: a point mate carries the copy's
         // point onto the target's, and nothing turns it.
         let t = match point {
-            Some((o, p)) => p - r0 * o,
-            None => t0,
+            Some((o, p)) => Point3::origin() + (p - at.transform_vec(o)),
+            None => at.origin(),
         };
         return Some(Seat {
-            at: Affine3::from_parts(r0, t),
+            at: at.standing_at(t).ok()?,
             orient: None,
             chart: None,
             leaves: None,
@@ -404,24 +422,25 @@ pub fn seat_after(
     let band = Band::linear(tol).ok()?;
     // No turn seats the copy's direction (it or the target's is no
     // direction the band mints): nothing is seated.
-    let Some(turn) = turn_onto(r0 * copy_dir, d, band, tol) else {
+    let Some(turn) = turn_onto(at.transform_vec(copy_dir), d, band, tol) else {
         return Some(unseated);
     };
-    let turned = turn * r0;
+    let turned = at.carried_by(turn);
     let t = match point {
-        Some((o, p)) => p - turned * o,
+        Some((o, p)) => p - turned.transform_vec(o),
         None => {
             let point = copy_point(&mated);
-            held_nearest(&mated, r0 * point + t0) - turned * point
+            let stood = at.transform_point(Point3::origin() + point) - Point3::origin();
+            held_nearest(&mated, stood) - turned.transform_vec(point)
         }
     };
-    let orient = seated(&r0, copy_dir, d, band, tol)?;
+    let orient = seated(at, copy_dir, d, band, tol)?;
     let slides = Placed::freedoms(doc, mates, None)
         .iter()
         .filter(|c| c.is_slide())
         .count();
     Some(Seat {
-        at: Affine3::from_parts(turned, t),
+        at: turned.standing_at(Point3::origin() + t).ok()?,
         orient: Some(orient),
         chart: Some((on.clone(), to.clone(), against)),
         leaves: Some((copy_dir, slides)),

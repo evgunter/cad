@@ -2,11 +2,12 @@
 id: a-profile-point-argument-holds-one-point2-variable
 kind: unit
 title: A profile step's point argument holds one Point2 variable, and naming it shares it
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P1
 cost: H
 parent: a-profile-cannot-refer-to-its-own-earlier-parts
+branch: selfref/point2-argument
 ---
 
 

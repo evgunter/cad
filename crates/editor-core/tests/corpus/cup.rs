@@ -98,13 +98,14 @@ pub fn document() -> CorpusDoc {
 
     let square = LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)]).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square],
+        loops: vec![square.into()],
         ids: Vec::new(),
         on: None,
     }));
     let blank = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(H),
+        slide: editor_core::straight(),
     });
     // The top: the extrude's END cap, the face the sweep vector points
     // out of. Authored, not queried — a designation FREEZES, so the

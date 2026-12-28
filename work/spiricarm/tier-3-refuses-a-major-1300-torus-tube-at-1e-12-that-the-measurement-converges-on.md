@@ -104,3 +104,9 @@ band {1e-12, 1e-11}, predicate: "props_chart_loop_whole" } }`.
   at home. Of those, about 50 placements of four ring tori refuse this
   way: R 450 r 400, R 300 r 250 (oblique seams), the fat torus R 350
   r 300, and the spool. At 1e-9 and 1e-6 none do.
+
+## Read 2026-12-26 (nothing run)
+
+- The reading named in the 2026-12-05 evidence still stands: `closed_loop_turns` (`props/closure.rs`) sums `lever * miss.abs()` over a loop's edges and decides the excess over the slack as `ChartLoopRead::LoopWhole`.
+- That function is the generic one run at the interval scalar. The separate `interval_loop_turns` in the same file reads each edge's own chart ends and, by its neighbour's doc, asks no such question, so it is not the lane that refuses.
+- The titled case is recorded above as unreachable, so what is left of this row is the turned meridian case. Its twin for rims and parallels (`work/nearpoint/`, named above) is P3 and this row is P2.

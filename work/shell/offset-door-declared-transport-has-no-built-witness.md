@@ -46,3 +46,12 @@ normal.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
 - 2026-11-23 — the untouched-face arm's witness retired with the full revolve's angle-π meridian (LATHE, `a-full-revolves-curved-wall-carries-two-seam-meridians-nobody-wrote`); the untouched-face arm and the axial door's arc re-authoring are now unwitnessed.
+- 2026-12-25: `a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall`'s rows
+  (`crates/sweep/tests/shell_pipe_tee.rs`) witness the untouched face's declared edge
+  re-anchored (`an_elbows_end_moves_with_its_records`: a turned point on a torus) and the
+  per-chart door's moved wall. An inventory of 27 natively built bodies found declared
+  records at rest of three kinds: a turned point on a torus, a strut on a cylinder split by
+  its profile, and an arc on a lofted wall's end rims. A STEP import mints the first two for
+  every seam inside one surface, and a placed line on a spline wall's straight rim
+  (`step_import::adopt::mapped_self_description`). Still without a witness: a declared
+  edge on a translated plane face, and the axial door's arc.

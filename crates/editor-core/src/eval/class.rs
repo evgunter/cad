@@ -79,10 +79,14 @@ pub enum NodeErrorClass {
     Loft,
     /// [`NodeErrorKind::PathSweep`].
     PathSweep,
+    /// [`NodeErrorKind::ScrewSweep`].
+    ScrewSweep,
     /// [`NodeErrorKind::MissingInput`].
     MissingInput,
     /// [`NodeErrorKind::UnresolvedRead`].
     UnresolvedRead,
+    /// [`NodeErrorKind::LoftStrut`].
+    LoftStrut,
     /// [`NodeErrorKind::AxisPiece`].
     AxisPiece,
     /// [`NodeErrorKind::SelectResolve`].
@@ -118,6 +122,8 @@ pub enum NodeErrorClass {
     UnfinishedLeaf,
     /// [`NodeErrorKind::MemberOutOfRange`].
     MemberOutOfRange,
+    /// [`NodeErrorKind::MemberLeftOut`].
+    MemberLeftOut,
     /// [`NodeErrorKind::MemberRefused`].
     MemberRefused,
     /// [`NodeErrorKind::TwoBinders`].
@@ -266,8 +272,10 @@ impl NodeErrorKind {
             Self::Skin { .. } => C::Skin,
             Self::Loft(_) => C::Loft,
             Self::PathSweep(_) => C::PathSweep,
+            Self::ScrewSweep(_) => C::ScrewSweep,
             Self::MissingInput { .. } => C::MissingInput,
             Self::UnresolvedRead { .. } => C::UnresolvedRead,
+            Self::LoftStrut { .. } => C::LoftStrut,
             Self::AxisPiece { .. } => C::AxisPiece,
             Self::SelectResolve { .. } => C::SelectResolve,
             Self::ToleranceConflict { .. } => C::ToleranceConflict,
@@ -287,6 +295,7 @@ impl NodeErrorKind {
             },
             Self::UnfinishedLeaf { .. } => C::UnfinishedLeaf,
             Self::MemberOutOfRange { .. } => C::MemberOutOfRange,
+            Self::MemberLeftOut { .. } => C::MemberLeftOut,
             Self::MemberRefused { .. } => C::MemberRefused,
             Self::TwoBinders { .. } => C::TwoBinders,
             Self::YieldsNothing { .. } => C::YieldsNothing,
