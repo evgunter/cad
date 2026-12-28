@@ -55,3 +55,13 @@ fix of its own there.
 - The rows of corners at a straight angle, and those of PR 10028, whose horns call the same function, run
   again.
 - Must-refuse rows at a depth of 1.001 ε for a slope decided negative.
+
+## Read 2026-12-26 (nothing run)
+
+Has the gate's fix reached main? No. On current main `bends_onto_face`
+(`crates/topo/src/injective.rs`) still begins with
+`if enclosure_sign_as(rate, InjectiveRead::CornerDeparts).is_some() { return false; }`,
+and its doc still says it is "Asked only where `rate` holds zero". So the row
+stays open by its own closing condition. The guard sits in the one function,
+so its four call sites in that file all inherit it. When the gate lands, that
+doc sentence has to go with the guard.

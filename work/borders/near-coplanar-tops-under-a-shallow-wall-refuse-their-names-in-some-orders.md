@@ -53,3 +53,22 @@ Not confirmed by switching the join off; the fork's next probe does that. If a
 join only at the operator's end cures it, this row closes with that change.
 
 **Closes when** the four angles name alike in every order, or refuse alike.
+
+## Some shapes give two tables instead (2026-12-25, PR 10872's review)
+
+Over random shapes of this kind, some publish two tables over their member
+orders, in silence, on main and on PR 10872 alike. The finished bodies
+themselves differ by order: a corner stands at 0 in some and about 30ε away in
+others, so each table fits its own body. The cause is in the fold, and no reader
+of the names can cure it.
+
+One of them, at ε 1e-6, a union in 24 orders:
+- `p` = an L, plan `(-3,0) (5,0) (5,4) (0.5,4) (0.5,1.5) (-3,1.5)`, `z` in `[0,1]`;
+- `n` = `[-4,4]×[1.5,2.5]×[0.6,1.9]`;
+- `m` = a prism over `y` in `[-1,2]` with the xz section
+  `(0.118031627,0.998) (1.5,0.998) (1.5,1.002) (0.881968373,1.002)`;
+- `q` = `[3,6]×[2,5]×[0, 1+0.3ε]`.
+
+In the orders `n,q,p,m`, `q,p,n,m` and `q,n,p,m` the corner stands at
+`x = 0.5 + 28.6ε`, and the left piece cites `n`'s wall `y = 1.5` as well. In the
+other 21 it stands at 0.5, and the piece does not.

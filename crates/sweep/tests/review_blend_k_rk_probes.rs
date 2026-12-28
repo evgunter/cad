@@ -29,9 +29,7 @@
 //! irrational, building `u·ε + n·K·ε` and reading it back rounds to
 //! either side of it. These rows want a vector the gate ADMITS, so it
 //! sits a billionth on the admitted side, at `K·ε/`[`IN_PLANE`]. The
-//! in-plane component sits as far under ε, at [`IN_PLANE`]`·ε`: a
-//! profile of lines, as here, has no gate on it, and there it is one
-//! that a profile holding an arc could take too;
+//! in-plane component sits as far under ε, at [`IN_PLANE`]`·ε`;
 //! every margin above is unchanged to twelve digits. On the tilted
 //! plane the slab stands a further [`TILTED_ROUNDING`] thick, a length
 //! and not a fraction of ε, which moves those margins by about a part
@@ -46,10 +44,7 @@ use sweep::test_support::sketch_from_axes;
 use sweep::{Extrusion, extrude};
 use topo::validate_geometric;
 
-/// The in-plane component's size as a fraction of ε (module docs): as
-/// close to `sweep::ExtrusionRead::Obliquity`'s threshold as a rotated
-/// frame can be read back from, and below it on every frame and every ε
-/// row.
+/// The in-plane component's size as a fraction of ε (module docs).
 const IN_PLANE: f64 = 1.0 - 1e-9;
 
 /// What the tilted slab's height adds over `K·ε/`[`IN_PLANE`], in

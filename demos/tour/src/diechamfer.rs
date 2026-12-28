@@ -35,9 +35,11 @@
 //!
 //! `diecomposed` follows its box-edge fillet with a second call that
 //! replaces all 21 pip rims with torus bands. There is no such second
-//! call here: the scene is one call over the twelve box edges, so the
-//! pip rims stay sharp and the two dies differ in more than the band. A
-//! pip's plane–sphere rim chamfers to a cone when it is asked for.
+//! call here: the chamfer's arms are plane–plane and a cylinder meeting
+//! a plane square to its axis, so a pip's plane–sphere rim refuses
+//! `ChamferArmUnsupported`. The chamfered die therefore keeps its pip
+//! rims sharp, and that difference is the door's scope statement
+//! standing where you can see it, not an omission.
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
@@ -73,7 +75,7 @@ const D: f64 = R;
 
 /// **The twelve box edges of the pipped cube**: the only edges on it
 /// whose carrier is a LINE, since every pip cavity contributes circles
-/// (two rim arcs, two meridian seams).
+/// (its rim and its meridian seam).
 ///
 /// This is `select_where(CurveKind = Line)`'s geometric half, said at
 /// the body seat: the kernel's own materializer filtered by its own
@@ -262,9 +264,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  twelve edges and eight corners retired and twelve strips and eight patches \
                  arrived. V = {:.6} m³, which is the source's {:.6} less exactly the \
                  box-edge material 6·L·d² − (16/3)·d³ = {:.6} m³: the chamfer never reaches \
-                 a pip. The pip rims stay SHARP because this call names the box edges \
-                 alone, where `diecomposed`'s second call rolls a torus band into each \
-                 pip. \"The twelve box \
+                 a pip. The pip rims stay SHARP because the chamfer has no arm over a \
+                 plane–sphere rim — it refuses ChamferArmUnsupported, where \
+                 `diecomposed`'s second call rolls a torus band into it. \"The twelve box \
                  edges\" is said here with the kernel's own carrier-kind selector \
                  (`query::all_edges` filtered by `query::edge_carrier_matches`), the same \
                  one implementation `select_where` delegates to. This body has no \

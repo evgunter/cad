@@ -51,10 +51,16 @@ fn semicircle_prism() -> Body<f64> {
             v(0.0, 2.0, 0.0),
         ])]
     };
-    sweep::loft_body::<f64>(&[profile(), profile()], &stacked_at(&[0.0, 1.0]), 1, tol())
-        .expect("the prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[profile(), profile()],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the prism builds")
+    .body
+    .into_body()
 }
 
 /// The first quarter wall of the arc and its two rim half-edges, `v = 0`
@@ -369,7 +375,7 @@ fn seam_tube() -> (Body<f64>, FaceKey, [HalfEdgeKey; 2]) {
 /// The loop walk is not read here: the wall's cap arcs, circles along
 /// `v`, take `General` images whose foot at the seam vertex lands on the
 /// `v = 0` branch, so their fit folds back across the chart
-/// (`work/isotail/a-general-image-ending-on-a-closed-charts-seam-takes-its-foot-on-the-first-branch`).
+/// (`work/curve/a-general-image-ending-on-a-closed-charts-seam-takes-its-foot-on-the-first-branch`).
 ///
 /// The fixture is PR 5137's.
 #[test]

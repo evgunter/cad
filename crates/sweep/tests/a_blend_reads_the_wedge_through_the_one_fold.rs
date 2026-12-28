@@ -65,7 +65,7 @@ fn the_blend_composes_no_wedge_of_its_own() {
         "normals_alignment(",
         "tangent_jet(",
         "geom_brep::WedgeRead::SecondOrder(",
-        "material_kappa_rel(",
+        "material_bend(",
         "implicit_gradient(",
         "folded_lever_arm(",
         "edge_wedge_over",
@@ -99,9 +99,8 @@ fn the_blend_composes_no_wedge_of_its_own() {
         "the blend asks the edge's wedge door once, reading its side"
     );
     assert_eq!(
-        normals, 5,
-        "the blend reads outward normals only at its arm's three sites, a chamfer band's at \
-         its rim and a contact's \
+        normals, 4,
+        "the blend reads outward normals only at its arm's three sites and a contact's \
          lowering, each its arm's supports at a point of its line"
     );
 }

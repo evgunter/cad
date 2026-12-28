@@ -65,8 +65,9 @@
 //!   trim circle's radius ([`BlendError::ComputedSize`]).
 
 use geom::Surface;
+use geom::cover::{Core, Cover};
 use geom::{Curve3, EllipseInvalid};
-use geom_brep::{Convexity, SurfaceSide};
+use geom_brep::{Convexity, ExtentBall, SurfaceSide};
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{
@@ -77,12 +78,13 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, SolidKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, RegularSpine,
-    Regulated, RevolvedForm, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted,
-    Unregulated, chamfer_setback_point, chamfer_strip, coaxial_chamfer, coaxial_chamfer_feet,
-    inward_unit, line_meet, offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room,
-    refused_at, setback_room,
+    Regulated, RimStation, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted,
+    Unregulated, chamfer_feet, chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit,
+    line_meet, offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
 };
-use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
+use super::band_end::{
+    BandEnd, CutOffs, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut,
+};
 use super::build::fan_at;
 use super::chain::{
     Chain, ChainClosure, ContactLink, EdgeSite, Link, LinkAt, LinkSite, Meet, break_at_turns,
@@ -90,6 +92,7 @@ use super::chain::{
 };
 use super::junction::JUNCTION_NO_HOST;
 use super::open::end_face::CycleReading;
+use super::seam::{Seam, SeamProfile, SeamRim};
 use super::surgery::{
     certified_curve, disagrees, invariant_broken, scaffolding, strip_frame, strip_reading,
     strip_ring, surface_missed, unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
@@ -213,13 +216,15 @@ pub(crate) fn classified<T: Bounds>(
     let decided = geom_core::Decided {
         sign,
         margin: measured(margin),
+        predicate: decision.predicate(),
     };
-    ClassifiedMargin::of(decision.predicate(), decided, band)
+    ClassifiedMargin::of(decided, band)
 }
 
 /// The number of samples, ends included, the chain predicates take
 /// along each link: the certification schedule's, so the battery and
 /// the certificate look at the same places.
+// work-bound: unspendable — every sample is read, and which chains the predicates refuse turns on how many
 pub const CHAIN_SAMPLES: u32 = geom_brep::CERT_SAMPLES;
 
 /// The sense bit a blend face on a chain of this convexity mints with —
@@ -320,7 +325,9 @@ impl<T: Decide, S: LinkSite> Link<T, Regulated<T>, S> {
         self.try_map_blend(|blend| {
             blend.mint().map_err(|miss| match miss {
                 Unminted::Size(refusal) => refused_at(at)(refusal),
-                Unminted::HalfAngle(_) => invariant_broken(at, super::arms::FRUSTUM_DECIDED_A_CONE),
+                Unminted::Slope(_) => {
+                    invariant_broken(at, super::arms::FRUSTUM_OFF_ITS_EIGHTH_TURN)
+                }
             })
         })
     }
@@ -359,10 +366,9 @@ impl<T: Bounds> NotRegulated<T> {
         };
         match why {
             Unregulated::Escalated(source) => escalated(source),
-            Unregulated::Straight { verdict, ball } => irregular(
-                ClassifiedMargin::of(geom::RadiusMint::BlendCylinder.erased(), verdict, band),
-                ball,
-            ),
+            Unregulated::Straight { verdict, ball } => {
+                irregular(ClassifiedMargin::of(verdict, band), ball)
+            }
             Unregulated::Spine { miss, ball } => match miss {
                 geom::SpineMiss::Spine(refusal) => BlendError::ComputedSize {
                     at,
@@ -386,15 +392,9 @@ impl<T: Bounds> NotRegulated<T> {
                         let decided = geom_core::Decided {
                             sign,
                             margin: measured(margin),
+                            predicate: geom::RingConvention::Ring.erased(),
                         };
-                        irregular(
-                            ClassifiedMargin::of(
-                                geom::RingConvention::Ring.erased(),
-                                decided,
-                                band,
-                            ),
-                            ball,
-                        )
+                        irregular(ClassifiedMargin::of(decided, band), ball)
                     }
                 },
             },
@@ -475,13 +475,12 @@ pub struct BatteryVerdict<T: Real> {
     /// The open-chain ends predicate 6 cut off ([`BandEnd::CutOff`]) —
     /// every end of every RULED link, and
     /// every plane–plane end where the request names the link's edge
-    /// alone — each with the section its end face cuts, sorted by
-    /// vertex and deduplicated. The open bands' plans read a link's
+    /// alone — each with the section its end face cuts. The open bands' plans read a link's
     /// cut-off ends and their kinds off this list rather than
     /// re-deciding them;
     /// an end missing from it is a verdict the body disagrees with. The
     /// corners the patch carves are not listed ([`corner_at`]).
-    pub end_faces: Vec<(VertexKey, EndSection<T>)>,
+    pub end_faces: CutOffs<T>,
     /// The junctions predicate 4 decided tangent, so one band runs
     /// through each: a [`topo::Relation::Tangent`] row between the two
     /// links' edges, in walk order.
@@ -602,13 +601,11 @@ pub(super) fn extent_of<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> Lever<T
 /// local-interference case). It is evaluated at every sample, not only
 /// at the midpoint. A band that reaches past its supports, out through
 /// a thin support's far wall say, is predicate 2's: its reach meter
-/// (`blend::reach`) meters every band against every face that is not a
-/// support of its chain.
+/// (`blend::reach`) meters every band against every face of its piece that
+/// is not a support of its chain.
 ///
-/// A torus support's bend toward a ball outside its tube is read as the
-/// hardest on its ring, `1/(R − r_tube)` at the inner equator, wherever
-/// the link lies, so a large ball beside a torus of small hole refuses
-/// here though its foot stands clear of that equator.
+/// A torus support never reaches it: no arm takes one ([`arm_roster`]),
+/// and the link refuses when its arm is classified, before predicate 1.
 ///
 /// The side is `ball_side(convexity, sense)` — the link's decided
 /// convexity verdict read against the face's stored sense bit, the same
@@ -1218,7 +1215,7 @@ pub fn corner_independence<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::DependentNormals {
             vertex,
-            margin: Some(ClassifiedMargin::of(decision.predicate(), decided, band)),
+            margin: Some(ClassifiedMargin::of(decided, band)),
         })),
     }
 }
@@ -1244,10 +1241,10 @@ pub(super) fn decided_as(
         Convexity::Concave => Sign::Negative,
     };
     ClassifiedMargin::of(
-        predicate,
         geom_core::Decided {
             sign,
             margin: reading,
+            predicate,
         },
         band,
     )
@@ -1330,24 +1327,35 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
                 let decided = geom_core::Decided {
                     sign: Sign::Zero,
                     margin: reading,
+                    predicate: geom_brep::WedgeRead::Wedge.erased(),
                 };
-                ClassifiedMargin::of(geom_brep::WedgeRead::Wedge.erased(), decided, band)
+                ClassifiedMargin::of(decided, band)
             });
             return Ok(Resolved::Smooth(edge, margin));
+        }
+        // The chamfer's arms are plane–plane and a cylinder meeting a
+        // plane square to its axis, and a knife's supports are neither
+        // on any valid body (two planes tangent along a line are
+        // coplanar, a lamina tier 3 refuses; a plane tangent to a
+        // cylinder touches it along a ruling, not a circle), so a knife
+        // reaches the chamfer's refusal for a pair its arms do not
+        // cover, as any other curved pair does.
+        geom_brep::WedgeVerdict::End { .. } if matches!(kind, BlendKind::Chamfer) => {
+            return Err(BlendError::ChamferArmUnsupported {
+                meet: Meet::Edge(edge),
+                supports: CHAMFER_SUPPORTS,
+                miss: PairMiss::Kinds,
+            });
         }
         // A cusp or slit: a cusp's ball rests in the material, as a
         // convex edge's does, a slit's in the void, as a concave edge's
         // does. Its crossing is the one on the side both faces leave
         // the edge by, the `he_plus` face's inward unit
-        // (`arms::Branch`); a chamfer's feet leave it on that side too,
-        // each along its own face. The link records the end's reading as its
+        // (`arms::Branch`). The link records the end's reading as its
         // convexity margin: that is the decision its convexity came
         // from.
         geom_brep::WedgeVerdict::End { end, margin, .. } => {
-            let convexity = match end {
-                geom_brep::WedgeEnd::Cusp => Convexity::Convex,
-                geom_brep::WedgeEnd::Slit => Convexity::Concave,
-            };
+            let convexity = end.side();
             let toward = inward_unit(n_a, tau.normalize());
             (
                 convexity,
@@ -1456,35 +1464,13 @@ fn plane_u<T: Real>(s: &Surface<T>) -> Vec3<T> {
 /// payload is a `&'static str`. `arms::the_refusal_roster_names_every_arm`
 /// checks it against [`BlendArm::name`], so an arm that grows without
 /// its roster row goes red rather than shipping a stale refusal.
-pub(super) const ARM_ROSTER: &str = "non-(plane–plane / plane–sphere / coaxial surfaces of revolution / \
-     cylinder–plane(∥) / cylinder–cylinder)";
+pub(super) const ARM_ROSTER: &str = "non-(plane–plane / plane–sphere / sphere–cone / sphere–sphere / cone–plane / \
+     cone–cone / cylinder–cone / cylinder–sphere / cylinder–plane / cylinder–plane(∥) / \
+     cylinder–cylinder)";
 
 /// What the chamfer's one refusal for an uncovered pair names: its arms
-/// are plane–plane and a coaxial pair.
-const CHAMFER_SUPPORTS: &str = "non-(plane–plane / coaxial surfaces of revolution)";
-
-/// What either verb's refusal names where a support is one sheet of a
-/// spindle torus: a surface of revolution, about the pair's own axis even,
-/// that no arm traces ([`super::arms::Meridian::trace`]), so the table's
-/// own words would not say what is wrong.
-const SPINDLE_SUPPORT: &str =
-    "a support is a sheet of a spindle torus, whose tube reaches its axis";
-
-/// What a refusal on kind names: `table`, the verb's arms, unless a
-/// spindle sheet is the reason.
-fn missed_on_kind<T: Real>(
-    (sa, sb): (&Surface<T>, &Surface<T>),
-    table: &'static str,
-) -> &'static str {
-    if [sa, sb]
-        .iter()
-        .any(|s| s.kind() == geom::SurfaceKind::Spindle)
-    {
-        SPINDLE_SUPPORT
-    } else {
-        table
-    }
-}
+/// are plane–plane and cylinder–plane square to the axis.
+const CHAMFER_SUPPORTS: &str = "non-(plane–plane / cylinder–plane)";
 
 /// The roster as data, for the arm-coverage row that keeps it honest.
 #[must_use]
@@ -1558,9 +1544,7 @@ fn support_coaxiality<T: Decide>(
     match decided.sign {
         Sign::Zero => Ok(decided.margin),
         Sign::Positive | Sign::Negative => Err(refuse(PairMiss::NotCoaxial(ClassifiedMargin::of(
-            decision.predicate(),
-            decided,
-            band,
+            decided, band,
         )))),
     }
 }
@@ -1575,11 +1559,11 @@ fn support_coaxiality<T: Decide>(
 /// meets in a circle, a ruled pair in a line.
 ///
 /// The chamfer's table is two rows wide — the strip over two planes,
-/// and the band through the two foot circles over a pair meeting in a
-/// circle, decided coaxial as the fillet's curved rows are — and refuses
-/// everything else, with the same shape and the same honesty: another
-/// curved pair is a real chamfer whose arm is not built, not a geometry
-/// this kernel will approximate.
+/// the frustum over a cylinder and a plane square to its axis, decided
+/// coaxial as the fillet's curved rows are — and refuses everything
+/// else, with the same shape and the same honesty: another curved
+/// support is a real chamfer whose arm is not built, not a geometry this
+/// kernel will approximate.
 ///
 /// A curved row also returns the margin its coaxiality was decided on
 /// ([`support_coaxiality`]); the planar rows decide none.
@@ -1609,31 +1593,41 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
     if matches!(kind, BlendKind::Chamfer) {
         let refuse = |miss| BlendError::ChamferArmUnsupported {
             meet: at.meet,
-            supports: missed_on_kind((sa, sb), CHAMFER_SUPPORTS),
+            supports: CHAMFER_SUPPORTS,
             miss,
         };
-        return match (sa, sb, carrier.as_circle()) {
-            (Surface::Plane { .. }, Surface::Plane { .. }, _) => Ok((
+        let unsupported = || refuse(PairMiss::Kinds);
+        use geom::SurfaceKind::{Cylinder, Plane};
+        let coaxial = |departure: T| support_coaxiality(departure, band, refuse);
+        // The frustum's plane trim against the rim (`frustum_arm`), on
+        // whichever support is the plane.
+        let plane = if sa.kind() == Plane { faces.0 } else { faces.1 };
+        // The rim is no room a setback fits in, so the refusal claims
+        // none.
+        let room = |trim: T, rim: T| face_clearance_margin(plane, trim, rim, None, false, band);
+        let framed = carrier_frame_refused(at.site(), at.entity());
+        return match (sa.kind(), sb.kind(), carrier.as_circle()) {
+            (Plane, Plane, _) => Ok((
                 BlendArm::PlanePlaneStrip,
-                chamfer_strip(p, UnitVec3::squared(tau), n_a, n_b, radius, band)
-                    .map_err(carrier_frame_refused(at.site(), at.entity()))?,
+                chamfer_strip(p, UnitVec3::along(tau), n_a, n_b, radius, band).map_err(framed)?,
                 None,
             )),
-            // Two supports meeting in a circle, once each is decided to
-            // share its axis, as the fillet's coaxial rows decide it.
-            (_, _, Some(circle)) => chamfer_arm(
+            // A circle where a cylinder meets a plane: the frustum, once
+            // the two are decided to share the circle's axis (the plane
+            // square to it), as the fillet's coaxial rows decide it.
+            (Plane, Cylinder, Some(circle)) | (Cylinder, Plane, Some(circle)) => frustum_arm(
                 (sa, sb),
                 (n_a, n_b),
                 senses,
                 circle,
                 (p, tau),
-                size,
+                radius,
                 convexity,
-                refuse,
-                (at, faces),
-                band,
+                (coaxial, room),
+                unsupported,
+                (at, band),
             ),
-            _ => Err(refuse(PairMiss::Kinds)),
+            _ => Err(unsupported()),
         };
     }
     // A knife's ball is read in a sheet, whichever its supports: two
@@ -1657,7 +1651,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
     match (sa, sb) {
         (Surface::Plane { .. }, Surface::Plane { .. }) => Ok((
             BlendArm::PlanePlaneCylinder,
-            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, size, convexity, band)
+            plane_plane_blend(p, UnitVec3::along(tau), n_a, n_b, size, convexity, band)
                 .map_err(arm_missed(at))?,
             None,
         )),
@@ -1728,136 +1722,109 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
 /// **A plane support's outward unit normal**: its frame's minted axis,
 /// flipped where the face is reversed, the direction
 /// [`geom_brep::implicit_outward_normal`] reads off the plane's
-/// gradient, here kept as the unit it already is.
+/// gradient, held as a direction.
 fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: geom_brep::FaceSense) -> UnitVec3<T> {
-    UnitVec3::held(geom_brep::OutwardNormal::from_chart(frame.axis_unit().get(), sense).vec())
+    let axis = frame.axis_unit();
+    if sense.same_sense() { axis } else { -axis }
 }
 
-/// **The chamfer's coaxial row**: a circle two surfaces of revolution
-/// about its axis meet in, read in the meridian sheet through `p`.
+/// **The chamfer's frustum row**: a circle where a cylinder meets a
+/// plane, read in the meridian sheet through `p`; the two supports'
+/// departures from the circle's axis decided by `coaxial` (the caller's
+/// `BlendDecision::SupportCoaxiality`, as the fillet's coaxial rows decide
+/// theirs), and the frustum through the strip's feet minted
+/// ([`chamfer_frustum`]). A support the sheet does not trace is a pair
+/// the chamfer's table does not cover (`unsupported`).
 ///
-/// In order, each on its own margin: the two supports' departures from
-/// the circle's axis (`BlendDecision::SupportCoaxiality`, as the
-/// fillet's coaxial rows decide theirs); the room the traces leave the
-/// band (`BlendDecision::SetbackRoom`, [`setback_room`]), before a foot is
-/// read past where its trace runs; each trim circle off the axis; and
-/// which surface runs through the two circles ([`revolved_form`]). A
-/// support the sheet does not trace is a pair the chamfer's table does
-/// not cover.
-///
-/// **A trim off the axis**: a support that runs in to the axis (a post's
-/// flat top, a dome) may end before the setback does, so its foot's
-/// signed distance from the axis along the sheet's radial is the margin
-/// of `BlendDecision::FaceClearance` on that face. Only a definitely
-/// positive one is a circle; zero is a cap consumed to a point and a
-/// negative one consumed past the axis, and both refuse typed.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
-// through classify; a bracket read only to report a refusal or to pick
+/// **The plane trim stays off the axis, decided before the band is
+/// minted**: the plane support is a face reaching from the rim to the
+/// axis at most where it runs inward (a post's or a boss's top), so its
+/// trim circle's radius, the foot's distance from the axis along the
+/// sheet's radial (`R − s` inward, `R + s` outward), is the margin
+/// `room` decides (`BlendDecision::FaceClearance` against the rim's radius
+/// `R`). Only a definitely positive one is a circle; zero is a cap
+/// consumed to a point and negative one consumed past the axis, and
+/// both refuse typed.
 #[allow(clippy::too_many_arguments)]
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn chamfer_arm<T: Decide + Bounds>(
+fn frustum_arm<T: Decide>(
     (sa, sb): (&Surface<T>, &Surface<T>),
     (n_a, n_b): (Vec3<T>, Vec3<T>),
     senses: (geom_brep::FaceSense, geom_brep::FaceSense),
     circle: &geom::Circle<T>,
     (p, tau): (Point3<T>, Vec3<T>),
-    size: Size<T>,
+    radius: T,
     convexity: Convexity,
-    refuse: impl Fn(PairMiss) -> BlendError,
-    (at, faces): (LinkAt, (FaceKey, FaceKey)),
-    band: Band,
+    // The supports' coaxiality, and the plane trim's room (the
+    // caller's `BlendDecision::FaceClearance` on the plane face).
+    (coaxial, room): (
+        impl FnOnce(T) -> Result<MarginDiag, BlendError>,
+        impl FnOnce(T, T) -> Result<(), BlendError>,
+    ),
+    unsupported: impl Fn() -> BlendError,
+    (at, band): (LinkAt, Band),
 ) -> Result<(BlendArm, ArmRecord<T>, Option<SupportAxis>), BlendError> {
-    let setback = size.get();
     let sheet = Meridian::new(circle.frame().axis_line(), p, band)
         .map_err(carrier_frame_refused(at.site(), at.entity()))?;
-    let (Some((ta, da)), Some((tb, db))) = (
+    let (Some((_, da)), Some((_, db))) = (
         sheet.trace(sa, ball_side(convexity, senses.0)),
         sheet.trace(sb, ball_side(convexity, senses.1)),
     ) else {
-        return Err(refuse(PairMiss::Kinds));
+        return Err(unsupported());
     };
-    let margin = support_coaxiality(da.max(db), band, refuse)?;
+    let margin = coaxial(da.max(db))?;
     let tau = tau.normalize();
-    let supports = [(ta, inward_unit(n_a, tau)), (tb, -inward_unit(n_b, tau))];
-    let feet = coaxial_chamfer_feet(p, supports, setback);
-    let room = setback_room(p, supports, setback);
-    match classify(
-        at.site(),
-        BlendDecision::SetbackRoom,
-        Margin::of(room),
-        band,
-    )? {
-        Sign::Positive => {}
-        sign => {
-            return Err(BlendError::SetbackDoesNotFit {
-                meet: at.meet,
-                margin: classified(BlendDecision::SetbackRoom, room, band, sign),
-                setback: certified_lo(setback),
-            });
-        }
-    }
-    for (face, foot) in [(faces.0, feet[0]), (faces.1, feet[1])] {
-        let reach = (foot - sheet.axis().origin).dot(sheet.radial());
-        // The rim is no room a setback fits in, so the refusal claims
-        // none.
-        face_clearance_margin(face, reach, circle.radius(), None, false, band)?;
-    }
-    let form = revolved_form(&sheet, feet, (at, band))?;
+    let (foot_a, foot_b) = chamfer_feet(p, tau, n_a, n_b, radius);
+    let foot = if sa.kind() == geom::SurfaceKind::Plane {
+        foot_a
+    } else {
+        foot_b
+    };
+    room(
+        (foot - sheet.axis().origin).dot(sheet.radial()),
+        circle.radius(),
+    )?;
     Ok((
-        BlendArm::CoaxialChamfer,
-        coaxial_chamfer(&sheet, feet, setback, form),
+        BlendArm::CylinderPlaneCone,
+        chamfer_frustum(&sheet, tau, n_a, n_b, radius),
         Some((topo::Relation::Coaxial, margin)),
     ))
 }
 
-/// **`BlendDecision::ChamferForm`** — which surface of revolution runs
-/// through a coaxial chamfer's two foot circles. Two margins in METERS:
-/// how far apart the feet stand along the axis, and how far off it. The
-/// first at `Sign::Zero` is the plane square to the axis, the second the
-/// cylinder about it, and both definite the cone; in band, the band is
-/// neither certainly flat nor certainly a cone, and it escalates.
-///
-/// Both zero would put the feet at one point, which
-/// `BlendDecision::SetbackRoom` has decided they are not: the room is no
-/// more than their distance.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
-// through classify; a bracket read only to report a refusal or to pick
-fn revolved_form<T: Decide + Bounds>(
-    sheet: &Meridian<T>,
-    [foot_a, foot_b]: [Point3<T>; 2],
-    (at, band): (LinkAt, Band),
-) -> Result<RevolvedForm<T>, BlendError> {
-    let run = foot_b - foot_a;
-    let apart = |x: T| classify(at.site(), BlendDecision::ChamferForm, Margin::of(x), band);
-    let along = apart(run.dot(sheet.axis().dir.get()))?;
-    let off = apart(run.dot(sheet.radial()))?;
-    match (along, off) {
-        (Sign::Zero, Sign::Zero) => Err(invariant_broken(
-            at.entity(),
-            "a coaxial chamfer's two feet are one point, past a room decided between them",
-        )),
-        (Sign::Zero, _) => Ok(RevolvedForm::Plane),
-        (_, Sign::Zero) => {
-            let radius = (foot_a.mid(foot_b) - sheet.axis().origin).dot(sheet.radial());
-            match geom::Radius::new(radius, band) {
-                Ok(radius) => Ok(RevolvedForm::Cylinder(radius)),
-                Err(_) => Err(invariant_broken(
-                    at.entity(),
-                    "a chamfer cylinder's radius, midway between two feet decided off the \
-                     axis, is none",
-                )),
-            }
+/// Which curved arm a support pair takes in each family, by stored
+/// surface KIND alone — the classification half of the table, keyed so
+/// `trim_a` stays the FIRST support's trimline in every row (the pair
+/// is reduced in the caller's own order, so nothing is swapped).
+fn coaxial_arm<T: Real>(sa: &Surface<T>, sb: &Surface<T>) -> Option<BlendArm> {
+    use Surface::{Cone, Cylinder, Plane, Sphere};
+    match (sa, sb) {
+        // Two spheres on distinct centres ALWAYS meet in a circle whose
+        // axis is the line through those centres, so this row's coaxiality
+        // hypothesis is free — the only arm in the table with no
+        // configuration condition on its supports.
+        (Sphere { .. }, Sphere { .. }) => Some(BlendArm::SphereSphereTorus),
+        (Sphere { .. }, Cone { .. }) | (Cone { .. }, Sphere { .. }) => {
+            Some(BlendArm::SphereConeTorus)
         }
-        _ => Ok(RevolvedForm::Cone),
+        (Cone { .. }, Plane { .. }) | (Plane { .. }, Cone { .. }) => Some(BlendArm::ConePlaneTorus),
+        (Cone { .. }, Cone { .. }) => Some(BlendArm::ConeConeTorus),
+        (Cylinder { .. }, Cone { .. }) | (Cone { .. }, Cylinder { .. }) => {
+            Some(BlendArm::CylinderConeTorus)
+        }
+        (Cylinder { .. }, Sphere { .. }) | (Sphere { .. }, Cylinder { .. }) => {
+            Some(BlendArm::CylinderSphereTorus)
+        }
+        (Cylinder { .. }, Plane { .. }) | (Plane { .. }, Cylinder { .. }) => {
+            Some(BlendArm::CylinderPlaneTorus)
+        }
+        _ => None,
     }
 }
 
-/// Which ruled arm a support pair takes, by stored surface KIND alone,
-/// keyed so `trim_a` stays the FIRST support's trimline in every row (the
-/// pair is reduced in the caller's own order, so nothing is swapped).
+/// The ruled family's two rows, likewise.
 fn ruling_arm<T: Real>(sa: &Surface<T>, sb: &Surface<T>) -> Option<BlendArm> {
     use Surface::{Cylinder, Plane};
     match (sa, sb) {
@@ -1928,9 +1895,9 @@ fn curved_arm<T: Decide + Bounds>(
     // arm table is asked: a knife on a pair the table does not cover
     // (two planes) has no room, and says so there.
     let room = |ta, tb| room_at(at, &branch, offset_room(p, ta, tb, radius), radius, band);
-    let unsupported = || BlendError::SpineUnsupported {
+    let unsupported = |supports| BlendError::SpineUnsupported {
         meet: at.meet,
-        supports: missed_on_kind((sa, sb), ARM_ROSTER),
+        supports,
         miss: PairMiss::Kinds,
     };
     let not_coaxial = |miss| BlendError::SpineUnsupported {
@@ -1942,23 +1909,28 @@ fn curved_arm<T: Decide + Bounds>(
     match *carrier {
         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
             let frame = the_circle.frame();
+            let arm = coaxial_arm(sa, sb);
+            if arm.is_none() && matches!(branch, Branch::Rim) {
+                return Err(unsupported(ARM_ROSTER));
+            }
             let sheet = Meridian::new(frame.axis_line(), p, band).map_err(framed)?;
             let (Some((ta, da)), Some((tb, db))) = (
                 sheet.trace(sa, ball_side(convexity, senses.0)),
                 sheet.trace(sb, ball_side(convexity, senses.1)),
             ) else {
-                return Err(unsupported());
+                return Err(unsupported(ARM_ROSTER));
             };
             let margin = support_coaxiality(da.max(db), band, not_coaxial)?;
             let axis = (topo::Relation::Coaxial, margin);
             let room = room(ta, tb)?;
+            let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
             let record = room.meridian(&sheet, (ta, tb), size, branch);
-            Ok((BlendArm::CoaxialTorus, record, axis))
+            Ok((arm, record, axis))
         }
         Curve3::Line(geom::Line { dir, .. }) => {
             let arm = ruling_arm(sa, sb);
             if arm.is_none() && matches!(branch, Branch::Rim) {
-                return Err(unsupported());
+                return Err(unsupported(ARM_ROSTER));
             }
             let sheet = Ruling {
                 tau: dir,
@@ -1969,18 +1941,18 @@ fn curved_arm<T: Decide + Bounds>(
                 sheet.trace(sa, ball_side(convexity, senses.0)),
                 sheet.trace(sb, ball_side(convexity, senses.1)),
             ) else {
-                return Err(unsupported());
+                return Err(unsupported(ARM_ROSTER));
             };
             let margin = support_coaxiality(da.max(db), band, not_coaxial)?;
             let axis = (topo::Relation::CoRuled, margin);
             let room = room(ta, tb)?;
-            let arm = arm.ok_or_else(unsupported)?;
+            let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
             let record = room
                 .ruling(&sheet, (ta, tb), size, branch, band)
                 .map_err(arm_missed(at))?;
             Ok((arm, record, axis))
         }
-        _ => Err(unsupported()),
+        _ => Err(unsupported(ARM_ROSTER)),
     }
 }
 
@@ -2021,34 +1993,21 @@ fn chain_turns<T: Decide + Bounds, B: Banded<T>>(
         );
         let (ca, ta0, ta1) = carrier_of(body, a.edge())?;
         let (cb, tb0, tb1) = carrier_of(body, b.edge())?;
-        // Tangents taken at the junction END of each carrier, so
-        // "not G1" means a genuine kink and not a parameterization
-        // artefact: on each side pick the parameter whose point is
-        // the junction vertex.
         let tv = body
             .get_vertex(*v)
             .and_then(|x| body.get_point(x.point))
             .copied();
-        let pick = |c: &Curve3<T>, t0: T, t1: T| -> Vec3<T> {
-            match tv {
-                Some(pt) => {
-                    let d0 = (c.eval(t0) - pt).norm();
-                    let d1 = (c.eval(t1) - pt).norm();
-                    // `min` is a total lattice op: no comparison
-                    // operator, no branch on a scalar the interval
-                    // lane cannot answer.
-                    if certified_lo(d0.min(d1)) == certified_lo(d0) {
-                        -c.deriv(t0)
-                    } else {
-                        c.deriv(t1)
-                    }
-                }
-                None => c.deriv(t1),
+        // Each link's tangent at its end on the junction's vertex, heading
+        // INTO the junction, so a smooth joint reads the two opposed. A
+        // link's carrier runs from its start vertex to its end.
+        let into = |l: &Link<T, B>, c: &Curve3<T>, t0: T, t1: T| -> Vec3<T> {
+            if l.start() == *v {
+                -c.deriv(t0)
+            } else {
+                c.deriv(t1)
             }
         };
-        // Each tangent heads INTO the junction, so a smooth joint reads
-        // them opposed.
-        let (tau_a, tau_b) = (pick(&ca, ta0, ta1), pick(&cb, tb0, tb1));
+        let (tau_a, tau_b) = (into(a, &ca, ta0, ta1), into(b, &cb, tb0, tb1));
         let arm = junction_arm(&[(&ca, (ta0, ta1)), (&cb, (tb0, tb1))], tv);
         let g1 = chain_g1(tau_a, tau_b, arm, *v, band);
         if g1.is_ok() && junction_pairs(body, a, b)? == SupportPairs::Two {
@@ -2067,9 +2026,7 @@ fn chain_turns<T: Decide + Bounds, B: Banded<T>>(
                 topo::DecisionSite::BatteryJoint,
                 margin,
             )),
-            Err(BlendError::ChainNotG1 { .. })
-                if a.arm.is_plane_plane() && b.arm.is_plane_plane() =>
-            {
+            Err(BlendError::ChainNotG1 { .. }) if turns_built(body, a, b)? => {
                 turns.push(at);
             }
             Err(e) => return Err(e),
@@ -2454,9 +2411,8 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     // `face_clearance`), over every pair of boundary edges of every
     // support face the request touches. The setbacks are the ARM's, so
     // the chamfer's screen runs on the chamfer's own setbacks. A
-    // coaxial chamfer's trims are screened against the axis earlier,
-    // when its arm is classified (`chamfer_arm`), before its band is
-    // minted.
+    // frustum's plane trim is screened earlier, when its arm is
+    // classified (`frustum_arm`), before its band is minted.
     consumption_sweep(body, &chains, band)?;
 
     // --- 3. spine regularity, per link. A ball fact: not metered for
@@ -2465,7 +2421,18 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     // the link's spine and tube: from here the battery holds each link
     // as predicate 3 decided it (`Regulated`), and the post-battery mint
     // makes its ring from nothing else.
-    let chains = regulated(chains, kind, band).map_err(NotRegulated::refusal)?;
+    let chains = match regulated(chains.clone(), kind, band) {
+        Ok(chains) => chains,
+        Err(folded) => {
+            return Err(match apart_before_it_folds(body, &chains, r, kind, band)? {
+                Some(apart) => {
+                    let (broken, _) = split_at_decided_turns(body, chains, band)?;
+                    closing_first(apart, body, &broken, r, band)?
+                }
+                None => folded.refusal(),
+            });
+        }
+    };
     let contacts = contacts
         .into_iter()
         .map(|[first, second]| {
@@ -2516,15 +2483,17 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     // --- 6. corner configuration at every OPEN chain's two ends. Each
     // end is judged beside the link that reaches it and against the
     // request, whose count of the vertex's edges decides the end.
-    let mut end_faces = Vec::new();
+    let mut end_faces = CutOffs::none();
     let mut turns: Vec<Turn<T>> = Vec::new();
     let mut mixed: Vec<MixedVertex> = Vec::new();
     for chain in &chains {
         if let ChainClosure::Open { head, tail } = chain.closure {
             let last = chain.rest().last().unwrap_or(chain.first());
             for (v, link) in [(head, chain.first()), (tail, last)] {
-                match corner_at(body, v, link, (&blended, &turns), size, band, kind)? {
-                    Some(BandEnd::CutOff(section)) => end_faces.push((v, section)),
+                let end = corner_at(body, v, link, (&blended, &turns), size, band, kind)
+                    .or_else(|e| Err(closing_first(e, body, &chains, r, band)?))?;
+                match end {
+                    Some(BandEnd::CutOff(section)) => end_faces.push(link.edge(), v, section),
                     // Both chains a turn ends reach it; it is one turn,
                     // decided once.
                     Some(BandEnd::Turn(turn)) if !turns.iter().any(|t| t.vertex == v) => {
@@ -2541,8 +2510,6 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     for link in contacts.iter().flatten() {
         contact_caps_square(body, link, band)?;
     }
-    end_faces.sort_by_key(|(v, _)| *v);
-    end_faces.dedup_by_key(|(v, _)| *v);
     turns.sort_by_key(|t| t.vertex);
     mixed.sort_by_key(|m| m.vertex);
 
@@ -2753,6 +2720,292 @@ fn turn_at<T: Decide + Bounds, B: Banded<T>>(
     })
 }
 
+/// **Whether a definite turn between two links is one the plans build**:
+/// both between planes; or both rounding one way, their one shared face a
+/// plane, and each link between planes or about a circular rim, whose
+/// axis its arm has decided square to that plane ([`round_turn_at`]).
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when the shared face's surface does not
+/// resolve.
+fn turns_built<T: Decide, B>(
+    body: &Body<T>,
+    a: &Link<T, B>,
+    b: &Link<T, B>,
+) -> Result<bool, BlendError> {
+    let straight = |l: &Link<T, B>| l.arm.is_plane_plane();
+    if straight(a) && straight(b) {
+        return Ok(true);
+    }
+    if a.convexity != b.convexity || ![a, b].iter().all(|l| straight(l) || l.arm.is_coaxial()) {
+        return Ok(false);
+    }
+    let Ok(shared) = shared_face(a.supports(), b.supports()) else {
+        return Ok(false);
+    };
+    let surface = body
+        .face_surface(shared)
+        .map_err(|miss| surface_missed(shared, "a turn's shared face", miss))?;
+    Ok(matches!(surface, Surface::Plane { .. }))
+}
+
+/// **Two bands that come apart, told by the size at which the face closes**
+/// where that is less: at a corner of three sides or more another end of one
+/// of them passes this one first ([`super::closing::largest`]). Any other
+/// refusal is returned as it is.
+///
+/// # Errors
+///
+/// [`super::closing::largest`]'s.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn closing_first<T: Decide + Bounds, B: Banded<T>>(
+    refused: BlendError,
+    body: &Body<T>,
+    chains: &[Chain<T, B>],
+    size: T,
+    band: Band,
+) -> Result<BlendError, BlendError> {
+    let BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart {
+        vertex,
+        below,
+        margin,
+    }) = refused
+    else {
+        return Ok(refused);
+    };
+    Ok(unbuilt_end(UnbuiltEnd::BandsApart {
+        vertex,
+        below: super::closing::largest(body, chains, (size, below), band)?,
+        margin,
+    }))
+}
+
+/// **The corner whose bands come apart no later than the ball's centre
+/// circle folds**, where a fillet's spine has folded (predicate 3): that
+/// refusal names the size to go below, and the fold's does not. `None`
+/// where no turn onto a round link has come apart, or only past a size at
+/// which the spine folds already, so that no size is named that refuses.
+///
+/// # Errors
+///
+/// [`chain_turns`]' and [`round_turn_at`]'s but [`UnbuiltEnd::BandsApart`],
+/// which is the answer: a turn in band says nothing of the fold.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn apart_before_it_folds<T: Decide + Bounds>(
+    body: &Body<T>,
+    chains: &[Chain<T, ArmRecord<T>>],
+    size: T,
+    kind: BlendKind,
+    band: Band,
+) -> Result<Option<BlendError>, BlendError> {
+    // The size at which a round link's spine folds: the ball's radius grows
+    // with it and the circle's shrinks, so where the two meet.
+    let folds = chains
+        .iter()
+        .flat_map(Chain::links)
+        .filter_map(|l| match l.band() {
+            BandRecord::Torus { spine, tube, .. } => {
+                Some(certified_hi((spine + tube.get()) / T::from_f64(2.0)))
+            }
+            _ => None,
+        })
+        .fold(f64::INFINITY, f64::min);
+    let mut first: Option<(f64, BlendError)> = None;
+    for chain in chains {
+        let Ok((turns, _)) = chain_turns(body, chain, band) else {
+            return Ok(None);
+        };
+        let ring: Vec<_> = chain.links().collect();
+        for j in turns.iter().map(|&at| &chain.junctions[at]) {
+            let links = [ring[j.arriving], ring[j.leaving]];
+            if !links.iter().any(|l| l.arm.is_coaxial()) {
+                continue;
+            }
+            match round_turn_at(body, j.vertex, links, size, band, kind) {
+                Err(e @ BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart { below, .. }))
+                    if below <= folds * (1.0 + 1e-12)
+                        && first.as_ref().is_none_or(|(least, _)| below < *least) =>
+                {
+                    first = Some((below, e));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(first.map(|(_, e)| e))
+}
+
+/// **The trihedron of a turn between two requested links.**
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when the vertex makes none of them.
+fn turn_trihedron<T: Decide, B>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    links: [&Link<T, B>; 2],
+) -> Result<Trihedron, BlendError> {
+    let at = EntityId::Vertex(vertex);
+    Trihedron::read(body, vertex, links)?.map_err(|m| match m {
+        Misread::NoShared => disagrees(at, "a turn's two requested edges share no face"),
+        Misread::BothShared => {
+            disagrees(at, "a turn's two requested edges lie on one pair of faces")
+        }
+        Misread::Valence => disagrees(at, VALENCE),
+        Misread::Astray => disagrees(
+            at,
+            "a turn's third edge does not bound its two requested edges' other faces",
+        ),
+    })
+}
+
+/// **A turn onto a band about a circular rim**, on a plane face both links
+/// share ([`turns_built`]): the two bands meet along their seam
+/// ([`super::seam`]), from their trims' crossing on that face to where the
+/// bands end, on the third edge.
+///
+/// - **The trims have to cross** (`BlendDecision::TurnTrims`), read on each
+///   length that says so ([`Seam::overlaps`]). Each is affine in the size,
+///   the trims standing off their rims in proportion to it, so where one
+///   does not pass, the size at which it would is known, and the refusal
+///   names it. The rims have to cross by the same lengths first, or the
+///   corner is as good as tangent, which no size changes
+///   ([`UnbuiltEnd::NearlyTangent`]).
+/// - **The bands have to end at one point** (`BlendDecision::TurnWallsLean`),
+///   which walls at one angle to the shared face give: the same section
+///   under both rims. Then the point lies on both walls, so on the third
+///   edge, and the coincidence is recorded.
+///
+/// # Errors
+///
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::BandsApart`],
+/// [`UnbuiltEnd::NearlyTangent`], [`UnbuiltEnd::WallsLeanApart`]);
+/// [`BlendError::Escalated`] in band;
+/// [`BlendError::BodyNotIntact`] when the vertex makes no trihedron of the
+/// links or a face does not read.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    links: [&Link<T, B>; 2],
+    size: T,
+    band: Band,
+    kind: BlendKind,
+) -> Result<Turn<T>, BlendError> {
+    let site = BlendSite::Joint { vertex };
+    let trihedron = turn_trihedron(body, vertex, links)?;
+    let p = point_at(body, vertex)?;
+    let shared = trihedron.shared;
+    let normal = outward(body, shared, p)
+        .map_err(|miss| surface_missed(shared, "a turn's shared face", miss))?;
+    // A convex band stands under the shared face, a concave one over it.
+    let down = match links[0].convexity {
+        Convexity::Convex => -normal,
+        Convexity::Concave => normal,
+    };
+    let read = |l: &Link<T, B>| {
+        let (Some(on), Some(off)) = (l.trim_record(shared), l.trim_record(l.across(shared))) else {
+            return Err(disagrees(
+                EntityId::Edge(l.edge()),
+                "a turning band's trims do not stand on its two supports",
+            ));
+        };
+        let (rim, end) = SeamRim::of(&on.curve, &off.curve, down).ok_or_else(|| {
+            invariant_broken(
+                EntityId::Edge(l.edge()),
+                "a turning band's two trims are a line and a circle",
+            )
+        })?;
+        Ok((rim, end, on.setback))
+    };
+    let ((r1, e1, setback), (r2, e2, _)) = (read(links[0])?, read(links[1])?);
+    let profile = match kind {
+        BlendKind::Fillet => SeamProfile::Ball(size),
+        BlendKind::Chamfer => SeamProfile::Straight,
+    };
+    let seam = Seam::new([r1, r2], [e1, e2], profile, down, p);
+    // Each length at the trims and at the rims, and the size that it closes at,
+    // where it shrinks as the trims move in.
+    let overlaps: Vec<(T, T, Option<f64>)> = seam
+        .overlaps(T::zero())
+        .into_iter()
+        .zip(seam.overlaps(setback))
+        .map(|((trim, rate), (rim, _))| {
+            let closes =
+                (certified_lo(rate) > 0.0).then(|| certified_lo(size * rim / (rate * setback)));
+            (trim, rim, closes)
+        })
+        .collect();
+    let decision = BlendDecision::TurnTrims;
+    // Rims that do not cross definitely are as good as tangent, at every size.
+    for &(_, rim, _) in &overlaps {
+        if !classify_reported(site, decision, Margin::of(rim), band)
+            .is_ok_and(|decided| decided.sign == Sign::Positive)
+        {
+            return Err(unbuilt_end(UnbuiltEnd::NearlyTangent { vertex }));
+        }
+    }
+    for &(trim, ..) in &overlaps {
+        let decided = classify_reported(site, decision, Margin::of(trim), band)?;
+        if decided.sign != Sign::Positive {
+            let below = overlaps
+                .iter()
+                .filter_map(|(_, _, closes)| *closes)
+                .fold(f64::INFINITY, f64::min);
+            return Err(unbuilt_end(UnbuiltEnd::BandsApart {
+                vertex,
+                below,
+                margin: ClassifiedMargin::of(decided, band),
+            }));
+        }
+    }
+    // Each edge's way out of the vertex: its carrier's, from whichever end.
+    let leaves = |l: &Link<T, B>| {
+        let (start, _) = body
+            .edge_vertices(l.edge())
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a requested edge"))?;
+        let (carrier, t0, t1) = carrier_of(body, l.edge())?;
+        let way = if start == vertex {
+            carrier.ders1(t0).1
+        } else {
+            -carrier.ders1(t1).1
+        };
+        Ok::<_, BlendError>(way.normalize())
+    };
+    let out = [leaves(links[0])?, leaves(links[1])?];
+    let ends = [seam.end(e1), seam.end(e2)];
+    let decision = BlendDecision::TurnWallsLean;
+    let decided = classify_reported(site, decision, Margin::of(ends[0].distance(ends[1])), band)?;
+    if decided.sign != Sign::Zero {
+        return Err(unbuilt_end(UnbuiltEnd::WallsLeanApart {
+            vertex,
+            margin: ClassifiedMargin::of(decided, band),
+        }));
+    }
+    Ok(Turn {
+        vertex,
+        meet: TurnMeet {
+            trihedron,
+            out,
+            crossing: seam.start(),
+            seam: Some(seam),
+        },
+        foot: ends[0].mid(ends[1]),
+        run_out: TurnRunOut::Mitre(row(
+            trihedron
+                .edges
+                .map(|e| topo::RowCell::edge(topo::Operand::A, e)),
+            topo::Relation::CommonFoot,
+            topo::DecisionSite::BatteryTurn,
+            decided.margin,
+        )),
+    })
+}
+
 /// **The turn's verdict on its two readings** ([`turn_at`]): the mitre,
 /// its coincidence between the `requested` edges recorded on the two
 /// readings' joint margin, where both decide Zero; the overrun `overrun`
@@ -2852,18 +3105,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
     links: [&Link<T, B>; 2],
 ) -> Result<TurnReading<T>, BlendError> {
     let [l1, l2] = links;
-    let at = EntityId::Vertex(vertex);
-    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| match m {
-        Misread::NoShared => disagrees(at, "a turn's two requested edges share no face"),
-        Misread::BothShared => {
-            disagrees(at, "a turn's two requested edges lie on one pair of faces")
-        }
-        Misread::Valence => disagrees(at, VALENCE),
-        Misread::Astray => disagrees(
-            at,
-            "a turn's third edge does not bound its two requested edges' other faces",
-        ),
-    })?;
+    let trihedron = turn_trihedron(body, vertex, links)?;
     let Trihedron {
         shared,
         others,
@@ -2878,7 +3120,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
             .map(|(start, end)| if start == vertex { end } else { start });
         far.and_then(|v| body.get_vertex(v))
             .and_then(|v| body.get_point(v.point))
-            .map(|q| UnitVec3::squared(*q - p))
+            .map(|q| UnitVec3::along(*q - p))
             .ok_or_else(|| unresolved(EntityId::Edge(e), "a turning edge's far end"))
     };
     let along_unit = out(third)?;
@@ -2971,6 +3213,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
             trihedron,
             out: dirs,
             crossing,
+            seam: None,
         },
         feet,
         gap: (y1 - y2).dot(along),
@@ -2985,10 +3228,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
 /// the band is a circle, or oblique, so it is an ellipse?
 ///
 /// Margin: the cap normal's **departure** from the ruling, `|n̂ × τ̂|`
-/// in METERS at the link's own lever arm — [`Link::arm_len`], the
-/// extent [`super::arms::Ruling::lever`] already meters the
-/// shared-ruling hypothesis at, so the two decisions about one link's
-/// ruling are levered alike. `Sign::Zero` is the circle; a definite
+/// in METERS at `lever` ([`cap_lever`]). `Sign::Zero` is the circle; a definite
 /// departure is the ellipse; an in-band reading escalates
 /// (two-tolerance, D4 ¶1 addendum). Nothing here reads a sampled
 /// normal: the cap plane's normal is the stored surface's, the ruling
@@ -3066,6 +3306,17 @@ pub fn cap_transverse<T: Decide + Bounds>(
                 })
         }
     }
+}
+
+/// **The arm an end face's tilt off square is levered at**: the longer
+/// of the link's own extent ([`Link::arm_len`], which
+/// [`super::arms::Ruling::lever`] meters the shared-ruling hypothesis at)
+/// and the ball's radius. The volume reads the circle this decides
+/// against the band's cylinder at the circle's radius, so on an edge
+/// shorter than the ball is wide the edge's extent would call square a
+/// circle the finished body then does not decide.
+fn cap_lever<T: Real, B>(link: &Link<T, B>, radius: T) -> Lever<T> {
+    link.arm_len.max(corner_arm(radius))
 }
 
 /// [`cap_transverse`]'s decision, on the cross product `tilt` of the
@@ -3323,8 +3574,10 @@ fn point_at<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Result<Point3<T>, B
 
 /// Predicate 6 at one termination vertex, beside the link that reaches
 /// it and against the `requested` edges: the [`BandEnd`] it classified,
-/// or `None` at a curved link's end, which is judged as a corner alone
-/// and left to its open-chain door. A RULED link's end must be a plane
+/// or `None` at the end of a band about a circular rim whose vertex
+/// another requested edge shares, which is judged as a corner alone and
+/// left to its open-chain door. Such a rim requested alone is cut off by
+/// a plane end face square to it ([`revolved_section`]). A RULED link's end must be a plane
 /// cap, cut off in the section [`cap_transverse`] picks — and where that
 /// is the ellipse, the cap's three face normals independent
 /// ([`corner_independence`]). A plane–plane link's end is a trivalent
@@ -3409,7 +3662,7 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
             ));
         };
         let axis = frame.axis();
-        let section = cap_transverse(vertex, normal, axis, radius, link.arm_len, band)?;
+        let section = cap_transverse(vertex, normal, axis, radius, cap_lever(link, radius), band)?;
         if let EndSection::Ellipse(_) = section {
             let p = point_at(body, vertex)?;
             let mut normals = [Vec3::new(T::zero(), T::zero(), T::zero()); 3];
@@ -3468,17 +3721,43 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
             }
         }
     }
+    // Two of the three, one of them a band about a circular rim: the turn,
+    // read before the neighbours are resolved, since the third edge is not
+    // blended and need not have an arm.
+    let two: Vec<EdgeKey> = edges
+        .iter()
+        .copied()
+        .filter(|e| requested.contains(e))
+        .collect();
+    if let [e1, e2] = two[..] {
+        let resolve = |e: EdgeKey| match resolve_link(body, e, size, band, kind)? {
+            Resolved::Link(l) => Ok(l),
+            Resolved::Smooth(..) => Err(invariant_broken(
+                EntityId::Edge(e),
+                "a smooth edge stayed in the request",
+            )),
+        };
+        let (l1, l2) = (resolve(e1)?, resolve(e2)?);
+        if (l1.arm.is_coaxial() || l2.arm.is_coaxial()) && turns_built(body, &l1, &l2)? {
+            let turn = match turns.iter().find(|t| t.vertex == vertex) {
+                Some(decided) => decided.clone(),
+                None => round_turn_at(body, vertex, [&l1, &l2], radius, band, kind)?,
+            };
+            return Ok(Some(BandEnd::Turn(Box::new(turn))));
+        }
+    }
     // Between planes, how many of the three edges the request names
-    // decides the end; the link's own edge is one of them. Any other
-    // band's end is judged as a corner alone, and the open-chain door
-    // says what it builds.
+    // decides the end; the link's own edge is one of them. A band about
+    // a circular rim is built at the cut-off alone, and any other of its
+    // ends is judged as a corner, whose open-chain door refuses it.
     let plane_plane = link.arm.is_plane_plane();
+    let coaxial = link.arm.is_coaxial();
     let named = edges.iter().filter(|e| requested.contains(e)).count();
     // One: the cut-off. Its end face's SHAPE is the end's own fact, read
     // before the neighbours are resolved as links — a curved end face's
     // rims need not have an arm, and the refusal is the end's, not a
     // neighbour's.
-    let end_normal = if plane_plane && named == 1 {
+    let end_normal = if (plane_plane || coaxial) && named == 1 {
         // `None` only at a non-manifold vertex or a stale key
         // (`cap_incidence`).
         let Some((_, _, end)) = cap_incidence(body, vertex, link.edge(), link.face_a, link.face_b)
@@ -3499,6 +3778,11 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     } else {
         None
     };
+    if let Some(normal) = end_normal.filter(|_| coaxial) {
+        let p = point_at(body, vertex)?;
+        return revolved_section((vertex, p), link, normal, kind, band)
+            .map(|section| Some(BandEnd::CutOff(section)));
+    }
     let mut convex = 0usize;
     let mut normals = [Vec3::new(T::zero(), T::zero(), T::zero()); 3];
     let mut faces: Vec<FaceKey> = Vec::new();
@@ -3575,7 +3859,7 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
                     miss,
                 )
             })?;
-            mixed_corner_square(vertex, odd, &resolved, e_normal, band)?;
+            mixed_corner_square(vertex, odd, &resolved, (e_normal, radius), band)?;
             corner_independence(vertex, normals, radius, band)?;
             if named == 3 {
                 mixed = Some(MixedVertex { vertex, pair });
@@ -3658,7 +3942,7 @@ fn mixed_corner_square<T: Decide>(
     vertex: VertexKey,
     odd: &Link<T, ArmRecord<T>>,
     links: &[Link<T, ArmRecord<T>>],
-    e_normal: Vec3<T>,
+    (e_normal, radius): (Vec3<T>, T),
     band: Band,
 ) -> Result<(), BlendError> {
     if !links.iter().all(|l| l.arm.is_plane_plane()) {
@@ -3680,13 +3964,13 @@ fn mixed_corner_square<T: Decide>(
         ));
     };
     let tilt = spine.dir.get().normalize().cross(e_normal.normalize());
-    let decided = cap_departure(vertex, tilt, odd.arm_len, band)?;
+    let decided = cap_departure(vertex, tilt, cap_lever(odd, radius), band)?;
     match decided.sign {
         Sign::Zero => Ok(()),
         Sign::Positive | Sign::Negative => Err(BlendError::ObliqueMixedCorner {
             vertex,
             odd: odd.edge(),
-            margin: ClassifiedMargin::of(BlendDecision::CapTransverse.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         }),
     }
 }
@@ -3780,8 +4064,73 @@ fn cut_off_section<T: Decide + Bounds, B: Banded<T>>(
                 ));
             };
             let axis = frame.axis();
-            cap_transverse(vertex, normal, axis, radius, link.arm_len, band)
+            cap_transverse(vertex, normal, axis, radius, cap_lever(link, radius), band)
         }
+    }
+}
+
+/// **The section of a band about a circular rim by its plane end
+/// face**, of normal `normal`, at the rim's end `p`: the plane square to
+/// the rim there holds the rim's axis, so it cuts a torus in the ball's
+/// own circle and a frustum in a generator. Any other plane cuts neither
+/// in a curve this end holds, and refuses.
+///
+/// The tilt turns the plane about `p`, so it is levered at the farthest
+/// the section stands from `p`, the ball's far side or a frustum's farther
+/// foot, and at no less than the section's own width.
+///
+/// # Errors
+///
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::ObliqueEndFace`]) where the
+/// plane is definitely not square to the rim; [`BlendError::Escalated`]
+/// on an in-band tilt; [`BlendError::SurgeryInvariant`] where the link's
+/// band is about no axis.
+fn revolved_section<T: Decide, B: Banded<T>>(
+    (vertex, p): (VertexKey, Point3<T>),
+    link: &Link<T, B>,
+    normal: Vec3<T>,
+    kind: BlendKind,
+    band: Band,
+) -> Result<EndSection<T>, BlendError> {
+    let Some(RimStation { tangent, ball }) = RimStation::of(&link.band(), p) else {
+        return Err(invariant_broken(
+            EntityId::Edge(link.edge()),
+            "a band about a circular rim is neither a torus nor a frustum",
+        ));
+    };
+    // Both read exactly. The chord's length counts too: its generator holds
+    // one foot and misses the other by the tilt over that length. A circle
+    // is never wider than its far side stands from `p`. A section with no
+    // cover reads a poison lever, which escalates.
+    let section = match ball {
+        Some(ball) => Cover::circle(Core {
+            axis: geom::Line {
+                origin: ball.centre,
+                dir: ball.normal,
+            },
+            radius: ball.radius,
+        }),
+        None => {
+            let (a, b) = link.blend.trims(true);
+            Cover::segment(
+                chamfer_setback_point(&a.curve, p),
+                chamfer_setback_point(&b.curve, p),
+            )
+        }
+    };
+    let section = section.as_ref();
+    let from_the_end = ExtentBall::of_cover_from(section, p).lever();
+    let lever = from_the_end.max(ExtentBall::of_covered(section).diameter());
+    let departure = cap_departure(vertex, tangent.get().cross(normal.normalize()), lever, band)?;
+    match departure.sign {
+        Sign::Zero => Ok(match kind {
+            BlendKind::Fillet => EndSection::Circle(departure.margin),
+            BlendKind::Chamfer => EndSection::Chord,
+        }),
+        Sign::Positive | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::ObliqueEndFace {
+            vertex,
+            margin: ClassifiedMargin::of(departure, band),
+        })),
     }
 }
 
@@ -4473,10 +4822,7 @@ mod junction_arm_rows {
             )
             .unwrap(),
         ));
-        let line = Curve3::line(
-            Point3::origin(),
-            UnitVec3::squared(Vec3::new(-1.0, 0.0, 0.0)),
-        );
+        let line = Curve3::line(Point3::origin(), UnitVec3::along(Vec3::new(-1.0, 0.0, 0.0)));
         let junction = Point3::origin();
         let reach = (0..=100_000)
             .map(|k| hook.eval(f64::from(k) / 1e5).distance(junction))

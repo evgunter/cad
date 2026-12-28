@@ -24,10 +24,12 @@ use super::near_run::{key_hi, key_lo};
 use super::*;
 
 /// The points a block holds.
+// work-bound: unspendable — no loop: the points that a block holds
 const BLOCK: usize = 8;
 
 /// The most points read whole, in no blocks: a brick's side has twenty
 /// stations.
+// work-bound: unspendable — no loop: past it the same points are read in blocks, and the farthest is the same
 const WHOLE: usize = 32;
 
 /// **Points in blocks**, in the order they were placed.
@@ -63,6 +65,7 @@ impl<T: SpanLocate> FarPoints<T> {
     }
 
     /// The points, in the order they were placed.
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn points(&self) -> &[Point3<T>] {
         &self.points
     }
@@ -199,7 +202,7 @@ mod rows {
                 kind @ 0..=4 => carrier(&mut r, kind).map(|(c, _)| c),
                 5 => Some(Curve3::Line(Line {
                     origin: Point3::origin() + v(&mut r, 50.0),
-                    dir: UnitVec3::squared(v(&mut r, 1.0)),
+                    dir: UnitVec3::along(v(&mut r, 1.0)),
                 })),
                 _ => {
                     let axis = v(&mut r, 1.0);
@@ -258,7 +261,7 @@ mod rows {
     fn a_run_is_some_stations_own_distance() {
         let line = Curve3::Line(Line {
             origin: Point3::new(999.0, 0.0, 0.0),
-            dir: UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+            dir: UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
         });
         let locus = Locus::of(&line);
         for i in 1..=500 {
@@ -290,18 +293,6 @@ mod rows {
         let points = (0..64).map(|i| at(if i < 32 { 10.0 } else { 10.5 }));
         let run = FarPoints::of(points.collect()).farthest(reading, bound);
         assert_eq!((run.lo(), run.hi()), (9.5, 11.5), "{run:?}");
-    }
-
-    /// **A vertex's run is the farthest of every station**, which it reads
-    /// each of: 50 stations on a line, from its near end.
-    #[test]
-    fn a_vertexs_run_is_its_farthest_stations() {
-        let at = |x: f64| Point3::new(x, 0.0, 0.0);
-        let stations = FarPoints::of((0..50).map(|i| at(f64::from(i))).collect());
-        assert_eq!(
-            BoundaryStations(stations).run_from_vertex(at(0.0)).length(),
-            49.0
-        );
     }
 
     /// **Points that carry more than their numbers are read whole**: at the

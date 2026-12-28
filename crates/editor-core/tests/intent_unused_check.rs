@@ -32,6 +32,7 @@ fn block(doc: ProfileDoc, x: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -259,6 +260,7 @@ fn an_indexed_family_is_one_subject() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth,
+            slide: editor_core::straight(),
         },
     );
     assert_eq!(doc.unused(), ops(&[family]));
@@ -410,6 +412,7 @@ fn extrude(doc: ProfileDoc, profile: RecipeNodeId) -> (ProfileDoc, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }

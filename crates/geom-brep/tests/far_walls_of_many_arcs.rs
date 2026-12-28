@@ -382,7 +382,7 @@ fn ladder(arcs: &[usize], bands: bool, pinned: impl Fn(&str) -> bool) {
                     matches!(
                         &got,
                         Err(PropsError::Escalated { cause, .. })
-                            if cause.predicate == Some(*predicate)
+                            if cause.predicate == *predicate
                     ),
                     "{what} at {scalar}, pinned to escalate {predicate} by {row}: {got:?}"
                 ),
@@ -497,7 +497,7 @@ fn a_hand_built_far_wall_whose_rim_disagrees_refuses_before_its_turns() {
                 Err(PropsError::NotIsoRectangle { what }) => Some(("NotIsoRectangle", *what)),
                 Err(PropsError::SpanUncertified { what }) => Some(("SpanUncertified", *what)),
                 Err(PropsError::Escalated { cause, .. }) => {
-                    cause.predicate.map(|p| ("Escalated", p.name()))
+                    Some(("Escalated", cause.predicate.name()))
                 }
                 Err(PropsError::ChartLoopOpen) => Some(("ChartLoopOpen", "")),
                 _ => None,

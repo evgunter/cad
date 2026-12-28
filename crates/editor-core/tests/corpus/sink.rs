@@ -35,10 +35,9 @@
 use std::collections::BTreeMap;
 
 use editor_core::{
-    AttrKind, Coord, Dimension, Distribution, DocEdit, EntityKind, ExprPath, Formula, Frame,
-    FreeValue, FreeVar, Node, RoleSeg, SlotId, StableName, TargetAxis, UnitSym, VarName,
-    appearance::Attr, appearance::Rgba8, meta::MetaValue, witness::BranchCertification,
-    witness::WitnessDatum,
+    AttrKind, Coord, Dimension, Distribution, DocEdit, EntityKind, ExprPath, Formula, FreeValue,
+    FreeVar, Node, RoleSeg, SlotId, StableName, TargetAxis, UnitSym, VarName, appearance::Attr,
+    appearance::Rgba8, meta::MetaValue, witness::BranchCertification, witness::WitnessDatum,
 };
 use geom_core::Tol;
 use geom_core::predicate::Band;
@@ -120,6 +119,7 @@ pub fn document() -> CorpusDoc {
     let block_a = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: dist,
+        slide: editor_core::straight(),
     });
 
     // A flush neighbour, placed against the first block, and their
@@ -135,8 +135,13 @@ pub fn document() -> CorpusDoc {
     let block_b = r.insert(Node::Extrude {
         profile: profile_b.into(),
         distance: len(1.25),
+        slide: editor_core::straight(),
     });
-    let placed_b = r.against(block_a, block_b, &Frame::translation([0.5, 0.0, 0.0]));
+    let placed_b = r.against(
+        block_a,
+        block_b,
+        &editor_core::test_support::shift([0.5, 0.0, 0.0]),
+    );
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![block_a.into(), placed_b.into()]),
     });
@@ -152,7 +157,7 @@ pub fn document() -> CorpusDoc {
     // lone block's ring of two about the vertical line through
     // (-2, 0, 0).
     let band = Band::linear(Tol::witness()).expect("a band");
-    let turned = Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::FRAC_PI_3,
         [0.0, 4.0, 0.0],
@@ -174,6 +179,7 @@ pub fn document() -> CorpusDoc {
     let lone = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     // The ring turns about the vertical line through (-2, 0, 0): a half
     // turn about the copy's origin, then the slide that carries that
@@ -349,7 +355,10 @@ pub fn document() -> CorpusDoc {
     // The lone block's copies hang below the world's xy, their tops on
     // it: each slid down the block's height (its `distance`, set to
     // 0.375 above), clear of the union's blocks, which stand on it.
-    r.in_world_each(circular, &Frame::translation([0.0, 0.0, -0.375]));
+    r.in_world_each(
+        circular,
+        &editor_core::test_support::shift([0.0, 0.0, -0.375]),
+    );
     super::place_halves(&mut r, split);
     r.place_each(linear);
     r.in_world_by(revolve, crate::fixture::upright_at([-2.0, 0.0, 0.0]));

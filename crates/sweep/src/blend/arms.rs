@@ -7,7 +7,7 @@
 //! |---|---|---|---|
 //! | plane–plane | line | cylinder | two lines |
 //! | plane–sphere (a circular rim) | circle | torus | two circles |
-//! | any two of plane(⊥), cylinder, cone, sphere and torus about one axis | circle | torus | two circles |
+//! | sphere–cone, cone–plane(⊥), cone–cone, cylinder–cone, cylinder–sphere, cylinder–plane(⊥), sphere–sphere | circle | torus | two circles |
 //! | cylinder–cylinder(∥), cylinder–plane(∥) | line | cylinder | two lines |
 //! | trihedral vertex (3 planes) | point | sphere | three circles |
 //!
@@ -39,15 +39,15 @@
 //! | pair | traces | spine radius `s` |
 //! |---|---|---|
 //! | plane(⊥)–sphere | line ⊥ axis × circle | `√((R ∓ r)² − h²)` |
-//! | two of plane(⊥), cylinder, cone | two lines | crossing of the two offset lines |
-//! | one of those with a sphere or a torus | line × circle | the offset line on the offset circle |
-//! | two of sphere, torus | two circles | the offset circles' crossing |
+//! | cone–plane(⊥) | two lines | crossing of the two offset lines |
+//! | cone–cone | two lines | crossing of the two offset lines |
+//! | cylinder–cone | two lines | `R ∓ r` and the offset generator |
+//! | cylinder–plane(⊥) | two lines | `R ∓ r` exactly |
+//! | sphere–cone | line × circle | the offset generator on the offset sphere |
+//! | cylinder–sphere | line × circle | `R_cyl ∓ r` exactly |
+//! | sphere–sphere | two circles | the offset spheres' own crossing |
 //! | cylinder–cylinder(∥) | two circles | (straight spine: no `s`) |
 //! | cylinder–plane(∥) | line × circle | (straight spine: no `s`) |
-//!
-//! A sphere's trace is centred on the axis and a torus's on its tube's
-//! centre, a major radius off it; the crossing reads nothing else of
-//! which it is.
 //!
 //! The pair is selected by the RIM CARRIER's own stored shape, not
 //! guessed: a coaxial pair meets in a circle and a ruled pair in a
@@ -59,11 +59,10 @@
 //! replaced by the flat strip at equal setback and its octant by the
 //! plane through the three feet. It is exact for the same reason — a
 //! straight edge over planes puts both trimlines on lines. Over a
-//! coaxial pair ([`coaxial_chamfer`]) the feet lie on the same two
-//! traces the ball's centre is read from, each at the setback from the
-//! rim in a straight line, so the trimlines are circles about the axis
-//! and the band is the strip carried round it: the cone through them, or
-//! the plane or cylinder where they share a height or a radius.
+//! cylinder meeting a plane square to its axis ([`chamfer_frustum`])
+//! the feet lie in the meridian sheet instead, so the trimlines are
+//! circles about the axis and the band is the cone through them: a
+//! frustum coaxial with the cylinder, the strip carried round the axis.
 //!
 //! Every arm returns a record of numbers ([`ArmRecord`]): its band's
 //! frame and sizes, its spine, and on each support the trimline's
@@ -190,8 +189,7 @@ pub enum BandRecord<T: Real> {
         /// The ball's radius, `r`.
         tube: Size<T>,
     },
-    /// The chamfer's flat strip, or its annulus between two feet at one
-    /// height.
+    /// The chamfer's flat strip.
     Strip {
         /// Its frame.
         frame: geom::Frame<T>,
@@ -200,16 +198,8 @@ pub enum BandRecord<T: Real> {
     Frustum {
         /// Its frame: the apex and the axis.
         frame: geom::Frame<T>,
-        /// Its half-angle.
-        half_angle: T,
-    },
-    /// The chamfer's cylinder between two feet at one distance from the
-    /// axis.
-    Drum {
-        /// Its frame, on the axis.
-        frame: geom::Frame<T>,
-        /// The feet's distance from the axis.
-        radius: geom::Radius<T>,
+        /// Its slope, a number until the mint.
+        slope: T,
     },
 }
 
@@ -242,7 +232,7 @@ impl<T: Real> BandRecord<T> {
         match *self {
             Self::Cylinder { radius, .. } => Some(radius),
             Self::Torus { tube, .. } => Some(tube),
-            Self::Strip { .. } | Self::Frustum { .. } | Self::Drum { .. } => None,
+            Self::Strip { .. } | Self::Frustum { .. } => None,
         }
     }
 
@@ -252,10 +242,7 @@ impl<T: Real> BandRecord<T> {
     pub fn spine(&self) -> Spine<T> {
         match *self {
             Self::Torus { spine, .. } => Spine::Circle(spine),
-            Self::Cylinder { .. }
-            | Self::Strip { .. }
-            | Self::Frustum { .. }
-            | Self::Drum { .. } => Spine::Straight,
+            Self::Cylinder { .. } | Self::Strip { .. } | Self::Frustum { .. } => Spine::Straight,
         }
     }
 }
@@ -323,9 +310,9 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
     })
 }
 
-/// **The premise a frustum's mint stands on** ([`Unminted::HalfAngle`]).
-pub(crate) const FRUSTUM_DECIDED_A_CONE: &str = "a chamfer frustum's half-angle is none, on two \
-     feet decided apart both along the axis and off it";
+/// **The premise a frustum's mint stands on** ([`Unminted::Slope`]).
+pub(crate) const FRUSTUM_OFF_ITS_EIGHTH_TURN: &str = "a chamfer frustum's generator, which equal \
+     setbacks on coaxial supports put an eighth turn off the axis, runs along it or square to it";
 
 /// **A mixed corner's torus's ring**: the tube `r`, the ball's radius,
 /// and the ring half, which is that radius again: `R = r + r`, then the
@@ -423,12 +410,13 @@ pub enum Unminted {
     /// A size the battery passed is no size: a trim circle's radius past
     /// the float range, or exactly zero.
     Size(ArmRefusal),
-    /// A frustum's half-angle is none ([`geom::HalfAngle::new`]): its
-    /// generator runs along the axis or square to it. The battery decides
-    /// the feet apart both ways before it asks for a cone
-    /// ([`RevolvedForm`]), so only a record no battery passed reaches the
-    /// mint with one: a kernel defect ([`FRUSTUM_DECIDED_A_CONE`]).
-    HalfAngle(geom::HalfAngleRefusal),
+    /// A frustum's slope is none ([`geom::ConeSlope::new`]): its
+    /// generator runs along the axis or square to it. The chamfer's
+    /// feet stand at equal setbacks on a plane and a cylinder the
+    /// battery decided coaxial, a generator an eighth turn off the axis,
+    /// so only a record no battery passed reaches the mint with one: a
+    /// kernel defect ([`FRUSTUM_OFF_ITS_EIGHTH_TURN`]).
+    Slope(geom::ConeSlopeRefusal),
 }
 
 /// **A link's arm once predicate 3 has decided it**. Its band holds
@@ -495,15 +483,8 @@ pub enum RegularBand<T: Real> {
     Frustum {
         /// The cone's frame.
         frame: geom::Frame<T>,
-        /// The generator's angle from the axis.
-        half_angle: T,
-    },
-    /// The chamfer's cylinder.
-    Drum {
-        /// The cylinder's frame.
-        frame: geom::Frame<T>,
-        /// Its radius.
-        radius: geom::Radius<T>,
+        /// The generator's slope off the axis.
+        slope: T,
     },
 }
 
@@ -586,7 +567,7 @@ impl<T: geom_core::Decide> ArmRecord<T> {
         let (frame, ball) = match self.band {
             BandRecord::Torus { frame, tube, .. } => (frame, tube),
             BandRecord::Cylinder { frame, radius } => (frame, radius),
-            BandRecord::Strip { .. } | BandRecord::Frustum { .. } | BandRecord::Drum { .. } => {
+            BandRecord::Strip { .. } | BandRecord::Frustum { .. } => {
                 return Err(Unregulated::NoBall);
             }
         };
@@ -629,8 +610,7 @@ impl<T: Real> ArmRecord<T> {
     pub fn ruled(self) -> Option<Regulated<T>> {
         let regular = match self.band {
             BandRecord::Strip { frame } => RegularBand::Strip { frame },
-            BandRecord::Frustum { frame, half_angle } => RegularBand::Frustum { frame, half_angle },
-            BandRecord::Drum { frame, radius } => RegularBand::Drum { frame, radius },
+            BandRecord::Frustum { frame, slope } => RegularBand::Frustum { frame, slope },
             BandRecord::Torus { .. } | BandRecord::Cylinder { .. } => return None,
         };
         Some(Regulated {
@@ -654,13 +634,9 @@ impl<T: Real> Banded<T> for Regulated<T> {
                 tube: ring.tube(),
             },
             RegularBand::Strip { frame } => BandRecord::Strip { frame: *frame },
-            RegularBand::Frustum { frame, half_angle } => BandRecord::Frustum {
+            RegularBand::Frustum { frame, slope } => BandRecord::Frustum {
                 frame: *frame,
-                half_angle: *half_angle,
-            },
-            RegularBand::Drum { frame, radius } => BandRecord::Drum {
-                frame: *frame,
-                radius: *radius,
+                slope: *slope,
             },
         }
     }
@@ -678,7 +654,7 @@ impl<T: Real> Regulated<T> {
     /// # Errors
     ///
     /// [`Unminted::Size`] for a trim circle whose radius is no size;
-    /// [`Unminted::HalfAngle`] for a frustum whose half-angle is none.
+    /// [`Unminted::Slope`] for a frustum whose slope is none.
     pub fn mint(self) -> Result<EdgeBlend<T>, Unminted> {
         let record = ArmRecord {
             band: self.band(),
@@ -690,14 +666,12 @@ impl<T: Real> Regulated<T> {
                 frame,
                 ring: geom::RingTorus::of_regular_spine(ring),
             },
-            RegularBand::Cylinder { frame, radius } | RegularBand::Drum { frame, radius } => {
-                Surface::Cylinder { frame, radius }
-            }
+            RegularBand::Cylinder { frame, radius } => Surface::Cylinder { frame, radius },
             RegularBand::Strip { frame } => Surface::Plane { frame },
-            RegularBand::Frustum { frame, half_angle } => Surface::Cone {
+            RegularBand::Frustum { frame, slope } => Surface::Cone(geom::Cone::at_apex(
                 frame,
-                half_angle: geom::HalfAngle::new(half_angle).map_err(Unminted::HalfAngle)?,
-            },
+                geom::ConeSlope::new(slope).map_err(Unminted::Slope)?,
+            )),
         };
         let trim = |t: TrimRecord<T>| t.curve.mint().map(|c| (c, t.setback));
         Ok(EdgeBlend {
@@ -714,7 +688,7 @@ impl<T: Real> Regulated<T> {
 #[derive(Clone, Debug)]
 pub struct EdgeBlend<T: Real> {
     /// The blend surface itself: the fillet's cylinder or torus, or
-    /// the chamfer's plane, cone or cylinder.
+    /// the chamfer's plane strip or frustum.
     pub surface: Surface<T>,
     /// The trimline on the FIRST support, and the setback (meters)
     /// from the original edge to it, measured in that support.
@@ -772,17 +746,41 @@ impl<T: Real> BallSection<T> {
                 let radial = perp_unit(p - center, frame.axis_unit());
                 Some(Self {
                     centre: center + radial * spine,
-                    normal: geom_core::UnitVec3::squared(axis.cross(radial)),
+                    normal: geom_core::UnitVec3::along(axis.cross(radial)),
                     radius: tube.get(),
                 })
             }
-            BandRecord::Strip { .. } | BandRecord::Frustum { .. } | BandRecord::Drum { .. } => None,
+            BandRecord::Strip { .. } | BandRecord::Frustum { .. } => None,
         }
     }
 }
 
+/// **How a band about a circular rim stands at a point `p` of the rim**:
+/// the rim's unit tangent there, normal to the plane through `p` and the
+/// axis, and the ball's circle in that plane, `None` for a frustum, whose
+/// section there is a generator.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RimStation<T: Real> {
+    pub(crate) tangent: geom_core::UnitVec3<T>,
+    pub(crate) ball: Option<BallSection<T>>,
+}
+
+impl<T: Real> RimStation<T> {
+    /// `None` for a band about a straight spine.
+    pub(crate) fn of(band: &BandRecord<T>, p: Point3<T>) -> Option<Self> {
+        let (BandRecord::Torus { frame, .. } | BandRecord::Frustum { frame, .. }) = band else {
+            return None;
+        };
+        let radial = perp_unit(p - frame.origin(), frame.axis_unit());
+        Some(Self {
+            tangent: geom_core::UnitVec3::along(frame.axis().cross(radial)),
+            ball: BallSection::of(band, p),
+        })
+    }
+}
+
 /// **A chamfer band's foot through `p` on one of its trims**: a strip's
-/// trimline's foot of `p`, a band of revolution's trim circle at `p`'s azimuth. At
+/// trimline's foot of `p`, a frustum's trim circle at `p`'s azimuth. At
 /// a junction point both are the setback along that support's inward
 /// unit, so two links' feet on one support coincide where their bands
 /// share their section, the generator between the two feet.
@@ -836,23 +834,27 @@ pub enum BlendArm {
     /// Plane–plane edge → cylinder patch, straight spine.
     PlanePlaneCylinder,
     /// Plane–sphere circular rim → torus patch, circular spine.
-    ///
-    /// Apart from [`Self::CoaxialTorus`], whose sheet would trace the pair
-    /// too, because this pair decides less: a sphere is about every line
-    /// through its centre, so it shares the plane's normal without a
-    /// coaxiality to classify or to record, and the band's axis is that
-    /// normal bit for bit rather than the rim circle's.
-    /// `verbs_arms2_arms::the_shared_reduction_agrees_with_the_plane_sphere_arm`
-    /// holds the two to one answer.
     PlaneSphereTorus,
     /// Plane–plane edge → flat strip at equal setback, no spine. The
     /// chamfer's open-chain arm ([`chamfer_strip`]).
     PlanePlaneStrip,
-    /// Two surfaces of revolution about the rim's own axis (planes square
-    /// to it, cylinders, cones, spheres and tori) meeting in a circle
-    /// about it → torus patch, circular spine. Which kinds the two are is
-    /// their traces' ([`Meridian::trace`]), not the arm's.
-    CoaxialTorus,
+    /// Sphere–cone coaxial rim → torus patch, circular spine.
+    SphereConeTorus,
+    /// Cone–plane(⊥ axis) coaxial rim → torus patch, circular spine.
+    ConePlaneTorus,
+    /// Cone–cone coaxial rim → torus patch, circular spine.
+    ConeConeTorus,
+    /// Cylinder–cone coaxial rim → torus patch, circular spine.
+    CylinderConeTorus,
+    /// Cylinder–sphere coaxial rim → torus patch, circular spine.
+    CylinderSphereTorus,
+    /// Cylinder–plane(⊥ axis) coaxial rim → torus patch, circular spine.
+    CylinderPlaneTorus,
+    /// Sphere–sphere rim → torus patch, circular spine. The one arm
+    /// whose hypothesis is free: two spheres on distinct centres always
+    /// meet in a circle, and the line through the centres is that
+    /// circle's own axis, so the pair is coaxial by construction.
+    SphereSphereTorus,
     /// Two parallel cylinders meeting along a common ruling → cylinder
     /// patch, straight spine. The open-chain surgery carves its band
     /// between TRANSVERSE CAPS — plane faces perpendicular to the
@@ -862,11 +864,10 @@ pub enum BlendArm {
     /// along a ruling → cylinder patch, straight spine. Carved between
     /// plane caps exactly as the row above.
     CylinderPlaneCylinder,
-    /// The [`Self::CoaxialTorus`] pairs at equal setback → the cone
-    /// through the two foot circles, or the plane or the cylinder it
-    /// becomes where the feet stand at one height or one distance from
-    /// the axis; no spine ([`coaxial_chamfer`]).
-    CoaxialChamfer,
+    /// Cylinder–plane(⊥ axis) circular rim → cone frustum at equal
+    /// setback, no spine. The chamfer's closed-rim arm
+    /// ([`chamfer_frustum`]).
+    CylinderPlaneCone,
 }
 
 impl BlendArm {
@@ -882,16 +883,16 @@ impl BlendArm {
     /// rather than a rolling ball's envelope.
     #[must_use]
     pub fn is_chamfer(self) -> bool {
-        matches!(self, Self::PlanePlaneStrip | Self::CoaxialChamfer)
+        matches!(self, Self::PlanePlaneStrip | Self::CylinderPlaneCone)
     }
 
     /// Whether this arm's band is a surface of revolution about its
     /// supports' common axis, meeting each support in a circle about it
     /// — the shape a closed rim's band is carved from: the fillet's
-    /// torus ([`Self::is_coaxial_torus`]) or the chamfer's band.
+    /// torus ([`Self::is_coaxial_torus`]) or the chamfer's frustum.
     #[must_use]
     pub fn is_coaxial(self) -> bool {
-        self.is_coaxial_torus() || self == Self::CoaxialChamfer
+        self.is_coaxial_torus() || self == Self::CylinderPlaneCone
     }
 
     /// Whether the band meets its supports TANGENTIALLY along its
@@ -919,7 +920,17 @@ impl BlendArm {
     /// ruled pairs mint a cylinder and meet along an open edge instead.
     #[must_use]
     pub fn is_coaxial_torus(self) -> bool {
-        matches!(self, Self::PlaneSphereTorus | Self::CoaxialTorus)
+        matches!(
+            self,
+            Self::PlaneSphereTorus
+                | Self::SphereConeTorus
+                | Self::ConePlaneTorus
+                | Self::ConeConeTorus
+                | Self::CylinderConeTorus
+                | Self::CylinderSphereTorus
+                | Self::CylinderPlaneTorus
+                | Self::SphereSphereTorus
+        )
     }
 
     /// The arm's name, for refusal text and report rows. The
@@ -933,41 +944,66 @@ impl BlendArm {
             Self::PlanePlaneCylinder => "plane–plane → cylinder",
             Self::PlaneSphereTorus => "plane–sphere → torus",
             Self::PlanePlaneStrip => "plane–plane → strip",
-            Self::CoaxialTorus => "coaxial surfaces of revolution → torus",
+            Self::SphereConeTorus => "sphere–cone → torus",
+            Self::ConePlaneTorus => "cone–plane → torus",
+            Self::ConeConeTorus => "cone–cone → torus",
+            Self::CylinderConeTorus => "cylinder–cone → torus",
+            Self::CylinderSphereTorus => "cylinder–sphere → torus",
+            Self::CylinderPlaneTorus => "cylinder–plane → torus",
+            Self::SphereSphereTorus => "sphere–sphere → torus",
             Self::CylinderCylinderCylinder => "cylinder–cylinder → cylinder",
             Self::CylinderPlaneCylinder => "cylinder–plane(∥) → cylinder",
-            Self::CoaxialChamfer => "coaxial surfaces of revolution → cone, plane or cylinder",
+            Self::CylinderPlaneCone => "cylinder–plane → cone",
         }
     }
 
-    /// The support KINDS this arm takes, either support of any of them.
+    /// The arm's two support KINDS, in the same order
+    /// [`Self::name`] spells them — one word each, in the vocabulary
+    /// the recourse sentences use for a stored surface, which is
+    /// [`geom::SurfaceKind::name`]'s.
     ///
-    /// The refusal's roster names the PAIRS ([`Self::name`]); a refused
-    /// caller tests the kinds first, so the recourse sentence names
-    /// these.
+    /// Split out from [`Self::name`] because a refused caller needs
+    /// the KIND SET (four words, which is what the door tests first)
+    /// and the refusal's payload needs the PAIRS (eleven rows), and
+    /// only the second of those is a display string.
     /// `verbs_arms2_arms::the_spine_kind_recourse_names_a_family_for_every_arm`
-    /// ties the sentence to them.
+    /// checks each word here against the pair half of [`Self::name`],
+    /// so the two spellings cannot drift apart.
     #[must_use]
-    pub fn kinds(self) -> &'static [geom::SurfaceKind] {
-        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Torus};
+    pub fn kinds(self) -> [&'static str; 2] {
+        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere};
         match self {
-            Self::PlanePlaneCylinder | Self::PlanePlaneStrip => &[Plane],
-            Self::PlaneSphereTorus => &[Plane, Sphere],
-            Self::CoaxialTorus | Self::CoaxialChamfer => &[Plane, Cylinder, Cone, Sphere, Torus],
-            Self::CylinderCylinderCylinder => &[Cylinder],
-            Self::CylinderPlaneCylinder => &[Cylinder, Plane],
+            Self::PlanePlaneCylinder | Self::PlanePlaneStrip => [Plane, Plane],
+            Self::PlaneSphereTorus => [Plane, Sphere],
+            Self::SphereConeTorus => [Sphere, Cone],
+            Self::ConePlaneTorus => [Cone, Plane],
+            Self::ConeConeTorus => [Cone, Cone],
+            Self::CylinderConeTorus => [Cylinder, Cone],
+            Self::CylinderSphereTorus => [Cylinder, Sphere],
+            Self::CylinderPlaneTorus | Self::CylinderPlaneCylinder | Self::CylinderPlaneCone => {
+                [Cylinder, Plane]
+            }
+            Self::SphereSphereTorus => [Sphere, Sphere],
+            Self::CylinderCylinderCylinder => [Cylinder, Cylinder],
         }
+        .map(geom::SurfaceKind::name)
     }
 
     /// Every arm, for the coverage rows and the refusal-roster check.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 13] = [
         Self::PlanePlaneCylinder,
         Self::PlaneSphereTorus,
         Self::PlanePlaneStrip,
-        Self::CoaxialTorus,
+        Self::SphereConeTorus,
+        Self::ConePlaneTorus,
+        Self::ConeConeTorus,
+        Self::CylinderConeTorus,
+        Self::CylinderSphereTorus,
+        Self::CylinderPlaneTorus,
+        Self::SphereSphereTorus,
         Self::CylinderCylinderCylinder,
         Self::CylinderPlaneCylinder,
-        Self::CoaxialChamfer,
+        Self::CylinderPlaneCone,
     ];
 }
 
@@ -1377,12 +1413,12 @@ pub enum SupportTrace<T: Real> {
         side: SurfaceSide,
     },
     /// A ROUND trace: the circle the support cuts in the sheet — a
-    /// sphere centred on the axis or a torus about it in its meridian, a
-    /// cylinder about the ruling in the cross-section.
+    /// sphere centred on the axis in its meridian, a cylinder about the
+    /// ruling in the cross-section.
     Round {
         /// The trace circle's centre, in the sheet.
         center: Point3<T>,
-        /// Its radius (a torus's its tube's): the support's witness's ([`geom::Radius`]), decided
+        /// Its radius: the support's witness's ([`geom::Radius`]), decided
         /// positive where the support was minted.
         radius: T,
         /// The ball's side of the support (type docs).
@@ -1401,59 +1437,6 @@ impl<T: Real> SupportTrace<T> {
                 radius: rr,
                 side,
             } => c + (center - c) * (rr / (rr - sided(side, radius))),
-        }
-    }
-
-    /// **The chamfer's foot on this support**: the point of the trace at
-    /// straight-line distance `setback` from its own point `p`, on the
-    /// side the unit tangent `inward` leaves `p` by.
-    #[must_use]
-    pub fn setback_foot(self, p: Point3<T>, inward: Vec3<T>, setback: T) -> Point3<T> {
-        p + self.toward_foot(p, inward, setback) * setback
-    }
-
-    /// The unit direction from `p` to the foot at `setback`. On a circle
-    /// of radius `R` the foot is the end of a chord of length `d`, which
-    /// drops `d²/2R` toward the centre and runs `d√(1 − (d/2R)²)` along
-    /// the tangent; it exists while `d ≤ 2R`, which the caller decides
-    /// ([`setback_room`]).
-    fn toward_foot(self, p: Point3<T>, inward: Vec3<T>, setback: T) -> Vec3<T> {
-        match self {
-            Self::Straight { .. } => inward,
-            Self::Round { center, radius, .. } => {
-                let (run, drop) = chord_turn(setback, radius);
-                inward * run - (p - center).normalize() * drop
-            }
-        }
-    }
-
-    /// What the generator between the feet at `setback` clears this trace
-    /// by, as a share of the setback ([`setback_room`]): `other` is the
-    /// unit direction from `p` to the other trace's foot.
-    ///
-    /// - With the band outside a circle, `other`'s foot over the tangent
-    ///   at this one's.
-    /// - Otherwise `other`'s foot over the line from `p` through this
-    ///   one's.
-    fn clears(self, p: Point3<T>, inward: Vec3<T>, setback: T, other: Vec3<T>) -> T {
-        match self {
-            Self::Straight { normal, side } => -sided(side, normal).dot(other),
-            Self::Round {
-                center,
-                radius,
-                side: SurfaceSide::Outer,
-            } => {
-                let foot = self.toward_foot(p, inward, setback);
-                ((p - center).normalize() + foot * (setback / radius)).dot(other - foot)
-            }
-            Self::Round {
-                center,
-                radius,
-                side: SurfaceSide::Inner,
-            } => {
-                let (run, drop) = chord_turn(setback, radius);
-                ((center - p).normalize() * run - inward * drop).dot(other)
-            }
         }
     }
 
@@ -1587,18 +1570,6 @@ pub fn offset_room<T: Real>(
 ///   magnitude apart), with the transverse half-chord carried by
 ///   `μ·√(h²/μ²)` for `μ` the rim's own transverse coordinate — again
 ///   the rim branch, branch-free, poisoned at a tangential pair.
-///
-/// **The crossing it selects is the one the edge is carried to as the
-/// radius grows from zero.** An offset line and an offset circle, or two
-/// offset circles, cross twice, on either side of the foot of the
-/// circle's centre on the line, or of the line of centres. The rim's
-/// crossing moves continuously with the radius, so it can only change
-/// sides where the two crossings meet, which is [`offset_room`] reading
-/// zero. That margin is concave in the radius (each offset is linear in
-/// it, and a distance to a moving line or centre is convex) and positive
-/// at zero, where the supports cross at the rim; so where it is positive
-/// at the asked radius it was positive at every smaller one, the
-/// crossings never met, and the ball is on the rim's own side.
 ///
 /// Total arithmetic in, classification at the caller: nothing is gated
 /// here, exactly as [`plane_sphere_blend`] gates nothing. Offset traces
@@ -1786,7 +1757,7 @@ impl<T: Real> Meridian<T> {
     /// The sheet's radial unit at the rim.
     #[must_use]
     pub fn radial(&self) -> Vec3<T> {
-        self.frame.u().get()
+        self.frame.linear().c0
     }
 
     /// The sheet's frame placed at `origin`: a surface of revolution
@@ -1812,35 +1783,26 @@ impl<T: Real> Meridian<T> {
     /// Reduce one support to its meridian trace, with the **departure
     /// from coaxiality** it contributes (meters, at [`Self::lever`]).
     ///
-    /// `None` for a surface kind this family does not cover, a spindle
-    /// sheet among them; the caller refuses the kind.
+    /// `None` for a surface kind this family does not cover; the caller
+    /// refuses [`super::BlendError::SpineUnsupported`] on it.
     ///
     /// The departure is what makes the coaxiality hypothesis checkable
     /// rather than assumed: a plane and a cone contribute their axis
     /// misalignment `|n̂ × k̂|` at the lever arm, a sphere the distance of
-    /// its centre from the axis, a torus both, its misalignment at its own
-    /// major radius. So a plane THROUGH a torus's axis, which also meets
-    /// it in a circle, reads a departure of twice that radius from the
-    /// circle's axis. A definite non-zero departure means the
+    /// its centre from the axis. A definite non-zero departure means the
     /// pair is not a coaxial one, so its spine is neither line nor
     /// circle — the canal family, refused.
     #[must_use]
     pub fn trace(&self, s: &Surface<T>, side: SurfaceSide) -> Option<(SupportTrace<T>, T)> {
         let radial = self.radial();
         let lever = self.lever();
-        let straight = |normal| SupportTrace::Straight { normal, side };
-        let round = |center, radius| SupportTrace::Round {
-            center,
-            radius,
-            side,
-        };
         match *s {
             // A plane ⊥ the axis: its chart normal IS the meridian
             // trace's normal, and it must be the axis itself.
             Surface::Plane { frame, .. } => {
                 let normal = frame.axis();
                 Some((
-                    straight(normal),
+                    SupportTrace::Straight { normal, side },
                     normal.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
@@ -1850,7 +1812,10 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { frame, .. } => {
                 let axis = frame.axis();
                 Some((
-                    straight(radial),
+                    SupportTrace::Straight {
+                        normal: radial,
+                        side,
+                    },
                     axis.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
@@ -1859,17 +1824,18 @@ impl<T: Real> Meridian<T> {
             // ω — which nappe the rim sits on, read off the apex by sign
             // alone (a sign the apex's own placement round-off cannot
             // move).
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
-                let (sin_a, cos_a) = half_angle.sin_cos();
+            Surface::Cone(cone) => {
+                let (apex, axis) = (cone.apex(), cone.axis());
+                let (sin_a, cos_a) = cone.slope().sin_cos();
                 let nappe =
                     // copysign-mint: asked — the cone nappe the rim sits on, read off the apex by
                     // sign alone
                     ((self.rim - apex).dot(axis) * axis.dot(self.axis().dir.get())).unit_sign();
                 Some((
-                    straight(radial * cos_a - self.axis().dir.get() * (nappe * sin_a)),
+                    SupportTrace::Straight {
+                        normal: radial * cos_a - self.axis().dir.get() * (nappe * sin_a),
+                        side,
+                    },
                     axis.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
@@ -1880,18 +1846,13 @@ impl<T: Real> Meridian<T> {
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 let level = self.axis().foot(center);
-                Some((round(level, radius.get()), (center - level).norm()))
-            }
-            // A torus about the axis: its meridian trace in the rim's
-            // half-plane is its tube's circle, a major radius off the
-            // axis.
-            Surface::Torus { frame, ring } => {
-                let level = self.axis().foot(frame.origin());
-                let major = ring.major_radius();
-                let tilt = frame.axis().cross(self.axis().dir.get()).norm();
                 Some((
-                    round(level + radial * major, ring.minor_radius()),
-                    (frame.origin() - level).norm() + tilt * major,
+                    SupportTrace::Round {
+                        center: level,
+                        radius: radius.get(),
+                        side,
+                    },
+                    (center - level).norm(),
                 ))
             }
             _ => None,
@@ -2239,9 +2200,8 @@ pub fn inward_unit<T: Real>(n: Vec3<T>, tau: Vec3<T>) -> Vec3<T> {
 /// `distance` along each support's inward unit ([`inward_unit`]), the
 /// FIRST support's `n_a × τ̂` and the second's `−(n_b × τ̂)`, for `τ̂` the
 /// `he_plus` traversal direction and `n_a`, `n_b` the supports' outward
-/// normals. Two planes' feet, which [`chamfer_strip`] runs its trimlines
-/// through; a curved trace's bend off the tangent
-/// ([`coaxial_chamfer_feet`]).
+/// normals. The one home of the feet [`chamfer_strip`] runs its
+/// trimlines through and [`chamfer_frustum`] its trim circles.
 #[must_use]
 pub fn chamfer_feet<T: Real>(
     p: Point3<T>,
@@ -2302,212 +2262,101 @@ pub fn chamfer_strip<T: Decide>(
     })
 }
 
-/// The cosine and the sine of the angle a chord of length `d` turns off
-/// the tangent at its end, in a circle of the given radius.
-fn chord_turn<T: Real>(d: T, radius: T) -> (T, T) {
-    let sine = d / (T::from_f64(2.0) * radius);
-    ((T::one() - sine.powi(2)).max(T::zero()).sqrt(), sine)
-}
-
-/// A coaxial support as a chamfer reads it: its trace, and the unit
-/// tangent its face leaves the rim by in the sheet ([`inward_unit`]).
-pub type LeavingTrace<T> = (SupportTrace<T>, Vec3<T>);
-
-/// **The feet of a chamfer between two coaxial supports** that meet at
-/// the rim point `p`: the point of each trace at straight-line distance
-/// `setback` from it, on the side its face leaves by
-/// ([`SupportTrace::setback_foot`]).
-#[must_use]
-pub fn coaxial_chamfer_feet<T: Real>(
-    p: Point3<T>,
-    supports: [LeavingTrace<T>; 2],
-    setback: T,
-) -> [Point3<T>; 2] {
-    supports.map(|(trace, inward)| trace.setback_foot(p, inward, setback))
-}
-
-/// **The room two coaxial supports leave a chamfer's band**, in METERS:
-/// the least of
+/// **The plane–cylinder chamfer frustum**: the band that replaces a
+/// circular rim where a cylinder meets a plane square to its axis, at
+/// equal setback `distance` along both supports.
 ///
-/// - `2R − d` on each circular trace, past which no point of the circle
-///   stands `d` from the rim, and
-/// - what the generator between the two feet clears each trace by
-///   ([`SupportTrace::clears`]), at `d` and at every smaller setback.
-///
-/// **Positive, the growth has not stopped**: at this setback and every
-/// smaller one the generator meets neither trace between the rim and its
-/// foot, so the band is the one the edge grows into. In polar form about
-/// the rim point, let `θ ∈ [0, π]` be the angle between the traces'
-/// tangents on the band's side, and `ψ = asin(d/2R)` the angle a circle's
-/// foot has turned off its tangent (`0` on a line): toward the other
-/// trace where the band is inside the circle (`σ = 1`), away from it
-/// where outside (`σ = −1`). Both feet stand `d` from the rim, so they
-/// subtend `Δ = θ − σ_a·ψ_a − σ_b·ψ_b`, and the generator lies in the
-/// wedge exactly where `0 < Δ < π` and, for a trace the band is outside
-/// of, `Δ + 2ψ < π`:
-///
-/// - Outside a circle the generator leaves its foot off the circle
-///   exactly where it rises over the tangent there, by
-///   `2d·sin(Δ/2)·cos(Δ/2 + ψ)`, and a chord that does not leaves
-///   through the stretch between the rim and the foot.
-/// - A line or a circle the band is inside of asks `d·sin Δ`, the other
-///   foot's height over the chord from the rim to this one's. The
-///   generator may leave such a circle, at `(π + Δ)/2 > π/2 ≥ ψ` about
-///   the rim: behind the edge, where the circle goes on and the support
-///   does not.
-///
-/// `Δ` moves one way with `d`: a sum of the `ψ` grows, and `ψ_a − ψ_b`
-/// has the derivative `1/√(4R_a² − d²) − 1/√(4R_b² − d²)`, of one sign.
-/// So `0 < Δ < π` is not regained once lost. `Δ + 2ψ_b` is
-/// `θ − σ_a·ψ_a + 3ψ_b`, which grows too unless the band is inside `a`.
-/// There it grows while `2d² < 9R_a² − R_b²` and falls after, so it is
-/// greatest at the lesser of `d` and that setback, and the clearance is
-/// read there as well.
-#[must_use]
-pub fn setback_room<T: Real>(p: Point3<T>, [a, b]: [LeavingTrace<T>; 2], setback: T) -> T {
-    trace_room(p, a, b, setback).min(trace_room(p, b, a, setback))
-}
-
-/// One trace's share of [`setback_room`], against the `other`'s foot.
-fn trace_room<T: Real>(
-    p: Point3<T>,
-    (this, inward): LeavingTrace<T>,
-    (other, leaving): LeavingTrace<T>,
-    setback: T,
-) -> T {
-    let two = T::from_f64(2.0);
-    let clear = |d: T| this.clears(p, inward, d, other.toward_foot(p, leaving, d)) * setback;
-    let room = match this {
-        SupportTrace::Straight { .. } => return clear(setback),
-        SupportTrace::Round { radius, .. } => clear(setback).min(two * radius - setback),
-    };
-    match (this, other) {
-        (
-            SupportTrace::Round {
-                radius,
-                side: SurfaceSide::Outer,
-                ..
-            },
-            SupportTrace::Round {
-                radius: hollow,
-                side: SurfaceSide::Inner,
-                ..
-            },
-        ) => {
-            let turn = (hollow.powi(2) * T::from_f64(9.0) - radius.powi(2)) / two;
-            room.min(clear(turn.max(T::zero()).sqrt().min(setback)))
-        }
-        _ => room,
-    }
-}
-
-/// **Which surface of revolution runs through a chamfer's two foot
-/// circles**, decided on the generator between the feet before the band
-/// is stated ([`super::BlendDecision::ChamferForm`]).
-#[derive(Clone, Copy, Debug)]
-pub enum RevolvedForm<T: Real> {
-    /// The feet stand apart both along the axis and off it.
-    Cone,
-    /// The feet stand at one height: the annulus between them.
-    Plane,
-    /// The feet stand at one distance from the axis, this one.
-    Cylinder(geom::Radius<T>),
-}
-
-/// **The coaxial chamfer**: the band that replaces the rim two surfaces
-/// of revolution about one axis meet in, through the circles its two
-/// `feet` ([`coaxial_chamfer_feet`]) run in about that axis.
-///
-/// Both feet lie in the meridian sheet, so the band's generator is the
-/// segment between them. A cone's apex is where that segment's line
-/// meets the axis, its half-angle the generator's angle to the axis, and
-/// its axis is signed so the feet lie on the `v > 0` nappe. A plane's or
-/// a cylinder's frame is the sheet's own, on the axis midway between the
-/// feet. Exact, nothing fitted; which of the three it is is the
-/// caller's, decided.
+/// The feet are the strip's ([`chamfer_feet`]), read at the rim point
+/// `sheet.rim` with the `he_plus` traversal direction `tau`.
+/// Both units are normal to `tau`, which is normal to the meridian
+/// sheet, so both feet lie in the sheet — on the plane one setback off
+/// the rim radially, on the cylinder one setback along the axis — and
+/// each trimline is the circle about the axis through its foot. The band
+/// is the cone through the two circles: its generator is the segment
+/// between the feet, its apex where that segment's line meets the axis,
+/// its slope the generator's run off the axis over its rise along it
+/// (one at equal setbacks). The axis is signed so the feet lie on the
+/// `v > 0` nappe. Exact, nothing fitted.
 ///
 /// Each trim circle's radius is its foot's distance from the axis, riding
-/// the record unminted to the post-battery mint ([`Regulated::mint`]);
-/// the caller decides it definitely positive before it asks for the band
-/// (`battery::chamfer_arm`).
+/// the record unminted to the post-battery mint ([`Regulated::mint`]):
+/// the caller decides the plane foot's definitely positive before it
+/// asks for the band (`battery::frustum_arm`); the cylinder foot's is the
+/// rim's own radius, the foot moved along the axis, so it reaches the
+/// axis only on a rim of radius zero, which is no circle.
 ///
-/// The band's chart normal is not its outward one in general: the caller
-/// derives the sense from [`chamfer_rim_side`].
+/// The cone's chart normal is radially outward on that nappe, whichever
+/// side the material is, so the band's sense is not this constructor's
+/// to fix: its caller derives it from [`frustum_rim_side`], as the
+/// strip's normal is derived from the supports' outward normals.
 #[must_use]
-pub fn coaxial_chamfer<T: Real>(
+pub fn chamfer_frustum<T: Real>(
     sheet: &Meridian<T>,
-    [foot_a, foot_b]: [Point3<T>; 2],
-    setback: T,
-    form: RevolvedForm<T>,
+    tau: Vec3<T>,
+    n_a: Vec3<T>,
+    n_b: Vec3<T>,
+    distance: T,
 ) -> ArmRecord<T> {
     let radial = sheet.radial();
     let axis = sheet.axis();
     let k = axis.dir;
-    let rho = |q: Point3<T>| (q - axis.origin).dot(radial);
+    let (foot_a, foot_b) = chamfer_feet(sheet.rim(), tau, n_a, n_b, distance);
+    let g = foot_b - foot_a;
+    let g_r = g.dot(radial);
+    let rho_a = (foot_a - axis.origin).dot(radial);
+    let apex = foot_a - g * (rho_a / g_r);
     // Each trimline is the sheet's frame at the foot's level, of radius
     // the foot's radial coordinate.
     let trim = |q: Point3<T>| TrimRecord {
         curve: TrimShape::Circle {
             frame: geom::Frame::of_motion(&sheet.placed(axis.foot(q))),
-            radius: rho(q),
+            radius: (q - axis.origin).dot(radial),
         },
-        setback,
+        setback: distance,
     };
-    let midway = || geom::Frame::of_motion(&sheet.placed(axis.foot(foot_a.mid(foot_b))));
-    let band = match form {
-        RevolvedForm::Plane => BandRecord::Strip { frame: midway() },
-        RevolvedForm::Cylinder(radius) => BandRecord::Drum {
-            frame: midway(),
-            radius,
-        },
-        RevolvedForm::Cone => {
-            let g = foot_b - foot_a;
-            let (g_r, g_z) = (g.dot(radial), g.dot(k.get()));
-            let apex = foot_a - g * (rho(foot_a) / g_r);
-            // The sheet's frame at the apex, run back where the feet lie
-            // below it along the axis, so they lie on the `v > 0` nappe.
-            let at = sheet.placed(apex);
-            let below = T::zero() - (foot_a - apex).dot(k.get());
-            let frame = RigidMotion::select_le_zero(below, at, at.reversed());
-            BandRecord::Frustum {
-                frame: geom::Frame::of_motion(&frame),
-                // atan2: upper-half — the generator's steepness off its axis, both arguments
-                // magnitudes, so the read lies clear of the cut
-                half_angle: g_r.abs().atan2(g_z.abs()),
-            }
-        }
-    };
+    // The sheet's frame at the apex, run back where the feet lie below
+    // it along the axis, so they lie on the `v > 0` nappe.
+    let at = sheet.placed(apex);
+    let below = T::zero() - (foot_a - apex).dot(k.get());
+    let frame = RigidMotion::select_le_zero(below, at, at.reversed());
     ArmRecord {
-        band,
+        band: BandRecord::Frustum {
+            frame: geom::Frame::of_motion(&frame),
+            slope: g_r.abs() / g.dot(k.get()).abs(),
+        },
         trim_a: trim(foot_a),
         trim_b: trim(foot_b),
     }
 }
 
-/// **Which side of its generator a coaxial chamfer's rim lies on**, read
-/// along the band's chart normal: that normal at the generator's midpoint
+/// **Which side of its generator a frustum's rim lies on**, read along
+/// the cone's chart normal: the chart normal at the generator's midpoint
 /// in `rim`'s own meridian, dotted with the run from there to `rim`. The
-/// generator lies in the wedge the two supports make at the rim
-/// ([`setback_room`]), with the material between it and the rim on a
-/// convex rim, which the band cuts off, and beyond it on a concave one,
-/// which the band fills. So the outward normal points at the rim exactly
-/// where the rim is convex: the chart normal is outward exactly when this
-/// reading's sign agrees with the convexity, and the caller folds the two
-/// into the band's sense bit. `None` for trims that are not circles.
+/// chamfer's outward normal is a positive combination of its supports'
+/// outward normals ([`chamfer_strip`]'s derivation), and over a definite
+/// wedge that sum points from the band toward the rim it cuts off on a
+/// convex rim and away from the rim it fills over on a concave one; so
+/// the cone's chart normal is outward exactly when this reading's sign
+/// agrees with the convexity, and the caller folds the two into the
+/// band's sense bit. At equal setbacks the rim stands `distance / √2`
+/// off its generator, so the sign is definite on any exact frustum.
+/// `None` for a band that is not a cone or trims that are not circles.
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub fn chamfer_rim_side<T: Real>(blend: &EdgeBlend<T>, rim: Point3<T>) -> Option<T> {
+pub fn frustum_rim_side<T: Real>(blend: &EdgeBlend<T>, rim: Point3<T>) -> Option<T> {
+    let Surface::Cone(cone) = blend.surface else {
+        return None;
+    };
+    let axis = cone.axis();
     let (a, b) = (blend.trim_a.0.as_circle()?, blend.trim_b.0.as_circle()?);
-    let radial = perp_unit(rim - a.frame().origin(), a.frame().axis_unit());
+    let radial = perp_unit(rim - a.frame().origin(), cone.axis_unit());
     let fa = a.frame().origin() + radial * a.radius();
     let fb = b.frame().origin() + radial * b.radius();
-    let mid = fa.mid(fb);
-    let normal =
-        geom_brep::implicit_outward_normal(&blend.surface, geom_brep::FaceSense::ALONG, mid);
-    Some(normal.vec().dot(rim - mid))
+    let (sin_a, cos_a) = cone.slope().sin_cos();
+    Some((radial * cos_a - axis * sin_a).dot(rim - fa.mid(fb)))
 }
 
 /// Where two coplanar lines of one support face meet, in that face's

@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use topo::clearance::{
-    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, SharedCell, Side,
+    BoundVerdict, Budgets, CellFloor, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, Side,
     StrangerPart, Sweep, Which,
 };
 use topo::{AtRestBody, Body, EdgeKey, FaceKey, FinishedBody as _, LoopBoundary};
@@ -25,12 +25,14 @@ fn swaying_loft(tol: Tol) -> AtRestBody<f64> {
     };
     let sections = [-0.3, 0.3, -0.3, 0.3].map(|dx| vec![square(dx)]);
     let places = [0.0, 1.0, 2.0, 3.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-    sweep::loft_body::<f64>(&sections, &places, 2, tol)
+    sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol)
         .expect("the sections loft")
         .body
 }
 
-fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
+type Edges = BTreeSet<EdgeKey>;
+
+fn edges_of(body: &Body<f64>, f: FaceKey) -> Edges {
     let face = body.face(f).unwrap();
     face.loops()
         .flat_map(|(l, _, _)| match body.get_loop(l).unwrap().boundary {
@@ -41,39 +43,30 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
         .collect()
 }
 
-/// **Refused for the rest of an edge that leaves the shared cut at its corner**,
-/// the bracket of its distance from the wall astride the band's edge.
+/// **Refused at the cutter's floor for the rest of an edge of `plane` that `wall`
+/// does not share** ([`CellFloor::Run`]): its distance from the wall not decided against
+/// the band.
 ///
 /// The edge itself leaves the wall at 45°: measured on the stored curves its
 /// distance is 0.707 of its length, so it is past the band `2·10⁻¹¹` along and
 /// goes on. Its rest is asked from where its head was last shown within `11 ε`,
 /// and is owed `10 ε`. The edge is a spline of some 1,650 control points, whose
-/// distance is bracketed `4.4·10⁻¹²` wide there, three times the ε between the
+/// distance was bracketed `4.4·10⁻¹²` wide there, three times the ε between the
 /// two
 /// (`work/embed/a-rests-head-on-a-finely-fitted-spline-stops-inside-the-band.md`).
-fn by_an_edges_rest<W>(verdict: &BoundVerdict<W>, band: Band) -> bool {
-    let BoundVerdict::Refused(
-        EngineRefusal::BracketBudget {
-            predicate,
-            near: Some(near),
-            ..
-        }
-        | EngineRefusal::BandGap {
-            predicate,
-            near: Some(near),
-            ..
-        },
-    ) = verdict
+fn by_an_edges_rest<W>(verdict: &BoundVerdict<W>, wall: &Edges, plane: &Edges) -> bool {
+    let BoundVerdict::Refused(EngineRefusal::Floor {
+        at:
+            CellFloor::Run {
+                of: Which::Second,
+                stranger: StrangerPart::Rest(edge),
+            },
+        ..
+    }) = verdict
     else {
         return false;
     };
-    let (lo, hi) = near.length;
-    predicate.name() == "topo::ClearanceRead::SelfGap"
-        && matches!(near.shared, SharedCell::Edge(_))
-        && matches!(near.stranger, StrangerPart::Rest(_))
-        && band.zero() < lo
-        && lo < band.escalate()
-        && band.escalate() < hi
+    plane.contains(edge) && !wall.contains(edge)
 }
 
 /// **A spline wall that sways through a plane holds with it at their cut's
@@ -88,8 +81,7 @@ fn by_an_edges_rest<W>(verdict: &BoundVerdict<W>, band: Band) -> bool {
 /// **The least ε.** The cells of every ask clear there too, in as many splits.
 /// What is asked beside what the two faces share may still refuse, naming the
 /// rest of an edge of the plane that leaves their cut at a corner
-/// ([`by_an_edges_rest`]). On 2026-12-24 all four asks did: the first as built by
-/// `BracketBudget`, the second as built and both turned by `BandGap`.
+/// ([`by_an_edges_rest`]), as all four asks did on 2026-12-24.
 ///
 /// The two walls along `x` are not asked: they refuse where the cut reaches
 /// the loft's end.
@@ -159,7 +151,12 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
             let least = test_utils::kernel_limit::at_row(tol.eps(), &[test_utils::least_eps()]);
             assert!(
                 matches!(r.verdict, BoundVerdict::Holds)
-                    || (least && by_an_edges_rest(&r.verdict, sweep.band)),
+                    || (least
+                        && by_an_edges_rest(
+                            &r.verdict,
+                            &edges_of(body, wall),
+                            &edges_of(body, plane)
+                        )),
                 "{asked} hold: {:?}",
                 r.verdict
             );

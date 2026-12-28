@@ -17,7 +17,8 @@
 //!
 //! Q1 sketches predicates as `Result<bool, Indeterminate>`; the primitive
 //! implemented here is the full sign trichotomy
-//! `Result<Sign, Indeterminate>`. This is a deliberate generalization:
+//! `Result<SettledSign, OpenSign>`, whose error the deciding door names
+//! ([`Indeterminate`]). This is a deliberate generalization:
 //! side-of-surface tests need all three outcomes, and every boolean
 //! predicate is a projection of a sign ([`Sign::is_zero`] and friends
 //! compose with [`Decide::sign_within`] via `?` and `map`). Flagged for
@@ -34,7 +35,8 @@
 //! - |m| ≥ `escalate` — **definite**: [`Sign::Negative`] or
 //!   [`Sign::Positive`] by the sign of m.
 //! - `zero` < |m| < `escalate` — the **ambiguity band**: the typed
-//!   [`Indeterminate`] outcome. Never a guess.
+//!   [`OpenSign`] outcome, an [`Indeterminate`] once its decision is
+//!   named. Never a guess.
 //!
 //! The open band (ε, K·ε) is a *design statement*, not a noise model: a
 //! margin inside it means "distinct, but too close to the coincidence
@@ -48,11 +50,9 @@
 //! `[simple.conditioned]`). The rule: every margin is posed
 //! well-conditioned where its sign is decided, and at `f64` is then read
 //! as if exact; a predicate does not charge, pad or estimate its own
-//! rounding. The sites outside geom-core that still do are each a listed
-//! exception, `scripts/gates/bare-rounding-sites.tsv`, which
-//! `scripts/gates/bare-rounding-allowlist.sh` counts and which only
-//! shrinks, every production row scheduled for its re-posing by a work
-//! row. The one
+//! rounding. The production sites outside geom-core that still do each
+//! carry a `// bare-rounding:` marker with a class and a reason, which
+//! `scripts/gates/bare-rounding-allowlist.sh` requires. The one
 //! statement about rounding is the run's admission rule
 //! ([`crate::tolerance::admissible`]): a run is admitted only where the
 //! headroom `(K − 1)·ε` covers the rounding of a short, division-free
@@ -78,7 +78,7 @@
 //! absorb a [`BandError`] (a misconfigured tolerance is the operation's
 //! problem to report), and then threads the `Band` down into the
 //! predicates it evaluates. Predicates and the classifier take the band as
-//! given and only ever return [`Indeterminate`].
+//! given and only ever return [`Indeterminate`] and [`OpenSign`].
 //!
 //! [`Band::linear`] takes the run's tolerance witness
 //! ([`Tol`]) and reads ε through it — so a function
@@ -133,7 +133,7 @@
 //! operation layer, above the predicate, not inside a function whose only
 //! error is the in-band verdict.
 //!
-//! Naming (see [`Indeterminate::with_predicate`]): a predicate's static
+//! Naming (see [`OpenSign::named`]): a predicate's static
 //! name identifies the *decision* that classified the margin, and the
 //! site that asks the decision attaches it — the leaf predicate at its
 //! own definition, or a caller of a shared rule, which passes its own
@@ -148,7 +148,7 @@
 //! defined ones: `Zero` is closed at |m| = `zero` because D4 *defines*
 //! coincidence as |m| ≤ ε, and the definite signs are closed at
 //! |m| = `escalate` because a margin of exactly K·ε has the full designed
-//! clearance. NaN margins yield [`Indeterminate`] with
+//! clearance. NaN margins yield [`OpenSign`] with
 //! [`MarginKind::Invalid`] — a poisoned computation never takes a branch
 //! (the totality/NaN policy in [`crate::real`]). Infinite margins are
 //! definite (an infinite margin is maximally clear of both thresholds),
@@ -157,6 +157,8 @@
 
 use core::fmt;
 
+use crate::k_stats::one_sample;
+use crate::real::Witness;
 use crate::spline::SpanLocate;
 use crate::told::{self, Dimension, Tell, Told};
 use crate::tolerance::{Tol, eps_min};
@@ -469,37 +471,122 @@ pub struct Band {
 impl crate::scalar_map::HoldsNoScalar for Band {}
 
 /// **What a margin is classified against** ([`Decide::sign_within`]): a
-/// band, and whether both its sides are read.
+/// band, and which question is asked of it ([`Asked`]).
 ///
-/// A [`Band`] converts to one that reads both, which is what every
-/// decision hands the classifier. The other is a claim that the margin
-/// is not negative (DESIGN `[verdicts.bound]`): it holds where no member
-/// is more than `zero` below zero and fails where every member is
-/// `escalate` or more below it, so the band stands on the failing side
-/// alone, and where it leaves a two-sided reading open on the allowed
-/// side the classifier answers [`Sign::Zero`]: *not past the bound*, and
-/// not *within `zero` of it*. Nothing outside this crate builds that one
-/// (the constructor is this crate's, and its one caller is the body that
-/// [`decide_bound`](crate::k_stats::decide_bound) and
-/// [`decide_bound_flagged`](crate::k_stats::decide_bound_flagged) share),
-/// so no such reading reaches a door whose Zero means a coincidence. The refusal it ends in carries the plain [`Band`].
+/// A [`Band`] converts to one that asks for the sign, which is what every
+/// decision hands the classifier. The others have a [`Sign::Zero`] that is
+/// no *within `zero`*, and nothing outside this crate builds one: each
+/// constructor is this crate's, and is called by the one body of the doors
+/// that ask its question, whose answers are types of their own. So no such
+/// reading reaches a door whose Zero means a coincidence. The refusal each
+/// ends in carries the plain [`Band`].
 #[derive(Debug, Clone, Copy)]
 pub struct Against {
     band: Band,
-    /// Whether the band stands on the failing side alone.
-    claim: bool,
+    asked: Asked,
+}
+
+/// What is asked of a margin read against a band ([`Against`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    /// Its sign: the band stands on both sides of zero.
+    Sign,
+    /// Whether it is not negative (DESIGN `[verdicts.bound]`): it holds
+    /// where no member is more than `zero` below zero and fails where every
+    /// member is `escalate` or more below it, so the band stands on the
+    /// failing side alone, and where it leaves the sign open on the allowed
+    /// side the classifier answers [`Sign::Zero`]: *not past the bound*.
+    Claim,
+    /// Whether it lies past the band (DESIGN `[verdicts]`): where every
+    /// member is short of `escalate` the classifier answers
+    /// [`Sign::Zero`], *not past the band*, wherever in it they lie, so
+    /// only an enclosure across the band's edge is open.
+    Past,
+    /// Whether a lower bound on a distance lies past the band (DESIGN
+    /// `[verdicts.apart]`): where every member is short of `escalate`, by
+    /// however much, the classifier answers [`Sign::Zero`], *not shown
+    /// apart*. A lower bound may lie any way below zero, which says no more
+    /// than a zero does.
+    Apart,
+    /// Which side of the band it lies on, if either, for a pick off the
+    /// record ([`crate::k_stats::Pick`]): read as its sign is, and a zero
+    /// needs no proof, since a pick takes a zero as it takes an undecided
+    /// margin, a tie by the caller's rule. The two readings differ at
+    /// [`crate::Sym`] alone, which asks a pick no identity test
+    /// ([`crate::sym::Asks::Pick`]).
+    Pick,
+    /// Its sign, by a caller that keeps the proof of a zero
+    /// ([`crate::k_stats::ProofSought`]): read as its sign is, and a zero
+    /// that the number decides is put to every attempt that might prove it.
+    /// It differs from [`Asked::Sign`] at [`crate::Sym`] alone.
+    KeptProof,
 }
 
 impl From<Band> for Against {
     fn from(band: Band) -> Self {
-        Self { band, claim: false }
+        Self {
+            band,
+            asked: Asked::Sign,
+        }
     }
 }
 
 impl Against {
-    /// A claim that the margin is not negative, read against `band`.
+    /// A claim that the margin is not negative, read against `band`
+    /// ([`decide_bound`](crate::k_stats::decide_bound)'s).
     pub(crate) const fn a_claim(band: Band) -> Self {
-        Self { band, claim: true }
+        Self {
+            band,
+            asked: Asked::Claim,
+        }
+    }
+
+    /// Whether the margin lies past `band`
+    /// ([`decide_past`](crate::k_stats::decide_past)'s).
+    pub(crate) const fn past(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::Past,
+        }
+    }
+
+    /// Whether a lower bound on a distance lies past `band`
+    /// ([`decide_apart`](crate::k_stats::decide_apart)'s).
+    pub(crate) const fn apart(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::Apart,
+        }
+    }
+
+    /// Which side of `band` the margin lies on, for a pick off the record
+    /// ([`respell`](crate::k_stats::respell)'s and
+    /// [`steer`](crate::k_stats::steer)'s).
+    pub(crate) const fn a_pick(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::Pick,
+        }
+    }
+
+    /// The margin's sign, by a caller that keeps the proof of a zero
+    /// ([`decide_keeping_proof`](crate::k_stats::decide_keeping_proof)'s and
+    /// [`decide_measured_keeping_proof`](crate::k_stats::decide_measured_keeping_proof)'s).
+    pub(crate) const fn keeping_proof(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::KeptProof,
+        }
+    }
+
+    /// Whether the caller keeps the proof of a zero.
+    pub(crate) fn keeps_the_proof(self) -> bool {
+        self.asked == Asked::KeptProof
+    }
+
+    /// Whether this asks for a pick's side.
+    pub(crate) fn asks_a_pick(self) -> bool {
+        self.asked == Asked::Pick
     }
 
     /// The band.
@@ -507,10 +594,40 @@ impl Against {
         self.band
     }
 
-    /// Whether a margin whose least member is `lo` holds the claim this
-    /// reads, where it reads one.
-    pub(crate) fn holds_from(self, lo: f64) -> bool {
-        self.claim && lo >= -self.band.zero
+    /// Whether this asks if the margin lies past the band.
+    #[cfg(feature = "probe")]
+    pub(crate) fn asks_past(self) -> bool {
+        self.asked == Asked::Past
+    }
+
+    /// Whether this asks if a lower bound lies past the band.
+    #[cfg(feature = "probe")]
+    pub(crate) fn asks_apart(self) -> bool {
+        self.asked == Asked::Apart
+    }
+
+    /// Whether what this asks is answered alike for the two signs: a claim
+    /// holds for a zero as for a positive, and a lower bound that is zero
+    /// shows two things apart no more than a negative one does.
+    pub(crate) fn alike(self, a: Sign, b: Sign) -> bool {
+        let one = |but: Sign| a != but && b != but;
+        a == b
+            || match self.asked {
+                Asked::Sign | Asked::Past | Asked::Pick | Asked::KeptProof => false,
+                Asked::Claim => one(Sign::Negative),
+                Asked::Apart => one(Sign::Positive),
+            }
+    }
+
+    /// **Whether a margin whose members run from `lo` to `hi`, its sign
+    /// open, answers what this asks** with [`Sign::Zero`].
+    pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
+        match self.asked {
+            Asked::Sign | Asked::Pick | Asked::KeptProof => false,
+            Asked::Claim => lo >= -self.band.zero,
+            Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
+            Asked::Apart => hi < self.band.escalate,
+        }
     }
 }
 
@@ -902,6 +1019,14 @@ impl Band {
         BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
     }
 
+    /// **The run's rounding reach** at this band's `(ε, K)`
+    /// ([`crate::tolerance::rounding_reach`], the one formula): for a door
+    /// that is handed its band and no [`Tol`].
+    #[must_use]
+    pub fn rounding_reach(self) -> crate::RoundingReach {
+        crate::RoundingReach::of_band(self)
+    }
+
     /// **The band read about a point known only within `pad` metres** of
     /// the one the reading is about: both thresholds moved out by `pad`,
     /// so a length that moves by at most `pad` with the point decides
@@ -1000,6 +1125,19 @@ impl Lever<f64> {
     pub fn magnitude(self) -> Self {
         Self(self.0.abs())
     }
+
+    /// This arm, a bound, among [`Held`] numbers at `T`.
+    #[must_use]
+    pub fn held_bound<T: crate::real::Real>(self) -> Lever<Held<T>> {
+        Lever(Held::bound(self.0))
+    }
+}
+
+impl From<Lever<f64>> for ArmEnds {
+    /// One number for every member.
+    fn from(arm: Lever<f64>) -> Self {
+        Self::new(arm, arm)
+    }
 }
 
 impl<T: crate::real::Real> Lever<T> {
@@ -1037,6 +1175,21 @@ impl<T: crate::real::Real> Lever<T> {
         Self(T::from_f64(crate::tolerance::SESSION_BOX_EXTENT))
     }
 
+    /// **The session box's far distance from `at`**: the box's corners
+    /// stand `√3` of its half side from the world's origin, and `at` its own
+    /// distance from there, so no point of the box is farther from it than
+    /// the two together. The arm of a tilt whose datum is read at `at` and
+    /// whose verdict is used over the whole box; [`Self::session_box`] is
+    /// the half side, short of the corners.
+    ///
+    /// [`crate::tolerance::session_box_reach_from`] is the same length as a
+    /// stated `f64` bound, rounded up, from a distance.
+    #[must_use]
+    pub fn session_box_from(at: crate::Point3<T>) -> Self {
+        let corner = Self::session_box().0 * T::integer(3).sqrt();
+        Self(corner + (at - crate::Point3::origin()).norm())
+    }
+
     /// **The consumed extent's door**: a length the extent's home read
     /// off consumed geometry. Not a door for anything else, which
     /// `scripts/gates/lever-sources.sh` holds: its references stand in
@@ -1058,10 +1211,13 @@ impl<T: crate::real::Real> Lever<T> {
         Self(length)
     }
 
-    /// The arm as a length.
+    /// This arm among [`Held`] numbers, **where it is a reading**; an `f64`
+    /// arm that is a bound goes in by [`Lever::held_bound`]. At `f64` the
+    /// types do not tell the two apart, and a bound taken here has its
+    /// refusal marked final.
     #[must_use]
-    pub fn length(self) -> T {
-        self.0
+    pub fn held_read(self) -> Lever<Held<T>> {
+        Lever(Held::read(self.0))
     }
 
     /// **This arm on the `Interval` lane**, its length carried through
@@ -1078,6 +1234,14 @@ impl<T: crate::real::Real> Lever<T> {
     {
         Lever(crate::Interval::from_certified(self.0))
     }
+}
+
+impl<T: Arithmetic> Lever<T> {
+    /// The arm as a length.
+    #[must_use]
+    pub fn length(self) -> T {
+        self.0
+    }
 
     /// The larger of two arms: a read of the union of their extents
     /// where both are read from one pivot. Read each from its own point
@@ -1085,7 +1249,7 @@ impl<T: crate::real::Real> Lever<T> {
     /// Poison propagates ([`Real::max`](crate::real::Real::max)).
     #[must_use]
     pub fn max(self, other: Self) -> Self {
-        Self(crate::real::Real::max(self.0, other.0))
+        Self(Arithmetic::max(self.0, other.0))
     }
 
     /// The lesser of two arms: the shorter scale a reading is metered at
@@ -1094,7 +1258,7 @@ impl<T: crate::real::Real> Lever<T> {
     /// propagates.
     #[must_use]
     pub fn min(self, other: Self) -> Self {
-        Self(crate::real::Real::min(self.0, other.0))
+        Self(Arithmetic::min(self.0, other.0))
     }
 }
 
@@ -1141,6 +1305,9 @@ impl<T: crate::real::Real> Lever<T> {
 /// **A bound formed in `T`** (the hull of a form's coefficients over a
 /// stretch) is a margin whose second parameter is [`HullBound`]
 /// ([`Margin::hull_bound`]), decided by [`Decide::hull_bound_within`].
+///
+/// **A bound that meets several readings** before the decision does so in
+/// [`Held`], whose margins ([`Margin::held`]) carry whether one went in.
 #[derive(Debug, Clone, Copy)]
 pub struct Margin<T, A = ()> {
     reading: T,
@@ -1156,31 +1323,47 @@ pub struct Margin<T, A = ()> {
 /// an arm holds in the direction it decides (one no shorter than a member's
 /// settles that member's zero, and only one no longer settles its sign).
 ///
-/// **Whether a refusal under it is final** is read for a bound that shrinks
-/// with the box ([`Allowance::no_smaller_bound_decides`]). *Not yet*
-/// for one that can grow on a smaller box, an enclosure's lower end or a
-/// position: a leaf is refused there that a split could decide
-/// (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
+/// **Whether a refusal under a bound can be final is said by the bound's
+/// type.** A bare `f64` says nothing of what a smaller box does to it (an
+/// enclosure's lower end or a position can grow there), so none is under one
+/// ([`Margin::less`]). A [`Reach`](crate::solved::Reach) only shrinks, and the
+/// reading that a smaller box draws lies within it, so its doors read
+/// [`Allowance::no_smaller_bound_decides`]. Another bound that has to end a
+/// leaf needs a type that says what a smaller box does to it.
 #[derive(Debug, Clone, Copy)]
 pub struct Allowance(Term);
 
 /// What a bound does to the margin's reading.
 #[derive(Debug, Clone, Copy)]
 enum Term {
-    /// `reading − bound`.
+    /// `reading − bound`, the bound one a smaller box may move either way.
     Less(f64),
+    /// `reading − bound`, the bound a reach, which a smaller box may shrink,
+    /// down to none, and never grows, and within which it draws its reading.
+    LessReach(f64),
+    /// `reading − bound`, where only the part `reach` of the bound may
+    /// shrink with the box, and the rest is a room that it leaves.
+    LessInRoom {
+        /// The whole bound.
+        bound: f64,
+        /// Its part that may shrink, on the bound's side.
+        reach: f64,
+    },
     /// `max(reading − bound, 0)`: a lower bound on a distance, which a
     /// bound that lowers it past zero leaves saying nothing.
     LessFloored(f64),
     /// `reading · scale`.
     Scale(f64),
-    /// The bound itself, with no `T` operand: the reading is unread.
-    Bound(f64),
+    /// A floor by itself, with no `T` operand: the reading is unread. Read
+    /// for whether it shows two things apart ([`BoundRead`]).
+    Floor(f64),
 }
 
 /// **A margin's bound, on its way into the decision that reads it**
-/// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`], so
-/// a scalar's `from_bound` has no other caller.
+/// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`],
+/// [`TwoEnds`], [`Margin::between_with_identity`] and [`Held::bound`],
+/// none of which hands out the scalar it forms, so a scalar's `from_bound`
+/// has no other caller.
 #[derive(Debug, Clone, Copy)]
 pub struct HeldBound(f64);
 
@@ -1209,82 +1392,394 @@ impl Allowance {
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
         let lift = |b| T::from_bound(HeldBound(b));
         match self.0 {
-            Term::Less(b) => reading - lift(b),
+            Term::Less(bound) | Term::LessReach(bound) | Term::LessInRoom { bound, .. } => {
+                reading - lift(bound)
+            }
             Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),
             Term::Scale(s) => reading * lift(s),
-            Term::Bound(b) => lift(b),
+            Term::Floor(b) => lift(b),
         }
     }
 
-    /// **Whether a margin in band at this bound is in band at every bound
-    /// from zero to it**, on the same side: `at` its enclosure. A sliver is
-    /// final only where no smaller box could decide it. A bound read off an
-    /// enclosure shrinks with the box, so a margin in band at it can still
-    /// decide on a smaller one; staying in band at every smaller bound is
-    /// how the final ones are told today.
+    /// **Whether no smaller box could answer a question left open under this
+    /// bound**: `at` the margin's enclosure. A sliver is final only there.
     ///
-    /// For example, at ε = 1 nm and `K·ε` = 10 nm, 13.1 nm less
-    /// `10·y·(1 − y)` nm. Over `y ∈ [0, 1]` the bound's interval ends at
-    /// 10 nm and the margin reads 3.1 nm, in the band; over any sixteenth
-    /// it ends under 2.9 nm, and the margin is decided positive.
+    /// A smaller box moves such a margin twice. Its reach is a smaller one,
+    /// down to none, and the place is drawn anew, up to the reach from the
+    /// one read here, so its reading may be any within the reach of this one
+    /// ([`Reach`](crate::solved::Reach)'s promise). So the refusal is final
+    /// where every such reading, less every such reach, lies in one side of
+    /// the band: the side of this refused margin, so one that the question
+    /// does not answer. That range
+    /// is a reach wider on the bound's side than both ends at once give
+    /// ([`TwoEnds`]), since one end by itself takes the smaller box's own reach
+    /// off again.
+    ///
+    /// For example, at ε = 1 nm and `K·ε` = 10 nm, 9.5 nm under a reach of
+    /// 1 nm reads 8.5 nm, in the band. Half the box may draw its place where
+    /// the length is 10.4 nm, under a reach of 0.2 nm, and is decided.
     ///
     /// A refusal that is not final costs splits: a true near-coincidence
-    /// under a scaled margin, a bound alone, or a bound larger than the
-    /// band is split to the drive's budget and reported as a spent one.
+    /// nearer an edge of the band than its reach is split until the reach is
+    /// short of that, and one under a bound that is no reach to the drive's
+    /// budget, and is reported as a spent one.
     ///
-    /// The margin runs one way in the bound, so its two ends hold what
-    /// lies between. At a bound of zero a difference is its reading, which
-    /// is the margin with the bound put back; a scaled margin and a bound
-    /// alone are zero there, in no band. The sums round to nearest: the
-    /// band's edges are `f64`s, so a sum that reaches one rounds to it or
-    /// past it.
+    /// The sums are rounded outward.
     fn no_smaller_bound_decides(self, at: MarginDiag, band: Band) -> bool {
-        let (Reading::Enclosure { lo, hi, .. }, Term::Less(b) | Term::LessFloored(b)) =
-            (at.0, self.0)
-        else {
+        let Reading::Enclosure { lo, hi, .. } = at.0 else {
             return false;
         };
-        let (lo0, hi0) = (lo + b, hi + b);
-        if lo > 0.0 {
-            band.zero() < lo0 && hi0 < band.escalate()
+        // What may go to zero with the box, which a room does not.
+        let b = match self.0 {
+            Term::LessReach(b) | Term::LessFloored(b) | Term::LessInRoom { reach: b, .. } => b,
+            Term::Less(_) | Term::Scale(_) | Term::Floor(_) => return false,
+        };
+        // The reading is the margin and `b`. It moves by the reach each way,
+        // and what is taken from it runs from nothing to `b`.
+        let up = crate::interval::add_up;
+        let (once, twice) = (b.abs(), 2.0 * b.abs());
+        let (below, above) = if b < 0.0 {
+            (twice, once)
         } else {
-            -band.escalate() < lo0 && hi0 < -band.zero()
+            (once, twice)
+        };
+        MarginDiag::enclosure(-up(-lo, below), up(hi, above)).in_one_sliver(band)
+    }
+}
+
+/// **The mark of a margin decided as a bound, by no proof**
+/// ([`Margin::hull_bound`]). Its reading is an end of a hull that no point of
+/// the stretch passes, such as the hull of a form's coefficients, and not a
+/// quantity a construction makes. An exact value may be marked too, where
+/// the proof of its zero is not wanted: it bounds itself, on both sides.
+#[derive(Debug, Clone, Copy)]
+pub struct HullBound(());
+
+/// **The mark of a margin whose zero is taken as its number reads it**
+/// ([`Margin::zero_as_read`]): a proof that it is zero would change nothing.
+#[derive(Debug, Clone, Copy)]
+pub struct ZeroAsRead(());
+
+mod arm_ends;
+pub use arm_ends::{ArmEnds, SupSpeedEnds};
+mod held;
+pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
+
+/// **The two ends of one quantity, of which a decision holds bounds**
+/// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
+/// [`Margin::less_between`], [`Margin::levered_between`],
+/// [`Margin::metered_sup_between`]). A bound answers
+/// only on the side that it bounds, so the answer is the sign on which both
+/// ends agree. Where they do not agree the decision is undecided over the
+/// ends
+/// ([`OpenSign::over_ends`]).
+#[derive(Debug, Clone, Copy)]
+pub struct TwoEnds(EndTerm);
+
+/// Whose two ends they are.
+#[derive(Debug, Clone, Copy)]
+enum EndTerm {
+    /// A quantity between two `f64` bounds, with no `T` operand: the
+    /// reading is unread.
+    Bare { lo: f64, hi: f64 },
+    /// The reading less a quantity between two `f64` bounds.
+    Less { lo: f64, hi: f64 },
+    /// The reading at one candidate, for every candidate within `reach` of
+    /// it ([`Reach`](crate::solved::Reach)); never negative where it is a
+    /// `distance`.
+    ///
+    /// No reach is a reading with no other candidate, and is read as itself:
+    /// that is not a reach of zero, which is a bound, and over a bound no
+    /// length is proved zero.
+    Reach {
+        reach: Option<crate::solved::Reach>,
+        distance: bool,
+    },
+    /// The reading levered at an arm between two `f64` bounds.
+    Scale { lo: f64, hi: f64 },
+    /// [`EndTerm::Bare`]'s quantity with an identity attached: the reading
+    /// is the ends' hull, whose node is the identity.
+    Identity { lo: f64, hi: f64 },
+}
+
+impl TwoEnds {
+    /// [`EndTerm::Bare`]'s decision. Each end is read by the `f64`
+    /// classifier, whose answer on a bound every scalar's is; the end that
+    /// the answer rests on then takes the decision at the scalar.
+    fn bare<T: Decide>((lo, hi): (f64, f64), against: Against) -> Result<SettledSign, OpenSign> {
+        let lift = |b: f64| T::from_bound(HeldBound(b));
+        let sign = |x: f64| x.sign_within(against).ok().map(|d| d.sign);
+        if lo.is_nan() || hi.is_nan() {
+            return lift(f64::NAN).sign_within(against);
+        }
+        match (sign(lo), sign(hi)) {
+            (Some(a), Some(b)) if a == b => {
+                // The end that the agreed sign rests on.
+                let rests_on = match a {
+                    Sign::Positive => lo,
+                    Sign::Negative => hi,
+                    Sign::Zero if hi.abs() >= lo.abs() => hi,
+                    Sign::Zero => lo,
+                };
+                lift(rests_on).sign_within(against)
+            }
+            // Ends the wrong way round bound nothing.
+            _ if lo > hi => lift(f64::NAN).sign_within(against),
+            _ => Err(T::undecided_between((lo, hi), against)),
+        }
+    }
+
+    /// [`EndTerm::Less`]'s decision: the reading less the upper bound is
+    /// the margin's lower end, and the reading less the lower one its upper.
+    /// What the question answers as it answers `Positive` the lower end shows
+    /// alone, and what it answers as `Negative` the upper one
+    /// ([`Against::alike`]).
+    fn less<T: Decide>(
+        reading: T,
+        (lo, hi): (f64, f64),
+        against: Against,
+    ) -> Result<SettledSign, OpenSign> {
+        let end = |b: f64| (reading - T::from_bound(HeldBound(b))).sign_within(against);
+        // Ends the wrong way round bound nothing, and neither does one alone.
+        if lo.is_nan() || hi.is_nan() || lo > hi {
+            return end(f64::NAN);
+        }
+        one_sample(|| {
+            let lower = end(hi);
+            if matches!(lower, Ok(d) if against.alike(d.sign, Sign::Positive)) {
+                return (0, lower);
+            }
+            let upper = end(lo);
+            match (&lower, &upper) {
+                (_, Ok(u)) if against.alike(u.sign, Sign::Negative) => return (1, upper),
+                // The end that the agreed sign rests on: a `Zero` on the
+                // farther from zero.
+                (Ok(l), Ok(u)) if l.sign == u.sign => {
+                    return if u.margin.farthest() >= l.margin.farthest() {
+                        (1, upper)
+                    } else {
+                        (0, lower)
+                    };
+                }
+                _ => {}
+            }
+            let ends = seen(&lower).hull(seen(&upper));
+            let ends = ends.unwrap_or(MarginDiag::INVALID);
+            (0, Err(OpenSign::over_ends(ends, against, T::WITNESS)))
+        })
+    }
+
+    /// [`EndTerm::Reach`]'s decision: [`Self::less`] of the reach each way.
+    ///
+    /// **Its refusal is final exactly where both ends lie in one side of the
+    /// band.** Every other candidate reads between the ends, so whichever a
+    /// smaller box draws is in that side too, and answers nothing by itself.
+    /// For a sign that is either side, and for a claim the side that it fails
+    /// on: ends in the other are an answer, and are not refused. Where an end
+    /// lies outside, a smaller box may draw its candidate there
+    /// ([`Allowance::no_smaller_bound_decides`]).
+    fn reaching<T: Decide>(
+        reading: T,
+        reach: f64,
+        distance: bool,
+        against: Against,
+    ) -> Result<SettledSign, OpenSign> {
+        Self::less(reading, (-reach, reach), against).map_err(|e| OpenSign {
+            margin: if distance {
+                e.margin.floored()
+            } else {
+                e.margin
+            },
+            terminal_sliver: e.margin.in_one_sliver(against.band()),
+            ..e
+        })
+    }
+}
+
+impl TwoEnds {
+    /// [`EndTerm::Scale`]'s decision: a definite sign rests on the end
+    /// nearer zero, and a `Zero` on the farther. An arm that is one number
+    /// at every member is no bound: its margin is the reading's own there,
+    /// and so is what a refusal says of a smaller box.
+    fn scaled<T: Decide>(
+        reading: T,
+        (lo, hi): (f64, f64),
+        against: Against,
+    ) -> Result<SettledSign, OpenSign> {
+        let end = |b: f64| (reading * T::from_bound(HeldBound(b))).sign_within(against);
+        // Ends the wrong way round bound nothing, and neither does one alone.
+        if lo.is_nan() || hi.is_nan() || lo > hi {
+            return end(f64::NAN);
+        }
+        if lo.to_bits() == hi.to_bits() {
+            return end(lo);
+        }
+        one_sample(|| {
+            let least = end(lo);
+            // A longer arm carries a definite sign farther.
+            if lo >= 0.0 && matches!(least, Ok(d) if d.sign != Sign::Zero) {
+                return (0, least);
+            }
+            let longest = end(hi);
+            match (&least, &longest) {
+                (Ok(a), Ok(b)) if a.sign == b.sign => {
+                    return if a.sign == Sign::Zero && lo.abs() > hi.abs() {
+                        (0, least)
+                    } else {
+                        (1, longest)
+                    };
+                }
+                _ => {}
+            }
+            let ends = seen(&least).hull(seen(&longest));
+            let ends = ends.unwrap_or(MarginDiag::INVALID);
+            (0, Err(OpenSign::over_ends(ends, against, T::WITNESS)))
+        })
+    }
+}
+
+/// The margin a decision was read on, however it came out.
+fn seen(read: &Result<SettledSign, OpenSign>) -> MarginDiag {
+    match read {
+        Ok(d) => d.margin,
+        Err(e) => e.margin,
+    }
+}
+
+/// **The mark of a margin whose reading is an upper bound on a magnitude**
+/// ([`Margin::upper_bound`]), computed as a [`Held`] number: its two ends
+/// are zero and the reading.
+#[derive(Debug, Clone, Copy)]
+pub struct UpperBound(());
+
+/// **A lower bound on a distance, less what its reading may be out by**: what
+/// a test of whether two things are apart reads (DESIGN `[verdicts.apart]`,
+/// [`crate::k_stats::decide_apart`]).
+///
+/// It is no [`Margin`], and hands none out. A lower bound that is not past the
+/// band says nothing of the distance, so it has no sign to decide, and
+/// [`crate::k_stats::decide_past`] does not take one either: *within the band*
+/// is an answer of a length, or of an upper bound on it, and of no lower one.
+#[derive(Debug, Clone, Copy)]
+pub struct DistanceFloor<T, A = ()> {
+    reading: T,
+    terms: A,
+}
+
+/// **The mark of a [`DistanceFloor`] held as an `f64`**
+/// ([`DistanceFloor::bound`]).
+#[derive(Debug, Clone, Copy)]
+pub struct BoundRead(f64);
+
+/// What a [`DistanceFloor`] may carry: `()`, a bound read in `T`, or a
+/// [`BoundRead`]. Sealed.
+pub trait FloorTerms: floor_sealed::Sealed {}
+
+impl FloorTerms for () {}
+
+impl FloorTerms for BoundRead {}
+
+mod floor_sealed {
+    use super::{Allowance, BoundRead, MarginTerms, Term, ZeroAsRead};
+
+    /// The terms the one classifier reads the floor under.
+    pub trait Sealed: Copy {
+        type Read: MarginTerms;
+        /// Whether the floor is held in the scalar.
+        const HELD: bool;
+        fn read(self) -> Self::Read;
+    }
+
+    /// A proof that the floor is zero would change nothing: it shows nothing.
+    impl Sealed for () {
+        type Read = ZeroAsRead;
+        const HELD: bool = true;
+        fn read(self) -> ZeroAsRead {
+            ZeroAsRead(())
+        }
+    }
+
+    impl Sealed for BoundRead {
+        type Read = Allowance;
+        const HELD: bool = false;
+        fn read(self) -> Allowance {
+            Allowance(Term::Floor(self.0))
         }
     }
 }
 
-/// **The mark of a margin whose reading is a bound over a stretch**, and
-/// not a quantity a construction makes: an end of the hull of a form's
-/// coefficients, that no point of the stretch passes
-/// ([`Margin::hull_bound`]).
-#[derive(Debug, Clone, Copy)]
-pub struct HullBound(());
+impl<T: crate::real::Real> DistanceFloor<T> {
+    /// Door: `bound`, a lower bound on a distance read in `T`, with nothing
+    /// taken off.
+    pub fn of(bound: T) -> Self {
+        Self {
+            reading: bound,
+            terms: (),
+        }
+    }
+
+    /// **This floor less `error`**, by which what it was read from may differ
+    /// from the true geometry. The caller names the error and derives it; the
+    /// band is no part of it, since the door asks for the band.
+    ///
+    /// **Not a solved place's reach.** A floor held in `T` that is short and
+    /// past the band's zero is told as final
+    /// ([`crate::k_stats::ShortFloor::escalate_past_zero`]), which holds for an
+    /// error that a smaller box leaves as it is. A reach shrinks, and the place
+    /// is drawn anew, so the floor may rise there.
+    #[must_use]
+    pub fn less(self, error: T) -> Self {
+        Self::of(self.reading - error)
+    }
+}
+
+impl<T: crate::real::Real> DistanceFloor<T, BoundRead> {
+    /// Door: a lower bound on a distance held as an `f64`, with no `T`
+    /// operand.
+    pub fn bound(x: f64) -> Self {
+        Self {
+            reading: T::zero(),
+            terms: BoundRead(x),
+        }
+    }
+}
+
+impl<T, A: FloorTerms> DistanceFloor<T, A> {
+    /// The floor as the one classifier reads it, for
+    /// [`crate::k_stats::decide_apart`] alone.
+    pub(crate) fn for_apart(self) -> Margin<T, impl MarginTerms> {
+        Margin {
+            reading: self.reading,
+            terms: self.terms.read(),
+        }
+    }
+}
 
 mod sealed {
-    use super::{Against, Allowance, Decide, Decided, HullBound, Indeterminate};
+    use super::{
+        Against, Allowance, Decide, EndTerm, HullBound, MarginDiag, OpenSign, SettledSign, Sign,
+        TwoEnds, UpperBound, ZeroAsRead, one_sample, seen,
+    };
 
     /// The decision of a reading under its terms, private to this module.
     pub trait Sealed: Copy {
-        fn sign_of<T: Decide>(self, reading: T, against: Against)
-        -> Result<Decided, Indeterminate>;
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign>;
+
+        /// Whether a reading under these terms over a box holds what each of
+        /// its members reads ([`super::Margin::holds_its_members`]).
+        fn holds_members(self) -> bool {
+            true
+        }
     }
 
     impl Sealed for () {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, Indeterminate> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             reading.sign_within(against)
         }
     }
 
     impl Sealed for Allowance {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, Indeterminate> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             self.apply(reading).sign_within(against).map_err(|e| {
                 if self.no_smaller_bound_decides(e.margin, against.band()) {
                     e
@@ -1293,21 +1788,94 @@ mod sealed {
                 }
             })
         }
+
+        fn holds_members(self) -> bool {
+            false
+        }
     }
 
     impl Sealed for HullBound {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, Indeterminate> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             reading.hull_bound_within(against)
+        }
+    }
+
+    impl Sealed for ZeroAsRead {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
+            reading.zero_as_read_within(against)
+        }
+    }
+
+    impl Sealed for TwoEnds {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
+            match self.0 {
+                EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
+                EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
+                EndTerm::Reach {
+                    reach: Some(reach),
+                    distance,
+                } => Self::reaching(reading, reach.get(), distance, against),
+                EndTerm::Reach { reach: None, .. } => reading.sign_within(against),
+                EndTerm::Scale { lo, hi } => Self::scaled(reading, (lo, hi), against),
+                // A point scalar holds no hull, and no identity with it.
+                EndTerm::Identity { lo, hi } => match T::WITNESS {
+                    crate::Witness::Exact => reading.sign_within(against),
+                    crate::Witness::Inexact => Self::bare::<T>((lo, hi), against),
+                },
+            }
+        }
+    }
+
+    impl Sealed for UpperBound {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
+            one_sample(|| {
+                let read = reading.sign_within(against);
+                let past = match &read {
+                    Ok(d) if d.sign == Sign::Zero => return (0, read),
+                    // No magnitude is negative: the reading bounds nothing.
+                    Ok(d) if d.sign == Sign::Negative => MarginDiag::INVALID,
+                    _ => seen(&read),
+                };
+                let ends = past
+                    .hull(MarginDiag::value(0.0))
+                    .unwrap_or(MarginDiag::INVALID);
+                (0, Err(OpenSign::over_ends(ends, against, T::WITNESS)))
+            })
         }
     }
 }
 
-/// What a [`Margin`]'s second parameter may be: `()`, a margin read in
-/// `T` alone, an [`Allowance`], or a [`HullBound`]. Sealed.
+impl<T: Decide> Margin<T, UpperBound> {
+    /// This upper bound on a distance, and where it does not show the
+    /// distance zero, the distance `measured` at one place
+    /// ([`crate::k_stats::decide_measured`]).
+    pub(crate) fn measured_within(
+        self,
+        measured: impl FnOnce() -> T,
+        against: Against,
+    ) -> Result<SettledSign, OpenSign> {
+        one_sample(|| {
+            let open = match self.sign_within(against) {
+                Ok(zero) => return (0, Ok(zero)),
+                Err(open) => open,
+            };
+            let point = measured().sign_within(against);
+            if matches!(point, Ok(d) if d.sign == Sign::Positive) {
+                return (1, point);
+            }
+            let ends = open.margin.held_below_by(seen(&point));
+            (0, Err(OpenSign::over_ends(ends, against, T::WITNESS)))
+        })
+    }
+}
+
+/// What the second parameter of a [`Margin`] read for its sign may be:
+/// `()`, a margin read in `T` alone, an [`Allowance`], a [`HullBound`], a
+/// [`ZeroAsRead`], the
+/// [`TwoEnds`] of a bounded quantity, or the terms of a margin made from
+/// [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`], [`UpperBound`],
+/// [`HeldLowerBound`]).
+/// Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
 impl MarginTerms for () {}
@@ -1316,11 +1884,25 @@ impl MarginTerms for Allowance {}
 
 impl MarginTerms for HullBound {}
 
+impl MarginTerms for ZeroAsRead {}
+
+impl MarginTerms for TwoEnds {}
+
+impl MarginTerms for UpperBound {}
+
 impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// The classify seam's one read of a margin: its sign against
     /// the band, the bound (if any) applied.
-    pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         self.terms.sign_of(self.reading, against.into())
+    }
+
+    /// **Whether this margin's reading over a box holds what each member
+    /// reads.** It does not where an `f64` bound went in, which is less at a
+    /// member: 13.1 ε less a bound of 4 ε reads 9.1 ε over the box, and 13.1 ε
+    /// at a member whose own bound is zero.
+    pub(crate) fn holds_its_members(&self) -> bool {
+        self.terms.holds_members()
     }
 }
 
@@ -1502,11 +2084,12 @@ impl<T: crate::real::Real> Margin<T> {
 
     /// **This margin, whose reading is a bound over a stretch** (the
     /// hull of a form's coefficients, over norms bounded the same way):
-    /// decided by [`Decide::hull_bound_within`], whose verdict is the
-    /// plain margin's at every scalar.
+    /// decided by [`Decide::hull_bound_within`], on its number and its
+    /// first-order enclosure and by no proof.
     ///
     /// **What the caller owes**: that the reading is a bound of its form
-    /// over the whole stretch, on the side its verdict uses. The mark
+    /// over the whole stretch, on the side its verdict uses. An exact
+    /// value is one on both sides. The mark
     /// gives up the proof of a `Zero` and the contradiction instrument's
     /// question, so its sites are a list
     /// (`scripts/gates/hull-bound-allowlist.sh`).
@@ -1517,37 +2100,173 @@ impl<T: crate::real::Real> Margin<T> {
         }
     }
 
+    /// **This margin, a zero of its number taken as it is read**, with no
+    /// proof asked of it: for a floor, or a value, that the caller reads for
+    /// one definite sign, a zero and the other sign being one answer to it.
+    /// A zero that rounding leaves undecided is asked in full, so this saves
+    /// nothing on a margin read exactly.
+    /// Decided by [`Decide::zero_as_read_within`]. Everything but that zero is
+    /// decided as an unmarked margin is, an undecided one in full, so the
+    /// answer and what the record holds are the same as without the mark, but
+    /// that the zero is told as asked for no proof.
+    ///
+    /// **What the caller owes**: that nothing it does tells a proven zero from
+    /// one read. A [`Margin::hull_bound`] asks less, and may leave undecided
+    /// what this decides over a box, so that a leaf's record parts from its
+    /// witness's.
+    pub fn zero_as_read(self) -> Margin<T, ZeroAsRead> {
+        Margin {
+            reading: self.reading,
+            terms: ZeroAsRead(()),
+        }
+    }
+
     /// **This margin less an `f64` bound**: `self − less`, the bound
-    /// carried as the margin's [`Allowance`] (a rounding pad, a
-    /// supremum; negative where one is added).
+    /// carried as the margin's [`Allowance`] (a rounding pad, a supremum, a
+    /// position; negative where one is added). **Never final** where it is
+    /// refused: a bare number does not say that a smaller box leaves it no
+    /// larger, and the bound over a piece of the box may be the one that
+    /// decides. So a question that is a near-coincidence of the model under
+    /// such a bound is split to the budget.
     pub fn less(self, less: f64) -> Margin<T, Allowance> {
         Self::with(self.reading, Term::Less(less))
     }
 
-    /// **A floor less an `f64` bound**: `max(self − less, 0)`, for a
-    /// lower bound on a distance charged a rounding bound. A charge that
-    /// takes it past zero leaves it saying nothing (zero), never a
-    /// negative distance.
-    pub fn less_floored(self, less: f64) -> Margin<T, Allowance> {
-        Self::with(self.reading, Term::LessFloored(less))
+    /// **This margin at the nearest candidate**: `self − reach`
+    /// ([`Reach`](crate::solved::Reach)).
+    pub fn less_reach(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
+        Self::with(self.reading, Term::LessReach(reach.get()))
     }
 
-    /// Door: **a bound with no `T` operand**, an `f64` length (a floor, a
-    /// supremum, a bracket end) decided at the run's scalar on its value
-    /// alone: at `Interval` the point `[x, x]`, at `Sym` a number no
-    /// identity is proved over, at a dual its value; a recording lane records it as it records every
-    /// margin. The dimensional argument is [`Margin::of`]'s.
-    pub fn bound(x: f64) -> Margin<T, Allowance> {
-        Self::with(T::zero(), Term::Bound(x))
+    /// **This margin at the farthest candidate**: `self + reach`.
+    pub fn plus_reach(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
+        Self::with(self.reading, Term::LessReach(-reach.get()))
     }
 
-    /// **An `f64`-substrate margin decided at the run's scalar**, as
-    /// [`Margin::bound`] decides a bound: the certification-substrate
-    /// idiom (quadrature margins computed in certified `f64` enclosure
-    /// arithmetic, decided so every lane records identically). Its door
-    /// was chosen when the `Margin<f64>` was built.
-    pub fn bound_of(margin: Margin<f64>) -> Margin<T, Allowance> {
-        Self::bound(margin.reading)
+    /// [`Margin::less_reach`] of a distance, floored at zero: a reach that
+    /// takes it past zero leaves it saying nothing (zero), never a negative
+    /// distance.
+    pub fn less_reach_floored(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
+        Self::with(self.reading, Term::LessFloored(reach.get()))
+    }
+
+    /// **The room a window leaves at the farthest candidate**:
+    /// `self + room − reach`, the reach spent out of the room, which a smaller
+    /// box leaves as it is ([`Room`](crate::solved::Room)): whether a refusal
+    /// is final is read as the reach alone moves. The two are summed as
+    /// bounds, rounded against the room.
+    pub fn less_reach_in(
+        self,
+        room: crate::solved::Room,
+        reach: Option<crate::solved::Reach>,
+    ) -> Margin<T, Allowance> {
+        let reach = reach.map_or(0.0, crate::solved::Reach::get);
+        let bound = crate::interval::add_up(reach, -room.get());
+        Self::with(self.reading, Term::LessInRoom { bound, reach })
+    }
+
+    /// **This margin at the farthest candidate, past a room besides**:
+    /// `self + room + reach`, as [`Margin::less_reach_in`] takes the two.
+    pub fn plus_reach_in(
+        self,
+        room: crate::solved::Room,
+        reach: Option<crate::solved::Reach>,
+    ) -> Margin<T, Allowance> {
+        let reach = reach.map_or(0.0, crate::solved::Reach::get);
+        let bound = -crate::interval::add_up(room.get(), reach);
+        Self::with(
+            self.reading,
+            Term::LessInRoom {
+                bound,
+                reach: -reach,
+            },
+        )
+    }
+
+    /// Door: **a magnitude at most `x`**, an `f64` length: a supremum with
+    /// no `T` operand. It lies in `[0, x]`, so the decision answers `Zero`
+    /// or is undecided, and never says that the magnitude is past the band.
+    /// The dimensional argument is [`Margin::of`]'s, here and at
+    /// [`Margin::at_least`], [`Margin::between`] and [`DistanceFloor::bound`]. A
+    /// bound still held in `T` takes [`Margin::upper_bound`].
+    pub fn at_most(x: f64) -> Margin<T, TwoEnds> {
+        Self::between(0.0, x)
+    }
+
+    /// Door: **a quantity at least `x`**, an `f64` length with no `T`
+    /// operand and no bound above. The decision answers `Positive` or is
+    /// undecided: a lower bound that is not past the band shows nothing. It
+    /// is for a caller that needs the quantity positive; one that asks
+    /// whether a distance shows a miss, and goes on where it does not,
+    /// takes [`DistanceFloor::bound`].
+    pub fn at_least(x: f64) -> Margin<T, TwoEnds> {
+        Self::between(x, f64::INFINITY)
+    }
+
+    /// Door: **a quantity between two `f64` lengths** with no `T` operand,
+    /// decided where both ends give one sign.
+    pub fn between(lo: f64, hi: f64) -> Margin<T, TwoEnds> {
+        Margin {
+            reading: T::zero(),
+            terms: TwoEnds(EndTerm::Bare { lo, hi }),
+        }
+    }
+
+    /// Door: [`Margin::between`] **carrying a free identity**
+    /// ([`Decide::free_identity`], whose claim is the caller's to make).
+    /// At an enclosure scalar the two ends' hull is decided as one number,
+    /// and where that number does not decide, a zero that the identity
+    /// proves does.
+    pub fn between_with_identity(
+        lo: f64,
+        hi: f64,
+        identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
+    ) -> Margin<T, TwoEnds>
+    where
+        T: Decide,
+    {
+        let end = |b: f64| T::from_bound(HeldBound(b));
+        Margin {
+            reading: end(lo).enclosure_hull(end(hi)).free_identity(identity),
+            terms: TwoEnds(EndTerm::Identity { lo, hi }),
+        }
+    }
+
+    /// **This margin less a quantity between two `f64` bounds**: decided
+    /// where the reading less either bound gives one sign.
+    pub fn less_between(self, lo: f64, hi: f64) -> Margin<T, TwoEnds> {
+        Margin {
+            reading: self.reading,
+            terms: TwoEnds(EndTerm::Less { lo, hi }),
+        }
+    }
+
+    /// **This signed length, read at one candidate, for every candidate
+    /// within `reach` of it**: decided where `self − reach` and
+    /// `self + reach` give one answer to what is asked. Its refusal is final
+    /// only where every length between the two leaves that open, since a
+    /// smaller box may draw any of them, under any smaller reach. `None` is a
+    /// length with no other candidate, read as itself.
+    pub fn either_way(self, reach: Option<crate::solved::Reach>) -> Margin<T, TwoEnds> {
+        self.at_every_candidate(reach, false)
+    }
+
+    /// **This distance, read at one candidate, for every candidate within
+    /// `reach` of it**: [`Margin::either_way`], its refusal said from zero
+    /// up, since no distance is negative.
+    pub fn within(self, reach: Option<crate::solved::Reach>) -> Margin<T, TwoEnds> {
+        self.at_every_candidate(reach, true)
+    }
+
+    fn at_every_candidate(
+        self,
+        reach: Option<crate::solved::Reach>,
+        distance: bool,
+    ) -> Margin<T, TwoEnds> {
+        Margin {
+            reading: self.reading,
+            terms: TwoEnds(EndTerm::Reach { reach, distance }),
+        }
     }
 
     /// Door: [`Margin::levered`] at an **arm read as an `f64` bound**
@@ -1635,8 +2354,7 @@ impl Margin<f64> {
 /// Stable rustdoc checks only that a `compile_fail` block fails to
 /// build; the `,E0308` beside it is not verified there, which is what
 /// each twin is for — a typo shared by both would redden the twin.
-/// The code was read off `rustc` on these snippets at the pinned
-/// toolchain (1.97.0).
+/// The code was read off `rustc` 1.97.0 on these snippets.
 ///
 /// Neither type carries `PartialEq` or `PartialOrd`, so a rate cannot
 /// be compared without saying `get()` — the [`Real`](crate::real::Real)
@@ -1758,7 +2476,7 @@ impl<T: crate::real::Real> InfSpeed<T> {
 
 /// **The reporting margin**: what the classifier saw when it decided,
 /// for error reporting only — on every outcome of
-/// [`Decide::sign_within`], definite ([`Decided::margin`]) and
+/// [`Decide::sign_within`], definite ([`SettledSign::margin`]) and
 /// indeterminate ([`Indeterminate::margin`]) alike.
 ///
 /// **Nothing decides on it, and the type is what says so.** The
@@ -1833,7 +2551,7 @@ impl<T: crate::real::Real> InfSpeed<T> {
 /// ```
 ///
 /// **Beside the reading, the symbolic tier's verdict on a Zero**
-/// ([`MarginDiag::proven`]): whether `Sym` decided the margin
+/// ([`MarginDiag::marked_proven`]): whether `Sym` decided the margin
 /// identically zero (ERROR-DESIGN E12). One bit and not a kind: a
 /// symbolic discharge answers that the margin is zero, and no type a
 /// decision travels in says how. Every other lane leaves it unset.
@@ -1853,8 +2571,27 @@ enum Zero {
 /// [`Zero`] in one word, so it rides in the reading's padding and the
 /// reading stays the size of its numbers: `0` none, `1` proven, `2`
 /// unasked, `3 + i` the deferred entry `i`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct ZeroWord(u32);
+
+/// **Its text names no deferred entry's number**: no two entries of a
+/// process share one, so one reading taken twice has two, and the number
+/// says nothing of the margin. A held reading is compared with one derived
+/// again by their text (`topo::kept_reading`), and there the text says what the
+/// entry defers ([`crate::sym::deferred::spelling_entries`]).
+impl core::fmt::Debug for ZeroWord {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self(word) = *self;
+        match self.zero() {
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            Some(Zero::Deferred(index)) if crate::sym::deferred::spelling() => {
+                write!(f, "ZeroWord({})", crate::sym::deferred::spelled(index))
+            }
+            Some(Zero::Deferred(_)) => f.write_str("ZeroWord(deferred)"),
+            None | Some(Zero::Proven | Zero::Unasked) => write!(f, "ZeroWord({word})"),
+        }
+    }
+}
 
 impl ZeroWord {
     const NONE: Self = Self(0);
@@ -1896,6 +2633,9 @@ enum Reading {
         /// Wholly in the band where a smaller box may still leave it
         /// ([`Indeterminate::a_split_may_decide`]).
         open: bool,
+        /// The two ends of a bounded quantity, held at a point scalar:
+        /// there is no box to split ([`MarginDiag::over_a_box`]).
+        at_a_point: bool,
     },
     /// The margin was poisoned.
     Invalid,
@@ -2005,13 +2745,17 @@ impl ErrorTextReading {
 
 /// The pass set of a decision on a size the user may intend: one that
 /// passes on a nonzero sign, the only kind a smaller tolerance can
-/// decide passing (D4 ¶1 (i)).
+/// decide passing (D4 ¶1 (i)). **Also the signs that show a one-sided test**
+/// ([`crate::k_stats::OneSided`]), whose margin need be no size: the name is
+/// the first use's, and what a set admits is the same in both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SizedPass {
     /// A definitely positive margin.
     Positive,
     /// A positive or zero margin.
     NonNegative,
+    /// A negative or zero margin.
+    NonPositive,
     /// A definitely positive or definitely negative margin: the decision
     /// passes on either side and refuses only at zero.
     NonZero,
@@ -2029,10 +2773,11 @@ pub enum SizedPass {
 
 impl SizedPass {
     /// Whether a verdict of `sign` passes this decision.
-    pub(crate) fn admits(self, sign: Sign) -> bool {
+    #[must_use]
+    pub fn admits(self, sign: Sign) -> bool {
         match sign {
             Sign::Zero => self.passes_zero(),
-            Sign::Positive => !matches!(self, Self::Negative | Self::Zero),
+            Sign::Positive => !matches!(self, Self::Negative | Self::NonPositive | Self::Zero),
             Sign::Negative => !matches!(self, Self::Positive | Self::NonNegative | Self::Zero),
         }
     }
@@ -2042,7 +2787,7 @@ impl SizedPass {
     pub fn passes_zero(self) -> bool {
         match self {
             Self::Positive | Self::NonZero | Self::Negative => false,
-            Self::NonNegative | Self::AnySign | Self::Zero => true,
+            Self::NonNegative | Self::NonPositive | Self::AnySign | Self::Zero => true,
         }
     }
 
@@ -2505,11 +3250,10 @@ impl MarginDiag {
 
     /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
     /// enclosure, exactly as classified; `None` where it was poisoned.
-    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]) and
-    /// by a test that says how wide a refusal's enclosure is.
-    #[cfg(feature = "test-support")]
-    #[must_use]
-    pub fn bounds(self) -> Option<(f64, f64)> {
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]) and by
+    /// the K samples ([`crate::k_stats::search_step`]).
+    #[cfg(any(feature = "test-support", feature = "probe"))]
+    pub(crate) fn bounds(self) -> Option<(f64, f64)> {
         match self.0 {
             Reading::Value(x, ..) => Some((x, x)),
             Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
@@ -2532,6 +3276,7 @@ impl MarginDiag {
             tag: None,
             zero: ZeroWord::NONE,
             open: false,
+            at_a_point: false,
         })
     }
 
@@ -2586,13 +3331,19 @@ impl MarginDiag {
         Self(match self.0 {
             Reading::Value(m, _, zero) => Reading::Value(m, tag, zero),
             Reading::Enclosure {
-                lo, hi, zero, open, ..
+                lo,
+                hi,
+                zero,
+                open,
+                at_a_point,
+                ..
             } => Reading::Enclosure {
                 lo,
                 hi,
                 tag,
                 zero,
                 open,
+                at_a_point,
             },
             Reading::Invalid => Reading::Invalid,
         })
@@ -2609,16 +3360,91 @@ impl MarginDiag {
     const fn with_open(self, open: bool) -> Self {
         Self(match self.0 {
             Reading::Enclosure {
-                lo, hi, tag, zero, ..
+                lo,
+                hi,
+                tag,
+                zero,
+                at_a_point,
+                ..
             } => Reading::Enclosure {
                 lo,
                 hi,
                 tag,
                 zero,
                 open,
+                at_a_point,
             },
             other => other,
         })
+    }
+
+    /// **Whether this is a reading over a box**, which a narrower box may
+    /// tighten: an enclosure, and not the two ends of a bounded quantity
+    /// held at a point scalar.
+    #[must_use]
+    pub fn over_a_box(self) -> bool {
+        matches!(
+            self.0,
+            Reading::Enclosure {
+                at_a_point: false,
+                ..
+            }
+        )
+    }
+
+    /// These ends as `witness` holds them ([`Self::over_a_box`]).
+    fn ends_held_at(self, witness: Witness) -> Self {
+        match self.0 {
+            Reading::Enclosure {
+                lo,
+                hi,
+                tag,
+                zero,
+                open,
+                ..
+            } => Self(Reading::Enclosure {
+                lo,
+                hi,
+                tag,
+                zero,
+                open,
+                at_a_point: witness == Witness::Inexact,
+            }),
+            Reading::Value(..) | Reading::Invalid => self,
+        }
+    }
+
+    /// Whether every value of the reading lies in one open sliver of the
+    /// band, `(zero, escalate)` or its mirror.
+    pub(crate) fn in_one_sliver(self, band: Band) -> bool {
+        let (zero, escalate) = (band.zero, band.escalate);
+        self.ends()
+            .is_some_and(|(lo, hi)| (zero < lo && hi < escalate) || (-escalate < lo && hi < -zero))
+    }
+
+    /// How far from zero the reading goes; NaN where it is poisoned.
+    fn farthest(self) -> f64 {
+        self.ends()
+            .map_or(f64::NAN, |(lo, hi)| lo.abs().max(hi.abs()))
+    }
+
+    /// The least and the greatest value of the reading.
+    fn ends(self) -> Option<(f64, f64)> {
+        match self.0 {
+            Reading::Value(v, ..) => Some((v, v)),
+            Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
+            Reading::Invalid => None,
+        }
+    }
+
+    /// **The ends of a distance that `self` holds from above and `point`
+    /// from below**: `point` is the distance measured at one place, or it
+    /// was poisoned and holds nothing.
+    fn held_below_by(self, point: Self) -> Self {
+        match (self.ends(), point.ends()) {
+            (Some((lo, hi)), Some((least, _))) => Self::enclosure(least.max(lo).min(hi), hi),
+            _ => self,
+        }
     }
 
     /// The symbolic tier's word on this reading.
@@ -2636,13 +3462,19 @@ impl MarginDiag {
         Self(match self.0 {
             Reading::Value(m, tag, _) => Reading::Value(m, tag, zero),
             Reading::Enclosure {
-                lo, hi, tag, open, ..
+                lo,
+                hi,
+                tag,
+                open,
+                at_a_point,
+                ..
             } => Reading::Enclosure {
                 lo,
                 hi,
                 tag,
                 zero,
                 open,
+                at_a_point,
             },
             Reading::Invalid => Reading::Invalid,
         })
@@ -2676,8 +3508,15 @@ impl MarginDiag {
     /// decision was taken; `false` where it was decided numerically, was
     /// not decided Zero, or was left for a reader to discharge
     /// ([`crate::sym::deferred::discharge`]).
+    ///
+    /// **`false` may mean that no more was asked**: where the number is
+    /// already a zero, the ring's attempt is made only for a caller that
+    /// keeps the proof. So this is to be told and recorded. What is kept or
+    /// answered otherwise for a proof takes a
+    /// [`ProofSought`](crate::k_stats::ProofSought), or a narrow box, whose
+    /// number is a zero, would hold less than the wide one it was split from.
     #[must_use]
-    pub const fn proven(self) -> bool {
+    pub const fn marked_proven(self) -> bool {
         matches!(self.zero(), Some(Zero::Proven))
     }
 
@@ -2799,20 +3638,34 @@ impl MarginDiag {
     /// of their lower ends to the higher of their upper ends, untagged.
     /// `None` where either was poisoned, which bounds nothing.
     pub(crate) fn hull(self, other: Self) -> Option<Self> {
-        let ends = |m: Self| match m.0 {
-            Reading::Value(v, ..) => Some((v, v)),
-            Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
-            Reading::Invalid => None,
-        };
-        let ((lo0, hi0), (lo1, hi1)) = (ends(self)?, ends(other)?);
+        let ((lo0, hi0), (lo1, hi1)) = (self.ends()?, other.ends()?);
         Some(Self::enclosure(lo0.min(lo1), hi0.max(hi1)))
+    }
+
+    /// **The ends of a number that this reading is a lower bound on**: from
+    /// the reading's lower end up without end, poisoned where it was.
+    pub(crate) fn open_above(self) -> Self {
+        self.hull(Self::value(f64::INFINITY))
+            .unwrap_or(Self::INVALID)
+    }
+
+    /// **The ends of a distance that this reading is of**: none of it is
+    /// below zero. A reading wholly below is no distance's, and stays.
+    pub(crate) fn floored(mut self) -> Self {
+        if let Reading::Enclosure { lo, hi, .. } = &mut self.0
+            && *lo < 0.0
+            && *hi >= 0.0
+        {
+            *lo = 0.0;
+        }
+        self
     }
 
     /// Whether `sign` is a verdict classification can have reached on this
     /// reading against `band`: a definite sign on a reading past the band
     /// on that side, and `Zero` on one not past it — within the zero band;
     /// in band, where the symbolic tier proved the margin zero
-    /// ([`MarginDiag::proven`]); or, under the test-only staged-ceiling
+    /// ([`MarginDiag::marked_proven`]); or, under the test-only staged-ceiling
     /// dial, the in-band reading it passes as `Zero` (`k_stats`'
     /// `IDENTITY_PASS`). Never a poisoned reading.
     pub(crate) fn admits_verdict(self, sign: Sign, band: Band) -> bool {
@@ -2876,7 +3729,7 @@ impl MarginDiag {
             };
         }
         match reaches {
-            _ if self.proven() => Shows::NoSize,
+            _ if self.marked_proven() => Shows::NoSize,
             (false, _) => Shows::NoSize,
             // Touching or straddling zero, its sign is not resolved, even
             // where zero passes: a finer reading, not a tolerance, decides.
@@ -2961,7 +3814,7 @@ impl MarginDiag {
 
     /// **The standing of [`Self::sized_recourse`]'s ending**: the same
     /// class of the same reading, ranked by this margin where the ending
-    /// offers a tolerance.
+    /// offers a tolerance, as a reading of the decision `predicate`.
     ///
     /// # Errors
     ///
@@ -2969,12 +3822,13 @@ impl MarginDiag {
     pub fn sized_standing(
         self,
         band: Band,
+        predicate: crate::Predicate,
         words: SizedWords<'_>,
     ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
         let read = Indeterminate {
             margin: self,
             band,
-            predicate: None,
+            predicate,
             terminal_sliver: false,
         };
         self.shows(band, words.passes)
@@ -3205,15 +4059,51 @@ impl fmt::LowerExp for MarginDiag {
     }
 }
 
-/// A definite outcome of [`Decide::sign_within`]: the sign the margin
-/// was classified to, and the reporting margin it was classified on.
+/// **A sign the classifier settled** ([`Decide::sign_within`]'s answer):
+/// what [`Decided`] is, but for the decision, which a scalar's classifier
+/// cannot know. A door of the funnel ([`crate::k_stats`]) names it
+/// ([`SettledSign::named`]), as it names an [`OpenSign`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SettledSign {
+    /// The sign the margin was classified to.
+    pub sign: Sign,
+    /// What the classifier saw ([`Decided::margin`]).
+    pub margin: MarginDiag,
+}
+
+impl SettledSign {
+    /// **The answer of the decision `name`** settled here.
+    #[must_use]
+    pub fn named(self, name: crate::Predicate) -> Decided {
+        let Self { sign, margin } = self;
+        Decided {
+            sign,
+            margin,
+            predicate: name,
+        }
+    }
+}
+
+impl From<Decided> for SettledSign {
+    fn from(decided: Decided) -> Self {
+        let Decided { sign, margin, .. } = decided;
+        Self { sign, margin }
+    }
+}
+
+/// A definite outcome of a decision ([`crate::k_stats::decide_reported`]):
+/// the sign the margin was classified to, the reporting margin it was
+/// classified on, and the decision it answers, so a refusal built on it
+/// quotes no margin under another decision's name.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Decided {
-    /// The decision.
+    /// The sign the margin was classified to.
     pub sign: Sign,
     /// What the classifier saw, for error reporting only
     /// ([`MarginDiag`]).
     pub margin: MarginDiag,
+    /// The decision that was made.
+    pub predicate: crate::Predicate,
 }
 
 impl Decided {
@@ -3252,9 +4142,9 @@ pub struct Indeterminate {
     /// mirror, and no smaller box could decide it (DESIGN Q1: such an
     /// enclosure is *terminal* for the driver). Interval enclosures shrink
     /// monotonically, so a sub-box's stays inside the band its parent's
-    /// was inside. A margin carrying a bound ([`Margin::less`]) can leave
-    /// it, since a bound read off an enclosure shrinks with the box; that
-    /// it is in band at every smaller bound too is how a final one is told
+    /// was inside. A margin carrying a bound ([`Allowance`]) can leave
+    /// it, since a smaller box may move the bound; under a reach, that it
+    /// is in band at every smaller one too is how a final one is told
     /// today. `false` for every other escalation: a straddling enclosure,
     /// a point margin, a poisoned one, and every escalation minted outside
     /// the classifier. The driver reads this, never the margin.
@@ -3271,18 +4161,101 @@ pub struct Indeterminate {
     pub terminal_sliver: bool,
     /// The band the margin was classified against.
     pub band: Band,
-    /// The named predicate being decided, when a caller attached one via
-    /// [`Indeterminate::with_predicate`]. `None` as produced by
-    /// [`Decide::sign_within`] itself, which cannot know its caller.
-    pub predicate: Option<crate::Predicate>,
+    /// The decision that was being made.
+    pub predicate: crate::Predicate,
 }
 
-/// **The mark a [`Predicate`](crate::Predicate) slot carries for an
-/// escalation that named no predicate** ([`Indeterminate::predicate`] `None`): one
-/// spelling, so a nameless escalation reads as nameless wherever a
-/// payload or a recorder slot must hold a name, rather than being
-/// credited to some decision. It is a mark, never a funnel name: no
-/// decision is made under it.
+/// **A sign the classifier left open** ([`Decide::sign_within`]'s error):
+/// what [`Indeterminate`] is, but for the decision, which a scalar's
+/// classifier cannot know. A door of the funnel ([`crate::k_stats`]) names
+/// it ([`OpenSign::named`]), so an escalation that travels names its
+/// decision and one read raw does not pass for it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OpenSign {
+    /// What the classifier saw ([`Indeterminate::margin`]).
+    pub margin: MarginDiag,
+    /// Whether subdivision is futile ([`Indeterminate::terminal_sliver`]).
+    pub terminal_sliver: bool,
+    /// The band the margin was classified against.
+    pub band: Band,
+}
+
+impl OpenSign {
+    /// **The escalation of the decision `name`** left open here. The funnel's
+    /// doors call it and record what it gives; elsewhere it escalates off the
+    /// record.
+    #[must_use]
+    pub fn named(self, name: crate::Predicate) -> Indeterminate {
+        let Self {
+            margin,
+            terminal_sliver,
+            band,
+        } = self;
+        Indeterminate {
+            margin,
+            terminal_sliver,
+            band,
+            predicate: name,
+        }
+    }
+
+    /// **The sign of a floor short of `band`'s escalation**, open where the
+    /// whole of `floor` lies past the band's zero, and `None` anywhere else.
+    /// Final as the classifier has it: at a scalar that certifies, where it
+    /// holds the floor itself (`held`), and never for one held as an `f64`
+    /// bound, which can rise on a smaller box and is in the band all the same.
+    pub(crate) fn of_a_short_floor(
+        floor: MarginDiag,
+        held: bool,
+        band: Band,
+        witness: Witness,
+    ) -> Option<Self> {
+        let (lo, hi) = floor.ends()?;
+        let open = (band.zero < lo && hi < band.escalate).then_some(Self {
+            margin: floor,
+            terminal_sliver: witness == Witness::Exact,
+            band,
+        });
+        if held {
+            open
+        } else {
+            open.map(Self::a_split_may_decide)
+        }
+    }
+
+    /// **An open sign over the two `ends` of one bounded quantity**. A
+    /// split narrows the ends, so it may decide them, but for ends in one
+    /// sliver: the quantity is in it at every member, and that is final.
+    pub(crate) fn over_ends(ends: MarginDiag, against: Against, witness: Witness) -> Self {
+        let band = against.band();
+        Self {
+            margin: ends.ends_held_at(witness),
+            band,
+            terminal_sliver: ends.in_one_sliver(band),
+        }
+    }
+
+    /// [`Indeterminate::in_band`], of a sign no decision has named.
+    pub(crate) fn in_band(&self) -> bool {
+        self.margin.kind() == MarginKind::Value || self.terminal_sliver || self.margin.open()
+    }
+
+    /// This sign where a smaller box may decide it: final no more, and in the
+    /// band where it was ([`Self::in_band`]).
+    pub(crate) fn a_split_may_decide(self) -> Self {
+        Self {
+            margin: self.margin.with_open(self.in_band()),
+            terminal_sliver: false,
+            ..self
+        }
+    }
+}
+
+/// **The mark a [`Predicate`](crate::Predicate) slot carries where no
+/// decision was made**: what the K recorder holds for a reading taken
+/// outside every decide door. It is a mark, never a funnel name: no
+/// decision is made under it, and an [`Indeterminate`] a door returns
+/// never holds it.
 pub const UNNAMED_PREDICATE: crate::Predicate = crate::Predicate::UNNAMED;
 
 /// The unified sub-ε_input recourse sentence (the two-tolerance
@@ -3384,9 +4357,9 @@ pub const KERNEL_OR_FILE_DEFECT_ENDING: &str = crate::kernel_or_file_defect_endi
 pub const DAMAGED_FILE_ENDING: &str = crate::damaged_file_ending!();
 
 /// The subject a door states for an escalation whose decision it has no
-/// words for — a name its table does not carry, or no name at all. One
-/// phrase for every door, so the refusal-shape guard can read it as no
-/// subject: a row that renders it is red unless admitted by name.
+/// words for: a name its table does not carry. One phrase for every
+/// door, so the refusal-shape guard can read it as no subject: a row that
+/// renders it is red unless admitted by name.
 pub const UNNAMED_DECISION: &str = "an unnamed decision";
 
 /// The one ending of a refusal at a shape or configuration the kernel
@@ -3621,10 +4594,10 @@ impl EndingKind {
 
 /// The one answer a refusal gives when the table that routes its
 /// recourse by predicate name does not carry the name that escalated:
-/// it states the hole. The name is routing, so it rides `Debug` (this
-/// value's field) rather than the sentence. Never a category asserted over the unknown name,
-/// never silence — both read as a statement about the escalation, and
-/// neither is one anybody made.
+/// it states the hole. The name is routing, so it stays on the escalation
+/// ([`Indeterminate::predicate`]) rather than in the sentence. Never a
+/// category asserted over the unknown name, never silence — both read as
+/// a statement about the escalation, and neither is one anybody made.
 ///
 /// Every `Display` that routes a recourse by predicate name composes
 /// this on its fall-through arm, through [`Indeterminate::ending_by`].
@@ -3639,17 +4612,11 @@ impl EndingKind {
 /// that has DECIDED a predicate needs nothing further says so itself
 /// rather than reaching this sentence.
 #[derive(Debug, Clone, Copy)]
-pub struct MissingRecourse(pub Option<crate::Predicate>);
+pub struct MissingRecourse;
 
 impl fmt::Display for MissingRecourse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Whether the escalation carried a name is the one fact about
-        // the field a person can use: an unnamed one is not a gap in a
-        // table but a decision nobody labelled.
-        match self.0 {
-            Some(_) => f.write_str("no recourse is recorded for this decision"),
-            None => f.write_str("no recourse is recorded for an unnamed decision"),
-        }
+        f.write_str("no recourse is recorded for this decision")
     }
 }
 
@@ -3747,7 +4714,7 @@ impl fmt::Display for IndeterminatePayload<'_> {
             ),
             // A proof decided it, so the enclosure is only where the
             // numbers stand.
-            Placement::Undecided if margin.proven() => write!(
+            Placement::Undecided if margin.marked_proven() => write!(
                 f,
                 "enclosure {margin:e} reaches into the ambiguity band ({zero:e}, {escalate:e})"
             ),
@@ -3826,12 +4793,22 @@ impl Indeterminate {
     /// margin, nor an escalation of several readings of which one is not
     /// ([`crate::k_stats::read_in_turn_with`]).
     ///
-    /// It is not whether a split helps, which is
-    /// [`Indeterminate::terminal_sliver`]: a margin under a bound may lie in
-    /// the band here and past it on a smaller box, whose bound is smaller.
+    /// **It says nothing of the box's members**, nor whether a split helps:
+    /// a margin under a bound may lie in the band here and past it at a member
+    /// or on a smaller box, whose bound is smaller. That every member lies in
+    /// the band is [`Indeterminate::terminal_sliver`].
     #[must_use]
     pub fn in_band(&self) -> bool {
-        self.margin.kind() == MarginKind::Value || self.encloses_in_band()
+        self.open_sign().in_band()
+    }
+
+    /// The reading, without the decision it was read for.
+    fn open_sign(&self) -> OpenSign {
+        OpenSign {
+            margin: self.margin,
+            terminal_sliver: self.terminal_sliver,
+            band: self.band,
+        }
     }
 
     /// **Whether the reading is an enclosure that lies in the band**:
@@ -3841,12 +4818,32 @@ impl Indeterminate {
         self.terminal_sliver || self.margin.open()
     }
 
+    /// **Whether the reading is an enclosure some of whose values are zero
+    /// in the band**: another reading of the same quantity may then be the
+    /// one that shows it zero. A point margin is undecided only between the
+    /// zero and the escalation, and a poisoned one encloses nothing, so
+    /// neither is.
+    #[must_use]
+    pub fn encloses_a_zero(&self) -> bool {
+        self.margin.kind() == MarginKind::Enclosure
+            && self
+                .margin
+                .ends()
+                .is_some_and(|(lo, hi)| lo <= self.band.zero && hi >= -self.band.zero)
+    }
+
     /// This escalation where a smaller box may decide it: final no more,
     /// and in the band where it was ([`Self::in_band`]).
-    pub(crate) fn a_split_may_decide(self) -> Self {
+    #[must_use]
+    pub fn a_split_may_decide(self) -> Self {
+        let OpenSign {
+            margin,
+            terminal_sliver,
+            band: _,
+        } = self.open_sign().a_split_may_decide();
         Self {
-            margin: self.margin.with_open(self.in_band()),
-            terminal_sliver: false,
+            margin,
+            terminal_sliver,
             ..self
         }
     }
@@ -3871,32 +4868,12 @@ impl Indeterminate {
         }
     }
 
-    /// Attaches a predicate's static name, so an escalation names the
-    /// *decision* that classified the margin rather than just the numbers.
-    /// A leaf predicate attaches its own name at its definition site:
-    /// `m.sign_within(band).map_err(|e| e.with_predicate("side_of_plane"))`.
-    ///
-    /// By convention the name is the leaf's and stays the leaf's. A
-    /// composite predicate built on top of `side_of_plane` does *not*
-    /// rename the escalation — it adds its context through its own typed
-    /// error wrapper (D4 ¶3), leaving the innermost decision's name intact.
-    /// Mechanically this method replaces any name already present (so a
-    /// second `with_predicate` would let an outer layer win), but the
-    /// convention is that no outer layer calls it: overwriting the leaf's
-    /// name would erase which decision actually went indeterminate.
-    pub fn with_predicate(self, name: crate::Predicate) -> Self {
-        Self {
-            predicate: Some(name),
-            ..self
-        }
-    }
-
     /// The decision this escalation was decided under, as the family `D`
-    /// declares it: `None` where another family decided it, or where it
-    /// names none ([`crate::decision::Decision::of`]).
+    /// declares it: `None` where another family decided it
+    /// ([`crate::decision::Decision::of`]).
     #[must_use]
     pub fn decided<D: crate::decision::Decision>(&self) -> Option<D> {
-        self.predicate.and_then(D::of)
+        D::of(self.predicate)
     }
 
     /// The margin-payload view (name + margin data + band, no recourse
@@ -3942,7 +4919,7 @@ impl Indeterminate {
     /// undecided enclosure and an unreadable margin lose the offer:
     /// neither names a tolerance that decides. Each takes its own first
     /// lever in front of the door's instead. An enclosure the band
-    /// leaves undecided can be subdivided, unless no smaller box
+    /// leaves undecided over a box can be subdivided, unless no smaller box
     /// could decide it ([`Indeterminate::terminal_sliver`]). A margin
     /// nobody could read at a build is a question about the operation's
     /// inputs, and takes the build's note ([`UNREADABLE_MARGIN_NOTE`]).
@@ -3973,16 +4950,16 @@ impl Indeterminate {
 
     /// **The ending a door's decision table gives this escalation**, read
     /// at the build: its row's kind ([`EndingKind::end`]), or, with no
-    /// row, the sized ending followed by the hole under `named`
+    /// row, the sized ending followed by the hole
     /// ([`MissingRecourse`]).
     #[must_use]
-    pub fn ending_by(&self, kind: Option<EndingKind>, named: Option<crate::Predicate>) -> String {
+    pub fn ending_by(&self, kind: Option<EndingKind>) -> String {
         match kind {
             Some(kind) => kind.end(self),
             None => format!(
                 "{} — {}",
                 self.ending(COINCIDENCE_RECOURSE),
-                MissingRecourse(named)
+                MissingRecourse
             ),
         }
     }
@@ -4039,7 +5016,7 @@ impl Indeterminate {
             // stands was decided by nobody.
             Shows::Past | Shows::Refused => (None, KindLever::Door),
             Shows::Unreadable => (None, KindLever::Inputs),
-            Shows::NoSize if margin.proven() => (
+            Shows::NoSize if margin.marked_proven() => (
                 Some("a zero the symbolic tier proved, which no tolerance makes a size"),
                 KindLever::Door,
             ),
@@ -4055,6 +5032,9 @@ impl Indeterminate {
                 (Some("a near-coincidence"), KindLever::Door)
             }
             Shows::Offer(_) | Shows::Floor | Shows::Unresolved if self.terminal_sliver => {
+                (None, KindLever::Door)
+            }
+            Shows::Offer(_) | Shows::Floor | Shows::Unresolved if !margin.over_a_box() => {
                 (None, KindLever::Door)
             }
             Shows::Offer(_) | Shows::Floor | Shows::Unresolved => (None, KindLever::Subdivide),
@@ -4248,42 +5228,72 @@ pub trait Decide: SpanLocate {
     /// semantics in the [module docs](self); against a claim's one-sided
     /// reading of a band, which only this crate can build, as
     /// [`Against`] says. Every outcome carries the
-    /// reporting margin the classifier saw ([`Decided::margin`],
-    /// [`Indeterminate::margin`]), minted here and nowhere else.
+    /// reporting margin the classifier saw ([`SettledSign::margin`],
+    /// [`OpenSign::margin`]), minted here and nowhere else.
     ///
     /// # Errors
     ///
-    /// [`Indeterminate`] when the sign cannot be certified: the margin
+    /// [`OpenSign`] when the sign cannot be certified: the margin
     /// lies strictly inside the ambiguity band, or is invalid (NaN /
     /// empty enclosure). The error carries the margin diagnostic and the
-    /// band; callers attach their predicate name via
-    /// [`Indeterminate::with_predicate`].
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate>;
+    /// band, and names no decision: the funnel's doors
+    /// ([`crate::k_stats`]) make the [`Indeterminate`] that does.
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign>;
 
     /// **The sign of a value that is a bound over a stretch**
-    /// ([`HullBound`]): [`Decide::sign_within`]'s verdict, with the cheap
-    /// readings asked first.
+    /// ([`HullBound`]), on its cheap readings alone: its number, and at
+    /// [`crate::Sym`] over a box the first-order enclosure of its
+    /// expression. What neither settles is undecided, where
+    /// [`Decide::sign_within`] goes on to the identity test and the normal
+    /// form's enclosure; a definite sign is the same at both.
     ///
-    /// The two differ at [`crate::Sym`] alone, and only in what is asked
-    /// and in what order. A hull's expression runs over every coefficient
-    /// of a form, so its normal form is the dearest thing to ask of it.
-    /// - A `Zero` its number reads stands as measured. `sign_within` asks
-    ///   the identity test about it, to record whether it is proven.
-    /// - Where its number does not decide over a box, the read door's
-    ///   first-order enclosure is asked before the identity test. It
-    ///   encloses the value at every member, so it reads no definite sign
-    ///   on an identity, and the order moves no verdict.
+    /// The two differ at [`crate::Sym`] alone. A hull's expression runs
+    /// over every coefficient of a form and over the norms it is divided
+    /// by, so its normal form is the dearest thing to ask of it, and says
+    /// no more than that each coefficient is zero. So the identity test is
+    /// not asked of a bound. A caller whose form may vanish identically
+    /// asks it of the form ([`Decide::free_identity`]), where this leaves
+    /// the bound undecided.
     ///
-    /// A `Zero` read either way is marked as asked for no proof, which a
+    /// A `Zero` read here is marked as asked for no proof, which a
     /// refusal of it tells where its enclosure holds 0, and no debug build
     /// checks a proof of it against its enclosure, there being none.
     ///
     /// # Errors
     ///
     /// [`Decide::sign_within`]'s.
-    fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    fn hull_bound_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         // The trait's own default: a scalar with no expression has one read.
         self.sign_within(against)
+    }
+
+    /// **The sign of a value whose zero is taken as its number reads it**
+    /// ([`ZeroAsRead`]): [`Decide::sign_within`]'s in everything else, with no
+    /// identity test asked of a zero that the number reads over the whole box.
+    /// The two differ at [`crate::Sym`] alone, and in the cost and the
+    /// `proven` mark of that zero alone.
+    ///
+    /// # Errors
+    ///
+    /// [`Decide::sign_within`]'s.
+    fn zero_as_read_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
+        // The trait's own default: a scalar with no expression has one read.
+        self.sign_within(against)
+    }
+
+    /// **This value, a length, as the reach it states over the box**
+    /// ([`Reach::of`](crate::solved::Reach::of)): its upper end, and no
+    /// number where it does not certify or is no length. A bound read for
+    /// a margin's term, which no caller gets the number of.
+    ///
+    /// Every scalar states its own, so there is no default to fall into:
+    /// an end read off the wrong channel would bound nothing.
+    fn reach_over(self) -> crate::solved::Reach;
+
+    /// **A quantity between two `f64` bounds that they leave undecided**, as
+    /// this scalar tells and records it: no margin of it is classified.
+    fn undecided_between((lo, hi): (f64, f64), against: Against) -> OpenSign {
+        OpenSign::over_ends(MarginDiag::enclosure(lo, hi), against, Self::WITNESS)
     }
 
     /// **The certified enclosure this value would be classified on**,
@@ -4317,8 +5327,9 @@ pub trait Decide: SpanLocate {
     /// as a form only where the carrier lies on them at every one of its
     /// parameters, for every member of the box. Its zero form must imply
     /// that the margin's real is zero at every member: limb 2's margin
-    /// (a bound on the carrier's distance from one surface) and the
-    /// touch's (the pair's signed separation along the carrier) are.
+    /// (a bound on the carrier's distance from one surface), the
+    /// touch's (the pair's signed separation along the carrier) and the
+    /// contact's (a bound on the dihedral's sine along it) are.
     /// The converse need not hold; where it does not, the number decides.
     ///
     /// At every scalar but [`crate::Sym`] this is `self`, and
@@ -4335,10 +5346,10 @@ pub trait Decide: SpanLocate {
     /// number alone, as the node's zero is no zero of it.
     ///
     /// The identity is a claim about the margin, so it is minted only
-    /// where both are formed: one site, limb 2's and the touch's bracket
-    /// (`geom_brep::edge_nurbs::identity_bracket`), in the one file
-    /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
-    /// scalar it returns is free.
+    /// where both are formed: through [`Margin::between_with_identity`], by
+    /// limb 2 and the touch (`geom_brep::edge_nurbs`), and by a contact's
+    /// bound (`geom_brep::contact`), the files
+    /// `scripts/gates/free-identity-allowlist.sh` admits.
     fn free_identity<F>(self, identity: F) -> Self
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
@@ -4366,12 +5377,43 @@ pub trait Decide: SpanLocate {
         let _ = zero;
         self
     }
+
+    /// **This value as a number that a form states only while `gap` stays
+    /// zero, its slope unknown where `gap` leaves zero**: a dual's
+    /// derivative in each slot along which `gap`'s own is not exactly zero
+    /// ([`crate::scalar_map::slope_resting_on`] takes a record's).
+    ///
+    /// [`Decide::resting_on`] says to a proof what the form rests on, and
+    /// this says it to a derivative. Along a parameter that moves `gap` the
+    /// model leaves the form at once, so the form's numbers have no slope
+    /// of the model's there, and one computed through the form would be
+    /// wrong with nothing to say so. Along every other parameter the form
+    /// holds and its slope is right. So a slope that rests on an unknown
+    /// one is unknown (DESIGN `[scalars]`), and the derivative loses its
+    /// uses while nothing refuses (ERROR-DESIGN E9): the value, and so every
+    /// verdict, keeps its bits.
+    ///
+    /// `gap` is the signed difference that the form is chosen on, not a
+    /// magnitude or a greatest, whose slope at the tie is a convention's.
+    /// Marking a number with [`Decide::resting_on`] does not call this: a
+    /// construction that marks a Zero says nothing of its slopes until it
+    /// hands its gap here.
+    ///
+    /// At every scalar with no derivative this is `self`, and at
+    /// [`crate::Sym`], whose number is its node evaluated and which no
+    /// evaluation runs over a dual.
+    #[must_use]
+    fn slope_resting_on(self, gap: Self) -> Self {
+        let _ = gap;
+        self
+    }
 }
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
-/// sign of m; strictly between ⇒ [`Indeterminate`]; NaN ⇒
-/// [`Indeterminate`] with an invalid [`MarginDiag`]. A claim's reading
-/// ([`Against`]) answers `Zero` for the positive in-between too. Every outcome
+/// sign of m; strictly between ⇒ [`OpenSign`]; NaN ⇒
+/// [`OpenSign`] with an invalid [`MarginDiag`]. A reading that asks
+/// for no sign ([`Against`]) answers `Zero` in between where that answers
+/// it. Every outcome
 /// reports the margin as submitted ([`MarginDiag::value`]).
 ///
 /// Deterministic per D9: built from IEEE comparisons and `abs` (exact,
@@ -4380,14 +5422,18 @@ pub trait Decide: SpanLocate {
 /// code that must not branch on values (Q1); this impl is precisely the
 /// place where comparisons are turned into certified decisions.
 impl Decide for f64 {
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    /// The number itself, which is every member there is.
+    fn reach_over(self) -> crate::solved::Reach {
+        crate::solved::Reach::metres(self)
+    }
+
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         let against = against.into();
         let band = against.band;
         if self.is_nan() {
-            return Err(Indeterminate {
+            return Err(OpenSign {
                 margin: MarginDiag::INVALID,
                 band,
-                predicate: None,
                 terminal_sliver: false,
             });
         }
@@ -4405,23 +5451,25 @@ impl Decide for f64 {
             } else {
                 Sign::Negative
             }
-        } else if against.holds_from(self) {
+        } else if against.answered_over(self, self) {
             Sign::Zero
         } else {
             // A point margin says nothing about a box.
-            return Err(Indeterminate {
+            return Err(OpenSign {
                 margin,
                 band,
-                predicate: None,
                 terminal_sliver: false,
             });
         };
-        Ok(Decided { sign, margin })
+        Ok(SettledSign { sign, margin })
     }
 }
 
 #[cfg(test)]
 mod allowance_rows;
+
+#[cfg(test)]
+mod held_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -4567,7 +5615,7 @@ mod tests {
             margin,
             terminal_sliver: false,
             band,
-            predicate: None,
+            predicate: crate::test_support::StandIn::Reading.erased(),
         };
         let m = 3.456_789_012_345e-9;
         let offered = refused(MarginDiag::value(m)).offered_band().unwrap();
@@ -4656,8 +5704,8 @@ mod tests {
     fn placement_agrees_with_the_classifier_at_every_edge() {
         let band = band_1e9();
         let (z, e) = (band.zero(), band.escalate());
-        let place = |r: Result<Decided, Indeterminate>| match r {
-            Ok(Decided {
+        let place = |r: Result<SettledSign, OpenSign>| match r {
+            Ok(SettledSign {
                 sign: Sign::Zero, ..
             }) => Placement::ZeroBand,
             Ok(_) => Placement::Past,
@@ -5171,7 +6219,7 @@ mod tests {
         let escalated = |m: f64| Indeterminate {
             margin: MarginDiag::value(m).rejected_by(Sign::Zero, SizedPass::Positive),
             band: near,
-            predicate: None,
+            predicate: crate::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         assert!(
@@ -5215,7 +6263,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: None,
+            predicate: crate::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let zero = MarginDiag::value(0.0);
@@ -5228,6 +6276,27 @@ mod tests {
                  this decision accepts; Recourse: {COINCIDENCE_RECOURSE}"
             )
         );
+    }
+
+    /// **One Zero deferred twice reads alike**: each time it is another
+    /// entry of the list, and a held reading is compared with one derived
+    /// again by their text. What the tier said still parts one text from
+    /// another. Red where the text gives the entry's number.
+    #[test]
+    fn a_deferred_zeros_text_names_no_entry() {
+        let zero = MarginDiag::value(0.0);
+        let text = |margin: MarginDiag| format!("{margin:?}");
+        assert_eq!(text(zero.deferred_at(4)), text(zero.deferred_at(9)));
+        let apart = [
+            zero,
+            zero.as_proven(),
+            zero.as_unasked(),
+            zero.deferred_at(4),
+        ]
+        .map(text);
+        for (i, one) in apart.iter().enumerate() {
+            assert!(!apart[..i].contains(one), "{one} is said twice");
+        }
     }
 
     /// **A margin the symbolic tier proved zero is offered no
@@ -5259,7 +6328,7 @@ mod tests {
         let rejected = |margin: MarginDiag| Indeterminate {
             margin: margin.rejected_by(Sign::Zero, SizedPass::Positive),
             band,
-            predicate: None,
+            predicate: crate::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let proved =
@@ -5740,6 +6809,37 @@ mod tests {
         );
     }
 
+    /// An undecided enclosure holds a zero where either end of the zero
+    /// band is reached; a point and a poisoned margin never do.
+    #[test]
+    fn an_undecided_enclosure_says_whether_it_holds_a_zero() {
+        use crate::Interval;
+        let band = band_1e9();
+        let rows = [
+            (0.0, 5e-9, true),
+            (1e-9, 5e-9, true),
+            (-2e-9, 5e-9, true),
+            (-5e-9, -1e-9, true),
+            (2e-9, 5e-9, false),
+            (2e-9, 5e-8, false),
+            (-5e-8, -2e-9, false),
+        ];
+        for (lo, hi, want) in rows {
+            let read = Interval::from_bounds(lo, hi)
+                .sign_within(band)
+                .unwrap_err()
+                .named(PredicateAsked::SideOfPlane.erased());
+            assert_eq!(read.encloses_a_zero(), want, "[{lo:e}, {hi:e}]");
+        }
+        for (what, x) in [("a point", 5e-9), ("poison", f64::NAN)] {
+            let read = x
+                .sign_within(band)
+                .unwrap_err()
+                .named(PredicateAsked::SideOfPlane.erased());
+            assert!(!read.encloses_a_zero(), "{what}");
+        }
+    }
+
     #[test]
     fn sign_flip_is_an_involution_and_swaps_definites() {
         assert_eq!(Sign::Negative.flip(), Sign::Positive);
@@ -6034,16 +7134,15 @@ mod tests {
         let below_escalate = 1e-8f64.next_down();
 
         let indeterminate = |m: f64| {
-            Err(Indeterminate {
+            Err(OpenSign {
                 margin: MarginDiag::value(m),
                 band,
-                predicate: None,
                 terminal_sliver: false,
             })
         };
 
         #[rustfmt::skip]
-        let table: &[(f64, Result<Sign, Indeterminate>, &str)] = &[
+        let table: &[(f64, Result<Sign, OpenSign>, &str)] = &[
             // -- Coincidence region: CLOSED at |m| = zero (D4 defines
             //    coincidence as |m| <= eps, and the classifier's Zero
             //    region matches the definition exactly).
@@ -6069,7 +7168,7 @@ mod tests {
             (f64::INFINITY,   Ok(Sign::Positive), "an infinite margin is maximally definite"),
             (f64::NEG_INFINITY, Ok(Sign::Negative), "likewise toward -inf"),
             // -- Poison: NaN never takes a branch.
-            (f64::NAN,        Err(Indeterminate { margin: MarginDiag::INVALID, band, predicate: None, terminal_sliver: false }), "NaN margin is Invalid, not a near-miss"),
+            (f64::NAN,        Err(OpenSign { margin: MarginDiag::INVALID, band, terminal_sliver: false }), "NaN margin is Invalid, not a near-miss"),
         ];
 
         for (margin, expected, why) in table {
@@ -6082,24 +7181,15 @@ mod tests {
     }
 
     #[test]
-    fn with_predicate_attaches_and_replaces_the_name() {
-        let err = 5e-9f64
+    fn naming_an_open_sign_keeps_its_reading() {
+        let open = 5e-9f64
             .sign_within(band_1e9())
-            .expect_err("mid-band margin must be indeterminate");
-        assert_eq!(err.predicate, None);
-
-        let named = err.with_predicate(PredicateAsked::SideOfPlane.erased());
-        assert_eq!(named.predicate, Some(PredicateAsked::SideOfPlane.erased()));
-        // Margin and band pass through untouched.
-        assert_eq!(named.margin, err.margin);
-        assert_eq!(named.band, err.band);
-
-        // Re-attaching replaces: the outermost predicate wins.
+            .expect_err("mid-band margin must be left open");
+        let named = open.named(PredicateAsked::SideOfPlane.erased());
+        assert_eq!(named.predicate, PredicateAsked::SideOfPlane.erased());
         assert_eq!(
-            named
-                .with_predicate(PredicateAsked::Transversality.erased())
-                .predicate,
-            Some(PredicateAsked::Transversality.erased())
+            (named.margin, named.band, named.terminal_sliver),
+            (open.margin, open.band, open.terminal_sliver)
         );
     }
 
@@ -6114,11 +7204,12 @@ mod tests {
     fn indeterminate_display_golden_strings() {
         let band = band_1e9();
 
-        let bare = 5e-9f64
+        let above = 5e-9f64
             .sign_within(band)
-            .expect_err("mid-band margin must be indeterminate");
+            .expect_err("mid-band margin must be indeterminate")
+            .named(PredicateAsked::SideOfPlane.erased());
         assert_eq!(
-            bare.to_string(),
+            above.to_string(),
             format!(
                 "margin 5e-9 lies inside the ambiguity band (1e-9, 1e-8) — a \
                  near-coincidence; Recourse: {COINCIDENCE_RECOURSE}, or, if this size is \
@@ -6129,7 +7220,7 @@ mod tests {
         let named = (-5e-9f64)
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
-            .with_predicate(PredicateAsked::SideOfPlane.erased());
+            .named(PredicateAsked::SideOfPlane.erased());
         assert_eq!(
             named.to_string(),
             format!(
@@ -6148,7 +7239,7 @@ mod tests {
         let invalid = f64::NAN
             .sign_within(band)
             .expect_err("NaN margin must be indeterminate")
-            .with_predicate(PredicateAsked::Transversality.erased());
+            .named(PredicateAsked::Transversality.erased());
         // An unreadable margin names no tolerance — no smaller one
         // reads it — and the input check it wants first joins the levers
         // under the one label.
@@ -6167,7 +7258,7 @@ mod tests {
         let enclosure = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band,
-            predicate: Some(PredicateAsked::SideOfPlane.erased()),
+            predicate: PredicateAsked::SideOfPlane.erased(),
             terminal_sliver: false,
         };
         // An enclosure straddling zero names no tolerance either (no
@@ -6254,7 +7345,6 @@ mod tests {
                     prop_assert_eq!(e_neg.band, band);
                     prop_assert_eq!(e.margin, MarginDiag::value(m));
                     prop_assert_eq!(e_neg.margin, MarginDiag::value(-m));
-                    prop_assert!(e.predicate.is_none() && e_neg.predicate.is_none());
                 }
                 (a, b) => prop_assert!(
                     false,
@@ -6341,7 +7431,6 @@ mod tests {
                     );
                     prop_assert_eq!(e.margin, MarginDiag::value(m));
                     prop_assert_eq!(e.band, band);
-                    prop_assert!(e.predicate.is_none());
                 }
             }
         }
@@ -6356,7 +7445,7 @@ mod tests {
         let named = (-5e-9f64)
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
-            .with_predicate(PredicateAsked::SideOfPlane.erased());
+            .named(PredicateAsked::SideOfPlane.erased());
         let text = named
             .undecided("whether S", format_args!("Recourse: {}", "R"))
             .to_string();
@@ -6367,7 +7456,8 @@ mod tests {
         );
         let invalid = f64::NAN
             .sign_within(band)
-            .expect_err("NaN margin must be indeterminate");
+            .expect_err("NaN margin must be indeterminate")
+            .named(PredicateAsked::SideOfPlane.erased());
         assert_eq!(
             invalid.undecided(String::from("T"), "E").to_string(),
             format!("T is undecided: {}. E", invalid.payload()),

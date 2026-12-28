@@ -37,3 +37,12 @@ rod at `π/3` escalates its section on another ruling reading,
 ## An isolated touch too (2026-12-24, the tangent-ruling-clear lane)
 
 The same ceiling reads in band over an isolated touch (a maximum of the discriminant, no crossing) once the pair is moved off the frame (`Placed::oblique`, turned `0.9` about `(0.3, −0.5, 0.8)` and moved by `(0.7, −1.3, 2.1)`): the narrow cone of half-angle `0.3` touching the 45° cone from outside at `(0, 1, 1)` reads `1.31e-6` and `1.01e-6` (the two orders) at ε 1e-6, and the rod of radius `0.3` touching it there reads `1.11e-12` at ε 1e-12; each escalates `ruling_tangency` in every region, and both build unmoved at every ε and moved at the other two (local runs, `crates/geom-brep/tests/a_tangency_the_region_does_not_reach_is_no_verdict.rs`, which checks the escalation and skips the pose).
+
+## Nearly parallel rulings, at every ε (2026-12-25, `scalar/a-cone-pairs-crossing-by-its-closed-form`)
+
+A partner cone tangent to the 45° cone from inside at `(0, ½, ½)`, its apex 2 away along its own ruling, `ω` the angle between the two rulings there, ε 1e-9, main at `213e36fee71`. It is refused at every `ω` tried of 0.1 and below, in both orders:
+
+- `ruling_tangency` first (half-angle 0.2 at `ω` 0.2 and 0.15; 0.6 and π/4 at 0.1 and 0.07 with the 45° cone first), then `ruling_discriminant` down to `ω` 1e-3. At 1e-4 the pose escalates one cone's apex on the other.
+- The smallest `ω` that builds in both orders is 0.3 at half-angles 0.2 and 0.6, and 0.2 at π/4. At 0.15 the two wider partners build with the 45° cone first and escalate `ruling_tangency` in the other order, and half-angle 0.6 does so at 0.2 too.
+
+At a tangent pair the discriminant's curvature goes as `ω²`, so the ceiling over the core and the discriminant beside it stay in band over a wider core as the rulings close.

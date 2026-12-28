@@ -48,8 +48,13 @@ fn left_undecided(half: f64, shear: f64, tall: bool) -> Vec<geom_core::Predicate
             .expect("the section validates")
         };
         let sections = [section(zero, 0.0), section(h, shear)];
-        let lofted = sweep::test_support::loft_profiles_construction(&sections, 1, tol)
-            .expect("the loft builds");
+        let lofted = sweep::test_support::loft_profiles_construction(
+            &sections,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .expect("the loft builds");
         let bracket = Bracket::open();
         topo::finish(topo::Built::of(lofted.body), tol).expect("the loft finishes");
         let left = bracket.finish().escalations;

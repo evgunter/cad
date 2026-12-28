@@ -10,6 +10,7 @@
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
+use crate::common::beside::{Said, said};
 use crate::common::cavity::{brick, edges_with_corners, rod, vented_cavity};
 use crate::common::oracles::rounded_box_volume;
 use geom_core::{Point2, Point3, Tol};
@@ -401,16 +402,14 @@ fn the_sealed_island_request_builds_at_every_pose() {
             0.25,
             tol(),
         );
-        // `work/band/the-cross-chain-excuse-misses-an-oblique-cell-past-a-windows-end.md`
-        if name.starts_with("1.1 about") {
-            let e = out.expect_err("the (1,2,3) pose refuses").error;
-            assert!(
-                matches!(e, BlendError::FaceClearance { bounded: true, .. }),
-                "{name}: refuses at the cell meter, got {e:?}"
-            );
-            continue;
-        }
         let out = out.unwrap_or_else(|e| panic!("{name}: {:?}", e.error));
+        // `work/band/the-cross-chain-excuse-misses-an-oblique-cell-past-a-windows-end.md`
+        let of_it = if name.starts_with("1.1 about") {
+            Said::Undecided
+        } else {
+            Said::Clear
+        };
+        assert_eq!(said(&out.made), of_it, "{name}: {:?}", out.made);
         validate(name, &out.body);
         close(name, volume(&out.body), want, 1e-12);
     }

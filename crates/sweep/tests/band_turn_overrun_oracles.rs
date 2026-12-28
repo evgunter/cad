@@ -898,23 +898,20 @@ fn the_bracket_corners_carve_at_the_certified_scalar() {
                 .expect("mass properties")
                 .met()
                 .expect("mass properties")
-                .volume;
+                .volume_bracket();
         let after = topo::mass_properties(
             &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
         .expect("mass properties");
-        let (removed, pad) = (
-            before - after.enclosure.volume,
-            after.enclosure.volume_pad.hi(),
+        let removed = before - after.enclosure.volume_bracket();
+        assert!(
+            removed.lo() <= want && want <= removed.hi(),
+            "lean {s}: ΔV {removed:?} misses the clip oracle's {want}"
         );
         assert!(
-            removed.lo() - pad <= want && want <= removed.hi() + pad,
-            "lean {s}: ΔV {removed:?} ± {pad} misses the clip oracle's {want}"
-        );
-        assert!(
-            removed.hi() - removed.lo() + 2.0 * pad < 1e-6,
+            removed.hi() - removed.lo() < 1e-6,
             "lean {s}: the enclosure is a claim, not a bracket of rounding"
         );
     }
