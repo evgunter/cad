@@ -752,9 +752,10 @@ impl<T: Decide> Pinches<T> {
     /// **The corners of `vertex`, a partner's, as its faces hold them**: a
     /// corner whose face ends at another corner's edge first ends there. Each
     /// arc of a face starts at one corner, so a cone gathered of every vertex
-    /// at the point holds each face once. A corner whose face is a horn at its
-    /// edge holds no direction at first order, and is left out: the faces on
-    /// either side of the horn meet at its ray.
+    /// at the point holds each face once. *Not yet* where one of the face's arcs
+    /// is a horn: it holds no direction at first order, and an edge along its
+    /// ray is placed one order down. Such a face's corners are all handed on
+    /// whole, since a cone of some cut and some whole does not close.
     ///
     /// # Errors
     ///
@@ -771,13 +772,12 @@ impl<T: Decide> Pinches<T> {
             let starts = self
                 .corner((operand, vertex), &corner[0])?
                 .and_then(|(p, k)| Some((p, p.arcs.iter().find(|arc| arc.out == k)?)));
-            let Some((pinched, arc)) = starts else {
+            let horn = |p: &Pinched<T>| p.arcs.iter().any(|arc| arc.tie == Some(Tie::AtStart));
+            let cut = starts.filter(|(p, _)| !horn(p));
+            let Some((pinched, arc)) = cut else {
                 out.extend(corner.iter().cloned());
                 continue;
             };
-            if arc.tie == Some(Tie::AtStart) {
-                continue;
-            }
             let unread = |why| BooleanError::SelfTouchUnread {
                 operand,
                 face: corner[0].face,
