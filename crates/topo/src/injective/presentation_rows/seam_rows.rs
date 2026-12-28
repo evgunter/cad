@@ -46,6 +46,7 @@ type Cell<'a> = (&'a Surface<Interval>, &'a Boundary, (f64, f64), (f64, f64));
 fn cell<'a>(n: u64, (surface, boundary, at, half): Cell<'a>, local: &'a Local) -> Piece<'a> {
     Piece {
         toward: None,
+        folded: false,
         face: face(n),
         surface,
         whole: false,

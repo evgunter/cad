@@ -234,6 +234,7 @@ fn piece<'a>(
 ) -> Piece<'a> {
     Piece {
         toward: None,
+        folded: false,
         face: slotmap::KeyData::from_ffi((1u64 << 32) | n).into(),
         surface,
         whole: false,

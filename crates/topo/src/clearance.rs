@@ -5299,6 +5299,7 @@ fn piece_of<'a, T: Real>(w: &'a Window<'_, T>, c: Cell, local: &'a Local) -> Pie
         local,
         ball: ball_of(&w.surface, c),
         toward: None,
+        folded: false,
     }
 }
 

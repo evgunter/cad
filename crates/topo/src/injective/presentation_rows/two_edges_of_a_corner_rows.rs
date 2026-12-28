@@ -171,6 +171,7 @@ fn asked(
     });
     let piece = |n: u64, boundary, (u, v): Cell, local| Piece {
         toward: None,
+        folded: false,
         face: face(n),
         surface: &s,
         whole: false,

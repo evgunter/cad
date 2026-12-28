@@ -117,6 +117,7 @@ impl Pair {
         let (sl, wl) = (holding(&[0, 2], &[]), holding(&[0, 1], &[]));
         let piece = |n: u64, surface, boundary, local, (u, v): Rect| Piece {
             toward: None,
+            folded: false,
             face: face(n),
             surface,
             whole: false,

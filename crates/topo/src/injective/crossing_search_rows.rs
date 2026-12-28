@@ -434,6 +434,7 @@ fn readings(of: &crate::Geometric<'_, Boxed>) -> Vec<usize> {
             local: &local,
             ball: Ball::holding(Point3::new(zero, zero, zero), Point3::new(zero, zero, zero)),
             toward: None,
+            folded: false,
         }
     };
     let n = boundaries.len();

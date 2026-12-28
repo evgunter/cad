@@ -134,6 +134,7 @@ fn a_strip_beside_a_second_ruling_is_in_one_of_the_cells_about_its_cut() {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,

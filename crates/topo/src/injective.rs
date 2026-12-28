@@ -2069,6 +2069,10 @@ pub(crate) struct Piece<'a> {
     /// into `boundary`, though the cell does not reach it ([`strip`]):
     /// a wall of the piece besides its local boundary's ([`Piece::walls`]).
     pub(crate) toward: Option<usize>,
+    /// Asked for a corner's **second presentation** ([`parted_folded`]): where
+    /// two curves are read there as one run and would also fold back
+    /// ([`graph_read`]), the fold-back.
+    pub(crate) folded: bool,
 }
 
 impl<'a> Piece<'a> {
@@ -2093,6 +2097,16 @@ impl<'a> Piece<'a> {
             local,
             ball,
             toward: self.toward,
+            folded: self.folded,
+        }
+    }
+
+    /// This piece, asked for its corner's second presentation
+    /// ([`Piece::folded`]).
+    fn folded_back(&self) -> Piece<'a> {
+        Piece {
+            folded: true,
+            ..self.grown((self.u, self.v), self.local, self.ball)
         }
     }
 
@@ -11919,6 +11933,7 @@ fn present_posed<'h>(
             local: &p.local,
             ball: p.ball,
             toward: None,
+            folded: false,
         };
         let got = present_chart(&posed, near_edges, near_vertices, band);
         if let Ok(read) = got {
@@ -21763,6 +21778,7 @@ fn notch_wedge<'a>(
         local: piece.local,
         ball: piece.ball,
         toward: piece.toward,
+        folded: piece.folded,
     };
     let cell_mid = [
         at(geom::mid_param(rect.0.0, rect.0.1)),
@@ -23637,7 +23653,8 @@ fn graph(
 ///   for a corner not decided onto the face's side;
 /// - **the fold-back past a curved `O`**, where that run is not read
 ///   ([`curve_onward`]: `O` advances along no column of one strict sign,
-///   as at a corner square to the chart's axes), at a vertex the curve
+///   as at a corner square to the chart's axes), or where it is and the
+///   second presentation is asked for ([`Piece::folded`]), at a vertex the curve
 ///   alone is shared at ([`OnShared::Read`]), on a chart with no periodic
 ///   axis, with no wall beside and not read from both ends: `O` decided
 ///   onto the face's side wherever it is in `R` ([`leaves_curve_as`],
@@ -24168,7 +24185,10 @@ fn graph_read(
                 } else {
                     let jet = rect_jet(surface, x, y);
                     match curve_onward(piece, th, column, onward, (a0, a1), vertex, jet, band) {
-                        Ok(on) => Some((on, None)),
+                        Ok(on) => match piece.folded.then(|| fold_back(jet)).flatten() {
+                            Some(folded) => return Some(folded),
+                            None => Some((on, None)),
+                        },
                         Err(e) => {
                             if let Some(folded) = fold_back(jet) {
                                 return Some(folded);
@@ -27433,6 +27453,12 @@ fn departure_of(
     {
         return certified;
     }
+    if let Some(certified) = two
+        .then(|| parted_folded(x, y, near, band, faces, kept))
+        .flatten()
+    {
+        return certified;
+    }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
             p.boundary
@@ -27504,6 +27530,75 @@ fn parted_at_one_edge(
             first_order(x, y, &alone, band, true, faces, kept)
         })
         .find(|read| matches!(read, Outcome::Certified { .. }))
+}
+
+/// **A pair no separator parts, certified with its curved corners folded
+/// back**, where a face reads one as a run ([`reads_a_run`]).
+///
+/// **A corner of two curves can have two presentations.** As one run its zero
+/// goes on past the vertex along the next edge, which the partner may not
+/// share: a plane through the edge the two share is not zero along the rest of
+/// it, and signs nothing. Folded back ([`graph_read`]) the rectangle stops at
+/// the vertex's column, and the zero is the shared edge's alone.
+///
+/// **Why it proves the pair.** Each presentation covers the face's part of its
+/// cell by its own argument, so either will do. One certificate is read off
+/// one of them: the pair is asked again whole, with nothing kept of the first
+/// answer, and only a certificate is taken ([`parted_at_one_edge`]). A face
+/// with no second presentation is read as it was.
+fn parted_folded(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
+) -> Option<Outcome> {
+    let runs = [(x, faces.0, false), (y, faces.1, true)]
+        .into_iter()
+        .enumerate()
+        .any(|(i, (p, poses, second))| {
+            reads_a_run(p, &near.side(second), near, band, poses, kept.map(|k| k[i]))
+        });
+    if !runs {
+        return None;
+    }
+    let read = first_order(
+        &x.folded_back(),
+        &y.folded_back(),
+        near,
+        band,
+        true,
+        faces,
+        None,
+    );
+    matches!(read, Outcome::Certified { .. }).then_some(read)
+}
+
+/// **Whether `p` is presented by a curve read on along a curved next edge**
+/// ([`GraphRun::Curve`]), the one corner with a second presentation.
+fn reads_a_run(
+    p: &Piece<'_>,
+    near_edges: &[usize],
+    near: &Near,
+    band: Band,
+    poses: &FacePoses,
+    kept: Option<&kept::KeptCells>,
+) -> bool {
+    // No corner of two curves is in reach.
+    if p.local.vertices.is_empty() || !runs_through(p.surface) {
+        return false;
+    }
+    let poses = Poses::of(poses);
+    let read = match kept {
+        Some(kept) => kept.present(p, near_edges, &near.vertices, band, &poses),
+        None => present(p, near_edges, &near.vertices, band, &poses),
+    };
+    read.is_ok_and(|read| {
+        read.pieces()
+            .iter()
+            .any(|q| matches!(&q.zero, Zero::Curve(_, c) if c.run.is_some()))
+    })
 }
 
 /// The pair whose faces meet, if at all, inside one joint: certified by the
@@ -32707,6 +32802,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -34091,6 +34187,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -34261,6 +34358,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -34363,6 +34461,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -35493,6 +35592,7 @@ mod presentation_rows {
         );
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -35681,6 +35781,7 @@ mod presentation_rows {
         );
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -36577,6 +36678,7 @@ mod presentation_rows {
         };
         let piece = |u, v| Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &plane,
             whole: false,
@@ -36660,6 +36762,7 @@ mod presentation_rows {
         };
         let piece = |u, v| Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &plane,
             whole: false,
@@ -36752,6 +36855,7 @@ mod presentation_rows {
         let read = |b: &Boundary, at: (f64, f64)| {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &plane,
                 whole: false,
@@ -36912,6 +37016,7 @@ mod presentation_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: face(n),
             surface: &s.0,
             whole: false,
@@ -38769,6 +38874,7 @@ mod presentation_rows {
         let reach = Ball::holding(origin(), Point3::new(iv0(0.5), iv0(0.5), iv0(0.5)));
         let y = Piece {
             toward: None,
+            folded: false,
             face: face(2),
             surface: &s,
             whole: false,
@@ -40717,6 +40823,7 @@ mod presentation_rows {
         let near: Vec<VertexKey> = near.iter().map(|&n| vertex(n)).collect();
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: plane,
             whole: false,
@@ -40806,6 +40913,7 @@ mod presentation_rows {
             let local = Local::of(b, ball, band());
             let cell = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &plane,
                 whole: false,
@@ -41661,6 +41769,7 @@ mod presentation_rows {
         };
         let piece = |surface, boundary, (u, v), local, face| Piece {
             toward: None,
+            folded: false,
             face,
             surface,
             whole: false,
@@ -41815,6 +41924,7 @@ mod presentation_rows {
         let (lg, bg) = real_local(&mut g, cg);
         let piece = |boundary, (u, v): ((f64, f64), (f64, f64)), local, ball, n| Piece {
             toward: None,
+            folded: false,
             face: face(n),
             surface: &plane,
             whole: false,
@@ -41910,6 +42020,7 @@ mod presentation_rows {
             assert_eq!(local.edges, held, "{what}: the cell's own boundary");
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &plane,
                 whole: false,
@@ -42115,6 +42226,7 @@ mod presentation_rows {
         let plane = segments(&[]).0;
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &plane,
             whole: false,
@@ -42353,6 +42465,7 @@ mod presentation_rows {
                 }
                 let piece = Piece {
                     toward: None,
+                    folded: false,
                     face: FaceKey::default(),
                     surface: &plane,
                     whole: false,
@@ -42546,6 +42659,7 @@ mod presentation_rows {
                 let shared: &[usize] = [&[][..], &[0], &[1]][(rng.unit() * 3.0) as usize];
                 let piece = Piece {
                     toward: None,
+                    folded: false,
                     face: FaceKey::default(),
                     surface: &plane,
                     whole: false,
@@ -42698,6 +42812,7 @@ mod presentation_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -42882,6 +42997,7 @@ mod presentation_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface,
             whole: false,
@@ -43471,6 +43587,7 @@ mod presentation_rows {
         let wall = wall_through_vertex_1(Axis::U, [2, 3]);
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -43615,6 +43732,7 @@ mod presentation_rows {
         };
         let x = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -43725,6 +43843,7 @@ mod presentation_rows {
         });
         let piece = |b, (u, v): ((f64, f64), (f64, f64)), local, n| Piece {
             toward: None,
+            folded: false,
             face: face(n),
             surface: &s,
             whole: false,
@@ -43804,6 +43923,7 @@ mod presentation_rows {
             });
             let piece = |b, (u, v): ((f64, f64), (f64, f64)), local, n| Piece {
                 toward: None,
+                folded: false,
                 face: face(n),
                 surface: &s,
                 whole: false,
@@ -44046,6 +44166,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -44093,6 +44214,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -44166,6 +44288,7 @@ mod presentation_rows {
             assert_eq!(local.edges, vec![0], "the rim is in reach of {u:?} × {v:?}");
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -44399,6 +44522,7 @@ mod presentation_rows {
         let pair = |twin: &Boundary| {
             let [a, b] = [(&disk_b, face(1)), (twin, face(2))].map(|(boundary, face)| Piece {
                 toward: None,
+                folded: false,
                 face,
                 surface: &s,
                 whole: false,
@@ -44568,6 +44692,7 @@ mod presentation_rows {
         );
         let piece = |boundary, face, (u, v)| Piece {
             toward: None,
+            folded: false,
             face,
             surface: &s,
             whole: false,
@@ -44689,6 +44814,7 @@ mod presentation_rows {
                 let local = Local { edges, vertices };
                 let piece = Piece {
                     toward: None,
+                    folded: false,
                     face: FaceKey::default(),
                     surface: &s,
                     whole: false,
@@ -44955,6 +45081,7 @@ mod presentation_rows {
         let local = Local { edges, vertices };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -44999,6 +45126,7 @@ mod presentation_rows {
         let s = floor();
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -45328,6 +45456,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole,
@@ -45744,6 +45873,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -45821,6 +45951,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -45904,6 +46035,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -46764,6 +46896,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -46905,6 +47038,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -47935,6 +48069,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -48121,6 +48256,7 @@ mod presentation_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: face(n),
             surface: s,
             whole: false,
@@ -49101,6 +49237,7 @@ mod presentation_rows {
         let on_cylinder_by = |b: &Boundary, carrier: bool| {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &cyl,
                 whole: false,
@@ -49443,6 +49580,7 @@ mod presentation_rows {
         for (hx, hy) in [(0.02, 0.15), (0.15, 0.02), (0.01, 0.3)] {
             let cell = |b, n, h: f64| Piece {
                 toward: None,
+                folded: false,
                 face: face(n),
                 surface: &s,
                 whole: false,
@@ -49517,6 +49655,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -49766,6 +49905,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -50340,6 +50480,7 @@ mod presentation_rows {
                          what: &str| {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -50594,6 +50735,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -50633,6 +50775,7 @@ mod presentation_rows {
         let both = |b: &Boundary| {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -50817,6 +50960,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -50951,6 +51095,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -50986,6 +51131,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -51178,6 +51324,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: s,
             whole: false,
@@ -51467,6 +51614,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -51576,6 +51724,7 @@ mod presentation_rows {
         };
         let piece = |(u, v)| Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: s,
             whole: false,
@@ -51925,6 +52074,7 @@ mod presentation_rows {
         };
         let piece = |b, u| Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -52023,6 +52173,7 @@ mod presentation_rows {
         let read = |b: &Boundary, u: (f64, f64), local: Local| {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &fan,
                 whole: true,
@@ -52108,6 +52259,7 @@ mod presentation_rows {
             for w in widths {
                 let piece = Piece {
                     toward: None,
+                    folded: false,
                     face: FaceKey::default(),
                     surface: &s,
                     whole: false,
@@ -52156,6 +52308,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -52200,6 +52353,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -52261,6 +52415,7 @@ mod presentation_rows {
         let at_pole = |u: (f64, f64)| {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -52330,6 +52485,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -52400,6 +52556,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -52489,6 +52646,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -52769,6 +52927,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -52805,6 +52964,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -52909,6 +53069,7 @@ mod presentation_rows {
         };
         let [a, c] = [(&b, face(1)), (&twin, face(2))].map(|(boundary, face)| Piece {
             toward: None,
+            folded: false,
             face,
             surface: &s,
             whole: false,
@@ -53025,6 +53186,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -53436,6 +53598,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -53772,6 +53935,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -54082,6 +54246,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -54539,6 +54704,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -54705,6 +54871,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -54811,6 +54978,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -54907,6 +55075,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -55015,6 +55184,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -55318,6 +55488,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -56172,6 +56343,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -56360,6 +56532,7 @@ mod presentation_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: face(n),
             surface: s,
             whole: false,
@@ -57965,6 +58138,7 @@ mod presentation_rows {
         };
         let cap = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &sphere,
             whole: false,
@@ -58918,6 +59092,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -59019,6 +59194,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -59096,6 +59272,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -59173,6 +59350,7 @@ mod presentation_rows {
             .filter_map(|&(u, v)| {
                 let piece = Piece {
                     toward: None,
+                    folded: false,
                     face: FaceKey::default(),
                     surface: &s,
                     whole: false,
@@ -59682,6 +59860,7 @@ mod presentation_rows {
         };
         let piece = |surface, boundary, (u, v): ((f64, f64), (f64, f64)), face| Piece {
             toward: None,
+            folded: false,
             face,
             surface,
             whole: false,
@@ -60146,6 +60325,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: s,
             whole: false,
@@ -60217,6 +60397,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -60484,6 +60665,7 @@ mod presentation_rows {
         };
         let piece = |surface, boundary| Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -60735,6 +60917,7 @@ mod presentation_rows {
             };
             let piece = |b, above: bool, n| Piece {
                 toward: None,
+                folded: false,
                 face: face(n),
                 surface: &s,
                 whole: false,
@@ -61906,6 +62089,7 @@ mod presentation_rows {
         };
         let piece = |surface, boundary| Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -62805,6 +62989,7 @@ mod presentation_rows {
     ) -> Result<Presentation<'a>, Unpresented> {
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -63203,6 +63388,7 @@ mod presentation_rows {
         };
         let piece = |surface, boundary, (u, v): ((f64, f64), (f64, f64)), face| Piece {
             toward: None,
+            folded: false,
             face,
             surface,
             whole: false,
@@ -64075,6 +64261,7 @@ mod presentation_rows {
         let local = at_the_corner();
         let x = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -64159,6 +64346,7 @@ mod presentation_rows {
                     let w = radius * half;
                     let y = Piece {
                         toward: None,
+                        folded: false,
                         face: face(2),
                         surface: &plane,
                         whole: false,
@@ -64315,6 +64503,7 @@ mod presentation_rows {
             let local = at_the_corner();
             let y = Piece {
                 toward: None,
+                folded: false,
                 face: face(2),
                 surface: &torus,
                 whole: false,
@@ -64499,6 +64688,7 @@ mod presentation_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: face(n),
             surface: s,
             whole: false,
@@ -65481,6 +65671,7 @@ mod presentation_rows {
     fn notch_piece<'a>(s: &'a Surface<Interval>, b: &'a Boundary, local: &'a Local) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: s,
             whole: false,
@@ -65806,6 +65997,7 @@ mod presentation_rows {
         let (d, w) = (0.01, 0.001);
         let x = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -65817,6 +66009,7 @@ mod presentation_rows {
         };
         let y = Piece {
             toward: None,
+            folded: false,
             face: face(2),
             surface: &plane,
             whole: false,
@@ -65889,6 +66082,7 @@ mod presentation_rows {
             pb.vertices.insert(vertex(1), at);
             let x = Piece {
                 toward: None,
+                folded: false,
                 face: face(1),
                 surface: &s,
                 whole: false,
@@ -65900,6 +66094,7 @@ mod presentation_rows {
             };
             let y = Piece {
                 toward: None,
+                folded: false,
                 face: face(2),
                 surface: &plane,
                 whole: false,
@@ -66299,6 +66494,7 @@ mod presentation_rows {
             };
             let piece = |surface, boundary, (u, v): ((f64, f64), (f64, f64)), face| Piece {
                 toward: None,
+                folded: false,
                 face,
                 surface,
                 whole: false,
@@ -66427,6 +66623,7 @@ mod presentation_rows {
         };
         let piece = |boundary, face| Piece {
             toward: None,
+            folded: false,
             face,
             surface: &s,
             whole: false,
@@ -66613,6 +66810,7 @@ mod presentation_rows {
         let vacuous = |b: &Boundary, v| {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &plane,
                 whole: false,
@@ -66705,6 +66903,7 @@ mod presentation_rows {
         ) -> Box<Presented<'a>> {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: s,
                 whole: false,
@@ -66916,6 +67115,7 @@ mod presentation_rows {
         };
         let piece = |face, surface, boundary, u, v| Piece {
             toward: None,
+            folded: false,
             face,
             surface,
             whole: false,
@@ -66986,6 +67186,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -67161,6 +67362,7 @@ mod presentation_rows {
         let local = only_edge();
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -67232,6 +67434,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -67350,6 +67553,7 @@ mod presentation_rows {
         let local = Local::of(&b, ball, band());
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -67381,6 +67585,7 @@ mod presentation_rows {
         let local = Local::of(&b, ball, band());
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -67421,6 +67626,7 @@ mod presentation_rows {
         let local = Local::of(&b, ball, band());
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -67662,6 +67868,7 @@ mod presentation_rows {
         let local = Local::of(b, ball, band());
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -67781,6 +67988,7 @@ mod presentation_rows {
         let local = Local::of(b, ball, band());
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -69285,6 +69493,7 @@ mod presentation_rows {
         let u = (1.0, 1.1);
         let x = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -69629,6 +69838,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -69853,6 +70063,7 @@ mod presentation_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole,
@@ -70006,6 +70217,7 @@ mod presentation_rows {
         };
         let piece = |face: FaceKey, surface, boundary, u, v, local| Piece {
             toward: None,
+            folded: false,
             face,
             surface,
             whole: false,
@@ -70164,6 +70376,7 @@ mod presentation_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &cone,
             whole: false,
@@ -70332,6 +70545,7 @@ mod presentation_rows {
         };
         let piece = |face: FaceKey, surface, boundary, u, v, local| Piece {
             toward: None,
+            folded: false,
             face,
             surface,
             whole: false,
@@ -71167,6 +71381,7 @@ mod presentation_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: face(n),
             surface: s,
             whole: false,
@@ -71672,6 +71887,7 @@ mod presentation_rows {
             v: w,
             local,
             toward: None,
+            folded: false,
             ball: Ball::holding(v, held),
         };
         let x = piece(
@@ -71927,6 +72143,7 @@ mod presentation_rows {
                 v,
                 local,
                 toward: None,
+                folded: false,
                 ball: Ball::holding(origin(), s.eval(iv0(u0), iv0(0.1))),
             };
             let x = piece(1, &s, &b, cell, &la);
@@ -71994,6 +72211,7 @@ mod presentation_rows {
             v,
             local,
             toward: None,
+            folded: false,
             ball: Ball::holding(on, held),
         };
         let x = piece(1, &surface, &b, cell, &la, held);
@@ -72158,6 +72376,7 @@ mod presentation_rows {
             v,
             local,
             toward: None,
+            folded: false,
             ball: Ball::holding(on, held),
         };
         let x = piece(1, &surface, &b, cell, &la, held);
@@ -73225,6 +73444,7 @@ mod posed_rows {
         let (local, ball) = reach(surface, b, cell);
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface,
             whole: false,
@@ -73263,6 +73483,7 @@ mod posed_rows {
         let (local, ball) = reach(surface, b, cell);
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface,
             whole: false,
@@ -73415,6 +73636,7 @@ mod posed_rows {
         ] {
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: face(1),
                 surface,
                 whole,
@@ -73639,6 +73861,7 @@ mod posed_rows {
             let (local, ball) = reach(&s, &b, cell);
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: face(1),
                 surface: &s,
                 whole: false,
@@ -73757,6 +73980,7 @@ mod posed_rows {
             .collect();
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -74074,6 +74298,7 @@ mod posed_rows {
             let (local, ball) = reach(&s, &b, cell);
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: face(1),
                 surface: &s,
                 whole: false,
@@ -74246,6 +74471,7 @@ mod posed_rows {
             let (lg, ballg) = reach(&sg, &bg, (gu, gv));
             let piece = |surface, boundary, u, v, local, ball| Piece {
                 toward: None,
+                folded: false,
                 face: face(1),
                 surface,
                 whole: false,
@@ -74321,6 +74547,7 @@ mod posed_rows {
         let (local, ball) = reach(&s, &b, cell);
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -74376,6 +74603,7 @@ mod posed_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -74685,6 +74913,7 @@ mod posed_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -75057,6 +75286,7 @@ mod posed_rows {
         let (local, ball) = reach(&s, &b, cell);
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,
@@ -75777,6 +76007,7 @@ mod margin_reach_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: key(face),
             surface,
             whole: false,
@@ -77191,6 +77422,7 @@ mod focal_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -77428,6 +77660,7 @@ mod focal_rows {
     ) -> Piece<'a> {
         Piece {
             toward: None,
+            folded: false,
             face: slotmap::KeyData::from_ffi((1u64 << 32) | n).into(),
             surface,
             whole: false,
@@ -78163,6 +78396,7 @@ mod focal_rows {
         let got = certify_pair(
             &Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -78174,6 +78408,7 @@ mod focal_rows {
             },
             &Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &floor,
                 whole: false,
@@ -78366,6 +78601,7 @@ mod focal_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -80661,6 +80897,7 @@ mod tied_rows {
         let (boundary, local) = (Boundary::default(), Local::default());
         let cell = |surface| Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -80985,6 +81222,7 @@ mod tied_rows {
         let (boundary, local) = (Boundary::default(), Local::default());
         let cell = |surface| Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -81409,6 +81647,7 @@ mod tied_rows {
             };
             let cell = |surface, boundary| Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface,
                 whole: false,
@@ -81479,6 +81718,7 @@ mod tied_rows {
         let (boundary, local) = (Boundary::default(), Local::default());
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -82156,6 +82396,7 @@ mod lens_reading_rows {
         }));
         Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: xy_plane(),
             whole: false,
@@ -82434,6 +82675,7 @@ mod lens_reading_rows {
         };
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface: &surface,
             whole: false,
@@ -82802,6 +83044,7 @@ mod lens_reading_rows {
         }));
         Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -85042,6 +85285,7 @@ mod crease_rows {
             };
             let piece = Piece {
                 toward: None,
+                folded: false,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -86186,6 +86430,7 @@ mod torus_carrier_rows {
         let (b, local) = (Boundary::default(), Local::default());
         let piece = Piece {
             toward: None,
+            folded: false,
             face: FaceKey::default(),
             surface,
             whole: false,

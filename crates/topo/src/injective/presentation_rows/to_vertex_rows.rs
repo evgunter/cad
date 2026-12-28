@@ -233,6 +233,7 @@ fn asked_of(
     let (lx, ly) = (Local::of(&x.1, bx, band()), Local::of(&y.1, by, band()));
     let piece = |n, (surface, boundary), (u, v): ChartRect, local, ball| Piece {
         toward: None,
+        folded: false,
         face: face(n),
         surface,
         whole: false,

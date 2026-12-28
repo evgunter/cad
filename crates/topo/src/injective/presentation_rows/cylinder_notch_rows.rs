@@ -293,6 +293,7 @@ impl Pose {
             };
             Piece {
                 toward: None,
+                folded: false,
                 face: face(n),
                 surface,
                 whole: false,
@@ -466,6 +467,7 @@ fn a_cylinders_corner_that_is_no_notch_is_not_cut() {
         let local = at_the_corner();
         let piece = Piece {
             toward: None,
+            folded: false,
             face: face(1),
             surface: &s,
             whole: false,

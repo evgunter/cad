@@ -230,6 +230,7 @@ fn read_with<R>(
     };
     let piece = Piece {
         toward: None,
+        folded: false,
         face: FaceKey::default(),
         surface: &s,
         whole: false,
@@ -611,6 +612,7 @@ fn a_wall_pinched_at_its_rim_is_parted_from_the_cap_across_it() {
         };
         let piece = |face, surface, boundary, u| Piece {
             toward: None,
+            folded: false,
             face,
             surface,
             whole: false,
@@ -664,6 +666,7 @@ fn two_such_walls_folded_over_each_other_are_a_cusp() {
         let (u, v) = about(h);
         let [a, c] = [(&b, face(1)), (&twin, face(2))].map(|(boundary, face)| Piece {
             toward: None,
+            folded: false,
             face,
             surface: &s,
             whole: false,

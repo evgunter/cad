@@ -754,6 +754,7 @@ fn the_quadric_is_asked_only_across_an_end() {
     let (once, twice) = (using(1), using(2));
     let whole = |surface, boundary| Piece {
         toward: None,
+        folded: false,
         face: FaceKey::default(),
         surface,
         whole: false,
@@ -1154,6 +1155,7 @@ impl Crossed {
         });
         let cells: [Piece<'_>; 2] = std::array::from_fn(|i| Piece {
             toward: None,
+            folded: false,
             face: key(1 + i as u64),
             surface: &surfaces[i],
             whole: false,

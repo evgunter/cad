@@ -607,6 +607,7 @@ fn two_wall_corners_at_a_vertex_alone_certify_only_where_apart() {
             let (bx, by) = (ready(one), ready(other));
             let piece = |b, n: u64| Piece {
                 toward: None,
+                folded: false,
                 face: slotmap::KeyData::from_ffi((1u64 << 32) | n).into(),
                 surface: &s,
                 whole: false,

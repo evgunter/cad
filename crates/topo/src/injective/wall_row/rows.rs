@@ -525,6 +525,7 @@ fn a_wall_a_plane_may_sign_is_not_stuck_beside_a_stuck_part() {
     };
     let piece = Piece {
         toward: None,
+        folded: false,
         face: FaceKey::default(),
         surface: &surface,
         whole: false,
