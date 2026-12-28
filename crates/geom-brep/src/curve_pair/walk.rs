@@ -373,7 +373,8 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     }
 
     /// `u` where it is on the spline, and a turn on where it is shown past the seam:
-    /// held to the spline's far end where it is farther past than a turn.
+    /// held to the end that it left by where it is farther past than a turn. A polish
+    /// starts there, and any place of the spline serves for that.
     fn round(&self, u: T) -> T {
         match self.seam {
             Some((lo, hi)) if shown_before(u, lo) => (u + (hi - lo)).max(lo),
@@ -541,9 +542,16 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         };
         // No knot inside is on a run that the direct bound is finite over.
         let direct = geom_core::is_finite_length(bend);
-        let inside = (self.creases.iter().filter(|_| !direct)).map(|&c| (c, c));
-        let knots = self.seam.map(|(lo, hi)| (hi, lo)).into_iter().chain(inside);
-        (knots.flat_map(|at| [over(at, true), over(at, false)]))
+        let inside = self.creases.iter().copied().filter(|_| !direct);
+        // Only the way that starts on the knot's own side of `u` is one.
+        let inside = inside.flat_map(|c| {
+            let ways = [(in_order(u, c), true), (in_order(c, u), false)];
+            (ways.into_iter().filter(|way| way.0)).map(move |(_, up)| ((c, c), up))
+        });
+        // Round over the seam a loop runs either way.
+        let round = self.seam.into_iter();
+        let round = round.flat_map(|(lo, hi)| [((hi, lo), true), ((hi, lo), false)]);
+        (round.chain(inside).map(|(at, up)| over(at, up)))
             .chain([bend])
             .filter(|&bend| geom_core::is_finite_length(bend))
             .fold(half, |least, bend| least.min(bend))
@@ -1310,11 +1318,15 @@ pub(super) fn angle_past_turning<T: Decide>(
 /// `r = 4(σ + e)/g`: `g` the sine at the pair, `σ` the gap's part along the
 /// two tangents and `e` the band's escalation. The basin over `r`
 /// (`PairWalkRead::Crosses`) keeps the sine past `g/2`, so the curves leave
-/// the band within `2(σ + e)/(g/2) = r`. Where a full knot lies in there, `g` is less
-/// the jump twice, as the basin reads it ([`super::polish::Turns`]). They are nowhere parallel in the
-/// band, and pass each other once. A touch's arc holds a parallel pair, so
+/// the band within `2(σ + e)/(g/2) = r`. They are nowhere parallel in the band, and
+/// pass each other once. A touch's arc holds a parallel pair, so
 /// no point of it reads so, though its sine at the arc's ends is past the
 /// turn within `e` ([`angle_past_turning`]).
+///
+/// Where a full knot lies in there, `r` is `4(σ + e + δ)/(g − 2J)`, as the basin reads
+/// it ([`super::polish::Turns`]). Over so far there may be a knot of the other curve
+/// as well, which adds to the jump, so there the window's reach is asked to be within
+/// `r`.
 pub(super) fn crosses<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -1336,8 +1348,16 @@ fn crossed_beside<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
         r = left.select_le_zero(T::from_f64(f64::INFINITY), r);
         met = pair.met(r);
     }
-    super::polish::bound((PairWalkRead::Crosses, None), met.0, met.1, (e, r))
-        .is_some_and(|window| geom_core::is_finite_length(window.reach))
+    let window = super::polish::bound((PairWalkRead::Crosses, None), met.0, met.1, (e, r));
+    window.is_some_and(|window| {
+        geom_core::is_finite_length(window.reach)
+            && (!met.2
+                || proved(
+                    PairWalkRead::Crosses,
+                    Margin::of(r - window.reach),
+                    "a crossing not shown over all the way is not said to be one",
+                ))
+    })
 }
 
 /// **Whether the pair `(s, t)` stands at the closest pair beside it**: the
@@ -3217,6 +3237,40 @@ mod tests {
                 "{u}, {reach}: {turns:?}"
             );
             assert_eq!(knot.is_some(), bounded, "{u}, {reach}");
+        }
+    }
+
+    /// **No point of the way to a piece stands farther off the chord than
+    /// [`Read::off_chord`] says**, over a full knot where the speed alone jumps, from
+    /// either side of it: a straight leg at speeds of a tenth to ten, and one that
+    /// bends at the speed 1. Red where the knot is read from both sides, the least
+    /// standing: from the side that the way does not take it, the two legs' speeds are
+    /// told the wrong way round.
+    #[test]
+    fn a_way_over_a_knot_is_within_its_chords_bound() {
+        use geom_core::spline::{KnotVector, Knots};
+        for speed in [0.1, 0.5, 2.0, 10.0] {
+            let net = [0.0, 0.5 * speed, speed, speed + 0.5, speed + 1.0];
+            let up = [0.0, 0.0, 0.0, 0.0, 0.5];
+            let net = core::iter::zip(net, up).map(|(x, y)| Point3::new(x, y, 0.0));
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0], 2);
+            let knots = Knots::from(knots.unwrap());
+            let bent = geom::NurbsCurve3::new(knots, net.collect(), vec![1.0; 5]).unwrap();
+            let bent = Curve3::Nurbs(std::sync::Arc::new(bent));
+            let span = Span::new(&bent, (0.0, 2.0));
+            let read = Read::of(&span);
+            for (u, far) in [(0.0, 2.0), (0.5, 1.5), (2.0, 0.0), (1.5, 0.5), (1.9, 0.1)] {
+                let (from, to) = (bent.eval(u), bent.eval(far));
+                let chord = (to - from).normalize();
+                let off = |k: u32| {
+                    let r = bent.eval(u + (far - u) * f64::from(k) / 64.0) - from;
+                    (r - chord * r.dot(chord)).norm()
+                };
+                let most = (0..=64).map(off).fold(0.0, f64::max);
+                let piece = Piece::whole((far.min(1.0), far.max(1.0)));
+                let bound = read.off_chord(piece, u);
+                assert!(bound >= most, "{speed}, {u} to {far}: {bound} < {most}");
+            }
         }
     }
 

@@ -855,6 +855,36 @@ fn a_second_corner_before_the_curves_part_leaves_a_crossing_unproved() {
     }
 }
 
+/// **A corner of the other curve on that way is charged too** ([`super::walk::crosses`]):
+/// both curves pass the origin, the one bends there, and the other 100 zeros on, short
+/// of the 164 that the first bend alone leaves them. A slight second bend leaves the
+/// crossing proved, and one that takes the way past the 164 does not. Red where nothing
+/// asks whether it does.
+#[test]
+fn a_corner_of_the_other_curve_on_the_way_can_leave_a_crossing_unproved() {
+    let bent = bent(1, 0.3);
+    let bent = Span::new(&bent, (0.0, 2.0));
+    for (next, turn, proved) in [
+        (100.0, -0.02, true),
+        (100.0, -0.1, false),
+        (400.0, -0.1, true),
+    ] {
+        let way = |angle: f64, long: f64| [long * angle.cos(), long * angle.sin()];
+        let (back, at) = (way(1.0, -0.04), way(1.0, next * Z));
+        let on = way(1.0 + turn, 0.05);
+        let net = [back, at, [at[0] + on[0], at[1] + on[1]]];
+        let other = spline(1, vec![0.0, 0.0, 1.0, 2.0, 2.0], &net, vec![1.0; 3]);
+        let other = Span::new(&other, (0.0, 2.0));
+        let origin = 0.04 / (0.04 + next * Z);
+        let band = Band::new(Z, E).unwrap();
+        let read = [
+            super::walk::crosses(&other, &bent, (origin, 0.7), band),
+            super::walk::crosses(&bent, &other, (0.7, origin), band),
+        ];
+        assert_eq!(read, [proved; 2], "bent by {turn} at {next} zeros");
+    }
+}
+
 /// The names of the readings that `meet` left on its record of the leaning line
 /// against `round`, each with its sign, those left open, and how many meetings it
 /// lists.
