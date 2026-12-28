@@ -1702,7 +1702,7 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
             return Ok(Err(SectionVerdict::Tangent));
         };
         let back = its_back != old_back;
-        let least = faces_most(c, (a, b), p);
+        let least = faces_most((c.carrier().curve(), c.span()), (a, b), p);
         // question-mark: not-a-search — every component's side is needed.
         if decide(OffsetDeriveRead::SectionSide, Margin::of(least), band)
             .map_err(Escalation::erased)?
@@ -1717,25 +1717,24 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
     Ok(best.map(|(_, picked)| picked))
 }
 
-/// **How nearly the surfaces face, somewhere on `component`, as they do at
-/// `p`**: over places all round it, the most of the lesser of the two
-/// cosines between a surface's normal there and at `p`. A loop round a
-/// hole has a place for every way the hole's wall faces, so it is the
-/// other wall that says which side of it the loop is on.
-fn faces_most<T: Decide>(
-    component: &geom_brep::CarriedComponent<T>,
+/// **How nearly the surfaces face, somewhere on `curve` over `(lo, hi)`,
+/// as they do at `p`**: over places all along it, the most of the lesser
+/// of the two cosines between a surface's normal there and at `p`. A loop
+/// round a hole has a place for every way the hole's wall faces, so it is
+/// the other wall that says which side of it the loop is on.
+pub(crate) fn faces_most<T: Decide>(
+    (curve, (lo, hi)): (&Curve3<T>, (T, T)),
     (a, b): (&Surface<T>, &Surface<T>),
     p: Point3<T>,
 ) -> T {
-    /// The places a component is read at, the ends of its span among them.
+    /// The places the curve is read at, both ends among them.
     // work-bound: unspendable — every place is read, and the most of them is what is decided
     const PLACES: u32 = 32;
-    let (lo, hi) = component.span();
     let normal = |s, at| geom_brep::implicit_gradient(s, at).normalize();
     let (was_a, was_b) = (normal(a, p), normal(b, p));
     let at = |k| {
         let t = lo + (hi - lo) * T::share(geom_core::Share::of(k, PLACES));
-        let q = component.carrier().eval(t);
+        let q = curve.eval(t);
         normal(a, q).dot(was_a).min(normal(b, q).dot(was_b))
     };
     (1..=PLACES).map(at).fold(at(0), T::max)
