@@ -431,6 +431,8 @@ mod a_split_through_a_wrap_edges_vertex;
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
 mod a_sweep_keeps_the_frame_it_is_handed;
+#[path = "a_swept_arcs_walls_hold_one_column_of_weights.rs"]
+mod a_swept_arcs_walls_hold_one_column_of_weights;
 #[path = "a_swept_cusp_is_legal_at_rest.rs"]
 mod a_swept_cusp_is_legal_at_rest;
 #[path = "a_tangent_arc_at_other_boolean_vertices.rs"]
@@ -487,6 +489,8 @@ mod a_wall_beside_a_pinched_cap;
 mod a_wall_drilled_through_its_seam;
 #[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
 mod a_wall_in_two_stretches_is_cut_as_one;
+#[path = "a_wall_over_wide_weights_is_read.rs"]
+mod a_wall_over_wide_weights_is_read;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
@@ -1414,6 +1418,8 @@ mod m9_3_wall_door;
 mod a_boolean_of_overlapping_drums;
 #[path = "a_boolean_on_a_pole_touching_octant.rs"]
 mod a_boolean_on_a_pole_touching_octant;
+#[path = "a_boolean_where_a_face_touches_itself.rs"]
+mod a_boolean_where_a_face_touches_itself;
 #[path = "a_ringed_wall_divided_by_a_carried_chord.rs"]
 mod a_ringed_wall_divided_by_a_carried_chord;
 #[path = "extent_scan_off_face_tangency.rs"]

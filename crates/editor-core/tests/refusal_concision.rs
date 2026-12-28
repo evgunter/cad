@@ -1039,6 +1039,24 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "RunBetweenVertices",
+            BooleanError::RunBetweenVertices {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+            },
+        ),
+        (
+            "SelfTouchUnread",
+            BooleanError::SelfTouchUnread {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+                why: topo::TouchUnread::InBand,
+                predicate: None,
+            },
+        ),
+        (
             "NonManifoldResult",
             BooleanError::NonManifoldResult {
                 a_vertex: VertexKey::default(),
