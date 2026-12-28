@@ -4,6 +4,7 @@ kind: issue
 title: A narrow convex corner of two arcs on a plane is typed stuck at its vertex in a wide cell, and a smaller cell reads it
 status: open
 opened: 2026-12-28
+priority: P2
 ---
 
 ## Finding
@@ -30,7 +31,7 @@ two of radius 10⁴ from δ 1e-8 down.
 
 ## Where
 
-`graph_read` (`crates/topo/src/injective.rs:24201`), the arm of a curved next
+`graph_read` (`crates/topo/src/injective.rs:24202`), the arm of a curved next
 edge. In the wide cell the next edge is not decided onto the face's side, since
 it bends back over the curve within the cell. So the two are asked for as one run,
 and `curve_onward` answers `Structural`, since the next edge leaves against the

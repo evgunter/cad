@@ -11,7 +11,7 @@ opened: 2026-12-28
 From the reviews of PR 10475 (2026-12-28). A plane's reflex corner is read over a
 turned axis (`crates/topo/src/injective/turned.rs`) only where each edge advances
 one way along it over its whole piece at the vertex. An edge is cut into
-`PIECES` = 64 pieces (`crates/topo/src/injective.rs:6082`), and a curve read
+`PIECES` = 64 pieces (`crates/topo/src/injective.rs:6085`), and a curve read
 through a vertex is cut over about twice its span. The cut is the edge's, and does
 not get finer with the cell.
 
@@ -28,10 +28,15 @@ reading that is missing, and not a wrong one. Where the stored chart answers
 
 ## What it would take
 
-A piece at the vertex that gets finer with the cell. `monotone_run` would halve
-the edge's end piece toward the vertex until the near half has left the columns,
-and hand the far half on as a run of its own, to be held apart from the rectangle
-as any other run is (`apart`). The arc does come back over the spike's columns, a
-distance of about `δ` away, so the far half has to be read, and not dropped. That
-changes the reader of every chart, and `Run`'s members are then no longer indices
-of one cut (`Pieces`, `Node`, `reaches_end`). No body is known to need it.
+A piece at the vertex that gets finer with the cell. PR 12036
+(`embedgate/curve-cut-to-the-cell`) has it: `Pieces::cut_to` halves the pieces in
+a cell's columns until each is no wider than the columns are, for the chart's own
+axes. The turned chart's run would be cut by the same function. The arc comes back
+over the spike's columns about `δ` away, and is held apart from the rectangle as
+any other run is (`apart`).
+
+`Turned::leaves` then has to follow. It asks whether any depth reads the corner,
+by the pieces as they are cut now, and its *no* rests on their not getting finer.
+`cut_to` stops halving at `RATE_SPAN` of a piece, so there would still be a spike too
+narrow to read, and the question would be asked of the finest cut.
+No body is known to need it.

@@ -40,6 +40,9 @@
 //! vertex turns back along the axis, or is not told, it is so in every cell that
 //! holds the vertex. Two edges that leave the vertex a hair apart are such a
 //! corner, by how much they bend over one piece, and a horn's two at any bend.
+//! That is an answer about these pieces. Were an edge's pieces cut finer with the
+//! cell, a hair apart would be enough, and this would have to ask less
+//! (`work/embedgate/a-planes-spike-narrower-than-its-edges-bend-over-a-piece-is-read-at-no-depth.md`).
 //!
 //! **What the turn costs is in the enclosures.** The turned axes are
 //! enclosed, of unit length to their enclosure, and every coordinate read
