@@ -2836,3 +2836,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 
 2026-12-28 12:39Z **Lost sound bodies traced to five causes** (self-touch lane, PR 12030, tracker, read; merges on lint). (1) A shared edge that runs down two near legs is searched as one piece over both (`edge_piece`): local, being built, M, single; it takes the bar at 1e-3 m from refused after 125 s to embedded in 3 s. It isn't the cost lane's change, which is in `graph_read`. (2) Square cells along two legs at the least ε: P3. (3) `p` and `q`: PR 10175 embeds both, and they become its rows. (4) Two spline walls tangent at a vertex they alone share: on file. (5) New: a slot through a bent loft wall is refused at its corners however far apart the legs are; asked now on PR 10475's head. The bar at 5ε was no loss, the band being 10ε.
 **PR 10475: one of its two reviews is in**; held until the other is in and both are coded.
+
+2026-12-28 12:40Z **PR 10464's hosted run is red on the cost bar alone**: two rows that now ask the revolved notch take 0.48 s and 0.27 s against 0.25 s. Back to its lane for a smaller body or the slow set.
