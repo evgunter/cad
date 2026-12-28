@@ -699,7 +699,7 @@ fn the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded() {
         got.receipt.splits
     });
     let eps = tol().eps();
-    for (at, want) in [(1e-9, [241, 0]), (test_utils::least_eps(), [239, 0])] {
+    for (at, want) in [(1e-9, [365, 0]), (test_utils::least_eps(), [363, 0])] {
         if (at / eps - 1.0).abs() < 1e-9 {
             assert_eq!(splits, want, "{SCALAR}, ε {eps:e}: the splits");
         }

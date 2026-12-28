@@ -835,31 +835,39 @@ pub(crate) const FINE_CELL: f64 = 16.0;
 /// Which cells are cut on is the walk's order, so near the bound the order
 /// of the faces may decide whether there is an answer, and never which.
 ///
-/// Nearly three times the most a certificate was measured to need, 744
-/// (`work/embedgate/the-injectivity-question-reads-a-short-corner-edge-past-the-depth-floor`).
+/// Over three times the most a certificate was measured to need, 576 at an ε of
+/// 1e-11, and 240 at 1e-9
+/// (`sweep`'s `contact_edge_must_carry`;
+/// `work/embedgate/the-injectivity-question-reads-a-short-corner-edge-past-the-depth-floor`).
 // work-bound: cap — the refusal at the depth budget stands
 const FINE_SPLITS: usize = 2048;
 
-/// **How many of those splits are taken level by level**, as every split
-/// above the budget is. After them the walk takes one pair down first: what
-/// is left of a pair cut past the budget goes before the rest of the level.
+/// **How many of those splits each two faces take level by level**, as every
+/// split above the budget is. After them the walk takes one pair of their cells
+/// down first: what is left of a pair cut past the budget goes before the rest
+/// of the level.
 ///
 /// A pair no cut settles refuses the whole question ([`AtRefusal::End`]) once
 /// its cells are [`FINE_CELL`] ε wide, so taking one down first finds that
 /// refusal without cutting the others as fine. A certificate reads every
-/// pair, and takes the same splits in either order. A crossing ends the walk
-/// too, and may lie in another pair than the one taken down: found level by
-/// level within this many splits, it is told before a refusal is.
+/// pair, and takes the same splits in either order.
 ///
-/// The next power of two over the most a crossing was measured to need, 99
-/// (`near_run_bodies`' crossing just past a short edge). A crossing that
-/// needs more may be told as a refusal. A certificate may need more, up to
-/// the 744 of [`FINE_SPLITS`], and loses nothing by the order.
+/// **What else ends the walk may be lost behind a refusal**: a crossing, or two
+/// stations verified to coincide (the walk's `probe_here`), which may lie in
+/// another pair than the one taken down. Found level by level within these
+/// splits it is told first. So the count is each two faces' own, and does not
+/// shrink as a body has more of them; two faces that spend theirs can still
+/// refuse ahead of a finding that others come to later.
+///
+/// Twice the most that one pair of faces was measured to need, 130, for a
+/// crossing just past a corner's short edge at an ε of 1e-9
+/// (`near_run_bodies`), up to a power of two. One that needs more may be told as
+/// a refusal.
 ///
 /// The pair taken down is the first cut past the budget after them, in the
 /// walk's order, which is that of the question's faces.
 // work-bound: construction — the rest are taken in another order, one pair down first
-const FINE_BY_LEVEL: usize = 128;
+const FINE_BY_LEVEL: usize = 256;
 
 /// **How deep a touching pair whose faces' outward normals read opposed
 /// splits before it refuses**, naming the second-order arm: a pair with
@@ -867,8 +875,8 @@ const FINE_BY_LEVEL: usize = 128;
 /// edge tier 3 classed a wedge-0/2π end is read by the arm itself, and
 /// splits as far as the walk goes. Above this depth the pair splits like
 /// any uncertified one, so the cells it holds away from the edge are
-/// still decided — the walk is breadth-first, and a violation there is
-/// reported first; past it the cells at the edge stop multiplying along
+/// still decided. The walk goes level by level at that depth, far above the
+/// depth budget, so a violation there is reported first; past it the cells at the edge stop multiplying along
 /// it.
 ///
 /// **Why ten, a trade and not a derivation.** The split alternates the
@@ -3213,7 +3221,8 @@ const CLEARANCE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::Query
 
 impl Sweep {
     /// The whole inner subdivision: candidate pairs from the interval
-    /// BVH, then ONE level-synchronous frontier over all of them.
+    /// BVH, then one frontier over all of them, level by level down to the
+    /// depth budget and for a while past it ([`walk`]).
     ///
     /// `same_body` says the two sides are faces of one body, read into
     /// one frame, and a pair two scopes name in both orders is taken
@@ -3238,21 +3247,28 @@ impl Sweep {
     ///   proof at every realization, those stations' separation read as
     ///   that 0 ([`Enclosure::separation`]).
     ///
-    /// **Breadth, not depth, and the reason is the answer's stability.**
-    /// A depth-first walk reaches a violation only after exhausting
-    /// whatever it descended into first, so which of two equally true
-    /// violations a query reports — and whether it reports one at all
-    /// before its budget runs out — depends on the candidate order. A
-    /// level-synchronous frontier classifies every cell pair at depth
-    /// `d` before any at `d + 1`, so the violation a query reports is
-    /// the SHALLOWEST one, and the driver's own frontier idiom (D9) is
-    /// the shape it borrows. Order dependence is reduced, not removed:
-    /// two violations at the same depth are still separated by the
-    /// candidate order, which is the order of the sides' faces.
+    /// **Breadth above the depth budget, for the answer's stability.** A
+    /// depth-first walk reaches a violation only after exhausting whatever it
+    /// descended into first, so which of two equally true violations a query
+    /// reports, and whether it reports one at all before its budget runs out,
+    /// depends on the candidate order. So every cell pair at depth `d` is
+    /// classified before any at `d + 1`, the driver's own frontier idiom (D9),
+    /// and a violation found so is the shallowest one. Two at the same
+    /// depth are still separated by the candidate order, which is the order of
+    /// the sides' faces.
+    ///
+    /// **Past the budget, one pair first.** Only the injectivity question goes
+    /// there, and it ends at its first refusal. Each two faces have some splits
+    /// there level by level, and after them one pair of their cells is taken to
+    /// its end before the rest of the level ([`FINE_BY_LEVEL`]): a pair that no
+    /// cut settles is then found without the others being cut as fine. So past
+    /// those splits what is reported is what the walk came to first and not the
+    /// shallowest, and a violation may be told as a refusal. No order makes a
+    /// certificate: that needs every pair read.
     ///
     /// **It stops at the first VERIFIED violation, and the injectivity
     /// question at its first refusal too.** `verify` is asked,
-    /// in that shallowest-first order, about every cell pair the funnel
+    /// in the walk's order, about every cell pair the funnel
     /// classifies violating, and about an indeterminate pair that does
     /// not touch at three places: a subtree's root, a pair with a cell at
     /// the depth budget or past it, and a pair split `max_cell_depth` times in all
@@ -3267,7 +3283,8 @@ impl Sweep {
     /// **The order that makes a finding the first** is the same for a
     /// refusal as for a violation: the faces injective by kind, each
     /// against itself, in the order of the side's faces; then the
-    /// frontier, a level at a time, the candidates in ascending order of
+    /// frontier, a level at a time but for a pair being taken down, which goes
+    /// before the rest of its level, the candidates in ascending order of
     /// their two faces' places in the sides, a split's children in its
     /// cut's order. It reads no address and no hash, so one body asked
     /// twice in one order of its faces reports one finding.
@@ -3627,7 +3644,8 @@ trait Question<T: Real> {
 struct Fine {
     /// Splits left.
     left: usize,
-    /// How many of them are still taken level by level ([`FINE_BY_LEVEL`]).
+    /// How many of them each two faces take level by level
+    /// ([`FINE_BY_LEVEL`]).
     by_level: usize,
     /// The width, in metres, a cell at the budget must be wider than to be
     /// cut on ([`FINE_CELL`]).
@@ -3717,8 +3735,8 @@ impl Unsplit {
 struct Walk {
     budgets: Budgets,
     receipt: CellReceipt,
-    /// Tasks of the current level not yet classified, after the one
-    /// being classified.
+    /// Tasks not yet classified, after the one being classified: the rest of
+    /// the current level, and what is still to be taken down before it.
     left: usize,
     /// The next level.
     next: Vec<Task>,
@@ -3729,12 +3747,31 @@ struct Walk {
     going_down: bool,
     /// What it may still split past the depth budget.
     fine: Option<Fine>,
+    /// How many splits past it each candidate has taken, by its place among
+    /// them ([`Task::k`]).
+    fine_of: BTreeMap<usize, usize>,
     /// Whether a pair above the depth budget was refused a split the pair
     /// budget has no room for, the grid's among them.
     over_pairs: bool,
 }
 
 impl Walk {
+    /// The walk of a question that may split `fine` past the depth budget, from
+    /// what `receipt` has counted already.
+    fn new(budgets: Budgets, receipt: CellReceipt, fine: Option<Fine>) -> Self {
+        Self {
+            budgets,
+            receipt,
+            left: 0,
+            next: Vec::new(),
+            down: Vec::new(),
+            going_down: false,
+            fine,
+            fine_of: BTreeMap::new(),
+            over_pairs: false,
+        }
+    }
+
     /// **Split one cell pair into the `N` children `cut` yields, or
     /// refuse it** naming what stopped it: the `f64` grid, where `cut`
     /// cannot bisect at any depth; then the depth budget,
@@ -3778,8 +3815,9 @@ impl Walk {
                 let mut down = self.going_down;
                 if let (Taken::Past(_), Some(fine)) = (taken, &mut self.fine) {
                     fine.left -= 1;
-                    down |= fine.by_level == 0;
-                    fine.by_level = fine.by_level.saturating_sub(1);
+                    let taken = self.fine_of.entry(task.k).or_default();
+                    down |= *taken >= fine.by_level;
+                    *taken += 1;
                 }
                 if down {
                     self.down.extend(children.into_iter().rev());
@@ -3810,7 +3848,8 @@ impl Walk {
 /// **The one subdivision both questions run**: a level-synchronous
 /// frontier from `frontier`, each level checked whole against the pair
 /// budget before it starts, each cell pair classified by `q`; but a pair
-/// cut past the depth budget after [`FINE_BY_LEVEL`] splits there is taken
+/// cut past the depth budget after its two faces have taken
+/// [`FINE_BY_LEVEL`] splits there is taken
 /// down to its end before the rest of its level. Answers the receipt and
 /// the deepest pair reached.
 ///
@@ -3825,16 +3864,7 @@ fn walk<T: Real, Q: Question<T>>(
     wb: &[Window<'_, T>],
     q: &mut Q,
 ) -> (CellReceipt, u32) {
-    let mut w = Walk {
-        budgets,
-        receipt,
-        left: 0,
-        next: Vec::new(),
-        down: Vec::new(),
-        going_down: false,
-        fine: q.fine(),
-        over_pairs: false,
-    };
+    let mut w = Walk::new(budgets, receipt, q.fine());
     let mut deepest = 0;
     while !frontier.is_empty() {
         // The whole-frontier budget check, the driver's own: every task
@@ -14261,16 +14291,7 @@ mod trv_rows {
                 "the root pass, refused: {refuse}"
             );
             let mut q = start(&wa, &wb);
-            let mut walk = Walk {
-                budgets: Budgets::MIN_SEPARATION,
-                receipt: CellReceipt::default(),
-                left: 0,
-                next: Vec::new(),
-                down: Vec::new(),
-                going_down: false,
-                fine: None,
-                over_pairs: false,
-            };
+            let mut walk = Walk::new(Budgets::MIN_SEPARATION, CellReceipt::default(), None);
             let _ =
                 <Bracket as Question<Interval>>::pair(&mut q, &mut walk, task(ca, cb), &wa, &wb);
             assert_eq!(
@@ -16491,19 +16512,14 @@ mod bracket_rows {
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("no witness".to_owned()),
         };
-        let mut walk = Walk {
-            budgets: sweep.budgets,
-            receipt: CellReceipt {
+        let mut walk = Walk::new(
+            sweep.budgets,
+            CellReceipt {
                 candidates: 1,
                 ..CellReceipt::default()
             },
-            left: 0,
-            next: Vec::new(),
-            down: Vec::new(),
-            going_down: false,
-            fine: None,
-            over_pairs: false,
-        };
+            None,
+        );
         let task = Task {
             k: 0,
             i: 0,
@@ -17119,19 +17135,14 @@ mod first_finding_rows {
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
         };
-        let mut walk = Walk {
-            budgets: sweep.budgets,
-            receipt: CellReceipt {
+        let mut walk = Walk::new(
+            sweep.budgets,
+            CellReceipt {
                 candidates: 1,
                 ..CellReceipt::default()
             },
-            left: 0,
-            next: Vec::new(),
-            down: Vec::new(),
-            going_down: false,
-            fine: None,
-            over_pairs: false,
-        };
+            None,
+        );
         let task = Task {
             k: 0,
             i,
@@ -18719,23 +18730,18 @@ mod depth_budget_rows {
             },
         };
         let taken = |wider_than: f64| {
-            let mut walk = Walk {
-                budgets: Budgets {
+            let mut walk = Walk::new(
+                Budgets {
                     max_cell_depth: 0,
                     max_cell_pairs: 1 << 16,
                 },
-                receipt: CellReceipt::default(),
-                left: 0,
-                next: Vec::new(),
-                down: Vec::new(),
-                going_down: false,
-                fine: Some(Fine {
+                CellReceipt::default(),
+                Some(Fine {
                     left: 2,
                     by_level: 2,
                     wider_than,
                 }),
-                over_pairs: false,
-            };
+            );
             [0, 1, 2].map(|k| {
                 walk.split(Task { k, ..task }, |f| {
                     split(pair, x, y, f).map(|(p, q)| [p, q])
@@ -18750,14 +18756,14 @@ mod depth_budget_rows {
     }
 
     /// Halves every pair twice, noting the candidate and depth of each as it
-    /// is taken, and ends the walk at the `stop`th, or at the first the pair
+    /// is taken and whether it is its parent's second half, and ends the walk at the `stop`th, or at the first the pair
     /// budget has no room to halve. The first halving is past the depth
     /// budget, and the second too unless `above`.
     struct Order {
         by_level: usize,
         above: bool,
         stop: usize,
-        taken: Vec<(usize, u32)>,
+        taken: Vec<(usize, u32, bool)>,
     }
 
     impl Question<f64> for Order {
@@ -18768,7 +18774,7 @@ mod depth_budget_rows {
             _: &Window<'_, f64>,
             _: &Window<'_, f64>,
         ) -> ControlFlow<()> {
-            self.taken.push((task.k, task.pair.depth));
+            self.taken.push((task.k, task.pair.depth, !task.pair.fresh));
             if self.taken.len() == self.stop {
                 w.receipt.refused += 1;
                 return ControlFlow::Break(());
@@ -18779,13 +18785,14 @@ mod depth_budget_rows {
                 return ControlFlow::Continue(());
             }
             let above = self.above && pair.depth == 1;
-            let half = CellPair {
+            let half = |fresh| CellPair {
                 depth: pair.depth + 1,
+                fresh,
                 ..pair
             };
             let cut = w.split(task, |limit| match limit.wider_than {
                 None if !above => Err(Uncut::Depth),
-                _ => Ok([half; 2]),
+                _ => Ok([half(true), half(false)]),
             });
             if cut.is_ok() {
                 ControlFlow::Continue(())
@@ -18808,18 +18815,19 @@ mod depth_budget_rows {
     }
 
     /// **Past the depth budget the walk goes level by level for the splits it
-    /// is given so, then takes one pair down first**: three pairs, each cut
-    /// twice, with every split past the budget. With no split by level each
-    /// pair is finished before the next; with two, the first two pairs are
-    /// halved, the third is finished, and what was left of the first two
-    /// follows, one part finished before the next; with enough it is the
-    /// level-synchronous walk. A pair going down is finished through the
+    /// is given for each two faces, then takes one pair down first**: three
+    /// candidates, each cut twice, with every split past the budget. With no
+    /// split by level each candidate is finished before the next; with one, all
+    /// three are halved, and then each half is finished before the next; with
+    /// three it is the level-synchronous walk. Two cells of one candidate are
+    /// taken in their cut's order. A pair going down is finished through the
     /// halvings of it above the budget too. The splits and leaves are the
     /// same in every order, the pair budget counts what is still to go down,
     /// and a walk that ends early has counted every pair it held. Red where a
     /// pair taken down, or a part of it above the budget, is left for the
-    /// level's end, where one is taken down a split early or late, or is not
-    /// counted, by the pair budget or when the walk ends.
+    /// level's end, where one is taken down a split early or late, or its second
+    /// half first, where one candidate's splits are counted to another, or where
+    /// a pair is not counted, by the pair budget or when the walk ends.
     #[test]
     fn past_the_depth_budget_one_pair_goes_down_first_after_the_splits_by_level() {
         let mut body = crate::Body::<f64>::new();
@@ -18882,40 +18890,35 @@ mod depth_budget_rows {
             (q.taken, r.splits)
         };
         let asked = |by_level, above, stop| asked_within(1 << 16, by_level, above, stop);
-        let part = |k| [(k, 1), (k, 2), (k, 2)];
-        let whole = |k| [vec![(k, 0)], part(k).to_vec(), part(k).to_vec()].concat();
-        let halves = |k| [part(k), part(k)].concat();
-        let level = |d: u32| (0..3).flat_map(move |k| vec![(k, d); 1 << d]);
+        let part = |k, second| vec![(k, 1, second), (k, 2, false), (k, 2, true)];
+        let whole = |k| [vec![(k, 0, false)], part(k, false), part(k, true)].concat();
+        let level = |d: u32| (0..3).flat_map(move |k| (0..1 << d).map(move |i| (k, d, i % 2 == 1)));
         let end = usize::MAX;
         let each_whole = [whole(0), whole(1), whole(2)].concat();
-        let first_two = vec![(0, 0), (1, 0)];
+        let roots: Vec<_> = level(0).collect();
         for above in [false, true] {
             assert_eq!(asked(0, above, end), (each_whole.clone(), 9));
             let by_level: Vec<_> = (0..3).flat_map(level).collect();
-            assert_eq!(asked(9, above, end), (by_level, 9));
+            assert_eq!(asked(3, above, end), (by_level.clone(), 9));
+            // One each: every root is cut by level. What is left of it is cut
+            // past the budget again, or above it and so by level.
+            let halves = (0..3).flat_map(|k| [part(k, false), part(k, true)].concat());
+            let one_each = if above {
+                by_level
+            } else {
+                roots.iter().copied().chain(halves).collect()
+            };
+            assert_eq!(asked(1, above, end), (one_each, 9));
         }
-        assert_eq!(
-            asked(2, false, end),
-            (
-                [first_two.clone(), whole(2), halves(0), halves(1)].concat(),
-                9
-            )
-        );
-        // What is left of the first two is above the budget: by level.
-        let rest = (1..3).flat_map(|d| (0..2).flat_map(move |k| vec![(k, d); 1 << d]));
-        assert_eq!(
-            asked(2, true, end),
-            ([first_two, whole(2), rest.collect()].concat(), 9)
-        );
         for stop in 1..=21 {
-            for (by_level, above) in [(0, false), (0, true), (2, false), (2, true), (9, false)] {
+            for (by_level, above) in [(0, false), (0, true), (1, false), (2, false), (9, false)] {
                 assert_eq!(asked(by_level, above, stop).0.len(), stop);
             }
         }
         // Three pairs, and one more by each split: the pair budget admits
         // the rest of itself and no more, whatever is held where.
         for pairs in 3..=12 {
-            for (by_level, above) in [(0, false), (0, true), (2, false), (2, true), (9, false)] {
+            for (by_level, above) in [(0, false), (0, true), (1, false), (2, false), (9, false)] {
                 let (_, splits) = asked_within(pairs, by_level, above, end);
                 assert_eq!(splits, pairs - 3, "{by_level} by level, above {above}");
             }
@@ -18958,23 +18961,18 @@ mod depth_budget_rows {
                 depth: 0,
                 fresh: false,
             };
-            let mut walk = Walk {
-                budgets: Budgets {
+            let mut walk = Walk::new(
+                Budgets {
                     max_cell_depth,
                     max_cell_pairs,
                 },
-                receipt: CellReceipt::default(),
-                left: 0,
-                next: Vec::new(),
-                down: Vec::new(),
-                going_down: false,
-                fine: fine.map(|wider_than| Fine {
+                CellReceipt::default(),
+                fine.map(|wider_than| Fine {
                     left: 1,
                     by_level: 1,
                     wider_than,
                 }),
-                over_pairs: false,
-            };
+            );
             let task = Task {
                 k: 0,
                 i: 0,
@@ -19469,19 +19467,14 @@ mod pole_part_rows {
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("unasked".to_owned()),
         };
-        let mut walk = Walk {
-            budgets: sweep.budgets,
-            receipt: CellReceipt {
+        let mut walk = Walk::new(
+            sweep.budgets,
+            CellReceipt {
                 candidates: 1,
                 ..CellReceipt::default()
             },
-            left: 0,
-            next: Vec::new(),
-            down: Vec::new(),
-            going_down: false,
-            fine: None,
-            over_pairs: false,
-        };
+            None,
+        );
         let mut t = task(i, j, a, b);
         t.pair.depth = 20;
         let went_on = q.pair(&mut walk, t, x, y).is_continue();
@@ -21116,19 +21109,14 @@ pub(crate) mod vertex_alone_rows {
                     Ok::<(), String>(())
                 },
             };
-            let mut walk = Walk {
-                budgets: sweep.budgets,
-                receipt: CellReceipt {
+            let mut walk = Walk::new(
+                sweep.budgets,
+                CellReceipt {
                     candidates: 1,
                     ..CellReceipt::default()
                 },
-                left: 0,
-                next: Vec::new(),
-                down: Vec::new(),
-                going_down: false,
-                fine: None,
-                over_pairs: false,
-            };
+                None,
+            );
             let task = Task {
                 k: 0,
                 i,

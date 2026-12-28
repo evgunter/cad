@@ -75,21 +75,23 @@ Next step: find which pairs take the 1,070 splits, at `Taken::Past`, and whether
 
 **The further splits were of pairs that could not help.** One pair of cells left open at 16 ε refuses the whole question, and nothing answers for it afterwards. The walk cut every pair a level at a time, so all the others were cut as fine before the first of them was refused. The 2,048 are one count for the question.
 
-**One pair is now taken down first, after 128 splits past the floor taken level by level** (`FINE_BY_LEVEL` in `crates/topo/src/clearance.rs`). Taken from the first split, the order costs answers: 18 questions of `near_run_bodies`' crossing just past a short edge were refused where the walk had found the crossing, in 99 splits at most.
+**One pair of cells is now taken down first, after each two faces have taken 256 splits past the floor level by level** (`FINE_BY_LEVEL` in `crates/topo/src/clearance.rs`). Taken from the first split, the order loses crossings: the walk comes to a pair it cannot settle before it comes to the crossing, and refuses.
 
-Each embedding question of topo's tests and of sweep's embedding, shell, tangency and corner tests was asked in both orders, on main and on the gate at `d6d08aa5c8`. No answer moved: not a verdict, a crossing named, or a refusal's pair or reason. The numbers are in the PR.
+**The count is each two faces' own.** The most that one pair of faces was measured to need for a crossing is 130, a corner's short edge of 60 ε crossed 6 edges along. With two such corners on one face the question needs up to 173. A count of 128 for the whole question loses all of those, and in some of them which answer is told turned on the order of the faces. 256 is twice the 130, up to a power of two. The bodies are `near_run_bodies`' `a_crossing_deep_past_the_depth_budget_is_told_in_either_order_of_the_faces`.
 
-The two bodies of this row, `f64`, seconds of the question alone:
+A crossing that takes more than 256 may still be told as a refusal, and so may two places verified to coincide. The questions of topo's and sweep's tests were asked in both orders, and no answer differs. The numbers are in the PR.
 
-| ε | corner | splits before | splits now | past the floor | seconds |
-| --- | --- | --- | --- | --- | --- |
-| 1e-9 | 9 ε over | 1,171 | 241 | 1,069 → 139 | 0.92 → 0.19 |
-| 1.37e-12 | 9 ε over | 975 | 239 | 873 → 137 | 0.77 → 0.21 |
-| 1e-6 | 9 ε over | 6,431 | 6,431 | 0 | 4.6 |
-| all three | 11 ε over | 17 | 17 | 0 | 0.01 to 0.04 |
+The two bodies of this row, `f64`, on main:
+
+| ε | corner | splits before | splits now | past the floor |
+| --- | --- | --- | --- | --- |
+| 1e-9 | 9 ε over | 1,171 | 365 | 1,069 → 263 |
+| 1.37e-12 | 9 ε over | 975 | 363 | 873 → 261 |
+| 1e-6 | 9 ε over | 6,431 | 6,431 | 0 |
+| all three | 11 ε over | 17 | 17 | 0 |
 
 The 17 are 0 since PR 10464, which asks two flat faces as wholes first; the refused body's counts stand with it.
 
-So the refused body costs 2.4 times its 101 splits at 0, not eight times, and the rest is the 128 on purpose. Both tests take 0.25 and 0.27 s alone, at the slow list's bar of 0.25, so they stay on it.
+So the refused body costs 3.6 times its 101 splits at 0, not eleven, and the rest is the 256 on purpose. TIMES
 
 **Where the floor is not reached the order changes nothing.** At 1e-6 the time is all above the floor: `a-corner-refused-in-the-band-at-1e-6-is-searched-above-the-depth-floor-for-seconds`.
