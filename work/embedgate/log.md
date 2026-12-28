@@ -3196,3 +3196,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:05Z **The P1 class of conceded distances, measured** (pinned lane): at a corner of a line and an arc the arc's end is asked only to be within ε of the vertex, so two faces slipped 0.95 ε each are embedded 1.9 ε past each other, a whole body, on main. Ruled: that corner's gap first (H, into main after 12028), then the shared cell with no value read (1.46 ε), then two spline faces. Condition: count what refuses newly on bodies nobody slipped; stop if any does.
 
 2026-12-28 23:08Z **PR 10175:** all 24 slow reds (3, 7 and 14 at the three ε) are main's, with the same refusals; its last push about 00:10Z, the seam comparison's own side after it.
+
+2026-12-28 23:16Z **PR 10576 merged into main** (1ba508c1448): a closed wall's seam is one place read twice. Its lane still runs topo fast at the other two ε and sweep fast.
