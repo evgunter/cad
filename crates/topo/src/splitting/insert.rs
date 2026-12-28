@@ -537,11 +537,11 @@ mod tests {
     use crate::live::Proven;
 
     /// **A cut between two arcs of one corner is read at the face's reach.** The
-    /// top of a slab some 40 across has an inner corner between two sides 0.1 long, and
-    /// the plane, tilted by 3 of the band's zeros a metre, goes on past it both ways.
-    /// Both sides are in the plane to the band and off its line, so the corner's two
-    /// cuts each lie between arcs with no edge beside them, and leave along the line's
-    /// two rays. Red where the line is levered at the sides' own length, which reads
+    /// top of a slab some 20 across has a square corner between two sides 0.1 long, and
+    /// the plane, tilted by 3 of the band's zeros a metre, goes across the top between
+    /// them. Both sides are in the plane to the band and stand off its line, so one of
+    /// the corner's cuts lies between arcs with no edge beside it, and leaves along the
+    /// line. Red where the line is levered at the sides' own length, which reads
     /// the top along the plane.
     #[test]
     fn a_cut_between_two_arcs_is_read_at_the_faces_reach() {
@@ -549,21 +549,12 @@ mod tests {
         use geom_core::{Band, Point3, Tol, Vec3};
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let profile = [
-            (0.0, 0.0),
-            (0.1, 0.0),
-            (20.0, -1.0),
-            (20.0, 30.0),
-            (-20.0, 20.0),
-            (-30.0, -20.0),
-            (1.0, -20.0),
-            (0.0, -0.1),
-        ];
+        let profile = [(0.0, 0.0), (0.1, 0.0), (20.0, 1.0), (1.0, 20.0), (0.0, 0.1)];
         let built = prism::<f64>(&profile, 1.0, tol);
         let tilt = 3.0 * band.zero();
         let plane = split_plane(
             Point3::new(0.0, 0.0, 1.0),
-            Vec3::new(-tilt, tilt, 1.0).normalize(),
+            Vec3::new(tilt, -tilt, 1.0).normalize(),
             tol,
         );
         let vertex = built.top[0];
@@ -589,18 +580,21 @@ mod tests {
             reaches: &hood.reaches,
         };
         let cuts = crate::star::cuts(classes.len(), |k| classes[k] == crate::PlaneSide::Above);
-        let mut leaves: Vec<_> = cuts
-            .iter()
-            .map(|cut| {
-                let germ = super::section_germ(&built.body, &plane, &hood, cut, band);
-                let germ = germ.unwrap_or_else(|e| panic!("{cut:?}: {e:?}"));
-                germ.dot(Vec3::new(1.0, 1.0, 0.0).normalize())
-            })
-            .collect();
-        leaves.sort_by(f64::total_cmp);
+        let n = classes.len();
+        let mut between = cuts.iter().filter(|cut| {
+            ![cut.sector, (cut.sector + 1) % n].map(|k| hood.in_plane[k])[..].contains(&true)
+        });
+        let cut = between.next().expect("a cut between two arcs");
         assert!(
-            leaves.len() == 2 && leaves[0] < -0.999 && leaves[1] > 0.999,
-            "along the line both ways: {leaves:?}"
+            between.next().is_none(),
+            "one cut between two arcs: {cuts:?}"
+        );
+        let germ = super::section_germ(&built.body, &plane, &hood, cut, band);
+        let germ = germ.unwrap_or_else(|e| panic!("{cut:?}: {e:?}"));
+        let line = Vec3::new(1.0, 1.0, 0.0).normalize();
+        assert!(
+            germ.dot(line) > 0.999,
+            "across the top along the line: {germ:?}"
         );
     }
 

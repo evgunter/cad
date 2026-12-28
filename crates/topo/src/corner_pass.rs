@@ -21,14 +21,21 @@
 //!
 //! **An edge is held in the plane over its own length, and a short one is at any
 //! bearing** ([`EdgeSide::Held`]). So that it is says nothing of where the
-//! corner's farther points are. A corner under half a turn between such an edge
-//! and one off the plane passes nothing: the plane's line leaves by the edge, and
-//! its other ray is outside. Only the corner's turn is asked. Anywhere else the
-//! table takes the edge's *bearing*. The split's edge is along the plane's line where
-//! its end is on that line, which a short one off the line is not, however near to the
-//! plane; and otherwise it is on the side that its direction is on at the reach that
-//! the sweep is read at. A section reads the corner at its own arm, no longer than
-//! either edge.
+//! corner's farther points are.
+//!
+//! - *A corner under half a turn between such an edge and one off the plane* passes
+//!   nothing: the plane's line leaves by the edge, and its other ray is outside.
+//!   Only the corner's turn is asked.
+//! - *A corner of half a turn or more* takes such an edge along the plane's line.
+//!   Where it stands off the line, the plane's side changes once more, between the
+//!   edge and the line's ray beside it. That is left out: both the edge's ends are on
+//!   the plane, so the section goes by its far end, whose own corner reads what is
+//!   past it.
+//! - *A corner under half a turn between two such edges* need not hold a ray at a
+//!   quarter turn from either, and there the table takes each edge's *bearing*. The
+//!   split's edge is along the line where its end is on it, in the face, and otherwise
+//!   on the side that its direction is on at the reach that the sweep is read at. A
+//!   section reads the corner at its own arm, no longer than either edge.
 
 use geom_brep::sector_shape::CornerTurn;
 use geom_core::Sign;
@@ -56,9 +63,9 @@ pub(crate) enum CornerStand {
 /// **The sides that a corner passes strictly between its own edge and the
 /// next**, in the orbit's order, without one that the edge beside it is on
 /// (module docs). `turn` is how the corner turns. `bearing` says which side of the
-/// plane an edge that is held in it is on at the corner's reach, and `sweep`
-/// which way a direction turning counterclockwise crosses the plane at one that is
-/// along it there too, at the same reach.
+/// plane an edge that is held in it is on at the corner's reach, asked where both
+/// are and the corner is under half a turn, and `sweep` which way a direction turning
+/// counterclockwise crosses the plane at one that is taken along it, at that reach.
 ///
 /// # Errors
 ///
@@ -95,10 +102,12 @@ pub(crate) fn sides_passed<E>(
             inside.extend([from, from.opposite()].into_iter().cycle().take(rays + 1));
         }
         CornerStand::Across => {
+            let by_bearing = held == [true, true] && turn()? == CornerTurn::Convex;
             let read = |edge, end| match edge {
                 EdgeSide::Off(Side::Below) => Ok(Sign::Negative),
                 EdgeSide::Off(Side::Above) => Ok(Sign::Positive),
-                EdgeSide::Held(_) => bearing(end),
+                EdgeSide::Held(_) if by_bearing => bearing(end),
+                EdgeSide::Held(_) => Ok(Sign::Zero),
             };
             let ends = [read(edges[0], End::Out)?, read(edges[1], End::Back)?];
             let side = match ends[0] {
@@ -262,9 +271,10 @@ mod tests {
 
     /// **An edge that reads along the plane by its own length** is asked nothing
     /// where the corner is under half a turn and its other edge is off the plane.
-    /// Where the corner is wider, it stands where its bearing says. Red where the
-    /// sweep is asked for the first, or the edge is taken for the line in the
-    /// second.
+    /// Where the corner is wider it is taken along the plane's line, and its bearing
+    /// is not asked. Between two such edges under half a turn apart it stands where
+    /// its bearing says. Red where the sweep is asked for the first, the bearing for
+    /// the second, or the edges are taken for the line in the third.
     #[test]
     fn a_short_edge_in_the_plane_is_read_by_the_turn_and_then_its_bearing() {
         use PlaneSide::{Above, Below, On};
@@ -281,20 +291,38 @@ mod tests {
                 assert_eq!(got, Ok(vec![]), "{edges:?}");
             }
         }
-        // The next edge is short and stands under the plane at the corner's reach.
-        // From it the corner goes over the plane and back to its own edge.
-        let read = |bearing| {
-            sides_passed::<()>(
-                [off(Side::Below), short],
-                || Ok(CornerStand::Across),
-                |_| Ok(bearing),
-                |_| Ok(Way::Rises),
-                || Ok(CornerTurn::Reflex),
-            )
-        };
-        assert_eq!(read(Sign::Negative), Ok(vec![Above, Below]), "under it");
-        assert_eq!(read(Sign::Positive), Ok(vec![Above]), "over it");
-        assert_eq!(read(Sign::Zero), Ok(vec![Above]), "along the line");
+        let wide = sides_passed(
+            [off(Side::Below), short],
+            || Ok(CornerStand::Across),
+            |_| Err("its bearing"),
+            |_| Ok(Way::Rises),
+            || Ok(CornerTurn::Reflex),
+        );
+        assert_eq!(
+            wide,
+            Ok(vec![Above]),
+            "over the plane, and back to its own edge"
+        );
+        // The next edge stands over the plane at the corner's reach and its own under
+        // it, where a quarter turn from either is outside the corner.
+        let narrow = sides_passed::<()>(
+            [short, short],
+            || Ok(CornerStand::Across),
+            |end| {
+                Ok(match end {
+                    End::Out => Sign::Positive,
+                    End::Back => Sign::Negative,
+                })
+            },
+            |end| {
+                Ok(match end {
+                    End::Out => Way::Falls,
+                    End::Back => Way::Rises,
+                })
+            },
+            || Ok(CornerTurn::Convex),
+        );
+        assert_eq!(narrow, Ok(vec![Below, Above]), "once across the line");
     }
 
     /// **How far a corner turns, for edges on one side of the plane**, is its
