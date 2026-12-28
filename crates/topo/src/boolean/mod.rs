@@ -3823,6 +3823,9 @@ pub struct HalfGerm<T: Real> {
     /// and each side's chord. Both operands' germs of one slot carry
     /// the same branch, read at the A site.
     pub branch: geom_brep::SectionPick,
+    /// The A site's foot on that component, where the branch was read from
+    /// one ([`join::Ridden`]).
+    pub(crate) foot: Option<geom_brep::SiteFoot<T>>,
 }
 
 /// One minted boolean null edge with its F9 side attribute (below ≙ IN

@@ -36,3 +36,11 @@ Trace each site back to the reading that placed it. Where that reading
 holds the section parameter, carry it as the split and the join do.
 Where it does not, record why the foot is the only reading. Nothing is
 known to go wrong today.
+
+## 2026-12-27: one foot for each germ (BOXFINISH)
+
+`germ_branch` hands the foot it reads on with the germ (`join::Ridden`,
+`HalfGerm::foot`), and `carried_seats`, `along_facing`'s `carried_foot` and
+both solids' chord ends (`chord_join::carried_chord_spec`) take it. So a site
+is footed once, at its mint. What is left of this row is that one reading:
+whether the crossing that placed the site already holds the parameter.

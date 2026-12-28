@@ -2,9 +2,9 @@
 //! meets it in that rim: the crossing layer reads the rim as an ON
 //! event in the ball's faces, split where it crosses their seam
 //! meridians, and the join chords each piece as a segment along the
-//! tube's rim edge, inside a ball face. The tube's chord is a copy of
-//! its edge; the ball's is its face cut by the rim's plane
-//! (`boolean::join`'s `GermLane::EdgePlane`).
+//! tube's rim edge, inside a ball face. Both chords are arcs of the one
+//! section that the operation holds for the pair (`boolean::join`'s
+//! `GermLane::Carried`).
 //!
 //! The ball is `ball_poled_z` of radius `√2` about the origin, its seam
 //! meridians in the `xz` plane. A `z`-axis tube of radius `a` standing
@@ -403,8 +403,8 @@ fn the_witness_brackets_its_closed_forms_at_the_certified_scalar() {
 }
 
 /// The planes in the ball's joined clone, its union with `tube` in both
-/// member orders: the aux planes the join minted into it, since the ball
-/// has none of its own.
+/// member orders: the partner copies that the join minted into it, since
+/// the ball has no plane of its own.
 fn ball_planes(tube: &AtRestBody<f64>) -> [usize; 2] {
     let tol = Tol::witness();
     let planes = |b: &topo::Body<f64>| {
@@ -421,21 +421,19 @@ fn ball_planes(tube: &AtRestBody<f64>) -> [usize; 2] {
     [planes(&join(tube, &ball).b), planes(&join(&ball, tube).a)]
 }
 
-/// **One aux plane per edge, and only where no arm reads the pair.**
+/// **A rim lying on the ball mints no plane of its own.**
 ///
-/// - The witness turned 0.4: its rim is two arc edges, split into
-///   pieces at the ball's seam meridians. The edge-plane lane mints one
-///   plane into the ball per edge, keyed by the edge's split root, so
-///   two, not one per piece.
+/// - The witness turned 0.4: its rim is two arc edges of the tube's wall,
+///   and their germs ride the wall's own section with the ball. No plane
+///   enters the ball.
 /// - A pipe whose inner rim lies on the ball: the rim is an edge of its
 ///   top annulus, a plane, so the plane × sphere arm reads the pair and
 ///   mints one partner copy per pipe face it cuts the ball by (the
-///   annulus and the base). The edge-plane lane, taken ahead of that
-///   arm, would mint a plane per rim edge instead.
+///   annulus and the base).
 #[test]
-fn the_edge_plane_lane_mints_one_plane_per_edge_and_only_where_no_arm_reads() {
+fn a_rim_on_the_ball_mints_no_plane_of_its_own() {
     let (witness, _, _) = Pose::new(1.0, 2.0, 0.0, 0.4).tube();
-    assert_eq!(ball_planes(&witness), [2, 2], "the witness turned 0.4");
+    assert_eq!(ball_planes(&witness), [0, 0], "the witness turned 0.4");
     let tol = Tol::witness();
     let v = |x: f64, b: f64| (Point2::new(x, 0.0), b);
     let pipe = extruded(

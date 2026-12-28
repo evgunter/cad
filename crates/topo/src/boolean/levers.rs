@@ -126,6 +126,35 @@ pub fn maximal_faces_gate(
     crate::boolean::maximal_faces_gate(body, operand, tol)
 }
 
+/// A foot that a germ's mint handed on, and the one its section reads at
+/// the germ's own point ([`handed_feet`]).
+#[derive(Clone, Copy, Debug)]
+pub struct HandedFoot<T: geom_core::Real> {
+    /// The operand whose clone holds the germ's half-edge.
+    pub operand: crate::Operand,
+    /// Whether the germ runs along an edge of one operand.
+    pub along_an_edge: bool,
+    /// The foot the germ holds.
+    pub handed: geom_brep::SiteFoot<T>,
+    /// The section's reading at the germ's point.
+    pub afresh: geom_brep::SiteFoot<T>,
+}
+
+/// Every foot the mints of `op`'s reduction handed on
+/// (`boolean::ops::handed_feet`).
+///
+/// # Errors
+///
+/// The reduction's refusal, and a germ that is off its section.
+pub fn handed_feet<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
+    op: crate::BooleanOp,
+    a: &Body<T>,
+    b: &Body<T>,
+    tol: geom_core::Tol,
+) -> Result<Vec<HandedFoot<T>>, crate::BooleanError> {
+    crate::boolean::ops::handed_feet(op, a, b, tol)
+}
+
 /// Every segment the join of `op` builds, one-site loops included:
 /// the pair-record count and each segment's two germ sites
 /// (`boolean::section_segment_sites`).

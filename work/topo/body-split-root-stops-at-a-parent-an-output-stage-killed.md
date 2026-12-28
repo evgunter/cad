@@ -28,8 +28,8 @@ callers in `topo` stop at the dead parent:
 - `props::run_edges` (`props.rs`, the `carrier_id` stamp): two pieces
   of one edge, one of them under a killed parent, get two carrier ids,
   so a fold that should take them as one carrier declines;
-- `boolean::join::along_edge_conic` (`join.rs`, its `AlongEdge` root): an
-  `EdgePlane` germ lane is keyed by a root that is not the edge's.
+- `boolean::join::along_edge_conic` (`join.rs`, its `AlongEdge` root): a
+  refusal at the germ frame names a root that is not the edge's.
 
 **Measurement** (`b41d2fe38f`, full editor-core suite, an uncommitted
 probe): `split_root` ended at a dead key whose record a merge or the

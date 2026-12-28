@@ -4044,17 +4044,72 @@ pub(crate) fn section_report(
     crossings_section_pairs(a, b, &red, &glued, band)
 }
 
+/// **Every foot that a germ's mint handed on in `op`'s reduction**, with
+/// the section's own reading of the germ's point in its operand's clone
+/// ([`super::levers::HandedFoot`]).
+///
+/// # Errors
+///
+/// The reduction's refusals; a desync where a germ that holds a foot is
+/// off its section.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn handed_feet<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    op: BooleanOp,
+    a: &Body<T>,
+    b: &Body<T>,
+    tol: Tol,
+) -> Result<Vec<super::levers::HandedFoot<T>>, BooleanError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let band = Band::linear(tol)?;
+    let (red, _) = reduced_as_the_op_does(
+        op,
+        &Indexed::fresh(a, band),
+        &Indexed::fresh(b, band),
+        band,
+        tol,
+    )?;
+    let mut feet = Vec::new();
+    for record in &red.null_edges {
+        for germ in &record.germs {
+            let Some(handed) = germ.foot else { continue };
+            let body = match record.operand {
+                super::Operand::A => &red.a,
+                super::Operand::B => &red.b,
+            };
+            let site = body
+                .half_edge_start_point(germ.he)
+                .ok_or(desync("a germ's half-edge has no start"))?;
+            let Some(Ok(section)) = red
+                .sections
+                .carried((&red.a, germ.a_face), (&red.b, germ.b_face))
+            else {
+                return Err(desync("a germ holds a foot and its pair no section"));
+            };
+            let Ok(geom_brep::SiteReading::OnArc(afresh)) = section.site(site, band) else {
+                return Err(desync("a germ holds a foot and its point has none"));
+            };
+            feet.push(super::levers::HandedFoot {
+                operand: record.operand,
+                along_an_edge: germ.a_locus.edge().is_some() || germ.b_locus.edge().is_some(),
+                handed,
+                afresh,
+            });
+        }
+    }
+    Ok(feet)
+}
+
 /// **The glue door and the reduction, run as the op runs them** on
 /// undeclared operands: the test doors' road to the pipeline's own
 /// readings.
 #[cfg(any(test, feature = "test-support"))]
-fn reduced_as_the_op_does(
+fn reduced_as_the_op_does<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
-    a: &Indexed<'_, f64>,
-    b: &Indexed<'_, f64>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     band: Band,
     tol: Tol,
-) -> Result<(BooleanReduction<f64>, Glue<f64>), BooleanError> {
+) -> Result<(BooleanReduction<T>, Glue<T>), BooleanError> {
     let none = Glue::none();
     let glued = super::glue::decided_glue(a, b, &none, band)?.into_owned();
     let red =

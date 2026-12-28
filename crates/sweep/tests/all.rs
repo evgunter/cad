@@ -193,6 +193,8 @@ mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
 mod a_flipped_shallow_dimple;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
 mod a_form_names_the_zero_it_was_chosen_on;
+#[path = "a_germs_foot_is_read_once.rs"]
+mod a_germs_foot_is_read_once;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]

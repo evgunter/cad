@@ -250,6 +250,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                     partner_key: section.plane_key,
                     lever: run.lever,
                     nodes: run.nodes.clone(),
+                    feet: [None; 2],
                 };
                 let lane = JoinLane::Carried(&mut ctx);
                 let curve = joiner.segment_curve(&mut red.body, &plan, lane, leave)?;

@@ -40,3 +40,16 @@ cones through one apex, a plane and a cone held off the value, and a door whose
 table is empty.
 
 **Done** when the 27 circles join by their statement.
+
+## 2026-12-27: the germs along an edge ride the held section
+
+Which of the two it is, is settled: the pair's own section, for every edge.
+`germ_branch` mints it along a conic edge as it does inside a face, both
+operands' chords take it, and `GermLane::EdgePlane` is gone. The edge's own
+curve was tried and is not the way
+(`a-later-operations-section-is-a-new-statement-of-a-curve-the-body-holds`).
+
+What is left: the 27 circles have not been counted again, and
+`SectionSource::OfChord` stays for its other callers named above (two cones
+through one apex, a plane and a cone held off the value, and a door whose table
+is empty).

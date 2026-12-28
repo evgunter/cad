@@ -61,6 +61,7 @@ fn germ_inside(fa: FaceKey, fb: FaceKey, dir: Vec3<f64>) -> HalfGerm<f64> {
         b_locus: Locus::InFace(fb),
         dir,
         branch: geom_brep::SectionPick::Component(0),
+        foot: None,
     }
 }
 

@@ -25,7 +25,7 @@ consults it (`crates/topo/src/replace_face.rs`, ~l.2130, 2574, 2924). Five other
     sphere×torus, torus×torus, cylinder×torus).
 - `join::kind_arm` (`crates/topo/src/boolean/join.rs:273`) and `pair_section_frame_at` (`:2813`), with `frame_extent` beside them:
   - a second kind table;
-  - `_ => KindArm::None`, which `bool_connect` (`:957`) reads as "try the face-pair arm, else the edge-plane lane" (a runtime fallback);
+  - `_ => KindArm::None`, which `bool_connect` (`:957`) refuses typed (no lane is tried after it);
   - a cylinder pair with skew axes drops through at runtime.
 - `offset_derive::section_closed` (`crates/topo/src/offset_derive.rs:518`):
   - plane×{plane by its own `plane_plane`, cylinder, cone, sphere, torus} and cone×cylinder;
@@ -45,7 +45,7 @@ pose on the section value (`geom_brep::pair_section::cylinders`); `join` and `lo
 Re-aimed to D3 "One reading per question". The section is a pair *outcome*. One outcome reading owns it: it takes the pair's pose reading (`route_pose`'s classification, decided once) as input and decides no pose of its own. `route` is that reading's kind-level dispatch (kinds to arm, then the arm's method), not a table beside it, so which pairs the reading serves is derived from what it does.
 
 - Each of the five consumers reads the outcome reading. One that serves fewer pairs (`chord_join::section_case`'s declared narrowing, `section_closed`, the `offset_axial` profile solve) matches on the reading's answer and refuses the rest typed. It never matches on kinds to choose its own method; a consumer that asks at kind level before it holds the operands asks `route`.
-- `join`'s `KindArm::None` read as "try the face-pair arm, else the edge-plane lane", and the skew-cylinder drop-through, are fallbacks D3 forbids.
+- `join`'s skew-cylinder drop-through is a fallback D3 forbids.
 - A pair a consumer can section and the reading cannot (cone×cone, cone×sphere, cone×torus, sphere×torus, torus×torus, cylinder×torus; parallel cylinders of unequal radius) is an arm owed to the reading, with its pose owed to the pose reading, rather than a lane kept beside it.
 
 Line numbers are as of main, 2026-10-14.

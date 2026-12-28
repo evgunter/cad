@@ -1788,9 +1788,7 @@ pub(crate) enum JoinLane<'a, T: Real> {
     /// A section segment that is an edge of this solid: this side's
     /// chord is a copy of that edge ([`along_edge_spec`]) and reads no
     /// section, since the germ's face pair there may be two faces on
-    /// one carrier, or meet in no conic. Where the edge is this solid's
-    /// alone, the other solid's chord may read one (the boolean's
-    /// edge-plane lane cuts its face by the edge's plane).
+    /// one carrier, or meet in no conic.
     AlongEdge,
 }
 
@@ -1825,6 +1823,11 @@ pub(crate) struct CarriedCtx<T: Real> {
     /// The section's nodes ([`geom_brep::CarriedSection::nodes`]), which a
     /// chord's ends are read at first.
     pub(crate) nodes: Vec<geom_brep::SectionNode<T>>,
+    /// The places on the component that the chord's two ends are known to
+    /// stand at, in the order it runs ([`JoinPlan::runs`]): the foot that
+    /// its germ's mint read. An end with none is read from its vertex's
+    /// point.
+    pub(crate) feet: [Option<T>; 2],
 }
 
 /// The section conic — the curve both chord lanes take an arc
@@ -3967,18 +3970,22 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     };
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
-    // node, its foot.
-    let place =
-        |p: Point3<T>, ray: NodeRayOf<'_, T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
-            match component.place_leaving(&ctx.nodes, p, ray, band) {
-                Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
-                    Some(turn) => turn.at_or_above(t, lo),
-                    None => t,
-                })),
-                Ok(end) => Ok(end),
-                Err(refused) => Err((face, refused).into()),
-            }
-        };
+    // node, its foot, the one its germ's mint read where it is handed on.
+    let place = |(handed, p): (Option<T>, Point3<T>),
+                 ray: NodeRayOf<'_, T>|
+     -> Result<geom_brep::ArcPlace<T>, JoinError> {
+        match handed.map_or_else(
+            || component.place_leaving(&ctx.nodes, p, ray, band),
+            |t| Ok(geom_brep::ArcPlace::At(t)),
+        ) {
+            Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
+                Some(turn) => turn.at_or_above(t, lo),
+                None => t,
+            })),
+            Ok(end) => Ok(end),
+            Err(refused) => Err((face, refused).into()),
+        }
+    };
     if leave.datum != Datum::Germ {
         return Err(invariant(
             "a carried chord's departure is not a germ's direction",
@@ -3996,7 +4003,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             .map(|j| geom_brep::SectionNode::<T>::RAYS[j])),
         _ => Ok(None),
     };
-    let left = place(p1, &leaving)?;
+    let left = place((ctx.feet[0], p1), &leaving)?;
     let seat1 = at_seat(&left)?;
     let (from, at_end) = match left {
         geom_brep::ArcPlace::AtEnd { t, end } => (t, Some(end == geom_brep::SpanEnd::Start)),
@@ -4038,7 +4045,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         let far = if up { ends.nodes.end } else { ends.nodes.start };
         Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
     };
-    let arrived = place(p2, &arriving)?;
+    let arrived = place((ctx.feet[1], p2), &arriving)?;
     let t2 = if at_seat(&arrived)? {
         stop
     } else {
@@ -6732,6 +6739,22 @@ impl JoinPlan {
         self.halves
     }
 
+    /// The chord that the segment's curve is computed for: the one minted
+    /// first.
+    fn curved(&self) -> Option<&ChordPlan> {
+        self.first.as_ref().or(self.second.as_ref())
+    }
+
+    /// The halves in the order that the segment's curve runs between them
+    /// ([`ChordJoiner::segment_curve`]); `None` where no chord is minted.
+    /// An end's vertex may be the copy across its null edge from its half's
+    /// start, so what is known of an end is known by its half.
+    pub(crate) fn runs(&self) -> Option<(HalfEdgeKey, HalfEdgeKey)> {
+        let from = self.curved()?.from;
+        let (h1, h2) = self.halves;
+        Some((from, if from == h1 { h2 } else { h1 }))
+    }
+
     /// The first half's face, the one the plan is made on.
     pub(crate) fn face(&self) -> FaceKey {
         self.face
@@ -6951,14 +6974,9 @@ impl ChordJoiner {
         lane: JoinLane<'_, T>,
         leave: Leave<T>,
     ) -> Result<Option<SegmentCurve<T>>, JoinError> {
-        let (halves, face) = (plan.halves, plan.face);
-        let Some(chord) = plan.first.as_ref().or(plan.second.as_ref()) else {
+        let face = plan.face;
+        let (Some(chord), Some((from, to))) = (plan.curved(), plan.runs()) else {
             return Ok(None);
-        };
-        let to = if chord.from == halves.0 {
-            halves.1
-        } else {
-            halves.0
         };
         let (u1, u2) = chord.ends;
         let carried = matches!(lane, JoinLane::Carried(_));
@@ -6969,15 +6987,7 @@ impl ChordJoiner {
                     kept: plan.locus.and_then(|edge| edge_proof(body, edge)),
                     ..SectionChord::bare(spec)
                 }),
-                None => chord_spec(
-                    body,
-                    self.band,
-                    lane,
-                    face,
-                    u1,
-                    u2,
-                    leave.from(chord.from, face)?,
-                )?,
+                None => chord_spec(body, self.band, lane, face, u1, u2, leave.from(from, face)?)?,
             },
         };
         let (spec, ends, arc, kept) = section.map_or((None, None, None, None), |c| {
@@ -6985,7 +6995,7 @@ impl ChordJoiner {
         });
         Ok(Some(SegmentCurve {
             arc,
-            halves: (chord.from, to),
+            halves: (from, to),
             spec,
             ends,
             kept: kept.into_iter().collect(),
