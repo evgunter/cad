@@ -10218,24 +10218,44 @@ pub(crate) fn tier3_local_checks_marked<
         };
         if let Some(dir) = std::env::var_os("CAD_EDGE_LOG") {
             use std::io::Write as _;
-            let test = std::env::args().skip(1).find(|a| !a.starts_with('-')).unwrap_or_default();
+            let test = std::env::args()
+                .skip(1)
+                .find(|a| !a.starts_with('-'))
+                .unwrap_or_default();
             let path = std::path::Path::new(&dir).join(format!("{}.tsv", std::process::id()));
             let said: String = match at_rest {
                 EdgeAtRest::Read(geom_brep::WedgeVerdict::InBand(e)) => {
-                    format!("InBand {:?} {:?} {:?}", e.rung(), e.diag().predicate, e.diag().margin)
+                    format!(
+                        "InBand {:?} {:?} {:?}",
+                        e.rung(),
+                        e.diag().predicate,
+                        e.diag().margin
+                    )
                 }
-                EdgeAtRest::Read(geom_brep::WedgeVerdict::Crease { convexity, .. }) => format!("Crease {convexity:?}"),
+                EdgeAtRest::Read(geom_brep::WedgeVerdict::Crease { convexity, .. }) => {
+                    format!("Crease {convexity:?}")
+                }
                 EdgeAtRest::Read(geom_brep::WedgeVerdict::Seam { .. }) => "Seam".into(),
-                EdgeAtRest::Read(geom_brep::WedgeVerdict::End { end, .. }) => format!("End {end:?}"),
+                EdgeAtRest::Read(geom_brep::WedgeVerdict::End { end, .. }) => {
+                    format!("End {end:?}")
+                }
                 EdgeAtRest::Read(geom_brep::WedgeVerdict::Lamina) => "Lamina".into(),
                 EdgeAtRest::Read(geom_brep::WedgeVerdict::Mixed(m)) => format!("Mixed {m:?}"),
                 EdgeAtRest::Open => "Open".into(),
             };
             let line = format!(
                 "{test}\t{edge_key:?}\t{:?} {:?} {:?}\t{}\t{}\n",
-                s_plus.kind(), s_minus.kind(), curve.carrier().kind(), T::NAME, said.replace(['\n', '\t'], " "),
+                s_plus.kind(),
+                s_minus.kind(),
+                curve.carrier().kind(),
+                T::NAME,
+                said.replace(['\n', '\t'], " "),
             );
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
                 let _ = f.write_all(line.as_bytes());
             }
         }
