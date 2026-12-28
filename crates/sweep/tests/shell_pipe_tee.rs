@@ -826,7 +826,8 @@ fn wall_moved(label: &str, body: &mut Body<f64>, from: f64, by: f64) -> topo::Of
 
 /// **One pipe of a tee grows alone**: the branch from 6 to 7 mm, the run
 /// left where it is. A moved edge is long beside the ball it is read over
-/// and lies near its rim, and is inside it.
+/// and lies near its rim, and is inside it. Every seam meets what it met, so
+/// none comes off and every cell keeps its key.
 #[test]
 fn a_tees_branch_grows_alone() {
     let tee = Tee {
@@ -837,7 +838,8 @@ fn a_tees_branch_grows_alone() {
         through: false,
     };
     let mut body: Body<f64> = (*tee.body()).clone();
-    wall_moved(tee.label, &mut body, 0.006, 0.001);
+    let out = wall_moved(tee.label, &mut body, 0.006, 0.001);
+    assert!(out.moved.is_identity(), "no cut came off");
     let tol = Tol::witness();
     let got = volume(&finished("grown", body, tol));
     let want = tee_volume(BIG, REACH, 0.007, 0.0, REACH, 1.0);

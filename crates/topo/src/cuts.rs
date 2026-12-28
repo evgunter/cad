@@ -117,9 +117,8 @@ impl CutTrouble {
             ),
             Self::ArcsUnjoined => write!(
                 f,
-                "{CUT} no longer meets the edge it ended on where it did, and that edge is in \
-                 two pieces, drawn as curves of their own, that the kernel does not join. \
-                 {turned}"
+                "{CUT} no longer meets its edge where it did, and that edge is two curves the \
+                 kernel does not join. {turned}"
             ),
             Self::Loose => write!(
                 f,
@@ -945,8 +944,8 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             return Err(refused(face, CutTrouble::Disagree));
         }
         let chart = body.proven_face(face).record().surface;
-        // An authored record goes with the cut, moved as the wall moved it
-        // and running from where the new edge starts to where it ends.
+        // An authored record goes with the cut, drawn again from where the
+        // new edge starts to where it ends.
         let spec = |forward: bool| -> Result<EdgeCurveSpec<T>, ReplaceFaceError<T>> {
             let (carrier, span, ends) = if forward {
                 (carrier.clone(), (t0, t1), (on(line, t0), on(line, t1)))
@@ -954,10 +953,8 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 let ends = (on(line, t1), on(line, t0));
                 (carrier.reversed(), (-t1, -t0), ends)
             };
-            let moved = |record| {
-                let (delta, edge) = (cuts.delta, piece.edge);
-                crate::offset_restate::record_between(record, delta, &carrier, ends, edge, band)
-            };
+            let moved =
+                |record| crate::offset_restate::reauthor(record, &carrier, ends, piece.edge, band);
             let declared = piece.declared.map(moved).transpose()?;
             Ok(EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {

@@ -17,24 +17,21 @@ vertex, so neither runs on (`joined_spec`, `Piece::spans`), and the join refuses
 (`crates/topo/src/boolean/edge_join.rs`). Some files' arcs do run on past their
 ends, and join. Any operation that takes a seam off can meet this.
 
-**The body.** A run of radius 10 mm, 60 mm long, its seam turned
-`asin 0.595`, united with a branch of 6 mm at right angles, its seam turned
-0.3 rad; written with `step_export` and read with `import_step`. Shelled by
-0.5 mm the run's seam leaves the loop, comes off, and the shell refuses
-`ReplaceFaceError::Join { CarrierUnsupported { Nurbs, closed: false } }`. The body
-as it was made shells. Row: `step-import`
-`a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_leaves_the_loop_refuses_its_join`,
-which turns when this is built.
-
-**Where the join leaves the vertex instead.** At other pairs of arcs the join
-passes the vertex over and refuses nothing. The offset then places it on the moved
+**What the shell does now.** A move takes a cut off only where it refuses on it,
+and where taking one off leaves such a vertex it takes off the cut that passed
+it in its place (`replace_face::offset_charts_staged`). So a tee and a drilled
+run whose seams slide shell read back, and what is left is a body where neither
+cut leaves arcs that join. The offset then places the vertex on the moved
 section by the old edge's direction there, which says nothing of the walls, and
-on a long thin loop it slides past a real corner. A run of 10 mm, its seam
-turned 0.1 rad, less a hole of 1.5 mm at 25°, its seam turned 0.6 rad, shelled by
-0.5 mm refuses so when it is read back: `CutNotLaid`, `CutTrouble::ArcsUnjoined` (row
-`read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut`). The body as it
-was made shells. A drilled run and a tee whose seams slide shell read back too,
-the vertex left in place until the moved walls' one section joins it.
+on a long thin loop it slides past a real corner.
+
+**The body.** A run of radius 10 mm, its seam turned 0.1 rad, less a hole of
+1.5 mm at 25°, its seam turned 0.6 rad, shelled by 0.5 mm: read back from STEP it
+refuses `CutNotLaid`, `CutTrouble::ArcsUnjoined`, and as it was made it shells.
+Row: `step-import`
+`a_read_back_body_whose_seam_slides_shells::read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut`,
+which turns when this is built. The same run with a hole at 60°, shelled by
+2.5 mm, refuses alike.
 
 **An idea, not tried.** Both arcs lie on the section of the same two surfaces.
 The offset door already derives such an edge again from its surfaces
