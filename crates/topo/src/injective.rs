@@ -18741,7 +18741,7 @@ fn reading_in(
     }
     if curved(e) {
         let straight = straight(s, o, c.vertex).is_some();
-        if straight && opens(s, o, e, c.vertex, band) == Some(Opens::Never) {
+        if straight && opens(s, b, o, e, c.vertex, band) == Some(Opens::Never) {
             return None;
         }
         if let Some((w, we)) = wall_image(s, e) {
@@ -18856,7 +18856,7 @@ fn reading_in(
             Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => Reflex::OneRun,
             Surface::Torus { .. }
                 if curve.wall().is_some()
-                    && opens(s, e, o, c.vertex, band) == Some(Opens::AtAnAngle) =>
+                    && opens(s, b, e, o, c.vertex, band) == Some(Opens::AtAnAngle) =>
             {
                 Reflex::Unread
             }
@@ -18880,9 +18880,9 @@ enum Opens {
 }
 
 /// **How the corner at `v` of the straight edge `line` and the curve `curve`
-/// opens**: `None` where neither is read there, or where the curve is tangent to
-/// the line and is no torus's wall image, which is left to the readings of a tied
-/// corner.
+/// opens**: `None` where neither is read there, or, for a curve that is no torus's
+/// wall image, where it is tangent to the line or tier 3 tied the two, which is left
+/// to the readings of a tied corner. No reading takes a tie on a torus.
 ///
 /// **A torus's wall image** (`geom_brep::SpiricImage::Wall`) runs one way in `v`
 /// throughout, so off a parallel it always opens. **Its azimuth turns, at the
@@ -18900,6 +18900,7 @@ enum Opens {
 ///   azimuth's rate has no bound at any point, and the corner is not read.
 fn opens(
     s: &Surface<Interval>,
+    b: &Boundary,
     line: &Rim,
     curve: &Rim,
     v: VertexKey,
@@ -18909,6 +18910,10 @@ fn opens(
     let (end, t_v, span) = end_param(curve, v)?;
     let form = form_of(s, curve, band)?;
     let h = form.chart();
+    let tied = || tie_between(b, v, |e| e == line.key, |e| e == curve.key).is_some();
+    if h.wall().is_none() && tied() {
+        return None;
+    }
     let on_chart = Presented::corner_rect(s, Map::Chart, ((0.0, 0.0), (0.0, 0.0)));
     let clear = stands_clear(&on_chart, away, h, span, end, band);
     let [du, dv] = tangent_away(h, end, t_v);
