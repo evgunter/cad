@@ -616,3 +616,45 @@ fn a_box_that_holds_a_graze_certifies_no_root() {
         assert!(!log.escalations.is_empty(), "{half:e}: nothing is open");
     }
 }
+
+/// **The shallowest crossings that the pose reads have their closed roots within the
+/// band**, at a band a thousand times the default: the nearer extreme just past `Kε`
+/// has its roots against the exact oracle's. One a hundred-millionth as deep, whose
+/// root a rounding could move by the root of itself, is a graze to the pose and
+/// certifies none. Red where a shallow root is admitted on its slope alone.
+#[test]
+fn a_closed_root_is_within_the_band_as_shallow_as_the_pose_reads() {
+    let band = Band::new(1e-6, 1e-5).unwrap();
+    let pi = core::f64::consts::PI;
+    for rho in [1e-2, 1.0, 40.0] {
+        let read = |depth: f64| {
+            let pose = flat(1.0 + rho - depth, 0.0, 0.0, rho);
+            let circle = pose.carrier::<f64>();
+            let log = geom_core::k_stats::Bracket::open();
+            let got = conic_quadric_roots(&circle, -pi, pi, &wall(0.0, 0.0, 1.0), band);
+            (circle, got, log.finish())
+        };
+        let (circle, got, log) = read(1.2e-5);
+        let Ok(Ok(CircleRoots::Certified(found))) = got else {
+            panic!("radius {rho}: {got:?}")
+        };
+        assert_eq!(shifts(&log), [geom_core::Sign::Zero], "radius {rho}");
+        let truth = exact::truth(&circle, &wall(0.0, 0.0, 1.0));
+        assert_eq!((found.count(), truth.roots.len()), (2, 2), "radius {rho}");
+        for &t in found.roots() {
+            let near = (truth.roots.iter())
+                .map(|&r| geom::separation(r, t) * rho)
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                near <= band.zero(),
+                "radius {rho}: {near:e} m along the arc"
+            );
+        }
+        let (_, got, log) = read(1e-13);
+        assert!(
+            !matches!(got, Ok(Ok(CircleRoots::Certified(_)))),
+            "radius {rho}: {got:?}"
+        );
+        assert!(shifts(&log).is_empty(), "radius {rho}: no root to ask of");
+    }
+}

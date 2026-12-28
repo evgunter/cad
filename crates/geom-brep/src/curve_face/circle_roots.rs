@@ -213,18 +213,29 @@ pub fn closed_roots<T: Decide>(h: &FirstHarmonic<T>, (t0, t1): (T, T)) -> [T; 2]
     [before, past].map(|root| turn.near(root, middle))
 }
 
-/// **How far along a conic at most `speed_hi` fast a root of the residual may
-/// stand from the harmonic's** ([`closed_roots`]), in metres: the harmonic is
-/// off the residual by `noise` at most ([`FirstHarmonic::noise`]), over its slope
-/// at its root, `√(−lo·hi)` per radian. Doubled for the slope's own fall on the
-/// way: with `A₁` the swing's half, the residual has moved by `noise` within
-/// `2·noise/|R′|` where `4·A₁·noise ≤ |R′|²`. `|R′|²` is the product of two extremes,
-/// the farther `A₁` or more and the nearer past `Kε` and the noise beyond it. So it
-/// holds where the noise is under a third of `Kε`, as the zero band's second
-/// harmonic leaves it.
-pub(super) fn root_shift<T: Decide>(h: &FirstHarmonic<T>, speed_hi: T) -> T {
+/// **How far along a circle of radius `speed` a root of its residual may stand
+/// from the harmonic's** ([`closed_roots`]), in metres.
+///
+/// The harmonic is off the residual by `n` at most ([`FirstHarmonic::noise`]): the
+/// second harmonic that the pose dropped, at its own amplitude and not at the band
+/// that admitted it, and the rounding of what is left. At its root the harmonic's
+/// slope is `s = √(−lo·hi)` per radian, and it bends by `A₁` at most. So within `δ`
+/// of the root it has moved by `s·δ − A₁·δ²/2`, which is `n` before `δ = 2n/s`
+/// wherever `s² ≥ 4·A₁·n`, and past the root on the other side sooner. There the
+/// residual has changed sign, and its root is inside: the arc is `2·speed·n/s`.
+///
+/// `s² ≥ 4·A₁·n` holds of every shift short of the band:
+///
+/// - `s²` is the product of the two extremes, the farther `A₁` or more. The pose
+///   decided the nearer past `Kε`, the noise beyond it. So it holds where `n` is a
+///   quarter of `Kε` or less, however shallow the crossing.
+/// - Where `n` is more, a shift short of `Kε` has `s` past half the radius, and so
+///   the wall's axis stands at half its radius `R` or more from the circle's. There
+///   it holds of an `n` up to a thirty-second of the lesser radius, which `Kε` is
+///   under for any two radii of some hundreds of `ε`.
+pub(super) fn root_shift<T: Decide>(h: &FirstHarmonic<T>, speed: T) -> T {
     let slope = (T::zero() - h.lo.value * h.hi.value).sqrt();
-    T::from_f64(2.0) * speed_hi * h.noise() / slope
+    T::from_f64(2.0) * speed * h.noise() / slope
 }
 
 /// **The two roots of a conic whose first harmonic the pose read
