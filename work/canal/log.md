@@ -443,3 +443,10 @@ it is a `Crossing` with its sense"), so it lands with the PR, which quotes it.
 Names of that kind change, and no file in the tree holds one. A grown band is
 read against the exact bands of its request, on a copy with its images. Next:
 its bases land, it merges them and main, then the draw and the dual review.
+
+10:20Z. PR 10456 (growth) is ready: I read the delta since 597ac3d37de (the
+last list, a cone about the point it is held at, a flat's sine and cosine, the
+work bounds' marks); its protocol row is its last commit, cd4e1f29e0d. The four
+sweep rows at the least ε are hosted run 52265905636, still queued. Coaxial
+(PR 10369) is pushed at b96dd384357 with today's main; I have read it, and its
+author's last runs are out.
