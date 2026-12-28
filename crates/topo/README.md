@@ -820,8 +820,9 @@ outside another (C2).
 **What the gate names as shared at a tie.** Inside one solid a record
 that the census confirmed and a shared point key are ties. The gate reads
 the sides at every tie, and keeps beside tier 3's facts what the question
-reads there: each face's run from a tied vertex, and the ties between the
-edges that leave two vertices a record makes one. A point whose
+reads there: each face's run from a tied vertex, the ties between the
+edges that leave two vertices a record makes one, and those between the
+edges at a vertex and an edge that a record ties it inside. A point whose
 sides cross or do not read refuses (`BoundaryCrossesItself`). The
 question then reads the tied cells as one, and examines everything else
 of both faces:
@@ -836,7 +837,13 @@ of both faces:
   on. The edge's rim is cut there for the question alone, and the body
   keeps the edge whole. The edge has to be one that the question can cut:
   a line or a circle, between planes or cylinders on which it is a
-  coordinate line.
+  coordinate line. The edge leaves the point two ways, and each way that
+  goes along one ray with an edge at the vertex, and parts from it one order
+  down, is a tie of the vertex, as between two vertices. It is read at the
+  edge's own point nearest the vertex, and that distance is the shared
+  point's error. The side runs to the next cut, so the tie is between
+  the pieces that the question reads. Tier 3's other ties name the body's
+  edges, and the question takes each at the piece that ends there.
 - **A vertex inside a plane or cylinder face** is a puncture of the face:
   a vertex of its boundary that is on no rim. The face lies on its own
   carrier, and what rests on it has to leave that carrier at first order.
@@ -891,10 +898,10 @@ of both faces:
   - The tie says which side one edge goes to at the point, and nothing of
     the faces. That their materials lie on opposite sides is the gate's
     reading, and that they stay apart is the question's.
-  - *Two rims of one plane* that are tangent tie too. The question then
-    refuses them, though the body is valid: no separator that it tries
-    parts two faces of one plane that touch at a point
-    (`work/embedgate/two-faces-tangent-to-a-plane-through-their-vertex-have-no-separator.md`).
+  - *Two rims of one plane* that are tangent tie too. No surface of either
+    face parts the two faces there. Where one rim is a circle and the
+    faces lie on the two sides of the cylinder that it sweeps along its
+    axis, that cylinder is tried, held to the ties.
 
 A record or a key names each end of a shared span, and never where it
 lies. Edges tied in pairs are one edge only where every pair has a record

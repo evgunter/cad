@@ -264,23 +264,46 @@ pub fn rod_sliver(tol: Tol) -> Body<f64> {
 }
 
 /// **Every boolean output is a legal boolean operand** (DESIGN,
-/// "Maximal faces"): asserts that `body` is a finished body and passes
-/// the next boolean's operand gates, by uniting it with a unit brick at
-/// `[50, 51]³` that it does not touch, so nothing but those gates runs
-/// on it. Panics naming `what` and the refusal. The suites' bodies lie
-/// well inside `|x| < 50`; a body that reached the brick would be read
-/// as an overlap, not as a gate.
-pub fn assert_legal_operand(what: &str, body: &Body<f64>, tol: Tol) {
-    let body = topo::finish(topo::Built::of(body.clone()), tol)
-        .unwrap_or_else(|e| panic!("{what}: the result is no finished body: {e:?}"));
+/// "Maximal faces"): asserts that `body` is a finished body once more, with
+/// the contact records it holds, and passes the next boolean's operand gates,
+/// by uniting it with a unit brick at `[50, 51]³` that it does not touch, so
+/// nothing but those gates runs on it. Panics naming `what` and the refusal.
+/// The suites' bodies lie well inside `|x| < 50`; a body that reached the brick
+/// would be read as an overlap, not as a gate.
+///
+/// **The records go with the body**, those its own finish handed it
+/// ([`topo::AtRestBody::records`]), as the next boolean reads an operand's
+/// ([`legal_operand`]).
+pub fn assert_legal_operand(what: &str, body: &topo::AtRestBody<f64>, tol: Tol) {
+    if let Err(why) = legal_operand(body, body.records(), tol) {
+        panic!("{what}: {why}");
+    }
+}
+
+/// **`body` finished again with `records` handed on, and united with a brick
+/// far off** ([`assert_legal_operand`]). A body handed with fewer records than
+/// it touches itself at says that it touches itself nowhere else, and is
+/// refused for the rest.
+///
+/// # Errors
+///
+/// Which of the two refused, and why.
+pub fn legal_operand(
+    body: &Body<f64>,
+    records: &topo::ContactRecords,
+    tol: Tol,
+) -> Result<(), String> {
+    let again = topo::Built::of(body.clone()).recording(records.clone());
+    let body =
+        topo::finish(again, tol).map_err(|e| format!("the result is no finished body: {e:?}"))?;
     let far = finished(
         "the far brick",
         brick::<f64>((50.0, 51.0), (50.0, 51.0), (50.0, 51.0), tol),
         tol,
     );
-    if let Err(e) = topo::union(&body, &far, tol) {
-        panic!("{what}: the result is no legal operand: {e:?}");
-    }
+    topo::union(&body, &far, tol)
+        .map(drop)
+        .map_err(|e| format!("the result is no legal operand: {e:?}"))
 }
 
 pub use topo::test_support::finished;

@@ -132,3 +132,28 @@ common with a box whose face is `x = 0.6`, refuses `CarryRefused { row: Found,
 refusal: Unread }`, and builds for the bar less the box and for the union.
 The same with the face within 0.3 ε of 0.6. It is the common part of this
 row's *Owed* 1, with a plane and a cylinder wall.
+
+## 2026-12-24: the embedding gate refuses 21 of these results until this is built (EMBEDGATE)
+
+`sweep::all a_cylinder_through_a_hole_tangent_to_its_wall`: a cylinder through a plate whose hole is tangent to its wall along a
+ruling. The op that keeps both walls (plate ∖ cylinder with the hole
+outside the wall, cylinder ∩ plate in both orders with it inside) builds the
+seam form on main, in 21 bodies: both rims' vertices on the ruling, and both
+rims in two arcs. Each of the 21 was read (gate `f93dd9f94a`, the embedding
+question off): two edges on the ruling, each between one wall and itself or
+its other half, one edge–edge record of the two, and no edge between the two
+walls. Beside the ruling the material fills the space between the walls, on
+both sides.
+
+| both rims | hole | op | bodies |
+|---|---|---|---|
+| a vertex each on the ruling | outside the wall | plate ∖ cylinder | r = 0.1, 0.15, 0.1 turned, 0.1 beside two more holes |
+| a vertex each on the ruling | inside | cylinder ∩ plate, both orders | the same four, twice |
+| two arcs | outside | plate ∖ cylinder | r = 0.1, 0.15, 0.1 beside two more holes |
+| two arcs | inside | cylinder ∩ plate, both orders | the same three, twice |
+
+The at-rest gate asks the embedding question, and refuses all 21,
+`SecondOrder`, at the name the record gives the two seams. The tests hold each
+body at that refusal, and its form on the ruling as it is (`two_seams`), so
+this fix turns them. Until then these poses, which main answers with the wrong
+form, answer with a refusal: the reason this stays P1.

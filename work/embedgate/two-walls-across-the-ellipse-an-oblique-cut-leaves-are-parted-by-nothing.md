@@ -1,7 +1,7 @@
 ---
 id: two-walls-across-the-ellipse-an-oblique-cut-leaves-are-parted-by-nothing
 kind: issue
-title: "Two cylinder walls across the ellipse arc an oblique cut leaves are parted by nothing: the pair budget at 1e-6, minutes, and Departure at 1e-9"
+title: "Two cylinder walls across the ellipse arc an oblique cut leaves are parted by nothing where one wall's seam ends at the node: the pair budget at 1e-6, minutes, and Departure at 1e-9"
 status: open
 opened: 2026-12-24
 priority: P1
@@ -29,11 +29,23 @@ at once, in under a second, for another pair: wall 2v1 and the oblique floor 8v1
 stuck together at the vertex they share alone. That pair is parted now, and the
 question goes on to these two. They spend the same with that PR's reading off.
 
-## What should read them
+## Narrowed to the seam (2026-12-24)
 
 They are the shape of the tees' `A less B`: two walls tangent at a node they
 share one arc of. PR 10175's reading of that node (`injective::arc_pencil`), and
-its call where one of the two faces is not presented, are what is expected to part
-them. Neither has been run on this body.
+its call where one of the two faces is not presented
+(`embedgate/pencil-beside-an-unread-face`, not merged), were run on this body,
+each pair of walls asked alone within 2,048 pairs of cells:
 
-**Done when**, at both ε, this body ends embedded, or refused within seconds.
+| the first rod's seam | 1e-9, `ω` = 5°, 2.8°, 0.5° | 1e-6, `ω` = 5°, 2.8° |
+|---|---|---|
+| at the node, as in `less_a_rod_cut_off_at` | both pairs refused, `Departure`, about 30 s a body | both `Budget::Pairs`, about 25 s |
+| 0.3, −0.3 or 3 rad round from it | all embedded, under 1 s | all embedded, under 1 s |
+
+So what is left is the seam. The pencil's reading asks for two edges of each face
+at the node (`injective::one_arc_node`), and a wall whose seam ends there has four
+edge ends. Tier 3 does keep the side, of the wall's corner between the seam and
+the shared arc.
+
+**Done when**, at both ε, this body, its seam at the node, ends embedded, or
+refused within seconds.
