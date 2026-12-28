@@ -24,7 +24,8 @@ use crate::live::{EdgeView, Proven};
 /// though the face runs up its rulings from each. So an edge met where the
 /// normal has turned past square is passed over. Where that leaves none, the
 /// face runs to its outline, which is no nearer than its least radius of
-/// curvature, and that is the run. An edge on the outline can round to either
+/// curvature, and that is the run: the least anywhere on it, or on a cone at
+/// the vertex, whose apex is no nearer. An edge on the outline can round to either
 /// side of it. Met or passed over, the run is one that the face has: the near
 /// side reaches the outline whichever way the ray goes, and no edge of it is
 /// met beyond. *Not yet*: a curve met by its cover, as a spline and a spiric
