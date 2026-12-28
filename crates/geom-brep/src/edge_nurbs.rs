@@ -4530,6 +4530,76 @@ mod tests {
         assert_eq!(counts.symbolic, 1, "the tier proved it: {counts:?}");
     }
 
+    /// The run's linear band.
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).expect("the run's band")
+    }
+
+    /// A cylinder of radius ½ about `z`, and the image on it of its circle at
+    /// height `z`.
+    fn rim_on_its_wall<T: Decide>(z: T) -> (Surface<T>, crate::Pcurve<T>) {
+        let (x, up) = (Vec3::unit_x(), Vec3::unit_z());
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), up, x),
+            radius: geom::Radius::fixture_at(0.5, geom_core::Tol::witness()),
+        };
+        let at = Point3::new(T::zero(), T::zero(), z);
+        let half = geom_core::Size::fixture(T::from_f64(0.5));
+        let rim = Curve3::circle(at, up, half, x);
+        let row = crate::chart_pcurve(&rim, &wall, band()).expect("a rim's image");
+        (wall, row)
+    }
+
+    /// The plane at height `z`.
+    fn level<T: Decide>(z: T) -> Surface<T> {
+        let at = Point3::new(T::zero(), T::zero(), z);
+        Surface::Plane {
+            frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
+        }
+    }
+
+    /// **An image is on a surface where every member's is, and by nothing**
+    /// ([`image_is_on`]): a wall's rim at a height that moves with the box,
+    /// against the plane that moves with it, is proved. The plane stood off by
+    /// half of ε, by 3 ε, by 30 ε or by one part in 2⁶⁰ is not, whichever
+    /// side of the band the distance is on, nor is the plane that stays while
+    /// the rim moves, though one member's rim is on it. No other scalar proves
+    /// any, and the asking leaves nothing on the record.
+    #[test]
+    fn an_image_is_proved_on_a_surface_only_where_it_is_on_it_at_every_member() {
+        use geom_core::sym::{ParamSymbol, SymRules, with_session_rules};
+        use geom_core::{Interval, Sym, SymBudget};
+        fn asked<T: Decide>(z: T, plane: T) -> bool {
+            let (wall, row) = rim_on_its_wall(z);
+            image_is_on(&row, &wall, &level(plane), T::from_f64(0.25), band())
+        }
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let (_, counts) = with_session_rules(budget, SymRules::shipped(), || {
+            type S = Sym<Interval>;
+            let name = ParamSymbol::new(test_utils::symbol_id("s"));
+            let s = S::param_over(name, Interval::from_bounds(-1e-3, 1e-3), -1e-3, 1e-3);
+            let z = S::from_f64(0.75) + s;
+            assert!(asked(z, z));
+            let eps = band().zero();
+            for off in [0.5 * eps, 3.0 * eps, 30.0 * eps, 2f64.powi(-60)] {
+                assert!(!asked(z, z + S::from_f64(off)), "{off:e} off");
+            }
+            assert!(!asked(z, S::from_f64(0.75)), "the plane that stays");
+        });
+        assert!(counts.symbolic > 0, "{counts:?}");
+        assert!(!asked(0.75_f64, 0.75));
+        let at = Interval::from_bounds(0.75, 0.75);
+        assert!(!asked(at, at));
+        let left = bracket.finish();
+        let name = crate::WithinBandRead::ImageOn.erased();
+        assert!(left.verdicts.iter().all(|v| v.predicate != name));
+        assert!(left.escalations.iter().all(|e| e.predicate() != name));
+    }
+
     /// **A touch whose data holds a root of no real value refuses before
     /// its identity is read** ([`free_residual`]'s sum of squares): `p`
     /// over `[−1, 1]`, the planes `y = 0` and `z = 0` against a line
