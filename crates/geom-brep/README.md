@@ -338,7 +338,13 @@ returns. A curve that no route can image refuses where the body is made.
   once, so there is nothing between samples to miss.
 - **Otherwise, on an analytic surface**, it stores the curve sent
   through the chart's own inverse (`Projected`), cut into pieces that
-  each stay in one sector of the angle. **On a spline surface** it
+  each stay in one sector of the angle. An elliptic cylinder's is the
+  round cylinder's that its section stretches to, where the angle, the
+  sides and the incidence are the wall's own; no length on the wall is
+  longer than its image, so the bounds read there hold. A spline's miss
+  comes back to the wall part by part; a conic's and a line's is kept at
+  the image's length, which is over the wall's own by the ratio of the
+  semi-axes at the most. **On a spline surface** it
   stores the image of C2, with a bound between its samples.
 - **The closed form is a faster lane and not a different answer** (D3).
   It is taken only where the curve is shown to have it, such as a line
@@ -349,10 +355,7 @@ returns. A curve that no route can image refuses where the body is made.
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
-  general lane, nor has a curve on an elliptic cylinder that is no ruling
-  and no plane cut
-  (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`),
-  and a curve on a spheroid has an image only where it is a
+  general lane, and a curve on a spheroid has an image only where it is a
   parallel or a meridian of it
   (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`).
 
@@ -416,13 +419,27 @@ kinds its rung, and the pose then says whether a closed form serves.
   coaxial pairs that cut circles; and two cylinders that are parallel,
   or equal with axes that meet.
 - **Rung 3**: every other pose of the analytic kinds, and a spline with
-  anything.
+  anything. Two cylinders whose axes cross, round or elliptic, are read by
+  how wide each is along the common perpendicular: seen along it each is a
+  strip, and the strips say whether the walls are clear, cross in one loop
+  or cross in two (`CylinderCylinderPose`). On parallel axes, one of them
+  elliptic, they meet in the rulings through the common points of their
+  sections, which the certified walk of the one section on the other wall counts
+  (`CcStance::Abreast`). An elliptic cylinder and a sphere
+  or a torus are marched whole over the ball that holds the bounded one, with
+  no tangency decided ahead: a pair that touches is left to the march, which
+  refuses what it cannot account for (`EllipticMarchedPose`). A cone's
+  rulings are swept against an elliptic cylinder as against a round one, each
+  read on the round image that the wall shrinks to, where no length is longer
+  (`ConeRuledPose`).
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
   a spheroid with a curved surface
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
-  an elliptic cylinder with a curved surface
-  (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`);
+  an elliptic cylinder with a spline
+  (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`),
+  or with a cylinder of its own width across axes that meet
+  (`work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`);
   and two cones through one apex, and a cone whose apex touches a torus
   that it is not coaxial with
   (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one
@@ -742,11 +759,9 @@ The fourth has one question and one answer, for every reader:
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), any but a
   line against a spheroid face
   (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`),
-  and against an elliptic cylinder's face the roots and touches of a circle
-  or an ellipse, which is read as clear of it or lying on it, or refused
-  (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`),
-  and any span of a general curve
-  (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`);
+  and against an elliptic cylinder's face a touch of a circle or an ellipse,
+  whose roots are read, and any span of a spline or a spiric
+  (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is

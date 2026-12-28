@@ -976,7 +976,8 @@ pub fn conic_cone_form<T: Real>(
 /// **A bound on a conic's chart form `|f|` over its whole turn**, in the
 /// form's own units, which the projected row converts to metres
 /// (`pcurve_cache::projected::Meters`): on a sphere or a wall
-/// `|⊥(p − o)|² − r²` (m²), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
+/// `|⊥(p − o)|² − r²` (m²), on an elliptic cylinder its round image's
+/// ([`crate::RoundWall::of`]), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
 /// on a torus `F` (m⁴, [`ConicTorusForm`]). Each is the form's range over
 /// the turn ([`geom::ConicPoly::range_over_turn`]), which holds every
 /// coefficient's rounding and the evaluation's: on a quadric times
@@ -984,7 +985,7 @@ pub fn conic_cone_form<T: Real>(
 /// [`conic_cone_form`]), on a torus as it stands ([`conic_torus_form`]).
 /// The charge is what makes the bound hold at `f64`: the torus's
 /// degree-four form cancels to `R⁴·ε` of its terms, which is `R²·ε/r`
-/// in metres. `None` off those four kinds.
+/// in metres. `None` off those five kinds.
 #[must_use]
 pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>) -> Option<T> {
     let sup = |f: &geom::ConicPoly<T>| {
@@ -1033,8 +1034,11 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             );
             sup(&h.f)
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let (lo, hi) = crate::elliptic_wall::conic_form(conic, &frame, section);
+            lo.abs().max(hi.abs()) * section.greatest().powi(2)
+        }
         Surface::Plane { .. }
-        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)

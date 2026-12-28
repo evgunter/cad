@@ -2,10 +2,12 @@
 id: an-endless-splines-seam-that-is-a-corner-is-no-legs-end
 kind: issue
 title: An endless spline whose seam is a corner is answered over in the band's gap, with a meeting that is not on the curve
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-28
 priority: P1
 cost: M
+pr: 11931
 ---
 
 Found by the delta review of PR 11867 (2026-12-27). Main answers the same poses the same way (`5ad9b6fdee7`).
@@ -42,3 +44,22 @@ What is read past a smooth seam has to be the spline a turn on, and not its poly
 - no reading of an endless spline names a parameter off its curve;
 - it is known whether a body reaches this: `crates/topo/src/census/curved.rs` reads an edge that is closed on a
   conventional vertex as endless, and the review did not show one with a corner there.
+
+## Closed (2026-12-27)
+
+The seam of an endless clamped spline is a crease of the walk's always (`walk::Read::seam`), with no question about
+smoothness: it is a knot of full multiplicity, and such a knot is a crease wherever else it lies. A closed spline that
+does run on has a carrier of its own (`Curve3::Periodic`), and is read as before. Held by `joint_rows`:
+`a_corner_at_an_endless_splines_seam_is_not_answered_over`, `a_corner_at_an_endless_splines_seam_that_clears_the_band_is_no_meeting`
+and `a_meeting_beside_an_endless_splines_seam_is_on_the_spline`. The first and the last are red without it.
+
+**Whether a body reaches it.** None that a test builds. With a panic wherever the walk reads such a span, and another
+wherever `census::curved` finds an edge on a clamped spline closed on a conventional vertex, the fast rows of `topo`,
+`sweep` and `step-import` pass (11,176), and with the first those of `editor-core` and `profile`. The one way in that the
+code leaves open, read and not built, is a STEP file's edge that is a whole marched loop: `step-import`'s `opened` cuts
+the loop at the edge's vertex into a clamped spline of one turn. It is smooth there.
+
+**What it costs.** Read as a crease alone, a smooth seam lost every crossing within ten zeros of it. So the tangent's jump
+is a term of the bound now (`walk::Read::turns_near`), with no question whether the seam is smooth. One rule serves the seam
+and a full knot inside a spline. A line through a corner that is at the seam, which main answered by running on past it, now
+refuses as it does at any other corner (`work/boxfinish/a-line-through-a-wide-corner-refuses.md`).
