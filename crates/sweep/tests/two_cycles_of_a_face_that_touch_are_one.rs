@@ -132,9 +132,8 @@ fn vertices_at(body: &Solid, at: Point3<f64>) -> Vec<VertexKey> {
 
 /// The most often any one cycle of the body passes `v`.
 fn most_passes(body: &Solid, v: VertexKey) -> usize {
-    body.faces()
-        .flat_map(|(_, f)| core::iter::once(f.outer).chain(f.rings.iter().copied()))
-        .map(|l| {
+    body.loops()
+        .map(|(l, _)| {
             let on = body.loop_vertices(l).unwrap();
             on.iter().filter(|&&u| u == v).count()
         })
