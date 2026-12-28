@@ -111,7 +111,7 @@ fn turn(
 /// `b` for a reading in the chart turned for the corner at `v`: the edges and
 /// vertices as they are, and nothing read in the stored chart. Each edge's
 /// image in the turned chart is kept with the edge
-/// ([`PlaneImage::turned_at`]), so it is derived once for the corner.
+/// (`PlaneImage::turned_at`), so it is derived once for the corner.
 fn unread_in_chart(b: &Boundary, v: VertexKey) -> Boundary {
     Boundary {
         sense: b.sense,
