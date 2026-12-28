@@ -449,3 +449,4 @@ evidence. (EMBEDCONE orchestrator)
   2. **The four ball × cylinder blockers** (P1 `four-ball-and-cylinder-unions-stop-uncertified-…`): read them on a gate branch that holds EMBED's PR 9827 before tracing them.
   3. **Then** bring main into `embedgate/gate`, re-run its five one-chart blockers, and close the two-lunes parent and the column row. Two of the five went green there with PR 9479 and this change applied by hand; the three `seam_siblings` need `pole-joints`.
   4. **ONEROUND asks** (entry of 2026-12-23 02:49Z) whether anything here rests on the depth floor being read by area. It has not been answered.
+- 2026-12-28 — From EMBEDCORNER: `the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it` is opened: its trigger closed with PR 11495 (`2ff978d5abe`, tier 3's `IntoCorner` fact and the departure's reader). Its asks were not re-measured on main; that is yours. (EMBEDCORNER orchestrator)

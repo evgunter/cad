@@ -1285,7 +1285,10 @@ comes from structure is one record already.
   every moved edge is certified at the usual gate, now or as the next
   clause says. The reading has
   already held each cell within ε, so a failure there is the kernel's
-  (`OneRecordUncertified`).
+  (`OneRecordUncertified`). A blend's band whose support moves is
+  described on the kept record and certified again in the same act, before
+  anything is written; one that does not certify there refuses and names
+  the blend (`BandUnrestated`), which is a limit and no defect.
 - **`[topo.one-record.withheld]` An edge that the merge is about to
   delete is not described first.** Two faces left on one record no
   longer need an edge between them, and a spline chart may have no

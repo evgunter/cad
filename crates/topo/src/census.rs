@@ -3667,7 +3667,7 @@ enum PairContact<T: Real> {
 
 /// What a declared pair's carriers are, read over both faces
 /// ([`crate::carrier_pair::carrier_pair_relation`], over both faces).
-enum OneCarrier {
+pub(crate) enum OneCarrier {
     /// One carrier, the two faces' materials on one side of it where
     /// `aligned`, on its two sides otherwise. A coincidence the ladder
     /// left undecided inside the band reads here by the orientation it
@@ -3685,7 +3685,7 @@ enum OneCarrier {
 }
 
 /// [`OneCarrier`] of `fx` and `fy`.
-fn one_carrier<T: geom_brep::ScalarLanes>(
+pub(crate) fn one_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     fx: FaceKey,
     fy: FaceKey,
