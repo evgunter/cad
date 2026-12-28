@@ -2,10 +2,11 @@
 id: main-red-seventeen-nightly-rows-no-row-holds-at-654cfd53fa
 kind: issue
 title: Main red: seventeen rows of the 12-27 nightly that no open row holds
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2026-12-28
 ---
 
 
@@ -131,3 +132,32 @@ at index 187 (`6f26857f97b`); the clipped belly and the tipped rod are red at
   11210 at 183).
 
 The last step of each is running.
+
+## Closed (2026-12-28): five settled on main, twelve pinned on their owners
+
+Every one of the seventeen is green on main, gone, or pinned at main's stop
+with a P2 row on the program that owns the fix (GREEN, lane A, round 13;
+bisected locally on main's first parents, each test alone at its ε).
+
+| Test | Settled by / turned red by | Pin (ε) | Owner's row |
+|---|---|---|---|
+| a cone less a ball | settled, ONEROUND's PR 11853 | — | — |
+| three spheroid rows | settled, OVOID's PR 11690 | — | — |
+| the gather census | settled, BOXFINISH's PR 11829 | — | — |
+| the torus lens | ONEROUND's PR 11713 | all three | `oneround/a-torus-lens-refuses-its-ring-winding-after-a-direction-became-unit` |
+| the plate's moving hole | ONEROUND's PR 11713 | 1e-6 | `oneround/a-plate-whose-round-hole-moves-and-grows-splits-into-four-leaves-at-1e-6` |
+| `p3` nested touch | ONEROUND's PR 11711 | least | `oneround/a-nested-touch-just-off-tangent-escalates-its-section-at-the-least-eps` |
+| the cone pair's lobes | ONEROUND's PR 11605 | least | `oneround/a-crossings-lobes-desync-at-the-least-eps-after-a-settle-reads-its-place` |
+| the rod-cap sector | BOXFINISH's PR 11156 | all three | `boxfinish/two-rows-a-join-of-pairs-that-move-nothing-turned-red` |
+| the loft-cut brick | BOXFINISH's PR 11156 | 1e-9, 1e-6 | the same |
+| the bored triangle | red since it came, BOXFINISH's PR 11263 | 1e-6 | `boxfinish/a-bored-triangle-through-a-ball-refuses-its-sector-side-at-1e-6` |
+| the leaning piece | red since it came, BYPIECE's PR 11151 | 1e-6 | `bypiece/two-band-rows-came-red-with-the-made-cells-blend` |
+| the hair-off wall | red since it came, BYPIECE's PR 11151 | 1e-6 | the same |
+| the clipped belly | SECTARMS' PR 10478 | least | `sectarms/two-rows-moved-when-a-corner-is-cut-clear` |
+| the tipped rod | SECTARMS' PR 10478 | 1e-6 | the same |
+| the near-half-turn heading | red since it came, LEVER's PR 11210 | 1e-6 | `lever/a-heading-near-half-a-turn-came-red-at-1e-6` |
+
+None was a deliberate move to re-bless: each new stop is one its PR does not
+name. The tipped rod is the one that now builds where a refusal was pinned,
+so its body is to be judged first. Not from nearpoint: no nearpoint PR is
+among these merges.
